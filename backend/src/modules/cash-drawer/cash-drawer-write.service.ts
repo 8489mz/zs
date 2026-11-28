@@ -184,9 +184,30 @@ export class CashDrawerWriteService {
       // not open a parallel shift — its cash would attribute to
       // no shift. The partial unique index is the race backstop;
       // the pre-check is the readable error.
+      // INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY: the
+      // pre-check reads the occupier, so the two conflicts stay
+      // distinguishable — an occupying shift of the REQUESTING
+      // cashier is their own open shift (same code as the per-user
+      // check above, so the offline sync may treat it as
+      // reconciled), while an occupying shift of ANOTHER cashier
+      // is a hard conflict that must never be treated as
+      // reconciled and never receive the second cashier's sales.
+      // The error carries the occupier, so the client and the
+      // guard can tell the two apart without a second query.
       if (terminalCode) {
-        const occupied = await sql<{ id?: number }>`select id from cashier_shifts where tenant_id = ${scope.tenantId} and status = 'open' and terminal_code = ${terminalCode} and branch_id is not distinct from ${resolvedBranchId} limit 1`.execute(trx);
-        if (occupied.rows?.[0]?.id) throw new AppError('توجد وردية مفتوحة بالفعل على هذه المحطة في الفرع', 'SHIFT_TERMINAL_OCCUPIED', 400);
+        const occupied = await sql<{ id?: number; opened_by?: number }>`select id, opened_by from cashier_shifts where tenant_id = ${scope.tenantId} and status = 'open' and terminal_code = ${terminalCode} and branch_id is not distinct from ${resolvedBranchId} limit 1`.execute(trx);
+        const occupier = occupied.rows?.[0];
+        if (occupier?.id) {
+          if (Number(occupier.opened_by || 0) === Number(auth.userId || 0)) {
+            throw new AppError('يوجد وردية مفتوحة بالفعل لهذا المستخدم', 'SHIFT_ALREADY_OPEN', 400);
+          }
+          throw new AppError(
+            'توجد وردية مفتوحة بالفعل على هذه المحطة في الفرع',
+            'SHIFT_TERMINAL_OCCUPIED',
+            400,
+            { occupyingShiftId: Number(occupier.id), occupyingUserId: Number(occupier.opened_by || 0) },
+          );
+        }
       }
       let inserted: { rows: Array<{ id?: number }> };
       try {
@@ -195,7 +216,42 @@ export class CashDrawerWriteService {
           : await sql<{ id?: number }>`insert into cashier_shifts (doc_no, branch_id, location_id, opened_by, opening_cash, opening_note, status, expected_cash, tenant_id, account_id, terminal_code) values (null, ${resolvedBranchId}, ${locationId}, ${auth.userId}, ${openingCash}, ${note}, 'open', ${openingCash}, ${scope.tenantId}, ${scope.accountId}, ${terminalCode}) returning id`.execute(trx);
       } catch (err) {
         const code = (err as { code?: unknown })?.code;
-        if (code === '23505') throw new AppError('توجد وردية مفتوحة بالفعل على هذه المحطة في الفرع', 'SHIFT_TERMINAL_OCCUPIED', 400);
+        if (code === '23505') {
+          // Race backstop: two concurrent opens slipped past the
+          // pre-checks. Resolve the occupier best-effort on a
+          // separate connection (this transaction is aborted) so
+          // the code still means what the pre-check means — own
+          // shift vs another cashier's shift. Any lookup failure
+          // falls back to the old code; the open is still refused
+          // and no duplicate shift is ever created. Without a
+          // terminal code the index cannot be the conflict source,
+          // so there is nothing to resolve.
+          if (terminalCode) {
+            try {
+              const occupier = await this.db
+                .selectFrom('cashier_shifts')
+                .select(['id', 'opened_by'])
+                .where('tenant_id', '=', scope.tenantId)
+                .where('status', '=', 'open')
+                .where('terminal_code', '=', terminalCode)
+                .executeTakeFirst();
+              if (occupier?.id) {
+                if (Number(occupier.opened_by || 0) === Number(auth.userId || 0)) {
+                  throw new AppError('يوجد وردية مفتوحة بالفعل لهذا المستخدم', 'SHIFT_ALREADY_OPEN', 400);
+                }
+                throw new AppError(
+                  'توجد وردية مفتوحة بالفعل على هذه المحطة في الفرع',
+                  'SHIFT_TERMINAL_OCCUPIED',
+                  400,
+                  { occupyingShiftId: Number(occupier.id), occupyingUserId: Number(occupier.opened_by || 0) },
+                );
+              }
+            } catch (lookupErr) {
+              if (lookupErr instanceof AppError) throw lookupErr;
+            }
+          }
+          throw new AppError('توجد وردية مفتوحة بالفعل على هذه المحطة في الفرع', 'SHIFT_TERMINAL_OCCUPIED', 400);
+        }
         throw err;
       }
       const shiftId = Number(inserted.rows?.[0]?.id || 0);

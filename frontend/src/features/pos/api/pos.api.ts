@@ -321,6 +321,22 @@ export const posApi = {
       `/api/operations/${encodeURIComponent('POST:/api/sales')}/${encodeURIComponent(idempotencyKey)}/reset-failed`,
       { method: 'POST' },
     ),
+  // INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY: the
+  // provisional-shift open is idempotent under x-idempotency-key:
+  // shift.id (operation type POST:/api/cashier-shifts/open). A
+  // first attempt that failed records a 'failed' reservation,
+  // which replays its stored failure on retry — so the sync
+  // checks the status and resets a confirmed-failed row (audited,
+  // owned — R3) before retrying, exactly like offline sales.
+  getShiftOperationStatus: async (idempotencyKey: string) =>
+    http<{ status: string; documentId?: string | null; response?: unknown; errorCode?: string; retryAfterMs?: number }>(
+      `/api/operations/${encodeURIComponent('POST:/api/cashier-shifts/open')}/${encodeURIComponent(idempotencyKey)}/status`,
+    ),
+  resetFailedShiftOperation: async (idempotencyKey: string) =>
+    http<{ reset: boolean }>(
+      `/api/operations/${encodeURIComponent('POST:/api/cashier-shifts/open')}/${encodeURIComponent(idempotencyKey)}/reset-failed`,
+      { method: 'POST' },
+    ),
   listHeldDrafts: async () => unwrapArray<HeldPosDraft>(await http<HeldPosDraft[] | { heldSales: HeldPosDraft[] }>('/api/held-sales'), 'heldSales'),
   saveHeldDraft: async (payload: unknown) => unwrapEntity<HeldPosDraft>(await http<HeldPosDraft | { draft: HeldPosDraft }>('/api/held-sales', { method: 'POST', body: JSON.stringify(payload) }), 'draft'),
   deleteHeldDraft: async (draftId: string) => http(`/api/held-sales/${draftId}`, { method: 'DELETE' }),

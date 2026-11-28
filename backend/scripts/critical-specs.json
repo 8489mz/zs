@@ -452,6 +452,7 @@
     "test/critical/phase1-final-s14-module-documentation.spec.ts",
     "test/critical/phase1-final-r1-offline-below-floor-gate.spec.ts",
     "test/critical/phase1-final-r2-offline-server-timestamp.spec.ts",
-    "test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts"
+    "test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts",
+    "test/critical/phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts"
   ]
 }

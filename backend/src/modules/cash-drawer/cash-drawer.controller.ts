@@ -1,8 +1,20 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import { RequirePermissions, RequireAnyPermission } from '../../core/auth/decorators/permissions.decorator';
 import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
+import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { CashDrawerService } from './cash-drawer.service';
 import { CashDrawerCounterpartService } from './cash-drawer-counterpart.service';
@@ -41,8 +53,23 @@ export class CashDrawerController {
     return this.counterpartService.listCounterpartAccounts(req.authContext!);
   }
 
+  // INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY: the
+  // offline sync opens a provisional shift with
+  // x-idempotency-key: shift.id. Without the interceptor the key
+  // was ignored server-side, so a retry after a lost response
+  // came back as SHIFT_ALREADY_OPEN instead of the shift that was
+  // already created. The interceptor replays the original open
+  // response for the same key, so a retry is idempotent — the
+  // same shift, no duplicate. Unkeyed opens (the online modal
+  // and the drawer mutations) send no key and pass through
+  // unchanged. A first attempt that failed with a business error
+  // records a 'failed' reservation; the offline sync resolves it
+  // through the generic status/reset endpoints before retrying
+  // (the same pattern as offline sales), so a resolved blocker
+  // unblocks the retry instead of replaying the stale failure.
   @Post(['cashier-shifts/open', 'v1/cashier-shifts/open'])
   @RequirePermissions('cashDrawer')
+  @UseInterceptors(IdempotencyInterceptor)
   open(@Body() payload: OpenCashierShiftDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     return this.cashDrawerService.openCashierShift(payload, req.authContext!);
   }

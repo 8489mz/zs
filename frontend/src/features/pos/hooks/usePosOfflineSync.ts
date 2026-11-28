@@ -130,12 +130,75 @@ async function resolveStaleOfflineSale(
   }
 }
 
-async function syncPendingProvisionalShifts(): Promise<'ok' | 'auth_required' | 'network_blocked'> {
+type StaleShiftResolution = 'committed' | 'safe_to_retry' | 'still_processing' | 'auth_required' | 'needs_manual_review';
+
+/**
+ * INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY: the
+ * provisional-shift open is idempotent under x-idempotency-key:
+ * shift.id, so a stale reservation replays its stored result.
+ * A committed open reconciles without a second row; a
+ * confirmed-failed open (no document) is reset — audited, owned
+ * (R3) — so the retry re-executes against the terminal as it is
+ * now instead of replaying the stale failure forever. Mirrors
+ * resolveStaleOfflineSale for sales; the shift key has its own
+ * operation type (POST:/api/cashier-shifts/open).
+ */
+async function resolveStaleProvisionalShift(idempotencyKey: string): Promise<StaleShiftResolution> {
+  try {
+    const result = await posApi.getShiftOperationStatus(idempotencyKey);
+    const status = String(result?.status || '');
+    if (status === 'committed' || result?.documentId) return 'committed';
+    if (status === 'processing') return 'still_processing';
+    if (status === 'failed' && !result?.documentId) {
+      try {
+        const resetRes = await posApi.resetFailedShiftOperation(idempotencyKey);
+        if (resetRes?.reset) return 'safe_to_retry';
+      } catch (resetErr: unknown) {
+        if ((resetErr as { status?: number })?.status === 401) return 'auth_required';
+      }
+      return 'needs_manual_review';
+    }
+    if (status === 'recovery_required') return 'needs_manual_review';
+    return 'safe_to_retry';
+  } catch (err: unknown) {
+    const status = (err as { status?: number })?.status;
+    if (status === 401) return 'auth_required';
+    if (status === 0 || status === 408 || status === 502 || status === 503 || status === 504) {
+      return 'still_processing';
+    }
+    return 'needs_manual_review';
+  }
+}
+
+async function syncPendingProvisionalShifts(): Promise<'ok' | 'auth_required' | 'network_blocked' | 'conflict'> {
   const pendingShifts = getActiveOfflineProvisionalShifts();
   if (pendingShifts.length === 0) return 'ok';
 
   for (const shift of pendingShifts) {
     updateOfflineProvisionalShiftStatus(shift.id, 'syncing');
+    // A stale idempotency reservation for this shift's key
+    // replays its stored result: a committed open reconciles
+    // without a second row, and a confirmed-failed open is reset
+    // (audited, owned — R3) so the retry re-executes against the
+    // terminal as it is now instead of replaying the stale
+    // failure forever.
+    const stale = await resolveStaleProvisionalShift(shift.id);
+    if (stale === 'committed') {
+      updateOfflineProvisionalShiftStatus(shift.id, 'synced');
+      continue;
+    }
+    if (stale === 'auth_required') {
+      updateOfflineProvisionalShiftStatus(shift.id, 'pending_sync', 'انتهت صلاحية الجلسة — سجل الدخول لاستكمال ترحيل الوردية');
+      return 'auth_required';
+    }
+    if (stale === 'still_processing') {
+      updateOfflineProvisionalShiftStatus(shift.id, 'pending_sync');
+      return 'network_blocked';
+    }
+    if (stale === 'needs_manual_review') {
+      updateOfflineProvisionalShiftStatus(shift.id, 'failed', 'تعذر التحقق من حالة فتح الوردية — راجعها يدوياً قبل إعادة المحاولة');
+      continue;
+    }
     try {
       await cashDrawerApi.open(
         {
@@ -156,10 +219,24 @@ async function syncPendingProvisionalShifts(): Promise<'ok' | 'auth_required' | 
         updateOfflineProvisionalShiftStatus(shift.id, 'pending_sync', 'انتهت صلاحية الجلسة — سجل الدخول لاستكمال ترحيل الوردية');
         return 'auth_required';
       }
-      // If a shift is already open for this cashier or terminal on the server, treat as reconciled
-      if (err?.code === 'SHIFT_ALREADY_OPEN' || err?.code === 'SHIFT_TERMINAL_OCCUPIED') {
+      // SHIFT_ALREADY_OPEN fires only for the requesting
+      // cashier's own open shift (the server checks the user
+      // first), so it reconciles exactly like a success.
+      if (err?.code === 'SHIFT_ALREADY_OPEN') {
         updateOfflineProvisionalShiftStatus(shift.id, 'synced');
         continue;
+      }
+      // INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY: the
+      // terminal is occupied by ANOTHER cashier's shift — never
+      // treat it as reconciled. The provisional shift stays
+      // failed with the conflict visible, and the sales replay
+      // stops this round: the sales stay queued (they can never
+      // post into the other cashier's shift — the sale gate is
+      // per-user) instead of piling up silent failures behind a
+      // shift that claims to be synced.
+      if (err?.code === 'SHIFT_TERMINAL_OCCUPIED') {
+        updateOfflineProvisionalShiftStatus(shift.id, 'failed', 'المحطة مشغولة بوردية كاشير آخر — أغلق تلك الوردية أو افتح ورديتك على محطة أخرى');
+        return 'conflict';
       }
       if (err?.status === 0 || err?.status === 408 || err?.status === 502 || err?.status === 503 || err?.status === 504) {
         updateOfflineProvisionalShiftStatus(shift.id, 'pending_sync');
@@ -241,7 +318,7 @@ export function usePosOfflineSync() {
       try {
         // Step 0: Always sync any provisional offline shift BEFORE replaying sales
         const shiftSyncOutcome = await syncPendingProvisionalShifts();
-        if (shiftSyncOutcome === 'auth_required' || shiftSyncOutcome === 'network_blocked') {
+        if (shiftSyncOutcome === 'auth_required' || shiftSyncOutcome === 'network_blocked' || shiftSyncOutcome === 'conflict') {
           return;
         }
         if (getActiveOfflineProvisionalShifts().length === 0) {

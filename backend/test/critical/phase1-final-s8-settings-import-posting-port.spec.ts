@@ -474,7 +474,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP/g) || []).length;
+    const guardCount = (guard.match(/INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -490,11 +490,17 @@ async function main(): Promise<void> {
       .split('&&')
       .map((part) => part.trim().replace(/^ts-node\s+/, ''))
       .filter((part) => part.endsWith('.spec.ts'));
-    assert.equal(specs.length, 453);
-    assert.equal(chain.length, 453);
+    assert.equal(specs.length, 454);
+    assert.equal(chain.length, 454);
     assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 414 specs in order');
-    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts');
-    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts');
+    assert.equal(
+      specs[specs.length - 1],
+      'test/critical/phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts',
+    );
+    assert.equal(
+      chain[chain.length - 1],
+      'test/critical/phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts',
+    );
     for (const [label, specPath] of [
       ['B1', B1_SPEC],
       ['B2', B2_SPEC],
@@ -542,11 +548,13 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('assert.equal(specs.length, 453);') && src.includes('assert.equal(chain.length, 453);'),
+        src.includes('assert.equal(specs.length, 454);') && src.includes('assert.equal(chain.length, 454);'),
         `${label} spec wiring must re-pin to 414`,
       );
       assert.ok(
-        src.includes("specs[specs.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts'"),
+        src.includes(
+          "specs[specs.length - 1], 'test/critical/phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts'",
+        ),
         `${label} spec last-entry must re-pin to the new spec`,
       );
     }
@@ -633,7 +641,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP/g)'),
+        src.includes('guard.match(/INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }
