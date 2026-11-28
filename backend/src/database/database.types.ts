@@ -33,6 +33,8 @@ export interface OperationExecutionTable {
   document_id: string | null;
   response_payload: string | null;
   error_code: string | null;
+  /** INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP (migration 0347): the user who reserved the operation, or NULL for unattributed (legacy / service-level) rows. */
+  created_by_user_id: number | null;
   created_at: ColumnType<Date, string | undefined, never>;
   updated_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;
   completed_at: Date | null;

@@ -451,7 +451,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-OFFLINE-SYNC-SERVER-TIMESTAMP/g) || []).length;
+    const guardCount = (guard.match(/INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -467,19 +467,19 @@ async function main(): Promise<void> {
       .split('&&')
       .map((part) => part.trim().replace(/^ts-node\s+/, ''))
       .filter((part) => part.endsWith('.spec.ts'));
-    assert.equal(specs.length, 452);
-    assert.equal(chain.length, 452);
+    assert.equal(specs.length, 453);
+    assert.equal(chain.length, 453);
     assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 450 specs in order');
-    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-r2-offline-server-timestamp.spec.ts');
-    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-r2-offline-server-timestamp.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts');
+    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts');
     for (const [label, specPath] of EARLIER_WIRING) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('assert.equal(specs.length, 452);') && src.includes('assert.equal(chain.length, 452);'),
+        src.includes('assert.equal(specs.length, 453);') && src.includes('assert.equal(chain.length, 453);'),
         `${label} spec wiring must re-pin to 450`,
       );
       assert.ok(
-        src.includes("specs[specs.length - 1], 'test/critical/phase1-final-r2-offline-server-timestamp.spec.ts'"),
+        src.includes("specs[specs.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts'"),
         `${label} spec last-entry must re-pin to the new spec`,
       );
     }
@@ -520,7 +520,7 @@ async function main(): Promise<void> {
     for (const [label, specPath] of EARLIER_GUARD) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-OFFLINE-SYNC-SERVER-TIMESTAMP/g)'),
+        src.includes('guard.match(/INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }
@@ -585,12 +585,12 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000346_loss_prevention_anti_theft_shield.ts';`),
-        `${label} spec highest-migration pin must stay at 0346`,
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';`),
+        `${label} spec highest-migration pin must stay at 0347`,
       );
       assert.ok(
-        src.includes('the 0346 migration must be the highest-numbered migration on disk'),
-        `${label} spec highest-migration message must stay at 0346`,
+        src.includes('the 0347 migration must be the highest-numbered migration on disk'),
+        `${label} spec highest-migration message must stay at 0347`,
       );
     }
     for (const [label, specPath] of [
@@ -601,23 +601,23 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const MIGRATION_FILE = '2040000000346_loss_prevention_anti_theft_shield.ts';`),
-        `${label} spec migration-file pin must stay at 0346`,
+        src.includes(`const MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';`),
+        `${label} spec migration-file pin must stay at 0347`,
       );
-      assert.ok(src.includes('must re-point to 0346'), `${label} spec highest-migration assertions must stay at 0346`);
+      assert.ok(src.includes('must re-point to 0347'), `${label} spec highest-migration assertions must stay at 0347`);
     }
     const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
     assert.ok(
-      s2Src.includes('the 0346 migration must be the highest-numbered migration on disk'),
-      'S2 spec highest-migration assertion must stay at 0346',
+      s2Src.includes('the 0347 migration must be the highest-numbered migration on disk'),
+      'S2 spec highest-migration assertion must stay at 0347',
     );
     assert.ok(
-      s2Src.includes('spec highest-migration pin must re-point to 0346'),
-      'S2 spec §10 pin message must stay at 0346',
+      s2Src.includes('spec highest-migration pin must re-point to 0347'),
+      'S2 spec §10 pin message must stay at 0347',
     );
     assert.ok(
-      s2Src.includes('spec highest-migration message must re-point to 0346'),
-      'S2 spec §10 message must stay at 0346',
+      s2Src.includes('spec highest-migration message must re-point to 0347'),
+      'S2 spec §10 message must stay at 0347',
     );
     const s4Src = fs.readFileSync(S4_SPEC, 'utf8');
     assert.ok(
@@ -628,16 +628,16 @@ async function main(): Promise<void> {
     );
     assert.ok(s4Src.includes('files[files.length - 1],'), 'S4 spec §4 must still compare the highest file on disk');
     assert.ok(
-      s4Src.includes("'2040000000346_loss_prevention_anti_theft_shield.ts',"),
-      'S4 spec §4 highest-migration literal must stay at 0346',
+      s4Src.includes("'2040000000347_operation_executions_created_by.ts',"),
+      'S4 spec §4 highest-migration literal must stay at 0347',
     );
     assert.ok(
-      s4Src.includes('the 0346 migration must be the highest-numbered migration on disk'),
-      'S4 spec highest-migration assertion must stay at 0346',
+      s4Src.includes('the 0347 migration must be the highest-numbered migration on disk'),
+      'S4 spec highest-migration assertion must stay at 0347',
     );
     assert.ok(
-      s4Src.includes('spec highest-migration pin must re-point to 0346'),
-      'S4 spec §9 pin message must stay at 0346',
+      s4Src.includes('spec highest-migration pin must re-point to 0347'),
+      'S4 spec §9 pin message must stay at 0347',
     );
     for (const [label, specPath] of [
       ['S7', S7_SPEC],
@@ -650,8 +650,8 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('2040000000346_loss_prevention_anti_theft_shield.ts'),
-        `${label} spec highest-migration pin must stay at 0346`,
+        src.includes('2040000000347_operation_executions_created_by.ts'),
+        `${label} spec highest-migration pin must stay at 0347`,
       );
     }
   }

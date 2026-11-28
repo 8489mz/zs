@@ -127,7 +127,7 @@ const GUARD_SPEC = path.join(BACKEND, 'test', 'critical', 'architecture-guard.sp
 const ENGINE_MAP = path.join(REPO_ROOT, 'docs', 'ENGINE_MAP.md');
 const CONTROLLER = path.join(BACKEND, 'src', 'modules', 'maritime-freight', 'maritime-freight.controller.ts');
 const MIGRATIONS_DIR = path.join(BACKEND, 'src', 'database', 'migrations');
-const MIGRATION_FILE = '2040000000346_loss_prevention_anti_theft_shield.ts';
+const MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';
 const B1_SPEC = path.join(BACKEND, 'test', 'critical', 'phase1-b1-reports-sales.spec.ts');
 const B2_SPEC = path.join(BACKEND, 'test', 'critical', 'phase1-b2-sales-settings.spec.ts');
 const B3_SPEC = path.join(BACKEND, 'test', 'critical', 'phase1-b3-sales-storefront.spec.ts');
@@ -216,7 +216,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
     CREATE TABLE currency_exchange_rate_history (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean, effective_from timestamptz, created_at timestamptz);
     CREATE TABLE maritime_agent_settlements (id bigserial PRIMARY KEY, tenant_id text, agent_id text, agent_name text, job_id text, job_number text, settlement_type text, currency text, amount numeric, profit_share_percent numeric, local_equivalent_amount numeric, exchange_rate numeric, reference_number text, status text, notes text);
-    CREATE TABLE operation_executions (id serial PRIMARY KEY, tenant_id varchar(50) NOT NULL, account_id varchar(50) NOT NULL, idempotency_key varchar(100) NOT NULL, operation_type varchar(50) NOT NULL, status varchar(50) NOT NULL, request_hash varchar(255) NOT NULL, document_id varchar(100), response_payload text, error_code varchar(100), created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at timestamp);
+    CREATE TABLE operation_executions (id serial PRIMARY KEY, tenant_id varchar(50) NOT NULL, account_id varchar(50) NOT NULL, idempotency_key varchar(100) NOT NULL, operation_type varchar(50) NOT NULL, status varchar(50) NOT NULL, request_hash varchar(255) NOT NULL, document_id varchar(100), response_payload text, error_code varchar(100), created_by_user_id bigint, created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at timestamp);
     CREATE UNIQUE INDEX idx_operation_executions_unique ON operation_executions (tenant_id, account_id, idempotency_key, operation_type);
     INSERT INTO settings VALUES ('t1','currency','EGP'), ('t2','currency','EGP');
     INSERT INTO currency_exchange_rates (tenant_id, currency_code, exchange_rate, is_base) VALUES ('t1','EGP',1,true),('t1','USD',48,false),('t2','EGP',1,true),('t2','USD',48,false);
@@ -613,7 +613,7 @@ async function main(): Promise<void> {
     assert.equal(
       files[files.length - 1],
       MIGRATION_FILE,
-      'the 0346 migration must be the highest-numbered migration on disk',
+      'the 0347 migration must be the highest-numbered migration on disk',
     );
     const engineMap = fs.readFileSync(ENGINE_MAP, 'utf8');
     assert.ok(engineMap.includes(NEW_INV), 'the engine-map idempotency row must cite the new INV');
@@ -635,7 +635,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-OFFLINE-SYNC-SERVER-TIMESTAMP/g) || []).length;
+    const guardCount = (guard.match(/INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -651,11 +651,11 @@ async function main(): Promise<void> {
       .split('&&')
       .map((part) => part.trim().replace(/^ts-node\s+/, ''))
       .filter((part) => part.endsWith('.spec.ts'));
-    assert.equal(specs.length, 452);
-    assert.equal(chain.length, 452);
+    assert.equal(specs.length, 453);
+    assert.equal(chain.length, 453);
     assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 408 specs in order');
-    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-r2-offline-server-timestamp.spec.ts');
-    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-r2-offline-server-timestamp.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts');
+    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts');
     for (const [label, specPath] of [
       ['B1', B1_SPEC],
       ['B2', B2_SPEC],
@@ -697,11 +697,11 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('assert.equal(specs.length, 452);') && src.includes('assert.equal(chain.length, 452);'),
+        src.includes('assert.equal(specs.length, 453);') && src.includes('assert.equal(chain.length, 453);'),
         `${label} spec wiring must re-pin to 408`,
       );
       assert.ok(
-        src.includes("specs[specs.length - 1], 'test/critical/phase1-final-r2-offline-server-timestamp.spec.ts'"),
+        src.includes("specs[specs.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts'"),
         `${label} spec last-entry must re-pin to the new spec`,
       );
     }
@@ -781,7 +781,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-OFFLINE-SYNC-SERVER-TIMESTAMP/g)'),
+        src.includes('guard.match(/INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }
@@ -841,11 +841,11 @@ async function main(): Promise<void> {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
         src.includes(`const HIGHEST_MIGRATION_FILE = '${MIGRATION_FILE}';`),
-        `${label} spec highest-migration pin must re-point to 0346`,
+        `${label} spec highest-migration pin must re-point to 0347`,
       );
       assert.ok(
-        src.includes('the 0346 migration must be the highest-numbered migration on disk'),
-        `${label} spec highest-migration message must re-point to 0346`,
+        src.includes('the 0347 migration must be the highest-numbered migration on disk'),
+        `${label} spec highest-migration message must re-point to 0347`,
       );
     }
   }

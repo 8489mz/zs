@@ -217,7 +217,7 @@ const CRITICAL_JSON = path.join(BACKEND, 'scripts', 'critical-specs.json');
 const PACKAGE_JSON = path.join(BACKEND, 'package.json');
 const WRITES_SPEC = path.join(BACKEND, 'test', 'critical', 'stock-movements-writes.spec.ts');
 const WRITES_DOC = path.join(REPO_ROOT, 'docs', 'STOCK_MOVEMENTS_WRITES.md');
-const MIGRATION_FILE = '2040000000346_loss_prevention_anti_theft_shield.ts';
+const MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';
 
 const NEW_INV = 'INV-BUSINESS-DATE-R3-CONTINUATION';
 const NEW_SPEC_NAME = 'phase1-final-s5-business-date-r3.spec.ts';
@@ -635,7 +635,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-OFFLINE-SYNC-SERVER-TIMESTAMP/g) || []).length;
+    const guardCount = (guard.match(/INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -651,11 +651,11 @@ async function main(): Promise<void> {
       .split('&&')
       .map((part) => part.trim().replace(/^ts-node\s+/, ''))
       .filter((part) => part.endsWith('.spec.ts'));
-    assert.equal(specs.length, 452);
-    assert.equal(chain.length, 452);
+    assert.equal(specs.length, 453);
+    assert.equal(chain.length, 453);
     assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 411 specs in order');
-    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-r2-offline-server-timestamp.spec.ts');
-    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-r2-offline-server-timestamp.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts');
+    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts');
     for (const [label, specPath] of [
       ['B1', B1_SPEC],
       ['B2', B2_SPEC],
@@ -700,11 +700,11 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('assert.equal(specs.length, 452);') && src.includes('assert.equal(chain.length, 452);'),
+        src.includes('assert.equal(specs.length, 453);') && src.includes('assert.equal(chain.length, 453);'),
         `${label} spec wiring must re-pin to 411`,
       );
       assert.ok(
-        src.includes("specs[specs.length - 1], 'test/critical/phase1-final-r2-offline-server-timestamp.spec.ts'"),
+        src.includes("specs[specs.length - 1], 'test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts'"),
         `${label} spec last-entry must re-pin to the new spec`,
       );
     }
@@ -787,7 +787,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-OFFLINE-SYNC-SERVER-TIMESTAMP/g)'),
+        src.includes('guard.match(/INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }
@@ -848,28 +848,28 @@ async function main(): Promise<void> {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
         src.includes(`const HIGHEST_MIGRATION_FILE = '${MIGRATION_FILE}';`),
-        `${label} spec highest-migration pin must re-point to 0346`,
+        `${label} spec highest-migration pin must re-point to 0347`,
       );
       assert.ok(
-        src.includes('the 0346 migration must be the highest-numbered migration on disk'),
-        `${label} spec highest-migration message must re-point to 0346`,
+        src.includes('the 0347 migration must be the highest-numbered migration on disk'),
+        `${label} spec highest-migration message must re-point to 0347`,
       );
     }
     const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
     assert.ok(
       s2Src.includes(`const MIGRATION_FILE = '${MIGRATION_FILE}';`),
-      'S2 spec migration-file pin must re-point to 0346',
+      'S2 spec migration-file pin must re-point to 0347',
     );
     assert.ok(
-      s2Src.includes('the 0346 migration must be the highest-numbered migration on disk'),
-      'S2 spec highest-migration assertion must re-point to 0346',
+      s2Src.includes('the 0347 migration must be the highest-numbered migration on disk'),
+      'S2 spec highest-migration assertion must re-point to 0347',
     );
     const s3Src = fs.readFileSync(S3_SPEC, 'utf8');
     assert.ok(
       s3Src.includes(`const MIGRATION_FILE = '${MIGRATION_FILE}';`),
-      'S3 spec migration-file pin must re-point to 0346',
+      'S3 spec migration-file pin must re-point to 0347',
     );
-    assert.ok(s3Src.includes('must re-point to 0346'), 'S3 spec highest-migration assertions must re-point to 0346');
+    assert.ok(s3Src.includes('must re-point to 0347'), 'S3 spec highest-migration assertions must re-point to 0347');
   }
 
   console.log('phase1 final slice 5 checks passed (business-date R3 continuation, 411 specs wired)');

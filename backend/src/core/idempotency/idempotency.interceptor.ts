@@ -76,6 +76,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
       idempotencyKey,
       operationType,
       requestHash,
+      // INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP: stamp the
+      // reserving user so a later reset can check ownership.
+      createdByUserId: request.authContext.userId,
     };
 
     return from(this.idempotencyService.reserveOperation(reservation)).pipe(

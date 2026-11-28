@@ -11,6 +11,8 @@ export interface IdempotencyReservation {
   idempotencyKey: string;
   operationType: string;
   requestHash: string;
+  /** INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP (migration 0347): the user who reserved the operation, stamped by the interceptor; absent for service-level reservations. */
+  createdByUserId?: number;
 }
 
 export interface IdempotencyResult {
@@ -147,6 +149,7 @@ export class IdempotencyService {
           operation_type: params.operationType,
           status: 'processing',
           request_hash: params.requestHash,
+          created_by_user_id: params.createdByUserId ?? null,
           created_at: sql`CURRENT_TIMESTAMP`,
           updated_at: sql`CURRENT_TIMESTAMP`,
         })
@@ -313,19 +316,80 @@ export class IdempotencyService {
    * safely under the SAME stable idempotency key without minting a new key.
    * Never touches 'committed', 'processing', 'recovery_required', or any row with a document_id.
    */
+  /**
+   * INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP: resetting a failed
+   * operation is an audited, owned action, not a silent wipe.
+   * Only the user who reserved the operation
+   * (created_by_user_id, stamped by the interceptor) or a
+   * manager/admin may reset it; unattributed rows (legacy, or
+   * service-level reservations with no user) are manager/admin
+   * only. The audit row in pos_audit_events is written in the
+   * SAME transaction, BEFORE the delete, and carries the stored
+   * error being cleared — a reset can never erase its own
+   * evidence. Never touches 'committed', 'processing',
+   * 'recovery_required', or any row with a document_id.
+   */
   async resetTerminalFailedOperation(
-    params: Pick<IdempotencyReservation, 'tenantId' | 'accountId' | 'idempotencyKey' | 'operationType'>,
+    params: Pick<IdempotencyReservation, 'tenantId' | 'accountId' | 'idempotencyKey' | 'operationType'> & {
+      resetByUserId: number;
+      resetByUsername: string;
+      isManagerOrAdmin: boolean;
+    },
   ): Promise<{ reset: boolean }> {
-    const result = await this.db
-      .deleteFrom('operation_executions')
-      .where('tenant_id', '=', params.tenantId)
-      .where('account_id', '=', params.accountId)
-      .where('idempotency_key', '=', params.idempotencyKey)
-      .where('operation_type', '=', params.operationType)
-      .where('status', '=', 'failed')
-      .where('document_id', 'is', null)
-      .executeTakeFirst();
-    return { reset: Number(result.numDeletedRows ?? 0) > 0 };
+    return this.db.transaction().execute(async (trx) => {
+      const row = await trx
+        .selectFrom('operation_executions')
+        .select(['created_by_user_id', 'error_code', 'response_payload'])
+        .where('tenant_id', '=', params.tenantId)
+        .where('account_id', '=', params.accountId)
+        .where('idempotency_key', '=', params.idempotencyKey)
+        .where('operation_type', '=', params.operationType)
+        .where('status', '=', 'failed')
+        .where('document_id', 'is', null)
+        .executeTakeFirst();
+      if (!row) return { reset: false };
+      const ownerUserId = row.created_by_user_id ?? null;
+      if (ownerUserId !== params.resetByUserId && !params.isManagerOrAdmin) {
+        throw new AppError(
+          'لا يمكن إعادة ضبط عملية فاشلة لمستخدم آخر إلا بصلاحية مدير',
+          'IDEMPOTENCY_RESET_NOT_OWNER',
+          403,
+        );
+      }
+      const storedError = row.response_payload ? String(row.response_payload) : null;
+      await trx
+        .insertInto('pos_audit_events')
+        .values({
+          tenant_id: params.tenantId,
+          account_id: params.accountId,
+          event_type: 'offline_idempotency_reset_failed',
+          user_id: params.resetByUserId,
+          sale_id: null,
+          product_id: null,
+          amount: 0,
+          reason: `إعادة ضبط عملية أوفلاين فاشلة ${params.operationType} (${params.idempotencyKey}) بعد خطأ ${row.error_code ?? 'غير معروف'} بواسطة ${params.resetByUsername}`,
+          metadata: JSON.stringify({
+            idempotencyKey: params.idempotencyKey,
+            operationType: params.operationType,
+            errorCode: row.error_code ?? null,
+            responsePayload: storedError ? storedError.slice(0, 2000) : null,
+            ownerUserId,
+            resetByUserId: params.resetByUserId,
+            resetByUsername: params.resetByUsername,
+          }),
+        })
+        .execute();
+      await trx
+        .deleteFrom('operation_executions')
+        .where('tenant_id', '=', params.tenantId)
+        .where('account_id', '=', params.accountId)
+        .where('idempotency_key', '=', params.idempotencyKey)
+        .where('operation_type', '=', params.operationType)
+        .where('status', '=', 'failed')
+        .where('document_id', 'is', null)
+        .execute();
+      return { reset: true };
+    });
   }
 
   /**

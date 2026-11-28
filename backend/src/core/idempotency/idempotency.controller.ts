@@ -105,11 +105,19 @@ export class IdempotencyController {
     if (!tenantId || !accountId) {
       throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
     }
+    const auth = req.authContext!;
     return this.idempotencyService.resetTerminalFailedOperation({
       tenantId,
       accountId,
       operationType,
       idempotencyKey,
+      resetByUserId: auth.userId,
+      resetByUsername: auth.username,
+      // INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP: same
+      // manager/admin list as CashDrawerAuthService
+      // .canReviewPendingShift — an admin (or super_admin /
+      // manager) may reset another cashier's row.
+      isManagerOrAdmin: ['admin', 'super_admin', 'manager'].includes(String(auth.role || '').trim()),
     });
   }
 }
