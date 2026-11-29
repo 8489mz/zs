@@ -77,11 +77,7 @@ export function buildShiftSoldItemsPayload(args: {
         ? String(shift.created_at)
         : '';
   const closedAt =
-    shift.closed_at instanceof Date
-      ? shift.closed_at.toISOString()
-      : shift.closed_at
-        ? String(shift.closed_at)
-        : null;
+    shift.closed_at instanceof Date ? shift.closed_at.toISOString() : shift.closed_at ? String(shift.closed_at) : null;
 
   return {
     shift: {

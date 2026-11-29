@@ -128,9 +128,7 @@ export function buildTopProducts(
     topProductsMap.set(key, item);
   }
 
-  return [...topProductsMap.values()]
-    .sort((a, b) => b.revenue - a.revenue || b.qty - a.qty)
-    .slice(0, limit);
+  return [...topProductsMap.values()].sort((a, b) => b.revenue - a.revenue || b.qty - a.qty).slice(0, limit);
 }
 
 export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTotals) {
