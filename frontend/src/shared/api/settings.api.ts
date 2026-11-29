@@ -1,7 +1,10 @@
 import { http, resolveRequestUrl } from '@/lib/http';
+import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
+import { useAuthStore } from '@/stores/auth-store';
 
 const BACKUP_RESTORE_TIMEOUT_MS = 300_000;
 const CSV_IMPORT_TIMEOUT_MS = 10 * 60 * 1000;
+const CACHED_APP_SETTINGS_KEY = 'zs_cached_app_settings_v1';
 import { unwrapArray, unwrapByKey, type PaginationMeta } from '@/lib/api/contracts';
 import type { AppSettings, Branch, Location } from '@/types/domain';
 import { buildQueryString } from '@/lib/query-string';
@@ -142,8 +145,86 @@ function sanitizeUserPayload(payload: ManagedUserRecord) {
   };
 }
 
+function getActiveSettingsScopeKey(): string | null {
+  try {
+    const auth = useAuthStore.getState();
+    const tenantId = String(auth.tenant?.id || auth.user?.tenantId || '').trim();
+    const accountId = String(auth.tenant?.accountId || auth.user?.accountId || '').trim();
+    if (!tenantId || !accountId) return null;
+    return `${tenantId}::${accountId}`;
+  } catch {
+    return null;
+  }
+}
+
+export function getCachedAppSettingsSync(): AppSettings | undefined {
+  try {
+    if (typeof localStorage === 'undefined') return undefined;
+    const scopeKey = getActiveSettingsScopeKey();
+    if (!scopeKey) return undefined;
+    const raw = localStorage.getItem(CACHED_APP_SETTINGS_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { scopeKey?: string; settings?: AppSettings } | null;
+    if (parsed && parsed.scopeKey === scopeKey && parsed.settings && typeof parsed.settings === 'object') {
+      return parsed.settings;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function saveCachedAppSettings(settings: AppSettings | null | undefined): void {
+  try {
+    if (typeof localStorage === 'undefined' || !settings) return;
+    const scopeKey = getActiveSettingsScopeKey();
+    if (!scopeKey) return;
+    localStorage.setItem(CACHED_APP_SETTINGS_KEY, JSON.stringify({ scopeKey, settings }));
+  } catch {
+    // Non-fatal
+  }
+}
+
+function isOfflineSettingsError(error: unknown): boolean {
+  if ((typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode()) return true;
+  const err = error as { status?: number; code?: string } | null;
+  if (!err) return false;
+  return (
+    err.status === 0 ||
+    err.status === 408 ||
+    err.status === 502 ||
+    err.status === 503 ||
+    err.status === 504 ||
+    err.code === 'network_error' ||
+    err.code === 'timeout'
+  );
+}
+
 export const settingsApi = {
-  settings: async () => unwrapByKey<AppSettings>(await http<AppSettings | { settings: AppSettings }>('/api/settings'), 'settings', {} as AppSettings),
+  settings: async () => {
+    if ((typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode()) {
+      const cached = getCachedAppSettingsSync();
+      if (cached) return cached;
+    }
+    try {
+      const settings = unwrapByKey<AppSettings>(
+        await http<AppSettings | { settings: AppSettings }>('/api/settings', {
+          timeoutMs: 4_500,
+          treatTimeoutAsOffline: true,
+        }),
+        'settings',
+        {} as AppSettings,
+      );
+      saveCachedAppSettings(settings);
+      return settings;
+    } catch (error) {
+      if (isOfflineSettingsError(error)) {
+        const cached = getCachedAppSettingsSync();
+        if (cached) return cached;
+      }
+      throw error;
+    }
+  },
   industryProfiles: () =>
     http<{ profiles: Array<{ key: string; pillar: string; labelAr: string; labelEn: string; descriptionAr: string; defaultRoute: string }> }>(
       '/api/settings/industry-profiles',
@@ -158,7 +239,7 @@ export const settingsApi = {
   update: async (payload: unknown) => {
     const isWrapped = Boolean(payload && typeof payload === 'object' && 'settings' in payload && (payload as any).settings && typeof (payload as any).settings === 'object');
     const body = isWrapped ? payload : { settings: payload };
-    return unwrapByKey<AppSettings>(
+    const updated = unwrapByKey<AppSettings>(
       await http<AppSettings | { settings: AppSettings }>('/api/settings', {
         method: 'PUT',
         body: JSON.stringify(body),
@@ -166,6 +247,8 @@ export const settingsApi = {
       'settings',
       {} as AppSettings,
     );
+    saveCachedAppSettings(updated);
+    return updated;
   },
   createBranch: (payload: unknown) => http<CreateBranchResponse>('/api/branches', { method: 'POST', body: JSON.stringify(payload) }),
   updateBranch: (branchId: string, payload: unknown) => http<{ ok: boolean; branchId: string; branches: Branch[] }>(`/api/branches/${branchId}`, { method: 'PUT', body: JSON.stringify(payload) }),

@@ -3,12 +3,14 @@ import { PosWorkspace } from '@/features/pos/components/PosWorkspace';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { FeatureGate } from '@/shared/components/feature-gate';
 import { getPosAvailability } from '@/features/pos/lib/pos-availability';
+import { getPosBootSnapshotSync } from '@/features/pos/lib/pos-offline-vault';
 
 export function PosPage() {
   const { t } = useTranslation();
-  const { data: settings, isLoading } = useSettingsQuery();
+  const { data: queriedSettings, isLoading } = useSettingsQuery();
+  const settings = queriedSettings ?? getPosBootSnapshotSync()?.settings ?? undefined;
 
-  if (isLoading) {
+  if (isLoading && !settings) {
     return (
       <div className="screen-center" style={{ minHeight: '60vh' }}>
         <div className="loading-card">{t('pos.pos_page.s0', "جاري التحقق من إعدادات نقطة البيع...")}</div>

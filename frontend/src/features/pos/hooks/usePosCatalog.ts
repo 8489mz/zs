@@ -63,7 +63,10 @@ export function clearStoredCatalog() {
 
 export function usePosCatalog(search: string, branchId: string, locationId: string, productFilter: string = 'all', selectedCategoryId: string | null = null) {
   const activeTenantId = getActiveTenantId();
-  const [cacheState, setCacheState] = useState<{ tenantId: string; products: Product[] }>({ tenantId: '', products: [] });
+  const [cacheState, setCacheState] = useState<{ tenantId: string; products: Product[] }>(() => ({
+    tenantId: activeTenantId,
+    products: activeTenantId ? getStoredCatalog() : [],
+  }));
   const parsedSearch = parseQuantityPrefixQuery(search);
   const trimmedSearch = parsedSearch.cleanQuery;
   const debouncedSearch = useDebouncedValue(trimmedSearch, 250);

@@ -72,11 +72,11 @@ export function usePosWorkspaceMutations({ queryClient, storedHeld }: { queryCli
     placeholderData: (prev) => {
       if (prev) return prev;
       const snap = getPosBootSnapshotSync();
-      if (!snap?.openShifts?.length) return undefined;
-      const cachedRows = snap.openShifts as unknown as CashierShift[];
+      if (!snap || (!snap.hasOpenShifts && !snap.openShifts?.length)) return undefined;
+      const cachedRows = (snap.openShifts || []) as unknown as CashierShift[];
       return {
         rows: cachedRows,
-        pagination: { page: 1, pageSize: 50, totalItems: cachedRows.length, totalPages: 1, rangeStart: 1, rangeEnd: cachedRows.length },
+        pagination: { page: 1, pageSize: 50, totalItems: cachedRows.length, totalPages: 1, rangeStart: cachedRows.length ? 1 : 0, rangeEnd: cachedRows.length },
         summary: { totalItems: cachedRows.length, openShiftCount: cachedRows.length, pendingReviewCount: 0, openShiftDocNo: cachedRows[0]?.docNo || '', totalVariance: 0 },
       };
     },

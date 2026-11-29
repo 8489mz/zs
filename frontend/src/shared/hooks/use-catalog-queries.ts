@@ -6,6 +6,7 @@ import { purchasesApi } from '@/features/purchases/api/purchases.api';
 import { customersApi } from '@/features/customers/api/customers.api';
 import { suppliersApi } from '@/features/suppliers/api/suppliers.api';
 import { settingsApi } from '@/features/settings/api/settings.api';
+import { getCachedAppSettingsSync } from '@/shared/api/settings.api';
 import { maintenanceApi, type MaintenanceListPageResponse } from '@/features/maintenance/api/maintenance.api';
 import { getMaintenanceProfile } from '@/features/maintenance/constants/maintenance-profiles';
 import { costCentersApi } from '@/features/accounting/api/cost-centers.api';
@@ -94,6 +95,7 @@ export function useSettingsQuery(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: queryKeys.settings,
     queryFn: settingsApi.settings,
+    placeholderData: (prev) => prev ?? getCachedAppSettingsSync(),
     staleTime: referenceStaleTime,
     enabled: isExplicitlyEnabled && !isExcludedRoute,
     retry: false,

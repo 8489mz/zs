@@ -99,12 +99,34 @@ export default defineConfig(({ mode }) => {
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        globIgnores: ['downloads/**'],
+        globIgnores: [
+          'downloads/**',
+          'assets/aistudio/**',
+          'assets/products/**',
+          'test-samples/**',
+          'catalog/**',
+          '*.apk',
+          'test-knockout.html',
+          '**/vendor-pdfjs-*.js',
+          '**/vendor-jspdf-*.js',
+          '**/vendor-xlsx-*.js',
+          '**/vendor-html2canvas-*.js',
+        ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\/.*/, /^\/downloads\/.*/],
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/.*\.(?:js|css|woff2|png|svg|webp|jpg|ico)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'app-static-assets-v1',
+              expiration: { maxEntries: 350, maxAgeSeconds: 60 * 60 * 24 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',

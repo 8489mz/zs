@@ -116,6 +116,28 @@ describe('POS SaaS Offline Vault & Circuit Breaker', () => {
     expect(getOfflineSalesQueue()).toHaveLength(1);
   });
 
+  it('merges concurrent parallel boot snapshot writes without race overwrites and tracks empty arrays', async () => {
+    await Promise.all([
+      savePosBootSnapshot({ settings: { currency: 'EGP', taxRate: 14, storeName: 'متجر التوازي' } as unknown as AppSettings }),
+      savePosBootSnapshot({ branches: [{ id: '1', name: 'فرع 1' }] as unknown as Branch[] }),
+      savePosBootSnapshot({ locations: [] }),
+      savePosBootSnapshot({ customers: [] }),
+      savePosBootSnapshot({ openShifts: [{ id: '777', docNo: 'SHIFT-261129-0001', status: 'open' }] }),
+    ]);
+
+    const snap = getPosBootSnapshotSync();
+    expect(snap?.settings?.storeName).toBe('متجر التوازي');
+    expect(snap?.branches).toHaveLength(1);
+    expect(snap?.locations).toEqual([]);
+    expect(snap?.customers).toEqual([]);
+    expect(snap?.openShifts).toHaveLength(1);
+    expect(snap?.hasSettings).toBe(true);
+    expect(snap?.hasBranches).toBe(true);
+    expect(snap?.hasLocations).toBe(true);
+    expect(snap?.hasCustomers).toBe(true);
+    expect(snap?.hasOpenShifts).toBe(true);
+  });
+
   it('opens and closes the fast-offline network circuit breaker when WAN drops while LAN stays up', () => {
     expect(isFastOfflineMode()).toBe(false);
     markNetworkFailure('http_timeout');

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DEFAULT_STORE_NAME, DEFAULT_THEME } from '@/config/app-defaults';
 import { ApiError, ensureAuthStateVersion } from '@/lib/http';
+import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
 import { clearQueryClientData } from '@/lib/query-client-session';
 import { authApi } from '@/shared/api/auth';
 import { activationApi } from '@/shared/api/activation';
@@ -35,7 +36,7 @@ export function useBootstrapAuth() {
 
     const checkAuth = async (retries = 3) => {
       // FAST-PATH 2: If device is strictly offline and session exists, stay ready immediately without wasting time on network calls.
-      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+      const isOffline = (typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode();
       if (isOffline) {
         if (offlineSession) {
           return;
@@ -107,11 +108,22 @@ export function useBootstrapAuth() {
         }
 
         const error = meResult.reason;
-        if (!(error instanceof ApiError) || error.status !== 401) {
+        const isExplicitAuthDenial = error instanceof ApiError && [401, 403].includes(error.status);
+        if (!isExplicitAuthDenial && offlineSession) {
+          setSession(offlineSession);
+          setAppGate('ready', status);
+          return;
+        }
+        if (!isExplicitAuthDenial) {
           console.error('bootstrap_auth_failed', error);
         }
         await resetTo('login', status);
       } catch (error) {
+        if (offlineSession && !(error instanceof ApiError && [401, 403].includes(error.status))) {
+          setSession(offlineSession);
+          setAppGate('ready');
+          return;
+        }
         console.error('bootstrap_auth_failed', error);
         await resetTo('login');
       }

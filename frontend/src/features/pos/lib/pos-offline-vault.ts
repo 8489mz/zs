@@ -25,6 +25,8 @@ export const POS_PROVISIONAL_SHIFTS_EVENT = 'pos-provisional-shifts-updated';
 export const POS_LOCAL_HELD_EVENT = 'pos-local-held-updated';
 export const POS_LOCAL_CUSTOMERS_EVENT = 'pos-local-customers-updated';
 
+export const POS_BOOT_SNAPSHOT_EVENT = 'pos-boot-snapshot-updated';
+
 export interface PosBootSnapshotRecord {
   scopeKey: string;
   tenantId: string;
@@ -34,6 +36,11 @@ export interface PosBootSnapshotRecord {
   locations: Location[];
   openShifts: Array<Record<string, unknown>>;
   customers: Customer[];
+  hasSettings?: boolean;
+  hasBranches?: boolean;
+  hasLocations?: boolean;
+  hasOpenShifts?: boolean;
+  hasCustomers?: boolean;
   updatedAt: string;
 }
 
@@ -171,6 +178,12 @@ function safeWriteLsJson(key: string, value: unknown): void {
   }
 }
 
+function emitVaultEvent(eventName: string): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(eventName));
+  }
+}
+
 function makeUuid(prefix = ''): string {
   const core = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -233,6 +246,8 @@ export async function getPosBootSnapshotAsync(): Promise<PosBootSnapshotRecord |
   return getPosBootSnapshotSync();
 }
 
+let bootSnapshotWriteQueue: Promise<void> = Promise.resolve();
+
 export async function savePosBootSnapshot(patch: {
   settings?: AppSettings | null;
   branches?: Branch[];
@@ -243,20 +258,27 @@ export async function savePosBootSnapshot(patch: {
   const scope = getActivePosVaultScope();
   if (!scope) return;
 
-  const existing = (await getPosBootSnapshotAsync()) || getPosBootSnapshotSync();
+  // Merge synchronously in memory FIRST so parallel boot fetches (settings, branches,
+  // locations, customers, openShifts) never race and overwrite each other's fields.
+  const syncExisting = getPosBootSnapshotSync();
   const mergedCustomers = patch.customers !== undefined
     ? patch.customers.slice(0, MAX_CACHED_CUSTOMERS)
-    : (existing?.customers || []);
+    : (syncExisting?.customers || []);
 
   const nextRecord: PosBootSnapshotRecord = {
     scopeKey: scope.scopeKey,
     tenantId: scope.tenantId,
     accountId: scope.accountId,
-    settings: patch.settings !== undefined ? patch.settings : (existing?.settings ?? null),
-    branches: patch.branches !== undefined ? patch.branches : (existing?.branches ?? []),
-    locations: patch.locations !== undefined ? patch.locations : (existing?.locations ?? []),
-    openShifts: patch.openShifts !== undefined ? patch.openShifts : (existing?.openShifts ?? []),
+    settings: patch.settings !== undefined ? patch.settings : (syncExisting?.settings ?? null),
+    branches: patch.branches !== undefined ? patch.branches : (syncExisting?.branches ?? []),
+    locations: patch.locations !== undefined ? patch.locations : (syncExisting?.locations ?? []),
+    openShifts: patch.openShifts !== undefined ? patch.openShifts : (syncExisting?.openShifts ?? []),
     customers: mergedCustomers,
+    hasSettings: patch.settings !== undefined ? Boolean(patch.settings) : Boolean(syncExisting?.hasSettings || syncExisting?.settings),
+    hasBranches: patch.branches !== undefined ? true : Boolean(syncExisting?.hasBranches || syncExisting?.branches?.length),
+    hasLocations: patch.locations !== undefined ? true : Boolean(syncExisting?.hasLocations || syncExisting?.locations?.length),
+    hasOpenShifts: patch.openShifts !== undefined ? true : Boolean(syncExisting?.hasOpenShifts || syncExisting?.openShifts?.length),
+    hasCustomers: patch.customers !== undefined ? true : Boolean(syncExisting?.hasCustomers || syncExisting?.customers?.length),
     updatedAt: new Date().toISOString(),
   };
 
@@ -267,20 +289,27 @@ export async function savePosBootSnapshot(patch: {
     ...nextRecord,
     customers: nextRecord.customers.slice(0, 80),
   });
+  emitVaultEvent(POS_BOOT_SNAPSHOT_EVENT);
 
   if (isIndexedDbSupported()) {
-    try {
-      const db = await openVaultDb();
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE_BOOT_SNAPSHOTS, 'readwrite');
-        tx.objectStore(STORE_BOOT_SNAPSHOTS).put(nextRecord);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
+    bootSnapshotWriteQueue = bootSnapshotWriteQueue
+      .catch(() => {})
+      .then(async () => {
+        try {
+          const latest = memoryBootSnapshots.get(scope.scopeKey) || nextRecord;
+          const db = await openVaultDb();
+          await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction(STORE_BOOT_SNAPSHOTS, 'readwrite');
+            tx.objectStore(STORE_BOOT_SNAPSHOTS).put(latest);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+          });
+        } catch {
+          // Non-fatal
+        }
       });
-    } catch {
-      // Non-fatal
-    }
+    await bootSnapshotWriteQueue;
   }
 }
 

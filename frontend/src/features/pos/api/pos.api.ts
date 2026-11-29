@@ -8,11 +8,17 @@ import {
   getPosBootSnapshotSync,
   savePosBootSnapshot,
 } from '@/features/pos/lib/pos-offline-vault';
+import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
 
 const POS_INTERACTIVE_SALE_TIMEOUT_MS = 4_500;
+const POS_READ_BOOT_TIMEOUT_MS = 4_000;
+
+function isStrictlyOfflineNow(): boolean {
+  return (typeof navigator !== 'undefined' && navigator.onLine === false) || isFastOfflineMode();
+}
 
 function isOfflineReadFallbackError(error: unknown): boolean {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  if (isStrictlyOfflineNow()) return true;
   const err = error as { status?: number; code?: string } | null;
   if (!err) return false;
   return (
@@ -180,23 +186,17 @@ export const posApi = {
       total: number; netLineTotal: number | null; allocatedTax: number | null; serials: string[] }>;
   } }>(`/api/sales/${id}`),
   getCatalogVersion: () => http<{ version: string; totalCount: number; lastUpdatedAt: string }>('/api/catalog/pos-products/version'),
-  lookupProducts: async (params: PosLookupParams = {}) => unwrapArray<Product>(await http<Product[] | { products: Product[] }>(buildPosLookupPath(params)), 'products'),
+  lookupProducts: async (params: PosLookupParams = {}) =>
+    unwrapArray<Product>(
+      await http<Product[] | { products: Product[] }>(buildPosLookupPath(params), {
+        timeoutMs: params.fullCatalog ? 30_000 : POS_READ_BOOT_TIMEOUT_MS,
+        treatTimeoutAsOffline: !params.fullCatalog,
+      }),
+      'products',
+    ),
   customers: async (params?: { search?: string; limit?: number; recentIds?: string[] }) => {
-    const searchParams = new URLSearchParams();
-    if (params?.search) searchParams.set('search', params.search);
-    if (params?.limit) searchParams.set('limit', String(params.limit));
-    if (params?.recentIds?.length) searchParams.set('recentIds', params.recentIds.join(','));
-    const query = searchParams.toString();
-    try {
-      const online = unwrapArray<Customer>(await http<Customer[] | { customers: Customer[] }>(`/api/customers${query ? `?${query}` : ''}`), 'customers');
-      if (!params?.search) {
-        void savePosBootSnapshot({ customers: online });
-      }
-      const localQuick = getOfflineQuickCustomers();
-      return localQuick.length > 0 ? [...localQuick, ...online] : online;
-    } catch (error) {
-      if (!isOfflineReadFallbackError(error)) throw error;
-      const snapshot = (await getPosBootSnapshotAsync()) || getPosBootSnapshotSync();
+    const resolveOfflineCustomers = async () => {
+      const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
       const combined = [...getOfflineQuickCustomers(), ...(snapshot?.customers || [])];
       const term = String(params?.search || '').trim().toLowerCase();
       const filtered = term
@@ -206,6 +206,31 @@ export const posApi = {
           )
         : combined;
       return params?.limit ? filtered.slice(0, params.limit) : filtered;
+    };
+    if (isStrictlyOfflineNow()) {
+      return resolveOfflineCustomers();
+    }
+    const searchParams = new URLSearchParams();
+    if (params?.search) searchParams.set('search', params.search);
+    if (params?.limit) searchParams.set('limit', String(params.limit));
+    if (params?.recentIds?.length) searchParams.set('recentIds', params.recentIds.join(','));
+    const query = searchParams.toString();
+    try {
+      const online = unwrapArray<Customer>(
+        await http<Customer[] | { customers: Customer[] }>(`/api/customers${query ? `?${query}` : ''}`, {
+          timeoutMs: POS_READ_BOOT_TIMEOUT_MS,
+          treatTimeoutAsOffline: true,
+        }),
+        'customers',
+      );
+      if (!params?.search) {
+        void savePosBootSnapshot({ customers: online });
+      }
+      const localQuick = getOfflineQuickCustomers();
+      return localQuick.length > 0 ? [...localQuick, ...online] : online;
+    } catch (error) {
+      if (!isOfflineReadFallbackError(error)) throw error;
+      return resolveOfflineCustomers();
     }
   },
   customerPosSummary: (customerId: string) => http<PosCustomerSummary>(`/api/customers/${customerId}/pos-summary`),
@@ -222,38 +247,69 @@ export const posApi = {
       body: JSON.stringify({ address }),
     }),
   settings: async () => {
+    if (isStrictlyOfflineNow()) {
+      const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
+      if (snapshot?.settings) return snapshot.settings;
+    }
     try {
-      const settings = unwrapByKey<AppSettings>(await http<AppSettings | { settings: AppSettings }>('/api/settings'), 'settings', {} as AppSettings);
+      const settings = unwrapByKey<AppSettings>(
+        await http<AppSettings | { settings: AppSettings }>('/api/settings', {
+          timeoutMs: POS_READ_BOOT_TIMEOUT_MS,
+          treatTimeoutAsOffline: true,
+        }),
+        'settings',
+        {} as AppSettings,
+      );
       void savePosBootSnapshot({ settings });
       return settings;
     } catch (error) {
       if (!isOfflineReadFallbackError(error)) throw error;
-      const snapshot = (await getPosBootSnapshotAsync()) || getPosBootSnapshotSync();
+      const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
       if (snapshot?.settings) return snapshot.settings;
       throw error;
     }
   },
   branches: async () => {
+    if (isStrictlyOfflineNow()) {
+      const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
+      if (snapshot && (snapshot.hasBranches || snapshot.branches?.length)) return snapshot.branches;
+    }
     try {
-      const branches = unwrapArray<Branch>(await http<Branch[] | { branches: Branch[] }>('/api/branches'), 'branches');
+      const branches = unwrapArray<Branch>(
+        await http<Branch[] | { branches: Branch[] }>('/api/branches', {
+          timeoutMs: POS_READ_BOOT_TIMEOUT_MS,
+          treatTimeoutAsOffline: true,
+        }),
+        'branches',
+      );
       void savePosBootSnapshot({ branches });
       return branches;
     } catch (error) {
       if (!isOfflineReadFallbackError(error)) throw error;
-      const snapshot = (await getPosBootSnapshotAsync()) || getPosBootSnapshotSync();
-      if (snapshot?.branches?.length) return snapshot.branches;
+      const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
+      if (snapshot && (snapshot.hasBranches || snapshot.branches?.length)) return snapshot.branches;
       throw error;
     }
   },
   locations: async () => {
+    if (isStrictlyOfflineNow()) {
+      const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
+      if (snapshot && (snapshot.hasLocations || snapshot.locations?.length)) return snapshot.locations;
+    }
     try {
-      const locations = unwrapArray<Location>(await http<Location[] | { locations: Location[] }>('/api/locations'), 'locations');
+      const locations = unwrapArray<Location>(
+        await http<Location[] | { locations: Location[] }>('/api/locations', {
+          timeoutMs: POS_READ_BOOT_TIMEOUT_MS,
+          treatTimeoutAsOffline: true,
+        }),
+        'locations',
+      );
       void savePosBootSnapshot({ locations });
       return locations;
     } catch (error) {
       if (!isOfflineReadFallbackError(error)) throw error;
-      const snapshot = (await getPosBootSnapshotAsync()) || getPosBootSnapshotSync();
-      if (snapshot?.locations?.length) return snapshot.locations;
+      const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
+      if (snapshot && (snapshot.hasLocations || snapshot.locations?.length)) return snapshot.locations;
       throw error;
     }
   },

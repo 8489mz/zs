@@ -129,11 +129,15 @@ export function applyPosOrderTypeChange(
 
 export function usePosWorkspace() {
   const state = usePosWorkspaceState();
-  const bootSnapshot = useMemo(() => getPosBootSnapshotSync(), []);
+  const authScopeKey = useAuthStore(
+    (entry) => `${entry.tenant?.id || entry.user?.tenantId || ''}::${entry.tenant?.accountId || entry.user?.accountId || ''}`,
+  );
+  const bootSnapshot = useMemo(() => getPosBootSnapshotSync(), [authScopeKey]);
   const customersQuery = useQuery({
     queryKey: queryKeys.posCustomers,
     queryFn: () => posApi.customers({ limit: 50 }),
-    placeholderData: (prev) => prev ?? (bootSnapshot?.customers?.length ? bootSnapshot.customers : undefined),
+    placeholderData: (prev) =>
+      prev ?? (bootSnapshot && (bootSnapshot.hasCustomers || bootSnapshot.customers.length > 0) ? bootSnapshot.customers : undefined),
     staleTime: posReferenceStaleTime,
   });
   const settingsQuery = useQuery({
@@ -145,13 +149,15 @@ export function usePosWorkspace() {
   const branchesQuery = useQuery({
     queryKey: queryKeys.posBranches,
     queryFn: posApi.branches,
-    placeholderData: (prev) => prev ?? (bootSnapshot?.branches?.length ? bootSnapshot.branches : undefined),
+    placeholderData: (prev) =>
+      prev ?? (bootSnapshot && (bootSnapshot.hasBranches || bootSnapshot.branches.length > 0) ? bootSnapshot.branches : undefined),
     staleTime: posReferenceStaleTime,
   });
   const locationsQuery = useQuery({
     queryKey: queryKeys.posLocations,
     queryFn: posApi.locations,
-    placeholderData: (prev) => prev ?? (bootSnapshot?.locations?.length ? bootSnapshot.locations : undefined),
+    placeholderData: (prev) =>
+      prev ?? (bootSnapshot && (bootSnapshot.hasLocations || bootSnapshot.locations.length > 0) ? bootSnapshot.locations : undefined),
     staleTime: posReferenceStaleTime,
   });
 
