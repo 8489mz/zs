@@ -1,5 +1,10 @@
 import { http, resolveRequestUrl } from '@/lib/http';
 
+// Long-running tenant lifecycle mutations (deleteTenant / wipeTenantData / seedTenantDemo)
+// match the backend transaction-scoped statement_timeout of 180s so large tenants never trip
+// the default 30s browser fetch abort (HTTP 499) while the server is still committing cleanly.
+const TENANT_LIFECYCLE_TIMEOUT_MS = 180_000;
+
 export interface SaasDiagnosticRow {
   id: number;
   clientName: string;
@@ -157,6 +162,7 @@ export const saasAdminApi = {
     http<{ ok: boolean; message?: string }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/delete`, {
       method: 'POST',
       body: JSON.stringify(payload),
+      timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS,
     }),
   updateTenantSlug: (id: string, slug: string) =>
     http<{ success: boolean; oldSlug: string; newSlug: string; message: string }>(
@@ -198,12 +204,12 @@ export const saasAdminApi = {
   seedTenantDemo: (id: string, payload: { activityType: string; wipeExisting?: boolean; seedSales?: boolean; seedOnlineOrders?: boolean }) =>
     http<{ ok: boolean; message: string; activity?: string; productsCount?: number; salesCount?: number; onlineOrdersCount?: number }>(
       `/api/saas-admin/tenants/${encodeURIComponent(id)}/seed-demo`,
-      { method: 'POST', body: JSON.stringify(payload) },
+      { method: 'POST', body: JSON.stringify(payload), timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS },
     ),
   wipeTenantData: (id: string, payload: { superAdminPassword: string }) =>
     http<{ ok: boolean; message: string }>(
       `/api/saas-admin/tenants/${encodeURIComponent(id)}/wipe-data`,
-      { method: 'POST', body: JSON.stringify(payload) },
+      { method: 'POST', body: JSON.stringify(payload), timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS },
     ),
 };
 
