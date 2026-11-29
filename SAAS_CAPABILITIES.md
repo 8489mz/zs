@@ -14,6 +14,12 @@
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
 
+<a id="saas-tenant-delete-fk-indexes-and-order"></a>
+### تحصين حذف النسخ الكبرى في الساس ضد Timeout المفاتيح الأجنبية (2026-11-29)
+- **السلوك الحالي والحدود:** عند حذف نسخة كبيرة من لوحة إدارة النسخ (`POST /api/saas-admin/tenants/:id/delete`) كان PostgreSQL يتوقف بخطأ `57014 statement_timeout` بسبب مسح $O(N^2)$ على المفاتيح الأجنبية الذاتية غير المفهرسة في `journal_entries` (`reversal_of_entry_id`, `reversed_by_entry_id`) ومفاتيح `products` غير المفهرسة وترتيب الحذف غير الطوبولوجي. أُصلح بثلاث طبقات: (1) فهارس جزئية/محددة في هجرة `2040000000348_tenant_purge_fk_indexes.ts`، (2) ترتيب طوبولوجي للجداول (الأبناء قبل الآباء) عبر `orderTablesForTenantDelete` مع تفريغ الأعمدة الذاتية القابلة للـ `NULL` قبل حذف جدولها، (3) رفع `SET LOCAL statement_timeout = '180000'` داخل معاملة الحذف الموثّقة فقط دون المساس بمهلة الـ 15 ثانية للطلبات العادية.
+- **مصدر التنفيذ:** `backend/src/database/migrations/2040000000348_tenant_purge_fk_indexes.ts`، `backend/src/modules/saas-admin/saas-admin/tenant-delete-order.helper.ts`، `backend/src/modules/saas-admin/saas-admin/saas-admin-lifecycle.ts`.
+- **التحقق:** `backend/test/critical/tenant-delete-fk-order-and-indexes.spec.ts` (نجح على PGlite: الترتيب الطوبولوجي + `up/up/down/up` للهجرة `0348` + حذف مستأجر مترابط بدورة عكس قيود ذاتية مع إبقاء مستأجر آخر سليماً 100%). الثابت: `INV-TENANT-DELETE-FK-INDEXES-AND-TOPOLOGICAL-ORDER`.
+
 <a id="saas-plan-tiers-checkout-alignment"></a>
 ### مواءمة باقات النطاقات `BAND*_L*` وحوكمة تفعيل الموديولات من لوحة الساس (2026-11-17)
 - **السلوك الحالي والحدود:** ربط `PricingCatalogService.levelIdForLegacyPlanCode` و`TenantSubscriptionService.getMySubscription` و`SaasAdminService` و`TenantSubscriptionPage` و`TenantWelcomeShareModal` و`CreateTrialTenantModal` بمحرك توحيد الباقات، بالإضافة إلى توسيع `UpdateTenantPlanModal` و`syncTenantModuleSettingsForPlan` لتغطية `vanSales` و`services` و`weightedBarcode` و`combo` و`crm`، مع إطفاء `vanSalesModuleEnabled = false` تلقائياً في الأنشطة غير المتخصصة وتنفيذ أي استثناءات `-excluded` فوراً وتمكين السوبر أدمن من تعديل الموديولات أثناء التصفح كمالك (`isPlatformImpersonation`).
