@@ -284,7 +284,25 @@ async function main() {
       250,
       'expected cash must stay opening 100 + POS cash 100 + receipt 50',
     );
-    const listing = (await drawer.listCashierShifts({}, cashier3)) as { cashierShifts: Array<Record<string, unknown>> };
+    // Blind-close invariant (ad4c9b0d2): a cashier viewer must not see hydrated
+    // expected/collection figures in the listing; the manager/admin review view
+    // receives the full per-channel hydrated collections breakdown.
+    const cashierListing = (await drawer.listCashierShifts({}, cashier3)) as {
+      cashierShifts: Array<Record<string, unknown>>;
+    };
+    const blindedRow4 = cashierListing.cashierShifts.find((row) => String(row.id) === String(shift4));
+    assert.equal(
+      Number(blindedRow4?.customerCollectionsTotal || 0),
+      0,
+      'cashier blind-close must mask cash collections',
+    );
+    assert.equal(
+      blindedRow4?.customerCollectionsByChannel ?? null,
+      null,
+      'cashier blind-close must mask per-channel collections',
+    );
+
+    const listing = (await drawer.listCashierShifts({}, manager2)) as { cashierShifts: Array<Record<string, unknown>> };
     const row4 = listing.cashierShifts.find((row) => String(row.id) === String(shift4));
     assert.equal(
       Number(row4?.customerCollectionsTotal || 0),
