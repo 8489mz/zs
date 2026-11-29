@@ -167,33 +167,30 @@ async function testMigrationAndLiveDeleteTenant(): Promise<void> {
     await up348(db as unknown as Kysely<unknown>);
     await up348(db as unknown as Kysely<unknown>);
 
+    const expectedIndexes = [
+      'idx_journal_entries_tenant_reversal_of',
+      'idx_journal_entries_tenant_reversed_by',
+      'idx_sale_line_stock_allocations_product_id',
+      'idx_stock_transfer_items_product_id',
+      'idx_stock_count_items_product_id',
+      'idx_treasury_transactions_return_doc_id',
+      'idx_products_supplier_id',
+      'idx_products_category_id',
+      'idx_purchases_exchange_sale_id',
+      'idx_return_documents_exchange_sale_id',
+    ];
     const afterUp = await sql<{ indexname: string }>`
       SELECT indexname FROM pg_indexes
-      WHERE indexname IN (
-        'idx_journal_entries_tenant_reversal_of',
-        'idx_journal_entries_tenant_reversed_by',
-        'idx_sale_line_stock_allocations_product_id',
-        'idx_stock_transfer_items_product_id',
-        'idx_stock_count_items_product_id',
-        'idx_treasury_transactions_return_doc_id',
-        'idx_products_supplier_id',
-        'idx_products_category_id',
-        'idx_purchases_exchange_sale_id',
-        'idx_return_documents_exchange_sale_id'
-      )
+      WHERE indexname = ANY(${expectedIndexes}::text[])
     `.execute(db);
-    assert.equal(afterUp.rows.length, 10, 'all 10 FK indexes must exist after up()');
+    assert.equal(afterUp.rows.length, expectedIndexes.length, 'all 10 FK indexes must exist after up()');
 
     await down348(db as unknown as Kysely<unknown>);
     const afterDown = await sql<{ indexname: string }>`
       SELECT indexname FROM pg_indexes
-      WHERE indexname IN (
-        'idx_journal_entries_tenant_reversal_of',
-        'idx_journal_entries_tenant_reversed_by',
-        'idx_sale_line_stock_allocations_product_id'
-      )
+      WHERE indexname = ANY(${expectedIndexes}::text[])
     `.execute(db);
-    assert.equal(afterDown.rows.length, 0, 'down() must drop all created indexes');
+    assert.equal(afterDown.rows.length, 0, 'down() must drop all 10 created indexes');
 
     await up348(db as unknown as Kysely<unknown>);
     console.log('  PASS §2: migration 0348 up -> up -> down -> up verified');

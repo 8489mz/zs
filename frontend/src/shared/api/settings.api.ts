@@ -200,31 +200,30 @@ function isOfflineSettingsError(error: unknown): boolean {
   );
 }
 
-export const settingsApi = {
-  settings: async () => {
-    if ((typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode()) {
+async function fetchSettingsPayload(): Promise<AppSettings | { settings: AppSettings }> {
+  if ((typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode()) {
+    const cached = getCachedAppSettingsSync();
+    if (cached) return { settings: cached };
+  }
+  try {
+    const raw = await http<AppSettings | { settings: AppSettings }>('/api/settings', {
+      timeoutMs: 4_500,
+      treatTimeoutAsOffline: true,
+    });
+    const settings = unwrapByKey<AppSettings>(raw, 'settings', {} as AppSettings);
+    saveCachedAppSettings(settings);
+    return { settings };
+  } catch (error) {
+    if (isOfflineSettingsError(error)) {
       const cached = getCachedAppSettingsSync();
-      if (cached) return cached;
+      if (cached) return { settings: cached };
     }
-    try {
-      const settings = unwrapByKey<AppSettings>(
-        await http<AppSettings | { settings: AppSettings }>('/api/settings', {
-          timeoutMs: 4_500,
-          treatTimeoutAsOffline: true,
-        }),
-        'settings',
-        {} as AppSettings,
-      );
-      saveCachedAppSettings(settings);
-      return settings;
-    } catch (error) {
-      if (isOfflineSettingsError(error)) {
-        const cached = getCachedAppSettingsSync();
-        if (cached) return cached;
-      }
-      throw error;
-    }
-  },
+    throw error;
+  }
+}
+
+export const settingsApi = {
+  settings: async () => unwrapByKey<AppSettings>(await fetchSettingsPayload(), 'settings', {} as AppSettings),
   industryProfiles: () =>
     http<{ profiles: Array<{ key: string; pillar: string; labelAr: string; labelEn: string; descriptionAr: string; defaultRoute: string }> }>(
       '/api/settings/industry-profiles',
