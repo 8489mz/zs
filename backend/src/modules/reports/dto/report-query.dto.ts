@@ -73,6 +73,11 @@ export class ReportRangeQueryDto {
   @IsBoolean()
   discountedOnly?: boolean;
 
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsOptional()
+  @IsBoolean()
+  includeAllProducts?: boolean;
+
   @IsOptional()
   @IsString()
   role?: string;

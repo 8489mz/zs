@@ -5,9 +5,10 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Button } from '@/shared/ui/button';
-import { ChevronDownIcon, PrinterIcon, SlidersIcon, LockIcon } from '@/shared/components/icons/AppIcons';
+import { ChevronDownIcon, PrinterIcon, ReceiptIcon, SlidersIcon, LockIcon } from '@/shared/components/icons/AppIcons';
 import { cashDrawerApi } from '@/lib/api/cash-drawer';
 import { printXReport } from '@/shared/utils/cash-drawer-receipt';
+import { fetchAndPrintShiftSoldItems } from '@/shared/utils/shift-sold-items-receipt';
 import { useAuthStore } from '@/stores/auth-store';
 import type { PosWorkspaceState } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
 import type { AppSettings } from '@/types/domain';
@@ -94,8 +95,9 @@ export function PosWorkspaceHeaderShiftControls({
                     textAlign: isEn ? 'left' : 'right',
                   }}
                 >
-                  {/* Option 1: X-Report (Hidden for blind-close cashiers so zeroed/expected drawer figures never confuse or leak) */}
+                  {/* Option 1: X-Report & Shift Sold Items (Hidden for blind-close cashiers so zeroed/expected drawer figures never confuse or leak) */}
                   {!isBlindCloseCashier ? (
+                  <>
                   <button
                     type="button"
                     onClick={async () => {
@@ -143,6 +145,47 @@ export function PosWorkspaceHeaderShiftControls({
                       <span style={{ fontSize: '10.5px', color: '#64748b' }}>{t('pos.pos_workspace.pos_workspace_header.s44', "طباعة مبيعات ونقدية الدرج الحالية دون إغلاق")}</span>
                     </div>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsShiftMenuOpen(false);
+                      if (!pos.ownOpenShift?.id) return;
+                      void fetchAndPrintShiftSoldItems(String(pos.ownOpenShift.id), settings?.storeName);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      padding: '9px 10px',
+                      width: '100%',
+                      border: 'none',
+                      background: 'transparent',
+                      borderRadius: '8px',
+                      cursor: 'pointer',
+                      textAlign: isEn ? 'left' : 'right',
+                      color: '#0f172a',
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f5f9'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                  >
+                    <div style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '8px',
+                      background: '#f0fdf4',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}>
+                      <ReceiptIcon size={16} color="#166534" />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>{t('pos.pos_workspace.pos_workspace_header.sold_items_receipt', "مبيعات أصناف الوردية (ريسيت)")}</span>
+                      <span style={{ fontSize: '10.5px', color: '#64748b' }}>{t('pos.pos_workspace.pos_workspace_header.sold_items_receipt_desc', "طباعة كل الأصناف المباعة بالوردية مرتبة من الأعلى للأقل")}</span>
+                    </div>
+                  </button>
+                  </>
                   ) : null}
 
                   {/* Option 2: Emergency / Audit No-Sale Drawer Kick (Desktop only - hidden on mobile) */}

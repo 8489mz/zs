@@ -3,7 +3,13 @@ import { downloadExcelFile, escapeHtml, printHtmlDocument } from '@/lib/browser'
 import { formatCurrency } from '@/lib/format';
 import { reportsApi, type ReportInventoryRow } from '@/features/reports/api/reports.api';
 import type { Customer, ReportSummary } from '@/types/domain';
-import { formatPercent, integerFormatter, inventoryStatusLabel } from '@/features/reports/lib/reports-format';
+import {
+  formatPercent,
+  formatQuantityValue,
+  formatRangeDisplay,
+  integerFormatter,
+  inventoryStatusLabel,
+} from '@/features/reports/lib/reports-format';
 
 export function useReportsWorkspaceActions({
   report,
@@ -18,6 +24,8 @@ export function useReportsWorkspaceActions({
   balancesFilter,
   locationId,
   locations,
+  userId,
+  users,
 }: {
   report: ReportSummary | null;
   submittedRange: { from: string; to: string };
@@ -31,9 +39,19 @@ export function useReportsWorkspaceActions({
   balancesFilter: 'all' | 'high-balance' | 'over-limit';
   locationId?: string;
   locations?: Array<{ id: number | string; name: string }>;
+  userId?: string;
+  users?: Array<{ id?: string | number | null; username?: string; displayName?: string; name?: string }>;
 }) {
-  const shortDateRange = `${new Date(submittedRange.from).toLocaleDateString('en-GB').replace(/\//g, '-')} إلى ${new Date(submittedRange.to).toLocaleDateString('en-GB').replace(/\//g, '-')}`;
+  const shortDateRange = formatRangeDisplay(submittedRange.from, submittedRange.to) || `${new Date(submittedRange.from).toLocaleDateString('en-GB').replace(/\//g, '-')} إلى ${new Date(submittedRange.to).toLocaleDateString('en-GB').replace(/\//g, '-')}`;
   const todayDate = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
+
+  const sortSoldProducts = (sortBy: 'revenue' | 'qty' = 'revenue') =>
+    [...topProducts].sort((a, b) => {
+      if (sortBy === 'qty') {
+        return Number(b.qty || 0) - Number(a.qty || 0) || Number(b.revenue || 0) - Number(a.revenue || 0);
+      }
+      return Number(b.revenue || 0) - Number(a.revenue || 0) || Number(b.qty || 0) - Number(a.qty || 0);
+    });
 
   const exportLowStock = async () => {
     const effectiveLocationId = locationId && locationId !== 'all' ? locationId : undefined;
@@ -72,26 +90,66 @@ export function useReportsWorkspaceActions({
     downloadExcelFile(`التقرير التنفيذي ${shortDateRange}.xlsx`, ['metric', 'value'], executiveRows.map(([metric, value]: [string, number]) => [metric, value]));
   };
 
-  const exportTopProducts = () => {
-    downloadExcelFile(`أعلى الأصناف ${shortDateRange}.xlsx`, ['product', 'qty', 'revenue'], topProducts.map((item) => [item.name, item.qty, item.revenue]));
+  const exportTopProducts = (sortBy: 'revenue' | 'qty' = 'revenue') => {
+    const ordered = sortSoldProducts(sortBy);
+    downloadExcelFile(
+      `مبيعات الأصناف ${shortDateRange}.xlsx`,
+      ['الصنف', 'الكمية', 'الإيراد'],
+      ordered.map((item) => [item.name, item.qty, item.revenue]),
+    );
   };
 
-  const printTopProducts = (format: 'A4' | 'receipt' = 'A4') => {
-    if (!topProducts.length) return;
+  const printTopProducts = (format: 'A4' | 'receipt' = 'A4', sortBy: 'revenue' | 'qty' = 'revenue') => {
+    const ordered = sortSoldProducts(sortBy);
+    if (!ordered.length) return;
     const isReceipt = format === 'receipt';
-    printHtmlDocument(`أعلى الأصناف ${shortDateRange}`, `
+    const totalQty = ordered.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+    const itemsRevenueTotal = ordered.reduce((sum, item) => sum + Number(item.revenue || 0), 0);
+    const invoiceCount = Number(report?.sales.count || 0);
+    const grossSales = Number(report?.sales.total || 0);
+    const returnsAndDiscounts = Number(report?.returns.total || 0);
+    const netSales = Number(report?.sales.netSales || 0);
+    const sortLabel = sortBy === 'qty' ? 'مرتب حسب الأكثر كمية' : 'مرتب حسب الأعلى مبيعاً';
+    const nowDate = new Date();
+    const printedAtStr = `${nowDate.toLocaleDateString('en-GB')} ${nowDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}`;
+
+    const selectedLocation = locationId && locationId !== 'all'
+      ? locations?.find((l) => String(l.id) === String(locationId))?.name
+      : null;
+    const selectedUserObj = userId && userId !== 'all'
+      ? users?.find((u) => String(u.id) === String(userId))
+      : null;
+    const selectedUserLabel = selectedUserObj
+      ? (selectedUserObj.displayName || selectedUserObj.username || selectedUserObj.name || null)
+      : null;
+    const scopeParts = [
+      selectedLocation ? `الفرع/المخزن: ${selectedLocation}` : null,
+      selectedUserLabel ? `الكاشير: ${selectedUserLabel}` : null,
+    ].filter(Boolean);
+
+    printHtmlDocument(`مبيعات الأصناف ${shortDateRange}`, `
       <div class="meta-grid">
-        <div class="meta-box"><strong>الأيام المغطاة</strong><span>${rangeDays} يوم</span></div>
-        <div class="meta-box"><strong>صافي البيع</strong><span>${formatCurrency(report?.sales.netSales || 0)}</span></div>
+        <div class="meta-box" style="${isReceipt ? 'grid-column: 1 / -1;' : ''}"><strong>الفترة</strong><span style="white-space: nowrap;">${escapeHtml(shortDateRange)}</span></div>
+        <div class="meta-box"><strong>عدد الفواتير</strong><span>${invoiceCount} فاتورة</span></div>
+        <div class="meta-box"><strong>الأصناف / الكميات</strong><span>${ordered.length} صنف (${formatQuantityValue(totalQty)})</span></div>
+        ${scopeParts.length ? `<div class="meta-box" style="${isReceipt ? 'grid-column: 1 / -1;' : ''}"><strong>النطاق</strong><span>${escapeHtml(scopeParts.join(' | '))}</span></div>` : ''}
       </div>
       <table>
         <thead><tr><th>الصنف</th><th style="text-align: center;">الكمية</th><th style="text-align: left;">الإيراد</th></tr></thead>
-        <tbody>${topProducts.map((item) => `<tr><td>${escapeHtml(item.name || '—')}</td><td style="text-align: center;">${integerFormatter(item.qty || 0)}</td><td style="text-align: left;">${formatCurrency(item.revenue || 0)}</td></tr>`).join('')}</tbody>
+        <tbody>${ordered.map((item, index) => `<tr><td>${index + 1}. ${escapeHtml(item.name || '—')}</td><td style="text-align: center;">${formatQuantityValue(Number(item.qty || 0))}</td><td style="text-align: left;">${formatCurrency(Number(item.revenue || 0))}</td></tr>`).join('')}</tbody>
       </table>
       <div class="totals">
-        <div><span>إجمالي مبيعات الأصناف المعروضة:</span><strong>${formatCurrency(topProducts.reduce((s, i) => s + (i.revenue || 0), 0))}</strong></div>
+        <div><span>عدد الأصناف المباعة:</span><strong>${ordered.length} صنف (إجمالي الكميات: ${formatQuantityValue(totalQty)})</strong></div>
+        <div><span>إجمالي مبيعات الأصناف:</span><strong>${formatCurrency(itemsRevenueTotal)}</strong></div>
+        ${grossSales > 0 ? `<div><span>إجمالي الفواتير (${invoiceCount}):</span><strong>${formatCurrency(grossSales)}</strong></div>` : ''}
+        ${returnsAndDiscounts > 0 ? `<div><span>المرتجعات والخصومات:</span><strong>${formatCurrency(returnsAndDiscounts)}</strong></div>` : ''}
+        <div><span>صافي البيع للفترة:</span><strong>${formatCurrency(netSales)}</strong></div>
       </div>
-    `, { subtitle: 'أفضل الأصناف مبيعاً خلال النطاق الحالي', pageSize: isReceipt ? 'receipt' : 'A4' });
+    `, {
+      subtitle: `كافة الأصناف المباعة خلال الفترة (${sortLabel})`,
+      pageSize: isReceipt ? 'receipt' : 'A4',
+      footerHtml: `<div style="white-space: nowrap; font-size: ${isReceipt ? '8.5px' : '11px'};">${escapeHtml(shortDateRange)} | <span dir="ltr" style="display: inline-block; white-space: nowrap;">${escapeHtml(printedAtStr)}</span></div>`,
+    });
   };
 
   const printExecutiveSummary = (format: 'A4' | 'receipt' = 'A4') => {
@@ -248,12 +306,11 @@ export function useReportsWorkspaceActions({
     });
 
     if (!sales.length) {
-      alert('لا توجد مبيعات في هذه الفترة المحددة.');
+      toast.info('لا توجد مبيعات في هذه الفترة المحددة.');
       return;
     }
 
-    const dateOptions: Intl.DateTimeFormatOptions = { weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric' };
-    const dateRangeText = `من ${new Date(submittedRange.from).toLocaleDateString('ar-EG', dateOptions)} إلى ${new Date(submittedRange.to).toLocaleDateString('ar-EG', dateOptions)}`;
+    const dateRangeText = `من ${shortDateRange}`;
     const totalSalesAmount = sales.reduce((sum, s) => sum + (s.total || 0), 0);
     const isReceipt = format === 'receipt';
 
@@ -319,7 +376,7 @@ export function useReportsWorkspaceActions({
     });
 
     if (!purchases.length) {
-      alert('لا توجد مشتريات في هذه الفترة المحددة.');
+      toast.info('لا توجد مشتريات في هذه الفترة المحددة.');
       return;
     }
 

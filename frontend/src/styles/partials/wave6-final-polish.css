@@ -317,10 +317,18 @@
 .reports-range-grid,
 .reports-range-grid--compact {
   display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(130px, 150px) !important;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) minmax(125px, 145px) !important;
   gap: 10px !important;
   align-items: flex-end !important;
   margin-bottom: 8px !important;
+}
+
+.reports-datetime-pair {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.35fr) minmax(88px, 0.85fr) !important;
+  gap: 6px !important;
+  width: 100% !important;
+  min-width: 0 !important;
 }
 
 .reports-range-grid .field,
@@ -372,11 +380,15 @@
 }
 
 .reports-range-grid input[type="date"],
-.reports-range-grid--compact input[type="date"] {
-  padding: 6px 10px !important;
+.reports-range-grid--compact input[type="date"],
+.reports-range-grid input[type="time"],
+.reports-range-grid--compact input[type="time"] {
+  padding: 6px 8px !important;
   border: 1px solid #cbd5e1 !important;
   background-color: #ffffff !important;
   color: #0f172a !important;
+  width: 100% !important;
+  min-width: 0 !important;
 }
 
 .reports-range-grid select,

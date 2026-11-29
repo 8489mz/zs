@@ -53,8 +53,8 @@ export type ReportsSectionContentProps = {
   salesDailyAverage: number;
   purchaseDailyAverage: number;
   returnRatePercent: number;
-  exportTopProducts: () => void | Promise<void>;
-  printTopProducts: (format?: 'A4' | 'receipt') => void | Promise<void>;
+  exportTopProducts: (sortBy?: 'revenue' | 'qty') => void | Promise<void>;
+  printTopProducts: (format?: 'A4' | 'receipt', sortBy?: 'revenue' | 'qty') => void | Promise<void>;
   exportLowStock: () => void | Promise<void>;
   exportCustomerBalances: () => void | Promise<void>;
   printCustomerBalances: (format?: 'A4' | 'receipt') => void | Promise<void>;

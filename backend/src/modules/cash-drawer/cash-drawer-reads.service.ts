@@ -637,6 +637,28 @@ export class CashDrawerReadsService {
     return result.rows?.[0] || null;
   }
 
+  async getShiftWithMeta(shiftId: number, auth: AuthContext, queryable?: Kysely<Database>): Promise<ShiftRow | null> {
+    const scope = this.scope(auth);
+    const db = queryable || this.db;
+    const result = await sql<ShiftRow>`
+      select s.id, s.doc_no, s.branch_id, s.location_id, s.opened_by, s.opening_cash, s.opening_note,
+             s.status, s.terminal_code, s.expected_cash, s.counted_cash, s.variance, s.close_note,
+             s.closed_by, s.closed_at, s.created_at,
+             coalesce(b.name, '') as branch_name,
+             coalesce(l.name, '') as location_name,
+             coalesce(ou.username, '') as opened_by_name,
+             coalesce(cu.username, '') as closed_by_name
+      from cashier_shifts s
+      left join branches b on b.id = s.branch_id and b.tenant_id = s.tenant_id
+      left join stock_locations l on l.id = s.location_id and l.tenant_id = s.tenant_id
+      left join users ou on ou.id = s.opened_by and ou.tenant_id = s.tenant_id
+      left join users cu on cu.id = s.closed_by and cu.tenant_id = s.tenant_id
+      where s.tenant_id = ${scope.tenantId} and s.id = ${shiftId}
+      limit 1
+    `.execute(db);
+    return result.rows?.[0] || null;
+  }
+
   async computeShiftExpectedCash(shiftId: number, auth: AuthContext, queryable?: Kysely<Database>): Promise<number> {
     const shift = await this.getShift(shiftId, auth, queryable);
     return shift ? this.computeShiftExpectedCashFromShift(shift, auth, undefined, undefined, queryable) : 0;

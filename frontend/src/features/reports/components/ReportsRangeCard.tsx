@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Field } from '@/shared/ui/field';
 import { Button } from '@/shared/ui/button';
-import { fromDateInputValueEnd, fromDateInputValueStart, toDateInputValue } from '@/features/reports/lib/reports-format';
+import { combineDateAndTimeIso, toDateInputValue, toTimeInputValue } from '@/features/reports/lib/reports-format';
 
 export function ReportsRangeCard({
   from,
@@ -49,10 +49,34 @@ export function ReportsRangeCard({
       </div>
       <div className="reports-range-grid reports-range-grid--compact">
         <Field label={t('reports.reports_range_card.s2', "من")}>
-          <input type="date" value={toDateInputValue(from)} onChange={(event) => onFromChange(fromDateInputValueStart(event.target.value) || from)} />
+          <div className="reports-datetime-pair">
+            <input
+              type="date"
+              value={toDateInputValue(from)}
+              onChange={(event) => onFromChange(combineDateAndTimeIso(event.target.value, toTimeInputValue(from, '00:00'), 'start') || from)}
+            />
+            <input
+              type="time"
+              aria-label={t('reports.reports_range_card.from_time', "وقت البداية")}
+              value={toTimeInputValue(from, '00:00')}
+              onChange={(event) => onFromChange(combineDateAndTimeIso(toDateInputValue(from), event.target.value, 'start') || from)}
+            />
+          </div>
         </Field>
         <Field label={t('reports.reports_range_card.s3', "إلى")}>
-          <input type="date" value={toDateInputValue(to)} onChange={(event) => onToChange(fromDateInputValueEnd(event.target.value) || to)} />
+          <div className="reports-datetime-pair">
+            <input
+              type="date"
+              value={toDateInputValue(to)}
+              onChange={(event) => onToChange(combineDateAndTimeIso(event.target.value, toTimeInputValue(to, '23:59'), 'end') || to)}
+            />
+            <input
+              type="time"
+              aria-label={t('reports.reports_range_card.to_time', "وقت النهاية")}
+              value={toTimeInputValue(to, '23:59')}
+              onChange={(event) => onToChange(combineDateAndTimeIso(toDateInputValue(to), event.target.value, 'end') || to)}
+            />
+          </div>
         </Field>
         <Field label={t('reports.reports_range_card.s4', "الفرع / المخزن")}>
           <select value={locationId || 'all'} onChange={(event) => onLocationChange?.(event.target.value)}>

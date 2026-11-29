@@ -43,6 +43,12 @@ export class CashDrawerController {
     return this.cashDrawerService.listCashierShifts(query, req.authContext!);
   }
 
+  @Get(['cashier-shifts/:id/sold-items', 'v1/cashier-shifts/:id/sold-items'])
+  @RequireAnyPermission('cashDrawer', 'reports', 'accounting')
+  soldItems(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
+    return this.cashDrawerService.getShiftSoldItems(id, req.authContext!);
+  }
+
   // INV-CASH-DRAWER-COUNTERPART-CASHIER-ACCESS: narrow counterpart
   // list for the drawer movement form. Cashiers hold `cashDrawer`
   // by default; the full chart endpoint stays behind

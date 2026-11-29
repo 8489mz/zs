@@ -224,13 +224,18 @@ async function listAllPages<T>(fetchPage: (page: number) => Promise<PagedResult<
 }
 
 export const reportsApi = {
-  summary: (from: string, to: string, options?: { branchId?: string; locationId?: string; userId?: string; discountedOnly?: boolean }) => {
+  summary: (
+    from: string,
+    to: string,
+    options?: { branchId?: string; locationId?: string; userId?: string; discountedOnly?: boolean; includeAllProducts?: boolean },
+  ) => {
     const params: Record<string, string | number | undefined | null> = { from, to };
     if (options?.branchId && options.branchId !== 'all') params.branchId = options.branchId;
     if (options?.locationId && options.locationId !== 'all') params.locationId = options.locationId;
     if (options?.userId && options.userId !== 'all') params.userId = options.userId;
     // F13 (trial problem 18): discounted-invoices-only filter.
     if (options?.discountedOnly) params.discountedOnly = 'true';
+    if (options?.includeAllProducts) params.includeAllProducts = 'true';
     return http<ReportSummary>(`/api/reports/summary${buildQueryString(params)}`);
   },
   // INV-VAN-PROFIT-REP-REPORTING: standalone net-profit view.

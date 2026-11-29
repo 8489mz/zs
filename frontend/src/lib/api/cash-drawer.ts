@@ -24,6 +24,38 @@ interface CashDrawerResponse {
   summary?: CashDrawerSummary;
 }
 
+export interface ShiftSoldItem {
+  name: string;
+  qty: number;
+  revenue: number;
+  ordersCount: number;
+}
+
+export interface ShiftSoldItemsResponse {
+  shift: {
+    id: string;
+    docNo: string;
+    status: string;
+    openedAt: string;
+    closedAt: string | null;
+    openedByName: string;
+    closedByName: string;
+    branchName: string;
+    locationName: string;
+  };
+  summary: {
+    invoiceCount: number;
+    salesTotal: number;
+    discountsTotal: number;
+    returnsTotal: number;
+    netSales: number;
+    itemsCount: number;
+    totalQty: number;
+    itemsRevenueTotal: number;
+  };
+  items: ShiftSoldItem[];
+}
+
 
 export const cashDrawerApi = {
   list: async () => unwrapArray<CashierShift>(await http<CashierShift[] | { cashierShifts: CashierShift[] }>('/api/cashier-shifts'), 'cashierShifts'),
@@ -60,5 +92,6 @@ export const cashDrawerApi = {
     }),
   movement: (id: string, payload: unknown) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/cash-movement`, { method: 'POST', body: JSON.stringify(payload) }),
   close: (id: string, payload: unknown) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/close`, { method: 'POST', body: JSON.stringify(payload) }),
-  reviewClose: (id: string, payload: unknown) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/review-close`, { method: 'POST', body: JSON.stringify(payload) })
+  reviewClose: (id: string, payload: unknown) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/review-close`, { method: 'POST', body: JSON.stringify(payload) }),
+  getSoldItems: (id: string) => http<ShiftSoldItemsResponse>(`/api/cashier-shifts/${id}/sold-items`),
 };

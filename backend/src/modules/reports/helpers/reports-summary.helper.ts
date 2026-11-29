@@ -95,9 +95,22 @@ type SummarySaleItemRow = {
   unit_multiplier?: string | number | null;
 };
 
+export const DEFAULT_TOP_PRODUCTS_LIMIT = 10;
+export const ALL_SOLD_PRODUCTS_MAX_LIMIT = 2000;
+
+export function resolveSummaryProductsLimit(query: ReportRangeQueryDto): number {
+  if (query.includeAllProducts) {
+    return ALL_SOLD_PRODUCTS_MAX_LIMIT;
+  }
+  if (query.limit != null && Number.isFinite(Number(query.limit)) && Number(query.limit) >= 1) {
+    return Math.min(ALL_SOLD_PRODUCTS_MAX_LIMIT, Math.floor(Number(query.limit)));
+  }
+  return DEFAULT_TOP_PRODUCTS_LIMIT;
+}
+
 export function buildTopProducts(
   rows: TopProductAccumulatorRow[],
-  limit = 10,
+  limit = DEFAULT_TOP_PRODUCTS_LIMIT,
 ): Array<{ name: string; qty: number; revenue: number; total: number }> {
   const topProductsMap = new Map<string, { name: string; qty: number; revenue: number; total: number }>();
 
@@ -115,7 +128,9 @@ export function buildTopProducts(
     topProductsMap.set(key, item);
   }
 
-  return [...topProductsMap.values()].sort((a, b) => b.revenue - a.revenue).slice(0, limit);
+  return [...topProductsMap.values()]
+    .sort((a, b) => b.revenue - a.revenue || b.qty - a.qty)
+    .slice(0, limit);
 }
 
 export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTotals) {
@@ -614,6 +629,7 @@ export async function buildReportSummaryAggregates(args: {
     'rd',
   );
 
+  const topProductsLimit = resolveSummaryProductsLimit(query);
   const topProductsQuery = applyDiscountedOnlySalesFilter(
     applyDeliveryRepSalesFilter(
       applyReportScopeFilter(
@@ -640,7 +656,8 @@ export async function buildReportSummaryAggregates(args: {
           .where('si.product_name', 'is not', null)
           .groupBy('si.product_name')
           .orderBy(sql`sum(si.line_total)`, 'desc')
-          .limit(10),
+          .orderBy(sql`sum(si.qty * coalesce(si.unit_multiplier, 1))`, 'desc')
+          .limit(topProductsLimit),
         query,
         's',
       ),

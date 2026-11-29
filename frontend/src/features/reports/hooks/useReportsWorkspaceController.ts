@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/app/query-keys';
 import { referenceDataApi } from '@/services/reference-data.api';
+import { userDirectoryApi } from '@/shared/api/user-directory';
 import { accountingReportsApi } from '@/shared/api/accounting-reports';
 import { reportsApi } from '@/features/reports/api/reports.api';
 import { useReportsOverview } from '@/features/reports/hooks/useReportsOverview';
@@ -11,21 +12,24 @@ import { useReportsWorkspaceActions } from '@/features/reports/hooks/useReportsW
 import { useReportsWorkspaceMetrics } from '@/features/reports/hooks/useReportsWorkspaceMetrics';
 import { useReportsWorkspaceState } from '@/features/reports/hooks/useReportsWorkspaceState';
 import type { ReportsSectionKey } from '@/features/reports/pages/reports.page-config';
-import { formatPercent } from '@/features/reports/lib/reports-format';
+import { formatPercent, isCustomTimeRange } from '@/features/reports/lib/reports-format';
 
 export function useReportsWorkspaceController(currentSection: ReportsSectionKey) {
   const state = useReportsWorkspaceState();
   const locationsQuery = useQuery({ queryKey: queryKeys.locations, queryFn: referenceDataApi.locations });
+  const usersQuery = useQuery({ queryKey: queryKeys.settingsUsers, queryFn: userDirectoryApi.users });
+  const customTimeRange = isCustomTimeRange(state.submittedRange.from, state.submittedRange.to);
   const { reportQuery } = useReportsOverview(state.submittedRange.from, state.submittedRange.to, {
     enabled: ['overview', 'sales', 'purchases'].includes(currentSection),
     locationId: state.submittedLocationId !== 'all' ? state.submittedLocationId : undefined,
     userId: state.submittedUserId !== 'all' ? state.submittedUserId : undefined,
     discountedOnly: state.submittedDiscountedOnly,
+    includeAllProducts: currentSection === 'sales',
   });
   const accountingFinancialSummaryQuery = useQuery({
     queryKey: ['reports', 'accounting-financial-summary', state.submittedRange.from, state.submittedRange.to],
     queryFn: () => accountingReportsApi.financialSummary({ date_from: state.submittedRange.from, date_to: state.submittedRange.to }),
-    enabled: Boolean(state.submittedRange.from && state.submittedRange.to) && ['overview', 'sales', 'treasury'].includes(currentSection),
+    enabled: Boolean(state.submittedRange.from && state.submittedRange.to) && !customTimeRange && ['overview', 'sales', 'treasury'].includes(currentSection),
     retry: false,
   });
   const accountingCashMovementQuery = useQuery({
@@ -82,10 +86,14 @@ export function useReportsWorkspaceController(currentSection: ReportsSectionKey)
   }, { enabled: currentSection === 'employees' });
 
   const report = reportQuery.data ?? null;
-  // F13 (trial problem 27): a user/location scope is active, so the
-  // tenant-wide financial summary must never stand in for the scoped
-  // report on the sales screen (nonzero cards next to a 0.00 summary).
-  const scopeFiltered = state.submittedUserId !== 'all' || state.submittedLocationId !== 'all';
+  // F13 (trial problem 27): a user/location/time scope is active, so the
+  // tenant-wide day-granularity financial summary must never stand in for
+  // the scoped report on the sales screen.
+  const scopeFiltered =
+    state.submittedUserId !== 'all' ||
+    state.submittedLocationId !== 'all' ||
+    state.submittedDiscountedOnly ||
+    customTimeRange;
   const metrics = useReportsWorkspaceMetrics({
     currentSection,
     submittedRange: state.submittedRange,
@@ -110,8 +118,10 @@ export function useReportsWorkspaceController(currentSection: ReportsSectionKey)
     deadStockDays: state.deadStockDays,
     balancesSearch: state.balancesSearch,
     balancesFilter: state.balancesFilter,
-    locationId: state.locationId,
+    locationId: state.submittedLocationId,
     locations: locationsQuery.data,
+    userId: state.submittedUserId,
+    users: usersQuery.data,
   });
 
   return {

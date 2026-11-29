@@ -21,8 +21,8 @@ export function FormSection({
 }: FormSectionProps) {
   return (
     <section className={`document-prototype-section ${className}`.trim()}>
-      <div className={`document-prototype-section-header ${headerClassName}`.trim()} style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div>
+      <div className={`document-prototype-section-header ${headerClassName}`.trim()} style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+        <div style={{ minWidth: 0, flex: '1 1 auto' }}>
           <h3 className="document-prototype-section-title" style={{ margin: 0 }}>{title}</h3>
           {description && (
             <p className="muted small" style={{ margin: '4px 0 0 0', paddingRight: '12px' }}>
@@ -31,7 +31,7 @@ export function FormSection({
           )}
         </div>
         {actions && (
-          <div className="document-prototype-section-actions">
+          <div className="document-prototype-section-actions" style={{ flexShrink: 0 }}>
             {actions}
           </div>
         )}

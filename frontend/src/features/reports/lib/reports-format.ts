@@ -25,6 +25,78 @@ export function toDateInputValue(value: string) {
   return `${year}-${month}-${day}`;
 }
 
+export function toTimeInputValue(value: string, fallback: '00:00' | '23:59' = '00:00'): string {
+  if (!value) return fallback;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return fallback;
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
+export function combineDateAndTimeIso(
+  dateStr: string,
+  timeStr: string,
+  boundary: 'start' | 'end',
+): string {
+  if (!dateStr) return '';
+  const dateParts = dateStr.split('-').map(Number);
+  if (dateParts.length < 3 || dateParts.some((n) => !Number.isFinite(n))) return '';
+  const [year, month, day] = dateParts;
+
+  const fallbackHour = boundary === 'end' ? 23 : 0;
+  const fallbackMinute = boundary === 'end' ? 59 : 0;
+  const timeParts = (timeStr || '').split(':').map(Number);
+  const hasValidTime =
+    timeParts.length >= 2 &&
+    Number.isFinite(timeParts[0]) &&
+    Number.isFinite(timeParts[1]) &&
+    timeParts[0] >= 0 &&
+    timeParts[0] <= 23 &&
+    timeParts[1] >= 0 &&
+    timeParts[1] <= 59;
+  const hours = hasValidTime ? timeParts[0] : fallbackHour;
+  const minutes = hasValidTime ? timeParts[1] : fallbackMinute;
+  const seconds = boundary === 'end' ? 59 : 0;
+  const ms = boundary === 'end' ? 999 : 0;
+
+  const date = new Date(year, month - 1, day, hours, minutes, seconds, ms);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+}
+
+export function isCustomTimeRange(from: string, to: string): boolean {
+  if (!from || !to) return false;
+  return toTimeInputValue(from, '00:00') !== '00:00' || toTimeInputValue(to, '23:59') !== '23:59';
+}
+
+export function formatRangeDisplay(from: string, to: string): string {
+  const start = new Date(from);
+  const end = new Date(to);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return '';
+  if (isCustomTimeRange(from, to)) {
+    const opts: Intl.DateTimeFormatOptions = {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    };
+    return `${start.toLocaleString('ar-EG', opts)} إلى ${end.toLocaleString('ar-EG', opts)}`;
+  }
+  const fromStr = start.toLocaleDateString('en-GB').replace(/\//g, '-');
+  const toStr = end.toLocaleDateString('en-GB').replace(/\//g, '-');
+  return fromStr === toStr ? fromStr : `${fromStr} إلى ${toStr}`;
+}
+
+export function formatQuantityValue(value: number): string {
+  const num = Number(value || 0);
+  if (Number.isInteger(num)) {
+    return new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(num);
+  }
+  return new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 3 }).format(num);
+}
+
 export function fromDateInputValueStart(value: string) {
   if (!value) return '';
   const parts = value.split('-').map(Number);

@@ -13,6 +13,8 @@ import type {
 } from './cash-drawer.types';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
+import { AppError } from '../../common/errors/app-error';
+import type { ShiftSoldItemsPayload } from './helpers/shift-sold-items.helper';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { TransactionHelper } from '../../database/helpers/transaction.helper';
@@ -423,5 +425,16 @@ export class CashDrawerService {
     auth: AuthContext,
   ): Promise<Record<string, unknown>> {
     return this.write.reviewCashierShiftClose(shiftId, payload, auth);
+  }
+
+  async getShiftSoldItems(shiftId: number, auth: AuthContext): Promise<ShiftSoldItemsPayload> {
+    if (auth.role === 'cashier') {
+      throw new AppError('غير مصرح بعرض مبيعات الوردية أثناء الإغلاق الأعمى', 'BLIND_CLOSE_FORBIDDEN', 403);
+    }
+    const shift = await this.reads.getShiftWithMeta(shiftId, auth);
+    if (!shift) {
+      throw new AppError('الوردية غير موجودة', 'SHIFT_NOT_FOUND', 404);
+    }
+    return this.compute.computeShiftSoldItems(shift, auth);
   }
 }

@@ -11,7 +11,7 @@ import { Database } from '../../database/database.types';
 import { ReportRangeQueryDto } from './dto/report-query.dto';
 import { buildPagination, filterScope, parseRange, resolveTenantDayRange } from './helpers/reports-range.helper';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
-import { buildCustomerRfmPayload, buildReportSummaryAggregates, buildReportSummaryPayload } from './helpers/reports-summary.helper';
+import { buildCustomerRfmPayload, buildReportSummaryAggregates, buildReportSummaryPayload, resolveSummaryProductsLimit } from './helpers/reports-summary.helper';
 import {
   buildSalesPurchasesSeries,
   buildSalesPurchasesSeriesComponents,
@@ -164,7 +164,7 @@ export class ReportsService {
         treasuryRows: treasuryRows,
         saleItemsRows: saleItemsRows,
         returnedSaleItemsRows: returnedSaleItemsRows,
-        topProductsLimit: 10,
+        topProductsLimit: resolveSummaryProductsLimit(query),
         deliveryFeeMode,
         storeFleetCommissionRate,
       });
@@ -222,7 +222,7 @@ export class ReportsService {
       totalsOverride: aggregates.totalsOverride,
       cogsOverride: aggregates.cogsOverride,
       topProductsOverride: aggregates.topProductsOverride,
-      topProductsLimit: 10,
+      topProductsLimit: resolveSummaryProductsLimit(query),
       deliveryFeeMode,
       storeFleetCommissionRate,
     });

@@ -12,6 +12,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   PrinterIcon,
+  ReceiptIcon,
   DownloadIcon,
   CopyIcon,
 } from '@/shared/components/icons/AppIcons';
@@ -21,6 +22,7 @@ import { PaginationControls } from '@/shared/components/pagination-controls';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { SINGLE_STORE_MODE } from '@/config/product-scope';
 import { printCashDrawerShiftReceipt } from '@/shared/utils/cash-drawer-receipt';
+import { fetchAndPrintShiftSoldItems } from '@/shared/utils/shift-sold-items-receipt';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import { useIsMobile } from '@/shared/hooks/use-is-mobile';
 import type { CashierShift } from '@/types/domain';
@@ -742,20 +744,17 @@ export function CashDrawerShiftsCard(props: CashDrawerShiftsCardProps) {
                                 type="button"
                                 onClick={() => printCashDrawerShiftReceipt(row)}
                                 title={row.status === 'open' ? t('cash_drawer.cash_drawer_shifts_card.s75', "طباعة تقرير X الاسترشادي (Thermal 80mm)") : t('cash_drawer.cash_drawer_shifts_card.s76', "طباعة تقرير Z النهائي (Thermal 80mm)")}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  padding: '6px 8px',
-                                  borderRadius: '8px',
-                                  background: '#f8fafc',
-                                  color: '#0f172a',
-                                  border: '1px solid #cbd5e1',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.15s',
-                                }}
+                                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '6px 8px', borderRadius: '8px', background: '#f8fafc', color: '#0f172a', border: '1px solid #cbd5e1', cursor: 'pointer' }}
                               >
                                 <PrinterIcon size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void fetchAndPrintShiftSoldItems(String(row.id))}
+                                title={t('cash_drawer.cash_drawer_shifts_card.sold_items_receipt', "طباعة ريسيت مبيعات أصناف الوردية (Thermal 80mm)")}
+                                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '6px 8px', borderRadius: '8px', background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', cursor: 'pointer' }}
+                              >
+                                <ReceiptIcon size={14} />
                               </button>
 
                               <button
@@ -918,23 +917,16 @@ export function CashDrawerShiftsCard(props: CashDrawerShiftsCardProps) {
                 <button
                   type="button"
                   onClick={() => printCashDrawerShiftReceipt(mobileSelectedShift)}
-                  style={{
-                    flex: 1,
-                    padding: '10px 14px',
-                    borderRadius: '8px',
-                    background: '#0f172a',
-                    color: '#ffffff',
-                    border: 'none',
-                    fontWeight: 700,
-                    fontSize: '0.88rem',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px'
-                  }}
+                  style={{ flex: 1, padding: '10px 12px', borderRadius: '8px', background: '#0f172a', color: '#ffffff', border: 'none', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                 >
-                  <PrinterIcon size={16} /> {mobileSelectedShift?.status === 'open' ? t('cash_drawer.cash_drawer_shifts_card.s81', "طباعة تقرير X") : t('cash_drawer.cash_drawer_shifts_card.s82', "طباعة تقرير Z (Z-Report)")}
+                  <PrinterIcon size={15} /> {mobileSelectedShift?.status === 'open' ? t('cash_drawer.cash_drawer_shifts_card.s81', "طباعة تقرير X") : t('cash_drawer.cash_drawer_shifts_card.s82', "طباعة تقرير Z (Z-Report)")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => mobileSelectedShift && void fetchAndPrintShiftSoldItems(String(mobileSelectedShift.id))}
+                  style={{ flex: 1, padding: '10px 12px', borderRadius: '8px', background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                >
+                  <ReceiptIcon size={15} /> {t('cash_drawer.cash_drawer_shifts_card.sold_items_short', "أصناف الوردية")}
                 </button>
                 <button
                   type="button"

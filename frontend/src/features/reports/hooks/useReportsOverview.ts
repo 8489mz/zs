@@ -12,17 +12,19 @@ export function useReportsOverview(
     branchId?: string;
     // F13 (trial problem 18): discounted-invoices-only filter.
     discountedOnly?: boolean;
+    includeAllProducts?: boolean;
   }
 ) {
   const locationId = options?.locationId && options.locationId !== 'all' ? options.locationId : undefined;
   const userId = options?.userId && options.userId !== 'all' ? options.userId : undefined;
   const branchId = options?.branchId && options.branchId !== 'all' ? options.branchId : undefined;
   const discountedOnly = options?.discountedOnly === true;
-  const paramsKey = [locationId || '', userId || '', branchId || '', discountedOnly ? 'discounted' : ''].join(':');
+  const includeAllProducts = options?.includeAllProducts === true;
+  const paramsKey = [locationId || '', userId || '', branchId || '', discountedOnly ? 'discounted' : '', includeAllProducts ? 'allProducts' : ''].join(':');
 
   const reportQuery = useQuery({
     queryKey: [...queryKeys.reportsSummary(from, to), paramsKey],
-    queryFn: () => reportsApi.summary(from, to, { locationId, userId, branchId, discountedOnly }),
+    queryFn: () => reportsApi.summary(from, to, { locationId, userId, branchId, discountedOnly, includeAllProducts }),
     enabled: Boolean(from && to) && (options?.enabled ?? true)
   });
   return { reportQuery };

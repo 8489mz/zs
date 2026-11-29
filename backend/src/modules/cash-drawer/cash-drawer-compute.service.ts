@@ -9,6 +9,11 @@ import {
   computeShiftDiscountSummary as buildShiftDiscountSummary,
   type ShiftDiscountSummary,
 } from './helpers/shift-discount-summary.helper';
+import {
+  buildShiftSoldItemsPayload,
+  type ShiftSoldItemRow,
+  type ShiftSoldItemsPayload,
+} from './helpers/shift-sold-items.helper';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { type TenantScope } from '../../core/auth/utils/tenant-boundary';
 import { Database } from '../../database/database.types';
@@ -606,6 +611,68 @@ export class CashDrawerComputeService {
    * Sales, returns, and collections already used created_at and
    * are unchanged.
    */
+  async computeShiftSoldItems(
+    shift: ShiftRow,
+    auth: AuthContext,
+    queryable?: Kysely<Database>,
+    digits?: MoneyDigits,
+  ): Promise<ShiftSoldItemsPayload> {
+    const scope = this.scope(auth);
+    const db = queryable ?? this.db;
+    const bookDigits = digits ?? currencyMoneyDigits(await tenantBaseCurrency(db, scope.tenantId));
+    const openerId = Number(shift.opened_by || 0);
+    if (!(openerId > 0) || !shift.created_at) {
+      return buildShiftSoldItemsPayload({
+        shift,
+        rawItems: [],
+        invoiceCount: 0,
+        salesTotal: 0,
+        discountsTotal: 0,
+        returnsTotal: 0,
+        digits: bookDigits,
+      });
+    }
+
+    const attribution = this.shiftSaleCashAttribution(scope.tenantId, shift, openerId);
+    const [itemsResult, salesAggResult, discountSummary, saleReturnTotals] = await Promise.all([
+      sql<ShiftSoldItemRow>`
+        with shift_sales as (
+          select s.id
+          from sales s
+          where s.tenant_id = ${scope.tenantId} and s.status = 'posted' and ${attribution}
+        )
+        select
+          coalesce(nullif(trim(si.product_name), ''), 'صنف غير محدد') as product_name,
+          coalesce(sum(si.qty * coalesce(si.unit_multiplier, 1)), 0) as qty,
+          coalesce(sum(si.line_total), 0) as revenue,
+          count(distinct si.sale_id)::int as orders_count
+        from sale_items si
+        inner join shift_sales ss on ss.id = si.sale_id
+        where si.tenant_id = ${scope.tenantId}
+        group by coalesce(nullif(trim(si.product_name), ''), 'صنف غير محدد')
+        order by coalesce(sum(si.line_total), 0) desc, coalesce(sum(si.qty * coalesce(si.unit_multiplier, 1)), 0) desc
+      `.execute(db),
+      sql<{ invoice_count: number; sales_total: number }>`
+        select count(*)::int as invoice_count, coalesce(sum(s.total), 0) as sales_total
+        from sales s
+        where s.tenant_id = ${scope.tenantId} and s.status = 'posted' and ${attribution}
+      `.execute(db),
+      this.computeShiftDiscountSummary(shift, auth, db, bookDigits),
+      this.computeShiftSaleReturnTotals(shift, auth, db, bookDigits),
+    ]);
+
+    const aggRow = salesAggResult.rows?.[0];
+    return buildShiftSoldItemsPayload({
+      shift,
+      rawItems: itemsResult.rows ?? [],
+      invoiceCount: Number(aggRow?.invoice_count || 0),
+      salesTotal: Number(aggRow?.sales_total || 0),
+      discountsTotal: discountSummary.discountTotal,
+      returnsTotal: saleReturnTotals.saleReturnTotal,
+      digits: bookDigits,
+    });
+  }
+
   async computeShiftExpectedCashFromShift(
     shift: ShiftRow,
     auth: AuthContext,

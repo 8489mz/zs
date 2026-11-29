@@ -10,6 +10,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   PrinterIcon,
+  ReceiptIcon,
   CreditCardIcon,
   BuildingIcon,
   TruckIcon,
@@ -19,6 +20,7 @@ import {
   LayersIcon,
 } from '@/shared/components/icons/AppIcons';
 import { printCashDrawerShiftReceipt } from '@/shared/utils/cash-drawer-receipt';
+import { fetchAndPrintShiftSoldItems } from '@/shared/utils/shift-sold-items-receipt';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { currencyMoneyDigits } from '@/shared/utils/money';
@@ -923,15 +925,14 @@ export function CashDrawerReviewDialog(props: CashDrawerReviewDialogProps) {
 
             {/* Action Buttons */}
             <div className="actions compact-actions" style={{ justifyContent: 'space-between', marginTop: '2px' }}>
-              <Button
-                variant="secondary"
-                type="button"
-                onClick={() => shift && printCashDrawerShiftReceipt(shift)}
-                disabled={props.isPending}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: compactView ? '5px 12px' : '7px 16px', fontSize: '0.82rem' }}
-              >
-                <PrinterIcon size={15} /> {t('cash_drawer.cash_drawer_review_dialog.s76', "طباعة تقرير Z (Z-Report)")}
-              </Button>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <Button variant="secondary" type="button" onClick={() => shift && printCashDrawerShiftReceipt(shift)} disabled={props.isPending} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: compactView ? '5px 12px' : '7px 14px', fontSize: '0.82rem' }}>
+                  <PrinterIcon size={15} /> {t('cash_drawer.cash_drawer_review_dialog.s76', "طباعة تقرير Z (Z-Report)")}
+                </Button>
+                <Button variant="secondary" type="button" onClick={() => shift && void fetchAndPrintShiftSoldItems(String(shift.id))} disabled={props.isPending} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: compactView ? '5px 12px' : '7px 14px', fontSize: '0.82rem', background: '#f0fdf4', borderColor: '#bbf7d0', color: '#166534' }}>
+                  <ReceiptIcon size={15} /> {t('cash_drawer.cash_drawer_review_dialog.sold_items_receipt', "أصناف الوردية (ريسيت)")}
+                </Button>
+              </div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <Button variant="secondary" onClick={props.onClose} disabled={props.isPending} style={{ padding: compactView ? '5px 14px' : '7px 18px', fontSize: '0.82rem' }}>
                   {t('cash_drawer.cash_drawer_review_dialog.s77', "إلغاء")}

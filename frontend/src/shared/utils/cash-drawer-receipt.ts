@@ -27,15 +27,28 @@ export interface ShiftReceiptOptions {
 
 export function generateCashDrawerSettlementReceiptHtml(
   shift: CashierShift,
-  storeName?: string,
+  _storeName?: string,
   options?: ShiftReceiptOptions
 ): string {
   const isClosed = Boolean(shift.closedAt || shift.status === 'closed');
   const reportType = options?.reportType || (isClosed ? 'Z' : 'X');
+  const isXReport = reportType === 'X';
   const isKwd = getGlobalSystemCurrency() === 'KWD';
   const movementItems = shift.movementItems || [];
-  const manualCashInItems = movementItems.filter((i) => i.kind === 'cash_in');
-  const cashOutItems = movementItems.filter((i) => i.kind === 'cash_out');
+  const isAttributedSaleRow = (item: { id?: string; kindLabel?: string }) =>
+    String(item.id || '').startsWith('sale-tt-') ||
+    item.kindLabel === 'مبيعات نقدية' ||
+    item.kindLabel === 'عكس نقدية فاتورة بيع';
+  const isCustomerCollectionRow = (item: { id?: string; kindLabel?: string }) =>
+    String(item.id || '').startsWith('cp-') || item.kindLabel === 'تحصيل من عميل آجل';
+
+  const manualCashInItems = movementItems.filter(
+    (i) => i.kind === 'cash_in' && !isAttributedSaleRow(i) && !isCustomerCollectionRow(i),
+  );
+  const customerCollectionItems = movementItems.filter(
+    (i) => i.kind === 'cash_in' && isCustomerCollectionRow(i),
+  );
+  const cashOutItems = movementItems.filter((i) => i.kind === 'cash_out' && !isAttributedSaleRow(i));
   const expenseItems = movementItems.filter((i) => i.kind === 'expense');
   const supplierItems = movementItems.filter((i) => i.kind === 'supplier_payment');
   const returnItems = movementItems.filter((i) => (i.kind as string) === 'return' || (i.kind as string) === 'sale_return');
@@ -92,6 +105,16 @@ export function generateCashDrawerSettlementReceiptHtml(
   const electronicDiff = cardDiff + walletDiff + instapayDiff;
   const totalShiftDiscrepancy = drawerVariance + electronicDiff;
   const hasDrawerMovements = openingCash > 0 || totalInflows > 0 || totalOutflows > 0;
+  const hasSection2Items =
+    manualCashInItems.length > 0 ||
+    customerCollectionItems.length > 0 ||
+    cashOutItems.length > 0 ||
+    expenseItems.length > 0 ||
+    supplierItems.length > 0 ||
+    returnItems.length > 0 ||
+    manualCashIn > 0 ||
+    deliveryCashIn > 0 ||
+    totalOutflows > 0;
 
   const cleanNote = (n: string) => escapeHtml(n.replace(/^وردية\s*#?[A-Z0-9_-]+:\s*/i, '').trim() || n);
 
@@ -101,16 +124,12 @@ export function generateCashDrawerSettlementReceiptHtml(
 
   return `
     <div style="font-family: system-ui, -apple-system, sans-serif; font-size: 10px; line-height: 1.3; color: #000; direction: rtl; text-align: right; width: 100%;">
-      <!-- Header -->
-      <div style="text-align: center; border-bottom: 1.5px solid #000; padding-bottom: 4px; margin-bottom: 4px;">
-        <h2 style="margin: 0 0 1px; font-size: 14px; font-weight: 800;">${escapeHtml(storeName || 'إغلاق وردية الكاشير')}</h2>
-        <div style="font-size: 10.5px; font-weight: 700;">تقرير تسوية وجرد الوردية الشامل</div>
-        <div style="margin-top: 2px;">
-          ${reportType === 'X'
-            ? '<span style="display: inline-block; padding: 2px 8px; border: 1.5px dashed #000; font-weight: 800; font-size: 11px; background: #fff;">تقرير X الاسترشادي (X-Report) - قراءة منتصف الوردية</span>'
-            : '<span style="display: inline-block; padding: 2px 8px; border: 1.5px solid #000; font-weight: 800; font-size: 11px; background: #f1f5f9;">تقرير Z النهائي (Z-Report) - إغلاق الوردية والمطابقة</span>'
-          }
-        </div>
+      <!-- Report Type Badge (avoids duplicating store header printed by printHtmlDocument) -->
+      <div style="text-align: center; border-bottom: 1.5px solid #000; padding-bottom: 5px; margin-bottom: 5px;">
+        ${isXReport
+          ? '<span style="display: inline-block; padding: 2px 8px; border: 1.5px dashed #000; font-weight: 800; font-size: 10.5px; background: #fff;">تقرير X الاسترشادي (X-Report) — قراءة منتصف الوردية</span>'
+          : '<span style="display: inline-block; padding: 2px 8px; border: 1.5px solid #000; font-weight: 800; font-size: 10.5px; background: #f1f5f9;">تقرير Z النهائي (Z-Report) — إغلاق الوردية والمطابقة</span>'
+        }
       </div>
 
       <!-- Shift Meta -->
@@ -120,10 +139,10 @@ export function generateCashDrawerSettlementReceiptHtml(
           <span>${escapeHtml([shift.branchName, shift.locationName].filter(Boolean).join(' - ') || 'الفرع الرئيسي')}</span>
         </div>
         <div style="display: flex; justify-content: space-between; color: #222; margin-top: 1px;">
-          <span>وقت الفتح: ${escapeHtml(shift.createdAt ? formatDate(shift.createdAt) : '—')}</span>
+          <span>وقت الفتح: <span dir="ltr" style="display: inline-block;">${escapeHtml(shift.createdAt ? formatDate(shift.createdAt) : '—')}</span></span>
         </div>
         <div style="display: flex; justify-content: space-between; color: #222; margin-top: 1px;">
-          <span>وقت الإغلاق: ${escapeHtml(shift.closedAt ? formatDate(shift.closedAt) : 'مفتوحة حالياً')}</span>
+          <span>وقت الإغلاق: ${shift.closedAt ? `<span dir="ltr" style="display: inline-block;">${escapeHtml(formatDate(shift.closedAt))}</span>` : 'مفتوحة حالياً'}</span>
           <span>(المدة: <strong>${getDurationStr(shift.createdAt, shift.closedAt)}</strong>)</span>
         </div>
         ${shift.closedByName && shift.closedByName !== shift.openedByName ? `
@@ -133,12 +152,53 @@ export function generateCashDrawerSettlementReceiptHtml(
         </div>` : ''}
       </div>
 
-      <!-- Section 1: Sales & Payment Channels Comparison Table -->
+      <!-- Section 1: Sales & Payment Channels Table -->
       <div style="border-bottom: 1px dashed #000; padding-bottom: 4px; margin-bottom: 4px;">
         <div style="font-weight: 800; font-size: 10px; margin-bottom: 3px; background: #eee; padding: 1px 4px; display: flex; justify-content: space-between;">
-          <span>[1] مطابقة المبيعات وقنوات التحصيل</span>
+          <span>${isXReport ? '[1] ملخص المبيعات وقنوات التحصيل' : '[1] مطابقة المبيعات وقنوات التحصيل'}</span>
         </div>
 
+        ${isXReport ? `
+        <table style="width: 100%; border-collapse: collapse; font-size: 9.5px; margin-top: 1px;">
+          <thead>
+            <tr style="border-bottom: 1px solid #000; font-weight: 800; background: #f8fafc;">
+              <th style="text-align: right; padding: 2px 2px;">القناة</th>
+              <th style="text-align: left; padding: 2px 2px;">المبلغ</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="border-bottom: 1px dashed #ccc;">
+              <td style="padding: 2px 2px;"><strong>مبيعات نقدية (كاش)</strong></td>
+              <td style="text-align: left; padding: 2px 2px; font-weight: 700;">${formatCurrency(rawCashSales)}</td>
+            </tr>
+            <tr style="border-bottom: 1px dashed #ccc;">
+              <td style="padding: 2px 2px;"><strong>${isKwd ? 'بطاقات (K-NET / فيزا)' : 'بطاقات (فيزا / ماستركارد)'}</strong></td>
+              <td style="text-align: left; padding: 2px 2px; font-weight: 700;">${formatCurrency(expectedCard)}</td>
+            </tr>
+            <tr style="border-bottom: 1px dashed #ccc;">
+              <td style="padding: 2px 2px;"><strong>${isKwd ? 'محافظ وروابط دفع' : 'محافظ إلكترونية'}</strong></td>
+              <td style="text-align: left; padding: 2px 2px; font-weight: 700;">${formatCurrency(expectedWallet)}</td>
+            </tr>
+            <tr style="border-bottom: 1px dashed #ccc;">
+              <td style="padding: 2px 2px;"><strong>${isKwd ? 'كي نت / دفع إلكتروني' : 'تحويل إنستاباي'}</strong></td>
+              <td style="text-align: left; padding: 2px 2px; font-weight: 700;">${formatCurrency(expectedInstapay)}</td>
+            </tr>
+            ${expectedCredit > 0 ? `
+            <tr style="border-bottom: 1px dashed #ccc;">
+              <td style="padding: 2px 2px;"><strong>آجل (ذمم عملاء)</strong></td>
+              <td style="text-align: left; padding: 2px 2px; font-weight: 700;">${formatCurrency(expectedCredit)}</td>
+            </tr>` : ''}
+            ${expectedDelivery > 0 ? `
+            <tr style="border-bottom: 1px dashed #ccc;">
+              <td style="padding: 2px 2px;"><strong>دليفري (مناديب)</strong></td>
+              <td style="text-align: left; padding: 2px 2px; font-weight: 700;">${formatCurrency(expectedDelivery)}</td>
+            </tr>` : ''}
+            <tr style="border-top: 1.5px solid #000; font-weight: 800; background: #f1f5f9;">
+              <td style="padding: 3px 2px;">إجمالي مبيعات الوردية (${shift.saleCount || 0} فواتير)</td>
+              <td style="text-align: left; padding: 3px 2px;">${formatCurrency(shiftSalesTotal)}</td>
+            </tr>
+          </tbody>
+        </table>` : `
         <table style="width: 100%; border-collapse: collapse; font-size: 9px; margin-top: 1px;">
           <thead>
             <tr style="border-bottom: 1px solid #000; font-weight: 800; background: #f8fafc;">
@@ -194,7 +254,7 @@ export function generateCashDrawerSettlementReceiptHtml(
               <td style="text-align: center; padding: 2px 1px; font-weight: 800;">${hasDrawerMovements ? (electronicDiff === 0 ? 'مطابق' : formatCurrency(electronicDiff)) : (totalShiftDiscrepancy === 0 ? 'مطابق' : formatCurrency(totalShiftDiscrepancy))}</td>
             </tr>
           </tbody>
-        </table>
+        </table>`}
 
         ${freelanceFee > 0 ? `
         <div style="display: flex; justify-content: space-between; font-size: 9px; margin-top: 1px; color: #333;">
@@ -230,6 +290,15 @@ export function generateCashDrawerSettlementReceiptHtml(
         ${manualCashInItems.length > 0 ? `
         <div style="font-weight: 700; margin-top: 1px; font-size: 9.5px;">+ إيداع نقدي بالدرج (يدوياً):</div>
         ${manualCashInItems.map((item) => `
+          <div style="display: flex; justify-content: space-between; padding-right: 6px; font-size: 9px;">
+            <span>${cleanNote(item.note)}</span>
+            <strong>+${formatCurrency(item.amount)}</strong>
+          </div>
+        `).join('')}` : ''}
+
+        ${customerCollectionItems.length > 0 ? `
+        <div style="font-weight: 700; margin-top: 1px; font-size: 9.5px;">+ تحصيلات عملاء آجل (كاش):</div>
+        ${customerCollectionItems.map((item) => `
           <div style="display: flex; justify-content: space-between; padding-right: 6px; font-size: 9px;">
             <span>${cleanNote(item.note)}</span>
             <strong>+${formatCurrency(item.amount)}</strong>
@@ -278,16 +347,20 @@ export function generateCashDrawerSettlementReceiptHtml(
           </div>
         `).join('')}` : ''}
 
+        ${!hasSection2Items ? `
+        <div style="font-size: 9px; color: #555; padding: 2px 0;">لا توجد حركات يدوية أو منصرفات بالدرج.</div>` : ''}
+
+        ${totalOutflows > 0 ? `
         <div style="display: flex; justify-content: space-between; border-top: 1px solid #000; padding-top: 2px; margin-top: 2px; font-weight: 800;">
           <span>إجمالي المنصرف من الدرج:</span>
           <span>-${formatCurrency(totalOutflows)}</span>
-        </div>
+        </div>` : ''}
       </div>
 
       <!-- Section 3: Cash Reconciliation Formula -->
       <div style="border-bottom: 1px dashed #000; padding-bottom: 4px; margin-bottom: 4px;">
         <div style="font-weight: 800; font-size: 10px; margin-bottom: 3px; background: #eee; padding: 1px 4px;">
-          [3] جرد ومطابقة نقدية الدرج (الكاش)
+          ${isXReport ? '[3] رصيد نقدية الدرج المتوقع الآن' : '[3] جرد ومطابقة نقدية الدرج (الكاش)'}
         </div>
         <div style="display: flex; justify-content: space-between;">
           <span>رصيد الافتتاح (العهدة):</span>
@@ -322,10 +395,11 @@ export function generateCashDrawerSettlementReceiptHtml(
           <strong>-${formatCurrency(totalOutflows)}</strong>
         </div>
 
-        <div style="display: flex; justify-content: space-between; border-top: 1px solid #000; padding-top: 2px; margin-top: 2px; font-weight: 800;">
-          <span>صافي النقدية المتوقعة بالدرج:</span>
+        <div style="display: flex; justify-content: space-between; border-top: 1.5px solid #000; padding-top: 3px; margin-top: 3px; font-weight: 800; ${isXReport ? 'font-size: 11px; background: #f8fafc; padding: 3px 4px;' : ''}">
+          <span>${isXReport ? 'صافي النقدية المتوقعة بالدرج الآن:' : 'صافي النقدية المتوقعة بالدرج:'}</span>
           <span>${formatCurrency(dynamicExpectedCash)}</span>
         </div>
+        ${!isXReport ? `
         <div style="display: flex; justify-content: space-between; font-weight: 800;">
           <span>النقدية الفعلية المعدودة (إقرار):</span>
           <span>${formatCurrency(declaredCash)}</span>
@@ -333,10 +407,11 @@ export function generateCashDrawerSettlementReceiptHtml(
         <div style="display: flex; justify-content: space-between; font-weight: 800; border-top: 1px dashed #000; padding-top: 1px; margin-top: 1px;">
           <span>فارق نقدية الدرج:</span>
           <span>${formatVarianceText(drawerVariance)}</span>
-        </div>
+        </div>` : ''}
       </div>
 
-      <!-- Section 4: Executive Decision & Final Summary -->
+      ${!isXReport ? `
+      <!-- Section 4: Executive Decision & Final Summary (Z-Report only) -->
       <div style="border: 1.5px solid #000; border-radius: 4px; padding: 4px 6px; margin-bottom: 4px; background: #fafafa;">
         <div style="font-weight: 800; font-size: 10.5px; margin-bottom: 3px; text-align: center; border-bottom: 1px solid #000; padding-bottom: 1px;">
           [4] الخلاصة والقرار التنفيذي للوردية
@@ -357,7 +432,7 @@ export function generateCashDrawerSettlementReceiptHtml(
           <span>إجمالي الفارق النهائي للوردية:</span>
           <span>${formatVarianceText(totalShiftDiscrepancy)}</span>
         </div>
-      </div>
+      </div>` : ''}
 
       <!-- Section 5: Notes & Audit -->
       ${shift.openingNote || cleanCloseNote || shift.managerReviewNote ? `
@@ -367,11 +442,15 @@ export function generateCashDrawerSettlementReceiptHtml(
         ${shift.managerReviewNote ? `<div><strong>ملاحظة اعتماد المدير:</strong> ${escapeHtml(shift.managerReviewNote)}</div>` : ''}
       </div>` : ''}
 
-      <!-- Section 6: Signatures Footer (Side by Side) -->
+      ${isXReport ? `
+      <div style="text-align: center; font-size: 9px; color: #444; padding-top: 2px;">
+        تقرير استرشادي — الوردية ما زالت مفتوحة ولم يتم إغلاقها بعد.
+      </div>` : `
+      <!-- Section 6: Signatures Footer (Z-Report only) -->
       <div style="display: flex; justify-content: space-between; padding-top: 4px; margin-top: 2px; font-size: 9.5px; page-break-inside: avoid;">
         <div>توقيع الكاشير: ........................</div>
         <div>اعتماد الإدارة: ........................</div>
-      </div>
+      </div>`}
     </div>
   `;
 }

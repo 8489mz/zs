@@ -11,7 +11,8 @@ import { formatCurrency } from '@/lib/format';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
 import { Button } from '@/shared/ui/button';
 import { printZReport } from '@/shared/utils/cash-drawer-receipt';
-import { PrinterIcon } from '@/shared/components/icons/AppIcons';
+import { fetchAndPrintShiftSoldItems } from '@/shared/utils/shift-sold-items-receipt';
+import { PrinterIcon, ReceiptIcon } from '@/shared/components/icons/AppIcons';
 import { SubmitButton } from '@/shared/components/submit-button';
 import { CashIcon } from './cash-drawer-form-icons';
 import type { CashierShift } from '@/types/domain';
@@ -406,26 +407,46 @@ export function CashDrawerCloseForm({
             ) : null}
 
             <MutationFeedback isError={closeMutation.isError} isSuccess={closeMutation.isSuccess} error={closeMutation.error} errorFallback={t('cash_drawer.cash_drawer_forms_panel.s99', "تعذر إغلاق وردية نقطة البيع")} successText={t('cash_drawer.cash_drawer_forms_panel.s100', "تم إغلاق وردية نقطة البيع بنجاح.")} />
-            {closeMutation.isSuccess && selectedCloseShift ? (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => printZReport(selectedCloseShift)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  margin: '8px 0',
-                  width: '100%',
-                  justifyContent: 'center',
-                  fontWeight: 700,
-                  background: '#f8fafc',
-                  border: '1.5px solid #cbd5e1',
-                }}
-              >
-                <PrinterIcon size={16} color="#170e5e" />
-                <span>{t('cash_drawer.cash_drawer_forms_panel.s101', "طباعة تقرير Z النهائي (Z-Report)")}</span>
-              </Button>
+            {closeMutation.isSuccess && selectedCloseShift && !isBlindCloseMode ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', margin: '8px 0', width: '100%' }}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => printZReport(selectedCloseShift)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    width: '100%',
+                    justifyContent: 'center',
+                    fontWeight: 700,
+                    background: '#f8fafc',
+                    border: '1.5px solid #cbd5e1',
+                  }}
+                >
+                  <PrinterIcon size={16} color="#170e5e" />
+                  <span>{t('cash_drawer.cash_drawer_forms_panel.s101', "طباعة تقرير Z النهائي (Z-Report)")}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void fetchAndPrintShiftSoldItems(String(selectedCloseShift.id))}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    width: '100%',
+                    justifyContent: 'center',
+                    fontWeight: 700,
+                    background: '#f0fdf4',
+                    border: '1.5px solid #bbf7d0',
+                    color: '#166534',
+                  }}
+                >
+                  <ReceiptIcon size={16} color="#166534" />
+                  <span>{t('cash_drawer.cash_drawer_forms_panel.sold_items_receipt', "مبيعات أصناف الوردية (ريسيت)")}</span>
+                </Button>
+              </div>
             ) : null}
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '10px', width: '100%' }}>
               <Button
