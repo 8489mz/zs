@@ -759,8 +759,12 @@ export class SalesWriteService {
     return this.getHeldSales().saveHeldSale(payload, auth);
   }
 
-  async deleteHeldSale(id: number, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.getHeldSales().deleteHeldSale(id, auth);
+  async deleteHeldSale(
+    id: number,
+    auth: AuthContext,
+    options?: { recalled?: boolean },
+  ): Promise<Record<string, unknown>> {
+    return this.getHeldSales().deleteHeldSale(id, auth, options);
   }
 
   async clearHeldSales(auth: AuthContext): Promise<Record<string, unknown>> {

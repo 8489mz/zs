@@ -7,6 +7,17 @@ const POS_DRAFT_STORAGE_KEY = `${POS_STORAGE_PREFIX}.draft`;
 const POS_HELD_STORAGE_KEY = `${POS_STORAGE_PREFIX}.held`;
 const POS_RECENT_STORAGE_KEY = `${POS_STORAGE_PREFIX}.recent`;
 const POS_LAST_SALE_STORAGE_KEY = `${POS_STORAGE_PREFIX}.last-sale`;
+const POS_TERMINAL_PAYMENT_STORAGE_KEY = `${POS_STORAGE_PREFIX}.terminal-payment`;
+
+export interface PersistedPosTerminalPaymentDetails {
+  terminalId?: string;
+  authCode?: string;
+  approvedAmount?: number;
+  rrn?: string;
+  cardScheme?: string;
+  cardLastFour?: string;
+  provider?: string;
+}
 
 const DRAFT_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 2;
 const HELD_MAX_ITEMS = 15;
@@ -148,8 +159,27 @@ export function clearDraftSnapshot() {
   const storage = getStorage();
   if (!storage) return;
   storage.removeItem(POS_DRAFT_STORAGE_KEY);
+  storage.removeItem(POS_TERMINAL_PAYMENT_STORAGE_KEY);
   storage.removeItem('zs_pos_online_order_id');
   storage.removeItem('zs_pos_online_order_number');
+}
+
+export function loadPersistedTerminalPaymentDetails(): PersistedPosTerminalPaymentDetails | null {
+  const env = readEnvelope<PersistedPosTerminalPaymentDetails>(POS_TERMINAL_PAYMENT_STORAGE_KEY);
+  if (!env || !isFresh(env.savedAt, DRAFT_MAX_AGE_MS)) return null;
+  const val = env.value;
+  if (!val || typeof val !== 'object') return null;
+  return val;
+}
+
+export function persistTerminalPaymentDetails(details: PersistedPosTerminalPaymentDetails | null) {
+  const storage = getStorage();
+  if (!storage) return;
+  if (!details) {
+    storage.removeItem(POS_TERMINAL_PAYMENT_STORAGE_KEY);
+    return;
+  }
+  writeEnvelope(POS_TERMINAL_PAYMENT_STORAGE_KEY, details);
 }
 
 export function persistHeldDrafts(heldDrafts: HeldPosDraft[]) {
@@ -174,6 +204,7 @@ export function clearPosWorkspaceStorage() {
   const storage = getStorage();
   if (!storage) return;
   storage.removeItem(POS_DRAFT_STORAGE_KEY);
+  storage.removeItem(POS_TERMINAL_PAYMENT_STORAGE_KEY);
   storage.removeItem(POS_HELD_STORAGE_KEY);
   storage.removeItem(POS_RECENT_STORAGE_KEY);
   storage.removeItem(POS_LAST_SALE_STORAGE_KEY);

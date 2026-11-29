@@ -1,5 +1,10 @@
-import { useState, useRef, useCallback } from 'react';
-import { loadPosWorkspaceStorage } from '@/features/pos/lib/pos.persistence';
+import { useState, useRef, useCallback, useEffect } from 'react';
+import {
+  loadPersistedTerminalPaymentDetails,
+  loadPosWorkspaceStorage,
+  persistTerminalPaymentDetails,
+  type PersistedPosTerminalPaymentDetails,
+} from '@/features/pos/lib/pos.persistence';
 import type { PosItem, PosPriceType } from '@/features/pos/types/pos.types';
 import type { Sale } from '@/types/domain';
 import type { PaymentChannel, PaymentType, PosProductFilter } from '@/features/pos/hooks/usePosWorkspace';
@@ -91,18 +96,19 @@ export function usePosWorkspaceState() {
   const [discountApprovalSecret, setDiscountApprovalSecret] = useState('');
   const [wholesaleApprovalGranted, setWholesaleApprovalGranted] = useState(false);
   const [wholesaleApprovalSecret, setWholesaleApprovalSecret] = useState('');
-  const [terminalPaymentDetails, setTerminalPaymentDetails] = useState<{
-    terminalId?: string;
-    authCode?: string;
-    // INV-REST-PAID-GATES-2 (R4-D, I40): the amount the terminal
-    // approved, recorded at every approval site so the submit gate
-    // and the server can pin the card leg to it.
-    approvedAmount?: number;
-    rrn?: string;
-    cardScheme?: string;
-    cardLastFour?: string;
-    provider?: string;
-  } | null>(null);
+  const [terminalPaymentDetails, setTerminalPaymentDetails] = useState<PersistedPosTerminalPaymentDetails | null>(() => {
+    if (!storedDraft?.cart?.length) return null;
+    return loadPersistedTerminalPaymentDetails();
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!cart.length && !terminalPaymentDetails) {
+      persistTerminalPaymentDetails(null);
+      return;
+    }
+    persistTerminalPaymentDetails(terminalPaymentDetails);
+  }, [cart.length, terminalPaymentDetails]);
 
   return {
     persistedState,

@@ -264,6 +264,10 @@ function PosProductsPanelComponent({
       }
       return false;
     },
+    onRapidScanRejected: (rejectedCode) => {
+      onSearchSubmitFirstResult(rejectedCode);
+      return true;
+    },
     inputRef: searchInputRef,
     sanitize: sanitizeSearchInputLive,
     scanThresholdMs: 65,

@@ -181,7 +181,14 @@ export class FinalizeSaleService {
 
       // When a delivery order with a freelance courier is fully prepaid online (prepaid_online),
       // the courier takes their delivery fee in cash directly from the active cash drawer.
-      // Auto-record a cash_out treasury transaction so the cashier's expected cash in drawer decreases accurately.
+      // Auto-record a cash_out treasury transaction so the cashier's expected cash in drawer decreases accurately,
+      // and post the matching GL journal (Dr 2115 Courier Payable / Cr 1110 Drawer Cash) after postSale.
+      let prepaidCourierDrawerPayout: {
+        amount: number;
+        repLabel: string;
+        branchId: number | null;
+        locationId: number | null;
+      } | null = null;
       if (isDelivery && resolvedDeliveryFeeMode === 'freelance_courier' && normalized.deliveryFee > 0) {
         // Only eligible when customer prepaid online in full (never for credit/COD)
 
@@ -215,6 +222,8 @@ export class FinalizeSaleService {
                   .executeTakeFirst()
               : null;
             const repLabel = repRow?.name ? repRow.name : `مندوب #${deliveryRepId || ''}`;
+            const payoutBranchId = normalized.branchId || openShift.branch_id;
+            const payoutLocationId = normalized.locationId || openShift.location_id;
 
             await trx
               .insertInto('treasury_transactions')
@@ -224,13 +233,20 @@ export class FinalizeSaleService {
                 note: `صرف أجرة توصيل نقداً للمندوب ${repLabel} عن فاتورة #${docNo || id}`,
                 reference_type: 'cashier_shift',
                 reference_id: openShift.id,
-                branch_id: normalized.branchId || openShift.branch_id,
-                location_id: normalized.locationId || openShift.location_id,
+                branch_id: payoutBranchId,
+                location_id: payoutLocationId,
                 created_by: auth.userId,
                 tenant_id: scope.tenantId,
                 account_id: scope.accountId,
               })
               .execute();
+
+            prepaidCourierDrawerPayout = {
+              amount: Math.abs(normalized.deliveryFee),
+              repLabel,
+              branchId: payoutBranchId ? Number(payoutBranchId) : null,
+              locationId: payoutLocationId ? Number(payoutLocationId) : null,
+            };
 
             // R8-A (M12): no stored expected_cash update here — the
             // live recompute (computeShiftCashDrawerMovements) already
@@ -242,11 +258,32 @@ export class FinalizeSaleService {
           }
         }
       }
-    }
 
-    // A journal failure must roll back stock, tenders and the invoice together.
-    await this.accountingPosting.postSale(trx, id, auth);
-    await this.accountingPosting.clearPostingFailure(trx, scope, 'sale', id);
+      // A journal failure must roll back stock, tenders and the invoice together.
+      await this.accountingPosting.postSale(trx, id, auth);
+      if (
+        prepaidCourierDrawerPayout &&
+        typeof this.accountingPosting.postPrepaidCourierDrawerPayout === 'function'
+      ) {
+        await this.accountingPosting.postPrepaidCourierDrawerPayout(
+          trx,
+          {
+            saleId: id,
+            docNo: String(docNo || id),
+            amount: prepaidCourierDrawerPayout.amount,
+            repLabel: prepaidCourierDrawerPayout.repLabel,
+            branchId: prepaidCourierDrawerPayout.branchId,
+            locationId: prepaidCourierDrawerPayout.locationId,
+          },
+          auth,
+        );
+      }
+      await this.accountingPosting.clearPostingFailure(trx, scope, 'sale', id);
+    } else {
+      // A journal failure must roll back stock, tenders and the invoice together.
+      await this.accountingPosting.postSale(trx, id, auth);
+      await this.accountingPosting.clearPostingFailure(trx, scope, 'sale', id);
+    }
 
     // Commit idempotency record atomically inside the business transaction
     if (idemCtx?.idempotencyKey && idemCtx?.operationType) {

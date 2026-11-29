@@ -2,6 +2,7 @@ import { sql } from '../../../../database/kysely';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { currencyMoneyDigits, MoneyDigits } from '../../engines/money-minor-units.engine';
+import { computeShiftVarianceRestatementPlan } from '../../engines/shift-variance-restatement.engine';
 import { tenantBaseCurrency } from '../../accounting-currency';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
 import type { InventoryManufacturingCashPostingDeps } from './inventory-manufacturing-cash-posting.types';
@@ -255,5 +256,122 @@ export class CashierShiftVarianceSlice {
       }
       throw e;
     }
+  }
+
+  /**
+   * Restates GL variance when an offline POS sale syncs into an already-closed shift,
+   * preventing double cash/overage recognition or missing shortage recognition in GL.
+   */
+  async restateClosedShiftVariance(
+    queryable: DbOrTx,
+    params: {
+      shiftId: number;
+      saleId: number;
+      previousVariance: number;
+      correctedVariance: number;
+    },
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null }> {
+    const scope = requireTenantScope(auth);
+    await this.ensureTenantFoundation(queryable, auth);
+
+    const existingAdj = await queryable
+      .selectFrom('journal_entries')
+      .select('id')
+      .where('tenant_id', '=', scope.tenantId)
+      .where('source_type', '=', 'cashier_shift_variance_adj')
+      .where('source_id', '=', params.saleId)
+      .executeTakeFirst();
+    if (existingAdj) {
+      return { posted: false, journalEntryId: Number(existingAdj.id) };
+    }
+
+    const shift = await queryable
+      .selectFrom('cashier_shifts')
+      .selectAll()
+      .where('id', '=', params.shiftId)
+      .where('tenant_id', '=', scope.tenantId)
+      .executeTakeFirst();
+    if (!shift || shift.status !== 'closed') {
+      return { posted: false, journalEntryId: null };
+    }
+
+    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
+    const shortageTolerance = await this.getCashierShortageTolerance(queryable, scope.tenantId, bookDigits);
+    const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);
+    let cashAccountId = Number(settings?.cash_account_id || 0);
+    if (!(cashAccountId > 0)) cashAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1110');
+
+    const shortageWithinToleranceAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '7210');
+    const cashierReceivableAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1135');
+    const overageAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '7110');
+    const custodianUserId = shift.opened_by ? Number(shift.opened_by) : null;
+
+    const plan = computeShiftVarianceRestatementPlan({
+      shiftId: params.shiftId,
+      saleId: params.saleId,
+      previousVariance: params.previousVariance,
+      correctedVariance: params.correctedVariance,
+      shortageTolerance,
+      custodianUserId,
+      accounts: {
+        cashAccountId,
+        shortageWithinToleranceAccountId,
+        cashierReceivableAccountId,
+        overageAccountId,
+      },
+      digits: bookDigits,
+    });
+
+    if (!plan.hasJournalImpact) {
+      return { posted: false, journalEntryId: null };
+    }
+
+    const branchId = shift.branch_id ? Number(shift.branch_id) : null;
+    const locationId = shift.location_id ? Number(shift.location_id) : null;
+    const lines: JournalLineDraft[] = [];
+    for (const spec of plan.lines) {
+      this.addLine(
+        lines,
+        {
+          accountId: spec.accountId,
+          description: spec.description,
+          debit: spec.debit,
+          credit: spec.credit,
+          partnerType: spec.partnerType,
+          partnerId: spec.partnerId,
+          branchId,
+          locationId,
+        },
+        bookDigits,
+      );
+    }
+
+    const entryId = await this.insertPostedJournal(queryable, {
+      sourceType: 'cashier_shift_variance_adj',
+      sourceId: params.saleId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      entryDate: new Date(),
+      description: `تسوية فروقات وردية مغلقة #${params.shiftId} بعد مزامنة فاتورة S-${params.saleId}`,
+      branchId,
+      locationId,
+      createdBy: auth.userId ?? null,
+      postedBy: auth.userId ?? null,
+      lines,
+    });
+
+    await queryable
+      .updateTable('cashier_shifts')
+      .set({
+        variance_resolution: plan.nextResolution,
+        variance_journal_entry_id: entryId,
+        variance_charged_to_user_id: plan.nextChargedToUserId,
+      })
+      .where('id', '=', params.shiftId)
+      .where('tenant_id', '=', scope.tenantId)
+      .execute();
+
+    return { posted: true, journalEntryId: entryId };
   }
 }

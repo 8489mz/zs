@@ -12,6 +12,16 @@
 
 ## التحديثات الحالية
 
+<a id="cap-pos-drawer-gl-hardening"></a>
+### تحصين التطابق بين الدرج النقدي ودفتر الأستاذ والإغلاق الأعمى وتسليم العهدة (29 November 2026)
+* **حالة القدرة:** منفذة ومحققة فعلياً بنجاح اختبارات المحرك النقي وPGlite في `backend/test/critical/pos-live-sale-audit-hardening.spec.ts` بتاريخ 2026-11-29 (دورة الحراس الشاملة والبناء مؤجلة لحين أمر المستخدم).
+* **السلوك والضوابط:**
+  1. **قيد الصرف النقدي التلقائي لأجرة الطيار الحر في الطلبات المدفوعة إلكترونياً (`postPrepaidCourierDrawerPayout`):** عند خصم أجرة التوصيل نقداً من الدرج (`treasury_transactions`) لطلب مدفوع مسبقاً عبر `InstaPay`/المحفظة، يرحّل النظام آلياً قيد `من حـ/ 2115 مستحقات طيارين إلى حـ/ 1110 الصندوق` (`source_type = 'sale_courier_cash_payout'`) داخل نفس المعاملة، فلا يتضخم رصيد `1110` ولا يبقى رصيد معلق في `2115`.
+  2. **إعادة تسوية قيد فروقات الوردية المغلقة بعد مزامنة فاتورة أوفلاين (`restateClosedShiftVariance`):** المحرك النقي `shift-variance-restatement.engine.ts` يعكس أثر العجز/الزيادة القديم ويرحّل الفارق المصحح (`source_type = 'cashier_shift_variance_adj'`) عند وصول فاتورة أوفلاين لوردية بحالة `closed`، مانعاً ازدواج إثبات النقدية أو الإيراد في دفتر الأستاذ.
+  3. **التعمية الشاملة للإغلاق الأعمى (`Blind Close`) ومراقبة تسليم العهدة بين الورديات:** تصفير `movementItems` و`customerCollectionsTotal` و`customerCollectionsByChannel` و`cancelledSaleCashTotal` و`tipSalesTotal` و`reconciliation` في `CashDrawerReadsService.rawList` لرتبة `cashier` مع إخفاء زر `X-Report` في `PosWorkspaceHeaderShiftControls.tsx`، وتشغيل المحرك النقي `evaluateShiftOpeningHandover` عند فتح كل وردية لرصد وختم وتسجيل أي فارق بين `opening_cash` وآخر `counted_cash` على نفس المحطة/الفرع (`CASHIER_SHIFT_HANDOVER_DISCREPANCY`).
+* **مصادر التنفيذ:** `backend/src/modules/accounting/engines/shift-variance-restatement.engine.ts`، `cashier-shift-variance.slice.ts`، `post-cash-drawer-movement.slice.ts`، `accounting-posting.service.ts`، `backend/src/modules/sales/services/create-sale/finalize-sale.ts`، `backend/src/modules/cash-drawer/cash-drawer-reads.service.ts`، `cash-drawer-write.service.ts`، `helpers/cash-drawer.helper.ts`.
+* **مجالات مرتبطة:** درع نقاط البيع والباركود في [SALES_CAPABILITIES.md](SALES_CAPABILITIES.md#cap-pos-live-sale-hardening).
+
 ### Foundation P1 — treasury cash source and concurrency (26 October 2026)
 
 - `TreasuryService.createTransfer` now validates money in the tenant's actual base currency, rather than rounding to cents. Available cash is compared using exact minor-unit integers: a last fil cannot be overdrawn by a formerly hardcoded 0.001 tolerance. The concurrent same-request-key receipt is re-checked *after* canonical account locks, preserving one treasury transfer/GL posting on a lost-response retry.

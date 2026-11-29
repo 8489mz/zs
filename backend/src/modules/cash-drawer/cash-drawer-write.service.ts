@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { AppError } from '../../common/errors/app-error';
-import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, buildCashDrawerShiftDocNo, computeCashDrawerVariance, isCashDrawerOutboundType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType } from './helpers/cash-drawer.helper';
+import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, buildCashDrawerShiftDocNo, computeCashDrawerVariance, evaluateShiftOpeningHandover, isCashDrawerOutboundType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType, type ShiftHandoverCandidate } from './helpers/cash-drawer.helper';
 import type { ShiftCustomerCollectionsByChannel } from './helpers/shift-customer-collections.helper';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import type { TenantScope } from '../../core/auth/utils/tenant-boundary';
@@ -209,11 +209,31 @@ export class CashDrawerWriteService {
           );
         }
       }
+      const openDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+      const recentClosedRows = await trx
+        .selectFrom('cashier_shifts')
+        .selectAll()
+        .where('tenant_id', '=', scope.tenantId)
+        .where('status', 'in', ['closed', 'pending_review'])
+        .orderBy('id', 'desc')
+        .limit(20)
+        .execute();
+      const handover = evaluateShiftOpeningHandover({
+        openingCash,
+        branchId: resolvedBranchId,
+        terminalCode,
+        recentClosedShifts: recentClosedRows as unknown as ShiftHandoverCandidate[],
+        digits: openDigits,
+      });
+      const effectiveOpeningNote = handover.stampText
+        ? (note ? `${note} | ${handover.stampText}` : handover.stampText)
+        : note;
+
       let inserted: { rows: Array<{ id?: number }> };
       try {
         inserted = offlineOpenedAt
-          ? await sql<{ id?: number }>`insert into cashier_shifts (doc_no, branch_id, location_id, opened_by, opening_cash, opening_note, status, expected_cash, tenant_id, account_id, terminal_code, created_at) values (null, ${resolvedBranchId}, ${locationId}, ${auth.userId}, ${openingCash}, ${note}, 'open', ${openingCash}, ${scope.tenantId}, ${scope.accountId}, ${terminalCode}, ${offlineOpenedAt.toISOString()}) returning id`.execute(trx)
-          : await sql<{ id?: number }>`insert into cashier_shifts (doc_no, branch_id, location_id, opened_by, opening_cash, opening_note, status, expected_cash, tenant_id, account_id, terminal_code) values (null, ${resolvedBranchId}, ${locationId}, ${auth.userId}, ${openingCash}, ${note}, 'open', ${openingCash}, ${scope.tenantId}, ${scope.accountId}, ${terminalCode}) returning id`.execute(trx);
+          ? await sql<{ id?: number }>`insert into cashier_shifts (doc_no, branch_id, location_id, opened_by, opening_cash, opening_note, status, expected_cash, tenant_id, account_id, terminal_code, created_at) values (null, ${resolvedBranchId}, ${locationId}, ${auth.userId}, ${openingCash}, ${effectiveOpeningNote}, 'open', ${openingCash}, ${scope.tenantId}, ${scope.accountId}, ${terminalCode}, ${offlineOpenedAt.toISOString()}) returning id`.execute(trx)
+          : await sql<{ id?: number }>`insert into cashier_shifts (doc_no, branch_id, location_id, opened_by, opening_cash, opening_note, status, expected_cash, tenant_id, account_id, terminal_code) values (null, ${resolvedBranchId}, ${locationId}, ${auth.userId}, ${openingCash}, ${effectiveOpeningNote}, 'open', ${openingCash}, ${scope.tenantId}, ${scope.accountId}, ${terminalCode}) returning id`.execute(trx);
       } catch (err) {
         const code = (err as { code?: unknown })?.code;
         if (code === '23505') {
@@ -272,6 +292,15 @@ export class CashDrawerWriteService {
           auth,
           { eventCode: AUDIT_EVENT_CODES.CASHIER_SHIFT_OPENED },
         );
+        if (handover.hasDiscrepancy && handover.stampText) {
+          await this.audit.logWithExecutor(
+            trx,
+            'حدث أمني - فرق تسليم عهدة بين الورديات',
+            `فرق تسليم عهدة عند فتح الوردية ${docNo} بواسطة ${String(auth.username || '')}: الوردية السابقة (${handover.matchedPreviousDocNo}) أُغلقت بمعدود ${handover.previousCountedCash} بينما فُتحت الحالية بـ ${handover.openingCash} (الفارق: ${handover.delta})`,
+            auth,
+            { eventCode: AUDIT_EVENT_CODES.CASHIER_SHIFT_HANDOVER_DISCREPANCY },
+          );
+        }
       }
     });
     const listing = await this.listCashierShifts({}, auth);

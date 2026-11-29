@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, type RefObject} from 'react';
 import { listenToHardwareBarcode } from '@/shared/utils/hardware-scanner';
 import { isPosModalOpen } from '@/features/pos/lib/pos-keyboard-safety';
+import { isLikelyScannedBarcode } from '@/features/pos/lib/pos-scan-feedback';
 
 /**
  * Scanner Input Buffer — Zero-Render Edition
@@ -25,6 +26,8 @@ export function useScannerBuffer(opts: {
   onFlush: (value: string) => void;
   /** Optional handler to immediately execute a match and clear input on success. */
   onAutoSubmit?: (value: string) => boolean | Promise<boolean> | void;
+  /** Optional handler invoked when a rapid hardware barcode burst fails onAutoSubmit; returning true clears the buffer so the next scan never concatenates. */
+  onRapidScanRejected?: (value: string) => boolean | void;
   /** Ref to the input element — used for direct DOM manipulation. */
   inputRef: RefObject<HTMLInputElement | null>;
   /** Optional sanitizer applied to each input change. */
@@ -40,6 +43,7 @@ export function useScannerBuffer(opts: {
     externalValue,
     onFlush,
     onAutoSubmit,
+    onRapidScanRejected,
     inputRef,
     sanitize,
     scanThresholdMs = 60,
@@ -53,7 +57,9 @@ export function useScannerBuffer(opts: {
   const lastKeystrokeRef = useRef<number>(0);
   const rapidCountRef = useRef(0);
   const onAutoSubmitRef = useRef(onAutoSubmit);
+  const onRapidScanRejectedRef = useRef(onRapidScanRejected);
   useEffect(() => { onAutoSubmitRef.current = onAutoSubmit; }, [onAutoSubmit]);
+  useEffect(() => { onRapidScanRejectedRef.current = onRapidScanRejected; }, [onRapidScanRejected]);
 
   // Sync external → DOM when the external value changes
   // (e.g., search cleared after adding a product, or set programmatically).
@@ -133,6 +139,16 @@ export function useScannerBuffer(opts: {
             rapidCountRef.current = 0;
             return;
           }
+          if (onRapidScanRejectedRef.current && isLikelyScannedBarcode(current)) {
+            const clearRejected = onRapidScanRejectedRef.current(current.trim());
+            if (clearRejected !== false) {
+              localValueRef.current = '';
+              if (inputRef.current) inputRef.current.value = '';
+              onFlush('');
+              rapidCountRef.current = 0;
+              return;
+            }
+          }
         }
         onFlush(current);
         rapidCountRef.current = 0;
@@ -184,6 +200,17 @@ export function useScannerBuffer(opts: {
             windowRapidCount = 0;
             return;
           }
+          if (onRapidScanRejectedRef.current && isLikelyScannedBarcode(finalValue)) {
+            const clearRejected = onRapidScanRejectedRef.current(finalValue.trim());
+            if (clearRejected !== false) {
+              localValueRef.current = '';
+              if (inputRef.current) inputRef.current.value = '';
+              onFlush('');
+              windowBuffer = '';
+              windowRapidCount = 0;
+              return;
+            }
+          }
         }
         onFlush(finalValue);
         windowBuffer = '';
@@ -220,6 +247,17 @@ export function useScannerBuffer(opts: {
               windowRapidCount = 0;
               return;
             }
+            if (onRapidScanRejectedRef.current && isLikelyScannedBarcode(finalValue)) {
+              const clearRejected = onRapidScanRejectedRef.current(finalValue.trim());
+              if (clearRejected !== false) {
+                localValueRef.current = '';
+                if (inputRef.current) inputRef.current.value = '';
+                onFlush('');
+                windowBuffer = '';
+                windowRapidCount = 0;
+                return;
+              }
+            }
           }
           onFlush(finalValue);
           windowBuffer = '';
@@ -233,6 +271,15 @@ export function useScannerBuffer(opts: {
       if (onAutoSubmitRef.current && finalValue.trim()) {
         const autoHandled = onAutoSubmitRef.current(finalValue);
         if (autoHandled) return;
+        if (onRapidScanRejectedRef.current && isLikelyScannedBarcode(finalValue)) {
+          const clearRejected = onRapidScanRejectedRef.current(finalValue.trim());
+          if (clearRejected !== false) {
+            localValueRef.current = '';
+            if (inputRef.current) inputRef.current.value = '';
+            onFlush('');
+            return;
+          }
+        }
       }
       onFlush(finalValue);
     });

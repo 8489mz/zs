@@ -128,7 +128,13 @@ export class SalesController {
 
   @Delete(['held-sales/:id', 'v1/held-sales/:id'])
   @RequirePermissions('sales')
-  deleteHeldSale(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
-    return this.salesService.deleteHeldSale(id, req.authContext!);
+  deleteHeldSale(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('reason') reason: string | undefined,
+    @Req() req: RequestWithAuth,
+  ): Promise<Record<string, unknown>> {
+    return this.salesService.deleteHeldSale(id, req.authContext!, {
+      recalled: String(reason || '').trim() === 'recalled',
+    });
   }
 }

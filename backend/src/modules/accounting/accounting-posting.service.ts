@@ -828,6 +828,35 @@ export class AccountingPostingService {
     return this.inventoryManufacturingCashPosting.postCashDrawerMovement(queryable, txnId, movementType, amount, note, branchId, locationId, auth, counterpartAccountId);
   }
 
+  async postPrepaidCourierDrawerPayout(
+    queryable: DbOrTx,
+    params: {
+      saleId: number;
+      docNo: string;
+      amount: number;
+      repLabel: string;
+      branchId: number | null;
+      locationId: number | null;
+      entryDate?: Date | null;
+    },
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null }> {
+    return this.inventoryManufacturingCashPosting.postPrepaidCourierDrawerPayout(queryable, params, auth);
+  }
+
+  async restateClosedShiftVariance(
+    queryable: DbOrTx,
+    params: {
+      shiftId: number;
+      saleId: number;
+      previousVariance: number;
+      correctedVariance: number;
+    },
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null }> {
+    return this.inventoryManufacturingCashPosting.restateClosedShiftVariance(queryable, params, auth);
+  }
+
   async postCustomerOpeningBalance(
     queryable: DbOrTx,
     customerId: number,

@@ -1,5 +1,8 @@
 import { printPosDraftPreview } from '@/lib/pos-printing';
 import { SINGLE_STORE_MODE } from '@/config/product-scope';
+import { posApi } from '@/features/pos/api/pos.api';
+import { getPosTerminalCode } from '@/features/pos/lib/pos-offline-sync';
+import { calcCartLineNetTotal } from '@/features/pos/lib/pos-modifier-totals';
 import type { usePosWorkspace } from '@/features/pos/hooks/usePosWorkspace';
 import type { AppSettings } from '@/types/domain';
 
@@ -64,8 +67,25 @@ export function getNextStepLabel(pos: PosWorkspaceState) {
 
 export function printCurrentPosDraft(pos: PosWorkspaceState, customerName: string, customerPhone?: string, customerAddress?: string) {
   if (!pos.cart.length) return;
+  void posApi.logSecurityEvent({
+    eventType: 'draft_preview_print',
+    branchId: Number(pos.branchId || 0) || undefined,
+    terminalCode: getPosTerminalCode(),
+    total: Number(pos.totals.total || 0),
+    cartItemsCount: pos.cart.length,
+    items: pos.cart.map((item) => ({
+      ...(Number(item.productId || 0) > 0 ? { productId: Number(item.productId) } : {}),
+      productName: String(item.name || 'صنف'),
+      qty: Number(item.qty || 0),
+      unitName: String(item.unitName || 'قطعة'),
+      unitPrice: Number(item.price || 0),
+      lineTotal: Number(calcCartLineNetTotal(item) || 0),
+      ...(Number(item.lineDiscount || 0) > 0 ? { discount: Number(item.lineDiscount) } : {}),
+    })),
+    note: `طباعة مسودة معاينة للعميل (${customerName || 'عميل نقدي'})`,
+  });
   printPosDraftPreview({
-    title: 'معاينة فاتورة الكاشير',
+    title: 'مسودة معاينة غير مسددة',
     customerName,
     customerPhone,
     customerAddress,

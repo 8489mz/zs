@@ -771,7 +771,7 @@ export function createPosWorkspaceAsyncActions(
       removeOfflineHeldDraft(draftId);
     } else {
       try {
-        await params.deleteHeldDraftMutation.mutateAsync(draftId);
+        await params.deleteHeldDraftMutation.mutateAsync({ draftId, recalled: true });
       } catch (error) {
         params.setSubmitMessage(getFriendlyApiErrorMessage(error, 'تعذّر حذف الفاتورة المعلقة — لم يتم الاسترجاع'));
         params.requestBarcodeFocus();

@@ -45,10 +45,28 @@ export class PosAuditCartItemDto {
 }
 
 export type PosAuditEventType =
-  'no_sale' | 'cart_remove' | 'draft_cancel' | 'qty_decrease' | 'receipt_reprint' | 'weighted_barcode_replay';
+  | 'no_sale'
+  | 'cart_remove'
+  | 'draft_cancel'
+  | 'qty_decrease'
+  | 'receipt_reprint'
+  | 'weighted_barcode_replay'
+  | 'unknown_barcode'
+  | 'draft_preview_print'
+  | 'held_sale_delete';
 
 export class PosAuditEventDto {
-  @IsIn(['no_sale', 'cart_remove', 'draft_cancel', 'qty_decrease', 'receipt_reprint', 'weighted_barcode_replay'])
+  @IsIn([
+    'no_sale',
+    'cart_remove',
+    'draft_cancel',
+    'qty_decrease',
+    'receipt_reprint',
+    'weighted_barcode_replay',
+    'unknown_barcode',
+    'draft_preview_print',
+    'held_sale_delete',
+  ])
   eventType!: PosAuditEventType;
 
   @Type(() => Number)

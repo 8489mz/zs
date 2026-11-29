@@ -98,11 +98,12 @@ export function usePosWorkspaceMutations({ queryClient, storedHeld }: { queryCli
     },
   });
   const deleteHeldDraftMutation = useMutation({
-    mutationFn: (draftId: string) => posApi.deleteHeldDraft(draftId),
-    onSuccess: async () => {
+    mutationFn: (input: string | { draftId: string; recalled?: boolean }) => posApi.deleteHeldDraft(input),
+    onSuccess: async (_data, variables) => {
+      const isRecalled = typeof variables === 'object' && variables?.recalled === true;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.posHeldDrafts }),
-        invalidateAuditLogs(queryClient),
+        ...(isRecalled ? [] : [invalidateAuditLogs(queryClient)]),
       ]);
     },
   });

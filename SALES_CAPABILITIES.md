@@ -12,6 +12,18 @@
 
 ## التحديثات الحالية
 
+<a id="cap-pos-live-sale-hardening"></a>
+### 263. تحصين دورة البيع الحية ومكافحة التمرير الوهمي والإيصال غير المسدد وطابور الرقابة الأوفلاين (Live POS Anti-Sweethearting, Draft Watermark, Durable Audit Queue & EDC F5 Safety - 29 November 2026)
+* **حالة القدرة:** منفذة ومحققة فعلياً بنجاح اختبارات الوحدة `pos-live-sale-anti-theft.spec.ts` (`5/5`) و`pos-live-sale-audit-hardening.spec.ts` بتاريخ 2026-11-29 (دورة الحراس الشاملة والبناء مؤجلة لحين أمر المستخدم).
+* **السلوك والضوابط:**
+  1. **إغلاق فجوة مسار الماسح الضوئي (`handleQuickAddCodeSubmit`):** ربط فحص تكرار ملصقات الميزان (`checkAndMarkWeightedBarcodeSeen` المحفوظ بـ `localStorage` عبر `F5`) وقفل تعديل الوزن باللاحقة `1*` وتسجيل تقليل الكمية `qty_decrease` داخل مسار قراءة الباركود المباشر.
+  2. **منع التمرير الوهمي وتلاصق الباركود (`pos-scan-feedback.ts` + `useScannerBuffer.ts`):** عند مسح باركود غير معرّف بسرعة الماسح، يُصدر النظام صافرة خطأ تحذيرية ثنائية التردد عبر `WebAudio`، ويسجل `POS_UNKNOWN_BARCODE_SCAN`، ويفرّغ خانة الإدخال فوراً لمنع التصاق الصنف التالي السليم بالباركود المرفوض.
+  3. **ختم مسودة المعاينة وحظر الإيصال الوهمي:** طباعة مسودة التجزئة (`printPosDraftPreview`) تُخرج عنواناً وشريطاً علوياً وسفلياً صريحاً (`مسودة معاينة غير مسددة — ليست إيصال بيع رسمي`) مع `paidAmount: 0` وحجب باركود الفاتورة الرسمي، مع تسجيل حدث `POS_DRAFT_PREVIEW_PRINTED`.
+  4. **طابور الرقابة الأوفلاين وفصل استرجاع المعلق عن الحذف:** حفظ كافة أحداث الرقابة محلياً أثناء انقطاع الشبكة في `pos-security-audit-queue.ts` ورفعها تلقائياً عبر `usePosOfflineSync.ts`، وتمرير `?reason=recalled` عند استرجاع الفاتورة المعلقة لمنع تسجيل إنذارات `POS_HELD_SALE_DELETED` كاذبة في رادار التلاعب مع تسجيل حذف المسودات المحلية فعلياً.
+  5. **حماية تفويض ماكينة الفيزا من السحب المزدوج عند `F5`:** حفظ `terminalPaymentDetails` مؤقتاً مع مسودة السلة النشطة في `pos.persistence.ts` ومسحها فور إتمام الفاتورة أو تفريغ السلة.
+* **مصادر التنفيذ:** `frontend/src/features/pos/lib/pos-security-audit-queue.ts`، `pos-scan-feedback.ts`، `pos.persistence.ts`، `useScannerBuffer.ts`، `usePosWorkspaceActions.ts`، `createPosWorkspaceBaseActions.ts`، `createPosWorkspaceAsyncActions.ts`، `PosProductsPanel.tsx`، `frontend/src/lib/pos-printing.ts`، `template-document.ts`، `backend/src/modules/sales/services/sales-pos-audit.helper.ts`، `sales-held.service.ts`.
+* **مجالات مرتبطة:** القيود المحاسبية لأجرة الطيار الحر وتسوية فروقات الوردية المغلقة والإغلاق الأعمى وتسليم العهدة موثقة في ملفها المالك [ACCOUNTING_CAPABILITIES.md](ACCOUNTING_CAPABILITIES.md#cap-pos-drawer-gl-hardening).
+
 <a id="cap-loss-prevention-pos"></a>
 ### 262. منظومة درع منع الخسائر ومكافحة السرقة في نقاط البيع وغرفة العمليات الموحدة (POS Loss Prevention Shield, Cart Snapshot, Peer Benchmark & Command Center - 28 November 2026)
 * **حالة القدرة:** منفذة ومثبتة باختبارات المحرك النقي `cashier-peer-benchmark-engine.spec.ts` (2026-11-28؛ بانتظار إغلاق فحص التايب تشيك والحراس).

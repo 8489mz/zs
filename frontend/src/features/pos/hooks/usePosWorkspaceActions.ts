@@ -10,16 +10,14 @@ import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import type { Product } from '@/types/domain';
 import { toast } from '@/shared/components/system-alert';
 import { useAuthStore } from '@/stores/auth-store';
+import { checkAndMarkWeightedBarcodeSeen } from '@/features/pos/lib/pos-security-audit-queue';
+import { isOfflineLocalHeldDraftId } from '@/features/pos/lib/pos-offline-vault';
 import {
   createPosWorkspaceAsyncActions,
   createPosWorkspaceBaseActions,
   createPosWorkspaceReceiptActions,
   type PosWorkspaceActionParams,
 } from '@/features/pos/hooks/usePosWorkspaceActionGroups';
-
-// Track exact 13-digit scale barcodes scanned during the current active shift
-// so re-scanning the same weighted sticker triggers a replay warning & audit event.
-const seenWeightedBarcodesByShift = new Map<string, Set<string>>();
 
 interface PosWorkspaceActions {
   resetPosDraft: () => void;
@@ -65,9 +63,6 @@ interface PosWorkspaceActions {
 }
 
 export function createPosWorkspaceActions(params: PosWorkspaceActionParams): PosWorkspaceActions {
-  const base = createPosWorkspaceBaseActions(params);
-  const asyncActions = createPosWorkspaceAsyncActions(params, base);
-  const receiptActions = createPosWorkspaceReceiptActions(params);
   const bookDigits = currencyMoneyDigits(params.settings?.currency || getGlobalSystemCurrency());
   const branchIdNum = Number(params.branchId || 0) || undefined;
   const terminalCode = getPosTerminalCode();
@@ -208,16 +203,8 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
     const rawBarcode = String(options?.sourceBarcode || '').trim();
     if (!options?.isWeighted || rawBarcode.length < 10) return;
     const shiftKey = String((params.ownOpenShift as { id?: string | number } | null)?.id || 'active_session');
-    let seen = seenWeightedBarcodesByShift.get(shiftKey);
-    if (!seen) {
-      seen = new Set<string>();
-      seenWeightedBarcodesByShift.set(shiftKey, seen);
-      if (seenWeightedBarcodesByShift.size > 10) {
-        const firstKey = seenWeightedBarcodesByShift.keys().next().value;
-        if (firstKey) seenWeightedBarcodesByShift.delete(firstKey);
-      }
-    }
-    if (seen.has(rawBarcode)) {
+    const alreadySeen = checkAndMarkWeightedBarcodeSeen(shiftKey, rawBarcode);
+    if (alreadySeen) {
       const qty = Number(options?.quantity || 0);
       const unitPrice = roundMoneyValue(Number(product.retailPrice || 0), bookDigits);
       const lineTotal = roundMoneyValue(qty * unitPrice, bookDigits);
@@ -243,24 +230,47 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
         ],
         note: `تكرار مسح نفس استيكر الميزان (${rawBarcode}) في نفس الوردية`,
       });
-    } else {
-      seen.add(rawBarcode);
     }
   }
 
-  function wrappedSetQty(lineKey: string, qty: number) {
+  function validateAndAuditQtyChange(lineKey: string, qty: number): boolean {
     const existing = params.cart.find((item) => item.lineKey === lineKey);
     if (existing && isWeightedEditLocked(existing)) {
       const msg = 'تعديل وزن الصنف الموزون يدوياً مقفول (درع منع السرقة). أعد وزن الصنف على الميزان.';
       params.setSubmitMessage(msg);
       toast.warning(msg);
-      return;
+      return false;
     }
     if (existing && qty <= 0) {
       logCartRemoveEvent(lineKey, 'حذف عنصر بتصفير الكمية');
     } else if (existing && qty < Number(existing.qty || 0)) {
       logQtyDecreaseEvent(existing, qty);
     }
+    return true;
+  }
+
+  function handleUnknownScannedBarcode(code: string, reason: string) {
+    toast.error(`تنبيه: الباركود (${code}) غير مسجل بالنظام — لم يُضف للسلة.`);
+    void posApi.logSecurityEvent({
+      eventType: 'unknown_barcode',
+      branchId: branchIdNum,
+      terminalCode,
+      sourceBarcode: code,
+      cartItemsCount: params.cart.length,
+      note: reason || `مسح باركود غير مسجل (${code})`,
+    });
+  }
+
+  const base = createPosWorkspaceBaseActions(params, {
+    onProductAdded: checkAndLogWeightedReplay,
+    beforeSetQty: validateAndAuditQtyChange,
+    onUnknownBarcode: handleUnknownScannedBarcode,
+  });
+  const asyncActions = createPosWorkspaceAsyncActions(params, base);
+  const receiptActions = createPosWorkspaceReceiptActions(params);
+
+  function wrappedSetQty(lineKey: string, qty: number) {
+    if (!validateAndAuditQtyChange(lineKey, qty)) return;
     base.setQty(lineKey, qty);
   }
 
@@ -297,7 +307,6 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
       base.resetPosDraft();
     },
     handleAddProduct: (product, unitId, options) => {
-      checkAndLogWeightedReplay(product, options);
       return base.handleAddProduct(product, unitId, options);
     },
     handleQuickAddCodeSubmit: base.handleQuickAddCodeSubmit,
@@ -352,7 +361,25 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
     handleSubmit: asyncActions.handleSubmit,
     holdDraft: asyncActions.holdDraft,
     recallDraft: asyncActions.recallDraft,
-    deleteDraft: asyncActions.deleteDraft,
+    deleteDraft: async (draftId: string) => {
+      if (isOfflineLocalHeldDraftId(draftId)) {
+        const targetDraft = params.heldDrafts.find((d) => d.id === draftId);
+        if (targetDraft && targetDraft.cart?.length > 0) {
+          const itemsSnap = targetDraft.cart.map((item) => toSnapshotItem(item));
+          const draftTotal = roundMoneyValue(computeDraftTotal(targetDraft), bookDigits);
+          void posApi.logSecurityEvent({
+            eventType: 'held_sale_delete',
+            branchId: branchIdNum,
+            terminalCode,
+            total: draftTotal,
+            cartItemsCount: targetDraft.cart.length,
+            items: itemsSnap,
+            note: `حذف فاتورة معلقة محلياً (${draftId})`,
+          });
+        }
+      }
+      return asyncActions.deleteDraft(draftId);
+    },
     clearHeldDrafts: asyncActions.clearHeldDrafts,
     reprintLastSale: receiptActions.reprintLastSale,
     reprintLastSaleReceipt: receiptActions.reprintLastSaleReceipt,

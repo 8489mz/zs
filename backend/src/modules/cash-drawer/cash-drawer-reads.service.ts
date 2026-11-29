@@ -137,6 +137,16 @@ export interface CashDrawerReadsDeps {
   ) => Promise<number>;
   parseBlindCloseNote: (rawNote: unknown) => BlindCloseMetadata | null;
   serializeBlindCloseNote: (meta: BlindCloseMetadata) => string;
+  restateClosedShiftVariance?: (
+    queryable: Kysely<Database>,
+    params: {
+      shiftId: number;
+      saleId: number;
+      previousVariance: number;
+      correctedVariance: number;
+    },
+    auth: AuthContext,
+  ) => Promise<{ posted: boolean; journalEntryId: number | null }>;
 }
 
 @Injectable()
@@ -229,6 +239,7 @@ export class CashDrawerReadsService {
   ) => Promise<number>;
   private readonly parseBlindCloseNote: (rawNote: unknown) => BlindCloseMetadata | null;
   private readonly serializeBlindCloseNote: (meta: BlindCloseMetadata) => string;
+  private readonly restateClosedShiftVariance?: CashDrawerReadsDeps['restateClosedShiftVariance'];
 
   constructor(deps: CashDrawerReadsDeps) {
     this.db = deps.db;
@@ -246,6 +257,7 @@ export class CashDrawerReadsService {
     this.computeShiftExpectedCashFromShift = deps.computeShiftExpectedCashFromShift;
     this.parseBlindCloseNote = deps.parseBlindCloseNote;
     this.serializeBlindCloseNote = deps.serializeBlindCloseNote;
+    this.restateClosedShiftVariance = deps.restateClosedShiftVariance;
   }
 
   async fetchShiftMovementItems(
@@ -578,7 +590,13 @@ export class CashDrawerReadsService {
         walletSalesTotal: 0,
         instapaySalesTotal: 0,
         creditSalesTotal: 0,
+        deliverySalesTotal: 0,
+        deliveryFeeTotal: 0,
+        freelanceDeliveryFeeTotal: 0,
+        storeDeliveryFeeTotal: 0,
+        netStoreSalesTotal: 0,
         shiftSalesTotal: 0,
+        tipSalesTotal: 0,
         // INV-SHIFT-CLOSE-DISCOUNT-SUMMARY: blinded for the cashier
         // viewer exactly like the other sales figures — the summary
         // is the manager's review figure.
@@ -599,6 +617,11 @@ export class CashDrawerReadsService {
         saleReturnCashRefundTotal: 0,
         saleReturnCardRefundTotal: 0,
         saleReturnTotal: 0,
+        customerCollectionsTotal: 0,
+        customerCollectionsByChannel: null,
+        cancelledSaleCashTotal: 0,
+        reconciliation: null,
+        movementItems: [],
       }));
     }
     return mapped;
@@ -698,6 +721,23 @@ export class CashDrawerReadsService {
     await sql`update cashier_shifts set expected_cash = ${correctedExpectedCash}, variance = ${correctedVariance}, close_note = ${closeNote} where tenant_id = ${scope.tenantId} and id = ${shiftId}`.execute(
       queryable,
     );
+    if (
+      stamp.kind === 'offline_sync' &&
+      String((locked as ShiftRow).status || '') === 'closed' &&
+      correctedVariance !== previousVariance &&
+      this.restateClosedShiftVariance
+    ) {
+      await this.restateClosedShiftVariance(
+        queryable,
+        {
+          shiftId,
+          saleId: Number(stamp.saleId),
+          previousVariance,
+          correctedVariance,
+        },
+        auth,
+      );
+    }
     return {
       refreshed: true,
       previousExpectedCash,

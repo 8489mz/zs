@@ -8,6 +8,11 @@ import {
   getPosBootSnapshotSync,
   savePosBootSnapshot,
 } from '@/features/pos/lib/pos-offline-vault';
+import {
+  dispatchPosSecurityAuditEvent,
+  flushPosSecurityAuditQueue,
+  type PosSecurityAuditPayload,
+} from '@/features/pos/lib/pos-security-audit-queue';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
 
 const POS_INTERACTIVE_SALE_TIMEOUT_MS = 4_500;
@@ -314,34 +319,14 @@ export const posApi = {
     }
   },
   authorizeDiscountOverride: async (secret: string) => http('/api/sales/discount-authorization', { method: 'POST', body: JSON.stringify({ secret }) }),
-  logSecurityEvent: async (payload: {
-    eventType: 'no_sale' | 'cart_remove' | 'draft_cancel' | 'qty_decrease' | 'receipt_reprint' | 'weighted_barcode_replay';
-    branchId?: number;
-    saleId?: number;
-    saleDocNo?: string;
-    managerPin?: string;
-    productId?: number;
-    productName?: string;
-    qty?: number;
-    previousQty?: number;
-    unitPrice?: number;
-    removedValue?: number;
-    total?: number;
-    cartItemsCount?: number;
-    items?: Array<{
-      productId?: number;
-      productName: string;
-      qty: number;
-      previousQty?: number;
-      unitName?: string;
-      unitPrice: number;
-      lineTotal: number;
-      discount?: number;
-    }>;
-    sourceBarcode?: string;
-    terminalCode?: string;
-    note?: string;
-  }) => http('/api/sales/pos-audit-event', { method: 'POST', body: JSON.stringify(payload) }),
+  logSecurityEvent: async (payload: PosSecurityAuditPayload) =>
+    dispatchPosSecurityAuditEvent(payload, (body) =>
+      http('/api/sales/pos-audit-event', { method: 'POST', body: JSON.stringify(body) }),
+    ),
+  flushSecurityAuditQueue: async () =>
+    flushPosSecurityAuditQueue((body) =>
+      http('/api/sales/pos-audit-event', { method: 'POST', body: JSON.stringify(body) }),
+    ),
   recordReceiptReprint: async (saleId: number | string) =>
     http<{ ok: boolean; saleId: number; docNo: string; reprintCount: number }>(
       `/api/sales/${encodeURIComponent(String(saleId))}/reprint-audit`,
@@ -395,7 +380,12 @@ export const posApi = {
     ),
   listHeldDrafts: async () => unwrapArray<HeldPosDraft>(await http<HeldPosDraft[] | { heldSales: HeldPosDraft[] }>('/api/held-sales'), 'heldSales'),
   saveHeldDraft: async (payload: unknown) => unwrapEntity<HeldPosDraft>(await http<HeldPosDraft | { draft: HeldPosDraft }>('/api/held-sales', { method: 'POST', body: JSON.stringify(payload) }), 'draft'),
-  deleteHeldDraft: async (draftId: string) => http(`/api/held-sales/${draftId}`, { method: 'DELETE' }),
+  deleteHeldDraft: async (input: string | { draftId: string; recalled?: boolean }) => {
+    const draftId = typeof input === 'string' ? input : input.draftId;
+    const recalled = typeof input === 'object' && input?.recalled === true;
+    const suffix = recalled ? '?reason=recalled' : '';
+    return http(`/api/held-sales/${encodeURIComponent(String(draftId))}${suffix}`, { method: 'DELETE' });
+  },
   clearHeldDrafts: async () => http('/api/held-sales', { method: 'DELETE' }),
   listTerminals: async () => http<{ success: boolean; data: any[] }>('/api/sales/pos/terminals'),
   initiateTerminalCharge: async (payload: { terminalId?: string; amount: number; currency?: string; invoiceReference?: string }) =>

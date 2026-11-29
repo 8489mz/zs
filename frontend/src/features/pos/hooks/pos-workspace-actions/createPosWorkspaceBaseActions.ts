@@ -34,8 +34,21 @@ import type { Product } from '@/types/domain';
 import type { PosWorkspaceActionParams } from '@/features/pos/hooks/usePosWorkspaceActionGroups';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { currencyMoneyDigits } from '@/shared/utils/money';
+import { isLikelyScannedBarcode, playPosScanErrorBuzz } from '@/features/pos/lib/pos-scan-feedback';
 
-export function createPosWorkspaceBaseActions(params: PosWorkspaceActionParams) {
+export interface PosBaseActionSecurityHooks {
+  onProductAdded?: (
+    product: Product,
+    options?: { quantity?: number; isWeighted?: boolean; sourceBarcode?: string },
+  ) => void;
+  beforeSetQty?: (lineKey: string, nextQty: number) => boolean;
+  onUnknownBarcode?: (code: string, reason: string) => void;
+}
+
+export function createPosWorkspaceBaseActions(
+  params: PosWorkspaceActionParams,
+  securityHooks?: PosBaseActionSecurityHooks,
+) {
   // INV-FE1-FRONTEND-BOOK-DIGITS: cart pricing rounds at the tenant's
   // book digits (settings currency, global system currency fallback).
   const bookDigits = currencyMoneyDigits(params.settings?.currency || getGlobalSystemCurrency());
@@ -143,6 +156,11 @@ export function createPosWorkspaceBaseActions(params: PosWorkspaceActionParams) 
         return false;
       }
       if (caughtError) throw caughtError;
+      securityHooks?.onProductAdded?.(product, {
+        quantity: options.quantity,
+        isWeighted,
+        sourceBarcode: options.sourceBarcode,
+      });
       params.setSelectedLineKey(lineKey);
       params.setLastAddedLineKey(lineKey);
       params.setPostSaleSaleKey('');
@@ -170,6 +188,12 @@ export function createPosWorkspaceBaseActions(params: PosWorkspaceActionParams) 
     if (parsed.isSuffixQuantityChange) {
       const targetLineKey = params.selectedLineKey || params.lastAddedLineKey || params.cart[0]?.lineKey;
       if (targetLineKey) {
+        if (securityHooks?.beforeSetQty && !securityHooks.beforeSetQty(targetLineKey, parsed.quantity)) {
+          params.setSearch('');
+          params.setQuickAddCode('');
+          params.requestBarcodeFocus();
+          return false;
+        }
         setQty(targetLineKey, parsed.quantity);
         params.setSearch('');
         params.setQuickAddCode('');
@@ -237,20 +261,33 @@ export function createPosWorkspaceBaseActions(params: PosWorkspaceActionParams) 
         }
         if (weightedResult.status === 'ambiguous') {
           const ambiguousMessage = `كود الميزان ${weightedBarcode.productCode} مرتبط بأكثر من صنف أو وحدة. راجع كود الصنف أولًا.`;
+          playPosScanErrorBuzz();
+          securityHooks?.onUnknownBarcode?.(code, ambiguousMessage);
           params.setSubmitMessage(ambiguousMessage);
           params.setScannerMessage(ambiguousMessage);
           params.requestBarcodeFocus();
           return false;
         }
-        params.setScannerMessage(`باركود ميزان: لم يتم العثور على كود الصنف ${weightedBarcode.productCode}.`);
+        const missingWeightedMsg = `باركود ميزان: لم يتم العثور على كود الصنف ${weightedBarcode.productCode}.`;
+        playPosScanErrorBuzz();
+        securityHooks?.onUnknownBarcode?.(code, missingWeightedMsg);
+        params.setScannerMessage(missingWeightedMsg);
         params.requestBarcodeFocus();
         return false;
       }
-      params.setScannerMessage('لا يوجد صنف أو وحدة بهذا الباركود.');
+      const notFoundMsg = `تنبيه: الباركود (${code}) غير مسجل بالنظام — لم يُضف للسلة.`;
+      if (isLikelyScannedBarcode(code)) {
+        playPosScanErrorBuzz();
+        securityHooks?.onUnknownBarcode?.(code, notFoundMsg);
+        params.setSearch('');
+        params.setQuickAddCode('');
+      }
+      params.setScannerMessage(isLikelyScannedBarcode(code) ? notFoundMsg : 'لا يوجد صنف أو وحدة بهذا الباركود.');
       params.requestBarcodeFocus();
       return false;
     }
     if (result.status === 'ambiguous') {
+      playPosScanErrorBuzz();
       params.setScannerMessage('هذا الباركود غير واضح أو مرتبط بأكثر من نتيجة. راجع الصنف أو الوحدة أولًا.');
       params.requestBarcodeFocus();
       return false;

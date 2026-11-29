@@ -138,7 +138,7 @@ export interface PosWorkspaceActionParams {
   quickCustomerMutation: { mutateAsync: (payload: { name: string; phone: string; address: string; balance: number; type: Customer['type']; creditLimit: number }) => Promise<unknown> };
   createSale: { mutateAsync: (payload: CreatePosSaleInput) => Promise<unknown>; isError?: boolean; isPending?: boolean; reset?: () => void };
   saveHeldDraftMutation: { mutateAsync: (payload: unknown) => Promise<unknown> };
-  deleteHeldDraftMutation: { mutateAsync: (draftId: string) => Promise<unknown> };
+  deleteHeldDraftMutation: { mutateAsync: (input: string | { draftId: string; recalled?: boolean }) => Promise<unknown> };
   clearHeldDraftsMutation: { mutateAsync: () => Promise<unknown> };
   discountAuthorizationMutation: { mutateAsync: (secret: string) => Promise<unknown>; isPending?: boolean };
 }

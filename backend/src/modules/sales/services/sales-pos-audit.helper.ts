@@ -225,6 +225,54 @@ export async function executeLogPosAuditEvent(
       },
     );
     detailInfo = `تكرار باركود ميزان ${payload.sourceBarcode || ''} (${payload.productName || ''})`;
+  } else if (payload.eventType === 'unknown_barcode') {
+    const headerParts = [
+      `مسح باركود غير مسجل أو معطل بواسطة ${auth.username}`,
+      payload.sourceBarcode ? `الباركود الممسوح: ${payload.sourceBarcode}` : '',
+      typeof payload.cartItemsCount === 'number' ? `عناصر السلة الحالية: ${payload.cartItemsCount}` : '',
+      reason ? `ملاحظة: ${reason}` : '',
+    ];
+    await deps.audit.log(
+      'حدث أمني - مسح باركود غير معرف',
+      buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
+      auth,
+      {
+        eventCode: AUDIT_EVENT_CODES.POS_UNKNOWN_BARCODE_SCAN,
+      },
+    );
+    detailInfo = `مسح باركود غير معرف (${payload.sourceBarcode || '—'})`;
+  } else if (payload.eventType === 'draft_preview_print') {
+    const headerParts = [
+      `طباعة مسودة معاينة غير مسددة بواسطة ${auth.username}`,
+      `قيمة المسودة: ${eventAmount}`,
+      `عدد العناصر: ${payload.cartItemsCount ?? effectiveItems.length}`,
+      reason ? `ملاحظة: ${reason}` : '',
+    ];
+    await deps.audit.log(
+      'حدث أمني - طباعة مسودة غير مسددة',
+      buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
+      auth,
+      {
+        eventCode: AUDIT_EVENT_CODES.POS_DRAFT_PREVIEW_PRINTED,
+      },
+    );
+    detailInfo = `طباعة مسودة معاينة غير مسددة بقيمة ${eventAmount}`;
+  } else if (payload.eventType === 'held_sale_delete') {
+    const headerParts = [
+      `حذف فاتورة معلقة بواسطة ${auth.username}`,
+      `الإجمالي: ${eventAmount}`,
+      `عدد العناصر: ${payload.cartItemsCount ?? effectiveItems.length}`,
+      reason ? `ملاحظة: ${reason}` : '',
+    ];
+    await deps.audit.log(
+      'حدث أمني - حذف فاتورة معلقة',
+      buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
+      auth,
+      {
+        eventCode: AUDIT_EVENT_CODES.POS_HELD_SALE_DELETED,
+      },
+    );
+    detailInfo = `حذف فاتورة معلقة بقيمة ${eventAmount}`;
   } else {
     const cancelHeaderParts = [
       `تم مسح/إلغاء السلة قبل الإرسال بواسطة ${auth.username}`,

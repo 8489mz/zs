@@ -325,6 +325,9 @@ export function usePosOfflineSync() {
           void queryClient.invalidateQueries({ queryKey: queryKeys.cashierShiftsPage('open:pos') });
         }
 
+        // Flush any security/anti-theft audit events captured while offline
+        await posApi.flushSecurityAuditQueue();
+
         const queue = getOfflineSalesQueue();
         const pendingSales = queue.filter(
           (sale) => sale.status === 'committed' || retryFailed || sale.status !== 'failed',

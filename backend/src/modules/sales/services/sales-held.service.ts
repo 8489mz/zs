@@ -330,7 +330,11 @@ export class HeldSalesService {
     return { ok: true, heldSales: (await this.query.listHeldSales(auth)).heldSales };
   }
 
-  async deleteHeldSale(id: number, auth: AuthContext): Promise<Record<string, unknown>> {
+  async deleteHeldSale(
+    id: number,
+    auth: AuthContext,
+    options?: { recalled?: boolean },
+  ): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
     const heldSale = await this.db
       .selectFrom('held_sales')
@@ -371,6 +375,12 @@ export class HeldSalesService {
       .where('id', '=', id)
       .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
       .execute();
+
+    // Legitimate recall-to-cart removes the parked row so it is never billed twice;
+    // only genuine abandonment/deletion of a held draft is a security event.
+    if (options?.recalled === true) {
+      return { ok: true, heldSales: (await this.query.listHeldSales(auth)).heldSales };
+    }
 
     if (snapshotItems.length > 0 && typeof (this.db as unknown as { insertInto?: unknown }).insertInto === 'function') {
       await this.db

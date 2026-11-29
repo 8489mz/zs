@@ -8,6 +8,7 @@ import { Button } from '@/shared/ui/button';
 import { ChevronDownIcon, PrinterIcon, SlidersIcon, LockIcon } from '@/shared/components/icons/AppIcons';
 import { cashDrawerApi } from '@/lib/api/cash-drawer';
 import { printXReport } from '@/shared/utils/cash-drawer-receipt';
+import { useAuthStore } from '@/stores/auth-store';
 import type { PosWorkspaceState } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
 import type { AppSettings } from '@/types/domain';
 
@@ -34,6 +35,8 @@ export function PosWorkspaceHeaderShiftControls({
 }: PosWorkspaceHeaderShiftControlsProps) {
   const { t, i18n } = useTranslation();
   const isEn = Boolean(i18n.language && i18n.language.startsWith('en'));
+  const viewerRole = useAuthStore((s) => s.user?.role);
+  const isBlindCloseCashier = viewerRole === 'cashier';
   return (
     <>
           {/* 8. Shift Controls: Split-button with dropdown (Close Shift, X-Report, Emergency Drawer Kick) */}
@@ -91,7 +94,8 @@ export function PosWorkspaceHeaderShiftControls({
                     textAlign: isEn ? 'left' : 'right',
                   }}
                 >
-                  {/* Option 1: X-Report */}
+                  {/* Option 1: X-Report (Hidden for blind-close cashiers so zeroed/expected drawer figures never confuse or leak) */}
+                  {!isBlindCloseCashier ? (
                   <button
                     type="button"
                     onClick={async () => {
@@ -139,6 +143,7 @@ export function PosWorkspaceHeaderShiftControls({
                       <span style={{ fontSize: '10.5px', color: '#64748b' }}>{t('pos.pos_workspace.pos_workspace_header.s44', "طباعة مبيعات ونقدية الدرج الحالية دون إغلاق")}</span>
                     </div>
                   </button>
+                  ) : null}
 
                   {/* Option 2: Emergency / Audit No-Sale Drawer Kick (Desktop only - hidden on mobile) */}
                   <button

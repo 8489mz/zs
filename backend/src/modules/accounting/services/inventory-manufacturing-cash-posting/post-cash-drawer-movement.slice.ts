@@ -250,4 +250,85 @@ export class PostCashDrawerMovementSlice {
     });
     return { posted: true, journalEntryId: entryId };
   }
+
+  /**
+   * Double-entry GL posting when a prepaid electronic delivery order pays out the
+   * freelance courier's delivery fee in cash directly from the open cashier drawer:
+   * Dr 2115 (Freelance Courier Payable — settles the liability booked by postSale)
+   * Cr 1110 (Drawer Cash — matches the physical cash_out recorded in treasury_transactions).
+   */
+  async postPrepaidCourierDrawerPayout(
+    queryable: DbOrTx,
+    params: {
+      saleId: number;
+      docNo: string;
+      amount: number;
+      repLabel: string;
+      branchId: number | null;
+      locationId: number | null;
+      entryDate?: Date | null;
+    },
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null }> {
+    const scope = requireTenantScope(auth);
+    await this.ensureTenantFoundation(queryable, auth);
+
+    const existing = await queryable
+      .selectFrom('journal_entries')
+      .select('id')
+      .where('tenant_id', '=', scope.tenantId)
+      .where('source_type', '=', 'sale_courier_cash_payout')
+      .where('source_id', '=', params.saleId)
+      .executeTakeFirst();
+    if (existing) {
+      return { posted: false, journalEntryId: Number(existing.id) };
+    }
+
+    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
+    const moneyAmount = this.toMoney(Math.abs(Number(params.amount || 0)), bookDigits);
+    if (moneyAmount <= 0) return { posted: false, journalEntryId: null };
+
+    const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);
+    let cashAccountId = Number(settings?.cash_account_id || 0);
+    if (!(cashAccountId > 0)) cashAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1110');
+    const courierPayableAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '2115');
+
+    const lines: JournalLineDraft[] = [];
+    const addBookLine = (line: JournalLineDraft) => this.addLine(lines, line, bookDigits);
+    addBookLine({
+      accountId: courierPayableAccountId,
+      description: `سداد مستحقات توصيل نقداً للمندوب ${params.repLabel} — فاتورة #${params.docNo}`,
+      debit: moneyAmount,
+      credit: 0,
+      partnerType: 'none',
+      partnerId: null,
+      branchId: params.branchId,
+      locationId: params.locationId,
+    });
+    addBookLine({
+      accountId: cashAccountId,
+      description: `صرف أجرة توصيل نقداً من الدرج للمندوب ${params.repLabel} — فاتورة #${params.docNo}`,
+      debit: 0,
+      credit: moneyAmount,
+      partnerType: 'none',
+      partnerId: null,
+      branchId: params.branchId,
+      locationId: params.locationId,
+    });
+
+    const entryId = await this.insertPostedJournal(queryable, {
+      sourceType: 'sale_courier_cash_payout',
+      sourceId: params.saleId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      entryDate: params.entryDate ?? new Date(),
+      description: `قيد صرف أجرة توصيل نقداً من الدرج — فاتورة #${params.docNo}`,
+      branchId: params.branchId,
+      locationId: params.locationId,
+      createdBy: auth.userId,
+      postedBy: auth.userId,
+      lines,
+    });
+    return { posted: true, journalEntryId: entryId };
+  }
 }

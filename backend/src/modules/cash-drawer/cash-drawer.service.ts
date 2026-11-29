@@ -70,6 +70,10 @@ export class CashDrawerService {
       computeShiftExpectedCashFromShift: this.computeShiftExpectedCashFromShift.bind(this),
       parseBlindCloseNote: this.parseBlindCloseNote.bind(this),
       serializeBlindCloseNote: this.serializeBlindCloseNote.bind(this),
+      restateClosedShiftVariance: (queryable, params, auth) =>
+        typeof this.accountingPosting?.restateClosedShiftVariance === 'function'
+          ? this.accountingPosting.restateClosedShiftVariance(queryable, params, auth)
+          : Promise.resolve({ posted: false, journalEntryId: null }),
     });
     this.write = new CashDrawerWriteService({
       db: this.db,

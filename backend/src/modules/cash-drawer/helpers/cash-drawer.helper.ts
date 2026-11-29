@@ -630,3 +630,78 @@ export function offlineSaleTimestamps(
     received_at: receivedAt.toISOString(),
   };
 }
+
+export interface ShiftHandoverCandidate {
+  id: number;
+  doc_no?: string | null;
+  branch_id?: number | null;
+  terminal_code?: string | null;
+  counted_cash?: number | string | null;
+}
+
+export interface ShiftOpeningHandoverEvaluation {
+  matchedPreviousShiftId: number | null;
+  matchedPreviousDocNo: string | null;
+  previousCountedCash: number | null;
+  openingCash: number;
+  delta: number;
+  hasDiscrepancy: boolean;
+  stampText: string | null;
+}
+
+/**
+ * Pure inter-shift drawer custody handover evaluator.
+ * Matches the most recent closed/pending_review shift on the same terminal (or branch when
+ * terminal_code is unset) and detects any unrecorded cash drop/removal between shifts.
+ */
+export function evaluateShiftOpeningHandover(params: {
+  openingCash: number;
+  branchId: number | null;
+  terminalCode: string | null;
+  recentClosedShifts: ShiftHandoverCandidate[];
+  digits: MoneyDigits;
+}): ShiftOpeningHandoverEvaluation {
+  const { openingCash, branchId, terminalCode, recentClosedShifts, digits } = params;
+  const roundedOpening = roundMoney(Number(openingCash || 0), digits);
+  const cleanTerminal = terminalCode ? String(terminalCode).trim() : '';
+
+  const matched = recentClosedShifts.find((candidate) => {
+    if (candidate.counted_cash == null) return false;
+    const candBranch = candidate.branch_id != null ? Number(candidate.branch_id) : null;
+    if (candBranch !== branchId) return false;
+    if (cleanTerminal) {
+      return String(candidate.terminal_code || '').trim() === cleanTerminal;
+    }
+    return !String(candidate.terminal_code || '').trim();
+  });
+
+  if (!matched || matched.counted_cash == null) {
+    return {
+      matchedPreviousShiftId: null,
+      matchedPreviousDocNo: null,
+      previousCountedCash: null,
+      openingCash: roundedOpening,
+      delta: 0,
+      hasDiscrepancy: false,
+      stampText: null,
+    };
+  }
+
+  const prevCounted = roundMoney(Number(matched.counted_cash || 0), digits);
+  const delta = roundMoney(roundedOpening - prevCounted, digits);
+  const hasDiscrepancy = delta !== 0;
+  const prevDocNo = String(matched.doc_no || `SHIFT-${matched.id}`);
+  const stampText = hasDiscrepancy
+    ? `[تنبيه تسليم عهدة: الوردية السابقة (${prevDocNo}) أُغلقت بمعدود ${prevCounted} بينما فُتحت هذه الوردية بـ ${roundedOpening} — الفارق ${delta > 0 ? `+${delta}` : delta}]`
+    : null;
+
+  return {
+    matchedPreviousShiftId: Number(matched.id),
+    matchedPreviousDocNo: prevDocNo,
+    previousCountedCash: prevCounted,
+    openingCash: roundedOpening,
+    delta,
+    hasDiscrepancy,
+    stampText,
+  };
+}

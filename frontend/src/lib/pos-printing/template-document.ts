@@ -59,6 +59,9 @@ export function buildReceiptDocument(options: {
    * as the original. */
   isReprint?: boolean;
   reprintCount?: number;
+  /* Anti-theft draft preview banner: prevents an unpaid preview slip
+   * from ever passing as a settled fiscal receipt. */
+  isDraftPreview?: boolean;
 }) {
   const compact = isCompactReceipt(options.pageSize, options.settings);
   const showCustomer = getPrintOption(options.settings, 'printShowCustomer', true);
@@ -155,9 +158,13 @@ export function buildReceiptDocument(options: {
     const reprintBanner = options.isReprint
       ? `<div class="receipt-reprint-banner" style="text-align:center; font-weight:800; font-size:11.5px; padding:4px 6px; border:1.5px dashed #000; margin-bottom:5px; background:#fff; color:#000; letter-spacing:0.3px;">*** نسخة مكررة - REPRINT ***${reprintSubline}</div>`
       : '';
+    const draftPreviewBanner = options.isDraftPreview
+      ? `<div class="receipt-draft-preview-banner" style="text-align:center; font-weight:900; font-size:12px; padding:6px 8px; border:2px solid #000; margin-bottom:6px; background:#f8fafc; color:#000; letter-spacing:0.2px;">*** مسودة معاينة غير مسددة — ليست إيصال بيع رسمي ***<div style="font-size:10px; font-weight:700; margin-top:2px;">DRAFT PREVIEW ONLY — NOT A PAID RECEIPT</div></div>`
+      : '';
 
     return `
       <div class="receipt-theme-${theme} receipt-copy-${copy}">
+        ${draftPreviewBanner}
         ${reprintBanner}
         ${copyHeaderBanner}
         ${renderStoreHeader(options.settings, compact)}
@@ -209,8 +216,9 @@ export function buildReceiptDocument(options: {
           isReturn: options.isReturn,
           isPurchase: options.isPurchase,
         })}
-        ${renderInvoiceBarcode(options.documentNumber, compact, options.settings)}
+        ${options.isDraftPreview ? '' : renderInvoiceBarcode(options.documentNumber, compact, options.settings)}
         ${renderFooter(options.settings, compact)}
+        ${draftPreviewBanner}
       </div>
     `;
   }
