@@ -5,6 +5,7 @@ import type { AuthCacheService } from '../../../core/auth/services/auth-cache.se
 import { type Logger, BadRequestException, NotFoundException } from '@nestjs/common';
 import { createPasswordRecord } from '../../../core/auth/utils/password-hasher';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import { orderTablesForTenantDelete, type TableFkEdge } from './tenant-delete-order.helper';
 import type {
   ActivateTenantDto,
   ExtendTrialDto,
@@ -377,7 +378,71 @@ export class SaasAdminLifecycle {
       // Enable transaction-scoped tenant purge to allow deleting audit logs and bypass triggers
       await sql`SET LOCAL app.allow_tenant_purge = 'on'`.execute(trx);
 
-      let tables = allTables;
+      // Super-admin full tenant purge can delete tens of thousands of rows across 100+ tables;
+      // lift the 15s pool default for this transaction only (restored automatically on commit/rollback).
+      await sql`SAVEPOINT sp_purge_timeout`.execute(trx);
+      try {
+        await sql`SET LOCAL statement_timeout = '180000'`.execute(trx);
+        await sql`RELEASE SAVEPOINT sp_purge_timeout`.execute(trx);
+      } catch {
+        await sql`ROLLBACK TO SAVEPOINT sp_purge_timeout`.execute(trx);
+      }
+
+      // Discover FK graph & nullable self-referencing columns so we delete child tables
+      // strictly before parents (eliminating O(N^2) wasted FK rollbacks on big tables) and
+      // unlink self-referencing chains (e.g. journal_entries.reversal_of_entry_id /
+      // reversed_by_entry_id, accounting_accounts.parent_id) before deleting those tables.
+      const fkEdges: TableFkEdge[] = [];
+      const selfRefCols = new Map<string, string[]>();
+      await sql`SAVEPOINT sp_purge_fk_meta`.execute(trx);
+      try {
+        const edgeRows = await sql<{ child_table: string; parent_table: string }>`
+          SELECT DISTINCT
+            child_cls.relname AS child_table,
+            parent_cls.relname AS parent_table
+          FROM pg_constraint c
+          JOIN pg_class child_cls ON child_cls.oid = c.conrelid
+          JOIN pg_namespace child_ns ON child_ns.oid = child_cls.relnamespace
+          JOIN pg_class parent_cls ON parent_cls.oid = c.confrelid
+          JOIN pg_namespace parent_ns ON parent_ns.oid = parent_cls.relnamespace
+          WHERE c.contype = 'f'
+            AND child_ns.nspname = 'public'
+            AND parent_ns.nspname = 'public'
+            AND c.conrelid <> c.confrelid
+        `.execute(trx);
+        for (const row of edgeRows.rows) {
+          fkEdges.push({ child: row.child_table, parent: row.parent_table });
+        }
+
+        const selfRows = await sql<{ table_name: string; column_name: string }>`
+          SELECT DISTINCT
+            cls.relname AS table_name,
+            att.attname AS column_name
+          FROM pg_constraint c
+          JOIN pg_class cls ON cls.oid = c.conrelid
+          JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+          JOIN unnest(c.conkey) AS colnum(attnum) ON TRUE
+          JOIN pg_attribute att ON att.attrelid = c.conrelid AND att.attnum = colnum.attnum
+          WHERE c.contype = 'f'
+            AND ns.nspname = 'public'
+            AND c.conrelid = c.confrelid
+            AND NOT att.attnotnull
+            AND att.attname <> 'tenant_id'
+        `.execute(trx);
+        for (const row of selfRows.rows) {
+          const existing = selfRefCols.get(row.table_name) ?? [];
+          if (!existing.includes(row.column_name)) {
+            existing.push(row.column_name);
+            selfRefCols.set(row.table_name, existing);
+          }
+        }
+        await sql`RELEASE SAVEPOINT sp_purge_fk_meta`.execute(trx);
+      } catch {
+        await sql`ROLLBACK TO SAVEPOINT sp_purge_fk_meta`.execute(trx);
+      }
+
+      let tables = orderTablesForTenantDelete(allTables, fkEdges);
+      const unlinkedSelfRefs = new Set<string>();
       let progress = true;
 
       while (tables.length > 0 && progress) {
@@ -385,6 +450,29 @@ export class SaasAdminLifecycle {
         const nextTables: string[] = [];
 
         for (const table of tables) {
+          const selfCols = selfRefCols.get(table);
+          if (selfCols && selfCols.length > 0 && !unlinkedSelfRefs.has(table)) {
+            const spUnlink = `sp_unlink_${Math.random().toString(36).slice(2, 10)}`;
+            await sql`SAVEPOINT ${sql.raw(spUnlink)}`.execute(trx);
+            try {
+              const assignments = sql.join(
+                selfCols.map((col) => sql`${sql.ref(col)} = NULL`),
+                sql`, `,
+              );
+              const predicates = sql.join(
+                selfCols.map((col) => sql`${sql.ref(col)} IS NOT NULL`),
+                sql` OR `,
+              );
+              await sql`UPDATE ${sql.table(table)} SET ${assignments} WHERE tenant_id = ${tenant.id} AND (${predicates})`.execute(
+                trx,
+              );
+              await sql`RELEASE SAVEPOINT ${sql.raw(spUnlink)}`.execute(trx);
+              unlinkedSelfRefs.add(table);
+            } catch {
+              await sql`ROLLBACK TO SAVEPOINT ${sql.raw(spUnlink)}`.execute(trx);
+            }
+          }
+
           const savepoint = `sp_del_${Math.random().toString(36).slice(2, 10)}`;
           await sql`SAVEPOINT ${sql.raw(savepoint)}`.execute(trx);
           try {
