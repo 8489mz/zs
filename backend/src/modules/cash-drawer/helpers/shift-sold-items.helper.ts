@@ -1,4 +1,3 @@
-import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import type { ShiftRow } from '../cash-drawer.types';
 
 export interface ShiftSoldItemRow {
@@ -47,10 +46,17 @@ export function buildShiftSoldItemsPayload(args: {
   salesTotal: number;
   discountsTotal: number;
   returnsTotal: number;
-  digits: MoneyDigits;
+  digits?: 2 | 3;
+  roundAmount?: (value: unknown) => number;
 }): ShiftSoldItemsPayload {
-  const { shift, rawItems, digits } = args;
-  const toMoney = (value: unknown) => roundMoney(Number(value || 0), digits);
+  const { shift, rawItems, digits = 2, roundAmount } = args;
+  const factor = 10 ** digits;
+  const toMoney =
+    roundAmount ??
+    ((value: unknown) => {
+      const n = Number(value || 0);
+      return Number.isFinite(n) ? Math.round((n + Number.EPSILON) * factor) / factor : 0;
+    });
 
   const items: ShiftSoldItem[] = (rawItems || [])
     .map((row) => {

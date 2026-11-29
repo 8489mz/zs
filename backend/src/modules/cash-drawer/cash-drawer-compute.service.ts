@@ -630,6 +630,7 @@ export class CashDrawerComputeService {
         discountsTotal: 0,
         returnsTotal: 0,
         digits: bookDigits,
+        roundAmount: (value) => this.toBookMoney(value, bookDigits),
       });
     }
 
@@ -670,6 +671,7 @@ export class CashDrawerComputeService {
       discountsTotal: discountSummary.discountTotal,
       returnsTotal: saleReturnTotals.saleReturnTotal,
       digits: bookDigits,
+      roundAmount: (value) => this.toBookMoney(value, bookDigits),
     });
   }
 
