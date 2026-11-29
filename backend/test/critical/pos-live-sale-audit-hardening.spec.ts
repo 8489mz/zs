@@ -219,7 +219,10 @@ async function testBlindCloseMaskingAndHeldRecallOnPGlite(): Promise<void> {
       VALUES ('${TENANT}', 2, '2026-11-29T09:30:00Z', 1, 1, 'cash', 120, 'تحصيل آجل');
     `);
 
-    const foundation = { ensureForAuth: async () => {}, ensureForScope: async () => {} } as unknown as AccountingTenantFoundationService;
+    const foundation = {
+      ensureForAuth: async () => {},
+      ensureForScope: async () => {},
+    } as unknown as AccountingTenantFoundationService;
     const posting = new AccountingPostingService(foundation);
     const drawer = new CashDrawerService(db, new TransactionHelper(), posting);
 

@@ -1,10 +1,6 @@
 import { roundMoney, type MoneyDigits } from './money-minor-units.engine';
 
-export type ShiftVarianceResolution =
-  | 'within_tolerance'
-  | 'charged_to_cashier'
-  | 'surplus_recognized'
-  | null;
+export type ShiftVarianceResolution = 'within_tolerance' | 'charged_to_cashier' | 'surplus_recognized' | null;
 
 export interface ShiftVarianceAccountIds {
   cashAccountId: number;
@@ -47,8 +43,7 @@ function classifyVarianceState(
     return { rounded, resolution: 'surplus_recognized', chargedToUserId: null };
   }
   const shortageAmount = Math.abs(rounded);
-  const chargeToCashier =
-    shortageAmount > shortageTolerance && custodianUserId !== null && custodianUserId > 0;
+  const chargeToCashier = shortageAmount > shortageTolerance && custodianUserId !== null && custodianUserId > 0;
   return {
     rounded,
     resolution: chargeToCashier ? 'charged_to_cashier' : 'within_tolerance',
@@ -73,16 +68,8 @@ export function computeShiftVarianceRestatementPlan(params: {
   accounts: ShiftVarianceAccountIds;
   digits: MoneyDigits;
 }): ShiftVarianceRestatementPlan {
-  const {
-    shiftId,
-    saleId,
-    previousVariance,
-    correctedVariance,
-    shortageTolerance,
-    custodianUserId,
-    accounts,
-    digits,
-  } = params;
+  const { shiftId, saleId, previousVariance, correctedVariance, shortageTolerance, custodianUserId, accounts, digits } =
+    params;
 
   const prev = classifyVarianceState(previousVariance, shortageTolerance, custodianUserId, digits);
   const next = classifyVarianceState(correctedVariance, shortageTolerance, custodianUserId, digits);

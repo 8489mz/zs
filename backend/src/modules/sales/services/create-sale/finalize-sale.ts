@@ -261,10 +261,7 @@ export class FinalizeSaleService {
 
       // A journal failure must roll back stock, tenders and the invoice together.
       await this.accountingPosting.postSale(trx, id, auth);
-      if (
-        prepaidCourierDrawerPayout &&
-        typeof this.accountingPosting.postPrepaidCourierDrawerPayout === 'function'
-      ) {
+      if (prepaidCourierDrawerPayout && typeof this.accountingPosting.postPrepaidCourierDrawerPayout === 'function') {
         await this.accountingPosting.postPrepaidCourierDrawerPayout(
           trx,
           {
