@@ -285,8 +285,10 @@ const cashierDiscountAuth: AuthContext = {
 } as unknown as AuthContext;
 
 // Tenant-day oracle, independent of the production
-// todayTenantDate: the harness tenant has no timezone setting,
-// so the server default (Africa/Cairo) applies.
+// todayTenantDate: the harness tenant timezone is seeded as
+// Africa/Cairo in seedFoundation, so the oracle and the
+// production code read the same zone on every host and under
+// every BUSINESS_TIMEZONE (CI sets it to UTC).
 const CAIRO_DAY = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Africa/Cairo',
   year: 'numeric',
@@ -377,6 +379,11 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
   await anyDb.insertInto('tenants').values({ id: TENANT }).execute();
   await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'currency', value: 'EGP' }).execute();
   await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'managerPin', value: '"1234"' }).execute();
+  // The tenant timezone is seeded explicitly: the doc number follows the
+  // TENANT timezone (getTenantTimezone), never the ambient server default.
+  // CI sets BUSINESS_TIMEZONE=UTC, so relying on the default would date the
+  // doc number on the UTC day 00:00-02:00 Cairo time (ci-full on dd58acc).
+  await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'timezone', value: '"Africa/Cairo"' }).execute();
   await anyDb
     .insertInto('currency_exchange_rates')
     .values({ tenant_id: TENANT, currency_code: 'EGP', exchange_rate: 1, is_base: true })
@@ -958,7 +965,7 @@ async function main(): Promise<void> {
     // only moves guard.match lines that name the INV literally —
     // the RegExp form is invisible to it and breaks on the next
     // package's tail move (it broke R1's §3 in this package).
-    const guardCount = (guard.match(/INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY/g) || []).length;
+    const guardCount = (guard.match(/INV-CI-REPAIR-R5-TENANT-DAY-REPIN/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
   console.log('  invariant pin passed');
@@ -1038,7 +1045,7 @@ async function main(): Promise<void> {
     for (const [label, specPath] of EARLIER_GUARD) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY/g)'),
+        src.includes('guard.match(/INV-CI-REPAIR-R5-TENANT-DAY-REPIN/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }

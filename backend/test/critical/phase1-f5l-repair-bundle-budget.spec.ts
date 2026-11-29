@@ -296,7 +296,7 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-F5L-REPAIR-BUNDLE-BUDGET/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the F5l-REPAIR INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY/g) || []).length;
+  const guardCount = (guard.match(/INV-CI-REPAIR-R5-TENANT-DAY-REPIN/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the F5l-REPAIR INV exactly once');
 
   // 5. Wiring: both critical lists carry 398 specs in identical order,
@@ -346,12 +346,18 @@ async function main(): Promise<void> {
     ['D-M3', D_M3_SPEC],
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
+    // R5 lesson: match the last-entry asserts on whitespace-normalized
+    // source — prettier reflows an over-long assert across lines (the R4
+    // filename is 122 chars at the D-M1/D-M3 indent, over the 120 print
+    // width), so a single-line substring check fails on correct wiring.
+    // What is pinned is the wiring, never the layout.
+    const flat = src.replace(/\s+/g, ' ');
     assert.ok(
       src.includes('assert.equal(specs.length, 454);') && src.includes('assert.equal(chain.length, 454);'),
       `${label} spec wiring must re-pin to 398`,
     );
     assert.ok(
-      src.includes(
+      flat.includes(
         "specs[specs.length - 1], 'test/critical/phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts'",
       ),
       `${label} spec last-entry must re-pin to the F5l-REPAIR spec`,
@@ -361,7 +367,7 @@ async function main(): Promise<void> {
     // the §6 stale-scan); every later spec must re-pin it too.
     if (label !== 'B1' && label !== 'B2') {
       assert.ok(
-        src.includes(
+        flat.includes(
           "chain[chain.length - 1], 'test/critical/phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts'",
         ),
         `${label} spec last-entry must re-pin to the F5l-REPAIR spec (chain form)`,
@@ -401,9 +407,12 @@ async function main(): Promise<void> {
   for (const file of fs.readdirSync(path.join(BACKEND, 'test', 'critical'))) {
     if (!file.endsWith('.spec.ts')) continue;
     const src = fs.readFileSync(path.join(BACKEND, 'test', 'critical', file), 'utf8');
+    // R5: the last-entry scan matches on whitespace-normalized source too,
+    // so a multi-line assert pointing at the previous spec is still caught.
+    const flat = src.replace(/\s+/g, ' ');
     if (src.includes(staleSpecs) || src.includes(staleChain) || src.includes(staleList)) staleCount.push(file);
-    if (src.includes(`specs[specs.length - 1], 'test/critical/${prevName}'`)) staleLastEntry.push(file);
-    if (src.includes(`chain[chain.length - 1], 'test/critical/${prevName}'`)) staleLastEntry.push(file);
+    if (flat.includes(`specs[specs.length - 1], 'test/critical/${prevName}'`)) staleLastEntry.push(file);
+    if (flat.includes(`chain[chain.length - 1], 'test/critical/${prevName}'`)) staleLastEntry.push(file);
     if (src.includes(`guard.match(/${prevInv}/g)`)) staleGuard.push(file);
     if (
       src.includes(staleFeTotal) ||
@@ -462,7 +471,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY/g)'),
+      src.includes('guard.match(/INV-CI-REPAIR-R5-TENANT-DAY-REPIN/g)'),
       `${label} spec guard assertion must re-pin to the F5l-REPAIR INV`,
     );
   }

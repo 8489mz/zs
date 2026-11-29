@@ -650,7 +650,7 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-B7-RETURNS-SALES-DECOUPLED/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the B7 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY/g) || []).length;
+  const guardCount = (guard.match(/INV-CI-REPAIR-R5-TENANT-DAY-REPIN/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the B7 INV exactly once');
 
   // 9. The B1/B2/B3/B4/B5/B6 specs re-pin their boundary assertions to the B7 numbers.
@@ -743,7 +743,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY/g)'),
+      src.includes('guard.match(/INV-CI-REPAIR-R5-TENANT-DAY-REPIN/g)'),
       `${label} spec guard assertion must re-pin to the B7 INV`,
     );
   }
