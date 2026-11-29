@@ -710,37 +710,37 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';`),
-        `${label} spec highest-migration pin must stay at 0347`,
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+        `${label} spec highest-migration pin must stay at 0348`,
       );
       assert.ok(
-        src.includes('the 0347 migration must be the highest-numbered migration on disk'),
-        `${label} spec highest-migration message must stay at 0347`,
+        src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+        `${label} spec highest-migration message must stay at 0348`,
       );
     }
     const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
     assert.ok(
-      s2Src.includes(`const MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';`),
-      'S2 spec migration-file pin must stay at 0347',
+      s2Src.includes(`const MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+      'S2 spec migration-file pin must stay at 0348',
     );
     assert.ok(
-      s2Src.includes('the 0347 migration must be the highest-numbered migration on disk'),
-      'S2 spec highest-migration assertion must stay at 0347',
+      s2Src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+      'S2 spec highest-migration assertion must stay at 0348',
     );
     assert.ok(
-      s2Src.includes('spec highest-migration pin must re-point to 0347'),
-      'S2 spec §10 pin message must stay at 0347',
+      s2Src.includes('spec highest-migration pin must re-point to 0348'),
+      'S2 spec §10 pin message must stay at 0348',
     );
     assert.ok(
-      s2Src.includes('spec highest-migration message must re-point to 0347'),
-      'S2 spec §10 message must stay at 0347',
+      s2Src.includes('spec highest-migration message must re-point to 0348'),
+      'S2 spec §10 message must stay at 0348',
     );
     const s3Src = fs.readFileSync(S3_SPEC, 'utf8');
     assert.ok(
-      s3Src.includes(`const MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';`),
-      'S3 spec migration-file pin must stay at 0347',
+      s3Src.includes(`const MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+      'S3 spec migration-file pin must stay at 0348',
     );
-    assert.ok(s3Src.includes('must re-point to 0347'), 'S3 spec highest-migration assertions must stay at 0347');
+    assert.ok(s3Src.includes('must re-point to 0348'), 'S3 spec highest-migration assertions must stay at 0348');
     const s4Src = fs.readFileSync(S4_SPEC, 'utf8');
     assert.ok(
       s4Src.includes(
@@ -750,29 +750,29 @@ async function main(): Promise<void> {
     );
     assert.ok(s4Src.includes('files[files.length - 1],'), 'S4 spec §4 must still compare the highest file on disk');
     assert.ok(
-      s4Src.includes("'2040000000347_operation_executions_created_by.ts',"),
-      'S4 spec §4 highest-migration literal must stay at 0347',
+      s4Src.includes("'2040000000348_tenant_purge_fk_indexes.ts',"),
+      'S4 spec §4 highest-migration literal must stay at 0348',
     );
     assert.ok(
-      s4Src.includes('the 0347 migration must be the highest-numbered migration on disk'),
-      'S4 spec highest-migration assertion must stay at 0347',
+      s4Src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+      'S4 spec highest-migration assertion must stay at 0348',
     );
     assert.ok(
-      s4Src.includes('spec highest-migration pin must re-point to 0347'),
-      'S4 spec §9 pin message must stay at 0347',
+      s4Src.includes('spec highest-migration pin must re-point to 0348'),
+      'S4 spec §9 pin message must stay at 0348',
     );
     const s5Src = fs.readFileSync(S5_SPEC, 'utf8');
     assert.ok(
-      s5Src.includes(`const MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';`),
-      'S5 spec migration-file pin must stay at 0347',
+      s5Src.includes(`const MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+      'S5 spec migration-file pin must stay at 0348',
     );
-    assert.ok(s5Src.includes('must re-point to 0347'), 'S5 spec highest-migration assertions must stay at 0347');
+    assert.ok(s5Src.includes('must re-point to 0348'), 'S5 spec highest-migration assertions must stay at 0348');
     const s6Src = fs.readFileSync(S6_SPEC, 'utf8');
     assert.ok(
-      s6Src.includes(`const MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';`),
-      'S6 spec migration-file pin must stay at 0347',
+      s6Src.includes(`const MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+      'S6 spec migration-file pin must stay at 0348',
     );
-    assert.ok(s6Src.includes('must re-point to 0347'), 'S6 spec highest-migration assertions must stay at 0347');
+    assert.ok(s6Src.includes('must re-point to 0348'), 'S6 spec highest-migration assertions must stay at 0348');
   }
 
   console.log('phase1 final slice 8 checks passed (settings import posting port, 414 specs wired)');

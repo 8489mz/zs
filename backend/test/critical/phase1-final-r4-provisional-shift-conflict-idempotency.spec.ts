@@ -97,7 +97,7 @@ import { AppError } from '../../src/common/errors/app-error';
  * - §6: the guard re-pin list (every earlier spec's guard
  *   assertion points at the new INV).
  * - §7: the boundary / baseline / write pins do not move and
- *   the "highest migration" pins stay at 0347 (no migration in
+ *   the "highest migration" pins stay at 0348 (no migration in
  *   this package).
  *
  * RED-1: run this spec BEFORE the fix — §1.1 fails (the second
@@ -150,7 +150,7 @@ const NEW_INV = 'INV-OFFLINE-PROVISIONAL-SHIFT-CONFLICT-IDEMPOTENCY';
 const NEW_SPEC = 'phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts';
 const SHA = '2e207fb6b26384993cd0e1e15de6b865ef1890c5';
 const VERIFIED_AT = '2026-11-28';
-const HIGHEST_MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';
+const HIGHEST_MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';
 
 // Earlier chain specs (wiring loop §4): the R3 list plus the R3
 // spec itself, whose wiring assertions the re-pin sweep moves to
@@ -872,7 +872,7 @@ async function main(): Promise<void> {
   // (no import edges move — the controller's new import is from
   // core/idempotency, which the boundary map does not count, the
   // same as the sales/returns controllers) and the "highest
-  // migration" pins stay at 0347 (no migration in this package).
+  // migration" pins stay at 0348 (no migration in this package).
   {
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
@@ -926,11 +926,11 @@ async function main(): Promise<void> {
       .readdirSync(MIGRATIONS_DIR)
       .filter((n) => n.endsWith('.ts') && !n.endsWith('.d.ts'))
       .sort();
-    assert.ok(files.includes(HIGHEST_MIGRATION_FILE), 'the 0347 migration file must exist');
+    assert.ok(files.includes(HIGHEST_MIGRATION_FILE), 'the 0348 migration file must exist');
     assert.equal(
       files[files.length - 1],
       HIGHEST_MIGRATION_FILE,
-      'the 0347 migration must be the highest-numbered migration on disk',
+      'the 0348 migration must be the highest-numbered migration on disk',
     );
     for (const [label, specPath] of [
       ['deposit-3dp', DEPOSIT_3DP_SPEC],
@@ -938,12 +938,12 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';`),
-        `${label} spec highest-migration pin must re-point to 0347`,
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+        `${label} spec highest-migration pin must re-point to 0348`,
       );
       assert.ok(
-        src.includes('the 0347 migration must be the highest-numbered migration on disk'),
-        `${label} spec highest-migration message must re-point to 0347`,
+        src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+        `${label} spec highest-migration message must re-point to 0348`,
       );
     }
     for (const [label, specPath] of [
@@ -954,26 +954,26 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';`),
-        `${label} spec migration-file pin must re-point to 0347`,
+        src.includes(`const MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+        `${label} spec migration-file pin must re-point to 0348`,
       );
       assert.ok(
-        src.includes('must re-point to 0347'),
-        `${label} spec highest-migration assertions must re-point to 0347`,
+        src.includes('must re-point to 0348'),
+        `${label} spec highest-migration assertions must re-point to 0348`,
       );
     }
     const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
     assert.ok(
-      s2Src.includes('the 0347 migration must be the highest-numbered migration on disk'),
-      'S2 spec highest-migration assertion must re-point to 0347',
+      s2Src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+      'S2 spec highest-migration assertion must re-point to 0348',
     );
     assert.ok(
-      s2Src.includes('spec highest-migration pin must re-point to 0347'),
-      'S2 spec §10 pin message must re-point to 0347',
+      s2Src.includes('spec highest-migration pin must re-point to 0348'),
+      'S2 spec §10 pin message must re-point to 0348',
     );
     assert.ok(
-      s2Src.includes('spec highest-migration message must re-point to 0347'),
-      'S2 spec §10 message must re-point to 0347',
+      s2Src.includes('spec highest-migration message must re-point to 0348'),
+      'S2 spec §10 message must re-point to 0348',
     );
     const s4Src = fs.readFileSync(S4_SPEC, 'utf8');
     assert.ok(
@@ -984,16 +984,16 @@ async function main(): Promise<void> {
     );
     assert.ok(s4Src.includes('files[files.length - 1],'), 'S4 spec §4 must still compare the highest file on disk');
     assert.ok(
-      s4Src.includes("'2040000000347_operation_executions_created_by.ts',"),
-      'S4 spec §4 highest-migration literal must re-point to 0347',
+      s4Src.includes("'2040000000348_tenant_purge_fk_indexes.ts',"),
+      'S4 spec §4 highest-migration literal must re-point to 0348',
     );
     assert.ok(
-      s4Src.includes('the 0347 migration must be the highest-numbered migration on disk'),
-      'S4 spec highest-migration assertion must re-point to 0347',
+      s4Src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+      'S4 spec highest-migration assertion must re-point to 0348',
     );
     assert.ok(
-      s4Src.includes('spec highest-migration pin must re-point to 0347'),
-      'S4 spec §9 pin message must re-point to 0347',
+      s4Src.includes('spec highest-migration pin must re-point to 0348'),
+      'S4 spec §9 pin message must re-point to 0348',
     );
     for (const [label, specPath] of [
       ['R1', R1_SPEC],
@@ -1002,12 +1002,12 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000347_operation_executions_created_by.ts';`),
-        `${label} spec highest-migration pin must re-point to 0347`,
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+        `${label} spec highest-migration pin must re-point to 0348`,
       );
       assert.ok(
-        src.includes('the 0347 migration must be the highest-numbered migration on disk'),
-        `${label} spec highest-migration message must re-point to 0347`,
+        src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+        `${label} spec highest-migration message must re-point to 0348`,
       );
     }
   }
