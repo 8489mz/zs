@@ -62,9 +62,14 @@ export function CashDrawerMovementForm({
   const sameBranchTargetShifts = openOptions.filter(
     (shift) => String(shift.id) !== String(sourceShift?.id || watchedShiftId) && String(shift.branchId || '') === sourceBranchId,
   );
-  const sourceAvailableCash = !isBlindCloseMode && sourceShift ? Math.max(0, Number(sourceShift.expectedCash || 0)) : 0;
+  const hasKnownSourceCash =
+    !isBlindCloseMode &&
+    sourceShift != null &&
+    sourceShift.expectedCash != null &&
+    Number.isFinite(Number(sourceShift.expectedCash));
+  const sourceAvailableCash = hasKnownSourceCash ? Math.max(0, Number(sourceShift.expectedCash)) : 0;
   const isInsufficientDrawerCash =
-    isOutbound && !isBlindCloseMode && Boolean(sourceShift) && watchedAmount > 0 && watchedAmount > sourceAvailableCash + 0.0001;
+    isOutbound && hasKnownSourceCash && watchedAmount > 0 && watchedAmount > sourceAvailableCash + 0.0001;
 
   return (
     <>
