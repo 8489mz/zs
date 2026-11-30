@@ -303,6 +303,11 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
       if (options?.focusBarcode !== false) params.requestBarcodeFocus();
       return false;
     }
+    if (existing && existing.isWeighted === true) {
+      // Weighted items have no +/- stepper in the POS cart UI; keyboard +/- must also be ignored
+      // so cashiers edit weight explicitly in the weight input rather than stepping by 0.001 kg.
+      return false;
+    }
     if (existing && delta < 0) {
       const hasChunks = existing.isWeighted === true && Array.isArray(existing.quantityChunks) && existing.quantityChunks.length > 0;
       const step = existing.isWeighted === true ? 0.001 : 1;

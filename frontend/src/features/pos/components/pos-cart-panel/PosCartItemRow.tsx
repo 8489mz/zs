@@ -425,6 +425,18 @@ export const PosCartItemRow = memo(function PosCartItemRow({
               onBlur={commitDraftQty}
               onClick={(event) => event.stopPropagation()}
               onKeyDown={(event) => {
+                if (
+                  event.key === 'ArrowUp' ||
+                  event.key === 'ArrowDown' ||
+                  event.key === '+' ||
+                  event.key === '-' ||
+                  event.key === '=' ||
+                  event.code === 'NumpadAdd' ||
+                  event.code === 'NumpadSubtract'
+                ) {
+                  event.preventDefault();
+                  return;
+                }
                 if (event.key === 'Enter') {
                   event.preventDefault();
                   commitDraftQty();
