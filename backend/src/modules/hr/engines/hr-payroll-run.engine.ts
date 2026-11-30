@@ -122,12 +122,29 @@ export function calculateHrPayrollRunLine(input: HrPayrollRunLineInput) {
     minorUnits,
   );
 
+  // INV-HR-JOINER-TAX-SCALE-BACK: the bracket lookup above stays on
+  // the full-month-equivalent wage (D3), but the monthly tax it
+  // returns is a full month's tax — scale it back down by the
+  // employment fraction so a partial-month joiner is charged only
+  // for the fraction worked. Without this, a half-month joiner
+  // pays a full month's tax out of half a month's gross, and a
+  // high enough rate trips the statutory-exceeds-gross guard in
+  // calculateEmployeePayrollLine on the prorated gross. Mirrors
+  // the insurance min/max scaling by the same fraction. A fraction
+  // of 1, absent, or outside (0, 1) leaves the tax unchanged: the
+  // scale-back can only ever lower the charged tax, never raise
+  // it, and never divides by 0.
+  const incomeTax =
+    employmentFraction > 0 && employmentFraction < 1
+      ? money(tax.incomeTax * employmentFraction, minorUnits)
+      : tax.incomeTax;
+
   return calculateEmployeePayrollLine({
     ...line,
     minorUnits,
     employeeSocialInsurance: insurance.employeeInsurance,
     employerSocialInsurance: insurance.employerInsurance,
-    incomeTax: tax.incomeTax,
+    incomeTax,
   });
 }
 
