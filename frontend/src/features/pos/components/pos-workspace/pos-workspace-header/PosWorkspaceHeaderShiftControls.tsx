@@ -22,6 +22,7 @@ export interface PosWorkspaceHeaderShiftControlsProps {
   setIsNoSaleOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setIsCustomizationOpen: React.Dispatch<React.SetStateAction<boolean>>;
   onRequestOpenShift?: () => void;
+  onFocusSearch?: () => void;
 }
 
 export function PosWorkspaceHeaderShiftControls({
@@ -33,6 +34,7 @@ export function PosWorkspaceHeaderShiftControls({
   setIsNoSaleOpen,
   setIsCustomizationOpen,
   onRequestOpenShift,
+  onFocusSearch,
 }: PosWorkspaceHeaderShiftControlsProps) {
   const { t, i18n } = useTranslation();
   const isEn = Boolean(i18n.language && i18n.language.startsWith('en'));
@@ -110,6 +112,7 @@ export function PosWorkspaceHeaderShiftControls({
                       } catch {
                         printXReport(pos.ownOpenShift as any, settings?.storeName);
                       }
+                      onFocusSearch?.();
                     }}
                     style={{
                       display: 'flex',
@@ -151,6 +154,7 @@ export function PosWorkspaceHeaderShiftControls({
                       setIsShiftMenuOpen(false);
                       if (!pos.ownOpenShift?.id) return;
                       void fetchAndPrintShiftSoldItems(String(pos.ownOpenShift.id), settings?.storeName);
+                      onFocusSearch?.();
                     }}
                     style={{
                       display: 'flex',

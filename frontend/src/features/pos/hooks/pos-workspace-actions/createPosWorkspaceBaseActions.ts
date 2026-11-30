@@ -329,6 +329,7 @@ export function createPosWorkspaceBaseActions(
     if (selectedLine) {
       params.setSelectedLineKey(`${selectedLine.productId}::${selectedLine.unitId || selectedLine.unitName}::${nextPriceType}`);
     }
+    params.requestBarcodeFocus();
   }
 
   function setQty(lineKey: string, qty: number, options: { quantityChunks?: number[] | null } = {}) {
@@ -352,8 +353,10 @@ export function createPosWorkspaceBaseActions(
       const nextCart = updatePosItemNotes(params.cart, lineKey, notes);
       params.setSelectedLineKey(lineKey);
       params.setCart(nextCart);
+      params.requestBarcodeFocus();
     } catch (error) {
       params.setSubmitMessage('تعذر تعديل الملاحظات.');
+      params.requestBarcodeFocus();
     }
   }
 
@@ -377,8 +380,10 @@ export function createPosWorkspaceBaseActions(
       const nextCart = updatePosItemModifiers(params.cart, lineKey, modifiers);
       params.setSelectedLineKey(lineKey);
       params.setCart(nextCart);
+      params.requestBarcodeFocus();
     } catch (error) {
       params.setSubmitMessage('تعذر تعديل الإضافات.');
+      params.requestBarcodeFocus();
     }
   }
 
@@ -387,8 +392,10 @@ export function createPosWorkspaceBaseActions(
       const nextCart = updatePosItemSeat(params.cart, lineKey, seatNumber);
       params.setSelectedLineKey(lineKey);
       params.setCart(nextCart);
+      params.requestBarcodeFocus();
     } catch (error) {
       params.setSubmitMessage('تعذر تعديل رقم المقعد.');
+      params.requestBarcodeFocus();
     }
   }
 
@@ -442,6 +449,7 @@ export function createPosWorkspaceBaseActions(
     params.setCart((current) => removePosItem(current, lineKey));
     if (params.selectedLineKey === lineKey) params.setSelectedLineKey('');
     params.setPostSaleSaleKey('');
+    params.requestBarcodeFocus();
   }
 
   function fillPaidAmount() {
@@ -451,12 +459,14 @@ export function createPosWorkspaceBaseActions(
       params.setCashAmount(0);
       params.setCardAmount(0);
       params.setTransferAmount(total);
+      params.requestBarcodeFocus();
       return;
     }
     if (params.paymentChannel === 'card') {
       params.setCashAmount(0);
       params.setCardAmount(total);
       params.setTransferAmount(0);
+      params.requestBarcodeFocus();
       return;
     }
     if (params.paymentChannel === 'mixed' && (Number(params.cardAmount || 0) > 0 || Number(params.transferAmount || 0) > 0)) {
@@ -469,11 +479,13 @@ export function createPosWorkspaceBaseActions(
       params.setCardAmount(nextCardAmount);
       params.setTransferAmount(nextTransferAmount);
       params.setCashAmount(toMoney(Math.max(0, total - nextCardAmount - nextTransferAmount)));
+      params.requestBarcodeFocus();
       return;
     }
     params.setCashAmount(total);
     params.setCardAmount(0);
     params.setTransferAmount(0);
+    params.requestBarcodeFocus();
   }
 
   function setPaymentPreset(
@@ -557,7 +569,8 @@ export function createPosWorkspaceBaseActions(
     if (options?.focusBarcode) params.requestBarcodeFocus();
   }
 
-  function changeLineQtyByDelta(lineKey: string, delta: number) {
+  function changeLineQtyByDelta(lineKey: string, delta: number, options?: { focusBarcode?: boolean }) {
+    const shouldFocus = options?.focusBarcode !== false;
     const selectedItem = params.cart.find((item) => item.lineKey === lineKey);
     if (!selectedItem) return false;
 
@@ -569,9 +582,11 @@ export function createPosWorkspaceBaseActions(
         const nextQty = Number(chunks.reduce((sum, chunk) => sum + chunk, 0).toFixed(3));
         if (!isNegativeStockSalesAllowed(params.settings) && nextQty > selectedItem.stockLimit) {
           params.setSubmitMessage('الكمية المطلوبة أكبر من المخزون المتاح.');
+          if (shouldFocus) params.requestBarcodeFocus();
           return false;
         }
         setQty(lineKey, nextQty, { quantityChunks: chunks });
+        if (shouldFocus) params.requestBarcodeFocus();
         return true;
       } else if (delta < 0) {
         chunks.pop();
@@ -581,6 +596,7 @@ export function createPosWorkspaceBaseActions(
         }
         const nextQty = Number(chunks.reduce((sum, chunk) => sum + chunk, 0).toFixed(3));
         setQty(lineKey, nextQty, { quantityChunks: chunks });
+        if (shouldFocus) params.requestBarcodeFocus();
         return true;
       }
     }
@@ -595,25 +611,31 @@ export function createPosWorkspaceBaseActions(
       return true;
     }
     setQty(lineKey, nextQty);
+    if (shouldFocus) params.requestBarcodeFocus();
     return true;
   }
 
   function changeSelectedQty(delta: number) {
     if (!params.selectedLineKey) return false;
-    return changeLineQtyByDelta(params.selectedLineKey, delta);
+    return changeLineQtyByDelta(params.selectedLineKey, delta, { focusBarcode: false });
   }
 
   function editSelectedQty() {
     const selectedItem = params.cart.find((item) => item.lineKey === params.selectedLineKey);
     if (!selectedItem || typeof window === 'undefined') return false;
     const rawValue = window.prompt(`أدخل الكمية الجديدة للصنف: ${selectedItem.name}`, String(selectedItem.qty));
-    if (rawValue == null) return false;
+    if (rawValue == null) {
+      params.requestBarcodeFocus();
+      return false;
+    }
     const nextQty = Number(rawValue || 0);
     if (!Number.isFinite(nextQty) || nextQty <= 0) {
       params.setSubmitMessage('الكمية يجب أن تكون أكبر من صفر.');
+      params.requestBarcodeFocus();
       return false;
     }
     setQty(selectedItem.lineKey, selectedItem.isWeighted === true ? Number(nextQty.toFixed(3)) : Math.round(nextQty), { quantityChunks: null });
+    params.requestBarcodeFocus();
     return true;
   }
 

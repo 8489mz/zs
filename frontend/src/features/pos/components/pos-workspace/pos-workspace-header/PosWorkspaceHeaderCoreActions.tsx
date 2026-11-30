@@ -93,7 +93,7 @@ export function PosWorkspaceHeaderCoreActions({
             <Button
               type="button"
               variant="secondary"
-              onClick={onOpenPhoneOrder}
+              onClick={() => onOpenPhoneOrder()}
               style={{
                 fontWeight: 700,
                 display: 'inline-flex',

@@ -11,6 +11,7 @@ import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import type { PosWorkspaceState } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
 import type { PaymentPreset } from '@/features/pos/types/pos.types';
 import { PosCheckoutExpressFooter } from './PosCheckoutExpressFooter';
+import { computeSmartQuickCashDenominations, getCheckoutPaymentRegion } from './pos-checkout-shortcuts';
 
 export interface PosCheckoutExpressShortcutHandlers {
   selectCash: () => void;
@@ -253,38 +254,10 @@ export function PosCheckoutExpressSection({
     };
   });
 
-  // Compute smart cash banknote denomination shortcuts >= total
+  // Compute realistic cash banknote denomination shortcuts strictly above total
   const cashDenominations = useMemo(() => {
-    if (total <= 0) return [];
-    if (isKwdStore) {
-      const bases = [1, 5, 10, 20];
-      const valid = bases.filter((b) => b >= total);
-      if (valid.length === 0) valid.push(Math.ceil(total));
-      return Array.from(new Set(valid)).slice(0, 4);
-    }
-
-    if (isKsaStore) {
-      const saBanknotes = [5, 10, 20, 50, 100, 200, 500];
-      const valid = saBanknotes.filter((b) => b >= total);
-      if (valid.length === 0) {
-        valid.push(Math.ceil(total / 100) * 100, Math.ceil(total / 500) * 500);
-      }
-      return Array.from(new Set(valid)).slice(0, 4);
-    }
-
-    // Egypt & General currency real banknotes: 20, 50, 100, 200 (and 500 / 1000 for large totals)
-    const egBanknotes = [20, 50, 100, 200];
-    let presets = egBanknotes.filter((b) => b >= total);
-    if (presets.length < 4) {
-      if (total > 200) {
-        const nextFifty = Math.ceil(total / 50) * 50;
-        const nextHundred = Math.ceil(total / 100) * 100;
-        presets = [nextFifty, nextHundred, nextHundred + 100, nextHundred + 200];
-      } else {
-        presets = Array.from(new Set([Math.ceil(total), ...presets, 200, 500]));
-      }
-    }
-    return Array.from(new Set(presets.filter((p) => p >= total))).slice(0, 4);
+    const region = getCheckoutPaymentRegion(isKwdStore, isKsaStore);
+    return computeSmartQuickCashDenominations(total, region, 4);
   }, [total, isKwdStore, isKsaStore]);
 
   return (
@@ -818,6 +791,7 @@ export function PosCheckoutExpressSection({
               <div style={{ position: 'relative', flex: 1 }}>
                 <input
                   ref={expressCashInputRef}
+                  data-pos-checkout-submit-on-enter="true"
                   className="no-spin-arrows"
                   type="number"
                   step="any"

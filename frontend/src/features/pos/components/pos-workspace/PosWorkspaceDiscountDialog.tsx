@@ -30,6 +30,7 @@ export function PosWorkspaceDiscountDialog({
       onCancel={() => {
         pos.setDiscountApprovalSecret('');
         onClose();
+        onFocusBarcodeEntry();
       }}
       onConfirm={async ({ managerPin }) => {
         try {

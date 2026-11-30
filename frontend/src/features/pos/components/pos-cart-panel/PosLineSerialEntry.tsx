@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SmartphoneIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
@@ -10,6 +10,7 @@ interface PosLineSerialEntryProps {
   item: PosItem;
   onAddSerial: (lineKey: string, serial: string) => void;
   onRemoveSerial: (lineKey: string, serial: string) => void;
+  onFocusBarcodeEntry?: () => void;
 }
 
 /* Serial entry on a POS cart line (LF-P3): a serial-tracked line added by
@@ -19,8 +20,9 @@ interface PosLineSerialEntryProps {
  * lookup (must belong to this product and be in_stock) and the specific
  * reason is shown — never a generic message. Confirm stays blocked by the
  * existing validatePosSaleInput until serials count == qty. */
-export function PosLineSerialEntry({ item, onAddSerial, onRemoveSerial }: PosLineSerialEntryProps) {
+export function PosLineSerialEntry({ item, onAddSerial, onRemoveSerial, onFocusBarcodeEntry }: PosLineSerialEntryProps) {
   const { t } = useTranslation();
+  const serialInputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState('');
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +53,11 @@ export function PosLineSerialEntry({ item, onAddSerial, onRemoveSerial }: PosLin
       onAddSerial(item.lineKey, raw);
       setDraft('');
       setError(null);
+      if (state.entered + 1 >= state.required) {
+        onFocusBarcodeEntry?.();
+      } else {
+        window.requestAnimationFrame(() => serialInputRef.current?.focus());
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'تعذّرت إضافة السيريال.';
       setError(message);
@@ -119,6 +126,7 @@ export function PosLineSerialEntry({ item, onAddSerial, onRemoveSerial }: PosLin
       {!complete && (
         <div style={{ display: 'flex', gap: '4px', marginTop: '5px' }}>
           <input
+            ref={serialInputRef}
             type="text"
             dir="ltr"
             aria-label={t('pos.serial_input', 'السيريال / IMEI')}

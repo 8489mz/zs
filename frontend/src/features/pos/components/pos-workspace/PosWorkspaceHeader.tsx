@@ -263,6 +263,7 @@ function PosWorkspaceHeaderComponent({
             pos={pos}
             activeZoneMinSpend={activeZoneMinSpend}
             currentCartTotal={currentCartTotal}
+            onFocusSearch={onFocusSearch}
           />
 
           <PosWorkspaceHeaderHubButtons
@@ -286,9 +287,10 @@ function PosWorkspaceHeaderComponent({
             setIsNoSaleOpen={setIsNoSaleOpen}
             setIsCustomizationOpen={setIsCustomizationOpen}
             onRequestOpenShift={onRequestOpenShift}
+            onFocusSearch={onFocusSearch}
           />
 
-          <PosWorkspaceHeaderWindowControls />
+          <PosWorkspaceHeaderWindowControls onFocusSearch={onFocusSearch} />
         </div>
       )}
     />
@@ -359,6 +361,7 @@ function PosWorkspaceHeaderComponent({
       setIsComboMealModalOpen={setIsComboMealModalOpen}
       isCustomizationOpen={isCustomizationOpen}
       setIsCustomizationOpen={setIsCustomizationOpen}
+      onFocusSearch={onFocusSearch}
     />
     </>
   );
@@ -375,6 +378,11 @@ function areEqual(prev: PosWorkspaceHeaderProps, next: PosWorkspaceHeaderProps) 
     && prev.pos.requiresCashierShift === next.pos.requiresCashierShift
     && prev.pos.cart === next.pos.cart
     && prev.pos.lastSale === next.pos.lastSale
+    && prev.pos.tableNumber === next.pos.tableNumber
+    && prev.pos.orderType === next.pos.orderType
+    && (prev.pos as any).diningCourse === (next.pos as any).diningCourse
+    && (prev.pos as any).guestCount === (next.pos as any).guestCount
+    && prev.pos.totals?.total === next.pos.totals?.total
     && prev.pos.canSubmitSale === next.pos.canSubmitSale
     && prev.pos.canSubmitHint === next.pos.canSubmitHint
     && prev.pos.heldDraftSummaries === next.pos.heldDraftSummaries

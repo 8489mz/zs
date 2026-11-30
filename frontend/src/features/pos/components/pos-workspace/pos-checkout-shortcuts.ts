@@ -124,3 +124,52 @@ export function resolveInitialCheckoutPreset(
   }
   return 'cash';
 }
+
+/**
+ * Compute realistic quick-cash banknote tender buttons strictly greater than `totalAmount`.
+ * Strictly limited to REAL physical banknotes of each currency — never invents non-existent
+ * bills like 500/1000 EGP or 50/100 KWD (e.g. EGP 7197.62 -> [7200] only).
+ */
+export function computeSmartQuickCashDenominations(
+  totalAmount: number,
+  region: CheckoutPaymentRegion,
+  maxCount = 4,
+): number[] {
+  const total = Number(totalAmount || 0);
+  if (!Number.isFinite(total) || total <= 0) return [];
+
+  const eps = 1e-6;
+  const candidates = new Set<number>();
+
+  // Real physical banknotes per country (smallest -> largest real printed bill)
+  const realBanknotes = region === 'kuwait'
+    ? [1, 5, 10, 20]
+    : region === 'ksa'
+      ? [10, 20, 50, 100, 200, 500]
+      : [10, 20, 50, 100, 200];
+
+  // Ceiling steps exclude sub-notes that don't divide the next bill cleanly (e.g. 20 vs 50)
+  // once the total exceeds that small bill; single bills strictly > total are always eligible.
+  const ceilingSteps = region === 'kuwait'
+    ? [5, 10, 20]
+    : region === 'ksa'
+      ? [50, 100, 200, 500]
+      : [50, 100, 200];
+
+  for (const bill of realBanknotes) {
+    if (bill > total + eps) {
+      candidates.add(bill);
+    }
+  }
+
+  for (const step of ceilingSteps) {
+    const rounded = Math.ceil(total / step) * step;
+    if (rounded > total + eps) {
+      candidates.add(rounded);
+    }
+  }
+
+  return Array.from(candidates)
+    .sort((a, b) => a - b)
+    .slice(0, maxCount);
+}

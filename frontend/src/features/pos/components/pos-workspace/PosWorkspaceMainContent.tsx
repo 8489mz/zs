@@ -44,6 +44,8 @@ interface PosWorkspaceMainContentProps {
   onFocusBarcodeEntry: () => void;
   onRequestOpenShift?: () => void;
   onOpenNewProduct?: (params?: { name?: string; barcode?: string }) => void;
+  onOpenPriceCheck?: () => void;
+  onOpenShortcutsHelp?: () => void;
   onPriceTypeChange?: (value: PosPriceType) => void;
 }
 
@@ -72,6 +74,8 @@ export function PosWorkspaceMainContentComponent({
   onFocusBarcodeEntry,
   onRequestOpenShift,
   onOpenNewProduct,
+  onOpenPriceCheck,
+  onOpenShortcutsHelp,
   onPriceTypeChange,
 }: PosWorkspaceMainContentProps) {
   const { t: __t } = useTranslation();
@@ -192,6 +196,9 @@ export function PosWorkspaceMainContentComponent({
             searchInputRef={searchInputRef}
             posMode={posMode}
             onOpenNewProduct={onOpenNewProduct}
+            onRequestClearCart={onRequestClearCart}
+            onOpenPriceCheck={onOpenPriceCheck}
+            onOpenShortcutsHelp={onOpenShortcutsHelp}
             restaurantModuleEnabled={Boolean(pos.settingsQuery.data?.restaurantModuleEnabled)}
           />
           </div>
@@ -304,6 +311,7 @@ export function PosWorkspaceMainContentComponent({
                 showMetaSection={Boolean(pos.settingsQuery.data?.restaurantModuleEnabled && pos.settingsQuery.data?.posShowCartMeta)}
                 showHeldDraftsInline={false}
                 onSubmit={onRequestCheckout}
+                onFocusBarcodeEntry={onFocusBarcodeEntry}
               />
 
               <PosWorkspaceDock
@@ -421,7 +429,7 @@ export function PosWorkspaceMainContentComponent({
                       }
                     }}
                   >
-                    <span>{__t('pos.pos_workspace.pos_workspace_main_content.s13', __t('pos.pos_workspace.pos_workspace_main_content.s13', "الدفع (F10)"))}</span>
+                    <span>{__t('pos.pos_workspace.pos_workspace_main_content.s13_mobile_checkout', 'إتمام البيع')}</span>
                     <svg
                       viewBox="0 0 24 24"
                       width="14"
@@ -446,6 +454,17 @@ export function PosWorkspaceMainContentComponent({
                   <div className="pos-mobile-floating-cart-items-list">
                     {pos.cart.map((item, idx) => {
                       const lineTotal = calcCartLineTotal(item);
+                      const isScaleSticker = item.isWeighted === true && Boolean(
+                        String(item.sourceBarcode || '').trim() ||
+                        (Array.isArray(item.quantityChunks) && item.quantityChunks.length > 0),
+                      );
+                      const isAtMin = Number(item.qty || 1) <= (item.isWeighted === true ? 0.001 : 1);
+                      const stockLimitNum = Number(item.stockLimit);
+                      const isAtMax = !allowNegativeStockSales
+                        && Number.isFinite(stockLimitNum)
+                        && stockLimitNum > 0
+                        && stockLimitNum < 1e12
+                        && Number(item.qty || 0) >= stockLimitNum - (item.isWeighted === true ? 0.0001 : 0);
                       return (
                         <div key={item.lineKey || idx} className="pos-mobile-floating-cart-item-row">
                           <div className="pos-mobile-floating-cart-item-name-col">
@@ -454,23 +473,39 @@ export function PosWorkspaceMainContentComponent({
                           </div>
 
                           <div className="pos-mobile-floating-cart-item-qty-col">
-                            <button
-                              type="button"
-                              className="pos-mobile-floating-qty-btn"
-                              onClick={() => pos.changeLineQtyByDelta(item.lineKey, 1)}
-                              aria-label={__t('pos.pos_workspace.pos_workspace_main_content.s15', __t('pos.pos_workspace.pos_workspace_main_content.s15', "زيادة الكمية"))}
-                            >
-                              +
-                            </button>
-                            <span className="pos-mobile-floating-qty-val">{item.qty}</span>
-                            <button
-                              type="button"
-                              className="pos-mobile-floating-qty-btn"
-                              onClick={() => pos.changeLineQtyByDelta(item.lineKey, -1)}
-                              aria-label={__t('pos.pos_workspace.pos_workspace_main_content.s16', __t('pos.pos_workspace.pos_workspace_main_content.s16', "تقليل الكمية"))}
-                            >
-                              -
-                            </button>
+                            {isScaleSticker ? (
+                              <span className="pos-mobile-floating-qty-val" dir="ltr" style={{ padding: '2px 6px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: 800 }}>
+                                {Number(item.qty || 0).toFixed(3)} {item.unitName || ''}
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="pos-mobile-floating-qty-btn"
+                                  disabled={isAtMax}
+                                  style={isAtMax ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                                  onClick={() => {
+                                    if (!isAtMax) pos.changeLineQtyByDelta(item.lineKey, 1);
+                                  }}
+                                  aria-label={__t('pos.pos_workspace.pos_workspace_main_content.s15', __t('pos.pos_workspace.pos_workspace_main_content.s15', "زيادة الكمية"))}
+                                >
+                                  +
+                                </button>
+                                <span className="pos-mobile-floating-qty-val">{item.qty}</span>
+                                <button
+                                  type="button"
+                                  className="pos-mobile-floating-qty-btn"
+                                  disabled={isAtMin}
+                                  style={isAtMin ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                                  onClick={() => {
+                                    if (!isAtMin) pos.changeLineQtyByDelta(item.lineKey, -1);
+                                  }}
+                                  aria-label={__t('pos.pos_workspace.pos_workspace_main_content.s16', __t('pos.pos_workspace.pos_workspace_main_content.s16', "تقليل الكمية"))}
+                                >
+                                  -
+                                </button>
+                              </>
+                            )}
                           </div>
 
                           <div className="pos-mobile-floating-cart-item-total-col">

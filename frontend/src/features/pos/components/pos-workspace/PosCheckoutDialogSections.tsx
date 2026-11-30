@@ -11,6 +11,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useIsMobile } from '@/shared/hooks/use-is-mobile';
 import type { PosWorkspaceState } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
 import {
+  computeSmartQuickCashDenominations,
   getCheckoutPaymentActions,
   getCheckoutPaymentRegion,
   resolvePresetForCheckoutAction,
@@ -62,6 +63,7 @@ interface PosCheckoutPaymentSectionProps {
   onSelectPaymentPreset: (preset: PaymentPreset) => void;
   onSelectPaymentAction?: (action: CheckoutPaymentButtonAction) => void;
   onConfirmSale?: () => void;
+  onTerminalStatusChange?: (status: 'idle' | 'initiating' | 'waiting' | 'approved' | 'declined' | 'cancelled' | 'recovery_required') => void;
   isMobile?: boolean;
 }
 
@@ -85,6 +87,7 @@ export function PosCheckoutPaymentSection({
   onSelectPaymentPreset,
   onSelectPaymentAction,
   onConfirmSale,
+  onTerminalStatusChange,
   isMobile: isMobileProp,
 }: PosCheckoutPaymentSectionProps) {
   // INV-FE1-FRONTEND-BOOK-DIGITS: discount money values round at the
@@ -133,19 +136,8 @@ export function PosCheckoutPaymentSection({
   const countryCode = getSystemCountryCode(currentSettings);
 
   const quickCashDenominations = useMemo(() => {
-    if (totalAmount <= 0) return [];
-    const baseList = isKwdStore
-      ? [1, 5, 10, 20]
-      : isKsaStore
-      ? [10, 20, 50, 100, 200, 500]
-      : [20, 50, 100, 200, 500];
-    let candidates = baseList.filter((b) => b > totalAmount);
-    if (candidates.length < 3) {
-      const step = isKwdStore ? 5 : isKsaStore ? 100 : 100;
-      const nextRound = Math.ceil((totalAmount + 0.01) / step) * step;
-      candidates = Array.from(new Set([...candidates, nextRound, nextRound + step, nextRound + step * 2])).filter((b) => b > totalAmount);
-    }
-    return candidates.slice(0, 4);
+    const region = getCheckoutPaymentRegion(isKwdStore, isKsaStore);
+    return computeSmartQuickCashDenominations(totalAmount, region, 4);
   }, [totalAmount, isKwdStore, isKsaStore]);
 
   const activeTerminals = useMemo(() => {
@@ -216,6 +208,10 @@ export function PosCheckoutPaymentSection({
     message?: string;
     approvalCode?: string;
   }>({ status: 'idle' });
+
+  useEffect(() => {
+    onTerminalStatusChange?.(terminalSession.status);
+  }, [onTerminalStatusChange, terminalSession.status]);
 
   useEffect(() => {
     let timer: any;

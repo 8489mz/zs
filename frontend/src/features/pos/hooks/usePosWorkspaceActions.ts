@@ -41,7 +41,7 @@ interface PosWorkspaceActions {
   printBothNow: () => void;
   exportPdfNow: () => void;
   completePostSaleCycle: (message?: string) => void;
-  setQty: (lineKey: string, qty: number) => void;
+  setQty: (lineKey: string, qty: number) => boolean | void;
   setItemNote: (lineKey: string, notes: string) => void;
   setLineDiscount: (lineKey: string, discount: number) => void;
   addLineSerial: (lineKey: string, serial: string) => void;
@@ -54,7 +54,7 @@ interface PosWorkspaceActions {
   setPaymentPreset: (preset: 'cash' | 'card' | 'wallet' | 'instapay' | 'credit', options?: { focusBarcode?: boolean }) => void;
   selectCartLine: (lineKey: string) => void;
   changeSelectedQty: (delta: number) => boolean;
-  changeLineQtyByDelta: (lineKey: string, delta: number) => boolean;
+  changeLineQtyByDelta: (lineKey: string, delta: number, options?: { focusBarcode?: boolean }) => boolean;
   editSelectedQty: () => boolean;
   removeSelectedItem: () => boolean;
   selectAdjacentCartLine: (direction: 'next' | 'prev') => boolean;
@@ -72,11 +72,29 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
     return role === 'admin' || role === 'super_admin';
   }
 
+  function isScaleStickerLine(item: PosItem | undefined): boolean {
+    if (!item) return false;
+    return item.isWeighted === true && Boolean(
+      String(item.sourceBarcode || '').trim() ||
+      (Array.isArray(item.quantityChunks) && item.quantityChunks.length > 0),
+    );
+  }
+
   function isWeightedEditLocked(item: PosItem | undefined): boolean {
     if (!item) return false;
+    // Scale-printed barcode stickers carry a verified physical weight from the scale;
+    // manual qty/stepper edits are always locked for all roles (delete and re-scan to change).
+    if (isScaleStickerLine(item)) return true;
     if (params.settings?.antiTheftLockWeightedManualEdit !== true) return false;
     if (isAdminActor()) return false;
     return item.isWeighted === true;
+  }
+
+  function getWeightedLockMessage(item: PosItem): string {
+    if (isScaleStickerLine(item)) {
+      return 'وزن استيكر الميزان مقفول منعاً للأخطاء والتلاعب — احذف السطر وأعد مسح الاستيكر الجديد.';
+    }
+    return 'تعديل وزن الصنف الموزون يدوياً مقفول (درع منع السرقة). أعد وزن الصنف على الميزان.';
   }
 
   function toSnapshotItem(item: PosItem, overrideQty?: number, previousQty?: number) {
@@ -236,9 +254,10 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
   function validateAndAuditQtyChange(lineKey: string, qty: number): boolean {
     const existing = params.cart.find((item) => item.lineKey === lineKey);
     if (existing && isWeightedEditLocked(existing)) {
-      const msg = 'تعديل وزن الصنف الموزون يدوياً مقفول (درع منع السرقة). أعد وزن الصنف على الميزان.';
+      const msg = getWeightedLockMessage(existing);
       params.setSubmitMessage(msg);
       toast.warning(msg);
+      params.requestBarcodeFocus();
       return false;
     }
     if (existing && qty <= 0) {
@@ -269,17 +288,19 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
   const asyncActions = createPosWorkspaceAsyncActions(params, base);
   const receiptActions = createPosWorkspaceReceiptActions(params);
 
-  function wrappedSetQty(lineKey: string, qty: number) {
-    if (!validateAndAuditQtyChange(lineKey, qty)) return;
+  function wrappedSetQty(lineKey: string, qty: number): boolean {
+    if (!validateAndAuditQtyChange(lineKey, qty)) return false;
     base.setQty(lineKey, qty);
+    return true;
   }
 
-  function wrappedChangeLineQtyByDelta(lineKey: string, delta: number) {
+  function wrappedChangeLineQtyByDelta(lineKey: string, delta: number, options?: { focusBarcode?: boolean }) {
     const existing = params.cart.find((item) => item.lineKey === lineKey);
     if (existing && isWeightedEditLocked(existing)) {
-      const msg = 'تعديل وزن الصنف الموزون يدوياً مقفول (درع منع السرقة). أعد وزن الصنف على الميزان.';
+      const msg = getWeightedLockMessage(existing);
       params.setSubmitMessage(msg);
       toast.warning(msg);
+      if (options?.focusBarcode !== false) params.requestBarcodeFocus();
       return false;
     }
     if (existing && delta < 0) {
@@ -293,12 +314,15 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
           ? Number((Number(existing.qty || 0) - step).toFixed(3))
           : Number(existing.qty || 1) - step;
       if (predictedNextQty <= 0) {
-        logCartRemoveEvent(lineKey, 'حذف عنصر عبر زر الإنقاص (-)');
+        // Global POS standard: decrementing (-) stops at minimum qty (1) and never
+        // deletes the line. Deleting requires the Trash button / Delete key with confirmation.
+        if (options?.focusBarcode !== false) params.requestBarcodeFocus();
+        return false;
       } else {
         logQtyDecreaseEvent(existing, predictedNextQty);
       }
     }
-    return base.changeLineQtyByDelta(lineKey, delta);
+    return base.changeLineQtyByDelta(lineKey, delta, options);
   }
 
   return {
@@ -328,15 +352,16 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
     selectCartLine: base.selectCartLine,
     changeSelectedQty: (delta: number) => {
       if (!params.selectedLineKey) return false;
-      return wrappedChangeLineQtyByDelta(params.selectedLineKey, delta);
+      return wrappedChangeLineQtyByDelta(params.selectedLineKey, delta, { focusBarcode: false });
     },
     changeLineQtyByDelta: wrappedChangeLineQtyByDelta,
     editSelectedQty: () => {
       const selectedItem = params.cart.find((item) => item.lineKey === params.selectedLineKey);
       if (selectedItem && isWeightedEditLocked(selectedItem)) {
-        const msg = 'تعديل وزن الصنف الموزون يدوياً مقفول (درع منع السرقة).';
+        const msg = getWeightedLockMessage(selectedItem);
         params.setSubmitMessage(msg);
         toast.warning(msg);
+        params.requestBarcodeFocus();
         return false;
       }
       const prevQty = selectedItem ? Number(selectedItem.qty || 0) : 0;

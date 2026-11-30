@@ -190,3 +190,84 @@ export function calcMaxLoyaltyPointsToRedeem(
   const maxAllowedDiscount = roundMoneyValue((base * Number(maxDiscountPercentage || 0)) / 100, digits);
   return Math.min(balance, Math.floor(maxAllowedDiscount / value + 1e-9));
 }
+
+export interface RoundDownFractionResult {
+  fraction: number;
+  extraDiscount: number;
+  nextDiscount: number;
+  targetTotal: number;
+}
+
+/**
+ * Computes the invoice manual-discount increment needed to drop the fractional
+ * part of `totals.total` down to `Math.floor(totals.total)` while keeping
+ * double-entry discount accounting intact (handles zero-tax, tax-inclusive,
+ * and tax-exclusive / service-charge bills).
+ */
+export function calcRoundDownFractionDiscount(
+  totals: Pick<
+    PosCartTotals,
+    'total' | 'netSubTotal' | 'manualDiscount' | 'loyaltyDiscount' | 'serviceChargePercent' | 'taxRate' | 'pricesIncludeTax' | 'deliveryFee' | 'tipAmount'
+  >,
+  digits: MoneyDigits = 2,
+): RoundDownFractionResult | null {
+  const currentTotal = roundMoneyValue(Number(totals.total || 0), digits);
+  const targetTotal = Math.floor(currentTotal + 1e-9);
+  const fraction = roundMoneyValue(currentTotal - targetTotal, digits);
+  if (currentTotal < 1 || fraction <= 0) return null;
+
+  const netSubTotal = Math.max(0, Number(totals.netSubTotal ?? totals.total ?? 0));
+  const currentManual = Math.max(0, Number(totals.manualDiscount || 0));
+  const loyaltyDiscount = Math.max(0, Number(totals.loyaltyDiscount || 0));
+  const maxManualDiscount = Math.max(0, roundMoneyValue(netSubTotal - loyaltyDiscount, digits));
+  const remainingRoom = roundMoneyValue(maxManualDiscount - currentManual, digits);
+  if (remainingRoom <= 0) return null;
+
+  const servicePct = Math.max(0, Number(totals.serviceChargePercent || 0));
+  const taxRate = Math.max(0, Number(totals.taxRate || 0));
+  const isExclusiveTax = taxRate > 0 && !totals.pricesIncludeTax;
+  const deliveryFee = Math.max(0, Number(totals.deliveryFee || 0));
+  const tipAmount = Math.max(0, Number(totals.tipAmount || 0));
+
+  const simulateTotal = (manualDiscountCandidate: number) => {
+    const discounted = Math.max(0, netSubTotal - (manualDiscountCandidate + loyaltyDiscount));
+    const serviceCharge = servicePct > 0 ? roundMoneyValue((discounted * servicePct) / 100, digits) : 0;
+    const baseBeforeTax = roundMoneyValue(discounted + serviceCharge, digits);
+    const taxAmount = isExclusiveTax ? roundMoneyValue(baseBeforeTax * (taxRate / 100), digits) : 0;
+    return roundMoneyValue(baseBeforeTax + taxAmount + deliveryFee + tipAmount, digits);
+  };
+
+  const multiplier = (1 + servicePct / 100) * (isExclusiveTax ? (1 + taxRate / 100) : 1);
+  const step = Math.pow(10, -digits);
+  const estExtra = Math.min(remainingRoom, Math.max(step, roundMoneyValue(fraction / multiplier, digits)));
+
+  const candidates = [
+    estExtra,
+    roundMoneyValue(Math.max(step, estExtra - step), digits),
+    roundMoneyValue(Math.min(remainingRoom, estExtra + step), digits),
+  ];
+
+  let bestExtra = 0;
+  let bestDelta = Infinity;
+  let bestSimulated = currentTotal;
+  for (const extra of candidates) {
+    if (extra <= 0 || extra > remainingRoom) continue;
+    const nextManual = roundMoneyValue(currentManual + extra, digits);
+    const sim = simulateTotal(nextManual);
+    const delta = Math.abs(sim - targetTotal);
+    if (delta < bestDelta - 1e-9) {
+      bestDelta = delta;
+      bestExtra = extra;
+      bestSimulated = sim;
+    }
+  }
+
+  if (bestExtra <= 0 || bestSimulated >= currentTotal) return null;
+  const nextDiscount = roundMoneyValue(currentManual + bestExtra, digits);
+  return {
+    fraction: roundMoneyValue(currentTotal - bestSimulated, digits),
+    extraDiscount: bestExtra,
+    nextDiscount,
+    targetTotal: bestSimulated,
+  };
+}

@@ -72,7 +72,9 @@ export function PosPhoneOrderDialog({
   const queryClient = useQueryClient();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [phoneQuery, setPhoneQuery] = useState(initialPhone);
+  const safeInitialPhone = typeof initialPhone === 'string' ? initialPhone : '';
+  const safeInitialName = typeof initialName === 'string' ? initialName : '';
+  const [phoneQuery, setPhoneQuery] = useState(safeInitialPhone);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [selectedAddress, setSelectedAddress] = useState<string>('');
   const [isCustomAddressMode, setIsCustomAddressMode] = useState(false);
@@ -178,12 +180,12 @@ export function PosPhoneOrderDialog({
 
   useEffect(() => {
     if (open) {
-      if (initialPhone) {
-        setPhoneQuery(initialPhone);
-        setNewPhone(initialPhone);
+      if (safeInitialPhone) {
+        setPhoneQuery(safeInitialPhone);
+        setNewPhone(safeInitialPhone);
       }
-      if (initialName) {
-        setNewName(initialName);
+      if (safeInitialName) {
+        setNewName(safeInitialName);
       }
       const frame = window.requestAnimationFrame(() => {
         searchInputRef.current?.focus();
@@ -191,10 +193,11 @@ export function PosPhoneOrderDialog({
       });
       return () => window.cancelAnimationFrame(frame);
     }
-  }, [open, initialPhone, initialName]);
+  }, [open, safeInitialPhone, safeInitialName]);
 
-  const trimmedQuery = phoneQuery.trim();
-  const cleanDigits = phoneQuery.replace(/\D/g, '');
+  const safePhoneQuery = typeof phoneQuery === 'string' ? phoneQuery : '';
+  const trimmedQuery = safePhoneQuery.trim();
+  const cleanDigits = safePhoneQuery.replace(/\D/g, '');
   const isTextSearch = /[^\d\s\-+()]/.test(trimmedQuery);
 
   // International Gold Standard Search Trigger:

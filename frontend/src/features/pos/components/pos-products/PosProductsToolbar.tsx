@@ -4,7 +4,7 @@
 
 import type { Dispatch, KeyboardEvent, RefObject, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyboardIcon, SlidersIcon } from '@/shared/components/icons/AppIcons';
+import { KeyboardIcon, TagIcon } from '@/shared/components/icons/AppIcons';
 import type { PosPriceType } from '@/features/pos/types/pos.types';
 import type { useScannerBuffer } from '@/features/pos/hooks/useScannerBuffer';
 import type { PosUiCustomization } from '@/features/pos/hooks/usePosUiCustomization';
@@ -23,7 +23,8 @@ export function PosProductsToolbar({
   isPriceTypeLocked,
   toggleMobileKeyboard,
   isRtl,
-  setIsCustomizationOpen,
+  onOpenPriceCheck,
+  onOpenShortcutsHelp,
   setIsCameraScannerOpen,
 }: {
   customization: PosUiCustomization;
@@ -39,7 +40,8 @@ export function PosProductsToolbar({
   isPriceTypeLocked?: boolean;
   toggleMobileKeyboard: () => void;
   isRtl: boolean;
-  setIsCustomizationOpen: Dispatch<SetStateAction<boolean>>;
+  onOpenPriceCheck?: () => void;
+  onOpenShortcutsHelp?: () => void;
   setIsCameraScannerOpen: Dispatch<SetStateAction<boolean>>;
 }) {
   const { t } = useTranslation();
@@ -78,8 +80,8 @@ export function PosProductsToolbar({
                   height: '36px',
                   paddingTop: '6px',
                   paddingBottom: '6px',
-                  paddingRight: isRtl ? '12px' : (isMobile ? '104px' : '72px'),
-                  paddingLeft: isRtl ? (isMobile ? '104px' : '72px') : '12px',
+                  paddingRight: isRtl ? '12px' : (isMobile ? '104px' : '104px'),
+                  paddingLeft: isRtl ? (isMobile ? '104px' : '104px') : '12px',
                   textAlign: isRtl ? 'right' : 'left',
                   direction: isRtl ? 'rtl' : 'ltr',
                   fontSize: '13px',
@@ -123,26 +125,52 @@ export function PosProductsToolbar({
                     <KeyboardIcon size={14} />
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="pos-customize-trigger-btn"
-                  onClick={() => setIsCustomizationOpen(true)}
-                  title={t('pos.customize_ui_title', 'تخصيص واجهة الكاشير والشاشات المتنقلة')}
-                  style={{
-                    background: '#f8fafc',
-                    border: '1px solid #cbd5e1',
-                    color: '#475569',
-                    borderRadius: '6px',
-                    height: '26px',
-                    padding: '0 6px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <SlidersIcon size={14} />
-                </button>
+                {onOpenPriceCheck && (
+                  <button
+                    type="button"
+                    className="pos-price-check-trigger-btn"
+                    onClick={onOpenPriceCheck}
+                    title={t('pos.price_check_tooltip', 'فحص السعر والرصيد السريع دون إضافة للسلة (F5)')}
+                    aria-label={t('pos.price_check_short', 'فحص السعر السريع')}
+                    style={{
+                      background: '#f8fafc',
+                      border: '1px solid #cbd5e1',
+                      color: '#170e5e',
+                      borderRadius: '6px',
+                      height: '26px',
+                      padding: '0 6px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <TagIcon size={14} />
+                  </button>
+                )}
+                {!isMobile && onOpenShortcutsHelp && (
+                  <button
+                    type="button"
+                    className="pos-shortcuts-help-trigger-btn"
+                    onClick={onOpenShortcutsHelp}
+                    title={t('pos.shortcuts_help_tooltip', 'دليل اختصارات لوحة المفاتيح السريعة (F1)')}
+                    aria-label={t('pos.shortcuts_help_short', 'دليل الاختصارات')}
+                    style={{
+                      background: '#f8fafc',
+                      border: '1px solid #cbd5e1',
+                      color: '#475569',
+                      borderRadius: '6px',
+                      height: '26px',
+                      padding: '0 6px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <KeyboardIcon size={14} />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="pos-camera-scan-btn"

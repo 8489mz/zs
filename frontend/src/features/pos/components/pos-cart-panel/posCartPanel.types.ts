@@ -74,7 +74,7 @@ export interface PosCartPanelProps {
   onQuickCustomerAddressChange: (value: string) => void;
   onQuickCustomerSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onPaymentTypeChange: (value: PaymentType) => void;
-  onPaymentPresetChange: (value: 'cash' | 'card' | 'wallet' | 'instapay' | 'credit') => void;
+  onPaymentPresetChange: (value: 'cash' | 'card' | 'wallet' | 'instapay' | 'credit', options?: { focusBarcode?: boolean }) => void;
   onCashAmountChange: (value: number) => void;
   onCardAmountChange: (value: number) => void;
   onTransferAmountChange: (value: number) => void;
@@ -113,6 +113,7 @@ export interface PosCartPanelProps {
   onExportPdfNow: () => void;
   onExportHeldDrafts: () => void;
   onSubmit: () => void;
+  onFocusBarcodeEntry?: () => void;
   showPaymentSection?: boolean;
   showMetaSection?: boolean;
   showHeldDraftsInline?: boolean;

@@ -16,6 +16,7 @@ interface PosWorkspaceHeaderTableControlsProps {
   pos: PosWorkspaceState;
   activeZoneMinSpend: number;
   currentCartTotal: number;
+  onFocusSearch?: () => void;
 }
 
 export function PosWorkspaceHeaderTableControls({
@@ -26,6 +27,7 @@ export function PosWorkspaceHeaderTableControls({
   pos,
   activeZoneMinSpend,
   currentCartTotal,
+  onFocusSearch,
 }: PosWorkspaceHeaderTableControlsProps) {
   const { t } = useTranslation();
   return (
@@ -73,7 +75,10 @@ export function PosWorkspaceHeaderTableControls({
                   <button
                     key={c.key}
                     type="button"
-                    onClick={() => (pos as any).setDiningCourse?.(c.key)}
+                    onClick={() => {
+                      (pos as any).setDiningCourse?.(c.key);
+                      onFocusSearch?.();
+                    }}
                     style={{
                       fontSize: '11px',
                       fontWeight: 700,
@@ -110,7 +115,10 @@ export function PosWorkspaceHeaderTableControls({
             >
               <button
                 type="button"
-                onClick={() => (pos as any).setGuestCount?.((prev: number) => Math.min(99, (prev || 1) + 1))}
+                onClick={() => {
+                  (pos as any).setGuestCount?.((prev: number) => Math.min(99, (prev || 1) + 1));
+                  onFocusSearch?.();
+                }}
                 style={{
                   width: '22px',
                   height: '22px',
@@ -134,7 +142,10 @@ export function PosWorkspaceHeaderTableControls({
               </span>
               <button
                 type="button"
-                onClick={() => (pos as any).setGuestCount?.((prev: number) => Math.max(1, (prev || 1) - 1))}
+                onClick={() => {
+                  (pos as any).setGuestCount?.((prev: number) => Math.max(1, (prev || 1) - 1));
+                  onFocusSearch?.();
+                }}
                 style={{
                   width: '22px',
                   height: '22px',

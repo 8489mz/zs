@@ -90,6 +90,7 @@ export function createPosWorkspaceReceiptActions(params: PosWorkspaceActionParam
     const cashierName = (params.ownOpenShift as any)?.openedByName || params.authUserName || '—';
     printPostedSaleReceipt(params.lastSale, { pageSize: 'receipt', settings: params.settings || null, cashierName, copyType: 'dual' });
     params.setSubmitMessage('تمت طباعة نسختي الريسيت (العميل + المحل).');
+    params.requestBarcodeFocus();
   }
 
   function printMerchantReceiptNow() {
@@ -97,6 +98,7 @@ export function createPosWorkspaceReceiptActions(params: PosWorkspaceActionParam
     const cashierName = (params.ownOpenShift as any)?.openedByName || params.authUserName || '—';
     printPostedSaleReceipt(params.lastSale, { pageSize: 'receipt', settings: params.settings || null, cashierName, copyType: 'merchant' });
     params.setSubmitMessage('تمت طباعة نسخة المحل والدرج.');
+    params.requestBarcodeFocus();
   }
 
   function printA4Now() {
@@ -109,6 +111,7 @@ export function createPosWorkspaceReceiptActions(params: PosWorkspaceActionParam
     if (!hasFreshLastSale() || !params.lastSale) return;
     printKitchenTicket(params.lastSale, params.settings);
     params.setSubmitMessage('تم طباعة شيت المطبخ.');
+    params.requestBarcodeFocus();
   }
 
   function printBothNow() {
@@ -136,6 +139,7 @@ export function createPosWorkspaceReceiptActions(params: PosWorkspaceActionParam
   function printGuestCheckNow() {
     if (!params.cart.length && !params.tableNumber) {
       params.setSubmitMessage('لا توجد أصناف في السلة لطباعة الشيك');
+      params.requestBarcodeFocus();
       return;
     }
     const cashierName = (params.ownOpenShift as any)?.openedByName || params.authUserName || '—';
@@ -163,6 +167,7 @@ export function createPosWorkspaceReceiptActions(params: PosWorkspaceActionParam
     });
     params.setGuestCheckPrintedAt?.(new Date().toISOString());
     params.setSubmitMessage('تمت طباعة شيك الطاولة المبدئي بنجاح');
+    params.requestBarcodeFocus();
   }
 
   return {

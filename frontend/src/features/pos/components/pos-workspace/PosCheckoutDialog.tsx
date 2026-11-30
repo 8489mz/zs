@@ -52,6 +52,7 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
   const [managerApprovalOpen, setManagerApprovalOpen] = useState(false);
   const [managerPinDraft, setManagerPinDraft] = useState('');
   const [managerPinError, setManagerPinError] = useState('');
+  const [terminalStatus, setTerminalStatus] = useState<'idle' | 'initiating' | 'waiting' | 'approved' | 'declined' | 'cancelled' | 'recovery_required'>('idle');
   const cashAmountInputRef = useRef<HTMLInputElement | null>(null);
   const cardAmountInputRef = useRef<HTMLInputElement | null>(null);
   const transferAmountInputRef = useRef<HTMLInputElement | null>(null);
@@ -241,6 +242,7 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
   useEffect(() => {
     if (!open) {
       openedOnceRef.current = false;
+      setTerminalStatus('idle');
       cancelScheduledFocus();
       clearInlineManagerApproval();
       return;
@@ -270,6 +272,11 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
     pos.settings?.posTerminalEnabled ||
     (pos.settingsQuery?.data as any)?.posTerminalEnabled
   ), [pos.settings?.posTerminalEnabled, pos.settingsQuery?.data]);
+
+  // Only pause confirm while an automated terminal dispatch is actively in flight
+  // or waiting on an ambiguous recovery check — never lock cashiers out when a
+  // terminal is offline, disconnected, or has a bridge error.
+  const isTerminalChargeInFlight = terminalStatus === 'initiating' || terminalStatus === 'waiting' || terminalStatus === 'recovery_required';
 
   const isPaymentActive = useCallback((preset: PaymentPreset) => {
     if (preset === 'credit') return pos.paymentType === 'credit';
@@ -345,7 +352,26 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
         return;
       }
 
-      if (event.key !== 'F2') return;
+      const target = event.target as HTMLElement | null;
+      const isPaymentAmountInput = Boolean(
+        target instanceof HTMLInputElement && (
+          target.id === 'pos-checkout-cash-input' ||
+          target.id === 'pos-checkout-card-input' ||
+          target.id === 'pos-checkout-transfer-input' ||
+          target.dataset.posCheckoutSubmitOnEnter === 'true'
+        )
+      );
+      const isEnterConfirm = event.key === 'Enter'
+        && !event.shiftKey
+        && !event.ctrlKey
+        && !event.altKey
+        && !event.metaKey
+        && isPaymentAmountInput;
+
+      if (event.key !== 'F2' && !isEnterConfirm) return;
+      if (isEnterConfirm && (!pos.canSubmitSale || customerPickerOpen || (managerApprovalOpen && !pos.discountApprovalGranted))) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       if (pos.createSale.isPending) return;
@@ -353,7 +379,15 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
         void handleInlineManagerApproval();
         return;
       }
-      if ((isPaymentActive('card') || Number(pos.cardAmount || 0) > 0) && isTerminalHardwareManaged && !pos.terminalPaymentDetails?.authCode && !pos.terminalPaymentDetails?.rrn) {
+      if (isTerminalChargeInFlight) {
+        toast.warning(
+          terminalStatus === 'recovery_required'
+            ? t('pos.terminal_recovery_block_notice', 'راجع نتيجة السحب على ماكينة الدفع أولاً قبل تأكيد الفاتورة.')
+            : t('pos.terminal_waiting_block_notice', 'جاري انتظار رد ماكينة الدفع؛ اضغط إلغاء على الماكينة أولاً إذا أردت الإتمام اليدوي.'),
+        );
+        return;
+      }
+      if (checkoutViewMode === 'express' && (isPaymentActive('card') || Number(pos.cardAmount || 0) > 0) && isTerminalHardwareManaged && !pos.terminalPaymentDetails?.authCode && !pos.terminalPaymentDetails?.rrn) {
         toast.warning(t('pos.card_payment_required_notice', 'يرجى إتمام عملية الدفع بالماكينة أو اعتماد الإيصال اليدوي أولاً'));
         return;
       }
@@ -361,7 +395,7 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleConfirmSale, handleInlineManagerApproval, handleSelectPaymentAction, isPaymentActive, isTerminalHardwareManaged, managerApprovalOpen, open, paymentRegion, pos.cardAmount, pos.createSale.isPending, pos.discountApprovalGranted, pos.terminalPaymentDetails?.authCode, pos.terminalPaymentDetails?.rrn, t]);
+  }, [checkoutViewMode, customerPickerOpen, handleConfirmSale, handleInlineManagerApproval, handleSelectPaymentAction, isPaymentActive, isTerminalChargeInFlight, isTerminalHardwareManaged, managerApprovalOpen, open, paymentRegion, pos.canSubmitSale, pos.cardAmount, pos.createSale.isPending, pos.discountApprovalGranted, pos.terminalPaymentDetails?.authCode, pos.terminalPaymentDetails?.rrn, t, terminalStatus]);
 
   const customers = useMemo(() => (Array.isArray(pos.customersQuery.data) ? pos.customersQuery.data : []), [pos.customersQuery.data]);
   const selectedCustomer = useMemo(
@@ -622,6 +656,7 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
                     onSelectPaymentPreset={(preset) => pos.setPaymentPreset(preset)}
                     onSelectPaymentAction={handleSelectPaymentAction}
                     onConfirmSale={handleConfirmSale}
+                    onTerminalStatusChange={setTerminalStatus}
                     isMobile={isMobile}
                   />
                 </div>
@@ -700,13 +735,17 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
                   type="button"
                   variant="success"
                   onClick={() => {
-                    if ((isPaymentActive('card') || Number(pos.cardAmount || 0) > 0) && isTerminalHardwareManaged && !pos.terminalPaymentDetails?.authCode && !pos.terminalPaymentDetails?.rrn) {
-                      toast.warning(t('pos.card_payment_required_notice', 'يرجى إتمام عملية الدفع بالماكينة أو اعتماد الإيصال اليدوي أولاً'));
+                    if (isTerminalChargeInFlight) {
+                      toast.warning(
+                        terminalStatus === 'recovery_required'
+                          ? t('pos.terminal_recovery_block_notice', 'راجع نتيجة السحب على ماكينة الدفع أولاً قبل تأكيد الفاتورة.')
+                          : t('pos.terminal_waiting_block_notice', 'جاري انتظار رد ماكينة الدفع؛ اضغط إلغاء على الماكينة أولاً إذا أردت الإتمام اليدوي.'),
+                      );
                       return;
                     }
                     handleConfirmSale();
                   }}
-                  disabled={pos.createSale.isPending || !pos.canSubmitSale || ((isPaymentActive('card') || Number(pos.cardAmount || 0) > 0) && isTerminalHardwareManaged && !pos.terminalPaymentDetails?.authCode && !pos.terminalPaymentDetails?.rrn)}
+                  disabled={pos.createSale.isPending || !pos.canSubmitSale || isTerminalChargeInFlight}
                   style={{ minWidth: isMobile ? undefined : '165px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                 >
                   <CheckIcon size={15} />

@@ -60,6 +60,7 @@ export function PosProductsScrollContainer({
   setTouchVisibleCount,
   touchStep,
   CardComponent,
+  onFocusSearch,
 }: {
   lastProductsScrollTopRef: RefObject<number>;
   isMobile: boolean;
@@ -87,6 +88,7 @@ export function PosProductsScrollContainer({
   setTouchVisibleCount: Dispatch<SetStateAction<number>>;
   touchStep: number;
   CardComponent: ComponentType<PosProductGroupCardProps>;
+  onFocusSearch?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -275,7 +277,10 @@ export function PosProductsScrollContainer({
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setTouchVisibleCount((current) => current + touchStep)}
+              onClick={() => {
+                setTouchVisibleCount((current) => current + touchStep);
+                onFocusSearch?.();
+              }}
             >
               {t('pos.pos_products_panel.s34', "عرض المزيد")}
             </Button>

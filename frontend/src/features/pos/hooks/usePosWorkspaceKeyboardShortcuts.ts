@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type RefObject } from 'react';
 import { isInteractiveElement, isPosModalOpen } from '@/features/pos/lib/pos-keyboard-safety';
 
 interface PosWorkspaceKeyboardShortcutsParams {
@@ -17,6 +17,7 @@ interface PosWorkspaceKeyboardShortcutsParams {
     printA4Now: () => void;
     canOpenCheckout: boolean;
   };
+  searchInputRef?: RefObject<HTMLInputElement | null>;
   focusBarcodeEntry: () => void;
   onOpenNewProduct?: () => void;
   onOpenQuickService?: () => void;
@@ -28,10 +29,13 @@ interface PosWorkspaceKeyboardShortcutsParams {
   onRecallHeldDraftByIndex: (index: number) => void;
   onOpenReprintModal?: () => void;
   onOpenPhoneOrder?: () => void;
+  onOpenPriceCheck?: () => void;
+  onOpenShortcutsHelp?: () => void;
 }
 
 export function usePosWorkspaceKeyboardShortcuts({
   pos,
+  searchInputRef,
   focusBarcodeEntry,
   onOpenNewProduct,
   onOpenQuickService,
@@ -43,11 +47,18 @@ export function usePosWorkspaceKeyboardShortcuts({
   onRecallHeldDraftByIndex,
   onOpenReprintModal,
   onOpenPhoneOrder,
+  onOpenPriceCheck,
+  onOpenShortcutsHelp,
 }: PosWorkspaceKeyboardShortcutsParams) {
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const isTypingTarget = Boolean(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable));
+      const isEmptySearchInput = Boolean(
+        searchInputRef?.current
+        && target === searchInputRef.current
+        && !searchInputRef.current.value.trim(),
+      );
 
       if (event.key === 'F3') {
         event.preventDefault();
@@ -67,7 +78,17 @@ export function usePosWorkspaceKeyboardShortcuts({
         }
         return;
       }
-      if (isPosModalOpen()) return;
+      if (isPosModalOpen() || document.querySelector('.pos-inline-picker-overlay')) return;
+      if (event.key === 'F1' && !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey) {
+        event.preventDefault();
+        onOpenShortcutsHelp?.();
+        return;
+      }
+      if (event.key === 'F5' && !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey) {
+        event.preventDefault();
+        onOpenPriceCheck?.();
+        return;
+      }
       if (event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey && ['1', '2', '3'].includes(event.key)) {
         const targetIndex = Number(event.key) - 1;
         if (targetIndex >= 0 && targetIndex < pos.heldDraftSummaries.length) {
@@ -76,7 +97,24 @@ export function usePosWorkspaceKeyboardShortcuts({
         }
         return;
       }
-      if (isTypingTarget && !['F2', 'F3', 'F4', 'F6', 'F7', 'F8', 'F9', 'F12'].includes(event.key)) return;
+      if (isEmptySearchInput && pos.selectedLineKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        if (event.key === 'Delete') {
+          event.preventDefault();
+          onRequestLineDelete(pos.selectedLineKey);
+          return;
+        }
+        if (event.key === '+' || event.code === 'NumpadAdd' || event.key === '=') {
+          event.preventDefault();
+          pos.changeSelectedQty(1);
+          return;
+        }
+        if (event.key === '-' || event.code === 'NumpadSubtract') {
+          event.preventDefault();
+          pos.changeSelectedQty(-1);
+          return;
+        }
+      }
+      if (isTypingTarget && !['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F12'].includes(event.key)) return;
       if (!isTypingTarget && pos.selectedLineKey) {
         if (event.key === 'ArrowDown') {
           event.preventDefault();
@@ -144,5 +182,5 @@ export function usePosWorkspaceKeyboardShortcuts({
     };
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
-  }, [focusBarcodeEntry, onOpenHeldDrafts, onOpenNewProduct, onOpenPhoneOrder, onOpenQuickService, onOpenReprintModal, onRecallHeldDraftByIndex, onRequestCheckout, onRequestClearCart, onRequestLineDelete, pos, printCurrentDraft]);
+  }, [focusBarcodeEntry, onOpenHeldDrafts, onOpenNewProduct, onOpenPhoneOrder, onOpenPriceCheck, onOpenQuickService, onOpenReprintModal, onOpenShortcutsHelp, onRecallHeldDraftByIndex, onRequestCheckout, onRequestClearCart, onRequestLineDelete, pos, printCurrentDraft, searchInputRef]);
 }

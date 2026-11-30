@@ -60,6 +60,7 @@ export function PosWorkspaceConfirmDialogsSection({
         onConfirmClearCart={() => {
           pos.resetPosDraft();
           setClearCartConfirmOpen(false);
+          focusBarcodeEntry();
         }}
         onCancelLineDelete={() => {
           setLineDeleteConfirmKey('');

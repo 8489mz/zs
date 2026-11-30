@@ -38,7 +38,7 @@ function storeRecentCustomerIds(ids: string[]) {
 export function PosCartMetaForm(props: Pick<PosCartPanelProps,
   'customers' | 'customerId' | 'onCustomerChange' |
   'quickCustomerName' | 'quickCustomerPhone' | 'quickCustomerAddress' | 'isQuickCustomerPending' |
-  'onQuickCustomerSubmit' | 'onQuickCustomerNameChange' | 'onQuickCustomerPhoneChange' | 'onQuickCustomerAddressChange'
+  'onQuickCustomerSubmit' | 'onQuickCustomerNameChange' | 'onQuickCustomerPhoneChange' | 'onQuickCustomerAddressChange' | 'onFocusBarcodeEntry'
 >) {
   const { t } = useTranslation();
   const [pickerMode, setPickerMode] = useState<CustomerPickerMode>('closed');
@@ -210,7 +210,7 @@ export function PosCartMetaForm(props: Pick<PosCartPanelProps,
       storeRecentCustomerIds(nextRecentIds);
     }
     setShowCustomerDetails(false);
-    closeInlinePicker();
+    closeInlinePicker(); props.onFocusBarcodeEntry?.();
   }
 
   function removeCustomer() {
@@ -222,7 +222,7 @@ export function PosCartMetaForm(props: Pick<PosCartPanelProps,
     flushSync(() => {
       props.onCustomerChange('');
     });
-    closeInlinePicker();
+    closeInlinePicker(); props.onFocusBarcodeEntry?.();
   }
 
   return (
@@ -291,7 +291,7 @@ export function PosCartMetaForm(props: Pick<PosCartPanelProps,
               <button
                 type="button"
                 className="pos-customer-create-close"
-                onClick={() => setPickerMode('closed')}
+                onClick={() => { setPickerMode('closed'); props.onFocusBarcodeEntry?.(); }}
                 title={t('pos.pos_cart_panel.pos_cart_meta_form.s9', "إلغاء وإغلاق")}
               >
                 <XIcon size={16} />
@@ -349,7 +349,7 @@ export function PosCartMetaForm(props: Pick<PosCartPanelProps,
                   type="button"
                   variant="secondary"
                   className="pos-customer-cancel-btn"
-                  onClick={() => setPickerMode('closed')}
+                  onClick={() => { setPickerMode('closed'); props.onFocusBarcodeEntry?.(); }}
                   disabled={props.isQuickCustomerPending}
                 >
                   {t('pos.pos_cart_panel.pos_cart_meta_form.s15', "إلغاء")}

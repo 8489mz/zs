@@ -2,11 +2,22 @@
 // button. Pure move; the dialog keeps all state and mounts this component
 // with the discount values and callbacks.
 
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { PosWorkspaceState } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
 import { type MoneyDigits } from '@/shared/utils/money';
-import { calcInvoiceDiscountAmountFromPercent, calcInvoiceDiscountPercent } from '@/features/pos/lib/pos-cart-totals';
+import {
+  calcInvoiceDiscountAmountFromPercent,
+  calcInvoiceDiscountPercent,
+  calcRoundDownFractionDiscount,
+} from '@/features/pos/lib/pos-cart-totals';
 import { Button } from '@/shared/ui/button';
+
+function normalizeDecimalDraft(raw: string): string {
+  return raw
+    .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[،,]/g, '.');
+}
 
 interface PosCheckoutDiscountStripProps {
   isDiscountLocked: boolean;
@@ -37,11 +48,54 @@ export function PosCheckoutDiscountStrip({
   onManagerPinDraftChange,
   onManagerApprovalOpenChange,
 }: PosCheckoutDiscountStripProps) {
+  const [draftAmount, setDraftAmount] = useState<string | null>(null);
   /* F1b (van trial problem 20): the "%" input is a percent of the NET
    * subtotal (gross minus line discounts) — the backend's stored
    * subtotal — never of the gross. 4% on gross 100.00 with a 4.00 line
    * discount is 3.84, not 4.00. */
   const discountBase = pos.totals.netSubTotal ?? pos.totals.subTotal;
+  const roundDownTarget = !isDiscountLocked && !isTerminalApproved
+    ? calcRoundDownFractionDiscount(
+      {
+        ...pos.totals,
+        netSubTotal: discountBase,
+        manualDiscount: Number(pos.discount || 0),
+        loyaltyDiscount: Number(pos.totals.loyaltyDiscount || 0),
+        serviceChargePercent: Number(pos.totals.serviceChargePercent || 0),
+        taxRate: Number(pos.totals.taxRate || 0),
+        pricesIncludeTax: Boolean(pos.totals.pricesIncludeTax),
+        deliveryFee: Number(pos.totals.deliveryFee || 0),
+        tipAmount: Number(pos.totals.tipAmount || 0),
+      },
+      bookDigits,
+    )
+    : null;
+
+  const displayedAmount = draftAmount !== null
+    ? draftAmount
+    : (pos.discount === 0 ? '' : String(pos.discount));
+
+  const handleAmountChange = (rawInput: string) => {
+    const normalized = normalizeDecimalDraft(rawInput);
+    if (normalized !== '' && !/^\d*\.?\d*$/.test(normalized)) return;
+    setDraftAmount(normalized);
+    if (!normalized || normalized === '.') {
+      pos.setDiscount(0);
+      return;
+    }
+    const parsed = Number(normalized);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      pos.setDiscount(parsed);
+    }
+  };
+
+  const handleRoundDownFraction = () => {
+    if (!roundDownTarget) return;
+    setDraftAmount(null);
+    setIsPercentFocused(false);
+    pos.setDiscount(roundDownTarget.nextDiscount);
+  };
+
   return (
     <>
       {/* Step 3: Dedicated Discount Strip (Cleanly separated from payment legs) */}
@@ -59,24 +113,63 @@ export function PosCheckoutDiscountStrip({
           boxSizing: 'border-box',
         }}
       >
-        <label className="field" style={{ margin: 0 }}>
-          <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', marginBottom: '2px', display: 'block', textAlign: 'center' }}>الخصم (مبلغ)</span>
+        <div className="field" style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: roundDownTarget ? 'space-between' : 'center', gap: '4px', minHeight: '20px' }}>
+            <label
+              htmlFor="pos-checkout-discount-amount-input"
+              style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', margin: 0, display: 'block', whiteSpace: 'nowrap' }}
+            >
+              الخصم (مبلغ)
+            </label>
+            {roundDownTarget ? (
+              <button
+                type="button"
+                onClick={handleRoundDownFraction}
+                title={`خصم الكسر (${roundDownTarget.fraction.toFixed(bookDigits)}) ليصبح الإجمالي ${roundDownTarget.targetTotal.toFixed(bookDigits)}`}
+                style={{
+                  background: '#eef2ff',
+                  border: '1px solid #c7d2fe',
+                  color: '#170e5e',
+                  borderRadius: '5px',
+                  height: '19px',
+                  lineHeight: 1,
+                  padding: '0 7px',
+                  fontSize: '10.5px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  flexShrink: 0,
+                  boxSizing: 'border-box',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                خصم الكسور (-{roundDownTarget.fraction.toFixed(bookDigits)})
+              </button>
+            ) : null}
+          </div>
           <input
+            id="pos-checkout-discount-amount-input"
             className="no-spin-arrows"
-            type="number"
-            step="0.01"
-            min="0"
-            value={pos.discount === 0 ? '' : pos.discount}
+            type="text"
+            inputMode="decimal"
+            dir="ltr"
+            value={displayedAmount}
             onWheel={(e) => e.currentTarget.blur()}
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(event) => pos.setDiscount(Number(event.target.value || 0))}
+            onFocus={(e) => {
+              setDraftAmount(pos.discount === 0 ? '' : String(pos.discount));
+              e.currentTarget.select();
+            }}
+            onBlur={() => setDraftAmount(null)}
+            onChange={(event) => handleAmountChange(event.target.value)}
             disabled={isDiscountLocked || isTerminalApproved}
             placeholder="0"
-            style={{ boxSizing: 'border-box', width: '100%', height: '34px', borderRadius: '6px', fontSize: '13.5px', fontWeight: 700, border: '1px solid #cbd5e1', background: (isDiscountLocked || isTerminalApproved) ? '#f1f5f9' : '#ffffff', textAlign: 'center' }}
+            style={{ boxSizing: 'border-box', width: '100%', height: '34px', borderRadius: '6px', fontSize: '13.5px', fontWeight: 700, border: '1px solid #cbd5e1', background: (isDiscountLocked || isTerminalApproved) ? '#f1f5f9' : '#ffffff', textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}
           />
-        </label>
+        </div>
         <label className="field" style={{ margin: 0 }}>
-          <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', marginBottom: '2px', display: 'block', textAlign: 'center' }}>الخصم (%)</span>
+          <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', marginBottom: '2px', display: 'block', textAlign: 'center', minHeight: '20px', lineHeight: '20px' }}>الخصم (%)</span>
           <input
             className="no-spin-arrows"
             type="number"
@@ -87,6 +180,7 @@ export function PosCheckoutDiscountStrip({
             onFocus={(e) => { setIsPercentFocused(true); e.currentTarget.select(); }}
             onBlur={() => setIsPercentFocused(false)}
             onChange={(event) => {
+              setDraftAmount(null);
               setPercentStr(event.target.value);
               const p = Number(event.target.value || 0);
               pos.setDiscount(calcInvoiceDiscountAmountFromPercent(p, discountBase, bookDigits));

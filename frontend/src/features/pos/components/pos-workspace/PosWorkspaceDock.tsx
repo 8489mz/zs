@@ -2,6 +2,7 @@ import { useRef, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatCurrency } from '@/lib/format';
 import { Button } from '@/shared/ui/button';
+import { TrashIcon } from '@/shared/components/icons/AppIcons';
 
 interface PosWorkspaceDockProps {
   qtySummaries: string[];
@@ -28,6 +29,7 @@ export function PosWorkspaceDock({
   checkoutDisabledReason,
   isPending,
   heldDraftsCount,
+  onResetDraft,
   onHoldDraft,
   onOpenHeldDrafts,
   onSubmit,
@@ -49,8 +51,8 @@ export function PosWorkspaceDock({
     return () => observer.disconnect();
   }, []);
 
-  // When dock width is less than 640px, switch to 2 stacked rows to prevent button clipping
-  const isCompact = dockWidth > 0 && dockWidth < 640;
+  // When dock width is less than 760px, switch to 2 stacked rows to prevent button clipping
+  const isCompact = dockWidth > 0 && dockWidth < 760;
 
   return (
     <section
@@ -197,7 +199,7 @@ export function PosWorkspaceDock({
           </div>
         </div>
 
-        {/* Action buttons (تعليق F4, معلقة F3, إتمام البيع F2) */}
+        {/* Action buttons (تفريغ, تعليق F4, معلقة F3, إتمام البيع F2) */}
         <div
           className="pos-workspace-dock-actions pos-workspace-dock-actions-inline"
           style={{
@@ -210,6 +212,37 @@ export function PosWorkspaceDock({
             boxSizing: 'border-box',
           }}
         >
+          <Button
+            type="button"
+            variant="secondary"
+            className="pos-dock-btn-clear"
+            onClick={onResetDraft}
+            disabled={itemsCount === 0 || isPending}
+            title={t('pos.clear_cart_title', 'تفريغ السلة الحالية (Esc)')}
+            aria-label={t('pos.clear_cart_label', 'تفريغ السلة')}
+            style={{
+              flex: '0 0 auto',
+              height: '42px',
+              padding: isCompact ? '4px 9px' : '6px 12px',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '5px',
+              whiteSpace: 'nowrap',
+              boxSizing: 'border-box',
+              color: itemsCount === 0 || isPending ? undefined : '#b91c1c',
+              borderColor: itemsCount === 0 || isPending ? undefined : '#fecaca',
+              background: itemsCount === 0 || isPending ? undefined : '#fff5f5',
+            }}
+          >
+            <TrashIcon size={14} color={itemsCount === 0 || isPending ? 'currentColor' : '#dc2626'} />
+            <span className="pos-dock-btn-desktop-text">
+              {t('pos.clear_cart_short', 'تفريغ')}
+            </span>
+          </Button>
+
           <Button
             type="button"
             variant="secondary"

@@ -110,7 +110,10 @@ export function PosWorkspaceAuxDialogs1({
       {quickServiceOpen && (
         <QuickProductModal
           isOpen={quickServiceOpen}
-          onClose={() => setQuickServiceOpen(false)}
+          onClose={() => {
+            setQuickServiceOpen(false);
+            focusBarcodeEntry();
+          }}
           itemType="service"
           onSuccess={(newServiceProduct) => {
             pos.handleAddProduct(newServiceProduct);

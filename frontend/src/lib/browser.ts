@@ -746,13 +746,25 @@ export function printHtmlDocument(titleOrBody: string, bodyOrTitle: string, opti
 
     let printed = false;
     const triggerBrowserPrint = () => {
+      const notifyAfterPrint = () => {
+        try { window.focus(); } catch { /* ignore */ }
+        try { window.dispatchEvent(new CustomEvent('zs:after-print')); } catch { /* ignore */ }
+      };
+      try {
+        frameWindow.addEventListener('afterprint', notifyAfterPrint, { once: true });
+      } catch {
+        /* ignore */
+      }
       frameWindow.focus();
       frameWindow.print();
       if (autoClose) {
         // Protect browsers where print() returns before the dialog has captured the document.
         window.setTimeout(() => {
           try { document.body.removeChild(frame); } catch { /* already gone */ }
+          notifyAfterPrint();
         }, 220);
+      } else {
+        window.setTimeout(notifyAfterPrint, 120);
       }
     };
 

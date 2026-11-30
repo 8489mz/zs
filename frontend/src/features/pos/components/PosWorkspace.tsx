@@ -8,6 +8,8 @@ import { PosWorkspaceHeldDraftsDialog } from '@/features/pos/components/pos-work
 import { PosWorkspaceConfirmDialogsSection } from '@/features/pos/components/pos-workspace/pos-workspace/PosWorkspaceConfirmDialogsSection';
 import { PosWorkspaceAuxDialogs1 } from '@/features/pos/components/pos-workspace/pos-workspace/PosWorkspaceAuxDialogs1';
 import { PosWorkspaceAuxDialogs2 } from '@/features/pos/components/pos-workspace/pos-workspace/PosWorkspaceAuxDialogs2';
+import { PosPriceCheckModal } from '@/features/pos/components/pos-workspace/PosPriceCheckModal';
+import { PosShortcutsHelpModal } from '@/features/pos/components/pos-workspace/PosShortcutsHelpModal';
 import { printOrderCupLabels } from '@/lib/pos-printing/cup-label';
 import { salesApi } from '@/shared/api/sales.api';
 import { getPostSalePrintMode, getSelectedCustomerName, printCurrentPosDraft } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
@@ -17,7 +19,7 @@ import { isNegativeStockSalesAllowed, repriceCartLine, getProductItemCode, getSa
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { currencyMoneyDigits } from '@/shared/utils/money';
 import { isLikelyBarcodeQuery } from '@/features/pos/lib/pos-product-lookup';
-import { normalizePosSaleMode, usePosSaleMode } from '@/features/pos/lib/pos-sale-mode';
+import { normalizePosSaleMode, usePosSaleMode, type PosSaleMode } from '@/features/pos/lib/pos-sale-mode';
 import { matchProductByCode } from '@/features/pos/lib/pos-workspace.helpers';
 import { parseWeightedBarcode, matchProductByWeightedCode } from '@/features/pos/lib/weighted-barcode';
 import { resolveRemoteWeightedBarcode } from '@/features/pos/lib/pos-remote-weighted-barcode';
@@ -87,15 +89,58 @@ export function PosWorkspace() {
   const [scannedSale, setScannedSale] = useState<Sale | null>(null);
   const [scannedSaleModalOpen, setScannedSaleModalOpen] = useState(false);
   const [reprintModalOpen, setReprintModalOpen] = useState(false);
+  const [priceCheckOpen, setPriceCheckOpen] = useState(false);
+  const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
   const [phoneOrderOpen, setPhoneOrderOpen] = useState(false);
   const [phoneOrderInitialPhone, setPhoneOrderInitialPhone] = useState('');
   const [phoneOrderInitialName, setPhoneOrderInitialName] = useState('');
   const defaultPosMode = normalizePosSaleMode(pos.settingsQuery.data?.defaultPosMode);
   const [posMode, setPosMode] = usePosSaleMode(defaultPosMode);
 
+  const focusBarcodeEntry = useCallback(() => {
+    if (typeof window === 'undefined') return () => {};
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) {
+      return () => {};
+    }
+    const tryFocus = () => {
+      if (typeof document !== 'undefined') {
+        if (document.body.classList.contains('dialog-shell-open') || isPosModalOpen(document)) {
+          return false;
+        }
+        if (document.querySelector('.pos-inline-picker-overlay')) {
+          return false;
+        }
+      }
+      const input = searchInputRef.current;
+      if (!input || input.disabled) return false;
+      input.focus({ preventScroll: true });
+      if (input.value) input.select();
+      return true;
+    };
+    let handle2: number | null = null;
+    const handle1 = window.requestAnimationFrame(() => {
+      if (tryFocus()) return;
+      // If a closing dialog has not yet completed its unmount/passive cleanup on frame 1,
+      // retry once on the next frame (still strictly blocked while any modal remains open).
+      handle2 = window.requestAnimationFrame(() => {
+        tryFocus();
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(handle1);
+      if (handle2 !== null) window.cancelAnimationFrame(handle2);
+    };
+  }, []);
+
+  const handleModeChange = useCallback((mode: PosSaleMode) => {
+    setPosMode(mode);
+    focusBarcodeEntry();
+  }, [setPosMode, focusBarcodeEntry]);
+
   const handlePrintCupLabels = useCallback(() => {
     if (pos.cart.length === 0) {
       toast.warning('السلة فارغة، أضف أصنافاً لطباعة ملصقات الأكواب والعلب');
+      focusBarcodeEntry();
       return;
     }
     printOrderCupLabels({
@@ -112,11 +157,12 @@ export function PosWorkspace() {
       })),
     }, pos.settingsQuery.data);
     toast.success('تم إرسال ملصقات الأكواب والعلب للطابعة اللاصقة بنجاح');
-  }, [pos.cart, pos.tableNumber, pos.quickCustomerName, pos.orderType, pos.currentBranch, pos.settingsQuery.data]);
+    focusBarcodeEntry();
+  }, [pos.cart, pos.tableNumber, pos.quickCustomerName, pos.orderType, pos.currentBranch, pos.settingsQuery.data, focusBarcodeEntry]);
 
   const handleOpenPhoneOrder = useCallback((phone?: string, name?: string) => {
-    setPhoneOrderInitialPhone(phone || '');
-    setPhoneOrderInitialName(name || '');
+    setPhoneOrderInitialPhone(typeof phone === 'string' ? phone : '');
+    setPhoneOrderInitialName(typeof name === 'string' ? name : '');
     setPhoneOrderOpen(true);
   }, []);
 
@@ -126,7 +172,8 @@ export function PosWorkspace() {
       return;
     }
     pos.setPriceType(nextPriceType);
-  }, [pos.canSellWholesale, pos.setPriceType]);
+    focusBarcodeEntry();
+  }, [pos.canSellWholesale, pos.setPriceType, focusBarcodeEntry]);
 
   const handleOpenNewProduct = useCallback((params?: { name?: string; barcode?: string }) => {
     setNewProductInitialName(params?.name || '');
@@ -173,6 +220,7 @@ export function PosWorkspace() {
 
   const printCurrentDraft = useCallback(() => {
     printCurrentPosDraft(pos, selectedCustomerName, selectedCustomer?.phone, selectedCustomer?.address);
+    focusBarcodeEntry();
   }, [
     /* POS render cost: field deps, NOT [pos]. The workspace object is a
      * fresh literal every render, so [pos] re-created this callback on
@@ -195,20 +243,8 @@ export function PosWorkspace() {
     selectedCustomerName,
     selectedCustomer?.phone,
     selectedCustomer?.address,
+    focusBarcodeEntry,
   ]);
-
-  const focusBarcodeEntry = useCallback(() => {
-    if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) {
-      return () => {};
-    }
-    if (isPosModalOpen()) return () => {};
-    const handle = window.requestAnimationFrame(() => {
-      if (isPosModalOpen()) return;
-      searchInputRef.current?.focus();
-      searchInputRef.current?.select();
-    });
-    return () => window.cancelAnimationFrame(handle);
-  }, []);
 
   const handleProductUpdatedFromModal = useCallback((updatedProduct: Product) => {
     setEditProductId(null);
@@ -238,13 +274,18 @@ export function PosWorkspace() {
     setDiscountApprovalDialogOpen(true);
   }, []);
 
+  const cartLengthRef = useRef(pos.cart.length);
+  cartLengthRef.current = pos.cart.length;
+  const resetPosDraftRef = useRef(pos.resetPosDraft);
+  resetPosDraftRef.current = pos.resetPosDraft;
+
   const requestClearCart = useCallback(() => {
-    if (!pos.cart.length) {
-      pos.resetPosDraft();
+    if (!cartLengthRef.current) {
+      resetPosDraftRef.current();
       return;
     }
     setClearCartConfirmOpen(true);
-  }, [pos]);
+  }, []);
 
   const requestLineDelete = useCallback((lineKey: string) => {
     if (!lineKey) return;
@@ -397,7 +438,7 @@ export function PosWorkspace() {
         // Fast path: check local in-memory catalog before remote lookup.
         if (localMatch.status === 'matched') {
           const submitted = pos.handleQuickAddCodeSubmit(rawQuery, pos.catalogProducts);
-          if (submitted) { pos.setSearch(''); return; }
+          if (submitted) { pos.setSearch(''); focusBarcodeEntry(); return; }
         }
 
         let sawAmbiguous = false;
@@ -412,7 +453,7 @@ export function PosWorkspace() {
           const candidateMatch = matchProductByCode(lookupProducts, candidate);
           if (candidateMatch.status === 'matched') {
             const submitted = pos.handleQuickAddCodeSubmit(candidate === query ? rawQuery : candidate, lookupProducts);
-            if (submitted) { pos.setSearch(''); return; }
+            if (submitted) { pos.setSearch(''); focusBarcodeEntry(); return; }
             // Product found but blocked (e.g. zero stock in this branch) — error already set by handleAddProduct
             focusBarcodeEntry();
             return;
@@ -472,11 +513,13 @@ export function PosWorkspace() {
     if (parsed.isSuffixQuantityChange) {
       const targetLineKey = pos.selectedLineKey || pos.lastAddedLineKey || pos.cart[0]?.lineKey;
       if (targetLineKey) {
-        pos.setQty(targetLineKey, parsed.quantity);
+        const updated = pos.setQty(targetLineKey, parsed.quantity);
         pos.setSearch('');
-        pos.setSubmitMessage(`تم تعديل الكمية إلى ${parsed.quantity}.`);
+        if (updated !== false) {
+          pos.setSubmitMessage(`تم تعديل الكمية إلى ${parsed.quantity}.`);
+        }
         focusBarcodeEntry();
-        return true;
+        return updated !== false;
       }
     }
 
@@ -489,6 +532,7 @@ export function PosWorkspace() {
     if (exactCodeMatch.status === 'matched') {
       const submitted = handleQuickAddSubmit(raw);
       if (submitted) pos.setSearch('');
+      focusBarcodeEntry();
       return submitted;
     }
 
@@ -500,6 +544,7 @@ export function PosWorkspace() {
         const submitted = handleQuickAddSubmit(remappedQuery);
         if (submitted) {
           pos.setSearch('');
+          focusBarcodeEntry();
           return submitted;
         }
       }
@@ -565,6 +610,7 @@ export function PosWorkspace() {
       if (matchedProduct) {
         pos.handleAddProduct(matchedProduct, undefined, { quantity: requestedQuantity });
         pos.setSearch('');
+        focusBarcodeEntry();
         return true;
       }
     }
@@ -589,6 +635,74 @@ export function PosWorkspace() {
     }
     return focusBarcodeEntry();
   }, [catalogsLoading, focusBarcodeEntry, pos.registerBarcodeFocusListener, pos.barcodeFocusTick]);
+
+  // Automatically restore focus to the POS search/barcode field whenever ANY dialog/modal
+  // finishes closing (including DialogShell passive cleanup restoring previousActiveElement).
+  // Observing document.body direct children + class attribute only (no subtree) has zero
+  // overhead during normal scanning and cart updates.
+  useEffect(() => {
+    if (catalogsLoading || typeof window === 'undefined' || typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
+      return undefined;
+    }
+    const isAnyModalActive = () =>
+      document.body.classList.contains('dialog-shell-open') || isPosModalOpen(document);
+    let wasModalOpen = isAnyModalActive();
+    let cancelPendingFocus: (() => void) | null = null;
+
+    const observer = new MutationObserver(() => {
+      const nowOpen = isAnyModalActive();
+      if (wasModalOpen && !nowOpen) {
+        cancelPendingFocus?.();
+        cancelPendingFocus = focusBarcodeEntry();
+      }
+      wasModalOpen = nowOpen;
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+
+    return () => {
+      observer.disconnect();
+      cancelPendingFocus?.();
+    };
+  }, [catalogsLoading, focusBarcodeEntry]);
+
+  // Restore focus to search/barcode input after browser print dialogs close or when the
+  // cashier window regains OS focus (without stealing focus from an active modal or editor).
+  useEffect(() => {
+    if (catalogsLoading || typeof window === 'undefined' || typeof document === 'undefined') {
+      return undefined;
+    }
+    let cancelPendingFocus: (() => void) | null = null;
+    const scheduleFocus = () => {
+      cancelPendingFocus?.();
+      cancelPendingFocus = focusBarcodeEntry();
+    };
+    const handleWindowFocus = () => {
+      if (document.body.classList.contains('dialog-shell-open') || isPosModalOpen(document)) return;
+      const active = document.activeElement as HTMLElement | null;
+      const isEditingOtherField = Boolean(
+        active
+        && active !== searchInputRef.current
+        && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT' || active.isContentEditable),
+      );
+      if (isEditingOtherField) return;
+      scheduleFocus();
+    };
+
+    window.addEventListener('zs:after-print', scheduleFocus);
+    window.addEventListener('afterprint', scheduleFocus);
+    window.addEventListener('focus', handleWindowFocus);
+    return () => {
+      window.removeEventListener('zs:after-print', scheduleFocus);
+      window.removeEventListener('afterprint', scheduleFocus);
+      window.removeEventListener('focus', handleWindowFocus);
+      cancelPendingFocus?.();
+    };
+  }, [catalogsLoading, focusBarcodeEntry]);
 
   // Keep the local Hardware Bridge awake (/events SSE) and pre-verify target Windows
   // printer handles + viewport width on POS mount so the very first receipt or barcode
@@ -663,9 +777,12 @@ export function PosWorkspace() {
   const handleRequestOpenShift = useCallback(() => setOpenShiftModalOpen(true), []);
   const handleOpenSerialLookup = useCallback(() => setSerialLookupOpen(true), []);
   const handleOpenReprintModal = useCallback(() => setReprintModalOpen(true), []);
+  const handleOpenPriceCheck = useCallback(() => setPriceCheckOpen(true), []);
+  const handleOpenShortcutsHelp = useCallback(() => setShortcutsHelpOpen(true), []);
 
   usePosWorkspaceKeyboardShortcuts({
     pos,
+    searchInputRef,
     focusBarcodeEntry,
     onOpenNewProduct: handleOpenNewProduct,
     onOpenQuickService: isServicesActive ? handleOpenQuickService : undefined,
@@ -677,6 +794,8 @@ export function PosWorkspace() {
     onRecallHeldDraftByIndex: requestRecallHeldDraftByIndex,
     onOpenReprintModal: handleOpenReprintModal,
     onOpenPhoneOrder: isPhoneOrdersActive ? () => handleOpenPhoneOrder() : undefined,
+    onOpenPriceCheck: handleOpenPriceCheck,
+    onOpenShortcutsHelp: handleOpenShortcutsHelp,
   });
 
   return (
@@ -684,7 +803,7 @@ export function PosWorkspace() {
       <PosWorkspaceHeader
         pos={pos}
         posMode={posMode}
-        onModeChange={setPosMode}
+        onModeChange={handleModeChange}
         onFocusSearch={focusBarcodeEntry}
         onOpenNewProduct={handleOpenNewProduct}
         onOpenQuickService={isServicesActive ? handleOpenQuickService : undefined}
@@ -723,6 +842,8 @@ export function PosWorkspace() {
         onFocusBarcodeEntry={focusBarcodeEntry}
         onRequestOpenShift={handleRequestOpenShift}
         onOpenNewProduct={handleOpenNewProduct}
+        onOpenPriceCheck={handleOpenPriceCheck}
+        onOpenShortcutsHelp={handleOpenShortcutsHelp}
         onPriceTypeChange={handlePriceTypeChange}
       />
 
@@ -819,6 +940,37 @@ export function PosWorkspace() {
         phoneOrderInitialPhone={phoneOrderInitialPhone}
         phoneOrderInitialName={phoneOrderInitialName}
       />
+
+      {priceCheckOpen ? (
+        <PosPriceCheckModal
+          open={priceCheckOpen}
+          onClose={() => {
+            setPriceCheckOpen(false);
+            focusBarcodeEntry();
+          }}
+          products={pos.catalogProducts || pos.saleProducts || []}
+          priceType={pos.priceType}
+          allowNegativeStockSales={allowNegativeStockSales}
+          settings={pos.settingsQuery.data}
+          branchId={pos.branchId}
+          locationId={pos.locationId}
+          onAddProduct={(product) => {
+            pos.handleAddProduct(product);
+          }}
+          onAddRawCode={(rawCode, matchedProducts) => pos.handleQuickAddCodeSubmit(rawCode, matchedProducts)}
+        />
+      ) : null}
+
+      {shortcutsHelpOpen ? (
+        <PosShortcutsHelpModal
+          open={shortcutsHelpOpen}
+          onClose={() => {
+            setShortcutsHelpOpen(false);
+            focusBarcodeEntry();
+          }}
+          isRestaurantActive={isRestaurantActive}
+        />
+      ) : null}
     </div>
   );
 }

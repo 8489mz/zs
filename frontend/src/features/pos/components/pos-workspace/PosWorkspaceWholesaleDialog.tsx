@@ -28,7 +28,7 @@ export function PosWorkspaceWholesaleDialog({
       managerPinHint={t('pos.pos_workspace.pos_workspace_wholesale_dialog.s4', "سيتم التحقق من PIN المدير أو كلمة مرور حساب الأدمن / السوبر أدمن لتفعيل سعر الجملة.")}
       isBusy={Boolean(pos.discountAuthorizationMutation.isPending)}
       onCancel={() => {
-        pos.setWholesaleApprovalSecret('');
+        pos.setWholesaleApprovalSecret(''); onFocusBarcodeEntry();
         onClose();
       }}
       onConfirm={async ({ managerPin }) => {

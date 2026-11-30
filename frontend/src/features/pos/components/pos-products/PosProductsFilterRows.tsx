@@ -12,9 +12,10 @@ export interface PosDaypartRowProps {
   activeDaypart: 'all' | 'breakfast' | 'lunch' | 'dinner' | 'beverages';
   setActiveDaypart: Dispatch<SetStateAction<'all' | 'breakfast' | 'lunch' | 'dinner' | 'beverages'>>;
   setSelectedIndex: Dispatch<SetStateAction<number>>;
+  onFocusSearch?: () => void;
 }
 
-export function PosDaypartRow({ activeDaypart, setActiveDaypart, setSelectedIndex }: PosDaypartRowProps) {
+export function PosDaypartRow({ activeDaypart, setActiveDaypart, setSelectedIndex, onFocusSearch }: PosDaypartRowProps) {
   const { t } = useTranslation();
   return (
     <div
@@ -41,6 +42,7 @@ export function PosDaypartRow({ activeDaypart, setActiveDaypart, setSelectedInde
           onClick={() => {
             setActiveDaypart(dp.id as any);
             setSelectedIndex(0);
+            onFocusSearch?.();
           }}
           style={{
             padding: '5px 12px',
@@ -68,9 +70,10 @@ export interface PosCategoryTilesProps {
   setSelectedCategoryId: ((value: string | null) => void) | Dispatch<SetStateAction<string | null>>;
   setSelectedIndex: Dispatch<SetStateAction<number>>;
   isMobile: boolean;
+  onFocusSearch?: () => void;
 }
 
-export function PosCategoryTiles({ categories, selectedCategoryId, setSelectedCategoryId, setSelectedIndex, isMobile }: PosCategoryTilesProps) {
+export function PosCategoryTiles({ categories, selectedCategoryId, setSelectedCategoryId, setSelectedIndex, isMobile, onFocusSearch }: PosCategoryTilesProps) {
   const { t } = useTranslation();
   return (
     <div
@@ -87,6 +90,7 @@ export function PosCategoryTiles({ categories, selectedCategoryId, setSelectedCa
         onClick={() => {
           setSelectedCategoryId(null);
           setSelectedIndex(0);
+          onFocusSearch?.();
         }}
         style={{
           padding: isMobile ? '4px 11px' : '6px 14px',
@@ -111,6 +115,7 @@ export function PosCategoryTiles({ categories, selectedCategoryId, setSelectedCa
           onClick={() => {
             setSelectedCategoryId(cat.id);
             setSelectedIndex(0);
+            onFocusSearch?.();
           }}
           style={{
             padding: isMobile ? '4px 11px' : '6px 14px',
@@ -144,9 +149,10 @@ export interface PosQuickFilterRowProps {
   setCardDensityMode: (mode: PosCardDensity) => void;
   setIsStudioOpen: Dispatch<SetStateAction<boolean>>;
   isMobile: boolean;
+  onFocusSearch?: () => void;
 }
 
-export function PosQuickFilterRow({ shelf, setShelf, productFilter, onProductFilterChange, setSelectedIndex, products, cardDensity, setCardDensityMode, setIsStudioOpen, isMobile }: PosQuickFilterRowProps) {
+export function PosQuickFilterRow({ shelf, setShelf, productFilter, onProductFilterChange, setSelectedIndex, products, cardDensity, setCardDensityMode, setIsStudioOpen, isMobile, onFocusSearch }: PosQuickFilterRowProps) {
   const { t } = useTranslation();
   return (
     <div
@@ -164,6 +170,7 @@ export function PosQuickFilterRow({ shelf, setShelf, productFilter, onProductFil
           setShelf('all');
           onProductFilterChange('all');
           setSelectedIndex(0);
+          onFocusSearch?.();
         }}
         style={{
           padding: isMobile ? '3.5px 9px' : '5px 12px',
@@ -185,6 +192,7 @@ export function PosQuickFilterRow({ shelf, setShelf, productFilter, onProductFil
           setShelf('favorites');
           onProductFilterChange('all');
           setSelectedIndex(0);
+          onFocusSearch?.();
         }}
         style={{
           padding: isMobile ? '3.5px 9px' : '5px 12px',
@@ -206,6 +214,7 @@ export function PosQuickFilterRow({ shelf, setShelf, productFilter, onProductFil
           onProductFilterChange('offers');
           setShelf('all');
           setSelectedIndex(0);
+          onFocusSearch?.();
         }}
         style={{
           padding: isMobile ? '3.5px 9px' : '5px 12px',
@@ -227,6 +236,7 @@ export function PosQuickFilterRow({ shelf, setShelf, productFilter, onProductFil
           setShelf('recent');
           onProductFilterChange('all');
           setSelectedIndex(0);
+          onFocusSearch?.();
         }}
         style={{
           padding: isMobile ? '3.5px 9px' : '5px 12px',
@@ -249,6 +259,7 @@ export function PosQuickFilterRow({ shelf, setShelf, productFilter, onProductFil
             onProductFilterChange('raw_materials');
             setShelf('all');
             setSelectedIndex(0);
+            onFocusSearch?.();
           }}
           style={{
             padding: isMobile ? '3.5px 9px' : '5px 12px',

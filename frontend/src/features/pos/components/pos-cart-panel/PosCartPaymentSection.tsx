@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/ui/button';
@@ -61,7 +62,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
   'paymentType' | 'paymentChannel' | 'cashAmount' | 'cardAmount' | 'transferAmount' | 'discount' | 'deliveryFee' | 'amountDue' | 'changeAmount' |
   'customerId' | 'paidAmount' | 'totals' |
   'canApplyDiscount' | 'discountApprovalGranted' | 'isDiscountAuthorizationPending' | 'hasDiscountPermissionViolation' |
-  'onPaymentPresetChange' | 'onCashAmountChange' | 'onCardAmountChange' | 'onTransferAmountChange' | 'onDiscountChange' | 'onDeliveryFeeChange' | 'onFillPaidAmount' | 'onRequestDiscountAuthorization'
+  'onPaymentPresetChange' | 'onCashAmountChange' | 'onCardAmountChange' | 'onTransferAmountChange' | 'onDiscountChange' | 'onDeliveryFeeChange' | 'onFillPaidAmount' | 'onRequestDiscountAuthorization' | 'onFocusBarcodeEntry'
 >) {
   const { t: __t } = useTranslation();
   const { t } = useTranslation();
@@ -84,8 +85,16 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
       paymentChannel: preset,
     });
     flushSync(() => {
-      props.onPaymentPresetChange(preset);
+      props.onPaymentPresetChange(preset, { focusBarcode: true });
     });
+  }
+
+  function handlePaymentInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter' || event.key === 'Escape') {
+      event.preventDefault();
+      event.currentTarget.blur();
+      props.onFocusBarcodeEntry?.();
+    }
   }
 
   return (
@@ -116,6 +125,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
               value={props.cashAmount}
               onWheel={(e) => e.currentTarget.blur()}
               onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={handlePaymentInputKeyDown}
               onChange={(event) => props.onCashAmountChange(Number(event.target.value || 0))}
             />
             <Button
@@ -138,6 +148,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
             value={props.cardAmount}
             onWheel={(e) => e.currentTarget.blur()}
             onFocus={(e) => e.currentTarget.select()}
+            onKeyDown={handlePaymentInputKeyDown}
             onChange={(event) => props.onCardAmountChange(Number(event.target.value || 0))}
           />
         </label>
@@ -152,6 +163,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
               value={props.transferAmount}
               onWheel={(e) => e.currentTarget.blur()}
               onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={handlePaymentInputKeyDown}
               onChange={(event) => props.onTransferAmountChange(Number(event.target.value || 0))}
               disabled={isCreditSale}
             />
@@ -168,6 +180,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
               value={props.discount}
               onWheel={(e) => e.currentTarget.blur()}
               onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={handlePaymentInputKeyDown}
               onChange={(event) => props.onDiscountChange(Number(event.target.value || 0))}
               disabled={isDiscountLocked}
             />
@@ -195,6 +208,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
               value={props.deliveryFee}
               onWheel={(e) => e.currentTarget.blur()}
               onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={handlePaymentInputKeyDown}
               onChange={(event) => props.onDeliveryFeeChange(Number(event.target.value || 0))}
             />
           </div>

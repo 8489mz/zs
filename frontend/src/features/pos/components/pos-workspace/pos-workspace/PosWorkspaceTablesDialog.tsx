@@ -132,6 +132,7 @@ export function PosWorkspaceTablesDialog({
             }
             setRestaurantTablesOpen(false);
             toast.success(`تم إجلاس الضيف على طاولة ${tableNum} بعدد ${guestCount} أفراد.`);
+            focusBarcodeEntry();
           }}
           onRecallDraft={async (draftId) => {
             /* INV-REST-HOLD-RECALL-TRUTH (R5-B): a failed auto-hold

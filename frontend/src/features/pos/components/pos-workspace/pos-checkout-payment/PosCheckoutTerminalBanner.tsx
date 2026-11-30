@@ -214,8 +214,11 @@ export function PosCheckoutTerminalBanner({
           )}
 
           {terminalSession.status === 'declined' && (
-            <div style={{ padding: '6px 10px', background: '#fef2f2', borderRadius: '4px', border: '1px solid #fecaca', fontSize: '12px', color: '#b91c1c' }}>
-              {terminalSession.message}
+            <div style={{ padding: '7px 10px', background: '#fef2f2', borderRadius: '6px', border: '1px solid #fecaca', fontSize: '12px', color: '#b91c1c', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+              <span>{terminalSession.message}</span>
+              <span style={{ fontSize: '11px', color: '#475569', fontWeight: 700 }}>
+                يمكنك السحب على الماكينة المستقلة وتأكيد الفاتورة مباشرة عبر زر «تأكيد البيع (F2)» دون تعطيل الكاشير.
+              </span>
             </div>
           )}
         </div>

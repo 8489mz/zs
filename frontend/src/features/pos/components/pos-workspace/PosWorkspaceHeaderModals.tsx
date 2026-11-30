@@ -97,6 +97,7 @@ export interface PosWorkspaceHeaderModalsProps {
   setIsComboMealModalOpen: Dispatch<SetStateAction<boolean>>;
   isCustomizationOpen: boolean;
   setIsCustomizationOpen: Dispatch<SetStateAction<boolean>>;
+  onFocusSearch?: () => void;
 }
 
 export function PosWorkspaceHeaderModals(props: PosWorkspaceHeaderModalsProps) {
@@ -116,6 +117,7 @@ export function PosWorkspaceHeaderModals(props: PosWorkspaceHeaderModalsProps) {
     isUpsellModalOpen, setIsUpsellModalOpen, isOpsModalOpen, setIsOpsModalOpen,
     isDisplaysModalOpen, setIsDisplaysModalOpen, isManagerCompOpen, setIsManagerCompOpen,
     isComboMealModalOpen, setIsComboMealModalOpen, isCustomizationOpen, setIsCustomizationOpen,
+    onFocusSearch,
   } = props;
   return (
     <>
@@ -197,7 +199,10 @@ export function PosWorkspaceHeaderModals(props: PosWorkspaceHeaderModalsProps) {
           setShowFloatingAlert(false);
           setIsOnlineOrdersOpen(true);
         }}
-        onDismiss={() => setShowFloatingAlert(false)}
+        onDismiss={() => {
+          setShowFloatingAlert(false);
+          onFocusSearch?.();
+        }}
       />
     )}
     {isOfflineQueueModalOpen && (

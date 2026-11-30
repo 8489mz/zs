@@ -20,7 +20,6 @@ import { CameraBarcodeScannerModal } from '@/shared/components/CameraBarcodeScan
 import { useIsMobile } from '@/shared/hooks/use-is-mobile';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { usePosUiCustomization } from '@/features/pos/hooks/usePosUiCustomization';
-import { PosCustomizationDialog } from '@/features/pos/components/pos-workspace/PosCustomizationDialog';
 import { isNegativeStockSalesAllowed, isServiceProduct } from '@/features/pos/lib/pos.domain';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { currencyMoneyDigits } from '@/shared/utils/money';
@@ -52,6 +51,9 @@ interface PosProductsPanelProps {
   searchInputRef: RefObject<HTMLInputElement | null>;
   posMode: PosSaleMode;
   onOpenNewProduct?: (params: { name?: string; barcode?: string }) => void;
+  onRequestClearCart?: () => void;
+  onOpenPriceCheck?: () => void;
+  onOpenShortcutsHelp?: () => void;
   restaurantModuleEnabled?: boolean;
 }
 
@@ -86,12 +88,23 @@ function readFavoriteKeys() {
 
 function focusSearchInput(searchInputRef: RefObject<HTMLInputElement | null>) {
   if (typeof window === 'undefined') return;
-  if (window.matchMedia('(pointer: coarse)').matches) return;
-  if (isPosModalOpen()) return;
+  if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) return;
+  const tryFocus = () => {
+    if (typeof document !== 'undefined') {
+      if (document.body.classList.contains('dialog-shell-open') || isPosModalOpen(document)) return false;
+      if (document.querySelector('.pos-inline-picker-overlay')) return false;
+    }
+    const input = searchInputRef.current;
+    if (!input || input.disabled) return false;
+    input.focus({ preventScroll: true });
+    if (input.value) input.select();
+    return true;
+  };
   window.requestAnimationFrame(() => {
-    if (isPosModalOpen()) return;
-    searchInputRef.current?.focus();
-    searchInputRef.current?.select();
+    if (tryFocus()) return;
+    window.requestAnimationFrame(() => {
+      tryFocus();
+    });
   });
 }
 
@@ -244,6 +257,9 @@ function PosProductsPanelComponent({
   searchInputRef,
   posMode,
   onOpenNewProduct,
+  onRequestClearCart,
+  onOpenPriceCheck,
+  onOpenShortcutsHelp,
   restaurantModuleEnabled,
 }: PosProductsPanelProps) {
   const { t, i18n } = useTranslation();
@@ -370,6 +386,7 @@ function PosProductsPanelComponent({
     } else {
       void saveCustomization({ cardLayout: mode });
     }
+    focusSearchInput(searchInputRef);
   };
   
   const categoriesQuery = useQuery({ queryKey: ['pos-categories'], queryFn: sharedProductsApi.categories, staleTime: 300000 });
@@ -384,7 +401,6 @@ function PosProductsPanelComponent({
   const setSelectedCategoryId = onSelectedCategoryIdChange ?? setLocalSelectedCategoryId;
   const [isStudioOpen, setIsStudioOpen] = useState(false);
   const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
-  const [isCustomizationOpen, setIsCustomizationOpen] = useState(false);
 
   const handleCameraBarcodeScan = (scannedCode: string) => {
     if (searchInputRef.current) {
@@ -471,9 +487,9 @@ function PosProductsPanelComponent({
   // must keep a stable identity across panel re-renders; they read the current
   // search / onAddProduct / group map at click time instead of closing over
   // values that change every render.
-  const latestGroupActionRefs = useRef({ search, onAddProduct, groupedProductsMap });
+  const latestGroupActionRefs = useRef({ search, onAddProduct, groupedProductsMap, searchInputRef, onRequestClearCart });
   useEffect(() => {
-    latestGroupActionRefs.current = { search, onAddProduct, groupedProductsMap };
+    latestGroupActionRefs.current = { search, onAddProduct, groupedProductsMap, searchInputRef, onRequestClearCart };
   });
   const visibleRecentGroups = useMemo(
     () => recentGroupKeys
@@ -545,12 +561,14 @@ function PosProductsPanelComponent({
         ? current.filter((entry) => entry !== groupKey)
         : [groupKey, ...current].slice(0, 20)
     ));
+    focusSearchInput(latestGroupActionRefs.current.searchInputRef);
   }, []);
 
   const activateGroup = useCallback((group: PosProductGroup | null) => {
     if (!group) return false;
     if (isOutOfStockGroup(group)) {
       toast.warning(t('pos.item_out_of_stock_warning', 'الصنف نافذ من المخزون ولا يمكن بيعه حالياً'));
+      focusSearchInput(latestGroupActionRefs.current.searchInputRef);
       return false;
     }
     if (group.hasVariants) {
@@ -558,9 +576,7 @@ function PosProductsPanelComponent({
       return true;
     }
     latestGroupActionRefs.current.onAddProduct(group.products[0]);
-    if (latestGroupActionRefs.current.search.trim().length > 0) {
-      focusSearchInput(searchInputRef);
-    }
+    focusSearchInput(latestGroupActionRefs.current.searchInputRef);
     return true;
   }, [isOutOfStockGroup, t]);
 
@@ -607,12 +623,23 @@ function PosProductsPanelComponent({
         setOpenGroupKey(null);
         return;
       }
-      // Flush scanner buffer immediately then clear
-      scannerBuffer.flushNow('');
-      onProductFilterChange('all');
-      setShelf('all');
-      setSelectedCategoryId(null);
-      setSelectedIndex(0);
+      const hasActiveSearchOrFilter = Boolean(
+        currentQuery.trim() ||
+        search.trim() ||
+        productFilter !== 'all' ||
+        shelf !== 'all' ||
+        selectedCategoryId !== null
+      );
+      if (hasActiveSearchOrFilter) {
+        // Flush scanner buffer immediately then clear
+        scannerBuffer.flushNow('');
+        onProductFilterChange('all');
+        setShelf('all');
+        setSelectedCategoryId(null);
+        setSelectedIndex(0);
+        return;
+      }
+      latestGroupActionRefs.current.onRequestClearCart?.();
       return;
     }
     if (event.key === 'Enter') {
@@ -659,7 +686,8 @@ function PosProductsPanelComponent({
             isPriceTypeLocked={isPriceTypeLocked}
             toggleMobileKeyboard={toggleMobileKeyboard}
             isRtl={isRtl}
-            setIsCustomizationOpen={setIsCustomizationOpen}
+            onOpenPriceCheck={onOpenPriceCheck}
+            onOpenShortcutsHelp={onOpenShortcutsHelp}
             setIsCameraScannerOpen={setIsCameraScannerOpen}
           />
         )}
@@ -669,6 +697,7 @@ function PosProductsPanelComponent({
             activeDaypart={activeDaypart}
             setActiveDaypart={setActiveDaypart}
             setSelectedIndex={setSelectedIndex}
+            onFocusSearch={() => focusSearchInput(searchInputRef)}
           />
         )}
 
@@ -679,6 +708,7 @@ function PosProductsPanelComponent({
             setSelectedCategoryId={setSelectedCategoryId}
             setSelectedIndex={setSelectedIndex}
             isMobile={isMobile}
+            onFocusSearch={() => focusSearchInput(searchInputRef)}
           />
         )}
 
@@ -694,6 +724,7 @@ function PosProductsPanelComponent({
             setCardDensityMode={setCardDensityMode}
             setIsStudioOpen={setIsStudioOpen}
             isMobile={isMobile}
+            onFocusSearch={() => focusSearchInput(searchInputRef)}
           />
         )}
 
@@ -747,6 +778,7 @@ function PosProductsPanelComponent({
           setTouchVisibleCount={setTouchVisibleCount}
           touchStep={touchModeVisibleStep}
           CardComponent={PosProductGroupCard}
+          onFocusSearch={() => focusSearchInput(searchInputRef)}
         />
 
         {openGroup ? (
@@ -773,11 +805,6 @@ function PosProductsPanelComponent({
           onScan={handleCameraBarcodeScan}
           title={t('pos.pos_products_panel.s37', "مسح باركود الصنف بكاميرا الهاتف")}
           continuous={true}
-        />
-
-        <PosCustomizationDialog
-          isOpen={isCustomizationOpen}
-          onClose={() => setIsCustomizationOpen(false)}
         />
       </div>
     </Card>

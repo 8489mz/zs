@@ -142,6 +142,20 @@ export function PosSaleSuccessDialog({
     document.body.style.overflow = 'hidden';
 
     const handleShortcut = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && !event.repeat && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        const target = event.target as HTMLElement | null;
+        const insideDialog = Boolean(target?.closest?.('.pos-sale-success-dialog'));
+        const isTypingInDialog = insideDialog && Boolean(
+          target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'),
+        );
+        const isActionButtonInDialog = insideDialog && Boolean(target?.closest?.('button'));
+        if (isTypingInDialog || isActionButtonInDialog) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onNewSale();
+        return;
+      }
+
       if (!['F2', 'F3', 'F4', 'F8', 'F10', 'Escape'].includes(event.key)) return;
 
       // Do not intercept Alt+F4 (system window close)
@@ -322,7 +336,7 @@ export function PosSaleSuccessDialog({
                 padding: '4px 6px',
               }}
             >
-              {t('pos.new_sale_f3', 'بيع جديد F3')}
+              {t('pos.new_sale_enter_f3', 'بيع جديد (Enter / F3)')}
             </Button>
             <Button
               type="button"

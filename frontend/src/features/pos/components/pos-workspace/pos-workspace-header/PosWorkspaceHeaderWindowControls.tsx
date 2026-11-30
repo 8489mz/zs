@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { MenuIcon, MaximizeIcon } from '@/shared/components/icons/AppIcons';
 import { dispatchPosChromeToggle, dispatchPosFullscreenToggle } from '@/features/pos/lib/pos-shell';
 
-export function PosWorkspaceHeaderWindowControls() {
+export function PosWorkspaceHeaderWindowControls({ onFocusSearch }: { onFocusSearch?: () => void }) {
   const { t } = useTranslation();
   return (
     <>
@@ -13,7 +13,10 @@ export function PosWorkspaceHeaderWindowControls() {
           <div className="desktop-only-toolbar-item pos-window-controls" style={{ display: 'flex', alignItems: 'center', gap: '4px', marginInlineStart: 'auto' }}>
             <button
               type="button"
-              onClick={() => dispatchPosChromeToggle()}
+              onClick={() => {
+                dispatchPosChromeToggle();
+                onFocusSearch?.();
+              }}
               title={t('pos.pos_workspace.pos_workspace_header.s51', "إظهار / إخفاء القائمة الجانبية (F10)")}
               style={{
                 width: '34px',
@@ -35,7 +38,10 @@ export function PosWorkspaceHeaderWindowControls() {
             </button>
             <button
               type="button"
-              onClick={() => dispatchPosFullscreenToggle()}
+              onClick={() => {
+                dispatchPosFullscreenToggle();
+                onFocusSearch?.();
+              }}
               title={t('pos.pos_workspace.pos_workspace_header.s52', "ملء الشاشة الكاملة (F11)")}
               style={{
                 width: '34px',
