@@ -372,7 +372,7 @@ function main(): void {
     // only moves guard.match lines that name the INV literally —
     // the RegExp form is invisible to it and breaks on the next
     // package's tail move (it broke R1's §3 in R2).
-    const guardCount = (guard.match(/INV-HR-JOINER-TAX-SCALE-BACK/g) || []).length;
+    const guardCount = (guard.match(/INV-HR-GUARD-SPECS-WIRING-HR2/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
   console.log('  invariant pin passed');
@@ -389,19 +389,19 @@ function main(): void {
       .split('&&')
       .map((part) => part.trim().replace(/^ts-node\s+/, ''))
       .filter((part) => part.endsWith('.spec.ts'));
-    assert.equal(specs.length, 455);
-    assert.equal(chain.length, 455);
+    assert.equal(specs.length, 470);
+    assert.equal(chain.length, 470);
     assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 455 specs in order');
-    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-hr1-joiner-tax-scaleback.spec.ts');
-    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-hr1-joiner-tax-scaleback.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts');
+    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts');
     for (const [label, specPath] of EARLIER_WIRING) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('assert.equal(specs.length, 455);') && src.includes('assert.equal(chain.length, 455);'),
+        src.includes('assert.equal(specs.length, 470);') && src.includes('assert.equal(chain.length, 470);'),
         `${label} spec wiring must re-pin to 455`,
       );
       assert.ok(
-        src.includes("specs[specs.length - 1], 'test/critical/phase1-final-hr1-joiner-tax-scaleback.spec.ts'"),
+        src.includes("specs[specs.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts'"),
         `${label} spec last-entry must re-pin to the new spec`,
       );
     }
@@ -447,7 +447,7 @@ function main(): void {
     for (const [label, specPath] of EARLIER_GUARD) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-HR-JOINER-TAX-SCALE-BACK/g)'),
+        src.includes('guard.match(/INV-HR-GUARD-SPECS-WIRING-HR2/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }

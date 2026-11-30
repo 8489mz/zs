@@ -348,12 +348,12 @@ async function main(): Promise<void> {
     };
     const serial = String(pkg.scripts['test:critical:serial']);
     const chain = serial.split(' ').filter((t: string) => t.endsWith('.spec.ts'));
-    assert.equal(specs.length, 455);
-    assert.equal(chain.length, 455);
+    assert.equal(specs.length, 470);
+    assert.equal(chain.length, 470);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/dto-hr.spec.ts'));
     assert.ok(specs.includes('test/critical/dto-tax-approvals.spec.ts'));
-    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-hr1-joiner-tax-scaleback.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts');
     console.log('  evidence spec wired into both critical lists (373 = 373, identical order), passed');
   }
 

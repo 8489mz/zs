@@ -454,6 +454,21 @@
     "test/critical/phase1-final-r2-offline-server-timestamp.spec.ts",
     "test/critical/phase1-final-r3-reset-failed-audit-ownership.spec.ts",
     "test/critical/phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts",
-    "test/critical/phase1-final-hr1-joiner-tax-scaleback.spec.ts"
+    "test/critical/phase1-final-hr1-joiner-tax-scaleback.spec.ts",
+    "test/critical/eos-settlement-payable-first.spec.ts",
+    "test/critical/eos-total-wage-from-compensation.spec.ts",
+    "test/critical/wps-paid-run-export.spec.ts",
+    "test/critical/hr-payroll-book-precision.spec.ts",
+    "test/critical/payroll-accrual-period-end-date.spec.ts",
+    "test/critical/hr-statutory-policy.spec.ts",
+    "test/critical/payroll-export-requires-accrual.spec.ts",
+    "test/critical/paid-payroll-items-never-rebuilt.spec.ts",
+    "test/critical/payroll-calculation-engine.spec.ts",
+    "test/critical/hr-payroll-run-engine.spec.ts",
+    "test/critical/payroll-payment-channel-accounts.spec.ts",
+    "test/critical/eos-book-precision.spec.ts",
+    "test/critical/payroll-eos-dedup.spec.ts",
+    "test/critical/hr-hourly-attendance-pay.spec.ts",
+    "test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts"
   ]
 }

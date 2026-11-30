@@ -1,0 +1,539 @@
+import { strict as assert } from 'node:assert';
+import * as fs from 'node:fs';
+import * as path from 'path';
+
+/*
+ * Phase 1 final HR2 — wire the HR decision-pinning guard specs
+ * into the critical chain (INV-HR-GUARD-SPECS-WIRING-HR2).
+ *
+ * GROUNDING (HR Egypt-rules verification, 2026-11-30, HEAD b0c654d,
+ * gap 2 — HIGH, process): all 15 decision-pinning HR guard specs
+ * were UNLINKED from critical-specs.json (454 entries then, only 8
+ * HR-linked; 819 spec files on disk). CI never ran them, so an HR
+ * regression silently removing a D1/D3/D5/D6/D7/D8 protection stayed
+ * green. Solo runs on the HR2 base (2256237, this package) pass
+ * 14 of the 15; the one failure is pre-existing and unwired:
+ * wage-payout-payroll-journal fails with 42P01 (its PGlite
+ * harness lacks the hr_hr_settings table production now queries)
+ * — identical on the clean base, proven by HR1, left byte-identical
+ * as its own follow-up per the R1 precedent. No production code
+ * changes in this package: wiring only.
+ *
+ * WHAT THIS PINS:
+ * - §1: the inventory counts — 903 files on disk (902 + this
+ *   spec), 470 linked (455 + 14 wired + this spec), 433 unlinked.
+ * - §2: every wired spec is present in BOTH critical lists
+ *   exactly once, is a real spec (non-empty, contains asserts),
+ *   and the pre-existing failure stays in NEITHER list.
+ * - §3: the INV entry exists exactly once in both places.
+ * - §4: wiring 470 in both lists, this spec last, and the
+ *   earlier chain specs re-pinned (whitespace-normalized
+ *   last-entry match — R5 lesson: pin the wiring, never the
+ *   layout).
+ * - §5: the re-pin sweep is complete (no stale count,
+ *   last-entry or guard id remains).
+ * - §6: the guard re-pin list (every earlier spec's guard
+ *   assertion points at the new INV).
+ * - §7: the boundary / baseline / write pins do not move and
+ *   the "highest migration" pins stay at 0348 (no migration in
+ *   this package).
+ *
+ * RED-1: run this spec BEFORE the batch is wired (and before the
+ * INV exists) — §1 fails on the linked count (455), §2 fails on
+ * the missing batch entries, §3 fails on the missing INV, §4
+ * fails on the wiring count.
+ *
+ * Wiring: both critical lists carry 470 specs in identical
+ * order, this spec last.
+ */
+
+const REPO_ROOT = path.join(__dirname, '../../..');
+const BACKEND = path.join(REPO_ROOT, 'backend');
+const FRONTEND = path.join(REPO_ROOT, 'frontend');
+const CRITICAL_DIR = path.join(BACKEND, 'test', 'critical');
+const INVARIANTS = path.join(REPO_ROOT, 'ARCHITECTURE_INVARIANTS.md');
+const GUARD_SPEC = path.join(CRITICAL_DIR, 'architecture-guard.spec.ts');
+const CRITICAL_JSON = path.join(BACKEND, 'scripts', 'critical-specs.json');
+const PACKAGE_JSON = path.join(BACKEND, 'package.json');
+const BOUNDARY_SPEC = path.join(CRITICAL_DIR, 'module-boundary.spec.ts');
+const FEATURE_BOUNDARY_BASELINE = path.join(FRONTEND, 'scripts', 'baselines', 'feature-boundary.json');
+const IMPORT_LAYER_BASELINE = path.join(FRONTEND, 'scripts', 'baselines', 'import-layer.json');
+const WRITES_SPEC = path.join(CRITICAL_DIR, 'stock-movements-writes.spec.ts');
+const WRITES_DOC = path.join(REPO_ROOT, 'docs', 'STOCK_MOVEMENTS_WRITES.md');
+const MIGRATIONS_DIR = path.join(BACKEND, 'src', 'database', 'migrations');
+const DEPOSIT_3DP_SPEC = path.join(CRITICAL_DIR, 'import-deposit-amount-3dp.spec.ts');
+const VAN_TRANSFER_3DP_SPEC = path.join(CRITICAL_DIR, 'van-transfer-loaded-amount-3dp.spec.ts');
+const S2_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s2-maritime-settlement-idempotency.spec.ts');
+const S3_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s3-money-precision-hr-import.spec.ts');
+const S4_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s4-legacy-doc-numbers.spec.ts');
+const S5_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s5-business-date-r3.spec.ts');
+const S6_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s6-import-fx-payout-idempotency.spec.ts');
+const S7_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s7-marketplace-webhook-map-row.spec.ts');
+const S8_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s8-settings-import-posting-port.spec.ts');
+const S9_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s9-test-file-wiring.spec.ts');
+const S10_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s10-module-documentation.spec.ts');
+const S11_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s11-module-documentation.spec.ts');
+const S12_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s12-module-documentation.spec.ts');
+const S13_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s13-mfa-begin-setup.spec.ts');
+const S14_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s14-module-documentation.spec.ts');
+const R1_SPEC = path.join(CRITICAL_DIR, 'phase1-final-r1-offline-below-floor-gate.spec.ts');
+const R2_SPEC = path.join(CRITICAL_DIR, 'phase1-final-r2-offline-server-timestamp.spec.ts');
+const R3_SPEC = path.join(CRITICAL_DIR, 'phase1-final-r3-reset-failed-audit-ownership.spec.ts');
+const R4_SPEC = path.join(CRITICAL_DIR, 'phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts');
+const HR1_SPEC = path.join(CRITICAL_DIR, 'phase1-final-hr1-joiner-tax-scaleback.spec.ts');
+
+const NEW_INV = 'INV-HR-GUARD-SPECS-WIRING-HR2';
+const NEW_SPEC = 'phase1-final-hr2-hr-guard-specs-wiring.spec.ts';
+const SHA = '2256237fed75e37841963d966f5d15584d2473e9';
+const VERIFIED_AT = '2026-11-30';
+const HIGHEST_MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';
+
+// The 14 wired specs, in the order they are appended to both
+// critical lists (verification order). Each passed solo on the
+// base (2256237) before wiring.
+const WIRED: ReadonlyArray<string> = [
+  'eos-settlement-payable-first.spec.ts',
+  'eos-total-wage-from-compensation.spec.ts',
+  'wps-paid-run-export.spec.ts',
+  'hr-payroll-book-precision.spec.ts',
+  'payroll-accrual-period-end-date.spec.ts',
+  'hr-statutory-policy.spec.ts',
+  'payroll-export-requires-accrual.spec.ts',
+  'paid-payroll-items-never-rebuilt.spec.ts',
+  'payroll-calculation-engine.spec.ts',
+  'hr-payroll-run-engine.spec.ts',
+  'payroll-payment-channel-accounts.spec.ts',
+  'eos-book-precision.spec.ts',
+  'payroll-eos-dedup.spec.ts',
+  'hr-hourly-attendance-pay.spec.ts',
+];
+
+// Deliberately unwired: pre-existing harness failure (42P01 —
+// its PGlite schema lacks the hr_hr_settings table production
+// now queries), identical on the clean base, own follow-up.
+const UNWIRED = 'wage-payout-payroll-journal.spec.ts';
+
+// Earlier chain specs (wiring loop §4): the HR1 list plus the
+// HR1 spec itself, whose wiring assertions the re-pin sweep
+// moves to the new count.
+const EARLIER_WIRING: ReadonlyArray<readonly [string, string]> = [
+  ['B1', path.join(CRITICAL_DIR, 'phase1-b1-reports-sales.spec.ts')],
+  ['B2', path.join(CRITICAL_DIR, 'phase1-b2-sales-settings.spec.ts')],
+  ['B3', path.join(CRITICAL_DIR, 'phase1-b3-sales-storefront.spec.ts')],
+  ['B4', path.join(CRITICAL_DIR, 'phase1-b4-accounting-hr.spec.ts')],
+  ['B5', path.join(CRITICAL_DIR, 'phase1-b5-accounting-manufacturing.spec.ts')],
+  ['B6', path.join(CRITICAL_DIR, 'phase1-b6-accounting-purchases.spec.ts')],
+  ['B7', path.join(CRITICAL_DIR, 'phase1-b7-returns-sales.spec.ts')],
+  ['B8', path.join(CRITICAL_DIR, 'phase1-b8-delivery-reps-sales.spec.ts')],
+  ['F2', path.join(CRITICAL_DIR, 'phase1-f2-feature-public-indices.spec.ts')],
+  ['F3', path.join(CRITICAL_DIR, 'phase1-f3-feature-boundary-legs.spec.ts')],
+  ['F4', path.join(CRITICAL_DIR, 'phase1-f4-settings-access-door.spec.ts')],
+  ['F5a', path.join(CRITICAL_DIR, 'phase1-f5a-audit-settings.spec.ts')],
+  ['F5b', path.join(CRITICAL_DIR, 'phase1-f5b-products-settings.spec.ts')],
+  ['F5c', path.join(CRITICAL_DIR, 'phase1-f5c-accounts-purchases.spec.ts')],
+  ['F5d', path.join(CRITICAL_DIR, 'phase1-f5d-maintenance-products.spec.ts')],
+  ['F5e', path.join(CRITICAL_DIR, 'phase1-f5e-accounting-treasury.spec.ts')],
+  ['F5f', path.join(CRITICAL_DIR, 'phase1-f5f-cash-drawer-pos.spec.ts')],
+  ['F5g', path.join(CRITICAL_DIR, 'phase1-f5g-customers-sales.spec.ts')],
+  ['F5h', path.join(CRITICAL_DIR, 'phase1-f5h-pos-sales.spec.ts')],
+  ['F5h-REPAIR', path.join(CRITICAL_DIR, 'phase1-f5h-repair-sales-envelope-check.spec.ts')],
+  ['F5j', path.join(CRITICAL_DIR, 'phase1-f5j-inventory-products.spec.ts')],
+  ['F5h-REPAIR-2', path.join(CRITICAL_DIR, 'phase1-f5h-repair-2-dialog-spec-mock.spec.ts')],
+  ['F5i', path.join(CRITICAL_DIR, 'phase1-f5i-pos-settings.spec.ts')],
+  ['F5k', path.join(CRITICAL_DIR, 'phase1-f5k-pos-products.spec.ts')],
+  ['F5l', path.join(CRITICAL_DIR, 'phase1-f5l-pos-storefront.spec.ts')],
+  ['F5l-REPAIR', path.join(CRITICAL_DIR, 'phase1-f5l-repair-bundle-budget.spec.ts')],
+  ['S1', path.join(CRITICAL_DIR, 'phase1-final-s1-fx-maritime-close-asof.spec.ts')],
+  ['S2', path.join(CRITICAL_DIR, 'phase1-final-s2-maritime-settlement-idempotency.spec.ts')],
+  ['S3', path.join(CRITICAL_DIR, 'phase1-final-s3-money-precision-hr-import.spec.ts')],
+  ['S4', path.join(CRITICAL_DIR, 'phase1-final-s4-legacy-doc-numbers.spec.ts')],
+  ['S5', path.join(CRITICAL_DIR, 'phase1-final-s5-business-date-r3.spec.ts')],
+  ['S6', path.join(CRITICAL_DIR, 'phase1-final-s6-import-fx-payout-idempotency.spec.ts')],
+  ['S7', path.join(CRITICAL_DIR, 'phase1-final-s7-marketplace-webhook-map-row.spec.ts')],
+  ['S8', path.join(CRITICAL_DIR, 'phase1-final-s8-settings-import-posting-port.spec.ts')],
+  ['S9', path.join(CRITICAL_DIR, 'phase1-final-s9-test-file-wiring.spec.ts')],
+  ['S10', path.join(CRITICAL_DIR, 'phase1-final-s10-module-documentation.spec.ts')],
+  ['S11', path.join(CRITICAL_DIR, 'phase1-final-s11-module-documentation.spec.ts')],
+  ['S12', path.join(CRITICAL_DIR, 'phase1-final-s12-module-documentation.spec.ts')],
+  ['S13', path.join(CRITICAL_DIR, 'phase1-final-s13-mfa-begin-setup.spec.ts')],
+  ['S14', path.join(CRITICAL_DIR, 'phase1-final-s14-module-documentation.spec.ts')],
+  ['R1', path.join(CRITICAL_DIR, 'phase1-final-r1-offline-below-floor-gate.spec.ts')],
+  ['R2', path.join(CRITICAL_DIR, 'phase1-final-r2-offline-server-timestamp.spec.ts')],
+  ['R3', path.join(CRITICAL_DIR, 'phase1-final-r3-reset-failed-audit-ownership.spec.ts')],
+  ['R4', path.join(CRITICAL_DIR, 'phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts')],
+  ['HR1', HR1_SPEC],
+];
+
+// Earlier specs carrying a guard assertion (guard list §6): the
+// HR1 list plus the HR1 spec itself.
+const EARLIER_GUARD: ReadonlyArray<readonly [string, string]> = [
+  ['B3', path.join(CRITICAL_DIR, 'phase1-b3-sales-storefront.spec.ts')],
+  ['B4', path.join(CRITICAL_DIR, 'phase1-b4-accounting-hr.spec.ts')],
+  ['B5', path.join(CRITICAL_DIR, 'phase1-b5-accounting-manufacturing.spec.ts')],
+  ['B6', path.join(CRITICAL_DIR, 'phase1-b6-accounting-purchases.spec.ts')],
+  ['B7', path.join(CRITICAL_DIR, 'phase1-b7-returns-sales.spec.ts')],
+  ['B8', path.join(CRITICAL_DIR, 'phase1-b8-delivery-reps-sales.spec.ts')],
+  ['cleanup', path.join(CRITICAL_DIR, 'phase1-cleanup-as-any-reduction.spec.ts')],
+  ['D-D10a', path.join(CRITICAL_DIR, 'phase1-d-d10a-serials-payload.spec.ts')],
+  ['D-M1', path.join(CRITICAL_DIR, 'phase1-d-m1-job-fields.spec.ts')],
+  ['D-M3', path.join(CRITICAL_DIR, 'phase1-d-m3-mail-nested.spec.ts')],
+  ['discount-fix', path.join(CRITICAL_DIR, 'phase1-discount-fix-line-amount.spec.ts')],
+  ['P1', path.join(CRITICAL_DIR, 'phase1-eval-p1-frontend-lint.spec.ts')],
+  ['P2', path.join(CRITICAL_DIR, 'phase1-eval-p2-dev-passcode.spec.ts')],
+  ['P3', path.join(CRITICAL_DIR, 'phase1-eval-p3-van-writer.spec.ts')],
+  ['repair', path.join(CRITICAL_DIR, 'phase1-eval-repair-type-imports.spec.ts')],
+  ['F2', path.join(CRITICAL_DIR, 'phase1-f2-feature-public-indices.spec.ts')],
+  ['F3', path.join(CRITICAL_DIR, 'phase1-f3-feature-boundary-legs.spec.ts')],
+  ['F4', path.join(CRITICAL_DIR, 'phase1-f4-settings-access-door.spec.ts')],
+  ['F5a', path.join(CRITICAL_DIR, 'phase1-f5a-audit-settings.spec.ts')],
+  ['F5b', path.join(CRITICAL_DIR, 'phase1-f5b-products-settings.spec.ts')],
+  ['F5c', path.join(CRITICAL_DIR, 'phase1-f5c-accounts-purchases.spec.ts')],
+  ['F5d', path.join(CRITICAL_DIR, 'phase1-f5d-maintenance-products.spec.ts')],
+  ['F5e', path.join(CRITICAL_DIR, 'phase1-f5e-accounting-treasury.spec.ts')],
+  ['F5f', path.join(CRITICAL_DIR, 'phase1-f5f-cash-drawer-pos.spec.ts')],
+  ['F5g', path.join(CRITICAL_DIR, 'phase1-f5g-customers-sales.spec.ts')],
+  ['F5h', path.join(CRITICAL_DIR, 'phase1-f5h-pos-sales.spec.ts')],
+  ['F5h-REPAIR-2', path.join(CRITICAL_DIR, 'phase1-f5h-repair-2-dialog-spec-mock.spec.ts')],
+  ['F5h-REPAIR', path.join(CRITICAL_DIR, 'phase1-f5h-repair-sales-envelope-check.spec.ts')],
+  ['F5i', path.join(CRITICAL_DIR, 'phase1-f5i-pos-settings.spec.ts')],
+  ['F5j', path.join(CRITICAL_DIR, 'phase1-f5j-inventory-products.spec.ts')],
+  ['F5j-REPAIR', path.join(CRITICAL_DIR, 'phase1-f5j-repair-expiry-spec-import.spec.ts')],
+  ['F5k', path.join(CRITICAL_DIR, 'phase1-f5k-pos-products.spec.ts')],
+  ['F5l', path.join(CRITICAL_DIR, 'phase1-f5l-pos-storefront.spec.ts')],
+  ['F5l-REPAIR', path.join(CRITICAL_DIR, 'phase1-f5l-repair-bundle-budget.spec.ts')],
+  ['S1', path.join(CRITICAL_DIR, 'phase1-final-s1-fx-maritime-close-asof.spec.ts')],
+  ['S2', path.join(CRITICAL_DIR, 'phase1-final-s2-maritime-settlement-idempotency.spec.ts')],
+  ['S3', path.join(CRITICAL_DIR, 'phase1-final-s3-money-precision-hr-import.spec.ts')],
+  ['S4', path.join(CRITICAL_DIR, 'phase1-final-s4-legacy-doc-numbers.spec.ts')],
+  ['S5', path.join(CRITICAL_DIR, 'phase1-final-s5-business-date-r3.spec.ts')],
+  ['S6', path.join(CRITICAL_DIR, 'phase1-final-s6-import-fx-payout-idempotency.spec.ts')],
+  ['S7', path.join(CRITICAL_DIR, 'phase1-final-s7-marketplace-webhook-map-row.spec.ts')],
+  ['S8', path.join(CRITICAL_DIR, 'phase1-final-s8-settings-import-posting-port.spec.ts')],
+  ['S9', path.join(CRITICAL_DIR, 'phase1-final-s9-test-file-wiring.spec.ts')],
+  ['S10', path.join(CRITICAL_DIR, 'phase1-final-s10-module-documentation.spec.ts')],
+  ['S11', path.join(CRITICAL_DIR, 'phase1-final-s11-module-documentation.spec.ts')],
+  ['S12', path.join(CRITICAL_DIR, 'phase1-final-s12-module-documentation.spec.ts')],
+  ['S13', path.join(CRITICAL_DIR, 'phase1-final-s13-mfa-begin-setup.spec.ts')],
+  ['S14', path.join(CRITICAL_DIR, 'phase1-final-s14-module-documentation.spec.ts')],
+  ['R1', path.join(CRITICAL_DIR, 'phase1-final-r1-offline-below-floor-gate.spec.ts')],
+  ['R2', path.join(CRITICAL_DIR, 'phase1-final-r2-offline-server-timestamp.spec.ts')],
+  ['R3', path.join(CRITICAL_DIR, 'phase1-final-r3-reset-failed-audit-ownership.spec.ts')],
+  ['R4', path.join(CRITICAL_DIR, 'phase1-final-r4-provisional-shift-conflict-idempotency.spec.ts')],
+  ['HR1', HR1_SPEC],
+];
+
+function collectSpecs(dir: string, out: string[]): void {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) collectSpecs(full, out);
+    else if (entry.name.endsWith('.spec.ts')) out.push(full);
+  }
+}
+
+function main(): void {
+  // §1: The inventory counts — 903 files on disk (902 + this
+  // spec), 470 linked, 433 unlinked. Values only; the messages
+  // stay frozen per precedent (878 / 425 / 441).
+  {
+    const all: string[] = [];
+    collectSpecs(path.join(BACKEND, 'test'), all);
+    const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
+    assert.equal(all.length, 903, 'backend/test must hold exactly 878 spec files');
+    assert.equal(specsJson.specs.length, 470, 'critical-specs.json must hold exactly 425 specs');
+    assert.equal(all.length - specsJson.specs.length, 433, 'unlinked files must be exactly 441');
+  }
+  console.log('  §1 passed');
+
+  // §2: Every wired spec is present in BOTH critical lists
+  // exactly once and is a real spec (non-empty, contains
+  // asserts); the pre-existing failure stays in NEITHER list.
+  {
+    const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
+    const specs = specsJson.specs;
+    const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')) as {
+      scripts: { 'test:critical:serial': string };
+    };
+    const chain = pkg.scripts['test:critical:serial']
+      .split('&&')
+      .map((part) => part.trim().replace(/^ts-node\s+/, ''))
+      .filter((part) => part.endsWith('.spec.ts'));
+    for (const file of WIRED) {
+      const entry = `test/critical/${file}`;
+      assert.equal(
+        specs.filter((s) => s === entry).length,
+        1,
+        `${file} must appear exactly once in critical-specs.json`,
+      );
+      assert.equal(chain.filter((s) => s === entry).length, 1, `${file} must appear exactly once in the serial chain`);
+      const src = fs.readFileSync(path.join(CRITICAL_DIR, file), 'utf8');
+      assert.ok(src.length > 1000, `${file} must be a real spec, not a stub`);
+      assert.ok(src.includes('assert.'), `${file} must contain assertions`);
+    }
+    const unwiredEntry = `test/critical/${UNWIRED}`;
+    assert.ok(!specs.includes(unwiredEntry), `${UNWIRED} must stay unwired (pre-existing harness failure)`);
+    assert.ok(!chain.includes(unwiredEntry), `${UNWIRED} must stay out of the serial chain`);
+    assert.ok(
+      fs.existsSync(path.join(CRITICAL_DIR, UNWIRED)),
+      `${UNWIRED} must still exist on disk for its own follow-up`,
+    );
+  }
+  console.log('  §2 passed');
+
+  // §3: The INV entry exists exactly once in both places (never
+  // quote another INV id literally).
+  {
+    const invariants = fs.readFileSync(INVARIANTS, 'utf8');
+    const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
+    assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
+    const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
+    // Literal regex (not new RegExp(NEW_INV)): the re-pin sweep
+    // only moves guard.match lines that name the INV literally —
+    // the RegExp form is invisible to it and breaks on the next
+    // package's tail move (it broke R1's §3 in R2).
+    const guardCount = (guard.match(/INV-HR-GUARD-SPECS-WIRING-HR2/g) || []).length;
+    assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
+  }
+  console.log('  §3 passed');
+
+  // §4: Wiring: both critical lists carry 470 specs in identical
+  // order, this spec last, and the earlier chain specs re-pinned.
+  // Last-entry checks match on whitespace-normalized source (R5
+  // lesson): a single-line substring check misses a multi-line
+  // assert; what is pinned is the wiring, never the layout.
+  {
+    const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
+    const specs = specsJson.specs;
+    const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')) as {
+      scripts: { 'test:critical:serial': string };
+    };
+    const chain = pkg.scripts['test:critical:serial']
+      .split('&&')
+      .map((part) => part.trim().replace(/^ts-node\s+/, ''))
+      .filter((part) => part.endsWith('.spec.ts'));
+    assert.equal(specs.length, 470);
+    assert.equal(chain.length, 470);
+    assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 470 specs in order');
+    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts');
+    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts');
+    for (const [label, specPath] of EARLIER_WIRING) {
+      const src = fs.readFileSync(specPath, 'utf8');
+      const norm = src.replace(/\s+/g, ' ');
+      assert.ok(
+        src.includes('assert.equal(specs.length, 470);') && src.includes('assert.equal(chain.length, 470);'),
+        `${label} spec wiring must re-pin to 470`,
+      );
+      assert.ok(
+        norm.includes("specs[specs.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts'"),
+        `${label} spec last-entry must re-pin to the new spec`,
+      );
+    }
+  }
+  console.log('  §4 passed');
+
+  // §5: The wiring re-pin sweep is complete: no critical spec
+  // may still pin the old count, point its last-entry at the
+  // previous spec, or pin the old guard INV. Checks match on
+  // whitespace-normalized source (R5 lesson): a single-line
+  // substring check misses a multi-line assert. (The patterns
+  // below are built by concatenation so this block's own source
+  // never contains the patterns it scans for.)
+  {
+    const staleCount: string[] = [];
+    const staleLastEntry: string[] = [];
+    const staleGuard: string[] = [];
+    const prevName = 'phase1-final-hr1-joiner-tax-scale' + 'back.spec.ts';
+    const prevInv = 'INV-HR-JOINER-TAX-SCALE-' + 'BACK';
+    const staleSpecs = 'specs.length, 45' + '5';
+    const staleChain = 'chain.length, 45' + '5';
+    const staleList = 'list.length, 45' + '5';
+    const staleJson = 'specsJson.specs.length, 45' + '5';
+    const staleDisk = 'all.length, 90' + '2';
+    const staleUnlinked = 'all.length - specsJson.specs.length, 44' + '7';
+    for (const file of fs.readdirSync(CRITICAL_DIR)) {
+      if (!file.endsWith('.spec.ts')) continue;
+      const src = fs.readFileSync(path.join(CRITICAL_DIR, file), 'utf8');
+      const norm = src.replace(/\s+/g, ' ');
+      if (
+        norm.includes(staleSpecs) ||
+        norm.includes(staleChain) ||
+        norm.includes(staleList) ||
+        norm.includes(staleJson) ||
+        norm.includes(staleDisk) ||
+        norm.includes(staleUnlinked)
+      )
+        staleCount.push(file);
+      if (norm.includes(`specs[specs.length - 1], 'test/critical/${prevName}'`)) staleLastEntry.push(file);
+      if (norm.includes(`chain[chain.length - 1], 'test/critical/${prevName}'`)) staleLastEntry.push(file);
+      if (norm.includes(`guard.match(/${prevInv}/g)`)) staleGuard.push(file);
+    }
+    assert.deepEqual(staleCount, [], 'no critical spec may still pin the old wiring count (455 / 902 / 447)');
+    assert.deepEqual(staleLastEntry, [], 'no critical spec may still point its last-entry at the previous spec');
+    assert.deepEqual(staleGuard, [], 'no critical spec may still pin the old guard INV (HR1)');
+  }
+  console.log('  §5 passed');
+
+  // §6: The guard tail holds ONLY the newest id, so this package
+  // re-pins the earlier specs' guard assertions to the new INV;
+  // their invariants-file assertions still pin their own id
+  // (each line stays in ARCHITECTURE_INVARIANTS.md exactly once).
+  {
+    for (const [label, specPath] of EARLIER_GUARD) {
+      const src = fs.readFileSync(specPath, 'utf8');
+      assert.ok(
+        src.includes('guard.match(/INV-HR-GUARD-SPECS-WIRING-HR2/g)'),
+        `${label} spec guard assertion must re-pin to the new INV`,
+      );
+    }
+  }
+  console.log('  §6 passed');
+
+  // §7: The module-boundary pins do not move in this package
+  // (no import edges move — wiring only, no production code) and
+  // the "highest migration" pins stay at 0348 (no migration in
+  // this package).
+  {
+    const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
+    assert.ok(
+      boundary.includes('const PINNED_POSTING_EXTERNAL = 97;'),
+      'module-boundary must pin the posting count 97',
+    );
+    assert.ok(
+      boundary.includes("'settings->accounting': 14,"),
+      'module-boundary must still pin the settings->accounting table 14',
+    );
+    assert.ok(
+      boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+      'module-boundary must still pin the backend total 740',
+    );
+    assert.ok(
+      boundary.includes("'delivery-reps->accounting': 109,"),
+      'module-boundary must still pin delivery-reps->accounting 109',
+    );
+    assert.ok(
+      boundary.includes('const PINNED_FRONTEND_TOTAL = 105;'),
+      'module-boundary must still pin the frontend total 105',
+    );
+    assert.ok(
+      boundary.includes('Object.keys(PINNED_BACKEND_EDGES).length, 63,'),
+      'module-boundary must still pin 63 backend edges',
+    );
+    assert.ok(
+      boundary.includes('Object.keys(PINNED_FRONTEND_EDGES).length, 44,'),
+      'module-boundary must still pin 44 frontend edges',
+    );
+    assert.ok(
+      boundary.includes('const FRONTEND_EDGE_FLOOR = 44;'),
+      'module-boundary must still pin the frontend edge floor 44',
+    );
+    assert.ok(
+      boundary.includes('const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];'),
+      'the frontend bidirectional pair list must stay empty',
+    );
+    const featureBaseline = JSON.parse(fs.readFileSync(FEATURE_BOUNDARY_BASELINE, 'utf8')) as string[];
+    assert.equal(featureBaseline.length, 57, 'feature-boundary baseline must stay exactly 57');
+    const importBaseline = JSON.parse(fs.readFileSync(IMPORT_LAYER_BASELINE, 'utf8')) as string[];
+    assert.equal(importBaseline.length, 152, 'import-layer baseline must stay exactly 152');
+    const writesSpec = fs.readFileSync(WRITES_SPEC, 'utf8');
+    const writesDoc = fs.readFileSync(WRITES_DOC, 'utf8');
+    assert.ok(
+      writesSpec.includes('const PINNED_WRITE_COUNT = 5;'),
+      'stock-movements-writes must pin the write count 5',
+    );
+    assert.ok(writesDoc.includes('Total business writes: **5**'), 'the writes doc must state the total 5');
+    const files = fs
+      .readdirSync(MIGRATIONS_DIR)
+      .filter((n) => n.endsWith('.ts') && !n.endsWith('.d.ts'))
+      .sort();
+    assert.ok(files.includes(HIGHEST_MIGRATION_FILE), 'the 0348 migration file must exist');
+    assert.equal(
+      files[files.length - 1],
+      HIGHEST_MIGRATION_FILE,
+      'the 0348 migration must be the highest-numbered migration on disk',
+    );
+    for (const [label, specPath] of [
+      ['deposit-3dp', DEPOSIT_3DP_SPEC],
+      ['van-transfer-3dp', VAN_TRANSFER_3DP_SPEC],
+    ] as const) {
+      const src = fs.readFileSync(specPath, 'utf8');
+      assert.ok(
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+        `${label} spec highest-migration pin must re-point to 0348`,
+      );
+      assert.ok(
+        src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+        `${label} spec highest-migration message must re-point to 0348`,
+      );
+    }
+    for (const [label, specPath] of [
+      ['S2', S2_SPEC],
+      ['S3', S3_SPEC],
+      ['S5', S5_SPEC],
+      ['S6', S6_SPEC],
+    ] as const) {
+      const src = fs.readFileSync(specPath, 'utf8');
+      assert.ok(
+        src.includes(`const MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+        `${label} spec migration-file pin must re-point to 0348`,
+      );
+      assert.ok(
+        src.includes('must re-point to 0348'),
+        `${label} spec highest-migration assertions must re-point to 0348`,
+      );
+    }
+    const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
+    assert.ok(
+      s2Src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+      'S2 spec highest-migration assertion must re-point to 0348',
+    );
+    assert.ok(
+      s2Src.includes('spec highest-migration pin must re-point to 0348'),
+      'S2 spec §10 pin message must re-point to 0348',
+    );
+    assert.ok(
+      s2Src.includes('spec highest-migration message must re-point to 0348'),
+      'S2 spec §10 message must re-point to 0348',
+    );
+    const s4Src = fs.readFileSync(S4_SPEC, 'utf8');
+    assert.ok(
+      s4Src.includes(
+        "import { migration } from '../../src/database/migrations/2040000000344_legacy_document_number_unique_indexes';",
+      ),
+      'S4 spec must still drive the real 0344 migration (its own migration under test)',
+    );
+    assert.ok(s4Src.includes('files[files.length - 1],'), 'S4 spec §4 must still compare the highest file on disk');
+    assert.ok(
+      s4Src.includes("'2040000000348_tenant_purge_fk_indexes.ts',"),
+      'S4 spec §4 highest-migration literal must re-point to 0348',
+    );
+    assert.ok(
+      s4Src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+      'S4 spec highest-migration assertion must re-point to 0348',
+    );
+    assert.ok(
+      s4Src.includes('spec highest-migration pin must re-point to 0348'),
+      'S4 spec §9 pin message must re-point to 0348',
+    );
+    for (const [label, specPath] of [
+      ['R1', R1_SPEC],
+      ['R2', R2_SPEC],
+      ['R3', R3_SPEC],
+      ['R4', R4_SPEC],
+      ['HR1', HR1_SPEC],
+    ] as const) {
+      const src = fs.readFileSync(specPath, 'utf8');
+      assert.ok(
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';`),
+        `${label} spec highest-migration pin must re-point to 0348`,
+      );
+      assert.ok(
+        src.includes('the 0348 migration must be the highest-numbered migration on disk'),
+        `${label} spec highest-migration message must re-point to 0348`,
+      );
+    }
+  }
+  console.log('  §7 passed');
+
+  console.log('phase1 final hr2 checks passed (HR guard specs wired, 470 specs wired)');
+}
+
+main();
