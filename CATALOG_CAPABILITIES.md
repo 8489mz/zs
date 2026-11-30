@@ -12,6 +12,43 @@
 
 ## التحديثات الحالية
 
+<a id="cap-264"></a>
+### 264. حزمة الإدارة الجماعية والفلاتر الخادمية وتدقيق الجودة وتصدير الكتالوج الكامل في دليل الأصناف (Products Catalog Bulk Management, Server-Side Filters, Data-Hygiene Views & Full Filtered Excel Export - 30 November 2026)
+* **حالة القدرة:** تم التنفيذ البرمجي في الباك إند والواجهة الأمامية (30 نوفمبر 2026)؛ **لم تُشغَّل الاختبارات أو فحص الأنواع بناءً على طلب المستخدم المباشر** لتوفير الاستهلاك.
+* **المسارات المتأثرة:**
+  - `backend/src/modules/catalog/dto/catalog-write.dto.ts` (`BulkArchiveProductsDto`, `BulkAssignProductsDto`, `BulkGenerateBarcodesDto`)
+  - `backend/src/modules/catalog/catalog.controller.ts` (`POST /api/products/bulk-archive`, `POST /api/products/bulk-assign`, `POST /api/products/bulk-generate-barcodes`, وتمرير `productIds` في `POST /api/categories/:id/transfer`)
+  - `backend/src/modules/catalog/catalog.service.ts`
+  - `backend/src/modules/catalog/services/catalog-product.service.ts`
+  - `backend/src/modules/catalog/services/catalog-product-archive.service.ts` (`bulkArchiveProducts`, `bulkAssignProducts`, `bulkGenerateBarcodes`, وتوسعة `toggleProductArchive` بـ `targetActive` و `skipStocked` و `suppressSideEffects` مع الحفاظ التام على عدادات `phase1-a9-routing`)
+  - `backend/src/modules/catalog/services/catalog-product-list.service.ts` (فلاتر `negative` و `no_price` و `no_barcode`)
+  - `backend/src/modules/catalog/services/catalog-category.service.ts` (تفعيل نقل `productIds` المحددة وتحديث `catalog_updated_at`)
+  - `frontend/src/shared/api/products.api.ts` و `frontend/src/features/products/api/products.api.ts`
+  - `frontend/src/features/products/hooks/useProductsPageQuery.ts` (إدراج `categoryId`, `supplierId`, `locationId` في مفتاح الكاش)
+  - `frontend/src/features/products/hooks/useProductsWorkspaceController.ts`
+  - `frontend/src/features/products/components/BulkProductArchiveDialog.tsx`
+  - `frontend/src/features/products/components/BulkProductAssignDialog.tsx`
+  - `frontend/src/features/products/components/ProductsTableCard.tsx`
+  - `frontend/src/features/products/components/products-table-card/products-table-card-toolbar.tsx`
+  - `frontend/src/features/products/components/products-table-card/products-table-card-bulk-toolbar.tsx`
+  - `frontend/src/features/products/components/ProductsWorkspace.tsx`
+* **السلوك والضوابط:**
+  1. **الأرشفة والتنشيط الجماعي الآمن (`POST /api/products/bulk-archive` + `BulkProductArchiveDialog`):**
+     - تبديل تلقائي للزر بين **«أرشفة المحدد»** في التبويبات النشطة و**«تنشيط المحدد»** في تبويب «المؤرشفة»، مع تصفير التحديد عند التنقل بين النشط والمؤرشف لمنع خلط الحالات.
+     - فرز الأصناف المحددة بين الصفرية وذات الرصيد قبل التنفيذ؛ الافتراضي الآمن في الجماعي هو إبقاء الأرصدة الدفترية، مع خيار تخطي ذات الرصيد وأرشفة الصفرية فقط، أو تصفير الأرصدة (مشروط بصلاحية `canAdjustInventory` وبوابة تأكيد محاسبي مضاعف `systemConfirm` عند الكميات/التكاليف الكبيرة أو تعدد الأصناف)، مع تقرير نتيجة جزئي عند وجود أصناف محجوزة أو تعارضات.
+     - تمر كل عملية أرشفة عبر `toggleProductArchive` بنفس قيود `recordStockMovement`/`recordStockMovementRow` المعتمدة، مع إبطال كاش المتجر وسجل تدقيق مجمّع مرة واحدة.
+  2. **تغيير القسم والمورد جماعياً (`POST /api/products/bulk-assign` + `BulkProductAssignDialog`) وتصحيح نقل الأصناف المحددة في الأقسام:**
+     - تحديث جماعي آمن لـ `category_id` و/أو `supplier_id` (بما في ذلك إزالة المورد) في استعلام SQL واحد مع تحديث `catalog_updated_at` وإبطال كاش المتجر.
+     - تفعيل تمرير `productIds` في `POST /api/categories/:id/transfer` لنقل الأصناف المحددة فقط عند اختيارها بدلاً من نقل القسم بالكامل.
+  3. **توليد الباركود التلقائي الجماعي (`POST /api/products/bulk-generate-barcodes`):**
+     - توليد باركود رقمي فريد (`Code-128 Subset C`) للأصناف المحددة الخالية من الباركود فقط دون المساس بالباركودات الموجودة، مع فحص التفرد أمام جدولي `products` و`product_units` ومزامنة الوحدة الأساسية.
+  4. **فلاتر السيرفر وفلاتر تدقيق جودة البيانات:**
+     - تحويل فلتر القسم من تصفية محلية على 20 صفاً إلى تصفية خادمية كاملة، وتوصيل فلتر المورد (`supplierId`) وفلتر المخزن (`locationId`).
+     - إضافة فلاتر جودة البيانات: **رصيد سالب (`negative`)** بفرز افتراضي تصاعدي بالمخزون، **بدون سعر (`no_price`)**، و**بدون باركود (`no_barcode`)**.
+  5. **تصدير Excel كامل للنتائج المفلترة أو المحددة + اختصار الاستيراد:**
+     - ترقية `exportProductsCsv` لتصدير كافة الأصناف المطابقة للفلتر الحالي (عبر `productsApi.listAll`) أو الأصناف المحددة بدلاً من اقتصارها على الصفحة الظاهرة (20 صنفاً)، وإضافة زر اختصار **«استيراد Excel»** في هيدر دليل الأصناف للمديرين.
+* **القيود المعروفة:** لم تُنفّذ اختبارات وحدات أو فحص `tsc` في هذه الدفعة بناءً على طلب المستخدم؛ يتعين التحقق منها في CI أو عند التشغيل اليدوي اللاحق.
+
 <a id="cap-263"></a>
 ### 263. محرك البحث والترتيب الذكي الموحد للأصناف عبر كامل المنظومة وعزل بيانات الموردين في القوائم التشغيلية (System-Wide Unified Product Identity Search & Relevance Ranking Engine - 24 November 2026)
 * **حالة القدرة:** تم التحديث والتحقق بوحدات الاختبار المستهدفة (`backend/test/product-search-rank-engine.spec.ts` و`frontend/src/features/pos/lib/pos-catalog-storage.spec.ts` بتاريخ 24 نوفمبر 2026؛ أُجّل `typecheck` و `guards` لنهاية الجلسة حسب سياسة التنفيذ).

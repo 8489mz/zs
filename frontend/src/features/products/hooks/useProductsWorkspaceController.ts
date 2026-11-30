@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { downloadExcelFile, escapeHtml, printHtmlDocument } from '@/lib/browser';
 import { formatCurrency } from '@/lib/format';
-import { productsApi } from '@/features/products/api/products.api';
+import { productsApi, type ProductViewFilter } from '@/features/products/api/products.api';
 import { catalogApi } from '@/lib/api/catalog';
 import { queryKeys } from '@/app/query-keys';
 import { invalidateCatalogDomain } from '@/app/query-invalidation';
@@ -10,16 +10,23 @@ import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import type { Product, ProductUnit } from '@/types/domain';
 import { useProductsPageQuery } from '@/features/products/hooks/useProductsPageQuery';
 import { resolveBarcodeUnit, type BarcodePrintItem } from '@/lib/barcode-labels';
-import { toast } from '@/shared/components/system-alert';
+import { systemConfirm, toast } from '@/shared/components/system-alert';
 
 export function useProductsWorkspaceController(groupFashion = false) {
   const [search, setSearch] = useState('');
-  const [viewFilter, setViewFilter] = useState<'all' | 'low' | 'out' | 'offers' | 'special' | 'archived'>('all');
+  const [viewFilter, setViewFilter] = useState<ProductViewFilter>('all');
+  const [categoryId, setCategoryId] = useState('');
+  const [supplierId, setSupplierId] = useState('');
+  const [locationId, setLocationId] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [productToArchive, setProductToArchive] = useState<Product | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedProductMap, setSelectedProductMap] = useState<Record<string, Product>>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkArchiveOpen, setBulkArchiveOpen] = useState(false);
+  const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [sortField, setSortField] = useState<string>('');
@@ -38,6 +45,9 @@ export function useProductsWorkspaceController(groupFashion = false) {
     pageSize,
     q: search,
     view: viewFilter,
+    categoryId: categoryId || undefined,
+    supplierId: supplierId || undefined,
+    locationId: locationId || undefined,
     groupFashion,
     sortBy: sortField || undefined,
     sortDir: sortField ? sortDirection : undefined,
@@ -48,6 +58,7 @@ export function useProductsWorkspaceController(groupFashion = false) {
   const queryClient = useQueryClient();
   const canDelete = useHasAnyPermission('canDelete');
   const canPrint = useHasAnyPermission('canPrint');
+  const canAdjustInventory = useHasAnyPermission('canAdjustInventory');
   const canManageSuppliers = useHasAnyPermission('suppliers');
 
   const deleteMutation = useMutation({
@@ -103,6 +114,80 @@ export function useProductsWorkspaceController(groupFashion = false) {
     }
   });
 
+  const bulkArchiveMutation = useMutation({
+    mutationFn: (payload: { productIds: string[]; targetActive: boolean; zeroStock?: boolean; skipStocked?: boolean }) =>
+      productsApi.bulkArchive({
+        productIds: payload.productIds.map((id) => Number(id)).filter((n) => Number.isInteger(n) && n > 0),
+        targetActive: payload.targetActive,
+        zeroStock: payload.zeroStock,
+        skipStocked: payload.skipStocked,
+      }),
+    onSuccess: async (data) => {
+      setBulkArchiveOpen(false);
+      if (data.failedCount > 0) {
+        setSelectedIds(data.failed.map((item) => String(item.id)));
+      } else {
+        setSelectedIds([]);
+      }
+      await invalidateCatalogDomain(queryClient, { includeProducts: true });
+
+      if (data.processed > 0 && data.failedCount === 0 && data.skippedCount === 0) {
+        toast.success(data.message);
+      } else if (data.processed > 0) {
+        const failurePreview = data.failed
+          .slice(0, 2)
+          .map((item) => `${item.name}: ${item.reason}`)
+          .join(' | ');
+        toast.warning(failurePreview ? `${data.message} — ${failurePreview}` : data.message);
+      } else if (data.skippedCount > 0 && data.failedCount === 0) {
+        toast.info(data.message);
+      } else {
+        toast.error(data.failed[0]?.reason || data.message || 'تعذر تنفيذ الأرشفة الجماعية');
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || 'تعذر تنفيذ الإجراء الجماعي على الأصناف المحددة');
+    },
+  });
+
+  const bulkAssignMutation = useMutation({
+    mutationFn: (payload: { productIds: string[]; categoryId?: number; supplierId?: number; clearSupplier?: boolean }) =>
+      productsApi.bulkAssign({
+        productIds: payload.productIds.map((id) => Number(id)).filter((n) => Number.isInteger(n) && n > 0),
+        categoryId: payload.categoryId,
+        supplierId: payload.supplierId,
+        clearSupplier: payload.clearSupplier,
+      }),
+    onSuccess: async (data) => {
+      setBulkAssignOpen(false);
+      setSelectedIds([]);
+      await invalidateCatalogDomain(queryClient, { includeProducts: true });
+      toast.success(data.message || `تم تحديث ${data.updated} صنف بنجاح`);
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || 'تعذر تحديث القسم/المورد للأصناف المحددة');
+    },
+  });
+
+  const bulkGenerateBarcodesMutation = useMutation({
+    mutationFn: (productIds: string[]) =>
+      productsApi.bulkGenerateBarcodes({
+        productIds: productIds.map((id) => Number(id)).filter((n) => Number.isInteger(n) && n > 0),
+        onlyMissing: true,
+      }),
+    onSuccess: async (data) => {
+      await invalidateCatalogDomain(queryClient, { includeProducts: true });
+      if (data.updated > 0) {
+        toast.success(data.message);
+      } else {
+        toast.info(data.message);
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || 'تعذر توليد الباركودات للأصناف المحددة');
+    },
+  });
+
   const categoryNames = useMemo(() => Object.fromEntries((categoriesQuery.data || []).map((category) => [category.id, category.name])), [categoriesQuery.data]);
   const supplierNames = useMemo(() => Object.fromEntries((suppliersQuery.data || []).map((supplier) => [supplier.id, supplier.name])), [suppliersQuery.data]);
   const visibleProducts = useMemo(() => {
@@ -119,10 +204,37 @@ export function useProductsWorkspaceController(groupFashion = false) {
   const inventorySaleValue = useMemo(() => Number(summary?.inventorySaleValue || 0), [summary?.inventorySaleValue]);
   const activeOffersCount = useMemo(() => Number(summary?.activeOffersCount || 0), [summary?.activeOffersCount]);
   const customerPriceCount = useMemo(() => Number(summary?.customerPriceCount || 0), [summary?.customerPriceCount]);
-  const selectedProducts = useMemo(
-    () => visibleProducts.filter((product) => selectedIdsSet.has(String(product.id))),
-    [selectedIdsSet, visibleProducts],
-  );
+
+  useEffect(() => {
+    if (!selectedIds.length) {
+      setSelectedProductMap((prev) => (Object.keys(prev).length ? {} : prev));
+      return;
+    }
+    setSelectedProductMap((prev) => {
+      const visibleById = new Map(visibleProducts.map((product) => [String(product.id), product]));
+      let changed = false;
+      const next: Record<string, Product> = {};
+      for (const id of selectedIds) {
+        const candidate = visibleById.get(id) || prev[id];
+        if (candidate) {
+          next[id] = candidate;
+          if (prev[id] !== candidate) changed = true;
+        }
+      }
+      if (Object.keys(prev).length !== Object.keys(next).length) changed = true;
+      return changed ? next : prev;
+    });
+  }, [selectedIds, visibleProducts]);
+
+  const selectedProducts = useMemo(() => {
+    const visibleById = new Map(visibleProducts.map((product) => [String(product.id), product]));
+    const resolved: Product[] = [];
+    for (const id of selectedIds) {
+      const product = visibleById.get(id) || selectedProductMap[id];
+      if (product) resolved.push(product);
+    }
+    return resolved;
+  }, [selectedIds, selectedProductMap, visibleProducts]);
 
   const handleSortChange = useCallback((field: string) => {
     setSortField((currentField) => {
@@ -142,10 +254,28 @@ export function useProductsWorkspaceController(groupFashion = false) {
     setPage(1);
   }, [sortDirection]);
 
-  const handleViewFilterChange = useCallback((nextFilter: 'all' | 'low' | 'out' | 'offers' | 'special' | 'archived') => {
+  const handleViewFilterChange = useCallback((nextFilter: ProductViewFilter) => {
+    if ((viewFilter === 'archived') !== (nextFilter === 'archived')) {
+      setSelectedIds([]);
+    }
     setViewFilter(nextFilter);
     setSortField('');
     setSortDirection('asc');
+    setPage(1);
+  }, [viewFilter]);
+
+  const handleCategoryIdChange = useCallback((nextCategoryId: string) => {
+    setCategoryId(nextCategoryId);
+    setPage(1);
+  }, []);
+
+  const handleSupplierIdChange = useCallback((nextSupplierId: string) => {
+    setSupplierId(nextSupplierId);
+    setPage(1);
+  }, []);
+
+  const handleLocationIdChange = useCallback((nextLocationId: string) => {
+    setLocationId(nextLocationId);
     setPage(1);
   }, []);
 
@@ -163,6 +293,9 @@ export function useProductsWorkspaceController(groupFashion = false) {
   const resetProductsView = useCallback(() => {
     setSearch('');
     setViewFilter('all');
+    setCategoryId('');
+    setSupplierId('');
+    setLocationId('');
     setSelectedProduct(null);
     setSelectedIds([]);
     setSortField('');
@@ -170,27 +303,97 @@ export function useProductsWorkspaceController(groupFashion = false) {
     setPage(1);
   }, []);
 
-  const exportProductsCsv = useCallback(() => {
-    downloadExcelFile('products-register.xlsx', ['name', 'itemKind', 'styleCode', 'color', 'size', 'barcode', 'category', 'supplier', 'costPrice', 'retailPrice', 'wholesalePrice', 'stock', 'minStock', 'units', 'offers', 'customerPrices', 'notes'], visibleProducts.map((product) => [
-      product.name,
-      product.itemKind || 'standard',
-      product.styleCode || '',
-      product.color || '',
-      product.size || '',
-      product.barcode,
-      categoryNames[product.categoryId] || '',
-      supplierNames[product.supplierId] || '',
-      product.costPrice,
-      product.retailPrice,
-      product.wholesalePrice,
-      product.stock,
-      product.minStock,
-      (product.units || []).map((unit) => `${unit.name} x ${unit.multiplier}${unit.barcode ? ` [${unit.barcode}]` : ''}`).join(' | '),
-      (product.offers || []).map((offer) => `${offer.type}:${offer.value}:${offer.minQty || 1}:${offer.from || ''}:${offer.to || ''}`).join(' | '),
-      (product.customerPrices || []).map((entry) => `${entry.customerId}:${entry.price}`).join(' | '),
-      product.notes || ''
-    ]));
-  }, [categoryNames, supplierNames, visibleProducts]);
+  const exportProductsCsv = useCallback(async () => {
+    if (isExporting) return;
+    try {
+      setIsExporting(true);
+      let rowsToExport: Product[] = [];
+      if (selectedIds.length > 0 && selectedProducts.length === selectedIds.length) {
+        rowsToExport = selectedProducts;
+      } else {
+        const result = await productsApi.listAll({
+          q: search || undefined,
+          view: viewFilter,
+          categoryId: categoryId || undefined,
+          supplierId: supplierId || undefined,
+          locationId: locationId || undefined,
+          groupFashion,
+          sortBy: sortField || undefined,
+          sortDir: sortField ? sortDirection : undefined,
+        });
+        rowsToExport = selectedIds.length > 0
+          ? (result.products || []).filter((product) => selectedIdsSet.has(String(product.id)))
+          : (result.products || []);
+      }
+
+      if (!rowsToExport.length) {
+        toast.info('لا توجد أصناف مطابقة للتصدير حالياً.');
+        return;
+      }
+
+      downloadExcelFile(
+        'products-register.xlsx',
+        ['name', 'itemKind', 'styleCode', 'color', 'size', 'barcode', 'category', 'supplier', 'costPrice', 'retailPrice', 'wholesalePrice', 'stock', 'minStock', 'units', 'offers', 'customerPrices', 'notes'],
+        rowsToExport.map((product) => [
+          product.name,
+          product.itemKind || 'standard',
+          product.styleCode || '',
+          product.color || '',
+          product.size || '',
+          product.barcode,
+          categoryNames[product.categoryId] || '',
+          supplierNames[product.supplierId] || '',
+          product.costPrice,
+          product.retailPrice,
+          product.wholesalePrice,
+          product.stock,
+          product.minStock,
+          (product.units || []).map((unit) => `${unit.name} x ${unit.multiplier}${unit.barcode ? ` [${unit.barcode}]` : ''}`).join(' | '),
+          (product.offers || []).map((offer) => `${offer.type}:${offer.value}:${offer.minQty || 1}:${offer.from || ''}:${offer.to || ''}`).join(' | '),
+          (product.customerPrices || []).map((entry) => `${entry.customerId}:${entry.price}`).join(' | '),
+          product.notes || '',
+        ]),
+      );
+      toast.success(`تم تصدير ${rowsToExport.length} صنف إلى ملف Excel بنجاح.`);
+    } catch (err: any) {
+      toast.error(err?.message || 'تعذر تصدير قائمة الأصناف إلى Excel.');
+    } finally {
+      setIsExporting(false);
+    }
+  }, [
+    categoryId,
+    categoryNames,
+    groupFashion,
+    isExporting,
+    locationId,
+    search,
+    selectedIds.length,
+    selectedIdsSet,
+    selectedProducts,
+    sortDirection,
+    sortField,
+    supplierId,
+    supplierNames,
+    viewFilter,
+  ]);
+
+  const handleBulkGenerateBarcodes = useCallback(async () => {
+    if (!selectedIds.length) return;
+    const missingCount = selectedProducts.filter((product) => !String(product.barcode || '').trim()).length;
+    const confirmed = await systemConfirm({
+      title: 'توليد باركود تلقائي للأصناف المحددة',
+      badge: 'توليد باركود جماعي',
+      message:
+        missingCount > 0 || selectedProducts.length < selectedIds.length
+          ? `سيتم توليد باركود تلقائي فريد (Code-128) للأصناف التي لا تحتوي على باركود ضمن الـ ${selectedIds.length} صنف المحددة${selectedProducts.length === selectedIds.length ? ` (عدد الناقصة: ${missingCount})` : ''}. الأصناف التي لديها باركود مسجل لن يتم تعديلها.`
+          : 'جميع الأصناف المحددة لديها باركود مسجل بالفعل، هل تريد التحقق من الخادم وتوليد أي باركود ناقص؟',
+      confirmText: 'نعم، توليد الباركود',
+      cancelText: 'تراجع',
+      variant: 'info',
+    });
+    if (!confirmed) return;
+    await bulkGenerateBarcodesMutation.mutateAsync(selectedIds);
+  }, [bulkGenerateBarcodesMutation, selectedIds, selectedProducts]);
 
   const copySelectedProductSummary = useCallback(async () => {
     if (!selectedProduct) return;
@@ -313,11 +516,17 @@ export function useProductsWorkspaceController(groupFashion = false) {
   return {
     search,
     viewFilter,
+    categoryId,
+    supplierId,
+    locationId,
     selectedProduct,
     productToDelete,
     productToArchive,
     selectedIds,
     bulkDeleteOpen,
+    bulkArchiveOpen,
+    bulkAssignOpen,
+    isExporting,
     page,
     pageSize,
     productsQuery,
@@ -326,10 +535,14 @@ export function useProductsWorkspaceController(groupFashion = false) {
     customersQuery,
     canDelete,
     canPrint,
+    canAdjustInventory,
     canManageSuppliers,
     deleteMutation,
     toggleArchiveMutation,
     bulkDeleteMutation,
+    bulkArchiveMutation,
+    bulkAssignMutation,
+    bulkGenerateBarcodesMutation,
     categoryNames,
     supplierNames,
     visibleProducts,
@@ -349,11 +562,16 @@ export function useProductsWorkspaceController(groupFashion = false) {
     printDialogState,
     setSearch,
     setViewFilter: handleViewFilterChange,
+    setCategoryId: handleCategoryIdChange,
+    setSupplierId: handleSupplierIdChange,
+    setLocationId: handleLocationIdChange,
     setSelectedProduct,
     setProductToDelete,
     setProductToArchive,
     setSelectedIds,
     setBulkDeleteOpen,
+    setBulkArchiveOpen,
+    setBulkAssignOpen,
     setPage,
     setPageSize,
     setOfferDialogProduct,
@@ -368,6 +586,7 @@ export function useProductsWorkspaceController(groupFashion = false) {
     openBarcodeDialog,
     openPrintDialog,
     openBulkPrintDialog,
+    handleBulkGenerateBarcodes,
     applyProductPatch,
   };
 }

@@ -3,17 +3,54 @@ import { unwrapArray } from '@/lib/api/contracts';
 import { buildQueryString } from '@/lib/query-string';
 import type { Category, Product, Supplier } from '@/types/domain';
 
+export type ProductViewFilter =
+  | 'all'
+  | 'low'
+  | 'out'
+  | 'offers'
+  | 'special'
+  | 'archived'
+  | 'no_price'
+  | 'no_barcode'
+  | 'negative';
+
 export interface ProductsListParams {
   page?: number;
   pageSize?: number;
   groupFashion?: boolean;
   q?: string;
-  view?: 'all' | 'low' | 'out' | 'offers' | 'special' | 'archived';
+  view?: ProductViewFilter;
   locationId?: number | string;
   categoryId?: number | string;
   supplierId?: number | string;
   sortBy?: string;
   sortDir?: 'asc' | 'desc';
+}
+
+export interface BulkArchiveProductsResponse {
+  ok: boolean;
+  targetActive: boolean;
+  processed: number;
+  succeededIds: number[];
+  skippedCount: number;
+  failedCount: number;
+  skipped: Array<{ id: number; name: string; code: string; reason: string }>;
+  failed: Array<{ id: number; name: string; code: string; reason: string }>;
+  message: string;
+}
+
+export interface BulkAssignProductsResponse {
+  ok: boolean;
+  updated: number;
+  message: string;
+}
+
+export interface BulkGenerateBarcodesResponse {
+  ok: boolean;
+  updated: number;
+  skipped: number;
+  generated: Array<{ id: number; name: string; barcode: string }>;
+  message: string;
 }
 
 export interface ProductsPageResponse {
@@ -50,6 +87,12 @@ export const productsApi = {
   update: (id: string, payload: unknown) => http<unknown>(`/api/products/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   bulkUpdateIcons: (updates: Array<{ id: number; icon: string }>) => http<{ ok: boolean; updated: number }>('/api/products/bulk-icons', { method: 'POST', body: JSON.stringify({ updates }) }),
   toggleArchive: (id: string, options?: { zeroStock?: boolean; archiveEntireGroup?: boolean }) => http<{ ok: boolean; id: number; isActive: boolean; message: string; count?: number }>(`/api/products/${id}/toggle-archive`, { method: 'POST', body: options ? JSON.stringify(options) : undefined }),
+  bulkArchive: (payload: { productIds: number[]; targetActive: boolean; zeroStock?: boolean; skipStocked?: boolean }) =>
+    http<BulkArchiveProductsResponse>('/api/products/bulk-archive', { method: 'POST', body: JSON.stringify(payload) }),
+  bulkAssign: (payload: { productIds: number[]; categoryId?: number; supplierId?: number; clearSupplier?: boolean }) =>
+    http<BulkAssignProductsResponse>('/api/products/bulk-assign', { method: 'POST', body: JSON.stringify(payload) }),
+  bulkGenerateBarcodes: (payload: { productIds: number[]; prefix?: string; onlyMissing?: boolean }) =>
+    http<BulkGenerateBarcodesResponse>('/api/products/bulk-generate-barcodes', { method: 'POST', body: JSON.stringify(payload) }),
   remove: (id: string) => http<{ ok: boolean }>(`/api/products/${id}`, { method: 'DELETE' }),
   createCategory: (payload: { name: string }) => http<unknown>('/api/categories', { method: 'POST', body: JSON.stringify(payload) }),
   updateCategory: (id: string, payload: { name: string }) => http<unknown>(`/api/categories/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),

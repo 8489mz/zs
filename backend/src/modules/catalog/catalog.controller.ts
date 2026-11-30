@@ -21,6 +21,9 @@ import { UpsertCategoryDto } from './dto/upsert-category.dto';
 import { UpsertProductDto, SaveFashionGroupDto } from './dto/upsert-product.dto';
 import {
   AddProductSerialsDto,
+  BulkArchiveProductsDto,
+  BulkAssignProductsDto,
+  BulkGenerateBarcodesDto,
   BulkUpdateIconsDto,
   ToggleProductArchiveDto,
   TransferCategoryProductsDto,
@@ -67,7 +70,7 @@ export class CatalogController {
     @Body() payload: TransferCategoryProductsDto,
     @Req() req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
-    return this.catalogService.transferCategoryProducts(id, payload.targetCategoryId, req.authContext!);
+    return this.catalogService.transferCategoryProducts(id, payload.targetCategoryId, req.authContext!, payload.productIds);
   }
 
   @Get(['products', 'v1/products'])
@@ -124,6 +127,39 @@ export class CatalogController {
     @Req() req: RequestWithAuth,
   ): Promise<{ ok: boolean; updated: number }> {
     return this.catalogService.bulkUpdateIcons(payload?.updates || [], req.authContext!);
+  }
+
+  @Post(['products/bulk-archive', 'v1/products/bulk-archive'])
+  @RequirePermissions('products')
+  bulkArchiveProducts(
+    @Body() payload: BulkArchiveProductsDto,
+    @Req() req: RequestWithAuth,
+  ): Promise<Record<string, unknown>> {
+    return this.catalogService.bulkArchiveProducts(payload, req.authContext!);
+  }
+
+  @Post(['products/bulk-assign', 'v1/products/bulk-assign'])
+  @RequirePermissions('products')
+  bulkAssignProducts(
+    @Body() payload: BulkAssignProductsDto,
+    @Req() req: RequestWithAuth,
+  ): Promise<{ ok: boolean; updated: number; message: string }> {
+    return this.catalogService.bulkAssignProducts(payload, req.authContext!);
+  }
+
+  @Post(['products/bulk-generate-barcodes', 'v1/products/bulk-generate-barcodes'])
+  @RequirePermissions('products')
+  bulkGenerateBarcodes(
+    @Body() payload: BulkGenerateBarcodesDto,
+    @Req() req: RequestWithAuth,
+  ): Promise<{
+    ok: boolean;
+    updated: number;
+    skipped: number;
+    generated: Array<{ id: number; name: string; barcode: string }>;
+    message: string;
+  }> {
+    return this.catalogService.bulkGenerateBarcodes(payload, req.authContext!);
   }
 
   @Put(['products/fashion-groups/:styleCode', 'v1/products/fashion-groups/:styleCode'])

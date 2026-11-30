@@ -2,10 +2,13 @@ import { Suspense, lazy, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ActionConfirmDialog } from '@/shared/components/action-confirm-dialog';
 import { ProductArchiveConfirmDialog } from '@/features/products/components/ProductArchiveConfirmDialog';
+import { BulkProductArchiveDialog } from '@/features/products/components/BulkProductArchiveDialog';
+import { BulkProductAssignDialog } from '@/features/products/components/BulkProductAssignDialog';
 import { PageHeader } from '@/shared/components/page-header';
 import { FormSection } from '@/shared/components/form-section';
 import { Button } from '@/shared/ui/button';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useAuthStore } from '@/stores/auth-store';
 
 import { ProductsStatsGrid } from '@/features/products/components/ProductsStatsGrid';
 import { ProductsTableCard } from '@/features/products/components/ProductsTableCard';
@@ -35,6 +38,8 @@ export function ProductsWorkspace() {
   const controller = useProductsWorkspaceController(clothingEnabled);
   const defaultProductKind = clothingEnabled && settingsQuery.data?.defaultProductKind === 'fashion' ? 'fashion' : 'standard';
   const navigate = useNavigate();
+  const currentUser = useAuthStore((state) => state.user);
+  const canOpenImportShortcut = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
   const toolsRef = useRef<HTMLDivElement | null>(null);
   const { locationsQuery } = useInventoryActionCatalog();
   const locationNames = Object.fromEntries((locationsQuery.data || []).map((l: any) => [l.id, l.name]));
@@ -80,7 +85,14 @@ export function ProductsWorkspace() {
                 {t('products.barcode_scales', 'موازين الباركود (PLU)')}
               </Button>
               <Button variant="secondary" onClick={controller.resetProductsView}>{t('common.reset', 'إعادة ضبط')}</Button>
-              <Button variant="secondary" onClick={controller.exportProductsCsv}>{t('common.export', 'تصدير')}</Button>
+              {canOpenImportShortcut && (
+                <Button variant="secondary" onClick={() => navigate('/settings/backup')} title="الانتقال إلى استيراد الأصناف من ملف Excel">
+                  استيراد Excel
+                </Button>
+              )}
+              <Button variant="secondary" onClick={() => void controller.exportProductsCsv()} disabled={controller.isExporting}>
+                {controller.isExporting ? 'جارٍ التصدير...' : t('common.export', 'تصدير')}
+              </Button>
               <Button variant="secondary" onClick={controller.printProductsList} disabled={!controller.canPrint}>{t('common.print', 'طباعة')}</Button>
             </div>
           )}
@@ -116,10 +128,20 @@ export function ProductsWorkspace() {
           onSearchChange={(value) => { controller.setSearch(value); controller.setPage(1); }}
           viewFilter={controller.viewFilter}
           onViewFilterChange={(value) => { controller.setViewFilter(value); controller.setPage(1); }}
+          categoryId={controller.categoryId}
+          onCategoryIdChange={controller.setCategoryId}
+          supplierId={controller.supplierId}
+          onSupplierIdChange={controller.setSupplierId}
+          locationId={controller.locationId}
+          onLocationIdChange={controller.setLocationId}
           selectedIds={controller.selectedIds}
           onSelectedIdsChange={controller.setSelectedIds}
           onClearSelection={() => controller.setSelectedIds([])}
           onBulkDelete={() => controller.setBulkDeleteOpen(true)}
+          onBulkArchive={() => controller.setBulkArchiveOpen(true)}
+          onBulkAssign={() => controller.setBulkAssignOpen(true)}
+          onBulkGenerateBarcodes={() => void controller.handleBulkGenerateBarcodes()}
+          isBulkGeneratingBarcodes={controller.bulkGenerateBarcodesMutation.isPending}
           visibleProducts={controller.visibleProducts}
           selectedProduct={controller.selectedProduct}
           onSelectProduct={(product) => { if (product) navigate(`/products/${product.id}/edit`); }}
@@ -242,13 +264,49 @@ export function ProductsWorkspace() {
         <ActionConfirmDialog
           open={controller.bulkDeleteOpen}
           title={__t('products.products_workspace.s3', "تأكيد حذف الأصناف المحددة")}
-          description={controller.selectedProducts.length ? `سيتم محاولة حذف ${controller.selectedProducts.length} صنفًا دفعة واحدة. أي صنف مرتبط بحركات بيع أو شراء أو مخزون سيرفضه الخادم وسيظهر السبب بعد المحاولة.` : __t('products.products_workspace.s4', "لا يوجد أصناف محددة.")}
+          description={controller.selectedIds.length ? `سيتم محاولة حذف ${controller.selectedIds.length} صنفًا دفعة واحدة. أي صنف مرتبط بحركات بيع أو شراء أو مخزون سيرفضه الخادم وسيظهر السبب بعد المحاولة.` : __t('products.products_workspace.s4', "لا يوجد أصناف محددة.")}
           confirmLabel={__t('products.products_workspace.s5', "نعم، حذف المحدد")}
           isBusy={controller.bulkDeleteMutation.isPending}
           onCancel={() => controller.setBulkDeleteOpen(false)}
           onConfirm={async () => {
             if (!controller.selectedIds.length) return;
             await controller.bulkDeleteMutation.mutateAsync(controller.selectedIds);
+          }}
+        />
+
+        <BulkProductArchiveDialog
+          open={controller.bulkArchiveOpen}
+          mode={controller.viewFilter === 'archived' ? 'activate' : 'archive'}
+          products={controller.selectedProducts}
+          selectedCount={controller.selectedIds.length}
+          canAdjustInventory={controller.canAdjustInventory}
+          isBusy={controller.bulkArchiveMutation.isPending}
+          onCancel={() => controller.setBulkArchiveOpen(false)}
+          onConfirm={async (options) => {
+            if (!controller.selectedIds.length) return;
+            await controller.bulkArchiveMutation.mutateAsync({
+              productIds: controller.selectedIds,
+              targetActive: controller.viewFilter === 'archived',
+              zeroStock: options.zeroStock,
+              skipStocked: options.skipStocked,
+            });
+          }}
+        />
+
+        <BulkProductAssignDialog
+          open={controller.bulkAssignOpen}
+          products={controller.selectedProducts}
+          selectedCount={controller.selectedIds.length}
+          categoryNames={controller.categoryNames}
+          supplierNames={controller.supplierNames}
+          isBusy={controller.bulkAssignMutation.isPending}
+          onCancel={() => controller.setBulkAssignOpen(false)}
+          onConfirm={async (payload) => {
+            if (!controller.selectedIds.length) return;
+            await controller.bulkAssignMutation.mutateAsync({
+              productIds: controller.selectedIds,
+              ...payload,
+            });
           }}
         />
 

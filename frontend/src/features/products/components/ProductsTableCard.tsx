@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDownIcon, ChevronUpIcon } from '@/shared/components/icons/AppIcons';
 import { QueryFeedback } from '@/shared/components/query-feedback';
 import type { Product } from '@/types/domain';
-import { productsApi } from '@/features/products/api/products.api';
+import { productsApi, type ProductViewFilter } from '@/features/products/api/products.api';
 import { guessProductIcon } from '@/features/products/lib/product-smart-matcher';
 import { invalidateCatalogDomain } from '@/app/query-invalidation';
 
@@ -24,12 +24,22 @@ import { ProductsTableCardPreviewDialog } from './products-table-card/products-t
 export interface ProductsTableCardProps {
   search: string;
   onSearchChange: (value: string) => void;
-  viewFilter: 'all' | 'low' | 'out' | 'offers' | 'special' | 'archived';
-  onViewFilterChange: (value: 'all' | 'low' | 'out' | 'offers' | 'special' | 'archived') => void;
+  viewFilter: ProductViewFilter;
+  onViewFilterChange: (value: ProductViewFilter) => void;
+  categoryId?: string;
+  onCategoryIdChange?: (value: string) => void;
+  supplierId?: string;
+  onSupplierIdChange?: (value: string) => void;
+  locationId?: string;
+  onLocationIdChange?: (value: string) => void;
   selectedIds: string[];
   onSelectedIdsChange: (value: string[]) => void;
   onClearSelection: () => void;
   onBulkDelete: () => void;
+  onBulkArchive?: () => void;
+  onBulkAssign?: () => void;
+  onBulkGenerateBarcodes?: () => void;
+  isBulkGeneratingBarcodes?: boolean;
   onToggleArchiveProduct?: (product: Product) => void;
   visibleProducts: Product[];
   selectedProduct: Product | null;
@@ -70,17 +80,27 @@ export function ProductsTableCard(props: ProductsTableCardProps) {
   const iconSettings = useProductIconSettings();
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
+  const [localCategoryId, setLocalCategoryId] = useState<string>('');
+  const [localSupplierId, setLocalSupplierId] = useState<string>('');
+  const [localLocationId, setLocalLocationId] = useState<string>('');
   const [activeNoteModal, setActiveNoteModal] = useState<{ productName: string; note: string } | null>(null);
   const [activeCardProduct, setActiveCardProduct] = useState<Product | null>(null);
   const [isAutoAssigning, setIsAutoAssigning] = useState(false);
   const [isStudioOpen, setIsStudioOpen] = useState(false);
   const [autoAssignMsg, setAutoAssignMsg] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null);
 
+  const selectedCategoryId = props.categoryId !== undefined ? props.categoryId : localCategoryId;
+  const setSelectedCategoryId = props.onCategoryIdChange || setLocalCategoryId;
+  const selectedSupplierId = props.supplierId !== undefined ? props.supplierId : localSupplierId;
+  const setSelectedSupplierId = props.onSupplierIdChange || setLocalSupplierId;
+  const selectedLocationId = props.locationId !== undefined ? props.locationId : localLocationId;
+  const setSelectedLocationId = props.onLocationIdChange || setLocalLocationId;
+
   const filteredProducts = useMemo(() => {
+    if (props.onCategoryIdChange) return props.visibleProducts;
     if (!selectedCategoryId) return props.visibleProducts;
     return props.visibleProducts.filter((p) => String(p.categoryId || '') === selectedCategoryId);
-  }, [props.visibleProducts, selectedCategoryId]);
+  }, [props.onCategoryIdChange, props.visibleProducts, selectedCategoryId]);
 
   const groupedRows = useMemo(() => groupProducts(filteredProducts), [filteredProducts]);
   const visibleLeafIds = useMemo(() => groupedRows.flatMap((group) => group.children.map((product) => String(product.id))), [groupedRows]);
@@ -234,7 +254,13 @@ export function ProductsTableCard(props: ProductsTableCardProps) {
         __t={__t}
         selectedCategoryId={selectedCategoryId}
         setSelectedCategoryId={setSelectedCategoryId}
+        selectedSupplierId={selectedSupplierId}
+        setSelectedSupplierId={setSelectedSupplierId}
+        selectedLocationId={selectedLocationId}
+        setSelectedLocationId={setSelectedLocationId}
         categoryNames={props.categoryNames}
+        supplierNames={props.supplierNames}
+        locationNames={props.locationNames}
         viewFilter={props.viewFilter}
         onViewFilterChange={props.onViewFilterChange}
         t={t}
@@ -244,8 +270,13 @@ export function ProductsTableCard(props: ProductsTableCardProps) {
       />
       <ProductsTableCardBulkToolbar
         selectedIds={props.selectedIds}
+        viewFilter={props.viewFilter}
         t={t}
         onBulkPrintBarcodes={props.onBulkPrintBarcodes}
+        onBulkArchive={props.onBulkArchive}
+        onBulkAssign={props.onBulkAssign}
+        onBulkGenerateBarcodes={props.onBulkGenerateBarcodes}
+        isBulkGeneratingBarcodes={props.isBulkGeneratingBarcodes}
         __t={__t}
         onClearSelection={props.onClearSelection}
         onBulkDelete={props.onBulkDelete}

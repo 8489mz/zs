@@ -26,8 +26,13 @@ export class CatalogService {
   deleteCategory(id: number, actor: AuthContext): Promise<Record<string, unknown>> {
     return this.categoryService.deleteCategory(id, actor);
   }
-  transferCategoryProducts(id: number, toCategoryId: number, actor: AuthContext): Promise<Record<string, unknown>> {
-    return this.categoryService.transferProducts(id, toCategoryId, actor);
+  transferCategoryProducts(
+    id: number,
+    toCategoryId: number,
+    actor: AuthContext,
+    productIds?: number[],
+  ): Promise<Record<string, unknown>> {
+    return this.categoryService.transferProducts(id, toCategoryId, actor, productIds);
   }
   listProducts(query: Record<string, unknown>, actor: AuthContext): Promise<Record<string, unknown>> {
     return this.productService.listProducts(query, actor);
@@ -63,6 +68,30 @@ export class CatalogService {
     options?: { zeroStock?: boolean; archiveEntireGroup?: boolean },
   ): Promise<Record<string, unknown>> {
     return this.productService.toggleProductArchive(id, actor, options);
+  }
+  bulkArchiveProducts(
+    payload: { productIds: number[]; targetActive: boolean; zeroStock?: boolean; skipStocked?: boolean },
+    actor: AuthContext,
+  ): Promise<Record<string, unknown>> {
+    return this.productService.bulkArchiveProducts(payload, actor);
+  }
+  bulkAssignProducts(
+    payload: { productIds: number[]; categoryId?: number; supplierId?: number; clearSupplier?: boolean },
+    actor: AuthContext,
+  ): Promise<{ ok: boolean; updated: number; message: string }> {
+    return this.productService.bulkAssignProducts(payload, actor);
+  }
+  bulkGenerateBarcodes(
+    payload: { productIds: number[]; prefix?: string; onlyMissing?: boolean },
+    actor: AuthContext,
+  ): Promise<{
+    ok: boolean;
+    updated: number;
+    skipped: number;
+    generated: Array<{ id: number; name: string; barcode: string }>;
+    message: string;
+  }> {
+    return this.productService.bulkGenerateBarcodes(payload, actor);
   }
   getNextStyleCode(actor: AuthContext): Promise<{ styleCode: string }> {
     return this.productService.getNextStyleCode(actor);

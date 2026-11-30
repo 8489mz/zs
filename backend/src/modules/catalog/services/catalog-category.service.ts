@@ -120,7 +120,12 @@ export class CatalogCategoryService {
     return { ok: true, ...(await this.listCategories(actor)) };
   }
 
-  async transferProducts(id: number, toCategoryId: number, actor: AuthContext): Promise<Record<string, unknown>> {
+  async transferProducts(
+    id: number,
+    toCategoryId: number,
+    actor: AuthContext,
+    productIds?: number[],
+  ): Promise<Record<string, unknown>> {
     if (id === toCategoryId) throw new AppError('Cannot transfer to the same category', 'INVALID_TARGET_CATEGORY', 400);
 
     const targetCategory = await this.db
@@ -133,16 +138,29 @@ export class CatalogCategoryService {
 
     if (!targetCategory) throw new AppError('Target category not found', 'TARGET_CATEGORY_NOT_FOUND', 404);
 
-    await this.db
+    const normalizedIds = Array.isArray(productIds)
+      ? Array.from(new Set(productIds.map((entry) => Number(entry)).filter((n) => Number.isInteger(n) && n > 0)))
+      : [];
+
+    let query = this.db
       .updateTable('products')
-      .set({ category_id: toCategoryId, updated_at: sql`NOW()` })
+      .set({ category_id: toCategoryId, catalog_updated_at: sql`NOW()`, updated_at: sql`NOW()` })
       .where('category_id', '=', id)
-      .where(sql<boolean>`tenant_id = ${this.tenantId(actor)}`)
-      .execute();
+      .where(sql<boolean>`tenant_id = ${this.tenantId(actor)}`);
+
+    if (normalizedIds.length > 0) {
+      query = query.where(sql<boolean>`id = ANY(${normalizedIds}::bigint[])`);
+    }
+
+    await query.execute();
+
+    (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
 
     await this.audit.log(
       'نقل أصناف',
-      `تم نقل الأصناف من تصنيف #${id} إلى تصنيف #${toCategoryId} بواسطة ${actor.username}`,
+      normalizedIds.length > 0
+        ? `تم نقل ${normalizedIds.length} صنف محدد من تصنيف #${id} إلى تصنيف #${toCategoryId} بواسطة ${actor.username}`
+        : `تم نقل الأصناف من تصنيف #${id} إلى تصنيف #${toCategoryId} بواسطة ${actor.username}`,
       actor,
     );
     return { ok: true, ...(await this.listCategories(actor)) };

@@ -160,7 +160,13 @@ export class CatalogProductArchiveService {
   async toggleProductArchive(
     id: number,
     actor: AuthContext,
-    options?: { zeroStock?: boolean; archiveEntireGroup?: boolean },
+    options?: {
+      zeroStock?: boolean;
+      archiveEntireGroup?: boolean;
+      targetActive?: boolean;
+      skipStocked?: boolean;
+      suppressSideEffects?: boolean;
+    },
   ): Promise<Record<string, unknown>> {
     const result = await this.db.transaction().execute(async (trx) => {
       const initialProduct = await trx
@@ -170,7 +176,18 @@ export class CatalogProductArchiveService {
         .where(this.tenantPredicate(actor))
         .executeTakeFirst();
       if (!initialProduct) throw new AppError('Product not found', 'PRODUCT_NOT_FOUND', 404);
-      const nextActive = !initialProduct.is_active;
+      const nextActive = options?.targetActive !== undefined ? Boolean(options.targetActive) : !initialProduct.is_active;
+
+      if (options?.targetActive !== undefined && Boolean(initialProduct.is_active) === nextActive) {
+        return {
+          alreadyInState: true,
+          name: initialProduct.name,
+          styleCode: initialProduct.style_code,
+          nextActive,
+          count: 0,
+          isFashionGroup: false,
+        };
+      }
 
       let targetProductIds = [id];
       const isFashionGroupTarget = Boolean(
@@ -219,6 +236,14 @@ export class CatalogProductArchiveService {
         if (activeLoc?.id) fallbackLocationId = Number(activeLoc.id);
 
         for (const product of targetProducts) {
+          if (options?.skipStocked && Math.abs(Number(product.stock_qty || 0)) > 0.0001) {
+            throw new AppError(
+              `تم تخطي الصنف (${product.name}) لوجود رصيد مخزني (${Number(product.stock_qty || 0)})`,
+              'PRODUCT_HAS_STOCK_SKIPPED',
+              409,
+            );
+          }
+
           if (Number(product.reserved_qty || 0) > 0) {
             throw new AppError(
               targetProducts.length > 1
@@ -454,6 +479,7 @@ export class CatalogProductArchiveService {
         .execute();
 
       return {
+        alreadyInState: false,
         name: initialProduct.name,
         styleCode: initialProduct.style_code,
         nextActive,
@@ -462,36 +488,390 @@ export class CatalogProductArchiveService {
       };
     });
 
-    (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
-    const actionLabel = result.nextActive
-      ? result.isFashionGroup
-        ? 'تنشيط موديل كامل'
-        : 'تنشيط صنف'
-      : result.isFashionGroup
-        ? 'أرشفة موديل كامل'
-        : 'أرشفة صنف';
+    if (!result.alreadyInState && !options?.suppressSideEffects) {
+      (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
+      const actionLabel = result.nextActive
+        ? result.isFashionGroup
+          ? 'تنشيط موديل كامل'
+          : 'تنشيط صنف'
+        : result.isFashionGroup
+          ? 'أرشفة موديل كامل'
+          : 'أرشفة صنف';
 
-    const auditLabel = result.isFashionGroup
-      ? `${result.nextActive ? 'تم تنشيط' : 'تم أرشفة'} كامل موديل (${result.name} - كود ${result.styleCode}) بعدد ${result.count} متغيرات بواسطة ${actor.username}`
-      : `${result.nextActive ? 'تم تنشيط' : 'تم أرشفة'} الصنف ${result.name} (#${id}) بواسطة ${actor.username}`;
+      const auditLabel = result.isFashionGroup
+        ? `${result.nextActive ? 'تم تنشيط' : 'تم أرشفة'} كامل موديل (${result.name} - كود ${result.styleCode}) بعدد ${result.count} متغيرات بواسطة ${actor.username}`
+        : `${result.nextActive ? 'تم تنشيط' : 'تم أرشفة'} الصنف ${result.name} (#${id}) بواسطة ${actor.username}`;
 
-    await this.audit.log(actionLabel, auditLabel, actor);
+      await this.audit.log(actionLabel, auditLabel, actor);
+    }
 
-    const message = result.isFashionGroup
+    const message = result.alreadyInState
       ? result.nextActive
-        ? `تم تنشيط الموديل بالكامل بنجاح (${result.count} صنف/متغير)`
-        : `تم أرشفة وتعطيل الموديل بالكامل بنجاح (${result.count} صنف/متغير)`
-      : result.nextActive
-        ? 'تم تنشيط الصنف بنجاح وإعادته لدليل الأصناف النشطة'
-        : 'تم أرشفة وتعطيل الصنف بنجاح';
+        ? 'الصنف نشط بالفعل'
+        : 'الصنف مؤرشف بالفعل'
+      : result.isFashionGroup
+        ? result.nextActive
+          ? `تم تنشيط الموديل بالكامل بنجاح (${result.count} صنف/متغير)`
+          : `تم أرشفة وتعطيل الموديل بالكامل بنجاح (${result.count} صنف/متغير)`
+        : result.nextActive
+          ? 'تم تنشيط الصنف بنجاح وإعادته لدليل الأصناف النشطة'
+          : 'تم أرشفة وتعطيل الصنف بنجاح';
 
     return {
       ok: true,
       id,
       isActive: result.nextActive,
       count: result.count,
+      alreadyInState: Boolean(result.alreadyInState),
       message,
     };
+  }
+
+  async bulkArchiveProducts(
+    payload: {
+      productIds: number[];
+      targetActive: boolean;
+      zeroStock?: boolean;
+      skipStocked?: boolean;
+    },
+    actor: AuthContext,
+  ): Promise<Record<string, unknown>> {
+    const ids = Array.from(
+      new Set((payload.productIds || []).map((entry) => Number(entry)).filter((n) => Number.isInteger(n) && n > 0)),
+    ).sort((a, b) => a - b);
+
+    if (!ids.length) {
+      throw new AppError('يرجى تحديد صنف واحد على الأقل للتنفيذ.', 'PRODUCT_IDS_REQUIRED', 400);
+    }
+
+    const targetActive = Boolean(payload.targetActive);
+    const zeroStock = !targetActive && Boolean(payload.zeroStock);
+    const skipStocked = !targetActive && Boolean(payload.skipStocked) && !zeroStock;
+
+    if (zeroStock && !this.hasPermission(actor, 'canAdjustInventory')) {
+      throw new AppError(
+        'تصفير أرصدة المخزون عند الأرشفة يتطلب صلاحية تسوية المخزون (canAdjustInventory).',
+        'INVENTORY_ADJUSTMENT_FORBIDDEN',
+        403,
+      );
+    }
+
+    const existingRows = await this.db
+      .selectFrom('products')
+      .select(['id', 'name'])
+      .where(sql<boolean>`id = ANY(${ids}::bigint[])`)
+      .where(this.tenantPredicate(actor))
+      .execute();
+    const nameById = new Map<number, string>(existingRows.map((row) => [Number(row.id), String(row.name || `#${row.id}`)]));
+
+    const succeededIds: number[] = [];
+    const skipped: Array<{ id: number; name: string; code: string; reason: string }> = [];
+    const failed: Array<{ id: number; name: string; code: string; reason: string }> = [];
+
+    for (const productId of ids) {
+      const productName = nameById.get(productId) || `#${productId}`;
+      try {
+        const res = await this.toggleProductArchive(productId, actor, {
+          targetActive,
+          zeroStock,
+          skipStocked,
+          archiveEntireGroup: false,
+          suppressSideEffects: true,
+        });
+        if (res.alreadyInState) {
+          skipped.push({
+            id: productId,
+            name: productName,
+            code: 'ALREADY_IN_STATE',
+            reason: targetActive ? 'نشط بالفعل' : 'مؤرشف بالفعل',
+          });
+        } else {
+          succeededIds.push(productId);
+        }
+      } catch (err: any) {
+        const code = String(err?.code || 'ARCHIVE_FAILED');
+        const reason = String(err?.message || (targetActive ? 'تعذر تنشيط الصنف' : 'تعذر أرشفة الصنف'));
+        if (code === 'PRODUCT_HAS_STOCK_SKIPPED') {
+          skipped.push({ id: productId, name: productName, code, reason });
+        } else {
+          failed.push({ id: productId, name: productName, code, reason });
+        }
+      }
+    }
+
+    if (succeededIds.length > 0) {
+      (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
+      const actionLabel = targetActive ? 'تنشيط أصناف جماعي' : 'أرشفة أصناف جماعية';
+      const modeNote = !targetActive && zeroStock ? ' (مع تصفير الأرصدة)' : '';
+      await this.audit.log(
+        actionLabel,
+        `${targetActive ? 'تم تنشيط' : 'تمت أرشفة'} ${succeededIds.length} صنف${modeNote} من أصل ${ids.length} صنف محدد بواسطة ${actor.username}`,
+        actor,
+      );
+    }
+
+    const verb = targetActive ? 'تنشيط' : 'أرشفة';
+    let message: string;
+    if (succeededIds.length > 0 && failed.length === 0 && skipped.length === 0) {
+      message = `تم ${verb} ${succeededIds.length} صنف بنجاح.`;
+    } else if (succeededIds.length > 0) {
+      const parts = [`تم ${verb} ${succeededIds.length} صنف`];
+      if (skipped.length > 0) parts.push(`تم تخطي ${skipped.length}`);
+      if (failed.length > 0) parts.push(`تعذر ${failed.length}`);
+      message = parts.join(' · ');
+    } else if (skipped.length > 0 && failed.length === 0) {
+      message = `لم يتم تعديل أي صنف (تم تخطي ${skipped.length} صنف).`;
+    } else {
+      message = failed[0]?.reason || `تعذر ${verb} الأصناف المحددة.`;
+    }
+
+    return {
+      ok: true,
+      targetActive,
+      processed: succeededIds.length,
+      succeededIds,
+      skippedCount: skipped.length,
+      failedCount: failed.length,
+      skipped,
+      failed,
+      message,
+    };
+  }
+
+  async bulkAssignProducts(
+    payload: {
+      productIds: number[];
+      categoryId?: number;
+      supplierId?: number;
+      clearSupplier?: boolean;
+    },
+    actor: AuthContext,
+  ): Promise<{ ok: boolean; updated: number; message: string }> {
+    const ids = Array.from(
+      new Set((payload.productIds || []).map((entry) => Number(entry)).filter((n) => Number.isInteger(n) && n > 0)),
+    );
+    if (!ids.length) {
+      throw new AppError('يرجى تحديد صنف واحد على الأقل.', 'PRODUCT_IDS_REQUIRED', 400);
+    }
+
+    const hasCategory = payload.categoryId !== undefined && Number(payload.categoryId) > 0;
+    const hasSupplier = !payload.clearSupplier && payload.supplierId !== undefined && Number(payload.supplierId) > 0;
+    const clearSupplier = Boolean(payload.clearSupplier);
+
+    if (!hasCategory && !hasSupplier && !clearSupplier) {
+      throw new AppError('يرجى اختيار القسم أو المورد المطلوب تطبيقه على الأصناف المحددة.', 'BULK_ASSIGN_EMPTY', 400);
+    }
+
+    const categoryId = hasCategory ? Number(payload.categoryId) : undefined;
+    const supplierId = hasSupplier ? Number(payload.supplierId) : undefined;
+
+    let categoryName = '';
+    if (categoryId !== undefined) {
+      const cat = await this.db
+        .selectFrom('product_categories')
+        .select(['id', 'name'])
+        .where('id', '=', categoryId)
+        .where('is_active', '=', true)
+        .where(this.tenantPredicate(actor))
+        .executeTakeFirst();
+      if (!cat) throw new AppError('القسم المختار غير موجود أو معطّل.', 'CATEGORY_NOT_FOUND', 404);
+      categoryName = String(cat.name || '');
+    }
+
+    let supplierName = '';
+    if (supplierId !== undefined) {
+      const sup = await this.db
+        .selectFrom('suppliers')
+        .select(['id', 'name'])
+        .where('id', '=', supplierId)
+        .where('is_active', '=', true)
+        .where(this.tenantPredicate(actor))
+        .executeTakeFirst();
+      if (!sup) throw new AppError('المورد المختار غير موجود أو معطّل.', 'SUPPLIER_NOT_FOUND', 404);
+      supplierName = String(sup.name || '');
+    }
+
+    const updatedRows = await this.db.transaction().execute(async (trx) => {
+      return trx
+        .updateTable('products')
+        .set({
+          ...(categoryId !== undefined ? { category_id: categoryId } : {}),
+          ...(clearSupplier
+            ? { supplier_id: null }
+            : supplierId !== undefined
+              ? { supplier_id: supplierId }
+              : {}),
+          catalog_updated_at: sql`NOW()`,
+          updated_at: sql`NOW()`,
+        })
+        .where(sql<boolean>`id = ANY(${ids}::bigint[])`)
+        .where(this.tenantPredicate(actor))
+        .returning('id')
+        .execute();
+    });
+
+    const updated = updatedRows.length;
+    if (updated > 0) {
+      (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
+      const details: string[] = [];
+      if (categoryId !== undefined) details.push(`القسم: ${categoryName || `#${categoryId}`}`);
+      if (clearSupplier) details.push('إزالة المورد');
+      else if (supplierId !== undefined) details.push(`المورد: ${supplierName || `#${supplierId}`}`);
+      await this.audit.log(
+        'تحديث جماعي للأصناف',
+        `تم تحديث ${updated} صنف (${details.join(' · ')}) بواسطة ${actor.username}`,
+        actor,
+      );
+    }
+
+    return {
+      ok: true,
+      updated,
+      message: updated > 0 ? `تم تحديث ${updated} صنف بنجاح.` : 'لم يتم العثور على أصناف مطابقة للتحديث.',
+    };
+  }
+
+  async bulkGenerateBarcodes(
+    payload: { productIds: number[]; prefix?: string; onlyMissing?: boolean },
+    actor: AuthContext,
+  ): Promise<{
+    ok: boolean;
+    updated: number;
+    skipped: number;
+    generated: Array<{ id: number; name: string; barcode: string }>;
+    message: string;
+  }> {
+    const ids = Array.from(
+      new Set((payload.productIds || []).map((entry) => Number(entry)).filter((n) => Number.isInteger(n) && n > 0)),
+    ).sort((a, b) => a - b);
+
+    if (!ids.length) {
+      throw new AppError('يرجى تحديد صنف واحد على الأقل لتوليد الباركود.', 'PRODUCT_IDS_REQUIRED', 400);
+    }
+
+    const onlyMissing = payload.onlyMissing !== false;
+    const rawPrefix = String(payload.prefix || '').trim();
+    const cleanPrefix = rawPrefix.toUpperCase() === 'ZS' ? '' : rawPrefix.replace(/[^A-Za-z0-9-]/g, '').slice(0, 6);
+    const isNumericPrefix = /^\d+$/.test(cleanPrefix);
+
+    const [targetProducts, existingProductBarcodes, existingUnitBarcodes] = await Promise.all([
+      this.db
+        .selectFrom('products')
+        .select(['id', 'name', 'barcode'])
+        .where(sql<boolean>`id = ANY(${ids}::bigint[])`)
+        .where(this.tenantPredicate(actor))
+        .orderBy('id', 'asc')
+        .execute(),
+      this.db
+        .selectFrom('products')
+        .select('barcode')
+        .where('barcode', 'is not', null)
+        .where(this.tenantPredicate(actor))
+        .execute(),
+      this.db
+        .selectFrom('product_units')
+        .select('barcode')
+        .where('barcode', 'is not', null)
+        .where(this.tenantPredicate(actor))
+        .execute(),
+    ]);
+
+    const usedBarcodes = new Set<string>();
+    for (const row of existingProductBarcodes) {
+      const code = String(row.barcode || '').trim().toLowerCase();
+      if (code) usedBarcodes.add(code);
+    }
+    for (const row of existingUnitBarcodes) {
+      const code = String(row.barcode || '').trim().toLowerCase();
+      if (code) usedBarcodes.add(code);
+    }
+
+    const randomDigits = (length: number, noLeadingZero: boolean): string => {
+      let out = '';
+      for (let i = 0; i < length; i += 1) {
+        const minDigit = i === 0 && noLeadingZero ? 1 : 0;
+        out += String(minDigit + Math.floor(Math.random() * (10 - minDigit)));
+      }
+      return out;
+    };
+
+    const nextUniqueBarcode = (): string => {
+      for (let attempt = 0; attempt < 500; attempt += 1) {
+        let candidate = '';
+        if (!cleanPrefix) {
+          candidate = randomDigits(8, true);
+        } else if (isNumericPrefix) {
+          const needed = Math.max(4, 8 - cleanPrefix.length);
+          const evenPad = (cleanPrefix.length + needed) % 2 === 0 ? needed : needed + 1;
+          candidate = `${cleanPrefix}${randomDigits(evenPad, false)}`;
+        } else {
+          candidate = `${cleanPrefix}${randomDigits(6, false)}`;
+        }
+        const key = candidate.toLowerCase();
+        if (!usedBarcodes.has(key)) {
+          usedBarcodes.add(key);
+          return candidate;
+        }
+      }
+      let seq = Number(String(Date.now()).slice(-8));
+      while (usedBarcodes.has(`${cleanPrefix}${seq}`.toLowerCase())) {
+        seq += 1;
+      }
+      const fallback = cleanPrefix ? `${cleanPrefix}${seq}` : `2${String(seq).padStart(7, '0').slice(-7)}`;
+      usedBarcodes.add(fallback.toLowerCase());
+      return fallback;
+    };
+
+    const generated: Array<{ id: number; name: string; barcode: string }> = [];
+    let skipped = 0;
+
+    await this.db.transaction().execute(async (trx) => {
+      for (const product of targetProducts) {
+        const currentBarcode = String(product.barcode || '').trim();
+        if (onlyMissing && currentBarcode) {
+          skipped += 1;
+          continue;
+        }
+        const productId = Number(product.id);
+        const candidate = nextUniqueBarcode();
+
+        await trx
+          .updateTable('products')
+          .set({ barcode: candidate, catalog_updated_at: sql`NOW()`, updated_at: sql`NOW()` })
+          .where('id', '=', productId)
+          .where(this.tenantPredicate(actor))
+          .execute();
+
+        await trx
+          .updateTable('product_units')
+          .set({ barcode: candidate, updated_at: sql`NOW()` })
+          .where('product_id', '=', productId)
+          .where('is_base_unit', '=', true)
+          .where(this.tenantPredicate(actor))
+          .where((eb) => eb.or([eb('barcode', 'is', null), sql<boolean>`TRIM(barcode) = ''`]))
+          .execute();
+
+        generated.push({ id: productId, name: String(product.name || `#${productId}`), barcode: candidate });
+      }
+    });
+
+    if (generated.length > 0) {
+      (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
+      await this.audit.log(
+        'توليد باركود جماعي',
+        `تم توليد باركود تلقائي لعدد ${generated.length} صنف${skipped > 0 ? ` (تم تخطي ${skipped} لديها باركود بالفعل)` : ''} بواسطة ${actor.username}`,
+        actor,
+      );
+    }
+
+    const message =
+      generated.length > 0
+        ? skipped > 0
+          ? `تم توليد باركود لعدد ${generated.length} صنف، وتخطي ${skipped} صنف لديه باركود بالفعل.`
+          : `تم توليد باركود تلقائي لعدد ${generated.length} صنف بنجاح.`
+        : 'جميع الأصناف المحددة لديها باركود مسجل بالفعل.';
+
+    return { ok: true, updated: generated.length, skipped, generated, message };
   }
 
   async getProduct(id: number, actor: AuthContext): Promise<Record<string, unknown>> {

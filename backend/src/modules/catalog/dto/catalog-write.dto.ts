@@ -20,7 +20,7 @@
  *   NO body at all.
  */
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsNumber, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsBoolean, IsNumber, IsOptional, IsString, ValidateNested } from 'class-validator';
 
 export class TransferCategoryProductsDto {
   @IsNumber()
@@ -107,4 +107,56 @@ export class ToggleProductArchiveDto {
   @IsOptional()
   @IsBoolean()
   archiveEntireGroup?: boolean;
+}
+
+export class BulkArchiveProductsDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsNumber({}, { each: true })
+  productIds!: number[];
+
+  @IsBoolean()
+  targetActive!: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  zeroStock?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  skipStocked?: boolean;
+}
+
+export class BulkAssignProductsDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsNumber({}, { each: true })
+  productIds!: number[];
+
+  @IsOptional()
+  @IsNumber()
+  categoryId?: number;
+
+  @IsOptional()
+  @IsNumber()
+  supplierId?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  clearSupplier?: boolean;
+}
+
+export class BulkGenerateBarcodesDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsNumber({}, { each: true })
+  productIds!: number[];
+
+  @IsOptional()
+  @IsString()
+  prefix?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  onlyMissing?: boolean;
 }

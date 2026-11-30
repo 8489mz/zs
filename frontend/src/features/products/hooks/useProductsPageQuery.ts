@@ -10,6 +10,9 @@ export function useProductsPageQuery(params: ProductsListParams) {
     groupFashion: params.groupFashion,
     q: params.q,
     view: params.view && params.view !== 'all' ? params.view : undefined,
+    categoryId: params.categoryId || undefined,
+    supplierId: params.supplierId || undefined,
+    locationId: params.locationId || undefined,
     sortBy: params.sortBy,
     sortDir: params.sortDir,
   });

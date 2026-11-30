@@ -378,6 +378,33 @@ export class CatalogProductService {
     return this.archiveService.toggleProductArchive(id, actor, options);
   }
 
+  async bulkArchiveProducts(
+    payload: { productIds: number[]; targetActive: boolean; zeroStock?: boolean; skipStocked?: boolean },
+    actor: AuthContext,
+  ): Promise<Record<string, unknown>> {
+    return this.archiveService.bulkArchiveProducts(payload, actor);
+  }
+
+  async bulkAssignProducts(
+    payload: { productIds: number[]; categoryId?: number; supplierId?: number; clearSupplier?: boolean },
+    actor: AuthContext,
+  ): Promise<{ ok: boolean; updated: number; message: string }> {
+    return this.archiveService.bulkAssignProducts(payload, actor);
+  }
+
+  async bulkGenerateBarcodes(
+    payload: { productIds: number[]; prefix?: string; onlyMissing?: boolean },
+    actor: AuthContext,
+  ): Promise<{
+    ok: boolean;
+    updated: number;
+    skipped: number;
+    generated: Array<{ id: number; name: string; barcode: string }>;
+    message: string;
+  }> {
+    return this.archiveService.bulkGenerateBarcodes(payload, actor);
+  }
+
   async getProduct(id: number, actor: AuthContext): Promise<Record<string, unknown>> {
     return this.archiveService.getProduct(id, actor);
   }

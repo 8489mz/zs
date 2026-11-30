@@ -390,8 +390,8 @@ export class CatalogProductListService {
     //    - 'low' view defaults to least stock first (stock ASC).
     //    - 'out' view defaults to category then name (category ASC, name ASC).
     //    - 'all' and all other views default to newest products first (id DESC) as fetched from DB.
-    const effectiveSortBy = sortBy || (view === 'low' ? 'stock' : view === 'out' ? 'category' : 'id');
-    const effectiveSortDir = sortDir || (view === 'low' ? 'asc' : view === 'out' ? 'asc' : 'desc');
+    const effectiveSortBy = sortBy || (view === 'low' || view === 'negative' ? 'stock' : view === 'out' ? 'category' : 'id');
+    const effectiveSortDir = sortDir || (view === 'low' || view === 'negative' ? 'asc' : view === 'out' ? 'asc' : 'desc');
     // Fashion pages are counted by models, never by individual sizes.
     const groupedFashion = String(query.groupFashion || '') === 'true';
 
@@ -711,6 +711,9 @@ export class CatalogProductListService {
       if (context.view !== 'all') {
         if (context.view === 'low' && !(stock <= minStock)) return false;
         if (context.view === 'out' && !(stock <= 0)) return false;
+        if (context.view === 'negative' && !(stock < 0)) return false;
+        if (context.view === 'no_price' && !(Number(product.retail_price || 0) <= 0)) return false;
+        if (context.view === 'no_barcode' && String(product.barcode || '').trim().length > 0) return false;
         if (context.view === 'offers' && offerCount <= 0 && !product.bom_id) return false;
         if (context.view === 'special' && customerPriceCount <= 0) return false;
       }
