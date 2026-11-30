@@ -10,6 +10,7 @@ import { Database } from '../../database/database.types';
 import { TransactionHelper } from '../../database/helpers/transaction.helper';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
+import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
 import { IdempotencyService } from '../../core/idempotency/idempotency.service';
 import { WhatsAppGatewayService } from '../settings/services/whatsapp-gateway.service';
 import {
@@ -43,6 +44,7 @@ export class ReturnsService extends ExchangeReturnPort {
     private readonly accountingPosting: AccountingPostingService,
     private readonly idempotency: IdempotencyService,
     @Optional() private readonly whatsappService?: WhatsAppGatewayService,
+    @Optional() private readonly cashDrawerService?: CashDrawerBalancePort,
   ) {
     super();
     this.reads = new ReturnsReadsService({
@@ -60,6 +62,7 @@ export class ReturnsService extends ExchangeReturnPort {
       scope: this.scope.bind(this),
       tenantPredicate: this.tenantPredicate.bind(this),
       tenantFields: this.tenantFields.bind(this),
+      cashDrawerService: this.cashDrawerService,
     });
     this.createService = new ReturnsCreateService({
       db: this.db,

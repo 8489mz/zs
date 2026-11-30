@@ -27,6 +27,8 @@ export interface CreateSupplierPaymentSchedulePayload {
 
 export interface SettleSupplierPaymentSchedulePayload {
   amount?: number;
+  paymentChannel?: 'cash' | 'bank' | 'card' | 'wallet' | 'instapay';
+  cashSource?: 'cash_drawer' | 'main_treasury';
   note?: string;
   branchId?: number;
   locationId?: number;

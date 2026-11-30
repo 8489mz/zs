@@ -146,8 +146,21 @@ export async function postIdempotentSupplierInstallment(
     const stored = localStorage.getItem(keyName);
     if (stored) recorded = JSON.parse(stored);
   } catch { throw new Error('تعذر قراءة بيانات محاولة سداد القسط السابقة'); }
-  if (recorded && recorded.body !== body) {
-    throw new Error('توجد محاولة سداد قسط غير محسومة؛ استخدم نفس المبلغ ووسيلة الدفع حتى تتأكد من نتيجتها');
+  if (recorded) {
+    const existingStatusPath = `/api/operations/supplier_schedule_settlement/${encodeURIComponent(recorded.key)}/status`;
+    const status = await http<{ status: string; documentId?: string | null }>(existingStatusPath);
+    // A document identifier alone cannot override a non-committed operation state.
+    // Only the authoritative committed status proves settlement succeeded.
+    if (status.status === 'committed') {
+      localStorage.removeItem(keyName);
+      return http(`/api/suppliers/${supplierId}/payment-schedule`);
+    }
+    if (status.status === 'failed' || status.status === 'not_found') {
+      localStorage.removeItem(keyName);
+      recorded = null;
+    } else {
+      throw new Error('سداد القسط قيد التنفيذ أو يحتاج مصالحة؛ لا تعاود سداد المبلغ الآن');
+    }
   }
   if (!recorded) {
     if (typeof crypto?.randomUUID !== 'function') throw new Error('تعذر إصدار مفتاح آمن لسداد القسط');
@@ -155,25 +168,21 @@ export async function postIdempotentSupplierInstallment(
     localStorage.setItem(keyName, JSON.stringify(recorded));
   }
   const statusPath = `/api/operations/supplier_schedule_settlement/${encodeURIComponent(recorded.key)}/status`;
-  if (localStorage.getItem(keyName) && recorded) {
-    const status = await http<{ status: string; documentId?: string | null }>(statusPath);
-    // A document identifier alone cannot override a non-committed operation state.
-    // Only the authoritative committed status proves settlement succeeded.
-    if (status.status === 'committed') {
-      localStorage.removeItem(keyName);
-      return http(`/api/suppliers/${supplierId}/payment-schedule`);
-    }
-    if (!['not_found', 'failed'].includes(status.status)) {
-      throw new Error('سداد القسط قيد التنفيذ أو يحتاج مصالحة؛ لا تعاود سداد المبلغ الآن');
-    }
-    if (status.status === 'failed') {
-      localStorage.removeItem(keyName);
-      throw new Error('فشل السداد السابق ولم يتم ترحيله؛ أصلح البيانات قبل محاولة جديدة');
-    }
+  let result: unknown;
+  try {
+    result = await http(path, {
+      method: 'POST', body, headers: { 'x-idempotency-key': recorded.key },
+    });
+  } catch (error) {
+    try {
+      const outcome = await http<{ status: string }>(statusPath);
+      if (outcome.status === 'failed' || outcome.status === 'not_found') {
+        const stored = localStorage.getItem(keyName);
+        if (stored && (JSON.parse(stored) as { key?: string }).key === recorded.key) localStorage.removeItem(keyName);
+      }
+    } catch { /* Unknown commit outcome: retain stable key for recovery. */ }
+    throw error;
   }
-  const result = await http(path, {
-    method: 'POST', body, headers: { 'x-idempotency-key': recorded.key },
-  });
   localStorage.removeItem(keyName);
   return result;
 }

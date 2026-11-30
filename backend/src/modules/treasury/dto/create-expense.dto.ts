@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsNumber, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
+import { IsDateString, IsIn, IsNumber, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
 
 export class CreateExpenseDto {
   @IsString()
@@ -40,4 +40,8 @@ export class CreateExpenseDto {
   @IsNumber()
   @Min(1)
   costCenterId?: number;
+
+  @IsOptional()
+  @IsIn(['cash_drawer', 'main_treasury'])
+  cashSource?: 'cash_drawer' | 'main_treasury';
 }

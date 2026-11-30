@@ -152,6 +152,10 @@ export class CashDrawerAuthService {
     approvalSecret: string,
     auth: AuthContext,
   ): Promise<void> {
+    if (movementType === 'drawer_transfer') {
+      await this.assertManagerPin(approvalSecret, auth);
+      return;
+    }
     await this.assertCurrentUserPassword(approvalSecret, auth);
   }
 }

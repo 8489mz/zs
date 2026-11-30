@@ -464,28 +464,40 @@ export function assertCashDrawerNote(note: string, code = 'NOTE_REQUIRED', minLe
     throw new AppError('اكتب سبب العملية', code, 400);
   }
 }
-export type CashDrawerMovementType = 'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment';
+export type CashDrawerMovementType = 'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment' | 'drawer_transfer';
 export function normalizeCashDrawerMovementType(type?: string): CashDrawerMovementType {
   const raw = String(type || '').trim();
   if (raw === '') return 'cash_in';
-  if (raw === 'cash_in' || raw === 'cash_out' || raw === 'safe_drop' || raw === 'safe_replenishment') return raw;
+  if (
+    raw === 'cash_in' ||
+    raw === 'cash_out' ||
+    raw === 'safe_drop' ||
+    raw === 'safe_replenishment' ||
+    raw === 'drawer_transfer'
+  ) {
+    return raw;
+  }
   throw new AppError('نوع حركة الدرج غير معروف', 'DRAWER_MOVEMENT_TYPE_UNKNOWN', 400);
 }
 export function isCashDrawerTransferType(type: CashDrawerMovementType): boolean {
   return type === 'safe_drop' || type === 'safe_replenishment';
 }
+export function isDrawerToDrawerTransferType(type: CashDrawerMovementType): boolean {
+  return type === 'drawer_transfer';
+}
 export function toSignedCashDrawerAmount(type: CashDrawerMovementType, amount: number): number {
-  return type === 'cash_out' || type === 'safe_drop' ? -Math.abs(amount) : Math.abs(amount);
+  return type === 'cash_out' || type === 'safe_drop' || type === 'drawer_transfer'
+    ? -Math.abs(amount)
+    : Math.abs(amount);
 }
 // INV-DRAWER-MONEY-IN-NO-PASSWORD: only money-OUT movements need a
 // password — cash leaves the drawer, so the approval secret (the
-// cashier's own password, manager PIN fallback) proves who moved it
-// out. Money-IN (cash_in, safe_replenishment) enters the drawer, so
-// there is no loss to guard and no secret is required. The caller
-// (recordCashMovement) gates on this; the close confirmation and the
-// shift-open confirmation are separate gates and stay unchanged.
+// cashier's own password, manager PIN fallback; or strict manager
+// approval for drawer_transfer) proves who moved it out. Money-IN
+// (cash_in, safe_replenishment) enters the drawer, so there is no
+// loss to guard and no secret is required.
 export function isCashDrawerOutboundType(type: CashDrawerMovementType): boolean {
-  return type === 'cash_out' || type === 'safe_drop';
+  return type === 'cash_out' || type === 'safe_drop' || type === 'drawer_transfer';
 }
 /**
  * Shift variance at the tenant's minor unit. digits is required: the old

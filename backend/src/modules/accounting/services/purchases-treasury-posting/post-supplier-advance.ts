@@ -220,6 +220,7 @@ export class PostSupplierAdvanceService {
         'l.supplier_id',
         'l.amount',
         'l.payment_channel',
+        sql<string | null>`to_jsonb(l)->>'cash_source'`.as('cash_source'),
         'l.note',
         'l.created_by',
         'l.created_at',
@@ -271,9 +272,25 @@ export class PostSupplierAdvanceService {
       settings.cash_account_id,
       '1110',
     );
+    const isMainTreasuryCash =
+      (settlement.payment_channel || 'cash') === 'cash' && String(settlement.cash_source || '') === 'main_treasury';
+    let resolvedCashAccountId = cashAccountId;
+    if (isMainTreasuryCash) {
+      const safeAccount = await queryable
+        .selectFrom('accounting_accounts')
+        .select(['id'])
+        .where('tenant_id', '=', scope.tenantId)
+        .where('code', '=', '1111')
+        .where('account_type', '=', 'asset')
+        .where('normal_balance', '=', 'debit')
+        .where('is_cash_bank', '=', true)
+        .where('is_active', '=', true)
+        .executeTakeFirst();
+      if (safeAccount?.id) resolvedCashAccountId = Number(safeAccount.id);
+    }
     const paymentAccountId =
       (settlement.payment_channel || 'cash') === 'cash'
-        ? cashAccountId
+        ? resolvedCashAccountId
         : await this.resolveAccountWithFallback(queryable, scope.tenantId, settings.bank_account_id, '1120');
     const lines: JournalLineDraft[] = [];
     const addBookLine = (line: JournalLineDraft) => this.addLine(lines, line, bookDigits);

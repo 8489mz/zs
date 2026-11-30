@@ -438,6 +438,7 @@ export class PostCustomerPaymentExpenseService {
         'branch_id',
         'location_id',
         'cost_center_id',
+        sql<string | null>`to_jsonb(expenses)->>'cash_source'`.as('cash_source'),
         'created_by',
         'created_at',
       ])
@@ -472,12 +473,26 @@ export class PostCustomerPaymentExpenseService {
     );
     const expenseLabel = expenseTitle || 'مصروف عام';
 
-    const cashAccountId = await this.resolveAccountWithFallback(
+    const defaultCashAccountId = await this.resolveAccountWithFallback(
       queryable,
       scope.tenantId,
       settings.cash_account_id,
       '1110',
     );
+    let cashAccountId = defaultCashAccountId;
+    if (String((expense as { cash_source?: string | null }).cash_source || '') === 'main_treasury') {
+      const safeAccount = await queryable
+        .selectFrom('accounting_accounts')
+        .select(['id'])
+        .where('tenant_id', '=', scope.tenantId)
+        .where('code', '=', '1111')
+        .where('account_type', '=', 'asset')
+        .where('normal_balance', '=', 'debit')
+        .where('is_cash_bank', '=', true)
+        .where('is_active', '=', true)
+        .executeTakeFirst();
+      if (safeAccount?.id) cashAccountId = Number(safeAccount.id);
+    }
 
     // Current expense flow is cash-based and does not persist payment method.
     // Use cash account credit to match existing treasury transaction behavior (txn_type: expense, negative amount).

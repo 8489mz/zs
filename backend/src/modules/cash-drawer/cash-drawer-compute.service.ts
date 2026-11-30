@@ -122,6 +122,7 @@ export class CashDrawerComputeService {
           select sum(sp.amount)
           from supplier_payments sp
           where sp.tenant_id = ${scope.tenantId} and coalesce(sp.payment_channel,'cash') = 'cash'
+            and coalesce(to_jsonb(sp)->>'cash_source', 'cash_drawer') != 'main_treasury'
             and sp.created_by = ${openerId} and sp.created_at >= ${shift.created_at}
             and (${shift.closed_at || null}::timestamptz is null or sp.created_at <= ${shift.closed_at || null})
             and (${shift.branch_id || null}::int is null or sp.branch_id is null or sp.branch_id = ${Number(shift.branch_id || 0) || null})
@@ -157,6 +158,7 @@ export class CashDrawerComputeService {
       from expenses e
       where e.tenant_id = ${scope.tenantId} and e.created_by = ${openerId}
         and e.cancelled_at is null
+        and coalesce(to_jsonb(e)->>'cash_source', 'cash_drawer') != 'main_treasury'
         and e.created_at >= ${shift.created_at}
         and (${shift.closed_at || null}::timestamptz is null or e.created_at <= ${shift.closed_at || null})
         and (${shift.branch_id || null}::int is null or e.branch_id is null or e.branch_id = ${Number(shift.branch_id || 0) || null})

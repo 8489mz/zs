@@ -29,6 +29,7 @@ export interface ExpenseFormRequestPayload {
   branchId: string;
   locationId: string;
   costCenterId?: string;
+  cashSource?: 'cash_drawer' | 'main_treasury';
 }
 
 /** The exact body sent to POST /api/expenses, minus the requestKey. */
@@ -40,6 +41,7 @@ export interface ExpenseRequestPayload {
   branchId?: number;
   locationId?: number;
   costCenterId?: number;
+  cashSource?: 'cash_drawer' | 'main_treasury';
 }
 
 export interface ExpenseRequestAttempt {
@@ -64,6 +66,7 @@ export function normalizeExpenseRequestPayload(
     ...(payload.branchId ? { branchId: Number(payload.branchId) } : {}),
     ...(payload.locationId ? { locationId: Number(payload.locationId) } : {}),
     ...(payload.costCenterId ? { costCenterId: Number(payload.costCenterId) } : {}),
+    ...(payload.cashSource ? { cashSource: payload.cashSource } : {}),
   };
 }
 
@@ -82,6 +85,7 @@ export function expenseRequestFingerprint(payload: ExpenseRequestPayload): strin
     payload.branchId ?? null,
     payload.locationId ?? null,
     payload.costCenterId ?? null,
+    payload.cashSource ?? null,
   ]);
 }
 

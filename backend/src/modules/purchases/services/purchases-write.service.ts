@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Kysely } from '../../../database/kysely';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -19,6 +19,7 @@ import {
 } from '../dto/create-party-payment.dto';
 import { UpsertPurchaseDto } from '../dto/upsert-purchase.dto';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
+import { CashDrawerBalancePort } from '../../../common/utils/cash-drawer-balance.port';
 import { PurchasesFinanceService } from './purchases-finance.service';
 import { PurchasesQueryService } from './purchases-query.service';
 import { PurchasesWriteReceiveGoodsService } from './purchases-write-receive-goods.service';
@@ -69,6 +70,7 @@ export class PurchasesWriteService {
     private readonly queryService: PurchasesQueryService,
     private readonly accountingPosting: AccountingPostingService,
     private readonly idempotency: IdempotencyService,
+    @Optional() private readonly cashDrawerService?: CashDrawerBalancePort,
   ) {
     this.repricing = new PurchasesWriteRepricingService();
     this.sharedHelpersService = new PurchasesWriteSharedHelpersService({
@@ -115,6 +117,7 @@ export class PurchasesWriteService {
       queryService: this.queryService,
       accountingPosting: this.accountingPosting,
       idempotency: this.idempotency,
+      cashDrawerService: this.cashDrawerService,
     });
     this.customerPaymentsService = new PurchasesWriteCustomerPaymentsService({
       db: this.db,

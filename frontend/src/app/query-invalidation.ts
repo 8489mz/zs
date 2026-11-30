@@ -196,6 +196,8 @@ export async function invalidateAccountsDomain(queryClient: QueryClient, activeC
     queryClient.invalidateQueries({ queryKey: queryKeys.productsSuppliers }),
     queryClient.invalidateQueries({ queryKey: queryKeys.customerBalances }),
     queryClient.invalidateQueries({ queryKey: queryKeys.supplierBalances }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.treasury }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.cashierShifts }),
   ];
   if (activeCustomerId) tasks.push(queryClient.invalidateQueries({ queryKey: queryKeys.customerLedger(activeCustomerId) }));
   if (activeSupplierId) tasks.push(queryClient.invalidateQueries({ queryKey: queryKeys.supplierLedger(activeSupplierId) }));

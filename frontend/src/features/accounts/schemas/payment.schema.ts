@@ -35,6 +35,9 @@ export const supplierPaymentSchema = z.object({
   amount: z.coerce.number().positive('المبلغ يجب أن يكون أكبر من صفر'),
   note: z.string().optional(),
   paymentChannel: z.enum(['cash','bank','card','wallet','instapay']).optional(),
+  /* INV-DRAWER-NO-NEGATIVE-SUPPLIER-PAYOUT: explicit cash payout source so
+   * treasury/safe disbursements never drive an open POS cash drawer negative. */
+  cashSource: z.enum(['cash_drawer', 'main_treasury']).optional(),
   /* INV-INSTAPAY-FIELD-MISSING: the supplier InstaPay account number
    * (IPA) this payment was sent to; the form shows the field only
    * when the channel is InstaPay. */

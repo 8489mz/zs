@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { AuditService } from '../../core/audit/audit.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
@@ -7,6 +7,11 @@ import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { TransactionHelper } from '../../database/helpers/transaction.helper';
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
+import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
+import {
+  assertCashDrawerSufficientForPayout,
+  resolveSupplierCashSource,
+} from '../../common/utils/cash-drawer-payout.util';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CancelExpenseDto } from './dto/cancel-expense.dto';
 import { CreateTreasuryTransferDto } from './dto/create-treasury-transfer.dto';
@@ -32,6 +37,7 @@ export class TreasuryService {
     private readonly tx: TransactionHelper,
     private readonly audit: AuditService,
     private readonly accountingPosting: AccountingPostingService,
+    @Optional() private readonly cashDrawerService?: CashDrawerBalancePort,
   ) {}
 
   async listExpenses(query: Record<string, unknown>, auth: AuthContext): Promise<Record<string, unknown>> {
@@ -278,32 +284,85 @@ export class TreasuryService {
         }
         return { expenseId: Number(completed.id), idempotent: true };
       }
-      const insert = await sql<{ id: number }>`
-        INSERT INTO expenses (title, amount, expense_date, note, branch_id, location_id, cost_center_id, created_by, tenant_id, account_id, request_key)
-        VALUES (
-          ${title},
-          ${amount},
-          ${expenseDate},
-          ${note},
-          ${branchId},
-          ${locationId},
-          ${costCenterId},
-          ${auth.userId},
-          ${scope.tenantId},
-          ${scope.accountId},
-          ${requestKey}
-        )
-        RETURNING id
-      `.execute(trx);
+      // INV-DRAWER-NO-NEGATIVE-OUTFLOW: lock caller's open cashier shift when
+      // paying an expense from cash_drawer and refuse any payout exceeding live expected cash.
+      let openShiftId: number | null = null;
+      if (this.cashDrawerService || payload.cashSource) {
+        let shiftQuery = trx
+          .selectFrom('cashier_shifts')
+          .select(['id'])
+          .where('opened_by', '=', auth.userId)
+          .where('status', '=', 'open')
+          .where('tenant_id', '=', scope.tenantId)
+          .orderBy('id', 'desc');
+        if (payload.cashSource !== 'main_treasury') {
+          shiftQuery = shiftQuery.forUpdate();
+        }
+        const openShiftRow = await shiftQuery.executeTakeFirst();
+        openShiftId = openShiftRow ? Number(openShiftRow.id) : null;
+      }
+      const { cashSource: resolvedCashSource, requiresDrawerCheck } = resolveSupplierCashSource({
+        paymentChannel: 'cash',
+        requestedCashSource: payload.cashSource,
+        hasOpenShift: openShiftId != null,
+      });
+      if (requiresDrawerCheck && openShiftId != null && this.cashDrawerService) {
+        const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(openShiftId, auth, trx);
+        assertCashDrawerSufficientForPayout({
+          amount,
+          expectedCash,
+          digits,
+          blindBalance: auth.role === 'cashier',
+        });
+      }
+
+      const insert = payload.cashSource
+        ? await sql<{ id: number }>`
+            INSERT INTO expenses (title, amount, expense_date, note, branch_id, location_id, cost_center_id, cash_source, created_by, tenant_id, account_id, request_key)
+            VALUES (
+              ${title},
+              ${amount},
+              ${expenseDate},
+              ${note},
+              ${branchId},
+              ${locationId},
+              ${costCenterId},
+              ${resolvedCashSource},
+              ${auth.userId},
+              ${scope.tenantId},
+              ${scope.accountId},
+              ${requestKey}
+            )
+            RETURNING id
+          `.execute(trx)
+        : await sql<{ id: number }>`
+            INSERT INTO expenses (title, amount, expense_date, note, branch_id, location_id, cost_center_id, created_by, tenant_id, account_id, request_key)
+            VALUES (
+              ${title},
+              ${amount},
+              ${expenseDate},
+              ${note},
+              ${branchId},
+              ${locationId},
+              ${costCenterId},
+              ${auth.userId},
+              ${scope.tenantId},
+              ${scope.accountId},
+              ${requestKey}
+            )
+            RETURNING id
+          `.execute(trx);
 
       const expenseId = Number(insert.rows[0]?.id || 0);
+      const expenseCashSourceSuffix =
+        resolvedCashSource === 'main_treasury' && payload.cashSource === 'main_treasury' ? ' - الخزينة الرئيسية' : '';
 
       await trx
         .insertInto('treasury_transactions')
         .values({
           txn_type: 'expense',
           amount: -amount,
-          note: 'مصروف: ' + title,
+          note: 'مصروف: ' + title + expenseCashSourceSuffix,
           reference_type: 'expense',
           reference_id: expenseId,
           branch_id: branchId,

@@ -3,13 +3,18 @@
 // component with the movement values and callbacks.
 
 import { useTranslation } from 'react-i18next';
-import { XIcon } from '@/shared/components/icons/AppIcons';
+import { AlertTriangleIcon, XIcon } from '@/shared/components/icons/AppIcons';
 import { Field } from '@/shared/ui/field';
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import { CustomSelect } from '@/shared/ui/custom-select';
-import { isCashDrawerTransferType } from '@/features/cash-drawer/lib/cash-drawer-movement-request-key';
+import {
+  isCashDrawerOutboundMovementType,
+  isCashDrawerTransferType,
+  isDrawerToDrawerTransferType,
+} from '@/features/cash-drawer/lib/cash-drawer-movement-request-key';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
 import { SubmitButton } from '@/shared/components/submit-button';
+import { formatCurrency } from '@/lib/format';
 import type { CashBankAccountRow } from '@/features/cash-drawer/hooks/useCounterpartAccounts';
 import type { MovementValues } from '@/features/cash-drawer/hooks/useCashDrawerPageController';
 import type { CashierShift } from '@/types/domain';
@@ -21,6 +26,7 @@ interface CashDrawerMovementFormProps {
   openOptions: CashierShift[];
   myOpenShift?: CashierShift | null;
   isManager?: boolean;
+  isBlindCloseMode?: boolean;
   cashBankAccounts: CashBankAccountRow[];
   accountsLoadFailed: boolean;
   accountsLoadForbidden: boolean;
@@ -35,6 +41,7 @@ export function CashDrawerMovementForm({
   openOptions,
   myOpenShift,
   isManager,
+  isBlindCloseMode = false,
   cashBankAccounts,
   accountsLoadFailed,
   accountsLoadForbidden,
@@ -43,6 +50,22 @@ export function CashDrawerMovementForm({
   onCloseForm,
 }: CashDrawerMovementFormProps) {
   const { t } = useTranslation();
+  const watchedShiftId = String(movementForm.watch('shiftId') || '');
+  const watchedType = movementForm.watch('type');
+  const watchedAmount = Number(movementForm.watch('amount') || 0);
+  const watchedTargetShiftId = String(movementForm.watch('targetShiftId') || '');
+  const sourceShift =
+    openOptions.find((shift) => String(shift.id) === watchedShiftId) || myOpenShift || openOptions[0] || null;
+  const isDrawerToDrawer = isDrawerToDrawerTransferType(watchedType);
+  const isOutbound = isCashDrawerOutboundMovementType(watchedType);
+  const sourceBranchId = String(sourceShift?.branchId || '');
+  const sameBranchTargetShifts = openOptions.filter(
+    (shift) => String(shift.id) !== String(sourceShift?.id || watchedShiftId) && String(shift.branchId || '') === sourceBranchId,
+  );
+  const sourceAvailableCash = !isBlindCloseMode && sourceShift ? Math.max(0, Number(sourceShift.expectedCash || 0)) : 0;
+  const isInsufficientDrawerCash =
+    isOutbound && !isBlindCloseMode && Boolean(sourceShift) && watchedAmount > 0 && watchedAmount > sourceAvailableCash + 0.0001;
+
   return (
     <>
         <div className="cash-drawer-modal-scroll">
@@ -79,13 +102,18 @@ export function CashDrawerMovementForm({
                 render={({ field }) => (
                   <CustomSelect
                     value={field.value}
-                    onChange={field.onChange}
+                    onChange={(nextVal) => {
+                      field.onChange(nextVal);
+                      if (String(movementForm.getValues('targetShiftId') || '') === String(nextVal)) {
+                        movementForm.setValue('targetShiftId', '');
+                      }
+                    }}
                     disabled={movementMutation.isPending}
                     options={[
                       { value: '', label: t('cash_drawer.cash_drawer_forms_panel.s28', "اختر وردية نقطة البيع") },
                       ...openOptions.map((shift) => ({
                         value: shift.id,
-                        label: `${shift.openedByName || t('cash_drawer.cash_drawer_forms_panel.s29', "وردية نقطة بيع")}${shift.docNo ? ` — ${shift.docNo}` : ''}${String(shift.id) === String(myOpenShift?.id) ? t('cash_drawer.cash_drawer_forms_panel.s30', " (ورديتي الحالية)") : ''}`,
+                        label: `${shift.openedByName || t('cash_drawer.cash_drawer_forms_panel.s29', "وردية نقطة بيع")}${shift.docNo ? ` — ${shift.docNo}` : ''}${!isBlindCloseMode ? ` (${formatCurrency(Math.max(0, Number(shift.expectedCash || 0)))})` : ''}${String(shift.id) === String(myOpenShift?.id) ? t('cash_drawer.cash_drawer_forms_panel.s30', " (ورديتي الحالية)") : ''}`,
                       })),
                     ]}
                   />
@@ -106,7 +134,7 @@ export function CashDrawerMovementForm({
                 alignItems: 'center',
                 justifyContent: 'space-between',
               }}>
-                <span>{(myOpenShift || openOptions.find(s => String(s.id) === String(movementForm.watch('shiftId'))) || openOptions[0])?.openedByName || t('cash_drawer.cash_drawer_forms_panel.s32', "الوردية الحالية")}{(myOpenShift || openOptions.find(s => String(s.id) === String(movementForm.watch('shiftId'))) || openOptions[0])?.docNo ? ` — ${(myOpenShift || openOptions.find(s => String(s.id) === String(movementForm.watch('shiftId'))) || openOptions[0])?.docNo}` : ''}</span>
+                <span>{sourceShift?.openedByName || t('cash_drawer.cash_drawer_forms_panel.s32', "الوردية الحالية")}{sourceShift?.docNo ? ` — ${sourceShift.docNo}` : ''}</span>
                 <span className="badge badge-success" style={{ fontSize: '0.75rem' }}>{t('cash_drawer.cash_drawer_forms_panel.s33', "وردية نشطة")}</span>
               </div>
             </Field>
@@ -123,6 +151,9 @@ export function CashDrawerMovementForm({
                     if (!isCashDrawerTransferType(value)) {
                       movementForm.setValue('counterpartAccountId', '');
                     }
+                    if (!isDrawerToDrawerTransferType(value)) {
+                      movementForm.setValue('targetShiftId', '');
+                    }
                   }}
                   disabled={movementMutation.isPending}
                   options={[
@@ -130,6 +161,7 @@ export function CashDrawerMovementForm({
                     { value: 'cash_out', label: t('cash_drawer.cash_drawer_forms_panel.s36', "صرف") },
                     { value: 'safe_drop', label: t('cash_drawer.cash_drawer_forms_panel.s105', "تحويل للخزنة (إيداع آمن)") },
                     { value: 'safe_replenishment', label: t('cash_drawer.cash_drawer_forms_panel.s106', "تغذية الدرج من الخزنة") },
+                    { value: 'drawer_transfer', label: 'تحويل مباشر إلى درج كاشير آخر (نفس الفرع)' },
                   ]}
                 />
               )}
@@ -160,13 +192,86 @@ export function CashDrawerMovementForm({
               />
             </Field>
           )}
-          <Field label={t('cash_drawer.cash_drawer_forms_panel.s37', "المبلغ")}><input type="number" step="0.01" {...movementForm.register('amount', { valueAsNumber: true })} disabled={movementMutation.isPending} onFocus={(e) => e.target.select()} /></Field>
+          {isDrawerToDrawer && (
+            <Field
+              label="الدرج / الوردية المستقبلة (نفس الفرع)"
+              hint={
+                sameBranchTargetShifts.length === 0
+                  ? 'لا توجد وردية مفتوحة أخرى في نفس الفرع للتحويل إليها حالياً.'
+                  : 'يُشترط اعتماد المدير؛ يتم الخصم من الدرج المُرسِل والإيداع في الدرج المستقبِل لحظياً.'
+              }
+            >
+              <Controller
+                name="targetShiftId"
+                control={movementForm.control}
+                render={({ field }) => (
+                  <CustomSelect
+                    value={field.value || ''}
+                    onChange={field.onChange}
+                    disabled={movementMutation.isPending || sameBranchTargetShifts.length === 0}
+                    options={[
+                      { value: '', label: 'اختر الوردية المستقبلة...' },
+                      ...sameBranchTargetShifts.map((shift) => ({
+                        value: String(shift.id),
+                        label: `${shift.openedByName || 'وردية'}${shift.docNo ? ` — ${shift.docNo}` : ''}${!isBlindCloseMode ? ` (متاح: ${formatCurrency(Math.max(0, Number(shift.expectedCash || 0)))})` : ''}`,
+                      })),
+                    ]}
+                  />
+                )}
+              />
+            </Field>
+          )}
+          <Field
+            label={t('cash_drawer.cash_drawer_forms_panel.s37', "المبلغ")}
+            hint={
+              isOutbound && !isBlindCloseMode && sourceShift
+                ? `المتاح حالياً في الدرج: ${formatCurrency(sourceAvailableCash)}`
+                : undefined
+            }
+          >
+            <input type="number" step="0.01" {...movementForm.register('amount', { valueAsNumber: true })} disabled={movementMutation.isPending} onFocus={(e) => e.target.select()} />
+          </Field>
+          {isInsufficientDrawerCash && (
+            <div
+              role="alert"
+              style={{
+                gridColumn: '1 / -1',
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                borderRadius: '10px',
+                padding: '10px 12px',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                fontSize: '12.5px',
+                lineHeight: 1.5,
+                color: '#7f1d1d',
+              }}
+            >
+              <AlertTriangleIcon size={16} color="#dc2626" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <div style={{ fontWeight: 700, color: '#991b1b', marginBottom: '2px' }}>
+                  رصيد الدرج لا يكفي لتغطية هذا المبلغ
+                </div>
+                <div>
+                  المتاح حالياً في الدرج {formatCurrency(sourceAvailableCash)} بينما المبلغ المدخل {formatCurrency(watchedAmount)}. لا يُسمح بجعل رصيد الدرج سالباً.
+                </div>
+              </div>
+            </div>
+          )}
           <Field label={t('cash_drawer.cash_drawer_forms_panel.s38', "سبب الحركة *")}><textarea rows={2} placeholder={t('cash_drawer.cash_drawer_forms_panel.s39', "اكتب سبب الصرف أو الإيداع بوضوح")} required {...movementForm.register('note', { required: true })} disabled={movementMutation.isPending} /></Field>
           <MutationFeedback isError={movementMutation.isError} isSuccess={movementMutation.isSuccess} error={movementMutation.error} errorFallback={t('cash_drawer.cash_drawer_forms_panel.s40', "تعذر تسجيل الحركة")} successText={t('cash_drawer.cash_drawer_forms_panel.s41', "تم تسجيل حركة درج النقدية بنجاح.")} />
           <SubmitButton
             type="submit"
             isPending={movementMutation.isPending}
-            disabled={!movementForm.watch('shiftId') || !(Number(movementForm.watch('amount')) > 0) || !String(movementForm.watch('note') || '').trim() || (isTransferMovement && !movementForm.watch('counterpartAccountId'))}
+            disabled={
+              !watchedShiftId ||
+              !(watchedAmount > 0) ||
+              !String(movementForm.watch('note') || '').trim() ||
+              (isTransferMovement && !movementForm.watch('counterpartAccountId')) ||
+              (isDrawerToDrawer && !watchedTargetShiftId) ||
+              isInsufficientDrawerCash
+            }
             idleText={t('cash_drawer.cash_drawer_forms_panel.s42', "حفظ الحركة")}
             pendingText={t('cash_drawer.cash_drawer_forms_panel.s43', "جارٍ الحفظ...")}
           />

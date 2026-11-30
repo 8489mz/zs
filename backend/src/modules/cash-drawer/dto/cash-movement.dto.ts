@@ -8,8 +8,8 @@ export class CashMovementDto {
   @MaxLength(160)
   requestKey!: string;
 
-  @IsOptional() @IsIn(['cash_in', 'cash_out', 'safe_drop', 'safe_replenishment']) type?:
-    'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment';
+  @IsOptional() @IsIn(['cash_in', 'cash_out', 'safe_drop', 'safe_replenishment', 'drawer_transfer']) type?:
+    'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment' | 'drawer_transfer';
   @Transform(({ value }) => Number(value)) @IsNumber() amount!: number;
   @IsString() @MaxLength(500) note!: string;
   @IsOptional() @IsString() @MaxLength(100) managerPin?: string;
@@ -18,4 +18,9 @@ export class CashMovementDto {
   @Transform(({ value }) => (value == null || value === '' ? undefined : Number(value)))
   @IsNumber()
   counterpartAccountId?: number;
+  /** Target open cashier shift id (same branch) for direct drawer_transfer movements. */
+  @IsOptional()
+  @Transform(({ value }) => (value == null || value === '' ? undefined : Number(value)))
+  @IsNumber()
+  targetShiftId?: number;
 }

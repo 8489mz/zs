@@ -648,15 +648,17 @@
   align-items: center;
 }
 
+.quick-searchable-input-wrapper .quick-searchable-input,
 .quick-searchable-input {
   width: 100%;
-  padding-inline-start: 36px;
-  padding-inline-end: 36px;
+  padding-inline-start: 40px !important;
+  padding-inline-end: 38px !important;
   height: 44px;
   border-radius: 8px;
   border: 1px solid rgba(148, 163, 184, 0.35);
   font-size: 0.95rem;
   background: #ffffff;
+  box-sizing: border-box;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -668,10 +670,11 @@
 
 .quick-searchable-icon {
   position: absolute;
-  inset-inline-start: 12px;
-  color: #94a3b8;
+  inset-inline-start: 13px;
+  color: #64748b;
   font-size: 1.1rem;
   pointer-events: none;
+  z-index: 2;
 }
 
 .quick-searchable-clear {

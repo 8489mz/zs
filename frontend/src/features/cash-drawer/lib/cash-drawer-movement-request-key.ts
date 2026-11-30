@@ -21,7 +21,7 @@
  * localStorage persistence is added here.
  */
 
-export type CashDrawerMovementType = 'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment';
+export type CashDrawerMovementType = 'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment' | 'drawer_transfer';
 
 export interface CashDrawerMovementFormPayload {
   shiftId: string;
@@ -30,6 +30,8 @@ export interface CashDrawerMovementFormPayload {
   note: string;
   /** Caller-named counterpart cash/bank account for safe_drop / safe_replenishment. */
   counterpartAccountId?: string | number;
+  /** Target open cashier shift id (same branch) for direct drawer_transfer. */
+  targetShiftId?: string | number;
 }
 
 /** The exact movement body sent, minus managerPin and requestKey. */
@@ -39,6 +41,7 @@ export interface CashDrawerMovementRequestPayload {
   amount: number;
   note: string;
   counterpartAccountId?: number;
+  targetShiftId?: number;
 }
 
 /**
@@ -49,6 +52,14 @@ export interface CashDrawerMovementRequestPayload {
  */
 export function isCashDrawerTransferType(type: string): boolean {
   return type === 'safe_drop' || type === 'safe_replenishment';
+}
+
+export function isDrawerToDrawerTransferType(type: string): boolean {
+  return type === 'drawer_transfer';
+}
+
+export function isCashDrawerOutboundMovementType(type: string): boolean {
+  return type === 'cash_out' || type === 'safe_drop' || type === 'drawer_transfer';
 }
 
 export interface CashDrawerMovementRequestAttempt {
@@ -68,12 +79,14 @@ export function normalizeCashDrawerMovementRequestPayload(
   payload: CashDrawerMovementFormPayload,
 ): CashDrawerMovementRequestPayload {
   const counterpart = Number(payload.counterpartAccountId || 0);
+  const targetShift = Number(payload.targetShiftId || 0);
   return {
     shiftId: payload.shiftId,
     type: payload.type,
     amount: Number(payload.amount || 0),
     note: String(payload.note || '').trim(),
     counterpartAccountId: counterpart > 0 ? counterpart : undefined,
+    ...(targetShift > 0 ? { targetShiftId: targetShift } : {}),
   };
 }
 
@@ -86,7 +99,14 @@ export function normalizeCashDrawerMovementRequestPayload(
 export function cashDrawerMovementRequestFingerprint(
   payload: CashDrawerMovementRequestPayload,
 ): string {
-  return JSON.stringify([payload.shiftId, payload.type, payload.amount, payload.note, payload.counterpartAccountId ?? null]);
+  return JSON.stringify([
+    payload.shiftId,
+    payload.type,
+    payload.amount,
+    payload.note,
+    payload.counterpartAccountId ?? null,
+    payload.targetShiftId ?? null,
+  ]);
 }
 
 function defaultGenerateCashDrawerMovementRequestKey(): string {

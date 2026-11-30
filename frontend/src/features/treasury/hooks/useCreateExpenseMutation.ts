@@ -17,6 +17,7 @@ interface ExpensePayload {
   branchId: string;
   locationId: string;
   costCenterId?: string;
+  cashSource?: '' | 'cash_drawer' | 'main_treasury';
 }
 
 export function useCreateExpenseMutation(onSuccess?: () => void) {
@@ -30,7 +31,10 @@ export function useCreateExpenseMutation(onSuccess?: () => void) {
   const attemptRef = useRef<ExpenseRequestAttempt | null>(null);
   return useMutation({
     mutationFn: (payload: ExpensePayload) => {
-      const normalized = normalizeExpenseRequestPayload(payload);
+      const normalized = normalizeExpenseRequestPayload({
+        ...payload,
+        cashSource: payload.cashSource || undefined,
+      });
       const attempt = acquireExpenseRequestAttempt(attemptRef.current, normalized);
       attemptRef.current = attempt;
       return treasuryApi.createExpense({ ...normalized, requestKey: attempt.requestKey });

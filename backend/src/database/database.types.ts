@@ -1208,6 +1208,7 @@ export interface ExpenseTable {
   title: string;
   amount: number;
   cost_center_id?: number | null;
+  cash_source?: ColumnType<string | null, string | null | undefined, string | null | undefined>;
   expense_date: ColumnType<Date, string | undefined, string | undefined>;
   note: string;
   branch_id: number | null;
@@ -1794,6 +1795,8 @@ export interface SupplierPaymentTable {
   supplier_id: number;
   amount: number;
   payment_channel?: 'cash'|'bank'|'card'|'wallet'|'instapay';
+  /** INV-DRAWER-NO-NEGATIVE-SUPPLIER-PAYOUT: explicit cash source ('cash_drawer' | 'main_treasury' | null). */
+  cash_source?: ColumnType<'cash_drawer' | 'main_treasury' | null, 'cash_drawer' | 'main_treasury' | null | undefined, 'cash_drawer' | 'main_treasury' | null | undefined>;
   note: string;
   branch_id: number | null;
   location_id: number | null;
@@ -1892,6 +1895,8 @@ export interface SupplierPaymentScheduleLogTable {
   supplier_id: number;
   amount: number;
   payment_channel?: 'cash'|'bank'|'card'|'wallet'|'instapay';
+  /** INV-DRAWER-NO-NEGATIVE-SUPPLIER-PAYOUT: explicit cash source ('cash_drawer' | 'main_treasury' | null). */
+  cash_source?: ColumnType<'cash_drawer' | 'main_treasury' | null, 'cash_drawer' | 'main_treasury' | null | undefined, 'cash_drawer' | 'main_treasury' | null | undefined>;
   note: string;
   created_by: number | null;
   created_by_name: string;

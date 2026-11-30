@@ -233,6 +233,7 @@ export function CashDrawerFormsPanel(props: CashDrawerFormsPanelProps) {
           openOptions={props.openOptions}
           myOpenShift={props.myOpenShift}
           isManager={props.isManager}
+          isBlindCloseMode={isBlindCloseMode}
           cashBankAccounts={cashBankAccounts}
           accountsLoadFailed={accountsLoadFailed}
           accountsLoadForbidden={accountsLoadForbidden}

@@ -109,28 +109,35 @@ export function CashDrawerPage() {
 
   const movementType = controller.confirmAction?.kind === 'movement' ? controller.confirmAction.values.type : '';
   const isCashOut = movementType === 'cash_out';
-  // INV-DRAWER-DISBURSE-CASHIER-PASSWORD: drawer disbursements
-  // (cash_out + safe_drop) accept the cashier's OWN password, the
-  // same current-user confirmation as deposits — so the outbound
-  // movement gets the same current-user wording as an inbound one;
-  // a replenishment is money into the drawer like cash_in.
-  const isOutboundMovement = isCashOut || movementType === 'safe_drop';
+  const isDrawerTransfer = movementType === 'drawer_transfer';
+  // INV-DRAWER-DISBURSE-CASHIER-PASSWORD + INV-DRAWER-TO-DRAWER-TRANSFER:
+  // cash_out and safe_drop accept the cashier's own password; drawer_transfer
+  // strictly requires manager PIN / admin approval.
+  const isOutboundMovement = isCashOut || movementType === 'safe_drop' || isDrawerTransfer;
   const isMovement = controller.confirmAction?.kind === 'movement';
   const confirmDialogTitle = isMovement
-    ? (isOutboundMovement ? 'اعتماد صرف من درج النقدية' : 'تأكيد إيداع في درج النقدية')
+    ? (isDrawerTransfer
+      ? 'اعتماد تحويل نقدية بين درجين'
+      : isOutboundMovement
+        ? 'اعتماد صرف من درج النقدية'
+        : 'تأكيد إيداع في درج النقدية')
     : 'تأكيد إغلاق وردية نقطة البيع';
 
   const confirmDialogDescription = isMovement
-    ? (isOutboundMovement
-      ? 'سيتم تسجيل حركة صرف نقدي على وردية نقطة البيع الحالية بعد الاعتماد.'
-      : 'سيتم تسجيل حركة إيداع نقدي على وردية نقطة البيع الحالية.')
+    ? (isDrawerTransfer
+      ? 'سيتم خصم المبلغ من الدرج المُرسِل وإيداعه لحظياً في الدرج المستقبِل داخل نفس الفرع.'
+      : isOutboundMovement
+        ? 'سيتم تسجيل حركة صرف نقدي على وردية نقطة البيع الحالية بعد الاعتماد.'
+        : 'سيتم تسجيل حركة إيداع نقدي على وردية نقطة البيع الحالية.')
     : (controller.isBlindCloseUser
       ? 'سيتم تسجيل إقرار الإغلاق وإرسال وردية نقطة البيع في انتظار مراجعة المدير.'
       : 'سيتم إغلاق وردية نقطة البيع الحالية وتسجيل المبلغ المعدود والفرق النهائي بعد تأكيد المستخدم الحالي.');
 
   const confirmBusy = controller.movementMutation.isPending || controller.closeMutation.isPending;
-  const managerPinLabel = 'كلمة مرور المستخدم الحالي';
-  const managerPinHint = 'أدخل كلمة مرور المستخدم الحالي لتأكيد العملية.';
+  const managerPinLabel = isDrawerTransfer ? 'رمز المشرف أو كلمة مرور المدير' : 'كلمة مرور المستخدم الحالي';
+  const managerPinHint = isDrawerTransfer
+    ? 'التحويل المباشر بين الأدراج يتطلب اعتماد المدير (PIN المشرف أو كلمة مرور الإدارة).'
+    : 'أدخل كلمة مرور المستخدم الحالي لتأكيد العملية.';
 
   // INV-DRAWER-MONEY-IN-NO-PASSWORD: the backend requires an approval
   // secret only for money-OUT movements (cash_out, safe_drop) and for

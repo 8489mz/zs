@@ -29,6 +29,15 @@ import {
   type SupplierPaymentOutput
 } from '@/features/accounts/schemas/payment.schema';
 import { readSupplierInstapayAddress } from '@/features/accounts/contracts';
+import {
+  evaluateDrawerPayoutGuard,
+  useOwnOpenShiftDrawer,
+  type SupplierCashSource,
+} from '@/shared/hooks/useOwnOpenShiftDrawer';
+import {
+  buildSupplierCashSourceOptions,
+  SupplierCashSourceAlert,
+} from '@/shared/components/SupplierCashSourceAlert';
 
 export function CustomerPaymentForm({ customers, activeCustomerId, disabled = false }: { customers: Customer[]; activeCustomerId: string; disabled?: boolean }) {
   const { t } = useTranslation();
@@ -358,10 +367,16 @@ export function CustomerPaymentForm({ customers, activeCustomerId, disabled = fa
  * the opener close its dialog after the payment posts. */
 export function SupplierPaymentForm({ suppliers, activeSupplierId, disabled = false, defaultIsAdvance, onSuccess }: { suppliers: Supplier[]; activeSupplierId: string; disabled?: boolean; defaultIsAdvance?: boolean; onSuccess?: () => void }) {
   const { t } = useTranslation();
+  const ownOpenDrawer = useOwnOpenShiftDrawer();
+  const [cashSourceTouched, setCashSourceTouched] = useState(false);
   const form = useForm<SupplierPaymentInput, undefined, SupplierPaymentOutput>({
     resolver: zodResolver(supplierPaymentSchema),
-    defaultValues: { supplierId: activeSupplierId || '', amount: 0, note: '', paymentChannel: 'cash', instapayAddress: '', isAdvance: defaultIsAdvance === true }
+    defaultValues: { supplierId: activeSupplierId || '', amount: 0, note: '', paymentChannel: 'cash', cashSource: 'cash_drawer', instapayAddress: '', isAdvance: defaultIsAdvance === true }
   });
+  useEffect(() => {
+    if (ownOpenDrawer.isLoading || cashSourceTouched) return;
+    form.setValue('cashSource', ownOpenDrawer.hasOpenShift ? 'cash_drawer' : 'main_treasury');
+  }, [ownOpenDrawer.isLoading, ownOpenDrawer.hasOpenShift, cashSourceTouched, form]);
   // Mirror CustomerPaymentForm: a deep link (?supplierId=) must preselect
   // the supplier even when the id arrives after mount. Without this the
   // "pay supplier" link lands on an empty supplier field.
@@ -371,8 +386,28 @@ export function SupplierPaymentForm({ suppliers, activeSupplierId, disabled = fa
     }
   }, [activeSupplierId, form]);
   const watchedSupplierId = useWatch({ control: form.control, name: 'supplierId' });
+  const watchedAmount = useWatch({ control: form.control, name: 'amount' });
   const watchedChannel = useWatch({ control: form.control, name: 'paymentChannel' });
+  const watchedCashSource = useWatch({ control: form.control, name: 'cashSource' });
   const watchedIsAdvance = useWatch({ control: form.control, name: 'isAdvance' });
+  const effectiveChannel = watchedChannel || 'cash';
+  const effectiveCashSource: SupplierCashSource =
+    watchedCashSource || (ownOpenDrawer.hasOpenShift ? 'cash_drawer' : 'main_treasury');
+  const parsedAmount = Number(watchedAmount || 0);
+  const drawerGuard = evaluateDrawerPayoutGuard({
+    paymentChannel: effectiveChannel,
+    cashSource: effectiveCashSource,
+    amount: parsedAmount,
+    hasOpenShift: ownOpenDrawer.hasOpenShift,
+    availableCash: ownOpenDrawer.availableCash,
+    canShowBalance: ownOpenDrawer.canShowBalance,
+    isLoading: ownOpenDrawer.isLoading,
+  });
+  const cashSourceSelectOptions = buildSupplierCashSourceOptions({
+    hasOpenShift: ownOpenDrawer.hasOpenShift,
+    canShowBalance: ownOpenDrawer.canShowBalance,
+    availableCash: ownOpenDrawer.availableCash,
+  }).map((opt) => ({ value: opt.value, label: opt.label }));
   const selectedSupplier = suppliers.find((s) => String(s.id) === String(watchedSupplierId));
   const savedSupplierIpa = readSupplierInstapayAddress(selectedSupplier);
   /* INV-INSTAPAY-FIELD-MISSING: when InstaPay is picked, prefill the
@@ -403,7 +438,16 @@ export function SupplierPaymentForm({ suppliers, activeSupplierId, disabled = fa
     }
   }, [watchedSupplierId, form, defaultIsAdvance]);
   const mutation = useSupplierPaymentMutation(activeSupplierId, () => {
-    form.reset({ supplierId: '', amount: 0, note: '', paymentChannel: 'cash', instapayAddress: '', isAdvance: false });
+    setCashSourceTouched(false);
+    form.reset({
+      supplierId: '',
+      amount: 0,
+      note: '',
+      paymentChannel: 'cash',
+      cashSource: ownOpenDrawer.hasOpenShift ? 'cash_drawer' : 'main_treasury',
+      instapayAddress: '',
+      isAdvance: false,
+    });
     onSuccess?.();
   });
 
@@ -441,7 +485,7 @@ export function SupplierPaymentForm({ suppliers, activeSupplierId, disabled = fa
               value={field.value || 'cash'}
               onChange={field.onChange}
               options={[
-                { value: 'cash', label: 'نقدي (درج الكاشير)' },
+                { value: 'cash', label: 'نقدي' },
                 { value: 'bank', label: 'تحويل بنكي' },
                 { value: 'card', label: 'بطاقة' },
                 { value: 'wallet', label: 'محفظة إلكترونية' },
@@ -452,6 +496,46 @@ export function SupplierPaymentForm({ suppliers, activeSupplierId, disabled = fa
           )}
         />
       </Field>
+      {effectiveChannel === 'cash' && (
+        <Field
+          label="مصدر النقدية"
+          hint={
+            effectiveCashSource === 'main_treasury'
+              ? 'يُخصم من الخزينة الرئيسية ولا يؤثر على درج وردية الكاشير'
+              : ownOpenDrawer.hasOpenShift && ownOpenDrawer.canShowBalance
+                ? `المتاح في الدرج (${ownOpenDrawer.shiftDocNo}): ${formatCurrency(ownOpenDrawer.availableCash)}`
+                : undefined
+          }
+          className="field-full-span"
+        >
+          <Controller
+            name="cashSource"
+            control={form.control}
+            render={({ field }) => (
+              <CustomSelect
+                value={field.value || effectiveCashSource}
+                onChange={(val) => {
+                  setCashSourceTouched(true);
+                  field.onChange(val);
+                }}
+                options={cashSourceSelectOptions}
+                searchable={false}
+                disabled={mutation.isPending || disabled}
+              />
+            )}
+          />
+        </Field>
+      )}
+      <SupplierCashSourceAlert
+        reason={drawerGuard.reason}
+        amount={parsedAmount}
+        availableCash={ownOpenDrawer.availableCash}
+        onSwitchToMainTreasury={() => {
+          setCashSourceTouched(true);
+          form.setValue('cashSource', 'main_treasury');
+        }}
+        disabled={mutation.isPending || disabled}
+      />
       {watchedChannel === 'instapay' && (
         <Field
           label={t('accounts.payment_forms.s28', "رقم حساب إنستاباي (IPA)")}
@@ -478,7 +562,7 @@ export function SupplierPaymentForm({ suppliers, activeSupplierId, disabled = fa
       {disabled ? <div className="muted small" style={{ gridColumn: '1 / -1' }}>{t('accounts.payment_forms.s18', "هذا الحساب يملك متابعة كشوف الحساب فقط بدون تسجيل سندات صرف جديدة.")}</div> : null}
       <MutationFeedback isError={mutation.isError} isSuccess={mutation.isSuccess} error={mutation.error} errorFallback={t('accounts.payment_forms.s19', "تعذر حفظ الدفع")} successText={t('accounts.payment_forms.s20', "تم حفظ الدفع بنجاح.")} />
       <div style={{ gridColumn: '1 / -1' }}>
-        <SubmitButton type="submit" variant="primary" isPending={mutation.isPending} disabled={disabled} idleText={watchedIsAdvance ? t('accounts.payment_forms.s35', "حفظ سند الدفعة المقدمة") : t('accounts.payment_forms.s21', "حفظ سند الصرف للمورد")} pendingText={t('accounts.payment_forms.s22', "جارٍ الحفظ...")} />
+        <SubmitButton type="submit" variant="primary" isPending={mutation.isPending} disabled={disabled || drawerGuard.blocked} idleText={watchedIsAdvance ? t('accounts.payment_forms.s35', "حفظ سند الدفعة المقدمة") : t('accounts.payment_forms.s21', "حفظ سند الصرف للمورد")} pendingText={t('accounts.payment_forms.s22', "جارٍ الحفظ...")} />
       </div>
     </form>
   );

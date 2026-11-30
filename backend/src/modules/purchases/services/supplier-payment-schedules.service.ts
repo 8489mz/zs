@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -31,7 +31,12 @@ import {
 } from '../../accounting/engines/money-minor-units.engine';
 import { PurchasesFinanceService } from './purchases-finance.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
+import { CashDrawerBalancePort } from '../../../common/utils/cash-drawer-balance.port';
 import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
+import {
+  assertCashDrawerSufficientForPayout,
+  resolveSupplierCashSource,
+} from '../../../common/utils/cash-drawer-payout.util';
 
 type ScheduleRow = {
   id: number;
@@ -71,6 +76,7 @@ export class SupplierPaymentSchedulesService {
     private readonly financeService: PurchasesFinanceService,
     private readonly accountingPosting: AccountingPostingService,
     private readonly idempotency: IdempotencyService,
+    @Optional() private readonly cashDrawerService?: CashDrawerBalancePort,
   ) {}
 
   private scheduleDb(db: Kysely<Database>): Kysely<any> {
@@ -645,14 +651,35 @@ export class SupplierPaymentSchedulesService {
           throw new AppError('Payment exceeds supplier payable balance', 'SUPPLIER_OVERPAYMENT', 400);
         const paidAmount = this.roundCurrency(Number(installment.paid_amount || 0) + amount, digits);
         const status = paidAmount >= Number(installment.amount || 0) - epsilon ? 'paid' : 'partial';
-        const openShift = (await db
+        const paymentChannel = payload.paymentChannel || 'cash';
+        let openShiftQuery = db
           .selectFrom('cashier_shifts')
           .select(['id', 'branch_id', 'location_id'])
           .where('opened_by', '=', auth.userId)
           .where('status', '=', 'open')
           .where(this.tenantPredicate(auth))
-          .orderBy('id', 'desc')
-          .executeTakeFirst()) as OpenCashierShiftRow | undefined;
+          .orderBy('id', 'desc');
+        if (paymentChannel === 'cash' && payload.cashSource !== 'main_treasury') {
+          openShiftQuery = openShiftQuery.forUpdate();
+        }
+        const openShift = (await openShiftQuery.executeTakeFirst()) as OpenCashierShiftRow | undefined;
+        // INV-DRAWER-NO-NEGATIVE-SUPPLIER-PAYOUT: enforce live drawer cash
+        // sufficiency before allowing a cash-drawer installment payout.
+        const { cashSource: resolvedCashSource, requiresDrawerCheck } = resolveSupplierCashSource({
+          paymentChannel,
+          requestedCashSource: payload.cashSource,
+          hasOpenShift: Boolean(openShift?.id),
+        });
+        if (requiresDrawerCheck && openShift?.id && this.cashDrawerService) {
+          const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(Number(openShift.id), auth, trx);
+          assertCashDrawerSufficientForPayout({
+            amount,
+            expectedCash,
+            digits,
+            blindBalance: auth.role === 'cashier',
+          });
+        }
+        const linkToShiftDrawer = resolvedCashSource === 'cash_drawer' && Boolean(openShift?.id);
         const scope = normalizePurchaseScope({
           branchId: payload.branchId ?? openShift?.branch_id ?? undefined,
           locationId: payload.locationId ?? openShift?.location_id ?? undefined,
@@ -662,8 +689,8 @@ export class SupplierPaymentSchedulesService {
         const note =
           normalizeOptionalNote(payload.note) ||
           `دفعة مجدولة للمورد ${supplier.name || supplierId} - دفعة ${installment.installment_no}`;
-        const treasuryReferenceType = openShift?.id ? 'cashier_shift' : 'supplier_payment_schedule';
-        const treasuryReferenceId = openShift?.id ? Number(openShift.id) : installmentId;
+        const treasuryReferenceType = linkToShiftDrawer ? 'cashier_shift' : 'supplier_payment_schedule';
+        const treasuryReferenceId = linkToShiftDrawer ? Number(openShift!.id) : installmentId;
         await db
           .updateTable('supplier_payment_schedules')
           .set({
@@ -682,7 +709,8 @@ export class SupplierPaymentSchedulesService {
             schedule_id: installmentId,
             supplier_id: supplierId,
             amount,
-            payment_channel: payload.paymentChannel || 'cash',
+            payment_channel: paymentChannel,
+            ...(payload.cashSource ? { cash_source: resolvedCashSource } : {}),
             instapay_address: normalizeInstapayAddress(payload.paymentChannel, payload.instapayAddress),
             note,
             created_by: auth.userId,
@@ -703,17 +731,22 @@ export class SupplierPaymentSchedulesService {
           branchId,
           locationId,
         );
+        const treasurySourceSuffix = linkToShiftDrawer
+          ? ` - مرتبطة بالوردية SHIFT-${openShift!.id}`
+          : resolvedCashSource === 'main_treasury' && payload.cashSource === 'main_treasury'
+            ? ' - الخزينة الرئيسية'
+            : '';
         await this.financeService.addTreasuryTransaction(
           trx,
           'supplier_payment_schedule',
           -amount,
-          `دفعة مورد مجدولة - ${note}${openShift?.id ? ` - مرتبطة بالوردية SHIFT-${openShift.id}` : ''}`,
+          `دفعة مورد مجدولة - ${note}${treasurySourceSuffix}`,
           treasuryReferenceType,
           treasuryReferenceId,
           auth,
           branchId,
           locationId,
-          payload.paymentChannel || 'cash',
+          paymentChannel,
         );
         const posting = await this.accountingPosting.postSupplierPaymentScheduleSettlement(
           trx,

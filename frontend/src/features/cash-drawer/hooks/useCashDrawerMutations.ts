@@ -21,10 +21,11 @@ interface OpenShiftValues {
 
 interface MovementValues {
   shiftId: string;
-  type: 'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment';
+  type: 'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment' | 'drawer_transfer';
   amount: number;
   note: string;
   counterpartAccountId?: string | number;
+  targetShiftId?: string | number;
   managerPin?: string;
 }
 
@@ -114,6 +115,7 @@ export function useCashDrawerMutations(actions?: {
         amount: normalized.amount,
         note: normalized.note,
         counterpartAccountId: normalized.counterpartAccountId || undefined,
+        targetShiftId: normalized.targetShiftId || undefined,
         managerPin: values.managerPin || '',
         requestKey: attempt.requestKey,
       });

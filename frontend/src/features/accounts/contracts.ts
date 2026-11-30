@@ -25,6 +25,10 @@ export interface SupplierPaymentPayloadInput {
   amount: number;
   note?: string;
   paymentChannel?: 'cash'|'bank'|'card'|'wallet'|'instapay';
+  /* INV-DRAWER-NO-NEGATIVE-SUPPLIER-PAYOUT: explicit cash payout source
+   * ('cash_drawer' vs 'main_treasury'). Carried only when channel is 'cash'
+   * and explicitly provided so legacy payload shapes stay unchanged. */
+  cashSource?: 'cash_drawer' | 'main_treasury';
   /* INV-INSTAPAY-FIELD-MISSING: the supplier InstaPay account number
    * (IPA) this payment was sent to. Carried only when the channel is
    * 'instapay'. */
@@ -98,11 +102,13 @@ export function buildSupplierPaymentPayload(input: SupplierPaymentPayloadInput) 
   if (!input.supplierId) throw new Error('اختر المورد أولًا');
   if (Number(input.amount || 0) <= 0) throw new Error('المبلغ يجب أن يكون أكبر من صفر');
 
+  const paymentChannel = input.paymentChannel || 'cash';
   return {
     supplierId: input.supplierId,
     amount: normalizeMoney(input.amount),
     note: String(input.note || '').trim(),
-    paymentChannel: input.paymentChannel || 'cash',
+    paymentChannel,
+    ...(paymentChannel === 'cash' && input.cashSource ? { cashSource: input.cashSource } : {}),
     instapayAddress: normalizePaymentInstapayAddress(input.paymentChannel, input.instapayAddress),
     /* INV-SUPPLIER-ADVANCE-UI-WIRING: the key exists only when true —
      * an ordinary payment keeps its exact old payload shape. */

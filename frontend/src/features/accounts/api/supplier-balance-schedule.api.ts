@@ -42,6 +42,9 @@ export interface CreateSupplierBalanceSchedulePayload {
 export interface SettleSupplierPaymentSchedulePayload {
   amount?: number;
   paymentChannel?: 'cash'|'bank'|'card'|'wallet'|'instapay';
+  /* INV-DRAWER-NO-NEGATIVE-SUPPLIER-PAYOUT: explicit cash payout source
+   * ('cash_drawer' vs 'main_treasury') carried only when channel is 'cash'. */
+  cashSource?: 'cash_drawer' | 'main_treasury';
   /* INV-INSTAPAY-FIELD-MISSING: the supplier InstaPay account number
    * (IPA) this installment was sent to; carried only when the channel
    * is 'instapay'. */
@@ -61,6 +64,7 @@ export function buildSettleSupplierPaymentSchedulePayload(input: SettleSupplierP
   return {
     amount: input.amount,
     paymentChannel: channel,
+    ...(channel === 'cash' && input.cashSource ? { cashSource: input.cashSource } : {}),
     instapayAddress: address ? address : undefined,
     note: input.note,
     branchId: input.branchId,

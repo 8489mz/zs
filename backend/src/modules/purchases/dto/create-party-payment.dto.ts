@@ -20,6 +20,13 @@ export class CreateSupplierPaymentDto {
   @IsIn(['cash', 'bank', 'card', 'wallet', 'instapay'])
   paymentChannel?: 'cash' | 'bank' | 'card' | 'wallet' | 'instapay';
 
+  /* INV-DRAWER-NO-NEGATIVE-SUPPLIER-PAYOUT: explicit cash payout source when
+   * paymentChannel is 'cash' ('cash_drawer' = active shift drawer, strictly
+   * guarded against negative balance; 'main_treasury' = main treasury safe). */
+  @IsOptional()
+  @IsIn(['cash_drawer', 'main_treasury'])
+  cashSource?: 'cash_drawer' | 'main_treasury';
+
   /* INV-SUPPLIER-ADVANCE-ASSET-ACCOUNT: true marks this payment as a
    * supplier ADVANCE, not a settlement of a payable. An advance posts
    * Dr 1185 Supplier Advances / Cr cash-or-bank, leaves the supplier

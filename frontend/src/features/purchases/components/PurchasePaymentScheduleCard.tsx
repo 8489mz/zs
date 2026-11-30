@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/app/query-keys';
 import { FormSection } from '@/shared/components/form-section';
@@ -9,6 +9,15 @@ import { CustomSelect } from '@/shared/ui/custom-select';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
 import { purchasePaymentScheduleApi, type SupplierPaymentScheduleItem } from '@/features/purchases/api/purchase-payment-schedule.api';
+import {
+  evaluateDrawerPayoutGuard,
+  useOwnOpenShiftDrawer,
+  type SupplierCashSource,
+} from '@/shared/hooks/useOwnOpenShiftDrawer';
+import {
+  buildSupplierCashSourceOptions,
+  SupplierCashSourceAlert,
+} from '@/shared/components/SupplierCashSourceAlert';
 import { formatCurrency, formatDateOnly, todayLocalDateKey } from '@/lib/format';
 import type { Purchase } from '@/types/domain';
 
@@ -56,10 +65,19 @@ export function PurchasePaymentScheduleCard({ purchase }: PurchasePaymentSchedul
   const [roundingStep, setRoundingStep] = useState('100');
   const [note, setNote] = useState('');
   const [settleAmounts, setSettleAmounts] = useState<Record<string, string>>({});
+  const ownOpenDrawer = useOwnOpenShiftDrawer(Boolean(purchaseId && isCreditPurchase));
+  const [settleCashSource, setSettleCashSource] = useState<SupplierCashSource>('cash_drawer');
+  const [settleCashSourceTouched, setSettleCashSourceTouched] = useState(false);
+
+  useEffect(() => {
+    if (ownOpenDrawer.isLoading || settleCashSourceTouched) return;
+    setSettleCashSource(ownOpenDrawer.hasOpenShift ? 'cash_drawer' : 'main_treasury');
+  }, [ownOpenDrawer.isLoading, ownOpenDrawer.hasOpenShift, settleCashSourceTouched]);
 
   function refreshFinancialQueries() {
     queryClient.invalidateQueries({ queryKey: queryKeys.supplierBalances });
     queryClient.invalidateQueries({ queryKey: queryKeys.treasury });
+    queryClient.invalidateQueries({ queryKey: queryKeys.cashierShifts });
     queryClient.invalidateQueries({ queryKey: queryKeys.purchases });
     if (supplierId) queryClient.invalidateQueries({ queryKey: queryKeys.supplierLedger(supplierId) });
   }
@@ -88,6 +106,8 @@ export function PurchasePaymentScheduleCard({ purchase }: PurchasePaymentSchedul
   const settleMutation = useMutation({
     mutationFn: ({ row, amount }: { row: SupplierPaymentScheduleItem; amount?: number }) => purchasePaymentScheduleApi.settle(row.id, {
       amount,
+      paymentChannel: 'cash',
+      cashSource: settleCashSource,
       note: `تسجيل دفع دفعة ${row.installmentNo} من فاتورة ${purchase.docNo || purchase.id}`,
       branchId: Number(purchase.branchId || 0) || undefined,
       locationId: Number(purchase.locationId || 0) || undefined,
@@ -102,6 +122,24 @@ export function PurchasePaymentScheduleCard({ purchase }: PurchasePaymentSchedul
   const rows = useMemo(() => scheduleQuery.data || [], [scheduleQuery.data]);
   const summary = useMemo(() => buildScheduleSummary(rows), [rows]);
   const canCreateSchedule = purchase.status !== 'cancelled' && isCreditPurchase && Boolean(supplierId) && Number(purchase.total || 0) > 0;
+  const cashSourceSelectOptions = buildSupplierCashSourceOptions({
+    hasOpenShift: ownOpenDrawer.hasOpenShift,
+    canShowBalance: ownOpenDrawer.canShowBalance,
+    availableCash: ownOpenDrawer.availableCash,
+  }).map((opt) => ({ value: opt.value, label: opt.label }));
+  const nextPayableRow = rows.find((row) => row.status !== 'paid' && row.status !== 'cancelled');
+  const nextRowEffectiveAmount = nextPayableRow
+    ? (settleAmounts[nextPayableRow.id] ? Number(settleAmounts[nextPayableRow.id]) : Number(nextPayableRow.remainingAmount || 0))
+    : 0;
+  const headerDrawerGuard = evaluateDrawerPayoutGuard({
+    paymentChannel: 'cash',
+    cashSource: settleCashSource,
+    amount: nextRowEffectiveAmount,
+    hasOpenShift: ownOpenDrawer.hasOpenShift,
+    availableCash: ownOpenDrawer.availableCash,
+    canShowBalance: ownOpenDrawer.canShowBalance,
+    isLoading: ownOpenDrawer.isLoading,
+  });
 
   return (
     <FormSection
@@ -156,6 +194,43 @@ export function PurchasePaymentScheduleCard({ purchase }: PurchasePaymentSchedul
 
       <MutationFeedback isError={createMutation.isError || settleMutation.isError} isSuccess={createMutation.isSuccess || settleMutation.isSuccess} error={createMutation.error || settleMutation.error} errorFallback={t('purchases.purchase_payment_schedule_card.s18', "تعذر تنفيذ عملية الدفعات")} successText={t('purchases.purchase_payment_schedule_card.s19', "تم تحديث جدول دفعات المورد.")} />
 
+      {rows.length > 0 && isCreditPurchase && nextPayableRow ? (
+        <div className="form-grid" style={{ marginTop: 12 }}>
+          <Field
+            label="مصدر النقدية عند سداد الدفعات"
+            hint={
+              settleCashSource === 'main_treasury'
+                ? 'يُخصم من الخزينة الرئيسية ولا يؤثر على درج وردية الكاشير'
+                : ownOpenDrawer.hasOpenShift && ownOpenDrawer.canShowBalance
+                  ? `المتاح في الدرج (${ownOpenDrawer.shiftDocNo}): ${formatCurrency(ownOpenDrawer.availableCash)}`
+                  : undefined
+            }
+            className="field-full-span"
+          >
+            <CustomSelect
+              value={settleCashSource}
+              onChange={(val) => {
+                setSettleCashSourceTouched(true);
+                setSettleCashSource(val as SupplierCashSource);
+              }}
+              options={cashSourceSelectOptions}
+              searchable={false}
+              disabled={settleMutation.isPending}
+            />
+          </Field>
+          <SupplierCashSourceAlert
+            reason={headerDrawerGuard.reason}
+            amount={nextRowEffectiveAmount}
+            availableCash={ownOpenDrawer.availableCash}
+            onSwitchToMainTreasury={() => {
+              setSettleCashSourceTouched(true);
+              setSettleCashSource('main_treasury');
+            }}
+            disabled={settleMutation.isPending}
+          />
+        </div>
+      ) : null}
+
       <div className="table-wrap" style={{ marginTop: 12 }}>
         {rows.length ? (
           <table>
@@ -164,6 +239,16 @@ export function PurchasePaymentScheduleCard({ purchase }: PurchasePaymentSchedul
               {rows.map((row) => {
                 const isSettled = row.status === 'paid' || row.status === 'cancelled';
                 const amountValue = settleAmounts[row.id] ?? '';
+                const rowEffectiveAmount = amountValue ? Number(amountValue) : Number(row.remainingAmount || 0);
+                const rowGuard = evaluateDrawerPayoutGuard({
+                  paymentChannel: 'cash',
+                  cashSource: settleCashSource,
+                  amount: rowEffectiveAmount,
+                  hasOpenShift: ownOpenDrawer.hasOpenShift,
+                  availableCash: ownOpenDrawer.availableCash,
+                  canShowBalance: ownOpenDrawer.canShowBalance,
+                  isLoading: ownOpenDrawer.isLoading,
+                });
                 return (
                   <tr key={row.id}>
                     <td>{row.installmentNo}</td>
@@ -172,7 +257,7 @@ export function PurchasePaymentScheduleCard({ purchase }: PurchasePaymentSchedul
                     <td>{formatCurrency(row.paidAmount)}</td>
                     <td>{formatCurrency(row.remainingAmount)}</td>
                     <td>{statusLabel(row.status)}</td>
-                    <td><div className="actions compact-actions"><input type="number" min="0.01" step="0.01" value={amountValue} onChange={(event) => setSettleAmounts((current) => ({ ...current, [row.id]: event.target.value }))} placeholder={String(row.remainingAmount || '')} disabled={isSettled || !isCreditPurchase} style={{ maxWidth: 110 }} /><Button type="button" variant="secondary" disabled={isSettled || !isCreditPurchase || settleMutation.isPending} onClick={() => settleMutation.mutate({ row, amount: amountValue ? Number(amountValue) : undefined })}>{t('purchases.purchase_payment_schedule_card.s26', "دفع")}</Button></div></td>
+                    <td><div className="actions compact-actions"><input type="number" min="0.01" step="0.01" value={amountValue} onChange={(event) => setSettleAmounts((current) => ({ ...current, [row.id]: event.target.value }))} placeholder={String(row.remainingAmount || '')} disabled={isSettled || !isCreditPurchase} style={{ maxWidth: 110 }} /><Button type="button" variant="secondary" disabled={isSettled || !isCreditPurchase || settleMutation.isPending || rowGuard.blocked} onClick={() => settleMutation.mutate({ row, amount: amountValue ? Number(amountValue) : undefined })}>{t('purchases.purchase_payment_schedule_card.s26', "دفع")}</Button></div></td>
                   </tr>
                 );
               })}

@@ -5,6 +5,14 @@ import { formatCurrency } from '@/lib/format';
 import { Button } from '@/shared/ui/button';
 import { Field } from '@/shared/ui/field';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
+import {
+  evaluateDrawerPayoutGuard,
+  type SupplierCashSource,
+} from '@/shared/hooks/useOwnOpenShiftDrawer';
+import {
+  buildSupplierCashSourceOptions,
+  SupplierCashSourceAlert,
+} from '@/shared/components/SupplierCashSourceAlert';
 import { extractPurchaseId, formatLedgerDate, EyeIcon, ChevronDownIcon, ChevronUpIcon } from './supplier-schedule-helpers';
 import { PurchaseItemsExpandable } from './purchase-items-expandable';
 import type { LedgerFilter } from './supplier-schedule-types';
@@ -12,11 +20,17 @@ import type { SupplierLedgerEntry } from '@/types/domain';
 
 export interface SupplierLedgerTabProps {
   directPaymentAmount: string;
+  directPaymentCashSource: SupplierCashSource;
   directPaymentChannel: 'cash' | 'bank' | 'card' | 'wallet' | 'instapay';
   directPaymentInstapayAddress: string;
   directPaymentMutation: { mutate: () => void; isPending: boolean; isError: boolean; error: Error | null };
   directPaymentNote: string;
   disabled: boolean;
+  drawerAvailableCash: number;
+  drawerCanShowBalance: boolean;
+  drawerHasOpenShift: boolean;
+  drawerIsLoading: boolean;
+  drawerShiftDocNo: string;
   expandedPurchaseIds: Record<string, boolean>;
   filteredLedgerEntries: SupplierLedgerEntry[];
   handleSelectInvoiceAmount: (amount: number, invoiceDocNo?: string) => void;
@@ -24,6 +38,7 @@ export interface SupplierLedgerTabProps {
   ledgerFilter: LedgerFilter;
   ledgerQuery: { isLoading: boolean };
   setDirectPaymentAmount: Dispatch<SetStateAction<string>>;
+  setDirectPaymentCashSource: (next: SupplierCashSource) => void;
   setDirectPaymentChannel: Dispatch<SetStateAction<'cash' | 'bank' | 'card' | 'wallet' | 'instapay'>>;
   setDirectPaymentInstapayAddress: Dispatch<SetStateAction<string>>;
   setDirectPaymentNote: Dispatch<SetStateAction<string>>;
@@ -35,11 +50,17 @@ export interface SupplierLedgerTabProps {
 
 export function SupplierLedgerTab({
   directPaymentAmount,
+  directPaymentCashSource,
   directPaymentChannel,
   directPaymentInstapayAddress,
   directPaymentMutation,
   directPaymentNote,
   disabled,
+  drawerAvailableCash,
+  drawerCanShowBalance,
+  drawerHasOpenShift,
+  drawerIsLoading,
+  drawerShiftDocNo,
   expandedPurchaseIds,
   filteredLedgerEntries,
   handleSelectInvoiceAmount,
@@ -47,6 +68,7 @@ export function SupplierLedgerTab({
   ledgerFilter,
   ledgerQuery,
   setDirectPaymentAmount,
+  setDirectPaymentCashSource,
   setDirectPaymentChannel,
   setDirectPaymentInstapayAddress,
   setDirectPaymentNote,
@@ -56,6 +78,21 @@ export function SupplierLedgerTab({
   togglePurchaseDetails,
 }: SupplierLedgerTabProps) {
   const { t } = useTranslation();
+  const parsedAmount = Number(directPaymentAmount || 0);
+  const drawerGuard = evaluateDrawerPayoutGuard({
+    paymentChannel: directPaymentChannel,
+    cashSource: directPaymentCashSource,
+    amount: parsedAmount,
+    hasOpenShift: drawerHasOpenShift,
+    availableCash: drawerAvailableCash,
+    canShowBalance: drawerCanShowBalance,
+    isLoading: drawerIsLoading,
+  });
+  const cashSourceOptions = buildSupplierCashSourceOptions({
+    hasOpenShift: drawerHasOpenShift,
+    canShowBalance: drawerCanShowBalance,
+    availableCash: drawerAvailableCash,
+  });
   return (
     <div>
       <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px', marginBottom: '16px' }}>
@@ -233,13 +270,44 @@ export function SupplierLedgerTab({
 
           <Field label="وسيلة السداد">
             <select value={directPaymentChannel} onChange={e => setDirectPaymentChannel(e.target.value as typeof directPaymentChannel)} disabled={directPaymentMutation.isPending || disabled}>
-              <option value="cash">نقدي (درج الكاشير)</option>
+              <option value="cash">نقدي</option>
               <option value="bank">تحويل بنكي</option>
               <option value="card">بطاقة</option>
               <option value="wallet">محفظة إلكترونية</option>
               <option value="instapay">إنستاباي</option>
             </select>
           </Field>
+          {directPaymentChannel === 'cash' && (
+            <Field
+              label="مصدر النقدية"
+              hint={
+                directPaymentCashSource === 'main_treasury'
+                  ? 'يُخصم من الخزينة الرئيسية ولا يؤثر على درج وردية الكاشير'
+                  : drawerHasOpenShift && drawerCanShowBalance
+                    ? `المتاح في الدرج (${drawerShiftDocNo}): ${formatCurrency(drawerAvailableCash)}`
+                    : undefined
+              }
+            >
+              <select
+                value={directPaymentCashSource}
+                onChange={(e) => setDirectPaymentCashSource(e.target.value as SupplierCashSource)}
+                disabled={directPaymentMutation.isPending || disabled}
+              >
+                {cashSourceOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <SupplierCashSourceAlert
+            reason={drawerGuard.reason}
+            amount={parsedAmount}
+            availableCash={drawerAvailableCash}
+            onSwitchToMainTreasury={() => setDirectPaymentCashSource('main_treasury')}
+            disabled={directPaymentMutation.isPending || disabled}
+          />
           {directPaymentChannel === 'instapay' && (
             <Field label={t('accounts.supplier_balance_schedule_card.s113', "رقم حساب إنستاباي (IPA)")}>
               <input
@@ -266,7 +334,7 @@ export function SupplierLedgerTab({
           <Button
             type="button"
             onClick={() => directPaymentMutation.mutate()}
-            disabled={directPaymentMutation.isPending || !(Number(directPaymentAmount) > 0) || disabled}
+            disabled={directPaymentMutation.isPending || !(parsedAmount > 0) || disabled || drawerGuard.blocked}
           >
             {directPaymentMutation.isPending ? t('accounts.supplier_balance_schedule_card.s49', "جاري تسجيل الدفع...") : t('accounts.supplier_balance_schedule_card.s50', "تأكيد صرف المبلغ للمورد")}
           </Button>

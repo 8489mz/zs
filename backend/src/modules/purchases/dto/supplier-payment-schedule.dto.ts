@@ -47,6 +47,12 @@ export class PaySupplierScheduleInstallmentDto {
   @IsIn(['cash', 'bank', 'card', 'wallet', 'instapay'])
   paymentChannel?: 'cash' | 'bank' | 'card' | 'wallet' | 'instapay';
 
+  /* INV-DRAWER-NO-NEGATIVE-SUPPLIER-PAYOUT: explicit cash payout source when
+   * paymentChannel is 'cash'. */
+  @IsOptional()
+  @IsIn(['cash_drawer', 'main_treasury'])
+  cashSource?: 'cash_drawer' | 'main_treasury';
+
   /* INV-INSTAPAY-FIELD-MISSING: the supplier InstaPay account number
    * (IPA) this installment was sent to. Stored only when the channel
    * is 'instapay' (see normalizeInstapayAddress). */

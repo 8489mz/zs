@@ -22,11 +22,16 @@ import {
   normalizePurchaseScope,
 } from '../helpers/purchases-write.helper';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
+import { CashDrawerBalancePort } from '../../../common/utils/cash-drawer-balance.port';
 import { PurchasesFinanceService } from './purchases-finance.service';
 import { PurchasesQueryService } from './purchases-query.service';
 import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import {
+  assertCashDrawerSufficientForPayout,
+  resolveSupplierCashSource,
+} from '../../../common/utils/cash-drawer-payout.util';
 
 export interface PurchasesWriteSupplierPaymentsDeps {
   db: Kysely<Database>;
@@ -36,6 +41,7 @@ export interface PurchasesWriteSupplierPaymentsDeps {
   queryService: PurchasesQueryService;
   accountingPosting: AccountingPostingService;
   idempotency: IdempotencyService;
+  cashDrawerService?: CashDrawerBalancePort;
 }
 
 @Injectable()
@@ -47,6 +53,7 @@ export class PurchasesWriteSupplierPaymentsService {
   private readonly queryService: PurchasesQueryService;
   private readonly accountingPosting: AccountingPostingService;
   private readonly idempotency: IdempotencyService;
+  private readonly cashDrawerService?: CashDrawerBalancePort;
 
   constructor(deps: PurchasesWriteSupplierPaymentsDeps) {
     this.db = deps.db;
@@ -56,6 +63,7 @@ export class PurchasesWriteSupplierPaymentsService {
     this.queryService = deps.queryService;
     this.accountingPosting = deps.accountingPosting;
     this.idempotency = deps.idempotency;
+    this.cashDrawerService = deps.cashDrawerService;
   }
 
   async createSupplierPayment(
@@ -178,6 +186,40 @@ export class PurchasesWriteSupplierPaymentsService {
         // invoice flagged quantity_mismatch (billed more than was received) was paid without friction.
         await this.financeService.assertNoBlockingThreeWayMatch(trx, supplier.id, scope.tenantId);
 
+        // INV-DRAWER-NO-NEGATIVE-SUPPLIER-PAYOUT: lock the caller's open cashier
+        // shift (if paying out of the cash drawer) and refuse any cash payout that
+        // exceeds the drawer's live expected cash balance.
+        const paymentChannel = payload.paymentChannel || 'cash';
+        let openShiftId: number | null = null;
+        if (paymentChannel === 'cash' && (this.cashDrawerService || payload.cashSource)) {
+          let shiftQuery = trx
+            .selectFrom('cashier_shifts')
+            .select(['id'])
+            .where('opened_by', '=', auth.userId)
+            .where('status', '=', 'open')
+            .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+            .orderBy('id', 'desc');
+          if (payload.cashSource !== 'main_treasury') {
+            shiftQuery = shiftQuery.forUpdate();
+          }
+          const openShiftRow = await shiftQuery.executeTakeFirst();
+          openShiftId = openShiftRow ? Number(openShiftRow.id) : null;
+        }
+        const { cashSource: resolvedCashSource, requiresDrawerCheck } = resolveSupplierCashSource({
+          paymentChannel,
+          requestedCashSource: payload.cashSource,
+          hasOpenShift: openShiftId != null,
+        });
+        if (requiresDrawerCheck && openShiftId != null && this.cashDrawerService) {
+          const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(openShiftId, auth, trx);
+          assertCashDrawerSufficientForPayout({
+            amount,
+            expectedCash,
+            digits,
+            blindBalance: auth.role === 'cashier',
+          });
+        }
+
         const { branchId, locationId } = normalizePurchaseScope(payload);
 
         const insert = await trx
@@ -187,7 +229,8 @@ export class PurchasesWriteSupplierPaymentsService {
             amount,
             is_advance: isAdvance,
             applied_amount: 0,
-            payment_channel: payload.paymentChannel || 'cash',
+            payment_channel: paymentChannel,
+            ...(payload.cashSource ? { cash_source: resolvedCashSource } : {}),
             instapay_address: normalizeInstapayAddress(payload.paymentChannel, payload.instapayAddress),
             note: normalizeOptionalNote(payload.note),
             branch_id: branchId,
@@ -248,17 +291,19 @@ export class PurchasesWriteSupplierPaymentsService {
             locationId,
           );
         }
+        const cashSourceNoteSuffix =
+          resolvedCashSource === 'main_treasury' && payload.cashSource === 'main_treasury' ? ' - الخزينة الرئيسية' : '';
         await this.financeService.addTreasuryTransaction(
           trx,
           'supplier_payment',
           -amount,
-          `${isAdvance ? 'دفعة مقدمة إلى' : 'دفع إلى'} ${supplier.name}${paymentNote ? ` - ${paymentNote}` : ''}`,
+          `${isAdvance ? 'دفعة مقدمة إلى' : 'دفع إلى'} ${supplier.name}${paymentNote ? ` - ${paymentNote}` : ''}${cashSourceNoteSuffix}`,
           'supplier_payment',
           id,
           auth,
           branchId,
           locationId,
-          payload.paymentChannel || 'cash',
+          paymentChannel,
         );
         const posting = await this.accountingPosting.postSupplierPayment(trx, id, auth);
         if (!posting.journalEntryId)

@@ -10,6 +10,8 @@ import { AppError } from '../../common/errors/app-error';
 import { calculateNextLedgerBalance } from './helpers/returns-write.helper';
 import { Database } from '../../database/database.types';
 import { resolveRequireCashierShiftForSales } from '../sales/services/sales-authorization.service';
+import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
+import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
 import { type ReturnDocumentInput } from './returns.types';
 
 /**
@@ -30,6 +32,7 @@ export interface ReturnsWriteHelpersDeps {
   scope: (auth: AuthContext) => TenantScope;
   tenantPredicate: (auth: AuthContext, alias?: string) => RawBuilder<boolean>;
   tenantFields: (auth: AuthContext) => { tenant_id: string; account_id: string };
+  cashDrawerService?: CashDrawerBalancePort;
 }
 
 @Injectable()
@@ -37,11 +40,13 @@ export class ReturnsWriteHelpersService {
   private readonly scope: (auth: AuthContext) => TenantScope;
   private readonly tenantPredicate: (auth: AuthContext, alias?: string) => RawBuilder<boolean>;
   private readonly tenantFields: (auth: AuthContext) => { tenant_id: string; account_id: string };
+  private readonly cashDrawerService?: CashDrawerBalancePort;
 
   constructor(deps: ReturnsWriteHelpersDeps) {
     this.scope = deps.scope;
     this.tenantPredicate = deps.tenantPredicate;
     this.tenantFields = deps.tenantFields;
+    this.cashDrawerService = deps.cashDrawerService;
   }
 
   async findOwnOpenShift(
@@ -99,6 +104,18 @@ export class ReturnsWriteHelpersService {
     const isPrivileged = ['admin', 'super_admin'].includes(auth.role);
     if (cashRefund && !currentShift && !isPrivileged && (await this.requireCashierShiftForReturns(trx, auth)))
       throw new AppError('يجب فتح وردية على فرع الفاتورة قبل صرف مرتجع نقدي', 'OPEN_SHIFT_REQUIRED', 400);
+    // INV-DRAWER-NO-NEGATIVE-OUTFLOW: a cash refund paid out of an open
+    // cashier shift drawer must not drive the drawer below zero.
+    if (cashRefund && currentShift && amount < 0 && this.cashDrawerService) {
+      const digits = currencyMoneyDigits(await tenantBaseCurrency(trx, this.scope(auth).tenantId));
+      const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(currentShift.id, auth, trx);
+      assertCashDrawerSufficientForPayout({
+        amount: Math.abs(amount),
+        expectedCash,
+        digits,
+        blindBalance: auth.role === 'cashier',
+      });
+    }
     await trx
       .insertInto('treasury_transactions')
       .values({

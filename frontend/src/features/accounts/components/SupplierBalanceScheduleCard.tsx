@@ -11,6 +11,10 @@ import { EmptyState } from '@/shared/ui/empty-state';
 import { accountsApi } from '@/features/accounts/api/accounts.api';
 import { supplierBalanceScheduleApi, buildSettleSupplierPaymentSchedulePayload, type SupplierPaymentScheduleItem } from '@/features/accounts/api/supplier-balance-schedule.api';
 import { readSupplierInstapayAddress } from '@/features/accounts/contracts';
+import {
+  useOwnOpenShiftDrawer,
+  type SupplierCashSource,
+} from '@/shared/hooks/useOwnOpenShiftDrawer';
 import { formatCurrency } from '@/lib/format';
 import type { Supplier, SupplierLedgerEntry } from '@/types/domain';
 import { todayIso, summarize, extractPurchaseId } from './supplier-balance-schedule/supplier-schedule-helpers';
@@ -49,14 +53,30 @@ export function SupplierBalanceScheduleCard({ supplier, disabled = false }: Supp
   const [directPaymentAmount, setDirectPaymentAmount] = useState('');
   const [directPaymentNote, setDirectPaymentNote] = useState('');
   const [directPaymentChannel, setDirectPaymentChannel] = useState<'cash'|'bank'|'card'|'wallet'|'instapay'>('cash');
+  const [directPaymentCashSource, setDirectPaymentCashSource] = useState<SupplierCashSource>('cash_drawer');
+  const [directCashSourceTouched, setDirectCashSourceTouched] = useState(false);
   /* INV-INSTAPAY-FIELD-MISSING: the supplier InstaPay account number
    * (IPA) a direct payment was sent to; sent only when the channel is
    * InstaPay. */
   const [directPaymentInstapayAddress, setDirectPaymentInstapayAddress] = useState('');
   const [schedulePaymentChannel, setSchedulePaymentChannel] = useState<'cash'|'bank'|'card'|'wallet'|'instapay'>('cash');
+  const [schedulePaymentCashSource, setSchedulePaymentCashSource] = useState<SupplierCashSource>('cash_drawer');
+  const [scheduleCashSourceTouched, setScheduleCashSourceTouched] = useState(false);
   /* INV-INSTAPAY-FIELD-MISSING: the supplier InstaPay account number
    * (IPA) an installment settlement was sent to. */
   const [schedulePaymentInstapayAddress, setSchedulePaymentInstapayAddress] = useState('');
+  const ownOpenDrawer = useOwnOpenShiftDrawer(Boolean(supplierId));
+
+  useEffect(() => {
+    if (ownOpenDrawer.isLoading) return;
+    const defaultSource: SupplierCashSource = ownOpenDrawer.hasOpenShift ? 'cash_drawer' : 'main_treasury';
+    if (!directCashSourceTouched) {
+      setDirectPaymentCashSource(defaultSource);
+    }
+    if (!scheduleCashSourceTouched) {
+      setSchedulePaymentCashSource(defaultSource);
+    }
+  }, [ownOpenDrawer.isLoading, ownOpenDrawer.hasOpenShift, directCashSourceTouched, scheduleCashSourceTouched]);
   const [directSuccessReceipt, setDirectSuccessReceipt] = useState<{
     amountPaid: number;
     remainingBalance: number;
@@ -164,6 +184,7 @@ export function SupplierBalanceScheduleCard({ supplier, disabled = false }: Supp
         supplierId: Number(supplier.id),
         amount,
         paymentChannel: directPaymentChannel,
+        ...(directPaymentChannel === 'cash' ? { cashSource: directPaymentCashSource } : {}),
         instapayAddress: directPaymentChannel === 'instapay' ? directPaymentInstapayAddress.trim() : undefined,
         note: directPaymentNote || `صرف مستحقات للمورد ${supplierName}`,
       });
@@ -216,6 +237,7 @@ export function SupplierBalanceScheduleCard({ supplier, disabled = false }: Supp
     mutationFn: ({ row, amount, paymentNote: noteText }: { row: SupplierPaymentScheduleItem; amount?: number; paymentNote?: string }) => supplierBalanceScheduleApi.settle(row.id, buildSettleSupplierPaymentSchedulePayload({
       amount,
       paymentChannel: schedulePaymentChannel,
+      cashSource: schedulePaymentChannel === 'cash' ? schedulePaymentCashSource : undefined,
       instapayAddress: schedulePaymentInstapayAddress,
       note: noteText || `تسجيل دفع دفعة ${row.installmentNo} من مستحقات ${supplierName}`,
     }), String(row.supplierId)),
@@ -259,6 +281,8 @@ export function SupplierBalanceScheduleCard({ supplier, disabled = false }: Supp
     setPaymentTarget(row);
     setPaymentAmount(String(row.remainingAmount || row.amount || ''));
     setPaymentNote('');
+    setScheduleCashSourceTouched(false);
+    setSchedulePaymentCashSource(ownOpenDrawer.hasOpenShift ? 'cash_drawer' : 'main_treasury');
     /* INV-INSTAPAY-FIELD-MISSING: a fresh settlement dialog starts
      * from the IPA saved on the supplier record. */
     setSchedulePaymentInstapayAddress(readSupplierInstapayAddress(supplier));
@@ -335,11 +359,17 @@ export function SupplierBalanceScheduleCard({ supplier, disabled = false }: Supp
         {activeSubTab === 'invoices' ? (
           <SupplierLedgerTab
             directPaymentAmount={directPaymentAmount}
+            directPaymentCashSource={directPaymentCashSource}
             directPaymentChannel={directPaymentChannel}
             directPaymentInstapayAddress={directPaymentInstapayAddress}
             directPaymentMutation={directPaymentMutation}
             directPaymentNote={directPaymentNote}
             disabled={disabled}
+            drawerAvailableCash={ownOpenDrawer.availableCash}
+            drawerCanShowBalance={ownOpenDrawer.canShowBalance}
+            drawerHasOpenShift={ownOpenDrawer.hasOpenShift}
+            drawerIsLoading={ownOpenDrawer.isLoading}
+            drawerShiftDocNo={ownOpenDrawer.shiftDocNo}
             expandedPurchaseIds={expandedPurchaseIds}
             filteredLedgerEntries={filteredLedgerEntries}
             handleSelectInvoiceAmount={handleSelectInvoiceAmount}
@@ -347,6 +377,10 @@ export function SupplierBalanceScheduleCard({ supplier, disabled = false }: Supp
             ledgerFilter={ledgerFilter}
             ledgerQuery={ledgerQuery}
             setDirectPaymentAmount={setDirectPaymentAmount}
+            setDirectPaymentCashSource={(next) => {
+              setDirectCashSourceTouched(true);
+              setDirectPaymentCashSource(next);
+            }}
             setDirectPaymentChannel={setDirectPaymentChannel}
             setDirectPaymentInstapayAddress={setDirectPaymentInstapayAddress}
             setDirectPaymentNote={setDirectPaymentNote}
@@ -398,14 +432,24 @@ export function SupplierBalanceScheduleCard({ supplier, disabled = false }: Supp
         {/* Schedule Installment Payment Modal */}
         {paymentTarget ? (
           <SupplierPaymentModal
+            drawerAvailableCash={ownOpenDrawer.availableCash}
+            drawerCanShowBalance={ownOpenDrawer.canShowBalance}
+            drawerHasOpenShift={ownOpenDrawer.hasOpenShift}
+            drawerIsLoading={ownOpenDrawer.isLoading}
+            drawerShiftDocNo={ownOpenDrawer.shiftDocNo}
             paymentAmount={paymentAmount}
             paymentNote={paymentNote}
             paymentTarget={paymentTarget}
+            schedulePaymentCashSource={schedulePaymentCashSource}
             schedulePaymentChannel={schedulePaymentChannel}
             schedulePaymentInstapayAddress={schedulePaymentInstapayAddress}
             setPaymentAmount={setPaymentAmount}
             setPaymentNote={setPaymentNote}
             setPaymentTarget={setPaymentTarget}
+            setSchedulePaymentCashSource={(next) => {
+              setScheduleCashSourceTouched(true);
+              setSchedulePaymentCashSource(next);
+            }}
             setSchedulePaymentChannel={setSchedulePaymentChannel}
             setSchedulePaymentInstapayAddress={setSchedulePaymentInstapayAddress}
             settleMutation={settleMutation}

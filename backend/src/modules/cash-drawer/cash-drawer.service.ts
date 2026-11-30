@@ -389,6 +389,7 @@ export class CashDrawerService {
       managerPin?: string;
       requestKey?: string;
       counterpartAccountId?: number;
+      targetShiftId?: number;
     },
     auth: AuthContext,
   ): Promise<Record<string, unknown>> {

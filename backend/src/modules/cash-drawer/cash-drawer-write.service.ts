@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { AppError } from '../../common/errors/app-error';
-import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, buildCashDrawerShiftDocNo, computeCashDrawerVariance, evaluateShiftOpeningHandover, isCashDrawerOutboundType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType, type ShiftHandoverCandidate } from './helpers/cash-drawer.helper';
+import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, buildCashDrawerShiftDocNo, computeCashDrawerVariance, evaluateShiftOpeningHandover, isCashDrawerOutboundType, isDrawerToDrawerTransferType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType, type ShiftHandoverCandidate } from './helpers/cash-drawer.helper';
+import { executeDrawerToDrawerTransfer } from './helpers/cash-drawer-transfer.helper';
+import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
 import type { ShiftCustomerCollectionsByChannel } from './helpers/shift-customer-collections.helper';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import type { TenantScope } from '../../core/auth/utils/tenant-boundary';
@@ -307,14 +309,21 @@ export class CashDrawerWriteService {
     return { ok: true, cashierShifts: listing.cashierShifts, pagination: listing.pagination, summary: listing.summary };
   }
 
-  async recordCashMovement(shiftId: number, payload: { type?: string; amount?: number; note?: string; managerPin?: string; requestKey?: string; counterpartAccountId?: number }, auth: AuthContext): Promise<Record<string, unknown>> {
+  async recordCashMovement(shiftId: number, payload: { type?: string; amount?: number; note?: string; managerPin?: string; requestKey?: string; counterpartAccountId?: number; targetShiftId?: number }, auth: AuthContext): Promise<Record<string, unknown>> {
     const scope = this.scope(auth);
     if (!(shiftId > 0)) throw new AppError('الوردية غير موجودة', 'SHIFT_NOT_FOUND', 404);
     const shift = await this.getShift(shiftId, auth);
     if (!shift) throw new AppError('الوردية غير موجودة', 'SHIFT_NOT_FOUND', 404);
     if (String(shift.status || 'open') !== 'open') throw new AppError('لا يمكن تسجيل حركة على وردية مغلقة', 'SHIFT_CLOSED', 400);
-    if (Number(shift.opened_by || 0) !== Number(auth.userId || 0) && auth.role !== 'super_admin') throw new AppError('غير مسموح لك بتعديل هذه الوردية', 'SHIFT_FORBIDDEN', 403);
     const movementType = normalizeCashDrawerMovementType(payload.type);
+    const isOwner = Number(shift.opened_by || 0) === Number(auth.userId || 0);
+    const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
+    const isDrawerTransfer = isDrawerToDrawerTransferType(movementType);
+    const allowAdminCrossShift =
+      isAdmin && (movementType === 'safe_drop' || movementType === 'safe_replenishment' || isDrawerTransfer);
+    if (!isOwner && auth.role !== 'super_admin' && !allowAdminCrossShift) {
+      throw new AppError('غير مسموح لك بتعديل هذه الوردية', 'SHIFT_FORBIDDEN', 403);
+    }
     const amount = Number(payload.amount || 0);
     const note = String(payload.note || '').trim();
     assertCashDrawerAmount(amount); assertCashDrawerNote(note);
@@ -324,6 +333,31 @@ export class CashDrawerWriteService {
     const requestKey = String(payload.requestKey || '').trim();
     if (requestKey.length < 8 || requestKey.length > 160) {
       throw new AppError('A stable drawer movement request key is required', 'DRAWER_REQUEST_KEY_REQUIRED', 400);
+    }
+    // INV-DRAWER-TO-DRAWER-TRANSFER: fail fast on target shift validation
+    // (required, distinct, open, same branch) before consuming a manager PIN attempt.
+    const targetShiftId = isDrawerTransfer ? Number(payload.targetShiftId || 0) : 0;
+    if (isDrawerTransfer) {
+      if (!Number.isSafeInteger(targetShiftId) || targetShiftId <= 0) {
+        throw new AppError('يجب تحديد الوردية المستقبلة للتحويل', 'DRAWER_TRANSFER_TARGET_REQUIRED', 400);
+      }
+      if (targetShiftId === shiftId) {
+        throw new AppError('لا يمكن التحويل من الدرج إلى نفس الدرج', 'DRAWER_TRANSFER_SAME_SHIFT', 400);
+      }
+      const targetPrecheck = await this.getShift(targetShiftId, auth);
+      if (!targetPrecheck) {
+        throw new AppError('الوردية المستقبلة للتحويل غير موجودة', 'DRAWER_TRANSFER_TARGET_NOT_FOUND', 404);
+      }
+      if (String(targetPrecheck.status || '') !== 'open') {
+        throw new AppError('الوردية المستقبلة مغلقة ولا يمكن التحويل إليها', 'DRAWER_TRANSFER_TARGET_CLOSED', 400);
+      }
+      if (Number(shift.branch_id || 0) !== Number(targetPrecheck.branch_id || 0)) {
+        throw new AppError(
+          'التحويل المباشر بين الأدراج مسموح فقط بين ورديات مفتوحة في نفس الفرع',
+          'DRAWER_TRANSFER_BRANCH_MISMATCH',
+          400,
+        );
+      }
     }
     // INV-CASH-DRAWER-MOVEMENT-TYPES: a safe transfer names its
     // counterpart cash/bank account. The dedicated safe/cash-box
@@ -388,10 +422,27 @@ export class CashDrawerWriteService {
     const signedAmount = toSignedCashDrawerAmount(movementType, amount);
 
     // The drawer movement and the expected_cash recomputation must be atomic and serialized on the
-    // shift row. Without the lock, two concurrent movements interleave as insert/insert/compute/compute
+    // shift row(s). Without the lock, two concurrent movements interleave as insert/insert/compute/compute
     // and the second UPDATE overwrites the first with a stale figure (lost update). Re-checking the
     // status under the lock also closes the window where a movement lands on a shift being closed.
     await this.tx.runInTransaction(this.db, async (trx) => {
+      if (isDrawerTransfer) {
+        const digits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+        return executeDrawerToDrawerTransfer({
+          trx,
+          scope,
+          auth,
+          shiftId,
+          targetShiftId,
+          amount,
+          note,
+          requestKey,
+          digits,
+          audit: this.audit,
+          computeShiftExpectedCashFromShift: this.computeShiftExpectedCashFromShift,
+        });
+      }
+
       const lockedShift = await trx
         .selectFrom('cashier_shifts')
         .selectAll()
@@ -429,6 +480,26 @@ export class CashDrawerWriteService {
           throw new AppError('Drawer movement request key was already used with different data', 'DRAWER_IDEMPOTENCY_CONFLICT', 409);
         }
         return false;
+      }
+
+      // INV-DRAWER-NO-NEGATIVE-OUTFLOW: an outbound cash_out or safe_drop
+      // cannot exceed the physical cash currently in this shift drawer.
+      if (isCashDrawerOutboundType(movementType)) {
+        const digits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+        const currentExpectedBefore = await this.computeShiftExpectedCashFromShift(
+          lockedShift as ShiftRow,
+          auth,
+          undefined,
+          undefined,
+          trx,
+          digits,
+        );
+        assertCashDrawerSufficientForPayout({
+          amount,
+          expectedCash: currentExpectedBefore,
+          digits,
+          blindBalance: auth.role === 'cashier',
+        });
       }
 
       let insertRes: { rows: Array<{ id: number }> };

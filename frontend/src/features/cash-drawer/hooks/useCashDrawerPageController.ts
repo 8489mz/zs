@@ -20,11 +20,13 @@ export interface OpenShiftValues {
 
 export interface MovementValues {
   shiftId: string;
-  type: 'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment';
+  type: 'cash_in' | 'cash_out' | 'safe_drop' | 'safe_replenishment' | 'drawer_transfer';
   amount: number;
   note: string;
   /** Caller-named counterpart cash/bank account for safe_drop / safe_replenishment. */
   counterpartAccountId?: string;
+  /** Target open shift id (same branch) for direct drawer_transfer. */
+  targetShiftId?: string;
   managerPin?: string;
 }
 
@@ -79,7 +81,7 @@ export function useCashDrawerPageController() {
   const summary = query.data?.summary || { totalItems: 0, openShiftCount: 0, pendingReviewCount: 0, openShiftDocNo: '', totalVariance: 0 };
 
   const openForm = useForm<OpenShiftValues>({ defaultValues: { openingCash: 0, note: '', branchId: '', locationId: '', password: '' } });
-  const movementForm = useForm<MovementValues>({ defaultValues: { shiftId: '', type: 'cash_in', amount: 0, note: '', counterpartAccountId: '', managerPin: '' } });
+  const movementForm = useForm<MovementValues>({ defaultValues: { shiftId: '', type: 'cash_in', amount: 0, note: '', counterpartAccountId: '', targetShiftId: '', managerPin: '' } });
   const closeForm = useForm<CloseShiftValues>({
     defaultValues: {
       shiftId: '',
@@ -118,7 +120,7 @@ export function useCashDrawerPageController() {
         password: '',
       });
     },
-    onMovementSuccess: () => movementForm.reset({ shiftId: '', type: 'cash_in', amount: 0, note: '', counterpartAccountId: '', managerPin: '' }),
+    onMovementSuccess: () => movementForm.reset({ shiftId: '', type: 'cash_in', amount: 0, note: '', counterpartAccountId: '', targetShiftId: '', managerPin: '' }),
     onCloseSuccess: () => closeForm.reset({
       shiftId: '',
       countedCash: undefined as unknown as number,

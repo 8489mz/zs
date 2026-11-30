@@ -13,6 +13,16 @@ import { normalizeArabicSearchKey } from '@/lib/arabic-normalization';
 import type { Location } from '@/types/domain';
 import type { ExpenseFormState } from '@/features/treasury/lib/treasury-page.helpers';
 import { useCostCentersQuery } from '@/shared/hooks/use-catalog-queries';
+import {
+  evaluateDrawerPayoutGuard,
+  useOwnOpenShiftDrawer,
+  type SupplierCashSource,
+} from '@/shared/hooks/useOwnOpenShiftDrawer';
+import {
+  buildSupplierCashSourceOptions,
+  SupplierCashSourceAlert,
+} from '@/shared/components/SupplierCashSourceAlert';
+import { formatCurrency } from '@/lib/format';
 
 const EXPENSE_PRESETS = [
   'إيجار',
@@ -47,8 +57,35 @@ export function TreasuryExpenseEntryCard({ expenseForm, setExpenseForm, branches
   const warehouseList = warehouses || locations || [];
   const [customPresets, setCustomPresets] = useState<string[]>([]);
   const [receiptImage, setReceiptImage] = useState<string | null>(null);
+  const ownOpenDrawer = useOwnOpenShiftDrawer();
 
   const { data: costCenters = [] } = useCostCentersQuery();
+
+  useEffect(() => {
+    if (ownOpenDrawer.isLoading || expenseForm.cashSource) return;
+    setExpenseForm((current) => {
+      if (current.cashSource) return current;
+      return { ...current, cashSource: ownOpenDrawer.hasOpenShift ? 'cash_drawer' : 'main_treasury' };
+    });
+  }, [ownOpenDrawer.isLoading, ownOpenDrawer.hasOpenShift, expenseForm.cashSource, setExpenseForm]);
+
+  const effectiveCashSource: SupplierCashSource =
+    (expenseForm.cashSource as SupplierCashSource) || (ownOpenDrawer.hasOpenShift ? 'cash_drawer' : 'main_treasury');
+  const parsedExpenseAmount = Number(expenseForm.amount || 0);
+  const drawerGuard = evaluateDrawerPayoutGuard({
+    paymentChannel: 'cash',
+    cashSource: effectiveCashSource,
+    amount: parsedExpenseAmount,
+    hasOpenShift: ownOpenDrawer.hasOpenShift,
+    availableCash: ownOpenDrawer.availableCash,
+    canShowBalance: ownOpenDrawer.canShowBalance,
+    isLoading: ownOpenDrawer.isLoading,
+  });
+  const cashSourceOptions = buildSupplierCashSourceOptions({
+    hasOpenShift: ownOpenDrawer.hasOpenShift,
+    canShowBalance: ownOpenDrawer.canShowBalance,
+    availableCash: ownOpenDrawer.availableCash,
+  }).map((opt) => ({ value: opt.value, label: opt.label }));
 
   useEffect(() => {
     try {
@@ -68,7 +105,7 @@ export function TreasuryExpenseEntryCard({ expenseForm, setExpenseForm, branches
       setCustomPresets(nextPresets);
       localStorage.setItem('zsystems_custom_expense_presets', JSON.stringify(nextPresets));
     }
-    expenseMutation.mutate(expenseForm);
+    expenseMutation.mutate({ ...expenseForm, cashSource: effectiveCashSource });
   };
 
   const allPresets = [...EXPENSE_PRESETS, ...customPresets];
@@ -141,13 +178,46 @@ export function TreasuryExpenseEntryCard({ expenseForm, setExpenseForm, branches
           </Field>
         </div>
 
-        <Field label={t('treasury.treasury_expense_entry_card.s5', "التاريخ والوقت")}>
-          <input
-            type="datetime-local"
-            value={expenseForm.date}
-            onChange={(e) => setExpenseForm((current) => ({ ...current, date: e.target.value }))}
-          />
-        </Field>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+          <Field label={t('treasury.treasury_expense_entry_card.s5', "التاريخ والوقت")}>
+            <input
+              type="datetime-local"
+              value={expenseForm.date}
+              onChange={(e) => setExpenseForm((current) => ({ ...current, date: e.target.value }))}
+            />
+          </Field>
+
+          <Field
+            label="مصدر النقدية"
+            hint={
+              effectiveCashSource === 'main_treasury'
+                ? 'يُخصم من الخزينة الرئيسية ولا يؤثر على درج الكاشير'
+                : ownOpenDrawer.hasOpenShift && ownOpenDrawer.canShowBalance
+                  ? `المتاح في الدرج (${ownOpenDrawer.shiftDocNo}): ${formatCurrency(ownOpenDrawer.availableCash)}`
+                  : undefined
+            }
+          >
+            <CustomSelect
+              value={effectiveCashSource}
+              onChange={(val) =>
+                setExpenseForm((current) => ({ ...current, cashSource: val as SupplierCashSource }))
+              }
+              options={cashSourceOptions}
+              searchable={false}
+              disabled={expenseMutation.isPending}
+            />
+          </Field>
+        </div>
+
+        <SupplierCashSourceAlert
+          reason={drawerGuard.reason}
+          amount={parsedExpenseAmount}
+          availableCash={ownOpenDrawer.availableCash}
+          onSwitchToMainTreasury={() =>
+            setExpenseForm((current) => ({ ...current, cashSource: 'main_treasury' }))
+          }
+          disabled={expenseMutation.isPending}
+        />
       </div>
 
       {/* البطاقة الرمادية 2: التوجيه الإداري والمالي */}
@@ -271,7 +341,7 @@ export function TreasuryExpenseEntryCard({ expenseForm, setExpenseForm, branches
           type="button"
           onClick={handleSave}
           isPending={expenseMutation.isPending}
-          disabled={expenseValidationErrors.length > 0}
+          disabled={expenseValidationErrors.length > 0 || drawerGuard.blocked}
           idleText={t('treasury.treasury_expense_entry_card.s22', "حفظ وتسجيل المصروف")}
           pendingText={t('treasury.treasury_expense_entry_card.s23', "جارٍ الحفظ...")}
         />

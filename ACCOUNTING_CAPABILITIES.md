@@ -353,3 +353,19 @@ The shared accounting posting adapter now books inventory-adjustment, damaged-st
 - `backend/src/modules/accounting/partner-subledger.ts` now converts source-linked supplier and customer GL movements using validated tenant book minor units, rather than rounding to two decimals. This protects KWD/OMR payable/receivable balances posted from contracting, maritime and other central domain journals.
 - Disposable PostgreSQL acceptance adds a real `0.001 KWD` cross-domain posting, verifies `supplier_ledger.amount`/`balance_after`, supplier balance, posted GL account 2110 and supplier balance report. **CI acceptance is pending on the new SHA.**
 - Existing journal line and source/table precision still require sector-by-sector certification and legacy tenant reconciliation; P0-C not closed.
+
+---
+
+## 30 November 2026 — حظر رصيد درج الكاشير السالب وفصل مصدر النقدية والتحويل المنضبط بين الأدراج (`INV-DRAWER-NO-NEGATIVE-OUTFLOW` / `INV-DRAWER-TO-DRAWER-TRANSFER`)
+
+- **المالك:** المحاسبة والخزينة ودرج النقدية (`accounting`, `cash-drawer`, `treasury`) — مع ربط عابر للمجالات في [PURCHASES_CAPABILITIES.md](PURCHASES_CAPABILITIES.md).
+- **فصل مصدر النقدية (`cash_source`: `cash_drawer` مقابل `main_treasury`):**
+  - الهجرة `backend/src/database/migrations/2040000000349_supplier_payment_cash_source.ts` تضيف العمود الاختياري `cash_source` إلى `supplier_payments` و `supplier_payment_schedule_logs` و `expenses` مع الحفاظ الكامل على السجلات التاريخية (`NULL` يُعامل كدرج كاشير).
+  - عند اختيار الصرف من «الخزينة الرئيسية» (`main_treasury`)، لا يتأثر رصيد درج وردية الكاشير المفتوحة (`cash-drawer-compute.service.ts`, `cash-drawer-reads.service.ts`) ويُرحَّل القيد المحاسبي دائناً على حساب الخزينة الآمنة `1111` (مع الرجوع إلى `1110` عند غيابه) في `post-supplier-payment-bill.ts` و `post-supplier-advance.ts` و `post-customer-payment-expense.ts`، كما يعكس إلغاء المصروف نفس الحساب تلقائياً.
+- **حظر الصرف من درج الكاشير بأكثر من الرصيد المتاح (منع الرصيد السالب في جميع المسارات):**
+  - فحص صافي مشترك (`backend/src/common/utils/cash-drawer-payout.util.ts` + منفذ `CashDrawerBalancePort` في `backend/src/common/utils/cash-drawer-balance.port.ts`) داخل معاملة قاعدة البيانات مع قفل `FOR UPDATE` على صف `cashier_shifts` يمنع تجاوز `expected_cash` في: مدفوعات الموردين المباشرة والدفعات المقدمة، سداد أقساط الموردين المجدولة، المصروفات التشغيلية (`treasury.service.ts`)، الحركات الصادرة من الدرج (`cash_out`, `safe_drop`, `drawer_transfer` في `cash-drawer-write.service.ts`)، ومرتجعات المبيعات النقدية (`returns-write-helpers.service.ts`).
+  - حماية الإغلاق الأعمى (Blind Close): لا يُكشف رقم رصيد الدرج المتوقع لدور `cashier` لا في الواجهة ولا في رسالة الخطأ.
+- **التحويل المباشر بين درجين مفتوحين (`drawer_transfer`):**
+  - دعم نوع حركة `drawer_transfer` مع `targetShiftId` عبر `POST /api/cashier-shifts/:id/cash-movement`: يشترط ورديتين مفتوحتين ومختلفتين داخل نفس الفرع، وقفل الصفين بترتيب تصاعدي (`canonicalLockIds`) لمنع التعارضات، واعتماد المدير (`assertManagerPin`) لغير الأدمن، والتحقق من كفاية رصيد الدرج المُرسِل، وتسجيل حركتين ذريتين (`drawer_transfer_out` / `drawer_transfer_in`) وتحديث `expected_cash` للورديتين مع سجل تدقيق (محايد على حساب `1110`).
+- **واجهات المستخدم المغطاة:** `SupplierLedgerTab`، `SupplierPaymentModal`، `SupplierPaymentForm` (`PaymentForms.tsx`)، `PurchasePaymentScheduleCard`، `TreasuryExpenseEntryCard`، و `CashDrawerMovementForm` / `CashDrawerPage` (عبر الهوك المشترك `useOwnOpenShiftDrawer.ts` والمكون الموحد `SupplierCashSourceAlert.tsx` مع زر تحويل بنقرة واحدة إلى «الخزينة الرئيسية»).
+- **حالة التحقق (2026-11-30):** تم تنفيذ الكود وتحديث هجرة `0349` وملاءمة بذور `opening_cash` في 3 ملفات حراس (`cash-drawer-movement-types.spec.ts`, `drawer-disbursement-gate-boundary.spec.ts`, `drawer-money-in-no-password.spec.ts`). لم يتم تشغيل `tsc` أو `npm run guards` أو `npm run build` بعد (مؤجل لحين أمر صريح من المستخدم).

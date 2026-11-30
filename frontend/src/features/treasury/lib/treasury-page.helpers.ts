@@ -23,7 +23,16 @@ export function getLocalDatetimeInputValue(date: Date = new Date()): string {
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 }
 
-export const initialExpenseForm = () => ({ title: '', amount: '0', note: '', date: getLocalDatetimeInputValue(), branchId: '', locationId: '', costCenterId: '' });
+export const initialExpenseForm = () => ({
+  title: '',
+  amount: '0',
+  note: '',
+  date: getLocalDatetimeInputValue(),
+  branchId: '',
+  locationId: '',
+  costCenterId: '',
+  cashSource: '' as '' | 'cash_drawer' | 'main_treasury',
+});
 export type ExpenseFormState = ReturnType<typeof initialExpenseForm>;
 
 export function validateExpenseForm(form: ExpenseFormState, allLocations: Location[]) {
@@ -47,6 +56,10 @@ export function formatTreasuryType(type?: string) {
   if (!type) return '—';
   const map: Record<string, string> = {
     'cashier_shift': 'وردية كاشير',
+    'drawer_transfer_out': 'تحويل بين الأدراج (صادر)',
+    'drawer_transfer_in': 'تحويل بين الأدراج (وارد)',
+    'safe_drop': 'تحويل للخزنة (إيداع آمن)',
+    'safe_replenishment': 'تغذية الدرج من الخزنة',
     'supplier_payment_schedule': 'دفع مورد (مجدول)',
     'supplier_payment': 'دفع مورد',
     'customer_payment': 'تحصيل عميل',

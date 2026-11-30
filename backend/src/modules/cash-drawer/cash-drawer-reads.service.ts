@@ -324,21 +324,27 @@ export class CashDrawerReadsService {
       const kind = isDelivery ? 'delivery' : amt > 0 ? 'cash_in' : 'cash_out';
       const isSafeDrop = tt.txn_type === 'safe_drop';
       const isSafeReplenishment = tt.txn_type === 'safe_replenishment';
+      const isDrawerTransferOut = tt.txn_type === 'drawer_transfer_out';
+      const isDrawerTransferIn = tt.txn_type === 'drawer_transfer_in';
       const kindLabel = isSafeDrop
         ? 'تحويل نقدية للخزنة (إيداع آمن)'
         : isSafeReplenishment
           ? 'تغذية الدرج من الخزنة'
-          : isPurchaseRefund
-            ? 'استرداد نقدي من مورد بعد مرتجع شراء'
-            : isSaleCancellation
-              ? 'رد نقدية فاتورة بيع ملغاة'
-              : isDelivery
-                ? amt > 0
-                  ? 'تحصيل وتسوية دليفري'
-                  : 'صرف أجرة طيار دليفري'
-                : amt > 0
-                  ? 'إيداع نقدي بالدرج (يدوياً)'
-                  : 'مسحوبات نقدية من الدرج';
+          : isDrawerTransferOut
+            ? 'تحويل نقدية إلى درج آخر'
+            : isDrawerTransferIn
+              ? 'تحويل نقدية وارد من درج آخر'
+              : isPurchaseRefund
+                ? 'استرداد نقدي من مورد بعد مرتجع شراء'
+                : isSaleCancellation
+                  ? 'رد نقدية فاتورة بيع ملغاة'
+                  : isDelivery
+                    ? amt > 0
+                      ? 'تحصيل وتسوية دليفري'
+                      : 'صرف أجرة طيار دليفري'
+                    : amt > 0
+                      ? 'إيداع نقدي بالدرج (يدوياً)'
+                      : 'مسحوبات نقدية من الدرج';
 
       items.push({
         id: `tt-${tt.id}`,
@@ -364,6 +370,7 @@ export class CashDrawerReadsService {
         from expenses e
         where e.tenant_id = ${scope.tenantId} and e.created_by = ${openerId}
           and e.cancelled_at is null
+          and coalesce(to_jsonb(e)->>'cash_source', 'cash_drawer') != 'main_treasury'
           and e.created_at >= ${shift.created_at}
           and (${shift.closed_at || null}::timestamptz is null or e.created_at <= ${shift.closed_at || null})
           and (${shift.branch_id || null}::int is null or e.branch_id is null or e.branch_id = ${Number(shift.branch_id || 0) || null})
@@ -399,6 +406,7 @@ export class CashDrawerReadsService {
         left join suppliers sup on sup.id = sp.supplier_id and sup.tenant_id = sp.tenant_id
         where sp.tenant_id = ${scope.tenantId}
           and coalesce(sp.payment_channel, 'cash') = 'cash'
+          and coalesce(to_jsonb(sp)->>'cash_source', 'cash_drawer') != 'main_treasury'
           and sp.created_by = ${openerId} and sp.created_at >= ${shift.created_at}
           and (${shift.closed_at || null}::timestamptz is null or sp.created_at <= ${shift.closed_at || null})
           and (${shift.branch_id || null}::int is null or sp.branch_id is null or sp.branch_id = ${Number(shift.branch_id || 0) || null})
