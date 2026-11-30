@@ -167,7 +167,7 @@ const CRITICAL_JSON = path.join(BACKEND, 'scripts', 'critical-specs.json');
 const PACKAGE_JSON = path.join(BACKEND, 'package.json');
 const WRITES_SPEC = path.join(BACKEND, 'test', 'critical', 'stock-movements-writes.spec.ts');
 const WRITES_DOC = path.join(REPO_ROOT, 'docs', 'STOCK_MOVEMENTS_WRITES.md');
-const MIGRATION_FILE = '2040000000348_tenant_purge_fk_indexes.ts';
+const MIGRATION_FILE = '2040000000349_supplier_payment_cash_source.ts';
 
 const NEW_INV = 'INV-MONEY-PRECISION-HR-IMPORT-3DP';
 const NEW_SPEC_NAME = 'phase1-final-s3-money-precision-hr-import.spec.ts';
@@ -740,11 +740,11 @@ async function main(): Promise<void> {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
         src.includes(`const HIGHEST_MIGRATION_FILE = '${MIGRATION_FILE}';`),
-        `${label} spec highest-migration pin must re-point to 0348`,
+        `${label} spec highest-migration pin must re-point to 0349`,
       );
       assert.ok(
-        src.includes('the 0348 migration must be the highest-numbered migration on disk'),
-        `${label} spec highest-migration message must re-point to 0348`,
+        src.includes('the 0349 migration must be the highest-numbered migration on disk'),
+        `${label} spec highest-migration message must re-point to 0349`,
       );
     }
   }

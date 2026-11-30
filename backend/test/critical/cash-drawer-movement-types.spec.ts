@@ -245,7 +245,7 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
     .execute();
 }
 
-async function seedShift(db: Kysely<Database>, id: number, openedBy: number): Promise<void> {
+async function seedShift(db: Kysely<Database>, id: number, openedBy: number, openingCash = 0): Promise<void> {
   await (db as any)
     .insertInto('cashier_shifts')
     .values({
@@ -257,8 +257,8 @@ async function seedShift(db: Kysely<Database>, id: number, openedBy: number): Pr
       status: 'open',
       branch_id: 1,
       location_id: 10,
-      opening_cash: 0,
-      expected_cash: 0,
+      opening_cash: openingCash,
+      expected_cash: openingCash,
       created_at: SHIFT_OPENED_AT,
     })
     .execute();
@@ -358,7 +358,7 @@ async function main(): Promise<void> {
     try {
       await seedFoundation(db);
       await seedOperatorPassword(db);
-      await seedShift(db, 1, 1);
+      await seedShift(db, 1, 1, 1000);
       const { drawer } = buildServices(db);
       await drawer.recordCashMovement(
         1,
@@ -391,7 +391,7 @@ async function main(): Promise<void> {
       const totals = await journalTotals(db);
       assert.equal(Number(totals.byAccount['6950']?.debit || 0), 0, 'no expense leg');
       assert.equal(Number(totals.byAccount['7100']?.credit || 0), 0, 'no income leg');
-      assert.equal(await drawer.computeShiftExpectedCash(1, adminAuth), -50, 'expected cash reflects the drop');
+      assert.equal(await drawer.computeShiftExpectedCash(1, adminAuth), 950, 'expected cash reflects the drop');
     } finally {
       await db.destroy();
       (globalThis as any).gc?.();
@@ -410,7 +410,7 @@ async function main(): Promise<void> {
     try {
       await seedFoundation(db);
       await seedOperatorPassword(db);
-      await seedShift(db, 1, 1);
+      await seedShift(db, 1, 1, 1000);
       const { drawer } = buildServices(db);
       await drawer.recordCashMovement(
         1,
@@ -440,7 +440,7 @@ async function main(): Promise<void> {
         [1110, 0, 300],
         'Cr drawer cash',
       );
-      assert.equal(await drawer.computeShiftExpectedCash(1, adminAuth), -300, 'expected cash reflects the drop');
+      assert.equal(await drawer.computeShiftExpectedCash(1, adminAuth), 700, 'expected cash reflects the drop');
     } finally {
       await db.destroy();
       (globalThis as any).gc?.();
@@ -648,7 +648,7 @@ async function main(): Promise<void> {
     try {
       await seedFoundation(db);
       await seedOperatorPassword(db);
-      await seedShift(db, 1, 1);
+      await seedShift(db, 1, 1, 1000);
       const { drawer } = buildServices(db);
       await drawer.recordCashMovement(
         1,

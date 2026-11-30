@@ -270,7 +270,7 @@ async function seedDrawerFoundation(db: Kysely<Database>): Promise<void> {
     .execute();
 }
 
-async function seedCashierShift(db: Kysely<Database>, id: number): Promise<void> {
+async function seedCashierShift(db: Kysely<Database>, id: number, openingCash = 1000): Promise<void> {
   await (db as any)
     .insertInto('cashier_shifts')
     .values({
@@ -282,8 +282,8 @@ async function seedCashierShift(db: Kysely<Database>, id: number): Promise<void>
       status: 'open',
       branch_id: 1,
       location_id: 10,
-      opening_cash: 0,
-      expected_cash: 0,
+      opening_cash: openingCash,
+      expected_cash: openingCash,
       created_at: SHIFT_OPENED_AT,
     })
     .execute();
@@ -601,7 +601,7 @@ async function main(): Promise<void> {
         [1110, 0, 300],
         'Cr drawer cash',
       );
-      assert.equal(await drawer.computeShiftExpectedCash(1, cashierAuth), -300, 'expected cash reflects the drop');
+      assert.equal(await drawer.computeShiftExpectedCash(1, cashierAuth), 700, 'expected cash reflects the drop');
     } finally {
       await db.destroy();
       (globalThis as any).gc?.();
@@ -754,8 +754,8 @@ async function main(): Promise<void> {
           status: 'open',
           branch_id: 1,
           location_id: 10,
-          opening_cash: 0,
-          expected_cash: 0,
+          opening_cash: 1000,
+          expected_cash: 1000,
           created_at: SHIFT_OPENED_AT,
         })
         .execute();
