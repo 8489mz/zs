@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import { Button } from '@/shared/ui/button';
 import { Field } from '@/shared/ui/field';
@@ -12,7 +12,6 @@ import {
   PrinterIcon,
   ReceiptIcon,
   CreditCardIcon,
-  BuildingIcon,
   TruckIcon,
   UsersIcon,
   AlertTriangleIcon,
@@ -37,13 +36,18 @@ import {
   toDisplayCount,
   toMoney,
 } from '@/features/cash-drawer/components/cashDrawerReview.helpers';
+import {
+  CashDrawerReviewExecutiveSummary,
+  CashDrawerReviewNegativeBanner,
+  CashDrawerReviewSafeSweepBar,
+} from '@/features/cash-drawer/components/CashDrawerReviewSafeSweepBar';
 
 interface CashDrawerReviewDialogProps {
   open: boolean;
   shift: CashierShift | null;
   managerNote: string;
   onManagerNoteChange: (value: string) => void;
-  onApprove: () => void;
+  onApprove: (sweepOptions?: { safeSweepAmount?: number; safeSweepAccountId?: number }) => void;
   /** INV-REST-SHIFT-CLOSE-CONTROL (I22): reject reopens the shift; no variance journal is posted. */
   onReject?: () => void;
   onClose: () => void;
@@ -74,6 +78,13 @@ export function CashDrawerReviewDialog(props: CashDrawerReviewDialogProps) {
   const [expandedKinds, setExpandedKinds] = useState<Record<string, boolean>>({});
   const [showMovements, setShowMovements] = useState(false);
   const [compactView, setCompactView] = useState(false);
+  const [sweepToSafeOnApprove, setSweepToSafeOnApprove] = useState(false);
+  const [retainedCashOnApprove, setRetainedCashOnApprove] = useState('0');
+
+  useEffect(() => {
+    setSweepToSafeOnApprove(false);
+    setRetainedCashOnApprove('0');
+  }, [shift?.id]);
 
   const toggleGroup = (kind: string) => {
     setExpandedKinds((prev) => ({ ...prev, [kind]: !prev[kind] }));
@@ -165,6 +176,17 @@ export function CashDrawerReviewDialog(props: CashDrawerReviewDialogProps) {
     return !isZeroDifference(dynamicVariance, bookDigits) || !isZeroDifference(electronicDiff, bookDigits);
   }, [shift?.reconciliation, dynamicVariance, electronicDiff]);
   const reviewNoteValue = String(props.managerNote || '').trim();
+  const isNegativeExpectedCash = toMoney(dynamicExpectedCash, bookDigits) < 0;
+  const parsedRetainedOnApprove = Number(retainedCashOnApprove || 0);
+  const isRetainedOnApproveInvalid =
+    sweepToSafeOnApprove &&
+    (!Number.isFinite(parsedRetainedOnApprove) ||
+      parsedRetainedOnApprove < 0 ||
+      parsedRetainedOnApprove > Math.max(0, declared.cash) + 0.0001);
+  const computedReviewSweepAmount =
+    sweepToSafeOnApprove && !isRetainedOnApproveInvalid && declared.cash > 0
+      ? toMoney(Math.max(0, declared.cash - Math.max(0, parsedRetainedOnApprove)), bookDigits)
+      : 0;
   const approveBlockedByNote = hasReviewMismatch && reviewNoteValue.length < 3;
   const rejectBlockedByNote = reviewNoteValue.length < 3;
 
@@ -811,79 +833,18 @@ export function CashDrawerReviewDialog(props: CashDrawerReviewDialogProps) {
             </div>
 
             {/* 6. Executive Decision & Cash Handover Summary */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: compactView ? '8px' : '12px',
-            }}>
-              <div style={{
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderTop: '2.5px solid #16a34a',
-                borderRadius: '8px',
-                padding: compactView ? '8px 12px' : '12px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
-              }}>
-                <div>
-                  <div style={{ fontSize: compactView ? '0.74rem' : '0.78rem', color: '#64748b', fontWeight: 600 }}>{t('cash_drawer.cash_drawer_review_dialog.s62', "النقدية المستلمة للخزينة:")}</div>
-                  <div style={{ fontSize: compactView ? '1.15rem' : '1.25rem', fontWeight: 800, color: '#15803d', marginTop: '1px' }}>
-                    {formatCurrency(shift.declaredCash ?? shift.countedCash ?? 0)}
-                  </div>
-                </div>
-                <div style={{ background: '#f0fdf4', padding: compactView ? '7px' : '10px', borderRadius: '7px', color: '#16a34a', display: 'flex' }}>
-                  <BuildingIcon size={compactView ? 18 : 22} />
-                </div>
-              </div>
-
-              <div style={{
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderTop: `2.5px solid ${dynamicVariance < 0 ? '#dc2626' : '#16a34a'}`,
-                borderRadius: '8px',
-                padding: compactView ? '8px 12px' : '12px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
-              }}>
-                <div>
-                  <div style={{ fontSize: compactView ? '0.74rem' : '0.78rem', color: '#64748b', fontWeight: 600 }}>{t('cash_drawer.cash_drawer_review_dialog.s63', "فارق نقدية الدرج:")}</div>
-                  <div style={{ fontSize: compactView ? '1.15rem' : '1.25rem', fontWeight: 800, color: dynamicVariance < 0 ? '#dc2626' : '#15803d', marginTop: '1px' }}>
-                    {formatCurrency(dynamicVariance)} <span style={{ fontSize: '0.74rem', fontWeight: 700, color: dynamicVariance < 0 ? '#dc2626' : '#15803d' }}>{dynamicVariance < 0 ? t('cash_drawer.cash_drawer_review_dialog.s64', "(عجز)") : dynamicVariance > 0 ? t('cash_drawer.cash_drawer_review_dialog.s65', "(زيادة)") : t('cash_drawer.cash_drawer_review_dialog.s66', "(مطابق)")}</span>
-                  </div>
-                </div>
-                <div style={{ background: dynamicVariance < 0 ? '#fef2f2' : '#f0fdf4', padding: compactView ? '7px' : '10px', borderRadius: '7px', color: dynamicVariance < 0 ? '#dc2626' : '#16a34a', display: 'flex' }}>
-                  <ScaleIcon size={compactView ? 18 : 22} />
-                </div>
-              </div>
-
-              <div style={{
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderTop: `2.5px solid ${electronicDiff < 0 ? '#dc2626' : '#16a34a'}`,
-                borderRadius: '8px',
-                padding: compactView ? '8px 12px' : '12px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
-              }}>
-                <div>
-                  <div style={{ fontSize: compactView ? '0.74rem' : '0.78rem', color: '#64748b', fontWeight: 600 }}>{t('cash_drawer.cash_drawer_review_dialog.s67', "فارق المدفوعات الإلكترونية:")}</div>
-                  <div style={{ fontSize: compactView ? '1.15rem' : '1.25rem', fontWeight: 800, color: electronicDiff < 0 ? '#dc2626' : '#15803d', marginTop: '1px' }}>
-                    {formatCurrency(electronicDiff)} <span style={{ fontSize: '0.74rem', fontWeight: 700, color: electronicDiff < 0 ? '#dc2626' : '#15803d' }}>{electronicDiff < 0 ? t('cash_drawer.cash_drawer_review_dialog.s68', "(عجز)") : electronicDiff > 0 ? t('cash_drawer.cash_drawer_review_dialog.s69', "(زيادة)") : t('cash_drawer.cash_drawer_review_dialog.s70', "(مطابق)")}</span>
-                  </div>
-                </div>
-                <div style={{ background: electronicDiff < 0 ? '#fef2f2' : '#f0fdf4', padding: compactView ? '7px' : '10px', borderRadius: '7px', color: electronicDiff < 0 ? '#dc2626' : '#16a34a', display: 'flex' }}>
-                  <CreditCardIcon size={compactView ? 18 : 22} />
-                </div>
-              </div>
-            </div>
+            <CashDrawerReviewExecutiveSummary
+              compactView={compactView}
+              handoverCash={shift.declaredCash ?? shift.countedCash ?? 0}
+              dynamicVariance={dynamicVariance}
+              electronicDiff={electronicDiff}
+            />
 
             {/* 7. Notes & Manager Approval */}
+            {isNegativeExpectedCash ? (
+              <CashDrawerReviewNegativeBanner expectedCash={dynamicExpectedCash} />
+            ) : null}
+
             <div style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
@@ -914,6 +875,19 @@ export function CashDrawerReviewDialog(props: CashDrawerReviewDialogProps) {
                   />
                 </Field>
               </div>
+
+              {shift.status === 'pending_review' && declared.cash > 0 && !isNegativeExpectedCash ? (
+                <CashDrawerReviewSafeSweepBar
+                  declaredCash={declared.cash}
+                  sweepToSafe={sweepToSafeOnApprove}
+                  onSweepToSafeChange={setSweepToSafeOnApprove}
+                  retainedCashInput={retainedCashOnApprove}
+                  onRetainedCashChange={setRetainedCashOnApprove}
+                  isRetainedInvalid={isRetainedOnApproveInvalid}
+                  computedSweepAmount={computedReviewSweepAmount}
+                  disabled={props.isPending}
+                />
+              ) : null}
             </div>
 
             <MutationFeedback
@@ -942,7 +916,23 @@ export function CashDrawerReviewDialog(props: CashDrawerReviewDialogProps) {
                     {t('cash_drawer.cash_drawer_review_dialog.s83', "رفض وإعادة فتح الوردية")}
                   </Button>
                 ) : null}
-                <Button variant="primary" onClick={props.onApprove} disabled={props.isPending || approveBlockedByNote} title={approveBlockedByNote ? t('cash_drawer.cash_drawer_review_dialog.s84', "يوجد فرق؛ اكتب ملاحظة مراجعة (3 أحرف على الأقل) قبل الاعتماد") : undefined} style={{ padding: '5px 16px', fontSize: '0.82rem' }}>
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    props.onApprove(
+                      computedReviewSweepAmount > 0 ? { safeSweepAmount: computedReviewSweepAmount } : undefined,
+                    )
+                  }
+                  disabled={props.isPending || approveBlockedByNote || isNegativeExpectedCash || isRetainedOnApproveInvalid}
+                  title={
+                    isNegativeExpectedCash
+                      ? 'لا يمكن اعتماد وردية برصيد نقدية متوقع سالب؛ ارفض الإغلاق لإعادة الفتح وتصحيح المصروف'
+                      : approveBlockedByNote
+                        ? t('cash_drawer.cash_drawer_review_dialog.s84', "يوجد فرق؛ اكتب ملاحظة مراجعة (3 أحرف على الأقل) قبل الاعتماد")
+                        : undefined
+                  }
+                  style={{ padding: '5px 16px', fontSize: '0.82rem' }}
+                >
                   {props.isPending ? t('cash_drawer.cash_drawer_review_dialog.s78', "جاري اعتماد الإغلاق...") : t('cash_drawer.cash_drawer_review_dialog.s79', "اعتماد الإغلاق النهائي")}
                 </Button>
               </div>

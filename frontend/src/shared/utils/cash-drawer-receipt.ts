@@ -416,10 +416,19 @@ export function generateCashDrawerSettlementReceiptHtml(
         <div style="font-weight: 800; font-size: 10.5px; margin-bottom: 3px; text-align: center; border-bottom: 1px solid #000; padding-bottom: 1px;">
           [4] الخلاصة والقرار التنفيذي للوردية
         </div>
+        ${Number(shift.closeSafeSweepAmount || 0) > 0 ? `
+        <div style="display: flex; justify-content: space-between; margin-bottom: 1px;">
+          <span>النقدية المورّدة للخزينة (1111):</span>
+          <strong>${formatCurrency(Number(shift.closeSafeSweepAmount || 0))}</strong>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 1px;">
+          <span>العهدة المتبقية بالدرج للوردية القادمة:</span>
+          <strong>${formatCurrency(Math.max(0, declaredCash - Number(shift.closeSafeSweepAmount || 0)))}</strong>
+        </div>` : `
         <div style="display: flex; justify-content: space-between; margin-bottom: 1px;">
           <span>النقدية الموردة للخزينة:</span>
           <strong>${formatCurrency(declaredCash)}</strong>
-        </div>
+        </div>`}
         <div style="display: flex; justify-content: space-between; margin-bottom: 1px;">
           <span>فارق نقدية الدرج:</span>
           <strong>${formatVarianceText(drawerVariance)}</strong>

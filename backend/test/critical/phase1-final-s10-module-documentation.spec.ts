@@ -831,11 +831,11 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000349_supplier_payment_cash_source.ts';`),
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';`),
         `${label} spec highest-migration pin must stay at 0349`,
       );
       assert.ok(
-        src.includes('the 0349 migration must be the highest-numbered migration on disk'),
+        src.includes('the 0350 migration must be the highest-numbered migration on disk'),
         `${label} spec highest-migration message must stay at 0349`,
       );
     }
@@ -847,22 +847,22 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const MIGRATION_FILE = '2040000000349_supplier_payment_cash_source.ts';`),
+        src.includes(`const MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';`),
         `${label} spec migration-file pin must stay at 0349`,
       );
-      assert.ok(src.includes('must re-point to 0349'), `${label} spec highest-migration assertions must stay at 0349`);
+      assert.ok(src.includes('must re-point to 0350'), `${label} spec highest-migration assertions must stay at 0349`);
     }
     const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
     assert.ok(
-      s2Src.includes('the 0349 migration must be the highest-numbered migration on disk'),
+      s2Src.includes('the 0350 migration must be the highest-numbered migration on disk'),
       'S2 spec highest-migration assertion must stay at 0349',
     );
     assert.ok(
-      s2Src.includes('spec highest-migration pin must re-point to 0349'),
+      s2Src.includes('spec highest-migration pin must re-point to 0350'),
       'S2 spec §10 pin message must stay at 0349',
     );
     assert.ok(
-      s2Src.includes('spec highest-migration message must re-point to 0349'),
+      s2Src.includes('spec highest-migration message must re-point to 0350'),
       'S2 spec §10 message must stay at 0349',
     );
     const s4Src = fs.readFileSync(S4_SPEC, 'utf8');
@@ -874,30 +874,30 @@ async function main(): Promise<void> {
     );
     assert.ok(s4Src.includes('files[files.length - 1],'), 'S4 spec §4 must still compare the highest file on disk');
     assert.ok(
-      s4Src.includes("'2040000000349_supplier_payment_cash_source.ts',"),
+      s4Src.includes("'2040000000350_cashier_shift_close_safe_sweep.ts',"),
       'S4 spec §4 highest-migration literal must stay at 0349',
     );
     assert.ok(
-      s4Src.includes('the 0349 migration must be the highest-numbered migration on disk'),
+      s4Src.includes('the 0350 migration must be the highest-numbered migration on disk'),
       'S4 spec highest-migration assertion must stay at 0349',
     );
     assert.ok(
-      s4Src.includes('spec highest-migration pin must re-point to 0349'),
+      s4Src.includes('spec highest-migration pin must re-point to 0350'),
       'S4 spec §9 pin message must stay at 0349',
     );
     const s7Src = fs.readFileSync(S7_SPEC, 'utf8');
     assert.ok(
-      s7Src.includes('2040000000349_supplier_payment_cash_source.ts'),
+      s7Src.includes('2040000000350_cashier_shift_close_safe_sweep.ts'),
       'S7 spec highest-migration pin must stay at 0349',
     );
     const s8Src = fs.readFileSync(S8_SPEC, 'utf8');
     assert.ok(
-      s8Src.includes('2040000000349_supplier_payment_cash_source.ts'),
+      s8Src.includes('2040000000350_cashier_shift_close_safe_sweep.ts'),
       'S8 spec highest-migration pin must stay at 0349',
     );
     const s9Src = fs.readFileSync(S9_SPEC, 'utf8');
     assert.ok(
-      s9Src.includes('2040000000349_supplier_payment_cash_source.ts'),
+      s9Src.includes('2040000000350_cashier_shift_close_safe_sweep.ts'),
       'S9 spec highest-migration pin must stay at 0349',
     );
   }

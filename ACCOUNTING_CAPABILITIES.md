@@ -12,6 +12,15 @@
 
 ## التحديثات الحالية
 
+<a id="cap-shift-close-negative-guard-and-safe-sweep"></a>
+### حظر إغلاق الوردية برصيد متوقع سالب والتوريد الاختياري للخزينة الآمنة (1111) عند الإغلاق والاعتماد (01 December 2026)
+* **حالة القدرة:** منفذة في الباك إند والفرونت إند مع هجرة قاعدة البيانات `2040000000350_cashier_shift_close_safe_sweep.ts` واختبارات الوحدة في `backend/test/infra/cash-drawer.helper.spec.ts` (تشغيل البناء والحراس مؤجل لحين أمر المستخدم الصريح).
+* **السلوك والضوابط:**
+  1. **منع إغلاق أو اعتماد وردية برصيد نقدية متوقع سالب (`INV-SHIFT-CLOSE-NO-NEGATIVE-EXPECTED`):** يرفض `closeCashierShift` و`reviewCashierShiftClose` إغلاق أو اعتماد أي وردية رصيدها المتوقع سالب بكود `SHIFT_CLOSE_NEGATIVE_EXPECTED_CASH` مع الحفاظ على تعمية الرقم لرتبة `cashier`؛ لمنع ترحيل قيد زيادة وردية وهمي على حساب `7110` يضخّم صافي الربح. كما تظهر رسالة تنبيه حازمة وتعطيل لزر الإغلاق/الاعتماد في `CashDrawerCloseForm.tsx` و`CashDrawerReviewDialog.tsx`.
+  2. **توريد حصيلة الوردية اختيارياً إلى الخزينة الآمنة (`1111`) عند الإغلاق أو اعتماد المراجعة (`INV-SHIFT-CLOSE-SAFE-SWEEP`):** يتيح الإغلاق المباشر أو اعتماد مراجعة المدير اختيار توريد كامل النقدية المعدودة (أو الجزء الفائض بعد ترك عهدة فكة بالدرج للوردية القادمة) بقيد أصل-إلى-أصل متزن (`Dr 1111 / Cr 1110`، `source_type = 'cashier_shift_safe_sweep'`) داخل نفس معاملة الإغلاق دون التأثير على `expected_cash` أو `variance`، مع إظهار المبلغ المورّد والعهدة المتبقية في تفاصيل الوردية وتقرير Z (`cash-drawer-receipt.ts`).
+  3. **توافق فحص تسليم العهدة بين الورديات:** يخصم `evaluateShiftOpeningHandover` قيمة `close_safe_sweep_amount` من `counted_cash` للوردية السابقة قبل مقارنتها برصيد افتتاح الوردية التالية، بحيث لا يصدر تنبيه عهدة وهمي عند توريد كامل الحصيلة للخزينة وفتح الوردية التالية برصيد `0`.
+* **مصادر التنفيذ:** `backend/src/database/migrations/2040000000350_cashier_shift_close_safe_sweep.ts`، `backend/src/modules/cash-drawer/helpers/cash-drawer.helper.ts`، `cash-drawer-write.service.ts`، `cash-drawer-reads.service.ts`، `cash-drawer.service.ts`، `close-cashier-shift.dto.ts`، `review-cashier-shift.dto.ts`، `backend/src/modules/accounting/services/inventory-manufacturing-cash-posting/cashier-shift-variance.slice.ts`، `inventory-manufacturing-cash-posting.service.ts`، `accounting-posting.service.ts`، `accounting-integrity.ts`، `frontend/src/features/cash-drawer/components/cash-drawer-forms/CashDrawerCloseForm.tsx`، `CashDrawerReviewDialog.tsx`، `CashDrawerShiftsCard.tsx`، `CashDrawerFormsPanel.tsx`، `useCashDrawerPageController.ts`، `useCashDrawerMutations.ts`، `frontend/src/shared/utils/cash-drawer-receipt.ts`.
+
 <a id="cap-pos-drawer-gl-hardening"></a>
 ### تحصين التطابق بين الدرج النقدي ودفتر الأستاذ والإغلاق الأعمى وتسليم العهدة (29 November 2026)
 * **حالة القدرة:** منفذة ومحققة فعلياً بنجاح اختبارات المحرك النقي وPGlite في `backend/test/critical/pos-live-sale-audit-hardening.spec.ts` بتاريخ 2026-11-29 (دورة الحراس الشاملة والبناء مؤجلة لحين أمر المستخدم).

@@ -3,13 +3,16 @@ import {
   assertCashDrawerAmount,
   assertCashDrawerCountedCash,
   assertCashDrawerNote,
+  assertShiftExpectedCashNonNegative,
   buildCashDrawerShiftDocNo,
   computeCashDrawerVariance,
+  evaluateShiftOpeningHandover,
   filterCashDrawerRows,
   mapCashDrawerShiftRow,
   normalizeCashDrawerMovementType,
   normalizeShiftOpenPayload,
   paginateCashDrawerRows,
+  resolveShiftCloseSafeSweep,
   summarizeCashDrawerRows,
   toSignedCashDrawerAmount,
 } from '../../src/modules/cash-drawer/helpers/cash-drawer.helper';
@@ -93,5 +96,85 @@ import {
   );
   assert.doesNotThrow(() => assertCashDrawerNote('قصير'));
   assert.doesNotThrow(() => assertCashDrawerNote('سبب حركة واضح'));
+
+  // INV-SHIFT-CLOSE-NO-NEGATIVE-EXPECTED
+  assert.doesNotThrow(() => assertShiftExpectedCashNonNegative({ expectedCash: 0, digits: 2 }));
+  assert.doesNotThrow(() => assertShiftExpectedCashNonNegative({ expectedCash: 3220, digits: 2 }));
+  assert.throws(
+    () => assertShiftExpectedCashNonNegative({ expectedCash: -4780, digits: 2, blindBalance: false }),
+    (error: any) =>
+      error?.code === 'SHIFT_CLOSE_NEGATIVE_EXPECTED_CASH' && String(error?.message || '').includes('-4780.00'),
+  );
+  assert.throws(
+    () => assertShiftExpectedCashNonNegative({ expectedCash: -4780, digits: 2, blindBalance: true }),
+    (error: any) =>
+      error?.code === 'SHIFT_CLOSE_NEGATIVE_EXPECTED_CASH' && !String(error?.message || '').includes('4780'),
+  );
+
+  // INV-SHIFT-CLOSE-SAFE-SWEEP
+  assert.deepEqual(resolveShiftCloseSafeSweep({ safeSweepAmount: undefined, countedCash: 3220, digits: 2 }), {
+    sweepAmount: 0,
+    retainedDrawerCash: 3220,
+  });
+  assert.deepEqual(resolveShiftCloseSafeSweep({ safeSweepAmount: 3220, countedCash: 3220, digits: 2 }), {
+    sweepAmount: 3220,
+    retainedDrawerCash: 0,
+  });
+  assert.deepEqual(resolveShiftCloseSafeSweep({ safeSweepAmount: 2720, countedCash: 3220, digits: 2 }), {
+    sweepAmount: 2720,
+    retainedDrawerCash: 500,
+  });
+  assert.throws(
+    () => resolveShiftCloseSafeSweep({ safeSweepAmount: -10, countedCash: 3220, digits: 2 }),
+    (error: any) => error?.code === 'SHIFT_SWEEP_AMOUNT_INVALID',
+  );
+  assert.throws(
+    () => resolveShiftCloseSafeSweep({ safeSweepAmount: 3500, countedCash: 3220, digits: 2 }),
+    (error: any) => error?.code === 'SHIFT_SWEEP_EXCEEDS_COUNTED',
+  );
+
+  // Inter-shift handover must subtract close_safe_sweep_amount so sweeping all counted cash to Safe (1111)
+  // and opening the next shift with 0 raises zero false discrepancy.
+  const fullSweepHandover = evaluateShiftOpeningHandover({
+    openingCash: 0,
+    branchId: 1,
+    terminalCode: 'POS-1',
+    recentClosedShifts: [
+      {
+        id: 40,
+        doc_no: 'SHIFT-261201-0040',
+        branch_id: 1,
+        terminal_code: 'POS-1',
+        counted_cash: 3220,
+        close_safe_sweep_amount: 3220,
+      },
+    ],
+    digits: 2,
+  });
+  assert.equal(fullSweepHandover.hasDiscrepancy, false);
+  assert.equal(fullSweepHandover.previousRetainedCash, 0);
+  assert.equal(fullSweepHandover.delta, 0);
+
+  const partialSweepDiscrepancy = evaluateShiftOpeningHandover({
+    openingCash: 300,
+    branchId: 1,
+    terminalCode: 'POS-1',
+    recentClosedShifts: [
+      {
+        id: 41,
+        doc_no: 'SHIFT-261201-0041',
+        branch_id: 1,
+        terminal_code: 'POS-1',
+        counted_cash: 3220,
+        close_safe_sweep_amount: 2720,
+      },
+    ],
+    digits: 2,
+  });
+  assert.equal(partialSweepDiscrepancy.hasDiscrepancy, true);
+  assert.equal(partialSweepDiscrepancy.previousRetainedCash, 500);
+  assert.equal(partialSweepDiscrepancy.delta, -200);
+  assert.ok(partialSweepDiscrepancy.stampText?.includes('2720'));
+
   console.log('cash drawer helper spec passed');
 })();

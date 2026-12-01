@@ -178,6 +178,10 @@ export interface CashierShift {
   expectedCash: number;
   countedCash: number;
   variance: number;
+  closeSafeSweepAmount?: number;
+  closeSafeSweepAccountId?: string | null;
+  closeSafeSweepJournalEntryId?: number | null;
+  retainedDrawerCash?: number | null;
   openingNote?: string;
   closeNote?: string;
   note?: string;

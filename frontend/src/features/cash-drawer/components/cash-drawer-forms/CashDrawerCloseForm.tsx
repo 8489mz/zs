@@ -2,19 +2,23 @@
 // as ReactNode props), password + notes, expected-cash breakdown, variance
 // and manager approvals. Pure move; the panel keeps all state.
 
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Field } from '@/shared/ui/field';
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { formatCurrency } from '@/lib/format';
+import { getGlobalSystemCurrency } from '@/lib/currencies';
+import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
 import { Button } from '@/shared/ui/button';
 import { printZReport } from '@/shared/utils/cash-drawer-receipt';
 import { fetchAndPrintShiftSoldItems } from '@/shared/utils/shift-sold-items-receipt';
-import { PrinterIcon, ReceiptIcon } from '@/shared/components/icons/AppIcons';
+import { AlertTriangleIcon, BuildingIcon, PrinterIcon, ReceiptIcon } from '@/shared/components/icons/AppIcons';
 import { SubmitButton } from '@/shared/components/submit-button';
 import { CashIcon } from './cash-drawer-form-icons';
+import type { CashBankAccountRow } from '@/features/cash-drawer/hooks/useCounterpartAccounts';
 import type { CashierShift } from '@/types/domain';
 import type { CloseShiftValues } from '@/features/cash-drawer/hooks/useCashDrawerPageController';
 import type { MutationLike } from './CashDrawerOpenForm';
@@ -48,6 +52,7 @@ interface CashDrawerCloseFormProps {
   closeNoteValue: string;
   showOpenTablesOverride: boolean;
   offlinePendingCount: number;
+  cashBankAccounts?: CashBankAccountRow[];
   cardRow: ReactNode;
   walletRow: ReactNode;
   instapayRow: ReactNode;
@@ -81,11 +86,34 @@ export function CashDrawerCloseForm({
   closeNoteValue,
   showOpenTablesOverride,
   offlinePendingCount,
+  cashBankAccounts = [],
   cardRow,
   walletRow,
   instapayRow,
 }: CashDrawerCloseFormProps) {
   const { t } = useTranslation();
+  const bookDigits = currencyMoneyDigits(getGlobalSystemCurrency());
+  const isNegativeExpectedCash = !isBlindCloseMode && roundMoneyValue(Number(closeExpectedCash || 0), bookDigits) < 0;
+  const watchedCountedCash = Number(closeForm.watch('countedCash') || 0);
+  const safeCountedCash = Number.isFinite(watchedCountedCash) && watchedCountedCash > 0 ? watchedCountedCash : 0;
+  const watchedSweepToSafe = Boolean(closeForm.watch('sweepToSafe'));
+  const watchedRetainedCash = Number(closeForm.watch('retainedDrawerCash') || 0);
+  const watchedSweepAccountId = String(closeForm.watch('safeSweepAccountId') || '');
+  const defaultSafeAccount = cashBankAccounts.find((account) => account.code === '1111') || cashBankAccounts[0] || null;
+  const isRetainedCashInvalid =
+    !isBlindCloseMode &&
+    watchedSweepToSafe &&
+    (!Number.isFinite(watchedRetainedCash) || watchedRetainedCash < 0 || watchedRetainedCash > safeCountedCash + 0.0001);
+  const computedSafeSweepAmount =
+    !isBlindCloseMode && watchedSweepToSafe && !isRetainedCashInvalid && safeCountedCash > 0
+      ? roundMoneyValue(Math.max(0, safeCountedCash - Math.max(0, watchedRetainedCash)), bookDigits)
+      : 0;
+
+  useEffect(() => {
+    if (watchedSweepToSafe && !watchedSweepAccountId && defaultSafeAccount?.id) {
+      closeForm.setValue('safeSweepAccountId', String(defaultSafeAccount.id), { shouldDirty: false });
+    }
+  }, [watchedSweepToSafe, watchedSweepAccountId, defaultSafeAccount?.id, closeForm]);
   return (
     <>
           <form className="form-grid" onSubmit={onCloseSubmit}>
@@ -342,6 +370,148 @@ export function CashDrawerCloseForm({
                 ) : null}
                 <Field label={t('cash_drawer.cash_drawer_forms_panel.s91', "المبلغ المعدود")}><input type="number" min="0" step="0.01" className="no-spin-arrows" {...closeForm.register('countedCash', { valueAsNumber: true })} disabled={closeMutation.isPending} onFocus={(e) => e.target.select()} /></Field>
 
+                {isNegativeExpectedCash ? (
+                  <div
+                    role="alert"
+                    style={{
+                      gridColumn: '1 / -1',
+                      background: '#fef2f2',
+                      border: '1px solid #fecaca',
+                      borderRadius: '10px',
+                      padding: '10px 14px',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '10px',
+                      fontSize: '12.5px',
+                      lineHeight: 1.55,
+                      color: '#7f1d1d',
+                    }}
+                  >
+                    <AlertTriangleIcon size={18} color="#dc2626" style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <div>
+                      <div style={{ fontWeight: 800, color: '#991b1b', marginBottom: '2px' }}>
+                        لا يمكن إغلاق الوردية برصيد نقدية متوقع سالب ({formatCurrency(closeExpectedCash)})
+                      </div>
+                      <div>
+                        إغلاق الوردية على رصيد سالب يسجّل زيادة نقدية وهمية في الأرباح. قم أولاً بإلغاء المصروف أو الصرف المسجّل خطأ على الدرج وإعادة تسجيله من «الخزينة الرئيسية»، أو سجّل حركة «تغذية الدرج من الخزنة» لتغطية العجز قبل الإغلاق.
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      gridColumn: '1 / -1',
+                      background: watchedSweepToSafe ? '#f0fdf4' : '#f8fafc',
+                      border: `1px solid ${watchedSweepToSafe ? '#bbf7d0' : '#e2e8f0'}`,
+                      borderRadius: '10px',
+                      padding: '10px 14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        cursor: closeMutation.isPending ? 'not-allowed' : 'pointer',
+                        margin: 0,
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>
+                        <input
+                          type="checkbox"
+                          {...closeForm.register('sweepToSafe')}
+                          disabled={closeMutation.isPending}
+                          style={{ width: '16px', height: '16px', accentColor: '#170e5e', cursor: 'pointer' }}
+                        />
+                        <BuildingIcon size={15} color="#170e5e" />
+                        <span>توريد النقدية المعدودة إلى الخزينة الرئيسية (1111) عند الإغلاق</span>
+                      </span>
+                      <span style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 600 }}>
+                        يرحّل الحصيلة للخزينة تلقائياً لتمويل المصروفات القادمة بدون سالب
+                      </span>
+                    </label>
+
+                    {watchedSweepToSafe ? (
+                      <>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '10px' }}>
+                          <Field label="حساب الخزينة / البنك المستقبِل">
+                            <Controller
+                              name="safeSweepAccountId"
+                              control={closeForm.control}
+                              render={({ field }) => (
+                                <CustomSelect
+                                  value={field.value || ''}
+                                  onChange={field.onChange}
+                                  disabled={closeMutation.isPending}
+                                  searchable={false}
+                                  options={[
+                                    { value: '', label: 'الخزينة الآمنة الافتراضية (1111)' },
+                                    ...cashBankAccounts.map((acc) => ({
+                                      value: String(acc.id),
+                                      label: `${acc.code} — ${acc.nameAr || acc.nameEn || acc.code}`,
+                                    })),
+                                  ]}
+                                />
+                              )}
+                            />
+                          </Field>
+
+                          <Field label="العهدة المتروكة بالدرج للوردية القادمة">
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="0.00"
+                              className="no-spin-arrows"
+                              {...closeForm.register('retainedDrawerCash', { valueAsNumber: true })}
+                              disabled={closeMutation.isPending}
+                              onFocus={(e) => e.target.select()}
+                            />
+                          </Field>
+                        </div>
+
+                        {isRetainedCashInvalid ? (
+                          <div style={{ fontSize: '12px', fontWeight: 700, color: '#b91c1c' }}>
+                            العهدة المتروكة بالدرج لا يمكن أن تكون سالبة أو أكبر من المبلغ المعدود ({formatCurrency(safeCountedCash)}).
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '8px',
+                              background: '#ffffff',
+                              border: '1px solid #bbf7d0',
+                              borderRadius: '8px',
+                              padding: '7px 12px',
+                              fontSize: '12.5px',
+                            }}
+                          >
+                            <span>
+                              يُورَّد للخزينة عند الإغلاق:{' '}
+                              <strong style={{ color: '#15803d', fontWeight: 800 }}>
+                                {formatCurrency(computedSafeSweepAmount)}
+                              </strong>
+                            </span>
+                            <span>
+                              يبقى عهدة في الدرج للوردية القادمة:{' '}
+                              <strong style={{ color: '#0f172a', fontWeight: 800 }}>
+                                {formatCurrency(Math.max(0, safeCountedCash - computedSafeSweepAmount))}
+                              </strong>
+                            </span>
+                          </div>
+                        )}
+                      </>
+                    ) : null}
+                  </div>
+                )}
+
                 <div className="close-shift-auth-row">
                   <div className="close-shift-note-col">
                     <Field label={t('cash_drawer.cash_drawer_forms_panel.s92', "ملاحظة الإغلاق")}>
@@ -460,7 +630,14 @@ export function CashDrawerCloseForm({
               <SubmitButton
                 type="submit"
                 isPending={closeMutation.isPending}
-                disabled={offlinePendingCount !== 0 || !closeForm.watch('shiftId') || (!isBlindCloseMode && closeVariancePreview !== 0 && !closeNoteValue) || !closeForm.watch('managerPin')}
+                disabled={
+                  offlinePendingCount !== 0 ||
+                  !closeForm.watch('shiftId') ||
+                  isNegativeExpectedCash ||
+                  isRetainedCashInvalid ||
+                  (!isBlindCloseMode && closeVariancePreview !== 0 && !closeNoteValue) ||
+                  !closeForm.watch('managerPin')
+                }
                 idleText={isBlindCloseMode ? t('cash_drawer.cash_drawer_forms_panel.s102', "إرسال إقرار الإغلاق") : t('cash_drawer.cash_drawer_forms_panel.s103', "إغلاق وردية نقطة البيع")}
                 pendingText={t('cash_drawer.cash_drawer_forms_panel.s104', "جارٍ الإغلاق...")}
                 style={{ flex: 1, minHeight: '42px', fontSize: '0.95rem', fontWeight: 800 }}

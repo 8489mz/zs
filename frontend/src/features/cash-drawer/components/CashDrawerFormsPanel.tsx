@@ -280,6 +280,7 @@ export function CashDrawerFormsPanel(props: CashDrawerFormsPanelProps) {
             closeNoteValue={props.closeNoteValue}
             showOpenTablesOverride={showOpenTablesOverride}
             offlinePendingCount={offlinePendingCount}
+            cashBankAccounts={cashBankAccounts}
             cardRow={
                     <PaymentChannelRow
                       title={isKwd ? t('cash_drawer.cash_drawer_forms_panel.s59', "بطاقات K-NET وفيزا") : t('cash_drawer.cash_drawer_forms_panel.s60', "فيزا وماكينات POS")}

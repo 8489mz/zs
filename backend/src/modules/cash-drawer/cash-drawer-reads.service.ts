@@ -566,7 +566,7 @@ export class CashDrawerReadsService {
 
   private async rawList(auth: AuthContext, filterStatus?: string): Promise<Array<Record<string, unknown>>> {
     const scope = this.scope(auth);
-    let query = sql<ShiftRow>`select s.id, s.doc_no, s.branch_id, s.location_id, s.opened_by, s.opening_cash, s.opening_note, s.status, s.terminal_code, s.expected_cash, s.counted_cash, s.variance, s.close_note, s.closed_by, s.closed_at, s.created_at, coalesce(b.name, '') as branch_name, coalesce(l.name, '') as location_name, coalesce(ou.username, '') as opened_by_name, coalesce(cu.username, '') as closed_by_name from cashier_shifts s left join branches b on b.id = s.branch_id and b.tenant_id = s.tenant_id left join stock_locations l on l.id = s.location_id and l.tenant_id = s.tenant_id left join users ou on ou.id = s.opened_by and ou.tenant_id = s.tenant_id left join users cu on cu.id = s.closed_by and cu.tenant_id = s.tenant_id where s.tenant_id = ${scope.tenantId}`;
+    let query = sql<ShiftRow>`select s.id, s.doc_no, s.branch_id, s.location_id, s.opened_by, s.opening_cash, s.opening_note, s.status, s.terminal_code, s.expected_cash, s.counted_cash, s.variance, coalesce((to_jsonb(s)->>'close_safe_sweep_amount')::numeric, 0) as close_safe_sweep_amount, (to_jsonb(s)->>'close_safe_sweep_account_id')::int as close_safe_sweep_account_id, (to_jsonb(s)->>'close_safe_sweep_journal_entry_id')::int as close_safe_sweep_journal_entry_id, s.close_note, s.closed_by, s.closed_at, s.created_at, coalesce(b.name, '') as branch_name, coalesce(l.name, '') as location_name, coalesce(ou.username, '') as opened_by_name, coalesce(cu.username, '') as closed_by_name from cashier_shifts s left join branches b on b.id = s.branch_id and b.tenant_id = s.tenant_id left join stock_locations l on l.id = s.location_id and l.tenant_id = s.tenant_id left join users ou on ou.id = s.opened_by and ou.tenant_id = s.tenant_id left join users cu on cu.id = s.closed_by and cu.tenant_id = s.tenant_id where s.tenant_id = ${scope.tenantId}`;
     if (filterStatus === 'open') {
       query = sql<ShiftRow>`${query} and s.status = 'open'`;
     } else if (filterStatus === 'closed') {
@@ -593,6 +593,8 @@ export class CashDrawerReadsService {
         ...row,
         expectedCash: 0,
         variance: 0,
+        closeSafeSweepAmount: 0,
+        retainedDrawerCash: 0,
         cashSalesTotal: 0,
         cardSalesTotal: 0,
         walletSalesTotal: 0,
@@ -650,7 +652,11 @@ export class CashDrawerReadsService {
     const db = queryable || this.db;
     const result = await sql<ShiftRow>`
       select s.id, s.doc_no, s.branch_id, s.location_id, s.opened_by, s.opening_cash, s.opening_note,
-             s.status, s.terminal_code, s.expected_cash, s.counted_cash, s.variance, s.close_note,
+             s.status, s.terminal_code, s.expected_cash, s.counted_cash, s.variance,
+             coalesce((to_jsonb(s)->>'close_safe_sweep_amount')::numeric, 0) as close_safe_sweep_amount,
+             (to_jsonb(s)->>'close_safe_sweep_account_id')::int as close_safe_sweep_account_id,
+             (to_jsonb(s)->>'close_safe_sweep_journal_entry_id')::int as close_safe_sweep_journal_entry_id,
+             s.close_note,
              s.closed_by, s.closed_at, s.created_at,
              coalesce(b.name, '') as branch_name,
              coalesce(l.name, '') as location_name,

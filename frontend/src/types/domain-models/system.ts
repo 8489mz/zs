@@ -131,6 +131,10 @@ export interface CashierShift {
   saleReturnCardRefundTotal?: number;
   saleReturnTotal?: number;
   variance: number;
+  closeSafeSweepAmount?: number;
+  closeSafeSweepAccountId?: string | null;
+  closeSafeSweepJournalEntryId?: number | null;
+  retainedDrawerCash?: number | null;
   openingNote?: string;
   closeNote?: string;
   closeNoteRaw?: string;

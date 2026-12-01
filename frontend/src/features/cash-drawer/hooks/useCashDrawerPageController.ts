@@ -51,6 +51,10 @@ export interface CloseShiftValues {
    * closing note (note) — the server falls back to it.
    */
   openTablesOverrideReason?: string;
+  /** INV-SHIFT-CLOSE-SAFE-SWEEP: optional end-of-shift sweep from drawer (1110) to Safe (1111). */
+  sweepToSafe?: boolean;
+  retainedDrawerCash?: number;
+  safeSweepAccountId?: string;
 }
 
 export type CashDrawerConfirmAction =
@@ -98,6 +102,9 @@ export function useCashDrawerPageController() {
       note: '',
       managerPin: '',
       openTablesOverrideReason: '',
+      sweepToSafe: false,
+      retainedDrawerCash: 0,
+      safeSweepAccountId: '',
     },
   });
 
@@ -136,6 +143,9 @@ export function useCashDrawerPageController() {
       note: '',
       managerPin: '',
       openTablesOverrideReason: '',
+      sweepToSafe: false,
+      retainedDrawerCash: 0,
+      safeSweepAccountId: '',
     }),
     onReviewSuccess: () => {
       setReviewManagerNote('');
@@ -272,6 +282,23 @@ export function useCashDrawerPageController() {
     }
   };
 
+  const buildCloseMutationPayload = (values: CloseShiftValues, managerPinOverride?: string) => {
+    const digits = currencyMoneyDigits(getGlobalSystemCurrency());
+    const counted = Number(values.countedCash || 0);
+    const retained = Number(values.retainedDrawerCash || 0);
+    const sweepAmount =
+      !isBlindCloseUser && values.sweepToSafe && Number.isFinite(counted) && counted > 0
+        ? roundMoneyValue(Math.max(0, counted - (Number.isFinite(retained) && retained >= 0 ? retained : 0)), digits)
+        : 0;
+    const sweepAccountId = Number(values.safeSweepAccountId || 0);
+    return {
+      ...values,
+      ...(managerPinOverride !== undefined ? { managerPin: managerPinOverride } : {}),
+      safeSweepAmount: sweepAmount > 0 ? sweepAmount : undefined,
+      safeSweepAccountId: sweepAmount > 0 && sweepAccountId > 0 ? sweepAccountId : undefined,
+    };
+  };
+
   const performConfirmedAction = async (managerPin: string) => {
     if (!confirmAction) return;
     try {
@@ -281,7 +308,7 @@ export function useCashDrawerPageController() {
         return;
       }
       if (confirmAction.kind === 'close-shift') {
-        await closeMutation.mutateAsync({ ...confirmAction.values, managerPin });
+        await closeMutation.mutateAsync(buildCloseMutationPayload(confirmAction.values, managerPin));
         setConfirmAction(null);
       }
     } catch {
@@ -304,7 +331,7 @@ export function useCashDrawerPageController() {
 
   const handleCloseSubmit = closeForm.handleSubmit(async (values) => {
     try {
-      await closeMutation.mutateAsync(values);
+      await closeMutation.mutateAsync(buildCloseMutationPayload(values));
     } catch {
       // hook exposes error
     }
@@ -322,10 +349,25 @@ export function useCashDrawerPageController() {
     setReviewTargetShift(null);
   };
 
-  const submitPendingReview = async (decision: 'approve' | 'reject' = 'approve') => {
+  const submitPendingReview = async (
+    decision: 'approve' | 'reject' = 'approve',
+    sweepOptions?: { safeSweepAmount?: number; safeSweepAccountId?: number },
+  ) => {
     if (!reviewTargetShift?.id) return;
     try {
-      await reviewMutation.mutateAsync({ shiftId: String(reviewTargetShift.id), decision, note: reviewManagerNote });
+      await reviewMutation.mutateAsync({
+        shiftId: String(reviewTargetShift.id),
+        decision,
+        note: reviewManagerNote,
+        ...(decision === 'approve' && Number(sweepOptions?.safeSweepAmount || 0) > 0
+          ? {
+              safeSweepAmount: Number(sweepOptions?.safeSweepAmount),
+              ...(Number(sweepOptions?.safeSweepAccountId || 0) > 0
+                ? { safeSweepAccountId: Number(sweepOptions?.safeSweepAccountId) }
+                : {}),
+            }
+          : {}),
+      });
     } catch {
       // mutation hook exposes the error state for the dialog.
     }

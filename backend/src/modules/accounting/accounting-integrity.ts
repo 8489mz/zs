@@ -234,7 +234,7 @@ export async function inspectAccountingIntegrity(
         'hr_payroll_item_payment','food_waste','hr_payroll_accrual','hr_payroll_payment','hr_employee_loan_disbursement',
         'hr_employee_loan_repayment','hr_end_of_service_settlement','customer_opening_balance','supplier_opening_balance',
         'inventory_adjustment','damaged_stock','stock_count','service','service_reversal','cashier_shift_variance',
-        'withholding_tax_remittance')
+        'cashier_shift_safe_sweep','withholding_tax_remittance')
     GROUP BY source_type,source_id HAVING count(*)>1`,
   );
   await check(

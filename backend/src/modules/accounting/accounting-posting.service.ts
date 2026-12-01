@@ -592,6 +592,14 @@ export class AccountingPostingService {
     return this.inventoryManufacturingCashPosting.postCashierShiftVariance(queryable, shiftId, auth);
   }
 
+    async postCashierShiftSafeSweep(
+    queryable: DbOrTx,
+    params: { shiftId: number; amount: number; targetAccountId?: number | null; entryDate?: Date | null },
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null; targetAccountId: number | null }> {
+    return this.inventoryManufacturingCashPosting.postCashierShiftSafeSweep(queryable, params, auth);
+  }
+
     async postPayrollAccrual(queryable: DbOrTx, runId: number, auth: AuthContext): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.hrPayrollPosting.postPayrollAccrual(queryable, runId, auth);
   }

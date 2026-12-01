@@ -1315,6 +1315,9 @@ export interface CashierShiftTable {
   variance_charged_to_user_id?: number | null;
   variance_approved_by?: number | null;
   variance_approved_at?: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
+  close_safe_sweep_amount?: ColumnType<number, number | undefined, number | undefined>;
+  close_safe_sweep_account_id?: number | null;
+  close_safe_sweep_journal_entry_id?: number | null;
   close_note?: string | null;
   branch_id: number | null;
   location_id: number | null;

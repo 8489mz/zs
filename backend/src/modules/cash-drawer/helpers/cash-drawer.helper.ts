@@ -59,6 +59,9 @@ type CashDrawerShiftSource = {
   expected_cash?: number | string | null;
   counted_cash?: number | string | null;
   variance?: number | string | null;
+  close_safe_sweep_amount?: number | string | null;
+  close_safe_sweep_account_id?: number | string | null;
+  close_safe_sweep_journal_entry_id?: number | string | null;
   close_note?: string | null;
   closed_by?: number | string | null;
   closed_by_name?: string | null;
@@ -376,6 +379,14 @@ export function mapCashDrawerShiftRow(row: CashDrawerShiftSource): CashDrawerMap
     expectedCash: Number(row.expected_cash || 0),
     countedCash: row.counted_cash == null ? null : Number(row.counted_cash || 0),
     variance: row.variance == null ? 0 : Number(row.variance || 0),
+    closeSafeSweepAmount: Number(row.close_safe_sweep_amount || 0),
+    closeSafeSweepAccountId: row.close_safe_sweep_account_id ? String(row.close_safe_sweep_account_id) : null,
+    closeSafeSweepJournalEntryId:
+      row.close_safe_sweep_journal_entry_id == null ? null : Number(row.close_safe_sweep_journal_entry_id || 0),
+    retainedDrawerCash:
+      row.counted_cash == null
+        ? null
+        : Math.max(0, Number(row.counted_cash || 0) - Number(row.close_safe_sweep_amount || 0)),
     // F5: difference flag, set from the STORED variance here — before
     // the cashier-view blinding in rawList zeroes the amount. The
     // flag (not the amount) is what the differences filter and the
@@ -458,6 +469,57 @@ export function assertCashDrawerAmount(amount: number): void {
 }
 export function assertCashDrawerCountedCash(countedCash: number): void {
   if (!(countedCash >= 0)) throw new AppError('المبلغ المعدود لا يمكن أن يكون سالبًا', 'COUNTED_CASH_INVALID', 400);
+}
+/**
+ * INV-SHIFT-CLOSE-NO-NEGATIVE-EXPECTED: closing a shift whose expected drawer
+ * cash is negative would post a phantom cash overage (GL 7110) equal to
+ * `counted - expected` and silently inflate net profit. Refuse the close so
+ * the operator cancels/reclassifies the misattributed drawer payout or tops
+ * up the drawer from the safe (`safe_replenishment`) first.
+ */
+export function assertShiftExpectedCashNonNegative(params: {
+  expectedCash: number;
+  digits: MoneyDigits;
+  blindBalance?: boolean;
+}): void {
+  const expected = roundMoney(Number(params.expectedCash || 0), params.digits);
+  if (expected < 0) {
+    const message = params.blindBalance
+      ? 'لا يمكن إغلاق الوردية لأن رصيد النقدية المتوقع سالب. تواصل مع المدير لمراجعة المصروفات أو المسحوبات المسجّلة على الوردية وتصحيحها قبل الإغلاق.'
+      : `لا يمكن إغلاق الوردية برصيد نقدية متوقع سالب (${expected.toFixed(params.digits)})؛ لأن الإغلاق سيسجّل زيادة نقدية وهمية في الأرباح. قم أولاً بإلغاء المصروف أو الصرف المسجّل خطأ على الدرج وإعادة تسجيله من الخزينة الرئيسية، أو قم بتغذية الدرج من الخزينة.`;
+    throw new AppError(message, 'SHIFT_CLOSE_NEGATIVE_EXPECTED_CASH', 400);
+  }
+}
+/**
+ * INV-SHIFT-CLOSE-SAFE-SWEEP: resolves and validates an optional end-of-shift
+ * cash sweep from the POS drawer (1110) into the Safe / Main Treasury (1111).
+ * The sweep never exceeds counted cash and never alters expected_cash/variance.
+ */
+export function resolveShiftCloseSafeSweep(params: {
+  safeSweepAmount?: number | null;
+  countedCash: number;
+  digits: MoneyDigits;
+}): { sweepAmount: number; retainedDrawerCash: number } {
+  const counted = roundMoney(Math.max(0, Number(params.countedCash || 0)), params.digits);
+  if (params.safeSweepAmount == null || params.safeSweepAmount === 0) {
+    return { sweepAmount: 0, retainedDrawerCash: counted };
+  }
+  const raw = Number(params.safeSweepAmount);
+  if (!Number.isFinite(raw) || raw < 0) {
+    throw new AppError('مبلغ التوريد للخزينة يجب أن يكون رقماً غير سالب', 'SHIFT_SWEEP_AMOUNT_INVALID', 400);
+  }
+  const sweepAmount = roundMoney(raw, params.digits);
+  if (sweepAmount > counted) {
+    throw new AppError(
+      'لا يمكن توريد مبلغ للخزينة أكبر من النقدية المعدودة فعلياً في الدرج',
+      'SHIFT_SWEEP_EXCEEDS_COUNTED',
+      400,
+    );
+  }
+  return {
+    sweepAmount,
+    retainedDrawerCash: roundMoney(counted - sweepAmount, params.digits),
+  };
 }
 export function assertCashDrawerNote(note: string, code = 'NOTE_REQUIRED', minLength = 1): void {
   if (String(note || '').trim().length < minLength) {
@@ -649,12 +711,15 @@ export interface ShiftHandoverCandidate {
   branch_id?: number | null;
   terminal_code?: string | null;
   counted_cash?: number | string | null;
+  close_safe_sweep_amount?: number | string | null;
 }
 
 export interface ShiftOpeningHandoverEvaluation {
   matchedPreviousShiftId: number | null;
   matchedPreviousDocNo: string | null;
   previousCountedCash: number | null;
+  previousSafeSweepAmount: number | null;
+  previousRetainedCash: number | null;
   openingCash: number;
   delta: number;
   hasDiscrepancy: boolean;
@@ -665,6 +730,9 @@ export interface ShiftOpeningHandoverEvaluation {
  * Pure inter-shift drawer custody handover evaluator.
  * Matches the most recent closed/pending_review shift on the same terminal (or branch when
  * terminal_code is unset) and detects any unrecorded cash drop/removal between shifts.
+ * Subtracts any close_safe_sweep_amount posted at shift close so sweeping counted cash
+ * to the Safe (1111) and opening the next shift with the retained float (e.g. 0) never
+ * raises a false handover discrepancy.
  */
 export function evaluateShiftOpeningHandover(params: {
   openingCash: number;
@@ -692,6 +760,8 @@ export function evaluateShiftOpeningHandover(params: {
       matchedPreviousShiftId: null,
       matchedPreviousDocNo: null,
       previousCountedCash: null,
+      previousSafeSweepAmount: null,
+      previousRetainedCash: null,
       openingCash: roundedOpening,
       delta: 0,
       hasDiscrepancy: false,
@@ -700,17 +770,23 @@ export function evaluateShiftOpeningHandover(params: {
   }
 
   const prevCounted = roundMoney(Number(matched.counted_cash || 0), digits);
-  const delta = roundMoney(roundedOpening - prevCounted, digits);
+  const prevSwept = roundMoney(Math.max(0, Number(matched.close_safe_sweep_amount || 0)), digits);
+  const prevRetained = roundMoney(Math.max(0, prevCounted - prevSwept), digits);
+  const delta = roundMoney(roundedOpening - prevRetained, digits);
   const hasDiscrepancy = delta !== 0;
   const prevDocNo = String(matched.doc_no || `SHIFT-${matched.id}`);
   const stampText = hasDiscrepancy
-    ? `[تنبيه تسليم عهدة: الوردية السابقة (${prevDocNo}) أُغلقت بمعدود ${prevCounted} بينما فُتحت هذه الوردية بـ ${roundedOpening} — الفارق ${delta > 0 ? `+${delta}` : delta}]`
+    ? prevSwept > 0
+      ? `[تنبيه تسليم عهدة: الوردية السابقة (${prevDocNo}) أُغلقت بمعدود ${prevCounted} ورُحّل منها للخزينة ${prevSwept} (المتبقي بالدرج ${prevRetained}) بينما فُتحت هذه الوردية بـ ${roundedOpening} — الفارق ${delta > 0 ? `+${delta}` : delta}]`
+      : `[تنبيه تسليم عهدة: الوردية السابقة (${prevDocNo}) أُغلقت بمعدود ${prevCounted} بينما فُتحت هذه الوردية بـ ${roundedOpening} — الفارق ${delta > 0 ? `+${delta}` : delta}]`
     : null;
 
   return {
     matchedPreviousShiftId: Number(matched.id),
     matchedPreviousDocNo: prevDocNo,
     previousCountedCash: prevCounted,
+    previousSafeSweepAmount: prevSwept,
+    previousRetainedCash: prevRetained,
     openingCash: roundedOpening,
     delta,
     hasDiscrepancy,

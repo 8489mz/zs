@@ -54,6 +54,9 @@ export type ShiftRow = {
   expected_cash?: number | string | null;
   counted_cash?: number | string | null;
   variance?: number | string | null;
+  close_safe_sweep_amount?: number | string | null;
+  close_safe_sweep_account_id?: number | string | null;
+  close_safe_sweep_journal_entry_id?: number | string | null;
   close_note?: string | null;
   closed_by?: number | string | null;
   closed_at?: Date | string | null;

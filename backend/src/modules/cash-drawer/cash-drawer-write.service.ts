@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { AppError } from '../../common/errors/app-error';
-import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, buildCashDrawerShiftDocNo, computeCashDrawerVariance, evaluateShiftOpeningHandover, isCashDrawerOutboundType, isDrawerToDrawerTransferType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType, type ShiftHandoverCandidate } from './helpers/cash-drawer.helper';
+import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, assertShiftExpectedCashNonNegative, buildCashDrawerShiftDocNo, computeCashDrawerVariance, evaluateShiftOpeningHandover, isCashDrawerOutboundType, isDrawerToDrawerTransferType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, resolveShiftCloseSafeSweep, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType, type ShiftHandoverCandidate } from './helpers/cash-drawer.helper';
 import { executeDrawerToDrawerTransfer } from './helpers/cash-drawer-transfer.helper';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
 import type { ShiftCustomerCollectionsByChannel } from './helpers/shift-customer-collections.helper';
@@ -539,7 +539,7 @@ export class CashDrawerWriteService {
     return { ok: true, cashierShifts: listing.cashierShifts, pagination: listing.pagination, summary: listing.summary };
   }
 
-  async closeCashierShift(shiftId: number, payload: { countedCash?: number; cardDeclaredTotal?: number; cardOperationCount?: number; walletDeclaredTotal?: number; walletOperationCount?: number; instapayDeclaredTotal?: number; instapayOperationCount?: number; cardDetails?: Array<{ amount?: number; reference?: string }>; walletDetails?: Array<{ amount?: number; reference?: string }>; instapayDetails?: Array<{ amount?: number; reference?: string }>; note?: string; managerPin?: string; approverSecret?: string; openTablesOverrideSecret?: string; openTablesOverrideReason?: string }, auth: AuthContext): Promise<Record<string, unknown>> {
+  async closeCashierShift(shiftId: number, payload: { countedCash?: number; cardDeclaredTotal?: number; cardOperationCount?: number; walletDeclaredTotal?: number; walletOperationCount?: number; instapayDeclaredTotal?: number; instapayOperationCount?: number; cardDetails?: Array<{ amount?: number; reference?: string }>; walletDetails?: Array<{ amount?: number; reference?: string }>; instapayDetails?: Array<{ amount?: number; reference?: string }>; note?: string; managerPin?: string; approverSecret?: string; openTablesOverrideSecret?: string; openTablesOverrideReason?: string; safeSweepAmount?: number; safeSweepAccountId?: number }, auth: AuthContext): Promise<Record<string, unknown>> {
     const scope = this.scope(auth);
     if (!(shiftId > 0)) throw new AppError('الوردية غير موجودة', 'SHIFT_NOT_FOUND', 404);
     const shift = await this.getShift(shiftId, auth);
@@ -591,6 +591,8 @@ export class CashDrawerWriteService {
       hasVariance: boolean;
       expectedCash: number | null;
       variance: number | null;
+      safeSweepAmount: number | null;
+      retainedDrawerCash: number | null;
     } | null = null;
 
     await this.tx.runInTransaction(this.db, async (trx) => {
@@ -655,6 +657,23 @@ export class CashDrawerWriteService {
       }
 
       const expectedCash = await this.computeShiftExpectedCashFromShift(lockedShift as ShiftRow, auth, undefined, undefined, trx);
+      // INV-SHIFT-CLOSE-NO-NEGATIVE-EXPECTED: refuse closing a shift whose
+      // live expected cash is negative so variance posting never fabricates
+      // phantom overage income (GL 7110).
+      assertShiftExpectedCashNonNegative({
+        expectedCash,
+        digits,
+        blindBalance: auth.role === 'cashier',
+      });
+      if (isBlindClose && Number(payload.safeSweepAmount || 0) > 0) {
+        throw new AppError('لا يمكن توريد الحصيلة للخزينة قبل اعتماد مراجعة المدير للوردية', 'SHIFT_SWEEP_REQUIRES_APPROVAL', 400);
+      }
+      const safeSweep = isBlindClose
+        ? { sweepAmount: 0, retainedDrawerCash: this.toBookMoney(countedCash, digits) }
+        : resolveShiftCloseSafeSweep({ safeSweepAmount: payload.safeSweepAmount, countedCash, digits });
+      if (safeSweep.sweepAmount > 0) {
+        noteStamps.push(`توريد حصيلة الوردية للخزينة عند الإغلاق: ${safeSweep.sweepAmount.toFixed(digits)} — المتبقي عهدة بالدرج: ${safeSweep.retainedDrawerCash.toFixed(digits)}`);
+      }
       const variance = computeCashDrawerVariance(countedCash, expectedCash, digits);
 
       // Declared totals are a PRESENCE gate, not a match gate: a
@@ -765,18 +784,33 @@ export class CashDrawerWriteService {
         hasVariance: variance !== 0,
         expectedCash: isBlindClose ? null : expectedCash,
         variance: isBlindClose ? null : variance,
+        safeSweepAmount: isBlindClose ? null : safeSweep.sweepAmount,
+        retainedDrawerCash: isBlindClose ? null : safeSweep.retainedDrawerCash,
       };
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+        const sweepAuditSuffix = safeSweep.sweepAmount > 0 ? ` — توريد للخزينة ${safeSweep.sweepAmount.toFixed(digits)} (متبقي بالدرج ${safeSweep.retainedDrawerCash.toFixed(digits)})` : '';
         await this.audit.logWithExecutor(
           trx,
           'إغلاق وردية',
-          `أغلق ${String(auth.username || '')} وردية #${shiftId} — المتوقع ${expectedCash}، المعدود ${countedCash}، الفرق ${variance} — الحالة ${closeStatus}`,
+          `أغلق ${String(auth.username || '')} وردية #${shiftId} — المتوقع ${expectedCash}، المعدود ${countedCash}، الفرق ${variance}${sweepAuditSuffix} — الحالة ${closeStatus}`,
           auth,
           { eventCode: AUDIT_EVENT_CODES.CASHIER_SHIFT_CLOSED },
         );
       }
       if (closeStatus === 'closed') {
         await this.accountingPosting.postCashierShiftVariance(trx, shiftId, postingAuth);
+        if (safeSweep.sweepAmount > 0) {
+          await this.accountingPosting.postCashierShiftSafeSweep(
+            trx,
+            {
+              shiftId,
+              amount: safeSweep.sweepAmount,
+              targetAccountId: payload.safeSweepAccountId ?? null,
+              entryDate: closeNow,
+            },
+            postingAuth,
+          );
+        }
       }
     });
 
@@ -845,7 +879,7 @@ export class CashDrawerWriteService {
    * again. The old always-approve behaviour silently closed
    * mismatched shifts.
    */
-  async reviewCashierShiftClose(shiftId: number, payload: { decision?: string; note?: string }, auth: AuthContext): Promise<Record<string, unknown>> {
+  async reviewCashierShiftClose(shiftId: number, payload: { decision?: string; note?: string; safeSweepAmount?: number; safeSweepAccountId?: number }, auth: AuthContext): Promise<Record<string, unknown>> {
     const scope = this.scope(auth);
     if (!(shiftId > 0)) throw new AppError('الوردية غير موجودة', 'SHIFT_NOT_FOUND', 404);
     if (!this.canReviewPendingShift(auth)) throw new AppError('غير مسموح لك بمراجعة إغلاق الوردية', 'SHIFT_REVIEW_FORBIDDEN', 403);
@@ -895,8 +929,25 @@ export class CashDrawerWriteService {
         return;
       }
 
+      const reviewDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+      // INV-SHIFT-CLOSE-NO-NEGATIVE-EXPECTED: approving a legacy pending_review
+      // shift whose expected cash is negative would post phantom GL 7110 overage.
+      assertShiftExpectedCashNonNegative({
+        expectedCash: Number((lockedShift as ShiftRow).expected_cash || 0),
+        digits: reviewDigits,
+        blindBalance: false,
+      });
+      const safeSweep = resolveShiftCloseSafeSweep({
+        safeSweepAmount: payload.safeSweepAmount,
+        countedCash: Number((lockedShift as ShiftRow).counted_cash || 0),
+        digits: reviewDigits,
+      });
+      const sweepReviewStamp = safeSweep.sweepAmount > 0
+        ? `توريد حصيلة الوردية للخزينة عند الاعتماد: ${safeSweep.sweepAmount.toFixed(reviewDigits)} — المتبقي عهدة بالدرج: ${safeSweep.retainedDrawerCash.toFixed(reviewDigits)}`
+        : '';
+
       if (parsedBlindClose) {
-        const digits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+        const digits = reviewDigits;
         reconciliation = await this.computeBlindCloseReconciliation(
           lockedShift as ShiftRow,
           {
@@ -923,21 +974,36 @@ export class CashDrawerWriteService {
         if (hasMismatch && managerNote.length < 3) {
           throw new AppError('يوجد فرق في إقرار الإغلاق؛ اكتب ملاحظة مراجعة (3 أحرف على الأقل) قبل الاعتماد', 'SHIFT_REVIEW_NOTE_REQUIRED', 400);
         }
-        parsedBlindClose.managerReview = { note: managerNote, reviewedById: Number(auth.userId || 0), reviewedByName: String(auth.username || ''), reviewedAt: reviewNow.toISOString() };
+        const effectiveReviewNote = [managerNote, sweepReviewStamp].filter(Boolean).join(' | ');
+        parsedBlindClose.managerReview = { note: effectiveReviewNote, reviewedById: Number(auth.userId || 0), reviewedByName: String(auth.username || ''), reviewedAt: reviewNow.toISOString() };
         parsedBlindClose.reconciliation = reconciliation;
         closeNoteValue = this.serializeBlindCloseNote(parsedBlindClose);
-      } else if (managerNote) {
-        closeNoteValue = rawCloseNote ? `${rawCloseNote}\n\nملاحظة مراجعة المدير: ${managerNote}` : `ملاحظة مراجعة المدير: ${managerNote}`;
+      } else if (managerNote || sweepReviewStamp) {
+        const linesToAppend = [managerNote ? `ملاحظة مراجعة المدير: ${managerNote}` : '', sweepReviewStamp].filter(Boolean).join('\n\n');
+        closeNoteValue = rawCloseNote ? `${rawCloseNote}\n\n${linesToAppend}` : linesToAppend;
       }
 
       await sql`update cashier_shifts set status = 'closed', close_note = ${closeNoteValue}, closed_by = coalesce(closed_by, ${auth.userId}), closed_at = coalesce(closed_at, ${reviewNow}), updated_at = ${reviewNow} where tenant_id = ${scope.tenantId} and id = ${shiftId}`.execute(trx);
       await this.accountingPosting.postCashierShiftVariance(trx, shiftId, auth);
+      if (safeSweep.sweepAmount > 0) {
+        await this.accountingPosting.postCashierShiftSafeSweep(
+          trx,
+          {
+            shiftId,
+            amount: safeSweep.sweepAmount,
+            targetAccountId: payload.safeSweepAccountId ?? null,
+            entryDate: lockedShift.closed_at ? new Date(lockedShift.closed_at) : reviewNow,
+          },
+          auth,
+        );
+      }
       // F5: the approval is audited with the figures it approves.
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+        const sweepAuditSuffix = safeSweep.sweepAmount > 0 ? ` — توريد للخزينة ${safeSweep.sweepAmount.toFixed(reviewDigits)} (متبقي بالدرج ${safeSweep.retainedDrawerCash.toFixed(reviewDigits)})` : '';
         await this.audit.logWithExecutor(
           trx,
           'مراجعة إغلاق وردية',
-          `اعتمد ${String(auth.username || '')} إغلاق وردية #${shiftId} — المتوقع ${Number((lockedShift as ShiftRow).expected_cash || 0)}، المعدود ${Number((lockedShift as ShiftRow).counted_cash || 0)}، الفرق ${Number((lockedShift as ShiftRow).variance || 0)}`,
+          `اعتمد ${String(auth.username || '')} إغلاق وردية #${shiftId} — المتوقع ${Number((lockedShift as ShiftRow).expected_cash || 0)}، المعدود ${Number((lockedShift as ShiftRow).counted_cash || 0)}، الفرق ${Number((lockedShift as ShiftRow).variance || 0)}${sweepAuditSuffix}`,
           auth,
           { eventCode: AUDIT_EVENT_CODES.CASHIER_SHIFT_REVIEWED },
         );

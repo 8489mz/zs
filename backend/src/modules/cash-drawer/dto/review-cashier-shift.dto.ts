@@ -1,4 +1,5 @@
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 /**
  * INV-REST-SHIFT-CLOSE-CONTROL (I22): a manager review is a
@@ -17,4 +18,16 @@ export class ReviewCashierShiftDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === '' || value == null ? undefined : Number(value)))
+  @IsNumber()
+  @Min(0)
+  safeSweepAmount?: number;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === '' || value == null ? undefined : Number(value)))
+  @IsInt()
+  @Min(1)
+  safeSweepAccountId?: number;
 }

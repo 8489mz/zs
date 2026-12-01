@@ -414,6 +414,8 @@ export class CashDrawerService {
       approverSecret?: string;
       openTablesOverrideSecret?: string;
       openTablesOverrideReason?: string;
+      safeSweepAmount?: number;
+      safeSweepAccountId?: number;
     },
     auth: AuthContext,
   ): Promise<Record<string, unknown>> {
@@ -422,7 +424,7 @@ export class CashDrawerService {
 
   async reviewCashierShiftClose(
     shiftId: number,
-    payload: { decision?: string; note?: string },
+    payload: { decision?: string; note?: string; safeSweepAmount?: number; safeSweepAccountId?: number },
     auth: AuthContext,
   ): Promise<Record<string, unknown>> {
     return this.write.reviewCashierShiftClose(shiftId, payload, auth);

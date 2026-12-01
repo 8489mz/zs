@@ -71,4 +71,14 @@ export class CloseCashierShiftDto {
    */
   @IsOptional() @IsString() @MaxLength(100) openTablesOverrideSecret?: string;
   @IsOptional() @IsString() @MaxLength(500) openTablesOverrideReason?: string;
+  @IsOptional()
+  @Transform(({ value }) => (value === '' || value == null ? undefined : Number(value)))
+  @IsNumber()
+  @Min(0)
+  safeSweepAmount?: number;
+  @IsOptional()
+  @Transform(({ value }) => (value === '' || value == null ? undefined : Number(value)))
+  @IsInt()
+  @Min(1)
+  safeSweepAccountId?: number;
 }

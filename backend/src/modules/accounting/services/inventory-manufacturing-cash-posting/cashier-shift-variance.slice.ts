@@ -1,4 +1,5 @@
 import { sql } from '../../../../database/kysely';
+import { AppError } from '../../../../common/errors/app-error';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { currencyMoneyDigits, MoneyDigits } from '../../engines/money-minor-units.engine';
@@ -373,5 +374,152 @@ export class CashierShiftVarianceSlice {
       .execute();
 
     return { posted: true, journalEntryId: entryId };
+  }
+
+  /**
+   * INV-SHIFT-CLOSE-SAFE-SWEEP: posts an asset-to-asset double-entry journal
+   * moving the counted cash swept at shift close (or manager approval) from
+   * the POS drawer cash account (1110) into the Safe / Main Treasury (1111, or
+   * another active cash/bank account). Runs inside the close/review transaction
+   * and stamps close_safe_sweep_* on cashier_shifts without altering the
+   * shift's expected_cash or variance audit trail.
+   */
+  async postCashierShiftSafeSweep(
+    queryable: DbOrTx,
+    params: {
+      shiftId: number;
+      amount: number;
+      targetAccountId?: number | null;
+      entryDate?: Date | null;
+    },
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null; targetAccountId: number | null }> {
+    const scope = requireTenantScope(auth);
+    await this.ensureTenantFoundation(queryable, auth);
+
+    const existing = await queryable
+      .selectFrom('journal_entries')
+      .select('id')
+      .where('tenant_id', '=', scope.tenantId)
+      .where('source_type', '=', 'cashier_shift_safe_sweep')
+      .where('source_id', '=', params.shiftId)
+      .where('status', '=', 'posted')
+      .executeTakeFirst();
+    if (existing) {
+      return { posted: false, journalEntryId: Number(existing.id), targetAccountId: null };
+    }
+
+    const shift = await queryable
+      .selectFrom('cashier_shifts')
+      .selectAll()
+      .where('id', '=', params.shiftId)
+      .where('tenant_id', '=', scope.tenantId)
+      .executeTakeFirst();
+    if (!shift || shift.status !== 'closed') {
+      return { posted: false, journalEntryId: null, targetAccountId: null };
+    }
+
+    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
+    const moneyAmount = this.toMoney(params.amount, bookDigits);
+    if (!(moneyAmount > 0)) {
+      return { posted: false, journalEntryId: null, targetAccountId: null };
+    }
+
+    const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);
+    let cashAccountId = Number(settings?.cash_account_id || 0);
+    if (!(cashAccountId > 0)) cashAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1110');
+
+    let resolvedTargetAccountId = Number(params.targetAccountId || 0);
+    if (resolvedTargetAccountId > 0) {
+      const targetRow = await queryable
+        .selectFrom('accounting_accounts')
+        .select('id')
+        .where('tenant_id', '=', scope.tenantId)
+        .where('id', '=', resolvedTargetAccountId)
+        .where('account_type', '=', 'asset')
+        .where('normal_balance', '=', 'debit')
+        .where('is_cash_bank', '=', true)
+        .where('is_active', '=', true)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!targetRow) {
+        throw new AppError(
+          'الحساب المستقبِل للتوريد يجب أن يكون حساب نقدية أو بنك نشط في المنشأة',
+          'TREASURY_ACCOUNT_NOT_FOUND',
+          400,
+        );
+      }
+      resolvedTargetAccountId = Number(targetRow.id);
+    } else {
+      resolvedTargetAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1111');
+    }
+
+    if (resolvedTargetAccountId === cashAccountId) {
+      throw new AppError(
+        'لا يمكن توريد حصيلة الوردية إلى حساب الدرج نفسه؛ اختر حساب الخزينة الآمنة (1111) أو البنك',
+        'DRAWER_COUNTERPART_SAME_AS_CASH',
+        400,
+      );
+    }
+
+    const branchId = shift.branch_id ? Number(shift.branch_id) : null;
+    const locationId = shift.location_id ? Number(shift.location_id) : null;
+    const shiftLabel = String(shift.doc_no || `#${params.shiftId}`);
+    const lines: JournalLineDraft[] = [];
+    this.addLine(
+      lines,
+      {
+        accountId: resolvedTargetAccountId,
+        description: `توريد حصيلة وردية ${shiftLabel} إلى الخزينة عند الإغلاق`,
+        debit: moneyAmount,
+        credit: 0,
+        partnerType: 'none',
+        partnerId: null,
+        branchId,
+        locationId,
+      },
+      bookDigits,
+    );
+    this.addLine(
+      lines,
+      {
+        accountId: cashAccountId,
+        description: `تحويل حصيلة وردية ${shiftLabel} من درج الكاشير عند الإغلاق`,
+        debit: 0,
+        credit: moneyAmount,
+        partnerType: 'none',
+        partnerId: null,
+        branchId,
+        locationId,
+      },
+      bookDigits,
+    );
+
+    const entryId = await this.insertPostedJournal(queryable, {
+      sourceType: 'cashier_shift_safe_sweep',
+      sourceId: params.shiftId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      entryDate: params.entryDate ?? (shift.closed_at ? new Date(shift.closed_at) : new Date()),
+      description: `قيد توريد حصيلة وردية ${shiftLabel} إلى الخزينة عند الإغلاق`,
+      branchId,
+      locationId,
+      createdBy: shift.closed_by ? Number(shift.closed_by) : auth.userId,
+      postedBy: auth.userId,
+      lines,
+    });
+
+    await queryable
+      .updateTable('cashier_shifts')
+      .set({
+        close_safe_sweep_amount: moneyAmount,
+        close_safe_sweep_account_id: resolvedTargetAccountId,
+        close_safe_sweep_journal_entry_id: entryId,
+      })
+      .where('id', '=', params.shiftId)
+      .where('tenant_id', '=', scope.tenantId)
+      .execute();
+
+    return { posted: true, journalEntryId: entryId, targetAccountId: resolvedTargetAccountId };
   }
 }

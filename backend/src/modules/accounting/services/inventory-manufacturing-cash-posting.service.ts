@@ -233,6 +233,19 @@ export class InventoryManufacturingCashPostingService {
     return this.cashierShiftVarianceSlice.restateClosedShiftVariance(queryable, params, auth);
   }
 
+  async postCashierShiftSafeSweep(
+    queryable: DbOrTx,
+    params: {
+      shiftId: number;
+      amount: number;
+      targetAccountId?: number | null;
+      entryDate?: Date | null;
+    },
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null; targetAccountId: number | null }> {
+    return this.cashierShiftVarianceSlice.postCashierShiftSafeSweep(queryable, params, auth);
+  }
+
   async postManufacturingWorkOrder(
     queryable: DbOrTx,
     workOrderId: number,

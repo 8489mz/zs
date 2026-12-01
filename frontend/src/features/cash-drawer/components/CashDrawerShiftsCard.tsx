@@ -436,6 +436,20 @@ function ShiftDetailsGrid({
                 <span style={{ color: '#64748b' }}>{t('cash_drawer.cash_drawer_shifts_card.s31', "النقدية الفعلية (المعدودة):")}</span>
                 <strong style={{ color: '#0f172a' }}>{formatCurrency(row.countedCash || 0)}</strong>
               </div>
+              {Number(row.closeSafeSweepAmount || 0) > 0 && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#15803d', fontWeight: 700 }}>مورّد للخزينة (1111) عند الإغلاق:</span>
+                    <strong style={{ color: '#15803d' }}>{formatCurrency(row.closeSafeSweepAmount || 0)}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#64748b' }}>العهدة المتبقية بالدرج للوردية القادمة:</span>
+                    <strong style={{ color: '#0f172a' }}>
+                      {formatCurrency(Math.max(0, Number(row.countedCash || 0) - Number(row.closeSafeSweepAmount || 0)))}
+                    </strong>
+                  </div>
+                </>
+              )}
               {(() => {
                 const expectedCard = Number(row.cardSalesTotal || 0) + Number(row.serviceCardTotal || 0) - Number(row.saleReturnCardRefundTotal || 0) + Number(row.customerCollectionsByChannel?.card || 0);
                 const cardDiff = Number(row.declaredCardTotal || 0) - expectedCard;

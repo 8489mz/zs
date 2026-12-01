@@ -44,12 +44,16 @@ interface CloseShiftValues {
   note: string;
   managerPin?: string;
   openTablesOverrideReason?: string;
+  safeSweepAmount?: number;
+  safeSweepAccountId?: number;
 }
 
 interface ReviewShiftValues {
   shiftId: string;
   decision: 'approve' | 'reject';
   note?: string;
+  safeSweepAmount?: number;
+  safeSweepAccountId?: number;
 }
 
 // A blank declared total is ABSENT, never 0.00: the close gate
@@ -158,6 +162,14 @@ export function useCashDrawerMutations(actions?: {
         // reason travels only when the cashier filled it; the
         // server decides whether it is required.
         openTablesOverrideReason: values.openTablesOverrideReason || undefined,
+        ...(Number(values.safeSweepAmount || 0) > 0
+          ? {
+              safeSweepAmount: Number(values.safeSweepAmount),
+              ...(Number(values.safeSweepAccountId || 0) > 0
+                ? { safeSweepAccountId: Number(values.safeSweepAccountId) }
+                : {}),
+            }
+          : {}),
       }),
     onSuccess: async (_data, variables) => {
       queryClient.setQueryData(queryKeys.cashierShiftsPage('open:pos'), (old: any) => {
@@ -179,6 +191,14 @@ export function useCashDrawerMutations(actions?: {
         // decision — approve closes and posts, reject reopens.
         decision: values.decision,
         note: String(values.note || '').trim(),
+        ...(values.decision === 'approve' && Number(values.safeSweepAmount || 0) > 0
+          ? {
+              safeSweepAmount: Number(values.safeSweepAmount),
+              ...(Number(values.safeSweepAccountId || 0) > 0
+                ? { safeSweepAccountId: Number(values.safeSweepAccountId) }
+                : {}),
+            }
+          : {}),
       }),
     onSuccess: async () => {
       await refreshAll();

@@ -264,7 +264,7 @@ export function CashDrawerPage() {
         shift={controller.reviewTargetShift}
         managerNote={controller.reviewManagerNote}
         onManagerNoteChange={controller.setReviewManagerNote}
-        onApprove={() => void controller.submitPendingReview('approve')}
+        onApprove={(sweepOptions) => void controller.submitPendingReview('approve', sweepOptions)}
         onReject={() => void controller.submitPendingReview('reject')}
         onClose={controller.closeReviewDialog}
         isPending={controller.reviewMutation.isPending}
