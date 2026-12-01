@@ -60,7 +60,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
   const isWeightedQtyLocked = isScaleBarcodeLine || (isWeightedLine && Boolean(lockManualWeightedEdit));
   const minQty = isWeightedLine ? 0.001 : 1;
   const isAtMinQty = Number(item.qty || minQty) <= minQty;
-  const isServiceOrBom = product?.itemType === 'service' || Boolean(product?.hasBom || (product as any)?.has_bom);
+  const isServiceOrBom = product?.itemType === 'service' || Boolean(product?.hasBom || product?.has_bom);
   const stockLimitNum = Number(item.stockLimit);
   const hasFiniteStockCap = !allowNegativeStockSales
     && !isServiceOrBom
@@ -99,7 +99,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
       onQtyChange(item.lineKey, normalized);
     }
   };
-  const itemImage = item.imageUrl || product?.imageUrl || (product as any)?.metadata?.imageUrl;
+  const itemImage = item.imageUrl || product?.imageUrl || product?.metadata?.imageUrl;
   const rawIcon = item.icon || product?.icon || 'box-package';
   const thumbSize = isMobile ? '44px' : '52px';
 
@@ -155,7 +155,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
               color: '#94a3b8',
             }}
           >
-            <ProductIcon name={rawIcon as any} size={22} />
+            <ProductIcon name={rawIcon} size={22} />
           </div>
         )}
       </div>
@@ -411,7 +411,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
                 padding: '0 6px',
                 boxSizing: 'border-box',
                 borderRadius: '6px',
-              } as any}
+              }}
               min={minQty}
               step={inputStep}
               max={item.stockLimit}
@@ -509,7 +509,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
               padding: '0 4px',
               boxSizing: 'border-box',
               borderRadius: '6px',
-            } as any}
+            }}
             min={minQty}
             step={inputStep}
             max={item.stockLimit}

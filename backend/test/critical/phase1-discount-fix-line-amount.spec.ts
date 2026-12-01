@@ -124,6 +124,15 @@ const CART_ITEMS_LIST = path.join(
   'pos-cart-panel',
   'PosCartItemsList.tsx',
 );
+const CART_ITEM_ROW = path.join(
+  FRONTEND,
+  'src',
+  'features',
+  'pos',
+  'components',
+  'pos-cart-panel',
+  'PosCartItemRow.tsx',
+);
 const CART_ITEMS_LIST_SPEC = path.join(
   FRONTEND,
   'src',
@@ -147,8 +156,8 @@ const CHECKOUT_DISCOUNT_STRIP = path.join(
 );
 
 function main(): void {
-  // 1. The line-discount input is an AMOUNT input again.
-  const comp = fs.readFileSync(CART_ITEMS_LIST, 'utf8');
+  // 1. The line-discount input is an AMOUNT input again (covers PosCartItemsList and its extracted PosCartItemRow).
+  const comp = `${fs.readFileSync(CART_ITEMS_LIST, 'utf8')}\n${fs.readFileSync(CART_ITEM_ROW, 'utf8')}`;
   const helpers = fs.readFileSync(MODIFIER_TOTALS, 'utf8');
   const compSpec = fs.readFileSync(CART_ITEMS_LIST_SPEC, 'utf8');
   const helperSpec = fs.readFileSync(MODIFIER_TOTALS_SPEC, 'utf8');
