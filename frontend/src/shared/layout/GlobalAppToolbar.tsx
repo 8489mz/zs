@@ -9,7 +9,7 @@ import { FullScreenToggleButton } from '@/shared/components/FullScreenToggleButt
 import { AiBusinessCopilotModal } from '@/features/ai-copilot/components/AiBusinessCopilotModal';
 import { AiRobotIcon } from '@/shared/ui/AiRobotIcon';
 import { useTranslation } from 'react-i18next';
-import { ArrowRightIcon } from '@/shared/components/icons/AppIcons';
+import { ArrowRightIcon, KeyboardIcon } from '@/shared/components/icons/AppIcons';
 import { LanguageSwitcherMenu } from '@/shared/layout/LanguageSwitcherMenu';
 import { useTabsStore } from '@/stores/tabs-store';
 import { AppBrowserTabBar, resolveRouteMetadata } from '@/shared/layout/AppBrowserTabBar';
@@ -56,7 +56,24 @@ export function GlobalAppToolbar() {
   const { t, i18n } = useTranslation();
   const isLtr = i18n.dir() === 'ltr';
   const [isAiCopilotOpen, setIsAiCopilotOpen] = useState(false);
-  const { breadcrumbs, toggleMobileSidebar, setGlobalSearchOpen } = useToolbarStore();
+  const { breadcrumbs, toggleMobileSidebar, setGlobalSearchOpen, setShortcutsHelpOpen } = useToolbarStore();
+
+  useEffect(() => {
+    const handleAiShortcut = (event: KeyboardEvent) => {
+      if (
+        event.ctrlKey
+        && event.altKey
+        && !event.shiftKey
+        && !event.metaKey
+        && (event.code === 'KeyA' || event.key.toLowerCase() === 'a' || event.key === 'ش')
+      ) {
+        event.preventDefault();
+        setIsAiCopilotOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleAiShortcut);
+    return () => window.removeEventListener('keydown', handleAiShortcut);
+  }, []);
   const { data: updateInfo } = useOfflineUpdateCheck('desktop');
 
   const { tabs, syncCurrentRoute } = useTabsStore();
@@ -313,6 +330,16 @@ export function GlobalAppToolbar() {
               </div>
             </button>
           </div>
+          <button
+            type="button"
+            className="desktop-only-toolbar-item"
+            style={{ width: 36, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--surface-sunken)', border: '1px solid var(--border-color)', borderRadius: 8, cursor: 'pointer', flexShrink: 0, color: '#334155' }}
+            title={t('pos.shortcuts_help_tooltip', 'دليل اختصارات لوحة المفاتيح السريعة (F1)')}
+            aria-label={t('pos.shortcuts_help_short', 'دليل الاختصارات')}
+            onClick={() => setShortcutsHelpOpen(true)}
+          >
+            <KeyboardIcon size={16} />
+          </button>
           <button 
             type="button"
             className="desktop-only-toolbar-item"

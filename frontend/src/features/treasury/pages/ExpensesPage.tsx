@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/shared/components/page-header';
 import { Button } from '@/shared/ui/button';
@@ -30,6 +31,16 @@ export function ExpensesPage() {
   const [expenseForm, setExpenseForm] = useState(initialExpenseForm);
   const [isExportingExpenses, setIsExportingExpenses] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setIsCreateOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('new');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   
   const { expensesQuery, branches, locations, expenses, expenseSummary, expensePagination } = useTreasuryPage(
     { page: 1, pageSize: 1, search: '', filter: 'all' }, // We don't need transactions data here

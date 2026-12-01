@@ -208,7 +208,7 @@ export function SupplierQuickPaymentDialog() {
       const key = String(event.key || '').toLowerCase();
       const isSupplierShortcut = event.ctrlKey
         && event.altKey
-        && (event.code === 'KeyD' || key === 'd' || event.key === 'د');
+        && (event.code === 'KeyD' || key === 'd' || event.key === 'ي' || event.key === 'د');
 
       const isCustomerShortcut = event.ctrlKey
         && event.altKey

@@ -532,6 +532,53 @@ export function AppShell({ children }: PropsWithChildren) {
       return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable || Boolean(target.closest('[contenteditable="true"]'));
     };
     const handleGlobalShortcut = (event: KeyboardEvent) => {
+      // Global F1: open/close unified System & POS Shortcuts Guide from any screen
+      if (event.key === 'F1' && !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey) {
+        const toolbarState = useToolbarStore.getState();
+        if (toolbarState.isShortcutsHelpOpen) {
+          event.preventDefault();
+          toolbarState.setShortcutsHelpOpen(false);
+          return;
+        }
+        if (document.querySelector('.dialog-overlay, .pos-inline-picker-overlay')) return;
+        event.preventDefault();
+        toolbarState.setShortcutsHelpOpen(true);
+        return;
+      }
+
+      // Global Ctrl + Alt + <Key> shortcuts (work in Arabic and English layouts, even from inputs)
+      if (event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey) {
+        const lowerKey = String(event.key || '').toLowerCase();
+
+        // Ctrl + Alt + E: Quick Expense entry (/expenses?new=1)
+        if ((event.code === 'KeyE' || lowerKey === 'e' || event.key === 'ث') && canAccessPath(user, '/expenses')) {
+          event.preventDefault();
+          navigate('/expenses?new=1');
+          return;
+        }
+
+        // Ctrl + Alt + K: Open POS cashier immediately (/pos)
+        if ((event.code === 'KeyK' || lowerKey === 'k' || event.key === 'ن') && canAccessPath(user, '/pos')) {
+          event.preventDefault();
+          navigate('/pos');
+          return;
+        }
+
+        // Ctrl + Alt + B: New Purchase Invoice (/purchases/new)
+        if ((event.code === 'KeyB' || lowerKey === 'b' || event.key === 'لا') && canAccessPath(user, '/purchases/new')) {
+          event.preventDefault();
+          navigate('/purchases/new');
+          return;
+        }
+
+        // Ctrl + Alt + N: Outside POS, jump to New Product page (/products/new). Inside POS, POS handles the quick product modal.
+        if (!isPosRoute && (event.code === 'KeyN' || lowerKey === 'n' || event.key === 'ى') && canAccessPath(user, '/products/new')) {
+          event.preventDefault();
+          navigate('/products/new');
+          return;
+        }
+      }
+
       if (isTypingTarget(event.target)) return;
       
       // Quick Attendance: Alt + Shift + F9
@@ -557,7 +604,7 @@ export function AppShell({ children }: PropsWithChildren) {
     };
     window.addEventListener('keydown', handleGlobalShortcut);
     return () => window.removeEventListener('keydown', handleGlobalShortcut);
-  }, [navigate]);
+  }, [isPosRoute, navigate, user]);
 
   async function handleLogout() {
     try {
@@ -636,6 +683,7 @@ export function AppShell({ children }: PropsWithChildren) {
         isPosRoute={isPosRoute}
         isPosChromeHidden={isPosChromeHidden}
         isMobileScreen={isMobileScreen}
+        isRestaurantActive={settings?.restaurantModuleEnabled === true}
         user={user}
         canQueryOnlineOrders={canQueryOnlineOrders}
         isStorefrontEntitled={isStorefrontEntitled}

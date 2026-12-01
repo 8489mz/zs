@@ -122,9 +122,9 @@ export function QuickAttendanceShortcut({ open, onClose }: QuickAttendanceShortc
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey) return;
-      if (event.code !== 'KeyH' && event.key.toLowerCase() !== 'h') return;
+      if (event.code !== 'KeyH' && event.key.toLowerCase() !== 'h' && event.key !== 'ا') return;
       event.preventDefault();
-      setShortcutOpen(true);
+      setShortcutOpen((prev) => !prev);
     };
 
     window.addEventListener('keydown', handleShortcut);

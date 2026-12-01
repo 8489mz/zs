@@ -48,7 +48,6 @@ export function usePosWorkspaceKeyboardShortcuts({
   onOpenReprintModal,
   onOpenPhoneOrder,
   onOpenPriceCheck,
-  onOpenShortcutsHelp,
 }: PosWorkspaceKeyboardShortcutsParams) {
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -79,11 +78,6 @@ export function usePosWorkspaceKeyboardShortcuts({
         return;
       }
       if (isPosModalOpen() || document.querySelector('.pos-inline-picker-overlay')) return;
-      if (event.key === 'F1' && !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey) {
-        event.preventDefault();
-        onOpenShortcutsHelp?.();
-        return;
-      }
       if (event.key === 'F5' && !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey) {
         event.preventDefault();
         onOpenPriceCheck?.();
@@ -142,7 +136,7 @@ export function usePosWorkspaceKeyboardShortcuts({
           return;
         }
       }
-      if ((event.ctrlKey || event.metaKey) && event.altKey && (event.key === 'n' || event.key === 'N' || event.key === 'ى')) {
+      if ((event.ctrlKey || event.metaKey) && event.altKey && (event.code === 'KeyN' || event.key === 'n' || event.key === 'N' || event.key === 'ى')) {
         event.preventDefault();
         onOpenNewProduct?.();
         return;
@@ -182,5 +176,5 @@ export function usePosWorkspaceKeyboardShortcuts({
     };
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
-  }, [focusBarcodeEntry, onOpenHeldDrafts, onOpenNewProduct, onOpenPhoneOrder, onOpenPriceCheck, onOpenQuickService, onOpenReprintModal, onOpenShortcutsHelp, onRecallHeldDraftByIndex, onRequestCheckout, onRequestClearCart, onRequestLineDelete, pos, printCurrentDraft, searchInputRef]);
+  }, [focusBarcodeEntry, onOpenHeldDrafts, onOpenNewProduct, onOpenPhoneOrder, onOpenPriceCheck, onOpenQuickService, onOpenReprintModal, onRecallHeldDraftByIndex, onRequestCheckout, onRequestClearCart, onRequestLineDelete, pos, printCurrentDraft, searchInputRef]);
 }

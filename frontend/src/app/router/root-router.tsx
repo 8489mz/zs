@@ -20,6 +20,7 @@ const SaaSOnboardingPage = lazy(() => import('@/features/activation/pages/SaaSOn
 const SupplierQuickPaymentDialog = lazy(() => import('@/features/accounts/components/SupplierQuickPaymentDialog').then(m => ({ default: m.SupplierQuickPaymentDialog })));
 const QuickCashAdvanceModal = lazy(() => import('@/features/hr/components/QuickCashAdvanceModal').then(m => ({ default: m.QuickCashAdvanceModal })));
 const QuickOffersModal = lazy(() => import('@/features/products/components/QuickOffersModal').then(m => ({ default: m.QuickOffersModal })));
+const GlobalPriceCheckerShortcut = lazy(() => import('@/shared/components/GlobalPriceCheckerShortcut').then(m => ({ default: m.GlobalPriceCheckerShortcut })));
 const LazyLoginPage = createLazyRoute(() => import('@/features/auth/pages/LoginPage').then((module) => ({ default: module.LoginPage })));
 
 const isElectron = typeof window !== 'undefined' && (
@@ -185,6 +186,7 @@ function ProtectedLayout() {
         <SupplierQuickPaymentDialog />
         <QuickCashAdvanceModal />
         <QuickOffersModal />
+        <GlobalPriceCheckerShortcut />
       </Suspense>
     </AppShell>
   );

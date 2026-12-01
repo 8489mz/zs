@@ -19,6 +19,7 @@ import { canAccessPath } from '@/app/router/access';
 import { isStandalonePosTerminal } from '@/features/pos/lib/pos-shell';
 import { openExternalWindow } from '@/shared/layout/AppBrowserTabBar';
 import { useTabsStore } from '@/stores/tabs-store';
+import { useToolbarStore } from '@/stores/toolbar-store';
 import { toast } from '@/shared/components/system-alert';
 import type { AuthUser } from '@/types/auth';
 
@@ -26,11 +27,13 @@ const GlobalSearchModal = lazy(() => import('@/shared/components/GlobalSearchMod
 const DeveloperActivationPanel = lazy(() => import('@/shared/system/DeveloperActivationPanel').then((m) => ({ default: m.DeveloperActivationPanel })));
 const LiveOrderNotificationBanner = lazy(() => import('@/features/storefront/components/LiveOrderNotificationBanner').then((m) => ({ default: m.LiveOrderNotificationBanner })));
 const PosGlobalOfflineSyncHost = lazy(() => import('@/features/pos/components/PosGlobalOfflineSyncHost').then((m) => ({ default: m.PosGlobalOfflineSyncHost })));
+const PosShortcutsHelpModal = lazy(() => import('@/features/pos/components/pos-workspace/PosShortcutsHelpModal').then((m) => ({ default: m.PosShortcutsHelpModal })));
 
 export type AppShellMainProps = {
   isPosRoute: boolean;
   isPosChromeHidden: boolean;
   isMobileScreen: boolean;
+  isRestaurantActive?: boolean;
   user: AuthUser | null;
   canQueryOnlineOrders: boolean;
   isStorefrontEntitled: boolean;
@@ -50,6 +53,7 @@ export function AppShellMain({
   isPosRoute,
   isPosChromeHidden,
   isMobileScreen,
+  isRestaurantActive = false,
   user,
   canQueryOnlineOrders,
   isStorefrontEntitled,
@@ -67,6 +71,8 @@ export function AppShellMain({
   const { t: __t } = useTranslation();
   const navigate = useNavigate();
   const tabsStore = useTabsStore();
+  const isShortcutsHelpOpen = useToolbarStore((state) => state.isShortcutsHelpOpen);
+  const setShortcutsHelpOpen = useToolbarStore((state) => state.setShortcutsHelpOpen);
 
   return (
     <>
@@ -93,6 +99,13 @@ export function AppShellMain({
         {canQueryOnlineOrders && (isStorefrontEntitled || pendingOrdersCount > 0) ? <LiveOrderNotificationBanner /> : null}
         <GlobalSearchModal />
         <DeveloperActivationPanel />
+        {isShortcutsHelpOpen ? (
+          <PosShortcutsHelpModal
+            open={isShortcutsHelpOpen}
+            onClose={() => setShortcutsHelpOpen(false)}
+            isRestaurantActive={isRestaurantActive}
+          />
+        ) : null}
       </Suspense>
       {isAboutModalOpen && (
         <DialogShell

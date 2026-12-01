@@ -6,8 +6,8 @@ export function QuickOffersModal() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ctrl + Alt + S
-      if (e.ctrlKey && e.altKey && (e.key === 's' || e.key === 'S' || e.code === 'KeyS' || e.key === '�')) {
+      // Ctrl + Alt + S (supports English and Arabic layout: KeyS / 's' / 'S' / 'س')
+      if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && (e.code === 'KeyS' || e.key === 's' || e.key === 'S' || e.key === 'س')) {
         e.preventDefault();
         setIsOpen((prev) => !prev);
       }

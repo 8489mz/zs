@@ -48,7 +48,7 @@ export function PosDraftSwitcherOverlay({ drafts, onRecall }: PosDraftSwitcherOv
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.ctrlKey && event.altKey && (event.key.toLowerCase() === 'f' || event.code === 'KeyF')) {
+      if (event.ctrlKey && event.altKey && (event.code === 'KeyF' || event.key.toLowerCase() === 'f' || event.key === 'ب')) {
         event.preventDefault();
         
         const current = stateRef.current;

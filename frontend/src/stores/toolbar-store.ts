@@ -16,6 +16,8 @@ interface ToolbarState {
   setMobileSidebarOpen: (isOpen: boolean) => void;
   isGlobalSearchOpen: boolean;
   setGlobalSearchOpen: (isOpen: boolean) => void;
+  isShortcutsHelpOpen: boolean;
+  setShortcutsHelpOpen: (isOpen: boolean) => void;
 }
 
 export const useToolbarStore = create<ToolbarState>((set) => ({
@@ -28,6 +30,8 @@ export const useToolbarStore = create<ToolbarState>((set) => ({
   setMobileSidebarOpen: (isOpen) => set({ isMobileSidebarOpen: isOpen }),
   isGlobalSearchOpen: false,
   setGlobalSearchOpen: (isOpen) => set({ isGlobalSearchOpen: isOpen }),
+  isShortcutsHelpOpen: false,
+  setShortcutsHelpOpen: (isOpen) => set({ isShortcutsHelpOpen: isOpen }),
 }));
 
 export function useAppToolbar(breadcrumbs: BreadcrumbItem[]) {

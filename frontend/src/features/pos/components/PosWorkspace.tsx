@@ -9,7 +9,6 @@ import { PosWorkspaceConfirmDialogsSection } from '@/features/pos/components/pos
 import { PosWorkspaceAuxDialogs1 } from '@/features/pos/components/pos-workspace/pos-workspace/PosWorkspaceAuxDialogs1';
 import { PosWorkspaceAuxDialogs2 } from '@/features/pos/components/pos-workspace/pos-workspace/PosWorkspaceAuxDialogs2';
 import { PosPriceCheckModal } from '@/features/pos/components/pos-workspace/PosPriceCheckModal';
-import { PosShortcutsHelpModal } from '@/features/pos/components/pos-workspace/PosShortcutsHelpModal';
 import { printOrderCupLabels } from '@/lib/pos-printing/cup-label';
 import { salesApi } from '@/shared/api/sales.api';
 import { getPostSalePrintMode, getSelectedCustomerName, printCurrentPosDraft } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
@@ -26,6 +25,7 @@ import { resolveRemoteWeightedBarcode } from '@/features/pos/lib/pos-remote-weig
 import { parseQuantityPrefixQuery } from '@/features/pos/lib/pos-quantity-prefix';
 import { lookupProductByBarcodeFromStorage } from '@/features/pos/lib/pos-catalog-storage';
 import { useAuthStore } from '@/stores/auth-store';
+import { useToolbarStore } from '@/stores/toolbar-store';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { usePosWorkspace } from '@/features/pos/hooks/usePosWorkspace';
 import { usePosWorkspaceKeyboardShortcuts } from '@/features/pos/hooks/usePosWorkspaceKeyboardShortcuts';
@@ -90,7 +90,9 @@ export function PosWorkspace() {
   const [scannedSaleModalOpen, setScannedSaleModalOpen] = useState(false);
   const [reprintModalOpen, setReprintModalOpen] = useState(false);
   const [priceCheckOpen, setPriceCheckOpen] = useState(false);
-  const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
+  const shortcutsHelpOpen = useToolbarStore((state) => state.isShortcutsHelpOpen);
+  const setShortcutsHelpOpen = useToolbarStore((state) => state.setShortcutsHelpOpen);
+  const prevShortcutsHelpOpenRef = useRef(false);
   const [phoneOrderOpen, setPhoneOrderOpen] = useState(false);
   const [phoneOrderInitialPhone, setPhoneOrderInitialPhone] = useState('');
   const [phoneOrderInitialName, setPhoneOrderInitialName] = useState('');
@@ -778,7 +780,14 @@ export function PosWorkspace() {
   const handleOpenSerialLookup = useCallback(() => setSerialLookupOpen(true), []);
   const handleOpenReprintModal = useCallback(() => setReprintModalOpen(true), []);
   const handleOpenPriceCheck = useCallback(() => setPriceCheckOpen(true), []);
-  const handleOpenShortcutsHelp = useCallback(() => setShortcutsHelpOpen(true), []);
+  const handleOpenShortcutsHelp = useCallback(() => setShortcutsHelpOpen(true), [setShortcutsHelpOpen]);
+
+  useEffect(() => {
+    if (prevShortcutsHelpOpenRef.current && !shortcutsHelpOpen) {
+      focusBarcodeEntry();
+    }
+    prevShortcutsHelpOpenRef.current = shortcutsHelpOpen;
+  }, [focusBarcodeEntry, shortcutsHelpOpen]);
 
   usePosWorkspaceKeyboardShortcuts({
     pos,
@@ -958,17 +967,6 @@ export function PosWorkspace() {
             pos.handleAddProduct(product);
           }}
           onAddRawCode={(rawCode, matchedProducts) => pos.handleQuickAddCodeSubmit(rawCode, matchedProducts)}
-        />
-      ) : null}
-
-      {shortcutsHelpOpen ? (
-        <PosShortcutsHelpModal
-          open={shortcutsHelpOpen}
-          onClose={() => {
-            setShortcutsHelpOpen(false);
-            focusBarcodeEntry();
-          }}
-          isRestaurantActive={isRestaurantActive}
         />
       ) : null}
     </div>
