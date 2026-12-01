@@ -2,7 +2,7 @@
 // as ReactNode props), password + notes, expected-cash breakdown, variance
 // and manager approvals. Pure move; the panel keeps all state.
 
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Field } from '@/shared/ui/field';
 import { Controller, type UseFormReturn } from 'react-hook-form';
@@ -22,7 +22,6 @@ import type { CashBankAccountRow } from '@/features/cash-drawer/hooks/useCounter
 import type { CashierShift } from '@/types/domain';
 import type { CloseShiftValues } from '@/features/cash-drawer/hooks/useCashDrawerPageController';
 import type { MutationLike } from './CashDrawerOpenForm';
-import type { ReactNode } from 'react';
 
 interface CashDrawerCloseFormProps {
   closeForm: UseFormReturn<CloseShiftValues>;

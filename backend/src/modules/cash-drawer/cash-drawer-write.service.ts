@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { AppError } from '../../common/errors/app-error';
-import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, assertShiftExpectedCashNonNegative, buildCashDrawerShiftDocNo, computeCashDrawerVariance, evaluateShiftOpeningHandover, isCashDrawerOutboundType, isDrawerToDrawerTransferType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, resolveShiftCloseSafeSweep, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType, type ShiftHandoverCandidate } from './helpers/cash-drawer.helper';
+import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, buildCashDrawerShiftDocNo, computeCashDrawerVariance, evaluateShiftOpeningHandover, isCashDrawerOutboundType, isDrawerToDrawerTransferType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType, type ShiftHandoverCandidate } from './helpers/cash-drawer.helper';
+import { prepareShiftCloseSafeSweep } from './helpers/cash-drawer-close-sweep.helper';
 import { executeDrawerToDrawerTransfer } from './helpers/cash-drawer-transfer.helper';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
 import type { ShiftCustomerCollectionsByChannel } from './helpers/shift-customer-collections.helper';
@@ -657,23 +658,8 @@ export class CashDrawerWriteService {
       }
 
       const expectedCash = await this.computeShiftExpectedCashFromShift(lockedShift as ShiftRow, auth, undefined, undefined, trx);
-      // INV-SHIFT-CLOSE-NO-NEGATIVE-EXPECTED: refuse closing a shift whose
-      // live expected cash is negative so variance posting never fabricates
-      // phantom overage income (GL 7110).
-      assertShiftExpectedCashNonNegative({
-        expectedCash,
-        digits,
-        blindBalance: auth.role === 'cashier',
-      });
-      if (isBlindClose && Number(payload.safeSweepAmount || 0) > 0) {
-        throw new AppError('لا يمكن توريد الحصيلة للخزينة قبل اعتماد مراجعة المدير للوردية', 'SHIFT_SWEEP_REQUIRES_APPROVAL', 400);
-      }
-      const safeSweep = isBlindClose
-        ? { sweepAmount: 0, retainedDrawerCash: this.toBookMoney(countedCash, digits) }
-        : resolveShiftCloseSafeSweep({ safeSweepAmount: payload.safeSweepAmount, countedCash, digits });
-      if (safeSweep.sweepAmount > 0) {
-        noteStamps.push(`توريد حصيلة الوردية للخزينة عند الإغلاق: ${safeSweep.sweepAmount.toFixed(digits)} — المتبقي عهدة بالدرج: ${safeSweep.retainedDrawerCash.toFixed(digits)}`);
-      }
+      const safeSweep = prepareShiftCloseSafeSweep({ expectedCash, countedCash, safeSweepAmount: payload.safeSweepAmount, digits, isBlindClose, blindBalance: auth.role === 'cashier', mode: 'close' });
+      if (safeSweep.noteStamp) noteStamps.push(safeSweep.noteStamp);
       const variance = computeCashDrawerVariance(countedCash, expectedCash, digits);
 
       // Declared totals are a PRESENCE gate, not a match gate: a
@@ -788,11 +774,10 @@ export class CashDrawerWriteService {
         retainedDrawerCash: isBlindClose ? null : safeSweep.retainedDrawerCash,
       };
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
-        const sweepAuditSuffix = safeSweep.sweepAmount > 0 ? ` — توريد للخزينة ${safeSweep.sweepAmount.toFixed(digits)} (متبقي بالدرج ${safeSweep.retainedDrawerCash.toFixed(digits)})` : '';
         await this.audit.logWithExecutor(
           trx,
           'إغلاق وردية',
-          `أغلق ${String(auth.username || '')} وردية #${shiftId} — المتوقع ${expectedCash}، المعدود ${countedCash}، الفرق ${variance}${sweepAuditSuffix} — الحالة ${closeStatus}`,
+          `أغلق ${String(auth.username || '')} وردية #${shiftId} — المتوقع ${expectedCash}، المعدود ${countedCash}، الفرق ${variance}${safeSweep.auditSuffix} — الحالة ${closeStatus}`,
           auth,
           { eventCode: AUDIT_EVENT_CODES.CASHIER_SHIFT_CLOSED },
         );
@@ -800,16 +785,7 @@ export class CashDrawerWriteService {
       if (closeStatus === 'closed') {
         await this.accountingPosting.postCashierShiftVariance(trx, shiftId, postingAuth);
         if (safeSweep.sweepAmount > 0) {
-          await this.accountingPosting.postCashierShiftSafeSweep(
-            trx,
-            {
-              shiftId,
-              amount: safeSweep.sweepAmount,
-              targetAccountId: payload.safeSweepAccountId ?? null,
-              entryDate: closeNow,
-            },
-            postingAuth,
-          );
+          await this.accountingPosting.postCashierShiftSafeSweep(trx, { shiftId, amount: safeSweep.sweepAmount, targetAccountId: payload.safeSweepAccountId ?? null, entryDate: closeNow }, postingAuth);
         }
       }
     });
@@ -930,21 +906,8 @@ export class CashDrawerWriteService {
       }
 
       const reviewDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
-      // INV-SHIFT-CLOSE-NO-NEGATIVE-EXPECTED: approving a legacy pending_review
-      // shift whose expected cash is negative would post phantom GL 7110 overage.
-      assertShiftExpectedCashNonNegative({
-        expectedCash: Number((lockedShift as ShiftRow).expected_cash || 0),
-        digits: reviewDigits,
-        blindBalance: false,
-      });
-      const safeSweep = resolveShiftCloseSafeSweep({
-        safeSweepAmount: payload.safeSweepAmount,
-        countedCash: Number((lockedShift as ShiftRow).counted_cash || 0),
-        digits: reviewDigits,
-      });
-      const sweepReviewStamp = safeSweep.sweepAmount > 0
-        ? `توريد حصيلة الوردية للخزينة عند الاعتماد: ${safeSweep.sweepAmount.toFixed(reviewDigits)} — المتبقي عهدة بالدرج: ${safeSweep.retainedDrawerCash.toFixed(reviewDigits)}`
-        : '';
+      const safeSweep = prepareShiftCloseSafeSweep({ expectedCash: Number((lockedShift as ShiftRow).expected_cash || 0), countedCash: Number((lockedShift as ShiftRow).counted_cash || 0), safeSweepAmount: payload.safeSweepAmount, digits: reviewDigits, mode: 'review' });
+      const sweepReviewStamp = safeSweep.noteStamp;
 
       if (parsedBlindClose) {
         const digits = reviewDigits;
@@ -986,24 +949,14 @@ export class CashDrawerWriteService {
       await sql`update cashier_shifts set status = 'closed', close_note = ${closeNoteValue}, closed_by = coalesce(closed_by, ${auth.userId}), closed_at = coalesce(closed_at, ${reviewNow}), updated_at = ${reviewNow} where tenant_id = ${scope.tenantId} and id = ${shiftId}`.execute(trx);
       await this.accountingPosting.postCashierShiftVariance(trx, shiftId, auth);
       if (safeSweep.sweepAmount > 0) {
-        await this.accountingPosting.postCashierShiftSafeSweep(
-          trx,
-          {
-            shiftId,
-            amount: safeSweep.sweepAmount,
-            targetAccountId: payload.safeSweepAccountId ?? null,
-            entryDate: lockedShift.closed_at ? new Date(lockedShift.closed_at) : reviewNow,
-          },
-          auth,
-        );
+        await this.accountingPosting.postCashierShiftSafeSweep(trx, { shiftId, amount: safeSweep.sweepAmount, targetAccountId: payload.safeSweepAccountId ?? null, entryDate: lockedShift.closed_at ? new Date(lockedShift.closed_at) : reviewNow }, auth);
       }
       // F5: the approval is audited with the figures it approves.
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
-        const sweepAuditSuffix = safeSweep.sweepAmount > 0 ? ` — توريد للخزينة ${safeSweep.sweepAmount.toFixed(reviewDigits)} (متبقي بالدرج ${safeSweep.retainedDrawerCash.toFixed(reviewDigits)})` : '';
         await this.audit.logWithExecutor(
           trx,
           'مراجعة إغلاق وردية',
-          `اعتمد ${String(auth.username || '')} إغلاق وردية #${shiftId} — المتوقع ${Number((lockedShift as ShiftRow).expected_cash || 0)}، المعدود ${Number((lockedShift as ShiftRow).counted_cash || 0)}، الفرق ${Number((lockedShift as ShiftRow).variance || 0)}${sweepAuditSuffix}`,
+          `اعتمد ${String(auth.username || '')} إغلاق وردية #${shiftId} — المتوقع ${Number((lockedShift as ShiftRow).expected_cash || 0)}، المعدود ${Number((lockedShift as ShiftRow).counted_cash || 0)}، الفرق ${Number((lockedShift as ShiftRow).variance || 0)}${safeSweep.auditSuffix}`,
           auth,
           { eventCode: AUDIT_EVENT_CODES.CASHIER_SHIFT_REVIEWED },
         );
