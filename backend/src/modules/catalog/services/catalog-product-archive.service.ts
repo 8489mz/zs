@@ -35,6 +35,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
+import { invalidateCatalogStorefrontCache } from './catalog-category.service';
 import { type RawBuilder } from 'kysely';
 import { Database } from '../../../database/database.types';
 import { AuditService } from '../../../core/audit/audit.service';
@@ -176,7 +177,8 @@ export class CatalogProductArchiveService {
         .where(this.tenantPredicate(actor))
         .executeTakeFirst();
       if (!initialProduct) throw new AppError('Product not found', 'PRODUCT_NOT_FOUND', 404);
-      const nextActive = options?.targetActive !== undefined ? Boolean(options.targetActive) : !initialProduct.is_active;
+      const nextActive =
+        options?.targetActive !== undefined ? Boolean(options.targetActive) : !initialProduct.is_active;
 
       if (options?.targetActive !== undefined && Boolean(initialProduct.is_active) === nextActive) {
         return {
@@ -489,7 +491,7 @@ export class CatalogProductArchiveService {
     });
 
     if (!result.alreadyInState && !options?.suppressSideEffects) {
-      (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
+      await invalidateCatalogStorefrontCache();
       const actionLabel = result.nextActive
         ? result.isFashionGroup
           ? 'تنشيط موديل كامل'
@@ -562,7 +564,9 @@ export class CatalogProductArchiveService {
       .where(sql<boolean>`id = ANY(${ids}::bigint[])`)
       .where(this.tenantPredicate(actor))
       .execute();
-    const nameById = new Map<number, string>(existingRows.map((row) => [Number(row.id), String(row.name || `#${row.id}`)]));
+    const nameById = new Map<number, string>(
+      existingRows.map((row) => [Number(row.id), String(row.name || `#${row.id}`)]),
+    );
 
     const succeededIds: number[] = [];
     const skipped: Array<{ id: number; name: string; code: string; reason: string }> = [];
@@ -600,7 +604,7 @@ export class CatalogProductArchiveService {
     }
 
     if (succeededIds.length > 0) {
-      (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
+      await invalidateCatalogStorefrontCache();
       const actionLabel = targetActive ? 'تنشيط أصناف جماعي' : 'أرشفة أصناف جماعية';
       const modeNote = !targetActive && zeroStock ? ' (مع تصفير الأرصدة)' : '';
       await this.audit.log(
@@ -696,11 +700,7 @@ export class CatalogProductArchiveService {
         .updateTable('products')
         .set({
           ...(categoryId !== undefined ? { category_id: categoryId } : {}),
-          ...(clearSupplier
-            ? { supplier_id: null }
-            : supplierId !== undefined
-              ? { supplier_id: supplierId }
-              : {}),
+          ...(clearSupplier ? { supplier_id: null } : supplierId !== undefined ? { supplier_id: supplierId } : {}),
           catalog_updated_at: sql`NOW()`,
           updated_at: sql`NOW()`,
         })
@@ -712,7 +712,7 @@ export class CatalogProductArchiveService {
 
     const updated = updatedRows.length;
     if (updated > 0) {
-      (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
+      await invalidateCatalogStorefrontCache();
       const details: string[] = [];
       if (categoryId !== undefined) details.push(`القسم: ${categoryName || `#${categoryId}`}`);
       if (clearSupplier) details.push('إزالة المورد');
@@ -778,11 +778,15 @@ export class CatalogProductArchiveService {
 
     const usedBarcodes = new Set<string>();
     for (const row of existingProductBarcodes) {
-      const code = String(row.barcode || '').trim().toLowerCase();
+      const code = String(row.barcode || '')
+        .trim()
+        .toLowerCase();
       if (code) usedBarcodes.add(code);
     }
     for (const row of existingUnitBarcodes) {
-      const code = String(row.barcode || '').trim().toLowerCase();
+      const code = String(row.barcode || '')
+        .trim()
+        .toLowerCase();
       if (code) usedBarcodes.add(code);
     }
 
@@ -856,7 +860,7 @@ export class CatalogProductArchiveService {
     });
 
     if (generated.length > 0) {
-      (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
+      await invalidateCatalogStorefrontCache();
       await this.audit.log(
         'توليد باركود جماعي',
         `تم توليد باركود تلقائي لعدد ${generated.length} صنف${skipped > 0 ? ` (تم تخطي ${skipped} لديها باركود بالفعل)` : ''} بواسطة ${actor.username}`,

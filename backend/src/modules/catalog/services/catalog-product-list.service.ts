@@ -390,8 +390,10 @@ export class CatalogProductListService {
     //    - 'low' view defaults to least stock first (stock ASC).
     //    - 'out' view defaults to category then name (category ASC, name ASC).
     //    - 'all' and all other views default to newest products first (id DESC) as fetched from DB.
-    const effectiveSortBy = sortBy || (view === 'low' || view === 'negative' ? 'stock' : view === 'out' ? 'category' : 'id');
-    const effectiveSortDir = sortDir || (view === 'low' || view === 'negative' ? 'asc' : view === 'out' ? 'asc' : 'desc');
+    const effectiveSortBy =
+      sortBy || (view === 'low' || view === 'negative' ? 'stock' : view === 'out' ? 'category' : 'id');
+    const effectiveSortDir =
+      sortDir || (view === 'low' || view === 'negative' ? 'asc' : view === 'out' ? 'asc' : 'desc');
     // Fashion pages are counted by models, never by individual sizes.
     const groupedFashion = String(query.groupFashion || '') === 'true';
 

@@ -70,7 +70,12 @@ export class CatalogController {
     @Body() payload: TransferCategoryProductsDto,
     @Req() req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
-    return this.catalogService.transferCategoryProducts(id, payload.targetCategoryId, req.authContext!, payload.productIds);
+    return this.catalogService.transferCategoryProducts(
+      id,
+      payload.targetCategoryId,
+      req.authContext!,
+      payload.productIds,
+    );
   }
 
   @Get(['products', 'v1/products'])

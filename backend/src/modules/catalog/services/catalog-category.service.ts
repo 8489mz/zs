@@ -8,6 +8,10 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { UpsertCategoryDto } from '../dto/upsert-category.dto';
 
+export async function invalidateCatalogStorefrontCache(): Promise<void> {
+  (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
+}
+
 @Injectable()
 export class CatalogCategoryService {
   constructor(
@@ -154,7 +158,7 @@ export class CatalogCategoryService {
 
     await query.execute();
 
-    (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();
+    await invalidateCatalogStorefrontCache();
 
     await this.audit.log(
       'نقل أصناف',
