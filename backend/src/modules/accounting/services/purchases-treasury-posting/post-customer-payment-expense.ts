@@ -344,7 +344,8 @@ export class PostCustomerPaymentExpenseService {
     // clears it with Dr 1110 / Cr 1130 — identical to postVanFieldCollection.
     // Debiting 1110 here would double-debit cash and leave 1130 unbalanced.
     const isCashChannel = (payment.payment_channel || 'cash') === 'cash';
-    const isCashOnVanTrip = isCashChannel && Number((payment as any).van_trip_id || 0) > 0;
+    const isCashOnVanTrip =
+      isCashChannel && Number((payment as unknown as { van_trip_id?: number | null }).van_trip_id || 0) > 0;
     const paymentAccountId = isCashOnVanTrip
       ? customerAccountId
       : isCashChannel

@@ -117,7 +117,7 @@ export async function dispatchTrackedStock(
   const pharmacyBatchTracked = Boolean(anyBatch || drug);
   let inventoryBatchTracked = false;
   if (!pharmacyBatchTracked && (await hasInventoryBatchesTable(trx))) {
-    const anyInvBatch = await (trx as any)
+    const anyInvBatch = await (trx as unknown as Kysely<Record<string, Record<string, unknown>>>)
       .selectFrom('inventory_batches')
       .select('id')
       .where('tenant_id', '=', scope.tenantId)
@@ -268,7 +268,7 @@ export async function dispatchTrackedStock(
       batchTracking.push({ sourceBatchId: Number(batch.id), transitBatchId, qty: amount, batchKind: 'pharmacy' });
     }
   } else if (inventoryBatchTracked) {
-    const trxAny = trx as any;
+    const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
     const todayIso = await resolveBusinessDateKey(trx, scope.tenantId, new Date());
     const currentMonthIso = todayIso.slice(0, 7);
     const candidates = await trxAny
@@ -462,7 +462,7 @@ export async function receiveTrackedStock(
       }
       const isInventoryKind = line.batchKind === 'inventory';
       const batchTable = isInventoryKind ? 'inventory_batches' : 'pharmacy_batches';
-      const trxAny = trx as any;
+      const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
       const transit = await trxAny
         .selectFrom(batchTable)
         .selectAll()
@@ -571,7 +571,7 @@ export async function cancelTrackedStock(
     if (!line.transitBatchId)
       throw new AppError('تفاصيل التشغيلات بالطريق غير مكتملة', 'TRANSFER_BATCH_CANCEL_MISMATCH', 409);
     const batchTable = line.batchKind === 'inventory' ? 'inventory_batches' : 'pharmacy_batches';
-    const trxAny = trx as any;
+    const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
     const transit = await trxAny
       .selectFrom(batchTable)
       .select(['id', 'quantity', 'product_id'])

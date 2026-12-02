@@ -198,6 +198,7 @@ export class PostSaleService {
         'sale_origin',
         'payment_type',
         'collection_status',
+        sql<string | null>`to_jsonb(sales)->>'received_at'`.as('received_at'),
         sql<string | null>`to_jsonb(sales)->>'van_trip_id'`.as('van_trip_id'),
       ])
       .where('id', '=', saleId)
@@ -318,7 +319,7 @@ export class PostSaleService {
       // (whether field portal or POS) sits in rep custody (1130, partnerType
       // 'none') until postVanTripSettlement clears it with Dr 1110 / Cr 1130.
       // Debiting 1110 here would double-debit cash and leave 1130 unbalanced.
-      const isCashOnVanTrip = Number((sale as any).van_trip_id || 0) > 0;
+      const isCashOnVanTrip = Number((sale as unknown as { van_trip_id?: number | null }).van_trip_id || 0) > 0;
       addBookLine({
         accountId: isCashOnVanTrip ? customerAccountId : cashAccountId,
         description: isCashOnVanTrip ? 'عهدة نقدية لدى مندوب التوزيع من فاتورة بيع نقدي' : 'تحصيل نقدي من فاتورة بيع',
@@ -546,12 +547,13 @@ export class PostSaleService {
         throw new AppError('مرتجع الاستبدال مرتبط بقيد مستقل؛ يلزم تسوية يدوية', 'EXCHANGE_LEDGER_CONFLICT', 422);
       }
     }
+    const entryInstant = sale.received_at || sale.created_at;
     const entryId = await this.insertPostedJournal(queryable, {
       sourceType: 'sale',
       sourceId: saleId,
       tenantId: scope.tenantId,
       accountId: scope.accountId,
-      entryDate: sale.created_at ? new Date(sale.created_at) : new Date(),
+      entryDate: entryInstant ? new Date(entryInstant) : new Date(),
       description: `قيد بيع تلقائي للفاتورة رقم ${sale.doc_no || `Z-${saleId}`}`,
       branchId: sale.branch_id ? Number(sale.branch_id) : null,
       locationId: sale.location_id ? Number(sale.location_id) : null,

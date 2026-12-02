@@ -165,7 +165,7 @@ export class TripOpenLoadService {
     };
 
     const runOpenTx = async (trx: any) => {
-      const trxAny = trx as any;
+      const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
 
       // INV-VAN-TRIP-LOCKED-STATE-RECHECK: the pre-check above runs on
       // an unlocked read, so two concurrent opens both pass it. This
@@ -200,7 +200,7 @@ export class TripOpenLoadService {
           const qty = Number(item.qty || 0);
           if (qty <= 0) continue;
 
-          const effectiveLocId = Number((item as any).sourceWarehouseId || sourceLocId);
+          const effectiveLocId = Number((item as { sourceWarehouseId?: number }).sourceWarehouseId || sourceLocId);
           if (effectiveLocId === vanLoc.id) {
             throw new AppError('لا يمكن أن يكون المستودع المصدر هو نفس سيارة المندوب', 'INVALID_SOURCE_WAREHOUSE', 400);
           }
@@ -495,7 +495,7 @@ export class TripOpenLoadService {
     };
 
     const runSuppTx = async (trx: any) => {
-      const trxAny = trx as any;
+      const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
 
       if (sourceLocId === vanLoc.id) {
         throw new AppError('لا يمكن أن يكون المستودع المصدر هو نفس سيارة المندوب', 'INVALID_SOURCE_WAREHOUSE', 400);

@@ -350,27 +350,28 @@ export class CustomerCrudSlice {
       payload.priceListId !== undefined
         ? await this.resolveAssignablePriceListId(payload.priceListId, actor)
         : undefined;
+    const existingRecord = existing as unknown as { price_list_id?: number | null; metadata?: unknown };
     if (
       restrictedRepId !== null &&
       priceListId !== undefined &&
-      Number(priceListId || 0) !== Number((existing as any).price_list_id || 0)
+      Number(priceListId || 0) !== Number(existingRecord.price_list_id || 0)
     ) {
       throw new AppError('غير مصرح للمندوب بتعديل قائمة أسعار العميل', 'REP_PRICE_LIST_EDIT_FORBIDDEN', 403);
     }
 
     let existingMetaObj: Record<string, unknown> = {};
-    if (typeof (existing as any).metadata === 'string') {
+    if (typeof existingRecord.metadata === 'string') {
       try {
-        const parsed = JSON.parse((existing as any).metadata);
+        const parsed = JSON.parse(existingRecord.metadata);
         if (parsed && typeof parsed === 'object') existingMetaObj = parsed as Record<string, unknown>;
       } catch {
         existingMetaObj = {};
       }
-    } else if ((existing as any).metadata && typeof (existing as any).metadata === 'object') {
-      existingMetaObj = { ...((existing as any).metadata as Record<string, unknown>) };
+    } else if (existingRecord.metadata && typeof existingRecord.metadata === 'object') {
+      existingMetaObj = { ...(existingRecord.metadata as Record<string, unknown>) };
     }
 
-    const metaToSave: any = payload.metadata
+    const metaToSave: Record<string, unknown> | null = payload.metadata
       ? { ...(restrictedRepId !== null ? existingMetaObj : {}), ...payload.metadata }
       : restrictedRepId !== null && Object.keys(existingMetaObj).length > 0
         ? { ...existingMetaObj }

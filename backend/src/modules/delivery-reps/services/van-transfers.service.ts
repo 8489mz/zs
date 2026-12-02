@@ -26,8 +26,8 @@ export class VanTransfersService {
     @Optional() private readonly audit?: AuditService,
   ) {}
 
-  private get anyDb(): any {
-    return this.db as any;
+  private get anyDb(): Kysely<Record<string, Record<string, unknown>>> {
+    return this.db as unknown as Kysely<Record<string, Record<string, unknown>>>;
   }
 
   async createInterVanTransfer(
@@ -102,7 +102,7 @@ export class VanTransfersService {
     // line inserts below stay outside; only the numbering unit is atomic.
     const totalQty = payload.items.reduce((s: number, it: any) => s + Number(it.qty || 0), 0);
     const created = await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
+      const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
       const tempDoc = `TMP-XFR-${Date.now()}`;
       const inserted = await trxAny
         .insertInto('van_stock_transfers')
@@ -215,7 +215,7 @@ export class VanTransfersService {
       .execute();
 
     await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
+      const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
 
       const transfer = await trxAny
         .selectFrom('van_stock_transfers')

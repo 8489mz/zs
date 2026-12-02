@@ -192,7 +192,9 @@ export class RefundLegsClusterSlice {
         if (cashPaidFromRows !== null) {
           cashLeg = Math.min(netSaleTotal, roundMoney(cashPaidFromRows + receivable, moneyDigits));
         } else {
-          const rawChannel = String((sale as any).payment_channel || '').trim();
+          const rawChannel = String(
+            (sale as unknown as { payment_channel?: string | null }).payment_channel || '',
+          ).trim();
           const isElectronicChannel = ['card', 'instapay', 'wallet', 'vodafone_cash'].includes(rawChannel);
           cashLeg = isElectronicChannel ? 0 : netSaleTotal;
         }

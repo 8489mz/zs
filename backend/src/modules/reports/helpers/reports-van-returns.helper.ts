@@ -57,7 +57,7 @@ export async function fetchApprovedVanFieldReturnsSummary(args: {
 }): Promise<ApprovedVanFieldReturnsSummary> {
   const { db, tenantId, fromDate, toDate, query, timezone } = args;
   const empty: ApprovedVanFieldReturnsSummary = { count: 0, total: 0, returnedCogs: 0, byDay: [] };
-  const anyDb = db as any;
+  const anyDb = db as unknown as Kysely<Record<string, Record<string, unknown>>> & { executeQuery?: unknown };
   if (typeof anyDb?.executeQuery !== 'function') return empty;
 
   const reg = await sql<{ tbl: string | null }>`

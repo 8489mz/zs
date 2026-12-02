@@ -35,8 +35,8 @@ function buildPostedSaleDocument(sale: Sale, settings?: Partial<AppSettings> | n
     taxAmount: Number(sale.taxAmount || 0),
     total: Number(sale.total || 0),
     paidAmount: Number(sale.paidAmount || 0),
-    customerPreviousBalance: (sale as any).customerPreviousBalance ?? null,
-    customerCurrentBalance: (sale as any).customerCurrentBalance ?? null,
+    customerPreviousBalance: sale.customerPreviousBalance ?? null,
+    customerCurrentBalance: sale.customerCurrentBalance ?? null,
     payments: sale.payments,
   });
 }

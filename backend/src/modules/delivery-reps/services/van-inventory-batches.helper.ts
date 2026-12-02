@@ -72,7 +72,7 @@ export async function moveVanPharmacyBatchesHelper(
   fromLocationId: number,
   toLocationId: number,
 ): Promise<number> {
-  const trxAny = trx as any;
+  const trxAny = trx;
   const remaining0 = Number(Number(qty || 0).toFixed(3));
   if (remaining0 <= 0 || fromLocationId === toLocationId) return 0;
   if (!(await tableExists(trx, 'pharmacy_batches'))) return 0;

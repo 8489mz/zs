@@ -441,7 +441,8 @@ export function usePosWorkspace() {
   const isPriceTypeLocked = Boolean(activeCustomer);
   useEffect(() => {
     if (!activeCustomer) return;
-    const customerType = String((activeCustomer as any).customerType || (activeCustomer as any).type || 'cash');
+    const typedCustomer = activeCustomer as { customerType?: string; type?: string };
+    const customerType = String(typedCustomer.customerType || typedCustomer.type || 'cash');
     const derived: PosPriceType = customerType === 'wholesale' ? 'wholesale'
       : customerType === 'half_wholesale' ? 'half_wholesale'
       : customerType === 'credit' ? 'credit'
@@ -463,7 +464,8 @@ export function usePosWorkspace() {
     () => (Array.isArray(priceListsQuery.data) ? priceListsQuery.data.filter((l) => l && l.is_active !== false) : []),
     [priceListsQuery.data],
   );
-  const customerPriceListId = activeCustomer ? Number((activeCustomer as any).priceListId ?? (activeCustomer as any).price_list_id ?? 0) : 0;
+  const typedActiveCustomer = activeCustomer as { priceListId?: number; price_list_id?: number } | null | undefined;
+  const customerPriceListId = typedActiveCustomer ? Number(typedActiveCustomer.priceListId ?? typedActiveCustomer.price_list_id ?? 0) : 0;
   const hasActivePriceListForSale = useMemo(() => {
     if (!activePriceLists.length) return false;
     if (customerPriceListId > 0 && activePriceLists.some((l) => Number(l.id) === customerPriceListId)) return true;

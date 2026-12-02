@@ -6,7 +6,8 @@ import {
   tenantDayStartInstant,
   todayTenantDate,
 } from '../../../../common/utils/tenant-timezone.util';
-import { normalizeCustomerCode, resolveVanBookDigits, roundVanMoney } from '../van-common.util';
+import { roundMoney } from '../../../accounting/engines/money-minor-units.engine';
+import { normalizeCustomerCode, resolveVanBookDigits } from '../van-common.util';
 import type { ListDriverSalesFilters } from './van-field-sales-types';
 
 function shiftCalendarDayKey(dayKey: string, deltaDays: number): string {
@@ -168,10 +169,10 @@ export class ListDriverSalesSlice {
           : r.paymentMethod === 'cash'
             ? total
             : 0;
-      const remainingCredit = roundVanMoney(Math.max(0, total - paidAmount), bookDigits);
+      const remainingCredit = roundMoney(Math.max(0, total - paidAmount), bookDigits);
       const customerCurrentBalance = r.customerBalance != null ? Number(r.customerBalance) : null;
       const customerTotalBalance =
-        customerCurrentBalance != null ? roundVanMoney(customerCurrentBalance - remainingCredit, bookDigits) : null;
+        customerCurrentBalance != null ? roundMoney(customerCurrentBalance - remainingCredit, bookDigits) : null;
 
       return {
         id: Number(r.id),

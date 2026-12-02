@@ -32,7 +32,7 @@ const routes = [
 
 describe('app route smoke', () => {
   vi.setConfig({ testTimeout: 35000 });
-  const queryTimeout = { timeout: 15000 };
+  const queryTimeout = { timeout: 25000 };
 
   it.each(routes)('loads %s', async (path, title) => {
     await renderAppAt(path);

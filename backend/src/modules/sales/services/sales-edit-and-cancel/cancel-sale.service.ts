@@ -13,7 +13,7 @@ import {
 import { assertSaleNotZatcaSigned } from '../../../tax-integration/services/zatca/zatca-invoice-status';
 import { negateContribution, tripSaleContribution } from '../../../../common/utils/van-trip-counters.engine';
 import { restoreImportLotsFromCancelledSale } from '../../../import-sales/helpers/import-lot-allocation.helper';
-import { sql } from '../../../../database/kysely';
+import { type Kysely, sql } from '../../../../database/kysely';
 import { type SalesEditAndCancelDeps, applyTripCounterDelta, lockOpenTripRow } from './sales-edit-and-cancel-types';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
 
@@ -144,14 +144,14 @@ export class CancelSaleService {
       // Guard against cancelling a sale that already has an active/approved van field return.
       let existingVanReturn: { id: number } | undefined;
       try {
-        existingVanReturn = await (trx as any)
+        existingVanReturn = (await (trx as unknown as Kysely<Record<string, Record<string, unknown>>>)
           .selectFrom('van_field_returns')
           .select('id')
           .where('tenant_id', '=', scope.tenantId)
           .where('sale_id', '=', saleId)
           .where(sql<boolean>`status in ('pending', 'pending_approval', 'approved')`)
           .limit(1)
-          .executeTakeFirst();
+          .executeTakeFirst()) as { id: number } | undefined;
       } catch {
         existingVanReturn = undefined;
       }

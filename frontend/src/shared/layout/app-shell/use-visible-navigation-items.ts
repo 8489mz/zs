@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { navigationItems } from '@/app/router/registry';
-import { canAccessNavigationItem, getHrHomePath, isDesktopOfflineApp, isPlatformAdmin, tenantHasFeature } from '@/app/router/access';
+import { canAccessNavigationItem, getHrHomePath, getRoutePermissionRequirement, hasAnyPermission, isDesktopOfflineApp, isPlatformAdmin, tenantHasFeature } from '@/app/router/access';
 import { getMaintenanceProfile } from '@/features/maintenance/constants/maintenance-profiles';
 import { resolveCurrentVertical } from '@/shared/verticals/vertical-scope';
 import type { AuthTenant, AuthUser } from '@/types/auth';
@@ -254,7 +254,14 @@ export function useVisibleNavigationItems({
 
     return navigationItems
       .filter((item) => {
-        if (!user || !canAccessNavigationItem(user, item)) return false;
+        if (!user) return false;
+        const bypassedByPosOverride =
+          item.key === 'pos' && settings?.posGrantedByOverride === true;
+        if (bypassedByPosOverride) {
+          if (!hasAnyPermission(user, getRoutePermissionRequirement(item.key || item.to))) return false;
+        } else if (!canAccessNavigationItem(user, item)) {
+          return false;
+        }
         if (isDesktopOfflineApp() && (item.key === 'saas-admin-tenants' || item.key === 'saas-admin-plans' || item.key?.startsWith('saas-admin'))) return false;
         if (item.key === 'tax-dispatcher' && !isEtaActive) return false;
 

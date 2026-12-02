@@ -210,7 +210,7 @@ export async function resolveListEffectivePrice(
         : null;
     if (options?.categoryId === undefined) {
       try {
-        const prodCat = await (queryable as any)
+        const prodCat = await (queryable as unknown as Kysely<Record<string, Record<string, unknown>>>)
           .selectFrom('products')
           .select(['category_id'])
           .where('tenant_id', '=', tenantId)
@@ -247,7 +247,7 @@ export async function resolveListEffectivePrice(
       return Math.max(0, Number(options.costPrice));
     }
     try {
-      const prodCost = await (queryable as any)
+      const prodCost = await (queryable as unknown as Kysely<Record<string, Record<string, unknown>>>)
         .selectFrom('products')
         .select(['cost_price'])
         .where('tenant_id', '=', tenantId)

@@ -2,7 +2,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
-import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { currencyMoneyDigits, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { formatDailyDocumentNumber, getDailyDocumentPrefix } from '../../../common/utils/document-number.util';
 import { getTenantTimezone, formatLocalCalendarDay } from '../../../common/utils/tenant-timezone.util';
 import { AppError } from '../../../common/errors/app-error';
@@ -20,10 +20,6 @@ export function sortItemsByProductId<T extends { productId: number }>(items: T[]
 
 export async function resolveVanBookDigits(db: Kysely<Database>, tenantId: string): Promise<MoneyDigits> {
   return currencyMoneyDigits(await tenantBaseCurrency(db, tenantId));
-}
-
-export function roundVanMoney(amount: number, digits: MoneyDigits): number {
-  return roundMoney(amount, digits);
 }
 
 export interface MoveVanStockParams {

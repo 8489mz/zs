@@ -118,7 +118,7 @@ export class VanRequisitionDispatchService {
     // Concurrent double-clicks block on the row lock and fail closed cleanly,
     // and any failure rolls back both stock movement and status together.
     return await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
+      const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
       const req = await this.vanRequisitionsService.getRequisitionForDispatch(tenantId, requisitionId, trxAny);
 
       // Check if the rep already has an active open trip (locked under this same trx)
