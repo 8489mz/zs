@@ -22,6 +22,7 @@
     "test/infra/public-trial-signup-owner-name.spec.ts",
     "test/infra/cash-drawer.helper.spec.ts",
     "test/infra/partners-listing.helper.spec.ts",
+    "test/infra/customer-code-honored.spec.ts",
     "test/infra/returns-listing.helper.spec.ts",
     "test/infra/sales-write.helper.spec.ts",
     "test/infra/sales-write-residuals.spec.ts",

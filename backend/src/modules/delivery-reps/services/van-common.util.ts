@@ -380,16 +380,17 @@ export function formatCustomerCode(id: number | string): string {
   return `C-${String(num).padStart(4, '0')}`;
 }
 
+/**
+ * INV-CUSTOMER-CODE-HONORED-ON-CREATE (supervisor-sweep bug 7, live trial
+ * emad 2026-12-02): a code typed on create is the customer's code and is
+ * shown verbatim everywhere — the old code mangled any typed code into
+ * C-<trailing digits> ("CUST-TEST-99" -> "C-0099"), so the shop code the
+ * supervisor typed never survived to any screen. Only a missing/blank
+ * code falls back to the generated C-<id>.
+ */
 export function normalizeCustomerCode(code: string | undefined | null, fallbackId: number | string): string {
   if (code && typeof code === 'string' && code.trim()) {
-    const trimmed = code.trim().replace(/^#/, '');
-    if (/^C-\d{4,}$/.test(trimmed)) {
-      return trimmed;
-    }
-    const numMatch = trimmed.match(/\d+$/);
-    if (numMatch) {
-      return formatCustomerCode(numMatch[0]);
-    }
+    return code.trim().replace(/^#/, '');
   }
   return formatCustomerCode(fallbackId);
 }

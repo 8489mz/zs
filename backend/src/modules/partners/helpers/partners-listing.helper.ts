@@ -41,9 +41,14 @@ export function mapCustomerRow(
   } else if (row.metadata && typeof row.metadata === 'object') {
     meta = row.metadata;
   }
-  const rawCode = meta.customer_code || meta.code || '';
-  const numMatch = String(rawCode).match(/\d+$/);
-  const custCode = numMatch ? `C-${String(numMatch[0]).padStart(4, '0')}` : `C-${String(row.id).padStart(4, '0')}`;
+  // INV-CUSTOMER-CODE-HONORED-ON-CREATE: a typed code is shown verbatim;
+  // only a missing code falls back to the generated C-<id>. The old code
+  // mangled any typed code into C-<trailing digits> ("CUST-TEST-99" ->
+  // "C-0099"), so the shop code never survived to the customers page.
+  const rawCode = String(meta.customer_code || meta.code || '')
+    .trim()
+    .replace(/^#/, '');
+  const custCode = rawCode ? rawCode : `C-${String(row.id).padStart(4, '0')}`;
 
   return {
     id: String(row.id),

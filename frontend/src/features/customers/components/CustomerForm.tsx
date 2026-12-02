@@ -23,13 +23,15 @@ import { CustomerVisitDaysPicker } from './CustomerVisitDaysPicker';
 const DEFAULT_VALUES = { name: '', phone: '', address: '', balance: 0, type: 'cash' as const, creditLimit: 0, metadata: { currency: 'EGP' } };
 
 /**
- * INV-VAN-CUSTOMER-CODE-HONORED: the create call sends no metadata,
- * so the route-schedule write after create is the only way the
- * entered Distribution values reach the server. It must fire
- * whenever ANY of them was entered — a code typed on its own
- * (no route, no rep) was silently dropped before this, because the
- * guard only looked at route/rep. The backend stores the code in
- * metadata.customer_code (van-routes-supervisor.slice.ts).
+ * INV-VAN-CUSTOMER-CODE-HONORED: the route-schedule write after create
+ * applies the entered Distribution values to the routes table — the
+ * create call itself now sends the form's metadata (so the typed shop
+ * code is stored on the customer record), but metadata alone creates
+ * no route schedule. The write must fire whenever ANY of them was
+ * entered — a code typed on its own (no route, no rep) was silently
+ * dropped before this package, because the guard only looked at
+ * route/rep. The backend stores the code in metadata.customer_code
+ * (van-routes-supervisor.slice.ts).
  */
 export function hasRouteScheduleToApply(values: {
   route?: string;
@@ -62,11 +64,11 @@ export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   });
   const canNavigateAway = useUnsavedChangesGuard(form.formState.isDirty && !form.formState.isSubmitSuccessful && !form.formState.isSubmitting);
   const mutation = useCreateCustomerMutation(async (created) => {
-    // P1 add-on (supervisor-sweep bug 4): the create call sends no
-    // metadata, so the route/rep entered in the Distribution section
-    // never reach the server — apply them here with the
-    // route-schedule write once the customer exists. Only when a
-    // route or a rep was actually entered.
+    // P1 add-on (supervisor-sweep bug 4): the route/rep entered in the
+    // Distribution section live only in the form's metadata — apply
+    // them here with the route-schedule write once the customer
+    // exists, so the routes table picks them up. Only when a route,
+    // a rep or a code was actually entered.
     const route = form.getValues('metadata.route')?.trim() || undefined;
     const assignedRepId = form.getValues('metadata.assigned_rep_id') ?? undefined;
     const assignedRepName = form.getValues('metadata.assigned_rep_name')?.trim() || undefined;

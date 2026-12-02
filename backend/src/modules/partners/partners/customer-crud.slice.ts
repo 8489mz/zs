@@ -4,6 +4,7 @@ import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
 import { UpsertCustomerDto } from '../dto/upsert-customer.dto';
+import { readTypedCustomerCode, resolveEffectiveCustomerCode } from '../helpers/customer-code.helper';
 import { validateAndNormalizePhone } from '../../../core/utils/phone-utils';
 import { extractCustomerVisitDays } from '../../delivery-reps/van-routes-schedule.util';
 import {
@@ -213,6 +214,28 @@ export class CustomerCrudSlice {
       throw new AppError('إنشاء عميل جملة أو نص جملة يتطلب صلاحية البيع بالجملة', 'WHOLESALE_PERMISSION_REQUIRED', 403);
     }
 
+    // INV-CUSTOMER-CODE-HONORED-ON-CREATE: a code typed in the form is
+    // the customer's code — it used to be dropped by the create mutation
+    // and then overwritten here with the generated C-<id>, so the typed
+    // code never survived (live trial emad 2026-12-02: "CUST-TEST-99"
+    // saved as "#C-3070"). A duplicate typed code is refused, like a
+    // duplicate product code; only a missing code generates C-<id>.
+    const typedCustomerCode = readTypedCustomerCode(payload.metadata);
+    if (typedCustomerCode.length > 50)
+      throw new AppError('كود العميل طويل جداً (الحد الأقصى 50 حرفاً)', 'CUSTOMER_CODE_INVALID', 400);
+    if (typedCustomerCode) {
+      const clash = await this.db
+        .selectFrom('customers')
+        .select('id')
+        .where(this.tenantPredicate(actor))
+        .where('is_active', '=', true)
+        .where(
+          sql<boolean>`(lower(metadata->>'customer_code') = ${typedCustomerCode.toLowerCase()} OR lower(metadata->>'code') = ${typedCustomerCode.toLowerCase()})`,
+        )
+        .executeTakeFirst();
+      if (clash) throw new AppError('هذا الكود مستخدم لعميل آخر', 'CUSTOMER_CODE_EXISTS', 400);
+    }
+
     const inserted = await this.db.transaction().execute(async (trx) => {
       const inserted = await trx
         .insertInto('customers')
@@ -236,7 +259,7 @@ export class CustomerCrudSlice {
 
       await this.addCustomerOpeningBalance(Number(inserted.id), Number(payload.balance || 0), actor, trx);
 
-      const customerCode = `C-${String(inserted.id).padStart(4, '0')}`;
+      const customerCode = resolveEffectiveCustomerCode(typedCustomerCode, `C-${String(inserted.id).padStart(4, '0')}`);
       const initialMeta: any = {
         ...(payload.metadata || {}),
         customer_code: customerCode,
@@ -264,7 +287,7 @@ export class CustomerCrudSlice {
       return inserted;
     });
 
-    const customerCode = `C-${String(inserted.id).padStart(4, '0')}`;
+    const customerCode = resolveEffectiveCustomerCode(typedCustomerCode, `C-${String(inserted.id).padStart(4, '0')}`);
     await this.audit.log('إضافة عميل', `تم إضافة العميل ${name} [${customerCode}] بواسطة ${actor.username}`, actor);
 
     const listing = await this.listCustomers({}, actor);

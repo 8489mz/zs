@@ -85,6 +85,47 @@ assert.deepEqual(
   },
 );
 
+// INV-CUSTOMER-CODE-HONORED-ON-CREATE: a typed code is shown verbatim on
+// the customers page — the old mapping mangled it into C-<trailing
+// digits> ("CUST-TEST-99" -> "C-0099"), so the shop code never survived
+// to the list. Only a missing code falls back to the generated C-<id>.
+assert.equal(
+  (
+    mapCustomerRow({
+      id: 99 as never,
+      name: 'Shop',
+      phone: null as never,
+      address: null as never,
+      balance: '0' as never,
+      customer_type: 'cash' as never,
+      credit_limit: '0' as never,
+      store_credit_balance: '0' as never,
+      company_name: null as never,
+      tax_number: null as never,
+      metadata: { customer_code: 'CUST-TEST-99' },
+    } as never) as { customerCode: string }
+  ).customerCode,
+  'CUST-TEST-99',
+);
+assert.equal(
+  (
+    mapCustomerRow({
+      id: 100 as never,
+      name: 'Shop2',
+      phone: null as never,
+      address: null as never,
+      balance: '0' as never,
+      customer_type: 'cash' as never,
+      credit_limit: '0' as never,
+      store_credit_balance: '0' as never,
+      company_name: null as never,
+      tax_number: null as never,
+      metadata: { customer_code: '#CUST-7' },
+    } as never) as { customerCode: string }
+  ).customerCode,
+  'CUST-7',
+);
+
 assert.deepEqual(
   mapSupplierRow({
     id: 9 as never,
