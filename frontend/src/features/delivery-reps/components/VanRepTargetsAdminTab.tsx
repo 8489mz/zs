@@ -122,9 +122,15 @@ export function VanRepTargetsAdminTab() {
 
   const openSetTargetModal = (rep: RepTargetSummary) => {
     setEditingTargetRep(rep);
-    setTargetAmountInput(rep.targetAmount ? String(rep.targetAmount) : '');
-    setCollectionTargetInput(rep.collectionTarget ? String(rep.collectionTarget) : '');
-    setVisitsTargetInput(rep.visitsTarget ? String(rep.visitsTarget) : '');
+    // INV-VAN-TARGET-DEFAULTS: the dialog's placeholders are 50000 /
+    // 40000 / 150, but the inputs opened EMPTY for a rep with no saved
+    // target, so save rejected its own defaults (parseFloat('') is NaN
+    // -> "يرجى إدخال قيمة مستهدف مبيعات صحيحة") and the supervisor
+    // had to retype the same numbers. Prefill the defaults when the
+    // rep has no saved value for that field; a saved value still wins.
+    setTargetAmountInput(rep.targetAmount ? String(rep.targetAmount) : '50000');
+    setCollectionTargetInput(rep.collectionTarget ? String(rep.collectionTarget) : '40000');
+    setVisitsTargetInput(rep.visitsTarget ? String(rep.visitsTarget) : '150');
     setSalesCommRateInput(rep.salesCommissionRate !== undefined ? String(rep.salesCommissionRate) : '1');
     setCollectionCommRateInput(rep.collectionCommissionRate !== undefined ? String(rep.collectionCommissionRate) : '0.5');
     setTargetBonusRateInput(rep.targetBonusRate !== undefined ? String(rep.targetBonusRate) : '1');
