@@ -206,6 +206,24 @@ export function SalesInventoryPosCustom({ form, disabled }: SalesInventoryPosCus
               </div>
               <input type="checkbox" style={premiumCheckboxInputStyle} {...form.register('posAutoHideBottomNav')} disabled={disabled} />
             </label>
+
+            {/* Card 9: POS Show Meal (Daypart) Row — INV-POS-DAYPART-ROW-TOGGLE: opt-in, default off */}
+            <label style={premiumCardStyle}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
+                <div style={iconBadgeStyle}>
+                  <SlidersIcon size={20} />
+                </div>
+                <div style={{ ...premiumCardTextStyle, minWidth: 0, flex: 1 }}>
+                  <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>
+                    {t('settings.forms.tabs.sales_inventory_settings_tab.pos_show_daypart_row_title', "إظهار تقسيم الوجبات (فطور / غداء / عشاء)")}
+                  </strong>
+                  <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                    {t('settings.forms.tabs.sales_inventory_settings_tab.pos_show_daypart_row_desc', "إظهار أزرار تصفية المنيو حسب الوجبة أعلى المنتجات في نقطة البيع — مخفية افتراضياً، فعّلها فقط إذا كان مطعمك يقسّم المنيو حسب الوجبة")}
+                  </small>
+                </div>
+              </div>
+              <input type="checkbox" style={premiumCheckboxInputStyle} {...form.register('posShowDaypartRow')} disabled={disabled} />
+            </label>
           </div>
         </FormSection>
     </>

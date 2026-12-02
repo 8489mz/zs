@@ -396,4 +396,57 @@ describe('PosProductsPanel', () => {
     expect(screen.getByText('Product 002')).toBeInTheDocument();
     expect(screen.getAllByText('نفد').length).toBeGreaterThan(0);
   });
+
+  // INV-POS-DAYPART-ROW-TOGGLE (2026-12-02): the restaurant meal
+  // (daypart) chip row is opt-in — hidden by default for every tenant,
+  // even with the restaurant module on. It shows only when the tenant
+  // turns on the cashier-interface setting posShowDaypartRow, and it
+  // stays hidden when the module is off even if the setting is on.
+  const daypartLabels = ['جميع الوجبات', 'الفطور الصباحي', 'وجبات الغداء', 'وجبات العشاء', 'الحلويات والمشروبات'];
+
+  function renderDaypartPanel(settings?: { posShowDaypartRow?: boolean }, restaurantModuleEnabled?: boolean) {
+    renderWithClient(
+      <PosProductsPanel
+        search=""
+        onSearchChange={vi.fn()}
+        onSearchSubmitFirstResult={() => false}
+        priceType="retail"
+        onPriceTypeChange={vi.fn()}
+        products={[createProduct(1)]}
+        recentProducts={[]}
+        onAddProduct={vi.fn()}
+        productFilter="all"
+        onProductFilterChange={vi.fn()}
+        searchInputRef={createRef<HTMLInputElement>()}
+        posMode="touch"
+        restaurantModuleEnabled={restaurantModuleEnabled}
+      />,
+      settings,
+    );
+  }
+
+  it('INV-POS-DAYPART-ROW-TOGGLE: hides the meal row by default even with the restaurant module on', () => {
+    renderDaypartPanel({}, true);
+
+    expect(screen.getByText('Product 001')).toBeInTheDocument();
+    for (const label of daypartLabels) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+  });
+
+  it('INV-POS-DAYPART-ROW-TOGGLE: shows the meal row when the setting is on and the restaurant module is on', () => {
+    renderDaypartPanel({ posShowDaypartRow: true }, true);
+
+    for (const label of daypartLabels) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+  });
+
+  it('INV-POS-DAYPART-ROW-TOGGLE: keeps the meal row hidden when the restaurant module is off even if the setting is on', () => {
+    renderDaypartPanel({ posShowDaypartRow: true }, false);
+
+    for (const label of daypartLabels) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+  });
 });

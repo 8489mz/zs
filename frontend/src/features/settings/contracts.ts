@@ -192,6 +192,9 @@ export function buildSettingsUpdatePayload(
     posShowQuickFilters: values.posShowQuickFilters !== undefined
       ? values.posShowQuickFilters === true
       : (current?.posShowQuickFilters !== false),
+    posShowDaypartRow: values.posShowDaypartRow !== undefined
+      ? values.posShowDaypartRow === true
+      : (current?.posShowDaypartRow === true),
     posMobileGridColumns: values.posMobileGridColumns !== undefined
       ? values.posMobileGridColumns
       : (current?.posMobileGridColumns || 'auto'),

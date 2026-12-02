@@ -293,6 +293,7 @@ export interface AppSettings {
   posDefaultPriceType?: 'retail' | 'wholesale';
   posShowCategories?: boolean;
   posShowQuickFilters?: boolean;
+  posShowDaypartRow?: boolean;
   posMobileGridColumns?: '2' | '3' | 'auto';
   posAutoHideBottomNav?: boolean;
   clothingModuleEnabled?: boolean;

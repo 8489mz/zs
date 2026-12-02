@@ -60,6 +60,7 @@ export const settingsFormSchema = z.object({
   posDefaultPriceType: z.enum(['retail', 'wholesale']).optional().default('retail'),
   posShowCategories: z.boolean().optional().default(true),
   posShowQuickFilters: z.boolean().optional().default(true),
+  posShowDaypartRow: z.boolean().optional().default(false),
   posMobileGridColumns: z.enum(['2', '3', 'auto']).optional().default('auto'),
   posAutoHideBottomNav: z.boolean().optional().default(true),
   printDeliveryRepOnReceipt: z.boolean().default(false),

@@ -87,6 +87,7 @@ const baseSettingsMutationValues = {
   posDefaultPriceType: 'retail' as const,
   posShowCategories: true,
   posShowQuickFilters: true,
+  posShowDaypartRow: false,
   posMobileGridColumns: 'auto' as const,
   posAutoHideBottomNav: true,
   posHideOutOfStockItems: false,

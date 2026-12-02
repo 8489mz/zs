@@ -298,6 +298,14 @@ function PosProductsPanelComponent({
   const shouldHideOutOfStock = !allowNegativeStockSales && Boolean(
     customization.hideOutOfStockItems || settingsQuery.data?.posHideOutOfStockItems
   );
+  // INV-POS-DAYPART-ROW-TOGGLE: the meal (daypart) row is opt-in —
+  // undefined counts as false everywhere, so the row never shows
+  // unless the tenant turns on posShowDaypartRow explicitly. Read
+  // straight from tenant settings (not usePosUiCustomization): that
+  // hook merges a per-device localStorage override, which would let
+  // one cashier's browser re-show the row after the tenant admin
+  // turned it off — the wrong authority for a menu-policy setting.
+  const showDaypartRow = settingsQuery.data?.posShowDaypartRow === true;
 
   const isOutOfStockGroup = useCallback((group: PosProductGroup) => {
     if (allowNegativeStockSales) return false;
@@ -692,7 +700,7 @@ function PosProductsPanelComponent({
           />
         )}
 
-        {restaurantModuleEnabled && (
+        {restaurantModuleEnabled && showDaypartRow && (
           <PosDaypartRow
             activeDaypart={activeDaypart}
             setActiveDaypart={setActiveDaypart}

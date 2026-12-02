@@ -1054,7 +1054,7 @@ async function main(): Promise<void> {
   assert.equal(new Set(invariantIds).size, invariantIds.length, 'invariant ids must be unique: no duplicated entry');
   assert.equal(
     invariantIds[invariantIds.length - 1],
-    'INV-INVOICE-PARITY-A4-BALANCE-GAP-1',
+    'INV-POS-DAYPART-ROW-TOGGLE',
     'the newest invariant entry must be the last INV- line',
   );
 
