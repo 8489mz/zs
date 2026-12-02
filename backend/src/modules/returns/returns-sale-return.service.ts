@@ -198,6 +198,38 @@ export class ReturnsSaleReturnService {
       returnedQtyByProduct.set(pId, (returnedQtyByProduct.get(pId) || 0) + q);
     }
 
+    // Cross-workflow guard: include approved/pending van_field_returns on this sale so
+    // items cannot be returned twice (once in the van portal and again via /returns).
+    try {
+      const priorVanReturns = await (trx as any)
+        .selectFrom('van_field_returns')
+        .select(['items_json', 'refund_method', 'total_amount'])
+        .where('sale_id', '=', Number(payload.invoiceId))
+        .where('tenant_id', '=', scope.tenantId)
+        .where(sql<boolean>`status in ('approved', 'pending_approval')`)
+        .execute();
+      for (const vr of priorVanReturns || []) {
+        const parsed = typeof vr.items_json === 'string' ? JSON.parse(vr.items_json) : vr.items_json || [];
+        for (const it of parsed) {
+          const q = Number(it.qty || 0);
+          if (!(q > 0)) continue;
+          const sid = Number(it.saleItemId || 0);
+          const pid = Number(it.productId || 0);
+          if (sid > 0) returnedQtyByLine.set(sid, (returnedQtyByLine.get(sid) || 0) + q);
+          if (pid > 0) returnedQtyByProduct.set(pid, (returnedQtyByProduct.get(pid) || 0) + q);
+        }
+        const vrAmt = Number(vr.total_amount || 0);
+        if (vrAmt > 0) {
+          priorAllocations.push({
+            tender: vr.refund_method === 'cash' ? 'cash' : 'receivable',
+            amount: vrAmt,
+          });
+        }
+      }
+    } catch {
+      // Minimal test schema without van_field_returns
+    }
+
     const legacyPricedLineIds = new Set(saleItems.filter((line) => line.net_line_total == null).map((line) => Number(line.id)));
     if (legacyPricedLineIds.size > 0) {
       const allocations = allocateInvoiceDiscount({
@@ -689,6 +721,25 @@ export class ReturnsSaleReturnService {
             })
             .execute();
         }
+      }
+    }
+
+    // Sync open van trip return counter when a van-linked invoice is returned via /returns.
+    const linkedVanTripId = Number((sale as any).van_trip_id || 0);
+    if (linkedVanTripId > 0 && total > 0 && !exchangePrepared) {
+      try {
+        await (trx as any)
+          .updateTable('van_sales_trips')
+          .set({
+            returns_amount: sql`COALESCE(returns_amount, 0) + ${total}`,
+            updated_at: sql`NOW()`,
+          })
+          .where('id', '=', linkedVanTripId)
+          .where('tenant_id', '=', scope.tenantId)
+          .where('status', '=', 'open')
+          .execute();
+      } catch {
+        // Minimal test schema without van_sales_trips
       }
     }
 

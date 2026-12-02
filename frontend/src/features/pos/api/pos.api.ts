@@ -319,6 +319,36 @@ export const posApi = {
     }
   },
   authorizeDiscountOverride: async (secret: string) => http('/api/sales/discount-authorization', { method: 'POST', body: JSON.stringify({ secret }) }),
+  listPriceLists: async () => {
+    const res = await http<{ data: Array<{ id: number; name: string; is_default?: boolean; is_active?: boolean }> }>(
+      '/api/sales/price-lists',
+      { timeoutMs: POS_READ_BOOT_TIMEOUT_MS, treatTimeoutAsOffline: false },
+    );
+    return Array.isArray(res?.data) ? res.data : [];
+  },
+  calculatePriceListPrice: async (payload: {
+    customerId?: number | null;
+    productId: number;
+    quantity: number;
+    basePrice: number;
+    paymentTerms?: 'cash' | 'credit';
+  }) => {
+    const res = await http<{
+      data: {
+        effectivePrice: number;
+        discountPercent: number;
+        appliedRule: string;
+        priceListId: number | null;
+        priceListName?: string;
+      };
+    }>('/api/sales/price-lists/calculate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      timeoutMs: POS_READ_BOOT_TIMEOUT_MS,
+      treatTimeoutAsOffline: false,
+    });
+    return res.data;
+  },
   logSecurityEvent: async (payload: PosSecurityAuditPayload) =>
     dispatchPosSecurityAuditEvent(payload, (body) =>
       http('/api/sales/pos-audit-event', { method: 'POST', body: JSON.stringify(body) }),

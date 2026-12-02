@@ -21,6 +21,9 @@ export interface VanStockItem {
   mainWarehouseQty?: number;
   costPrice: number;
   retailPrice: number;
+  wholesalePrice?: number;
+  creditPrice?: number | null;
+  categoryId?: number | null;
   unitName?: string;
   originalPrice?: number;
   discountPerUnit?: number;

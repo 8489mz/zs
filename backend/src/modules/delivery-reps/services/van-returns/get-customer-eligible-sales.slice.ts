@@ -3,9 +3,9 @@ import { Database } from '../../../../database/database.types';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import {
   currencyMoneyDigits,
-  roundMoney,
   type MoneyDigits,
 } from '../../../accounting/engines/money-minor-units.engine';
+import { computeEffectiveSaleLineNetUnit } from './refund-legs-cluster.slice';
 
 export type GetCustomerEligibleSalesBoundDeps = {
   computeAlreadyReturnedQtyBySaleItem(tenantId: string, saleIds: number[]): Promise<Map<number, number>>;
@@ -89,13 +89,26 @@ export class GetCustomerEligibleSalesSlice {
       .execute();
 
     const returnedQtyBySaleItem = await this.computeAlreadyReturnedQtyBySaleItem(tenantId, saleIds);
+    const saleById = new Map<number, any>(sales.map((s: any) => [Number(s.id), s]));
+    const rawItemsBySale = new Map<number, any[]>();
+    for (const it of items) {
+      const sid = Number(it.saleId);
+      if (!rawItemsBySale.has(sid)) rawItemsBySale.set(sid, []);
+      rawItemsBySale.get(sid)!.push(it);
+    }
 
     const itemsBySale = new Map<number, any[]>();
     for (const it of items) {
       const sid = Number(it.saleId);
       const soldQty = Number(it.soldQty || 0);
-      const lineTotal = Number(it.lineTotal || 0);
-      const netUnitPrice = soldQty > 0 ? roundMoney(lineTotal / soldQty, moneyDigits) : 0;
+      const saleObj = saleById.get(sid) || {};
+      const saleItemsList = rawItemsBySale.get(sid) || [it];
+      const netUnitPrice = computeEffectiveSaleLineNetUnit(
+        { qty: soldQty, lineTotal: it.lineTotal },
+        saleObj,
+        saleItemsList,
+        moneyDigits,
+      );
       const alreadyReturned = returnedQtyBySaleItem.get(Number(it.saleItemId)) || 0;
       const remainingReturnableQty = Math.max(0, soldQty - alreadyReturned);
 

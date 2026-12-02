@@ -29,6 +29,8 @@ export interface PosCartTotalsSettings {
   restaurantServiceChargePercent?: number | string;
   taxRate?: number | string;
   taxMode?: string;
+  cashDiscountPercent?: number | string;
+  cash_discount_percent?: number | string;
 }
 
 export interface PosCartTotalsInput {
@@ -39,6 +41,10 @@ export interface PosCartTotalsInput {
   tipAmount?: number;
   settings?: PosCartTotalsSettings | null;
   orderType: string;
+  paymentType?: string;
+  paymentChannel?: string;
+  cardAmount?: number;
+  transferAmount?: number;
   /** Book digits; defaults to the global system currency's digits. */
   bookDigits?: MoneyDigits;
 }
@@ -53,6 +59,8 @@ export interface PosCartTotals {
   discountValue: number;
   manualDiscount: number;
   loyaltyDiscount: number;
+  systemCashDiscountAmount?: number;
+  systemCashDiscountPercent?: number;
   serviceCharge: number;
   serviceChargePercent: number;
   deliveryFee: number;
@@ -101,7 +109,25 @@ export function computePosCartTotals(input: PosCartTotalsInput): PosCartTotals {
     ? roundMoneyValue((discounted * serviceChargePercent) / 100, digits)
     : 0;
 
-  const baseBeforeTax = roundMoneyValue(discounted + serviceCharge, digits);
+  // Automatic tenant cash discount (immediate cash only, non-delivery, no non-cash legs)
+  const rawCashPct = Number(input.settings?.cashDiscountPercent ?? input.settings?.cash_discount_percent ?? 0);
+  const systemCashDiscountPercent = Number.isFinite(rawCashPct) && rawCashPct > 0 && rawCashPct < 100 ? rawCashPct : 0;
+  const isImmediateCash =
+    input.paymentType === 'cash' &&
+    String(input.orderType || '').trim() !== 'delivery' &&
+    Number(input.cardAmount || 0) <= 0.0001 &&
+    Number(input.transferAmount || 0) <= 0.0001 &&
+    (!input.paymentChannel || input.paymentChannel === 'cash');
+  let systemCashDiscountAmount = 0;
+  if (isImmediateCash && systemCashDiscountPercent > 0 && discounted > 0) {
+    const computedCashDisc = roundMoneyValue(discounted * (systemCashDiscountPercent / 100), digits);
+    if (computedCashDisc > 0 && computedCashDisc < discounted) {
+      systemCashDiscountAmount = computedCashDisc;
+    }
+  }
+  const discountedAfterCash = Math.max(0, roundMoneyValue(discounted - systemCashDiscountAmount, digits));
+
+  const baseBeforeTax = roundMoneyValue(discountedAfterCash + serviceCharge, digits);
   const taxRate = Number(input.settings?.taxRate || 0);
   const pricesIncludeTax = String(input.settings?.taxMode || 'exclusive') === 'inclusive';
   let taxAmount = 0;
@@ -124,6 +150,8 @@ export function computePosCartTotals(input: PosCartTotalsInput): PosCartTotals {
     discountValue: roundMoneyValue(discountValue, digits),
     manualDiscount: roundMoneyValue(manualDiscount, digits),
     loyaltyDiscount: roundMoneyValue(loyaltyDiscount, digits),
+    systemCashDiscountAmount,
+    systemCashDiscountPercent: systemCashDiscountAmount > 0 ? systemCashDiscountPercent : 0,
     serviceCharge,
     serviceChargePercent,
     deliveryFee: roundMoneyValue(deliveryFee, digits),

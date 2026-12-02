@@ -229,7 +229,7 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
       pos.setDiscountApprovalSecret('');
       setManagerPinDraft('');
       setManagerApprovalOpen(false);
-      pos.setSubmitMessage('تم اعتماد الخصم لهذه الفاتورة فقط.');
+      pos.setSubmitMessage('تم اعتماد المشرف لهذه الفاتورة فقط.');
     } catch (error) {
       approvedManagerPinRef.current = '';
       pos.setDiscountApprovalSecret('');
@@ -254,8 +254,16 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
 
   useEffect(() => {
     if (!pos.discountApprovalGranted) approvedManagerPinRef.current = '';
-    if (!isDiscountLocked) clearInlineManagerApproval();
-  }, [clearInlineManagerApproval, isDiscountLocked, pos.discountApprovalGranted]);
+  }, [pos.discountApprovalGranted]);
+
+  // Auto-open Supervisor PIN box if sale submit fails with a PIN-required gate (e.g. >5% rep cap, off-route customer, below floor).
+  useEffect(() => {
+    if (!open || !pos.createSale?.isError || pos.discountApprovalGranted) return;
+    const msg = String(pos.submitMessage || '');
+    if (msg.includes('PIN') || msg.includes('المشرف') || msg.includes('المدير') || msg.includes('خط السير')) {
+      setManagerApprovalOpen(true);
+    }
+  }, [open, pos.createSale?.isError, pos.submitMessage, pos.discountApprovalGranted]);
 
   useEffect(() => {
     if (!managerApprovalOpen || pos.discountApprovalGranted) return;

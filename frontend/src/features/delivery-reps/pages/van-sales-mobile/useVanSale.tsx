@@ -5,7 +5,7 @@
 // tabs and modals take the trip data and the visit and router values
 // as props.
 import { useTranslation } from 'react-i18next';
-import React, { useState, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback, type Dispatch, type SetStateAction } from 'react';
 import { useMutation, type QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 import { useServerClock } from '@/shared/hooks/use-server-clock';
@@ -75,119 +75,6 @@ export function useVanSale({
   const isCheckoutProcessingRef = useRef<boolean>(false);
   const pendingAutoShareWhatsAppRef = useRef<boolean>(false);
 
-  const addToCart = (item: VanStockItem) => {
-    setCart((prev) => {
-      const exists = prev.find((c) => c.productId === item.productId);
-      if (exists) {
-        if (exists.qty >= item.qty) {
-          showAlert('error', `أقصى كمية متوفرة بالسيارة هي ${item.qty}`);
-          return prev;
-        }
-        return prev.map((c) => (c.productId === item.productId ? { ...c, qty: c.qty + 1 } : c));
-      }
-      const initialUnit = item.availableUnits?.[0];
-      // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: wholesale-typed customer
-      // starts the cart line at the wholesale price (per piece, like
-      // retailPrice); unit changes re-derive it in changeCartItemUnit.
-      const startUnitPrice = selectedCustomer?.customer_type === 'wholesale' && item.wholesalePrice != null && Number(item.wholesalePrice) > 0
-        ? Number(item.wholesalePrice)
-        : item.retailPrice;
-      return [
-        ...prev,
-        {
-          productId: item.productId,
-          name: item.productName,
-          qty: 1,
-          unitPrice: startUnitPrice,
-          originalPrice: item.originalPrice,
-          offerBadge: item.offerBadge,
-          maxQty: item.qty,
-          unitName: initialUnit?.name || (typeof item.packagingUnit === 'string' ? item.packagingUnit : item.packagingUnit?.name) || 'قطعة',
-          unitMultiplier: initialUnit?.multiplier || 1,
-          availableUnits: item.availableUnits,
-          isBonus: false,
-        },
-      ];
-    });
-  };
-
-  const toggleCartItemBonus = (productId: number) => {
-    setCart((prev) =>
-      prev.map((c) => {
-        if (c.productId === productId) {
-          const nextBonus = !c.isBonus;
-          if (nextBonus) {
-            showAlert('info', 'تم تحديد الصنف كبونص مجاني. سيتطلب اعتماد المشرف برمز PIN عند إتمام الفاتورة ما لم يتوفر عرض ترويجي نشط.');
-          }
-          return {
-            ...c,
-            isBonus: nextBonus,
-            bonusReason: nextBonus ? 'بونص ترويجي ميداني' : undefined,
-            unitPrice: nextBonus ? 0 : (c.originalPrice || c.unitPrice),
-          };
-        }
-        return c;
-      }),
-    );
-  };
-
-  const changeCartItemUnit = (productId: number, unitName: string, multiplier: number) => {
-    setCart((prev) =>
-      prev.map((c) => {
-        if (c.productId === productId) {
-          const stockItem = data?.inventory?.find((it) => it.productId === productId);
-          // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: wholesale-typed
-          // customer re-derives the unit price from wholesalePrice,
-          // falling back to the retail chain when it is absent/zero.
-          const basePrice = selectedCustomer?.customer_type === 'wholesale' && stockItem?.wholesalePrice != null && Number(stockItem.wholesalePrice) > 0
-            ? Number(stockItem.wholesalePrice)
-            : (stockItem?.retailPrice || c.originalPrice || c.unitPrice);
-          const newUnitPrice = c.isBonus ? 0 : basePrice * (multiplier || 1);
-          return {
-            ...c,
-            unitName,
-            unitMultiplier: multiplier,
-            unitPrice: newUnitPrice,
-          };
-        }
-        return c;
-      }),
-    );
-  };
-
-  const updateCartQty = (productId: number, delta: number) => {
-    setCart((prev) =>
-      prev
-        .map((c) => {
-          if (c.productId === productId) {
-            const next = c.qty + delta;
-            if (next > c.maxQty) {
-              showAlert('error', `أقصى كمية متوفرة هي ${c.maxQty}`);
-              return c;
-            }
-            return { ...c, qty: next };
-          }
-          return c;
-        })
-        .filter((c) => c.qty > 0),
-    );
-  };
-
-  // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the per-line discount
-  // is a TOTAL amount on the line (POS lineDiscount semantics),
-  // clamped to the line's charged gross — the server re-checks it
-  // against the tenant cap, this only keeps the cart honest.
-  const updateCartLineDiscount = (productId: number, amount: number) => {
-    setCart((prev) =>
-      prev.map((c) => {
-        if (c.productId !== productId || c.isBonus) return c;
-        const gross = c.qty * c.unitPrice;
-        const next = Math.max(0, Math.min(gross, Number(amount) || 0));
-        return { ...c, lineDiscount: next > 0 ? next : undefined };
-      }),
-    );
-  };
-
   const allAvailableCustomers = useMemo(() => {
     const map = new Map<number, any>();
     if (data?.customers && Array.isArray(data.customers)) {
@@ -223,6 +110,207 @@ export function useVanSale({
     () => (selectedCustomerId === '' ? null : allAvailableCustomers.find((c) => String(c.id) === String(selectedCustomerId)) || null),
     [allAvailableCustomers, selectedCustomerId],
   );
+
+  // Mirror server price-list resolution (resolveListEffectivePrice) locally so the rep sees
+  // the exact customer price-list price BEFORE checkout instead of being surprised on submit.
+  const resolvePreviewBasePiecePrice = useCallback(
+    (item: VanStockItem | undefined, baseQtyPieces: number): number => {
+      if (!item) return 0;
+      const isWholesaleCust = selectedCustomer?.customer_type === 'wholesale';
+      const isCreditCust = selectedCustomer?.customer_type === 'credit';
+      const basePrice =
+        isWholesaleCust && item.wholesalePrice != null && Number(item.wholesalePrice) > 0
+          ? Number(item.wholesalePrice)
+          : isCreditCust && item.creditPrice != null && Number(item.creditPrice) > 0
+          ? Number(item.creditPrice)
+          : Number(item.retailPrice || 0);
+
+      const lists = data?.priceLists || [];
+      if (!lists.length) return basePrice;
+      const assignedId = selectedCustomer?.priceListId != null ? Number(selectedCustomer.priceListId) : null;
+      const activeList =
+        (assignedId ? lists.find((pl) => pl.id === assignedId) : undefined) ||
+        lists.find((pl) => pl.isDefault);
+      if (!activeList) return basePrice;
+
+      const qtyPieces = Math.max(1, Number(baseQtyPieces || 1));
+      const matchingProdRule = activeList.items
+        .filter((r) => r.productId === item.productId && r.minQuantity <= qtyPieces)
+        .sort((a, b) => b.minQuantity - a.minQuantity)[0];
+      const matchingCatRule =
+        !matchingProdRule && item.categoryId != null
+          ? activeList.items
+              .filter((r) => r.productId == null && r.categoryId === item.categoryId && r.minQuantity <= qtyPieces)
+              .sort((a, b) => b.minQuantity - a.minQuantity)[0]
+          : undefined;
+      const matched = matchingProdRule || matchingCatRule;
+      const isMarkupCost = activeList.type === 'markup_cost';
+      const unitCost = Math.max(0, Number(item.costPrice || 0));
+
+      if (matched) {
+        if (matched.fixedPrice != null && matched.fixedPrice >= 0) {
+          return Number(matched.fixedPrice);
+        }
+        if (matched.discountPercent != null && matched.discountPercent > 0) {
+          if (isMarkupCost && unitCost > 0) {
+            return Math.round(unitCost * (1 + matched.discountPercent / 100) * 100) / 100;
+          }
+          return Math.round(Math.max(0, basePrice * (1 - matched.discountPercent / 100)) * 100) / 100;
+        }
+      }
+      if (activeList.defaultDiscountPercent > 0) {
+        if (isMarkupCost && unitCost > 0) {
+          return Math.round(unitCost * (1 + activeList.defaultDiscountPercent / 100) * 100) / 100;
+        }
+        return Math.round(Math.max(0, basePrice * (1 - activeList.defaultDiscountPercent / 100)) * 100) / 100;
+      }
+      return basePrice;
+    },
+    [selectedCustomer, data?.priceLists],
+  );
+
+  // Reprice existing cart lines whenever the selected customer (and therefore price tier/list) changes.
+  useEffect(() => {
+    if (!data?.inventory?.length) return;
+    setCart((prev) => {
+      if (!prev.length) return prev;
+      let changed = false;
+      const next = prev.map((c) => {
+        if (c.isBonus) return c;
+        const stockItem = data.inventory.find((it) => it.productId === c.productId);
+        if (!stockItem) return c;
+        const mult = Number(c.unitMultiplier || 1);
+        const piecePrice = resolvePreviewBasePiecePrice(stockItem, c.qty * mult);
+        const nextPrice = Math.round(piecePrice * mult * 100) / 100;
+        if (Math.abs(nextPrice - c.unitPrice) > 0.001) {
+          changed = true;
+          return { ...c, unitPrice: nextPrice };
+        }
+        return c;
+      });
+      return changed ? next : prev;
+    });
+  }, [selectedCustomerId, resolvePreviewBasePiecePrice, data?.inventory]);
+
+  const addToCart = (item: VanStockItem) => {
+    setCart((prev) => {
+      const exists = prev.find((c) => c.productId === item.productId);
+      if (exists) {
+        if (exists.qty >= item.qty) {
+          showAlert('error', `أقصى كمية متوفرة بالسيارة هي ${item.qty}`);
+          return prev;
+        }
+        return prev.map((c) => {
+          if (c.productId !== item.productId) return c;
+          const nextQty = c.qty + 1;
+          const mult = Number(c.unitMultiplier || 1);
+          const nextPrice = c.isBonus ? 0 : Math.round(resolvePreviewBasePiecePrice(item, nextQty * mult) * mult * 100) / 100;
+          return { ...c, qty: nextQty, unitPrice: nextPrice };
+        });
+      }
+      const initialUnit = item.availableUnits?.[0];
+      const mult = initialUnit?.multiplier || 1;
+      const startUnitPrice = Math.round(resolvePreviewBasePiecePrice(item, mult) * mult * 100) / 100;
+      return [
+        ...prev,
+        {
+          productId: item.productId,
+          name: item.productName,
+          qty: 1,
+          unitPrice: startUnitPrice,
+          originalPrice: item.originalPrice,
+          offerBadge: item.offerBadge,
+          maxQty: item.qty,
+          unitName: initialUnit?.name || (typeof item.packagingUnit === 'string' ? item.packagingUnit : item.packagingUnit?.name) || 'قطعة',
+          unitMultiplier: mult,
+          availableUnits: item.availableUnits,
+          isBonus: false,
+        },
+      ];
+    });
+  };
+
+  const toggleCartItemBonus = (productId: number) => {
+    setCart((prev) =>
+      prev.map((c) => {
+        if (c.productId === productId) {
+          const nextBonus = !c.isBonus;
+          if (nextBonus) {
+            showAlert('info', 'تم تحديد الصنف كبونص مجاني. سيتطلب اعتماد المشرف برمز PIN عند إتمام الفاتورة ما لم يتوفر عرض ترويجي نشط.');
+          }
+          return {
+            ...c,
+            isBonus: nextBonus,
+            bonusReason: nextBonus ? 'بونص ترويجي ميداني' : undefined,
+            unitPrice: nextBonus ? 0 : (c.originalPrice || c.unitPrice),
+          };
+        }
+        return c;
+      }),
+    );
+  };
+
+  const changeCartItemUnit = (productId: number, unitName: string, multiplier: number) => {
+    setCart((prev) =>
+      prev.map((c) => {
+        if (c.productId === productId) {
+          const stockItem = data?.inventory?.find((it) => it.productId === productId);
+          const mult = multiplier || 1;
+          const basePrice = stockItem
+            ? resolvePreviewBasePiecePrice(stockItem, c.qty * mult)
+            : (c.originalPrice || c.unitPrice);
+          const newUnitPrice = c.isBonus ? 0 : Math.round(basePrice * mult * 100) / 100;
+          return {
+            ...c,
+            unitName,
+            unitMultiplier: mult,
+            unitPrice: newUnitPrice,
+          };
+        }
+        return c;
+      }),
+    );
+  };
+
+  const updateCartQty = (productId: number, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((c) => {
+          if (c.productId === productId) {
+            const next = c.qty + delta;
+            if (next > c.maxQty) {
+              showAlert('error', `أقصى كمية متوفرة هي ${c.maxQty}`);
+              return c;
+            }
+            if (next <= 0) return { ...c, qty: next };
+            const stockItem = data?.inventory?.find((it) => it.productId === productId);
+            const mult = Number(c.unitMultiplier || 1);
+            const nextPrice =
+              !c.isBonus && stockItem
+                ? Math.round(resolvePreviewBasePiecePrice(stockItem, next * mult) * mult * 100) / 100
+                : c.unitPrice;
+            return { ...c, qty: next, unitPrice: nextPrice };
+          }
+          return c;
+        })
+        .filter((c) => c.qty > 0),
+    );
+  };
+
+  // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the per-line discount
+  // is a TOTAL amount on the line (POS lineDiscount semantics),
+  // clamped to the line's charged gross — the server re-checks it
+  // against the tenant cap, this only keeps the cart honest.
+  const updateCartLineDiscount = (productId: number, amount: number) => {
+    setCart((prev) =>
+      prev.map((c) => {
+        if (c.productId !== productId || c.isBonus) return c;
+        const gross = c.qty * c.unitPrice;
+        const next = Math.max(0, Math.min(gross, Number(amount) || 0));
+        return { ...c, lineDiscount: next > 0 ? next : undefined };
+      }),
+    );
+  };
 
   const cartTotal = useMemo(() => cart.reduce((sum, c) => sum + (c.isBonus ? 0 : c.qty * c.unitPrice - (c.lineDiscount || 0)), 0), [cart]);
 
@@ -688,6 +776,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
           // AND the tenant cap (the server enforces both).
           canGiveInvoiceDiscount={session?.rep?.permissions?.can_give_invoice_discount === true}
           discountCapPercent={data?.discountCapPercent}
+          systemCashDiscountPercent={Number(data?.cashDiscountPercent || 0)}
           onConfirmCheckout={async (checkoutData) => {
             if (isCheckoutProcessingRef.current || executeSaleMutation.isPending) {
               return;

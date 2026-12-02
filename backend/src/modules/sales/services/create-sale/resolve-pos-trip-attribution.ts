@@ -1,6 +1,7 @@
 import { Kysely } from '../../../../database/kysely';
 import type { Database } from '../../../../database/database.types';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
+import { phoneIdentifiersMatch } from '../../../../common/utils/rep-linked-user.util';
 
 export interface PosTripAttribution {
   repId: number;
@@ -52,7 +53,7 @@ export async function resolvePosTripAttribution(
       const trimmed = String(value || '').trim();
       if (trimmed.length > 0 && !linkValues.includes(trimmed)) linkValues.push(trimmed);
     }
-    const repLink = repRows.find((row) => linkValues.includes(String(row.phone || '').trim()));
+    const repLink = repRows.find((row) => linkValues.some((key) => phoneIdentifiersMatch(row.phone, key)));
     if (!repLink) return null;
     repId = Number(repLink.id);
   }

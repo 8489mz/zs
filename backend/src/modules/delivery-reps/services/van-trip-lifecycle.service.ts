@@ -126,6 +126,7 @@ export class VanTripLifecycleService {
       route?: string;
       assignedRepIds?: number[];
       locationUrl?: string;
+      priceListId?: number | null;
     }[];
     recentSales: any[];
     sales?: any[];
@@ -138,6 +139,21 @@ export class VanTripLifecycleService {
     serverTime: string;
     serverTimezone: string;
     discountCapPercent: number;
+    cashDiscountPercent: number;
+    priceLists: Array<{
+      id: number;
+      name: string;
+      type: string;
+      defaultDiscountPercent: number;
+      isDefault: boolean;
+      items: Array<{
+        productId: number | null;
+        categoryId: number | null;
+        minQuantity: number;
+        fixedPrice: number | null;
+        discountPercent: number | null;
+      }>;
+    }>;
   }> {
     return this.activeTrip.getActiveTrip(repId, tenantId, accountId);
   }
@@ -151,6 +167,7 @@ export class VanTripLifecycleService {
       startOdometer?: number;
       items?: { productId: number; qty: number }[];
       notes?: string;
+      externalTrx?: any;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
     return this.tripOpenLoadService.openTripAndLoad(repId, tenantId, accountId, payload);
@@ -165,6 +182,7 @@ export class VanTripLifecycleService {
       sourceWarehouseId?: number;
       items: { productId: number; qty: number; sourceWarehouseId?: number }[];
       notes?: string;
+      externalTrx?: any;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
     return this.tripOpenLoadService.loadSupplementaryStockToActiveTrip(repId, tenantId, accountId, tripId, payload);

@@ -6,7 +6,7 @@ import {
   resolveListEffectivePrice,
   resolvePriceListContext,
 } from '../../engines/price-list-resolution.engine';
-import { buildPreparedSaleItem, calculateAllowedSaleUnitPrice } from '../../helpers/sales-write.helper';
+import { buildPreparedSaleItem, calculateAllowedSaleUnitPrice, roundSaleResidual } from '../../helpers/sales-write.helper';
 import {
   decideOfflineSalePriceDrift,
   decideOfflineSaleStockGate,
@@ -192,12 +192,14 @@ export class PrepareSaleItemsService {
                 ? product.credit_price || product.retail_price
                 : product.retail_price,
         ) || 0;
+      const effectiveUnitMultiplier = Math.max(0.0001, Number(item.unitMultiplier || 1));
+      const baseUnitsQty = item.qty * effectiveUnitMultiplier;
       const listPrice = await resolveListEffectivePrice(
         trx,
         scope.tenantId,
         priceListContext,
         item.productId,
-        item.qty,
+        baseUnitsQty,
         tierBasePrice,
         {
           paymentTerms: enginePaymentTerms,
@@ -205,6 +207,11 @@ export class PrepareSaleItemsService {
           prefetchedListItems: prefetchedListItemsByProduct
             ? prefetchedListItemsByProduct.get(item.productId) || []
             : undefined,
+          categoryId:
+            (product as Record<string, unknown>).category_id != null
+              ? Number((product as Record<string, unknown>).category_id)
+              : null,
+          costPrice: Number(product.cost_price || 0),
         },
         moneyDigits,
       );
@@ -235,6 +242,21 @@ export class PrepareSaleItemsService {
       const approvedUnitPrice = effectiveTerms?.approvedUnitPrices?.[item.productId];
       const isApprovedPrice =
         approvedUnitPrice !== undefined && Math.abs(Number(item.price || 0) - Number(approvedUnitPrice)) <= 0.0001;
+      // Wave 2 #8: when a customer's price list applies and the caller sent
+      // the unmodified catalog tier price (no manual edit), automatically adopt
+      // the list's allowedUnitPrice instead of ignoring the price list for
+      // admins/canEditPrice cashiers or rejecting other cashiers with 403.
+      const unmodifiedCatalogPrice = roundSaleResidual(tierBasePrice * effectiveUnitMultiplier, moneyDigits);
+      if (
+        listApplies &&
+        !isApprovedPrice &&
+        !isOfflineSyncSale &&
+        normalized.expectedTotal == null &&
+        Math.abs(Number(item.price || 0) - unmodifiedCatalogPrice) <= 0.01 &&
+        Math.abs(allowedUnitPrice - unmodifiedCatalogPrice) > 0.0001
+      ) {
+        item.price = allowedUnitPrice;
+      }
       if (!isApprovedPrice) {
         try {
           await this.assertUnitPriceChangeAllowed(

@@ -34,6 +34,33 @@ export class ComputeAlreadyReturnedQtyBySaleItemSlice {
         }
       }
     }
+
+    // Also include quantities already returned through standard /returns documents
+    // so a line cannot be returned twice across both workflows.
+    try {
+      const stdReturnRows = await this.anyDb
+        .selectFrom('return_items as ri')
+        .innerJoin('return_documents as rd', (join: any) =>
+          join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id'),
+        )
+        .select(['ri.sale_item_id', sql<number>`coalesce(sum(cast(ri.qty as numeric)), 0)`.as('qty')])
+        .where('rd.return_type', '=', 'sale')
+        .where('rd.invoice_id', 'in', saleIds)
+        .where('rd.tenant_id', '=', tenantId)
+        .where('ri.tenant_id', '=', tenantId)
+        .where('ri.sale_item_id', 'is not', null)
+        .groupBy('ri.sale_item_id')
+        .execute();
+      for (const row of stdReturnRows || []) {
+        const sid = Number(row.sale_item_id || 0);
+        if (sid > 0) {
+          returnedQtyBySaleItem.set(sid, (returnedQtyBySaleItem.get(sid) || 0) + Number(row.qty || 0));
+        }
+      }
+    } catch {
+      // Minimal test schema without return_documents/return_items
+    }
+
     return returnedQtyBySaleItem;
   }
 }

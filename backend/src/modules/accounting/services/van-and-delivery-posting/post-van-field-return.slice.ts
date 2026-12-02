@@ -118,13 +118,16 @@ export class PostVanFieldReturnSlice {
     queryable: DbOrTx,
     tenantId: string,
     params: {
-      items: { productId: number; qty: number; costPrice: number; saleItemId?: number | null }[];
+      items: { productId: number; qty: number; costPrice: number; saleItemId?: number | null; unitMultiplier?: number }[];
       saleId?: number | null;
       isDamaged?: boolean;
     },
     bookDigits: MoneyDigits,
   ): Promise<number> {
-    const legacy = params.items.reduce((sum, it) => sum + Number(it.qty || 0) * Number(it.costPrice || 0), 0);
+    const legacy = params.items.reduce(
+      (sum, it) => sum + Number(it.qty || 0) * Number(it.unitMultiplier || 1) * Number(it.costPrice || 0),
+      0,
+    );
     const saleId = params.saleId ? Number(params.saleId) : 0;
     if (!(saleId > 0) || params.isDamaged) return legacy;
     // The residual grouping reads stock on a transaction handle; the
@@ -193,7 +196,7 @@ export class PostVanFieldReturnSlice {
       customerId: number;
       totalAmount: number;
       refundMethod?: 'credit' | 'cash';
-      items: { productId: number; qty: number; costPrice: number; saleItemId?: number | null }[];
+      items: { productId: number; qty: number; costPrice: number; saleItemId?: number | null; unitMultiplier?: number }[];
       branchId: number | null;
       locationId: number | null;
       saleId?: number | null;
@@ -226,13 +229,17 @@ export class PostVanFieldReturnSlice {
     // post even if a future caller passes refundMethod unchecked.
     // A split sale allows either method — its leg bounds are
     // enforced by the returns service, not here.
+    let linkedSaleTaxAmount = 0;
+    let linkedSaleTotalAmount = 0;
     if (params.saleId != null) {
       const linkedSale = await queryable
         .selectFrom('sales')
-        .select(['payment_type'])
+        .select(['payment_type', 'total', 'tax_amount'])
         .where('id', '=', params.saleId)
         .where('tenant_id', '=', scope.tenantId)
         .executeTakeFirst();
+      linkedSaleTotalAmount = Number(linkedSale?.total || 0);
+      linkedSaleTaxAmount = Number(linkedSale?.tax_amount || 0);
       const salePayment = String(linkedSale?.payment_type || '').trim();
       const wantsCash = params.refundMethod === 'cash';
       if (!linkedSale || !['cash', 'credit', 'card', 'split', 'instapay', 'vodafone_cash'].includes(salePayment)) {
@@ -276,17 +283,41 @@ export class PostVanFieldReturnSlice {
     const branchId = params.branchId;
     const locationId = params.locationId;
     const isCashRefund = params.refundMethod === 'cash';
-    const lines: JournalLineDraft[] = [
-      {
+    const returnTaxAmount =
+      linkedSaleTaxAmount > 0 && linkedSaleTotalAmount > 0
+        ? toBookMoney(Math.min(amount, amount * (linkedSaleTaxAmount / linkedSaleTotalAmount)))
+        : 0;
+    const revenueReversalAmount = toBookMoney(Math.max(0, amount - returnTaxAmount));
+    const lines: JournalLineDraft[] = [];
+    if (revenueReversalAmount > 0) {
+      lines.push({
         accountId: revenueAccountId,
         description: `عكس إيراد مبيعات - مرتجع ميداني #${returnId}`,
-        debit: amount,
+        debit: revenueReversalAmount,
         credit: 0,
         partnerType: 'none',
         partnerId: null,
         branchId,
         locationId,
-      },
+      });
+    }
+    if (returnTaxAmount > 0) {
+      let salesTaxAccountId = Number(settings.sales_tax_account_id || 0);
+      if (!(salesTaxAccountId > 0)) {
+        salesTaxAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '2120');
+      }
+      lines.push({
+        accountId: salesTaxAccountId,
+        description: `عكس ضريبة القيمة المضافة - مرتجع ميداني #${returnId}`,
+        debit: returnTaxAmount,
+        credit: 0,
+        partnerType: 'none',
+        partnerId: null,
+        branchId,
+        locationId,
+      });
+    }
+    lines.push(
       isCashRefund
         ? {
             accountId: receivableAccountId,
@@ -308,7 +339,7 @@ export class PostVanFieldReturnSlice {
             branchId,
             locationId,
           },
-    ];
+    );
 
     // INV-VAN-FIELD-RETURN-COGS-RESIDUAL-MIRROR: linked returns reverse
     // COGS on the shared residual basis at frozen sale-line costs; every

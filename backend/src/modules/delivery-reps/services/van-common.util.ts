@@ -541,12 +541,15 @@ export async function resolveRepLinkedUserId(
     .where('tenant_id', '=', tenantId)
     .executeTakeFirst();
   if (!repRow?.phone) return null;
-  const repUser = await dbConn
+  const { phoneIdentifiersMatch } = await import('../../../common/utils/rep-linked-user.util');
+  const tenantUsers = await dbConn
     .selectFrom('users')
-    .select(['id'])
+    .selectAll()
     .where('tenant_id', '=', tenantId)
-    .where(sql<boolean>`(phone = ${String(repRow.phone)} or username = ${String(repRow.phone)})`)
-    .executeTakeFirst();
+    .execute();
+  const repUser = (tenantUsers || []).find(
+    (u: any) => phoneIdentifiersMatch(u.phone, repRow.phone) || phoneIdentifiersMatch(u.username, repRow.phone),
+  );
   return repUser ? Number(repUser.id) : null;
 }
 

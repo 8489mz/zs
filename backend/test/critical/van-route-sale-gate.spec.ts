@@ -885,6 +885,36 @@ async function main(): Promise<void> {
     console.log('  field own served customer posts passed');
   }
 
+  // FIELD (e): Wave 2 (#12) — Day-1 assigned_rep_ids isolation before any
+  // sale history exists: assigning CUST_NOBODY to REP_OTHER blocks REP_OWN
+  // even when zero sales/orders/visits exist yet.
+  {
+    const { pg, db } = await makeFieldDb();
+    try {
+      await seedFieldFoundation(db);
+      await (db as any)
+        .updateTable('customers')
+        .set({ metadata: JSON.stringify({ assigned_rep_ids: [REP_OTHER] }) })
+        .where('id', '=', CUST_NOBODY)
+        .where('tenant_id', '=', TENANT)
+        .execute();
+      const service = buildFieldService(db, false);
+      await expectCode(
+        service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
+          tripId: 1,
+          paymentMethod: 'cash',
+          customerId: CUST_NOBODY,
+          items: [{ productId: 101, qty: 1 }],
+        }),
+        'CUSTOMER_NOT_ON_REP_ROUTE',
+      );
+      assert.equal(await fieldSaleCount(db), 1);
+    } finally {
+      await db.destroy();
+    }
+    console.log('  field day-1 assigned_rep_ids isolation without prior history passed');
+  }
+
   // POS (a): rep counter sale to another rep's customer is refused
   // with the named error and posts nothing (only the history seed
   // row remains).

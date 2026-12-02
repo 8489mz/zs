@@ -439,16 +439,24 @@ export class VanRequisitionsService {
     return { ok: true, requisitionId };
   }
 
-  async getRequisitionForDispatch(tenantId: string, requisitionId: number) {
-    const req = await this.anyDb
+  async getRequisitionForDispatch(tenantId: string, requisitionId: number, trx?: any) {
+    const q = trx || this.anyDb;
+    let query = q
       .selectFrom('van_load_requisitions')
       .selectAll()
       .where('id', '=', requisitionId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
+      .where('tenant_id', '=', tenantId);
+    if (trx) {
+      query = query.forUpdate();
+    }
+    const req = await query.executeTakeFirst();
     if (!req) throw new AppError('طلب التحميل غير موجود', 'REQUISITION_NOT_FOUND', 404);
     if (req.status !== 'pending') {
-      throw new AppError('طلب التحميل تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
+      throw new AppError(
+        'طلب التحميل تمت معالجته بالفعل',
+        req.status === 'dispatched' ? 'ALREADY_DISPATCHED' : 'ALREADY_PROCESSED',
+        409,
+      );
     }
 
     const itemsToLoad =
@@ -463,13 +471,20 @@ export class VanRequisitionsService {
     };
   }
 
-  async markRequisitionDispatched(tenantId: string, requisitionId: number, tripId: number, reviewedByUserId: number) {
+  async markRequisitionDispatched(
+    tenantId: string,
+    requisitionId: number,
+    tripId: number,
+    reviewedByUserId: number,
+    trx?: any,
+  ) {
     // INV-VAN-TRIP-LOCKED-STATE-RECHECK: the old unconditional update
     // let two concurrent dispatches both mark the same requisition
     // 'dispatched' (and, via approveAndDispatchRequisition, load its
     // stock twice). The status predicate makes the flip atomic: the
     // loser affects zero rows and fails closed instead of re-marking.
-    const updated = await this.anyDb
+    const q = trx || this.anyDb;
+    const updated = await q
       .updateTable('van_load_requisitions')
       .set({
         status: 'dispatched',

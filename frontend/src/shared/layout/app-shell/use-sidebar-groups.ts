@@ -373,7 +373,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'sales-group',
           label: 'المبيعات وتوزيع الفان',
-          itemKeys: ['sales', 'returns', ...(isDeliveryRepsEnabled ? ['delivery-reps'] : []), 'customers', 'quotations'],
+          itemKeys: ['sales', 'returns', ...(isDeliveryRepsEnabled ? ['delivery-reps'] : []), 'customers', 'price-lists', 'quotations'],
           iconKey: 'van-sales-admin',
         },
         {

@@ -409,8 +409,18 @@ export class ExecuteFieldSaleInternalSlice {
         // NOT stack on it (a negotiated list price is the authority,
         // like the POS wholesale branch which skips offers).
         const listPrice = await resolveListEffectivePrice(
-          trxAny, tenantId, priceListContext, pid, inputQty, defaultBasePrice,
-          { paymentTerms: enginePaymentTerms }, bookDigits,
+          trxAny,
+          tenantId,
+          priceListContext,
+          pid,
+          inputQty * multiplier,
+          defaultBasePrice,
+          {
+            paymentTerms: enginePaymentTerms,
+            categoryId: (prod as Record<string, unknown>).category_id != null ? Number((prod as Record<string, unknown>).category_id) : null,
+            costPrice: Number(prod.cost_price || 0),
+          },
+          bookDigits,
         );
         const listApplies = listPrice.appliedRule !== 'none';
         const effectiveBasePrice = listApplies ? listPrice.effectivePrice : defaultBasePrice;
@@ -722,77 +732,62 @@ export class ExecuteFieldSaleInternalSlice {
       cashPaid = 0;
       creditOwed = 0;
 
-      if (isCash) {
-        // The cash discount is rounded once at book digits, before it
-        // touches the totals (the old code took it raw and re-rounded
-        // the result at 2dp, so a 3dp discount never survived intact).
-        const cashDiscount = Math.max(0, toBookMoney(payload.cashDiscountAmount || 0));
-        if (cashDiscount > 0) {
-          // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the invoice
-          // discount is a per-rep PERMISSION (can_give_invoice_discount,
-          // chosen at rep creation): a per-line-only rep is refused
-          // here even with a supervisor PIN — the flag is the control,
-          // the PIN alone is not enough (the same rule the old gate
-          // applied to can_give_discount). The AMOUNT is governed by
-          // the ONE tenant cap on the COMBINED effective discount:
-          // line discounts (explicit + price cuts, accumulated above
-          // in repLineDiscountTotal) + this invoice discount, over
-          // the authorized pre-discount total (capBaseTotal). A rep
-          // with both channels open splits his cap between them;
-          // exceeding it needs the already-verified supervisor PIN.
-          // The per-rep max_discount_percent stored value is inert
-          // and is never read here.
-          if (!repFlags.can_give_invoice_discount) {
-            await this.vanFraudRadarService.recordSuspicionEvent({
-              tenantId,
-              accountId,
-              repId,
-              tripId: payload.tripId,
-              customerId: resolvedCustomerId,
-              customerName,
-              eventCode: 'VAN_SUSPICION_UNAUTHORIZED_CASH_DISCOUNT',
-              severity: 'high',
-              titleAr: 'محاولة منح خصم نقدي على الفاتورة بدون صلاحية خصم الفاتورة (can_give_invoice_discount مغلقة)',
-              detailsAr: `حاول المندوب منح خصم نقدي بقيمة ${cashDiscount} ج.م على بيع ميداني رغم أن صلاحية خصم الفاتورة (can_give_invoice_discount) مغلقة له (خصم السطور فقط).`,
-              attemptedAmount: cashDiscount,
-            });
-            throw new AppError(
-              'صلاحية الخصم على الفاتورة (can_give_invoice_discount) مغلقة لهذا المندوب (خصم السطور فقط)، فلا يمكنه منح خصم نقدي على الفاتورة',
-              'REP_DISCOUNT_NOT_ALLOWED',
-              403,
-            );
-          }
-          const combinedDiscount = toBookMoney(repLineDiscountTotal + cashDiscount);
-          // Rounded at book digits before the comparison (see the
-          // per-line percent above): an exact 5% must not read as
-          // 5.000000000000001 and refuse a sale sitting on the cap.
-          const combinedDiscountPercent = toBookMoney(capBaseTotal > 0 ? (combinedDiscount / capBaseTotal) * 100 : 0);
-          if (combinedDiscountPercent > discountCapPercent && !supervisorOverrideApproved) {
-            await this.vanFraudRadarService.recordSuspicionEvent({
-              tenantId,
-              accountId,
-              repId,
-              tripId: payload.tripId,
-              customerId: resolvedCustomerId,
-              customerName,
-              eventCode: 'VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT',
-              severity: 'high',
-              titleAr: 'محاولة خصم إجمالي فوق سقف خصم المناديب بدون اعتماد مشرف',
-              detailsAr: `حاول المندوب منح خصم إجمالي بقيمة ${combinedDiscount} ج.م (${combinedDiscountPercent.toFixed(2)}%) — خصم السطور ${repLineDiscountTotal} ج.م + خصم نقدي ${cashDiscount} ج.م — متجاوزاً سقف خصم المناديب (${discountCapPercent}%) بدون رمز اعتماد المشرف.`,
-              attemptedAmount: combinedDiscount,
-            });
-            throw new AppError(
-              `الخصم الإجمالي على الفاتورة (${combinedDiscountPercent.toFixed(2)}%) يتجاوز سقف خصم المناديب (${discountCapPercent}%) ويتطلب اعتماد المشرف برمز PIN`,
-              'CASH_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN',
-              403,
-            );
-          }
+      // Wave 2 #13: apply rep-entered invoice discount (cashDiscountAmount)
+      // across ALL payment methods (cash, credit, split, card, instapay) under
+      // the exact same can_give_invoice_discount + combined cap gate so invoice
+      // discounts are never silently dropped on credit or split sales. The
+      // tenant system cashDiscountPercent remains cash-only below.
+      const invoiceCashDiscount = Math.max(0, toBookMoney(payload.cashDiscountAmount || 0));
+      if (invoiceCashDiscount > 0) {
+        if (!repFlags.can_give_invoice_discount) {
+          await this.vanFraudRadarService.recordSuspicionEvent({
+            tenantId,
+            accountId,
+            repId,
+            tripId: payload.tripId,
+            customerId: resolvedCustomerId,
+            customerName,
+            eventCode: 'VAN_SUSPICION_UNAUTHORIZED_CASH_DISCOUNT',
+            severity: 'high',
+            titleAr: 'محاولة منح خصم نقدي على الفاتورة بدون صلاحية خصم الفاتورة (can_give_invoice_discount مغلقة)',
+            detailsAr: `حاول المندوب منح خصم بقيمة ${invoiceCashDiscount} ج.م على بيع ميداني رغم أن صلاحية خصم الفاتورة (can_give_invoice_discount) مغلقة له (خصم السطور فقط).`,
+            attemptedAmount: invoiceCashDiscount,
+          });
+          throw new AppError(
+            'صلاحية الخصم على الفاتورة (can_give_invoice_discount) مغلقة لهذا المندوب (خصم السطور فقط)، فلا يمكنه منح خصم نقدي على الفاتورة',
+            'REP_DISCOUNT_NOT_ALLOWED',
+            403,
+          );
         }
-        if (cashDiscount > 0 && cashDiscount < totalSale) {
-          totalSale = toBookMoney(totalSale - cashDiscount);
-          discountSale = toBookMoney(discountSale + cashDiscount);
+        const combinedDiscount = toBookMoney(repLineDiscountTotal + invoiceCashDiscount);
+        const combinedDiscountPercent = toBookMoney(capBaseTotal > 0 ? (combinedDiscount / capBaseTotal) * 100 : 0);
+        if (combinedDiscountPercent > discountCapPercent && !supervisorOverrideApproved) {
+          await this.vanFraudRadarService.recordSuspicionEvent({
+            tenantId,
+            accountId,
+            repId,
+            tripId: payload.tripId,
+            customerId: resolvedCustomerId,
+            customerName,
+            eventCode: 'VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT',
+            severity: 'high',
+            titleAr: 'محاولة خصم إجمالي فوق سقف خصم المناديب بدون اعتماد مشرف',
+            detailsAr: `حاول المندوب منح خصم إجمالي بقيمة ${combinedDiscount} ج.م (${combinedDiscountPercent}%) — خصم السطور ${repLineDiscountTotal} ج.م + خصم فاتورة ${invoiceCashDiscount} ج.م — متجاوزاً سقف خصم المناديب (${discountCapPercent}%) بدون رمز اعتماد المشرف.`,
+            attemptedAmount: combinedDiscount,
+          });
+          throw new AppError(
+            `الخصم الإجمالي على الفاتورة (${combinedDiscountPercent}%) يتجاوز سقف خصم المناديب (${discountCapPercent}%) ويتطلب اعتماد المشرف برمز PIN`,
+            'CASH_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN',
+            403,
+          );
         }
+        if (invoiceCashDiscount < totalSale) {
+          totalSale = toBookMoney(totalSale - invoiceCashDiscount);
+          discountSale = toBookMoney(discountSale + invoiceCashDiscount);
+        }
+      }
 
+      if (isCash) {
         // INV-VAN-PRICE-LIST-WIRING: the SYSTEM cash discount — computed
         // server-side from the tenant cashDiscountPercent setting, applied
         // AFTER the rep-cap combined check above, on the net total (the

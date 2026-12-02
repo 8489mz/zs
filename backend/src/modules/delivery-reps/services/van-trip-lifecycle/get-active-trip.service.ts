@@ -11,6 +11,7 @@ import {
   type RepTargetCalculationResult,
 } from '../../rep-target.engine';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
+import { getCashDiscountPercent } from '../../../../common/utils/rep-settings.slice';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/money-minor-units.engine';
 import { type VanTripLifecycleDeps, type VanStockItem, type VanTripSummary } from './van-trip-types';
@@ -64,6 +65,7 @@ export class GetActiveTripService {
       route?: string;
       assignedRepIds?: number[];
       locationUrl?: string;
+      priceListId?: number | null;
     }[];
     recentSales: any[];
     sales?: any[];
@@ -82,12 +84,28 @@ export class GetActiveTripService {
     // discount cap %, resolved once per active-trip load so the
     // checkout gates on the same value the server enforces.
     discountCapPercent: number;
+    cashDiscountPercent: number;
+    priceLists: Array<{
+      id: number;
+      name: string;
+      type: string;
+      defaultDiscountPercent: number;
+      isDefault: boolean;
+      items: Array<{
+        productId: number | null;
+        categoryId: number | null;
+        minQuantity: number;
+        fixedPrice: number | null;
+        discountPercent: number | null;
+      }>;
+    }>;
   }> {
     const requireSupervisorPinForSettlement = await this.isSupervisorPinRequiredForSettlement(tenantId);
     const isBlindSettlement = await this.isBlindSettlementEnabled(tenantId);
     const serverTimezone = await getTenantTimezone(this.anyDb, tenantId);
     const serverTime = new Date().toISOString();
     const discountCapPercent = await getVanRepDiscountCapPercent(this.anyDb, tenantId);
+    const cashDiscountPercent = await getCashDiscountPercent(this.anyDb, tenantId);
     const vanLoc = await this.getOrCreateVanLocation(repId, tenantId, accountId);
 
     const assignedVehicleRow = await this.anyDb
@@ -309,6 +327,83 @@ export class GetActiveTripService {
     // Book digits resolved once (D4): the offer prices below round
     // at book digits, never a hardcoded 2dp.
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
+
+    // Optional enrichment for price-list preview (safe against minimal test schemas):
+    // category_id / credit_price on products, price_list_id on customers, and active price_lists.
+    const [productExtrasRows, customerPriceListRows, priceListRows, priceListItemRows] = await Promise.all([
+      prodIds.length > 0
+        ? this.anyDb
+            .selectFrom('products')
+            .select(['id', 'category_id', 'credit_price'])
+            .where('tenant_id', '=', tenantId)
+            .where('id', 'in', prodIds)
+            .execute()
+            .catch(() => [])
+        : Promise.resolve([]),
+      this.anyDb
+        .selectFrom('customers')
+        .select(['id', 'price_list_id'])
+        .where('tenant_id', '=', tenantId)
+        .where('price_list_id', 'is not', null)
+        .execute()
+        .catch(() => []),
+      this.anyDb
+        .selectFrom('price_lists')
+        .select(['id', 'name', 'type', 'default_discount_percent', 'is_default'])
+        .where('tenant_id', '=', tenantId)
+        .where('is_active', '=', true)
+        .orderBy('is_default', 'desc')
+        .execute()
+        .catch(() => []),
+      this.anyDb
+        .selectFrom('price_list_items')
+        .select(['price_list_id', 'product_id', 'category_id', 'min_quantity', 'fixed_price', 'discount_percent'])
+        .where('tenant_id', '=', tenantId)
+        .orderBy('min_quantity', 'desc')
+        .execute()
+        .catch(() => []),
+    ]);
+
+    const productExtrasById = new Map<number, { categoryId: number | null; creditPrice: number | null }>();
+    for (const row of productExtrasRows || []) {
+      productExtrasById.set(Number(row.id), {
+        categoryId: row.category_id != null ? Number(row.category_id) : null,
+        creditPrice: row.credit_price != null ? Number(row.credit_price) : null,
+      });
+    }
+    const customerPriceListById = new Map<number, number>();
+    for (const row of customerPriceListRows || []) {
+      if (row.price_list_id != null) {
+        customerPriceListById.set(Number(row.id), Number(row.price_list_id));
+      }
+    }
+    const priceListItemsByListId = new Map<number, Array<{
+      productId: number | null;
+      categoryId: number | null;
+      minQuantity: number;
+      fixedPrice: number | null;
+      discountPercent: number | null;
+    }>>();
+    for (const item of priceListItemRows || []) {
+      const listId = Number(item.price_list_id);
+      if (!priceListItemsByListId.has(listId)) priceListItemsByListId.set(listId, []);
+      priceListItemsByListId.get(listId)!.push({
+        productId: item.product_id != null ? Number(item.product_id) : null,
+        categoryId: item.category_id != null ? Number(item.category_id) : null,
+        minQuantity: Number(item.min_quantity || 1),
+        fixedPrice: item.fixed_price != null ? Number(item.fixed_price) : null,
+        discountPercent: item.discount_percent != null ? Number(item.discount_percent) : null,
+      });
+    }
+    const priceLists = (priceListRows || []).map((pl: any) => ({
+      id: Number(pl.id),
+      name: String(pl.name || ''),
+      type: String(pl.type || 'percentage'),
+      defaultDiscountPercent: Number(pl.default_discount_percent || 0),
+      isDefault: Boolean(pl.is_default),
+      items: priceListItemsByListId.get(Number(pl.id)) || [],
+    }));
+
     const nowRef = new Date();
     const inventory: VanStockItem[] = invRows.map((r: any) => {
       const pid = Number(r.productId);
@@ -381,6 +476,8 @@ export class GetActiveTripService {
         // the rep cart (same exposure as the already-exposed costPrice);
         // the writer re-derives the authoritative price server-side.
         wholesalePrice: Number(r.wholesalePrice || 0),
+        creditPrice: productExtrasById.get(pid)?.creditPrice ?? null,
+        categoryId: productExtrasById.get(pid)?.categoryId ?? null,
         originalPrice: offer && discountPerUnit > 0 ? baseRetail : undefined,
         discountPerUnit: discountPerUnit > 0 ? discountPerUnit : undefined,
         hasActiveOffer: Boolean(offer && discountPerUnit > 0),
@@ -482,6 +579,7 @@ export class GetActiveTripService {
         // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: the rep cart prices by
         // customer type, so the type rides the trip customers payload.
         customer_type: c.customer_type || 'cash',
+        priceListId: customerPriceListById.get(cid) ?? null,
         assignedRepIds,
         locationUrl:
           meta.location_url ||
@@ -690,6 +788,8 @@ export class GetActiveTripService {
         serverTime,
         serverTimezone,
         discountCapPercent,
+        cashDiscountPercent,
+        priceLists,
       };
     }
 
@@ -739,6 +839,8 @@ export class GetActiveTripService {
       serverTime,
       serverTimezone,
       discountCapPercent,
+      cashDiscountPercent,
+      priceLists,
     };
   }
 }

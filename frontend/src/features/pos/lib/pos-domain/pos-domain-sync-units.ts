@@ -54,17 +54,19 @@ export function syncPosCartStock(cart: PosItem[], products: Product[], options: 
 
     const normalizedQty = normalizeSaleQuantity(Number(item.qty || minQty), isWeighted);
     const nextQty = Math.min(normalizedQty, stockLimit);
+    const nextMultiplier = Number.isFinite(Number(unit.multiplier)) && Number(unit.multiplier) > 0 ? Number(unit.multiplier) : 1;
+    const catalogPrice = getProductPrice(product, item.priceType, nextQty, nextMultiplier, options.digits);
     const nextItem = {
       ...item,
       name: product.name || item.name,
       unitId: String(unit.id || item.unitId || ''),
       unitName: unit.name || item.unitName,
       itemCode: getProductItemCode(product, unit) || item.itemCode,
-      unitMultiplier: Number.isFinite(Number(unit.multiplier)) && Number(unit.multiplier) > 0 ? Number(unit.multiplier) : 1,
+      unitMultiplier: nextMultiplier,
       stockLimit,
       currentStock: Number(product.stock || 0),
       minStock: Number(product.minStock || 0),
-      price: getProductPrice(product, item.priceType, nextQty, Number(unit.multiplier) > 0 ? Number(unit.multiplier) : 1, options.digits),
+      price: item.priceListAppliedPrice != null ? item.priceListAppliedPrice : catalogPrice,
       qty: nextQty,
       quantityChunks: nextQty === Number(item.qty || 0) ? item.quantityChunks : undefined,
       serials: trimSerialsToRequiredCount(item.serials, item, nextQty),

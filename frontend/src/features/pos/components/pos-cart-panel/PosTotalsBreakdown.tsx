@@ -18,6 +18,8 @@ export interface PosTotalsBreakdownTotals {
   lineDiscountTotal?: number;
   manualDiscount?: number;
   loyaltyDiscount?: number;
+  systemCashDiscountAmount?: number;
+  systemCashDiscountPercent?: number;
   serviceCharge?: number;
   serviceChargePercent?: number;
   deliveryFee?: number;
@@ -41,6 +43,7 @@ export function PosTotalsBreakdown({ totals, showTotal = true, rowClassName, emp
   const { t } = useTranslation();
   const discount = Number(totals.discountValue ?? (Number(totals.manualDiscount || 0) + Number(totals.loyaltyDiscount || 0)));
   const lineDiscountTotal = Number(totals.lineDiscountTotal || 0);
+  const systemCashDiscountAmount = Number(totals.systemCashDiscountAmount || 0);
   const serviceCharge = Number(totals.serviceCharge || 0);
   const deliveryFee = Number(totals.deliveryFee || 0);
   const tax = Number(totals.taxAmount || 0);
@@ -75,6 +78,15 @@ export function PosTotalsBreakdown({ totals, showTotal = true, rowClassName, emp
         <div className={rowClassName} style={rowStyle}>
           <span>{t('pos.discount', 'الخصم')}</span>
           <span>- {formatCurrency(discount)}</span>
+        </div>
+      )}
+
+      {systemCashDiscountAmount > 0 && (
+        <div className={rowClassName} style={rowStyle ? { ...rowStyle, color: '#047857' } : undefined}>
+          <span>
+            خصم الدفع النقدي{Number(totals.systemCashDiscountPercent || 0) > 0 ? ` (${totals.systemCashDiscountPercent}%)` : ''}
+          </span>
+          <span>- {formatCurrency(systemCashDiscountAmount)}</span>
         </div>
       )}
 

@@ -5,8 +5,16 @@ import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { Button } from '@/shared/ui/button';
 import type { CustomerOption } from './van-collection-types';
 
+export type VanCollectionPaymentMethod = 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+
 export interface CollectionActiveBoxProps {
   colAmount: string;
+  colPaymentMethod?: VanCollectionPaymentMethod;
+  onColPaymentMethodChange?: (val: VanCollectionPaymentMethod) => void;
+  colTransferRef?: string;
+  onColTransferRefChange?: (val: string) => void;
+  colSupervisorPin?: string;
+  onColSupervisorPinChange?: (val: string) => void;
   collectionFormRef: RefObject<HTMLDivElement | null>;
   isSubmitting: boolean;
   onColAmountChange: (val: string) => void;
@@ -17,6 +25,12 @@ export interface CollectionActiveBoxProps {
 
 export function CollectionActiveBox({
   colAmount,
+  colPaymentMethod = 'cash',
+  onColPaymentMethodChange,
+  colTransferRef = '',
+  onColTransferRefChange,
+  colSupervisorPin = '',
+  onColSupervisorPinChange,
   collectionFormRef,
   isSubmitting,
   onColAmountChange,
@@ -25,6 +39,9 @@ export function CollectionActiveBox({
   selectedCustomer,
 }: CollectionActiveBoxProps) {
   const { t } = useTranslation();
+  const isNonCash = colPaymentMethod !== 'cash';
+  const missingElectronicEvidence =
+    isNonCash && (colTransferRef.trim().length < 3 || !colSupervisorPin.trim());
   return (
     <div
       ref={collectionFormRef}
@@ -176,7 +193,7 @@ export function CollectionActiveBox({
       {/* Row 3: Collection Input */}
       <div>
         <label style={{ display: 'block', fontSize: '11px', fontWeight: 800, color: '#0f172a', marginBottom: '3px' }}>
-          {t('delivery_reps.van_collection_tab.s24', "المبلغ المحصل نقداً الآن (")}{getGlobalCurrencySymbol()}):
+          {t('delivery_reps.van_collection_tab.s24', "المبلغ المحصل الآن (")}{getGlobalCurrencySymbol()}):
         </label>
         <input
           type="number"
@@ -200,12 +217,101 @@ export function CollectionActiveBox({
         />
       </div>
 
+      {/* Row 3b: Payment Channel + Electronic Supervisor PIN Gate */}
+      {onColPaymentMethodChange && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '4px' }}>
+            {(
+              [
+                { key: 'cash', label: 'نقدي' },
+                { key: 'instapay', label: 'إنستاباي' },
+                { key: 'vodafone_cash', label: 'محفظة' },
+                { key: 'bank_transfer', label: 'تحويل بنكي' },
+              ] as const
+            ).map((ch) => (
+              <button
+                key={ch.key}
+                type="button"
+                onClick={() => onColPaymentMethodChange(ch.key)}
+                style={{
+                  height: '30px',
+                  borderRadius: '6px',
+                  border: colPaymentMethod === ch.key ? '1.5px solid #170e5e' : '1px solid #cbd5e1',
+                  backgroundColor: colPaymentMethod === ch.key ? '#eef2ff' : '#f8fafc',
+                  color: colPaymentMethod === ch.key ? '#170e5e' : '#475569',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: '0 4px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {ch.label}
+              </button>
+            ))}
+          </div>
+
+          {isNonCash && (
+            <div
+              style={{
+                backgroundColor: '#fff7ed',
+                border: '1px solid #fdba74',
+                borderRadius: '7px',
+                padding: '7px 9px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+              }}
+            >
+              <div style={{ fontSize: '11px', fontWeight: 800, color: '#c2410c' }}>
+                التحصيل الإلكتروني يتطلب رقم مرجع التحويل (3 أحرف على الأقل) ورمز اعتماد المشرف (PIN)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                <input
+                  type="text"
+                  value={colTransferRef}
+                  onChange={(e) => onColTransferRefChange?.(e.target.value)}
+                  placeholder="رقم مرجع التحويل / الإيصال"
+                  style={{
+                    height: '32px',
+                    borderRadius: '5px',
+                    border: '1px solid #fed7aa',
+                    fontSize: '11.5px',
+                    padding: '0 8px',
+                    backgroundColor: '#ffffff',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                <input
+                  type="password"
+                  maxLength={64}
+                  value={colSupervisorPin}
+                  onChange={(e) => onColSupervisorPinChange?.(e.target.value)}
+                  placeholder="PIN أو كلمة مرور المشرف"
+                  style={{
+                    height: '32px',
+                    borderRadius: '5px',
+                    border: '1px solid #f97316',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    textAlign: 'center',
+                    padding: '0 8px',
+                    backgroundColor: '#ffffff',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Row 4: Action Buttons */}
       <div style={{ display: 'flex', gap: '6px', alignItems: 'stretch' }}>
         <Button
           variant="primary"
           onClick={onSubmitCollection}
-          disabled={isSubmitting || !Number(colAmount)}
+          disabled={isSubmitting || !Number(colAmount) || missingElectronicEvidence}
           style={{
             flex: 1,
             minWidth: 0,

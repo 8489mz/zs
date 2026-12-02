@@ -15,6 +15,8 @@ export interface VanCheckoutPaymentBodyProps {
   canGiveDiscount?: boolean;
   canGiveInvoiceDiscount?: boolean;
   discountCapPercent?: number;
+  systemCashDiscountPercent?: number;
+  systemCashDiscountAmount?: number;
   showCashDiscount: boolean;
   cashDiscountAmount: number;
   setShowCashDiscount: Dispatch<SetStateAction<boolean>>;
@@ -37,6 +39,8 @@ export function VanCheckoutPaymentBody({
   canGiveDiscount,
   canGiveInvoiceDiscount,
   discountCapPercent,
+  systemCashDiscountPercent = 0,
+  systemCashDiscountAmount = 0,
   showCashDiscount,
   cashDiscountAmount,
   setShowCashDiscount,
@@ -105,6 +109,28 @@ export function VanCheckoutPaymentBody({
                 {t('delivery_reps.van_sale_checkout_modal.s36', "المبلغ بالضبط")}
               </button>
             </div>
+
+            {/* System Cash Discount Preview Banner (immediate full cash only) */}
+            {systemCashDiscountAmount > 0 && !isActuallySplit && (
+              <div
+                style={{
+                  backgroundColor: '#ecfdf5',
+                  border: '1px solid #a7f3d0',
+                  borderRadius: '6px',
+                  padding: '6px 10px',
+                  fontSize: '11.5px',
+                  color: '#065f46',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <span>خصم الدفع النقدي التلقائي ({systemCashDiscountPercent}%):</span>
+                <strong style={{ color: '#047857', fontSize: '12px' }}>
+                  -{systemCashDiscountAmount.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s38', "ج.م")} (الصافي: {netCashDue.toFixed(2)})
+                </strong>
+              </div>
+            )}
 
             {/* Automatic Split Badge if partial cash paid */}
             {isActuallySplit && (
@@ -193,7 +219,10 @@ export function VanCheckoutPaymentBody({
                     onChange={(e) => {
                       const val = Math.max(0, Math.min(cartTotal, Number(e.target.value) || 0));
                       setCashDiscountAmount(val);
-                      setCashInput((Math.max(0, cartTotal - val)).toFixed(2));
+                      const afterRep = Math.max(0, roundMoney(cartTotal - val));
+                      const sysDisc = systemCashDiscountPercent > 0 ? roundMoney(afterRep * (systemCashDiscountPercent / 100)) : 0;
+                      const net = Math.max(0, roundMoney(afterRep - (sysDisc > 0 && sysDisc < afterRep ? sysDisc : 0)));
+                      setCashInput(net.toFixed(2));
                     }}
                     placeholder="0.00"
                     style={{
@@ -215,7 +244,10 @@ export function VanCheckoutPaymentBody({
                         type="button"
                         onClick={() => {
                           setCashDiscountAmount(discountVal);
-                          setCashInput((Math.max(0, cartTotal - discountVal)).toFixed(2));
+                          const afterRep = Math.max(0, roundMoney(cartTotal - discountVal));
+                          const sysDisc = systemCashDiscountPercent > 0 ? roundMoney(afterRep * (systemCashDiscountPercent / 100)) : 0;
+                          const net = Math.max(0, roundMoney(afterRep - (sysDisc > 0 && sysDisc < afterRep ? sysDisc : 0)));
+                          setCashInput(net.toFixed(2));
                         }}
                         style={{
                           padding: '2px 6px',
@@ -237,7 +269,9 @@ export function VanCheckoutPaymentBody({
                     onClick={() => {
                       setCashDiscountAmount(0);
                       setShowCashDiscount(false);
-                      setCashInput(cartTotal.toFixed(2));
+                      const sysDisc = systemCashDiscountPercent > 0 ? roundMoney(cartTotal * (systemCashDiscountPercent / 100)) : 0;
+                      const net = Math.max(0, roundMoney(cartTotal - (sysDisc > 0 && sysDisc < cartTotal ? sysDisc : 0)));
+                      setCashInput(net.toFixed(2));
                     }}
                     style={{
                       background: 'none',

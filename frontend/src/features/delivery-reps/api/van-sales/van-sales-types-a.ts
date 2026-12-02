@@ -12,6 +12,7 @@ export interface VanStockItem {
   wholesalePrice?: number;
   creditPrice?: number | null;
   consumerPrice?: number | null;
+  categoryId?: number | null;
   unitName?: string;
   // INV-VAN-PIECE-COUNT-BASIS: base unit name for the stock balance
   // (qty is in pieces); unitName stays the packaging name.

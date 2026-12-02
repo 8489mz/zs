@@ -4,6 +4,7 @@ import {
   assertRepRouteForSale as assertRepRouteForSaleShared,
   listCustomerServingRepIds as listCustomerServingRepIdsShared,
 } from '../../../../common/utils/rep-route-gate';
+import { extractAssignedRepIdsFromMetadata } from '../../../../common/utils/rep-linked-user.util';
 import type { VanCollectionsAndSwapsDeps } from './van-collections-and-swaps.types';
 
 export class RepScopedReadsSlice {
@@ -88,6 +89,21 @@ export class RepScopedReadsSlice {
    * callers pass no repId and skip the check.
    */
   async assertRepServedCustomer(tenantId: string, repId: number, customerId: number): Promise<void> {
+    // Wave 2 #12: honor explicit admin route assignment (assigned_rep_ids /
+    // assigned_rep_id) immediately on Day 1 before any historical sale/visit.
+    try {
+      const cust = await this.anyDb
+        .selectFrom('customers')
+        .select(['metadata'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', Number(customerId))
+        .executeTakeFirst();
+      if (extractAssignedRepIdsFromMetadata(cust?.metadata).includes(Number(repId))) {
+        return;
+      }
+    } catch {
+      // Minimal harness without customers.metadata — fall through to history check.
+    }
     const served = await this.listRepServedCustomerIds(tenantId, repId);
     if (served.has(Number(customerId))) return;
     throw new AppError('غير مصرح لك بالاطلاع على بيانات عميل لا يتبع لك', 'FORBIDDEN', 403);

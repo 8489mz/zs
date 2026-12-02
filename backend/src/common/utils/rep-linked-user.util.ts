@@ -1,6 +1,34 @@
 import { AppError } from '../errors/app-error';
 
 /**
+ * Normalizes a phone/identifier string for cross-table rep <-> user matching:
+ * strips punctuation/whitespace and canonicalizes Egyptian country prefixes
+ * (+20 / 0020 / 201XXXXXXXXX -> 01XXXXXXXXX) so formatting differences never
+ * break F12, trip attribution, discount caps, or maker-checker PIN gates.
+ */
+export function normalizePhoneMatchKey(raw: unknown): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/[a-zA-Z\u0600-\u06FF]/.test(trimmed)) return trimmed.toLowerCase();
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0020') && digits.length >= 13) return `0${digits.slice(4)}`;
+  if (digits.startsWith('20') && digits.length === 12 && digits[2] === '1') return `0${digits.slice(2)}`;
+  if (digits.length === 10 && digits.startsWith('1')) return `0${digits}`;
+  return digits;
+}
+
+export function phoneIdentifiersMatch(a: unknown, b: unknown): boolean {
+  const ta = String(a || '').trim();
+  const tb = String(b || '').trim();
+  if (!ta || !tb) return false;
+  if (ta === tb) return true;
+  const ka = normalizePhoneMatchKey(ta);
+  const kb = normalizePhoneMatchKey(tb);
+  return ka.length >= 7 && ka === kb;
+}
+
+/**
  * F12 (user decision 2026-12-02): a van rep must NEVER edit any price
  * of any product. The gate is REP IDENTITY, not a permission trim:
  * the cashier default (INV-CASHIER-DEFAULT-MAXIMAL) keeps 'products'
@@ -42,12 +70,12 @@ export async function resolveRepIdForUser(
       .map((value) => String(value || '').trim())
       .filter((value) => value.length > 0);
     if (keys.length === 0) return null;
-    const rep = await dbConn
+    const reps = await dbConn
       .selectFrom('delivery_representatives')
-      .select(['id'])
+      .select(['id', 'phone'])
       .where('tenant_id', '=', tenantId)
-      .where('phone', 'in', keys)
-      .executeTakeFirst();
+      .execute();
+    const rep = (reps || []).find((row: any) => keys.some((key) => phoneIdentifiersMatch(row?.phone, key)));
     return rep ? Number(rep.id) : null;
   } catch {
     return null;

@@ -30,12 +30,14 @@ export type PriceListContext = {
   priceListId: number;
   defaultDiscountPercent: number;
   name: string;
+  type?: 'percentage' | 'fixed_override' | 'markup_cost' | string | null;
 } | null;
 
 export type PriceListItemSnapshot = {
   min_quantity: unknown;
   fixed_price: unknown;
   discount_percent: unknown;
+  category_id?: unknown;
 };
 
 type Queryable = Kysely<Database> | Transaction<Database>;
@@ -92,7 +94,7 @@ export async function resolvePriceListContext(
   if (priceListId) {
     const assigned = await queryable
       .selectFrom('price_lists')
-      .select(['id', 'default_discount_percent', 'name'])
+      .select(['id', 'default_discount_percent', 'name', 'type'])
       .where('tenant_id', '=', tenantId)
       .where('id', '=', priceListId)
       .where('is_active', '=', true)
@@ -102,6 +104,7 @@ export async function resolvePriceListContext(
         priceListId: Number(assigned.id),
         defaultDiscountPercent: Number(assigned.default_discount_percent || 0),
         name: String(assigned.name || ''),
+        type: (assigned as { type?: string | null }).type ?? 'percentage',
       };
     }
     priceListId = null;
@@ -109,7 +112,7 @@ export async function resolvePriceListContext(
 
   const defaultList = await queryable
     .selectFrom('price_lists')
-    .select(['id', 'default_discount_percent', 'name'])
+    .select(['id', 'default_discount_percent', 'name', 'type'])
     .where('tenant_id', '=', tenantId)
     .where('is_default', '=', true)
     .where('is_active', '=', true)
@@ -119,6 +122,7 @@ export async function resolvePriceListContext(
       priceListId: Number(defaultList.id),
       defaultDiscountPercent: Number(defaultList.default_discount_percent || 0),
       name: String(defaultList.name || ''),
+      type: (defaultList as { type?: string | null }).type ?? 'percentage',
     };
   }
   return null;
@@ -135,6 +139,8 @@ export async function resolveListEffectivePrice(
     paymentTerms?: 'cash' | 'credit';
     prefetchedCreditPrice?: number | null;
     prefetchedListItems?: PriceListItemSnapshot[];
+    categoryId?: number | null;
+    costPrice?: number | null;
   },
   moneyDigits?: MoneyDigits,
 ): Promise<{
@@ -177,7 +183,8 @@ export async function resolveListEffectivePrice(
     };
   }
 
-  // The highest-minimum-quantity item matching this product wins.
+  // The highest-minimum-quantity item matching this product wins; if no
+  // product-specific rule matches, check category-level rules (category_id).
   const specificItem =
     options?.prefetchedListItems !== undefined
       ? options.prefetchedListItems.find((entry) => Number(entry.min_quantity ?? 0) <= quantity)
@@ -191,31 +198,116 @@ export async function resolveListEffectivePrice(
           .orderBy('min_quantity', 'desc')
           .executeTakeFirst();
 
-  if (specificItem) {
-    if (specificItem.fixed_price != null && Number(specificItem.fixed_price) >= 0) {
+  let matchedItem: PriceListItemSnapshot | undefined = specificItem;
+  let matchedByCategory = false;
+
+  if (!matchedItem) {
+    let resolvedCategoryId: number | null =
+      options?.categoryId !== undefined
+        ? options.categoryId != null && Number(options.categoryId) > 0
+          ? Number(options.categoryId)
+          : null
+        : null;
+    if (options?.categoryId === undefined) {
+      try {
+        const prodCat = await (queryable as any)
+          .selectFrom('products')
+          .select(['category_id'])
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', productId)
+          .executeTakeFirst();
+        if (prodCat?.category_id != null && Number(prodCat.category_id) > 0) {
+          resolvedCategoryId = Number(prodCat.category_id);
+        }
+      } catch {
+        // Minimal schema without products.category_id — skip category rule lookup
+      }
+    }
+    if (resolvedCategoryId != null && resolvedCategoryId > 0) {
+      const catItem = await queryable
+        .selectFrom('price_list_items')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('price_list_id', '=', context.priceListId)
+        .where('product_id', 'is', null)
+        .where('category_id', '=', resolvedCategoryId)
+        .where('min_quantity', '<=', quantity)
+        .orderBy('min_quantity', 'desc')
+        .executeTakeFirst();
+      if (catItem) {
+        matchedItem = catItem;
+        matchedByCategory = true;
+      }
+    }
+  }
+
+  const isMarkupCost = context.type === 'markup_cost';
+  const resolveUnitCost = async (): Promise<number> => {
+    if (options?.costPrice !== undefined && options.costPrice != null) {
+      return Math.max(0, Number(options.costPrice));
+    }
+    try {
+      const prodCost = await (queryable as any)
+        .selectFrom('products')
+        .select(['cost_price'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', productId)
+        .executeTakeFirst();
+      return Math.max(0, Number(prodCost?.cost_price || 0));
+    } catch {
+      return 0;
+    }
+  };
+
+  if (matchedItem) {
+    if (matchedItem.fixed_price != null && Number(matchedItem.fixed_price) >= 0) {
       return {
-        effectivePrice: Number(specificItem.fixed_price),
-        discountPercent: basePrice > 0 ? Math.round((1 - Number(specificItem.fixed_price) / basePrice) * 100) : 0,
-        appliedRule: 'product_fixed_price',
+        effectivePrice: Number(matchedItem.fixed_price),
+        discountPercent: basePrice > 0 ? Math.round((1 - Number(matchedItem.fixed_price) / basePrice) * 100) : 0,
+        appliedRule: matchedByCategory ? 'category_fixed_price' : 'product_fixed_price',
         priceListId: context.priceListId,
         priceListName: context.name,
       };
     }
-    if (specificItem.discount_percent != null && Number(specificItem.discount_percent) > 0) {
-      const disc = Number(specificItem.discount_percent);
-      const finalPrice = Math.max(0, basePrice * (1 - disc / 100));
+    if (matchedItem.discount_percent != null && Number(matchedItem.discount_percent) > 0) {
+      const pct = Number(matchedItem.discount_percent);
+      if (isMarkupCost) {
+        const unitCost = await resolveUnitCost();
+        if (unitCost > 0) {
+          return {
+            effectivePrice: roundMoney(unitCost * (1 + pct / 100), digits),
+            discountPercent: 0,
+            appliedRule: matchedByCategory ? 'category_markup_cost' : 'product_markup_cost',
+            priceListId: context.priceListId,
+            priceListName: context.name,
+          };
+        }
+      }
+      const finalPrice = Math.max(0, basePrice * (1 - pct / 100));
       return {
         effectivePrice: roundMoney(finalPrice, digits),
-        discountPercent: disc,
-        appliedRule: 'product_discount',
+        discountPercent: pct,
+        appliedRule: matchedByCategory ? 'category_discount' : 'product_discount',
         priceListId: context.priceListId,
         priceListName: context.name,
       };
     }
   }
 
-  // Fallback to the list's default discount.
+  // Fallback to the list's default discount / markup percentage.
   if (context.defaultDiscountPercent > 0) {
+    if (isMarkupCost) {
+      const unitCost = await resolveUnitCost();
+      if (unitCost > 0) {
+        return {
+          effectivePrice: roundMoney(unitCost * (1 + context.defaultDiscountPercent / 100), digits),
+          discountPercent: 0,
+          appliedRule: 'list_default_markup_cost',
+          priceListId: context.priceListId,
+          priceListName: context.name,
+        };
+      }
+    }
     const finalPrice = Math.max(0, basePrice * (1 - context.defaultDiscountPercent / 100));
     return {
       effectivePrice: roundMoney(finalPrice, digits),

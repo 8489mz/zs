@@ -141,6 +141,28 @@ export class CancelSaleService {
         );
       }
 
+      // Guard against cancelling a sale that already has an active/approved van field return.
+      let existingVanReturn: { id: number } | undefined;
+      try {
+        existingVanReturn = await (trx as any)
+          .selectFrom('van_field_returns')
+          .select('id')
+          .where('tenant_id', '=', scope.tenantId)
+          .where('sale_id', '=', saleId)
+          .where(sql<boolean>`status in ('pending', 'pending_approval', 'approved')`)
+          .limit(1)
+          .executeTakeFirst();
+      } catch {
+        existingVanReturn = undefined;
+      }
+      if (existingVanReturn) {
+        throw new AppError(
+          'لا يمكن إلغاء فاتورة عليها مرتجع ميداني مسجل أو معتمد؛ راجع المرتجعات الميدانية أولاً',
+          'SALE_CANCEL_HAS_VAN_RETURNS',
+          409,
+        );
+      }
+
       // Kitchen consumption is irreversible once preparation starts. Reversing the
       // original sale journal would re-credit consumed ingredient inventory and
       // reverse historical COGS. After prep, require the financial-only return path.

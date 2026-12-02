@@ -6,7 +6,7 @@ import { toast } from '@/shared/components/system-alert';
 import { vanOfflineDb } from '../offline/van-sales-offline.db';
 import type { CustomerOption } from './van-collection/van-collection-types';
 import { CollectionHeader } from './van-collection/collection-header';
-import { CollectionActiveBox } from './van-collection/collection-active-box';
+import { CollectionActiveBox, type VanCollectionPaymentMethod } from './van-collection/collection-active-box';
 import { CollectionCustomersGrid } from './van-collection/collection-customers-grid';
 import { CollectionReturnResult } from './van-collection/collection-return-result';
 import { CollectionReturnForm } from './van-collection/collection-return-form';
@@ -23,6 +23,12 @@ interface VanCollectionTabProps {
   onColCustomerChange: (val: number | '') => void;
   colAmount: string;
   onColAmountChange: (val: string) => void;
+  colPaymentMethod?: VanCollectionPaymentMethod;
+  onColPaymentMethodChange?: (val: VanCollectionPaymentMethod) => void;
+  colTransferRef?: string;
+  onColTransferRefChange?: (val: string) => void;
+  colSupervisorPin?: string;
+  onColSupervisorPinChange?: (val: string) => void;
   onSubmitCollection: () => void;
   isSubmitting: boolean;
   onReturnSuccess?: (docNo: string, amount: number) => void;
@@ -39,6 +45,12 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
   onColCustomerChange,
   colAmount,
   onColAmountChange,
+  colPaymentMethod,
+  onColPaymentMethodChange,
+  colTransferRef,
+  onColTransferRefChange,
+  colSupervisorPin,
+  onColSupervisorPinChange,
   onSubmitCollection,
   isSubmitting,
   onReturnSuccess,
@@ -397,6 +409,12 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
           {selectedCustomer && (
             <CollectionActiveBox
               colAmount={colAmount}
+              colPaymentMethod={colPaymentMethod}
+              onColPaymentMethodChange={onColPaymentMethodChange}
+              colTransferRef={colTransferRef}
+              onColTransferRefChange={onColTransferRefChange}
+              colSupervisorPin={colSupervisorPin}
+              onColSupervisorPinChange={onColSupervisorPinChange}
               collectionFormRef={collectionFormRef}
               isSubmitting={isSubmitting}
               onColAmountChange={onColAmountChange}

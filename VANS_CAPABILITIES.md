@@ -831,3 +831,15 @@
 
 
 <!-- migrated:cap-287:end -->
+
+---
+
+### تحديث تشغيلي — تقوية مسارات عمل مود `wholesale_van` اليومية (Wave 1 & Wave 2 — 2026-12-02)
+- **الحالة:** منفّذ في الكود (التحقق الآلي مؤجل إلى GitHub Actions CI وفق توجيه المستخدم).
+- **Wave 1 (حرج `#1`–`#7` — كوميت `9603793ec`):** إغلاق الازدواج المحاسبي والدرجي لمبيعات وتحصيلات POS على الرحلات المفتوحة، تسوية الرحلات لغير P10 وربط الفرع، إتاحة قفل الرحلة من الموبايل (`VanSettleTab`) ولوحة المشرف (`AdminSettleTripModal`) مع دقة محرك التقسيم اليومي، إدراج `van_field_returns` المعتمدة في تقارير الربح والملخصات اليومية، وعزل صلاحيات المناديب وقوائم الأسعار وبوابة F12.
+- **Wave 2 (عالي `#8`–`#13`, `#15`, `#18` باك إند):**
+  - إظهار `price-lists` في سايدبار `wholesale_van`، دعم قواعد التصنيف و`markup_cost` و`min_quantity` بوحدات الأساس، وعرض السعر الفعلي لقائمة الأسعار قبل التأكيد في كل من الكاشير (`usePosWorkspace.ts`) وموبايل الفان (`useVanSale.tsx` / `get-active-trip.service.ts`).
+  - إصلاح المرتجعات الميدانية (`van-returns/*`, `post-van-field-return.slice.ts`, `cancel-sale.service.ts`, `returns-sale-return.service.ts`): دعم رد الكاش الكامل لفواتير POS النقدية والفواتير المخصومة والخاضعة للضريبة مع عكس ضريبة `2120`، تصحيح تكلفة الكراتين التالفة (`qty * unitMultiplier * costPrice`)، ومزامنة كميات المرتجعات ومنع إلغاء الفواتير المرتجعة ميدانياً.
+  - إتاحة PIN المشرف ومعاينة خصم الكاش التلقائي (`cashDiscountPercent`) قبل التأكيد في الكاشير (`PosCheckoutDialog`, `PosTotalsBreakdown`) وموبايل الفان (`VanSaleCheckoutModal`, `CollectionActiveBox`).
+  - تفعيل عزل `assigned_rep_ids` من اليوم الأول (`rep-route-gate.ts`, `rep-scoped-reads.slice.ts`)، تطبيع أرقام الهواتف المصرية في ربط المندوب بالمستخدم (`rep-linked-user.util.ts`)، فرض سقف خصم المندوب لكل سطر وصلاحياته في الكاشير (`compute-totals-and-gates.ts`)، وتعميم `cashDiscountAmount` في الفان على كل طرق الدفع.
+  - جعل صرف أذون التحميل ذرياً بالكامل داخل معاملة واحدة مقفلة بـ `FOR UPDATE` (`van-requisition-dispatch.service.ts`, `trip-open-load.service.ts`)، ونقل دفعات `inventory_batches`/`pharmacy_batches` (FEFO) في مناقلات الفان (`van-transfers.service.ts`) وتحويلات الترانزيت (`stock-transfer-trace.helper.ts`).

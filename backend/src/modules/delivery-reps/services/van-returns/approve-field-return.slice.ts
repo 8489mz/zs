@@ -11,6 +11,7 @@ import {
 } from '../../../accounting/engines/money-minor-units.engine';
 import { moveVanStock, sortItemsByProductId } from '../van-common.util';
 import { restoreReturnedInventoryBatches } from '../van-inventory-batches.helper';
+import { computeEffectiveSaleLineNetUnit } from './refund-legs-cluster.slice';
 
 export type ApproveFieldReturnBoundDeps = {
   resolveSaleRefundLegs(
@@ -241,6 +242,30 @@ export class ApproveFieldReturnSlice {
             }
           }
         }
+        // Also subtract quantities already returned via standard /returns documents.
+        try {
+          const stdReturned = await trxAny
+            .selectFrom('return_items as ri')
+            .innerJoin('return_documents as rd', (join: any) =>
+              join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id'),
+            )
+            .select(['ri.sale_item_id', sql<number>`coalesce(sum(cast(ri.qty as numeric)), 0)`.as('qty')])
+            .where('rd.return_type', '=', 'sale')
+            .where('rd.invoice_id', '=', ret.sale_id)
+            .where('rd.tenant_id', '=', tenantId)
+            .where('ri.tenant_id', '=', tenantId)
+            .where('ri.sale_item_id', 'is not', null)
+            .groupBy('ri.sale_item_id')
+            .execute();
+          for (const row of stdReturned || []) {
+            const sid = Number(row.sale_item_id || 0);
+            if (sid > 0) {
+              alreadyReturnedBySaleItem.set(sid, (alreadyReturnedBySaleItem.get(sid) || 0) + Number(row.qty || 0));
+            }
+          }
+        } catch {
+          // Minimal schema without return_documents/return_items
+        }
         for (const item of returnItems) {
           const line = item.saleItemId
             ? linkedSaleLines.find((sl: any) => Number(sl.id) === Number(item.saleItemId))
@@ -253,8 +278,7 @@ export class ApproveFieldReturnSlice {
             );
           }
           const soldQty = Number(line.qty || 0);
-          const lineTotal = Number(line.line_total || 0);
-          const netUnit = soldQty > 0 ? roundMoney(lineTotal / soldQty, moneyDigits) : 0;
+          const netUnit = computeEffectiveSaleLineNetUnit(line, sale, linkedSaleLines, moneyDigits);
           if (Number(item.unitPrice) > netUnit + 0.05) {
             throw new AppError(
               `سعر المرتجع (${item.unitPrice}) يتجاوز السعر الصافي بعد الخصم بالفاتورة الأصلية (${netUnit})`,
@@ -396,7 +420,13 @@ export class ApproveFieldReturnSlice {
         if (damagedLoc?.id) targetLocationId = Number(damagedLoc.id);
       }
 
-      const itemsWithCost: { productId: number; qty: number; costPrice: number; saleItemId: number | null }[] = [];
+      const itemsWithCost: {
+        productId: number;
+        qty: number;
+        costPrice: number;
+        saleItemId: number | null;
+        unitMultiplier?: number;
+      }[] = [];
       // INV-VAN-GENERIC-FEFO: approved-only prior returns per sale line
       // (sale units), for the batch restore's skip below — pending
       // returns have not restored any batch yet, so they must not be
@@ -498,6 +528,7 @@ export class ApproveFieldReturnSlice {
           qty,
           costPrice: Number(prod?.cost_price || 0),
           saleItemId: item.saleItemId != null ? Number(item.saleItemId) : null,
+          unitMultiplier,
         });
       }
 

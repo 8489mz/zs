@@ -1,4 +1,5 @@
 import { AppError } from '../../../../common/errors/app-error';
+import { phoneIdentifiersMatch } from '../../../../common/utils/rep-linked-user.util';
 import { computeInvoiceTotals } from '../../../../common/utils/invoice-totals';
 import { getCashDiscountPercent, getVanRepDiscountCapPercent } from '../../../../common/utils/rep-settings.slice';
 import { allocateInvoiceDiscount } from '../../engines/invoice-discount.engine';
@@ -176,29 +177,95 @@ export class ComputeTotalsAndGatesService {
         .selectAll()
         .where('tenant_id', '=', scope.tenantId)
         .execute();
-      const repLink = repRows.find((row) => linkValues.includes(String(row.phone || '').trim()));
+      const repLink = repRows.find((row) => linkValues.some((key) => phoneIdentifiersMatch(row.phone, key)));
       if (repLink) {
         const repCapPercent = await getVanRepDiscountCapPercent(trx, scope.tenantId);
+        let supervisorOverrideApproved = false;
+        const rawPin = String(normalized.managerPin || '').trim();
+        if (rawPin) {
+          try {
+            await this.authz.authorizeDiscountOverride(rawPin, auth, trx);
+            supervisorOverrideApproved = true;
+          } catch {
+            supervisorOverrideApproved = false;
+          }
+        }
+
+        // Wave 2 #13: honor delivery_representatives.permissions discount flags
+        // when the permissions payload is populated on the rep row (minimal test
+        // harnesses without a permissions column keep backward-compatible behavior).
+        const rawRepPerms = (repLink as Record<string, unknown>).permissions;
+        if (rawRepPerms != null) {
+          let parsedPerms: Record<string, unknown> | null = null;
+          if (typeof rawRepPerms === 'string') {
+            try {
+              const p = JSON.parse(rawRepPerms);
+              if (p && typeof p === 'object') parsedPerms = p as Record<string, unknown>;
+            } catch {
+              parsedPerms = null;
+            }
+          } else if (typeof rawRepPerms === 'object') {
+            parsedPerms = rawRepPerms as Record<string, unknown>;
+          }
+          if (parsedPerms) {
+            const unapprovedInvoiceDiscount = Math.max(
+              0,
+              roundSaleResidual(normalized.discount - Number(approvedTerms?.approvedDiscount || 0), moneyDigits),
+            );
+            if (unapprovedInvoiceDiscount > 0.0001 && parsedPerms.can_give_invoice_discount === false) {
+              throw new AppError(
+                'صلاحية الخصم على الفاتورة (can_give_invoice_discount) مغلقة لهذا المندوب (خصم السطور فقط)',
+                'REP_DISCOUNT_NOT_ALLOWED',
+                403,
+              );
+            }
+            if (lineDiscountTotal > 0.0001 && parsedPerms.can_give_discount === false && !supervisorOverrideApproved) {
+              throw new AppError(
+                'صلاحية منح الخصومات مغلقة لهذا المندوب ويتطلب الخصم اعتماد المشرف برمز PIN',
+                'REP_DISCOUNT_NOT_ALLOWED',
+                403,
+              );
+            }
+          }
+        }
+
+        // Wave 2 #13: enforce the rep discount cap on EACH individual line too,
+        // so a rep cannot hide a 40% line discount behind a large full-price item
+        // to keep the invoice average under 5%.
+        for (const item of normalized.items) {
+          const itemLineDiscount = Math.max(
+            0,
+            roundSaleResidual(Number((item as { lineDiscount?: number }).lineDiscount || 0), moneyDigits),
+          );
+          if (!(itemLineDiscount > 0.0001)) continue;
+          const itemGross = roundSaleResidual(
+            Math.max(0, Number(item.qty || 0) * Number(item.price || 0)),
+            moneyDigits,
+          );
+          const itemLineDiscountPct = roundSaleResidual(
+            itemGross > 0 ? (itemLineDiscount / itemGross) * 100 : 100,
+            moneyDigits,
+          );
+          if (itemLineDiscountPct > repCapPercent && !supervisorOverrideApproved) {
+            throw new AppError(
+              `الخصم على أحد بنود الفاتورة (${itemLineDiscountPct}%) يتجاوز سقف خصم المناديب (${repCapPercent}%) ويتطلب اعتماد المشرف برمز PIN`,
+              'COMBINED_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN',
+              403,
+            );
+          }
+        }
+
         const grossSubtotal = roundSaleResidual(subtotal + lineDiscountTotal, moneyDigits);
         const combinedDiscountPercent = roundSaleResidual(
           grossSubtotal > 0 ? (unapprovedDiscount / grossSubtotal) * 100 : 0,
           moneyDigits,
         );
-        if (combinedDiscountPercent > repCapPercent) {
-          let supervisorOverrideApproved = false;
-          try {
-            await this.authz.authorizeDiscountOverride(String(normalized.managerPin || '').trim(), auth, trx);
-            supervisorOverrideApproved = true;
-          } catch {
-            supervisorOverrideApproved = false;
-          }
-          if (!supervisorOverrideApproved) {
-            throw new AppError(
-              `الخصم الإجمالي على الفاتورة (${combinedDiscountPercent}%) يتجاوز سقف خصم المناديب (${repCapPercent}%) ويتطلب اعتماد المشرف برمز PIN`,
-              'COMBINED_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN',
-              403,
-            );
-          }
+        if (combinedDiscountPercent > repCapPercent && !supervisorOverrideApproved) {
+          throw new AppError(
+            `الخصم الإجمالي على الفاتورة (${combinedDiscountPercent}%) يتجاوز سقف خصم المناديب (${repCapPercent}%) ويتطلب اعتماد المشرف برمز PIN`,
+            'COMBINED_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN',
+            403,
+          );
         }
       }
     }
@@ -240,22 +307,53 @@ export class ComputeTotalsAndGatesService {
       ),
       moneyDigits,
     );
+    const declaredLegs = normalized.payments || [];
+    const fallbackChannel = ['card', 'wallet', 'instapay'].includes(normalized.paymentChannel)
+      ? normalized.paymentChannel
+      : 'cash';
+    const isImmediateCashSale =
+      normalized.paymentType === 'cash' &&
+      String(normalized.orderType || '').trim() !== 'delivery' &&
+      (declaredLegs.length === 0
+        ? fallbackChannel === 'cash'
+        : declaredLegs.every((entry) => entry.paymentChannel === 'cash'));
+    const tenantCashDiscountPercent = isImmediateCashSale ? await getCashDiscountPercent(trx, scope.tenantId) : 0;
+
     // R5-A (INV-REST-TOTALS-TRUTH-2, R-I53): the POS sends the total
     // it displayed as expectedTotal. The server never trusts it —
     // it cross-checks it against the total it just recomputed, and a
     // drift bigger than one minor unit is a loud 422 naming both
-    // totals, never a silently posted wrong invoice. This is what
-    // catches the next frontend/backend formula drift (today: the
-    // loyalty cap and the service-charge percent disagreed three
-    // ways). Callers that never send expectedTotal (dashboard,
-    // order conversions, offline sync) skip the check. Placed here,
-    // after computeInvoiceTotals and before any stock, journal or
-    // tender work, so a mismatch writes nothing.
+    // totals, never a silently posted wrong invoice. When the tenant
+    // has a cashDiscountPercent active on immediate cash sales, accept
+    // either the pre-cash-discount total (legacy callers) or the
+    // post-cash-discount previewed net total (POS preview).
     if (normalized.expectedTotal != null && Number(normalized.expectedTotal) > 0) {
-      const expectedTotalDrift = Math.abs(total - Number(normalized.expectedTotal));
-      if (expectedTotalDrift > Math.pow(10, -moneyDigits)) {
+      const tolerance = Math.pow(10, -moneyDigits);
+      const expectedNum = Number(normalized.expectedTotal);
+      let matchesExpected = Math.abs(total - expectedNum) <= tolerance;
+      if (!matchesExpected && isImmediateCashSale && tenantCashDiscountPercent > 0) {
+        const previewBase = roundSaleResidual(subtotal - effectiveDiscount, moneyDigits);
+        const previewCashDisc =
+          previewBase > 0 ? roundSaleResidual(previewBase * (tenantCashDiscountPercent / 100), moneyDigits) : 0;
+        if (previewCashDisc > 0 && previewCashDisc < previewBase) {
+          const previewNet = roundSaleInvoiceTotals(
+            computeInvoiceTotals(
+              subtotal,
+              roundSaleResidual(effectiveDiscount + previewCashDisc, moneyDigits),
+              normalized.taxRate,
+              normalized.pricesIncludeTax,
+              normalized.deliveryFee,
+              normalized.serviceCharge,
+              Number(normalized.tipAmount || 0),
+            ),
+            moneyDigits,
+          ).total;
+          matchesExpected = Math.abs(previewNet - expectedNum) <= tolerance;
+        }
+      }
+      if (!matchesExpected) {
         throw new AppError(
-          `إجمالي الفاتورة المعروض (${Number(normalized.expectedTotal)}) لا يطابق الإجمالي المحسوب (${total})`,
+          `إجمالي الفاتورة المعروض (${expectedNum}) لا يطابق الإجمالي المحسوب (${total})`,
           'SALE_TOTAL_MISMATCH',
           422,
         );
@@ -337,18 +435,8 @@ export class ComputeTotalsAndGatesService {
     // systemCashDiscountAmount is also stored distinctly on the
     // sale for the invoice to show it separately.
     let systemCashDiscountAmount = 0;
-    const declaredLegs = normalized.payments || [];
-    const fallbackChannel = ['card', 'wallet', 'instapay'].includes(normalized.paymentChannel)
-      ? normalized.paymentChannel
-      : 'cash';
-    const isImmediateCashSale =
-      normalized.paymentType === 'cash' &&
-      String(normalized.orderType || '').trim() !== 'delivery' &&
-      (declaredLegs.length === 0
-        ? fallbackChannel === 'cash'
-        : declaredLegs.every((entry) => entry.paymentChannel === 'cash'));
     if (isImmediateCashSale) {
-      const cashDiscountPercent = await getCashDiscountPercent(trx, scope.tenantId);
+      const cashDiscountPercent = tenantCashDiscountPercent;
       const cashDiscountBase = roundSaleResidual(subtotal - effectiveDiscount, moneyDigits);
       if (cashDiscountPercent > 0 && cashDiscountBase > 0) {
         const computed = roundSaleResidual(cashDiscountBase * (cashDiscountPercent / 100), moneyDigits);

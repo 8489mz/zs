@@ -46,6 +46,9 @@ export interface UseVanCollectionDeps {
 export function useVanCollection({ session, queryClient, setPendingSyncCount, showAlert, data, allAvailableCustomers, activeVisit }: UseVanCollectionDeps) {
   const [colCustomerId, setColCustomerId] = useState<number | ''>('');
   const [colAmount, setColAmount] = useState<string>('');
+  const [colPaymentMethod, setColPaymentMethod] = useState<'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer'>('cash');
+  const [colTransferRef, setColTransferRef] = useState<string>('');
+  const [colSupervisorPin, setColSupervisorPin] = useState<string>('');
   const [colSubMode, setColSubMode] = useState<'collection' | 'return'>('collection');
   const [colReturnCustomerId, setColReturnCustomerId] = useState<number | ''>('');
 
@@ -140,6 +143,9 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
 
       setColAmount('');
       setColCustomerId('');
+      setColPaymentMethod('cash');
+      setColTransferRef('');
+      setColSupervisorPin('');
       queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] });
       queryClient.invalidateQueries({ queryKey: ['driver-itinerary'] });
       queryClient.invalidateQueries({ queryKey: ['driver-sales-history'] });
@@ -184,6 +190,9 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
         clientTxId,
         customerId: Number(colCustomerId),
         amount: Number(colAmount),
+        paymentMethod: colPaymentMethod,
+        transferReference: colPaymentMethod !== 'cash' && colTransferRef.trim() ? colTransferRef.trim() : undefined,
+        supervisorOverridePin: colPaymentMethod !== 'cash' && colSupervisorPin.trim() ? colSupervisorPin.trim() : undefined,
         gpsLat: gpsLat || activeVisit?.latitude,
         gpsLng: gpsLng || activeVisit?.longitude,
       });
@@ -198,6 +207,12 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
     setColCustomerId,
     colAmount,
     setColAmount,
+    colPaymentMethod,
+    setColPaymentMethod,
+    colTransferRef,
+    setColTransferRef,
+    colSupervisorPin,
+    setColSupervisorPin,
     colSubMode,
     setColSubMode,
     colReturnCustomerId,
@@ -239,6 +254,12 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
     setColCustomerId,
     colAmount,
     setColAmount,
+    colPaymentMethod,
+    setColPaymentMethod,
+    colTransferRef,
+    setColTransferRef,
+    colSupervisorPin,
+    setColSupervisorPin,
     colSubMode,
     colReturnCustomerId,
     isCollectionProcessing,
@@ -258,6 +279,12 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                   onColCustomerChange={setColCustomerId}
                   colAmount={colAmount}
                   onColAmountChange={setColAmount}
+                  colPaymentMethod={colPaymentMethod}
+                  onColPaymentMethodChange={setColPaymentMethod}
+                  colTransferRef={colTransferRef}
+                  onColTransferRefChange={setColTransferRef}
+                  colSupervisorPin={colSupervisorPin}
+                  onColSupervisorPinChange={setColSupervisorPin}
                   initialSubMode={colSubMode}
                   initialReturnCustomerId={colReturnCustomerId}
                   onSubmitCollection={async () => {

@@ -7,6 +7,11 @@ export interface VanCheckoutPinAlertProps {
   isCashOnlyCustomerCredit: boolean;
   isNewCustomerCredit: boolean;
   isCardPayment: boolean;
+  isElectronicWalletPayment?: boolean;
+  isDiscountAboveCap?: boolean;
+  discountCapPercent?: number;
+  manualOverrideOpen?: boolean;
+  onToggleManualOverride?: () => void;
   hasBonusItems: boolean;
   isGeofenceBlocked: boolean;
   geofenceDistance: number | null;
@@ -23,6 +28,11 @@ export function VanCheckoutPinAlert({
   isCashOnlyCustomerCredit,
   isNewCustomerCredit,
   isCardPayment,
+  isElectronicWalletPayment = false,
+  isDiscountAboveCap = false,
+  discountCapPercent = 5,
+  manualOverrideOpen = false,
+  onToggleManualOverride,
   hasBonusItems,
   isGeofenceBlocked,
   geofenceDistance,
@@ -33,10 +43,41 @@ export function VanCheckoutPinAlert({
   supervisorReason,
   setSupervisorReason,
 }: VanCheckoutPinAlertProps) {
+  const isAutoRequired =
+    isCreditExceeded ||
+    isCashOnlyCustomerCredit ||
+    isNewCustomerCredit ||
+    isCardPayment ||
+    isElectronicWalletPayment ||
+    isDiscountAboveCap ||
+    hasBonusItems ||
+    isGeofenceBlocked;
+
   return (
     <>
-      {/* Supervisor PIN Alert Box if Authorization Needed */}
-      {(isCreditExceeded || isCashOnlyCustomerCredit || isNewCustomerCredit || isCardPayment || hasBonusItems || isGeofenceBlocked) && (
+      {!isAutoRequired && !manualOverrideOpen && onToggleManualOverride && (
+        <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+          <button
+            type="button"
+            onClick={onToggleManualOverride}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#475569',
+              fontSize: '11px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              textDecoration: 'underline',
+              padding: '2px 0',
+            }}
+          >
+            + إدخال رمز اعتماد المشرف (PIN) لتجاوز خط السير أو القيود
+          </button>
+        </div>
+      )}
+
+      {/* Supervisor PIN Alert Box if Authorization Needed or Manually Opened */}
+      {(isAutoRequired || manualOverrideOpen) && (
         <div
           style={{
             backgroundColor: '#fff7ed',
@@ -48,21 +89,45 @@ export function VanCheckoutPinAlert({
             gap: '6px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#c2410c', fontWeight: 800, fontSize: '11.5px' }}>
-            <AlertTriangleIcon size={14} color="#ea580c" />
-            <span>
-              {isGeofenceBlocked
-                ? `قفل جغرافي: موقعك يبعد (${geofenceDistance}م) عن دكان العميل`
-                : isCreditExceeded
-                ? `تنبيه: رصيد العميل بعد الفاتورة سيتجاوز الحد المسموح`
-                : isCashOnlyCustomerCredit
-                ? `اعتماد المشرف مطلوب: العميل مصنف نقدي فقط`
-                : isNewCustomerCredit
-                ? `اعتماد المشرف مطلوب: بيع آجل لعميل جديد ("${newCustomerName}")`
-                : isCardPayment
-                ? t('delivery_reps.van_sale_checkout_modal.s54', "اعتماد المشرف ورقم إيصال الشبكة مطلوبان")
-                : t('delivery_reps.van_sale_checkout_modal.s55', "اعتماد المشرف مطلوب لصرف البونص العيني")}
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '5px', color: '#c2410c', fontWeight: 800, fontSize: '11.5px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <AlertTriangleIcon size={14} color="#ea580c" />
+              <span>
+                {isGeofenceBlocked
+                  ? `قفل جغرافي: موقعك يبعد (${geofenceDistance}م) عن دكان العميل`
+                  : isCreditExceeded
+                  ? `تنبيه: رصيد العميل بعد الفاتورة سيتجاوز الحد المسموح`
+                  : isCashOnlyCustomerCredit
+                  ? `اعتماد المشرف مطلوب: العميل مصنف نقدي فقط`
+                  : isNewCustomerCredit
+                  ? `اعتماد المشرف مطلوب: بيع آجل لعميل جديد ("${newCustomerName}")`
+                  : isCardPayment
+                  ? t('delivery_reps.van_sale_checkout_modal.s54', "اعتماد المشرف ورقم إيصال الشبكة مطلوبان")
+                  : isElectronicWalletPayment
+                  ? 'اعتماد المشرف مطلوب لتأكيد وصول التحويل الإلكتروني (إنستاباي / محفظة)'
+                  : isDiscountAboveCap
+                  ? `اعتماد المشرف مطلوب: الخصم يتجاوز الحد المسموح (${discountCapPercent}%)`
+                  : hasBonusItems
+                  ? t('delivery_reps.van_sale_checkout_modal.s55', "اعتماد المشرف مطلوب لصرف البونص العيني")
+                  : 'اعتماد المشرف الاستثنائي (تجاوز خط السير / التعديل)'}
+              </span>
+            </div>
+            {!isAutoRequired && manualOverrideOpen && onToggleManualOverride && (
+              <button
+                type="button"
+                onClick={onToggleManualOverride}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#9a3412',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                إخفاء
+              </button>
+            )}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '6px' }}>
             <input

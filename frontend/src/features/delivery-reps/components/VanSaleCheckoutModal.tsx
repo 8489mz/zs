@@ -33,6 +33,7 @@ export interface VanSaleCheckoutModalProps {
     isBonus?: boolean;
     bonusReason?: string;
     originalPrice?: number;
+    lineDiscount?: number;
   }>;
   customer?: {
     id: number;
@@ -62,6 +63,7 @@ export interface VanSaleCheckoutModalProps {
   // the quick chips never offer a % above the cap.
   canGiveInvoiceDiscount?: boolean;
   discountCapPercent?: number;
+  systemCashDiscountPercent?: number;
   onConfirmCheckout: (data: {
     paymentMethod: VanPaymentMethod;
     paidAmount?: number;
@@ -141,6 +143,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   canGiveDiscount,
   canGiveInvoiceDiscount,
   discountCapPercent,
+  systemCashDiscountPercent = 0,
   onConfirmCheckout,
 }) => {
   const { t } = useTranslation();
@@ -153,6 +156,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   const [validationError, setValidationError] = useState<string>('');
   const [supervisorPin, setSupervisorPin] = useState<string>('');
   const [supervisorReason, setSupervisorReason] = useState<string>('');
+  const [manualSupervisorOverride, setManualSupervisorOverride] = useState<boolean>(false);
   const [showSignaturePad, setShowSignaturePad] = useState<boolean>(false);
   const [isDrawing, setIsDrawing] = useState<boolean>(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -171,7 +175,12 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
 
   useEffect(() => {
     if (open) {
-      setCashInput(cartTotal.toFixed(2));
+      const initSysDisc =
+        systemCashDiscountPercent > 0 && cartTotal > 0
+          ? roundMoney(cartTotal * (systemCashDiscountPercent / 100))
+          : 0;
+      const initNet = Math.max(0, roundMoney(cartTotal - (initSysDisc > 0 && initSysDisc < cartTotal ? initSysDisc : 0)));
+      setCashInput(initNet.toFixed(2));
       setCashDiscountAmount(0);
       setShowCashDiscount(false);
       setShowItemsPreview(false);
@@ -180,6 +189,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       setLocalNotes(propNotes);
       setSupervisorPin('');
       setSupervisorReason('');
+      setManualSupervisorOverride(false);
       setShowSignaturePad(false);
       setIsDrawing(false);
       setIsGeofenceViolation(false);
@@ -211,7 +221,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         );
       }
     }
-  }, [open, cartTotal, propNotes, customer]);
+  }, [open, cartTotal, propNotes, customer, systemCashDiscountPercent]);
 
   const handleStartDraw = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -270,37 +280,55 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     return isNaN(val) || val < 0 ? 0 : val;
   }, [cashInput]);
 
-  const netCashDue = useMemo(() => {
+  const afterRepDiscount = useMemo(() => {
     return Math.max(0, roundMoney(cartTotal - cashDiscountAmount));
   }, [cartTotal, cashDiscountAmount]);
 
-  const changeDue = useMemo(() => {
-    if (paymentMethod !== 'cash') return 0;
-    return Math.max(0, roundMoney(cashPaid - netCashDue));
-  }, [paymentMethod, cashPaid, netCashDue]);
+  const eligibleSystemCashDiscount = useMemo(() => {
+    if (paymentMethod !== 'cash' || !(systemCashDiscountPercent > 0) || !(afterRepDiscount > 0)) return 0;
+    const computed = roundMoney(afterRepDiscount * (systemCashDiscountPercent / 100));
+    return computed > 0 && computed < afterRepDiscount ? computed : 0;
+  }, [paymentMethod, systemCashDiscountPercent, afterRepDiscount]);
 
-  const splitCreditDebt = useMemo(() => {
-    if (paymentMethod === 'credit') return cartTotal;
-    if (paymentMethod === 'cash' && cashPaid < netCashDue) {
-      return Math.max(0, roundMoney(netCashDue - cashPaid));
-    }
-    return 0;
-  }, [paymentMethod, cashPaid, netCashDue, cartTotal]);
+  const fullCashNetDue = useMemo(() => {
+    return Math.max(0, roundMoney(afterRepDiscount - eligibleSystemCashDiscount));
+  }, [afterRepDiscount, eligibleSystemCashDiscount]);
 
   const isActuallySplit = useMemo(() => {
-    return paymentMethod === 'cash' && cashPaid > 0 && cashPaid < netCashDue;
-  }, [paymentMethod, cashPaid, netCashDue]);
+    return paymentMethod === 'cash' && cashPaid > 0 && cashPaid < fullCashNetDue - 0.001;
+  }, [paymentMethod, cashPaid, fullCashNetDue]);
+
+  const systemCashDiscountAmount = useMemo(() => {
+    return paymentMethod === 'cash' && !isActuallySplit ? eligibleSystemCashDiscount : 0;
+  }, [paymentMethod, isActuallySplit, eligibleSystemCashDiscount]);
+
+  const netCashDue = useMemo(() => {
+    return paymentMethod === 'cash' && !isActuallySplit ? fullCashNetDue : afterRepDiscount;
+  }, [paymentMethod, isActuallySplit, fullCashNetDue, afterRepDiscount]);
+
+  const changeDue = useMemo(() => {
+    if (paymentMethod !== 'cash' || isActuallySplit) return 0;
+    return Math.max(0, roundMoney(cashPaid - fullCashNetDue));
+  }, [paymentMethod, isActuallySplit, cashPaid, fullCashNetDue]);
+
+  const splitCreditDebt = useMemo(() => {
+    if (paymentMethod === 'credit') return afterRepDiscount;
+    if (paymentMethod === 'cash' && isActuallySplit) {
+      return Math.max(0, roundMoney(afterRepDiscount - cashPaid));
+    }
+    return 0;
+  }, [paymentMethod, isActuallySplit, cashPaid, afterRepDiscount]);
 
   const customerBalanceAfter = useMemo(() => {
     const curBal = Number(customer?.balance || 0);
     if (paymentMethod === 'credit') {
-      return curBal + cartTotal;
+      return curBal + afterRepDiscount;
     }
-    if (paymentMethod === 'cash' && cashPaid < netCashDue) {
+    if (paymentMethod === 'cash' && isActuallySplit) {
       return curBal + splitCreditDebt;
     }
     return curBal;
-  }, [customer?.balance, paymentMethod, cartTotal, cashPaid, netCashDue, splitCreditDebt]);
+  }, [customer?.balance, paymentMethod, afterRepDiscount, isActuallySplit, splitCreditDebt]);
 
   const isCreditOrSplitDebt = useMemo(() => {
     return paymentMethod === 'credit' || isActuallySplit;
@@ -321,6 +349,23 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   }, [isCreditOrSplitDebt, customer?.id, newCustomerName]);
 
   const isCardPayment = paymentMethod === 'card';
+  const isElectronicWalletPayment = paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash';
+
+  const isDiscountAboveCap = useMemo(() => {
+    const effectiveCap = discountCapPercent ?? 5;
+    const lines = cart || [];
+    const grossBeforeLineDiscounts = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : c.qty * c.unitPrice), 0);
+    const lineDiscountsSum = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : Number(c.lineDiscount || 0)), 0);
+    const combinedPct =
+      grossBeforeLineDiscounts > 0 ? ((lineDiscountsSum + cashDiscountAmount) / grossBeforeLineDiscounts) * 100 : 0;
+    if (combinedPct > effectiveCap + 0.001) return true;
+    return lines.some((c) => {
+      if (c.isBonus) return false;
+      const lineGross = c.qty * c.unitPrice;
+      const ld = Number(c.lineDiscount || 0);
+      return lineGross > 0 && ld > 0 && (ld / lineGross) * 100 > effectiveCap + 0.001;
+    });
+  }, [cart, cashDiscountAmount, discountCapPercent]);
 
   const isGeofenceBlocked = useMemo(() => {
     return isGeofenceViolation && isCreditOrSplitDebt;
@@ -394,8 +439,19 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       }
     }
 
-    if ((paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash') && !transferReference.trim()) {
-      setValidationError('يرجى إدخال رقم العملية أو المرجع البنكي للتحقق من وصول التحويل الإلكتروني.');
+    if (isElectronicWalletPayment) {
+      if (!transferReference.trim()) {
+        setValidationError('يرجى إدخال رقم العملية أو المرجع البنكي للتحقق من وصول التحويل الإلكتروني.');
+        return;
+      }
+      if (!supervisorPin.trim()) {
+        setValidationError('الدفع عبر إنستاباي أو المحفظة الإلكترونية يتطلب إدخال الرمز السري للمشرف (PIN) لتأكيد وصول التحويل.');
+        return;
+      }
+    }
+
+    if (isDiscountAboveCap && !supervisorPin.trim()) {
+      setValidationError(`الخصم يتجاوز الحد المسموح للمندوب (${discountCapPercent ?? 5}%). يرجى إدخال الرمز السري للمشرف (PIN) للاعتماد.`);
       return;
     }
 
@@ -404,24 +460,28 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       return;
     }
 
-    const resolvedMethod = (paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash')
+    const resolvedMethod = isElectronicWalletPayment
       ? paymentMethod
       : finalMethod;
 
     onConfirmCheckout({
       paymentMethod: resolvedMethod,
-      paidAmount: (resolvedMethod === 'instapay' || resolvedMethod === 'vodafone_cash')
-        ? cartTotal
+      paidAmount: isElectronicWalletPayment
+        ? afterRepDiscount
         : (finalMethod === 'cash'
-          ? netCashDue
-          : (finalMethod === 'split' ? cashPaid : (finalMethod === 'card' ? cartTotal : 0))),
-      cashDiscountAmount: paymentMethod === 'cash' && cashDiscountAmount > 0 ? cashDiscountAmount : undefined,
+          ? fullCashNetDue
+          : (finalMethod === 'split' ? cashPaid : (finalMethod === 'card' ? afterRepDiscount : 0))),
+      cashDiscountAmount: cashDiscountAmount > 0 ? cashDiscountAmount : undefined,
       notes: localNotes,
       cartonsCount: Number(cartonsCount) || undefined,
       deliveryProofPhoto: deliveryProofPhoto || undefined,
       supervisorOverridePin: supervisorPin.trim() ? supervisorPin.trim() : undefined,
       supervisorOverrideReason: supervisorReason.trim()
         ? supervisorReason.trim()
+        : isElectronicWalletPayment
+        ? transferReference.trim()
+        : isDiscountAboveCap
+        ? 'اعتماد خصم يتجاوز حد المندوب'
         : isNewCustomerCredit
         ? 'اعتماد بيع آجل لعميل جديد'
         : isCashOnlyCustomerCredit
@@ -534,7 +594,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         <VanCheckoutPaymentSelector
           setPaymentMethod={setPaymentMethod}
           setCashInput={setCashInput}
-          cartTotal={cartTotal}
+          cartTotal={fullCashNetDue}
           setValidationError={setValidationError}
           paymentMethod={paymentMethod}
           t={t}
@@ -544,7 +604,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         <VanCheckoutWalletCard
           paymentMethod={paymentMethod}
           t={t}
-          cartTotal={cartTotal}
+          cartTotal={afterRepDiscount}
           setPaymentMethod={setPaymentMethod}
           setWalletType={setWalletType}
           transferReference={transferReference}
@@ -564,6 +624,8 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           canGiveDiscount={canGiveDiscount}
           canGiveInvoiceDiscount={canGiveInvoiceDiscount}
           discountCapPercent={discountCapPercent}
+          systemCashDiscountPercent={systemCashDiscountPercent}
+          systemCashDiscountAmount={systemCashDiscountAmount}
           showCashDiscount={showCashDiscount}
           cashDiscountAmount={cashDiscountAmount}
           setShowCashDiscount={setShowCashDiscount}
@@ -579,6 +641,11 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           isCashOnlyCustomerCredit={isCashOnlyCustomerCredit}
           isNewCustomerCredit={isNewCustomerCredit}
           isCardPayment={isCardPayment}
+          isElectronicWalletPayment={isElectronicWalletPayment}
+          isDiscountAboveCap={isDiscountAboveCap}
+          discountCapPercent={discountCapPercent}
+          manualOverrideOpen={manualSupervisorOverride}
+          onToggleManualOverride={() => setManualSupervisorOverride((prev) => !prev)}
           hasBonusItems={hasBonusItems}
           isGeofenceBlocked={isGeofenceBlocked}
           geofenceDistance={geofenceDistance}

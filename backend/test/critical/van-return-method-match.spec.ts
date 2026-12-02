@@ -835,6 +835,88 @@ async function main(): Promise<void> {
     }
   }
 
+  // Case 9b (Wave 2 #9): POS cash sale (paid_amount = total, sale_payments = cash),
+  // discounted/taxed full return with VAT 2120 reversal, and damaged carton 12x COGS.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedWorld(db, {
+        sale: { paymentMethod: 'cash', total: 114, paidAmount: 114, qty: 1, unitPrice: 100 },
+        tripCash: 500,
+      });
+      await (db as any)
+        .updateTable('sales')
+        .set({ tax_amount: 14, total: 114, paid_amount: 114 })
+        .where('id', '=', 1)
+        .where('tenant_id', '=', 't1')
+        .execute();
+      await (db as any)
+        .updateTable('sale_items')
+        .set({ qty: 1, line_total: 100, unit_multiplier: 12 })
+        .where('sale_id', '=', 1)
+        .where('tenant_id', '=', 't1')
+        .execute();
+      await (db as any)
+        .insertInto('sale_payments')
+        .values({ sale_id: 1, tenant_id: 't1', payment_channel: 'cash', amount: 114 })
+        .execute();
+
+      const { returns } = makeServices(db);
+      const submitted = await returns.submitFieldReturn(7, 't1', 'a1', {
+        tripId: 1,
+        customerId: 5,
+        saleId: 1,
+        returnReason: 'damaged',
+        refundMethod: 'cash',
+        items: [{ productId: 100, qty: 1, unitPrice: 114, saleItemId: 10 }],
+      });
+      assert.equal(submitted.totalAmount, 114);
+
+      const approved = await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+      assert.equal(approved.status, 'approved');
+
+      const jLines = await (db as any)
+        .selectFrom('journal_entry_lines as jel')
+        .innerJoin('journal_entries as je', 'je.id', 'jel.journal_entry_id')
+        .innerJoin('accounting_accounts as aa', 'aa.id', 'jel.account_id')
+        .select(['aa.code', 'jel.debit', 'jel.credit'])
+        .where('je.source_type', '=', 'van_field_return')
+        .where('je.source_id', '=', submitted.returnId)
+        .where('je.tenant_id', '=', 't1')
+        .execute();
+
+      const byCode = (code: string) => jLines.filter((l: any) => l.code === code);
+      assert.equal(
+        byCode('4100').reduce((s: number, l: any) => s + Number(l.debit || 0), 0),
+        100,
+        'revenue reversal must be net of VAT (100)',
+      );
+      assert.equal(
+        byCode('2120').reduce((s: number, l: any) => s + Number(l.debit || 0), 0),
+        14,
+        'proportional output VAT (14) must be reversed on 2120',
+      );
+      assert.equal(
+        byCode('1130').reduce((s: number, l: any) => s + Number(l.credit || 0), 0),
+        114,
+        'rep custody 1130 must be credited for full gross refund (114)',
+      );
+      // Product cost_price = 6, unit_multiplier = 12, qty = 1 carton -> damaged COGS must be 72 (not 6!)
+      assert.equal(
+        byCode('1140').reduce((s: number, l: any) => s + Number(l.debit || 0), 0),
+        72,
+        'damaged carton return must value inventory at qty * unitMultiplier * costPrice (72, not 6)',
+      );
+      assert.equal(
+        byCode('5100').reduce((s: number, l: any) => s + Number(l.credit || 0), 0),
+        72,
+        'damaged carton return must reverse COGS at qty * unitMultiplier * costPrice (72)',
+      );
+    } finally {
+      await db.destroy();
+    }
+  }
+
   // Case 10: source pins.
   {
     const here = __dirname;

@@ -1,4 +1,5 @@
 import { AppError } from '../errors/app-error';
+import { extractAssignedRepIdsFromMetadata } from './rep-linked-user.util';
 
 /**
  * F3 (trial problem 3, 2026-11-21, test10k): a rep sold to a customer
@@ -40,6 +41,25 @@ export async function listCustomerServingRepIds(
   tenantId: string,
   customerId: number,
 ): Promise<Set<number>> {
+  // Wave 2 #12: explicit static route assignment (customers.metadata.assigned_rep_ids
+  // / assigned_rep_id) is authoritative when set — so Day-1 assigned customers are
+  // protected immediately before any sale history exists, and admin reassignments
+  // take effect right away without legacy sales locking out the new rep.
+  try {
+    const cust = await queryable
+      .selectFrom('customers')
+      .select(['metadata'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', Number(customerId))
+      .executeTakeFirst();
+    const assigned = extractAssignedRepIdsFromMetadata(cust?.metadata);
+    if (assigned.length > 0) {
+      return new Set<number>(assigned);
+    }
+  } catch {
+    // Missing customers.metadata in minimal harness — fall through to history tables.
+  }
+
   const ids = new Set<number>();
   const collect = (rows: any[]): void => {
     for (const row of rows || []) {

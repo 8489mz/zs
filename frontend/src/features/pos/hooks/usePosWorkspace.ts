@@ -27,7 +27,8 @@ import {
 } from '@/features/pos/lib/pos-offline-vault';
 import { RECALLED_BRANCH_EVENT, clearRecalledBranchLocation, readRecalledBranchLocation } from '@/features/pos/lib/pos-held-snapshot';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
-import { currencyMoneyDigits } from '@/shared/utils/money';
+import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
+import { getProductPrice } from '@/features/pos/lib/pos.domain';
 import { computePaidAmount } from '@/features/pos/lib/pos-paid-amount';
 
 const posReferenceStaleTime = 45_000;
@@ -447,6 +448,121 @@ export function usePosWorkspace() {
       : 'retail';
     if (state.priceType !== derived) state.setPriceType(derived);
   }, [activeCustomer, state.priceType, state.setPriceType]);
+
+  // Price-list preview in POS: fetch active price lists once (5 min staleTime) and only
+  // hit /api/sales/price-lists/calculate when the selected customer or tenant default has
+  // an active price list, so POS shows the exact server price before checkout.
+  const priceListsQuery = useQuery({
+    queryKey: ['pos-price-lists'],
+    queryFn: posApi.listPriceLists,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+
+  const activePriceLists = useMemo(
+    () => (Array.isArray(priceListsQuery.data) ? priceListsQuery.data.filter((l) => l && l.is_active !== false) : []),
+    [priceListsQuery.data],
+  );
+  const customerPriceListId = activeCustomer ? Number((activeCustomer as any).priceListId ?? (activeCustomer as any).price_list_id ?? 0) : 0;
+  const hasActivePriceListForSale = useMemo(() => {
+    if (!activePriceLists.length) return false;
+    if (customerPriceListId > 0 && activePriceLists.some((l) => Number(l.id) === customerPriceListId)) return true;
+    return activePriceLists.some((l) => Boolean(l.is_default));
+  }, [activePriceLists, customerPriceListId]);
+
+  const priceListSignature = useMemo(
+    () =>
+      state.cart
+        .map((it) => `${it.lineKey}:${it.productId}:${it.qty}:${it.unitMultiplier}:${it.priceType}:${it.priceHeldAt ?? ''}`)
+        .join('|'),
+    [state.cart],
+  );
+
+  useEffect(() => {
+    if (!state.cart.length) return;
+    if (!hasActivePriceListForSale) {
+      if (state.cart.some((it) => it.priceListAppliedPrice != null)) {
+        state.setCart((prev) =>
+          prev.map((it) => {
+            if (it.priceListAppliedPrice == null) return it;
+            const prod = catalogProducts.find((p) => String(p.id) === String(it.productId));
+            const restored = prod
+              ? getProductPrice(prod, it.priceType, it.qty, it.unitMultiplier || 1, currencyDecimals)
+              : it.price;
+            return { ...it, price: restored, priceListAppliedPrice: undefined };
+          }),
+        );
+      }
+      return;
+    }
+
+    let cancelled = false;
+    const customerIdNum = state.customerId && Number(state.customerId) > 0 ? Number(state.customerId) : null;
+    const customerType = String((activeCustomer as any)?.customerType || (activeCustomer as any)?.type || 'cash');
+    const paymentTerms: 'cash' | 'credit' =
+      customerType === 'wholesale' ? 'cash' : (state.paymentType === 'credit' ? 'credit' : 'cash');
+
+    void (async () => {
+      const updates = new Map<string, number | undefined>();
+      await Promise.all(
+        state.cart.map(async (item) => {
+          if (item.priceHeldAt != null) return;
+          const prod = catalogProducts.find((p) => String(p.id) === String(item.productId));
+          if (!prod) return;
+          const mult = Number(item.unitMultiplier || 1) > 0 ? Number(item.unitMultiplier || 1) : 1;
+          const basePiecePrice = getProductPrice(prod, item.priceType, item.qty, 1, currencyDecimals);
+          try {
+            const res = await posApi.calculatePriceListPrice({
+              customerId: customerIdNum,
+              productId: Number(item.productId),
+              quantity: Number(item.qty || 1) * mult,
+              basePrice: basePiecePrice,
+              paymentTerms,
+            });
+            if (res && res.priceListId != null && res.appliedRule !== 'none') {
+              updates.set(item.lineKey, roundMoneyValue(Number(res.effectivePrice) * mult, currencyDecimals));
+            } else {
+              updates.set(item.lineKey, undefined);
+            }
+          } catch {
+            // Keep existing catalog price if offline / transient error
+          }
+        }),
+      );
+      if (cancelled || !updates.size) return;
+      state.setCart((prev) => {
+        let changed = false;
+        const next = prev.map((item) => {
+          if (!updates.has(item.lineKey)) return item;
+          const nextApplied = updates.get(item.lineKey);
+          if (nextApplied != null) {
+            if (
+              Math.abs(Number(item.price) - nextApplied) > 0.0001 ||
+              item.priceListAppliedPrice !== nextApplied
+            ) {
+              changed = true;
+              return { ...item, price: nextApplied, priceListAppliedPrice: nextApplied };
+            }
+            return item;
+          }
+          if (item.priceListAppliedPrice != null) {
+            const prod = catalogProducts.find((p) => String(p.id) === String(item.productId));
+            const restored = prod
+              ? getProductPrice(prod, item.priceType, item.qty, item.unitMultiplier || 1, currencyDecimals)
+              : item.price;
+            changed = true;
+            return { ...item, price: restored, priceListAppliedPrice: undefined };
+          }
+          return item;
+        });
+        return changed ? next : prev;
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasActivePriceListForSale, priceListSignature, state.customerId, state.paymentType, activeCustomer, catalogProducts, currencyDecimals]);
 
   usePosCustomerDisplayBroadcaster({
     cart: state.cart,

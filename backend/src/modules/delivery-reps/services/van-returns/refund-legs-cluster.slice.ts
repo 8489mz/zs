@@ -2,6 +2,62 @@ import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { roundMoney, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 
+/**
+ * Computes the effective net unit price (including pro-rated invoice discount,
+ * automatic system cash discount, and allocated VAT) for a sale line so that
+ * returning full quantities of discounted or VAT-taxed sales matches sale.total.
+ */
+export function computeEffectiveSaleLineNetUnit(
+  line: {
+    qty?: unknown;
+    line_total?: unknown;
+    lineTotal?: unknown;
+    net_line_total?: unknown;
+    allocated_tax?: unknown;
+  },
+  sale: {
+    total?: unknown;
+    delivery_fee?: unknown;
+    service_charge?: unknown;
+    tip_amount?: unknown;
+  },
+  allSaleLines: Array<{
+    line_total?: unknown;
+    lineTotal?: unknown;
+    net_line_total?: unknown;
+    allocated_tax?: unknown;
+  }>,
+  moneyDigits: MoneyDigits,
+): number {
+  const soldQty = Number(line.qty ?? 0);
+  if (!(soldQty > 0)) return 0;
+
+  const baseFor = (row: {
+    line_total?: unknown;
+    lineTotal?: unknown;
+    net_line_total?: unknown;
+    allocated_tax?: unknown;
+  }) =>
+    row.net_line_total != null
+      ? Number(row.net_line_total || 0) + Number(row.allocated_tax || 0)
+      : Number(row.line_total ?? row.lineTotal ?? 0);
+
+  const lineBase = baseFor(line);
+  const sumBase = allSaleLines.reduce((sum, entry) => sum + baseFor(entry), 0);
+  const goodsSaleTotal =
+    Number(sale.total || 0) -
+    Number(sale.delivery_fee || 0) -
+    Number(sale.service_charge || 0) -
+    Number(sale.tip_amount || 0);
+
+  const effectiveLineTotal =
+    goodsSaleTotal > 0 && sumBase > 0 && Math.abs(goodsSaleTotal - sumBase) > 0.005
+      ? lineBase * (goodsSaleTotal / sumBase)
+      : lineBase;
+
+  return roundMoney(Math.max(0, effectiveLineTotal) / soldQty, moneyDigits);
+}
+
 export class RefundLegsClusterSlice {
   constructor() {}
 
@@ -86,10 +142,63 @@ export class RefundLegsClusterSlice {
     priorCash = roundMoney(priorCash, moneyDigits);
     priorCredit = roundMoney(priorCredit, moneyDigits);
 
+    // Also subtract prior standard /returns documents on this same sale so a customer
+    // cannot refund the same leg through both /returns and van field returns.
+    try {
+      const priorStdReturns = await q
+        .selectFrom('return_documents')
+        .select(['refund_method', 'total'])
+        .where('return_type', '=', 'sale')
+        .where('invoice_id', '=', Number(sale.id))
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      for (const sr of priorStdReturns || []) {
+        const amt = roundMoney(Number(sr.total || 0), moneyDigits);
+        const rm = String(sr.refund_method || '').trim();
+        if (rm === 'cash') priorCash = roundMoney(priorCash + amt, moneyDigits);
+        else if (rm === 'receivable' || rm === 'credit') priorCredit = roundMoney(priorCredit + amt, moneyDigits);
+      }
+    } catch {
+      // Minimal test schema without return_documents — skip cross-return check
+    }
+
     let cashLeg = 0;
     let creditLeg = 0;
     if (paymentMethod === 'cash') {
-      cashLeg = receivable;
+      if (paidAmount > 0) {
+        // POS cash sales record paid_amount = total (leaving receivable = 0).
+        // Derive the actual cash leg from sale_payments when present so POS cash
+        // invoices are refundable in cash, while POS card/instapay sales remain 0.
+        let cashPaidFromRows: number | null = null;
+        try {
+          const payRows = await q
+            .selectFrom('sale_payments')
+            .select(['payment_channel', 'amount'])
+            .where('sale_id', '=', Number(sale.id))
+            .where('tenant_id', '=', tenantId)
+            .execute();
+          if (Array.isArray(payRows) && payRows.length > 0) {
+            cashPaidFromRows = roundMoney(
+              payRows
+                .filter((p: any) => String(p.payment_channel || 'cash').trim() === 'cash')
+                .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0),
+              moneyDigits,
+            );
+          }
+        } catch {
+          cashPaidFromRows = null;
+        }
+        const netSaleTotal = Math.max(0, roundMoney(saleTotal - storeCreditUsed, moneyDigits));
+        if (cashPaidFromRows !== null) {
+          cashLeg = Math.min(netSaleTotal, roundMoney(cashPaidFromRows + receivable, moneyDigits));
+        } else {
+          const rawChannel = String((sale as any).payment_channel || '').trim();
+          const isElectronicChannel = ['card', 'instapay', 'wallet', 'vodafone_cash'].includes(rawChannel);
+          cashLeg = isElectronicChannel ? 0 : netSaleTotal;
+        }
+      } else {
+        cashLeg = receivable;
+      }
     } else if (paymentMethod === 'credit') {
       creditLeg = receivable;
     } else if (paymentMethod === 'split') {

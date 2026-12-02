@@ -27,23 +27,156 @@ import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date
 type Trx = Kysely<Database> | Transaction<Database>;
 type Scope = { tenantId: string; accountId: string };
 
+async function tableExists(trx: Trx, tableName: string): Promise<boolean> {
+  try {
+    const row = await sql<{ reg: string | null }>`select to_regclass(${`public.${tableName}`}) as reg`.execute(trx);
+    return Boolean(row.rows?.[0]?.reg);
+  } catch {
+    return false;
+  }
+}
+
 async function hasPharmacyPrecedence(trx: Trx, productId: number, scope: Scope): Promise<boolean> {
-  const drug = await trx
-    .selectFrom('pharmacy_drugs')
-    .select('id')
-    .where('product_id', '=', productId)
-    .where('tenant_id', '=', scope.tenantId)
-    .executeTakeFirst();
-  if (drug) return true;
-  const activePharmacy = await trx
+  if (await tableExists(trx, 'pharmacy_drugs')) {
+    const drug = await trx
+      .selectFrom('pharmacy_drugs')
+      .select('id')
+      .where('product_id', '=', productId)
+      .where('tenant_id', '=', scope.tenantId)
+      .executeTakeFirst();
+    if (drug) return true;
+  }
+  if (await tableExists(trx, 'pharmacy_batches')) {
+    const activePharmacy = await trx
+      .selectFrom('pharmacy_batches')
+      .select('id')
+      .where('product_id', '=', productId)
+      .where('tenant_id', '=', scope.tenantId)
+      .where('status', '=', 'active')
+      .where('quantity', '>', 0)
+      .executeTakeFirst();
+    if (activePharmacy) return true;
+  }
+  return false;
+}
+
+/**
+ * Soft FEFO move of pharmacy_batches between two locations (e.g. inter-van transfers).
+ * Mirrors VanSalesService.moveVanPharmacyBatches so FEFO batches travel with stock.
+ */
+export async function moveVanPharmacyBatchesHelper(
+  trx: Kysely<Database>,
+  scope: Scope,
+  productId: number,
+  qty: number,
+  fromLocationId: number,
+  toLocationId: number,
+): Promise<number> {
+  const trxAny = trx as any;
+  const remaining0 = Number(Number(qty || 0).toFixed(3));
+  if (remaining0 <= 0 || fromLocationId === toLocationId) return 0;
+  if (!(await tableExists(trx, 'pharmacy_batches'))) return 0;
+
+  const anyBatch = await trxAny
     .selectFrom('pharmacy_batches')
     .select('id')
     .where('product_id', '=', productId)
     .where('tenant_id', '=', scope.tenantId)
+    .limit(1)
+    .executeTakeFirst();
+  if (!anyBatch) return 0;
+
+  const todayIso = await resolveBusinessDateKey(trx, scope.tenantId, new Date());
+  const batches = await trxAny
+    .selectFrom('pharmacy_batches')
+    .selectAll()
+    .where('product_id', '=', productId)
+    .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+    .where('location_id', '=', fromLocationId)
     .where('status', '=', 'active')
     .where('quantity', '>', 0)
-    .executeTakeFirst();
-  return Boolean(activePharmacy);
+    .orderBy('expiry_date', 'asc')
+    .orderBy('id', 'asc')
+    .forUpdate()
+    .execute();
+
+  let remaining = remaining0;
+  let moved = 0;
+  for (const batch of batches) {
+    if (remaining <= 0) break;
+    if (isExpired(batch.expiry_date, todayIso)) continue;
+
+    const batchQty = Number(batch.quantity || 0);
+    const take = Math.min(batchQty, remaining);
+    const newQty = Number((batchQty - take).toFixed(3));
+
+    const destRows = await trxAny
+      .selectFrom('pharmacy_batches')
+      .selectAll()
+      .where('tenant_id', '=', scope.tenantId)
+      .where('product_id', '=', productId)
+      .where('location_id', '=', toLocationId)
+      .where('batch_number', '=', batch.batch_number)
+      .orderBy('id', 'asc')
+      .forUpdate()
+      .execute();
+    if (destRows.length > 1) {
+      throw new AppError(
+        'تشغيلة وجهة مكررة تحتاج مصالحة قبل نقلها لسيارة التوزيع',
+        'VAN_BATCH_DESTINATION_DUPLICATE',
+        409,
+      );
+    }
+    const destExpiry = String(destRows[0]?.expiry_date ?? '').slice(0, 10);
+    const srcExpiry = String(batch.expiry_date ?? '').slice(0, 10);
+    if (destRows.length === 1 && destExpiry !== srcExpiry) {
+      throw new AppError('تاريخ صلاحية التشغيلة يختلف بين المخزنين', 'VAN_BATCH_DESTINATION_EXPIRY', 409);
+    }
+    if (destRows.length === 1) {
+      await trxAny
+        .updateTable('pharmacy_batches')
+        .set({
+          quantity: Number((Number(destRows[0].quantity) + take).toFixed(3)),
+          status: 'active',
+          updated_at: sql`NOW()`,
+        })
+        .where('tenant_id', '=', scope.tenantId)
+        .where('id', '=', Number(destRows[0].id))
+        .execute();
+    } else {
+      await trxAny
+        .insertInto('pharmacy_batches')
+        .values({
+          tenant_id: scope.tenantId,
+          account_id: scope.accountId,
+          product_id: productId,
+          drug_id: batch.drug_id ?? null,
+          batch_number: batch.batch_number,
+          expiry_date: batch.expiry_date ?? null,
+          quantity: take,
+          unit_cost: batch.unit_cost,
+          location_id: toLocationId,
+          supplier_name: batch.supplier_name,
+          status: 'active',
+        })
+        .execute();
+    }
+
+    await trxAny
+      .updateTable('pharmacy_batches')
+      .set({
+        quantity: newQty,
+        status: newQty <= 0 ? 'depleted' : 'active',
+        updated_at: sql`NOW()`,
+      })
+      .where('id', '=', Number(batch.id))
+      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+      .execute();
+
+    remaining = Number((remaining - take).toFixed(3));
+    moved = Number((moved + take).toFixed(3));
+  }
+  return moved;
 }
 
 function isExpired(expiry: string | null | undefined, todayIso: string): boolean {
@@ -73,6 +206,7 @@ export async function moveVanInventoryBatches(
   const trxAny = trx;
   const remaining0 = Number(Number(qty || 0).toFixed(3));
   if (remaining0 <= 0 || fromLocationId === toLocationId) return 0;
+  if (!(await tableExists(trx, 'inventory_batches'))) return 0;
   if (await hasPharmacyPrecedence(trx, productId, scope)) return 0;
   const anyBatch = await trxAny
     .selectFrom('inventory_batches')

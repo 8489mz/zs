@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
+import { phoneIdentifiersMatch } from '../../../../common/utils/rep-linked-user.util';
 import { Database } from '../../../../database/database.types';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
@@ -71,12 +72,14 @@ export class VanTripPinGatesService {
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
       if (repRow?.phone) {
-        const repUser = await dbConn
+        const tenantUsers = await dbConn
           .selectFrom('users')
-          .select(['id'])
+          .selectAll()
           .where('tenant_id', '=', tenantId)
-          .where(sql<boolean>`(phone = ${String(repRow.phone)} or username = ${String(repRow.phone)})`)
-          .executeTakeFirst();
+          .execute();
+        const repUser = (tenantUsers || []).find(
+          (u: any) => phoneIdentifiersMatch(u.phone, repRow.phone) || phoneIdentifiersMatch(u.username, repRow.phone),
+        );
         if (repUser) {
           repUserId = Number(repUser.id);
         }

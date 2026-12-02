@@ -23,6 +23,7 @@ export type TransferBatchTrace = {
   transitBatchId: number | null;
   qty: number;
   receivedQty?: number;
+  batchKind?: 'pharmacy' | 'inventory';
 };
 
 const roundQty = (value: number) => Math.round(value * 1000) / 1000;
@@ -54,14 +55,24 @@ function isDispatchableBatch(
   batch: { expiry_date?: unknown; status?: unknown },
   todayIso: string,
   currentMonthIso: string,
+  allowNullExpiry = false,
 ): boolean {
   if (batch.status !== 'active') return false;
   const exp = String(batch.expiry_date || '')
     .trim()
     .slice(0, 10);
-  if (!exp) return false;
+  if (!exp) return allowNullExpiry;
   if (exp.length === 7) return exp >= currentMonthIso;
   return exp >= todayIso;
+}
+
+async function hasInventoryBatchesTable(trx: Kysely<Database>): Promise<boolean> {
+  try {
+    const row = await sql<{ reg: string | null }>`select to_regclass('public.inventory_batches') as reg`.execute(trx);
+    return Boolean(row.rows?.[0]?.reg);
+  } catch {
+    return false;
+  }
 }
 
 /** Called after the product row has been locked, and before any quantity movement. */
@@ -103,7 +114,19 @@ export async function dispatchTrackedStock(
     .where('product_id', '=', productId)
     .executeTakeFirst();
   const serialTracked = Boolean(product.track_serials || anySerial);
-  const batchTracked = Boolean(anyBatch || drug);
+  const pharmacyBatchTracked = Boolean(anyBatch || drug);
+  let inventoryBatchTracked = false;
+  if (!pharmacyBatchTracked && (await hasInventoryBatchesTable(trx))) {
+    const anyInvBatch = await (trx as any)
+      .selectFrom('inventory_batches')
+      .select('id')
+      .where('tenant_id', '=', scope.tenantId)
+      .where('product_id', '=', productId)
+      .limit(1)
+      .executeTakeFirst();
+    inventoryBatchTracked = Boolean(anyInvBatch);
+  }
+  const batchTracked = pharmacyBatchTracked || inventoryBatchTracked;
 
   let serialTracking: TransferSerialTrace[] = [];
   if (serialTracked) {
@@ -158,7 +181,7 @@ export async function dispatchTrackedStock(
   }
 
   const batchTracking: TransferBatchTrace[] = [];
-  if (batchTracked) {
+  if (pharmacyBatchTracked) {
     const todayIso = await resolveBusinessDateKey(trx, scope.tenantId, new Date());
     const currentMonthIso = todayIso.slice(0, 7);
     const candidates = await trx
@@ -242,7 +265,91 @@ export async function dispatchTrackedStock(
           .executeTakeFirstOrThrow();
         transitBatchId = Number(inserted.id);
       }
-      batchTracking.push({ sourceBatchId: Number(batch.id), transitBatchId, qty: amount });
+      batchTracking.push({ sourceBatchId: Number(batch.id), transitBatchId, qty: amount, batchKind: 'pharmacy' });
+    }
+  } else if (inventoryBatchTracked) {
+    const trxAny = trx as any;
+    const todayIso = await resolveBusinessDateKey(trx, scope.tenantId, new Date());
+    const currentMonthIso = todayIso.slice(0, 7);
+    const candidates = await trxAny
+      .selectFrom('inventory_batches')
+      .selectAll()
+      .where('tenant_id', '=', scope.tenantId)
+      .where('product_id', '=', productId)
+      .where('location_id', '=', fromLocationId)
+      .where('quantity', '>', 0)
+      .where('status', '=', 'active')
+      .orderBy('expiry_date', (ob: any) => ob.asc().nullsLast())
+      .orderBy('id', 'asc')
+      .forUpdate()
+      .execute();
+    let allocations = input.batchAllocations || [];
+    if (!allocations.length) {
+      let remaining = qty;
+      allocations = [];
+      for (const candidate of candidates) {
+        if (remaining <= 0) break;
+        if (!isDispatchableBatch(candidate, todayIso, currentMonthIso, true)) continue;
+        const availableInBatch = Number(candidate.quantity || 0);
+        if (availableInBatch > 0) {
+          const take = Math.min(availableInBatch, remaining);
+          allocations.push({ batchId: Number(candidate.id), qty: roundQty(take) });
+          remaining = roundQty(remaining - take);
+        }
+      }
+    }
+    const ids = allocations.map((a) => Number(a.batchId));
+    if (
+      !allocations.length ||
+      new Set(ids).size !== ids.length ||
+      Math.abs(roundQty(allocations.reduce((sum, a) => sum + preciseQty(a.qty), 0)) - qty) > 1e-7
+    ) {
+      throw new AppError(
+        'حدد توزيع الكمية على التشغيلات بدقة أو تأكد من كفاية الرصيد',
+        'TRANSFER_BATCH_ALLOCATION_REQUIRED',
+        422,
+      );
+    }
+    for (const allocation of [...allocations].sort((a, b) => a.batchId - b.batchId)) {
+      const batch = candidates.find((candidate: any) => Number(candidate.id) === Number(allocation.batchId));
+      const amount = preciseQty(allocation.qty);
+      if (
+        !batch ||
+        amount <= 0 ||
+        Number(batch.quantity) + 1e-7 < amount ||
+        !isDispatchableBatch(batch, todayIso, currentMonthIso, true)
+      ) {
+        throw new AppError('تشغيلة غير موجودة أو رصيدها غير كافٍ في المصدر', 'TRANSFER_BATCH_NOT_AVAILABLE', 409);
+      }
+      const nextSrcQty = roundQty(Number(batch.quantity) - amount);
+      await trxAny
+        .updateTable('inventory_batches')
+        .set({ quantity: nextSrcQty, status: nextSrcQty <= 0 ? 'depleted' : 'active', updated_at: sql`NOW()` })
+        .where('tenant_id', '=', scope.tenantId)
+        .where('id', '=', Number(batch.id))
+        .execute();
+      let transitBatchId: number | null = null;
+      if (transitLocationId != null) {
+        const inserted = await trxAny
+          .insertInto('inventory_batches')
+          .values({
+            tenant_id: scope.tenantId,
+            account_id: scope.accountId,
+            product_id: productId,
+            batch_number: batch.batch_number,
+            expiry_date: batch.expiry_date ?? null,
+            quantity: amount,
+            unit_cost: batch.unit_cost,
+            location_id: transitLocationId,
+            supplier_name: batch.supplier_name,
+            status: 'in_transit',
+            notes: `تحويل مخزون ${transferId} من تشغيلة ${batch.id}`,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        transitBatchId = Number(inserted.id);
+      }
+      batchTracking.push({ sourceBatchId: Number(batch.id), transitBatchId, qty: amount, batchKind: 'inventory' });
     }
   } else if (input.batchAllocations?.length) {
     throw new AppError('الصنف ليس له تشغيلات', 'TRANSFER_UNTRACKED_BATCH_INPUT', 400);
@@ -353,8 +460,11 @@ export async function receiveTrackedStock(
       if (!selected || !line.transitBatchId || receivedQty < 0 || receivedQty > line.qty + 1e-7) {
         throw new AppError('استلام التشغيلة لا يطابق الكمية المرسلة', 'TRANSFER_BATCH_RECEIPT_INVALID', 400);
       }
-      const transit = await trx
-        .selectFrom('pharmacy_batches')
+      const isInventoryKind = line.batchKind === 'inventory';
+      const batchTable = isInventoryKind ? 'inventory_batches' : 'pharmacy_batches';
+      const trxAny = trx as any;
+      const transit = await trxAny
+        .selectFrom(batchTable)
         .selectAll()
         .where('tenant_id', '=', scope.tenantId)
         .where('id', '=', Number(line.transitBatchId))
@@ -368,15 +478,15 @@ export async function receiveTrackedStock(
       ) {
         throw new AppError('التشغيلة بالطريق غير مطابقة للسجل', 'TRANSFER_BATCH_TRANSIT_MISMATCH', 409);
       }
-      await trx
-        .updateTable('pharmacy_batches')
+      await trxAny
+        .updateTable(batchTable)
         .set({ quantity: 0, status: 'transferred', updated_at: sql`NOW()` })
         .where('tenant_id', '=', scope.tenantId)
         .where('id', '=', Number(transit.id))
         .execute();
       if (receivedQty > 0) {
-        const dest = await trx
-          .selectFrom('pharmacy_batches')
+        const dest = await trxAny
+          .selectFrom(batchTable)
           .selectAll()
           .where('tenant_id', '=', scope.tenantId)
           .where('product_id', '=', Number(traceRow.product_id))
@@ -386,33 +496,33 @@ export async function receiveTrackedStock(
           .forUpdate()
           .executeTakeFirst();
         if (dest) {
-          if (String(dest.expiry_date).slice(0, 10) !== String(transit.expiry_date).slice(0, 10)) {
+          if (String(dest.expiry_date ?? '').slice(0, 10) !== String(transit.expiry_date ?? '').slice(0, 10)) {
             throw new AppError('اختلاف تاريخ صلاحية تشغيلة الوجهة', 'TRANSFER_BATCH_EXPIRY_MISMATCH', 409);
           }
-          await trx
-            .updateTable('pharmacy_batches')
+          await trxAny
+            .updateTable(batchTable)
             .set({ quantity: roundQty(Number(dest.quantity) + receivedQty), status: 'active', updated_at: sql`NOW()` })
             .where('tenant_id', '=', scope.tenantId)
             .where('id', '=', Number(dest.id))
             .execute();
         } else {
-          await trx
-            .insertInto('pharmacy_batches')
-            .values({
-              tenant_id: scope.tenantId,
-              account_id: scope.accountId,
-              product_id: Number(traceRow.product_id),
-              drug_id: transit.drug_id,
-              batch_number: transit.batch_number,
-              expiry_date: transit.expiry_date,
-              quantity: receivedQty,
-              unit_cost: transit.unit_cost,
-              location_id: toLocationId,
-              supplier_name: transit.supplier_name,
-              status: 'active',
-              notes: `استلام من تحويل ${transferId} / تشغيلة ${line.sourceBatchId}`,
-            })
-            .execute();
+          const insertValues: Record<string, unknown> = {
+            tenant_id: scope.tenantId,
+            account_id: scope.accountId,
+            product_id: Number(traceRow.product_id),
+            batch_number: transit.batch_number,
+            expiry_date: transit.expiry_date ?? null,
+            quantity: receivedQty,
+            unit_cost: transit.unit_cost,
+            location_id: toLocationId,
+            supplier_name: transit.supplier_name,
+            status: 'active',
+            notes: `استلام من تحويل ${transferId} / تشغيلة ${line.sourceBatchId}`,
+          };
+          if (!isInventoryKind) {
+            insertValues.drug_id = transit.drug_id;
+          }
+          await trxAny.insertInto(batchTable).values(insertValues).execute();
         }
       }
       line.receivedQty = receivedQty;
@@ -460,8 +570,10 @@ export async function cancelTrackedStock(
   for (const line of batches) {
     if (!line.transitBatchId)
       throw new AppError('تفاصيل التشغيلات بالطريق غير مكتملة', 'TRANSFER_BATCH_CANCEL_MISMATCH', 409);
-    const transit = await trx
-      .selectFrom('pharmacy_batches')
+    const batchTable = line.batchKind === 'inventory' ? 'inventory_batches' : 'pharmacy_batches';
+    const trxAny = trx as any;
+    const transit = await trxAny
+      .selectFrom(batchTable)
       .select(['id', 'quantity', 'product_id'])
       .where('id', '=', line.transitBatchId)
       .where('tenant_id', '=', scope.tenantId)
@@ -479,8 +591,8 @@ export async function cancelTrackedStock(
         409,
       );
     }
-    const source = await trx
-      .selectFrom('pharmacy_batches')
+    const source = await trxAny
+      .selectFrom(batchTable)
       .select(['id', 'quantity'])
       .where('id', '=', line.sourceBatchId)
       .where('tenant_id', '=', scope.tenantId)
@@ -488,16 +600,17 @@ export async function cancelTrackedStock(
       .forUpdate()
       .executeTakeFirst();
     if (!source) throw new AppError('تشغيلة المصدر لم تعد موجودة', 'TRANSFER_BATCH_SOURCE_MISSING', 409);
-    await trx
-      .updateTable('pharmacy_batches')
+    await trxAny
+      .updateTable(batchTable)
       .set({ quantity: 0, status: 'transferred', updated_at: sql`NOW()` })
       .where('tenant_id', '=', scope.tenantId)
       .where('id', '=', Number(transit.id))
       .execute();
-    await trx
-      .updateTable('pharmacy_batches')
+    await trxAny
+      .updateTable(batchTable)
       .set({
         quantity: roundQty(Number(source.quantity) + line.qty),
+        status: 'active',
         updated_at: sql`NOW()`,
       })
       .where('tenant_id', '=', scope.tenantId)

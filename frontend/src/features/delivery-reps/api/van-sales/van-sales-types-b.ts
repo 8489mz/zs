@@ -14,6 +14,21 @@ export interface VanActiveTripResponse {
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the tenant rep
   // discount cap % (default 5) — the checkout gates on this.
   discountCapPercent?: number;
+  cashDiscountPercent?: number;
+  priceLists?: Array<{
+    id: number;
+    name: string;
+    type: string;
+    defaultDiscountPercent: number;
+    isDefault: boolean;
+    items: Array<{
+      productId: number | null;
+      categoryId: number | null;
+      minQuantity: number;
+      fixedPrice: number | null;
+      discountPercent: number | null;
+    }>;
+  }>;
   trip?: VanTripSummary;
   assignedVehicle?: VanAssignedVehicle | null;
   vanLocation?: { id: number; name: string };
@@ -31,6 +46,7 @@ export interface VanActiveTripResponse {
     // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: the rep cart prices by
     // customer type ('wholesale' charges wholesale_price).
     customer_type?: string;
+    priceListId?: number | null;
   }[];
   recentSales: {
     id: number;

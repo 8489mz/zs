@@ -12,6 +12,7 @@ import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.
 import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../../core/audit/audit.service';
+import { computeEffectiveSaleLineNetUnit } from './refund-legs-cluster.slice';
 
 export type SubmitFieldReturnBoundDeps = {
   computeAlreadyReturnedQtyBySaleItem(tenantId: string, saleIds: number[]): Promise<Map<number, number>>;
@@ -276,8 +277,7 @@ export class SubmitFieldReturnSlice {
         throw new AppError(`الصنف #${item.productId} لم يتم العثور عليه في الفاتورة الأصلية`, 'ITEM_NOT_IN_SALE', 400);
       }
       const soldQty = Number(line.qty || 0);
-      const lineTotal = Number(line.line_total || 0);
-      const netUnit = soldQty > 0 ? roundMoney(lineTotal / soldQty, moneyDigits) : 0;
+      const netUnit = computeEffectiveSaleLineNetUnit(line, sale, saleLines, moneyDigits);
       if (Number(item.unitPrice) > netUnit + 0.05) {
         await this.fraudRadar?.recordSuspicionEvent({
           tenantId,

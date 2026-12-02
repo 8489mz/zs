@@ -12,6 +12,7 @@ import {
   getOrCreateVanLocation,
   resolveRepLinkedUserId,
 } from './van-common.util';
+import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inventory-batches.helper';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
 
 @Injectable()
@@ -288,6 +289,25 @@ export class VanTransfersService {
           skipGlobalUpdate: false,
           unitCost: Number(prod?.cost_price || 0),
         });
+
+        // FEFO batches travel with stock on inter-van transfers so the receiving rep
+        // can sell batch-tracked goods without hitting INVENTORY_FEFO_STOCK_UNAVAILABLE.
+        await moveVanPharmacyBatchesHelper(
+          trx as unknown as Kysely<Database>,
+          { tenantId, accountId },
+          pid,
+          qty,
+          Number(transfer.from_van_location_id),
+          Number(transfer.to_van_location_id),
+        );
+        await moveVanInventoryBatches(
+          trx as unknown as Kysely<Database>,
+          { tenantId, accountId },
+          pid,
+          qty,
+          Number(transfer.from_van_location_id),
+          Number(transfer.to_van_location_id),
+        );
 
         await moveVanStock(trx, {
           productId: pid,

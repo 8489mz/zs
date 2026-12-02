@@ -102,9 +102,7 @@ export function PosCheckoutDiscountStrip({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: isDiscountLocked
-            ? (isMobile ? 'repeat(2, minmax(0, 1fr))' : '1fr 1fr auto')
-            : 'repeat(2, minmax(0, 1fr))',
+          gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : '1fr 1fr auto',
           gap: '8px',
           alignItems: 'end',
           paddingTop: '6px',
@@ -190,22 +188,22 @@ export function PosCheckoutDiscountStrip({
             style={{ boxSizing: 'border-box', width: '100%', height: '34px', borderRadius: '6px', fontSize: '13.5px', fontWeight: 700, border: '1px solid #cbd5e1', background: (isDiscountLocked || isTerminalApproved || discountBase === 0) ? '#f1f5f9' : '#ffffff', textAlign: 'center' }}
           />
         </label>
-        {isDiscountLocked ? (
-          <Button
-            type="button"
-            variant={pos.discountApprovalGranted ? 'success' : 'secondary'}
-            onClick={() => {
-              if (pos.discountApprovalGranted) return;
-              onManagerPinErrorChange('');
-              onManagerPinDraftChange('');
-              onManagerApprovalOpenChange((current) => !current);
-            }}
-            disabled={pos.discountAuthorizationMutation.isPending}
-            style={{ height: '34px', alignSelf: 'end', fontSize: '12px', gridColumn: isMobile ? '1 / -1' : undefined }}
-          >
-            {pos.discountAuthorizationMutation.isPending ? 'جاري...' : (pos.discountApprovalGranted ? 'معتمد' : 'اعتماد المدير')}
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          variant={pos.discountApprovalGranted ? 'success' : 'secondary'}
+          onClick={() => {
+            if (pos.discountApprovalGranted) return;
+            onManagerPinErrorChange('');
+            onManagerPinDraftChange('');
+            onManagerApprovalOpenChange((current) => !current);
+          }}
+          disabled={pos.discountAuthorizationMutation.isPending}
+          style={{ height: '34px', alignSelf: 'end', fontSize: '12px', gridColumn: isMobile ? '1 / -1' : undefined, whiteSpace: 'nowrap' }}
+        >
+          {pos.discountAuthorizationMutation.isPending
+            ? 'جاري...'
+            : (pos.discountApprovalGranted ? 'معتمد (PIN)' : (isDiscountLocked ? 'اعتماد المدير' : 'اعتماد مشرف (PIN)'))}
+        </Button>
       </div>
     </>
   );

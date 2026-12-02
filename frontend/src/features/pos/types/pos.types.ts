@@ -46,6 +46,8 @@ export interface PosItem {
    * on lines restored from a hold; syncPosCartStock freezes the price of
    * such lines instead of repricing from the current catalog. */
   priceHeldAt?: number;
+  /* Effective unit price resolved from an active customer/default price list. */
+  priceListAppliedPrice?: number;
   /* INV-REST-HOLD-RECALL-TRUTH (R5-B): a held line whose stock ran out is
    * kept and flagged, never silently deleted; submit still enforces stock. */
   heldUnavailable?: boolean;

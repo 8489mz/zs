@@ -112,48 +112,65 @@ export class VanRequisitionDispatchService {
     requisitionId: number,
     reviewedByUserId: number,
   ) {
-    const req = await this.vanRequisitionsService.getRequisitionForDispatch(tenantId, requisitionId);
+    // Atomic single-transaction dispatch: lock the requisition FOR UPDATE first,
+    // check status === 'pending', run the trip open / supplementary load on the
+    // SAME transaction handle, and flip status -> 'dispatched' before commit.
+    // Concurrent double-clicks block on the row lock and fail closed cleanly,
+    // and any failure rolls back both stock movement and status together.
+    return await this.db.transaction().execute(async (trx) => {
+      const trxAny = trx as any;
+      const req = await this.vanRequisitionsService.getRequisitionForDispatch(tenantId, requisitionId, trxAny);
 
-    // Check if the rep already has an active open trip
-    const existingTrip = await this.anyDb
-      .selectFrom('van_sales_trips as vt')
-      .select(['vt.id'])
-      .where('vt.rep_id', '=', Number(req.rep_id))
-      .where('vt.tenant_id', '=', tenantId)
-      .where('vt.status', '=', 'open')
-      .orderBy('vt.id', 'desc')
-      .executeTakeFirst();
+      // Check if the rep already has an active open trip (locked under this same trx)
+      const existingTrip = await trxAny
+        .selectFrom('van_sales_trips as vt')
+        .select(['vt.id'])
+        .where('vt.rep_id', '=', Number(req.rep_id))
+        .where('vt.tenant_id', '=', tenantId)
+        .where('vt.status', '=', 'open')
+        .orderBy('vt.id', 'desc')
+        .forUpdate()
+        .executeTakeFirst();
 
-    let tripId: number;
-    let isSupplementary = false;
+      let tripId: number;
+      let isSupplementary = false;
 
-    if (existingTrip) {
-      // Driver already has an open trip -> Supplementary load into active trip!
-      const loadResult = await this.loadSupplementaryStockToActiveTrip(
-        Number(req.rep_id),
-        tenantId,
-        accountId,
-        Number(existingTrip.id),
-        {
+      if (existingTrip) {
+        // Driver already has an open trip -> Supplementary load into active trip!
+        const loadResult = await this.loadSupplementaryStockToActiveTrip(
+          Number(req.rep_id),
+          tenantId,
+          accountId,
+          Number(existingTrip.id),
+          {
+            sourceWarehouseId: Number(req.source_warehouse_id),
+            items: req.itemsToLoad,
+            notes: req.notes || `صرف وتحميل إضافي (استعواض) بناءً على طلب إذن تحميل #${req.doc_no}`,
+            externalTrx: trx,
+          },
+        );
+        tripId = loadResult.tripId;
+        isSupplementary = true;
+      } else {
+        // Open a fresh trip for the rep
+        const tripResult = await this.openTripAndLoad(Number(req.rep_id), tenantId, accountId, {
           sourceWarehouseId: Number(req.source_warehouse_id),
           items: req.itemsToLoad,
-          notes: req.notes || `صرف وتحميل إضافي (استعواض) بناءً على طلب إذن تحميل #${req.doc_no}`,
-        },
+          notes: req.notes || `صرف وتحميل بناءً على طلب إذن تحميل #${req.doc_no}`,
+          externalTrx: trx,
+        });
+        tripId = tripResult.tripId;
+      }
+
+      await this.vanRequisitionsService.markRequisitionDispatched(
+        tenantId,
+        requisitionId,
+        tripId,
+        reviewedByUserId,
+        trxAny,
       );
-      tripId = loadResult.tripId;
-      isSupplementary = true;
-    } else {
-      // Open a fresh trip for the rep
-      const tripResult = await this.openTripAndLoad(Number(req.rep_id), tenantId, accountId, {
-        sourceWarehouseId: Number(req.source_warehouse_id),
-        items: req.itemsToLoad,
-        notes: req.notes || `صرف وتحميل بناءً على طلب إذن تحميل #${req.doc_no}`,
-      });
-      tripId = tripResult.tripId;
-    }
 
-    await this.vanRequisitionsService.markRequisitionDispatched(tenantId, requisitionId, tripId, reviewedByUserId);
-
-    return { ok: true, requisitionId, tripId, docNo: req.doc_no, isSupplementary };
+      return { ok: true, requisitionId, tripId, docNo: req.doc_no, isSupplementary };
+    });
   }
 }

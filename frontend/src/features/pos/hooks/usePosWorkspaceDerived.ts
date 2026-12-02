@@ -22,7 +22,7 @@ interface PosWorkspaceDerivedParams {
   authUserId?: string | number | null;
   authRole?: string | null;
   authPermissions?: string[];
-  settings?: { currency?: string; taxRate?: number | string; taxMode?: string; allowNegativeStockSales?: unknown; allowSellingBelowStock?: unknown; posMaxDiscountThresholdEnabled?: boolean; posMaxDiscountThresholdType?: string; posMaxDiscountThresholdValue?: number; posSmallDiscountFlatAllowance?: number; loyaltyPointRedeemValue?: number; loyaltyPointsPer100Egp?: number; loyaltyMinRedeemPoints?: number; loyaltyMaxDiscountPercentage?: number; loyaltyEnabled?: boolean; restaurantServiceChargeEnabled?: boolean; restaurantServiceChargePercent?: number } | null;
+  settings?: { currency?: string; taxRate?: number | string; taxMode?: string; cashDiscountPercent?: number | string; cash_discount_percent?: number | string; allowNegativeStockSales?: unknown; allowSellingBelowStock?: unknown; posMaxDiscountThresholdEnabled?: boolean; posMaxDiscountThresholdType?: string; posMaxDiscountThresholdValue?: number; posSmallDiscountFlatAllowance?: number; loyaltyPointRedeemValue?: number; loyaltyPointsPer100Egp?: number; loyaltyMinRedeemPoints?: number; loyaltyMaxDiscountPercentage?: number; loyaltyEnabled?: boolean; restaurantServiceChargeEnabled?: boolean; restaurantServiceChargePercent?: number } | null;
   heldDrafts: Array<unknown>;
   recentProductIds: string[];
   productFilter: PosProductFilter;
@@ -172,8 +172,12 @@ export function usePosWorkspaceDerived(params: PosWorkspaceDerivedParams) {
     tipAmount: params.tipAmount,
     settings: params.settings,
     orderType: params.orderType,
+    paymentType: params.paymentType,
+    paymentChannel: params.paymentChannel,
+    cardAmount: params.cardAmount,
+    transferAmount: params.transferAmount,
     bookDigits,
-  }), [params.cart, params.discount, params.loyaltyPointsRedeemed, params.deliveryFee, params.tipAmount, params.settings, params.orderType, bookDigits]);
+  }), [params.cart, params.discount, params.loyaltyPointsRedeemed, params.deliveryFee, params.tipAmount, params.settings, params.orderType, params.paymentType, params.paymentChannel, params.cardAmount, params.transferAmount, bookDigits]);
 
   const changeAmount = useMemo(() => computeCashChange(
     { cashAmount: params.cashAmount, cardAmount: params.cardAmount, transferAmount: params.transferAmount },
@@ -274,6 +278,9 @@ export function usePosWorkspaceDerived(params: PosWorkspaceDerivedParams) {
   const hasPricePermissionViolation = useMemo(() => {
     if (canEditPrice) return false;
     return params.cart.some((item) => {
+      if (item.priceListAppliedPrice != null && Math.abs(Number(item.price || 0) - Number(item.priceListAppliedPrice)) <= 0.0001) {
+        return false;
+      }
       const baselinePrice = item.priceType === 'retail' && Number(item.qty || 0) === 1
         ? defaultPriceByProductId.get(String(item.productId))
         : undefined;

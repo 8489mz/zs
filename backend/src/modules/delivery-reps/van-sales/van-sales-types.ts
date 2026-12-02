@@ -70,6 +70,7 @@ export type GetActiveTripResult = {
     route?: string;
     assignedRepIds?: number[];
     locationUrl?: string;
+    priceListId?: number | null;
   }[];
   recentSales: any[];
   sales?: any[];
@@ -86,6 +87,21 @@ export type GetActiveTripResult = {
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the tenant rep
   // discount cap % (default 5).
   discountCapPercent: number;
+  cashDiscountPercent: number;
+  priceLists: Array<{
+    id: number;
+    name: string;
+    type: string;
+    defaultDiscountPercent: number;
+    isDefault: boolean;
+    items: Array<{
+      productId: number | null;
+      categoryId: number | null;
+      minQuantity: number;
+      fixedPrice: number | null;
+      discountPercent: number | null;
+    }>;
+  }>;
 };
 
 export type OpenTripAndLoadPayload = {
@@ -93,12 +109,14 @@ export type OpenTripAndLoadPayload = {
   startOdometer?: number;
   items?: { productId: number; qty: number }[];
   notes?: string;
+  externalTrx?: any;
 };
 
 export type LoadSupplementaryStockToActiveTripPayload = {
   sourceWarehouseId?: number;
   items: { productId: number; qty: number; sourceWarehouseId?: number }[];
   notes?: string;
+  externalTrx?: any;
 };
 
 export type ExecuteFieldSalePayload = {

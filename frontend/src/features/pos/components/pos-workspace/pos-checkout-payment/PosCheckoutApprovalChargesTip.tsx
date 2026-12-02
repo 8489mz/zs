@@ -31,7 +31,7 @@ interface PosCheckoutApprovalChargesTipProps {
 
 export function PosCheckoutApprovalChargesTip({
   managerApprovalOpen,
-  isDiscountLocked,
+  isDiscountLocked: _isDiscountLocked,
   pos,
   onInlineManagerApproval,
   managerPinInputRef,
@@ -50,13 +50,13 @@ export function PosCheckoutApprovalChargesTip({
 }: PosCheckoutApprovalChargesTipProps) {
   return (
     <>
-      {managerApprovalOpen && isDiscountLocked && !pos.discountApprovalGranted ? (
+      {managerApprovalOpen && !pos.discountApprovalGranted ? (
         <div className="pos-checkout-manager-approval" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onInlineManagerApproval(); } }}>
-          <label className="field field-wide"><span>رمز اعتماد المدير أو كلمة مرور المدير</span><input ref={managerPinInputRef} type="text" className="secure-password-field" inputMode="numeric" autoComplete="off" value={managerPinDraft} onChange={(event) => { onManagerPinDraftChange(event.target.value); if (managerPinError) onManagerPinErrorChange(''); }} placeholder="أدخل رمز اعتماد المدير أو كلمة مرور المدير" disabled={pos.discountAuthorizationMutation.isPending} /></label>
-          <div className="surface-note">يُستخدم PIN للتحقق فقط داخل هذه الفاتورة، ثم يتم مسحه ولا يُحفظ في المسودة.</div>
+          <label className="field field-wide"><span>رمز اعتماد المدير / المشرف أو كلمة المرور</span><input ref={managerPinInputRef} type="text" className="secure-password-field" inputMode="numeric" autoComplete="off" value={managerPinDraft} onChange={(event) => { onManagerPinDraftChange(event.target.value); if (managerPinError) onManagerPinErrorChange(''); }} placeholder="أدخل رمز اعتماد المدير أو كلمة المرور" disabled={pos.discountAuthorizationMutation.isPending} /></label>
+          <div className="surface-note">يُستخدم PIN للاعتماد داخل هذه الفاتورة فقط (تجاوز سقف الخصم، خصم غير مصرح، أو بيع خارج خط السير)، ثم يُمسح ولا يُحفظ في المسودة.</div>
           {managerPinError ? <div className="error-box">{managerPinError}</div> : null}
           <div className="actions compact-actions">
-            <Button type="button" disabled={pos.discountAuthorizationMutation.isPending} onClick={() => onInlineManagerApproval()}>{pos.discountAuthorizationMutation.isPending ? 'جاري التحقق...' : 'اعتماد الخصم'}</Button>
+            <Button type="button" disabled={pos.discountAuthorizationMutation.isPending} onClick={() => onInlineManagerApproval()}>{pos.discountAuthorizationMutation.isPending ? 'جاري التحقق...' : 'اعتماد المشرف'}</Button>
             <Button type="button" variant="secondary" onClick={() => { onManagerApprovalOpenChange(false); onManagerPinDraftChange(''); onManagerPinErrorChange(''); approvedManagerPinRef.current = ''; }} disabled={pos.discountAuthorizationMutation.isPending}>إلغاء</Button>
           </div>
         </div>

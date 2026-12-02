@@ -4,7 +4,7 @@ import { Database } from '../../../../database/database.types';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../../core/audit/audit.service';
 import { AppError } from '../../../../common/errors/app-error';
 import { AccountingPostingService } from '../../../accounting/accounting-posting.service';
-import { resolveVanMoneyAuditActor } from '../van-common.util';
+import { resolveVanMoneyAuditActor, getOrCreateVanLocation as getOrCreateVanLocationWithDb } from '../van-common.util';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { computeVanLoadAvailableQty, getLocationAvailability } from '../../../../common/utils/location-stock-ledger';
 import { parseRequisitionItems, pendingHoldQtyFor } from '../van-load-availability.helper';
@@ -78,9 +78,11 @@ export class TripOpenLoadService {
       startOdometer?: number;
       items?: { productId: number; qty: number }[];
       notes?: string;
+      externalTrx?: any;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
-    const existingTrip = await this.anyDb
+    const q = payload.externalTrx || this.anyDb;
+    const existingTrip = await q
       .selectFrom('van_sales_trips as vt')
       .select(['vt.id'])
       .where('vt.rep_id', '=', repId)
@@ -96,10 +98,12 @@ export class TripOpenLoadService {
       );
     }
 
-    const vanLoc = await this.getOrCreateVanLocation(repId, tenantId, accountId);
+    const vanLoc = payload.externalTrx
+      ? await getOrCreateVanLocationWithDb(payload.externalTrx, repId, tenantId, accountId)
+      : await this.getOrCreateVanLocation(repId, tenantId, accountId);
     let sourceLocId = payload.sourceWarehouseId ? Number(payload.sourceWarehouseId) : null;
     if (!sourceLocId) {
-      const defaultWh = await this.anyDb
+      const defaultWh = await q
         .selectFrom('stock_locations')
         .select(['id'])
         .where('tenant_id', '=', tenantId)
@@ -111,7 +115,7 @@ export class TripOpenLoadService {
     }
 
     // Lookup rep's assigned vehicle for starting odometer & plate
-    const assignedVehicle = await this.anyDb
+    const assignedVehicle = await q
       .selectFrom('fleet_vehicles')
       .select(['id', 'current_odometer'])
       .where('tenant_id', '=', tenantId)
@@ -123,11 +127,11 @@ export class TripOpenLoadService {
     let totalLoadedCost = 0;
     // Book digits resolved once, before the transaction below opens
     // (D4): the loaded value below rounds at book digits.
-    const moneyDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
+    const moneyDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(q, tenantId));
     // INV-VAN-DAILY-SPLIT-SETTLEMENT: the tenant-local day the trip
     // opens on, resolved on the pool handle before the transaction
     // (P2 pattern) — the trip never spans days silently from here on.
-    const tenantTimezone = await getTenantTimezone(this.anyDb, tenantId);
+    const tenantTimezone = await getTenantTimezone(q, tenantId);
     let createdTripId = 0;
     const hasItemsToLoad = Boolean(payload.items && payload.items.length > 0);
 
@@ -135,11 +139,32 @@ export class TripOpenLoadService {
     // transaction (same pattern as the field-sale row) so the audit
     // row below names the acting rep's linked login — or null with
     // the rep named in the details when the rep has no linked login.
-    const auditActor = await resolveVanMoneyAuditActor(this.anyDb, tenantId, repId);
+    const auditActor = await resolveVanMoneyAuditActor(q, tenantId, repId);
 
-    await this.db
-      .transaction()
-      .execute(async (trx) => {
+    const resolveOpenSystemAuth = async () => {
+      if (!payload.externalTrx) {
+        return this.resolveSystemAuthContext(tenantId, accountId);
+      }
+      const adminUser = await q
+        .selectFrom('users')
+        .select(['id'])
+        .where('tenant_id', '=', tenantId)
+        .where('is_active', '=', true)
+        .orderBy('id', 'asc')
+        .executeTakeFirst()
+        .catch(() => null);
+      return {
+        userId: Number(adminUser?.id || 0),
+        sessionId: 'van-sales-system',
+        username: 'van-sales-system',
+        role: 'admin' as const,
+        permissions: ['accounting'],
+        tenantId,
+        accountId,
+      };
+    };
+
+    const runOpenTx = async (trx: any) => {
         const trxAny = trx as any;
 
         // INV-VAN-TRIP-LOCKED-STATE-RECHECK: the pre-check above runs on
@@ -342,7 +367,7 @@ export class TripOpenLoadService {
 
         // Post van loading stock transfer journal
         if (hasItemsToLoad && totalLoadedCost > 0) {
-          const systemAuth = await this.resolveSystemAuthContext(tenantId, accountId);
+          const systemAuth = await resolveOpenSystemAuth();
           const vanLocRow = await trxAny
             .selectFrom('stock_locations')
             .select(['branch_id'])
@@ -363,8 +388,13 @@ export class TripOpenLoadService {
             systemAuth,
           );
         }
-      })
-      .catch((err: any) => {
+    };
+
+    const execOpenPromise = payload.externalTrx
+      ? runOpenTx(payload.externalTrx)
+      : this.db.transaction().execute(runOpenTx);
+
+    await execOpenPromise.catch((err: any) => {
         // INV-VAN-TRIP-LOCKED-STATE-RECHECK: the unique-index backstop
         // (uq_van_trips_one_open_per_rep) fired — a concurrent open won
         // the race. Translate only that index's violation; any other
@@ -401,9 +431,11 @@ export class TripOpenLoadService {
       sourceWarehouseId?: number;
       items: { productId: number; qty: number; sourceWarehouseId?: number }[];
       notes?: string;
+      externalTrx?: any;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
-    const existingTrip = await this.anyDb
+    const q = payload.externalTrx || this.anyDb;
+    const existingTrip = await q
       .selectFrom('van_sales_trips as vt')
       .selectAll()
       .where('vt.id', '=', tripId)
@@ -416,10 +448,12 @@ export class TripOpenLoadService {
       throw new AppError('رحلة التوزيع المحددة غير موجودة أو تم إغلاقها بالفعل', 'TRIP_NOT_FOUND', 404);
     }
 
-    const vanLoc = await this.getOrCreateVanLocation(repId, tenantId, accountId);
+    const vanLoc = payload.externalTrx
+      ? await getOrCreateVanLocationWithDb(payload.externalTrx, repId, tenantId, accountId)
+      : await this.getOrCreateVanLocation(repId, tenantId, accountId);
     let sourceLocId = payload.sourceWarehouseId ? Number(payload.sourceWarehouseId) : null;
     if (!sourceLocId) {
-      const defaultWh = await this.anyDb
+      const defaultWh = await q
         .selectFrom('stock_locations')
         .select(['id'])
         .where('tenant_id', '=', tenantId)
@@ -434,14 +468,37 @@ export class TripOpenLoadService {
     let totalLoadedCost = 0;
     // Book digits resolved once, before the transaction below opens
     // (D4): the loaded value below rounds at book digits.
-    const moneyDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
+    const moneyDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(q, tenantId));
     const hasItemsToLoad = Boolean(payload.items && payload.items.length > 0);
 
     if (!hasItemsToLoad) {
       return { ok: true, tripId, totalLoadedValue: 0, itemsCount: 0 };
     }
 
-    await this.db.transaction().execute(async (trx) => {
+    const resolveSuppSystemAuth = async () => {
+      if (!payload.externalTrx) {
+        return this.resolveSystemAuthContext(tenantId, accountId);
+      }
+      const adminUser = await q
+        .selectFrom('users')
+        .select(['id'])
+        .where('tenant_id', '=', tenantId)
+        .where('is_active', '=', true)
+        .orderBy('id', 'asc')
+        .executeTakeFirst()
+        .catch(() => null);
+      return {
+        userId: Number(adminUser?.id || 0),
+        sessionId: 'van-sales-system',
+        username: 'van-sales-system',
+        role: 'admin' as const,
+        permissions: ['accounting'],
+        tenantId,
+        accountId,
+      };
+    };
+
+    const runSuppTx = async (trx: any) => {
       const trxAny = trx as any;
 
       if (sourceLocId === vanLoc.id) {
@@ -555,7 +612,7 @@ export class TripOpenLoadService {
 
       // Post van loading stock transfer journal
       if (totalLoadedCost > 0) {
-        const systemAuth = await this.resolveSystemAuthContext(tenantId, accountId);
+        const systemAuth = await resolveSuppSystemAuth();
         const vanLocRow = await trxAny
           .selectFrom('stock_locations')
           .select(['branch_id'])
@@ -576,7 +633,13 @@ export class TripOpenLoadService {
           systemAuth,
         );
       }
-    });
+    };
+
+    if (payload.externalTrx) {
+      await runSuppTx(payload.externalTrx);
+    } else {
+      await this.db.transaction().execute(runSuppTx);
+    }
 
     return {
       ok: true,
