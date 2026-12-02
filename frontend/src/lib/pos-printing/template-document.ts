@@ -45,6 +45,8 @@ export function buildReceiptDocument(options: {
   paidAmount?: number;
   tenderedAmount?: number;
   changeAmount?: number;
+  customerPreviousBalance?: number | null;
+  customerCurrentBalance?: number | null;
   payments?: Sale['payments'];
   loyaltyPointsEarned?: number;
   loyaltyPointsRedeemed?: number;
@@ -182,6 +184,8 @@ export function buildReceiptDocument(options: {
           paidAmount: options.paidAmount,
           tenderedAmount: options.tenderedAmount,
           changeAmount: options.changeAmount,
+          customerPreviousBalance: options.customerPreviousBalance,
+          customerCurrentBalance: options.customerCurrentBalance,
           items: options.items,
           settings: options.settings,
           compact,

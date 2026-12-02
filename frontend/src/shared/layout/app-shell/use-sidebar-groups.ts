@@ -385,7 +385,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'inventory-group',
           label: 'المستودعات وسيارات الفان',
-          itemKeys: ['products', 'product-categories', 'inventory-issue-orders', 'inventory-warehouses', 'inventory'],
+          itemKeys: ['products', 'product-categories', 'inventory-issue-orders', 'inventory-warehouses', 'inventory', 'inventory-batches'],
           iconKey: 'inventory',
         },
         {
@@ -430,6 +430,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
           itemKeys: [
             'inventory',
             'inventory-warehouses',
+            'inventory-batches',
             'inventory-issue-orders',
             'inventory-tree',
             'inventory-bins',
@@ -563,7 +564,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
       ...((settings?.inventoryModuleEnabled !== false && hasInventory) ? [{
         key: 'inventory-group',
         label: t('sidebar.inventory-group', 'المخزون والأصناف'),
-        itemKeys: ['products', 'product-categories', 'inventory-issue-orders', 'inventory-warehouses', 'inventory', 'services'].filter(k => k !== 'services' || settings?.servicesModuleEnabled === true),
+        itemKeys: ['products', 'product-categories', 'inventory-issue-orders', 'inventory-warehouses', 'inventory', 'inventory-batches', 'services'].filter(k => k !== 'services' || settings?.servicesModuleEnabled === true),
         iconKey: 'inventory',
       }] : (settings?.inventoryModuleEnabled === false && (isRetailOrMarketVertical || isRestaurantVertical || isPharmacyVertical || isElectronicsVertical || (!isDedicatedContractingOnly && !isDedicatedMaritimeOnly && !isDedicatedManufacturingOnly))) ? [{
         key: 'inventory-group',

@@ -260,10 +260,18 @@ export function AppShell({ children }: PropsWithChildren) {
     }
 
     if (isWholesaleVanVertical) {
-      // P10 (INV-VAN-GENERAL-FEATURE-OVERRIDES): an overridden tenant gets
-      // the POS + drawer shortcuts too (same pattern as the services branch).
-      const posOverridden = Boolean(tenant?.features?.includes('pos'));
-      return [...dashKeys, 'online-orders', 'van-sales-admin', ...(posOverridden ? ['pos', 'cash-drawer'] : [])];
+      // Wave 3 #17 (P10 / #29 remainder): pos and cashDrawer gate
+      // independently and honor settings.posGrantedByOverride immediately
+      // without forcing logout/relogin to refresh tenant.features.
+      const posOverridden = Boolean(tenant?.features?.includes('pos') || settings?.posGrantedByOverride === true);
+      const cashDrawerOverridden = Boolean(tenant?.features?.includes('cashDrawer') || settings?.posGrantedByOverride === true);
+      return [
+        ...dashKeys,
+        'online-orders',
+        'van-sales-admin',
+        ...(posOverridden ? ['pos'] : []),
+        ...(cashDrawerOverridden ? ['cash-drawer'] : []),
+      ];
     }
 
     if (currentVertical === 'warehousing') {

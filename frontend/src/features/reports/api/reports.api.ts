@@ -247,6 +247,13 @@ export const reportsApi = {
     if (options?.deliveryRepId) params.deliveryRepId = options.deliveryRepId;
     return http<NetProfitReport>(`/api/reports/net-profit${buildQueryString(params)}`);
   },
+  repSupplierSummary: (from: string, to: string, options?: { branchId?: string; locationId?: string; deliveryRepId?: number }) => {
+    const params: Record<string, string | number | undefined | null> = { from, to };
+    if (options?.branchId && options.branchId !== 'all') params.branchId = options.branchId;
+    if (options?.locationId && options.locationId !== 'all') params.locationId = options.locationId;
+    if (options?.deliveryRepId) params.deliveryRepId = options.deliveryRepId;
+    return http<RepSupplierSummaryResponse>(`/api/reports/rep-supplier-summary${buildQueryString(params)}`);
+  },
   inventory: async () => unwrapByKey<InventoryReport>(await http<InventoryReport | { inventory: InventoryReport }>('/api/reports/inventory'), 'inventory', {} as InventoryReport),
   inventoryPage: async (params: ReportInventoryQueryParams) => {
     const response = await http<ReportInventoryPageResponse>(`/api/reports/inventory${buildQueryString(params as Record<string, string | number | undefined | null>)}`);
@@ -373,7 +380,11 @@ export const reportsApi = {
     return http<EmployeeReportDetailsResponse>(`/api/reports/employees/${encodeURIComponent(userId)}/details${buildQueryString(query as Record<string, string | number | undefined | null>)}`);
   },
   products: async () => unwrapArray<Product>(await http<Product[] | { products: Product[] }>('/api/products'), 'products'),
-  debtAging: () => http<DebtAgingResponse>('/api/reports/debt-aging'),
+  debtAging: (options?: { deliveryRepId?: number }) => {
+    const params: Record<string, string | number | undefined | null> = {};
+    if (options?.deliveryRepId) params.deliveryRepId = options.deliveryRepId;
+    return http<DebtAgingResponse>(`/api/reports/debt-aging${buildQueryString(params)}`);
+  },
   demandForecasting: () => http<DemandForecastingResponse>('/api/reports/demand-forecasting'),
   deadStock: async (params: DeadStockQueryParams = {}): Promise<DeadStockResponse> => {
     const query: Record<string, string | number | undefined | null> = {
@@ -579,6 +590,29 @@ export interface DeadStockQueryParams {
   search?: string;
   page?: number;
   pageSize?: number;
+}
+
+export interface RepSupplierSummaryResponse {
+  from: string;
+  to: string;
+  salesByRep: Array<{
+    repId: number | null;
+    repName: string | null;
+    salesCount: number;
+    totalAmount: number;
+  }>;
+  purchasesBySupplier: Array<{
+    supplierId: number | null;
+    supplierName: string | null;
+    purchasesCount: number;
+    totalAmount: number;
+  }>;
+  totals: {
+    salesCount: number;
+    salesTotal: number;
+    purchasesCount: number;
+    purchasesTotal: number;
+  };
 }
 
 export interface DebtAgingBucketSummary {

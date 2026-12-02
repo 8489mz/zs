@@ -25,6 +25,7 @@ interface CustomerOption {
   name: string;
   phone?: string;
   customerCode?: string;
+  balance?: number;
 }
 
 interface VanSalesHistoryTabProps {
@@ -48,10 +49,11 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | ''>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [tripOnly, setTripOnly] = useState(false);
+  const [discountedOnly, setDiscountedOnly] = useState(false);
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   const { data, isLoading, isRefetching, refetch } = useQuery<{ ok: boolean; sales: DriverSaleHistoryItem[] }>({
-    queryKey: ['driver-sales-history', dateScope, selectedCustomerId, paymentFilter, searchQuery, tripOnly ? tripId : undefined],
+    queryKey: ['driver-sales-history', dateScope, selectedCustomerId, paymentFilter, searchQuery, tripOnly ? tripId : undefined, discountedOnly],
     queryFn: () =>
       vanSalesApi.getDriverSales({
         dateScope,
@@ -59,6 +61,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
         paymentMethod: paymentFilter !== 'all' ? paymentFilter : undefined,
         search: searchQuery.trim() || undefined,
         tripId: tripOnly && tripId ? tripId : undefined,
+        discountedOnly: discountedOnly || undefined,
       }),
     staleTime: 15000,
     refetchOnWindowFocus: false,
@@ -113,27 +116,43 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
     };
   }, [sales]);
 
+  const buildReceiptPayload = (sale: DriverSaleHistoryItem): VanSaleReceiptData => {
+    const matchedCustomer = sale.customerId
+      ? customers.find((c) => Number(c.id) === Number(sale.customerId))
+      : undefined;
+    const preSaleBalance =
+      sale.customerTotalBalance != null
+        ? Number(sale.customerTotalBalance)
+        : matchedCustomer?.balance != null
+          ? Math.round((Number(matchedCustomer.balance) - Number(sale.remainingCredit || 0)) * 100) / 100
+          : undefined;
+    return {
+      docNo: sale.docNo,
+      saleId: sale.id,
+      total: sale.total,
+      subtotal: sale.subtotal,
+      discount: sale.discount,
+      paymentMethod: sale.paymentMethod,
+      paidAmount: sale.paidAmount,
+      remainingCredit: sale.remainingCredit,
+      customerName: sale.customerName,
+      customerPhone: sale.customerPhone || undefined,
+      customerCode: sale.customerCode || undefined,
+      customerAddress: sale.customerAddress || undefined,
+      customerTotalBalance: preSaleBalance,
+      itemsCount: sale.itemsCount,
+      packagingBreakdown: sale.packagingBreakdown || undefined,
+      deliveryProofPhoto: sale.deliveryProofPhoto || undefined,
+      items: sale.items,
+      repName: sale.repName,
+      vehiclePlate: sale.vehiclePlate || undefined,
+      date: sale.createdAt,
+    };
+  };
+
   const handleReprintReceipt = (sale: DriverSaleHistoryItem) => {
     try {
-      const receiptData: VanSaleReceiptData = {
-        docNo: sale.docNo,
-        saleId: sale.id,
-        total: sale.total,
-        paymentMethod: sale.paymentMethod,
-        paidAmount: sale.paidAmount,
-        remainingCredit: sale.remainingCredit,
-        customerName: sale.customerName,
-        customerPhone: sale.customerPhone || undefined,
-        customerCode: sale.customerCode || undefined,
-        customerAddress: sale.customerAddress || undefined,
-        itemsCount: sale.itemsCount,
-        packagingBreakdown: sale.packagingBreakdown || undefined,
-        deliveryProofPhoto: sale.deliveryProofPhoto || undefined,
-        items: sale.items,
-        repName: sale.repName,
-        vehiclePlate: sale.vehiclePlate || undefined,
-        date: sale.createdAt,
-      };
+      const receiptData = buildReceiptPayload(sale);
 
       printVanSaleThermalReceipt(receiptData, { storeName, widthMm: 80 });
       toast.success(`تم إرسال إيصال الفاتورة #${sale.docNo} لطابعة الـ 80 مم`);
@@ -143,28 +162,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
   };
 
   const handleOpenReceiptModal = (sale: DriverSaleHistoryItem) => {
-    const receiptData: VanSaleReceiptData = {
-      docNo: sale.docNo,
-      saleId: sale.id,
-      total: sale.total,
-      subtotal: sale.subtotal,
-      discount: sale.discount,
-      paymentMethod: sale.paymentMethod,
-      paidAmount: sale.paidAmount,
-      remainingCredit: sale.remainingCredit,
-      customerName: sale.customerName,
-      customerPhone: sale.customerPhone || undefined,
-      customerCode: sale.customerCode || undefined,
-      customerAddress: sale.customerAddress || undefined,
-      itemsCount: sale.itemsCount,
-      packagingBreakdown: sale.packagingBreakdown || undefined,
-      deliveryProofPhoto: sale.deliveryProofPhoto || undefined,
-      items: sale.items,
-      repName: sale.repName,
-      vehiclePlate: sale.vehiclePlate || undefined,
-      date: sale.createdAt,
-    };
-    onViewReceipt(receiptData);
+    onViewReceipt(buildReceiptPayload(sale));
   };
 
   const handleShareWhatsApp = (sale: DriverSaleHistoryItem) => {
@@ -173,27 +171,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
       handleOpenReceiptModal(sale);
       return;
     }
-    const receiptData: VanSaleReceiptData = {
-      docNo: sale.docNo,
-      saleId: sale.id,
-      total: sale.total,
-      subtotal: sale.subtotal,
-      discount: sale.discount,
-      paymentMethod: sale.paymentMethod,
-      paidAmount: sale.paidAmount,
-      remainingCredit: sale.remainingCredit,
-      customerName: sale.customerName,
-      customerPhone: sale.customerPhone || undefined,
-      customerCode: sale.customerCode || undefined,
-      customerAddress: sale.customerAddress || undefined,
-      itemsCount: sale.itemsCount,
-      packagingBreakdown: sale.packagingBreakdown || undefined,
-      deliveryProofPhoto: sale.deliveryProofPhoto || undefined,
-      items: sale.items,
-      repName: sale.repName,
-      vehiclePlate: sale.vehiclePlate || undefined,
-      date: sale.createdAt,
-    };
+    const receiptData = buildReceiptPayload(sale);
     const message = formatVanSaleShareMessage(receiptData, { storeName });
     const target = cleanWhatsAppPhone(sale.customerPhone);
     if (!target) {
@@ -416,7 +394,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
           )}
         </div>
 
-        {/* ROW 2: PAYMENT METHOD PILLS */}
+        {/* ROW 2: PAYMENT METHOD PILLS + DISCOUNTED ONLY TOGGLE */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexWrap: 'wrap' }}>
           <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', marginInlineEnd: '4px' }}>{t('delivery_reps.van_sales_history_tab.s17', "الدفع:")}</span>
           {[
@@ -450,6 +428,26 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setDiscountedOnly((prev) => !prev)}
+            style={{
+              padding: '2px 8px',
+              borderRadius: '6px',
+              fontSize: '11px',
+              fontWeight: 600,
+              border: '1px solid',
+              borderColor: discountedOnly ? '#170e5e' : '#cbd5e1',
+              backgroundColor: discountedOnly ? '#170e5e' : '#f8fafc',
+              color: discountedOnly ? '#ffffff' : '#334155',
+              cursor: 'pointer',
+              height: '26px',
+              boxSizing: 'border-box',
+              marginInlineStart: 'auto',
+            }}
+          >
+            {t('delivery_reps.van_sales_history_tab.s47', "المخصومة فقط")}
+          </button>
         </div>
 
         {/* ROW 3: SEARCH & CUSTOMER COMBOBOX */}

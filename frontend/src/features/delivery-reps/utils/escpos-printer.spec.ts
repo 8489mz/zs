@@ -123,4 +123,14 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
     localStorage.setItem(BLUETOOTH_PRINTER_WIDTH_KEY, 'nonsense');
     expect(resolveBluetoothPrinterWidth()).toBe('80mm');
   });
+
+  it('Wave 3 #20: emits ESC/POS GS k CODE128 barcode command for the invoice number', () => {
+    const bytes = EscPosPrinterUtil.generateReceiptBytes(sampleReceipt, '80mm');
+    // Look for GS k 73 <len> 0x7b 0x42 followed by 'VAN-261201-0001'
+    const seq = [0x1d, 0x6b, 73, 17, 0x7b, 0x42];
+    const idx = bytes.findIndex((_, i) => seq.every((b, offset) => bytes[i + offset] === b));
+    expect(idx).toBeGreaterThan(-1);
+    const decoded = decode(bytes);
+    expect(decoded).toContain('VAN-261201-0001');
+  });
 });

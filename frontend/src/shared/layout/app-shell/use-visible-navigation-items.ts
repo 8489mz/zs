@@ -89,6 +89,7 @@ export function useVisibleNavigationItems({
       'product-modifiers': t('sidebar.product-modifiers', 'خيارات الأصناف'),
       'pricing-center': t('sidebar.pricing-center', 'مركز التسعير'),
       'inventory-warehouses': t('sidebar.inventory-warehouses', 'المستودعات والفروع'),
+      'inventory-batches': t('sidebar.inventory-batches', 'دفعات الصلاحية (FEFO)'),
       'inventory-bins': t('sidebar.inventory-bins', 'الأرفف والتخزين'),
       'inventory-tree': t('sidebar.inventory-tree', 'شجرة المخازن'),
       inventory: t('sidebar.inventory', 'جرد وتسويات المخزون'),
@@ -291,7 +292,7 @@ export function useVisibleNavigationItems({
             'installments',
           ];
           if (settings?.inventoryModuleEnabled !== true) {
-            maritimeDisallowed.push('pricing-center', 'products', 'product-categories', 'inventory', 'inventory-warehouses', 'inventory-bins', 'inventory-tree', 'inventory-issue-orders', 'inventory-issue-order-new', 'reports-inventory');
+            maritimeDisallowed.push('pricing-center', 'products', 'product-categories', 'inventory', 'inventory-batches', 'inventory-warehouses', 'inventory-bins', 'inventory-tree', 'inventory-issue-orders', 'inventory-issue-order-new', 'reports-inventory');
           }
           if (maritimeDisallowed.includes(item.key)) return false;
           if (item.key?.startsWith('contracting-') || item.key === 'contracting' || item.key?.startsWith('pharmacy-') || item.key?.startsWith('manufacturing-') || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
@@ -324,7 +325,7 @@ export function useVisibleNavigationItems({
         }
 
         if (isServicesVertical) {
-          if (['pos', 'cash-drawer', 'kds', 'displays', 'signage', 'product-modifiers', 'products', 'product-categories', 'inventory', 'inventory-warehouses', 'inventory-bins', 'inventory-tree', 'inventory-issue-orders', 'inventory-issue-order-new', 'reports-inventory', 'delivery-reps', 'trade-in', 'imei-history', 'maintenance', 'purchases-reorder'].includes(item.key)) return false;
+          if (['pos', 'cash-drawer', 'kds', 'displays', 'signage', 'product-modifiers', 'products', 'product-categories', 'inventory', 'inventory-batches', 'inventory-warehouses', 'inventory-bins', 'inventory-tree', 'inventory-issue-orders', 'inventory-issue-order-new', 'reports-inventory', 'delivery-reps', 'trade-in', 'imei-history', 'maintenance', 'purchases-reorder'].includes(item.key)) return false;
           if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || item.key?.startsWith('pharmacy-') || item.key?.startsWith('manufacturing-') || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
         }
 
@@ -380,13 +381,11 @@ export function useVisibleNavigationItems({
         if (item.key === 'displays' && (settings?.restaurantModuleEnabled !== true || !hasFeature('restaurant'))) return false;
         // POS & Retail Sales gating:
         // P10 (INV-VAN-GENERAL-FEATURE-OVERRIDES): a super-admin override
-        // grant (visible in tenant.features, which the backend builds
-        // override-aware) opens the item even where the module switch is
-        // off or the vertical blocks it; without a grant the old rules
-        // stand. The direct features check (not hasFeature) keeps the
-        // platform-admin bypass out of this gate.
-        if (item.key === 'pos' && (settings?.posModuleEnabled === false || isWholesaleVanVertical || isWarehousingVertical) && !tenant?.features?.includes('pos')) return false;
-        if (item.key === 'cash-drawer' && (settings?.posModuleEnabled === false || isWholesaleVanVertical || isWarehousingVertical) && !tenant?.features?.includes('cashDrawer')) return false;
+        // grant (visible in tenant.features or settings.posGrantedByOverride)
+        // opens the item even where the module switch is off or the vertical
+        // blocks it; without a grant the old rules stand.
+        if (item.key === 'pos' && (settings?.posModuleEnabled === false || isWholesaleVanVertical || isWarehousingVertical) && !isPosFeatureGranted) return false;
+        if (item.key === 'cash-drawer' && (settings?.posModuleEnabled === false || isWholesaleVanVertical || isWarehousingVertical) && !isCashDrawerFeatureGranted) return false;
         if ((item.key === 'sales' || item.key === 'returns') && settings?.posModuleEnabled === false && !isWholesaleVanVertical && !isWarehousingVertical && !isImportVertical && !isEnterpriseCommerceActive) return false;
         if (item.key === 'customers' && settings?.posModuleEnabled === false && !isEnterpriseCommerceActive && settings?.installmentsModuleEnabled === false && !isContractingVertical && !isMaritimeVertical && !isManufacturingVertical && !isImportVertical && !isWholesaleVanVertical && !isWarehousingVertical) return false;
 
@@ -409,7 +408,7 @@ export function useVisibleNavigationItems({
 
         // Inventory warehouse-specific gating:
         if ((item.key === 'inventory-tree' || item.key === 'inventory-bins' || item.key === 'inventory-issue-orders' || item.key === 'inventory-issue-order-new') && !isContractingVertical && !isManufacturingVertical && !isImportVertical && !isWarehousingVertical && !isEnterpriseCommerceActive) return false;
-        if ((item.key === 'inventory' || item.key === 'inventory-warehouses' || item.key === 'reports-inventory') && !isContractingVertical && !isManufacturingVertical && !isImportVertical && !isWarehousingVertical && (settings?.inventoryModuleEnabled === false || (!hasFeature('inventory') && settings?.inventoryModuleEnabled !== true))) return false;
+        if ((item.key === 'inventory' || item.key === 'inventory-batches' || item.key === 'inventory-warehouses' || item.key === 'reports-inventory') && !isContractingVertical && !isManufacturingVertical && !isImportVertical && !isWarehousingVertical && (settings?.inventoryModuleEnabled === false || (!hasFeature('inventory') && settings?.inventoryModuleEnabled !== true))) return false;
 
         // Products catalog gating (products, product-new, product-categories, pricing-center):
         if ((item.key === 'products' || item.key === 'product-new' || item.key === 'product-categories' || item.key === 'pricing-center') && !isContractingVertical && !isManufacturingVertical && !isImportVertical && !isRetailOrMarketVertical && !isRestaurantVertical && !isPharmacyVertical && !isElectronicsVertical && !isWarehousingVertical && !hasFeature('catalog') && !hasFeature('products') && !hasFeature('inventory')) return false;

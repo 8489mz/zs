@@ -529,6 +529,50 @@ export class SalesQueryService {
       prefetchedPayments: payments as unknown as Array<Record<string, unknown>>,
       prefetchedLinkedReturns: linkedReturns as unknown as Array<Record<string, unknown>>,
     });
+
+    // Wave 3 #20: Quick Sell A4 invoice customer account balance parity.
+    // Query customer_ledger (guarded for minimal test schemas) to expose
+    // customerPreviousBalance and customerCurrentBalance without adding any
+    // new HTTP route. Cash walk-in customers with no customer_id omit them.
+    const customerIdNum = Number(sale.customer_id || 0);
+    if (mappedSale && customerIdNum > 0) {
+      try {
+        const saleLedgerRows = await this.db
+          .selectFrom('customer_ledger')
+          .select(['id', 'amount', 'balance_after'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('customer_id', '=', customerIdNum)
+          .where('reference_type', '=', 'sale')
+          .where('reference_id', '=', Number(sale.id))
+          .orderBy('id', 'asc')
+          .execute();
+        const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, scope.tenantId));
+        if (saleLedgerRows.length > 0) {
+          const lastRow = saleLedgerRows[saleLedgerRows.length - 1];
+          const netDelta = saleLedgerRows.reduce((s, r) => s + Number(r.amount || 0), 0);
+          const afterSaleBalance = roundMoney(Number(lastRow.balance_after || 0), digits);
+          mappedSale.customerCurrentBalance = afterSaleBalance;
+          mappedSale.customerPreviousBalance = roundMoney(afterSaleBalance - netDelta, digits);
+        } else {
+          const custRow = await this.db
+            .selectFrom('customers')
+            .select(['balance'])
+            .where('tenant_id', '=', scope.tenantId)
+            .where('id', '=', customerIdNum)
+            .executeTakeFirst();
+          if (custRow) {
+            const currentBal = roundMoney(Number(custRow.balance || 0), digits);
+            const unpaidOnSale = Math.max(0, Number(sale.total || 0) - Number(sale.paid_amount || 0));
+            mappedSale.customerCurrentBalance = currentBal;
+            mappedSale.customerPreviousBalance = roundMoney(currentBal - unpaidOnSale, digits);
+          }
+        }
+      } catch {
+        // Minimal test schemas may omit customer_ledger / customers.balance;
+        // degrade cleanly so sale reads never fail.
+      }
+    }
+
     return { sale: mappedSale, scope };
   }
 

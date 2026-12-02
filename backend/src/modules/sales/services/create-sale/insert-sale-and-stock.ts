@@ -172,17 +172,23 @@ export class InsertSaleAndStockService {
         card_scheme: normalized.cardScheme || null,
         card_last_four: normalized.cardLastFour || null,
         pager_number: normalized.pagerNumber || null,
-        // INV-REST-SHIFT-CLOSE-CONTROL (I24/I26) + clock P2: station
-        // code for shift attribution, and the business timestamp
-        // (INV-OFFLINE-SYNC-SERVER-TIMESTAMP: for an offline sale
-        // the server sync instant, never the client-claimed offline
-        // date) + received_at for audit. The client-claimed
-        // offlineCreatedAt stays only in the reconciliation audit
-        // metadata below, as evidence. An online sale carries
-        // neither stamp and falls back to the column defaults,
-        // exactly as before.
+        // INV-REST-SHIFT-CLOSE-CONTROL (I24/I26) + Wave 3 #14 (offline
+        // sale actual business date): for an offline sync sale with a
+        // validated offlineCreatedAt (bounded by validateOfflineCreatedAt),
+        // created_at records the actual offline sale timestamp (clamped
+        // <= serverSyncAt so a future device clock never pushes a sale
+        // forward), matching van portal execute-field-sale-internal.ts.
+        // received_at and all audit/accounting/shift/offer decisions stay
+        // strictly on serverSyncAt. An online sale carries neither stamp.
         pos_terminal_code: posTerminalCode,
-        ...offlineSaleTimestamps(ctx.isOfflineSyncSale ? serverSyncAt : null),
+        ...offlineSaleTimestamps(
+          ctx.isOfflineSyncSale
+            ? offlineCreatedAt && offlineCreatedAt.getTime() <= serverSyncAt.getTime()
+              ? offlineCreatedAt
+              : serverSyncAt
+            : null,
+          serverSyncAt,
+        ),
         tenant_id: scope.tenantId,
         account_id: scope.accountId,
       } as any)
@@ -201,11 +207,15 @@ export class InsertSaleAndStockService {
         .executeTakeFirst();
       if (!linkedReturn) throw new AppError('تعذر ربط طرفَي الاستبدال', 'EXCHANGE_LINK_FAILED', 409);
     }
-    // INV-OFFLINE-SYNC-SERVER-TIMESTAMP: the doc number is dated
-    // on the server sync day, never on the client-claimed offline
-    // day — a device clock set days back must not mint a number
-    // in a past day's sequence.
-    const docNo = await this.generateSaleDocNo(trx, id, scope.tenantId, serverSyncAt);
+    // Wave 3 #14: date the offline sale document number on the clamped
+    // actual offline sale day (never in the future) so daily sales
+    // lists, targets and trip reconciliation group the invoice under
+    // the day it was actually sold while received_at preserves sync time.
+    const docDate =
+      ctx.isOfflineSyncSale && offlineCreatedAt && offlineCreatedAt.getTime() <= serverSyncAt.getTime()
+        ? offlineCreatedAt
+        : serverSyncAt;
+    const docNo = await this.generateSaleDocNo(trx, id, scope.tenantId, docDate);
     await trx
       .updateTable('sales')
       .set({ doc_no: docNo, updated_at: sql`NOW()` })

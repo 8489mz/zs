@@ -226,6 +226,73 @@ export function DeliveryRepPerformance({ repId }: { repId: number | null }) {
               </div>
             </div>
           )}
+
+          {/* Wave 3 #16: render daily unsettled due breakdown & target history */}
+          {(lifetimeQuery.data.dueByDay?.length > 0 || lifetimeQuery.data.targetsHistory?.length > 0) && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '12px', marginTop: '4px' }}>
+              {lifetimeQuery.data.dueByDay?.length > 0 && (
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+                  <div style={{ padding: '8px 12px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
+                    {t('delivery_reps.delivery_rep_performance.s28', "تفصيل المستحق النقدي حسب اليوم (الرحلات غير المسواة)")}
+                  </div>
+                  <div style={{ overflowX: 'auto', maxHeight: '240px' }} className="thin-scrollbar">
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px', textAlign: 'right' }}>
+                      <thead>
+                        <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                          <th style={{ padding: '6px 10px' }}>اليوم</th>
+                          <th style={{ padding: '6px 10px' }}>مبيعات كاش</th>
+                          <th style={{ padding: '6px 10px' }}>تحصيلات</th>
+                          <th style={{ padding: '6px 10px' }}>مرتجعات</th>
+                          <th style={{ padding: '6px 10px' }}>المستحق</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {lifetimeQuery.data.dueByDay.map((d) => (
+                          <tr key={d.businessDay} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td dir="ltr" style={{ padding: '6px 10px', fontWeight: 700, color: '#0f172a', textAlign: 'right' }}>{d.businessDay}</td>
+                            <td dir="ltr" style={{ padding: '6px 10px', textAlign: 'right' }}>{Number(d.cashSales || 0).toFixed(2)}</td>
+                            <td dir="ltr" style={{ padding: '6px 10px', textAlign: 'right' }}>{Number(d.collections || 0).toFixed(2)}</td>
+                            <td dir="ltr" style={{ padding: '6px 10px', textAlign: 'right', color: '#dc2626' }}>{Number(d.refunds || 0).toFixed(2)}</td>
+                            <td dir="ltr" style={{ padding: '6px 10px', fontWeight: 800, color: Number(d.due || 0) > 0 ? '#dc2626' : '#15803d', textAlign: 'right' }}>{Number(d.due || 0).toFixed(2)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {lifetimeQuery.data.targetsHistory?.length > 0 && (
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+                  <div style={{ padding: '8px 12px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
+                    {t('delivery_reps.delivery_rep_performance.s29', "سجل الأهداف الشهرية (Targets History)")}
+                  </div>
+                  <div style={{ overflowX: 'auto', maxHeight: '240px' }} className="thin-scrollbar">
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px', textAlign: 'right' }}>
+                      <thead>
+                        <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                          <th style={{ padding: '6px 10px' }}>الشهر</th>
+                          <th style={{ padding: '6px 10px' }}>هدف المبيعات</th>
+                          <th style={{ padding: '6px 10px' }}>هدف التحصيل</th>
+                          <th style={{ padding: '6px 10px' }}>الزيارات</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {lifetimeQuery.data.targetsHistory.map((tg) => (
+                          <tr key={tg.periodMonth} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td dir="ltr" style={{ padding: '6px 10px', fontWeight: 700, color: '#0f172a', textAlign: 'right' }}>{tg.periodMonth}</td>
+                            <td dir="ltr" style={{ padding: '6px 10px', fontWeight: 700, textAlign: 'right' }}>{Number(tg.targetAmount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
+                            <td dir="ltr" style={{ padding: '6px 10px', textAlign: 'right' }}>{tg.collectionTarget == null ? '—' : Number(tg.collectionTarget).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
+                            <td dir="ltr" style={{ padding: '6px 10px', textAlign: 'right' }}>{tg.visitsTarget == null ? '—' : tg.visitsTarget}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

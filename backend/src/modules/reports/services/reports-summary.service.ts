@@ -48,24 +48,55 @@ export class ReportsSummaryService {
     };
   }
 
-  async debtAgingReport(auth: AuthContext): Promise<Record<string, unknown>> {
+  async debtAgingReport(auth: AuthContext, deliveryRepId?: number): Promise<Record<string, unknown>> {
     const tenantId = this.tenantId(auth);
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
     const toAgingMoney = (amount: number) => toMoney(amount, digits);
     const now = new Date();
 
-    const customerRows = await this.db
+    const rawCustomerRows = await this.db
       .selectFrom('customers')
-      .select(['id', 'name', 'phone', 'balance', 'credit_limit'])
+      .select(['id', 'name', 'phone', 'balance', 'credit_limit', 'metadata'])
       .where('tenant_id', '=', tenantId)
       .where('balance', '>', 0)
       .orderBy('balance', 'desc')
       .execute();
 
+    // Optional rep/route scoping (Wave 3 #16): keep only customers whose
+    // metadata assigns them to deliveryRepId OR who have posted credit
+    // invoices with that rep. When omitted, return all indebted customers.
+    let customerRows = rawCustomerRows;
+    if (deliveryRepId && deliveryRepId > 0) {
+      const servedRows = await this.db
+        .selectFrom('sales')
+        .select(['customer_id'])
+        .where('tenant_id', '=', tenantId)
+        .where('delivery_rep_id', '=', deliveryRepId)
+        .where('customer_id', 'is not', null)
+        .distinct()
+        .execute();
+      const servedIds = new Set(servedRows.map((r) => Number(r.customer_id)));
+      customerRows = rawCustomerRows.filter((cust) => {
+        if (servedIds.has(Number(cust.id))) return true;
+        let meta: Record<string, unknown> = {};
+        try {
+          meta = typeof cust.metadata === 'string' ? JSON.parse(cust.metadata) : (cust.metadata as Record<string, unknown>) || {};
+        } catch {
+          meta = {};
+        }
+        if (Number(meta.assigned_rep_id || 0) === deliveryRepId) return true;
+        if (Array.isArray(meta.assigned_rep_ids)) {
+          return meta.assigned_rep_ids.some((id) => Number(id) === deliveryRepId);
+        }
+        return false;
+      });
+    }
+
     const cutoff31 = new Date(now.getTime() - 31 * 24 * 60 * 60 * 1000);
     const cutoff61 = new Date(now.getTime() - 61 * 24 * 60 * 60 * 1000);
     const cutoff91 = new Date(now.getTime() - 91 * 24 * 60 * 60 * 1000);
-    const customerAging = customerRows.length
+    const customerIds = customerRows.map((c) => Number(c.id));
+    const customerAging = customerIds.length
       ? await sql<{
           partner_id: number;
           current_amount: number;
@@ -83,6 +114,7 @@ export class ReportsSummaryService {
         from sales s
         join customers c on c.id = s.customer_id and c.tenant_id = s.tenant_id
         where s.tenant_id = ${tenantId} and c.balance > 0
+          and s.customer_id in (${sql.join(customerIds)})
           and s.payment_type = 'credit' and s.status = 'posted'
           and s.total - coalesce(s.paid_amount, 0) > 0
       ), allocated as (

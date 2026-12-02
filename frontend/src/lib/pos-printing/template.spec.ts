@@ -220,4 +220,17 @@ describe('Receipt Printing A4 invoice parity (Quick Sell)', () => {
     expect(doc.html).not.toContain('رصيد سابق');
     expect(doc.html).not.toContain('الرصيد الحالي');
   });
+
+  it('Wave 3 #20: prints customer previous & current balance block on A4 when ledger balances are supplied', () => {
+    const doc = buildReceiptDocument({
+      ...a4Options,
+      paymentType: 'credit',
+      customerPreviousBalance: 1200,
+      customerCurrentBalance: 5370,
+      items: [{ name: 'شاي العروسة 250جم', qty: 10, price: 417, total: 4170 }],
+    });
+    expect(doc.html).toContain('receipt-customer-balance-block');
+    expect(doc.html).toContain('الرصيد السابق');
+    expect(doc.html).toContain('الرصيد الحالي');
+  });
 });

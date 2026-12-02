@@ -22,7 +22,11 @@ import { boundedPage } from '../../common/utils/bounded-page';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../accounting/engines/money-minor-units.engine';
 import { discountedSaleSql } from '../../common/utils/sales-discount-filter.helper';
-import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
+import {
+  getTenantTimezone,
+  tenantDayEndInstant,
+  tenantDayStartInstant,
+} from '../../common/utils/tenant-timezone.util';
 import { getBusinessDayBounds } from '../reports/helpers/reports-range.helper';
 // INV-VAN-PROFIT-REP-REPORTING: the lifetime per-day due reuses P1's
 // bucketing engine on rep-wide rows (same cash-portion rule, same
@@ -139,14 +143,24 @@ export class DeliveryRepsReadsService {
       }
     }
 
-    if (filters?.dateFrom) {
-      query = query.where('sales.created_at', '>=', new Date(filters.dateFrom));
-    }
-
-    if (filters?.dateTo) {
-      const dateTo = new Date(filters.dateTo);
-      dateTo.setHours(23, 59, 59, 999);
-      query = query.where('sales.created_at', '<=', dateTo);
+    if (filters?.dateFrom || filters?.dateTo) {
+      const timezone = await getTenantTimezone(this.db, tenantId);
+      if (filters?.dateFrom) {
+        const raw = String(filters.dateFrom).trim();
+        const fromInstant = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? tenantDayStartInstant(raw, timezone) : new Date(raw);
+        query = query.where('sales.created_at', '>=', fromInstant);
+      }
+      if (filters?.dateTo) {
+        const raw = String(filters.dateTo).trim();
+        let toInstant: Date;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+          toInstant = tenantDayEndInstant(raw, timezone);
+        } else {
+          toInstant = new Date(raw);
+          toInstant.setHours(23, 59, 59, 999);
+        }
+        query = query.where('sales.created_at', '<=', toInstant);
+      }
     }
 
     // INV-VAN-PROFIT-REP-REPORTING: discounted-invoices-only — the
@@ -214,14 +228,24 @@ export class DeliveryRepsReadsService {
       .where('s.delivery_rep_id', '=', repId)
       .where('s.delivery_status', '=', 'settled');
 
-    if (filters?.dateFrom) {
-      query = query.where('s.settled_at', '>=', new Date(filters.dateFrom));
-    }
-
-    if (filters?.dateTo) {
-      const dateTo = new Date(filters.dateTo);
-      dateTo.setHours(23, 59, 59, 999);
-      query = query.where('s.settled_at', '<=', dateTo);
+    if (filters?.dateFrom || filters?.dateTo) {
+      const timezone = await getTenantTimezone(this.db, tenantId);
+      if (filters?.dateFrom) {
+        const raw = String(filters.dateFrom).trim();
+        const fromInstant = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? tenantDayStartInstant(raw, timezone) : new Date(raw);
+        query = query.where('s.settled_at', '>=', fromInstant);
+      }
+      if (filters?.dateTo) {
+        const raw = String(filters.dateTo).trim();
+        let toInstant: Date;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+          toInstant = tenantDayEndInstant(raw, timezone);
+        } else {
+          toInstant = new Date(raw);
+          toInstant.setHours(23, 59, 59, 999);
+        }
+        query = query.where('s.settled_at', '<=', toInstant);
+      }
     }
 
     const settlements = await query
@@ -390,10 +414,11 @@ export class DeliveryRepsReadsService {
     const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
     const money = (v: unknown): number => roundMoney(Number(v || 0), bookDigits);
     const todayBounds = getBusinessDayBounds(new Date(), timezone);
-    const now = new Date();
-    const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    const monthKey = todayBounds.key.slice(0, 7);
+    const [monthYear, monthNum] = monthKey.split('-').map(Number);
+    const lastDayOfMonth = new Date(Date.UTC(monthYear, monthNum, 0)).getUTCDate();
+    const monthStart = tenantDayStartInstant(`${monthKey}-01`, timezone);
+    const monthEnd = tenantDayEndInstant(`${monthKey}-${String(lastDayOfMonth).padStart(2, '0')}`, timezone);
 
     const salesBase = () =>
       this.db
@@ -499,17 +524,31 @@ export class DeliveryRepsReadsService {
         .execute(),
     ]);
 
-    // Per-day due, rep-wide: the same three row sets P1's
-    // computeTripDayBuckets reads per trip, bucketed by the same
-    // engine — so the sum over days equals the sum of
-    // getTripDueByDay over the rep's trips.
+    // Per-day unsettled cash due, rep-wide: mirrors computeTripDayBuckets
+    // across all UNSETTLED trips/orders so settled trips, cancelled/voided
+    // sales, non-cash collections (InstaPay/card/wallet), and pending or
+    // rejected field returns never inflate the rep's outstanding due.
     const dueSales = await this.db
-      .selectFrom('sales')
-      .select(['id', 'created_at', 'total', 'payment_type', 'payment_channel'])
-      .where('delivery_rep_id', '=', repId)
-      .where('tenant_id', '=', tenantId)
-      .orderBy('created_at', 'asc')
-      .orderBy('id', 'asc')
+      .selectFrom('sales as s')
+      .leftJoin('van_sales_trips as vt', (j) =>
+        j.onRef('vt.id', '=', 's.van_trip_id').onRef('vt.tenant_id', '=', 's.tenant_id'),
+      )
+      .select(['s.id', 's.created_at', 's.total', 's.payment_type', 's.payment_channel'])
+      .where('s.delivery_rep_id', '=', repId)
+      .where('s.tenant_id', '=', tenantId)
+      .where((eb) => eb.or([eb('s.status', 'is', null), eb('s.status', 'not in', ['cancelled', 'voided'])]))
+      .where((eb) =>
+        eb.or([eb('s.van_trip_id', 'is', null), eb('vt.status', 'is', null), eb('vt.status', '!=', 'settled')]),
+      )
+      .where((eb) =>
+        eb.or([
+          eb('s.van_trip_id', 'is not', null),
+          eb('s.delivery_status', 'is', null),
+          eb('s.delivery_status', '!=', 'settled'),
+        ]),
+      )
+      .orderBy('s.created_at', 'asc')
+      .orderBy('s.id', 'asc')
       .execute();
     const splitIds = (dueSales as Array<Record<string, unknown>>)
       .filter(
@@ -519,62 +558,130 @@ export class DeliveryRepsReadsService {
       )
       .map((s) => Number(s.id));
     const creditOwedBySale = new Map<number, number>();
+    const cashPaymentsBySale = new Map<number, number>();
     if (splitIds.length > 0) {
-      const ledgerRows = await this.db
-        .selectFrom('customer_ledger')
-        .select(['reference_id', sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('creditOwed')])
-        .where('tenant_id', '=', tenantId)
-        .where('reference_type', '=', 'sale')
-        .where('entry_type', '=', 'sale_credit')
-        .where('reference_id', 'in', splitIds)
-        .groupBy('reference_id')
-        .execute();
+      const hasSalePayments = Boolean(
+        (await sql<{ r: string | null }>`select to_regclass('public.sale_payments') as r`.execute(this.db)).rows[0]?.r,
+      );
+      const [ledgerRows, splitPaymentRows] = await Promise.all([
+        this.db
+          .selectFrom('customer_ledger')
+          .select(['reference_id', sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('creditOwed')])
+          .where('tenant_id', '=', tenantId)
+          .where('reference_type', '=', 'sale')
+          .where('entry_type', '=', 'sale_credit')
+          .where('reference_id', 'in', splitIds)
+          .groupBy('reference_id')
+          .execute(),
+        hasSalePayments
+          ? this.db
+              .selectFrom('sale_payments')
+              .select([
+                'sale_id',
+                sql<number>`cast(coalesce(sum(case when payment_channel = 'cash' then amount else 0 end), 0) as numeric)`.as(
+                  'cashPaid',
+                ),
+                sql<number>`count(*)::int`.as('paymentRows'),
+              ])
+              .where('tenant_id', '=', tenantId)
+              .where('sale_id', 'in', splitIds)
+              .groupBy('sale_id')
+              .execute()
+          : Promise.resolve([]),
+      ]);
       for (const r of ledgerRows as Array<{ reference_id: unknown; creditOwed: unknown }>) {
         creditOwedBySale.set(Number(r.reference_id), Number(r.creditOwed || 0));
       }
+      for (const r of splitPaymentRows as Array<{ sale_id: unknown; cashPaid: unknown; paymentRows: unknown }>) {
+        if (Number(r.paymentRows || 0) > 0) {
+          cashPaymentsBySale.set(Number(r.sale_id), Number(r.cashPaid || 0));
+        }
+      }
     }
-    const [duePayments, dueRefunds] = await Promise.all([
+    const hasVanTripExpenses = Boolean(
+      (await sql<{ r: string | null }>`select to_regclass('public.van_trip_expenses') as r`.execute(this.db)).rows[0]
+        ?.r,
+    );
+    const [duePayments, dueRefunds, dueExpenses] = await Promise.all([
       this.db
-        .selectFrom('customer_payments')
-        .select(['id', 'created_at', 'amount'])
-        .where('rep_id', '=', repId)
-        .where('tenant_id', '=', tenantId)
-        .orderBy('created_at', 'asc')
-        .orderBy('id', 'asc')
+        .selectFrom('customer_payments as cp')
+        .leftJoin('van_sales_trips as vt', (j) =>
+          j.onRef('vt.id', '=', 'cp.van_trip_id').onRef('vt.tenant_id', '=', 'cp.tenant_id'),
+        )
+        .select([
+          'cp.id',
+          'cp.created_at',
+          'cp.amount',
+          sql<string | null>`coalesce(cp.payment_channel, 'cash')`.as('payment_channel'),
+        ])
+        .where('cp.rep_id', '=', repId)
+        .where('cp.tenant_id', '=', tenantId)
+        .where((eb) =>
+          eb.or([eb('cp.van_trip_id', 'is', null), eb('vt.status', 'is', null), eb('vt.status', '!=', 'settled')]),
+        )
+        .orderBy('cp.created_at', 'asc')
+        .orderBy('cp.id', 'asc')
         .execute(),
       this.db
-        .selectFrom('van_field_returns')
-        .select(['id', 'created_at', 'total_amount'])
-        .where('rep_id', '=', repId)
-        .where('tenant_id', '=', tenantId)
-        .where('refund_method', '=', 'cash')
-        .orderBy('created_at', 'asc')
-        .orderBy('id', 'asc')
+        .selectFrom('van_field_returns as vfr')
+        .leftJoin('van_sales_trips as vt', (j) =>
+          j.onRef('vt.id', '=', 'vfr.trip_id').onRef('vt.tenant_id', '=', 'vfr.tenant_id'),
+        )
+        .select(['vfr.id', 'vfr.created_at', 'vfr.total_amount'])
+        .where('vfr.rep_id', '=', repId)
+        .where('vfr.tenant_id', '=', tenantId)
+        .where('vfr.refund_method', '=', 'cash')
+        .where('vfr.status', '=', 'approved')
+        .where((eb) =>
+          eb.or([eb('vfr.trip_id', 'is', null), eb('vt.status', 'is', null), eb('vt.status', '!=', 'settled')]),
+        )
+        .orderBy('vfr.created_at', 'asc')
+        .orderBy('vfr.id', 'asc')
         .execute(),
+      hasVanTripExpenses
+        ? (this.db as any)
+            .selectFrom('van_trip_expenses as vte')
+            .innerJoin('van_sales_trips as vt', (j: any) =>
+              j.onRef('vt.id', '=', 'vte.trip_id').onRef('vt.tenant_id', '=', 'vte.tenant_id'),
+            )
+            .select(['vte.id', 'vte.created_at', 'vte.amount'])
+            .where('vt.rep_id', '=', repId)
+            .where('vte.tenant_id', '=', tenantId)
+            .where((eb: any) => eb.or([eb('vt.status', 'is', null), eb('vt.status', '!=', 'settled')]))
+            .orderBy('vte.created_at', 'asc')
+            .orderBy('vte.id', 'asc')
+            .execute()
+        : Promise.resolve([]),
     ]);
     const dueRows: Array<{
-      kind: 'sale' | 'collection' | 'refund';
+      kind: 'sale' | 'collection' | 'refund' | 'expense';
       id: number;
       createdAt: Date | string;
       cashAmount: number;
     }> = [];
     for (const s of dueSales as Array<Record<string, unknown>>) {
+      const sid = Number(s.id);
       dueRows.push({
         kind: 'sale',
-        id: Number(s.id),
+        id: sid,
         createdAt: s.created_at as Date | string,
         cashAmount: cashPortionOfSale(
           {
             paymentType: String(s.payment_type || ''),
             paymentChannel: String(s.payment_channel || ''),
             total: Number(s.total || 0),
-            creditOwed: creditOwedBySale.get(Number(s.id)) || 0,
+            creditOwed: creditOwedBySale.get(sid) || 0,
+            cashPaymentsTotal: cashPaymentsBySale.has(sid) ? cashPaymentsBySale.get(sid)! : null,
           },
           bookDigits,
         ),
       });
     }
     for (const p of duePayments as Array<Record<string, unknown>>) {
+      const ch = String(p.payment_channel || 'cash')
+        .trim()
+        .toLowerCase();
+      if (ch !== 'cash') continue;
       dueRows.push({
         kind: 'collection',
         id: Number(p.id),
@@ -588,6 +695,16 @@ export class DeliveryRepsReadsService {
         id: Number(r.id),
         createdAt: r.created_at as Date | string,
         cashAmount: Number(r.total_amount || 0),
+      });
+    }
+    for (const e of dueExpenses as Array<Record<string, unknown>>) {
+      const amt = Number(e.amount || 0);
+      if (!(amt > 0)) continue;
+      dueRows.push({
+        kind: 'expense',
+        id: Number(e.id),
+        createdAt: e.created_at as Date | string,
+        cashAmount: amt,
       });
     }
     dueRows.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id - b.id);

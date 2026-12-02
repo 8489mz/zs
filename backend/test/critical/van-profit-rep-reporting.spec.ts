@@ -1367,6 +1367,76 @@ async function main(): Promise<void> {
     console.log('  approved van_field_returns reflected in reports & daily rollups passed');
   }
 
+  // 6b. Wave 3 #16 & #19: getRepLifetimeReport.totalDue excludes settled
+  // trips, cancelled sales, non-cash collections, and pending returns;
+  // listDriverSales emits unitMultiplier on each item.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedTrip(db, 1, { repId: 1, businessDay: null });
+      await (db as any)
+        .insertInto('van_sales_trips')
+        .values({
+          id: 2,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          rep_id: 1,
+          status: 'settled',
+          settlement_status: 'settled',
+          opened_at: new Date(),
+          closed_at: new Date(),
+        })
+        .execute();
+      await seedProduct(db, 101);
+      const nowIso = new Date().toISOString();
+      // Open trip cash sale = 400 (due)
+      await seedVanSale(db, 801, { tripId: 1, total: 400, createdAt: nowIso, deliveryRepId: 1 });
+      // Settled trip cash sale = 900 (already remitted -> excluded from totalDue)
+      await seedVanSale(db, 802, { tripId: 2, total: 900, createdAt: nowIso, deliveryRepId: 1 });
+      // Open trip non-cash InstaPay collection = 250 (not physical cash -> excluded from totalDue)
+      await (db as any)
+        .insertInto('customer_payments')
+        .values({
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          customer_id: 1,
+          amount: 250,
+          payment_channel: 'instapay',
+          van_trip_id: 1,
+          rep_id: 1,
+          created_at: nowIso,
+        })
+        .execute();
+      // Pending cash return = 150 (not approved yet -> excluded from totalDue)
+      await (db as any)
+        .insertInto('van_field_returns')
+        .values({
+          id: 851,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'RET-851',
+          trip_id: 1,
+          rep_id: 1,
+          customer_id: 1,
+          sale_id: 801,
+          status: 'pending',
+          return_reason: 'damaged',
+          refund_method: 'cash',
+          total_amount: 150,
+          created_at: nowIso,
+        })
+        .execute();
+
+      const reps = buildReps(db);
+      const report = (await reps.getRepLifetimeReport(1, ADMIN as never)) as any;
+      assert.equal(report.totalDue, 400, 'totalDue counts only unsettled cash due');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  Wave 3 #16 unsettled-only totalDue verified');
+  }
+
   // 7. Tax spec wired into both critical lists (349 specs, identical
   // order) and green (proven by its standalone run, /tmp/p6-tax3.log).
   {

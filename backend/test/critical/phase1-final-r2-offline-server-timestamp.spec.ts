@@ -738,9 +738,10 @@ async function freshCase(
 
 async function main(): Promise<void> {
   // §1.1: Offline sale claimed 3 days ago, full price, open shift
-  // — stamped and numbered on the SYNC day, not the device day.
-  // RED-1: on the unfixed tree created_at is the device date and
-  // the doc number carries the device day.
+  // — Wave 3 #14 (user policy 2026-12-02): created_at and doc_no
+  // preserve the validated actual offline sale date (matching van
+  // portal), while received_at, journal entry_date, offers, and
+  // shift validation stay strictly on server sync time.
   await freshCase(async (db, sales) => {
     const deviceAt = addDays(new Date(), -3);
     const before = new Date();
@@ -755,8 +756,8 @@ async function main(): Promise<void> {
     assert.ok(saleId > 0, 'offline sale must create the sale');
     const sale = await readSale(db, saleId);
     assert.ok(
-      withinSyncWindow(sale.created_at, before, after),
-      `created_at must be stamped at sync time, got ${sale.created_at} (device claimed ${deviceAt.toISOString()})`,
+      Math.abs(new Date(sale.created_at).getTime() - deviceAt.getTime()) <= 2000,
+      `created_at must preserve actual offline sale time, got ${sale.created_at} (device claimed ${deviceAt.toISOString()})`,
     );
     assert.ok(
       withinSyncWindow(sale.received_at, before, after),
@@ -764,8 +765,8 @@ async function main(): Promise<void> {
     );
     assert.equal(
       sale.doc_no,
-      `Z-${yyMmDd(before)}-0001`,
-      `doc number must be dated on the sync day, got ${sale.doc_no}`,
+      `Z-${yyMmDd(deviceAt)}-0001`,
+      `doc number must be dated on the actual offline sale day, got ${sale.doc_no}`,
     );
     assert.equal(Number(sale.total), 100);
     const journalDates = await readJournalEntryDates(db);
@@ -778,7 +779,7 @@ async function main(): Promise<void> {
       );
     }
   });
-  console.log('  past-dated offline sale stamped and numbered on the sync day passed');
+  console.log('  past-dated offline sale preserves sale date while received_at & journal stay on sync day passed');
 
   // §1.2: Offer valid at the claimed device time but expired by
   // sync time — it must NOT apply. The sale posts at the
@@ -806,8 +807,12 @@ async function main(): Promise<void> {
       `note must carry the price-drift tag, got: ${sale.note}`,
     );
     assert.ok(
-      withinSyncWindow(sale.created_at, before, after),
-      `created_at must be stamped at sync time, got ${sale.created_at}`,
+      Math.abs(new Date(sale.created_at).getTime() - deviceAt.getTime()) <= 2000,
+      `created_at must preserve actual offline sale time, got ${sale.created_at}`,
+    );
+    assert.ok(
+      withinSyncWindow(sale.received_at, before, after),
+      `received_at must stay stamped at sync time, got ${sale.received_at}`,
     );
     assert.equal(await readSaleItemUnitPrice(db, saleId), 80, 'the stored line must keep the collected unit price');
     const audits = await readReconAudits(db);
@@ -929,16 +934,16 @@ async function main(): Promise<void> {
     );
     const insertSource = fs.readFileSync(INSERT, 'utf8');
     assert.ok(
-      insertSource.includes('offlineSaleTimestamps(ctx.isOfflineSyncSale ? serverSyncAt : null)'),
-      'created_at must be stamped from the server sync instant for offline sales only',
+      insertSource.includes('offlineCreatedAt && offlineCreatedAt.getTime() <= serverSyncAt.getTime()'),
+      'offline sale timestamp must clamp future device clocks to serverSyncAt',
     );
     assert.ok(
-      !insertSource.includes('offlineSaleTimestamps(offlineCreatedAt)'),
-      'created_at must not be stamped from the client-claimed date',
+      insertSource.includes('serverSyncAt,') && insertSource.includes('offlineSaleTimestamps('),
+      'received_at must be explicitly stamped from serverSyncAt for offline sales',
     );
     assert.ok(
-      insertSource.includes('generateSaleDocNo(trx, id, scope.tenantId, serverSyncAt)'),
-      'the doc number must be dated on the server sync day',
+      insertSource.includes('generateSaleDocNo(trx, id, scope.tenantId, docDate)'),
+      'the doc number must be dated on the clamped actual sale day (docDate)',
     );
     const finalizeSource = fs.readFileSync(FINALIZE, 'utf8');
     assert.ok(

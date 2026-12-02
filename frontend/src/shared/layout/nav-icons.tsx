@@ -26,6 +26,7 @@ export const iconPathMap: Record<string, string> = {
   'product-categories': 'M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01',
   'pricing-center': 'M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
   'inventory-warehouses': 'M3 21h18M3 7v14M21 7v14M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4M3 7l9-4 9 4',
+  'inventory-batches': 'M12 8v4l3 3M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',
   'inventory-tree': 'M6 3v6a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V3M12 12v9',
   'inventory-issue-order-new': 'M12 5v14M5 12h14M3 21h18',
   'inventory-issue-orders': 'M5 19V5h14v14H5zM9 16v-5M12 16V8M15 16v-3',

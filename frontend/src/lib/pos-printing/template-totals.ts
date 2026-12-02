@@ -26,6 +26,8 @@ export function renderTotals(options: {
   paidAmount?: number;
   tenderedAmount?: number;
   changeAmount?: number;
+  customerPreviousBalance?: number | null;
+  customerCurrentBalance?: number | null;
   items: Array<{ qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; lineDiscount?: number }>;
   settings?: Partial<AppSettings> | null;
   compact?: boolean;
@@ -207,6 +209,33 @@ export function renderTotals(options: {
     `
     : '';
 
+  // Wave 3 #20: Quick Sell A4 invoice customer account balance block.
+  // Shown ONLY on A4 (!options.compact) when the posted sale carries
+  // ledger-backed previous/current customer balance, so drafts and
+  // fixtures without account balance fields omit it cleanly.
+  const hasCustomerBalance =
+    !options.compact &&
+    !options.isReturn &&
+    (options.customerPreviousBalance != null || options.customerCurrentBalance != null);
+  const customerBalanceHtml = hasCustomerBalance
+    ? `
+      <div class="receipt-customer-balance-block" style="margin-top: 6px; padding: 5px 8px; border: 1px solid #000; border-radius: 4px; font-size: 11px; color: #000;">
+        ${options.customerPreviousBalance != null ? `
+          <div class="meta-line">
+            <span class="meta-label">الرصيد السابق:</span>
+            <span class="meta-value">${formatReceiptMoney(Number(options.customerPreviousBalance), options.settings)} ${escapeHtml(currencySymbol)}</span>
+          </div>
+        ` : ''}
+        ${options.customerCurrentBalance != null ? `
+          <div class="meta-line strong">
+            <span class="meta-label">الرصيد الحالي:</span>
+            <span class="meta-value">${formatReceiptMoney(Number(options.customerCurrentBalance), options.settings)} ${escapeHtml(currencySymbol)}</span>
+          </div>
+        ` : ''}
+      </div>
+    `
+    : '';
+
   return `
     <section class="invoice-card invoice-totals-card${options.compact ? ' compact' : ''}">
       ${rows.map((row) => `
@@ -215,6 +244,7 @@ export function renderTotals(options: {
           <span class="meta-value">${(row as any).isHtml ? row.value : escapeHtml(row.value)}</span>
         </div>
       `).join('')}
+      ${customerBalanceHtml}
       ${amountWordsHtml}
       ${savingsBannerHtml}
     </section>

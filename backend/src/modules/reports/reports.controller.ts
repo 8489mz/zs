@@ -153,8 +153,8 @@ export class ReportsController {
 
   @Get(['reports/debt-aging', 'v1/reports/debt-aging'])
   @RequireAnyPermission('reports', 'accounts')
-  debtAging(@Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
-    return this.reportsService.debtAgingReport(req.authContext!);
+  debtAging(@Query() query: ReportRangeQueryDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
+    return this.reportsService.debtAgingReport(req.authContext!, query.deliveryRepId);
   }
 
   @Get(['reports/demand-forecasting', 'v1/reports/demand-forecasting'])

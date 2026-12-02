@@ -161,7 +161,7 @@ export function MobileBottomNav() {
 
   // Dynamic Vertical Resolution & Configuration
   const currentVertical = resolveCurrentVertical(tenant, settings);
-  const navConfig = getMobileBottomNavConfig(currentVertical, settings);
+  const navConfig = getMobileBottomNavConfig(currentVertical, settings, tenant?.features);
 
   useEffect(() => {
     const getContentScrollY = () => {

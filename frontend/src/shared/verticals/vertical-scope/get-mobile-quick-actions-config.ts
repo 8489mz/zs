@@ -4,8 +4,18 @@ import type { BusinessVertical, MobileQuickActionItem } from './vertical-scope.t
  * Mobile Quick Actions (Center '+' Sheet) per Vertical:
  * Returns 6 highly relevant, operational actions strictly aligned with the vertical.
  */
-export function getMobileQuickActionsConfig(vertical: BusinessVertical, settings?: any): MobileQuickActionItem[] {
-  const isPosActive = settings?.posModuleEnabled !== false;
+export function getMobileQuickActionsConfig(
+  vertical: BusinessVertical,
+  settings?: any,
+  tenantFeatures?: string[],
+): MobileQuickActionItem[] {
+  const isPosActive =
+    settings?.posModuleEnabled !== false ||
+    settings?.posGrantedByOverride === true ||
+    Boolean(tenantFeatures?.includes('pos'));
+  const hasCashDrawerGrant =
+    Boolean(tenantFeatures?.includes('cashDrawer')) ||
+    settings?.posGrantedByOverride === true;
 
   switch (vertical) {
     case 'maritime':
@@ -124,8 +134,29 @@ export function getMobileQuickActionsConfig(vertical: BusinessVertical, settings
         },
       ];
 
-    case 'wholesale_van':
+    case 'wholesale_van': {
+      const hasPosGrant =
+        settings?.posGrantedByOverride === true ||
+        Boolean(tenantFeatures?.includes('pos'));
       return [
+        ...(hasPosGrant ? [{
+          id: 'van-pos',
+          title: 'نقطة البيع (الكاشير)',
+          subtitle: 'بيع مباشر من نقطة البيع',
+          to: '/pos',
+          bg: '#ede9fe',
+          color: '#6d28d9',
+          iconType: 'pos' as const,
+        }] : []),
+        ...(hasCashDrawerGrant ? [{
+          id: 'van-cash-drawer',
+          title: 'الوردية والدرج النقدي',
+          subtitle: 'فتح وإغلاق ومراجعة الدرج',
+          to: '/cash-drawer',
+          bg: '#fef3c7',
+          color: '#b45309',
+          iconType: 'treasury' as const,
+        }] : []),
         {
           id: 'van-load-order',
           title: 'إذن تحميل سيارة',
@@ -162,25 +193,26 @@ export function getMobileQuickActionsConfig(vertical: BusinessVertical, settings
           color: '#c2410c',
           iconType: 'checker',
         },
-        {
+        ...(!hasPosGrant ? [{
           id: 'van-collection',
           title: 'تحصيل وسند قبض',
           subtitle: 'إثبات تحصيل دفعة أو شيك',
           to: '/treasury',
           bg: '#fef3c7',
           color: '#b45309',
-          iconType: 'treasury',
-        },
-        {
+          iconType: 'treasury' as const,
+        }] : []),
+        ...(!hasCashDrawerGrant ? [{
           id: 'van-reps-tracking',
           title: 'المناديب وسيارات الفان',
           subtitle: 'متابعة خطوط السير والعهد',
           to: '/delivery-reps',
           bg: '#e0f2fe',
           color: '#0369a1',
-          iconType: 'reps',
-        },
+          iconType: 'reps' as const,
+        }] : []),
       ];
+    }
 
     case 'warehousing':
       return [

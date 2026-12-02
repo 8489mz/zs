@@ -252,32 +252,89 @@ export class ReportsAdminService {
         ? sql` and ${sql.ref(`${activityType === 'returns' ? 'returns' : activityType}_count`)} > 0`
         : sql``;
 
+    const hasVanFieldReturns = Boolean(
+      (await sql<{ r: string | null }>`select to_regclass('public.van_field_returns') as r`.execute(this.db)).rows[0]
+        ?.r,
+    );
+
+    const vanReturnsAggCte = hasVanFieldReturns
+      ? sql`van_returns_agg as (
+          select s.created_by as user_id,
+                 count(*)::int as returns_count,
+                 coalesce(sum(vfr.total_amount), 0)::numeric as returns_total,
+                 coalesce(sum(case when coalesce(s.total, 0) > 0 then least(coalesce(vfr.total_amount, 0), coalesce(vfr.total_amount, 0) * coalesce(s.tax_amount, 0) / s.total) else 0 end), 0)::numeric as returns_tax_total,
+                 max(vfr.created_at) as last_returns_at
+          from van_field_returns vfr
+          inner join sales s on s.id = vfr.sale_id and s.tenant_id = vfr.tenant_id
+          where vfr.tenant_id = ${tenantId}
+            and vfr.status = 'approved'
+            and vfr.created_at >= ${fromDate!}
+            and vfr.created_at <= ${toDate!}
+            and s.created_by is not null
+          group by s.created_by
+        ),
+        van_returned_cogs_agg as (
+          select s.created_by as user_id,
+                 coalesce(sum(
+                   coalesce(nullif(it->>'qty', '')::numeric, 0)
+                   * coalesce(nullif(it->>'unitMultiplier', '')::numeric, 1)
+                   * coalesce(nullif(it->>'costPrice', '')::numeric, si2.cost_price, p.cost_price, 0)
+                 ), 0)::numeric as returned_cogs
+          from van_field_returns vfr
+          inner join sales s on s.id = vfr.sale_id and s.tenant_id = vfr.tenant_id
+          cross join lateral jsonb_array_elements(
+            case when jsonb_typeof(vfr.items_json) = 'array' then vfr.items_json else '[]'::jsonb end
+          ) as it
+          left join sale_items si2 on si2.id = nullif(it->>'saleItemId', '')::bigint and si2.tenant_id = vfr.tenant_id
+          left join products p on p.id = nullif(it->>'productId', '')::bigint and p.tenant_id = vfr.tenant_id
+          where vfr.tenant_id = ${tenantId}
+            and vfr.status = 'approved'
+            and vfr.created_at >= ${fromDate!}
+            and vfr.created_at <= ${toDate!}
+            and s.created_by is not null
+          group by s.created_by
+        )`
+      : sql`van_returns_agg as (
+          select null::bigint as user_id, 0::int as returns_count, 0::numeric as returns_total, 0::numeric as returns_tax_total, null::timestamptz as last_returns_at where false
+        ),
+        van_returned_cogs_agg as (
+          select null::bigint as user_id, 0::numeric as returned_cogs where false
+        )`;
+
     const baseMetricsCte = sql`
-      with sales_agg as (select created_by as user_id, count(*)::int as sales_count, coalesce(sum(total), 0)::numeric as sales_total, max(created_at) as last_sales_at from sales where tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' group by created_by),
+      with sales_agg as (select created_by as user_id, count(*)::int as sales_count, coalesce(sum(total), 0)::numeric as sales_total, coalesce(sum(coalesce(tax_amount, 0)), 0)::numeric as sales_tax_total, max(created_at) as last_sales_at from sales where tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' group by created_by),
       purchases_agg as (select created_by as user_id, count(*)::int as purchases_count, coalesce(sum(total), 0)::numeric as purchases_total, max(created_at) as last_purchases_at from purchases where tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' group by created_by),
       returns_agg as (select created_by as user_id, count(*)::int as returns_count, coalesce(sum(total), 0)::numeric as returns_total, max(created_at) as last_returns_at from return_documents where tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null group by created_by),
+      returns_tax_agg as (select rd.created_by as user_id, coalesce(sum(coalesce(ri.allocated_tax, 0)), 0)::numeric as returns_tax_total from return_items ri inner join return_documents rd on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id where rd.tenant_id = ${tenantId} and rd.return_type = 'sale' and rd.created_at >= ${fromDate!} and rd.created_at <= ${toDate!} and rd.created_by is not null group by rd.created_by),
+      ${vanReturnsAggCte},
       expenses_agg as (select created_by as user_id, count(*)::int as expenses_count, coalesce(sum(amount), 0)::numeric as expenses_total, max(expense_date) as last_expenses_at from expenses where tenant_id = ${tenantId} and expense_date >= ${fromDate!} and expense_date <= ${toDate!} and created_by is not null group by created_by),
       audit_agg as (select created_by as user_id, count(*)::int as audit_count, max(created_at) as last_audit_at from audit_logs where tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null group by created_by),
       shifts_agg as (select opened_by as user_id, count(*)::int as shifts_count, sum(case when status = 'open' then 1 else 0 end)::int as open_shifts, max(created_at) as last_shift_at from cashier_shifts where tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} group by opened_by),
-      -- F13 (trial problem 18): per-user sales COGS, same shape as the
-      -- summary helper (sale_items.qty x cost_price on posted sales,
-      -- net of returned-items COGS via the same coalesce chain).
+      -- F13 + Wave 3 #16: per-user sales COGS and net profit deduct sales VAT
+      -- and approved van field returns (net of VAT & returned COGS) so VAT and
+      -- field returns never inflate employee profit.
       sales_cogs_agg as (select s.created_by as user_id, coalesce(sum(si.qty * si.cost_price), 0)::numeric as sales_cogs from sale_items si inner join sales s on s.id = si.sale_id and s.tenant_id = si.tenant_id where s.tenant_id = ${tenantId} and s.created_at >= ${fromDate!} and s.created_at <= ${toDate!} and s.created_by is not null and s.status = 'posted' group by s.created_by),
       returned_cogs_agg as (select rd.created_by as user_id, coalesce(sum(ri.qty * coalesce(ri.cost_price, si.cost_price, p.cost_price, 0)), 0)::numeric as returned_cogs from return_items ri inner join return_documents rd on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id left join sale_items si on si.id = ri.sale_item_id and si.tenant_id = ri.tenant_id left join products p on p.id = ri.product_id and p.tenant_id = ri.tenant_id where rd.tenant_id = ${tenantId} and rd.return_type = 'sale' and rd.created_at >= ${fromDate!} and rd.created_at <= ${toDate!} and rd.created_by is not null group by rd.created_by),
       employee_metrics as (
         select u.id, u.username, u.display_name, u.role, u.is_active,
         coalesce(sa.sales_count, 0) as sales_count, coalesce(sa.sales_total, 0) as sales_total,
         coalesce(pa.purchases_count, 0) as purchases_count, coalesce(pa.purchases_total, 0) as purchases_total,
-        coalesce(ra.returns_count, 0) as returns_count, coalesce(ra.returns_total, 0) as returns_total,
+        coalesce(ra.returns_count, 0) + coalesce(vra.returns_count, 0) as returns_count,
+        coalesce(ra.returns_total, 0) + coalesce(vra.returns_total, 0) as returns_total,
         coalesce(ea.expenses_count, 0) as expenses_count, coalesce(ea.expenses_total, 0) as expenses_total,
         coalesce(aa.audit_count, 0) as audit_count, coalesce(sha.shifts_count, 0) as shifts_count, coalesce(sha.open_shifts, 0) as open_shifts,
-        coalesce(sca.sales_cogs, 0) - coalesce(rca.returned_cogs, 0) as sales_cogs,
-        coalesce(sa.sales_total, 0) - coalesce(ra.returns_total, 0) - (coalesce(sca.sales_cogs, 0) - coalesce(rca.returned_cogs, 0)) as sales_profit,
-        greatest(coalesce(sa.last_sales_at, to_timestamp(0)), coalesce(pa.last_purchases_at, to_timestamp(0)), coalesce(ra.last_returns_at, to_timestamp(0)), coalesce(ea.last_expenses_at, to_timestamp(0)), coalesce(aa.last_audit_at, to_timestamp(0)), coalesce(sha.last_shift_at, to_timestamp(0)), coalesce(u.last_login_at, to_timestamp(0)), coalesce(u.created_at, to_timestamp(0))) as last_activity_at
+        coalesce(sca.sales_cogs, 0) - coalesce(rca.returned_cogs, 0) - coalesce(vrca.returned_cogs, 0) as sales_cogs,
+        (coalesce(sa.sales_total, 0) - coalesce(sa.sales_tax_total, 0))
+          - ((coalesce(ra.returns_total, 0) - coalesce(rta.returns_tax_total, 0)) + (coalesce(vra.returns_total, 0) - coalesce(vra.returns_tax_total, 0)))
+          - (coalesce(sca.sales_cogs, 0) - coalesce(rca.returned_cogs, 0) - coalesce(vrca.returned_cogs, 0)) as sales_profit,
+        greatest(coalesce(sa.last_sales_at, to_timestamp(0)), coalesce(pa.last_purchases_at, to_timestamp(0)), coalesce(ra.last_returns_at, to_timestamp(0)), coalesce(vra.last_returns_at, to_timestamp(0)), coalesce(ea.last_expenses_at, to_timestamp(0)), coalesce(aa.last_audit_at, to_timestamp(0)), coalesce(sha.last_shift_at, to_timestamp(0)), coalesce(u.last_login_at, to_timestamp(0)), coalesce(u.created_at, to_timestamp(0))) as last_activity_at
         from users u
         left join sales_agg sa on sa.user_id = u.id
         left join purchases_agg pa on pa.user_id = u.id
         left join returns_agg ra on ra.user_id = u.id
+        left join returns_tax_agg rta on rta.user_id = u.id
+        left join van_returns_agg vra on vra.user_id = u.id
+        left join van_returned_cogs_agg vrca on vrca.user_id = u.id
         left join expenses_agg ea on ea.user_id = u.id
         left join audit_agg aa on aa.user_id = u.id
         left join shifts_agg sha on sha.user_id = u.id

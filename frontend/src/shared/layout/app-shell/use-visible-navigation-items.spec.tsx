@@ -173,4 +173,14 @@ describe('F17: sidebar follows feature overrides (trial problem 29)', () => {
     expect(keys).not.toContain('kds');
     expect(keys).not.toContain('signage');
   });
+
+  it('Wave 3 #17: shows inventory-batches (FEFO) on wholesale_van when inventory is active, and honors posGrantedByOverride without relogin', () => {
+    const keys = visibleKeys(
+      adminUser,
+      makeTenant('wholesale_van', [...BASE_FEATURES]),
+      makeSettings('wholesale_van', { posModuleEnabled: false, posGrantedByOverride: true }),
+    );
+    expect(keys).toContain('inventory-batches');
+    expect(keys).toContain('pos');
+  });
 });

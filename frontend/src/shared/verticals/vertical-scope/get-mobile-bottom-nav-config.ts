@@ -3,8 +3,15 @@ import type { BusinessVertical, MobileBottomNavConfig } from './vertical-scope.t
 /**
  * Mobile Bottom Navigation Configuration per Vertical
  */
-export function getMobileBottomNavConfig(vertical: BusinessVertical, settings?: any): MobileBottomNavConfig {
-  const isPosActive = settings?.posModuleEnabled !== false;
+export function getMobileBottomNavConfig(
+  vertical: BusinessVertical,
+  settings?: any,
+  tenantFeatures?: string[],
+): MobileBottomNavConfig {
+  const isPosActive =
+    settings?.posModuleEnabled !== false ||
+    settings?.posGrantedByOverride === true ||
+    Boolean(tenantFeatures?.includes('pos'));
 
   switch (vertical) {
     case 'maritime':
@@ -53,7 +60,10 @@ export function getMobileBottomNavConfig(vertical: BusinessVertical, settings?: 
         },
       };
 
-    case 'wholesale_van':
+    case 'wholesale_van': {
+      const hasPosOverride =
+        settings?.posGrantedByOverride === true ||
+        Boolean(tenantFeatures?.includes('pos'));
       return {
         home: {
           to: '/',
@@ -61,12 +71,19 @@ export function getMobileBottomNavConfig(vertical: BusinessVertical, settings?: 
           iconType: 'home',
           activeMatchPrefixes: ['/'],
         },
-        secondary: {
-          to: '/sales',
-          label: 'فواتير الجملة',
-          iconType: 'sales',
-          activeMatchPrefixes: ['/sales', '/sales/orders'],
-        },
+        secondary: hasPosOverride
+          ? {
+              to: '/pos',
+              label: 'نقطة البيع',
+              iconType: 'pos',
+              activeMatchPrefixes: ['/pos', '/cash-drawer'],
+            }
+          : {
+              to: '/sales',
+              label: 'فواتير الجملة',
+              iconType: 'sales',
+              activeMatchPrefixes: ['/sales', '/sales/orders'],
+            },
         centerActionLabel: 'إجراء سريع',
         primary: {
           to: '/van-sales/admin',
@@ -75,6 +92,7 @@ export function getMobileBottomNavConfig(vertical: BusinessVertical, settings?: 
           activeMatchPrefixes: ['/van-sales', '/delivery-reps', '/inventory/van-sales'],
         },
       };
+    }
 
     case 'warehousing':
       return {

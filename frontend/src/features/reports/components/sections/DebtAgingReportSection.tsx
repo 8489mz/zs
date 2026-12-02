@@ -3,16 +3,27 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { reportsApi, DebtAgingPartyRow } from '@/features/reports/api/reports.api';
 import { formatCurrency } from '@/lib/format';
+import { deliveryRepsApi } from '@/shared/api/delivery-reps.api';
 import { Button } from '@/shared/ui/button';
+import { CustomSelect } from '@/shared/ui/custom-select';
 
 export function DebtAgingReportSection() {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'receivables' | 'payables'>('receivables');
   const [search, setSearch] = useState('');
+  const [selectedRepId, setSelectedRepId] = useState('');
+  const parsedRepId = activeTab === 'receivables' && selectedRepId ? Number(selectedRepId) : undefined;
+
+  const repsQuery = useQuery({
+    queryKey: ['reports', 'delivery-reps-options'],
+    queryFn: () => deliveryRepsApi.list(),
+    staleTime: 60_000,
+    retry: false,
+  });
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['reports', 'debt-aging'],
-    queryFn: () => reportsApi.debtAging(),
+    queryKey: ['reports', 'debt-aging', parsedRepId ?? 'all'],
+    queryFn: () => reportsApi.debtAging(parsedRepId ? { deliveryRepId: parsedRepId } : undefined),
     staleTime: 60_000,
   });
 
@@ -90,7 +101,20 @@ export function DebtAgingReportSection() {
           </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {activeTab === 'receivables' && (repsQuery.data?.length || 0) > 0 && (
+            <div style={{ minWidth: '190px' }}>
+              <CustomSelect
+                value={selectedRepId}
+                onChange={setSelectedRepId}
+                options={[
+                  { value: '', label: 'كل المناديب' },
+                  ...(repsQuery.data || []).map((r) => ({ value: String(r.id), label: r.name })),
+                ]}
+                placeholder="فلترة حسب المندوب"
+              />
+            </div>
+          )}
           <input
             type="text"
             placeholder={t('reports.sections.debt_aging_report_section.s5', "بحث بالاسم أو الهاتف...")}

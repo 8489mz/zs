@@ -216,7 +216,7 @@ export function MobileQuickActionSheet({ isOpen, onClose }: MobileQuickActionShe
   const { data: settings } = useSettingsQuery();
 
   const currentVertical = resolveCurrentVertical(tenant, settings);
-  const quickActions = getMobileQuickActionsConfig(currentVertical, settings);
+  const quickActions = getMobileQuickActionsConfig(currentVertical, settings, tenant?.features);
 
   const handleActionClick = (action: MobileQuickActionItem) => {
     triggerHaptic('selection');

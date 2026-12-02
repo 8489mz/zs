@@ -1,8 +1,19 @@
 import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { discountedSaleSql } from '../../../../common/utils/sales-discount-filter.helper';
+import {
+  getTenantTimezone,
+  tenantDayStartInstant,
+  todayTenantDate,
+} from '../../../../common/utils/tenant-timezone.util';
 import { normalizeCustomerCode } from '../van-common.util';
 import type { ListDriverSalesFilters } from './van-field-sales-types';
+
+function shiftCalendarDayKey(dayKey: string, deltaDays: number): string {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
 
 export class ListDriverSalesSlice {
   constructor(private readonly db: Kysely<Database>) {}
@@ -29,6 +40,7 @@ export class ListDriverSalesSlice {
         sql<number>`cast(s.total as numeric)`.as('total'),
         sql<number>`cast(coalesce(s.subtotal, s.total) as numeric)`.as('subtotal'),
         sql<number>`cast(coalesce(s.discount, 0) as numeric)`.as('discount'),
+        sql<number>`cast(coalesce(s.paid_amount, 0) as numeric)`.as('paidAmount'),
         's.payment_type as paymentMethod',
         's.payment_channel as paymentChannel',
         's.created_at as createdAt',
@@ -37,6 +49,7 @@ export class ListDriverSalesSlice {
         's.customer_id as customerId',
         'c.name as customerName',
         'c.phone as customerPhone',
+        sql<number | null>`cast(c.balance as numeric)`.as('customerBalance'),
         sql<string | null>`null`.as('customerCode'),
         'c.address as customerAddress',
         sql<string>`coalesce(dr.name, '')`.as('repName'),
@@ -72,16 +85,17 @@ export class ListDriverSalesSlice {
     }
 
     if (filters?.dateScope && filters.dateScope !== 'all') {
-      const now = new Date();
+      const timezone = await getTenantTimezone(this.db, tenantId);
+      const todayKey = todayTenantDate(timezone, new Date());
       if (filters.dateScope === 'today') {
-        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+        const startOfToday = tenantDayStartInstant(todayKey, timezone);
         query = query.where('s.created_at', '>=', startOfToday);
       } else if (filters.dateScope === 'yesterday') {
-        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-        const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 0, 0, 0);
+        const startOfToday = tenantDayStartInstant(todayKey, timezone);
+        const startOfYesterday = tenantDayStartInstant(shiftCalendarDayKey(todayKey, -1), timezone);
         query = query.where('s.created_at', '>=', startOfYesterday).where('s.created_at', '<', startOfToday);
       } else if (filters.dateScope === 'week') {
-        const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7, 0, 0, 0);
+        const startOfWeek = tenantDayStartInstant(shiftCalendarDayKey(todayKey, -7), timezone);
         query = query.where('s.created_at', '>=', startOfWeek);
       }
     }
@@ -128,6 +142,7 @@ export class ListDriverSalesSlice {
         qty: Number(item.qty),
         unitPrice: Number(item.unitPrice),
         lineTotal: Number(item.lineTotal),
+        unitMultiplier: Number(item.unitMultiplier || 1),
         consumerPrice: item.consumerPrice != null ? Number(item.consumerPrice) : null,
         pricingTierType: item.pricingTierType || null,
         unitOfferSavings: item.unitOfferSavings != null ? Number(item.unitOfferSavings) : 0,
@@ -144,13 +159,26 @@ export class ListDriverSalesSlice {
       }
 
       const saleItems = itemsBySaleId.get(Number(r.id)) || [];
+      const total = Number(r.total || 0);
+      const paidAmount =
+        r.paidAmount != null && Number(r.paidAmount) > 0
+          ? Number(r.paidAmount)
+          : r.paymentMethod === 'cash'
+            ? total
+            : 0;
+      const remainingCredit = Math.max(0, total - paidAmount);
+      const customerCurrentBalance = r.customerBalance != null ? Number(r.customerBalance) : null;
+      const customerTotalBalance =
+        customerCurrentBalance != null ? Math.round((customerCurrentBalance - remainingCredit) * 100) / 100 : null;
 
       return {
         id: Number(r.id),
         docNo: r.docNo,
-        total: Number(r.total),
+        total,
         subtotal: Number(r.subtotal),
         discount: Number(r.discount),
+        paidAmount,
+        remainingCredit,
         paymentMethod: r.paymentMethod || 'cash',
         createdAt: r.createdAt,
         packagingBreakdown,
@@ -160,6 +188,8 @@ export class ListDriverSalesSlice {
         customerPhone: r.customerPhone || null,
         customerCode: r.customerId ? normalizeCustomerCode(r.customerCode, r.customerId) : null,
         customerAddress: r.customerAddress || null,
+        customerCurrentBalance,
+        customerTotalBalance,
         repName: r.repName || 'مندوب التوزيع',
         vehiclePlate: r.vehiclePlate || null,
         tripId: r.tripId ? Number(r.tripId) : null,

@@ -127,6 +127,8 @@ export interface DriverSaleHistoryItem {
   customerPhone?: string | null;
   customerCode?: string | null;
   customerAddress?: string | null;
+  customerCurrentBalance?: number | null;
+  customerTotalBalance?: number | null;
   repName?: string;
   vehiclePlate?: string | null;
   tripId?: number | null;

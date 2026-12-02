@@ -52,6 +52,8 @@ export interface Sale {
   customerName: string;
   customerPhone?: string;
   customerAddress?: string;
+  customerPreviousBalance?: number | null;
+  customerCurrentBalance?: number | null;
   paymentType: string;
   paymentChannel: string;
   subTotal: number;

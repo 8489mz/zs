@@ -194,9 +194,8 @@ export class EscPosPrinterUtil {
 
     // INV-INVOICE-PARITY-BALANCE-BLOCK-1: same four-line block as the HTML
     // receipt, derived by the same pure helper (customerTotalBalance is the
-    // PRE-SALE balance). Hidden when no balance is known. GAP (recorded):
-    // no barcode on Bluetooth receipts — this generator has no ESC/POS
-    // barcode command (GS k) and the modal passes no barcode data.
+    // PRE-SALE balance). Hidden when no balance is known; invoice CODE128
+    // barcode is emitted in footer section 7 (GS k 73).
     const balance = deriveVanSaleBalanceBlock(data);
     if (balance) {
       pushLine(dbl);
@@ -209,8 +208,26 @@ export class EscPosPrinterUtil {
       pushBytes(0x1b, 0x45, 0x00);
     }
 
-    // 7. Footer
+    // 7. Footer + Invoice Barcode (Wave 3 #20)
     pushBytes(0x1b, 0x61, 0x01); // Center
+    const rawBarcodeText = String(data.invoiceNo || '')
+      .trim()
+      .split('')
+      .filter((ch) => {
+        const code = ch.charCodeAt(0);
+        return code >= 0x20 && code <= 0x7e;
+      })
+      .join('');
+    if (rawBarcodeText.length > 0 && rawBarcodeText.length <= 48) {
+      pushLine(sep);
+      pushBytes(0x1d, 0x48, 0x02); // GS H 2: HRI human-readable below barcode
+      pushBytes(0x1d, 0x68, 50);   // GS h 50: height 50 dots
+      pushBytes(0x1d, 0x77, 0x02); // GS w 2: module width 2
+      // GS k 73 <n> {B <data>: Code128 Subset B
+      const payloadBytes = [0x7b, 0x42, ...Array.from(rawBarcodeText).map((c) => c.charCodeAt(0))];
+      pushBytes(0x1d, 0x6b, 73, payloadBytes.length, ...payloadBytes);
+      pushBytes(EscPosPrinterUtil.LF);
+    }
     pushLine(sep);
     pushLine('شكراً لتعاملكم معنا');
     pushLine('منظومة زد لإدارة التوزيع والجملة');

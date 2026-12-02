@@ -961,8 +961,8 @@ export class ReportsService {
   async auditLogs(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     return this.withScope(await this.reportsAdminService.auditLogs(query, auth), auth);
   }
-  async debtAgingReport(auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.withScope(await this.reportsSummaryService.debtAgingReport(auth), auth);
+  async debtAgingReport(auth: AuthContext, deliveryRepId?: number): Promise<Record<string, unknown>> {
+    return this.withScope(await this.reportsSummaryService.debtAgingReport(auth, deliveryRepId), auth);
   }
   async demandForecastingReport(auth: AuthContext): Promise<Record<string, unknown>> {
     return this.withScope(await this.reportsSummaryService.demandForecastingReport(auth), auth);

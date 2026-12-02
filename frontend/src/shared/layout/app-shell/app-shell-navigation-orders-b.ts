@@ -207,6 +207,7 @@ export const standardOrder = [
       'services',
       'pricing-center',
       'inventory',
+      'inventory-batches',
       'inventory-issue-orders',
       'inventory-warehouses',
       'inventory-bins',
