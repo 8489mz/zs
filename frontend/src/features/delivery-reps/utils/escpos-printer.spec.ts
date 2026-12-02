@@ -1,0 +1,126 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import {
+  EscPosPrinterUtil,
+  resolveBluetoothPrinterWidth,
+  saveBluetoothPrinterWidth,
+  BLUETOOTH_PRINTER_WIDTH_KEY,
+  type VanSaleReceiptData,
+} from './escpos-printer.util';
+
+describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
+  const decode = (bytes: Uint8Array) => new TextDecoder('utf-8').decode(bytes);
+
+  const sampleReceipt: VanSaleReceiptData = {
+    companyName: 'شركة التوزيع المتحدة',
+    invoiceNo: 'VAN-261201-0001',
+    repName: 'سيد محمد',
+    customerName: 'عماد فخرى',
+    customerPhone: '01012345678',
+    dateStr: '01/12/2026',
+    items: [
+      { name: 'شاي العروسة 250جم', qty: 1, unitPrice: 50, lineTotal: 50 },
+      { name: 'سكر أبيض 1كجم', qty: 2, unitPrice: 200, lineTotal: 400 },
+    ],
+    subtotal: 450,
+    discount: 0,
+    total: 450,
+    paymentMethod: 'credit',
+  };
+
+  beforeEach(() => {
+    localStorage.removeItem(BLUETOOTH_PRINTER_WIDTH_KEY);
+  });
+
+  it('prints the customer balance block (INV-INVOICE-PARITY-BALANCE-BLOCK-1)', () => {
+    // Quick Sell receipt photo: previous 0 / current invoice 3,686 / paid 0 / current 3,686.
+    const text = decode(
+      EscPosPrinterUtil.generateReceiptBytes({ ...sampleReceipt, total: 3686, customerTotalBalance: 0 }, '80mm'),
+    );
+    expect(text).toContain('كشف حساب العميل');
+    expect(text).toContain('رصيد سابق: 0.00');
+    expect(text).toContain('فاتورة حالية: 3686.00');
+    expect(text).toContain('المدفوع: 0.00');
+    expect(text).toContain('الرصيد الحالي: 3686.00');
+  });
+
+  it('derives the current balance from the pre-sale balance (INV-INVOICE-PARITY-BALANCE-BLOCK-1)', () => {
+    const text = decode(
+      EscPosPrinterUtil.generateReceiptBytes({ ...sampleReceipt, total: 450, customerTotalBalance: 1200 }, '80mm'),
+    );
+    expect(text).toContain('رصيد سابق: 1200.00');
+    expect(text).toContain('الرصيد الحالي: 1650.00');
+    const partial = decode(
+      EscPosPrinterUtil.generateReceiptBytes(
+        { ...sampleReceipt, total: 450, customerTotalBalance: 1200, paidAmount: 200 },
+        '80mm',
+      ),
+    );
+    expect(partial).toContain('المدفوع: 200.00');
+    expect(partial).toContain('الرصيد الحالي: 1450.00');
+  });
+
+  it('hides the balance block when no customer balance is known (INV-INVOICE-PARITY-BALANCE-BLOCK-1)', () => {
+    const text = decode(EscPosPrinterUtil.generateReceiptBytes(sampleReceipt, '80mm'));
+    expect(text).not.toContain('كشف حساب العميل');
+    expect(text).not.toContain('رصيد سابق');
+  });
+
+  it('prints item count and total quantity (INV-INVOICE-PARITY-ITEM-COUNT-1)', () => {
+    const text = decode(EscPosPrinterUtil.generateReceiptBytes(sampleReceipt, '80mm'));
+    // Sample receipt: 2 items, quantities 1 + 2 = 3 (Quick Sell photo: 15 items / 28 qty).
+    expect(text).toContain('عدد الأصناف: 2 | إجمالي الكمية: 3');
+  });
+
+  it('frames the net total and sizes separators to the paper width (INV-INVOICE-PARITY-NET-TOTAL-1)', () => {
+    const wide = decode(EscPosPrinterUtil.generateReceiptBytes(sampleReceipt, '80mm'));
+    expect(wide).toContain('صافي الفاتورة: 450.00 ج.م');
+    expect(wide).toContain('='.repeat(48));
+    const narrow = decode(EscPosPrinterUtil.generateReceiptBytes(sampleReceipt, '58mm'));
+    expect(narrow).toContain('صافي الفاتورة: 450.00 ج.م');
+    expect(narrow).toContain('='.repeat(32));
+    expect(narrow).not.toContain('='.repeat(48));
+  });
+
+  it('hides consumer price and shop margin by default, shows them when the setting is on (INV-INVOICE-PARITY-CONSUMER-PRICE-1)', () => {
+    const priced: VanSaleReceiptData = {
+      ...sampleReceipt,
+      total: 50,
+      items: [{ name: 'شاي العروسة 250جم', qty: 1, unitPrice: 50, consumerPrice: 60, lineTotal: 50 }],
+    };
+    const hidden = decode(EscPosPrinterUtil.generateReceiptBytes(priced, '80mm'));
+    expect(hidden).not.toContain('سعر المستهلك');
+    expect(hidden).not.toContain('هامش المحل');
+    const shown = decode(
+      EscPosPrinterUtil.generateReceiptBytes(priced, '80mm', { showConsumerPrice: true }),
+    );
+    expect(shown).toContain('سعر المستهلك: 60.00');
+    expect(shown).toContain('هامش المحل: 10.00');
+  });
+
+  it('shows no shop margin when the consumer price is not above the selling price (INV-INVOICE-PARITY-CONSUMER-PRICE-1)', () => {
+    const flat: VanSaleReceiptData = {
+      ...sampleReceipt,
+      total: 50,
+      items: [{ name: 'شاي العروسة 250جم', qty: 1, unitPrice: 50, consumerPrice: 50, lineTotal: 50 }],
+    };
+    const text = decode(
+      EscPosPrinterUtil.generateReceiptBytes(flat, '80mm', { showConsumerPrice: true }),
+    );
+    expect(text).toContain('سعر المستهلك: 50.00');
+    expect(text).not.toContain('هامش المحل');
+  });
+
+  it('defaults the remembered Bluetooth width to 80mm and round-trips a saved choice (INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1)', () => {
+    // INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1: the reps' actual printer is 80mm
+    // (measured 2026-12-02 from the user's photo), so the default is 80mm;
+    // the choice is remembered per device because the printer does not
+    // change from sale to sale.
+    expect(resolveBluetoothPrinterWidth()).toBe('80mm');
+    saveBluetoothPrinterWidth('58mm');
+    expect(resolveBluetoothPrinterWidth()).toBe('58mm');
+    saveBluetoothPrinterWidth('80mm');
+    expect(resolveBluetoothPrinterWidth()).toBe('80mm');
+    localStorage.setItem(BLUETOOTH_PRINTER_WIDTH_KEY, 'nonsense');
+    expect(resolveBluetoothPrinterWidth()).toBe('80mm');
+  });
+});

@@ -248,6 +248,9 @@ export interface AppSettings {
   printShowDate?: boolean;
   printShowHijriDate?: boolean;
   printShowItemOffers?: boolean;
+  // INV-INVOICE-PARITY-CONSUMER-PRICE-1: show consumer price + shop margin
+  // on the van sale receipt. Default OFF (hidden) unless the owner turns it on.
+  printShowConsumerPriceOnReceipt?: boolean;
   printShowDiscountBreakdown?: boolean;
   printShowSavingsBanner?: boolean;
   printShowInvoiceBarcode?: boolean;

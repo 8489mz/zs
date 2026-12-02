@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildVanSaleThermalReceiptHtml,
+  deriveVanSaleBalanceBlock,
   formatVanSaleShareMessage,
   VanSaleReceiptData,
 } from './van-sales-receipt.utils';
@@ -117,6 +118,102 @@ describe('Van Sales Receipt Utilities', () => {
     expect(message).toContain('تحويل بنكي / إنستاباي (مرجع: IP-9988221)');
     expect(message).toContain('• لبن جهينة 1 لتر × 10 كرتونة = 350.00 ج.م');
     expect(message).toContain('• عصير برتقال هدية × 1 قطعة [بونص مجاني 0.00]');
-    expect(message).toContain('*إجمالي رصيد الحساب المتبقي:* 1200.00 ج.م');
+    // INV-INVOICE-PARITY-BALANCE-BLOCK-1: the share line must agree with the
+    // printed block — customerTotalBalance is the PRE-SALE (previous) balance,
+    // so the message shows previous / current invoice / paid / current balance.
+    expect(message).toContain('رصيد سابق: 1200.00 ج.م');
+    expect(message).toContain('فاتورة حالية: 350.00 ج.م');
+    expect(message).toContain('المدفوع: 0.00 ج.م');
+    expect(message).toContain('الرصيد الحالي: 1550.00 ج.م');
+  });
+
+  it('derives the balance block from the pre-sale customer balance (INV-INVOICE-PARITY-BALANCE-BLOCK-1)', () => {
+    // Quick Sell receipt photo: previous 0 / current invoice 3,686 / paid 0 / current 3,686.
+    expect(deriveVanSaleBalanceBlock({ total: 3686, customerTotalBalance: 0 })).toEqual({
+      previous: 0,
+      currentInvoice: 3686,
+      paid: 0,
+      currentBalance: 3686,
+    });
+    // Non-zero previous balance, nothing paid: 1200 + 450 = 1650.
+    expect(deriveVanSaleBalanceBlock({ total: 450, customerTotalBalance: 1200 })).toEqual({
+      previous: 1200,
+      currentInvoice: 450,
+      paid: 0,
+      currentBalance: 1650,
+    });
+    // Partial payment: 1200 + 450 - 200 = 1450.
+    expect(deriveVanSaleBalanceBlock({ total: 450, customerTotalBalance: 1200, paidAmount: 200 })).toEqual({
+      previous: 1200,
+      currentInvoice: 450,
+      paid: 200,
+      currentBalance: 1450,
+    });
+    // No balance known (reprint path): no block at all.
+    expect(deriveVanSaleBalanceBlock({ total: 450 })).toBeNull();
+  });
+
+  it('prints the customer balance block on the receipt (INV-INVOICE-PARITY-BALANCE-BLOCK-1)', () => {
+    const html = buildVanSaleThermalReceiptHtml(
+      { docNo: 'VAN-261201-0001', total: 3686, paymentMethod: 'credit', customerName: 'عماد فخرى', customerTotalBalance: 0 },
+      { currency: 'ج.م' },
+    );
+    expect(html).toContain('كشف حساب العميل');
+    expect(html).toContain('رصيد سابق:');
+    expect(html).toContain('فاتورة حالية:');
+    expect(html).toContain('المدفوع:');
+    expect(html).toContain('الرصيد الحالي:');
+    expect(html).toContain('3686.00 ج.م');
+  });
+
+  it('hides the balance block when no customer balance is known (INV-INVOICE-PARITY-BALANCE-BLOCK-1)', () => {
+    const html = buildVanSaleThermalReceiptHtml(sampleReceipt, { currency: 'ج.م' });
+    expect(html).not.toContain('كشف حساب العميل');
+    expect(html).not.toContain('رصيد سابق');
+  });
+
+  it('prints item count and total quantity (INV-INVOICE-PARITY-ITEM-COUNT-1)', () => {
+    const html = buildVanSaleThermalReceiptHtml(sampleReceipt, { currency: 'ج.م' });
+    // Sample receipt: 2 items, quantities 1 + 2 = 3 (Quick Sell photo: 15 items / 28 qty).
+    expect(html).toContain('عدد الأصناف: <b>2</b>');
+    expect(html).toContain('إجمالي الكمية: <b>3</b>');
+  });
+
+  it('renders the net total as a big boxed line (INV-INVOICE-PARITY-NET-TOTAL-1)', () => {
+    const html = buildVanSaleThermalReceiptHtml(sampleReceipt, { currency: 'ج.م' });
+    expect(html).toContain('الإجمالي المطلوب:');
+    expect(html).toContain('450.00 ج.م');
+    expect(html).toContain('border: 2px solid #000');
+  });
+
+  it('hides consumer price and shop margin by default, shows them when the setting is on (INV-INVOICE-PARITY-CONSUMER-PRICE-1)', () => {
+    const pricedReceipt: VanSaleReceiptData = {
+      docNo: 'VAN-261201-0002',
+      total: 50,
+      paymentMethod: 'cash',
+      customerName: 'سوبرماركت المدينة',
+      items: [{ productId: 1, name: 'شاي العروسة 250جم', qty: 1, unitPrice: 50, consumerPrice: 60, lineTotal: 50 }],
+    };
+    // Default (setting off): the customer's paper shows no consumer price.
+    const hidden = buildVanSaleThermalReceiptHtml(pricedReceipt, { currency: 'ج.م' });
+    expect(hidden).not.toContain('سعر المستهلك');
+    expect(hidden).not.toContain('هامش المحل');
+    // Setting on: exactly as today, price + margin.
+    const shown = buildVanSaleThermalReceiptHtml(pricedReceipt, { currency: 'ج.م', showConsumerPrice: true });
+    expect(shown).toContain('سعر المستهلك: 60.00 ج.م');
+    expect(shown).toContain('هامش المحل: 10.00');
+  });
+
+  it('shows no shop margin when the consumer price is not above the selling price (INV-INVOICE-PARITY-CONSUMER-PRICE-1)', () => {
+    const flatReceipt: VanSaleReceiptData = {
+      docNo: 'VAN-261201-0003',
+      total: 50,
+      paymentMethod: 'cash',
+      customerName: 'سوبرماركت المدينة',
+      items: [{ productId: 1, name: 'شاي العروسة 250جم', qty: 1, unitPrice: 50, consumerPrice: 50, lineTotal: 50 }],
+    };
+    const html = buildVanSaleThermalReceiptHtml(flatReceipt, { currency: 'ج.م', showConsumerPrice: true });
+    expect(html).toContain('سعر المستهلك: 50.00 ج.م');
+    expect(html).not.toContain('هامش المحل');
   });
 });

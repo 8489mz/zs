@@ -103,6 +103,11 @@ const S13_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s13-mfa-begin-setup.spec.
 const S14_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s14-module-documentation.spec.ts');
 
 const NEW_INV = 'INV-REP-PRODUCT-EDIT-GATE-F12';
+// The guard tail holds ONLY the newest id: the P1 invoice-parity
+// package (stacked after F12) re-pins this spec's guard assertion
+// to the P1 tail INV; the invariants-file assertion still pins F12
+// (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
+const GUARD_INV = 'INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1';
 const NEW_SPEC = 'rep-product-edit-gate-f12.spec.ts';
 
 // Earlier chain specs (wiring loop §4): the R1 list plus the R1–R4,
@@ -635,15 +640,16 @@ async function main(): Promise<void> {
   }
   console.log('  source pins passed');
 
-  // §3: Invariant pin — the new INV once in ARCHITECTURE_INVARIANTS.md,
-  // once in the architecture guard (as the newest, last entry).
+  // §3: Invariant pin — the new INV once in ARCHITECTURE_INVARIANTS.md;
+  // the guard assertion pins the newest tail id (GUARD_INV, re-pinned
+  // by the P1 invoice-parity package stacked after F12).
   {
     const invariants = readFileSync(INVARIANTS, 'utf8');
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'the new INV must appear exactly once in ARCHITECTURE_INVARIANTS.md');
     const guard = readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(new RegExp(NEW_INV, 'g')) || []).length;
-    assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
+    const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
+    assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
   }
   console.log('  invariant pin passed');
 
@@ -710,12 +716,13 @@ async function main(): Promise<void> {
   // re-pins the earlier specs' guard assertions to the new INV;
   // their invariants-file assertions still pin their own id
   // (each line stays in ARCHITECTURE_INVARIANTS.md exactly once).
+  // Stacked after P1, the earlier specs now pin the P1 tail id.
   {
     for (const [label, specPath] of EARLIER_GUARD) {
       const src = readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`guard.match(/${NEW_INV}/g)`),
-        `${label} spec guard assertion must re-pin to the new INV`,
+        src.includes(`guard.match(/${GUARD_INV}/g)`),
+        `${label} spec guard assertion must re-pin to the newest INV`,
       );
     }
   }

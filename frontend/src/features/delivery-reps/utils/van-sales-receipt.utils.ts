@@ -1,4 +1,6 @@
 import { escapeHtml } from '@/lib/browser/escape';
+import { getCachedAppSettings } from '@/lib/browser';
+import type { AppSettings } from '@/types/domain';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { buildCode128Svg } from '@/lib/barcode';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
@@ -54,12 +56,40 @@ export interface VanSaleReceiptData {
   autoShareWhatsApp?: boolean;
 }
 
+export interface VanSaleBalanceBlock {
+  previous: number;
+  currentInvoice: number;
+  paid: number;
+  currentBalance: number;
+}
+
+// INV-INVOICE-PARITY-BALANCE-BLOCK-1: the customer's balance block on the
+// printed receipt (Quick Sell parity). customerTotalBalance is the PRE-SALE
+// balance: it is read from the customer record loaded BEFORE the sale and
+// the receipt is built before any query invalidation, so it is the previous
+// balance — NOT post-sale (the old WhatsApp line labelled it "remaining"
+// which was wrong). current balance = previous + invoice − paid. Returns
+// null when no balance is known (e.g. reprint path), and the block is hidden.
+export function deriveVanSaleBalanceBlock(
+  receipt: Pick<VanSaleReceiptData, 'total' | 'paidAmount' | 'cashPaid' | 'customerTotalBalance'>,
+): VanSaleBalanceBlock | null {
+  if (receipt.customerTotalBalance == null) return null;
+  const previous = Number(receipt.customerTotalBalance);
+  const currentInvoice = Number(receipt.total);
+  const paid = receipt.paidAmount != null ? Number(receipt.paidAmount) : receipt.cashPaid != null ? Number(receipt.cashPaid) : 0;
+  return { previous, currentInvoice, paid, currentBalance: previous + currentInvoice - paid };
+}
+
 export function buildVanSaleThermalReceiptHtml(
   receipt: VanSaleReceiptData,
-  options: { storeName?: string; currency?: string } = {}
+  options: { storeName?: string; currency?: string; showConsumerPrice?: boolean } = {}
 ): string {
   const storeName = options.storeName?.trim() || 'مبيعات التوزيع الميداني';
   const currency = options.currency || getGlobalCurrencySymbol();
+  // INV-INVOICE-PARITY-CONSUMER-PRICE-1: consumer price + shop margin are
+  // hidden by default; the owner turns them on with the
+  // printShowConsumerPriceOnReceipt setting (resolved by the print wrapper).
+  const showConsumerPrice = options.showConsumerPrice === true;
 
   const now = receipt.date ? new Date(receipt.date) : new Date();
   const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -74,7 +104,7 @@ export function buildVanSaleThermalReceiptHtml(
         <tr style="border-bottom: 1px dotted #ccc;">
           <td style="text-align: right; padding: 3px 0; font-weight: 700; font-size: 10px; line-height: 1.25;">
             ${escapeHtml(it.name)}
-            ${it.consumerPrice != null && Number(it.consumerPrice) > 0 ? `
+            ${showConsumerPrice && it.consumerPrice != null && Number(it.consumerPrice) > 0 ? `
               <div style="font-size: 8.5px; color: #1d4ed8; font-weight: 600; margin-top: 1px;">
                 سعر المستهلك: ${Number(it.consumerPrice).toFixed(2)} ${escapeHtml(currency)}
                 ${Number(it.consumerPrice) > Number(it.unitPrice) ? ` | هامش المحل: ${(Number(it.consumerPrice) - Number(it.unitPrice)).toFixed(2)}` : ''}
@@ -99,6 +129,9 @@ export function buildVanSaleThermalReceiptHtml(
       })
       .join('');
 
+    // INV-INVOICE-PARITY-ITEM-COUNT-1: item count + total quantity line
+    // (Quick Sell receipt photo: 15 items / 28 qty).
+    const totalQty = receipt.items.reduce((sum, it) => sum + Number(it.qty || 0), 0);
     itemsHtml = `
       <table style="width: 100%; border-collapse: collapse; margin: 4px 0;">
         <thead>
@@ -113,6 +146,10 @@ export function buildVanSaleThermalReceiptHtml(
           ${rows}
         </tbody>
       </table>
+      <div style="display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 700; padding: 2px 0; border-bottom: 1px dashed #000;">
+        <span>عدد الأصناف: <b>${receipt.items.length}</b></span>
+        <span>إجمالي الكمية: <b>${totalQty}</b></span>
+      </div>
     `;
   } else {
     itemsHtml = `
@@ -137,6 +174,7 @@ export function buildVanSaleThermalReceiptHtml(
   const isVodafoneCash = receipt.paymentMethod === 'vodafone_cash';
   const paidCash = receipt.paidAmount != null ? receipt.paidAmount : (receipt.cashPaid != null ? receipt.cashPaid : 0);
   const remainingDebt = receipt.remainingCredit != null ? receipt.remainingCredit : (receipt.creditOwed != null ? receipt.creditOwed : Math.max(0, Number(receipt.total) - paidCash));
+  const balance = deriveVanSaleBalanceBlock(receipt);
 
   const paymentMethodLabel =
     isCash
@@ -214,7 +252,9 @@ export function buildVanSaleThermalReceiptHtml(
         <span>إجمالي الخصومات والعروض:</span>
         <span>${Number(receipt.discount || 0).toFixed(2)} ${escapeHtml(currency)}</span>
       </div>
-      <div style="display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 800;">
+      <!-- INV-INVOICE-PARITY-NET-TOTAL-1: the net total is a big boxed line
+           (Quick Sell receipt photo: boxed NET TOTAL). -->
+      <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: 800; border: 2px solid #000; border-radius: 4px; padding: 4px 6px; margin-top: 3px;">
         <span>الإجمالي المطلوب:</span>
         <span>${Number(receipt.total).toFixed(2)} ${escapeHtml(currency)}</span>
       </div>
@@ -237,6 +277,29 @@ export function buildVanSaleThermalReceiptHtml(
         </div>
       ` : ''}
     </div>
+
+    <!-- CUSTOMER BALANCE BLOCK (INV-INVOICE-PARITY-BALANCE-BLOCK-1) -->
+    ${balance ? `
+    <div style="border: 1px solid #000; border-radius: 4px; padding: 4px 6px; margin-bottom: 6px;">
+      <div style="font-size: 10.5px; font-weight: 800; text-align: center; border-bottom: 1px dashed #000; padding-bottom: 2px; margin-bottom: 3px;">كشف حساب العميل</div>
+      <div style="display: flex; justify-content: space-between; font-size: 9.5px; margin-top: 1px;">
+        <span>رصيد سابق:</span>
+        <span>${balance.previous.toFixed(2)} ${escapeHtml(currency)}</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; font-size: 9.5px; margin-top: 1px;">
+        <span>فاتورة حالية:</span>
+        <span>${balance.currentInvoice.toFixed(2)} ${escapeHtml(currency)}</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; font-size: 9.5px; margin-top: 1px;">
+        <span>المدفوع:</span>
+        <span>${balance.paid.toFixed(2)} ${escapeHtml(currency)}</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 800; margin-top: 2px; border-top: 1px dashed #000; padding-top: 2px;">
+        <span>الرصيد الحالي:</span>
+        <span>${balance.currentBalance.toFixed(2)} ${escapeHtml(currency)}</span>
+      </div>
+    </div>
+    ` : ''}
 
     <!-- BARCODE -->
     ${barcodeSvg ? `
@@ -275,6 +338,7 @@ export function formatVanSaleShareMessage(
 
   const paidCash = receipt.paidAmount != null ? receipt.paidAmount : (receipt.cashPaid != null ? receipt.cashPaid : 0);
   const remainingDebt = receipt.remainingCredit != null ? receipt.remainingCredit : (receipt.creditOwed != null ? receipt.creditOwed : Math.max(0, Number(receipt.total) - paidCash));
+  const balance = deriveVanSaleBalanceBlock(receipt);
 
   let paymentMethodLabel = 'آجل (على حساب العميل)';
   if (isCash) {
@@ -334,8 +398,13 @@ export function formatVanSaleShareMessage(
   lines.push(`إجمالي الخصومات والعروض: ${Number(receipt.discount || 0).toFixed(2)} ${currency}`);
   lines.push(`*الإجمالي المطلوب:* ${Number(receipt.total).toFixed(2)} ${currency}`);
 
-  if (receipt.customerTotalBalance != null && receipt.customerTotalBalance > 0) {
-    lines.push(`*إجمالي رصيد الحساب المتبقي:* ${Number(receipt.customerTotalBalance).toFixed(2)} ${currency}`);
+  // INV-INVOICE-PARITY-BALANCE-BLOCK-1: same four-line block as the printed
+  // receipt; the old single line labelled the PRE-SALE balance "remaining".
+  if (balance) {
+    lines.push(`رصيد سابق: ${balance.previous.toFixed(2)} ${currency}`);
+    lines.push(`فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ${currency}`);
+    lines.push(`المدفوع: ${balance.paid.toFixed(2)} ${currency}`);
+    lines.push(`الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ${currency}`);
   }
 
   lines.push('', 'شكراً لتعاملكم معنا!');
@@ -345,10 +414,17 @@ export function formatVanSaleShareMessage(
 
 export function printVanSaleThermalReceipt(
   receipt: VanSaleReceiptData,
-  options: { storeName?: string; widthMm?: number; currency?: string } = {}
+  options: { storeName?: string; widthMm?: number; currency?: string; showConsumerPrice?: boolean; settings?: AppSettings } = {}
 ): void {
   const { widthMm = 80, storeName, currency } = options;
-  const html = buildVanSaleThermalReceiptHtml(receipt, { storeName, currency });
+  // INV-INVOICE-PARITY-CONSUMER-PRICE-1: default OFF — the customer's paper
+  // hides consumer price + shop margin unless the owner turns the setting on.
+  const showConsumerPrice =
+    options.showConsumerPrice ??
+    options.settings?.printShowConsumerPriceOnReceipt ??
+    getCachedAppSettings()?.printShowConsumerPriceOnReceipt ??
+    false;
+  const html = buildVanSaleThermalReceiptHtml(receipt, { storeName, currency, showConsumerPrice });
 
   printSmallReceiptDocument(html, {
     title: `فاتورة #${receipt.docNo}`,

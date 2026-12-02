@@ -404,6 +404,10 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
                     {t('settings.forms.tabs.printing_settings_tab.s46', "إظهار عروض الأصناف (عرض: X بدلاً من Y)")}
                   </label>
                   <label className="settings-print-option" style={{ ...checkboxStyle, gridColumn: '1 / -1' }}>
+                    <input type="checkbox" style={checkboxInputStyle} {...form.register('printShowConsumerPriceOnReceipt')} disabled={disabled} />
+                    {t('settings.forms.tabs.printing_settings_tab.print_show_consumer_price_on_receipt', "إظهار سعر المستهلك وهامش المحل في فاتورة المندوب")}
+                  </label>
+                  <label className="settings-print-option" style={{ ...checkboxStyle, gridColumn: '1 / -1' }}>
                     <input type="checkbox" style={checkboxInputStyle} {...form.register('printShowDiscountBreakdown')} disabled={disabled} />
                     {t('settings.forms.tabs.printing_settings_tab.s47', "تفصيل سطور الخصومات في الإجماليات")}
                   </label>

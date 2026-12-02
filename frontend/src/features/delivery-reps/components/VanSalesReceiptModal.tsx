@@ -6,12 +6,13 @@ import { Button } from '@/shared/ui/button';
 import { CheckIcon, PrinterIcon, SendIcon, CopyIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
 import { cleanWhatsAppPhone } from '@/lib/whatsapp';
+import { getCachedAppSettings } from '@/lib/browser';
 import {
   VanSaleReceiptData,
   printVanSaleThermalReceipt,
   formatVanSaleShareMessage,
 } from '../utils/van-sales-receipt.utils';
-import { EscPosPrinterUtil } from '../utils/escpos-printer.util';
+import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
 
 interface VanSalesReceiptModalProps {
   receipt: VanSaleReceiptData | null;
@@ -27,6 +28,14 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   const { t } = useTranslation();
   const [targetPhone, setTargetPhone] = React.useState(receipt?.customerPhone || '');
   const [isBluetoothPrinting, setIsBluetoothPrinting] = React.useState(false);
+  // INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1: remembered per device, default
+  // 80mm (the reps' actual printer). The choice survives across sales.
+  const [bluetoothWidth, setBluetoothWidth] = React.useState<BluetoothPrinterWidth>(() => resolveBluetoothPrinterWidth());
+
+  const handleBluetoothWidthChange = (width: BluetoothPrinterWidth) => {
+    setBluetoothWidth(width);
+    saveBluetoothPrinterWidth(width);
+  };
 
   React.useEffect(() => {
     if (!receipt) return;
@@ -57,16 +66,23 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
           lineTotal: Number(it.lineTotal || (it.qty * it.unitPrice) || 0),
           unitName: it.unitName,
           isBonus: Boolean(it.isBonus),
+          consumerPrice: it.consumerPrice,
         })),
         subtotal: Number(receipt.subtotal || receipt.total || 0),
         discount: Number(receipt.discount || 0),
         total: Number(receipt.total || 0),
         paymentMethod: receipt.paymentMethod || 'cash',
-        paidAmount: receipt.paidAmount,
+        // INV-INVOICE-PARITY-BALANCE-BLOCK-1: the ESC/POS bytes carry the
+        // same balance block as the HTML receipt — customerTotalBalance is
+        // the pre-sale balance, paid resolves the same way.
+        paidAmount: receipt.paidAmount ?? receipt.cashPaid,
+        customerTotalBalance: receipt.customerTotalBalance,
         remainingBalance: receipt.remainingCredit,
       };
 
-      const bytes = EscPosPrinterUtil.generateReceiptBytes(receiptData, '58mm');
+      // INV-INVOICE-PARITY-CONSUMER-PRICE-1: same setting as the HTML print.
+      const showConsumerPrice = getCachedAppSettings()?.printShowConsumerPriceOnReceipt === true;
+      const bytes = EscPosPrinterUtil.generateReceiptBytes(receiptData, bluetoothWidth, { showConsumerPrice });
       const res = await EscPosPrinterUtil.printViaBluetooth(bytes);
       if (res.ok) {
         toast.success(res.message);
@@ -173,7 +189,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 title={t('delivery_reps.van_sales_receipt_modal.s4', "طباعة مباشرة لطابعة البلوتوث المحمولة على الحزام (ESC/POS)")}
               >
                 <PrinterIcon size={14} color="#0369a1" />
-                <span>{isBluetoothPrinting ? t('delivery_reps.van_sales_receipt_modal.s5', "جاري الإرسال...") : t('delivery_reps.van_sales_receipt_modal.s6', "بلوتوث ESC/POS (58mm)")}</span>
+                <span>{isBluetoothPrinting ? t('delivery_reps.van_sales_receipt_modal.s5', "جاري الإرسال...") : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
               </Button>
               <Button
                 variant="primary"
@@ -227,6 +243,30 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
         <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 14px' }}>
           {t('delivery_reps.van_sales_receipt_modal.s9', "تم تسجيل الفاتورة بالسجل الميداني وإرسالها للحسابات ويمكن طباعتها فورياً")}
         </p>
+
+        {/* BLUETOOTH PAPER WIDTH (INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1) */}
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', margin: '0 0 12px', fontSize: '12px' }}>
+          <span style={{ color: '#64748b', fontWeight: 700 }}>{t('delivery_reps.van_sales_receipt_modal.bluetooth_width', "مقاس طابعة البلوتوث:")}</span>
+          {(['80mm', '58mm'] as const).map((w) => (
+            <button
+              key={w}
+              type="button"
+              onClick={() => handleBluetoothWidthChange(w)}
+              style={{
+                border: bluetoothWidth === w ? '1px solid #170e5e' : '1px solid #e2e8f0',
+                backgroundColor: bluetoothWidth === w ? '#170e5e' : '#f8fafc',
+                color: bluetoothWidth === w ? '#ffffff' : '#334155',
+                borderRadius: '6px',
+                padding: '4px 12px',
+                fontSize: '12px',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              {w === '80mm' ? t('delivery_reps.van_sales_receipt_modal.bluetooth_width_80', "80 مم") : t('delivery_reps.van_sales_receipt_modal.bluetooth_width_58', "58 مم")}
+            </button>
+          ))}
+        </div>
 
         {/* RECEIPT SUMMARY CARD */}
         <div

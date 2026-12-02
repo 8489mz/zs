@@ -3,6 +3,38 @@
  * Supports portable belt-clip 58mm/80mm Bluetooth printers and Sunmi/iMin POS terminals.
  */
 
+import { deriveVanSaleBalanceBlock } from './van-sales-receipt.utils';
+
+export type BluetoothPrinterWidth = '58mm' | '80mm';
+
+// INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1: the Bluetooth paper width the rep's
+// printer uses, remembered per device (localStorage, same pattern as the
+// van itinerary page size). Default 80mm — the reps' actual printer is
+// 80mm (measured 2026-12-02 from the user's photo: paper ≈ 3.6
+// thumb-widths, ≈ 8 cm). A remembered choice beats asking every sale
+// because the physical printer does not change from sale to sale.
+export const BLUETOOTH_PRINTER_WIDTH_KEY = 'zs_van_bluetooth_printer_width';
+export const DEFAULT_BLUETOOTH_PRINTER_WIDTH: BluetoothPrinterWidth = '80mm';
+
+export function resolveBluetoothPrinterWidth(): BluetoothPrinterWidth {
+  if (typeof localStorage === 'undefined') return DEFAULT_BLUETOOTH_PRINTER_WIDTH;
+  try {
+    const raw = localStorage.getItem(BLUETOOTH_PRINTER_WIDTH_KEY);
+    return raw === '58mm' || raw === '80mm' ? raw : DEFAULT_BLUETOOTH_PRINTER_WIDTH;
+  } catch {
+    return DEFAULT_BLUETOOTH_PRINTER_WIDTH;
+  }
+}
+
+export function saveBluetoothPrinterWidth(width: BluetoothPrinterWidth): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(BLUETOOTH_PRINTER_WIDTH_KEY, width);
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
+
 export interface VanSaleReceiptItem {
   name: string;
   qty: number;
@@ -10,6 +42,7 @@ export interface VanSaleReceiptItem {
   lineTotal: number;
   unitName?: string;
   isBonus?: boolean;
+  consumerPrice?: number | null;
 }
 
 export interface VanSaleReceiptData {
@@ -27,6 +60,8 @@ export interface VanSaleReceiptData {
   total: number;
   paymentMethod: string;
   paidAmount?: number;
+  cashPaid?: number;
+  customerTotalBalance?: number;
   remainingBalance?: number;
   qrCodeData?: string;
 }
@@ -40,9 +75,20 @@ export class EscPosPrinterUtil {
   /**
    * Generates formatted ESC/POS byte commands for a 58mm or 80mm thermal receipt
    */
-  static generateReceiptBytes(data: VanSaleReceiptData, width: '58mm' | '80mm' = '58mm'): Uint8Array {
-    const _charsPerLine = width === '80mm' ? 48 : 32;
-    void _charsPerLine;
+  static generateReceiptBytes(
+    data: VanSaleReceiptData,
+    width: BluetoothPrinterWidth = '58mm',
+    options: { showConsumerPrice?: boolean } = {},
+  ): Uint8Array {
+    // INV-INVOICE-PARITY-NET-TOTAL-1: separators span the full paper width —
+    // 48 chars on 80mm, 32 on 58mm (the old code printed 32-char separators
+    // even on 80mm paper).
+    const charsPerLine = width === '80mm' ? 48 : 32;
+    const sep = '-'.repeat(charsPerLine);
+    const dbl = '='.repeat(charsPerLine);
+    // INV-INVOICE-PARITY-CONSUMER-PRICE-1: same setting as the HTML receipt
+    // (printShowConsumerPriceOnReceipt), resolved by the caller; default OFF.
+    const showConsumerPrice = options.showConsumerPrice === true;
     const bytes: number[] = [];
 
     const pushBytes = (...vals: number[]) => bytes.push(...vals);
@@ -72,7 +118,7 @@ export class EscPosPrinterUtil {
     if (data.taxNumber) {
       pushLine(`الرقم الضريبي: ${data.taxNumber}`);
     }
-    pushLine('--------------------------------');
+    pushLine(sep);
 
     // 3. Invoice Metadata
     pushBytes(0x1b, 0x61, 0x00); // Left/Start align
@@ -81,7 +127,7 @@ export class EscPosPrinterUtil {
     pushLine(`العميل: ${data.customerName}`);
     if (data.customerPhone) pushLine(`هاتف: ${data.customerPhone}`);
     pushLine(`التاريخ: ${data.dateStr}`);
-    pushLine('================================');
+    pushLine(dbl);
 
     // 4. Table Header
     pushBytes(0x1b, 0x45, 0x01); // Bold
@@ -91,7 +137,7 @@ export class EscPosPrinterUtil {
       pushLine('الصنف             الكمية  السعر  الإجمالي');
     }
     pushBytes(0x1b, 0x45, 0x00); // Normal
-    pushLine('--------------------------------');
+    pushLine(sep);
 
     // 5. Items Lines
     for (const item of data.items) {
@@ -106,8 +152,20 @@ export class EscPosPrinterUtil {
       // Line 2: Qty x Price = Total
       const detailLine = `   ${qtyStr} x ${priceStr} = ${totalStr} ج.م`;
       pushLine(detailLine);
+      // INV-INVOICE-PARITY-CONSUMER-PRICE-1: consumer price + shop margin,
+      // same setting and same wording as the HTML receipt.
+      if (showConsumerPrice && item.consumerPrice != null && Number(item.consumerPrice) > 0) {
+        const consumerPrice = Number(item.consumerPrice);
+        const margin = consumerPrice - Number(item.unitPrice);
+        pushLine(
+          `   سعر المستهلك: ${consumerPrice.toFixed(2)} ج.م${margin > 0 ? ` | هامش المحل: ${margin.toFixed(2)}` : ''}`,
+        );
+      }
     }
-    pushLine('================================');
+    // INV-INVOICE-PARITY-ITEM-COUNT-1: item count + total quantity line.
+    const totalQty = data.items.reduce((sum, it) => sum + Number(it.qty || 0), 0);
+    pushLine(`عدد الأصناف: ${data.items.length} | إجمالي الكمية: ${totalQty}`);
+    pushLine(dbl);
 
     // 6. Summary Totals (Right Aligned)
     pushBytes(0x1b, 0x61, 0x02); // Right align
@@ -121,6 +179,11 @@ export class EscPosPrinterUtil {
     pushLine(`صافي الفاتورة: ${data.total.toFixed(2)} ج.م`);
     pushBytes(0x1d, 0x21, 0x00); // Normal
     pushBytes(0x1b, 0x45, 0x00);
+    // INV-INVOICE-PARITY-NET-TOTAL-1: ESC/POS has no drawn box — the net
+    // total is framed by full-width '=' lines above (after the items) and
+    // below, in double-height bold. That is the byte equivalent of the
+    // boxed NET TOTAL on the HTML receipt.
+    pushLine(dbl);
 
     const paymentLabel = data.paymentMethod === 'cash' ? 'نقداً (كاش)' : data.paymentMethod === 'credit' ? 'آجل' : 'شبكة / بطاقة';
     pushLine(`طريقة الدفع: ${paymentLabel}`);
@@ -129,9 +192,26 @@ export class EscPosPrinterUtil {
       pushLine(`الرصيد المتبقي على العميل: ${data.remainingBalance.toFixed(2)} ج.م`);
     }
 
+    // INV-INVOICE-PARITY-BALANCE-BLOCK-1: same four-line block as the HTML
+    // receipt, derived by the same pure helper (customerTotalBalance is the
+    // PRE-SALE balance). Hidden when no balance is known. GAP (recorded):
+    // no barcode on Bluetooth receipts — this generator has no ESC/POS
+    // barcode command (GS k) and the modal passes no barcode data.
+    const balance = deriveVanSaleBalanceBlock(data);
+    if (balance) {
+      pushLine(dbl);
+      pushLine('كشف حساب العميل:');
+      pushLine(`رصيد سابق: ${balance.previous.toFixed(2)} ج.م`);
+      pushLine(`فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ج.م`);
+      pushLine(`المدفوع: ${balance.paid.toFixed(2)} ج.م`);
+      pushBytes(0x1b, 0x45, 0x01); // Bold
+      pushLine(`الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ج.م`);
+      pushBytes(0x1b, 0x45, 0x00);
+    }
+
     // 7. Footer
     pushBytes(0x1b, 0x61, 0x01); // Center
-    pushLine('--------------------------------');
+    pushLine(sep);
     pushLine('شكراً لتعاملكم معنا');
     pushLine('منظومة زد لإدارة التوزيع والجملة');
 

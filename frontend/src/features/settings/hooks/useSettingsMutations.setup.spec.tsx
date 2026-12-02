@@ -157,6 +157,7 @@ const baseSettingsMutationValues = {
   printShowDate: true,
   printShowHijriDate: false,
   printShowItemOffers: true,
+  printShowConsumerPriceOnReceipt: false,
   printShowDiscountBreakdown: true,
   printShowSavingsBanner: true,
   printShowInvoiceBarcode: true,

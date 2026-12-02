@@ -168,6 +168,8 @@ export const settingsFormSchema = z.object({
   printShowDate: z.boolean().default(true),
   printShowHijriDate: z.boolean().default(false),
   printShowItemOffers: z.boolean().default(true),
+  // INV-INVOICE-PARITY-CONSUMER-PRICE-1: default OFF (hidden).
+  printShowConsumerPriceOnReceipt: z.boolean().default(false),
   printShowDiscountBreakdown: z.boolean().default(true),
   printShowSavingsBanner: z.boolean().default(true),
   printShowInvoiceBarcode: z.boolean().default(true),

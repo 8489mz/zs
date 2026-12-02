@@ -386,6 +386,8 @@ export function buildSettingsUpdatePayload(
     printShowDate: values.printShowDate !== undefined ? values.printShowDate !== false : current?.printShowDate !== false,
     printShowHijriDate: values.printShowHijriDate !== undefined ? Boolean(values.printShowHijriDate) : Boolean(current?.printShowHijriDate),
     printShowItemOffers: values.printShowItemOffers !== undefined ? values.printShowItemOffers !== false : current?.printShowItemOffers !== false,
+    // INV-INVOICE-PARITY-CONSUMER-PRICE-1: default OFF — only true when explicitly on.
+    printShowConsumerPriceOnReceipt: values.printShowConsumerPriceOnReceipt !== undefined ? values.printShowConsumerPriceOnReceipt === true : current?.printShowConsumerPriceOnReceipt === true,
     printShowDiscountBreakdown: values.printShowDiscountBreakdown !== undefined ? values.printShowDiscountBreakdown !== false : current?.printShowDiscountBreakdown !== false,
     printShowSavingsBanner: values.printShowSavingsBanner !== undefined ? values.printShowSavingsBanner !== false : current?.printShowSavingsBanner !== false,
     printShowInvoiceBarcode: values.printShowInvoiceBarcode !== undefined ? values.printShowInvoiceBarcode !== false : current?.printShowInvoiceBarcode !== false,

@@ -124,6 +124,7 @@ export const SETTINGS_FIELD_METADATA: Record<
   printShowPiecesCount: { tab: 'printing', label: 'طباعة إجمالي القطع' },
   printShowDate: { tab: 'printing', label: 'طباعة التاريخ والوقت' },
   printShowItemOffers: { tab: 'printing', label: 'طباعة عروض الأصناف' },
+  printShowConsumerPriceOnReceipt: { tab: 'printing', label: 'طباعة سعر المستهلك وهامش المحل في فاتورة المندوب' },
   printShowDiscountBreakdown: { tab: 'printing', label: 'طباعة تفاصيل الخصومات' },
   printShowSavingsBanner: { tab: 'printing', label: 'طباعة شريط التوفير' },
   printShowInvoiceBarcode: { tab: 'printing', label: 'طباعة باركود الفاتورة' },
