@@ -111,8 +111,6 @@ vi.mock('@/features/pos/hooks/useLinkedRep', () => ({
 }));
 
 vi.mock('@/features/pos/components/PosCartPanel', async () => {
-  const React = await import('react');
-
   function MockPosCartPanel(props: {
     cart: Array<{ lineKey: string }>;
     onRemoveSelectedItem: () => void;

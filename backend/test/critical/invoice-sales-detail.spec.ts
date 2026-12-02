@@ -53,9 +53,7 @@ async function main() {
     await sql`CREATE TABLE products (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, style_code TEXT, barcode TEXT, category_id INTEGER)`.execute(
       db,
     );
-    await sql`CREATE TABLE product_categories (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT)`.execute(
-      db,
-    );
+    await sql`CREATE TABLE product_categories (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT)`.execute(db);
     await sql`CREATE TABLE sale_payments (id SERIAL PRIMARY KEY, sale_id INTEGER NOT NULL, tenant_id TEXT NOT NULL, payment_channel TEXT, amount NUMERIC(14,2) NOT NULL DEFAULT 0)`.execute(
       db,
     );
@@ -70,9 +68,7 @@ async function main() {
     await sql`INSERT INTO sale_items (sale_id, tenant_id, product_id, product_name, qty, unit_price, line_total) VALUES (1, ${TENANT}, 10, ${'صنف تجريبي'}, 1, 100, 100), (1, ${TENANT}, 11, ${'صنف بلا كود'}, 1, 50, 50), (1, ${TENANT}, 99, ${'صنف محذوف'}, 1, 10, 10), (2, ${TENANT}, 12, ${'صنف مستأجر آخر'}, 1, 25, 25)`.execute(
       db,
     );
-    await sql`INSERT INTO product_categories (id, tenant_id, name) VALUES (1, ${TENANT}, ${'مواد غذائية'})`.execute(
-      db,
-    );
+    await sql`INSERT INTO product_categories (id, tenant_id, name) VALUES (1, ${TENANT}, ${'مواد غذائية'})`.execute(db);
     await sql`INSERT INTO products (id, tenant_id, style_code, barcode, category_id) VALUES (10, ${TENANT}, ${'1001'}, ${'6221001001'}, 1), (11, ${TENANT}, NULL, ${'6221001002'}, 1), (12, ${'t2'}, ${'9999'}, ${'6221001003'}, 1)`.execute(
       db,
     );
@@ -108,8 +104,16 @@ async function main() {
     const r2 = (await service.getSaleById(2, ACTOR)) as any;
     assert.equal(r2.sale.linkedReturns.length, 1, 'invoice 2 links its own return');
     assert.equal(r2.sale.linkedReturns[0].docNo, 'ZR-261106-0002', 'invoice 2 must not see invoice 1 returns');
-    assert.equal(r2.sale.items[0].productCode, undefined, 'a product of another tenant must never leak a code onto this sale');
-    assert.equal(r2.sale.items[0].categoryName, undefined, 'a product of another tenant must never leak a type onto this sale');
+    assert.equal(
+      r2.sale.items[0].productCode,
+      undefined,
+      'a product of another tenant must never leak a code onto this sale',
+    );
+    assert.equal(
+      r2.sale.items[0].categoryName,
+      undefined,
+      'a product of another tenant must never leak a type onto this sale',
+    );
 
     console.log('invoice-sales-detail backend checks passed');
   } finally {

@@ -75,14 +75,7 @@ const FEATURE_BOUNDARY_BASELINE = path.join(FRONTEND, 'scripts', 'baselines', 'f
 const IMPORT_LAYER_BASELINE = path.join(FRONTEND, 'scripts', 'baselines', 'import-layer.json');
 const WRITES_SPEC = path.join(CRITICAL_DIR, 'stock-movements-writes.spec.ts');
 const WRITES_DOC = path.join(REPO_ROOT, 'docs', 'STOCK_MOVEMENTS_WRITES.md');
-const WRITE_SERVICE = path.join(
-  BACKEND,
-  'src',
-  'modules',
-  'catalog',
-  'services',
-  'catalog-product-write.service.ts',
-);
+const WRITE_SERVICE = path.join(BACKEND, 'src', 'modules', 'catalog', 'services', 'catalog-product-write.service.ts');
 const REP_UTIL = path.join(BACKEND, 'src', 'common', 'utils', 'rep-linked-user.util.ts');
 const REPS_CONTROLLER = path.join(BACKEND, 'src', 'modules', 'delivery-reps', 'delivery-reps.controller.ts');
 const POS_WORKSPACE = path.join(FRONTEND, 'src', 'features', 'pos', 'components', 'PosWorkspace.tsx');
@@ -438,9 +431,7 @@ function productPayload(overrides: Record<string, unknown> = {}): Record<string,
     costPrice: 50,
     retailPrice: 70,
     wholesalePrice: 60,
-    units: [
-      { name: 'قطعة', multiplier: 1, barcode, isBaseUnit: true, isSaleUnit: true, isPurchaseUnit: true },
-    ],
+    units: [{ name: 'قطعة', multiplier: 1, barcode, isBaseUnit: true, isSaleUnit: true, isPurchaseUnit: true }],
     offers: [],
     customerPrices: [],
     fashionVariants: [],
@@ -539,9 +530,7 @@ async function main(): Promise<void> {
       await seedIdentities(db);
       await seedProduct(db);
       const catalog = makeServices(db);
-      await expectRepForbidden(
-        catalog.updateProduct(1, productPayload({ costPrice: 1 }) as never, repUsernameAuth),
-      );
+      await expectRepForbidden(catalog.updateProduct(1, productPayload({ costPrice: 1 }) as never, repUsernameAuth));
       const row = await productRow(db, 1);
       assert.equal(Number(row.cost_price), 50);
     } finally {
@@ -609,7 +598,10 @@ async function main(): Promise<void> {
   // §2: Source pins — the gate, the lookup, the route, the POS hide.
   {
     const writeSrc = readFileSync(WRITE_SERVICE, 'utf8');
-    assert.ok(writeSrc.includes("from '../../../common/utils/rep-linked-user.util'"), 'write service must import the rep-link util');
+    assert.ok(
+      writeSrc.includes("from '../../../common/utils/rep-linked-user.util'"),
+      'write service must import the rep-link util',
+    );
     const gateCalls = writeSrc.match(/await this\.assertActorIsNotLinkedRep\(actor\);/g) ?? [];
     assert.equal(gateCalls.length, 2, 'createProduct and updateProduct must each call the rep gate first');
     assert.ok(
@@ -618,11 +610,11 @@ async function main(): Promise<void> {
       'the rep gate must run before any payload work in the write service',
     );
     const utilSrc = readFileSync(REP_UTIL, 'utf8');
-    assert.ok(utilSrc.includes('export async function resolveRepIdForUser'), 'shared util must export the inverse lookup');
     assert.ok(
-      utilSrc.includes("where('tenant_id', '=', tenantId)"),
-      'the inverse lookup must stay tenant-scoped',
+      utilSrc.includes('export async function resolveRepIdForUser'),
+      'shared util must export the inverse lookup',
     );
+    assert.ok(utilSrc.includes("where('tenant_id', '=', tenantId)"), 'the inverse lookup must stay tenant-scoped');
     const controllerSrc = readFileSync(REPS_CONTROLLER, 'utf8');
     assert.ok(controllerSrc.includes("@Get('linked-me')"), 'delivery-reps controller must expose GET linked-me');
     assert.ok(controllerSrc.includes('AllowAuthenticated'), 'linked-me must carry the authenticated marker');
