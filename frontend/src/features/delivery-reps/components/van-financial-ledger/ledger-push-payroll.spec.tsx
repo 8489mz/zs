@@ -28,7 +28,7 @@
  * points at it, the link itself is out of scope).
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { QueryClientProvider, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LedgerPushPayrollModal } from './ledger-push-payroll-modal';

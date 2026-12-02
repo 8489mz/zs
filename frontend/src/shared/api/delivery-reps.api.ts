@@ -206,7 +206,36 @@ export const deliveryRepsApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  setCustomerRouteSchedule: async (
+    customerId: number,
+    payload: CustomerRouteSchedulePayload,
+  ) => {
+    // INV-VAN-DTO-CALLER-PAYLOAD: the route-schedule edit modal passes
+    // its whole form object (including customerId) as the body, but the
+    // id is a URL param and SetCustomerRouteScheduleDto rejects a
+    // customerId body field — strip it here so every caller is fixed at
+    // the boundary instead of one call site.
+    const { customerId: _ignoredCustomerId, ...body } = payload as typeof payload & { customerId?: number };
+    void _ignoredCustomerId;
+    return http(`/api/van-sales/admin/customers/${customerId}/route-schedule`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
 };
+
+export interface CustomerRouteSchedulePayload {
+  route?: string;
+  routeSequence?: number;
+  visitDays?: string[];
+  customerCode?: string;
+  locationUrl?: string;
+  assignedRepId?: number | null;
+  assignedRepIds?: number[];
+  assignedRepName?: string;
+  repSchedules?: Array<{ repId: number; repName?: string; days: string[] }>;
+}
 
 export interface DriverPortalUser {
   id: number;

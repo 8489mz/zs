@@ -15,7 +15,6 @@ import { customerFormSchema, type CustomerFormInput, type CustomerFormOutput } f
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { useCustomerProfile } from '@/features/customers/constants/customer-profiles';
 import { deliveryRepsApi } from '@/shared/api/delivery-reps.api';
-import { vanSalesApi } from '@/features/delivery-reps/api/van-sales.api';
 import { toast } from '@/shared/components/system-alert';
 import { priceListsApi } from '@/features/sales';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
@@ -79,7 +78,7 @@ export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
     const customerId = Number(created?.id ?? created?.customers?.[0]?.id);
     if (!customerId || !hasRouteScheduleToApply({ route, assignedRepId, customerCode })) return;
     try {
-      await vanSalesApi.setCustomerRouteSchedule(customerId, {
+      await deliveryRepsApi.setCustomerRouteSchedule(customerId, {
         route,
         assignedRepId: assignedRepId ? Number(assignedRepId) : null,
         assignedRepName,
