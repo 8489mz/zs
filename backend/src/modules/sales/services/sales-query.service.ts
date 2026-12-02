@@ -424,29 +424,45 @@ export class SalesQueryService {
         .where(this.tenantPredicate(auth, 's'))
         .executeTakeFirst(),
       this.db
-        .selectFrom('sale_items')
+        .selectFrom('sale_items as si')
+        /* INV-INVOICE-PARITY-A4-ITEM-CODE-1: the A4 invoice prints an
+         * item code and a type per line. The code is the product's
+         * manually-entered style_code (barcode is the fallback, in
+         * mapSaleRows); the type is the product's category name. Both
+         * joins are tenant-scoped, so a product of another tenant can
+         * never leak onto this sale's lines. Detail path only — the
+         * list path (hydrateSales) keeps its plain sale_items select. */
+        .leftJoin('products as p', (join) =>
+          join.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'),
+        )
+        .leftJoin('product_categories as pc', (join) =>
+          join.onRef('pc.id', '=', 'p.category_id').onRef('pc.tenant_id', '=', 'si.tenant_id'),
+        )
         .select([
-          'id',
-          'sale_id',
-          'product_id',
-          'product_name',
-          'product_name_en',
-          'qty',
-          'unit_price',
-          'line_total',
-          'line_discount',
-          'net_line_total',
-          'allocated_tax',
-          'unit_name',
-          'unit_multiplier',
-          'cost_price',
-          'price_type',
-          'modifiers',
-          'serials',
+          'si.id',
+          'si.sale_id',
+          'si.product_id',
+          'si.product_name',
+          'si.product_name_en',
+          'si.qty',
+          'si.unit_price',
+          'si.line_total',
+          'si.line_discount',
+          'si.net_line_total',
+          'si.allocated_tax',
+          'si.unit_name',
+          'si.unit_multiplier',
+          'si.cost_price',
+          'si.price_type',
+          'si.modifiers',
+          'si.serials',
+          'p.style_code',
+          'p.barcode',
+          'pc.name as category_name',
         ])
-        .where('sale_id', '=', id)
-        .where(this.tenantPredicate(auth))
-        .orderBy('id', 'asc')
+        .where('si.sale_id', '=', id)
+        .where(this.tenantPredicate(auth, 'si'))
+        .orderBy('si.id', 'asc')
         .execute(),
       this.db
         .selectFrom('sale_payments')

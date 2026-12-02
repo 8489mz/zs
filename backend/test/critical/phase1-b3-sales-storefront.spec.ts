@@ -323,7 +323,7 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-B3-SALES-STOREFRONT-DECOUPLED/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the B3 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1/g) || []).length;
+  const guardCount = (guard.match(/INV-INVOICE-PARITY-A4-BALANCE-GAP-1/g) || []).length;
   assert.equal(
     guardCount,
     1,

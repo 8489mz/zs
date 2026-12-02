@@ -36,6 +36,15 @@ export function mapSaleRows(
       name: item.product_name || '',
       nameEn: item.product_name_en ? String(item.product_name_en) : undefined,
       name_en: item.product_name_en ? String(item.product_name_en) : undefined,
+      /* INV-INVOICE-PARITY-A4-ITEM-CODE-1: the item code is the
+       * product's manually-entered style_code, falling back to its
+       * barcode; the type is the product's category name. Both arrive
+       * only from the getSaleById detail join — the list path selects
+       * neither column, and the mapping stays undefined there. */
+      productCode: item.style_code || item.barcode ? String(item.style_code || item.barcode) : undefined,
+      product_code: item.style_code || item.barcode ? String(item.style_code || item.barcode) : undefined,
+      categoryName: item.category_name ? String(item.category_name) : undefined,
+      category_name: item.category_name ? String(item.category_name) : undefined,
       qty: Number(item.qty || 0),
       price: Number(item.unit_price || 0),
       originalPrice: offerMeta?.originalPrice ? Number(offerMeta.originalPrice) : undefined,

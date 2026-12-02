@@ -136,3 +136,88 @@ describe('Receipt Printing Payment QR Section', () => {
     expect(doc.html).not.toContain('*** نسخة مكررة - REPRINT ***');
   });
 });
+
+describe('Receipt Printing A4 invoice parity (Quick Sell)', () => {
+  const a4Options = {
+    pageSize: 'a4' as const,
+    documentLabel: 'فاتورة بيع',
+    documentNumber: 'INV-261201-0001',
+    subtotal: 4170,
+    discount: 0,
+    taxAmount: 0,
+    total: 4170,
+    paidAmount: 0,
+    paymentType: 'credit',
+  };
+
+  it('shows item code and type columns on A4 when the sale carries them (INV-INVOICE-PARITY-A4-ITEM-CODE-1)', () => {
+    const doc = buildReceiptDocument({
+      ...a4Options,
+      items: [
+        { name: 'شاي العروسة 250جم', productCode: '1001', categoryName: 'مواد غذائية', qty: 10, price: 50, total: 500 },
+        { name: 'سكر أبيض 1كجم', productCode: '1002', categoryName: 'مواد غذائية', qty: 40, price: 91.75, total: 3670 },
+      ],
+    });
+    expect(doc.html).toContain('كود الصنف');
+    expect(doc.html).toContain('1001');
+    expect(doc.html).toContain('1002');
+    expect(doc.html).toContain('النوع');
+    expect(doc.html).toContain('مواد غذائية');
+  });
+
+  it('omits the code and type columns when no item carries them (INV-INVOICE-PARITY-A4-ITEM-CODE-1)', () => {
+    const doc = buildReceiptDocument({
+      ...a4Options,
+      items: [{ name: 'خدمة توصيل', qty: 1, price: 50, total: 50 }],
+    });
+    expect(doc.html).not.toContain('كود الصنف');
+    expect(doc.html).not.toContain('النوع');
+  });
+
+  it('does not add code or type columns on the compact receipt (INV-INVOICE-PARITY-A4-ITEM-CODE-1)', () => {
+    const doc = buildReceiptDocument({
+      ...a4Options,
+      pageSize: 'receipt' as const,
+      items: [
+        { name: 'شاي العروسة 250جم', productCode: '1001', categoryName: 'مواد غذائية', qty: 10, price: 50, total: 500 },
+      ],
+    });
+    expect(doc.html).not.toContain('كود الصنف');
+    expect(doc.html).not.toContain('1001');
+  });
+
+  it('prints the amount in words on A4 (INV-INVOICE-PARITY-AMOUNT-IN-WORDS-1)', () => {
+    const doc = buildReceiptDocument({
+      ...a4Options,
+      items: [{ name: 'شاي العروسة 250جم', qty: 10, price: 417, total: 4170 }],
+    });
+    expect(doc.html).toContain('المبلغ كتابة:');
+    expect(doc.html).toContain('أربعة آلاف ومائة وسبعون جنيه مصري فقط لا غير');
+  });
+
+  it('does not print the amount in words on the compact receipt (INV-INVOICE-PARITY-AMOUNT-IN-WORDS-1)', () => {
+    const doc = buildReceiptDocument({
+      ...a4Options,
+      pageSize: 'receipt' as const,
+      items: [{ name: 'شاي العروسة 250جم', qty: 10, price: 417, total: 4170 }],
+    });
+    expect(doc.html).not.toContain('المبلغ كتابة:');
+    expect(doc.html).not.toContain('فقط لا غير');
+  });
+
+  it('shows this invoice paid and remaining, but no account balance block (INV-INVOICE-PARITY-A4-BALANCE-GAP-1)', () => {
+    // The Sale object carries no customer account balance (it is
+    // ledger-derived from customer_ledger, not a stored field), so the
+    // A4 can only settle THIS invoice: total / paid / remaining. The
+    // previous/current account balance block is a recorded gap, not
+    // a hidden field — this test pins that the A4 does not invent it.
+    const doc = buildReceiptDocument({
+      ...a4Options,
+      paymentType: 'credit',
+      items: [{ name: 'شاي العروسة 250جم', qty: 10, price: 417, total: 4170 }],
+    });
+    expect(doc.html).toContain('المتبقي على العميل:');
+    expect(doc.html).not.toContain('رصيد سابق');
+    expect(doc.html).not.toContain('الرصيد الحالي');
+  });
+});

@@ -282,7 +282,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(/INV-PHASE1-D-M1-JOB-FIELDS/g) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the D-M1 INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1/g) || []).length;
+    const guardCount = (guard.match(/INV-INVOICE-PARITY-A4-BALANCE-GAP-1/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the D-M1 INV exactly once');
 
     // 4. Wiring: both critical lists carry 396 specs in identical order, this spec last.
@@ -430,7 +430,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1/g)'),
+        src.includes('guard.match(/INV-INVOICE-PARITY-A4-BALANCE-GAP-1/g)'),
         `${label} spec guard assertion must re-pin to the D-M1 INV`,
       );
     }

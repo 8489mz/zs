@@ -33,6 +33,7 @@ export function buildPostedSaleDocument(sale: Sale, options: PrintReceiptOptions
     customerName: sale.customerName || 'عميل نقدي',
     customerPhone: sale.customerPhone,
     customerAddress: sale.customerAddress,
+    paymentType: sale.paymentType,
     paymentText: formatSalePaymentText(
       sale.paymentType,
       sale.paymentChannel,
@@ -52,6 +53,8 @@ export function buildPostedSaleDocument(sale: Sale, options: PrintReceiptOptions
     deliveryRepName: (sale as any).deliveryRepName || (sale as any).delivery_rep_name || null,
     items: ((sale as any).cart || sale.items || []).map((item: any) => ({
       name: item.name,
+      productCode: item.productCode || item.product_code || item.style_code || undefined,
+      categoryName: item.categoryName || item.category_name || undefined,
       unitName: item.unitName,
       qty: Number(item.qty || 0),
       price: Number(item.price || 0),
@@ -91,7 +94,7 @@ export function buildPostedSaleDocument(sale: Sale, options: PrintReceiptOptions
 function computePrestageSignature(sale: Sale, options: PrintReceiptOptions): string {
   const items = ((sale as any).cart || sale.items || []) as any[];
   const itemsKey = items
-    .map((it) => `${it.name || ''}:${Number(it.qty || 0)}:${Number(it.price || 0)}:${Number(it.lineDiscount ?? it.line_discount ?? 0)}`)
+    .map((it) => `${it.name || ''}:${Number(it.qty || 0)}:${Number(it.price || 0)}:${Number(it.lineDiscount ?? it.line_discount ?? 0)}:${it.productCode || it.product_code || it.style_code || ''}:${it.categoryName || it.category_name || ''}`)
     .join('|');
   const paymentsKey = (sale.payments || [])
     .map((p) => `${p.paymentChannel}:${Number(p.amount || 0)}`)

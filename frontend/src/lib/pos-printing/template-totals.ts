@@ -3,6 +3,7 @@ import { escapeHtml } from '@/lib/browser';
 import type { AppSettings, Sale } from '@/types/domain';
 import { getPrintOption } from '@/lib/pos-printing/shared';
 import { formatReceiptNumber, formatReceiptMoney, formatReceiptQuantity, formatReceiptText } from './template-helpers';
+import { formatAmountInWordsEGP } from './amount-in-words';
 
 export function renderFooter(settings?: Partial<AppSettings> | null, compact = false) {
   if (!getPrintOption(settings, 'printShowFooter', true)) return '';
@@ -194,6 +195,18 @@ export function renderTotals(options: {
     `
     : '';
 
+  // INV-INVOICE-PARITY-AMOUNT-IN-WORDS-1: the total in Arabic words on the
+  // A4 invoice only (Quick Sell parity). Egyptian pounds only — other
+  // currencies get no words line rather than an invented wording.
+  const currencyCode = options.settings?.currency || getGlobalSystemCurrency();
+  const amountWordsHtml = (!options.compact && currencyCode === 'EGP')
+    ? `
+      <div class="receipt-amount-words" style="margin-top: 6px; padding: 4px 6px; border: 1px solid #000; border-radius: 4px; font-weight: 700; font-size: 11px; color: #000; line-height: 1.5;">
+        المبلغ كتابة: ${escapeHtml(formatAmountInWordsEGP(Number(options.total || 0)))}
+      </div>
+    `
+    : '';
+
   return `
     <section class="invoice-card invoice-totals-card${options.compact ? ' compact' : ''}">
       ${rows.map((row) => `
@@ -202,6 +215,7 @@ export function renderTotals(options: {
           <span class="meta-value">${(row as any).isHtml ? row.value : escapeHtml(row.value)}</span>
         </div>
       `).join('')}
+      ${amountWordsHtml}
       ${savingsBannerHtml}
     </section>
   `;

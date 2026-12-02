@@ -103,11 +103,11 @@ const S13_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s13-mfa-begin-setup.spec.
 const S14_SPEC = path.join(CRITICAL_DIR, 'phase1-final-s14-module-documentation.spec.ts');
 
 const NEW_INV = 'INV-REP-PRODUCT-EDIT-GATE-F12';
-// The guard tail holds ONLY the newest id: the P1 invoice-parity
-// package (stacked after F12) re-pins this spec's guard assertion
-// to the P1 tail INV; the invariants-file assertion still pins F12
-// (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
-const GUARD_INV = 'INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1';
+// The guard tail holds ONLY the newest id: the invoice-parity
+// packages stacked after F12 re-pin this spec's guard assertion
+// to the newest tail INV; the invariants-file assertion still pins
+// F12 (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
+const GUARD_INV = 'INV-INVOICE-PARITY-A4-BALANCE-GAP-1';
 const NEW_SPEC = 'rep-product-edit-gate-f12.spec.ts';
 
 // Earlier chain specs (wiring loop §4): the R1 list plus the R1–R4,
@@ -642,7 +642,7 @@ async function main(): Promise<void> {
 
   // §3: Invariant pin — the new INV once in ARCHITECTURE_INVARIANTS.md;
   // the guard assertion pins the newest tail id (GUARD_INV, re-pinned
-  // by the P1 invoice-parity package stacked after F12).
+  // by the invoice-parity packages stacked after F12).
   {
     const invariants = readFileSync(INVARIANTS, 'utf8');
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;

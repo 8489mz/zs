@@ -4,6 +4,14 @@ export interface SaleItem {
   name: string;
   nameEn?: string;
   name_en?: string;
+  /* INV-INVOICE-PARITY-A4-ITEM-CODE-1: the item code printed on the A4
+   * invoice — the product's manually-entered style_code, falling back
+   * to its barcode — and the product's category name. Both come from
+   * the getSaleById detail join only; the list path carries neither. */
+  productCode?: string;
+  product_code?: string;
+  categoryName?: string;
+  category_name?: string;
   qty: number;
   price: number;
   originalPrice?: number;

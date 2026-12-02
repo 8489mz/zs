@@ -20,6 +20,7 @@ export function buildReceiptDocument(options: {
   customerPhone?: string;
   customerAddress?: string;
   supplierName?: string;
+  paymentType?: string;
   paymentText?: string;
   cashierName?: string;
   branchName?: string;
@@ -32,7 +33,7 @@ export function buildReceiptDocument(options: {
   isReturn?: boolean;
   isPurchase?: boolean;
   note?: string;
-  items: Array<{ name?: string; nameEn?: string; notes?: string; unitName?: string; qty?: number; price?: number; total?: number; modifiers?: any[] }>;
+  items: Array<{ name?: string; nameEn?: string; notes?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; total?: number; modifiers?: any[] }>;
   subtotal: number;
   discount: number;
   deliveryFee?: number;
@@ -185,6 +186,7 @@ export function buildReceiptDocument(options: {
           settings: options.settings,
           compact,
           isReturn: options.isReturn,
+          paymentType: options.paymentType,
           paymentText: options.paymentText || 'نقدي',
           orderType: options.orderType,
           payments: options.payments,

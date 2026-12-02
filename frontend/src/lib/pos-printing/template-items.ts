@@ -4,7 +4,12 @@ import type { AppSettings } from '@/types/domain';
 import { resolveItemEnglishName } from '@/features/pos/utils/kitchen-notes.util';
 import { formatReceiptNumber, formatReceiptMoney, formatReceiptQuantity } from './template-helpers';
 
-export function renderItemsTable(items: Array<{ name?: string; unitName?: string; qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; offerName?: string; lineDiscount?: number; total?: number; modifiers?: any[]; serials?: string[] }>, compact = false, settings?: Partial<AppSettings> | null) {
+export function renderItemsTable(items: Array<{ name?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; offerName?: string; lineDiscount?: number; total?: number; modifiers?: any[]; serials?: string[] }>, compact = false, settings?: Partial<AppSettings> | null) {
+  // INV-INVOICE-PARITY-A4-ITEM-CODE-1: code + type columns on A4 only
+  // (Quick Sell parity), and only when at least one item carries the
+  // value — a service/free-text invoice gets no empty column.
+  const showCode = !compact && (items || []).some((it) => Boolean(it.productCode));
+  const showType = !compact && (items || []).some((it) => Boolean(it.categoryName));
   const body = (items || []).map((item, index) => {
     const modifiersHtml = item.modifiers?.length
       ? `<div class="item-modifiers" style="font-size: 0.8em; color: #111; margin-top: 2px; line-height: 1.35; max-width: 100%; word-break: break-word;">
@@ -55,7 +60,9 @@ export function renderItemsTable(items: Array<{ name?: string; unitName?: string
     return `
     <tr>
       ${compact ? '' : `<td class="index-cell">${formatReceiptNumber(index + 1, settings)}</td>`}
+      ${showCode ? `<td class="code-cell">${escapeHtml(item.productCode || '—')}</td>` : ''}
       <td class="name-cell">${escapeHtml(item.name || '—')}${englishNameHtml}${inlineOfferBadge}${componentsHtml}${lineDiscountHtml}${modifiersHtml}${serialsHtml}</td>
+      ${showType ? `<td class="type-cell">${escapeHtml(item.categoryName || '—')}</td>` : ''}
       ${compact ? '' : `<td class="unit-cell">${escapeHtml(item.unitName || 'قطعة')}</td>`}
       <td class="qty-cell">${formatReceiptQuantity(Number(item.qty || 0), settings)}</td>
       <td class="price-cell">${priceCellContent}</td>
@@ -64,20 +71,23 @@ export function renderItemsTable(items: Array<{ name?: string; unitName?: string
     `;
   }).join('');
 
+  const colCount = (compact ? 4 : 6) + (showCode ? 1 : 0) + (showType ? 1 : 0);
   return `
     <section class="invoice-card invoice-items-card${compact ? ' compact' : ''}">
       <table class="invoice-items-table${compact ? ' compact' : ''}">
         <thead>
           <tr>
             ${compact ? '' : '<th class="index-th">#</th>'}
+            ${showCode ? '<th class="code-th">كود الصنف / Code</th>' : ''}
             <th class="name-th">الصنف / Item</th>
+            ${showType ? '<th class="type-th">النوع / Type</th>' : ''}
             ${compact ? '' : '<th class="unit-th">الوحدة / Unit</th>'}
             <th class="qty-th">الكمية / Qty</th>
             <th class="price-th">السعر / Price</th>
             <th class="total-th">الإجمالي / Total</th>
           </tr>
         </thead>
-        <tbody>${body || `<tr><td colspan="${compact ? 4 : 6}">لا توجد أصناف</td></tr>`}</tbody>
+        <tbody>${body || `<tr><td colspan="${colCount}">لا توجد أصناف</td></tr>`}</tbody>
       </table>
     </section>
   `;
