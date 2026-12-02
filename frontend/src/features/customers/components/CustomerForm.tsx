@@ -15,6 +15,8 @@ import { customerFormSchema, type CustomerFormInput, type CustomerFormOutput } f
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { useCustomerProfile } from '@/features/customers/constants/customer-profiles';
 import { deliveryRepsApi } from '@/shared/api/delivery-reps.api';
+import { vanSalesApi } from '@/features/delivery-reps/api/van-sales.api';
+import { toast } from '@/shared/components/system-alert';
 import { priceListsApi } from '@/features/sales';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { CustomerVisitDaysPicker } from './CustomerVisitDaysPicker';
@@ -43,9 +45,37 @@ export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
     defaultValues: DEFAULT_VALUES
   });
   const canNavigateAway = useUnsavedChangesGuard(form.formState.isDirty && !form.formState.isSubmitSuccessful && !form.formState.isSubmitting);
-  const mutation = useCreateCustomerMutation(() => {
+  const mutation = useCreateCustomerMutation(async (created) => {
+    // P1 add-on (supervisor-sweep bug 4): the create call sends no
+    // metadata, so the route/rep entered in the Distribution section
+    // never reach the server — apply them here with the
+    // route-schedule write once the customer exists. Only when a
+    // route or a rep was actually entered.
+    const route = form.getValues('metadata.route')?.trim() || undefined;
+    const assignedRepId = form.getValues('metadata.assigned_rep_id') ?? undefined;
+    const assignedRepName = form.getValues('metadata.assigned_rep_name')?.trim() || undefined;
+    const visitDays = form.getValues('metadata.visit_days') || undefined;
+    const locationUrl = form.getValues('metadata.location_url')?.trim() || undefined;
+    const customerCode = form.getValues('metadata.customer_code')?.trim() || undefined;
     form.reset(DEFAULT_VALUES);
     onSuccess?.();
+    const customerId = Number(created?.id ?? created?.customers?.[0]?.id);
+    if (!customerId || (!route && !assignedRepId)) return;
+    try {
+      await vanSalesApi.setCustomerRouteSchedule(customerId, {
+        route,
+        assignedRepId: assignedRepId ? Number(assignedRepId) : null,
+        assignedRepName,
+        visitDays,
+        locationUrl,
+        customerCode,
+      });
+    } catch {
+      // The customer already exists at this point; a failed route
+      // write must not un-create it — the supervisor can still set
+      // the route from the routes table.
+      toast.warning('تم إنشاء العميل لكن تعذر تطبيق خط السير — حدده من جدول الخطوط');
+    }
   });
   const watchedValues = useWatch({ control: form.control });
 

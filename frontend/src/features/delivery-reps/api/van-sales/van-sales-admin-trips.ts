@@ -64,6 +64,7 @@ export const vanAdminTripsApi = {
     currentOdometer?: number;
     fuelType?: string;
     licenseExpiresAt?: string;
+    status?: string;
     assignedRepId?: number;
     notes?: string;
   }): Promise<FleetVehicle[]> => {
@@ -157,7 +158,19 @@ export const vanAdminTripsApi = {
   createAdminLoadRequisition: async (payload: {
     repId: number;
     sourceWarehouseId?: number;
-    items: { productId: number; qty: number; productName?: string; barcode?: string }[];
+    items: {
+      productId: number;
+      qty: number;
+      productName?: string;
+      barcode?: string;
+      unitName?: string;
+      isWeight?: boolean;
+      packingText?: string;
+      cartons?: number;
+      pieces?: number;
+      cartonMultiplier?: number;
+      packagingUnitName?: string;
+    }[];
     notes?: string;
     dispatchImmediately?: boolean;
   }): Promise<{ ok: boolean; docNo: string; requisitionId: number; dispatched: boolean; tripId?: number }> => {

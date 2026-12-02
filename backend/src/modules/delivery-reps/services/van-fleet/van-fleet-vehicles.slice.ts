@@ -240,12 +240,16 @@ export class VanFleetVehiclesSlice {
       currentOdometer?: number;
       fuelType?: string;
       licenseExpiresAt?: string;
+      status?: string;
       assignedRepId?: number;
       notes?: string;
     },
   ) {
     const plateNumber = String(payload.plateNumber || '').trim();
     if (!plateNumber) throw new AppError('رقم لوحة المركبة مطلوب', 'PLATE_REQUIRED', 400);
+    if (payload.status && !FLEET_VEHICLE_STATUSES.includes(payload.status as any)) {
+      throw new AppError(`حالة مركبة غير صالحة: "${payload.status}"`, 'INVALID_VEHICLE_STATUS', 400);
+    }
 
     const locationCode = `VAN-CAR-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
     const locationName = `سيارة فان (${plateNumber}) - ${payload.modelName || 'أسطول التوزيع'}`;
@@ -299,7 +303,7 @@ export class VanFleetVehiclesSlice {
           current_odometer: Number(payload.currentOdometer || 0),
           fuel_type: payload.fuelType || 'gasoline',
           license_expires_at: payload.licenseExpiresAt || null,
-          status: 'available',
+          status: payload.status || 'available',
           assigned_rep_id: null,
           notes: payload.notes?.trim() || null,
         })
@@ -318,6 +322,20 @@ export class VanFleetVehiclesSlice {
           },
           Number(payload.assignedRepId),
         );
+      }
+
+      // INV-VAN-DTO-CALLER-PAYLOAD: the fleet form always sends a
+      // status — honor an explicitly requested one. reassignVehicleRep
+      // above flips the status to 'assigned' whenever a rep is set,
+      // so re-apply the requested status last (same precedence as the
+      // update path: payload.status wins over the reassign result).
+      if (payload.status) {
+        await trxAny
+          .updateTable('fleet_vehicles')
+          .set({ status: payload.status, updated_at: sql`NOW()` })
+          .where('id', '=', Number(inserted.id))
+          .where('tenant_id', '=', tenantId)
+          .execute();
       }
     });
 

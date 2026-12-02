@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { invalidateCatalogDomain } from '@/app/query-invalidation';
 import { customersApi } from '@/features/customers/api/customers.api';
+import type { CustomerCreateResponse } from '@/shared/api/customers.api';
 import type { CustomerFormOutput } from '@/features/customers/schemas/customer.schema';
 import { toast } from '@/shared/components/system-alert';
 
 export type CustomerFormValues = CustomerFormOutput;
 
-export function useCreateCustomerMutation(onSuccess?: () => void) {
+export function useCreateCustomerMutation(onSuccess?: (data: CustomerCreateResponse) => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (values: CustomerFormValues) => customersApi.create({
@@ -25,7 +26,7 @@ export function useCreateCustomerMutation(onSuccess?: () => void) {
       // in the form would unmount unseen with the dialog.
       if (data?.phoneWarning?.message) toast.warning(data.phoneWarning.message);
       await invalidateCatalogDomain(queryClient, { includeCustomers: true, includeCustomerBalances: true });
-      onSuccess?.();
+      onSuccess?.(data);
     }
   });
 }

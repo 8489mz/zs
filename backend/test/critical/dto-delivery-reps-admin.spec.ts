@@ -37,6 +37,21 @@
  *   a string "false" coerces to true (contract Rule 3), so there is
  *   no wrong-type case for a boolean — the coercion is pinned and the
  *   second negative is a missing required field.
+ * - P1 (2026-12-02, supervisor-sweep bugs 1-3): CreateVehicleDto
+ *   lacked the status the fleet form ALWAYS sends (default
+ *   'available'), so every fleet create 400d — §2 now carries the
+ *   true caller payload with status. CreateAdminRequisitionDto
+ *   whitelisted only productName / barcode per item, but the admin
+ *   requisition caller always sends the same seven driver-parity
+ *   display fields as the driver caller (unitName / isWeight /
+ *   packingText / cartons / pieces / cartonMultiplier /
+ *   packagingUnitName), so every admin direct-load submit 400d —
+ *   §6 now carries the true caller payload with all seven.
+ *   SetCustomerRouteScheduleDto still rejects a customerId body
+ *   field (§11 negative pins it); the frontend strips it from the
+ *   body in van-sales-admin-ops.ts because the edit modal passes its
+ *   whole form object (P1 fix, pinned by
+ *   van-sales-admin-ops.spec.ts).
  *
  * NOT DRIVEN: a live HTTP request through Nest (needs a booted app);
  * the services themselves (their own throws stay the backstop for
@@ -134,8 +149,10 @@ async function main(): Promise<void> {
     console.log('  (1) SettleTripAdminDto: real caller payload passes, extra/wrong-type rejected passed');
   }
 
-  // 2. CreateVehicleDto — caller: the fleet form sends plateNumber
-  // plus the optional vehicle fields.
+  // 2. CreateVehicleDto — caller: the fleet form (UpsertFleetVehicleModal)
+  // sends plateNumber plus the optional vehicle fields, and ALWAYS a
+  // status (default 'available' — the modal initialises it and sends
+  // it on create as well as update).
   {
     const transformed = await pipeOk(CreateVehicleDto, {
       plateNumber: 'ABC-1234',
@@ -144,15 +161,22 @@ async function main(): Promise<void> {
       branchId: 1,
       currentOdometer: 50000,
       fuelType: 'diesel',
+      status: 'available',
     });
     assert.equal(transformed.plateNumber, 'ABC-1234', 'the plate survives the pipe');
     assert.equal(transformed.branchId, 1, 'the branch survives the pipe');
+    assert.equal(transformed.status, 'available', 'the fleet-form status survives the pipe');
     await pipeRejects(
       CreateVehicleDto,
       { plateNumber: 'ABC-1234', driverId: 1 },
       'an extra driverId must be rejected on create-vehicle',
     );
     await pipeRejects(CreateVehicleDto, { plateNumber: '' }, 'a blank plate must be rejected on create-vehicle');
+    await pipeRejects(
+      CreateVehicleDto,
+      { plateNumber: 'ABC-1234', status: 'flying' },
+      'a status outside the union must be rejected on create-vehicle',
+    );
     console.log('  (2) CreateVehicleDto: real caller payload passes, extra/wrong-type rejected passed');
   }
 
@@ -206,8 +230,11 @@ async function main(): Promise<void> {
   }
 
   // 6. CreateAdminRequisitionDto — caller: the admin requisition
-  // form sends repId, items with the display fields the frontend
-  // always sends (productName / barcode), and the dispatch flag.
+  // form (useRequisitionSubmit.handleAdminSubmit) sends repId, items
+  // with the display fields the frontend always sends (productName /
+  // barcode, plus the seven driver-parity fields unitName / isWeight /
+  // packingText / cartons / pieces / cartonMultiplier /
+  // packagingUnitName), and the dispatch flag.
   {
     const transformed = await pipeOk(CreateAdminRequisitionDto, {
       repId: 3,
@@ -220,6 +247,13 @@ async function main(): Promise<void> {
           sourceWarehouseName: 'Main',
           productName: 'Item A',
           barcode: '622000000001',
+          unitName: 'قطعة',
+          isWeight: false,
+          packingText: '20 قطعة',
+          cartons: 1,
+          pieces: 8,
+          cartonMultiplier: 12,
+          packagingUnitName: 'كرتونة',
         },
       ],
       notes: 'load',
@@ -228,6 +262,10 @@ async function main(): Promise<void> {
     assert.equal(transformed.items.length, 1, 'the requisition item survives the pipe');
     assert.equal(transformed.items[0].productName, 'Item A', 'the display productName survives the pipe');
     assert.equal(transformed.items[0].barcode, '622000000001', 'the display barcode survives the pipe');
+    assert.equal(transformed.items[0].unitName, 'قطعة', 'the driver-parity unitName survives the pipe');
+    assert.equal(transformed.items[0].packingText, '20 قطعة', 'the driver-parity packingText survives the pipe');
+    assert.equal(transformed.items[0].cartons, 1, 'the driver-parity cartons survive the pipe');
+    assert.equal(transformed.items[0].cartonMultiplier, 12, 'the driver-parity cartonMultiplier survives the pipe');
     assert.equal(transformed.dispatchImmediately, true, 'the dispatch flag survives the pipe');
     await pipeRejects(
       CreateAdminRequisitionDto,

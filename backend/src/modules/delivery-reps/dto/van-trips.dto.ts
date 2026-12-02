@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
   ValidateIf,
   ValidateNested,
@@ -28,6 +29,19 @@ import {
  * JSON instead of being dropped. RejectWithReasonDto is shared by the
  * admin return reject, the requisition reject, and the driver
  * transfer reject — all three take only an optional reason.
+ *
+ * P1 (2026-12-02, supervisor-sweep bugs 1-3): CreateVehicleDto
+ * accepts the optional status the fleet form always sends (default
+ * 'available' — without it the global pipe rejected every fleet
+ * create with VALIDATION_ERROR); AdminRequisitionItemDto whitelists
+ * the seven driver-parity display fields the admin requisition
+ * caller always sends (unitName / isWeight / packingText / cartons /
+ * pieces / cartonMultiplier / packagingUnitName), mirroring
+ * LoadRequisitionItemDto (INV-DRIVER-REQUISITION-ITEM-FIELDS) —
+ * without them every admin direct-load submit was rejected the same
+ * way. Pinned by INV-VAN-DTO-CALLER-PAYLOAD /
+ * INV-ADMIN-REQUISITION-ITEM-FIELDS and
+ * dto-delivery-reps-admin.spec.ts §2 and §6 (true caller payloads).
  */
 export class PerDayCashDto {
   @IsString()
@@ -123,6 +137,10 @@ export class CreateVehicleDto {
   @IsOptional()
   @IsString()
   licenseExpiresAt?: string;
+
+  @IsOptional()
+  @IsIn(['available', 'assigned', 'maintenance', 'retired'])
+  status?: string;
 
   @IsOptional()
   @IsInt()
@@ -223,6 +241,37 @@ export class AdminRequisitionItemDto {
   @IsOptional()
   @IsString()
   barcode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  unitName?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isWeight?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  packingText?: string;
+
+  @IsOptional()
+  @IsNumber()
+  cartons?: number;
+
+  @IsOptional()
+  @IsNumber()
+  pieces?: number;
+
+  @IsOptional()
+  @IsNumber()
+  cartonMultiplier?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  packagingUnitName?: string;
 }
 
 export class CreateAdminRequisitionDto {
