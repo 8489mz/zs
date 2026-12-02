@@ -144,14 +144,19 @@ export class CancelSaleService {
       // Guard against cancelling a sale that already has an active/approved van field return.
       let existingVanReturn: { id: number } | undefined;
       try {
-        existingVanReturn = (await (trx as unknown as Kysely<Record<string, Record<string, unknown>>>)
-          .selectFrom('van_field_returns')
-          .select('id')
-          .where('tenant_id', '=', scope.tenantId)
-          .where('sale_id', '=', saleId)
-          .where(sql<boolean>`status in ('pending', 'pending_approval', 'approved')`)
-          .limit(1)
-          .executeTakeFirst()) as { id: number } | undefined;
+        const vfrReg = await sql<{ tbl: string | null }>`
+          select to_regclass('public.van_field_returns')::text as tbl
+        `.execute(trx);
+        if (vfrReg.rows?.[0]?.tbl) {
+          existingVanReturn = (await (trx as unknown as Kysely<Record<string, Record<string, unknown>>>)
+            .selectFrom('van_field_returns')
+            .select('id')
+            .where('tenant_id', '=', scope.tenantId)
+            .where('sale_id', '=', saleId)
+            .where(sql<boolean>`status in ('pending', 'pending_approval', 'approved')`)
+            .limit(1)
+            .executeTakeFirst()) as { id: number } | undefined;
+        }
       } catch {
         existingVanReturn = undefined;
       }

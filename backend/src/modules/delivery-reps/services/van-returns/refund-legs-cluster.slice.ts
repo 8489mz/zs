@@ -145,18 +145,23 @@ export class RefundLegsClusterSlice {
     // Also subtract prior standard /returns documents on this same sale so a customer
     // cannot refund the same leg through both /returns and van field returns.
     try {
-      const priorStdReturns = await q
-        .selectFrom('return_documents')
-        .select(['refund_method', 'total'])
-        .where('return_type', '=', 'sale')
-        .where('invoice_id', '=', Number(sale.id))
-        .where('tenant_id', '=', tenantId)
-        .execute();
-      for (const sr of priorStdReturns || []) {
-        const amt = roundMoney(Number(sr.total || 0), moneyDigits);
-        const rm = String(sr.refund_method || '').trim();
-        if (rm === 'cash') priorCash = roundMoney(priorCash + amt, moneyDigits);
-        else if (rm === 'receivable' || rm === 'credit') priorCredit = roundMoney(priorCredit + amt, moneyDigits);
+      const rdReg = await sql<{
+        tbl: string | null;
+      }>`select to_regclass('public.return_documents')::text as tbl`.execute(q);
+      if (rdReg.rows?.[0]?.tbl) {
+        const priorStdReturns = await q
+          .selectFrom('return_documents')
+          .select(['refund_method', 'total'])
+          .where('return_type', '=', 'sale')
+          .where('invoice_id', '=', Number(sale.id))
+          .where('tenant_id', '=', tenantId)
+          .execute();
+        for (const sr of priorStdReturns || []) {
+          const amt = roundMoney(Number(sr.total || 0), moneyDigits);
+          const rm = String(sr.refund_method || '').trim();
+          if (rm === 'cash') priorCash = roundMoney(priorCash + amt, moneyDigits);
+          else if (rm === 'receivable' || rm === 'credit') priorCredit = roundMoney(priorCredit + amt, moneyDigits);
+        }
       }
     } catch {
       // Minimal test schema without return_documents — skip cross-return check
@@ -171,19 +176,24 @@ export class RefundLegsClusterSlice {
         // invoices are refundable in cash, while POS card/instapay sales remain 0.
         let cashPaidFromRows: number | null = null;
         try {
-          const payRows = await q
-            .selectFrom('sale_payments')
-            .select(['payment_channel', 'amount'])
-            .where('sale_id', '=', Number(sale.id))
-            .where('tenant_id', '=', tenantId)
-            .execute();
-          if (Array.isArray(payRows) && payRows.length > 0) {
-            cashPaidFromRows = roundMoney(
-              payRows
-                .filter((p: any) => String(p.payment_channel || 'cash').trim() === 'cash')
-                .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0),
-              moneyDigits,
-            );
+          const spReg = await sql<{
+            tbl: string | null;
+          }>`select to_regclass('public.sale_payments')::text as tbl`.execute(q);
+          if (spReg.rows?.[0]?.tbl) {
+            const payRows = await q
+              .selectFrom('sale_payments')
+              .select(['payment_channel', 'amount'])
+              .where('sale_id', '=', Number(sale.id))
+              .where('tenant_id', '=', tenantId)
+              .execute();
+            if (Array.isArray(payRows) && payRows.length > 0) {
+              cashPaidFromRows = roundMoney(
+                payRows
+                  .filter((p: any) => String(p.payment_channel || 'cash').trim() === 'cash')
+                  .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0),
+                moneyDigits,
+              );
+            }
           }
         } catch {
           cashPaidFromRows = null;

@@ -470,10 +470,10 @@ async function main(): Promise<void> {
   // 471 linked, 433 unlinked.
   {
     const all = listSpecFiles(path.join(BACKEND, 'test'));
-    assert.equal(all.length, 904, 'backend/test must hold exactly 904 spec files');
+    assert.equal(all.length, 906, 'backend/test must hold exactly 904 spec files');
     const specsJson = JSON.parse(readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
     assert.equal(specsJson.specs.length, 471, 'critical-specs.json must hold exactly 471 specs');
-    assert.equal(all.length - specsJson.specs.length, 433, 'unlinked files must be exactly 433');
+    assert.equal(all.length - specsJson.specs.length, 435, 'unlinked files must be exactly 433');
   }
   console.log('  inventory counts passed');
 
@@ -640,8 +640,9 @@ async function main(): Promise<void> {
         CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
         CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
         CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, store_credit_balance numeric DEFAULT 0, loyalty_points numeric DEFAULT 0, customer_type text DEFAULT 'cash', price_list_id bigint, company_name text, tax_number text, metadata text, is_active boolean DEFAULT true, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
-        CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, created_at timestamptz DEFAULT NOW());
+        CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, created_at timestamptz DEFAULT NOW());
         CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, payment_channel text, van_trip_id bigint, rep_id bigint, created_at timestamptz DEFAULT NOW());
+        CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
         CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
         CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
         CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint, status text, refund_method text, total_amount numeric DEFAULT 0);

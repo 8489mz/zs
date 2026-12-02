@@ -169,7 +169,11 @@ async function run(): Promise<void> {
   );
 
   // Fresh tenant starts with 0 accounting accounts
-  const beforeAccounts = await db.selectFrom('accounting_accounts').select('id').where('tenant_id', '=', tenantId).execute();
+  const beforeAccounts = await db
+    .selectFrom('accounting_accounts')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .execute();
   assert.equal(beforeAccounts.length, 0);
 
   // Importing opening stock on a brand-new tenant must auto-seed chart of accounts and post Dr 1140 / Cr 3100
@@ -186,13 +190,27 @@ async function run(): Promise<void> {
     });
   });
 
-  const seededAccounts = await db.selectFrom('accounting_accounts').select('code').where('tenant_id', '=', tenantId).execute();
-  assert.ok(seededAccounts.some((a) => a.code === '1140'), '1140 must be seeded automatically');
-  assert.ok(seededAccounts.some((a) => a.code === '3100'), '3100 must be seeded automatically');
+  const seededAccounts = await db
+    .selectFrom('accounting_accounts')
+    .select('code')
+    .where('tenant_id', '=', tenantId)
+    .execute();
+  assert.ok(
+    seededAccounts.some((a) => a.code === '1140'),
+    '1140 must be seeded automatically',
+  );
+  assert.ok(
+    seededAccounts.some((a) => a.code === '3100'),
+    '3100 must be seeded automatically',
+  );
 
   const journals = await db.selectFrom('journal_entries').selectAll().where('tenant_id', '=', tenantId).execute();
   assert.equal(journals.length, 1, 'One opening-stock journal entry must post');
-  const lines = await db.selectFrom('journal_entry_lines').selectAll().where('journal_entry_id', '=', Number(journals[0].id)).execute();
+  const lines = await db
+    .selectFrom('journal_entry_lines')
+    .selectAll()
+    .where('journal_entry_id', '=', Number(journals[0].id))
+    .execute();
   assert.equal(lines.length, 2);
   assert.equal(Number(lines[0].debit) + Number(lines[1].debit), 250);
   assert.equal(Number(lines[0].credit) + Number(lines[1].credit), 250);

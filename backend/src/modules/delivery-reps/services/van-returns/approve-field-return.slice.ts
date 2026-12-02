@@ -244,23 +244,28 @@ export class ApproveFieldReturnSlice {
         }
         // Also subtract quantities already returned via standard /returns documents.
         try {
-          const stdReturned = await trxAny
-            .selectFrom('return_items as ri')
-            .innerJoin('return_documents as rd', (join: any) =>
-              join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id'),
-            )
-            .select(['ri.sale_item_id', sql<number>`coalesce(sum(cast(ri.qty as numeric)), 0)`.as('qty')])
-            .where('rd.return_type', '=', 'sale')
-            .where('rd.invoice_id', '=', ret.sale_id)
-            .where('rd.tenant_id', '=', tenantId)
-            .where('ri.tenant_id', '=', tenantId)
-            .where('ri.sale_item_id', 'is not', null)
-            .groupBy('ri.sale_item_id')
-            .execute();
-          for (const row of stdReturned || []) {
-            const sid = Number(row.sale_item_id || 0);
-            if (sid > 0) {
-              alreadyReturnedBySaleItem.set(sid, (alreadyReturnedBySaleItem.get(sid) || 0) + Number(row.qty || 0));
+          const tableReg = await sql<{ ri: string | null; rd: string | null }>`
+            select to_regclass('public.return_items')::text as ri, to_regclass('public.return_documents')::text as rd
+          `.execute(trxAny);
+          if (tableReg.rows?.[0]?.ri && tableReg.rows?.[0]?.rd) {
+            const stdReturned = await trxAny
+              .selectFrom('return_items as ri')
+              .innerJoin('return_documents as rd', (join: any) =>
+                join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id'),
+              )
+              .select(['ri.sale_item_id', sql<number>`coalesce(sum(cast(ri.qty as numeric)), 0)`.as('qty')])
+              .where('rd.return_type', '=', 'sale')
+              .where('rd.invoice_id', '=', ret.sale_id)
+              .where('rd.tenant_id', '=', tenantId)
+              .where('ri.tenant_id', '=', tenantId)
+              .where('ri.sale_item_id', 'is not', null)
+              .groupBy('ri.sale_item_id')
+              .execute();
+            for (const row of stdReturned || []) {
+              const sid = Number(row.sale_item_id || 0);
+              if (sid > 0) {
+                alreadyReturnedBySaleItem.set(sid, (alreadyReturnedBySaleItem.get(sid) || 0) + Number(row.qty || 0));
+              }
             }
           }
         } catch {

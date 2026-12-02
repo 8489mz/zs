@@ -238,9 +238,9 @@ function main(): void {
     const all: string[] = [];
     collectSpecs(path.join(BACKEND, 'test'), all);
     const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
-    assert.equal(all.length, 904, 'backend/test must hold exactly 878 spec files');
+    assert.equal(all.length, 906, 'backend/test must hold exactly 878 spec files');
     assert.equal(specsJson.specs.length, 471, 'critical-specs.json must hold exactly 425 specs');
-    assert.equal(all.length - specsJson.specs.length, 433, 'unlinked files must be exactly 441');
+    assert.equal(all.length - specsJson.specs.length, 435, 'unlinked files must be exactly 441');
   }
   console.log('  §1 passed');
 

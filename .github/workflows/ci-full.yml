@@ -97,6 +97,8 @@ jobs:
       # run #2813) used to surface only after ~8m of guards and tests;
       # now it fails the job in ~1-2m and the backend never starts.
       - name: Build frontend (type-check + bundle)
+        id: fe_build
+        continue-on-error: true
         run: npm run build
         working-directory: frontend
       # Phase 1 eval P1 (INV-PHASE1-EVAL-P1-FRONTEND-LINT): frontend lint
@@ -107,15 +109,22 @@ jobs:
         run: npm run lint
         working-directory: frontend
       - name: Frontend architecture and contract guards
+        id: fe_guards
+        continue-on-error: true
         run: |
-          npm run qa:functional
-          npm run qa:api
-          npm run qa:contracts
-          npm run qa:routes
-          npm run qa:composition
-          npm run qa:architecture
+          rc=0
+          for cmd in qa:functional qa:api qa:contracts qa:routes qa:composition qa:architecture; do
+            echo "=== Running npm run $cmd ==="
+            if ! npm run "$cmd"; then
+              echo "FAILED: npm run $cmd"
+              rc=1
+            fi
+          done
+          exit $rc
         working-directory: frontend
       - name: Frontend regression guards (component and route specs)
+        id: fe_tests
+        continue-on-error: true
         run: npm run test:run
         working-directory: frontend
 
@@ -124,8 +133,24 @@ jobs:
       # to depend on someone remembering to run it by hand after a build, so in practice it never ran
       # on a push. The build above is right here, so it costs seconds.
       - name: Frontend bundle budget on the built output (qa:perf:dist)
+        id: fe_perf
+        continue-on-error: true
+        if: always() && steps.fe_build.outcome == 'success'
         run: npm run qa:perf:dist
         working-directory: frontend
+      - name: Frontend full-suite summary gate
+        if: always()
+        run: |
+          echo "fe_build=${{ steps.fe_build.outcome }}"
+          echo "fe_guards=${{ steps.fe_guards.outcome }}"
+          echo "fe_tests=${{ steps.fe_tests.outcome }}"
+          echo "fe_perf=${{ steps.fe_perf.outcome }}"
+          if [ "${{ steps.fe_build.outcome }}" = "failure" ] || \
+             [ "${{ steps.fe_guards.outcome }}" = "failure" ] || \
+             [ "${{ steps.fe_tests.outcome }}" = "failure" ] || \
+             [ "${{ steps.fe_perf.outcome }}" = "failure" ]; then
+            exit 1
+          fi
 
   backend:
     # Parallel (2026-11-15, INV-CI-FULL-PARALLEL-JOBS): the backend runs
@@ -204,35 +229,77 @@ jobs:
       - name: Install backend
         run: npm ci
         working-directory: backend
+      - name: Backend build
+        id: be_build
+        continue-on-error: true
+        run: npm run build
+        working-directory: backend
       - name: Backend typecheck and release gate
+        id: be_gate
+        continue-on-error: true
         run: |
-          npm run build
-          npm run typecheck
-          npm run check:readiness
-          npm run check:permissions
-          npm run check:env-safety
+          rc=0
+          for cmd in typecheck check:readiness check:permissions check:env-safety; do
+            echo "=== Running npm run $cmd ==="
+            if ! npm run "$cmd"; then
+              echo "FAILED: npm run $cmd"
+              rc=1
+            fi
+          done
+          exit $rc
         working-directory: backend
       - name: Backend lint and format check
+        id: be_lint_format
+        continue-on-error: true
         run: |
-          npm run lint
-          npm run format:check
+          rc=0
+          for cmd in lint format:check; do
+            echo "=== Running npm run $cmd ==="
+            if ! npm run "$cmd"; then
+              echo "FAILED: npm run $cmd"
+              rc=1
+            fi
+          done
+          exit $rc
         working-directory: backend
       - name: Backend regression guards (invariants + security specs)
-        run: npm run test:infra
+        id: be_infra
+        continue-on-error: true
+        run: |
+          rc=0
+          if ! node scripts/run-critical.mjs --list scripts/infra-specs.json --workers 4; then
+            echo "FAILED: infra-specs"
+            rc=1
+          fi
+          if ! npm run test:critical; then
+            echo "FAILED: test:critical"
+            rc=1
+          fi
+          exit $rc
         working-directory: backend
       - name: Sales return cost regression
+        id: be_returns_cost
+        continue-on-error: true
         run: npm run test:returns-cost
         working-directory: backend
       - name: Purchase order conversion regression
+        id: be_po_conv
+        continue-on-error: true
         run: npx ts-node test/critical/purchase-order-conversion.spec.ts
         working-directory: backend
       - name: ZATCA and encrypted backup safety
+        id: be_zatca
+        continue-on-error: true
         run: npm run test:zatca-safety
         working-directory: backend
       - name: P1 tenant and demo-data safety
+        id: be_p1
+        continue-on-error: true
         run: npm run test:p1-safety
         working-directory: backend
       - name: Start backend for E2E
+        id: be_start
+        if: always() && steps.be_build.outcome == 'success'
         run: |
           npm run migration:run
           chmod +x ../scripts/wait-for-http.sh
@@ -255,17 +322,73 @@ jobs:
           exit 1
         working-directory: backend
       - name: Import module financial and PostgreSQL regression
+        id: be_import
+        continue-on-error: true
+        if: always() && steps.be_start.outcome == 'success'
         run: npm run test:import-safety
         working-directory: backend
       - name: Run backend E2E
-        run: npm run test:e2e
+        id: be_e2e
+        continue-on-error: true
+        if: always() && steps.be_start.outcome == 'success'
+        run: |
+          rc=0
+          for cmd in test:e2e:auth test:e2e:catalog test:e2e:flows test:e2e:backup test:e2e:reports test:e2e:van-sales test:e2e:fleet test:e2e:van-returns; do
+            echo "=== Running npm run $cmd ==="
+            if ! npm run "$cmd"; then
+              echo "FAILED: npm run $cmd"
+              rc=1
+            fi
+          done
+          exit $rc
         working-directory: backend
       - name: Approval workflow integration
+        id: be_approvals
+        continue-on-error: true
+        if: always() && steps.be_start.outcome == 'success'
         run: npm run test:e2e:approvals
         working-directory: backend
       - name: SaaS onboarding and tenant lifecycle integration
+        id: be_saas
+        continue-on-error: true
+        if: always() && steps.be_start.outcome == 'success'
         run: npm run test:e2e:saas-lifecycle
         working-directory: backend
+      - name: Backend full-suite summary gate
+        if: always()
+        run: |
+          echo "be_build=${{ steps.be_build.outcome }}"
+          echo "be_gate=${{ steps.be_gate.outcome }}"
+          echo "be_lint_format=${{ steps.be_lint_format.outcome }}"
+          echo "be_infra=${{ steps.be_infra.outcome }}"
+          echo "be_returns_cost=${{ steps.be_returns_cost.outcome }}"
+          echo "be_po_conv=${{ steps.be_po_conv.outcome }}"
+          echo "be_zatca=${{ steps.be_zatca.outcome }}"
+          echo "be_p1=${{ steps.be_p1.outcome }}"
+          echo "be_start=${{ steps.be_start.outcome }}"
+          echo "be_import=${{ steps.be_import.outcome }}"
+          echo "be_e2e=${{ steps.be_e2e.outcome }}"
+          echo "be_approvals=${{ steps.be_approvals.outcome }}"
+          echo "be_saas=${{ steps.be_saas.outcome }}"
+          for outcome in \
+            "${{ steps.be_build.outcome }}" \
+            "${{ steps.be_gate.outcome }}" \
+            "${{ steps.be_lint_format.outcome }}" \
+            "${{ steps.be_infra.outcome }}" \
+            "${{ steps.be_returns_cost.outcome }}" \
+            "${{ steps.be_po_conv.outcome }}" \
+            "${{ steps.be_zatca.outcome }}" \
+            "${{ steps.be_p1.outcome }}" \
+            "${{ steps.be_start.outcome }}" \
+            "${{ steps.be_import.outcome }}" \
+            "${{ steps.be_e2e.outcome }}" \
+            "${{ steps.be_approvals.outcome }}" \
+            "${{ steps.be_saas.outcome }}"; do
+            if [ "$outcome" = "failure" ]; then
+              echo "One or more backend ci-full steps failed. See summary above."
+              exit 1
+            fi
+          done
       - name: Upload backend log on failure
         if: failure()
         uses: actions/upload-artifact@v4

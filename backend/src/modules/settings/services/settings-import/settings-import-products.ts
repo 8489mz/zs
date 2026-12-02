@@ -550,9 +550,7 @@ export class SettingsImportProducts {
     let defaultPurchaseExtra: (typeof validExtraUnits)[number] | undefined;
     if (validExtraUnits.length > 0) {
       if (purchaseUnitName) {
-        defaultPurchaseExtra = validExtraUnits.find(
-          (u) => u.name.toLowerCase() === purchaseUnitName.toLowerCase(),
-        );
+        defaultPurchaseExtra = validExtraUnits.find((u) => u.name.toLowerCase() === purchaseUnitName.toLowerCase());
       } else {
         defaultPurchaseExtra = validExtraUnits.reduce((largest, current) =>
           current.multiplier >= largest.multiplier ? current : largest,
