@@ -6,7 +6,11 @@ import {
   resolveListEffectivePrice,
   resolvePriceListContext,
 } from '../../engines/price-list-resolution.engine';
-import { buildPreparedSaleItem, calculateAllowedSaleUnitPrice, roundSaleResidual } from '../../helpers/sales-write.helper';
+import {
+  buildPreparedSaleItem,
+  calculateAllowedSaleUnitPrice,
+  roundSaleResidual,
+} from '../../helpers/sales-write.helper';
 import {
   decideOfflineSalePriceDrift,
   decideOfflineSaleStockGate,

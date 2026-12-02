@@ -2,7 +2,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
-import { currencyMoneyDigits, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { formatDailyDocumentNumber, getDailyDocumentPrefix } from '../../../common/utils/document-number.util';
 import { getTenantTimezone, formatLocalCalendarDay } from '../../../common/utils/tenant-timezone.util';
 import { AppError } from '../../../common/errors/app-error';
@@ -16,6 +16,14 @@ export const FLEET_VEHICLE_STATUSES = ['available', 'assigned', 'maintenance', '
  */
 export function sortItemsByProductId<T extends { productId: number }>(items: T[]): T[] {
   return [...items].sort((a, b) => Number(a.productId) - Number(b.productId));
+}
+
+export async function resolveVanBookDigits(db: Kysely<Database>, tenantId: string): Promise<MoneyDigits> {
+  return currencyMoneyDigits(await tenantBaseCurrency(db, tenantId));
+}
+
+export function roundVanMoney(amount: number, digits: MoneyDigits): number {
+  return roundMoney(amount, digits);
 }
 
 export interface MoveVanStockParams {
@@ -542,11 +550,7 @@ export async function resolveRepLinkedUserId(
     .executeTakeFirst();
   if (!repRow?.phone) return null;
   const { phoneIdentifiersMatch } = await import('../../../common/utils/rep-linked-user.util');
-  const tenantUsers = await dbConn
-    .selectFrom('users')
-    .selectAll()
-    .where('tenant_id', '=', tenantId)
-    .execute();
+  const tenantUsers = await dbConn.selectFrom('users').selectAll().where('tenant_id', '=', tenantId).execute();
   const repUser = (tenantUsers || []).find(
     (u: any) => phoneIdentifiersMatch(u.phone, repRow.phone) || phoneIdentifiersMatch(u.username, repRow.phone),
   );

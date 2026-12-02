@@ -35,7 +35,11 @@ export class CustomerAddressesPosSlice {
     if (restrictedRepId !== null) {
       const allowedIds = await listRepScopedCustomerIds(this.db, this.tenantId(actor), restrictedRepId);
       if (!allowedIds.has(Number(id))) {
-        throw new AppError('غير مصرح للمندوب بالوصول إلى بيانات عميل غير مسند إليه', 'REP_CUSTOMER_SCOPE_FORBIDDEN', 403);
+        throw new AppError(
+          'غير مصرح للمندوب بالوصول إلى بيانات عميل غير مسند إليه',
+          'REP_CUSTOMER_SCOPE_FORBIDDEN',
+          403,
+        );
       }
     }
   }

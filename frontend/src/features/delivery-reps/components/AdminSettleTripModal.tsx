@@ -55,7 +55,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
     setEndOdometer(
       details.trip.endOdometer != null && details.trip.endOdometer > 0
         ? String(details.trip.endOdometer)
-        : details.trip.startOdometer > 0
+        : (details.trip.startOdometer ?? 0) > 0
           ? String(details.trip.startOdometer)
           : '',
     );

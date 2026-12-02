@@ -377,13 +377,16 @@ export class GetActiveTripService {
         customerPriceListById.set(Number(row.id), Number(row.price_list_id));
       }
     }
-    const priceListItemsByListId = new Map<number, Array<{
-      productId: number | null;
-      categoryId: number | null;
-      minQuantity: number;
-      fixedPrice: number | null;
-      discountPercent: number | null;
-    }>>();
+    const priceListItemsByListId = new Map<
+      number,
+      Array<{
+        productId: number | null;
+        categoryId: number | null;
+        minQuantity: number;
+        fixedPrice: number | null;
+        discountPercent: number | null;
+      }>
+    >();
     for (const item of priceListItemRows || []) {
       const listId = Number(item.price_list_id);
       if (!priceListItemsByListId.has(listId)) priceListItemsByListId.set(listId, []);

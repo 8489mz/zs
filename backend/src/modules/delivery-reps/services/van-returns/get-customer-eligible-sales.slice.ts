@@ -1,10 +1,7 @@
 import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
-import {
-  currencyMoneyDigits,
-  type MoneyDigits,
-} from '../../../accounting/engines/money-minor-units.engine';
+import { currencyMoneyDigits, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import { computeEffectiveSaleLineNetUnit } from './refund-legs-cluster.slice';
 
 export type GetCustomerEligibleSalesBoundDeps = {

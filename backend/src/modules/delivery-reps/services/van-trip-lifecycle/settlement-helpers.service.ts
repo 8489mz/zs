@@ -4,6 +4,36 @@ import { AppError } from '../../../../common/errors/app-error';
 import { bucketTripCashByDay, cashPortionOfSale, type DayBucket } from '../../van-settlement-split.engine';
 import { type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 
+/**
+ * Resolves the branchId for trip settlement from the van location first,
+ * falling back to the trip's source warehouse location when the fleet vehicle
+ * was created without a branch binding.
+ */
+export async function resolveSettlementBranchId(
+  queryable: any,
+  tenantId: string,
+  vanLocationId: number,
+  sourceWarehouseId: number,
+): Promise<number | null> {
+  const vanLocRow = await queryable
+    .selectFrom('stock_locations')
+    .select(['branch_id'])
+    .where('id', '=', vanLocationId)
+    .where('tenant_id', '=', tenantId)
+    .executeTakeFirst();
+  if (vanLocRow?.branch_id) return Number(vanLocRow.branch_id);
+  if (sourceWarehouseId > 0) {
+    const srcLocRow = await queryable
+      .selectFrom('stock_locations')
+      .select(['branch_id'])
+      .where('id', '=', sourceWarehouseId)
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    if (srcLocRow?.branch_id) return Number(srcLocRow.branch_id);
+  }
+  return null;
+}
+
 @Injectable()
 export class SettlementHelpersService {
   constructor() {}

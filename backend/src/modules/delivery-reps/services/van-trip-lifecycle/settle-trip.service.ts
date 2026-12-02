@@ -27,7 +27,7 @@ import {
 import { computeCashDrawerVariance } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import type { VanTripLifecycleDeps } from './van-trip-types';
-import type { SettlementHelpersService } from './settlement-helpers.service';
+import { resolveSettlementBranchId, type SettlementHelpersService } from './settlement-helpers.service';
 
 @Injectable()
 export class SettleTripService {
@@ -846,25 +846,12 @@ export class SettleTripService {
       }
 
       // 7. General Ledger Double-Entry Postings
-      const vanLocRow = await trxAny
-        .selectFrom('stock_locations')
-        .select(['branch_id'])
-        .where('id', '=', vanLocationId)
-        .where('tenant_id', '=', tenantId)
-        .executeTakeFirst();
-      let branchId = vanLocRow?.branch_id ? Number(vanLocRow.branch_id) : null;
-      const lockedSourceWarehouseId = Number(lockedTrip.source_warehouse_id || 0);
-      if (branchId == null && lockedSourceWarehouseId > 0) {
-        const srcLocRow = await trxAny
-          .selectFrom('stock_locations')
-          .select(['branch_id'])
-          .where('id', '=', lockedSourceWarehouseId)
-          .where('tenant_id', '=', tenantId)
-          .executeTakeFirst();
-        if (srcLocRow?.branch_id) {
-          branchId = Number(srcLocRow.branch_id);
-        }
-      }
+      const branchId = await resolveSettlementBranchId(
+        trxAny,
+        tenantId,
+        vanLocationId,
+        Number(lockedTrip.source_warehouse_id || 0),
+      );
       // M18: the fallback identity was resolved before the transaction
       // above (P2 pattern); the in-transaction pool read is gone.
       const systemAuth = authContext || fallbackSystemAuth!;

@@ -119,9 +119,10 @@ export class InsertSaleAndStockService {
     // cashier shift (rep_cash_remittance) and posts Dr 1110 / Cr 1130.
     // Marking collection_status = 'prepaid_by_rep' keeps the creation shift
     // from double-counting the cash before trip settlement.
-    const hasCashPaymentLeg = payments.some((payment) => payment.paymentChannel === 'cash' && Number(payment.amount || 0) > 0);
-    const effectiveCollectionStatus =
-      vanTripId != null && hasCashPaymentLeg ? 'prepaid_by_rep' : collectionStatus;
+    const hasCashPaymentLeg = payments.some(
+      (payment) => payment.paymentChannel === 'cash' && Number(payment.amount || 0) > 0,
+    );
+    const effectiveCollectionStatus = vanTripId != null && hasCashPaymentLeg ? 'prepaid_by_rep' : collectionStatus;
 
     const saleInsert = await trx
       .insertInto('sales')

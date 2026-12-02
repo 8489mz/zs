@@ -612,7 +612,11 @@ async function main(): Promise<void> {
       await expectRepForbidden(catalog.deleteProduct(1, repAuth));
       await expectRepForbidden(catalog.toggleProductArchive(1, repAuth));
       await expectRepForbidden(
-        catalog.saveFashionGroup('STYLE-1', { rows: [productPayload({ itemKind: 'fashion', styleCode: 'STYLE-1', color: 'Red', size: 'L' }) as any] }, repAuth),
+        catalog.saveFashionGroup(
+          'STYLE-1',
+          { rows: [productPayload({ itemKind: 'fashion', styleCode: 'STYLE-1', color: 'Red', size: 'L' }) as any] },
+          repAuth,
+        ),
       );
     } finally {
       await db.destroy();
@@ -663,9 +667,30 @@ async function main(): Promise<void> {
       await anyDb
         .insertInto('users')
         .values([
-          { id: 10, tenant_id: TENANT, account_id: ACCOUNT, username: 'vanrep1', phone: '01011111111', role: 'cashier' },
-          { id: 11, tenant_id: TENANT, account_id: ACCOUNT, username: 'baghdadi', phone: '01022222222', role: 'cashier' },
-          { id: 14, tenant_id: TENANT, account_id: ACCOUNT, username: 'vanrep2', phone: '01044444444', role: 'cashier' },
+          {
+            id: 10,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            username: 'vanrep1',
+            phone: '01011111111',
+            role: 'cashier',
+          },
+          {
+            id: 11,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            username: 'baghdadi',
+            phone: '01022222222',
+            role: 'cashier',
+          },
+          {
+            id: 14,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            username: 'vanrep2',
+            phone: '01044444444',
+            role: 'cashier',
+          },
         ])
         .execute();
       await anyDb
@@ -721,8 +746,24 @@ async function main(): Promise<void> {
       await anyDb
         .insertInto('customers')
         .values([
-          { id: 101, tenant_id: TENANT, account_id: ACCOUNT, name: 'عميل مندوب 1', phone: '01090000001', metadata: JSON.stringify({ assigned_rep_ids: [7] }), is_active: true },
-          { id: 102, tenant_id: TENANT, account_id: ACCOUNT, name: 'عميل مندوب 2', phone: '01090000002', metadata: JSON.stringify({ assigned_rep_ids: [8] }), is_active: true },
+          {
+            id: 101,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            name: 'عميل مندوب 1',
+            phone: '01090000001',
+            metadata: JSON.stringify({ assigned_rep_ids: [7] }),
+            is_active: true,
+          },
+          {
+            id: 102,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            name: 'عميل مندوب 2',
+            phone: '01090000002',
+            metadata: JSON.stringify({ assigned_rep_ids: [8] }),
+            is_active: true,
+          },
         ])
         .execute();
       const partnersSvc = new PartnersService(db as any, fakeAudit, {} as any);
@@ -732,7 +773,10 @@ async function main(): Promise<void> {
         [101],
         'linked rep listCustomers sees only his own customers',
       );
-      const createdByRep = (await partnersSvc.createCustomer({ name: 'عميل جديد للمندوب', phone: '01090000003' } as any, repAuth)) as any;
+      const createdByRep = (await partnersSvc.createCustomer(
+        { name: 'عميل جديد للمندوب', phone: '01090000003' } as any,
+        repAuth,
+      )) as any;
       assert.ok(
         createdByRep.customers.some((c: any) => Number(c.id) === Number(createdByRep.id)),
         'customer created by rep is auto-assigned and immediately visible to him',
@@ -750,8 +794,32 @@ async function main(): Promise<void> {
       await anyDb
         .insertInto('sales')
         .values([
-          { id: 201, tenant_id: TENANT, account_id: ACCOUNT, doc_no: 'S-201', total: 100, paid_amount: 100, payment_type: 'cash', payment_channel: 'cash', status: 'posted', created_by: 10, delivery_rep_id: 7 },
-          { id: 202, tenant_id: TENANT, account_id: ACCOUNT, doc_no: 'S-202', total: 200, paid_amount: 200, payment_type: 'cash', payment_channel: 'cash', status: 'posted', created_by: 14, delivery_rep_id: 8 },
+          {
+            id: 201,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            doc_no: 'S-201',
+            total: 100,
+            paid_amount: 100,
+            payment_type: 'cash',
+            payment_channel: 'cash',
+            status: 'posted',
+            created_by: 10,
+            delivery_rep_id: 7,
+          },
+          {
+            id: 202,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            doc_no: 'S-202',
+            total: 200,
+            paid_amount: 200,
+            payment_type: 'cash',
+            payment_channel: 'cash',
+            status: 'posted',
+            created_by: 14,
+            delivery_rep_id: 8,
+          },
         ])
         .execute();
       const salesQuery = new SalesQueryService(db as any, new SalesAuthorizationService(db as any));

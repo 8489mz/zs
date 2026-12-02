@@ -224,7 +224,10 @@ export function bucketTripCashByDay(rows: TripCashRow[], timezone: string, bookD
   }
   const out = [...byDay.values()].sort((a, b) => (a.businessDay < b.businessDay ? -1 : 1));
   for (const bucket of out) {
-    bucket.due = roundMoney(bucket.cashSales + bucket.collections - bucket.refunds - (bucket.expenses || 0), bookDigits);
+    bucket.due = roundMoney(
+      bucket.cashSales + bucket.collections - bucket.refunds - (bucket.expenses || 0),
+      bookDigits,
+    );
   }
   return out;
 }

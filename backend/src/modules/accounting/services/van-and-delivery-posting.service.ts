@@ -295,7 +295,13 @@ export class VanAndDeliveryPostingService {
       customerId: number;
       totalAmount: number;
       refundMethod?: 'credit' | 'cash';
-      items: { productId: number; qty: number; costPrice: number; saleItemId?: number | null; unitMultiplier?: number }[];
+      items: {
+        productId: number;
+        qty: number;
+        costPrice: number;
+        saleItemId?: number | null;
+        unitMultiplier?: number;
+      }[];
       branchId: number | null;
       locationId: number | null;
       saleId?: number | null;

@@ -321,9 +321,7 @@ export class PostSaleService {
       const isCashOnVanTrip = Number((sale as any).van_trip_id || 0) > 0;
       addBookLine({
         accountId: isCashOnVanTrip ? customerAccountId : cashAccountId,
-        description: isCashOnVanTrip
-          ? 'عهدة نقدية لدى مندوب التوزيع من فاتورة بيع نقدي'
-          : 'تحصيل نقدي من فاتورة بيع',
+        description: isCashOnVanTrip ? 'عهدة نقدية لدى مندوب التوزيع من فاتورة بيع نقدي' : 'تحصيل نقدي من فاتورة بيع',
         debit: cashAmount,
         credit: 0,
         partnerType: 'none',

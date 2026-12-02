@@ -1040,12 +1040,12 @@ async function main(): Promise<void> {
   // expose dayBuckets + expectedCash via getTripDetailsForAdmin.
   {
     assert.equal(
-      cashPortionOfSale({ payment_type: 'cash', payment_channel: 'instapay', total: 90, paid_amount: 90 }),
+      cashPortionOfSale({ paymentType: 'cash', paymentChannel: 'instapay', total: 90 }, 2),
       0,
       'instapay payment_channel is never cash even when payment_type is cash',
     );
     assert.equal(
-      cashPortionOfSale({ payment_type: 'cash', payment_channel: 'mixed', total: 120, paid_amount: 120 }, 50),
+      cashPortionOfSale({ paymentType: 'cash', paymentChannel: 'mixed', total: 120, cashPaymentsTotal: 50 }, 2),
       50,
       'mixed payment_channel uses actual cash leg from sale_payments',
     );

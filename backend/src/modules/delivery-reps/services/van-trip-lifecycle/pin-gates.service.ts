@@ -72,11 +72,7 @@ export class VanTripPinGatesService {
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
       if (repRow?.phone) {
-        const tenantUsers = await dbConn
-          .selectFrom('users')
-          .selectAll()
-          .where('tenant_id', '=', tenantId)
-          .execute();
+        const tenantUsers = await dbConn.selectFrom('users').selectAll().where('tenant_id', '=', tenantId).execute();
         const repUser = (tenantUsers || []).find(
           (u: any) => phoneIdentifiersMatch(u.phone, repRow.phone) || phoneIdentifiersMatch(u.username, repRow.phone),
         );

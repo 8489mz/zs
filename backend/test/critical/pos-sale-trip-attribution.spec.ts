@@ -448,10 +448,22 @@ async function main(): Promise<void> {
       const sale = await readSale(db, saleId);
       assert.equal(Number(sale.van_trip_id), TRIP_ID, 'the rep counter sale stores the active trip id');
       assert.equal(Number(sale.delivery_rep_id), REP_ID, 'the rep counter sale stores the rep id');
-      assert.equal(sale.collection_status, 'prepaid_by_rep', 'van-trip POS cash sale stays in rep custody until settlement');
+      assert.equal(
+        sale.collection_status,
+        'prepaid_by_rep',
+        'van-trip POS cash sale stays in rep custody until settlement',
+      );
       assert.equal(await treasuryCount(db), 0, 'van-trip POS cash sale must not write immediate drawer treasury row');
-      assert.equal(await journalDebitForAccount(db, 1110), 0, 'van-trip POS cash sale must not debit 1110 before settlement');
-      assert.equal(await journalDebitForAccount(db, 1130), 100, 'van-trip POS cash sale debits 1130 rep custody until settlement');
+      assert.equal(
+        await journalDebitForAccount(db, 1110),
+        0,
+        'van-trip POS cash sale must not debit 1110 before settlement',
+      );
+      assert.equal(
+        await journalDebitForAccount(db, 1130),
+        100,
+        'van-trip POS cash sale debits 1130 rep custody until settlement',
+      );
       assert.equal(
         await drawer.computeShiftExpectedCash(1, repAuth),
         0,
@@ -550,7 +562,11 @@ async function main(): Promise<void> {
       const { sales, drawer } = buildServices(db);
       const saleId = await createAndGetId(sales, posPayload(100), repAuth);
       await sales.cancelSale(saleId, 'cancelled before trip settle', MANAGER_PIN, adminAuth);
-      assert.equal(await treasuryCount(db), 0, 'cancelling unsettled open-trip rep cash sale writes no drawer cash-out');
+      assert.equal(
+        await treasuryCount(db),
+        0,
+        'cancelling unsettled open-trip rep cash sale writes no drawer cash-out',
+      );
       assert.equal(await drawer.computeShiftExpectedCash(1, repAuth), 0, 'shift expected cash stays 0 after cancel');
       const trip = await readTrip(db);
       assert.equal(Number(trip.sales_amount), 0, 'trip sales_amount reversed to 0');

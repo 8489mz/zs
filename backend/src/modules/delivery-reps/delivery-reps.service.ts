@@ -110,11 +110,7 @@ export class DeliveryRepsService {
     const { tenantId } = requireTenantScope(actor);
     const restrictedRepId = await resolveRestrictedRepId(this.db, tenantId, actor);
     if (restrictedRepId !== null && Number(repId) !== restrictedRepId) {
-      throw new AppError(
-        'غير مصرح للمندوب بالاطلاع على بيانات أو تقارير مندوب آخر',
-        'REP_CROSS_READ_FORBIDDEN',
-        403,
-      );
+      throw new AppError('غير مصرح للمندوب بالاطلاع على بيانات أو تقارير مندوب آخر', 'REP_CROSS_READ_FORBIDDEN', 403);
     }
   }
 

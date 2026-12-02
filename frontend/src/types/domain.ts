@@ -7,6 +7,7 @@ export type {
   ServiceRecord,
   AuditLog,
   CashierShift,
+  ShiftMovementItem,
   Branch,
   Location,
   AppSettings,

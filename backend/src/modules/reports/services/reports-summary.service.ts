@@ -80,7 +80,10 @@ export class ReportsSummaryService {
         if (servedIds.has(Number(cust.id))) return true;
         let meta: Record<string, unknown> = {};
         try {
-          meta = typeof cust.metadata === 'string' ? JSON.parse(cust.metadata) : (cust.metadata as Record<string, unknown>) || {};
+          meta =
+            typeof cust.metadata === 'string'
+              ? JSON.parse(cust.metadata)
+              : (cust.metadata as Record<string, unknown>) || {};
         } catch {
           meta = {};
         }

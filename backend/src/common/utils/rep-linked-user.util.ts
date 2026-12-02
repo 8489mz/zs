@@ -157,11 +157,7 @@ export function extractAssignedRepIdsFromMetadata(metadata: unknown): number[] {
  * (assigned_rep_id / assigned_rep_ids) OR previously served by the rep via sales,
  * van_field_visits, sales_orders, or customer_payments.
  */
-export async function listRepScopedCustomerIds(
-  dbConn: any,
-  tenantId: string,
-  repId: number,
-): Promise<Set<number>> {
+export async function listRepScopedCustomerIds(dbConn: any, tenantId: string, repId: number): Promise<Set<number>> {
   const allowed = new Set<number>();
   if (!dbConn || !tenantId || !Number.isFinite(repId) || repId <= 0) return allowed;
 

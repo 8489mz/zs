@@ -6,7 +6,7 @@ import {
   tenantDayStartInstant,
   todayTenantDate,
 } from '../../../../common/utils/tenant-timezone.util';
-import { normalizeCustomerCode } from '../van-common.util';
+import { normalizeCustomerCode, resolveVanBookDigits, roundVanMoney } from '../van-common.util';
 import type { ListDriverSalesFilters } from './van-field-sales-types';
 
 function shiftCalendarDayKey(dayKey: string, deltaDays: number): string {
@@ -107,6 +107,8 @@ export class ListDriverSalesSlice {
       return [];
     }
 
+    const bookDigits = await resolveVanBookDigits(this.db, tenantId);
+
     const saleIds = rows.map((r: any) => Number(r.id));
     const items = await this.anyDb
       .selectFrom('sale_items as si')
@@ -166,10 +168,10 @@ export class ListDriverSalesSlice {
           : r.paymentMethod === 'cash'
             ? total
             : 0;
-      const remainingCredit = Math.max(0, total - paidAmount);
+      const remainingCredit = roundVanMoney(Math.max(0, total - paidAmount), bookDigits);
       const customerCurrentBalance = r.customerBalance != null ? Number(r.customerBalance) : null;
       const customerTotalBalance =
-        customerCurrentBalance != null ? Math.round((customerCurrentBalance - remainingCredit) * 100) / 100 : null;
+        customerCurrentBalance != null ? roundVanMoney(customerCurrentBalance - remainingCredit, bookDigits) : null;
 
       return {
         id: Number(r.id),

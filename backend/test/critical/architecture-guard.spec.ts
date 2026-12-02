@@ -332,8 +332,9 @@ async function main(): Promise<void> {
     },
     {
       file: 'backend/src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts',
-      reason: 'message text (invoice notes / discount percentage in refusal messages), display only',
-      toFixed2: 4,
+      reason:
+        'message text (invoice notes for split sales), display only; discount percentage sites routed through roundMoney',
+      toFixed2: 2,
       inlineRound: 0,
     },
     {

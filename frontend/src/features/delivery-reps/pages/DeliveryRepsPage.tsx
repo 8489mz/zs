@@ -1,13 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from '@/shared/components/page-header';
 import { FormSection } from '@/shared/components/form-section';
 import { UsersIcon, TruckIcon, SlidersIcon } from '@/shared/components/icons/AppIcons';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
-import { deliveryRepsApi } from '@/shared/api/delivery-reps.api';
+import { useLinkedRepMe } from '../hooks/useVanSalesAdmin';
 import { DeliveryRepsList } from '../components/DeliveryRepsList';
 import { DeliveryRepOrders } from '../components/DeliveryRepOrders';
 import { DeliveryRepSettlements } from '../components/DeliveryRepSettlements';
@@ -20,12 +19,7 @@ export default function DeliveryRepsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: settings } = useSettingsQuery();
   const canManageVanAdmin = useHasAnyPermission('deliveryRepsAdmin');
-  const linkedMeQuery = useQuery({
-    queryKey: ['delivery-reps', 'linked-me'],
-    queryFn: deliveryRepsApi.linkedMe,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
+  const linkedMeQuery = useLinkedRepMe();
   const linkedRepId = linkedMeQuery.data?.linkedRepId ?? null;
   const isRestrictedLinkedRep = linkedRepId !== null && !canManageVanAdmin;
 

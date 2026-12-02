@@ -424,11 +424,7 @@ async function main(): Promise<void> {
     const { db } = await makeDb();
     try {
       await seedFoundation(db);
-      await (db as any)
-        .updateTable('stock_locations')
-        .set({ branch_id: null })
-        .where('id', '=', 10)
-        .execute();
+      await (db as any).updateTable('stock_locations').set({ branch_id: null }).where('id', '=', 10).execute();
       await seedShift(db, 1, 1);
       await seedTrip(db, 100);
       const { van, drawer } = buildServices(db);
