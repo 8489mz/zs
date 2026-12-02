@@ -285,7 +285,7 @@ const CONTROLLERS = [
   UsersController,
 ];
 
-const LEGACY_SHA256 = '942949eec2190542e686602facb1e1386487422db8df716417559d3f50573f3d';
+const LEGACY_SHA256 = '536343b1daed56633702067a545b230ce271a230ad62ebb83254817616eadb38';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [
@@ -346,9 +346,9 @@ async function main(): Promise<void> {
   // 1. Inventory — the full route table from Nest's own metadata.
   const { instances, routes } = collectRoutes();
   assert.equal(CONTROLLERS.length, 101, 'controller classes');
-  assert.equal(instances, 3154, 'expanded route instances after D11');
+  assert.equal(instances, 3156, 'expanded route instances after D11');
   const unique = [...routes.keys()].sort();
-  assert.equal(unique.length, 3152, 'unique routes after D11');
+  assert.equal(unique.length, 3154, 'unique routes after D11');
 
   const nonV1 = unique.filter((r) => !r.split(' ')[1].startsWith('/api/v1/'));
   const v1 = unique.filter((r) => r.split(' ')[1].startsWith('/api/v1/'));
@@ -358,10 +358,10 @@ async function main(): Promise<void> {
   // existed before D11 (the diagnostics twins) — it must be byte-identical
   // to the pre-D11 census.
   const legacy = [...new Set([...nonV1, ...PRE_EXISTING_V1])].sort();
-  assert.equal(legacy.length, 1729, 'legacy routes (must be unchanged by D11)');
-  assert.equal(api.length, 1428, 'legacy api-prefixed routes (excluding v1)');
+  assert.equal(legacy.length, 1730, 'legacy routes (must be unchanged by D11)');
+  assert.equal(api.length, 1429, 'legacy api-prefixed routes (excluding v1)');
   assert.equal(bare.length, 296, 'bare (non-api) routes');
-  assert.equal(v1.length, 1428, 'v1 routes');
+  assert.equal(v1.length, 1429, 'v1 routes');
   assert.equal(sha256(legacy), LEGACY_SHA256, 'legacy route set must be byte-identical to the pre-D11 census');
 
   // The v1 set must be exactly the image of the api set under api/ -> api/v1/.
@@ -479,11 +479,11 @@ async function main(): Promise<void> {
     };
     const serial = String(pkg.scripts['test:critical:serial']);
     const chain = serial.split(' ').filter((t: string) => t.endsWith('.spec.ts'));
-    assert.equal(specs.length, 470);
-    assert.equal(chain.length, 470);
+    assert.equal(specs.length, 471);
+    assert.equal(chain.length, 471);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/api-versioning.spec.ts'));
-    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
     console.log('  evidence spec wired into both critical lists (373 = 373, identical order), passed');
   }
 

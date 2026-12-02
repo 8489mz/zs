@@ -58,6 +58,7 @@ import { Database } from '../../../database/database.types';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
+import { resolveRepIdForUser } from '../../../common/utils/rep-linked-user.util';
 import { InventoryScopeService } from '../../inventory/services/inventory-scope.service';
 import { StorefrontMediaService } from '../../storefront/storefront-media.service';
 import { NormalizedFashionVariant, NormalizedProductOffer, NormalizedUpsertProduct, UpsertProductDto } from '../dto/upsert-product.dto';
@@ -153,6 +154,21 @@ export class CatalogProductWriteService {
     this.coerceNewStyleCode = deps.coerceNewStyleCode;
     this.ensureStyleCodeAvailable = deps.ensureStyleCodeAvailable;
     this.getProduct = deps.getProduct;
+  }
+
+  // F12 (user decision 2026-12-02): a van rep must NEVER edit any price
+  // of any product. The gate is REP IDENTITY, not a permission trim:
+  // the cashier default keeps 'products' + 'canEditPrice', so a
+  // non-rep cashier still creates and edits products. The editor is
+  // all-or-nothing — a name-only save from the same editor could
+  // smuggle a price change — so the gate blocks the whole write,
+  // not just a price delta, and runs first, before any payload work
+  // or database read of the product itself.
+  private async assertActorIsNotLinkedRep(actor: AuthContext): Promise<void> {
+    const linkedRepId = await resolveRepIdForUser(this.db, this.tenantId(actor), actor.userId);
+    if (linkedRepId !== null) {
+      throw new AppError('المندوب لا يمكنه إضافة أو تعديل الأصناف أو أسعارها.', 'REP_PRODUCT_EDIT_FORBIDDEN', 403);
+    }
   }
 
   normalizeProductPayload(payload: UpsertProductDto): NormalizedUpsertProduct {
@@ -488,6 +504,7 @@ export class CatalogProductWriteService {
   }
 
   async createProduct(payload: UpsertProductDto, actor: AuthContext): Promise<Record<string, unknown>> {
+    await this.assertActorIsNotLinkedRep(actor);
     const normalized = this.normalizeProductPayload(payload);
     // Either language satisfies the name requirement: the Arabic field
     // stays empty for an English-only product (no write-time copy).
@@ -703,6 +720,7 @@ export class CatalogProductWriteService {
   }
 
   async updateProduct(id: number, payload: UpsertProductDto, actor: AuthContext): Promise<Record<string, unknown>> {
+    await this.assertActorIsNotLinkedRep(actor);
     const existing = await this.db.selectFrom('products').selectAll().where('id', '=', id).where(this.tenantPredicate(actor)).executeTakeFirst();
     if (!existing) throw new AppError('Product not found', 'PRODUCT_NOT_FOUND', 404);
     const normalized = this.normalizeProductPayload(payload);

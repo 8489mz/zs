@@ -6,6 +6,7 @@ import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
+import { resolveRepIdForUser } from '../../common/utils/rep-linked-user.util';
 import { UpsertDeliveryRepDto } from './dto/upsert-delivery-rep.dto';
 
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
@@ -94,6 +95,16 @@ export class DeliveryRepsService {
 
   async list(actor: AuthContext): Promise<Record<string, unknown>> {
     return this.admin.list(actor);
+  }
+
+  // F12 (user decision 2026-12-02): the POS asks "is this signed-in
+  // user a linked rep?" so it can hide the product editor for him.
+  // Same phone-match scheme as resolveRepLinkedUserId, read in
+  // reverse; null when the user is not linked to any rep row.
+  async linkedMe(actor: AuthContext): Promise<Record<string, unknown>> {
+    const { tenantId } = requireTenantScope(actor);
+    const linkedRepId = await resolveRepIdForUser(this.db, tenantId, actor.userId);
+    return { linkedRepId };
   }
 
   async create(payload: UpsertDeliveryRepDto, actor: AuthContext): Promise<Record<string, unknown>> {

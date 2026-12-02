@@ -129,6 +129,12 @@ export const deliveryRepsApi = {
   list: async (): Promise<DeliveryRep[]> =>
     unwrapArray<DeliveryRep>(await http<DeliveryRep[] | { deliveryReps: DeliveryRep[] }>('/api/delivery-reps'), 'deliveryReps'),
 
+  // F12: the id of the rep row linked to the signed-in user (by phone
+  // match), or null when the user is not a linked rep. The POS uses
+  // it to hide the product editor from a rep.
+  linkedMe: async (): Promise<{ linkedRepId: number | null }> =>
+    http<{ linkedRepId: number | null }>('/api/delivery-reps/linked-me'),
+
   create: async (data: UpsertDeliveryRepPayload): Promise<DeliveryRep> =>
     http<DeliveryRep>('/api/delivery-reps', { method: 'POST', body: JSON.stringify(data) }),
 

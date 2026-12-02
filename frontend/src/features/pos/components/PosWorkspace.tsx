@@ -29,6 +29,7 @@ import { useToolbarStore } from '@/stores/toolbar-store';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { usePosWorkspace } from '@/features/pos/hooks/usePosWorkspace';
 import { usePosWorkspaceKeyboardShortcuts } from '@/features/pos/hooks/usePosWorkspaceKeyboardShortcuts';
+import { useLinkedRep } from '@/features/pos/hooks/useLinkedRep';
 import {
   getBarcodeLookupCandidates,
   isInvoiceBarcodeQuery,
@@ -72,18 +73,20 @@ export function PosWorkspace() {
   const [newProductInitialBarcode, setNewProductInitialBarcode] = useState('');
   const [editProductId, setEditProductId] = useState<string | null>(null);
 
-  // F12 (trial problem 15): double-clicking a cart line opens the
-  // FULL product editor (EditProductForm incl. buy/cost price) with
-  // no permission check at all — anyone who can open POS could open
-  // it and read cost prices, even without the 'products' permission
-  // (the save itself already 403s server-side without it). Only a
-  // 'products' holder gets the affordance. Residual, by design: a
-  // rep holding the cashier-default 'products' permission can still
-  // open it — product edit is governed by 'products', not by
-  // deliveryReps, and removing 'products' from the cashier default
-  // would break the blessed cashier add-product workflow; that split
-  // needs a user decision (see F12 report).
-  const canEditProduct = useHasAnyPermission('products');
+  // F12 (user decision 2026-12-02): a van rep must NEVER edit any
+  // price of any product. The 'products' permission alone no longer
+  // opens the editor: the signed-in user must also NOT be a linked
+  // rep (delivery_representatives phone == user phone or username).
+  // A cashier who is not a rep keeps the editor exactly as today —
+  // the cashier default (INV-CASHIER-DEFAULT-MAXIMAL) is untouched,
+  // so the blessed add-product workflow (Baghdadi) still works. The
+  // server gate in catalog-product-write.service.ts is the real
+  // enforcement; this only hides the affordance. Residual: the
+  // products-page editor is still openable by a rep (its save 403s);
+  // hiding it there is its own package.
+  const linkedRepId = useLinkedRep();
+  const isLinkedRep = linkedRepId !== null;
+  const canEditProduct = useHasAnyPermission('products') && !isLinkedRep;
   const [modifiersModalLineKey, setModifiersModalLineKey] = useState<string>('');
   const [shortcutRecallDraftId, setShortcutRecallDraftId] = useState('');
   const [scannedSale, setScannedSale] = useState<Sale | null>(null);
@@ -182,6 +185,10 @@ export function PosWorkspace() {
     setNewProductInitialBarcode(params?.barcode || '');
     setNewProductModalOpen(true);
   }, []);
+  // F12: undefined for a linked rep, so the add button (rendered only
+  // when onOpenNewProduct is defined) disappears and Ctrl+Alt+N does
+  // nothing; a non-rep cashier gets the handler unchanged.
+  const openNewProductForNonRep = isLinkedRep ? undefined : handleOpenNewProduct;
   const allowNegativeStockSales = isNegativeStockSalesAllowed(pos.settingsQuery.data);
 
   /* INV-POS-COLD-ENTRY-CACHED-CATALOG-PAINT: productsQuery.isLoading is
@@ -793,7 +800,7 @@ export function PosWorkspace() {
     pos,
     searchInputRef,
     focusBarcodeEntry,
-    onOpenNewProduct: handleOpenNewProduct,
+    onOpenNewProduct: openNewProductForNonRep,
     onOpenQuickService: isServicesActive ? handleOpenQuickService : undefined,
     printCurrentDraft,
     onRequestClearCart: requestClearCart,
@@ -814,7 +821,7 @@ export function PosWorkspace() {
         posMode={posMode}
         onModeChange={handleModeChange}
         onFocusSearch={focusBarcodeEntry}
-        onOpenNewProduct={handleOpenNewProduct}
+        onOpenNewProduct={openNewProductForNonRep}
         onOpenQuickService={isServicesActive ? handleOpenQuickService : undefined}
         onOpenTables={handleOpenTables}
         onOpenHeldDrafts={handleOpenHeldDrafts}
@@ -850,7 +857,7 @@ export function PosWorkspace() {
         onPrintCurrentDraft={printCurrentDraft}
         onFocusBarcodeEntry={focusBarcodeEntry}
         onRequestOpenShift={handleRequestOpenShift}
-        onOpenNewProduct={handleOpenNewProduct}
+        onOpenNewProduct={openNewProductForNonRep}
         onOpenPriceCheck={handleOpenPriceCheck}
         onOpenShortcutsHelp={handleOpenShortcutsHelp}
         onPriceTypeChange={handlePriceTypeChange}

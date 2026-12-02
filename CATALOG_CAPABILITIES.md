@@ -472,3 +472,12 @@ emoveDraftRow):**
 
 
 
+### 2026-12-02 — بوابة هوية المندوب لمنع تعديل أسعار الأصناف (F12)
+- **المشكلة:** المندوب الذي يحمل صلاحيات الكاشير الافتراضية (`products` + `canEditPrice`) كان يستطيع فتح محرر الصنف من نقطة البيع وحفظ أي سعر (تكلفة أو بيع)، لأن الحماية كانت مبنية على الصلاحية فقط.
+- **الحل والتنفيذ:**
+  1. بوابة هوية مندوب في الخادم (`backend/src/common/utils/rep-linked-user.util.ts`): المستخدم «مندوب مرتبط» عندما يكون هاتف سجل `delivery_representatives` مساوياً لهاتف المستخدم أو اسم المستخدم الخاص به في نفس المستأجر (نفس مخطط `resolveRepLinkedUserId` مقروءاً بالعكس).
+  2. `CatalogProductWriteService.assertActorIsNotLinkedRep` أول سطر في `createProduct` و`updateProduct` يرفض المندوب المرتبط بـ `403 REP_PRODUCT_EDIT_FORBIDDEN`، بما في ذلك الحفظ بتغيير الاسم فقط (المحرر كلٌّ واحد وقد يمرر تغيير سعر).
+  3. نقطة نهاية `GET /api/delivery-reps/linked-me` (`@AllowAuthenticated`) تعيد `{ linkedRepId }` للمستخدم المتصل نفسه.
+  4. في الواجهة: `deliveryRepsApi.linkedMe()` + خطاف `useLinkedRep()` في نقطة البيع، و`canEditProduct = products && !isLinkedRep`، و`onOpenNewProduct` غير معرّف للمندوب (يختفي زر الإضافة ولا يعمل `Ctrl+Alt+N`).
+  5. الكاشير غير المندوب يضيف ويعدّل الأصناف كما هو اليوم تماماً، بما في ذلك تغيير الأسعار؛ صلاحيات الكاشير الافتراضية (`INV-CASHIER-DEFAULT-MAXIMAL`) لم تتغير.
+- **أدلة الاختبار:** `backend/test/critical/rep-product-edit-gate-f12.spec.ts` يقود `CatalogProductService` الحقيقي على PGlite (رفض إنشاء وتعديل المندوب 403 مع عدم كتابة شيء، ورفض الاسم فقط، ورفض الربط باسم المستخدم، ونجاح إنشاء وتعديل الكاشير غير المندوب مع تغيير الأسعار، وعدم الحظر عبر المستأجرين) + `frontend/src/features/pos/components/PosWorkspace.rep-product-edit-gate.spec.tsx` لبوابة الواجهة (يثبتها CI). لم يُختبر حياً بعد على `test10k`.

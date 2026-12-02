@@ -175,9 +175,9 @@ async function main(): Promise<void> {
   // in the inventory file.
   {
     const all = listSpecFiles(path.join(BACKEND, 'test'));
-    assert.equal(all.length, 903, 'backend/test must hold exactly 878 spec files');
+    assert.equal(all.length, 904, 'backend/test must hold exactly 878 spec files');
     const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
-    assert.equal(specsJson.specs.length, 470, 'critical-specs.json must hold exactly 425 specs');
+    assert.equal(specsJson.specs.length, 471, 'critical-specs.json must hold exactly 425 specs');
     assert.equal(all.length - specsJson.specs.length, 433, 'unlinked files must be exactly 441');
     if (fs.existsSync(INVENTORY)) {
       const inventory = fs.readFileSync(INVENTORY, 'utf8');
@@ -258,7 +258,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-HR-GUARD-SPECS-WIRING-HR2/g) || []).length;
+    const guardCount = (guard.match(/INV-REP-PRODUCT-EDIT-GATE-F12/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -274,11 +274,11 @@ async function main(): Promise<void> {
       .split('&&')
       .map((part) => part.trim().replace(/^ts-node\s+/, ''))
       .filter((part) => part.endsWith('.spec.ts'));
-    assert.equal(specs.length, 470);
-    assert.equal(chain.length, 470);
+    assert.equal(specs.length, 471);
+    assert.equal(chain.length, 471);
     assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 425 specs in order');
-    assert.equal(specs[specs.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts');
-    assert.equal(chain[chain.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
+    assert.equal(chain[chain.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
     for (const [label, specPath] of [
       ['B1', B1_SPEC],
       ['B2', B2_SPEC],
@@ -327,11 +327,11 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('assert.equal(specs.length, 470);') && src.includes('assert.equal(chain.length, 470);'),
+        src.includes('assert.equal(specs.length, 471);') && src.includes('assert.equal(chain.length, 471);'),
         `${label} spec wiring must re-pin to 425`,
       );
       assert.ok(
-        src.includes("specs[specs.length - 1], 'test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts'"),
+        src.includes("specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts'"),
         `${label} spec last-entry must re-pin to the new spec`,
       );
     }
@@ -419,7 +419,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-HR-GUARD-SPECS-WIRING-HR2/g)'),
+        src.includes('guard.match(/INV-REP-PRODUCT-EDIT-GATE-F12/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }

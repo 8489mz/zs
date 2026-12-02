@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
-import { RequirePermissions } from '../../core/auth/decorators/permissions.decorator';
+import { RequirePermissions, AllowAuthenticated } from '../../core/auth/decorators/permissions.decorator';
 import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
@@ -22,6 +22,16 @@ export class DeliveryRepsController {
   @RequirePermissions('deliveryReps')
   list(@Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     return this.service.list(req.authContext!);
+  }
+
+  // F12: any signed-in user (rep cashier included) asks whether HE is
+  // a linked rep, so the POS can hide the product editor for him.
+  // No permission requirement: the answer is about the caller himself,
+  // and a rep cashier does not hold 'deliveryReps'.
+  @Get('linked-me')
+  @AllowAuthenticated()
+  linkedMe(@Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
+    return this.service.linkedMe(req.authContext!);
   }
 
   @Post()
