@@ -12,6 +12,24 @@
 
 ## التحديثات الحالية
 
+<a id="cap-265"></a>
+### 265. توسيع مستورد ومصدّر Excel للأصناف لدعم 3 مستويات وحدات (قطعة + علبة + كرتونة) (3-Level Product Units Excel Import/Export & Template Support - 2 December 2026)
+* **حالة القدرة:** تم التنفيذ والتحقق بالاختبارات المستهدفة (2 ديسمبر 2026)؛ **أُجّلت اختبارات الحراس الشاملة وفحص `tsc` وبيلد الإنتاج حسب سياسة التنفيذ.**
+* **المسارات المتأثرة:**
+  - `backend/src/modules/settings/services/settings-import/settings-import-products.ts` (`syncProductUnitsFromImport`)
+  - `frontend/src/features/settings/components/workspace-sections/SettingsBackupImportSection.tsx` (`extraUnit2Name`, `extraUnit2Multiplier`, `extraUnit2Barcode`)
+  - `frontend/src/features/settings/pages/settings-page.helpers.tsx` (`PRODUCTS_EXPORT_HEADERS`, `downloadSettingsTemplate`, `exportSettingsData`)
+  - `backend/test/infra/settings-import-3-units.spec.ts`
+  - `frontend/src/shared/components/import-workbench.utils.spec.ts`
+* **السلوك والضوابط:**
+  1. دعم حتى **3 وحدات متدرجة** في ملف Excel واحد: وحدة أساسية (`unitName`, معامل `1`) + وحدة إضافية أولى (`extraUnitName` / `extraUnitMultiplier` / `extraUnitBarcode`) + وحدة إضافية ثانية (`extraUnit2Name` / `extraUnit2Multiplier` / `extraUnit2Barcode`).
+  2. مطابقة `وحدة البيع` (`saleUnit`) و`وحدة الشراء` (`purchaseUnit`) مع أي من الوحدات الثلاث، وعند غياب `وحدة الشراء` يتم تعيين الوحدة ذات المعامل الأكبر تلقائياً كوحدة شراء افتراضية، مع منع تكرار أسماء الوحدات أو تكرار الباركود داخل نفس الصنف أو عبر أصناف المنشأة.
+  3. الحفاظ الكامل على التوافق العكسي مع ملفات الوحدتين والملفات السابقة، مع تحديث قالب التنزيل (`products-template.xlsx`) وتصدير الأصناف ليشملا الـ 21 عموداً.
+* **القيود المعروفة:** لا يشمل التحديث بعدُ استيراد تقارير `Crystal Reports / QuickSale` الخام ذات العناوين المرحّلة والخلايا المدمجة.
+* **الاختبارات المنفذة:**
+  - `npx --prefix backend ts-node --project backend/tsconfig.json backend/test/infra/settings-import-3-units.spec.ts` (`settings-import-3-units.spec: ok` على PGlite)
+  - `npx --prefix frontend vitest run src/shared/components/import-workbench.utils.spec.ts` (`10/10 passed`، 2 ديسمبر 2026)
+
 <a id="cap-264"></a>
 ### 264. حزمة الإدارة الجماعية والفلاتر الخادمية وتدقيق الجودة وتصدير الكتالوج الكامل في دليل الأصناف (Products Catalog Bulk Management, Server-Side Filters, Data-Hygiene Views & Full Filtered Excel Export - 30 November 2026)
 * **حالة القدرة:** تم التنفيذ البرمجي في الباك إند والواجهة الأمامية (30 نوفمبر 2026)؛ **لم تُشغَّل الاختبارات أو فحص الأنواع بناءً على طلب المستخدم المباشر** لتوفير الاستهلاك.

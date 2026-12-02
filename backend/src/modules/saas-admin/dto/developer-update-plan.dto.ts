@@ -1,5 +1,5 @@
 import { IsArray, IsOptional, IsString, MinLength } from 'class-validator';
-import { ADMIN_MIN_PASSWORD_LENGTH } from '../../../core/auth/utils/password-policy';
+import { SUPER_ADMIN_MIN_PASSWORD_LENGTH } from '../../../core/auth/utils/password-policy';
 
 export class DeveloperUpdatePlanDto {
   @IsString()
@@ -26,6 +26,6 @@ export class DeveloperUpdatePlanDto {
  */
 export class SetDeveloperMasterPasswordDto {
   @IsString()
-  @MinLength(ADMIN_MIN_PASSWORD_LENGTH)
+  @MinLength(SUPER_ADMIN_MIN_PASSWORD_LENGTH)
   newMasterPassword!: string;
 }

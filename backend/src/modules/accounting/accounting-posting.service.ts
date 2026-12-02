@@ -906,4 +906,9 @@ export class AccountingPostingService {
     return this.inventoryManufacturingCashPosting.recognizeInstallmentInterest(queryable, tenantId, throughDate, createdBy);
   }
 
+  /** Ensures the tenant's standard chart of accounts & settings mapping exist before posting/reading accounts. */
+  async ensureTenantFoundationForScope(queryable: DbOrTx, scope: { tenantId: string; accountId: string }): Promise<void> {
+    await this.accountingTenantFoundation.ensureForScope(queryable, scope);
+  }
+
 }

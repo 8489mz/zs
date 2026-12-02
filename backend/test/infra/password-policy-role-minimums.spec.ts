@@ -27,23 +27,27 @@ import { validateSync } from 'class-validator';
 import {
   ADMIN_MIN_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
+  SUPER_ADMIN_MIN_PASSWORD_LENGTH,
   assertSecurePasscode,
   assertStrongPassword,
 } from '../../src/core/auth/utils/password-policy';
 import { UpsertUserDto } from '../../src/modules/users/dto/upsert-user.dto';
 
-assert.equal(MIN_PASSWORD_LENGTH, 8);
-assert.equal(ADMIN_MIN_PASSWORD_LENGTH, 12);
+assert.equal(MIN_PASSWORD_LENGTH, 4);
+assert.equal(ADMIN_MIN_PASSWORD_LENGTH, 6);
+assert.equal(SUPER_ADMIN_MIN_PASSWORD_LENGTH, 12);
 
-// Default / ordinary roles: 7 rejected, 8 accepted.
-assert.throws(() => assertStrongPassword('1234567'), /PASSWORD_TOO_WEAK/);
-assert.doesNotThrow(() => assertStrongPassword('12345678'));
-assert.doesNotThrow(() => assertStrongPassword('12345678', { role: 'cashier' }));
-assert.doesNotThrow(() => assertStrongPassword('12345678', { role: 'unknown-role' }));
+// Default / ordinary roles (cashier / fallback): 3 rejected, 4 accepted.
+assert.throws(() => assertStrongPassword('123'), /PASSWORD_TOO_WEAK/);
+assert.doesNotThrow(() => assertStrongPassword('1234'));
+assert.doesNotThrow(() => assertStrongPassword('1234', { role: 'cashier' }));
+assert.doesNotThrow(() => assertStrongPassword('1234', { role: 'unknown-role' }));
 
-// Admin / super_admin: 11 rejected, 12 accepted.
-assert.throws(() => assertStrongPassword('12345678901', { role: 'admin' }), /PASSWORD_TOO_WEAK/);
-assert.doesNotThrow(() => assertStrongPassword('123456789012', { role: 'admin' }));
+// Tenant admin: 5 rejected, 6 accepted.
+assert.throws(() => assertStrongPassword('12345', { role: 'admin' }), /PASSWORD_TOO_WEAK/);
+assert.doesNotThrow(() => assertStrongPassword('123456', { role: 'admin' }));
+
+// Platform super_admin: 11 rejected, 12 accepted.
 assert.throws(() => assertStrongPassword('12345678901', { role: 'super_admin' }), /PASSWORD_TOO_WEAK/);
 assert.doesNotThrow(() => assertStrongPassword('123456789012', { role: 'super_admin' }));
 
@@ -59,20 +63,20 @@ assert.throws(() => assertStrongPassword('   ', { role: 'cashier' }), /PASSWORD_
 assert.throws(() => assertSecurePasscode('123'), /PASSCODE_TOO_SHORT/);
 assert.doesNotThrow(() => assertSecurePasscode('8492'));
 
-// DTO floor for new passwords is 8 (role-aware 12 is enforced in services).
+// DTO floor for new passwords is 4 (role-aware 6/12 is enforced in services).
 const shortDto = plainToInstance(UpsertUserDto, {
   username: 'owner',
   phone: '01000000000',
-  password: '1234567',
+  password: '123',
   role: 'cashier',
 });
-assert.ok(validateSync(shortDto).length > 0, '7-char new password must fail DTO validation');
+assert.ok(validateSync(shortDto).length > 0, '3-char new password must fail DTO validation');
 const okDto = plainToInstance(UpsertUserDto, {
   username: 'owner',
   phone: '01000000000',
-  password: '12345678',
+  password: '1234',
   role: 'cashier',
 });
-assert.equal(validateSync(okDto).length, 0, '8-char new password must pass DTO validation');
+assert.equal(validateSync(okDto).length, 0, '4-char new password must pass DTO validation');
 
 console.log('password-policy-role-minimums.spec.ts passed');

@@ -385,42 +385,99 @@ export class SettingsImportProducts {
     );
     const rawExtraUnit = cleanString(
       row.extraUnitName ||
+        row.extraUnit1Name ||
         this.pickCell(lookup, [
           'اسم وحدة إضافية',
+          'اسم وحدة إضافية 1',
           'وحدة إضافية',
+          'وحدة إضافية 1',
+          'وحدة وسطى',
+          'اسم الوحدة الوسطى',
           'الوحدة الكبرى',
           'اسم الوحدة الكبرى',
           'extraUnit',
           'extraUnitName',
+          'extraUnit1',
+          'extraUnit1Name',
           'extra_unit',
         ]),
     );
     const rawMultiplierStr = this.pickCell(lookup, [
       'معامل الوحدة الإضافية',
+      'معامل الوحدة الإضافية 1',
       'معامل التحويل',
       'معامل الوحدة',
+      'معامل الوحدة الوسطى',
       'التحويل',
       'المعامل',
       'عدد القطع في الوحدة الكبرى',
       'extraUnitMultiplier',
+      'extraUnit1Multiplier',
       'multiplier',
       'factor',
     ]);
     const rawMultiplier =
       row.extraUnitMultiplier != null && String(row.extraUnitMultiplier).trim() !== ''
         ? this.parseMultiplier(row.extraUnitMultiplier)
-        : rawMultiplierStr
-          ? this.parseMultiplier(rawMultiplierStr)
-          : null;
+        : row.extraUnit1Multiplier != null && String(row.extraUnit1Multiplier).trim() !== ''
+          ? this.parseMultiplier(row.extraUnit1Multiplier)
+          : rawMultiplierStr
+            ? this.parseMultiplier(rawMultiplierStr)
+            : null;
     const rawExtraBarcode =
       normalizeBarcodeText(
         row.extraUnitBarcode ||
+          row.extraUnit1Barcode ||
           this.pickCell(lookup, [
             'باركود الوحدة الإضافية',
+            'باركود الوحدة الإضافية 1',
             'باركود الوحدة',
+            'باركود الوحدة الوسطى',
             'باركود الكرتونة',
             'extraUnitBarcode',
+            'extraUnit1Barcode',
             'extra_barcode',
+          ]),
+      ) || null;
+
+    const rawExtraUnit2 = cleanString(
+      row.extraUnit2Name ||
+        row.extraUnit2 ||
+        this.pickCell(lookup, [
+          'اسم وحدة إضافية 2',
+          'وحدة إضافية 2',
+          'الوحدة الكبرى 2',
+          'اسم الوحدة الثالثة',
+          'وحدة ثالثة',
+          'extraUnit2',
+          'extraUnit2Name',
+          'extra_unit_2',
+        ]),
+    );
+    const rawMultiplier2Str = this.pickCell(lookup, [
+      'معامل الوحدة الإضافية 2',
+      'معامل الوحدة 2',
+      'معامل التحويل 2',
+      'معامل الوحدة الثالثة',
+      'extraUnit2Multiplier',
+      'multiplier2',
+      'factor2',
+    ]);
+    const rawMultiplier2 =
+      row.extraUnit2Multiplier != null && String(row.extraUnit2Multiplier).trim() !== ''
+        ? this.parseMultiplier(row.extraUnit2Multiplier)
+        : rawMultiplier2Str
+          ? this.parseMultiplier(rawMultiplier2Str)
+          : null;
+    const rawExtraBarcode2 =
+      normalizeBarcodeText(
+        row.extraUnit2Barcode ||
+          this.pickCell(lookup, [
+            'باركود الوحدة الإضافية 2',
+            'باركود الوحدة 2',
+            'باركود الوحدة الثالثة',
+            'extraUnit2Barcode',
+            'extra_barcode_2',
           ]),
       ) || null;
 
@@ -430,7 +487,10 @@ export class SettingsImportProducts {
       rawPurchaseUnit ||
       rawExtraUnit ||
       (rawMultiplier !== null && rawMultiplier > 0) ||
-      rawExtraBarcode,
+      rawExtraBarcode ||
+      rawExtraUnit2 ||
+      (rawMultiplier2 !== null && rawMultiplier2 > 0) ||
+      rawExtraBarcode2,
     );
 
     // If existing product and no unit columns or data provided at all in this row, preserve existing units
@@ -440,6 +500,7 @@ export class SettingsImportProducts {
 
     const baseUnitName = this.normalizeImportUnitName(rawBaseUnit) || 'قطعة';
     let extraUnitName = this.normalizeImportUnitName(rawExtraUnit);
+    const extraUnit2Name = this.normalizeImportUnitName(rawExtraUnit2);
     const saleUnitName = this.normalizeImportUnitName(rawSaleUnit);
     const purchaseUnitName = this.normalizeImportUnitName(rawPurchaseUnit);
 
@@ -464,29 +525,41 @@ export class SettingsImportProducts {
       extraUnitName = saleUnitName;
     }
 
-    const hasValidExtraUnit = Boolean(
-      extraUnitName && extraUnitName.toLowerCase() !== baseUnitName.toLowerCase() && rawMultiplier && rawMultiplier > 0,
-    );
+    const seenUnitNames = new Set<string>([baseUnitName.toLowerCase()]);
+    const validExtraUnits: Array<{ name: string; multiplier: number; barcode: string | null }> = [];
+    for (const candidate of [
+      { name: extraUnitName, multiplier: rawMultiplier, barcode: rawExtraBarcode },
+      { name: extraUnit2Name, multiplier: rawMultiplier2, barcode: rawExtraBarcode2 },
+    ]) {
+      if (!candidate.name || !candidate.multiplier || candidate.multiplier <= 0) continue;
+      const key = candidate.name.toLowerCase();
+      if (seenUnitNames.has(key)) continue;
+      seenUnitNames.add(key);
+      validExtraUnits.push({
+        name: candidate.name,
+        multiplier: candidate.multiplier,
+        barcode: candidate.barcode,
+      });
+    }
 
-    const extraMultiplier = hasValidExtraUnit ? rawMultiplier || 1 : 1;
+    const matchedSaleExtra = saleUnitName
+      ? validExtraUnits.find((u) => u.name.toLowerCase() === saleUnitName.toLowerCase())
+      : undefined;
+    const isBaseSaleDefault = !matchedSaleExtra;
 
-    // Determine default flags
-    const isBaseSaleDefault =
-      !hasValidExtraUnit || (saleUnitName ? saleUnitName.toLowerCase() !== extraUnitName.toLowerCase() : true);
-    const isExtraSaleDefault = hasValidExtraUnit && !isBaseSaleDefault;
-
-    // For purchase default: if purchaseUnitName matches extraUnitName, or if purchaseUnitName was not specified but extraUnit is created and purchase default wasn't explicitly set to base
-    let isBasePurchaseDefault = true;
-    let isExtraPurchaseDefault = false;
-    if (hasValidExtraUnit) {
+    let defaultPurchaseExtra: (typeof validExtraUnits)[number] | undefined;
+    if (validExtraUnits.length > 0) {
       if (purchaseUnitName) {
-        isExtraPurchaseDefault = purchaseUnitName.toLowerCase() === extraUnitName.toLowerCase();
-        isBasePurchaseDefault = !isExtraPurchaseDefault;
+        defaultPurchaseExtra = validExtraUnits.find(
+          (u) => u.name.toLowerCase() === purchaseUnitName.toLowerCase(),
+        );
       } else {
-        isExtraPurchaseDefault = true;
-        isBasePurchaseDefault = false;
+        defaultPurchaseExtra = validExtraUnits.reduce((largest, current) =>
+          current.multiplier >= largest.multiplier ? current : largest,
+        );
       }
     }
+    const isBasePurchaseDefault = !defaultPurchaseExtra;
 
     // Prepare units to persist
     const unitsToInsert: Array<{
@@ -508,20 +581,23 @@ export class SettingsImportProducts {
       is_purchase_unit_default: isBasePurchaseDefault,
     });
 
-    // Extra unit
-    if (hasValidExtraUnit) {
-      let extraBarcode = rawExtraBarcode;
-      // Prevent duplicate barcode on same product
-      if (extraBarcode && productBarcode && extraBarcode.toLowerCase() === productBarcode.toLowerCase()) {
+    // Extra units (supports up to 2 extra levels e.g. علبة + كرتونة)
+    const usedBarcodes = new Set<string>();
+    if (productBarcode) usedBarcodes.add(productBarcode.toLowerCase());
+    for (const extra of validExtraUnits) {
+      let extraBarcode = extra.barcode;
+      if (extraBarcode && usedBarcodes.has(extraBarcode.toLowerCase())) {
         extraBarcode = null;
+      } else if (extraBarcode) {
+        usedBarcodes.add(extraBarcode.toLowerCase());
       }
       unitsToInsert.push({
-        name: extraUnitName,
-        multiplier: extraMultiplier,
+        name: extra.name,
+        multiplier: extra.multiplier,
         barcode: extraBarcode || null,
         is_base_unit: false,
-        is_sale_unit_default: isExtraSaleDefault,
-        is_purchase_unit_default: isExtraPurchaseDefault,
+        is_sale_unit_default: matchedSaleExtra?.name.toLowerCase() === extra.name.toLowerCase(),
+        is_purchase_unit_default: defaultPurchaseExtra?.name.toLowerCase() === extra.name.toLowerCase(),
       });
     }
 

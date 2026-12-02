@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
 import { isReservedStoreSlug } from '../storefront/engines/store-public-url.engine';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Kysely, sql } from '../../database/kysely';
@@ -6,6 +6,7 @@ import { Database } from '../../database/database.types';
 import { KYSELY_DB } from '../../database/database.constants';
 import { createPasswordRecord } from '../../core/auth/utils/password-hasher';
 import { assertStrongPassword } from '../../core/auth/utils/password-policy';
+import { TenantAccountingFoundationPort } from '../../common/utils/tenant-accounting-foundation.port';
 import { DEFAULT_TRIAL_DAYS } from './trial.constants';
 import { formatBranchStockLocationName } from '../../common/utils/branch-stock.util';
 import { SUPER_ADMIN_PERMISSIONS } from '../../core/auth/constants/super-admin-permissions';
@@ -59,7 +60,10 @@ export type TrialTenantProvisioningResult = {
 
 @Injectable()
 export class TrialTenantProvisioningService {
-  constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
+  constructor(
+    @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
+    @Optional() private readonly accountingFoundation?: TenantAccountingFoundationPort,
+  ) {}
 
   private normalizeRequired(value: unknown, message: string): string {
     const normalized = String(value || '').trim();
@@ -670,6 +674,10 @@ export class TrialTenantProvisioningService {
           ON CONFLICT (tenant_id, key)
           DO UPDATE SET value = EXCLUDED.value, account_id = EXCLUDED.account_id
         `.execute(trx);
+      }
+
+      if (this.accountingFoundation) {
+        await this.accountingFoundation.ensureForScope(trx, { tenantId, accountId });
       }
 
       const resolvedPlanName =

@@ -9,9 +9,9 @@ assert.throws(() => assertStrongPassword(''), /PASSWORD_REQUIRED/);
 assert.throws(() => assertStrongPassword('   '), /PASSWORD_REQUIRED/);
 assert.throws(() => assertStrongPassword('1'), /PASSWORD_TOO_WEAK/);
 assert.throws(() => assertStrongPassword('a'), /PASSWORD_TOO_WEAK/);
-assert.throws(() => assertStrongPassword('1234567'), /PASSWORD_TOO_WEAK/);
-assert.doesNotThrow(() => assertStrongPassword('12345678'));
-assert.equal(MIN_PASSWORD_LENGTH, 8);
+assert.throws(() => assertStrongPassword('123'), /PASSWORD_TOO_WEAK/);
+assert.doesNotThrow(() => assertStrongPassword('1234'));
+assert.equal(MIN_PASSWORD_LENGTH, 4);
 
 // Test assertSecurePasscode
 assert.throws(() => assertSecurePasscode(''), /PASSCODE_REQUIRED/);

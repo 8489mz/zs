@@ -12,6 +12,15 @@
 
 ## التحديثات الحالية
 
+<a id="platform-password-role-minimums-20261202"></a>
+### تحديث الحدود الدنيا لكلمات المرور حسب الدور (12 super_admin / 6 admin / 4 cashier — 2 December 2026)
+- **السلوك الحالي:**
+  - `super_admin` وكلمة المرور الرئيسية للمطور (`SetDeveloperMasterPasswordDto`): الحد الأدنى **12 حرفاً** (`SUPER_ADMIN_MIN_PASSWORD_LENGTH = 12`).
+  - `admin` (مالك/مدير المنشأة، بما في ذلك إنشاء النسخ التجريبية `TrialTenantProvisioningService` والتهيئة الأولى): الحد الأدنى **6 أحرف** (`ADMIN_MIN_PASSWORD_LENGTH = 6`).
+  - `cashier` وباقي الأدوار غير الإدارية: الحد الأدنى **4 أحرف** (`MIN_PASSWORD_LENGTH = 4`).
+- **مصادر التنفيذ:** `backend/src/core/auth/utils/password-policy.ts`، `backend/src/modules/saas-admin/dto/developer-update-plan.dto.ts`، `frontend/src/config/security.ts`.
+- **الاختبارات المنفذة (2 ديسمبر 2026):** `password-policy.spec.ts`، `password-policy-role-minimums.spec.ts`، `profile-password-messages.spec.ts`، `auth.dto.spec.ts`، و`frontend/src/config/security.spec.ts` (3/3 نجاح) — أُجّلت الحراس الشاملة وفحص `tsc` والبيلد لنهاية الجلسة.
+
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
 
 

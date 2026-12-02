@@ -18,6 +18,7 @@ import type { DbExecutor, TenantScope } from './settings-import-shared';
  * slice-8 spec's assignability check).
  */
 export type OpeningStockPostingPort = {
+  ensureTenantFoundationForScope?(queryable: DbExecutor, scope: TenantScope): Promise<void>;
   postDomainJournal(
     queryable: DbExecutor,
     params: {
@@ -159,6 +160,7 @@ export class SettingsImportOpeningBalances {
     const digits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
     const amount = stockMovementTotal(opts.signedQty, opts.unitCost, digits);
     if (amount === 0) return;
+    await this.accountingPosting.ensureTenantFoundationForScope?.(trx, scope);
     const accounts = await trx
       .selectFrom('accounting_accounts')
       .select(['id', 'code'])

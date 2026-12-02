@@ -1,7 +1,8 @@
 import { InstallmentInterestSchedulerService } from './services/installment-interest-scheduler.service';
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { DatabaseModule } from '../../database/database.module';
 import { AuthFoundationModule } from '../../core/auth/auth.module';
+import { TenantAccountingFoundationPort } from '../../common/utils/tenant-accounting-foundation.port';
 import { AccountingController } from './accounting.controller';
 import { AccountingPostingService } from './accounting-posting.service';
 import { AccountingService } from './accounting.service';
@@ -22,6 +23,7 @@ import { SaleEditRemediationService } from './services/sale-edit-remediation.ser
 import { ArCollectionsController } from './ar-collections.controller';
 import { ArCollectionsService } from './services/ar-collections.service';
 
+@Global()
 @Module({
   imports: [DatabaseModule, AuthFoundationModule],
   controllers: [AccountingController, ArCollectionsController],
@@ -30,6 +32,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
     AccountingService,
     AccountingPostingService,
     AccountingTenantFoundationService,
+    { provide: TenantAccountingFoundationPort, useExisting: AccountingTenantFoundationService },
     BalanceSheetService,
     TrialBalanceService,
     CashFlowService,
@@ -49,6 +52,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
     AccountingService,
     AccountingPostingService,
     AccountingTenantFoundationService,
+    TenantAccountingFoundationPort,
     BalanceSheetService,
     TrialBalanceService,
     CashFlowService,

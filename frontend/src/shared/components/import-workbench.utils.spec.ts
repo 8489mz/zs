@@ -35,6 +35,9 @@ const PRODUCTS_MAPPINGS: ImportFieldMapping[] = [
   { key: 'extraUnitName', label: 'اسم وحدة إضافية' },
   { key: 'extraUnitMultiplier', label: 'معامل الوحدة الإضافية' },
   { key: 'extraUnitBarcode', label: 'باركود الوحدة الإضافية' },
+  { key: 'extraUnit2Name', label: 'اسم وحدة إضافية 2' },
+  { key: 'extraUnit2Multiplier', label: 'معامل الوحدة الإضافية 2' },
+  { key: 'extraUnit2Barcode', label: 'باركود الوحدة الإضافية 2' },
   { key: 'notes', label: 'ملاحظات' },
 ];
 
@@ -57,6 +60,9 @@ const PRODUCTS_RESOLVED: Record<string, string> = {
   extraUnitName: 'اسم وحدة إضافية',
   extraUnitMultiplier: 'معامل الوحدة الإضافية',
   extraUnitBarcode: 'باركود الوحدة الإضافية',
+  extraUnit2Name: 'اسم وحدة إضافية 2',
+  extraUnit2Multiplier: 'معامل الوحدة الإضافية 2',
+  extraUnit2Barcode: 'باركود الوحدة الإضافية 2',
   notes: 'ملاحظات',
 };
 
@@ -76,11 +82,14 @@ function buildRawProductRow(i: number): CsvRow {
     'الكمية': '24',
     'المخزن': '',
     'وحدة القياس الأساسية': 'قطعة',
-    'وحدة البيع': 'قطعة',
+    'وحدة البيع': 'علبة',
     'وحدة الشراء': 'كرتونة',
-    'اسم وحدة إضافية': 'كرتونة',
+    'اسم وحدة إضافية': 'علبة',
     'معامل الوحدة الإضافية': '12',
     'باركود الوحدة الإضافية': '123456789013',
+    'اسم وحدة إضافية 2': 'كرتونة',
+    'معامل الوحدة الإضافية 2': '240',
+    'باركود الوحدة الإضافية 2': '123456789014',
     'ملاحظات': 'ملاحظات',
   };
 }
@@ -107,11 +116,14 @@ describe('normalizeImportRows', () => {
       stockQty: '24',
       warehouseName: '',
       unitName: 'قطعة',
-      saleUnit: 'قطعة',
+      saleUnit: 'علبة',
       purchaseUnit: 'كرتونة',
-      extraUnitName: 'كرتونة',
+      extraUnitName: 'علبة',
       extraUnitMultiplier: '12',
       extraUnitBarcode: '123456789013',
+      extraUnit2Name: 'كرتونة',
+      extraUnit2Multiplier: '240',
+      extraUnit2Barcode: '123456789014',
       notes: 'ملاحظات',
     });
   });

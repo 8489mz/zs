@@ -3,6 +3,7 @@ import { Kysely, Transaction, sql } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
+import { TenantAccountingFoundationPort } from '../../common/utils/tenant-accounting-foundation.port';
 import {
   buildSettingsMapping,
   findMissingAccountCodes,
@@ -96,7 +97,7 @@ const DEFAULT_SEED_ACCOUNTS: SeedAccount[] = [
 ];
 
 @Injectable()
-export class AccountingTenantFoundationService {
+export class AccountingTenantFoundationService extends TenantAccountingFoundationPort {
   private readonly initializedTenants = new Set<string>();
 
   private toScope(auth: AuthContext): Scope {

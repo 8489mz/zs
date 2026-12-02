@@ -12,6 +12,11 @@
 
 ## التحديثات الحالية
 
+<a id="saas-trial-accounting-foundation-seed"></a>
+### تهيئة شجرة الحسابات تلقائياً عند إنشاء النسخ التجريبية (2 December 2026)
+- **السلوك الحالي والحدود:** زرع شجرة الحسابات القياسية و`accounting_settings` تلقائياً داخل معاملة إنشاء النسخة التجريبية (`TrialTenantProvisioningService.createTrialTenant`) عبر المنفذ المشترك `TenantAccountingFoundationPort` دون انتظار فتح شاشة المحاسبة أولاً.
+- **التفاصيل الكاملة ومصادر التنفيذ والاختبارات:** [قدرات الإعدادات والأنشطة والباقات — التهيئة التلقائية لشجرة الحسابات](SETTINGS_CAPABILITIES.md#settings-import-fresh-tenant-chart-seed).
+
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
 
 <a id="saas-tenant-delete-fk-indexes-and-order"></a>

@@ -1,21 +1,26 @@
 import { AppError } from '../../../common/errors/app-error';
 
-export const MIN_PASSWORD_LENGTH = 8;
+export const MIN_PASSWORD_LENGTH = 4;
 
-/** Minimum login-password length for admin/super_admin accounts. */
-export const ADMIN_MIN_PASSWORD_LENGTH = 12;
+/** Minimum login-password length for tenant admin accounts. */
+export const ADMIN_MIN_PASSWORD_LENGTH = 6;
+
+/** Minimum login-password length for platform super_admin accounts and developer master password. */
+export const SUPER_ADMIN_MIN_PASSWORD_LENGTH = 12;
 
 /**
- * Role-aware login-password minimum. Admin and super_admin accounts
- * guard tenant-wide money and settings, so they require 12 characters;
- * every other role requires 8. Unknown or missing roles fail to the
- * ordinary 8-character floor, never to the old one-character rule.
+ * Role-aware login-password minimum:
+ * - super_admin: 12 characters (guards platform-wide multi-tenant access)
+ * - admin: 6 characters (tenant owner / branch admin)
+ * - cashier & all other roles: 4 characters
  */
 export function passwordMinLengthForRole(role: unknown): number {
   const normalized = String(role ?? '')
     .trim()
     .toLowerCase();
-  return normalized === 'admin' || normalized === 'super_admin' ? ADMIN_MIN_PASSWORD_LENGTH : MIN_PASSWORD_LENGTH;
+  if (normalized === 'super_admin') return SUPER_ADMIN_MIN_PASSWORD_LENGTH;
+  if (normalized === 'admin') return ADMIN_MIN_PASSWORD_LENGTH;
+  return MIN_PASSWORD_LENGTH;
 }
 
 /**

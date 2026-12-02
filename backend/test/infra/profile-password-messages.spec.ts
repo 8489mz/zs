@@ -25,6 +25,7 @@ import { validateSync } from 'class-validator';
 import {
   ADMIN_MIN_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
+  SUPER_ADMIN_MIN_PASSWORD_LENGTH,
   assertStrongPassword,
 } from '../../src/core/auth/utils/password-policy';
 import { translateErrorMessageFromCode } from '../../src/common/errors/error-translations';
@@ -33,15 +34,16 @@ import { AppError } from '../../src/common/errors/app-error';
 import { ChangePasswordDto as UsersChangePasswordDto } from '../../src/modules/users/dto/change-password.dto';
 import { ChangePasswordDto as SessionsChangePasswordDto } from '../../src/modules/sessions/dto/change-password.dto';
 
-// Policy itself is unchanged: 8 ordinary, 12 admin/super_admin.
-assert.equal(MIN_PASSWORD_LENGTH, 8);
-assert.equal(ADMIN_MIN_PASSWORD_LENGTH, 12);
-assert.doesNotThrow(() => assertStrongPassword('12345678', { role: 'cashier' }));
+// Policy: 4 cashier/ordinary, 6 admin, 12 super_admin.
+assert.equal(MIN_PASSWORD_LENGTH, 4);
+assert.equal(ADMIN_MIN_PASSWORD_LENGTH, 6);
+assert.equal(SUPER_ADMIN_MIN_PASSWORD_LENGTH, 12);
+assert.doesNotThrow(() => assertStrongPassword('1234', { role: 'cashier' }));
+assert.doesNotThrow(() => assertStrongPassword('123456', { role: 'admin' }));
 assert.doesNotThrow(() => assertStrongPassword('123456789012', { role: 'super_admin' }));
 
-// RED case 1 — the reported live case: an 8-char password for a
-// super_admin is rejected, and the thrown error must name the real
-// minimum (12), not the generic "required" text.
+// RED case 1 — an 8-char password for a super_admin is rejected, and
+// the thrown error must name the real minimum (12), not the generic "required" text.
 let adminError: AppError | null = null;
 try {
   assertStrongPassword('12345678', { role: 'super_admin' });
@@ -75,17 +77,15 @@ const mapped = translateErrorMessageFromCode('PASSWORD_TOO_WEAK', 'Password must
 assert.notEqual(mapped, 'كلمة المرور مطلوبة.');
 assert.ok(mapped.includes('قصير'), `fallback must say the password is too short, got: ${mapped}`);
 
-// RED case 4 — the DTO floor (8) stays, but its message must no longer
-// claim 8: a 7-char new password for the profile endpoint must not be
-// answered with any "8" text.
+// RED case 4 — the DTO floor (4) stays, and its message must not claim 8.
 function checkDtoFloor(Dto: new () => object, name: string): void {
   const dto = plainToInstance(Dto, {
     oldPassword: 'CurrentPass123!',
     currentPassword: 'CurrentPass123!',
-    newPassword: '1234567',
+    newPassword: '123',
   });
   const errors = validateSync(dto);
-  assert.ok(errors.length > 0, `${name} DTO must still reject a 7-char new password`);
+  assert.ok(errors.length > 0, `${name} DTO must still reject a 3-char new password`);
   const rendered = errors.flatMap((e) => Object.values(e.constraints ?? {}));
   assert.ok(rendered.length > 0, `${name} DTO must render a message`);
   for (const message of rendered) {
@@ -94,9 +94,9 @@ function checkDtoFloor(Dto: new () => object, name: string): void {
   const okDto = plainToInstance(Dto, {
     oldPassword: 'CurrentPass123!',
     currentPassword: 'CurrentPass123!',
-    newPassword: '12345678',
+    newPassword: '1234',
   });
-  assert.equal(validateSync(okDto).length, 0, `${name} DTO must still accept an 8-char new password`);
+  assert.equal(validateSync(okDto).length, 0, `${name} DTO must accept a 4-char new password`);
 }
 checkDtoFloor(UsersChangePasswordDto, 'users');
 checkDtoFloor(SessionsChangePasswordDto, 'sessions');

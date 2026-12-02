@@ -73,7 +73,7 @@ function run(): void {
 
   assertInvalid(ChangePasswordDto, {
     currentPassword: 'CurrentPass123!',
-    newPassword: '1234567',
+    newPassword: '123',
   });
 
   assertInvalid(ChangePasswordDto, {
@@ -86,8 +86,8 @@ function run(): void {
     newPassword: '',
   });
 
-  if (MIN_PASSWORD_LENGTH !== 8) {
-    throw new Error('Password policy minimum should be 8 characters for login passwords');
+  if (MIN_PASSWORD_LENGTH !== 4) {
+    throw new Error('Password policy minimum should be 4 characters for ordinary/cashier login passwords');
   }
 
   process.stdout.write('auth.dto.spec.ts passed\n');

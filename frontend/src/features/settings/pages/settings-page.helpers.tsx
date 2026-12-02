@@ -121,10 +121,62 @@ async function resolveTenantPrimaryLocationName(): Promise<string> {
   return 'رصيد الفرع الرئيسي';
 }
 
+const PRODUCTS_EXPORT_HEADERS = [
+  'اسم الصنف (إجباري)',
+  'اسم الصنف (إنجليزي)',
+  'الباركود',
+  'القسم',
+  'المورد',
+  'سعر التكلفة',
+  'سعر البيع',
+  'سعر الجملة',
+  'الحد الأدنى',
+  'الكمية',
+  'المخزن',
+  'وحدة القياس الأساسية',
+  'وحدة البيع',
+  'وحدة الشراء',
+  'اسم وحدة إضافية',
+  'معامل الوحدة الإضافية',
+  'باركود الوحدة الإضافية',
+  'اسم وحدة إضافية 2',
+  'معامل الوحدة الإضافية 2',
+  'باركود الوحدة الإضافية 2',
+  'ملاحظات',
+];
+
 export async function downloadSettingsTemplate(kind: 'products' | 'customers' | 'customers-retail' | 'customers-van' | 'suppliers' | 'opening-stock') {
   if (kind === 'products') {
     const defaultLocationName = await resolveTenantPrimaryLocationName();
-    downloadExcelFile('products-template.xlsx', ['اسم الصنف (إجباري)', 'اسم الصنف (إنجليزي)', 'الباركود', 'القسم', 'المورد', 'سعر التكلفة', 'سعر البيع', 'سعر الجملة', 'الحد الأدنى', 'الكمية', 'المخزن', 'وحدة القياس الأساسية', 'وحدة البيع', 'وحدة الشراء', 'اسم وحدة إضافية', 'معامل الوحدة الإضافية', 'باركود الوحدة الإضافية', 'ملاحظات'], [['منتج جديد', 'New product', '123456789012', 'عام', 'مورد تجريبي', 50, 70, 60, 5, 24, defaultLocationName, 'قطعة', 'قطعة', 'كرتونة', 'كرتونة', 12, '123456789013', 'ملاحظات']]);
+    downloadExcelFile(
+      'products-template.xlsx',
+      PRODUCTS_EXPORT_HEADERS,
+      [
+        [
+          'منتج جديد',
+          'New product',
+          '123456789012',
+          'عام',
+          'مورد تجريبي',
+          50,
+          70,
+          60,
+          5,
+          240,
+          defaultLocationName,
+          'قطعة',
+          'علبة',
+          'كرتونة',
+          'علبة',
+          12,
+          '123456789013',
+          'كرتونة',
+          240,
+          '123456789014',
+          'ملاحظات',
+        ],
+      ],
+    );
     return;
   }
   if (kind === 'customers' || kind === 'customers-retail') {
@@ -234,9 +286,13 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
       for (const p of items) {
         const units = Array.isArray(p.units) ? p.units : [];
         const baseUnit = units.find((u: any) => u.isBaseUnit) || units.find((u: any) => Number(u.multiplier) === 1) || units[0];
-        const extraUnit = units.find((u: any) => !u.isBaseUnit && Number(u.multiplier) > 1);
+        const extraUnits = units
+          .filter((u: any) => !u.isBaseUnit && Number(u.multiplier) > 1)
+          .sort((a: any, b: any) => Number(a.multiplier) - Number(b.multiplier));
+        const extraUnit1 = extraUnits[0];
+        const extraUnit2 = extraUnits[1];
         const saleUnit = units.find((u: any) => u.isSaleUnit) || baseUnit;
-        const purchaseUnit = units.find((u: any) => u.isPurchaseUnit) || extraUnit || baseUnit;
+        const purchaseUnit = units.find((u: any) => u.isPurchaseUnit) || extraUnit2 || extraUnit1 || baseUnit;
 
         allRows.push([
           p.name || '',
@@ -253,9 +309,12 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
           baseUnit?.name || p.unit?.name || p.unitName || 'قطعة',
           saleUnit?.name || p.saleUnit?.name || 'قطعة',
           purchaseUnit?.name || p.purchaseUnit?.name || 'قطعة',
-          extraUnit?.name || '',
-          extraUnit?.multiplier ? Number(extraUnit.multiplier) : '',
-          extraUnit?.barcode || '',
+          extraUnit1?.name || '',
+          extraUnit1?.multiplier ? Number(extraUnit1.multiplier) : '',
+          extraUnit1?.barcode || '',
+          extraUnit2?.name || '',
+          extraUnit2?.multiplier ? Number(extraUnit2.multiplier) : '',
+          extraUnit2?.barcode || '',
           p.description || p.notes || '',
         ]);
       }
@@ -265,8 +324,8 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
 
     downloadExcelFile(
       `products-export-${dateStr}.xlsx`,
-      ['اسم الصنف (إجباري)', 'اسم الصنف (إنجليزي)', 'الباركود', 'القسم', 'المورد', 'سعر التكلفة', 'سعر البيع', 'سعر الجملة', 'الحد الأدنى', 'الكمية', 'المخزن', 'وحدة القياس الأساسية', 'وحدة البيع', 'وحدة الشراء', 'اسم وحدة إضافية', 'معامل الوحدة الإضافية', 'باركود الوحدة الإضافية', 'ملاحظات'],
-      allRows.length ? allRows : [['لا توجد أصناف مسجلة', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']],
+      PRODUCTS_EXPORT_HEADERS,
+      allRows.length ? allRows : [['لا توجد أصناف مسجلة', ...Array(PRODUCTS_EXPORT_HEADERS.length - 1).fill('')]],
     );
     return;
   }

@@ -12,6 +12,16 @@
 
 ## التحديثات الحالية
 
+<a id="settings-import-fresh-tenant-chart-seed"></a>
+### التهيئة التلقائية لشجرة الحسابات عند إنشاء النسخ التجريبية واستيراد الرصيد الافتتاحي (2 December 2026)
+- **السلوك الحالي والحدود:**
+  - معالجة فشل `OPENING_STOCK_ACCOUNT_MISSING (422)` عند استيراد الأصناف برصيد افتتاحي في منشأة حديثة الإنشاء لم تفتح شاشة المحاسبة بعد، حيث كان `SettingsImportOpeningBalances.postImportedOpeningStock` يفحص وجود حسابي `1140` و`3100` قبل أن تتاح لـ `AccountingPostingService.postDomainJournal` فرصة زرع الشجرة القياسية.
+  - إضافة دالة `ensureTenantFoundationForScope` إلى `AccountingPostingService` ومنفذ `OpeningStockPostingPort` لاستدعائها قبل فحص `1140` و`3100` في `postImportedOpeningStock` (مما يعالج المنشآت القائمة فعلياً التي لم تفتح المحاسبة بعد).
+  - إنشاء المنفذ المشترك `TenantAccountingFoundationPort` (بربط `@Global()` داخل `AccountingModule` لصالح `AccountingTenantFoundationService`) واستدعاؤه داخل معاملة `TrialTenantProvisioningService.createTrialTenant` لضمان زرع شجرة الحسابات و`accounting_settings` لحظة إنشاء أي نسخة تجريبية جديدة.
+- **مصادر التنفيذ:** `backend/src/common/utils/tenant-accounting-foundation.port.ts`، `backend/src/modules/accounting/accounting.module.ts`، `backend/src/modules/accounting/accounting-tenant-foundation.service.ts`، `backend/src/modules/accounting/accounting-posting.service.ts`، `backend/src/modules/settings/services/settings-import/settings-import-opening-balances.ts`، `backend/src/modules/saas-admin/trial-tenant-provisioning.service.ts`.
+- **الاختبارات المنفذة (2 ديسمبر 2026):** `backend/test/infra/settings-import-fresh-tenant-chart.spec.ts` (`settings-import-fresh-tenant-chart.spec: ok` على PGlite) و`backend/test/critical/phase1-final-s8-settings-import-posting-port.spec.ts` (جميع الأقسام §1–§3 ناجحة)؛ أُجّلت بقية الحراس الشاملة و`tsc` والبيلد لنهاية الجلسة.
+- **المجالات المرتبطة:** [إدارة المنصة والاشتراكات](SAAS_CAPABILITIES.md#saas-trial-accounting-foundation-seed).
+
 <a id="settings-anti-theft-shield"></a>
 ### إعدادات درع منع الخسائر ومكافحة السرقة وتنبيهات الملخص اليومي (Anti-Theft Shield Settings & Daily Digest Alerts - 28 November 2026)
 - **السلوك الحالي والحدود:**
