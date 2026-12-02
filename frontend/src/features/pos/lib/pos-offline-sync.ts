@@ -2,6 +2,7 @@ import { CreatePosSaleInput } from '@/features/pos/contracts';
 import { useAuthStore } from '@/stores/auth-store';
 import { requestStoragePersistence } from '@/lib/storage-persistence';
 import { APP_NETWORK_STATE_EVENT } from '@/lib/network-circuit-breaker';
+import { isElectronOrSelfContainedDesktop } from '@/lib/runtime-environment';
 import {
   clearTenantOfflineSalesFromVaultIdb,
   loadOfflineSalesFromVaultIdb,
@@ -271,6 +272,9 @@ export function enqueueOfflineSale(
   existingIdempotencyKey?: string,
   explicitSavedAt?: string,
 ): OfflinePosSale {
+  if (isElectronOrSelfContainedDesktop()) {
+    throw new Error('طابور الفواتير المعلقة الأوفلاين مخصص للنسخة السحابية فقط وغير مسموح في نسخة الديسكتوب المستقلة.');
+  }
   void requestStoragePersistence();
   let queue: OfflinePosSale[];
   try {

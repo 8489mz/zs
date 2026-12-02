@@ -10,6 +10,7 @@ import {
 } from '@/features/pos/lib/pos-catalog-storage';
 import { isPosCatalogWarmupTenantStable, shouldDownloadFullCatalog } from '@/features/pos/lib/pos-catalog-sync-policy';
 import { getPendingOfflineSoldQuantities } from '@/features/pos/lib/pos-offline-sync';
+import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 import { useAuthStore } from '@/stores/auth-store';
 
 interface PosCatalogWarmupOptions {
@@ -35,7 +36,7 @@ export function usePosCatalogWarmup({ branchId, locationId, enabled = true }: Po
 
   const syncCatalog = useCallback(async () => {
     if (inFlightRef.current || !enabled) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (isCloudBrowserWanOffline()) return;
     // Capture ownership BEFORE the first request. Never assign an old response
     // to the tenant that happens to be active after the network round trip.
     const activeTenantId = getCurrentCatalogTenantId();

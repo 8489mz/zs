@@ -10,6 +10,7 @@ import { initErrorTracking } from '@/lib/error-tracking';
 initErrorTracking();
 
 import { resolveRequestUrl } from '@/lib/http';
+import { isElectronOrSelfContainedDesktop } from '@/lib/runtime-environment';
 
 const reportGlobalError = (error: any, type: string) => {
   try {
@@ -58,8 +59,9 @@ if (typeof window !== 'undefined') {
   }).catch(() => {});
 }
 
-// Progressive Web App (PWA) Service Worker Registration for Offline Operation
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !window.location.hostname.includes('electron')) {
+// Progressive Web App (PWA) Service Worker Registration for Cloud SaaS Offline Operation ONLY
+// Never register a Service Worker inside Electron / Portable Desktop runtimes.
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isElectronOrSelfContainedDesktop()) {
   if (import.meta.env.DEV) {
     // In local development, unregister any lingering service workers to avoid stale caches and ensure live updates
     navigator.serviceWorker.getRegistrations().then((registrations) => {

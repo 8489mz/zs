@@ -1,6 +1,7 @@
 import type { AppSettings, Branch, Customer, Location, Sale } from '@/types/domain';
 import type { HeldPosDraft } from '@/features/pos/hooks/usePosWorkspace';
 import { requestStoragePersistence } from '@/lib/storage-persistence';
+import { isElectronOrSelfContainedDesktop } from '@/lib/runtime-environment';
 import { useAuthStore } from '@/stores/auth-store';
 
 const VAULT_DB_NAME = 'zsystems_pos_offline_vault_db';
@@ -417,6 +418,9 @@ export function createOfflineProvisionalShift(params: {
   terminalCode: string;
   password?: string;
 }): OfflineProvisionalShift {
+  if (isElectronOrSelfContainedDesktop()) {
+    throw new Error('الوردية المؤقتة الأوفلاين مخصصة للنسخة السحابية فقط؛ افتح الوردية مباشرة على السيرفر المحلي.');
+  }
   const scope = getActivePosVaultScope();
   if (!scope || !scope.userId) {
     throw new Error('تعذر تحديد المستخدم الحالي لفتح الوردية الأوفلاين.');
@@ -528,6 +532,9 @@ export function getOfflineHeldDrafts(): HeldPosDraft[] {
 }
 
 export function saveOfflineHeldDraft(payload: Record<string, unknown>): HeldPosDraft {
+  if (isElectronOrSelfContainedDesktop()) {
+    throw new Error('التعليق المحلي بدون إنترنت مخصص للنسخة السحابية فقط؛ احفظ الفاتورة المعلقة على السيرفر المحلي.');
+  }
   const scope = getActivePosVaultScope();
   if (!scope) {
     throw new Error('تعذر تحديد المنشأة لحفظ الفاتورة المعلقة محلياً.');
@@ -632,6 +639,9 @@ export function createOfflineQuickCustomer(params: {
   phone: string;
   address: string;
 }): OfflineQuickCustomer {
+  if (isElectronOrSelfContainedDesktop()) {
+    throw new Error('حفظ العميل السريع أوفلاين مخصص للنسخة السحابية فقط؛ أضف العميل مباشرة على السيرفر المحلي.');
+  }
   const scope = getActivePosVaultScope();
   if (!scope) {
     throw new Error('تعذر تحديد المنشأة لحفظ بيانات العميل محلياً.');

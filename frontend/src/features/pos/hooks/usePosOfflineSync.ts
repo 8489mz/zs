@@ -24,6 +24,7 @@ import { extractCreatedEntityId } from '@/lib/api/extract-created-entity-id';
 import { queryKeys } from '@/app/query-keys';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateSalesDomain } from '@/app/query-invalidation';
+import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 import { useAuthStore } from '@/stores/auth-store';
 
 let isSyncInProgress = false;
@@ -312,7 +313,7 @@ export function usePosOfflineSync() {
   }, [refreshQueue, activeUserId]);
 
   const syncOfflineSales = useCallback(async (retryFailed = false) => {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (isCloudBrowserWanOffline()) return;
 
     await runWithCrossTabSyncLock(async () => {
       try {
@@ -499,7 +500,7 @@ export function usePosOfflineSync() {
       }
     };
     const handleProvisionalUpdate = () => {
-      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      if (!isCloudBrowserWanOffline()) {
         void syncOfflineSales();
       }
     };

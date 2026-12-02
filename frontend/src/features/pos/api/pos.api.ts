@@ -14,15 +14,25 @@ import {
   type PosSecurityAuditPayload,
 } from '@/features/pos/lib/pos-security-audit-queue';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
+import {
+  isCloudBrowserWanOffline,
+  isElectronOrSelfContainedDesktop,
+} from '@/lib/runtime-environment';
 
 const POS_INTERACTIVE_SALE_TIMEOUT_MS = 4_500;
 const POS_READ_BOOT_TIMEOUT_MS = 4_000;
 
 function isStrictlyOfflineNow(): boolean {
-  return (typeof navigator !== 'undefined' && navigator.onLine === false) || isFastOfflineMode();
+  if (isElectronOrSelfContainedDesktop()) {
+    return false;
+  }
+  return isCloudBrowserWanOffline() || isFastOfflineMode();
 }
 
 function isOfflineReadFallbackError(error: unknown): boolean {
+  if (isElectronOrSelfContainedDesktop()) {
+    return false;
+  }
   if (isStrictlyOfflineNow()) return true;
   const err = error as { status?: number; code?: string } | null;
   if (!err) return false;
@@ -144,12 +154,13 @@ async function postSale(
   headers?: Record<string, string>,
   requestOptions?: Pick<HttpRequestInit, 'timeoutMs' | 'treatTimeoutAsOffline'>,
 ) {
+  const isDesktop = isElectronOrSelfContainedDesktop();
   const result = await http<Sale | SaleMutationEnvelope>('/api/sales', {
     method: 'POST',
     body: JSON.stringify(payload),
     headers,
-    timeoutMs: requestOptions?.timeoutMs ?? POS_INTERACTIVE_SALE_TIMEOUT_MS,
-    treatTimeoutAsOffline: requestOptions?.treatTimeoutAsOffline ?? true,
+    timeoutMs: requestOptions?.timeoutMs ?? (isDesktop ? undefined : POS_INTERACTIVE_SALE_TIMEOUT_MS),
+    treatTimeoutAsOffline: requestOptions?.treatTimeoutAsOffline ?? !isDesktop,
   });
   if ('saleId' in result && result.saleId && !result.sale) {
     // The idempotency interceptor replays the committed operation reference.
@@ -191,14 +202,16 @@ export const posApi = {
       total: number; netLineTotal: number | null; allocatedTax: number | null; serials: string[] }>;
   } }>(`/api/sales/${id}`),
   getCatalogVersion: () => http<{ version: string; totalCount: number; lastUpdatedAt: string }>('/api/catalog/pos-products/version'),
-  lookupProducts: async (params: PosLookupParams = {}) =>
-    unwrapArray<Product>(
+  lookupProducts: async (params: PosLookupParams = {}) => {
+    const isDesktop = isElectronOrSelfContainedDesktop();
+    return unwrapArray<Product>(
       await http<Product[] | { products: Product[] }>(buildPosLookupPath(params), {
-        timeoutMs: params.fullCatalog ? 30_000 : POS_READ_BOOT_TIMEOUT_MS,
-        treatTimeoutAsOffline: !params.fullCatalog,
+        timeoutMs: params.fullCatalog ? 30_000 : (isDesktop ? undefined : POS_READ_BOOT_TIMEOUT_MS),
+        treatTimeoutAsOffline: !isDesktop && !params.fullCatalog,
       }),
       'products',
-    ),
+    );
+  },
   customers: async (params?: { search?: string; limit?: number; recentIds?: string[] }) => {
     const resolveOfflineCustomers = async () => {
       const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
@@ -220,16 +233,20 @@ export const posApi = {
     if (params?.limit) searchParams.set('limit', String(params.limit));
     if (params?.recentIds?.length) searchParams.set('recentIds', params.recentIds.join(','));
     const query = searchParams.toString();
+    const isDesktop = isElectronOrSelfContainedDesktop();
     try {
       const online = unwrapArray<Customer>(
         await http<Customer[] | { customers: Customer[] }>(`/api/customers${query ? `?${query}` : ''}`, {
-          timeoutMs: POS_READ_BOOT_TIMEOUT_MS,
-          treatTimeoutAsOffline: true,
+          timeoutMs: isDesktop ? undefined : POS_READ_BOOT_TIMEOUT_MS,
+          treatTimeoutAsOffline: !isDesktop,
         }),
         'customers',
       );
-      if (!params?.search) {
+      if (!params?.search && !isDesktop) {
         void savePosBootSnapshot({ customers: online });
+      }
+      if (isDesktop) {
+        return online;
       }
       const localQuick = getOfflineQuickCustomers();
       return localQuick.length > 0 ? [...localQuick, ...online] : online;
@@ -252,6 +269,7 @@ export const posApi = {
       body: JSON.stringify({ address }),
     }),
   settings: async () => {
+    const isDesktop = isElectronOrSelfContainedDesktop();
     if (isStrictlyOfflineNow()) {
       const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
       if (snapshot?.settings) return snapshot.settings;
@@ -259,13 +277,15 @@ export const posApi = {
     try {
       const settings = unwrapByKey<AppSettings>(
         await http<AppSettings | { settings: AppSettings }>('/api/settings', {
-          timeoutMs: POS_READ_BOOT_TIMEOUT_MS,
-          treatTimeoutAsOffline: true,
+          timeoutMs: isDesktop ? undefined : POS_READ_BOOT_TIMEOUT_MS,
+          treatTimeoutAsOffline: !isDesktop,
         }),
         'settings',
         {} as AppSettings,
       );
-      void savePosBootSnapshot({ settings });
+      if (!isDesktop) {
+        void savePosBootSnapshot({ settings });
+      }
       return settings;
     } catch (error) {
       if (!isOfflineReadFallbackError(error)) throw error;
@@ -275,6 +295,7 @@ export const posApi = {
     }
   },
   branches: async () => {
+    const isDesktop = isElectronOrSelfContainedDesktop();
     if (isStrictlyOfflineNow()) {
       const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
       if (snapshot && (snapshot.hasBranches || snapshot.branches?.length)) return snapshot.branches;
@@ -282,12 +303,14 @@ export const posApi = {
     try {
       const branches = unwrapArray<Branch>(
         await http<Branch[] | { branches: Branch[] }>('/api/branches', {
-          timeoutMs: POS_READ_BOOT_TIMEOUT_MS,
-          treatTimeoutAsOffline: true,
+          timeoutMs: isDesktop ? undefined : POS_READ_BOOT_TIMEOUT_MS,
+          treatTimeoutAsOffline: !isDesktop,
         }),
         'branches',
       );
-      void savePosBootSnapshot({ branches });
+      if (!isDesktop) {
+        void savePosBootSnapshot({ branches });
+      }
       return branches;
     } catch (error) {
       if (!isOfflineReadFallbackError(error)) throw error;
@@ -297,6 +320,7 @@ export const posApi = {
     }
   },
   locations: async () => {
+    const isDesktop = isElectronOrSelfContainedDesktop();
     if (isStrictlyOfflineNow()) {
       const snapshot = getPosBootSnapshotSync() || (await getPosBootSnapshotAsync());
       if (snapshot && (snapshot.hasLocations || snapshot.locations?.length)) return snapshot.locations;
@@ -304,12 +328,14 @@ export const posApi = {
     try {
       const locations = unwrapArray<Location>(
         await http<Location[] | { locations: Location[] }>('/api/locations', {
-          timeoutMs: POS_READ_BOOT_TIMEOUT_MS,
-          treatTimeoutAsOffline: true,
+          timeoutMs: isDesktop ? undefined : POS_READ_BOOT_TIMEOUT_MS,
+          treatTimeoutAsOffline: !isDesktop,
         }),
         'locations',
       );
-      void savePosBootSnapshot({ locations });
+      if (!isDesktop) {
+        void savePosBootSnapshot({ locations });
+      }
       return locations;
     } catch (error) {
       if (!isOfflineReadFallbackError(error)) throw error;

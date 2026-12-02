@@ -1,3 +1,8 @@
+import {
+  isCloudBrowserWanOffline,
+  isElectronOrSelfContainedDesktop,
+} from '@/lib/runtime-environment';
+
 export const APP_NETWORK_STATE_EVENT = 'zsystems:network-state';
 
 const HEALTH_PROBE_PATH = '/api/health/live';
@@ -43,10 +48,10 @@ function stopHealthProbeLoop() {
 }
 
 function ensureHealthProbeLoop() {
-  if (typeof window === 'undefined' || probeTimer !== null) return;
+  if (typeof window === 'undefined' || probeTimer !== null || isElectronOrSelfContainedDesktop()) return;
   probeTimer = setInterval(() => {
     if (typeof document !== 'undefined' && document.hidden) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (isCloudBrowserWanOffline()) return;
     void probeServerReachability();
   }, HEALTH_PROBE_INTERVAL_MS);
 }
@@ -56,16 +61,18 @@ function ensureGlobalListeners() {
   listenersAttached = true;
 
   window.addEventListener('offline', () => {
+    if (isElectronOrSelfContainedDesktop()) return;
     markNetworkFailure('navigator_offline');
   });
 
   window.addEventListener('online', () => {
+    if (isElectronOrSelfContainedDesktop()) return;
     void probeServerReachability();
   });
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && circuitOpen) {
+      if (!document.hidden && circuitOpen && !isElectronOrSelfContainedDesktop()) {
         void probeServerReachability();
       }
     });
@@ -73,18 +80,29 @@ function ensureGlobalListeners() {
 }
 
 /**
- * Returns true when the browser is strictly offline OR when a recent network/ISP
- * failure tripped the circuit breaker (e.g. Wi-Fi connected to router while WAN/DSL is down).
+ * Returns true ONLY in Cloud SaaS browser mode when the browser is strictly offline
+ * OR when a recent WAN/ISP failure tripped the circuit breaker.
+ * Always returns `false` in Electron / Portable Desktop, where the backend runs locally without internet.
  */
 export function isFastOfflineMode(): boolean {
+  if (isElectronOrSelfContainedDesktop()) {
+    return false;
+  }
   ensureGlobalListeners();
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  if (isCloudBrowserWanOffline()) {
     return true;
   }
   return circuitOpen;
 }
 
 export function getNetworkCircuitState() {
+  if (isElectronOrSelfContainedDesktop()) {
+    return {
+      offline: false,
+      circuitOpen: false,
+      lastFailureAt: 0,
+    };
+  }
   return {
     offline: isFastOfflineMode(),
     circuitOpen,
@@ -93,6 +111,9 @@ export function getNetworkCircuitState() {
 }
 
 export function markNetworkFailure(source = 'http_error', options?: { silent?: boolean }): void {
+  if (isElectronOrSelfContainedDesktop()) {
+    return;
+  }
   ensureGlobalListeners();
   const wasOpen = circuitOpen;
   circuitOpen = true;
@@ -122,7 +143,7 @@ export function resetNetworkCircuitBreakerForTests(): void {
 
 export async function probeServerReachability(): Promise<boolean> {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return true;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  if (isCloudBrowserWanOffline()) {
     markNetworkFailure('navigator_offline');
     return false;
   }

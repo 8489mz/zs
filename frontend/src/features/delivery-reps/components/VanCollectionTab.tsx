@@ -3,6 +3,10 @@ import React, { useState, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { vanSalesApi, CustomerEligibleSale, CustomerEligibleSaleItem, VanStockItem } from '../api/van-sales.api';
 import { toast } from '@/shared/components/system-alert';
+import {
+  isCloudBrowserWanOffline,
+  isElectronOrSelfContainedDesktop,
+} from '@/lib/runtime-environment';
 import { vanOfflineDb } from '../offline/van-sales-offline.db';
 import type { CustomerOption } from './van-collection/van-collection-types';
 import { CollectionHeader } from './van-collection/collection-header';
@@ -265,8 +269,8 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
 
     setIsSubmittingReturn(true);
 
-    // Fast check if offline
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    // Fast check if offline (Cloud SaaS / Mobile Web ONLY — never in Electron Desktop)
+    if (isCloudBrowserWanOffline()) {
       try {
         const offRes = await vanOfflineDb.recordOfflineReturn(payload);
         setReturnResult({ docNo: offRes.docNo, total: offRes.totalAmount });
@@ -291,9 +295,10 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
       onReturnSuccess?.(res.returnDocNo, res.totalAmount);
     } catch (err: any) {
       const isNetworkErr =
-        !err?.status ||
-        err?.status === 0 ||
-        err?.message?.toLowerCase().includes('failed to fetch');
+        !isElectronOrSelfContainedDesktop() &&
+        (!err?.status ||
+          err?.status === 0 ||
+          err?.message?.toLowerCase().includes('failed to fetch'));
 
       if (isNetworkErr) {
         try {

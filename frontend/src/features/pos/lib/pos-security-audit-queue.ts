@@ -1,5 +1,9 @@
 import { useAuthStore } from '@/stores/auth-store';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
+import {
+  isCloudBrowserWanOffline,
+  isElectronOrSelfContainedDesktop,
+} from '@/lib/runtime-environment';
 
 export type PosSecurityAuditEventType =
   | 'no_sale'
@@ -69,7 +73,8 @@ function resolveCurrentScopeKey(): string {
 }
 
 function isNetworkFailure(error: unknown): boolean {
-  if ((typeof navigator !== 'undefined' && navigator.onLine === false) || isFastOfflineMode()) return true;
+  if (isElectronOrSelfContainedDesktop()) return false;
+  if (isCloudBrowserWanOffline() || isFastOfflineMode()) return true;
   const err = error as { status?: number; code?: string } | null;
   if (!err) return false;
   return (
@@ -152,7 +157,11 @@ export async function dispatchPosSecurityAuditEvent(
   payload: PosSecurityAuditPayload,
   postRaw: (body: PosSecurityAuditPayload) => Promise<unknown>,
 ): Promise<unknown> {
-  if (payload.eventType !== 'no_sale' && ((typeof navigator !== 'undefined' && navigator.onLine === false) || isFastOfflineMode())) {
+  if (
+    !isElectronOrSelfContainedDesktop() &&
+    payload.eventType !== 'no_sale' &&
+    (isCloudBrowserWanOffline() || isFastOfflineMode())
+  ) {
     enqueuePosSecurityAuditEvent(payload);
     return { ok: true, queuedOffline: true };
   }

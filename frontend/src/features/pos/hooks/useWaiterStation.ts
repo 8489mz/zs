@@ -3,6 +3,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { posApi } from '@/features/pos/api/pos.api';
 import { settingsApi } from '@/shared/api/settings.api';
 import { printKitchenTicket } from '@/lib/pos-printing/kitchen';
+import {
+  isCloudBrowserWanOffline,
+  isElectronOrSelfContainedDesktop,
+} from '@/lib/runtime-environment';
 import { toast } from '@/shared/components/system-alert';
 import { tableCallsApi, type TableServiceCall } from '@/shared/api/table-calls.api';
 
@@ -22,9 +26,9 @@ const CACHED_PRODUCTS_KEY = 'waiter_cached_products';
 export function useWaiterStation() {
   const queryClient = useQueryClient();
 
-  // Network Connectivity State
+  // Network Connectivity State (always online in Electron / Self-Contained Desktop)
   const [isOnline, setIsOnline] = useState<boolean>(
-    typeof navigator !== 'undefined' ? navigator.onLine : true
+    () => !isCloudBrowserWanOffline(),
   );
   const [isSyncingQueue, setIsSyncingQueue] = useState<boolean>(false);
   const [offlineQueue, setOfflineQueue] = useState<any[]>(() => {
@@ -158,8 +162,10 @@ export function useWaiterStation() {
     }
   }, [isSyncingQueue, queryClient]);
 
-  // Network Listeners
+  // Network Listeners (Cloud SaaS ONLY — Electron talks to local/LAN backend without internet)
   useEffect(() => {
+    if (isElectronOrSelfContainedDesktop()) return;
+
     const handleOnline = () => {
       setIsOnline(true);
       toast.info('تم استعادة الاتصال بالشبكة! جاري مزامنة طلبات الويتر...');
@@ -222,8 +228,8 @@ export function useWaiterStation() {
         updatedAt: new Date().toISOString(),
       };
 
-      // 1. Try sending online, or fallback to offline queue if disconnected / network error
-      if (!navigator.onLine) {
+      // 1. Try sending online, or fallback to offline queue in Cloud SaaS ONLY if disconnected / network error
+      if (isCloudBrowserWanOffline()) {
         const queue = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]');
         queue.push(draftPayload);
         localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
@@ -234,8 +240,11 @@ export function useWaiterStation() {
 
       try {
         await posApi.saveHeldDraft(draftPayload);
-      } catch (networkErr: any) {
-        // Enqueue locally on network exception
+      } catch (networkErr: unknown) {
+        if (isElectronOrSelfContainedDesktop()) {
+          throw networkErr;
+        }
+        // Enqueue locally on network exception (Cloud SaaS only)
         const queue = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]');
         queue.push(draftPayload);
         localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));

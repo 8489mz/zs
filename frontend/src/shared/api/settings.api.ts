@@ -1,5 +1,9 @@
 import { http, resolveRequestUrl } from '@/lib/http';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
+import {
+  isCloudBrowserWanOffline,
+  isElectronOrSelfContainedDesktop,
+} from '@/lib/runtime-environment';
 import { useAuthStore } from '@/stores/auth-store';
 
 const BACKUP_RESTORE_TIMEOUT_MS = 300_000;
@@ -186,7 +190,8 @@ function saveCachedAppSettings(settings: AppSettings | null | undefined): void {
 }
 
 function isOfflineSettingsError(error: unknown): boolean {
-  if ((typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode()) return true;
+  if (isElectronOrSelfContainedDesktop()) return false;
+  if (isCloudBrowserWanOffline() || isFastOfflineMode()) return true;
   const err = error as { status?: number; code?: string } | null;
   if (!err) return false;
   return (
@@ -201,17 +206,20 @@ function isOfflineSettingsError(error: unknown): boolean {
 }
 
 async function fetchSettingsPayload(): Promise<AppSettings | { settings: AppSettings }> {
-  if ((typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode()) {
+  const isDesktop = isElectronOrSelfContainedDesktop();
+  if (!isDesktop && (isCloudBrowserWanOffline() || isFastOfflineMode())) {
     const cached = getCachedAppSettingsSync();
     if (cached) return { settings: cached };
   }
   try {
     const raw = await http<AppSettings | { settings: AppSettings }>('/api/settings', {
-      timeoutMs: 4_500,
-      treatTimeoutAsOffline: true,
+      timeoutMs: isDesktop ? undefined : 4_500,
+      treatTimeoutAsOffline: !isDesktop,
     });
     const settings = unwrapByKey<AppSettings>(raw, 'settings', {} as AppSettings);
-    saveCachedAppSettings(settings);
+    if (!isDesktop) {
+      saveCachedAppSettings(settings);
+    }
     return { settings };
   } catch (error) {
     if (isOfflineSettingsError(error)) {

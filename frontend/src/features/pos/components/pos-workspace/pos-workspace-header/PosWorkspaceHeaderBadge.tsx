@@ -3,6 +3,10 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { ZErpIcon } from '@/shared/components/z-erp-brand';
 import type { OfflinePosSale } from '@/features/pos/lib/pos-offline-sync';
 import { APP_NETWORK_STATE_EVENT, isFastOfflineMode } from '@/lib/network-circuit-breaker';
+import {
+  isCloudBrowserWanOffline,
+  isElectronOrSelfContainedDesktop,
+} from '@/lib/runtime-environment';
 import { getPosBootSnapshotSync, POS_BOOT_SNAPSHOT_EVENT } from '@/features/pos/lib/pos-offline-vault';
 
 // PageHeader badge value of the POS workspace header: brand mark,
@@ -24,20 +28,22 @@ export function PosWorkspaceHeaderBadge({
   setIsOfflineQueueModalOpen,
 }: PosWorkspaceHeaderBadgeProps) {
   const { t } = useTranslation();
+  const isDesktopRuntime = isElectronOrSelfContainedDesktop();
   const [isOfflineNow, setIsOfflineNow] = useState<boolean>(
-    () => (typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode(),
+    () => !isDesktopRuntime && (isCloudBrowserWanOffline() || isFastOfflineMode()),
   );
   const [swPhase, setSwPhase] = useState<'ready' | 'waiting' | 'installing' | 'none'>('none');
   const [hasSnapshot, setHasSnapshot] = useState<boolean>(() => {
+    if (isDesktopRuntime) return false;
     const snap = getPosBootSnapshotSync();
     return Boolean(snap?.settings && (snap.hasBranches || snap.branches?.length));
   });
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || isDesktopRuntime) return;
     let pollTimer: number | null = null;
     const syncState = () => {
-      setIsOfflineNow((typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode());
+      setIsOfflineNow(isCloudBrowserWanOffline() || isFastOfflineMode());
       const snap = getPosBootSnapshotSync();
       const snapOk = Boolean(snap?.settings && (snap.hasBranches || snap.branches?.length));
       setHasSnapshot(snapOk);
@@ -88,9 +94,9 @@ export function PosWorkspaceHeaderBadge({
       window.removeEventListener('pwa-update-available', syncState);
       window.removeEventListener('pwa-updated', syncState);
     };
-  }, []);
+  }, [isDesktopRuntime]);
 
-  const isOfflineArmed = hasSnapshot && swPhase === 'ready';
+  const isOfflineArmed = !isDesktopRuntime && hasSnapshot && swPhase === 'ready';
 
   return (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', direction: 'ltr', color: '#0f172a' }} aria-label="Z ERP">

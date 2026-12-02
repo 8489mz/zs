@@ -6,15 +6,40 @@ import { buildPosSalePayload, buildLegacyPosSalePayload, type CreatePosSaleInput
 import { deductCatalogStockInStorage } from '@/features/pos/lib/pos-catalog-storage';
 import { enqueueOfflineSale, APP_NETWORK_STATE_EVENT } from '@/features/pos/lib/pos-offline-sync';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
+import {
+  isCloudBrowserWanOffline,
+  isCloudSaasOfflineEligible,
+  isElectronOrSelfContainedDesktop,
+} from '@/lib/runtime-environment';
 import { useAuthStore } from '@/stores/auth-store';
 
 export function isNetworkOrOfflineError(error: unknown): boolean {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return true;
+  // Constitutional Boundary: Electron / Portable Desktop talks to a local/LAN PostgreSQL backend
+  // even when `navigator.onLine === false`. Never divert desktop operations into a browser offline queue.
+  if (isElectronOrSelfContainedDesktop()) {
+    return false;
   }
-  if (!error) return false;
+
+  if (!error) {
+    return isCloudBrowserWanOffline();
+  }
 
   const err = error as { status?: number; code?: string; name?: string; message?: string };
+  if (
+    typeof err.status === 'number' &&
+    err.status >= 400 &&
+    err.status !== 408 &&
+    err.status !== 502 &&
+    err.status !== 503 &&
+    err.status !== 504
+  ) {
+    return false;
+  }
+
+  if (isCloudBrowserWanOffline()) {
+    return true;
+  }
+
   if (err.status === 0 || err.status === 408 || err.status === 502 || err.status === 503 || err.status === 504) {
     return true;
   }
@@ -69,9 +94,10 @@ export function usePosSaleMutation() {
         const idempotencyKey = crypto.randomUUID();
         const attemptTimestamp = new Date().toISOString();
 
-        // 0ms Fast-Offline Circuit-Breaker Path: when the device is offline or the ISP WAN
-        // circuit breaker is open, save locally immediately without making the cashier wait.
-        if (isFastOfflineMode()) {
+        // 0ms Fast-Offline Circuit-Breaker Path (Cloud SaaS ONLY): when the browser is offline
+        // or the ISP WAN circuit breaker is open, save locally immediately without making the cashier wait.
+        // In Electron / Portable Desktop, ALWAYS execute directly against the local PostgreSQL backend.
+        if (isCloudSaasOfflineEligible() && isFastOfflineMode()) {
           const offlineSale = enqueueOfflineSale(input, idempotencyKey, attemptTimestamp);
           return {
             id: offlineSale.id,
@@ -84,7 +110,7 @@ export function usePosSaleMutation() {
         try {
           return await posApi.createSale(payload, legacyPayload, { 'x-idempotency-key': idempotencyKey });
         } catch (error: unknown) {
-          if (isNetworkOrOfflineError(error)) {
+          if (isCloudSaasOfflineEligible() && isNetworkOrOfflineError(error)) {
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent(APP_NETWORK_STATE_EVENT, { detail: { online: false } }));
             }

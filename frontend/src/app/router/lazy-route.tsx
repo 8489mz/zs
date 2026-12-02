@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Suspense, lazy, type ComponentType, type ReactNode } from 'react';
+import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 
 function RouteLoadingFallback() {
   return (
@@ -46,7 +47,7 @@ export type LazyLoader = () => Promise<{ default: ComponentType<any> }>;
 
 function RouteLoadErrorFallback() {
   const { t } = useTranslation();
-  const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+  const isOffline = isCloudBrowserWanOffline();
 
   const handleReload = () => {
     if (typeof window !== 'undefined') {

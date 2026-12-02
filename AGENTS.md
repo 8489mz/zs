@@ -18,8 +18,9 @@ Document every changed/new capability in its owning domain file, including imple
   - Platform tenant `zs` represents central super-admin administration.
   - Strict tenant scoping (`tenant_id`) across all DB queries.
   - **Zero Desktop Overlap:** Do NOT add desktop fallback logic or ignore `zs` in cloud services.
-- **Desktop Mode (`APP_MODE=SELF_CONTAINED`):**
-  - Isolated offline environment.
+- **Desktop Mode (`APP_MODE=SELF_CONTAINED` / Electron / Portable):**
+  - Isolated local/LAN offline environment (`127.0.0.1:3001` or shop LAN server) where 90%+ of customer machines have NO internet connection (`navigator.onLine === false` permanently).
+  - **Strict Ban on SaaS Offline Queues & Raw `navigator.onLine` in Electron/Desktop:** NEVER trigger Cloud SaaS offline queues (`enqueueOfflineSale`, `createOfflineProvisionalShift`, `saveOfflineHeldDraft`, `createOfflineQuickCustomer`), WAN circuit breakers (`isFastOfflineMode`), Service Workers, or "وضع أوفلاين" badges inside Electron / Portable runtimes. NEVER read raw `navigator.onLine` in POS, Auth, Settings, or App Shell — always use `isElectronOrSelfContainedDesktop()`, `isCloudSaasOfflineEligible()`, and `isCloudBrowserWanOffline()` from `frontend/src/lib/runtime-environment.ts` (enforced by `frontend/scripts/saas-electron-offline-isolation-check.mjs` in `qa:architecture`).
 
 ## 1-b. Performance Invariants (`PERFORMANCE_CONSTITUTION.md`)
 - Read `PERFORMANCE_CONSTITUTION.md` before touching `frontend/vite.config.ts`, `backend/src/main.ts`, the app shell's imports, the POS/product catalog, the public storefront catalog, or any index migration.

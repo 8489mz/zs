@@ -15,6 +15,7 @@ import { isNetworkOrOfflineError } from '@/features/pos/hooks/usePosSaleMutation
 import { getPosTerminalCode } from '@/features/pos/lib/pos-offline-sync';
 import { createOfflineProvisionalShift } from '@/features/pos/lib/pos-offline-vault';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
+import { isCloudSaasOfflineEligible } from '@/lib/runtime-environment';
 import type { Branch, Location } from '@/types/domain';
 
 export interface PosOpenShiftModalProps {
@@ -146,7 +147,7 @@ export function PosOpenShiftModal(props: PosOpenShiftModalProps) {
     };
 
     try {
-      if (isFastOfflineMode()) {
+      if (isCloudSaasOfflineEligible() && isFastOfflineMode()) {
         openProvisionalOffline();
         return;
       }
@@ -164,7 +165,7 @@ export function PosOpenShiftModal(props: PosOpenShiftModalProps) {
         onClose();
       }, 500);
     } catch (err) {
-      if (isNetworkOrOfflineError(err)) {
+      if (isCloudSaasOfflineEligible() && isNetworkOrOfflineError(err)) {
         try {
           openProvisionalOffline();
           return;

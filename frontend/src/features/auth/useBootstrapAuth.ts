@@ -3,6 +3,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { DEFAULT_STORE_NAME, DEFAULT_THEME } from '@/config/app-defaults';
 import { ApiError, ensureAuthStateVersion } from '@/lib/http';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
+import {
+  isCloudBrowserWanOffline,
+  isElectronOrSelfContainedDesktop,
+} from '@/lib/runtime-environment';
 import { clearQueryClientData } from '@/lib/query-client-session';
 import { authApi } from '@/shared/api/auth';
 import { activationApi } from '@/shared/api/activation';
@@ -35,8 +39,10 @@ export function useBootstrapAuth() {
     };
 
     const checkAuth = async (retries = 3) => {
-      // FAST-PATH 2: If device is strictly offline and session exists, stay ready immediately without wasting time on network calls.
-      const isOffline = (typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode();
+      const isDesktop = isElectronOrSelfContainedDesktop();
+      // FAST-PATH 2 (Cloud SaaS ONLY): If browser WAN is strictly offline and session exists, stay ready immediately.
+      // In Electron / Portable Desktop, ALWAYS verify against the local backend (`127.0.0.1` / LAN).
+      const isOffline = !isDesktop && (isCloudBrowserWanOffline() || isFastOfflineMode());
       if (isOffline) {
         if (offlineSession) {
           return;
@@ -63,7 +69,7 @@ export function useBootstrapAuth() {
             return;
           }
 
-          if (retries > 0 && navigator.onLine) {
+          if (retries > 0 && !isCloudBrowserWanOffline()) {
             console.log(`Backend not ready yet, retrying... (${retries} attempts left)`);
             setTimeout(() => void checkAuth(retries - 1), 1500);
             return;

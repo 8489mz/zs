@@ -22,6 +22,7 @@ import {
   saveOfflineHeldDraft,
 } from '@/features/pos/lib/pos-offline-vault';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
+import { isCloudSaasOfflineEligible } from '@/lib/runtime-environment';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { computePaidAmount } from '@/features/pos/lib/pos-paid-amount';
@@ -118,7 +119,7 @@ export function createPosWorkspaceAsyncActions(
         : 'تم إضافة العميل لكن تعذر تحديده تلقائيًا');
       params.requestBarcodeFocus();
     } catch (error) {
-      if (isNetworkOrOfflineError(error)) {
+      if (isCloudSaasOfflineEligible() && isNetworkOrOfflineError(error)) {
         try {
           const localCustomer = createOfflineQuickCustomer({ name, phone, address });
           params.setQuickCustomerName(name);
@@ -720,14 +721,14 @@ export function createPosWorkspaceAsyncActions(
         items: sanitizedItems,
       };
       let savedLocallyOffline = false;
-      if (isFastOfflineMode()) {
+      if (isCloudSaasOfflineEligible() && isFastOfflineMode()) {
         saveOfflineHeldDraft({ ...snapshot, ...holdPayload, cart: snapshot.cart });
         savedLocallyOffline = true;
       } else {
         try {
           await params.saveHeldDraftMutation.mutateAsync(holdPayload);
         } catch (holdErr) {
-          if (isNetworkOrOfflineError(holdErr)) {
+          if (isCloudSaasOfflineEligible() && isNetworkOrOfflineError(holdErr)) {
             saveOfflineHeldDraft({ ...snapshot, ...holdPayload, cart: snapshot.cart });
             savedLocallyOffline = true;
           } else {

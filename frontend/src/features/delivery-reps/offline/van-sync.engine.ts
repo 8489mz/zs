@@ -1,5 +1,6 @@
 import { vanOfflineDb, OfflineOutboxItem } from './van-sales-offline.db';
 import { vanSalesApi } from '../api/van-sales.api';
+import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 
 export interface SyncResult {
   syncedCount: number;
@@ -24,7 +25,7 @@ export const vanSyncEngine = {
       return { syncedCount: 0, failedCount: 0, totalPending: 0, errors: ['Sync already in progress'] };
     }
 
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (isCloudBrowserWanOffline()) {
       return { syncedCount: 0, failedCount: 0, totalPending: 0, errors: ['Device is offline'] };
     }
 

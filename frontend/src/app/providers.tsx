@@ -2,6 +2,10 @@ import { PropsWithChildren, useEffect } from 'react';
 import { keepPreviousData, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '@/lib/http';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
+import {
+  isCloudBrowserWanOffline,
+  isElectronOrSelfContainedDesktop,
+} from '@/lib/runtime-environment';
 import { LocaleProvider } from '@/shared/locale/LocaleProvider';
 import { SystemAlertProvider } from '@/shared/components/system-alert';
 
@@ -51,7 +55,7 @@ function shouldRetry(failureCount: number, error: unknown) {
     }
     // Network errors (e.g. backend startup or temporary connection delay)
     if (error.code === 'network_error' || error.status === 0) {
-      if ((typeof navigator !== 'undefined' && !navigator.onLine) || isFastOfflineMode()) {
+      if (!isElectronOrSelfContainedDesktop() && (isCloudBrowserWanOffline() || isFastOfflineMode())) {
         return false;
       }
       return failureCount < 2;
