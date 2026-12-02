@@ -81,6 +81,26 @@ export function useLedgerMutations(args: {
       targetMonth?: string;
     }) => vanSalesApi.pushRepShortagesToPayroll({ settlementIds, targetMonth }),
     onSuccess: (res) => {
+      // INV-VAN-PAYROLL-PUSH-REPORTING: the backend returns per-item
+      // results (success + message each) and processedCount counts
+      // SUCCESSES only — but this handler toasted success with the
+      // count even when it was 0, then closed the modal and cleared
+      // the selection, so a failed push (e.g. rep not linked to an HR
+      // employee) looked like a success and the supervisor lost the
+      // failed items (live trial emad 2026-12-02: 50 EGP bonus,
+      // "0 items carried over", bonus still pending). When any item
+      // fails, report each failure reason, KEEP the modal open and
+      // KEEP the selection so the supervisor can fix and retry; only
+      // a fully successful push closes and clears.
+      const failures = (res.results || []).filter((r: any) => !r.success);
+      if (failures.length > 0) {
+        toast.error(
+          `تعذر ترحيل ${failures.length} بند: ${failures.map((f: any) => `#${f.id} — ${f.message}`).join('؛ ')}` +
+            (res.processedCount > 0 ? ` (تم ترحيل ${res.processedCount} بند بنجاح)` : ''),
+        );
+        queryClient.invalidateQueries({ queryKey: ['van-rep-financial-ledger'] });
+        return;
+      }
       toast.success(
         `تم ترحيل ${res.processedCount} بند بنجاح كاستقطاع لمسير رواتب شهر ${res.targetMonth}`
       );
