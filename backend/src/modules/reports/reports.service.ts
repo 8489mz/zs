@@ -17,7 +17,7 @@ import {
   buildSalesPurchasesSeriesComponents,
   buildSeriesDayComponentsFromRows,
 } from './helpers/reports-series.helper';
-import { buildDashboardComputedState, buildDashboardOverviewPayload, buildDashboardScope, buildInventorySnapshot, buildPartnerExposureSnapshot, fetchEarliestOpenShiftOpenedAt, fetchTodayWindowTotals, resolveOpenShiftTodayWindow, type TodayWindowTotals } from './helpers/reports-dashboard.helper';
+import { buildBlindedCashierDashboardOverview, buildDashboardComputedState, buildDashboardOverviewPayload, buildDashboardScope, buildInventorySnapshot, buildPartnerExposureSnapshot, fetchEarliestOpenShiftOpenedAt, fetchTodayWindowTotals, resolveOpenShiftTodayWindow, type TodayWindowTotals } from './helpers/reports-dashboard.helper';
 import { buildCustomerBalancesPayload, buildCustomerLedgerPayload, buildSupplierBalancesPayload, buildSupplierLedgerPayload, LedgerSummaryRow, PartnerLedgerEntryRow } from './helpers/reports-ledger.helper';
 import { buildCustomerLedgerTotals, buildSupplierLedgerTotals } from './helpers/reports-partner-ledger.helper';
 import { buildInventoryReportItems, buildInventorySummary, InventoryLocationBreakdownRow, InventoryReportProductRow } from './helpers/reports-inventory.helper';
@@ -383,6 +383,9 @@ export class ReportsService {
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
     const businessTimezone = await this.tenantTimezone(auth);
     const range = parseRange(query, businessTimezone);
+    if (auth.role === 'cashier') {
+      return this.withScope(buildBlindedCashierDashboardOverview(range), auth);
+    }
     const cacheKey = `${tenantId}:${businessTimezone}:${moneyDigits}:${range.from}:${range.to}:${query.branchId || ''}:${query.locationId || ''}`;
     const nowMs = Date.now();
     const cached = this.overviewCache.get(cacheKey);

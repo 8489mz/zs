@@ -138,7 +138,59 @@ export class PurchasesWriteCustomerPaymentsService {
         if (!customer) throw new AppError('Customer not found', 'CUSTOMER_NOT_FOUND', 404);
 
         const currentBalance = Number(customer.balance || 0);
-        const { branchId, locationId } = normalizePurchaseScope(payload);
+        const rawScope = normalizePurchaseScope(payload);
+        let branchId = rawScope.branchId;
+        let locationId = rawScope.locationId;
+        const paymentChannelForShift = payload.paymentChannel || 'cash';
+        if (paymentChannelForShift === 'cash' && auth.role === 'cashier' && !vanTripAttribution) {
+          const shiftTableCheck = await sql<{ exists: string | null }>`
+            SELECT to_regclass('public.cashier_shifts')::text AS exists
+          `.execute(trx);
+          if (shiftTableCheck.rows[0]?.exists) {
+            const openShift = await trx
+              .selectFrom('cashier_shifts')
+              .select(['id', 'branch_id', 'location_id'])
+              .where('opened_by', '=', auth.userId)
+              .where('status', '=', 'open')
+              .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+              .orderBy('id', 'desc')
+              .executeTakeFirst();
+            if (!openShift) {
+              const anyTenantShift = await trx
+                .selectFrom('cashier_shifts')
+                .select(['id'])
+                .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+                .limit(1)
+                .executeTakeFirst();
+              if (anyTenantShift) {
+                throw new AppError(
+                  'يجب فتح وردية كاشير أولاً قبل استلام تحصيل نقدي من عميل',
+                  'OPEN_SHIFT_REQUIRED',
+                  400,
+                );
+              }
+            } else {
+              const shiftBranchId = openShift.branch_id ? Number(openShift.branch_id) : null;
+              const shiftLocationId = openShift.location_id ? Number(openShift.location_id) : null;
+              if (branchId != null && shiftBranchId != null && branchId !== shiftBranchId) {
+                throw new AppError(
+                  'فرع سند القبض النقدي لا يطابق فرع الوردية المفتوحة الحالية',
+                  'DRAWER_BRANCH_MISMATCH',
+                  400,
+                );
+              }
+              if (locationId != null && shiftLocationId != null && locationId !== shiftLocationId) {
+                throw new AppError(
+                  'موقع سند القبض النقدي لا يطابق موقع الوردية المفتوحة الحالية',
+                  'DRAWER_BRANCH_MISMATCH',
+                  400,
+                );
+              }
+              if (branchId == null) branchId = shiftBranchId;
+              if (locationId == null) locationId = shiftLocationId;
+            }
+          }
+        }
 
         // Job linkage is resolved BEFORE the balance gate: a job-linked
         // payment is governed by the job's own invoiced/paid totals, not

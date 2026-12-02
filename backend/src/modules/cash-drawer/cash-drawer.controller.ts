@@ -21,6 +21,7 @@ import { CashDrawerCounterpartService } from './cash-drawer-counterpart.service'
 import { CashMovementDto } from './dto/cash-movement.dto';
 import { CloseCashierShiftDto } from './dto/close-cashier-shift.dto';
 import { OpenCashierShiftDto } from './dto/open-cashier-shift.dto';
+import { ReverseCashMovementDto } from './dto/reverse-cash-movement.dto';
 import { ReviewCashierShiftDto } from './dto/review-cashier-shift.dto';
 
 @Controller('api')
@@ -88,6 +89,20 @@ export class CashDrawerController {
     @Req() req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
     return this.cashDrawerService.recordCashMovement(id, payload, req.authContext!);
+  }
+
+  @Post([
+    'cashier-shifts/:id/cash-movements/:movementId/reverse',
+    'v1/cashier-shifts/:id/cash-movements/:movementId/reverse',
+  ])
+  @RequirePermissions('cashDrawer')
+  reverseMovement(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('movementId', ParseIntPipe) movementId: number,
+    @Body() payload: ReverseCashMovementDto,
+    @Req() req: RequestWithAuth,
+  ): Promise<Record<string, unknown>> {
+    return this.cashDrawerService.reverseCashMovement(id, movementId, payload || {}, req.authContext!);
   }
 
   @Post(['cashier-shifts/:id/close', 'v1/cashier-shifts/:id/close'])

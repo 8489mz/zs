@@ -213,6 +213,8 @@ export function TreasuryExpenseEntryCard({ expenseForm, setExpenseForm, branches
           reason={drawerGuard.reason}
           amount={parsedExpenseAmount}
           availableCash={ownOpenDrawer.availableCash}
+          canUseMainTreasury={ownOpenDrawer.canShowBalance}
+          canShowBalance={ownOpenDrawer.canShowBalance}
           onSwitchToMainTreasury={() =>
             setExpenseForm((current) => ({ ...current, cashSource: 'main_treasury' }))
           }

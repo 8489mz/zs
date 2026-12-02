@@ -35,9 +35,14 @@ export function ExpensesPage() {
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
+      const sourceParam = searchParams.get('source');
+      if (sourceParam === 'cash_drawer' || sourceParam === 'main_treasury') {
+        setExpenseForm((current) => ({ ...current, cashSource: sourceParam }));
+      }
       setIsCreateOpen(true);
       const next = new URLSearchParams(searchParams);
       next.delete('new');
+      next.delete('source');
       setSearchParams(next, { replace: true });
     }
   }, [searchParams, setSearchParams]);

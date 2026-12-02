@@ -106,6 +106,16 @@ export class PartnerContactsLoyaltySlice {
     notes: string | undefined,
     actor: AuthContext,
   ): Promise<Record<string, unknown>> {
+    const actorRole = String(actor.role || '').trim();
+    const actorPerms = Array.isArray(actor.permissions) ? actor.permissions : [];
+    const canAdjustLoyalty =
+      ['admin', 'super_admin', 'manager'].includes(actorRole) ||
+      actorPerms.includes('*') ||
+      actorPerms.includes('accounting');
+    if (!canAdjustLoyalty) {
+      throw new AppError('تعديل نقاط الولاء يدوياً متاح للمدير أو المحاسبة فقط', 'LOYALTY_ADJUST_FORBIDDEN', 403);
+    }
+
     const customer = await this.db
       .selectFrom('customers')
       .select(['id', 'name', 'loyalty_points'])

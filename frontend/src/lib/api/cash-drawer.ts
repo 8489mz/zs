@@ -91,6 +91,18 @@ export const cashDrawerApi = {
       headers,
     }),
   movement: (id: string, payload: unknown) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/cash-movement`, { method: 'POST', body: JSON.stringify(payload) }),
+  reverseMovement: (id: string, movementId: number, payload?: { reason?: string }) =>
+    http<{
+      ok: boolean;
+      movementId: number;
+      journalEntryId: number | null;
+      expectedCash: number;
+      alreadyReversed: boolean;
+      cashierShifts: CashierShift[];
+    }>(`/api/cashier-shifts/${id}/cash-movements/${movementId}/reverse`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }),
   close: (id: string, payload: unknown) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/close`, { method: 'POST', body: JSON.stringify(payload) }),
   reviewClose: (id: string, payload: unknown) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/review-close`, { method: 'POST', body: JSON.stringify(payload) }),
   getSoldItems: (id: string) => http<ShiftSoldItemsResponse>(`/api/cashier-shifts/${id}/sold-items`),

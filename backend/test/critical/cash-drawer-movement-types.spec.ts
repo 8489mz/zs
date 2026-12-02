@@ -732,6 +732,177 @@ async function main(): Promise<void> {
     console.log('  source + invariant pins passed');
   }
 
+  // 9. INV-CASH-DRAWER-MOVEMENT-REVERSAL: manager reverses a mistaken
+  // manual drawer movement on an open shift via exact mirror GL entry
+  // (Dr 1110 / Cr 6950 for cash_out, zero 7100 income), restoring a
+  // negative-expected shift (-4780 -> +3220), idempotently; cashiers
+  // and closed shifts are rejected, and reversing an inbound top-up
+  // cannot push expected_cash negative.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedShift(db, 1, 1, 0);
+      const { drawer, posting } = buildServices(db);
+      await sql`
+        INSERT INTO sales (id, tenant_id, account_id, doc_no, payment_type, payment_channel, total, paid_amount, applied_amount, status, branch_id, location_id, created_by, created_at)
+        VALUES (901, ${TENANT}, ${ACCOUNT}, 'S-901', 'cash', 'cash', 3220, 3220, 3220, 'posted', 1, 10, 1, '2026-01-01T01:00:00.000Z')
+      `.execute(db);
+      await sql`
+        INSERT INTO sale_payments (tenant_id, account_id, sale_id, payment_channel, amount, applied_amount)
+        VALUES (${TENANT}, ${ACCOUNT}, 901, 'cash', 3220, 3220)
+      `.execute(db);
+      // Seed pre-existing legacy cash_out of -8000 (posted Dr 6950 / Cr 1110)
+      const inserted = await sql<{ id: number }>`
+        INSERT INTO treasury_transactions (txn_type, amount, note, reference_type, reference_id, branch_id, location_id, created_by, tenant_id, account_id, request_key)
+        VALUES ('cash_out', -8000, 'وردية SHIFT-1: مصروف سحب قديم', 'cashier_shift', 1, 1, 10, 1, ${TENANT}, ${ACCOUNT}, 'legacy-out-8000')
+        RETURNING id
+      `.execute(db);
+      const legacyTxnId = Number(inserted.rows[0].id);
+      const origPosted = await posting.postCashDrawerMovement(
+        db,
+        legacyTxnId,
+        'cash_out',
+        8000,
+        'وردية SHIFT-1: مصروف سحب قديم',
+        1,
+        10,
+        adminAuth,
+        null,
+      );
+      assert.ok(origPosted.journalEntryId && origPosted.journalEntryId > 0, 'original cash_out journal must exist');
+      await sql`UPDATE cashier_shifts SET expected_cash = -4780 WHERE id = 1 AND tenant_id = ${TENANT}`.execute(db);
+
+      const beforeList = (await drawer.listCashierShifts({}, adminAuth)) as {
+        cashierShifts: Array<Record<string, unknown>>;
+      };
+      const beforeShift = beforeList.cashierShifts.find((s) => Number(s.id) === 1) as Record<string, unknown>;
+      assert.equal(Number(beforeShift.expectedCash), -4780);
+      const beforeItems = (beforeShift.movementItems as Array<Record<string, unknown>>) || [];
+      const reversibleItem = beforeItems.find((m) => Number(m.movementTxnId) === legacyTxnId);
+      assert.ok(reversibleItem && reversibleItem.reversible === true, 'legacy cash_out must be flagged reversible');
+
+      // Cashier cannot reverse drawer movements.
+      const cashierActor: AuthContext = {
+        userId: 2,
+        sessionId: 'spec-c',
+        username: 'cashier-a',
+        role: 'cashier',
+        permissions: ['cashDrawer'],
+        tenantId: TENANT,
+        accountId: ACCOUNT,
+      } as unknown as AuthContext;
+      await assert.rejects(
+        () => drawer.reverseCashMovement(1, legacyTxnId, { reason: 'محاولة كاشير' }, cashierActor),
+        (err: unknown) => (err as { code?: string })?.code === 'SHIFT_MOVEMENT_REVERSE_FORBIDDEN',
+      );
+
+      // Short or missing reversal reason must be rejected for audit governance.
+      await assert.rejects(
+        () => drawer.reverseCashMovement(1, legacyTxnId, { reason: 'خطأ' }, adminAuth),
+        (err: unknown) => (err as { code?: string })?.code === 'DRAWER_MOVEMENT_REVERSE_REASON_REQUIRED',
+      );
+
+      // Admin reverses the -8000 cash_out: restores expectedCash to +3220 via Dr 1110 / Cr 6950.
+      const revRes = (await drawer.reverseCashMovement(
+        1,
+        legacyTxnId,
+        { reason: 'مصروف تم تسجيله بالخطأ على الدرج' },
+        adminAuth,
+      )) as Record<string, unknown>;
+      assert.equal(revRes.ok, true);
+      assert.equal(revRes.alreadyReversed, false);
+      assert.equal(Number(revRes.expectedCash), 3220);
+      const revEntryId = Number(revRes.journalEntryId);
+      assert.ok(revEntryId > 0, 'reversal journal entry id must be returned');
+
+      const revLines = await sql<{ code: string; debit: string; credit: string }>`
+        SELECT a.code, l.debit::text, l.credit::text
+        FROM journal_entry_lines l
+        JOIN accounting_accounts a ON a.id = l.account_id AND a.tenant_id = l.tenant_id
+        WHERE l.journal_entry_id = ${revEntryId} AND l.tenant_id = ${TENANT}
+        ORDER BY a.code ASC
+      `.execute(db);
+      assert.deepEqual(
+        revLines.rows.map((r) => [r.code, Number(r.debit), Number(r.credit)]),
+        [
+          ['1110', 8000, 0],
+          ['6950', 0, 8000],
+        ],
+        'reversal journal must mirror Dr 1110 / Cr 6950 with zero 7100 income',
+      );
+
+      const afterList = (await drawer.listCashierShifts({}, adminAuth)) as {
+        cashierShifts: Array<Record<string, unknown>>;
+      };
+      const afterShift = afterList.cashierShifts.find((s) => Number(s.id) === 1) as Record<string, unknown>;
+      assert.equal(Number(afterShift.expectedCash), 3220);
+      assert.equal(Number(afterShift.cashDrawerCashOutTotal), 0);
+      assert.equal(Number(afterShift.cashDrawerManualCashInTotal), 0);
+
+      // Idempotent second call returns alreadyReversed without double-posting.
+      const retryRes = (await drawer.reverseCashMovement(1, legacyTxnId, { reason: 'تكرار' }, adminAuth)) as Record<
+        string,
+        unknown
+      >;
+      assert.equal(retryRes.alreadyReversed, true);
+      assert.equal(Number(retryRes.journalEntryId), revEntryId);
+      assert.equal(Number(retryRes.expectedCash), 3220);
+
+      // Inbound reversal anti-negative guard + safe_drop reversal check on shift 2.
+      await seedShift(db, 2, 2, 0);
+      await drawer.recordCashMovement(
+        2,
+        {
+          type: 'safe_replenishment',
+          amount: 1000,
+          note: 'تغذية عهدة',
+          requestKey: 'rep-rev-key-001',
+          counterpartAccountId: 1111,
+        } as never,
+        adminAuth,
+      );
+      await drawer.recordCashMovement(
+        2,
+        {
+          type: 'safe_drop',
+          amount: 500,
+          note: 'توريد جزئي',
+          requestKey: 'drop-rev-key-001',
+          counterpartAccountId: 1111,
+        } as never,
+        adminAuth,
+      );
+      const s2Rows = await sql<{ id: number; txn_type: string }>`
+        SELECT id, txn_type FROM treasury_transactions
+        WHERE tenant_id = ${TENANT} AND reference_type = 'cashier_shift' AND reference_id = 2
+        ORDER BY id ASC
+      `.execute(db);
+      const replId = Number(s2Rows.rows.find((r) => r.txn_type === 'safe_replenishment')?.id || 0);
+      const dropId = Number(s2Rows.rows.find((r) => r.txn_type === 'safe_drop')?.id || 0);
+      // Reversing +1000 when expectedCash is 500 would produce -500 -> must reject.
+      await assert.rejects(
+        () => drawer.reverseCashMovement(2, replId, { reason: 'عكس تغذية' }, adminAuth),
+        (err: unknown) => (err as { code?: string })?.code === 'CASH_DRAWER_INSUFFICIENT_BALANCE',
+      );
+      // Reversing -500 safe_drop restores expectedCash from 500 to 1000 cleanly.
+      const dropRev = (await drawer.reverseCashMovement(2, dropId, { reason: 'عكس توريد' }, adminAuth)) as Record<
+        string,
+        unknown
+      >;
+      assert.equal(Number(dropRev.expectedCash), 1000);
+      // Closed shift cannot reverse movements.
+      await sql`UPDATE cashier_shifts SET status = 'closed' WHERE id = 2 AND tenant_id = ${TENANT}`.execute(db);
+      await assert.rejects(
+        () => drawer.reverseCashMovement(2, replId, { reason: 'بعد الإغلاق' }, adminAuth),
+        (err: unknown) => (err as { code?: string })?.code === 'SHIFT_CLOSED',
+      );
+    } finally {
+      await db.destroy();
+    }
+    console.log('  cash drawer movement reversal (GL mirror + idempotency + guards) passed');
+  }
+
   console.log('Cash drawer movement types tests passed');
 }
 

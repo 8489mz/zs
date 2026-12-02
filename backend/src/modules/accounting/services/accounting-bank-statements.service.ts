@@ -4,6 +4,7 @@ import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../engines/mo
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import { AuditService } from '../../../core/audit/audit.service';
 import { Database } from '../../../database/database.types';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import {
@@ -36,10 +37,16 @@ import {
 
 export interface AccountingBankStatementsDeps {
   db: Kysely<Database>;
+  audit?: AuditService;
   // Bound kernel helpers (same names as the facade members, so the
   // moved bodies are byte-identical). assertAccountingAccess +
   // tenantPredicate + toMoney stay in the facade forever.
   assertAccountingAccess: (auth: AuthContext) => void;
+  assertNotInLockedPeriod?: (
+    tenantId: string,
+    entryDate: Date | string,
+    options?: { auth?: AuthContext; isTaxOperation?: boolean; queryable?: Kysely<Database> },
+  ) => Promise<void>;
   tenantPredicate: (auth: AuthContext, alias?: string) => any;
   toMoney: (value: unknown, digits: MoneyDigits) => number;
   // Bound S2 slice method (same name as the facade member, so the
@@ -55,7 +62,13 @@ export interface AccountingBankStatementsDeps {
 @Injectable()
 export class AccountingBankStatementsService {
   private readonly db: Kysely<Database>;
+  private readonly audit?: AuditService;
   private readonly assertAccountingAccess: (auth: AuthContext) => void;
+  private readonly assertNotInLockedPeriod?: (
+    tenantId: string,
+    entryDate: Date | string,
+    options?: { auth?: AuthContext; isTaxOperation?: boolean; queryable?: Kysely<Database> },
+  ) => Promise<void>;
   private readonly tenantPredicate: (auth: AuthContext, alias?: string) => any;
   private readonly toMoney: (value: unknown, digits: MoneyDigits) => number;
   private readonly createManualJournalEntry: (
@@ -66,7 +79,9 @@ export class AccountingBankStatementsService {
 
   constructor(deps: AccountingBankStatementsDeps) {
     this.db = deps.db;
+    this.audit = deps.audit;
     this.assertAccountingAccess = deps.assertAccountingAccess;
+    this.assertNotInLockedPeriod = deps.assertNotInLockedPeriod;
     this.tenantPredicate = deps.tenantPredicate;
     this.toMoney = deps.toMoney;
     this.createManualJournalEntry = deps.createManualJournalEntry;
@@ -461,13 +476,25 @@ export class AccountingBankStatementsService {
       if (line.matched_journal_line_id) {
         const glLine = await trx
           .selectFrom('journal_entry_lines')
-          .select(['id'])
+          .select(['id', 'journal_entry_id'])
           .where('id', '=', line.matched_journal_line_id)
           .where(this.tenantPredicate(auth))
           .forUpdate()
           .executeTakeFirst();
 
         if (glLine) {
+          if (this.assertNotInLockedPeriod && glLine.journal_entry_id) {
+            const je = await trx
+              .selectFrom('journal_entries')
+              .select(['entry_date'])
+              .where('id', '=', glLine.journal_entry_id)
+              .where(this.tenantPredicate(auth))
+              .executeTakeFirst();
+            if (je?.entry_date) {
+              const scope = requireTenantScope(auth);
+              await this.assertNotInLockedPeriod(scope.tenantId, je.entry_date, { auth, queryable: trx });
+            }
+          }
           await trx
             .updateTable('journal_entry_lines')
             .set({ is_reconciled: false, reconciled_at: null })
@@ -483,6 +510,15 @@ export class AccountingBankStatementsService {
         .where('id', '=', statementLineId)
         .where(this.tenantPredicate(auth))
         .execute();
+
+      if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+        await this.audit.logWithExecutor(
+          trx,
+          'إلغاء مطابقة بنكية',
+          `ألغى ${String(auth.username || '')} مطابقة سطر كشف الحساب البنكي #${statementLineId}`,
+          auth,
+        );
+      }
 
       return { success: true, message: 'تم إلغاء المطابقة وإعادة السطر للحركات المعلقة.' };
     });

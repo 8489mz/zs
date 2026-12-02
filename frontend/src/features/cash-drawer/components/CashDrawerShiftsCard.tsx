@@ -25,7 +25,8 @@ import { printCashDrawerShiftReceipt } from '@/shared/utils/cash-drawer-receipt'
 import { fetchAndPrintShiftSoldItems } from '@/shared/utils/shift-sold-items-receipt';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import { useIsMobile } from '@/shared/hooks/use-is-mobile';
-import type { CashierShift } from '@/types/domain';
+import { CashDrawerShiftMovementItemRow } from '@/features/cash-drawer/components/CashDrawerShiftMovementItemRow';
+import type { CashierShift, ShiftMovementItem } from '@/types/domain';
 
 interface CashDrawerShiftsCardProps {
   search: string;
@@ -37,6 +38,8 @@ interface CashDrawerShiftsCardProps {
   onExportRows: () => void;
   onPrintRows: () => void;
   onReviewShift?: (shift: CashierShift) => void;
+  onReverseMovement?: (shiftId: string, item: ShiftMovementItem) => void;
+  reversingMovementId?: number | null;
   canReviewPending?: boolean;
   pendingReviewCount?: number;
   totalItems: number;
@@ -152,11 +155,17 @@ function ShiftDetailsGrid({
   expandedSubGroups,
   toggleSubGroup,
   isMobileModal = false,
+  canReverseMovements = false,
+  reversingMovementId = null,
+  onReverseMovement,
 }: {
   row: CashierShift;
   expandedSubGroups: Record<string, boolean>;
   toggleSubGroup: (shiftId: string, groupKey: string) => void;
   isMobileModal?: boolean;
+  canReverseMovements?: boolean;
+  reversingMovementId?: number | null;
+  onReverseMovement?: (shiftId: string, item: ShiftMovementItem) => void;
 }) {
   const { t } = useTranslation();
   const movementItems = row.movementItems || [];
@@ -228,29 +237,17 @@ function ShiftDetailsGrid({
             gap: '5px',
           }}>
             {items.map((item, idx) => (
-              <div
+              <CashDrawerShiftMovementItemRow
                 key={item.id}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '3px',
-                  borderBottom: idx < items.length - 1 ? '1px solid #f1f5f9' : 'none',
-                  paddingBottom: idx < items.length - 1 ? '5px' : '2px',
-                  paddingTop: idx > 0 ? '3px' : '0',
-                }}
-              >
-                <div style={{ fontWeight: 600, color: '#1e293b', fontSize: '0.80rem', wordBreak: 'break-word', lineHeight: 1.35 }}>
-                  {item.note}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem' }}>
-                  <span style={{ color: '#64748b' }}>
-                    {item.createdAt ? formatDate(item.createdAt) : '—'}
-                  </span>
-                  <strong style={{ color: isCredit ? '#16a34a' : '#dc2626', fontSize: '0.84rem' }}>
-                    {isCredit ? '+' : '-'}{formatCurrency(item.amount)}
-                  </strong>
-                </div>
-              </div>
+                shiftId={String(row.id)}
+                item={item}
+                isCredit={isCredit}
+                isFirst={idx === 0}
+                isLast={idx === items.length - 1}
+                canReverse={canReverseMovements}
+                isReversing={Boolean(reversingMovementId && item.movementTxnId === reversingMovementId)}
+                onReverseMovement={onReverseMovement}
+              />
             ))}
           </div>
         )}
@@ -827,6 +824,9 @@ export function CashDrawerShiftsCard(props: CashDrawerShiftsCardProps) {
                             expandedSubGroups={expandedSubGroups}
                             toggleSubGroup={toggleSubGroup}
                             isMobileModal={false}
+                            canReverseMovements={canReviewPending && String(row.status || '') === 'open'}
+                            reversingMovementId={props.reversingMovementId ?? null}
+                            onReverseMovement={props.onReverseMovement}
                           />
                         </td>
                       </tr>
@@ -879,10 +879,13 @@ export function CashDrawerShiftsCard(props: CashDrawerShiftsCardProps) {
 
               {/* Details Grid */}
               <ShiftDetailsGrid
-                row={mobileSelectedShift}
+                row={props.rows.find((r) => r.id === mobileSelectedShift.id) || mobileSelectedShift}
                 expandedSubGroups={expandedSubGroups}
                 toggleSubGroup={toggleSubGroup}
                 isMobileModal={true}
+                canReverseMovements={canReviewPending && String((props.rows.find((r) => r.id === mobileSelectedShift.id) || mobileSelectedShift).status || '') === 'open'}
+                reversingMovementId={props.reversingMovementId ?? null}
+                onReverseMovement={props.onReverseMovement}
               />
 
               {/* Bottom Sticky Action Bar */}

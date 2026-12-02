@@ -42,10 +42,17 @@ export class ServicesService {
     return numberValue > 0 ? numberValue : null;
   }
 
-  private async getOpenShiftFinanceScope(db: Kysely<Database>, auth: AuthContext): Promise<ServiceFinanceScope> {
+  private async getOpenShiftFinanceScope(
+    db: Kysely<Database>,
+    auth: AuthContext,
+  ): Promise<ServiceFinanceScope & { hasOpenShift: boolean }> {
     const scope = requireTenantScope(auth);
-    const result = await sql<{ branch_id?: number | string | null; location_id?: number | string | null }>`
-      select branch_id, location_id
+    const result = await sql<{
+      id?: number | string | null;
+      branch_id?: number | string | null;
+      location_id?: number | string | null;
+    }>`
+      select id, branch_id, location_id
       from cashier_shifts
       where tenant_id = ${scope.tenantId}
         and opened_by = ${auth.userId}
@@ -56,6 +63,7 @@ export class ServicesService {
 
     const row = result.rows?.[0] || null;
     return {
+      hasOpenShift: Boolean(row?.id),
       branchId: this.toNullableNumber(row?.branch_id),
       locationId: this.toNullableNumber(row?.location_id),
     };
@@ -356,6 +364,9 @@ export class ServicesService {
 
     const finalResponse = await this.tx.runInTransaction(this.db, async (trx) => {
       const financeScope = await this.getOpenShiftFinanceScope(trx, auth);
+      if (normalizedService.paymentChannel === 'cash' && auth.role === 'cashier' && !financeScope.hasOpenShift) {
+        throw new AppError('يجب فتح وردية كاشير أولاً قبل تسجيل خدمة نقدية', 'OPEN_SHIFT_REQUIRED', 400);
+      }
       const inserted = await sql<{ id?: number }>`
         insert into services (name, amount, notes, service_date, payment_channel, branch_id, location_id, created_by, tenant_id, account_id)
         values (${normalizedService.name}, ${normalizedService.amount}, ${normalizedService.notes}, ${new Date(normalizedService.date)}, ${normalizedService.paymentChannel}, ${financeScope.branchId}, ${financeScope.locationId}, ${auth.userId}, ${tenantScope.tenantId}, ${tenantScope.accountId})

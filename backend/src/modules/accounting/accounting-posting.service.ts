@@ -836,6 +836,15 @@ export class AccountingPostingService {
     return this.inventoryManufacturingCashPosting.postCashDrawerMovement(queryable, txnId, movementType, amount, note, branchId, locationId, auth, counterpartAccountId);
   }
 
+  async postCashDrawerMovementReversal(
+    queryable: DbOrTx,
+    txnId: number,
+    reason: string,
+    auth: AuthContext,
+  ): Promise<{ reversed: boolean; journalEntryId: number | null }> {
+    return this.inventoryManufacturingCashPosting.postCashDrawerMovementReversal(queryable, txnId, reason, auth);
+  }
+
   async postPrepaidCourierDrawerPayout(
     queryable: DbOrTx,
     params: {

@@ -5,6 +5,7 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { AppError } from '../../../common/errors/app-error';
 import { ExecuteDynamicPivotDto, SavePivotTemplateDto } from '../dto/dynamic-pivot.dto';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
@@ -19,6 +20,13 @@ export class DynamicPivotService {
    */
   async executePivot(auth: AuthContext, dto: ExecuteDynamicPivotDto): Promise<PivotResult> {
     const scope = requireTenantScope(auth);
+    if (auth.role === 'cashier') {
+      throw new AppError(
+        'تحليلات التقارير الديناميكية متاحة للإدارة والمراجعة فقط حفاظاً على الإغلاق الأعمى',
+        'BLIND_CLOSE_FORBIDDEN',
+        403,
+      );
+    }
     const tenantId = scope.tenantId;
 
     let records: Array<Record<string, any>> = [];

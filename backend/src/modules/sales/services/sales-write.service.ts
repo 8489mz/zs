@@ -14,6 +14,7 @@ import {
   invalidateTenantSettingsMapCache,
   tenantSettingsMapCache,
 } from '../../../common/utils/tenant-settings-map-cache';
+import { ANTI_THEFT_SETTING_KEYS } from '../../../common/utils/anti-theft-settings.util';
 import { AuditService } from '../../../core/audit/audit.service';
 import { executeLogPosAuditEvent, executeRecordReceiptReprint } from './sales-pos-audit.helper';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -369,6 +370,7 @@ export class SalesWriteService {
     'restaurant_service_charge_enabled',
     'restaurant_service_charge_rate',
     'invoiceNumberingScheme',
+    ...ANTI_THEFT_SETTING_KEYS,
   ];
   private static readonly SETTINGS_MAP_CACHE_TTL_MS = 60_000; // 60s TTL
 

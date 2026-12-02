@@ -230,6 +230,51 @@ export class ReverseSaleJournalService {
       }
     }
 
+    const courierPayoutEntry = await queryable
+      .selectFrom('journal_entries')
+      .select(['id'])
+      .where('tenant_id', '=', scope.tenantId)
+      .where('source_type', '=', 'sale_courier_cash_payout')
+      .where('source_id', '=', saleId)
+      .where('status', '=', 'posted')
+      .where('reversed_by_entry_id', 'is', null)
+      .orderBy('id', 'desc')
+      .executeTakeFirst();
+    let courierPayoutEntryId: number | null = null;
+    if (courierPayoutEntry) {
+      courierPayoutEntryId = Number(courierPayoutEntry.id);
+      const courierLines = await queryable
+        .selectFrom('journal_entry_lines')
+        .select([
+          'account_id',
+          'cost_center_id',
+          'description',
+          'debit',
+          'credit',
+          'partner_type',
+          'partner_id',
+          'branch_id',
+          'location_id',
+        ])
+        .where('journal_entry_id', '=', courierPayoutEntryId)
+        .where('tenant_id', '=', scope.tenantId)
+        .orderBy('id', 'asc')
+        .execute();
+      for (const line of courierLines) {
+        reversalLines.push({
+          accountId: Number(line.account_id),
+          costCenterId: line.cost_center_id ? Number(line.cost_center_id) : null,
+          description: `عكس: ${line.description || 'صرف أجرة طيار من الدرج'}`,
+          debit: toBookMoney(line.credit),
+          credit: toBookMoney(line.debit),
+          partnerType: (line.partner_type as 'none' | 'customer' | 'supplier') || 'none',
+          partnerId: line.partner_id ? Number(line.partner_id) : null,
+          branchId: line.branch_id ? Number(line.branch_id) : null,
+          locationId: line.location_id ? Number(line.location_id) : null,
+        });
+      }
+    }
+
     const totalDebit = toBookMoney(reversalLines.reduce((sum, line) => sum + line.debit, 0));
     const totalCredit = toBookMoney(reversalLines.reduce((sum, line) => sum + line.credit, 0));
     if (Math.abs(totalDebit - totalCredit) > this.maxAllowedDifference(bookDigits)) {
@@ -256,6 +301,14 @@ export class ReverseSaleJournalService {
         .updateTable('journal_entries')
         .set({ reversed_by_entry_id: entryId, updated_at: sql`NOW()` })
         .where('id', '=', reclassEntryId)
+        .where('tenant_id', '=', scope.tenantId)
+        .execute();
+    }
+    if (courierPayoutEntryId) {
+      await queryable
+        .updateTable('journal_entries')
+        .set({ reversed_by_entry_id: entryId, updated_at: sql`NOW()` })
+        .where('id', '=', courierPayoutEntryId)
         .where('tenant_id', '=', scope.tenantId)
         .execute();
     }

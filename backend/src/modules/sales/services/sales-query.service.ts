@@ -338,15 +338,32 @@ export class SalesQueryService {
     const firstRow = (baseSales[0] || {}) as Record<string, unknown>;
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, scope.tenantId));
     const baseSummary = summarizeSales(shells, digits);
+    const isBlindCashier = auth.role === 'cashier';
     const summary = {
       ...baseSummary,
       totalItems,
-      totalSales: baseSales.length > 0 ? roundMoney(Number(firstRow.agg_total_sales || 0), digits) : 0,
-      todaySalesCount: baseSales.length > 0 ? Number(firstRow.agg_today_sales_count || 0) : 0,
-      todaySalesTotal: baseSales.length > 0 ? roundMoney(Number(firstRow.agg_today_sales_total || 0), digits) : 0,
-      cashTotal: baseSales.length > 0 ? roundMoney(Number(firstRow.agg_cash_total || 0), digits) : 0,
-      creditTotal: baseSales.length > 0 ? roundMoney(Number(firstRow.agg_credit_total || 0), digits) : 0,
-      cancelledCount: baseSales.length > 0 ? Number(firstRow.agg_cancelled_count || 0) : 0,
+      totalSales: isBlindCashier
+        ? 0
+        : baseSales.length > 0
+          ? roundMoney(Number(firstRow.agg_total_sales || 0), digits)
+          : 0,
+      todaySalesCount: isBlindCashier ? 0 : baseSales.length > 0 ? Number(firstRow.agg_today_sales_count || 0) : 0,
+      todaySalesTotal: isBlindCashier
+        ? 0
+        : baseSales.length > 0
+          ? roundMoney(Number(firstRow.agg_today_sales_total || 0), digits)
+          : 0,
+      cashTotal: isBlindCashier
+        ? 0
+        : baseSales.length > 0
+          ? roundMoney(Number(firstRow.agg_cash_total || 0), digits)
+          : 0,
+      creditTotal: isBlindCashier
+        ? 0
+        : baseSales.length > 0
+          ? roundMoney(Number(firstRow.agg_credit_total || 0), digits)
+          : 0,
+      cancelledCount: isBlindCashier ? 0 : baseSales.length > 0 ? Number(firstRow.agg_cancelled_count || 0) : 0,
     };
 
     const page = Math.max(1, Number(query.page || 1));

@@ -3,6 +3,7 @@ import { currencyMoneyDigits, type MoneyDigits } from '../engines/money-minor-un
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import { AuditService } from '../../../core/audit/audit.service';
 import { Database } from '../../../database/database.types';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { DraftJournalEntryInput, DraftJournalLineInput, PartnerType } from '../accounting-types';
@@ -25,6 +26,7 @@ export interface AccountingJournalsWriteDeps {
   db: Kysely<Database>;
   accountingTenantFoundation: AccountingTenantFoundationService;
   accountingPosting?: AccountingPostingService;
+  audit?: AuditService;
   assertAccountingAccess: (auth: AuthContext) => void;
   assertJournalReferences: (
     queryable: Kysely<Database>,
@@ -52,6 +54,7 @@ export class AccountingJournalsWriteService {
   private readonly db: Kysely<Database>;
   private readonly accountingTenantFoundation: AccountingTenantFoundationService;
   private readonly accountingPosting?: AccountingPostingService;
+  private readonly audit?: AuditService;
   private readonly assertAccountingAccess: (auth: AuthContext) => void;
   private readonly assertJournalReferences: (
     queryable: Kysely<Database>,
@@ -77,6 +80,7 @@ export class AccountingJournalsWriteService {
     this.db = deps.db;
     this.accountingTenantFoundation = deps.accountingTenantFoundation;
     this.accountingPosting = deps.accountingPosting;
+    this.audit = deps.audit;
     this.assertAccountingAccess = deps.assertAccountingAccess;
     this.assertJournalReferences = deps.assertJournalReferences;
     this.assertNotInLockedPeriod = deps.assertNotInLockedPeriod;
@@ -181,7 +185,7 @@ export class AccountingJournalsWriteService {
         acc.is_receivable ||
         acc.is_payable ||
         acc.is_inventory ||
-        ['1130', '1140', '2110'].includes(acc.code)
+        ['1130', '1135', '1140', '1160', '1185', '2110', '2125', '2150'].includes(acc.code)
       )
         throw new BadRequestException('الحساب الرقابي يُعدّل من مستند الشريك أو المخزون لضمان تطابق الأستاذ المساعد.');
       if (!acc.allow_manual_entries) {
@@ -331,6 +335,7 @@ export class AccountingJournalsWriteService {
           account.is_receivable ||
           account.is_payable ||
           account.is_inventory ||
+          ['1130', '1135', '1140', '1160', '1185', '2110', '2125', '2150'].includes(account.code) ||
           mappedControls.has(Number(account.id))
         ) {
           throw new BadRequestException(
@@ -383,6 +388,15 @@ export class AccountingJournalsWriteService {
         .where('id', '=', entryId)
         .where('tenant_id', '=', scope.tenantId)
         .executeTakeFirstOrThrow();
+
+      if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+        await this.audit.logWithExecutor(
+          trx,
+          'إنشاء قيد يومي يدوي',
+          `أنشأ ${String(auth.username || '')} قيداً يدوياً #${String(stored.entry_no)} بإجمالي ${totalDebit} — ${String(dto.description || '').trim()}`,
+          auth,
+        );
+      }
 
       return {
         id: entryId,
@@ -595,6 +609,15 @@ export class AccountingJournalsWriteService {
         .where('id', '=', entry.id)
         .where('tenant_id', '=', scope.tenantId)
         .execute();
+
+      if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+        await this.audit.logWithExecutor(
+          trx,
+          'عكس قيد يومي يدوي',
+          `عكس ${String(auth.username || '')} القيد #${String(entry.entry_no || entry.id)} بقيد عكسي #${officialEntryNo} — السبب: ${String(reason || '').trim()}`,
+          auth,
+        );
+      }
 
       return {
         reversalEntryId: revId,

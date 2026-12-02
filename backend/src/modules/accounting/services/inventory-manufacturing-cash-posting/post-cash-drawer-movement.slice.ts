@@ -331,4 +331,135 @@ export class PostCashDrawerMovementSlice {
     });
     return { posted: true, journalEntryId: entryId };
   }
+
+  /**
+   * INV-CASH-DRAWER-MOVEMENT-REVERSAL: reverse a posted manual drawer
+   * movement journal (`cash_drawer_cash_in`, `cash_drawer_cash_out`,
+   * `cash_drawer_safe_drop`, `cash_drawer_safe_replenishment`) by posting
+   * a NEW mirror journal (debit <-> credit) without deleting or mutating
+   * the original entry. Idempotent: a second call returns the existing
+   * reversal entry id.
+   */
+  async postCashDrawerMovementReversal(
+    queryable: DbOrTx,
+    txnId: number,
+    reason: string,
+    auth: AuthContext,
+  ): Promise<{ reversed: boolean; journalEntryId: number | null }> {
+    const scope = requireTenantScope(auth);
+    await this.ensureTenantFoundation(queryable, auth);
+    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
+    const toBookMoney = (value: unknown) => this.toMoney(value, bookDigits);
+
+    const findExistingReversal = async (): Promise<number | null> => {
+      const existing = await queryable
+        .selectFrom('journal_entries')
+        .select(['id'])
+        .where('source_type', '=', 'cash_drawer_movement_reversal')
+        .where('source_id', '=', txnId)
+        .where('tenant_id', '=', scope.tenantId)
+        .where('status', 'in', ['draft', 'posted'])
+        .orderBy('id', 'desc')
+        .executeTakeFirst();
+      return existing ? Number(existing.id) : null;
+    };
+
+    const sourceJournal = await queryable
+      .selectFrom('journal_entries')
+      .select([
+        'id',
+        'source_id',
+        'source_type',
+        'status',
+        'reversed_by_entry_id',
+        'branch_id',
+        'location_id',
+        'created_by',
+      ])
+      .where('source_type', 'in', [
+        'cash_drawer_cash_in',
+        'cash_drawer_cash_out',
+        'cash_drawer_safe_drop',
+        'cash_drawer_safe_replenishment',
+      ])
+      .where('source_id', '=', txnId)
+      .where('status', '=', 'posted')
+      .where('tenant_id', '=', scope.tenantId)
+      .orderBy('id', 'desc')
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!sourceJournal) {
+      const existingReversalId = await findExistingReversal();
+      return { reversed: false, journalEntryId: existingReversalId };
+    }
+    if (Number(sourceJournal.source_id) !== txnId) {
+      throw new AppError(
+        'Reversal journal does not belong to the requested drawer movement',
+        'JOURNAL_REVERSAL_INVALID',
+        409,
+      );
+    }
+    if (sourceJournal.reversed_by_entry_id) {
+      return { reversed: false, journalEntryId: Number(sourceJournal.reversed_by_entry_id) };
+    }
+
+    const sourceLines = await queryable
+      .selectFrom('journal_entry_lines')
+      .select([
+        'account_id',
+        'cost_center_id',
+        'description',
+        'debit',
+        'credit',
+        'partner_type',
+        'partner_id',
+        'branch_id',
+        'location_id',
+      ])
+      .where('journal_entry_id', '=', Number(sourceJournal.id))
+      .where('tenant_id', '=', scope.tenantId)
+      .orderBy('id', 'asc')
+      .execute();
+
+    const reversalLines: JournalLineDraft[] = sourceLines
+      .map((line) => ({
+        accountId: Number(line.account_id),
+        costCenterId: line.cost_center_id ? Number(line.cost_center_id) : null,
+        description: `عكس: ${line.description || 'حركة درج نقدية'}`,
+        debit: toBookMoney(line.credit),
+        credit: toBookMoney(line.debit),
+        partnerType: (line.partner_type as 'none' | 'customer' | 'supplier' | 'employee') || 'none',
+        partnerId: line.partner_id ? Number(line.partner_id) : null,
+        branchId: line.branch_id ? Number(line.branch_id) : null,
+        locationId: line.location_id ? Number(line.location_id) : null,
+      }))
+      .filter((line) => line.debit > 0 || line.credit > 0);
+
+    if (reversalLines.length < 2) {
+      throw new AppError(
+        'Original drawer movement journal has insufficient lines to reverse',
+        'JOURNAL_REVERSAL_INVALID',
+        409,
+      );
+    }
+
+    const cleanReason = String(reason || '').trim();
+    const entryId = await this.insertPostedJournal(queryable, {
+      sourceType: 'cash_drawer_movement_reversal',
+      sourceId: txnId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      entryDate: new Date(),
+      description: `قيد عكسي لإلغاء حركة درج نقدية #${txnId}${cleanReason ? ` - ${cleanReason}` : ''}`,
+      branchId: sourceJournal.branch_id ? Number(sourceJournal.branch_id) : null,
+      locationId: sourceJournal.location_id ? Number(sourceJournal.location_id) : null,
+      createdBy: sourceJournal.created_by ? Number(sourceJournal.created_by) : auth.userId,
+      postedBy: auth.userId,
+      lines: reversalLines,
+      reversalOfEntryId: Number(sourceJournal.id),
+    });
+
+    return { reversed: true, journalEntryId: entryId };
+  }
 }

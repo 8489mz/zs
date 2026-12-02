@@ -124,6 +124,13 @@ export class PurchasesWriteSupplierPaymentsService {
          * so, but a payment against a zero balance IS an advance by
          * definition — derived from the data, like the customer flow. */
         const isAdvance = payload.isAdvance === true || currentBalance <= 0;
+        if (isAdvance && auth.role === 'cashier') {
+          throw new AppError(
+            'تسجيل دفعات مقدمة للموردين متاح للإدارة أو المدير فقط',
+            'SUPPLIER_ADVANCE_FORBIDDEN',
+            403,
+          );
+        }
         /* INV-SUPPLIER-ADVANCE-OVERDRAFT-LIMIT: an advance is capped by the
          * owner-set overdraft limit — cumulative, not per withdrawal. The
          * cap sums outstanding advances (amount - applied_amount) under the
@@ -190,11 +197,20 @@ export class PurchasesWriteSupplierPaymentsService {
         // shift (if paying out of the cash drawer) and refuse any cash payout that
         // exceeds the drawer's live expected cash balance.
         const paymentChannel = payload.paymentChannel || 'cash';
+        if (paymentChannel === 'cash' && payload.cashSource === 'main_treasury' && auth.role === 'cashier') {
+          throw new AppError(
+            'الصرف من الخزينة الرئيسية متاح للإدارة أو المدير فقط؛ يجب السداد من درج ورديتك المفتوحة',
+            'MAIN_TREASURY_PAYOUT_FORBIDDEN',
+            403,
+          );
+        }
         let openShiftId: number | null = null;
-        if (paymentChannel === 'cash' && (this.cashDrawerService || payload.cashSource)) {
+        let openShiftBranchId: number | null = null;
+        let openShiftLocationId: number | null = null;
+        if (paymentChannel === 'cash' && (this.cashDrawerService || payload.cashSource || auth.role === 'cashier')) {
           let shiftQuery = trx
             .selectFrom('cashier_shifts')
-            .select(['id'])
+            .select(['id', 'branch_id', 'location_id'])
             .where('opened_by', '=', auth.userId)
             .where('status', '=', 'open')
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
@@ -204,23 +220,43 @@ export class PurchasesWriteSupplierPaymentsService {
           }
           const openShiftRow = await shiftQuery.executeTakeFirst();
           openShiftId = openShiftRow ? Number(openShiftRow.id) : null;
+          openShiftBranchId = openShiftRow?.branch_id ? Number(openShiftRow.branch_id) : null;
+          openShiftLocationId = openShiftRow?.location_id ? Number(openShiftRow.location_id) : null;
+        }
+        if (paymentChannel === 'cash' && auth.role === 'cashier' && openShiftId == null) {
+          throw new AppError('يجب فتح وردية كاشير أولاً قبل سداد نقدي لمورد', 'OPEN_SHIFT_REQUIRED', 400);
         }
         const { cashSource: resolvedCashSource, requiresDrawerCheck } = resolveSupplierCashSource({
           paymentChannel,
           requestedCashSource: payload.cashSource,
           hasOpenShift: openShiftId != null,
         });
-        if (requiresDrawerCheck && openShiftId != null && this.cashDrawerService) {
-          const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(openShiftId, auth, trx);
-          assertCashDrawerSufficientForPayout({
-            amount,
-            expectedCash,
-            digits,
-            blindBalance: auth.role === 'cashier',
-          });
+        const rawScope = normalizePurchaseScope(payload);
+        let branchId = rawScope.branchId;
+        let locationId = rawScope.locationId;
+        if (requiresDrawerCheck && openShiftId != null) {
+          if (branchId != null && openShiftBranchId != null && branchId !== openShiftBranchId) {
+            throw new AppError('فرع سداد المورد لا يطابق فرع الوردية المفتوحة الحالية', 'DRAWER_BRANCH_MISMATCH', 400);
+          }
+          if (locationId != null && openShiftLocationId != null && locationId !== openShiftLocationId) {
+            throw new AppError(
+              'موقع سداد المورد لا يطابق موقع الوردية المفتوحة الحالية',
+              'DRAWER_BRANCH_MISMATCH',
+              400,
+            );
+          }
+          if (branchId == null) branchId = openShiftBranchId;
+          if (locationId == null) locationId = openShiftLocationId;
+          if (this.cashDrawerService) {
+            const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(openShiftId, auth, trx);
+            assertCashDrawerSufficientForPayout({
+              amount,
+              expectedCash,
+              digits,
+              blindBalance: auth.role === 'cashier',
+            });
+          }
         }
-
-        const { branchId, locationId } = normalizePurchaseScope(payload);
 
         const insert = await trx
           .insertInto('supplier_payments')

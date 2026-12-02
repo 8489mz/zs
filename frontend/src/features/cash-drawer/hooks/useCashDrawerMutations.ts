@@ -206,5 +206,13 @@ export function useCashDrawerMutations(actions?: {
     }
   });
 
-  return { openMutation, movementMutation, closeMutation, reviewMutation };
+  const reverseMovementMutation = useMutation({
+    mutationFn: (values: { shiftId: string; movementId: number; reason?: string }) =>
+      cashDrawerApi.reverseMovement(values.shiftId, values.movementId, { reason: values.reason }),
+    onSuccess: async () => {
+      await refreshAll();
+    },
+  });
+
+  return { openMutation, movementMutation, closeMutation, reviewMutation, reverseMovementMutation };
 }

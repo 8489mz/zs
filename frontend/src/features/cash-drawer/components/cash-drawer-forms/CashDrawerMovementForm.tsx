@@ -2,8 +2,9 @@
 // and reason. Pure move; the panel keeps all state and mounts this
 // component with the movement values and callbacks.
 
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangleIcon, XIcon } from '@/shared/components/icons/AppIcons';
+import { AlertTriangleIcon, ReceiptIcon, XIcon } from '@/shared/components/icons/AppIcons';
 import { Field } from '@/shared/ui/field';
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import { CustomSelect } from '@/shared/ui/custom-select';
@@ -33,6 +34,7 @@ interface CashDrawerMovementFormProps {
   isTransferMovement: boolean;
   onMovementSubmit: () => void;
   onCloseForm: () => void;
+  onGoToExpenses?: () => void;
 }
 
 export function CashDrawerMovementForm({
@@ -48,12 +50,24 @@ export function CashDrawerMovementForm({
   isTransferMovement,
   onMovementSubmit,
   onCloseForm,
+  onGoToExpenses,
 }: CashDrawerMovementFormProps) {
   const { t } = useTranslation();
+  const hasAutoSelectedSafeRef = useRef(false);
   const watchedShiftId = String(movementForm.watch('shiftId') || '');
   const watchedType = movementForm.watch('type');
+  const watchedCounterpartId = String(movementForm.watch('counterpartAccountId') || '');
   const watchedAmount = Number(movementForm.watch('amount') || 0);
   const watchedTargetShiftId = String(movementForm.watch('targetShiftId') || '');
+
+  useEffect(() => {
+    if (!isTransferMovement || hasAutoSelectedSafeRef.current || watchedCounterpartId) return;
+    const defaultSafe = cashBankAccounts.find((a) => a.code === '1111');
+    if (defaultSafe?.id) {
+      hasAutoSelectedSafeRef.current = true;
+      movementForm.setValue('counterpartAccountId', String(defaultSafe.id), { shouldDirty: false });
+    }
+  }, [isTransferMovement, watchedCounterpartId, cashBankAccounts, movementForm]);
   const sourceShift =
     openOptions.find((shift) => String(shift.id) === watchedShiftId) || myOpenShift || openOptions[0] || null;
   const isDrawerToDrawer = isDrawerToDrawerTransferType(watchedType);
@@ -162,16 +176,55 @@ export function CashDrawerMovementForm({
                   }}
                   disabled={movementMutation.isPending}
                   options={[
-                    { value: 'cash_in', label: t('cash_drawer.cash_drawer_forms_panel.s35', "إيداع") },
-                    { value: 'cash_out', label: t('cash_drawer.cash_drawer_forms_panel.s36', "صرف") },
-                    { value: 'safe_drop', label: t('cash_drawer.cash_drawer_forms_panel.s105', "تحويل للخزنة (إيداع آمن)") },
                     { value: 'safe_replenishment', label: t('cash_drawer.cash_drawer_forms_panel.s106', "تغذية الدرج من الخزنة") },
+                    { value: 'safe_drop', label: t('cash_drawer.cash_drawer_forms_panel.s105', "تحويل للخزنة (إيداع آمن)") },
                     { value: 'drawer_transfer', label: 'تحويل مباشر إلى درج كاشير آخر (نفس الفرع)' },
                   ]}
                 />
               )}
             />
           </Field>
+          {onGoToExpenses ? (
+            <div
+              style={{
+                gridColumn: '1 / -1',
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                borderRadius: '10px',
+                padding: '10px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', flex: '1 1 260px' }}>
+                <ReceiptIcon size={16} color="#170e5e" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div style={{ fontSize: '12px', lineHeight: 1.5, color: '#334155' }}>
+                  <div style={{ fontWeight: 700, color: '#0f172a' }}>هل تريد تسجيل مصروف من الدرج؟</div>
+                  <div>المصروفات التشغيلية والنثرية تُسجّل من شاشة المصروفات بتصنيفها المحاسبي وتُخصم تلقائياً من الدرج مع إمكانية الإلغاء والعكس.</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onGoToExpenses}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #170e5e',
+                  background: '#ffffff',
+                  color: '#170e5e',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                تسجيل مصروف من الدرج
+              </button>
+            </div>
+          ) : null}
           {isTransferMovement && (
             <Field
               label={t('cash_drawer.cash_drawer_forms_panel.s107', "الحساب المقابل (خزنة / بنك)")}

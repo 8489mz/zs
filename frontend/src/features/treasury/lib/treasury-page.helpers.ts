@@ -60,6 +60,7 @@ export function formatTreasuryType(type?: string) {
     'drawer_transfer_in': 'تحويل بين الأدراج (وارد)',
     'safe_drop': 'تحويل للخزنة (إيداع آمن)',
     'safe_replenishment': 'تغذية الدرج من الخزنة',
+    'movement_reversal': 'عكس حركة درج نقدية',
     'supplier_payment_schedule': 'دفع مورد (مجدول)',
     'supplier_payment': 'دفع مورد',
     'customer_payment': 'تحصيل عميل',

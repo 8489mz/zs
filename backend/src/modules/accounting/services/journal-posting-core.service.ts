@@ -582,11 +582,13 @@ export class JournalPostingCoreService {
       // R4-A (INV-REST-SALE-MONEY-TRUTH): tips collected are a
       // liability and freelance-courier fees are a payable, never
       // revenue — so both codes are dedicated liabilities.
+      '1111': 'asset',
       '2147': 'liability', '2115': 'liability',
     };
     if (account && dedicatedTypes[code] && account.account_type !== dedicatedTypes[code]) throw new AppError('Dedicated system account has an incompatible type', 'SYSTEM_ACCOUNT_TYPE_MISMATCH', 409);
     if (!account) {
       const knownAccounts: Record<string, { name_ar: string; name_en: string; type: string; group: string; balance: string }> = {
+        '1111': { name_ar: 'الخزينة الآمنة / الرئيسية', name_en: 'Safe / Main Cash Box', type: 'asset', group: 'cash_bank', balance: 'debit' },
         '1165': { name_ar: 'دفعات مقدمة لمقاولي الباطن', name_en: 'Subcontractor Advances', type: 'asset', group: 'current_assets', balance: 'debit' },
         /* INV-SUPPLIER-ADVANCE-ASSET-ACCOUNT: dedicated supplier-
          * advance asset (migration 0323). resolveSystemAccountByCode

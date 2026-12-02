@@ -9,6 +9,7 @@ import {
   buildShiftCashReturnItem,
   isDrawerCashTender,
 } from './helpers/cash-drawer.helper';
+import { isReversibleDrawerMovementType } from './helpers/cash-drawer-movement-reversal.helper';
 import { type ShiftCustomerCollectionsByChannel } from './helpers/shift-customer-collections.helper';
 import { type ShiftDiscountSummary } from './helpers/shift-discount-summary.helper';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
@@ -272,6 +273,9 @@ export class CashDrawerReadsService {
       amount: number;
       note: string;
       createdAt: string;
+      reversible?: boolean;
+      movementTxnId?: number;
+      movementTxnType?: string;
     }>
   > {
     const scope = this.scope(auth);
@@ -284,6 +288,9 @@ export class CashDrawerReadsService {
       amount: number;
       note: string;
       createdAt: string;
+      reversible?: boolean;
+      movementTxnId?: number;
+      movementTxnType?: string;
     }> = [];
 
     // 1. Delivery reps map for note enrichment
@@ -310,7 +317,16 @@ export class CashDrawerReadsService {
         and tt.reference_id = ${shiftId}
         and coalesce(tt.payment_channel,'cash') = 'cash'
         and (tt.return_document_id is null or tt.txn_type = 'purchase_return_refund')
-        and coalesce(tt.txn_type, '') not in ('supplier_payment_schedule', 'supplier_payment')
+        and coalesce(tt.txn_type, '') not in ('supplier_payment_schedule', 'supplier_payment', 'movement_reversal')
+        and not exists (
+          select 1
+          from treasury_transactions rev
+          where rev.tenant_id = tt.tenant_id
+            and rev.reference_type = 'cashier_shift'
+            and rev.reference_id = tt.reference_id
+            and rev.txn_type = 'movement_reversal'
+            and to_jsonb(rev)->>'request_key' = ('reverse-tt-' || tt.id::text)
+        )
       order by tt.id asc
     `.execute(this.db);
 
@@ -319,13 +335,19 @@ export class CashDrawerReadsService {
       const rawNote = String(tt.note || '').trim();
       const isPurchaseRefund = tt.txn_type === 'purchase_return_refund';
       const isSaleCancellation = tt.txn_type === 'sale_cancel_restore';
-      const isDelivery =
-        !isPurchaseRefund && !isSaleCancellation && (rawNote.includes('دليفري') || rawNote.includes('مندوب'));
-      const kind = isDelivery ? 'delivery' : amt > 0 ? 'cash_in' : 'cash_out';
       const isSafeDrop = tt.txn_type === 'safe_drop';
       const isSafeReplenishment = tt.txn_type === 'safe_replenishment';
       const isDrawerTransferOut = tt.txn_type === 'drawer_transfer_out';
       const isDrawerTransferIn = tt.txn_type === 'drawer_transfer_in';
+      const isExplicitManualTransfer = isSafeDrop || isSafeReplenishment || isDrawerTransferOut || isDrawerTransferIn;
+      const isDelivery =
+        !isPurchaseRefund &&
+        !isSaleCancellation &&
+        !isExplicitManualTransfer &&
+        (rawNote.includes('دليفري') || rawNote.includes('مندوب'));
+      const kind = isDelivery ? 'delivery' : amt > 0 ? 'cash_in' : 'cash_out';
+      const isManualReversible =
+        !isDelivery && !isPurchaseRefund && !isSaleCancellation && isReversibleDrawerMovementType(tt.txn_type);
       const kindLabel = isSafeDrop
         ? 'تحويل نقدية للخزنة (إيداع آمن)'
         : isSafeReplenishment
@@ -353,6 +375,13 @@ export class CashDrawerReadsService {
         amount: Math.abs(amt),
         note: rawNote || (amt > 0 ? 'إيداع نقدي بالدرج' : 'مسحوبات نقدية من الدرج'),
         createdAt: tt.created_at ? new Date(tt.created_at).toISOString() : '',
+        ...(isManualReversible
+          ? {
+              reversible: true,
+              movementTxnId: Number(tt.id),
+              movementTxnType: String(tt.txn_type || ''),
+            }
+          : {}),
       });
     }
 
@@ -574,6 +603,9 @@ export class CashDrawerReadsService {
     } else if (filterStatus === 'pending_review') {
       query = sql<ShiftRow>`${query} and s.status = 'pending_review'`;
     }
+    if (auth.role === 'cashier') {
+      query = sql<ShiftRow>`${query} and s.opened_by = ${auth.userId}`;
+    }
     query = sql<ShiftRow>`${query} order by s.id desc`;
     const result = await query.execute(this.db);
     // INV-CLOSED-SHIFT-ROW: every row is hydrated, not only open
@@ -630,6 +662,15 @@ export class CashDrawerReadsService {
         customerCollectionsTotal: 0,
         customerCollectionsByChannel: null,
         cancelledSaleCashTotal: 0,
+        saleCount: 0,
+        mixedSalesCount: 0,
+        cardOperationCount: 0,
+        walletOperationCount: 0,
+        instapayOperationCount: 0,
+        closeNoteRaw: '',
+        openingNote: '',
+        managerReviewNote: '',
+        postCloseCorrections: [],
         reconciliation: null,
         movementItems: [],
       }));

@@ -1,10 +1,13 @@
-import { Inject, Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
 import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsPositive, IsString, Min } from 'class-validator';
 import { Kysely, sql } from 'kysely';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { AuditService } from '../../../core/audit/audit.service';
+import { AppError } from '../../../common/errors/app-error';
+import { assertWriteOffAllowedForNonAdmin } from '../../../common/utils/anti-theft-settings.util';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
@@ -51,6 +54,7 @@ export class RestaurantFoodWasteService {
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly accountingPosting: AccountingPostingService,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   /**
@@ -58,6 +62,12 @@ export class RestaurantFoodWasteService {
    */
   async logWaste(auth: AuthContext, dto: CreateFoodWasteLogDto) {
     const scope = requireTenantScope(auth);
+    const role = String(auth.role || '').trim();
+    const isAdminOrManager = role === 'admin' || role === 'super_admin' || role === 'manager';
+    const perms = Array.isArray(auth.permissions) ? auth.permissions : [];
+    if (!isAdminOrManager && !perms.includes('*') && !perms.includes('canAdjustInventory')) {
+      throw new AppError('تسجيل الهدر يتطلب صلاحية تعديل المخزون أو الإدارة', 'INVENTORY_ADJUSTMENT_FORBIDDEN', 403);
+    }
     if (!Number.isFinite(dto.quantity) || dto.quantity <= 0) {
       throw new BadRequestException('الكمية يجب أن تكون أكبر من الصفر وصالحة');
     }
@@ -71,6 +81,18 @@ export class RestaurantFoodWasteService {
     }
 
     return this.db.transaction().execute(async (trx) => {
+      await assertWriteOffAllowedForNonAdmin(trx, scope.tenantId, auth);
+      if (!isAdminOrManager && !perms.includes('*')) {
+        const assignedBranches = await trx
+          .selectFrom('user_branches')
+          .select('branch_id')
+          .where('tenant_id', '=', scope.tenantId)
+          .where('user_id', '=', auth.userId)
+          .execute();
+        if (assignedBranches.length > 0 && !assignedBranches.some((b) => Number(b.branch_id) === dto.branchId)) {
+          throw new AppError('الفرع المحدد خارج نطاق فروعك المصرّح بها', 'BRANCH_SCOPE_FORBIDDEN', 403);
+        }
+      }
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
       // Never record a fictitious expense without an actual warehouse deduction.
       const branch = await trx
@@ -204,6 +226,14 @@ export class RestaurantFoodWasteService {
       });
 
       const journalResult = await this.accountingPosting.postFoodWaste(trx, Number(log.id), auth);
+      if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+        await this.audit.logWithExecutor(
+          trx,
+          'تسجيل هدر مطبخ',
+          `سجل ${String(auth.username || '')} هدر #${log.id} للصنف ${product.name} بكمية ${dto.quantity} وتكلفة ${totalCost} — السبب: ${dto.reason}`,
+          auth,
+        );
+      }
 
       return {
         id: Number(log.id),

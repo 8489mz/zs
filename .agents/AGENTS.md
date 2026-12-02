@@ -27,3 +27,8 @@ When applying the "Document Prototype" spirit to a page to maintain visual consi
 1. **Always Consult Before Execution on Workflow/Logic Questions**: If the user asks a question about workflows, next steps, "what should I do next?", or why something is happening (e.g., "why is it showing employees without salaries?"), you MUST act purely as an advisor first.
 2. **Do Not Auto-Execute**: Discuss the proposed solution, explain the reasoning, and wait for the user to explicitly say "نفذ" (execute) or confirm the approach before you modify any files or run commands.
 3. This applies even if the prompt does not contain a literal question mark, as long as the phrasing implies a conceptual question or a request for clarification.
+
+## Post-Fix CI-First Verification & Handover Rule (الاعتماد على اختبارات GitHub CI لتوفير الوقت والتوكنز)
+1. **Skip heavy local test suites & builds:** Do NOT run heavy local test suites (`npm run test:critical`, full vitest/guard sweeps, or local full builds) before pushing unless the user explicitly asks for a specific local check. Let GitHub Actions (`ci-fast` / `ci-full`) run the full test & build matrix after push, and fix any CI failure directly if it turns red.
+2. **Optional Lighter-Model Handover Prompt:** When finishing a large fix in a heavy reasoning model chat (e.g., `Gemini 4 Neon` or `Claude Opus 5.5`) and the user has not yet asked to push directly, offer a concise ready-to-copy Handover Prompt for a lighter model (`Gemini 4 Carbon (Medium)` or `Gemini 4 Hydrogen (Medium)`) if they prefer to delegate the `git commit` + `git push` + CI follow-up to a fresh chat.
+3. **Never touch parallel-branch files or weaken guards/invariants** when committing/pushing, and never format files listed in `backend/.prettierignore`.

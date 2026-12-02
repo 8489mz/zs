@@ -252,6 +252,9 @@ export class PrepareSaleItemsService {
             allowedUnitPrice,
             productId: item.productId,
             productName: product.name,
+            source: normalized.source,
+            costPrice: Number(product.cost_price || 0),
+            minSellingPrice: Number(product.min_selling_price || 0),
           });
           if (!driftDecision.acceptWithAudit) {
             throw priceErr;

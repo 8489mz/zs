@@ -416,6 +416,56 @@ export function buildDashboardStats({
   };
 }
 
+export function buildBlindedCashierDashboardOverview(range: { from: string; to: string }): Record<string, unknown> {
+  return {
+    ...buildDashboardOverviewPayload({
+      range,
+      summary: {
+        totalSales: 0,
+        totalPurchases: 0,
+        totalExpenses: 0,
+        netProfit: 0,
+        grossProfit: 0,
+        cashIn: 0,
+        cashOut: 0,
+        salesCount: 0,
+        purchasesCount: 0,
+        returnsTotal: 0,
+        blindedForCashier: true,
+      },
+      productsCount: 0,
+      customersCount: 0,
+      suppliersCount: 0,
+      inventorySnapshot: {
+        lowStock: [],
+        lowStockCount: 0,
+        outOfStockCount: 0,
+        inventoryCost: 0,
+        inventorySaleValue: 0,
+      },
+      partnerExposure: {
+        customerDebt: 0,
+        supplierDebt: 0,
+        nearCreditLimit: 0,
+        aboveCreditLimit: 0,
+        highSupplierBalances: 0,
+        topCustomers: [],
+        topSuppliers: [],
+      },
+      todayOperations: {
+        todaySalesCount: 0,
+        todaySalesAmount: 0,
+        todayPurchasesCount: 0,
+        todayPurchasesAmount: 0,
+        topToday: [],
+      },
+      trends: { sales: [], purchases: [] },
+      activeOffers: 0,
+    }),
+    paymentBreakdown: { cash: 0, card: 0, online: 0, credit: 0 },
+  };
+}
+
 export function buildDashboardOverviewPayload({
   range,
   summary,

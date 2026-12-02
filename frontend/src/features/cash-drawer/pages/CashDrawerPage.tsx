@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams, Navigate } from 'react-router-dom';
+import { useSearchParams, Navigate, useNavigate } from 'react-router-dom';
 import { ActionConfirmDialog } from '@/shared/components/action-confirm-dialog';
 import { PageHeader } from '@/shared/components/page-header';
 import { Button } from '@/shared/ui/button';
 import { CashDrawerFormsPanel } from '@/features/cash-drawer/components/CashDrawerFormsPanel';
 import { CashDrawerShiftsCard } from '@/features/cash-drawer/components/CashDrawerShiftsCard';
 import { CashDrawerReviewDialog } from '@/features/cash-drawer/components/CashDrawerReviewDialog';
+import { CashDrawerReverseMovementDialog } from '@/features/cash-drawer/components/CashDrawerReverseMovementDialog';
 import { CashDrawerStatsGrid } from '@/features/cash-drawer/components/CashDrawerStatsGrid';
 import { useCashDrawerPageController } from '@/features/cash-drawer/hooks/useCashDrawerPageController';
 import { useAuthStore } from '@/stores/auth-store';
@@ -24,6 +25,7 @@ export function CashDrawerPage() {
   const { user } = useAuthStore();
   const { data: settings } = useSettingsQuery();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const isPosModuleDisabled = settings?.posModuleEnabled === false && !isPlatformAdmin(user);
   
   const [activeForm, setActiveForm] = useState<'open' | 'movement' | 'close' | null>(null);
@@ -172,6 +174,14 @@ export function CashDrawerPage() {
               {t('cash_drawer.cash_drawer_page.s3', "تسجيل حركة")}
             </Button>
             <Button
+              variant="secondary"
+              onClick={() => navigate('/expenses?new=1&source=cash_drawer')}
+              disabled={!controller.canRecordMovement}
+              title={!controller.canRecordMovement ? controller.movementDisabledHint : 'تسجيل مصروف تشغيلي أو نثري من الدرج عبر سجل المصروفات الموحد'}
+            >
+              مصروف من الدرج
+            </Button>
+            <Button
               variant="danger"
               onClick={() => handleOpenForm('close')}
               disabled={!controller.canCloseShift}
@@ -201,6 +211,8 @@ export function CashDrawerPage() {
         onShiftFilterChange={controller.setShiftFilter}
         onReset={controller.resetShiftView}
         onReviewShift={controller.openReviewDialog}
+        onReverseMovement={controller.handleReverseMovement}
+        reversingMovementId={controller.reversingMovementId}
         canReviewPending={controller.isManagerReviewer}
         pendingReviewCount={controller.pendingReviewCount}
         onCopySummary={() => void controller.copyShiftSummary()}
@@ -243,6 +255,10 @@ export function CashDrawerPage() {
         requirePasswordOnShiftOpen={Boolean(settings?.requirePasswordOnShiftOpen)}
         onMovementSubmit={controller.handleMovementSubmit}
         onCloseSubmit={controller.handleCloseSubmit}
+        onGoToExpenses={() => {
+          handleCloseForm();
+          navigate('/expenses?new=1&source=cash_drawer');
+        }}
       />
 
       <ActionConfirmDialog
@@ -270,6 +286,16 @@ export function CashDrawerPage() {
         isPending={controller.reviewMutation.isPending}
         isError={controller.reviewMutation.isError}
         error={controller.reviewMutation.error}
+      />
+
+      <CashDrawerReverseMovementDialog
+        open={Boolean(controller.reverseTarget)}
+        item={controller.reverseTarget?.item ?? null}
+        reason={controller.reverseReason}
+        onReasonChange={controller.setReverseReason}
+        onConfirm={() => void controller.submitReverseMovement()}
+        onClose={controller.closeReverseMovementDialog}
+        isPending={controller.reverseMovementMutation.isPending}
       />
       </main>
     </div>
