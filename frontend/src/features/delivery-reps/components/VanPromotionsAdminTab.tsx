@@ -53,10 +53,14 @@ export function VanPromotionsAdminTab() {
 
   const promotions = promoData?.promotions || [];
 
-  // Fetch Products for search
+  // Fetch Products for search — the ADMIN catalog endpoint, not the
+  // driver one: getAvailableProducts calls /api/driver-portal/... with
+  // driver auth headers, which the supervisor session does not have,
+  // so it returned nothing and both item pickers were empty (no
+  // promotion could be created at all). INV-VAN-PROMO-CATALOG-ADMIN.
   const { data: productsData } = useQuery({
     queryKey: ['catalog-products-for-promos'],
-    queryFn: () => vanSalesApi.getAvailableProducts(),
+    queryFn: () => vanSalesApi.getAdminAvailableProducts(),
     enabled: isDialogOpen,
   });
 

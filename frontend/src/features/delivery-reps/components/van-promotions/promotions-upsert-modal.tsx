@@ -256,6 +256,7 @@ export function PromotionsUpsertModal({
                   <CustomSelect
                     value={selectedProdForCondition ? String(selectedProdForCondition) : ''}
                     onChange={(val) => setSelectedProdForCondition(Number(val))}
+                    searchable
                     options={[
                       { value: '', label: t('delivery_reps.van_promotions_admin_tab.s57', "اختر الصنف المطلوب...") },
                       ...availableProducts.map((p) => ({
@@ -322,6 +323,7 @@ export function PromotionsUpsertModal({
                     const p = availableProducts.find((x) => x.id === pid);
                     setRewardBonusProductName(p ? p.name : '');
                   }}
+                  searchable
                   options={[
                     { value: '', label: t('delivery_reps.van_promotions_admin_tab.s62', "اختر صنف البونص المجاني...") },
                     ...availableProducts.map((p) => ({
