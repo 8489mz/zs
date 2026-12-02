@@ -59,6 +59,11 @@ export const vanDriverCoreApi = {
     packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };
     clientTxId?: string;
     cashDiscountAmount?: number;
+    // INV-DRIVER-EXECUTE-SALE-TOTALS: the checkout always sends the
+    // client-computed totals alongside the items; the DTO accepts
+    // them, the service recomputes and ignores them.
+    subtotal?: number;
+    discount?: number;
     supervisorOverridePin?: string;
     supervisorOverrideReason?: string;
     transferReference?: string;

@@ -37,6 +37,9 @@
  * - ExecuteSaleDto items have NO min-size and NO Min on qty: the
  *   service never throws on an empty list and SKIPS qty <= 0 lines —
  *   an empty items list passes the pipe (pinned positive).
+ * - ExecuteSaleDto carries the client-computed totals subtotal /
+ *   discount (the checkout always sends them); the service
+ *   recomputes totals from the items and never reads them.
  * - SubmitFieldReturnDto.saleId is REQUIRED even though the
  *   controller type marks it optional: the service throws
  *   RETURN_REQUIRES_SALE_ID without it, and the real caller always
@@ -256,8 +259,9 @@ async function main(): Promise<void> {
 
   // 5. ExecuteSaleDto — caller: the driver sale call sends the full
   // sale payload (tripId, paymentMethod, items, proof / GPS /
-  // offline fields). An empty items list passes the pipe: the
-  // service never throws on it and SKIPS qty <= 0 lines.
+  // offline fields) plus the client-computed totals (subtotal,
+  // discount) the checkout always sends. An empty items list passes
+  // the pipe: the service never throws on it and SKIPS qty <= 0 lines.
   {
     const transformed = await pipeOk(ExecuteSaleDto, {
       tripId: 12,
@@ -265,6 +269,8 @@ async function main(): Promise<void> {
       customerName: 'Shop A',
       paymentMethod: 'cash',
       paidAmount: 1000,
+      subtotal: 860,
+      discount: 0,
       items: [{ productId: 10, qty: 2, unitPrice: 100, unitName: 'pcs', unitMultiplier: 1 }],
       notes: 'sale',
       clientTxId: 'tx-1',
@@ -273,6 +279,8 @@ async function main(): Promise<void> {
     assert.equal(transformed.paymentMethod, 'cash', 'the payment method survives the pipe');
     assert.equal(transformed.items.length, 1, 'the sale item survives the pipe');
     assert.equal(transformed.items[0].qty, 2, 'the item qty survives the pipe');
+    assert.equal(transformed.subtotal, 860, 'the subtotal survives the pipe');
+    assert.equal(transformed.discount, 0, 'the discount survives the pipe');
     const emptyItems = await pipeOk(ExecuteSaleDto, { tripId: 12, paymentMethod: 'cash', items: [] });
     assert.deepEqual(emptyItems.items, [], 'an empty items list passes the pipe (service never throws on it)');
     await pipeRejects(

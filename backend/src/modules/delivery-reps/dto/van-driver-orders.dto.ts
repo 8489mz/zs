@@ -275,6 +275,19 @@ export class ExecuteSaleDto {
   @IsNumber()
   cashDiscountAmount?: number;
 
+  // INV-DRIVER-EXECUTE-SALE-TOTALS: client-computed display echoes —
+  // the driver checkout always sends the cart subtotal and the
+  // invoice discount total (useVanSale onConfirmCheckout). The
+  // service recomputes totals from the items server-side and never
+  // reads these, so they are accepted and ignored.
+  @IsOptional()
+  @IsNumber()
+  subtotal?: number;
+
+  @IsOptional()
+  @IsNumber()
+  discount?: number;
+
   @IsOptional()
   @IsString()
   supervisorOverridePin?: string;
