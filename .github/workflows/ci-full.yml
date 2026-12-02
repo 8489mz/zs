@@ -135,11 +135,11 @@ jobs:
       - name: Frontend bundle budget on the built output (qa:perf:dist)
         id: fe_perf
         continue-on-error: true
-        if: always() && steps.fe_build.outcome == 'success'
+        if: ${{ !cancelled() && steps.fe_build.outcome == 'success' }}
         run: npm run qa:perf:dist
         working-directory: frontend
       - name: Frontend full-suite summary gate
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           echo "fe_build=${{ steps.fe_build.outcome }}"
           echo "fe_guards=${{ steps.fe_guards.outcome }}"
@@ -299,7 +299,7 @@ jobs:
         working-directory: backend
       - name: Start backend for E2E
         id: be_start
-        if: always() && steps.be_build.outcome == 'success'
+        if: ${{ !cancelled() && steps.be_build.outcome == 'success' }}
         run: |
           npm run migration:run
           chmod +x ../scripts/wait-for-http.sh
@@ -324,13 +324,13 @@ jobs:
       - name: Import module financial and PostgreSQL regression
         id: be_import
         continue-on-error: true
-        if: always() && steps.be_start.outcome == 'success'
+        if: ${{ !cancelled() && steps.be_start.outcome == 'success' }}
         run: npm run test:import-safety
         working-directory: backend
       - name: Run backend E2E
         id: be_e2e
         continue-on-error: true
-        if: always() && steps.be_start.outcome == 'success'
+        if: ${{ !cancelled() && steps.be_start.outcome == 'success' }}
         run: |
           rc=0
           for cmd in test:e2e:auth test:e2e:catalog test:e2e:flows test:e2e:backup test:e2e:reports test:e2e:van-sales test:e2e:fleet test:e2e:van-returns; do
@@ -345,17 +345,17 @@ jobs:
       - name: Approval workflow integration
         id: be_approvals
         continue-on-error: true
-        if: always() && steps.be_start.outcome == 'success'
+        if: ${{ !cancelled() && steps.be_start.outcome == 'success' }}
         run: npm run test:e2e:approvals
         working-directory: backend
       - name: SaaS onboarding and tenant lifecycle integration
         id: be_saas
         continue-on-error: true
-        if: always() && steps.be_start.outcome == 'success'
+        if: ${{ !cancelled() && steps.be_start.outcome == 'success' }}
         run: npm run test:e2e:saas-lifecycle
         working-directory: backend
       - name: Backend full-suite summary gate
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           echo "be_build=${{ steps.be_build.outcome }}"
           echo "be_gate=${{ steps.be_gate.outcome }}"
