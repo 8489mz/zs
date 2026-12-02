@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Dispatch, SetStateAction } from 'react';
 import { Button } from '@/shared/ui/button';
+import { toast } from '@/shared/components/system-alert';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import type { FleetFuelLogRecord, FleetVehicle } from '../../api/van-sales.api';
 
@@ -38,6 +39,13 @@ export function FleetFuelLedger({
             if (firstVeh) {
               setMaintenanceVehicle(firstVeh);
               setIsMaintenanceOpen(true);
+            } else {
+              // INV-VAN-FLEET-EMPTY-VEHICLE-GUIDE: with no vehicle
+              // registered the click silently did nothing (live trial
+              // emad 2026-12-02 — van creation was blocked, so the
+              // fleet was empty and both buttons looked dead). Say so
+              // and point at the vehicles tab instead of silence.
+              toast.warning('لا توجد مركبات مسجلة بعد — سجل مركبة أولاً من تبويب المركبات');
             }
           }}
           style={{ background: '#0284c7', color: '#ffffff', fontWeight: 700, fontSize: '12px' }}
