@@ -2,6 +2,8 @@ import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
+import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { listRepScopedCustomerIds, resolveRestrictedRepId } from '../../../common/utils/rep-linked-user.util';
 import { generatePhoneSearchVariants } from '../../../core/utils/phone-utils';
 import { type RawBuilder } from 'kysely';
 
@@ -52,7 +54,23 @@ export class CustomerDeliveryProfileSlice {
     const variants = digits ? generatePhoneSearchVariants(raw) : [];
     const searchTerms = Array.from(new Set([raw, digits, ...variants])).filter(Boolean);
 
-    const customers = await this.db
+    const { tenantId } = requireTenantScope(actor);
+    const restrictedRepId = await resolveRestrictedRepId(this.db, tenantId, actor);
+    const allowedIds =
+      restrictedRepId !== null ? Array.from(await listRepScopedCustomerIds(this.db, tenantId, restrictedRepId)) : null;
+
+    if (allowedIds !== null && allowedIds.length === 0) {
+      return {
+        found: false,
+        query: raw,
+        phone: raw,
+        matchedCustomers: [],
+        addresses: [],
+        recentOrders: [],
+      };
+    }
+
+    let customersQuery = this.db
       .selectFrom('customers')
       .selectAll()
       .where('is_active', '=', true)
@@ -70,9 +88,11 @@ export class CustomerDeliveryProfileSlice {
           clauses.push(sql<boolean>`REPLACE(REPLACE(phone, '-', ''), ' ', '') LIKE ${'%' + digits + '%'}`);
         }
         return eb.or(clauses);
-      })
-      .limit(10)
-      .execute();
+      });
+    if (allowedIds !== null) {
+      customersQuery = customersQuery.where('id', 'in', allowedIds);
+    }
+    const customers = await customersQuery.limit(10).execute();
 
     if (customers.length === 0) {
       return {
@@ -129,6 +149,14 @@ export class CustomerDeliveryProfileSlice {
   }
 
   async getCustomerDeliveryProfile(id: number, actor: AuthContext): Promise<Record<string, unknown>> {
+    const { tenantId } = requireTenantScope(actor);
+    const restrictedRepId = await resolveRestrictedRepId(this.db, tenantId, actor);
+    if (restrictedRepId !== null) {
+      const allowedIds = await listRepScopedCustomerIds(this.db, tenantId, restrictedRepId);
+      if (!allowedIds.has(Number(id))) {
+        throw new AppError('غير مصرح للمندوب بالوصول إلى ملف عميل غير مسند إليه', 'REP_CUSTOMER_SCOPE_FORBIDDEN', 403);
+      }
+    }
     const customer = await this.db
       .selectFrom('customers')
       .selectAll()

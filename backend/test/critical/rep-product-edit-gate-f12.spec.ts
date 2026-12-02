@@ -8,6 +8,11 @@ import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import { CatalogProductService } from '../../src/modules/catalog/services/catalog-product.service';
+import { PriceListsService } from '../../src/modules/sales/services/price-lists.service';
+import { DeliveryRepsService } from '../../src/modules/delivery-reps/delivery-reps.service';
+import { PartnersService } from '../../src/modules/partners/partners.service';
+import { SalesQueryService } from '../../src/modules/sales/services/sales-query.service';
+import { SalesAuthorizationService } from '../../src/modules/sales/services/sales-authorization.service';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 /*
@@ -593,6 +598,179 @@ async function main(): Promise<void> {
     } finally {
       await db.destroy();
     }
+  }
+
+  // Cases 8-12 (Wave 1 Fix #7): F12 bypass closure (deleteProduct /
+  // toggleProductArchive / saveFashionGroup / PriceListsService) +
+  // rep isolation across DeliveryRepsService, PartnersService & SalesQueryService.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedIdentities(db);
+      await seedProduct(db);
+      const catalog = makeServices(db);
+      await expectRepForbidden(catalog.deleteProduct(1, repAuth));
+      await expectRepForbidden(catalog.toggleProductArchive(1, repAuth));
+      await expectRepForbidden(
+        catalog.saveFashionGroup('STYLE-1', { rows: [productPayload({ itemKind: 'fashion', styleCode: 'STYLE-1', color: 'Red', size: 'L' }) as any] }, repAuth),
+      );
+    } finally {
+      await db.destroy();
+    }
+    console.log('  Case 8 (F12 delete/archive/fashion-group rep block) passed');
+  }
+
+  {
+    const pg = new PGlite();
+    const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
+    try {
+      await pg.exec(`
+        CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, account_id text, username text, phone text, role text);
+        CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, vehicle_plate text, van_location_id bigint, rep_type text, is_van_rep boolean DEFAULT true, is_active boolean DEFAULT true, pin_hash text, pin_salt text, permissions jsonb, metadata jsonb);
+        CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, plate_number text, van_location_id bigint, assigned_rep_id bigint);
+        CREATE TABLE fleet_vehicle_drivers (id bigint PRIMARY KEY, tenant_id text, vehicle_id bigint, rep_id bigint, shift_name text, is_active boolean DEFAULT true);
+        CREATE TABLE price_lists (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, code text, currency text, type text, default_discount_percent numeric DEFAULT 0, is_default boolean DEFAULT false, is_active boolean DEFAULT true, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+        CREATE TABLE price_list_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, price_list_id bigint, product_id bigint, product_name text, category_id bigint, min_quantity numeric DEFAULT 1, fixed_price numeric, discount_percent numeric);
+        CREATE TABLE settings (tenant_id text, key text, value text);
+        CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
+        CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
+        CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
+        CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, store_credit_balance numeric DEFAULT 0, loyalty_points numeric DEFAULT 0, customer_type text DEFAULT 'cash', price_list_id bigint, company_name text, tax_number text, metadata text, is_active boolean DEFAULT true, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+        CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, created_at timestamptz DEFAULT NOW());
+        CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, payment_channel text, van_trip_id bigint, rep_id bigint, created_at timestamptz DEFAULT NOW());
+        CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
+        CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
+        CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint, status text, refund_method text, total_amount numeric DEFAULT 0);
+        CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, customer_id bigint, customer_name text, customer_phone text, customer_address text, payment_type text, payment_channel text, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, total numeric DEFAULT 0, paid_amount numeric DEFAULT 0, tendered_amount numeric DEFAULT 0, change_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, status text DEFAULT 'posted', collection_status text, delivery_status text, note text, table_number text, order_type text, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, created_at timestamptz DEFAULT NOW());
+        CREATE TABLE sale_items (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, product_name text, product_name_en text, qty numeric, unit_price numeric, line_total numeric, line_discount numeric, net_line_total numeric, allocated_tax numeric, unit_name text, unit_multiplier numeric, cost_price numeric, price_type text, modifiers jsonb, serials jsonb);
+        CREATE TABLE sale_payments (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, payment_channel text, amount numeric);
+        CREATE TABLE return_documents (id bigserial PRIMARY KEY, tenant_id text, doc_no text, invoice_id bigint, return_type text, total numeric, created_at timestamptz, settlement_mode text, refund_method text);
+        CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, style_code text, barcode text, category_id bigint);
+        CREATE TABLE product_categories (id bigint PRIMARY KEY, tenant_id text, name text);
+      `);
+      const anyDb = db as any;
+      await anyDb
+        .insertInto('settings')
+        .values([
+          { tenant_id: TENANT, key: 'currency', value: 'EGP' },
+          { tenant_id: TENANT, key: 'timezone', value: 'Africa/Cairo' },
+        ])
+        .execute();
+      await anyDb
+        .insertInto('currency_exchange_rates')
+        .values({ tenant_id: TENANT, currency_code: 'EGP', exchange_rate: 1, is_base: true })
+        .execute();
+      await anyDb
+        .insertInto('users')
+        .values([
+          { id: 10, tenant_id: TENANT, account_id: ACCOUNT, username: 'vanrep1', phone: '01011111111', role: 'cashier' },
+          { id: 11, tenant_id: TENANT, account_id: ACCOUNT, username: 'baghdadi', phone: '01022222222', role: 'cashier' },
+          { id: 14, tenant_id: TENANT, account_id: ACCOUNT, username: 'vanrep2', phone: '01044444444', role: 'cashier' },
+        ])
+        .execute();
+      await anyDb
+        .insertInto('delivery_representatives')
+        .values([
+          { id: 7, tenant_id: TENANT, account_id: ACCOUNT, name: 'مندوب 1', phone: '01011111111', is_active: true },
+          { id: 8, tenant_id: TENANT, account_id: ACCOUNT, name: 'مندوب 2', phone: '01044444444', is_active: true },
+        ])
+        .execute();
+
+      // Case 9: PriceListsService blocks linked rep (even with canEditPrice) while allowing non-rep cashier.
+      const priceLists = new PriceListsService(db as any);
+      const createdList = await priceLists.createPriceList(cashierAuth, { name: 'قائمة جملة', code: 'WHL' });
+      const listId = Number(createdList.id);
+      await assert.rejects(
+        () => priceLists.createPriceList(repAuth, { name: 'قائمة مندوب', code: 'REP' }),
+        (err: any) => err?.code === 'REP_PRICE_LIST_EDIT_FORBIDDEN' && err?.statusCode === 403,
+      );
+      await assert.rejects(
+        () => priceLists.updatePriceList(repAuth, listId, { name: 'تعديل مندوب' }),
+        (err: any) => err?.code === 'REP_PRICE_LIST_EDIT_FORBIDDEN' && err?.statusCode === 403,
+      );
+      await assert.rejects(
+        () => priceLists.deletePriceList(repAuth, listId),
+        (err: any) => err?.code === 'REP_PRICE_LIST_EDIT_FORBIDDEN' && err?.statusCode === 403,
+      );
+
+      // Case 10: DeliveryRepsService isolates linked rep to own record and blocks mutations/cross-reads.
+      const fakeAudit: any = { log: async () => undefined };
+      const repsSvc = new DeliveryRepsService(db as any, fakeAudit, {} as any, {} as any);
+      const repList = (await repsSvc.list(repAuth)) as any;
+      assert.deepEqual(
+        repList.deliveryReps.map((r: any) => Number(r.id)),
+        [7],
+        'linked rep list() must see only his own rep row',
+      );
+      const cashierList = (await repsSvc.list(cashierAuth)) as any;
+      assert.equal(cashierList.deliveryReps.length, 2, 'non-rep cashier still sees all delivery reps');
+      await assert.rejects(
+        () => repsSvc.getRepKPIs(8, repAuth),
+        (err: any) => err?.code === 'REP_CROSS_READ_FORBIDDEN' && err?.statusCode === 403,
+      );
+      await assert.rejects(
+        () => repsSvc.create({ name: 'مندوب غير مصرح' } as any, repAuth),
+        (err: any) => err?.code === 'REP_ADMIN_ACTION_FORBIDDEN' && err?.statusCode === 403,
+      );
+      await assert.rejects(
+        () => repsSvc.remove(8, repAuth),
+        (err: any) => err?.code === 'REP_ADMIN_ACTION_FORBIDDEN' && err?.statusCode === 403,
+      );
+
+      // Case 11: PartnersService isolates linked rep customers & blocks cross-customer edit/delete.
+      await anyDb
+        .insertInto('customers')
+        .values([
+          { id: 101, tenant_id: TENANT, account_id: ACCOUNT, name: 'عميل مندوب 1', phone: '01090000001', metadata: JSON.stringify({ assigned_rep_ids: [7] }), is_active: true },
+          { id: 102, tenant_id: TENANT, account_id: ACCOUNT, name: 'عميل مندوب 2', phone: '01090000002', metadata: JSON.stringify({ assigned_rep_ids: [8] }), is_active: true },
+        ])
+        .execute();
+      const partnersSvc = new PartnersService(db as any, fakeAudit, {} as any);
+      const repCustomers = (await partnersSvc.listCustomers({}, repAuth)) as any;
+      assert.deepEqual(
+        repCustomers.customers.map((c: any) => Number(c.id)),
+        [101],
+        'linked rep listCustomers sees only his own customers',
+      );
+      const createdByRep = (await partnersSvc.createCustomer({ name: 'عميل جديد للمندوب', phone: '01090000003' } as any, repAuth)) as any;
+      assert.ok(
+        createdByRep.customers.some((c: any) => Number(c.id) === Number(createdByRep.id)),
+        'customer created by rep is auto-assigned and immediately visible to him',
+      );
+      await assert.rejects(
+        () => partnersSvc.updateCustomer(102, { name: 'سرقة عميل' } as any, repAuth),
+        (err: any) => err?.code === 'REP_CUSTOMER_SCOPE_FORBIDDEN' && err?.statusCode === 403,
+      );
+      await assert.rejects(
+        () => partnersSvc.deleteCustomer(101, repAuth),
+        (err: any) => err?.code === 'REP_CUSTOMER_DELETE_FORBIDDEN' && err?.statusCode === 403,
+      );
+
+      // Case 12: SalesQueryService isolates linked rep sales list & getSaleById.
+      await anyDb
+        .insertInto('sales')
+        .values([
+          { id: 201, tenant_id: TENANT, account_id: ACCOUNT, doc_no: 'S-201', total: 100, paid_amount: 100, payment_type: 'cash', payment_channel: 'cash', status: 'posted', created_by: 10, delivery_rep_id: 7 },
+          { id: 202, tenant_id: TENANT, account_id: ACCOUNT, doc_no: 'S-202', total: 200, paid_amount: 200, payment_type: 'cash', payment_channel: 'cash', status: 'posted', created_by: 14, delivery_rep_id: 8 },
+        ])
+        .execute();
+      const salesQuery = new SalesQueryService(db as any, new SalesAuthorizationService(db as any));
+      const repSales = (await salesQuery.listSales({}, repAuth)) as any;
+      assert.deepEqual(
+        repSales.sales.map((s: any) => Number(s.id)),
+        [201],
+        'linked rep listSales sees only his own sales',
+      );
+      await assert.rejects(
+        () => salesQuery.getSaleById(202, repAuth),
+        (err: any) => err?.code === 'REP_SALE_SCOPE_FORBIDDEN' && err?.statusCode === 403,
+      );
+      const ownSale = (await salesQuery.getSaleById(201, repAuth)) as any;
+      assert.equal(Number(ownSale.sale.id), 201, 'linked rep can read his own sale');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  Cases 9-12 (PriceLists + DeliveryReps + Partners + SalesQuery rep isolation) passed');
   }
 
   // §2: Source pins — the gate, the lookup, the route, the POS hide.

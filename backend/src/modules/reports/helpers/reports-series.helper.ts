@@ -4,6 +4,7 @@ import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { applyReportScopeFilter, buildTenantPredicate } from './reports-query.helper';
 import { dateKey } from './reports-range.helper';
 import { toMoney } from './reports-math.helper';
+import { fetchApprovedVanFieldReturnsSummary } from './reports-van-returns.helper';
 
 // INV-REPORTS-REAL-SALES-PURCHASES-SERIES: the /reports/overview
 // sales-purchases trend chart is drawn from real invoice totals.
@@ -356,15 +357,23 @@ export async function buildSalesPurchasesSeriesComponents(args: {
     query,
   );
 
-  const [salesRows, servicesRows, saleReturnsRows, saleReturnTaxRows, purchasesRows, purchaseReturnsRows] =
-    await Promise.all([
-      salesQuery.execute(),
-      servicesQuery.execute(),
-      saleReturnsQuery.execute(),
-      saleReturnTaxQuery.execute(),
-      purchasesQuery.execute(),
-      purchaseReturnsQuery.execute(),
-    ]);
+  const [
+    salesRows,
+    servicesRows,
+    saleReturnsRows,
+    saleReturnTaxRows,
+    purchasesRows,
+    purchaseReturnsRows,
+    vanFieldReturnsSummary,
+  ] = await Promise.all([
+    salesQuery.execute(),
+    servicesQuery.execute(),
+    saleReturnsQuery.execute(),
+    saleReturnTaxQuery.execute(),
+    purchasesQuery.execute(),
+    purchaseReturnsQuery.execute(),
+    fetchApprovedVanFieldReturnsSummary({ db, tenantId, fromDate, toDate, query, timezone }),
+  ]);
 
   const byBucket = new Map<string, SeriesDayComponents>();
   const at = (bucket: unknown): SeriesDayComponents | null => {
@@ -389,6 +398,11 @@ export async function buildSalesPurchasesSeriesComponents(args: {
     const target = at(row.bucket);
     if (!target) continue;
     target.saleReturns += Number(row.sale_returns || 0);
+  }
+  for (const row of vanFieldReturnsSummary.byDay) {
+    const target = at(row.bucket);
+    if (!target) continue;
+    target.saleReturns += Number(row.total || 0);
   }
   for (const row of saleReturnTaxRows as any[]) {
     const target = at(row.bucket);

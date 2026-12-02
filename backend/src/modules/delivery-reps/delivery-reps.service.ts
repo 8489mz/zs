@@ -6,7 +6,8 @@ import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
-import { resolveRepIdForUser } from '../../common/utils/rep-linked-user.util';
+import { AppError } from '../../common/errors/app-error';
+import { resolveRepIdForUser, resolveRestrictedRepId } from '../../common/utils/rep-linked-user.util';
 import { UpsertDeliveryRepDto } from './dto/upsert-delivery-rep.dto';
 
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
@@ -93,8 +94,43 @@ export class DeliveryRepsService {
     return this.sharedHelpers.getDeliveryFeeMode(trx, actor);
   }
 
+  private async assertCanManageDeliveryReps(actor: AuthContext): Promise<void> {
+    const { tenantId } = requireTenantScope(actor);
+    const restrictedRepId = await resolveRestrictedRepId(this.db, tenantId, actor);
+    if (restrictedRepId !== null) {
+      throw new AppError(
+        'غير مصرح للمندوب بتنفيذ هذا الإجراء الإداري أو التسوية الذاتية',
+        'REP_ADMIN_ACTION_FORBIDDEN',
+        403,
+      );
+    }
+  }
+
+  private async assertCanReadRepData(repId: number, actor: AuthContext): Promise<void> {
+    const { tenantId } = requireTenantScope(actor);
+    const restrictedRepId = await resolveRestrictedRepId(this.db, tenantId, actor);
+    if (restrictedRepId !== null && Number(repId) !== restrictedRepId) {
+      throw new AppError(
+        'غير مصرح للمندوب بالاطلاع على بيانات أو تقارير مندوب آخر',
+        'REP_CROSS_READ_FORBIDDEN',
+        403,
+      );
+    }
+  }
+
   async list(actor: AuthContext): Promise<Record<string, unknown>> {
-    return this.admin.list(actor);
+    const { tenantId } = requireTenantScope(actor);
+    const restrictedRepId = await resolveRestrictedRepId(this.db, tenantId, actor);
+    const result = await this.admin.list(actor);
+    if (restrictedRepId !== null && Array.isArray(result.deliveryReps)) {
+      return {
+        ...result,
+        deliveryReps: (result.deliveryReps as Array<Record<string, unknown>>).filter(
+          (r) => Number(r.id) === restrictedRepId,
+        ),
+      };
+    }
+    return result;
   }
 
   // F12 (user decision 2026-12-02): the POS asks "is this signed-in
@@ -108,14 +144,17 @@ export class DeliveryRepsService {
   }
 
   async create(payload: UpsertDeliveryRepDto, actor: AuthContext): Promise<Record<string, unknown>> {
+    await this.assertCanManageDeliveryReps(actor);
     return this.admin.create(payload, actor);
   }
 
   async update(id: number, payload: UpsertDeliveryRepDto, actor: AuthContext): Promise<Record<string, unknown>> {
+    await this.assertCanManageDeliveryReps(actor);
     return this.admin.update(id, payload, actor);
   }
 
   async remove(id: number, actor: AuthContext): Promise<Record<string, unknown>> {
+    await this.assertCanManageDeliveryReps(actor);
     return this.admin.remove(id, actor);
   }
 
@@ -131,6 +170,7 @@ export class DeliveryRepsService {
       pageSize?: number;
     },
   ): Promise<Record<string, unknown>> {
+    await this.assertCanReadRepData(repId, actor);
     return this.readsService.listOrders(repId, actor, filters);
   }
 
@@ -139,10 +179,12 @@ export class DeliveryRepsService {
     actor: AuthContext,
     filters?: { dateFrom?: string; dateTo?: string; page?: number; pageSize?: number },
   ): Promise<Record<string, unknown>> {
+    await this.assertCanReadRepData(repId, actor);
     return this.readsService.listSettlements(repId, actor, filters);
   }
 
   async getRepKPIs(repId: number, actor: AuthContext): Promise<Record<string, unknown>> {
+    await this.assertCanReadRepData(repId, actor);
     return this.readsService.getRepKPIs(repId, actor);
   }
 
@@ -158,6 +200,7 @@ export class DeliveryRepsService {
       countedCashAmount?: number;
     },
   ): Promise<Record<string, unknown>> {
+    await this.assertCanManageDeliveryReps(actor);
     return this.settlements.settleOrder(saleId, actor, payload);
   }
 
@@ -173,6 +216,7 @@ export class DeliveryRepsService {
       countedCashAmount?: number;
     },
   ): Promise<Record<string, unknown>> {
+    await this.assertCanManageDeliveryReps(actor);
     return this.settlements.settlePartialOrder(saleId, actor, payload);
   }
 
@@ -191,10 +235,12 @@ export class DeliveryRepsService {
   }
 
   async getRepSummary(repId: number, actor: AuthContext): Promise<Record<string, unknown>> {
+    await this.assertCanReadRepData(repId, actor);
     return this.readsService.getRepSummary(repId, actor);
   }
 
   async getRepLifetimeReport(repId: number, actor: AuthContext): Promise<Record<string, unknown>> {
+    await this.assertCanReadRepData(repId, actor);
     return this.readsService.getRepLifetimeReport(repId, actor);
   }
 
@@ -204,6 +250,7 @@ export class DeliveryRepsService {
     actor: AuthContext,
     countedCashAmount?: number,
   ): Promise<Record<string, unknown>> {
+    await this.assertCanManageDeliveryReps(actor);
     return this.settlements.settleAllOrders(repId, expectedAmount, actor, countedCashAmount);
   }
 
@@ -266,6 +313,7 @@ export class DeliveryRepsService {
     actor: AuthContext,
     payload: { repId: number; saleIds?: number[]; onlineOrderIds?: number[]; notes?: string },
   ) {
+    await this.assertCanManageDeliveryReps(actor);
     return this.driverOrders.dispatchOrders(actor, payload);
   }
 }

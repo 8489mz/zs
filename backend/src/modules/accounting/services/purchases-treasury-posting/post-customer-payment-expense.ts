@@ -284,6 +284,7 @@ export class PostCustomerPaymentExpenseService {
         'cp.location_id',
         'cp.created_by',
         'cp.created_at',
+        sql<string | null>`to_jsonb(cp)->>'van_trip_id'`.as('van_trip_id'),
         'c.name as customer_name',
       ])
       .where('cp.id', '=', paymentId)
@@ -338,16 +339,24 @@ export class PostCustomerPaymentExpenseService {
       settings.customer_receivable_account_id,
       '1130',
     );
-    const paymentAccountId =
-      (payment.payment_channel || 'cash') === 'cash'
+    // INV-POS-VAN-TRIP-NO-DOUBLE-COUNT: cash collected on a van trip sits in
+    // rep custody (1130, partnerType 'none') until postVanTripSettlement
+    // clears it with Dr 1110 / Cr 1130 — identical to postVanFieldCollection.
+    // Debiting 1110 here would double-debit cash and leave 1130 unbalanced.
+    const isCashChannel = (payment.payment_channel || 'cash') === 'cash';
+    const isCashOnVanTrip = isCashChannel && Number((payment as any).van_trip_id || 0) > 0;
+    const paymentAccountId = isCashOnVanTrip
+      ? customerAccountId
+      : isCashChannel
         ? cashAccountId
         : await this.resolveAccountWithFallback(queryable, scope.tenantId, settings.bank_account_id, '1120');
     const lines: JournalLineDraft[] = [];
     const addBookLine = (line: JournalLineDraft) => this.addLine(lines, line, bookDigits);
     addBookLine({
       accountId: paymentAccountId,
-      description:
-        (payment.payment_channel || 'cash') === 'cash'
+      description: isCashOnVanTrip
+        ? 'تحصيل من عميل بواسطة مندوب - عهدة نقدية للرحلة'
+        : isCashChannel
           ? 'دخول نقدية من تحصيل عميل'
           : 'تحصيل عميل عبر البنك أو المدفوعات الإلكترونية',
       debit: amount,

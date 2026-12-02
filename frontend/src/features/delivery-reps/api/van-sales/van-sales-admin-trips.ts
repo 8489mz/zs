@@ -29,6 +29,27 @@ export const vanAdminTripsApi = {
     return http<TripAdminDetails>(`/api/van-sales/admin/trips/${tripId}`);
   },
 
+  settleTripAdmin: async (
+    tripId: number,
+    payload: {
+      repId: number;
+      countedCash: number;
+      perDayCash?: Array<{ businessDay: string; countedCash: number }>;
+      unloadRemainingToWarehouse: boolean;
+      countedStock?: Array<{ productId: number; countedQty: number }>;
+      nightStockApproved?: boolean;
+      nightStockNotes?: string;
+      endOdometer?: number;
+      chargeStockVarianceToRep?: boolean;
+      notes?: string;
+    },
+  ): Promise<{ ok: boolean; status?: string; variance?: number; expectedCash?: number; countedCash?: number }> => {
+    return http(`/api/van-sales/admin/trips/${tripId}/settle`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   listVehicles: async (): Promise<FleetVehicle[]> => {
     const res = await http<{ ok: boolean; vehicles: FleetVehicle[] }>('/api/van-sales/admin/vehicles');
     return res.vehicles || [];

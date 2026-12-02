@@ -852,7 +852,19 @@ export class SettleTripService {
         .where('id', '=', vanLocationId)
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
-      const branchId = vanLocRow?.branch_id ? Number(vanLocRow.branch_id) : null;
+      let branchId = vanLocRow?.branch_id ? Number(vanLocRow.branch_id) : null;
+      const lockedSourceWarehouseId = Number(lockedTrip.source_warehouse_id || 0);
+      if (branchId == null && lockedSourceWarehouseId > 0) {
+        const srcLocRow = await trxAny
+          .selectFrom('stock_locations')
+          .select(['branch_id'])
+          .where('id', '=', lockedSourceWarehouseId)
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst();
+        if (srcLocRow?.branch_id) {
+          branchId = Number(srcLocRow.branch_id);
+        }
+      }
       // M18: the fallback identity was resolved before the transaction
       // above (P2 pattern); the in-transaction pool read is gone.
       const systemAuth = authContext || fallbackSystemAuth!;

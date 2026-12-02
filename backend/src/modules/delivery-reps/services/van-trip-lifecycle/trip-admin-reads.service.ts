@@ -190,6 +190,7 @@ export class TripAdminReadsService {
         sql<number>`cast(coalesce(vt.returns_amount, 0) as numeric)`.as('returnsAmount'),
         sql<number>`cast(coalesce(vt.cash_refunds, 0) as numeric)`.as('cashRefunds'),
         sql<number>`cast(coalesce(vt.variance, 0) as numeric)`.as('variance'),
+        'vt.submitted_per_day_cash as submittedPerDayCash',
         'vt.notes',
       ])
       .where('vt.id', '=', tripId)
@@ -281,6 +282,7 @@ export class TripAdminReadsService {
         'p.name as productName',
         'p.barcode as barcode',
         sql<number>`cast(coalesce(p.retail_price, 0) as numeric)`.as('retailPrice'),
+        sql<number>`cast(coalesce(p.cost_price, 0) as numeric)`.as('costPrice'),
         sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
       ])
       .where('pls.location_id', '=', Number(trip.vanLocationId))
@@ -288,6 +290,22 @@ export class TripAdminReadsService {
       .where(sql<boolean>`pls.qty > 0`)
       .orderBy('p.name', 'asc')
       .execute();
+
+    // Per-day cash due buckets + trip expenses so the admin settle modal uses
+    // the exact same expected-cash basis as settleTrip.
+    const timezone = await getTenantTimezone(this.anyDb, tenantId);
+    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
+    const [dayBuckets, expensesRow] = await Promise.all([
+      this.computeTripDayBuckets(this.anyDb, tenantId, tripId, timezone, bookDigits),
+      this.anyDb
+        .selectFrom('van_trip_expenses')
+        .select(sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('totalExpenses'))
+        .where('trip_id', '=', tripId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst(),
+    ]);
+    const totalExpenses = roundMoney(Number(expensesRow?.totalExpenses || 0), bookDigits);
+    const expectedCash = roundMoney(Number(trip.cashCollected || 0) - totalExpenses, bookDigits);
 
     return {
       trip: {
@@ -303,7 +321,11 @@ export class TripAdminReadsService {
         returnsAmount: Number(trip.returnsAmount || 0),
         cashRefunds: Number(trip.cashRefunds || 0),
         variance: Number(trip.variance || 0),
+        submittedPerDayCash: trip.submittedPerDayCash ?? null,
       },
+      totalExpenses,
+      expectedCash,
+      dayBuckets,
       pagination: {
         page,
         pageSize,
@@ -363,6 +385,7 @@ export class TripAdminReadsService {
         ...v,
         productId: Number(v.productId),
         retailPrice: Number(v.retailPrice || 0),
+        costPrice: Number(v.costPrice || 0),
         qty: Number(v.qty || 0),
       })),
     };

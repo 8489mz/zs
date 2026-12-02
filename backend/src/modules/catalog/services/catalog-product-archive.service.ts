@@ -41,6 +41,7 @@ import { Database } from '../../../database/database.types';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
+import { assertActorIsNotLinkedRep } from '../../../common/utils/rep-linked-user.util';
 import { InventoryScopeService } from '../../inventory/services/inventory-scope.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { applyStockDelta } from '../../../common/utils/location-stock-ledger';
@@ -169,6 +170,7 @@ export class CatalogProductArchiveService {
       suppressSideEffects?: boolean;
     },
   ): Promise<Record<string, unknown>> {
+    await assertActorIsNotLinkedRep(this.db, this.tenantId(actor), actor);
     const result = await this.db.transaction().execute(async (trx) => {
       const initialProduct = await trx
         .selectFrom('products')
@@ -538,6 +540,7 @@ export class CatalogProductArchiveService {
     },
     actor: AuthContext,
   ): Promise<Record<string, unknown>> {
+    await assertActorIsNotLinkedRep(this.db, this.tenantId(actor), actor);
     const ids = Array.from(
       new Set((payload.productIds || []).map((entry) => Number(entry)).filter((n) => Number.isInteger(n) && n > 0)),
     ).sort((a, b) => a - b);
@@ -651,6 +654,7 @@ export class CatalogProductArchiveService {
     },
     actor: AuthContext,
   ): Promise<{ ok: boolean; updated: number; message: string }> {
+    await assertActorIsNotLinkedRep(this.db, this.tenantId(actor), actor);
     const ids = Array.from(
       new Set((payload.productIds || []).map((entry) => Number(entry)).filter((n) => Number.isInteger(n) && n > 0)),
     );
@@ -741,6 +745,7 @@ export class CatalogProductArchiveService {
     generated: Array<{ id: number; name: string; barcode: string }>;
     message: string;
   }> {
+    await assertActorIsNotLinkedRep(this.db, this.tenantId(actor), actor);
     const ids = Array.from(
       new Set((payload.productIds || []).map((entry) => Number(entry)).filter((n) => Number.isInteger(n) && n > 0)),
     ).sort((a, b) => a - b);
@@ -956,6 +961,7 @@ export class CatalogProductArchiveService {
     updates: Array<{ id: number; icon: string }>,
     actor: AuthContext,
   ): Promise<{ ok: boolean; updated: number }> {
+    await assertActorIsNotLinkedRep(this.db, this.tenantId(actor), actor);
     if (!updates || !updates.length) return { ok: true, updated: 0 };
     let count = 0;
     await this.db.transaction().execute(async (trx) => {

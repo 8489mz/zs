@@ -1250,6 +1250,123 @@ async function main(): Promise<void> {
     }
   }
 
+  // 6b. Wave 1 Fix #6: approved van_field_returns reduce netSales, COGS,
+  // grossProfit, and netOperatingProfit in ReportsService.netProfitReport
+  // AND DailyCommercialRollupService, while pending/rejected returns do not.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      const anyDb = db as any;
+      await anyDb
+        .insertInto('products')
+        .values({ id: 101, tenant_id: TENANT, account_id: ACCOUNT, name: 'P1', cost_price: 300, retail_price: 500 })
+        .execute();
+      await anyDb
+        .insertInto('sales')
+        .values({
+          id: 950,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'S-950',
+          subtotal: 1000,
+          discount: 0,
+          tax_amount: 0,
+          total: 1000,
+          paid_amount: 1000,
+          status: 'posted',
+          payment_type: 'cash',
+          payment_channel: 'cash',
+          delivery_rep_id: 1,
+          created_by: 2,
+          created_at: '2026-11-09T10:00:00+02:00',
+        })
+        .execute();
+      const item950 = await anyDb
+        .insertInto('sale_items')
+        .values({
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          sale_id: 950,
+          product_id: 101,
+          product_name: 'P1',
+          qty: 2,
+          unit_price: 500,
+          line_total: 1000,
+          net_line_total: 1000,
+          cost_price: 300,
+          unit_multiplier: 1,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await anyDb
+        .insertInto('van_field_returns')
+        .values([
+          {
+            id: 960,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            doc_no: 'VFR-960',
+            trip_id: 1,
+            rep_id: 1,
+            customer_id: 1,
+            sale_id: 950,
+            status: 'approved',
+            refund_method: 'cash',
+            total_amount: 500,
+            items_json: JSON.stringify([{ productId: 101, qty: 1, saleItemId: Number(item950.id), unitMultiplier: 1 }]),
+            approved_at: '2026-11-09T14:00:00+02:00',
+            created_at: '2026-11-09T13:00:00+02:00',
+          },
+          {
+            id: 961,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            doc_no: 'VFR-961',
+            trip_id: 1,
+            rep_id: 1,
+            customer_id: 1,
+            sale_id: 950,
+            status: 'pending',
+            refund_method: 'cash',
+            total_amount: 500,
+            items_json: JSON.stringify([{ productId: 101, qty: 1, saleItemId: Number(item950.id), unitMultiplier: 1 }]),
+            created_at: '2026-11-09T14:30:00+02:00',
+          },
+        ])
+        .execute();
+
+      const reports = buildReports(db);
+      const view = (await reports.netProfitReport(
+        { from: '2026-11-09T00:00:00+02:00', to: '2026-11-09T23:59:59+02:00' } as never,
+        ADMIN as never,
+      )) as any;
+      assert.equal(view.lines.revenue, 1000);
+      assert.equal(view.lines.returnsNetOfTax, 500, 'approved van field return included; pending ignored');
+      assert.equal(view.lines.netSales, 500);
+      assert.equal(view.lines.cogs, 300, 'returned van field item COGS (300) subtracted from 600');
+      assert.equal(view.lines.grossProfit, 200);
+      assert.equal(view.lines.netOperatingProfit, 200);
+
+      const rollupSvc = new DailyCommercialRollupService(db);
+      await rollupSvc.computeAndStoreDailyRollup(TENANT, '2026-11-09');
+      const rollup = await anyDb
+        .selectFrom('daily_commercial_rollups')
+        .selectAll()
+        .where('tenant_id', '=', TENANT)
+        .where('rollup_date', '=', '2026-11-09')
+        .executeTakeFirstOrThrow();
+      assert.equal(Number(rollup.returns_count), 1);
+      assert.equal(Number(rollup.returns_total), 500);
+      assert.equal(Number(rollup.cogs_total), 300);
+      assert.equal(Number(rollup.gross_profit), 200);
+      assert.equal(Number(rollup.net_profit), 200);
+    } finally {
+      await db.destroy();
+    }
+    console.log('  approved van_field_returns reflected in reports & daily rollups passed');
+  }
+
   // 7. Tax spec wired into both critical lists (349 specs, identical
   // order) and green (proven by its standalone run, /tmp/p6-tax3.log).
   {

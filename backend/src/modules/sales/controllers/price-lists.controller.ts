@@ -1,11 +1,14 @@
 import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards, ParseIntPipe, Req } from '@nestjs/common';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
+import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
+import { AllowAuthenticated } from '../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { PriceListsService, UpsertPriceListDto, UpdatePriceListDto } from '../services/price-lists.service';
 import { CalculatePriceDto } from '../dto/price-calculate.dto';
 
 @Controller(['api/sales/price-lists', 'api/v1/sales/price-lists'])
-@UseGuards(SessionAuthGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard)
+@AllowAuthenticated()
 export class PriceListsController {
   constructor(private readonly priceListsService: PriceListsService) {}
 

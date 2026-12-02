@@ -253,12 +253,30 @@ export class VanFleetVehiclesSlice {
     await this.db.transaction().execute(async (trx) => {
       const trxAny = trx;
 
+      // INV-VAN-SETTLE-BRANCH-AND-SHIFT-RESOLUTION: bind new fleet vehicles
+      // and their van_stock location to the tenant's primary active branch
+      // when branchId is omitted so trip cash settlement matches the branch's
+      // open cashier shift instead of stalling with branch_id IS NULL.
+      let effectiveBranchId: number | null = payload.branchId ? Number(payload.branchId) : null;
+      if (!effectiveBranchId) {
+        const primaryBranch = await trxAny
+          .selectFrom('branches')
+          .select(['id'])
+          .where('tenant_id', '=', tenantId)
+          .where('is_active', '=', true)
+          .orderBy('id', 'asc')
+          .executeTakeFirst();
+        if (primaryBranch?.id) {
+          effectiveBranchId = Number(primaryBranch.id);
+        }
+      }
+
       const loc = await trxAny
         .insertInto('stock_locations')
         .values({
           name: locationName,
           code: locationCode,
-          branch_id: payload.branchId ? Number(payload.branchId) : null,
+          branch_id: effectiveBranchId,
           location_type: 'van_stock',
           is_active: true,
           tenant_id: tenantId,
@@ -277,7 +295,7 @@ export class VanFleetVehiclesSlice {
           vehicle_type: payload.vehicleType || 'van',
           vin_chassis: payload.vinChassis?.trim() || null,
           van_location_id: Number(loc.id),
-          branch_id: payload.branchId ? Number(payload.branchId) : null,
+          branch_id: effectiveBranchId,
           current_odometer: Number(payload.currentOdometer || 0),
           fuel_type: payload.fuelType || 'gasoline',
           license_expires_at: payload.licenseExpiresAt || null,

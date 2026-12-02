@@ -53,6 +53,7 @@ import {
   normalizePerDayCash,
   bucketTripCashByDay,
   allocateDayRemittance,
+  cashPortionOfSale,
 } from '../../src/modules/delivery-reps/van-settlement-split.engine';
 
 const TENANT = 't-van-settle';
@@ -1031,6 +1032,200 @@ async function main(): Promise<void> {
       2000,
     );
     assert.deepEqual(allocateDayRemittance(buckets[1], 0, 2), []);
+  }
+
+  // 10. Wave 1 Fixes #4 & #5: daily-split engine & computeTripDayBuckets
+  // exclude cancelled sales, non-cash channels (instapay/card), unapproved
+  // returns, honor mixed split cash leg, subtract van_trip_expenses, and
+  // expose dayBuckets + expectedCash via getTripDetailsForAdmin.
+  {
+    assert.equal(
+      cashPortionOfSale({ payment_type: 'cash', payment_channel: 'instapay', total: 90, paid_amount: 90 }),
+      0,
+      'instapay payment_channel is never cash even when payment_type is cash',
+    );
+    assert.equal(
+      cashPortionOfSale({ payment_type: 'cash', payment_channel: 'mixed', total: 120, paid_amount: 120 }, 50),
+      50,
+      'mixed payment_channel uses actual cash leg from sale_payments',
+    );
+
+    const { pg, db } = await makeDb();
+    try {
+      await pg.exec(`
+        ALTER TABLE fleet_vehicles ADD COLUMN IF NOT EXISTS plate_number text;
+        ALTER TABLE fleet_vehicles ADD COLUMN IF NOT EXISTS model_name text;
+        ALTER TABLE customer_ledger ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT NOW();
+        ALTER TABLE customer_ledger ADD COLUMN IF NOT EXISTS gps_lat numeric;
+        ALTER TABLE customer_ledger ADD COLUMN IF NOT EXISTS gps_lng numeric;
+      `);
+      await seedFoundation(db);
+      await seedTrip(db, 110, { cashCollected: 300, businessDay: D1, openedAt: '2026-11-09T07:00:00+02:00' });
+      const anyDb = db as any;
+      // 1) Posted cash sale: +200
+      await anyDb
+        .insertInto('sales')
+        .values({
+          id: 901,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'S-901',
+          total: 200,
+          paid_amount: 200,
+          status: 'posted',
+          payment_type: 'cash',
+          payment_channel: 'cash',
+          van_trip_id: 110,
+          delivery_rep_id: 1,
+          created_at: '2026-11-09T09:00:00+02:00',
+        })
+        .execute();
+      // 2) Cancelled cash sale: MUST be excluded (+0)
+      await anyDb
+        .insertInto('sales')
+        .values({
+          id: 902,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'S-902',
+          total: 150,
+          paid_amount: 150,
+          status: 'cancelled',
+          payment_type: 'cash',
+          payment_channel: 'cash',
+          van_trip_id: 110,
+          delivery_rep_id: 1,
+          created_at: '2026-11-09T09:30:00+02:00',
+        })
+        .execute();
+      // 3) Instapay sale with payment_type='cash': MUST be excluded (+0)
+      await anyDb
+        .insertInto('sales')
+        .values({
+          id: 903,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'S-903',
+          total: 90,
+          paid_amount: 90,
+          status: 'posted',
+          payment_type: 'cash',
+          payment_channel: 'instapay',
+          van_trip_id: 110,
+          delivery_rep_id: 1,
+          created_at: '2026-11-09T10:00:00+02:00',
+        })
+        .execute();
+      // 4) Mixed sale (50 cash + 70 card): +50
+      await anyDb
+        .insertInto('sales')
+        .values({
+          id: 904,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'S-904',
+          total: 120,
+          paid_amount: 120,
+          status: 'posted',
+          payment_type: 'cash',
+          payment_channel: 'mixed',
+          van_trip_id: 110,
+          delivery_rep_id: 1,
+          created_at: '2026-11-09T10:30:00+02:00',
+        })
+        .execute();
+      await anyDb
+        .insertInto('sale_payments')
+        .values([
+          { tenant_id: TENANT, account_id: ACCOUNT, sale_id: 904, payment_channel: 'cash', amount: 50 },
+          { tenant_id: TENANT, account_id: ACCOUNT, sale_id: 904, payment_channel: 'card', amount: 70 },
+        ])
+        .execute();
+      // 5) Cash collection (+80) + Instapay collection (MUST be excluded)
+      await anyDb
+        .insertInto('customer_payments')
+        .values([
+          {
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            customer_id: 1,
+            amount: 80,
+            payment_channel: 'cash',
+            van_trip_id: 110,
+            rep_id: 1,
+            created_at: '2026-11-09T11:00:00+02:00',
+          },
+          {
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            customer_id: 1,
+            amount: 60,
+            payment_channel: 'instapay',
+            van_trip_id: 110,
+            rep_id: 1,
+            created_at: '2026-11-09T11:15:00+02:00',
+          },
+        ])
+        .execute();
+      // 6) Approved cash return (-30) + Pending cash return (MUST be excluded)
+      await anyDb
+        .insertInto('van_field_returns')
+        .values([
+          {
+            id: 951,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            doc_no: 'RET-951',
+            trip_id: 110,
+            rep_id: 1,
+            customer_id: 1,
+            status: 'approved',
+            refund_method: 'cash',
+            total_amount: 30,
+            created_at: '2026-11-09T12:00:00+02:00',
+          },
+          {
+            id: 952,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            doc_no: 'RET-952',
+            trip_id: 110,
+            rep_id: 1,
+            customer_id: 1,
+            status: 'pending',
+            refund_method: 'cash',
+            total_amount: 40,
+            created_at: '2026-11-09T12:15:00+02:00',
+          },
+        ])
+        .execute();
+      // 7) Trip expense (-25)
+      await anyDb
+        .insertInto('van_trip_expenses')
+        .values({
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          trip_id: 110,
+          expense_type: 'fuel',
+          amount: 25,
+          created_at: '2026-11-09T13:00:00+02:00',
+        })
+        .execute();
+
+      const lifecycle = buildLifecycle(db);
+      const details = (await lifecycle.getTripDetailsForAdmin(TENANT, 110)) as any;
+      assert.equal(details.dayBuckets.length, 1);
+      assert.equal(details.dayBuckets[0].cashSales, 250, '200 cash + 50 mixed cash leg');
+      assert.equal(details.dayBuckets[0].collections, 80, 'cash collection only');
+      assert.equal(details.dayBuckets[0].refunds, 30, 'approved cash return only');
+      assert.equal(details.dayBuckets[0].expenses, 25, 'trip expense subtracted');
+      assert.equal(details.dayBuckets[0].due, 275, '250 + 80 - 30 - 25 = 275');
+      assert.equal(details.totalExpenses, 25);
+      assert.equal(details.expectedCash, 275, 'trip.cash_collected (300) - totalExpenses (25) = 275');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  daily-split engine + admin details enrichment passed');
   }
 
   console.log('van-settle-daily-split: all cases passed');

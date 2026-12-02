@@ -6,6 +6,7 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { canManagePriceLists } from '../../../core/auth/utils/commerce-operation-guards';
+import { assertActorIsNotLinkedRep } from '../../../common/utils/rep-linked-user.util';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
@@ -211,6 +212,13 @@ export class PriceListsService {
     const scope = requireTenantScope(auth);
     const tenantId = scope.tenantId;
     const accountId = scope.accountId;
+    await assertActorIsNotLinkedRep(
+      this.db,
+      tenantId,
+      auth,
+      'REP_PRICE_LIST_EDIT_FORBIDDEN',
+      'غير مصرح للمندوب بإنشاء أو تعديل قوائم الأسعار',
+    );
 
     if (!dto.name || !dto.name.trim()) {
       throw new BadRequestException('اسم قائمة الأسعار مطلوب');
@@ -281,6 +289,13 @@ export class PriceListsService {
     const scope = requireTenantScope(auth);
     const tenantId = scope.tenantId;
     const accountId = scope.accountId;
+    await assertActorIsNotLinkedRep(
+      this.db,
+      tenantId,
+      auth,
+      'REP_PRICE_LIST_EDIT_FORBIDDEN',
+      'غير مصرح للمندوب بإنشاء أو تعديل قوائم الأسعار',
+    );
 
     const existing = await this.db
       .selectFrom('price_lists')
@@ -358,6 +373,13 @@ export class PriceListsService {
     canManagePriceLists(auth);
     const scope = requireTenantScope(auth);
     const tenantId = scope.tenantId;
+    await assertActorIsNotLinkedRep(
+      this.db,
+      tenantId,
+      auth,
+      'REP_PRICE_LIST_EDIT_FORBIDDEN',
+      'غير مصرح للمندوب بإنشاء أو تعديل قوائم الأسعار',
+    );
 
     return await this.db.transaction().execute(async (trx) => {
       // Detach from customers

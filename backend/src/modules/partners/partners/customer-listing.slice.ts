@@ -10,6 +10,7 @@ import {
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { getCustomerRepBalancesMap } from '../../delivery-reps/services/van-common.util';
+import { listRepScopedCustomerIds, resolveRestrictedRepId } from '../../../common/utils/rep-linked-user.util';
 import type { RawBuilder } from 'kysely';
 
 export interface CustomerListingSliceBoundDeps {
@@ -53,6 +54,20 @@ export class CustomerListingSlice {
       ])
       .where('is_active', '=', true)
       .where(this.tenantPredicate(actor));
+
+    const restrictedRepId = await resolveRestrictedRepId(this.db, this.tenantId(actor), actor);
+    if (restrictedRepId !== null) {
+      const allowedIds = Array.from(await listRepScopedCustomerIds(this.db, this.tenantId(actor), restrictedRepId));
+      if (allowedIds.length === 0) {
+        listQuery = listQuery.where(sql<boolean>`1 = 0`);
+        countQuery = countQuery.where(sql<boolean>`1 = 0`);
+        summaryQuery = summaryQuery.where(sql<boolean>`1 = 0`);
+      } else {
+        listQuery = listQuery.where('id', 'in', allowedIds);
+        countQuery = countQuery.where('id', 'in', allowedIds);
+        summaryQuery = summaryQuery.where('id', 'in', allowedIds);
+      }
+    }
 
     const searchPredicate = buildCustomerSearchPredicate(q);
     if (searchPredicate) {
@@ -138,6 +153,11 @@ export class CustomerListingSlice {
   }
 
   async getCustomerAddresses(id: number, actor: AuthContext): Promise<string[]> {
+    const restrictedRepId = await resolveRestrictedRepId(this.db, this.tenantId(actor), actor);
+    if (restrictedRepId !== null) {
+      const allowedIds = await listRepScopedCustomerIds(this.db, this.tenantId(actor), restrictedRepId);
+      if (!allowedIds.has(Number(id))) return [];
+    }
     const customer = await this.db
       .selectFrom('customers')
       .select(['id', 'address', 'metadata', 'phone'])

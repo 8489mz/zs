@@ -48,6 +48,7 @@ import { Database } from '../../../database/database.types';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
+import { assertActorIsNotLinkedRep } from '../../../common/utils/rep-linked-user.util';
 import { InventoryScopeService } from '../../inventory/services/inventory-scope.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { StorefrontMediaService } from '../../storefront/storefront-media.service';
@@ -174,6 +175,7 @@ export class CatalogProductFashionService {
     payload: SaveFashionGroupDto,
     actor: AuthContext,
   ): Promise<{ ok: boolean; updated: number; created: number; archived: number }> {
+    await assertActorIsNotLinkedRep(this.db, this.tenantId(actor), actor);
     const originalStyle = this.coerceNewStyleCode(oldStyleCode);
     const rows = payload?.rows || [];
     if (!originalStyle || !Array.isArray(rows) || rows.length < 1 || rows.length > 400) {

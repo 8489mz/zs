@@ -6,6 +6,7 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { getBusinessDayBounds } from '../helpers/reports-range.helper';
+import { fetchApprovedVanFieldReturnsSummary } from '../helpers/reports-van-returns.helper';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
 export interface DailyRollupSummary {
@@ -177,12 +178,19 @@ export class DailyCommercialRollupService {
       expensesQuery = expensesQuery.where('branch_id', '=', branchId);
     }
 
-    const [salesRow, cogsRow, returnsRow, returnedCogsRow, expensesRow] = await Promise.all([
+    const [salesRow, cogsRow, returnsRow, returnedCogsRow, expensesRow, vanFieldReturnsSummary] = await Promise.all([
       salesQuery.executeTakeFirst(),
       cogsQuery.executeTakeFirst(),
       returnsQuery.executeTakeFirst(),
       returnedCogsQuery.executeTakeFirst(),
       expensesQuery.executeTakeFirst(),
+      fetchApprovedVanFieldReturnsSummary({
+        db: this.db,
+        tenantId,
+        fromDate: startOfDay,
+        toDate: endOfDay,
+        branchId,
+      }),
     ]);
 
     const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
@@ -190,16 +198,21 @@ export class DailyCommercialRollupService {
     const salesTotal = this.toBookMoney(salesRow?.sales_total, bookDigits);
     const cashSalesTotal = this.toBookMoney(salesRow?.cash_total, bookDigits);
     const creditSalesTotal = this.toBookMoney(salesRow?.credit_total, bookDigits);
-    // INV-VAN-PROFIT-REP-REPORTING: cogs_total is stored NET of
-    // returned-items COGS, so gross profit reconciles from the stored
-    // row: (sales_total − returns_total) − cogs_total. The pre-P6
-    // stored value was gross COGS with returns never subtracted.
+    // INV-VAN-PROFIT-REP-REPORTING + INV-VAN-FIELD-RETURNS-IN-REPORTS:
+    // cogs_total is stored NET of returned-items COGS (both standard
+    // return_documents and approved van_field_returns), so gross profit
+    // reconciles from the stored row: (sales_total − returns_total) − cogs_total.
     const cogsTotal = this.toBookMoney(
-      Number(cogsRow?.cogs_total || 0) - Number(returnedCogsRow?.returned_cogs_total || 0),
+      Number(cogsRow?.cogs_total || 0) -
+        Number(returnedCogsRow?.returned_cogs_total || 0) -
+        vanFieldReturnsSummary.returnedCogs,
       bookDigits,
     );
-    const returnsCount = Number(returnsRow?.returns_count || 0);
-    const returnsTotal = this.toBookMoney(returnsRow?.returns_total, bookDigits);
+    const returnsCount = Number(returnsRow?.returns_count || 0) + vanFieldReturnsSummary.count;
+    const returnsTotal = this.toBookMoney(
+      Number(returnsRow?.returns_total || 0) + vanFieldReturnsSummary.total,
+      bookDigits,
+    );
     const grossProfit = this.toBookMoney(salesTotal - returnsTotal - cogsTotal, bookDigits);
     const expensesTotal = this.toBookMoney(expensesRow?.expenses_total, bookDigits);
     const netProfit = this.toBookMoney(grossProfit - expensesTotal, bookDigits);

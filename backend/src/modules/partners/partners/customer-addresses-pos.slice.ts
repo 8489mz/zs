@@ -2,6 +2,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
+import { listRepScopedCustomerIds, resolveRestrictedRepId } from '../../../common/utils/rep-linked-user.util';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { type RawBuilder } from 'kysely';
@@ -29,11 +30,22 @@ export class CustomerAddressesPosSlice {
   private async getCustomerAddresses(id: number, actor: AuthContext): Promise<string[]> {
     return this.bound.getCustomerAddresses(id, actor);
   }
+  private async assertRepCustomerScope(id: number, actor: AuthContext): Promise<void> {
+    const restrictedRepId = await resolveRestrictedRepId(this.db, this.tenantId(actor), actor);
+    if (restrictedRepId !== null) {
+      const allowedIds = await listRepScopedCustomerIds(this.db, this.tenantId(actor), restrictedRepId);
+      if (!allowedIds.has(Number(id))) {
+        throw new AppError('غير مصرح للمندوب بالوصول إلى بيانات عميل غير مسند إليه', 'REP_CUSTOMER_SCOPE_FORBIDDEN', 403);
+      }
+    }
+  }
+
   async addCustomerAddress(
     id: number,
     newAddress: string,
     actor: AuthContext,
   ): Promise<{ ok: boolean; addresses: string[] }> {
+    await this.assertRepCustomerScope(id, actor);
     const trimmed = String(newAddress || '').trim();
     if (!trimmed) throw new AppError('Address is required', 'ADDRESS_REQUIRED', 400);
 
@@ -86,6 +98,7 @@ export class CustomerAddressesPosSlice {
     addressToDelete: string,
     actor: AuthContext,
   ): Promise<{ ok: boolean; addresses: string[] }> {
+    await this.assertRepCustomerScope(id, actor);
     const target = String(addressToDelete || '').trim();
     if (!target) throw new AppError('Address to delete is required', 'ADDRESS_REQUIRED', 400);
 
@@ -135,6 +148,7 @@ export class CustomerAddressesPosSlice {
   }
 
   async getCustomerPosSummary(id: number, actor: AuthContext): Promise<Record<string, unknown>> {
+    await this.assertRepCustomerScope(id, actor);
     const customer = await this.db
       .selectFrom('customers')
       .select([

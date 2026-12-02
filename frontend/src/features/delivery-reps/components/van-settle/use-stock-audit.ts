@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { VanStockItem } from './van-settle-types';
 
 export function useStockAudit({ inventory }: { inventory: VanStockItem[] }) {
-  const [showStockAudit, setShowStockAudit] = useState<boolean>(false);
+  const [showStockAudit, setShowStockAudit] = useState<boolean>(() => inventory.length > 0);
   const [countedStockMap, setCountedStockMap] = useState<Record<number, string>>({});
   const [stockAuditSearch, setStockAuditSearch] = useState<string>('');
   // INV-VAN-SELF-SETTLE-PIN-REQUIRED: explicit supervisor approval to
@@ -10,6 +10,12 @@ export function useStockAudit({ inventory }: { inventory: VanStockItem[] }) {
   // supervisor authorizes it with the PIN at settle time. Merely not
   // unloading never approves it.
   const [nightStockApproved, setNightStockApproved] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (inventory.length > 0) {
+      setShowStockAudit(true);
+    }
+  }, [inventory.length]);
 
   const handleMatchAllStock = () => {
     const nextMap: Record<number, string> = {};

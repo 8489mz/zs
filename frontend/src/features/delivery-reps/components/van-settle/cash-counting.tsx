@@ -121,10 +121,10 @@ export const CashCounting: React.FC<CashCountingProps> = ({
               {perDayDue.map((day) => (
                 <div key={day.businessDay} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155', minWidth: '92px', whiteSpace: 'nowrap' }}>
-                    {t('delivery_reps.van_settle_tab.s37', "يوم")} {day.businessDay}
+                    {t('delivery_reps.van_settle_tab.perDayLabel', "يوم")} {day.businessDay}
                   </span>
                   <span style={{ fontSize: '11px', color: '#64748b', whiteSpace: 'nowrap' }}>
-                    {t('delivery_reps.van_settle_tab.s38', "مستحق")} {Number(day.due || 0).toFixed(2)} <CurrencySymbol />
+                    {t('delivery_reps.van_settle_tab.perDayDue', "مستحق")} {Number(day.due || 0).toFixed(2)} <CurrencySymbol />
                   </span>
                   <input
                     type="number"
@@ -133,7 +133,7 @@ export const CashCounting: React.FC<CashCountingProps> = ({
                     autoComplete="off"
                     value={perDayCash?.[day.businessDay] ?? ''}
                     onChange={(e) => onPerDayCashChange?.(day.businessDay, e.target.value)}
-                    placeholder={t('delivery_reps.van_settle_tab.s39', "المعدود...")}
+                    placeholder={t('delivery_reps.van_settle_tab.perDayPlaceholder', "المعدود...")}
                     style={{ flex: 1, minWidth: 0, height: '34px', border: '1.5px solid #cbd5e1', borderRadius: '8px', padding: '0 10px', fontSize: '13px', fontWeight: 800, color: '#0f172a', boxSizing: 'border-box', outline: 'none' }}
                   />
                 </div>

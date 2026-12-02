@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { deliveryRepsApi, type DeliveryRep } from '@/shared/api/delivery-reps.api';
+import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { Button } from '@/shared/ui/button';
 import { systemAlert } from '@/shared/components/system-alert';
 import { TruckIcon, LayersIcon } from '@/shared/components/icons/AppIcons';
@@ -57,11 +58,19 @@ function DeliveryMotorcycleIcon({ isSelected }: { isSelected: boolean }) {
   );
 }
 
-export function DeliveryRepsList({ selectedRepId, onSelectRep }: { selectedRepId: number | null, onSelectRep: (id: number) => void }) {
+export function DeliveryRepsList({ selectedRepId, onSelectRep, readOnly = false }: { selectedRepId: number | null, onSelectRep: (id: number) => void, readOnly?: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRep, setEditingRep] = useState<DeliveryRep | null>(null);
+  const canManageVanAdmin = useHasAnyPermission('deliveryRepsAdmin');
+  const linkedMeQuery = useQuery({
+    queryKey: ['delivery-reps', 'linked-me'],
+    queryFn: deliveryRepsApi.linkedMe,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const canMutateReps = !readOnly && !(linkedMeQuery.data?.linkedRepId != null && !canManageVanAdmin);
 
   const repsQuery = useQuery({
     queryKey: ['delivery-reps'],
@@ -96,9 +105,11 @@ export function DeliveryRepsList({ selectedRepId, onSelectRep }: { selectedRepId
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div style={{ padding: '12px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {canMutateReps && (
         <Button variant="primary" style={{ width: '100%', background: '#170e5e' }} onClick={startAdd}>
           {t('shared.delivery_reps.delivery_reps_list.s0', "+ إضافة مندوب جديد")}
         </Button>
+        )}
         <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#1e293b' }}>
             <div>
@@ -230,7 +241,7 @@ export function DeliveryRepsList({ selectedRepId, onSelectRep }: { selectedRepId
                 )}
               </div>
               
-              {isSelected && (
+              {isSelected && canMutateReps && (
                 <div style={{ display: 'flex', gap: '6px', marginTop: '4px', borderTop: '1px solid #f1f5f9', paddingTop: '8px' }}>
                   <Button variant="secondary" style={{ flex: 1, fontSize: '11px', padding: '4px' }} onClick={(e) => { e.stopPropagation(); startEdit(rep); }}>
                     {t('shared.delivery_reps.delivery_reps_list.s17', "تعديل البيانات")}

@@ -66,11 +66,11 @@ export async function computeShiftCustomerCollectionsByChannel(
     instapay_count?: string | number | null;
   }>`
     select
-      coalesce(sum(case when coalesce(cp.payment_channel, 'cash') = 'cash' then cp.amount else 0 end), 0) as cash_total,
+      coalesce(sum(case when coalesce(cp.payment_channel, 'cash') = 'cash' and nullif(to_jsonb(cp)->>'van_trip_id', '') is null then cp.amount else 0 end), 0) as cash_total,
       coalesce(sum(case when coalesce(cp.payment_channel, 'cash') = 'card' then cp.amount else 0 end), 0) as card_total,
       coalesce(sum(case when coalesce(cp.payment_channel, 'cash') = 'wallet' then cp.amount else 0 end), 0) as wallet_total,
       coalesce(sum(case when coalesce(cp.payment_channel, 'cash') = 'instapay' then cp.amount else 0 end), 0) as instapay_total,
-      coalesce(sum(case when coalesce(cp.payment_channel, 'cash') = 'cash' then 1 else 0 end), 0)::int as cash_count,
+      coalesce(sum(case when coalesce(cp.payment_channel, 'cash') = 'cash' and nullif(to_jsonb(cp)->>'van_trip_id', '') is null then 1 else 0 end), 0)::int as cash_count,
       coalesce(sum(case when coalesce(cp.payment_channel, 'cash') = 'card' then 1 else 0 end), 0)::int as card_count,
       coalesce(sum(case when coalesce(cp.payment_channel, 'cash') = 'wallet' then 1 else 0 end), 0)::int as wallet_count,
       coalesce(sum(case when coalesce(cp.payment_channel, 'cash') = 'instapay' then 1 else 0 end), 0)::int as instapay_count

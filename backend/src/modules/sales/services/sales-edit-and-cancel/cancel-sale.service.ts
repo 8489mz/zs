@@ -316,7 +316,12 @@ export class CancelSaleService {
           : sale.payment_channel === 'cash'
             ? originalPaid
             : 0;
-      if (cashRefundTotal > 0) {
+      // INV-POS-VAN-TRIP-NO-DOUBLE-COUNT: a cash sale on an open van trip
+      // never entered any cashier drawer (its cash sat in rep custody and
+      // its trip counter was already decremented above), so cancelling it
+      // must not withdraw cash from a drawer or demand an open shift.
+      const isUnsettledVanRepCash = Boolean(tripOpen && String(sale.collection_status || '') === 'prepaid_by_rep');
+      if (cashRefundTotal > 0 && !isUnsettledVanRepCash) {
         // INV-CROSS-SHIFT-CANCEL-CASH-ATTRIBUTION: the refund belongs
         // to the shift that took the sale's cash — the opener's shift
         // whose window contains the sale, branch-scoped like the

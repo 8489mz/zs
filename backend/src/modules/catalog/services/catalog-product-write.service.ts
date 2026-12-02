@@ -58,7 +58,10 @@ import { Database } from '../../../database/database.types';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
-import { resolveRepIdForUser } from '../../../common/utils/rep-linked-user.util';
+import {
+  assertActorIsNotLinkedRep as assertNotLinkedRepCommon,
+  resolveRepIdForUser,
+} from '../../../common/utils/rep-linked-user.util';
 import { InventoryScopeService } from '../../inventory/services/inventory-scope.service';
 import { StorefrontMediaService } from '../../storefront/storefront-media.service';
 import { NormalizedFashionVariant, NormalizedProductOffer, NormalizedUpsertProduct, UpsertProductDto } from '../dto/upsert-product.dto';
@@ -826,6 +829,7 @@ export class CatalogProductWriteService {
   }
 
   async deleteProduct(id: number, actor: AuthContext): Promise<Record<string, unknown>> {
+    await assertNotLinkedRepCommon(this.db, this.tenantId(actor), actor);
     try {
       await this.db.transaction().execute(async (trx) => {
         const product = await trx.selectFrom('products').select(['id', 'stock_qty']).where('id', '=', id).where(this.tenantPredicate(actor)).executeTakeFirst();

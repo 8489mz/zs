@@ -1,10 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from '@/shared/components/page-header';
 import { FormSection } from '@/shared/components/form-section';
 import { UsersIcon, TruckIcon, SlidersIcon } from '@/shared/components/icons/AppIcons';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useHasAnyPermission } from '@/shared/hooks/use-permission';
+import { deliveryRepsApi } from '@/shared/api/delivery-reps.api';
 import { DeliveryRepsList } from '../components/DeliveryRepsList';
 import { DeliveryRepOrders } from '../components/DeliveryRepOrders';
 import { DeliveryRepSettlements } from '../components/DeliveryRepSettlements';
@@ -16,6 +19,15 @@ export default function DeliveryRepsPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: settings } = useSettingsQuery();
+  const canManageVanAdmin = useHasAnyPermission('deliveryRepsAdmin');
+  const linkedMeQuery = useQuery({
+    queryKey: ['delivery-reps', 'linked-me'],
+    queryFn: deliveryRepsApi.linkedMe,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const linkedRepId = linkedMeQuery.data?.linkedRepId ?? null;
+  const isRestrictedLinkedRep = linkedRepId !== null && !canManageVanAdmin;
 
   const isVanSalesActive = Boolean(
     settings?.vanSalesModuleEnabled === true ||
@@ -23,14 +35,23 @@ export default function DeliveryRepsPage() {
   );
 
   const rawTab = searchParams.get('tab');
-  const mainTab = (rawTab === 'trips' && !isVanSalesActive)
+  const mainTab = isRestrictedLinkedRep
     ? 'couriers'
-    : ((rawTab as 'couriers' | 'fleet' | 'trips') || 'couriers');
+    : (rawTab === 'trips' && !isVanSalesActive)
+      ? 'couriers'
+      : ((rawTab as 'couriers' | 'fleet' | 'trips') || 'couriers');
 
   const [selectedRepId, setSelectedRepId] = useState<number | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<'orders' | 'settlements' | 'performance'>('performance');
 
+  useEffect(() => {
+    if (isRestrictedLinkedRep && linkedRepId !== null && selectedRepId !== linkedRepId) {
+      setSelectedRepId(linkedRepId);
+    }
+  }, [isRestrictedLinkedRep, linkedRepId, selectedRepId]);
+
   const setMainTab = (tab: 'couriers' | 'fleet' | 'trips') => {
+    if (isRestrictedLinkedRep && tab !== 'couriers') return;
     setSearchParams((prev) => {
       const p = new URLSearchParams(prev);
       p.set('tab', tab);
@@ -45,19 +66,21 @@ export default function DeliveryRepsPage() {
       subtitle: t('delivery_reps.delivery_reps_page.s3', "طلبات الدليفري والتسويات"),
       icon: <UsersIcon size={16} />,
     },
-    {
-      key: 'fleet' as const,
-      label: t('delivery_reps.delivery_reps_page.s4', "مركبات وأسطول التوصيل"),
-      subtitle: t('delivery_reps.delivery_reps_page.s5', "السيارات والدراجات وتعيين السائقين"),
-      icon: <TruckIcon size={16} />,
-    },
-    ...(isVanSalesActive ? [
+    ...(!isRestrictedLinkedRep ? [
       {
-        key: 'trips' as const,
-        label: t('delivery_reps.delivery_reps_page.s6', "رحلات وورديات مبيعات الفان"),
-        subtitle: t('delivery_reps.delivery_reps_page.s7', "المبيعات الميدانية، العداد، والكاش"),
-        icon: <SlidersIcon size={16} />,
-      }
+        key: 'fleet' as const,
+        label: t('delivery_reps.delivery_reps_page.s4', "مركبات وأسطول التوصيل"),
+        subtitle: t('delivery_reps.delivery_reps_page.s5', "السيارات والدراجات وتعيين السائقين"),
+        icon: <TruckIcon size={16} />,
+      },
+      ...(isVanSalesActive ? [
+        {
+          key: 'trips' as const,
+          label: t('delivery_reps.delivery_reps_page.s6', "رحلات وورديات مبيعات الفان"),
+          subtitle: t('delivery_reps.delivery_reps_page.s7', "المبيعات الميدانية، العداد، والكاش"),
+          icon: <SlidersIcon size={16} />,
+        }
+      ] : []),
     ] : []),
   ];
 
@@ -143,6 +166,7 @@ export default function DeliveryRepsPage() {
               <DeliveryRepsList 
                 selectedRepId={selectedRepId} 
                 onSelectRep={(id) => { setSelectedRepId(id); setActiveSubTab('performance'); }} 
+                readOnly={isRestrictedLinkedRep}
               />
             </div>
           </FormSection>

@@ -10,6 +10,7 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 import { resolveTenantDayRange } from '../../reports/helpers/reports-range.helper';
+import { resolveRestrictedRepId } from '../../../common/utils/rep-linked-user.util';
 import { SalesAuthorizationService } from './sales-authorization.service';
 
 @Injectable()
@@ -134,6 +135,16 @@ export class SalesQueryService {
 
     if (dateRange.from) qb = qb.where('s.created_at', '>=', dateRange.from);
     if (dateRange.to) qb = qb.where('s.created_at', '<=', dateRange.to);
+
+    const restrictedRepId = await resolveRestrictedRepId(this.db, tenantId, auth);
+    if (restrictedRepId !== null) {
+      qb = qb.where((eb) =>
+        eb.or([
+          eb('s.delivery_rep_id', '=', restrictedRepId),
+          ...(auth.userId ? [eb('s.created_by', '=', Number(auth.userId))] : []),
+        ]),
+      );
+    }
 
     if (search) {
       const cleanSearch = search.replace(/[-\/_.\s]/g, '');
@@ -484,6 +495,16 @@ export class SalesQueryService {
     ]);
 
     if (!sale) throw new AppError('Sale not found', 'SALE_NOT_FOUND', 404);
+
+    const restrictedRepId = await resolveRestrictedRepId(this.db, scope.tenantId, auth);
+    if (restrictedRepId !== null) {
+      const saleRepId = Number(sale.delivery_rep_id || 0);
+      const saleCreatedBy = Number(sale.created_by_id || 0);
+      const actorUserId = Number(auth.userId || 0);
+      if (saleRepId !== restrictedRepId && !(actorUserId > 0 && saleCreatedBy === actorUserId)) {
+        throw new AppError('غير مصرح لك بالاطلاع على فاتورة مندوب آخر', 'REP_SALE_SCOPE_FORBIDDEN', 403);
+      }
+    }
 
     const [mappedSale] = await this.hydrateSales([sale as unknown as Record<string, unknown>], auth, {
       skipLinkedReturns: options?.skipLinkedReturns,

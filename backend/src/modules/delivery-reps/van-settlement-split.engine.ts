@@ -33,7 +33,7 @@ export interface PerDayCashInput {
 }
 
 export interface TripCashRow {
-  kind: 'sale' | 'collection' | 'refund';
+  kind: 'sale' | 'collection' | 'refund' | 'expense';
   id: number;
   createdAt: Date | string;
   /** Cash the rep holds from this row (already the cash portion). */
@@ -50,7 +50,8 @@ export interface DayBucket {
   cashSales: number;
   collections: number;
   refunds: number;
-  /** Cash the rep holds for this day: cashSales + collections - refunds. */
+  expenses?: number;
+  /** Cash the rep holds for this day: cashSales + collections - refunds - expenses. */
   due: number;
   sales: DayBucketItem[];
   payments: DayBucketItem[];
@@ -142,8 +143,16 @@ export function sumPerDayCash(days: PerDayCashInput[], bookDigits: MoneyDigits):
  * credit leg is always written in the same transaction as the sale,
  * so a missing row means creditOwed was 0.
  */
+const NON_CASH_CHANNELS = new Set(['card', 'instapay', 'wallet', 'bank', 'bank_transfer', 'vodafone_cash']);
+
 export function cashPortionOfSale(
-  sale: { paymentType?: string | null; paymentChannel?: string | null; total: number; creditOwed?: number },
+  sale: {
+    paymentType?: string | null;
+    paymentChannel?: string | null;
+    total: number;
+    creditOwed?: number;
+    cashPaymentsTotal?: number | null;
+  },
   bookDigits: MoneyDigits,
 ): number {
   const total = roundMoney(Number(sale.total || 0), bookDigits);
@@ -153,10 +162,17 @@ export function cashPortionOfSale(
   const type = String(sale.paymentType || '')
     .trim()
     .toLowerCase();
-  if (channel === 'cash' || type === 'cash') return total;
+  // Explicitly non-cash single-tender channels never sit in the rep's pocket
+  // even when legacy POS rows store payment_type = 'cash' with an electronic
+  // payment_channel ('card', 'instapay', 'wallet', etc.).
+  if (NON_CASH_CHANNELS.has(channel)) return 0;
   if (type === 'split' || channel === 'mixed') {
+    if (sale.cashPaymentsTotal != null && Number.isFinite(Number(sale.cashPaymentsTotal))) {
+      return roundMoney(Math.max(0, Number(sale.cashPaymentsTotal)), bookDigits);
+    }
     return roundMoney(Math.max(0, total - Number(sale.creditOwed || 0)), bookDigits);
   }
+  if (channel === 'cash' || (type === 'cash' && !channel)) return total;
   return 0;
 }
 
@@ -176,6 +192,7 @@ export function bucketTripCashByDay(rows: TripCashRow[], timezone: string, bookD
         cashSales: 0,
         collections: 0,
         refunds: 0,
+        expenses: 0,
         due: 0,
         sales: [],
         payments: [],
@@ -196,6 +213,8 @@ export function bucketTripCashByDay(rows: TripCashRow[], timezone: string, bookD
       bucket.collections = roundMoney(bucket.collections + amount, bookDigits);
       bucket.payments.push({ id: Number(row.id), amount });
       bucket.paymentIds.push(Number(row.id));
+    } else if (row.kind === 'expense') {
+      bucket.expenses = roundMoney((bucket.expenses || 0) + amount, bookDigits);
     } else {
       bucket.refunds = roundMoney(bucket.refunds + amount, bookDigits);
       bucket.refundItems.push({ id: Number(row.id), amount });
@@ -205,7 +224,7 @@ export function bucketTripCashByDay(rows: TripCashRow[], timezone: string, bookD
   }
   const out = [...byDay.values()].sort((a, b) => (a.businessDay < b.businessDay ? -1 : 1));
   for (const bucket of out) {
-    bucket.due = roundMoney(bucket.cashSales + bucket.collections - bucket.refunds, bookDigits);
+    bucket.due = roundMoney(bucket.cashSales + bucket.collections - bucket.refunds - (bucket.expenses || 0), bookDigits);
   }
   return out;
 }

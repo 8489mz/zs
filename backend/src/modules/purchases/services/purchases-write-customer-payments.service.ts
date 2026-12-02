@@ -365,18 +365,26 @@ export class PurchasesWriteCustomerPaymentsService {
             422,
           );
         }
-        await this.financeService.addTreasuryTransaction(
-          trx,
-          'customer_payment',
-          amount,
-          fullDesc,
-          'customer_payment',
-          paymentId,
-          auth,
-          branchId,
-          locationId,
-          payload.paymentChannel || 'cash',
-        );
+        // INV-POS-VAN-TRIP-NO-DOUBLE-COUNT: cash collected by a rep on an
+        // open van trip sits in rep custody (van_sales_trips.cash_collected)
+        // and enters treasury once at trip settlement (rep_cash_remittance).
+        // Writing a cash treasury row here would double-count drawer/treasury
+        // cash alongside settleTrip. Electronic channels still record directly.
+        const isCashOnVanTrip = vanTripId != null && (payload.paymentChannel || 'cash') === 'cash';
+        if (!isCashOnVanTrip) {
+          await this.financeService.addTreasuryTransaction(
+            trx,
+            'customer_payment',
+            amount,
+            fullDesc,
+            'customer_payment',
+            paymentId,
+            auth,
+            branchId,
+            locationId,
+            payload.paymentChannel || 'cash',
+          );
+        }
         const posting = await this.accountingPosting.postCustomerPayment(trx, paymentId, auth, docNo);
         if (!posting.journalEntryId)
           throw new AppError(`Customer payment ${paymentId} has no journal entry`, 'LEDGER_POSTING_MISSING', 500);

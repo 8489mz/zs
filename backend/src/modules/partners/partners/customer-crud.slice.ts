@@ -6,6 +6,11 @@ import { AppError } from '../../../common/errors/app-error';
 import { UpsertCustomerDto } from '../dto/upsert-customer.dto';
 import { validateAndNormalizePhone } from '../../../core/utils/phone-utils';
 import { extractCustomerVisitDays } from '../../delivery-reps/van-routes-schedule.util';
+import {
+  extractAssignedRepIdsFromMetadata,
+  listRepScopedCustomerIds,
+  resolveRestrictedRepId,
+} from '../../../common/utils/rep-linked-user.util';
 import type { RawBuilder } from 'kysely';
 
 export interface CustomerCrudSliceBoundDeps {
@@ -166,6 +171,7 @@ export class CustomerCrudSlice {
     // refused before anything is written; an inactive list id is
     // stored (assignment preserved for reactivation).
     const priceListId = await this.resolveAssignablePriceListId(payload.priceListId, actor);
+    const restrictedRepId = await resolveRestrictedRepId(this.db, this.tenantId(actor), actor);
 
     const inserted = await this.db.transaction().execute(async (trx) => {
       const inserted = await trx
@@ -198,6 +204,15 @@ export class CustomerCrudSlice {
         customer_code: customerCode,
         code: customerCode,
       };
+      if (restrictedRepId !== null) {
+        const mergedRepIds = Array.from(
+          new Set([...extractAssignedRepIdsFromMetadata(initialMeta), restrictedRepId]),
+        );
+        initialMeta.assigned_rep_ids = mergedRepIds;
+        if (!initialMeta.assigned_rep_id) {
+          initialMeta.assigned_rep_id = restrictedRepId;
+        }
+      }
       if (initialMeta.visit_day !== undefined || initialMeta.visit_days !== undefined) {
         const { visitDays, visitDay } = extractCustomerVisitDays(initialMeta);
         initialMeta.visit_days = visitDays;
@@ -235,9 +250,16 @@ export class CustomerCrudSlice {
   }
 
   async updateCustomer(id: number, payload: UpsertCustomerDto, actor: AuthContext): Promise<Record<string, unknown>> {
+    const restrictedRepId = await resolveRestrictedRepId(this.db, this.tenantId(actor), actor);
+    if (restrictedRepId !== null) {
+      const allowedIds = await listRepScopedCustomerIds(this.db, this.tenantId(actor), restrictedRepId);
+      if (!allowedIds.has(Number(id))) {
+        throw new AppError('غير مصرح للمندوب بتعديل بيانات عميل غير مسند إليه', 'REP_CUSTOMER_SCOPE_FORBIDDEN', 403);
+      }
+    }
     const existing = await this.db
       .selectFrom('customers')
-      .select(['id', 'phone', 'balance', 'store_credit_balance'])
+      .select(['id', 'phone', 'balance', 'store_credit_balance', 'metadata', 'price_list_id'])
       .where('id', '=', id)
       .where('is_active', '=', true)
       .where(this.tenantPredicate(actor))
@@ -292,9 +314,41 @@ export class CustomerCrudSlice {
       payload.priceListId !== undefined
         ? await this.resolveAssignablePriceListId(payload.priceListId, actor)
         : undefined;
+    if (
+      restrictedRepId !== null &&
+      priceListId !== undefined &&
+      Number(priceListId || 0) !== Number((existing as any).price_list_id || 0)
+    ) {
+      throw new AppError('غير مصرح للمندوب بتعديل قائمة أسعار العميل', 'REP_PRICE_LIST_EDIT_FORBIDDEN', 403);
+    }
 
-    const metaToSave: any = payload.metadata ? { ...payload.metadata } : null;
+    let existingMetaObj: Record<string, unknown> = {};
+    if (typeof (existing as any).metadata === 'string') {
+      try {
+        const parsed = JSON.parse((existing as any).metadata);
+        if (parsed && typeof parsed === 'object') existingMetaObj = parsed as Record<string, unknown>;
+      } catch {
+        existingMetaObj = {};
+      }
+    } else if ((existing as any).metadata && typeof (existing as any).metadata === 'object') {
+      existingMetaObj = { ...((existing as any).metadata as Record<string, unknown>) };
+    }
+
+    const metaToSave: any = payload.metadata
+      ? { ...(restrictedRepId !== null ? existingMetaObj : {}), ...payload.metadata }
+      : restrictedRepId !== null && Object.keys(existingMetaObj).length > 0
+        ? { ...existingMetaObj }
+        : null;
     if (metaToSave && typeof metaToSave === 'object') {
+      if (restrictedRepId !== null) {
+        const preservedRepIds = Array.from(
+          new Set([...extractAssignedRepIdsFromMetadata(existingMetaObj), restrictedRepId]),
+        );
+        metaToSave.assigned_rep_ids = preservedRepIds;
+        if (!metaToSave.assigned_rep_id) {
+          metaToSave.assigned_rep_id = (existingMetaObj.assigned_rep_id as number | undefined) ?? restrictedRepId;
+        }
+      }
       if (metaToSave.visit_day !== undefined || metaToSave.visit_days !== undefined) {
         const { visitDays, visitDay } = extractCustomerVisitDays(metaToSave);
         metaToSave.visit_days = visitDays;
@@ -341,6 +395,10 @@ export class CustomerCrudSlice {
   }
 
   async deleteCustomer(id: number, actor: AuthContext): Promise<Record<string, unknown>> {
+    const restrictedRepId = await resolveRestrictedRepId(this.db, this.tenantId(actor), actor);
+    if (restrictedRepId !== null) {
+      throw new AppError('غير مصرح للمندوب بحذف أو تعطيل العملاء', 'REP_CUSTOMER_DELETE_FORBIDDEN', 403);
+    }
     const customer = await this.db
       .selectFrom('customers')
       .select(['id', 'balance', 'store_credit_balance'])

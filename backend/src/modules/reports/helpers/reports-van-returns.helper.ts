@@ -1,0 +1,225 @@
+import { type Kysely, sql } from '../../../database/kysely';
+import { Database } from '../../../database/database.types';
+import { discountedSaleSql } from '../../../common/utils/sales-discount-filter.helper';
+import { todayTenantDate } from '../../../common/utils/tenant-timezone.util';
+import { ReportRangeQueryDto } from '../dto/report-query.dto';
+
+export interface ApprovedVanFieldReturnsSummary {
+  count: number;
+  total: number;
+  returnedCogs: number;
+  byDay: Array<{ bucket: string; total: number }>;
+}
+
+type VanFieldReturnItemJson = {
+  productId?: number | string | null;
+  qty?: number | string | null;
+  saleItemId?: number | string | null;
+  unitMultiplier?: number | string | null;
+  costPrice?: number | string | null;
+};
+
+function parseItemsJson(raw: unknown): VanFieldReturnItemJson[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw as VanFieldReturnItemJson[];
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as VanFieldReturnItemJson[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+/**
+ * INV-VAN-FIELD-RETURNS-IN-REPORTS: computes approved van field returns
+ * (`van_field_returns.status = 'approved'`) for a tenant & date range, using
+ * the exact same scope filters (`branchId`, `locationId`, `userId`,
+ * `deliveryRepId`, `discountedOnly`) as `buildReportSummaryAggregates`.
+ *
+ * Returned COGS mirrors `postVanFieldReturn` / `buildReportSummaryAggregates`:
+ * frozen `sale_items.cost_price` (already per sold unit) when matched via
+ * `saleItemId` or unique `(sale_id, product_id)`, else `products.cost_price *
+ * unitMultiplier`. Uses batched Map lookups (zero N+1 scans) and checks
+ * `to_regclass` so minimal unit-test harnesses without `van_field_returns`
+ * safely get zero.
+ */
+export async function fetchApprovedVanFieldReturnsSummary(args: {
+  db: Kysely<Database>;
+  tenantId: string;
+  fromDate: Date;
+  toDate: Date;
+  query?: ReportRangeQueryDto;
+  branchId?: number;
+  timezone?: string;
+}): Promise<ApprovedVanFieldReturnsSummary> {
+  const { db, tenantId, fromDate, toDate, query, timezone } = args;
+  const empty: ApprovedVanFieldReturnsSummary = { count: 0, total: 0, returnedCogs: 0, byDay: [] };
+  const anyDb = db as any;
+  if (typeof anyDb?.executeQuery !== 'function') return empty;
+
+  const reg = await sql<{ tbl: string | null }>`
+    select to_regclass('public.van_field_returns')::text as tbl
+  `.execute(db);
+  if (!reg.rows?.[0]?.tbl) return empty;
+
+  const branchIdNum =
+    args.branchId != null && Number(args.branchId) > 0
+      ? Number(args.branchId)
+      : query?.branchId != null && Number(query.branchId) > 0
+        ? Number(query.branchId)
+        : null;
+  const locationIdNum = query?.locationId != null && Number(query.locationId) > 0 ? Number(query.locationId) : null;
+  const rawUserId = query?.userId ?? (query as Record<string, unknown> | undefined)?.createdBy;
+  const userIdNum = rawUserId != null && Number(rawUserId) > 0 ? Number(rawUserId) : null;
+  const repIdNum = query?.deliveryRepId != null && Number(query.deliveryRepId) > 0 ? Number(query.deliveryRepId) : null;
+  const discountedOnly = query?.discountedOnly === true;
+
+  let qb = anyDb
+    .selectFrom('van_field_returns as vfr')
+    .leftJoin('sales as s', (j: any) => j.onRef('s.id', '=', 'vfr.sale_id').onRef('s.tenant_id', '=', 'vfr.tenant_id'))
+    .leftJoin('van_sales_trips as vt', (j: any) =>
+      j.onRef('vt.id', '=', 'vfr.trip_id').onRef('vt.tenant_id', '=', 'vfr.tenant_id'),
+    )
+    .leftJoin('stock_locations as van_loc', (j: any) =>
+      j.onRef('van_loc.id', '=', 'vt.van_location_id').onRef('van_loc.tenant_id', '=', 'vfr.tenant_id'),
+    )
+    .select([
+      'vfr.id',
+      'vfr.sale_id',
+      'vfr.total_amount',
+      'vfr.items_json',
+      sql<Date>`coalesce(vfr.approved_at, vfr.created_at)`.as('effective_at'),
+    ])
+    .where('vfr.tenant_id', '=', tenantId)
+    .where('vfr.status', '=', 'approved')
+    .where(sql<boolean>`coalesce(vfr.approved_at, vfr.created_at) >= ${fromDate}`)
+    .where(sql<boolean>`coalesce(vfr.approved_at, vfr.created_at) <= ${toDate}`);
+
+  if (branchIdNum != null) {
+    qb = qb.where(sql<boolean>`coalesce(s.branch_id, van_loc.branch_id) = ${branchIdNum}`);
+  }
+  if (locationIdNum != null) {
+    qb = qb.where(sql<boolean>`coalesce(s.location_id, vt.van_location_id) = ${locationIdNum}`);
+  }
+  if (userIdNum != null) {
+    qb = qb.where('s.created_by', '=', userIdNum);
+  }
+  if (repIdNum != null) {
+    qb = qb.where(sql<boolean>`(vfr.rep_id = ${repIdNum} or s.delivery_rep_id = ${repIdNum})`);
+  }
+  if (discountedOnly) {
+    qb = qb.where('s.id', 'is not', null).where(discountedSaleSql('s'));
+  }
+
+  const rows = (await qb.execute()) as Array<{
+    id: unknown;
+    sale_id: unknown;
+    total_amount: unknown;
+    items_json: unknown;
+    effective_at: Date | string;
+  }>;
+
+  if (!rows.length) return empty;
+
+  let total = 0;
+  const dayMap = new Map<string, number>();
+  const parsedByRow: Array<{ saleId: number | null; items: VanFieldReturnItemJson[] }> = [];
+  const saleIds = new Set<number>();
+  const productIds = new Set<number>();
+
+  for (const r of rows) {
+    const amt = Number(r.total_amount || 0);
+    total += amt;
+    if (timezone && r.effective_at) {
+      const dt = r.effective_at instanceof Date ? r.effective_at : new Date(r.effective_at);
+      if (!Number.isNaN(dt.getTime())) {
+        const key = todayTenantDate(timezone, dt);
+        dayMap.set(key, (dayMap.get(key) || 0) + amt);
+      }
+    }
+    const saleId = Number(r.sale_id || 0) > 0 ? Number(r.sale_id) : null;
+    const items = parseItemsJson(r.items_json);
+    parsedByRow.push({ saleId, items });
+    if (saleId) saleIds.add(saleId);
+    for (const it of items) {
+      const pid = Number(it.productId || 0);
+      if (pid > 0) productIds.add(pid);
+    }
+  }
+
+  const saleItemById = new Map<number, { productId: number; costPrice: number }>();
+  const saleItemsBySaleAndProduct = new Map<string, Array<{ costPrice: number }>>();
+  if (saleIds.size > 0) {
+    const saleItemRows = await anyDb
+      .selectFrom('sale_items')
+      .select(['id', 'sale_id', 'product_id', 'cost_price'])
+      .where('tenant_id', '=', tenantId)
+      .where('sale_id', 'in', [...saleIds])
+      .execute();
+    for (const si of saleItemRows as Array<Record<string, unknown>>) {
+      const id = Number(si.id);
+      const sId = Number(si.sale_id);
+      const pId = Number(si.product_id);
+      const costPrice = Number(si.cost_price || 0);
+      saleItemById.set(id, { productId: pId, costPrice });
+      const key = `${sId}:${pId}`;
+      const list = saleItemsBySaleAndProduct.get(key);
+      if (list) list.push({ costPrice });
+      else saleItemsBySaleAndProduct.set(key, [{ costPrice }]);
+    }
+  }
+
+  const productCostById = new Map<number, number>();
+  if (productIds.size > 0) {
+    const prodRows = await anyDb
+      .selectFrom('products')
+      .select(['id', 'cost_price'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', [...productIds])
+      .execute();
+    for (const p of prodRows as Array<Record<string, unknown>>) {
+      productCostById.set(Number(p.id), Number(p.cost_price || 0));
+    }
+  }
+
+  let returnedCogs = 0;
+  for (const entry of parsedByRow) {
+    for (const item of entry.items) {
+      const qty = Number(item.qty || 0);
+      if (!(qty > 0)) continue;
+      const pid = Number(item.productId || 0);
+      const saleItemId = Number(item.saleItemId || 0);
+      const multiplier = Number(item.unitMultiplier || 1) > 0 ? Number(item.unitMultiplier || 1) : 1;
+
+      if (saleItemId > 0) {
+        const matched = saleItemById.get(saleItemId);
+        if (matched && matched.productId === pid) {
+          returnedCogs += qty * matched.costPrice;
+          continue;
+        }
+      }
+      if (entry.saleId && pid > 0) {
+        const candidates = saleItemsBySaleAndProduct.get(`${entry.saleId}:${pid}`);
+        if (candidates && candidates.length === 1) {
+          returnedCogs += qty * candidates[0].costPrice;
+          continue;
+        }
+      }
+      const fallbackPieceCost =
+        item.costPrice != null && Number.isFinite(Number(item.costPrice))
+          ? Number(item.costPrice)
+          : productCostById.get(pid) || 0;
+      returnedCogs += qty * multiplier * fallbackPieceCost;
+    }
+  }
+
+  return {
+    count: rows.length,
+    total,
+    returnedCogs,
+    byDay: [...dayMap.entries()].map(([bucket, dayTotal]) => ({ bucket, total: dayTotal })),
+  };
+}

@@ -38,7 +38,21 @@ export interface RepTargetSummary {
 }
 
 export interface TripAdminDetails {
-  trip: VanTripSummary & { repPhone?: string };
+  trip: VanTripSummary & {
+    repPhone?: string;
+    submittedPerDayCash?: Array<{ businessDay: string; countedCash: number }> | string | null;
+  };
+  totalExpenses?: number;
+  expectedCash?: number;
+  dayBuckets?: Array<{
+    businessDay: string;
+    cashSales: number;
+    collections: number;
+    refunds: number;
+    expenses?: number;
+    due: number;
+    hasActivity: boolean;
+  }>;
   sales: Array<{
     id: number;
     docNo: string;
@@ -81,6 +95,7 @@ export interface TripAdminDetails {
     productName: string;
     barcode?: string;
     retailPrice: number;
+    costPrice?: number;
     qty: number;
   }>;
 }

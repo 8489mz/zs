@@ -1,3 +1,5 @@
+import { AppError } from '../errors/app-error';
+
 /**
  * F12 (user decision 2026-12-02): a van rep must NEVER edit any price
  * of any product. The gate is REP IDENTITY, not a permission trim:
@@ -50,4 +52,158 @@ export async function resolveRepIdForUser(
   } catch {
     return null;
   }
+}
+
+export function isAdminOrVanSupervisor(
+  auth: { role?: string | null; permissions?: string[] | null } | null | undefined,
+): boolean {
+  if (!auth) return false;
+  if (auth.role === 'admin' || auth.role === 'super_admin') return true;
+  const perms = Array.isArray(auth.permissions) ? auth.permissions : [];
+  return perms.includes('deliveryRepsAdmin') || perms.includes('*');
+}
+
+/**
+ * Returns the actor's linked rep ID when the actor is a non-supervisor linked rep
+ * whose reads/writes must be isolated to their own scope; returns null for admins,
+ * van supervisors (deliveryRepsAdmin), and non-rep cashiers.
+ */
+export async function resolveRestrictedRepId(
+  dbConn: any,
+  tenantId: string,
+  auth: { userId?: number | null; role?: string | null; permissions?: string[] | null } | null | undefined,
+): Promise<number | null> {
+  if (!auth || isAdminOrVanSupervisor(auth)) return null;
+  return resolveRepIdForUser(dbConn, tenantId, auth.userId);
+}
+
+/**
+ * Hard F12 identity gate for catalog / price-list write endpoints:
+ * any user linked to a delivery_representatives row in the same tenant is blocked
+ * from mutating products, fashion groups, archives, or price lists regardless of
+ * default cashier permissions ('products' / 'canEditPrice').
+ */
+export async function assertActorIsNotLinkedRep(
+  dbConn: any,
+  tenantId: string,
+  auth: { userId?: number | null } | null | undefined,
+  code = 'REP_PRODUCT_EDIT_FORBIDDEN',
+  message = 'المندوب لا يمكنه إضافة أو تعديل الأصناف أو أسعارها.',
+): Promise<void> {
+  const linkedRepId = await resolveRepIdForUser(dbConn, tenantId, auth?.userId);
+  if (linkedRepId !== null) {
+    throw new AppError(message, code, 403);
+  }
+}
+
+export function extractAssignedRepIdsFromMetadata(metadata: unknown): number[] {
+  let metaObj: Record<string, unknown> | null = null;
+  if (typeof metadata === 'string') {
+    try {
+      const parsed = JSON.parse(metadata);
+      if (parsed && typeof parsed === 'object') metaObj = parsed as Record<string, unknown>;
+    } catch {
+      return [];
+    }
+  } else if (metadata && typeof metadata === 'object') {
+    metaObj = metadata as Record<string, unknown>;
+  }
+  if (!metaObj) return [];
+  const ids = new Set<number>();
+  if (Array.isArray(metaObj.assigned_rep_ids)) {
+    for (const raw of metaObj.assigned_rep_ids) {
+      const n = Number(raw);
+      if (Number.isFinite(n) && n > 0) ids.add(n);
+    }
+  }
+  if (metaObj.assigned_rep_id !== undefined && metaObj.assigned_rep_id !== null) {
+    const single = Number(metaObj.assigned_rep_id);
+    if (Number.isFinite(single) && single > 0) ids.add(single);
+  }
+  return Array.from(ids);
+}
+
+/**
+ * Resolves the complete set of customer IDs a linked rep is permitted to view/touch
+ * (matching INV-REP-SCOPED-CUSTOMER-READS): explicitly assigned in customers.metadata
+ * (assigned_rep_id / assigned_rep_ids) OR previously served by the rep via sales,
+ * van_field_visits, sales_orders, or customer_payments.
+ */
+export async function listRepScopedCustomerIds(
+  dbConn: any,
+  tenantId: string,
+  repId: number,
+): Promise<Set<number>> {
+  const allowed = new Set<number>();
+  if (!dbConn || !tenantId || !Number.isFinite(repId) || repId <= 0) return allowed;
+
+  try {
+    const customerRows = await dbConn
+      .selectFrom('customers')
+      .select(['id', 'metadata'])
+      .where('tenant_id', '=', tenantId)
+      .where('is_active', '=', true)
+      .execute();
+    for (const row of customerRows || []) {
+      const cid = Number(row.id);
+      if (cid > 0 && extractAssignedRepIdsFromMetadata(row.metadata).includes(repId)) {
+        allowed.add(cid);
+      }
+    }
+  } catch {
+    // Minimal harness without metadata column — fall through to transaction tables
+  }
+
+  const optionalLookups: Array<() => Promise<Array<{ customer_id?: unknown }>>> = [
+    () =>
+      dbConn
+        .selectFrom('sales')
+        .select(['customer_id'])
+        .distinct()
+        .where('tenant_id', '=', tenantId)
+        .where('delivery_rep_id', '=', repId)
+        .where('customer_id', 'is not', null)
+        .execute(),
+    () =>
+      dbConn
+        .selectFrom('van_field_visits')
+        .select(['customer_id'])
+        .distinct()
+        .where('tenant_id', '=', tenantId)
+        .where('rep_id', '=', repId)
+        .where('customer_id', 'is not', null)
+        .execute(),
+    () =>
+      dbConn
+        .selectFrom('sales_orders')
+        .select(['customer_id'])
+        .distinct()
+        .where('tenant_id', '=', tenantId)
+        .where('rep_id', '=', repId)
+        .where('customer_id', 'is not', null)
+        .execute(),
+    () =>
+      dbConn
+        .selectFrom('customer_payments')
+        .select(['customer_id'])
+        .distinct()
+        .where('tenant_id', '=', tenantId)
+        .where('rep_id', '=', repId)
+        .where('customer_id', 'is not', null)
+        .execute(),
+  ];
+
+  for (const runLookup of optionalLookups) {
+    try {
+      const rows = await runLookup();
+      for (const r of rows || []) {
+        const cid = Number(r.customer_id);
+        if (Number.isFinite(cid) && cid > 0) allowed.add(cid);
+      }
+    } catch {
+      // Optional table/column absent in minimal schema — skip cleanly
+    }
+  }
+
+  return allowed;
 }

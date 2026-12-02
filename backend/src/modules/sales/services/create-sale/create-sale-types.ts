@@ -268,4 +268,5 @@ export interface CreateSaleContext {
   // Phase 5 outputs (insertSaleAndStock).
   id: number;
   docNo: string;
+  vanTripId?: number | null;
 }

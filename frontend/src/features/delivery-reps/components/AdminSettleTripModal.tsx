@@ -1,0 +1,567 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { StandardDialog } from '@/shared/components/StandardDialog';
+import { Button } from '@/shared/ui/button';
+import { CurrencySymbol } from '@/shared/ui/currency-symbol';
+import { toast } from '@/shared/components/system-alert';
+import { PackageIcon, CheckCircleIcon, AlertTriangleIcon } from '@/shared/components/icons/AppIcons';
+import { vanSalesApi, type TripAdminDetails } from '../api/van-sales.api';
+
+interface AdminSettleTripModalProps {
+  tripId: number | null;
+  onClose: () => void;
+  onSettled?: () => void;
+}
+
+export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettleTripModalProps) {
+  const queryClient = useQueryClient();
+  const [countedCash, setCountedCash] = useState<string>('');
+  const [perDayCash, setPerDayCash] = useState<Record<string, string>>({});
+  const [countedStockMap, setCountedStockMap] = useState<Record<number, string>>({});
+  const [unloadRemaining, setUnloadRemaining] = useState<boolean>(true);
+  const [nightStockApproved, setNightStockApproved] = useState<boolean>(false);
+  const [chargeStockVarianceToRep, setChargeStockVarianceToRep] = useState<boolean>(false);
+  const [endOdometer, setEndOdometer] = useState<string>('');
+  const [notes, setNotes] = useState<string>('');
+  const [validationError, setValidationError] = useState<string>('');
+
+  const { data: details, isLoading } = useQuery<TripAdminDetails>({
+    queryKey: ['van-trip-admin-details', tripId],
+    queryFn: () => vanSalesApi.getTripDetails(tripId!),
+    enabled: Boolean(tripId),
+    staleTime: 0,
+  });
+
+  const activeDays = useMemo(
+    () => (details?.dayBuckets || []).filter((d) => d.hasActivity),
+    [details?.dayBuckets],
+  );
+  const perDayMode = activeDays.length > 1;
+  const vanStock = useMemo(() => details?.vanStock || [], [details?.vanStock]);
+  const expectedCash = useMemo(() => {
+    if (!details) return 0;
+    if (details.expectedCash != null) return Number(details.expectedCash);
+    return Math.max(0, Number(details.trip.cashCollected || 0) - Number(details.totalExpenses || 0));
+  }, [details]);
+
+  useEffect(() => {
+    if (!tripId || !details) return;
+    setValidationError('');
+    setUnloadRemaining(true);
+    setNightStockApproved(false);
+    setChargeStockVarianceToRep(false);
+    setCountedStockMap({});
+    setNotes('');
+    setEndOdometer(
+      details.trip.endOdometer != null && details.trip.endOdometer > 0
+        ? String(details.trip.endOdometer)
+        : details.trip.startOdometer > 0
+          ? String(details.trip.startOdometer)
+          : '',
+    );
+
+    // Pre-fill per-day breakdown from rep submission if available, otherwise from due buckets.
+    if (activeDays.length > 1) {
+      let submitted: Array<{ businessDay: string; countedCash: number }> = [];
+      const rawSubmitted = details.trip.submittedPerDayCash;
+      if (Array.isArray(rawSubmitted)) {
+        submitted = rawSubmitted;
+      } else if (typeof rawSubmitted === 'string' && rawSubmitted.trim()) {
+        try {
+          const parsed = JSON.parse(rawSubmitted);
+          if (Array.isArray(parsed)) submitted = parsed;
+        } catch {
+          submitted = [];
+        }
+      }
+      const submittedByDay = new Map(submitted.map((r) => [String(r.businessDay), Number(r.countedCash || 0)]));
+      const nextPerDay: Record<string, string> = {};
+      let sum = 0;
+      for (const d of activeDays) {
+        const val = submittedByDay.has(d.businessDay) ? submittedByDay.get(d.businessDay)! : Math.max(0, Number(d.due || 0));
+        nextPerDay[d.businessDay] = val.toFixed(2);
+        sum += val;
+      }
+      setPerDayCash(nextPerDay);
+      setCountedCash(sum.toFixed(2));
+    } else {
+      setPerDayCash({});
+      setCountedCash(Math.max(0, expectedCash).toFixed(2));
+    }
+  }, [tripId, details, activeDays, expectedCash]);
+
+  const handlePerDayChange = (dayKey: string, val: string) => {
+    setPerDayCash((prev) => {
+      const next = { ...prev, [dayKey]: val };
+      const sum = activeDays.reduce((acc, d) => {
+        const n = Number(next[d.businessDay] ?? 0);
+        return acc + (Number.isFinite(n) ? n : 0);
+      }, 0);
+      setCountedCash(sum.toFixed(2));
+      return next;
+    });
+    if (validationError) setValidationError('');
+  };
+
+  const handleFillMatchCash = () => {
+    if (perDayMode) {
+      const next: Record<string, string> = {};
+      let sum = 0;
+      for (const d of activeDays) {
+        const v = Math.max(0, Number(d.due || 0));
+        next[d.businessDay] = v.toFixed(2);
+        sum += v;
+      }
+      setPerDayCash(next);
+      setCountedCash(sum.toFixed(2));
+    } else {
+      setCountedCash(Math.max(0, expectedCash).toFixed(2));
+    }
+    if (validationError) setValidationError('');
+  };
+
+  const handleMatchAllStock = () => {
+    const next: Record<number, string> = {};
+    for (const item of vanStock) {
+      next[item.productId] = String(item.qty);
+    }
+    setCountedStockMap(next);
+    if (validationError) setValidationError('');
+  };
+
+  const stockSummary = useMemo(() => {
+    let countedItems = 0;
+    let shortageCount = 0;
+    let shortageCost = 0;
+    for (const item of vanStock) {
+      const raw = countedStockMap[item.productId];
+      if (raw !== undefined && raw !== '' && !Number.isNaN(Number(raw))) {
+        countedItems += 1;
+        const c = Number(raw);
+        if (c < item.qty) {
+          shortageCount += 1;
+          shortageCost += (item.qty - c) * Number(item.costPrice || 0);
+        }
+      }
+    }
+    return { countedItems, shortageCount, shortageCost };
+  }, [vanStock, countedStockMap]);
+
+  const countedNum = Number(countedCash);
+  const cashVariance = Number.isFinite(countedNum) ? countedNum - expectedCash : 0;
+
+  const settleMutation = useMutation({
+    mutationFn: async () => {
+      if (!tripId || !details) throw new Error('بيانات الرحلة غير متاحة');
+      const parsedCash = Number(countedCash);
+      if (!Number.isFinite(parsedCash) || parsedCash < 0) {
+        throw new Error('يرجى إدخال قيمة صحيحة للنقدية المعدودة');
+      }
+      const perDayPayload = perDayMode
+        ? activeDays.map((d) => ({
+            businessDay: d.businessDay,
+            countedCash: Number(perDayCash[d.businessDay] || 0),
+          }))
+        : undefined;
+      const countedStockPayload = vanStock.map((item) => ({
+        productId: item.productId,
+        countedQty: Number(countedStockMap[item.productId]),
+      }));
+      const parsedOdometer = endOdometer.trim() !== '' ? Number(endOdometer) : undefined;
+      return vanSalesApi.settleTripAdmin(tripId, {
+        repId: details.trip.repId,
+        countedCash: parsedCash,
+        perDayCash: perDayPayload,
+        unloadRemainingToWarehouse: unloadRemaining,
+        countedStock: countedStockPayload,
+        nightStockApproved: !unloadRemaining && vanStock.length > 0 ? nightStockApproved : undefined,
+        nightStockNotes:
+          !unloadRemaining && vanStock.length > 0 && nightStockApproved
+            ? 'اعتماد إداري لإبقاء البضاعة المتبقية في سيارة التوزيع لليوم التالي'
+            : undefined,
+        endOdometer: parsedOdometer != null && Number.isFinite(parsedOdometer) ? parsedOdometer : undefined,
+        chargeStockVarianceToRep: stockSummary.shortageCount > 0 ? chargeStockVarianceToRep : false,
+        notes: notes.trim() || undefined,
+      });
+    },
+    onSuccess: async () => {
+      toast.success(`تمت تسوية وإغلاق الرحلة #${tripId} بنجاح`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['van-sales-admin-trips'] }),
+        queryClient.invalidateQueries({ queryKey: ['van-trip-admin-details', tripId] }),
+        queryClient.invalidateQueries({ queryKey: ['van-rep-financial-ledger'] }),
+      ]);
+      onSettled?.();
+      onClose();
+    },
+    onError: (err: any) => {
+      const msg = err?.message || 'تعذرت تسوية الرحلة؛ يرجى مراجعة البيانات والوردية المفتوحة';
+      setValidationError(msg);
+      toast.error(msg);
+    },
+  });
+
+  const handleConfirmSettle = () => {
+    if (!details) return;
+    const parsedCash = Number(countedCash);
+    if (countedCash.trim() === '' || !Number.isFinite(parsedCash) || parsedCash < 0) {
+      setValidationError('يرجى إدخال قيمة صحيحة للنقدية المستلمة من المندوب');
+      return;
+    }
+    if (vanStock.length > 0) {
+      const uncounted = vanStock.filter((item) => {
+        const raw = countedStockMap[item.productId];
+        return raw === undefined || raw === '' || Number.isNaN(Number(raw)) || Number(raw) < 0;
+      });
+      if (uncounted.length > 0) {
+        setValidationError(`يرجى إتمام جرد كافة أصناف السيارة (${uncounted.length} صنف متبقٍ) أو الضغط على «مطابقة الكل دفترياً»`);
+        return;
+      }
+      if (!unloadRemaining && !nightStockApproved) {
+        setValidationError('عند عدم تفريغ البضاعة للمستودع يجب تفعيل «اعتماد إبقاء البضاعة بالسيارة لليوم التالي»');
+        return;
+      }
+    }
+    setValidationError('');
+    settleMutation.mutate();
+  };
+
+  return (
+    <StandardDialog
+      open={Boolean(tripId)}
+      onClose={onClose}
+      compact
+      maxWidth="960px"
+      minHeight="min(540px, 85vh)"
+      title={`تسوية وإغلاق رحلة التوزيع #${tripId ?? ''}`}
+      subtitle={
+        details?.trip
+          ? `المندوب: ${details.trip.repName} • المركبة: ${details.trip.vehiclePlate || 'بدون لوحة'} • المستودع: ${details.trip.sourceWarehouseName || '—'}`
+          : 'جاري تحميل بيانات التسوية وجرد السيارة...'
+      }
+      footer={
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '10px' }} dir="rtl">
+          <div style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 600 }}>
+            {details && !isLoading
+              ? `الفارق النقدي: ${cashVariance === 0 ? 'مطابق (0.00)' : cashVariance < 0 ? `عجز ${cashVariance.toFixed(2)}` : `زيادة +${cashVariance.toFixed(2)}`}`
+              : '—'}
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <Button variant="secondary" onClick={onClose} disabled={settleMutation.isPending}>
+              إلغاء
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleConfirmSettle}
+              disabled={isLoading || !details || settleMutation.isPending}
+              style={{ backgroundColor: '#170e5e', color: '#ffffff', fontWeight: 800 }}
+            >
+              {settleMutation.isPending ? 'جاري التسوية والإغلاق...' : 'تأكيد التسوية وإغلاق الرحلة'}
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      {isLoading || !details ? (
+        <div style={{ minHeight: '300px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontWeight: 700 }} dir="rtl">
+          جاري تحميل أرصدة الرحلة وجرد السيارة المتبقي...
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }} dir="rtl">
+          {/* KPI Strip */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '7px 10px' }}>
+              <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>إجمالي المبيعات</div>
+              <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+                {details.trip.salesAmount.toFixed(2)} <CurrencySymbol />
+              </div>
+            </div>
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '7px 10px' }}>
+              <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>النقدي المحصّل</div>
+              <div style={{ fontSize: '14px', fontWeight: 800, color: '#15803d' }}>
+                {details.trip.cashCollected.toFixed(2)} <CurrencySymbol />
+              </div>
+            </div>
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '7px 10px' }}>
+              <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>مصروفات الرحلة</div>
+              <div style={{ fontSize: '14px', fontWeight: 800, color: '#b45309' }}>
+                {Number(details.totalExpenses || 0).toFixed(2)} <CurrencySymbol />
+              </div>
+            </div>
+            <div style={{ background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: '8px', padding: '7px 10px' }}>
+              <div style={{ fontSize: '11px', color: '#170e5e', fontWeight: 700 }}>صافي الكاش المتوقع</div>
+              <div style={{ fontSize: '14px', fontWeight: 800, color: '#170e5e' }}>
+                {expectedCash.toFixed(2)} <CurrencySymbol />
+              </div>
+            </div>
+          </div>
+
+          {validationError && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#991b1b',
+                borderRadius: '8px',
+                padding: '7px 10px',
+                fontSize: '12px',
+                fontWeight: 700,
+              }}
+            >
+              <AlertTriangleIcon size={15} color="#dc2626" />
+              <span>{validationError}</span>
+            </div>
+          )}
+
+          {/* Balanced 2-Column Body (Zero Outer Scroll) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.15fr)', gap: '12px', alignItems: 'start' }}>
+            {/* Column 1: Cash Counting + Daily Split + Odometer + Notes */}
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>استلام ومطابقة النقدية</span>
+                <button
+                  type="button"
+                  onClick={handleFillMatchCash}
+                  style={{
+                    background: '#f1f5f9',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    padding: '3px 8px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    color: '#170e5e',
+                    cursor: 'pointer',
+                  }}
+                >
+                  مطابقة المتوقع ({expectedCash.toFixed(2)})
+                </button>
+              </div>
+
+              {perDayMode && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '140px', overflowY: 'auto' }} className="thin-scrollbar">
+                  {activeDays.map((day) => (
+                    <div key={day.businessDay} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#f8fafc', padding: '5px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', minWidth: '82px' }}>{day.businessDay}</span>
+                      <span style={{ fontSize: '11px', color: '#64748b', minWidth: '78px' }}>مستحق: {Number(day.due || 0).toFixed(2)}</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={perDayCash[day.businessDay] ?? ''}
+                        onChange={(e) => handlePerDayChange(day.businessDay, e.target.value)}
+                        style={{ flex: 1, minWidth: 0, height: '30px', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0 8px', fontSize: '12.5px', fontWeight: 700, boxSizing: 'border-box' }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+                  إجمالي النقدية المعدودة المستلمة
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={countedCash}
+                  readOnly={perDayMode}
+                  onChange={(e) => {
+                    setCountedCash(e.target.value);
+                    if (validationError) setValidationError('');
+                  }}
+                  style={{
+                    width: '100%',
+                    height: '34px',
+                    border: '1.5px solid #cbd5e1',
+                    borderRadius: '7px',
+                    padding: '0 10px',
+                    fontSize: '13.5px',
+                    fontWeight: 800,
+                    background: perDayMode ? '#f8fafc' : '#ffffff',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: '8px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+                    عداد الكيلومترات النهائي
+                  </label>
+                  <input
+                    type="number"
+                    min={details.trip.startOdometer || 0}
+                    value={endOdometer}
+                    onChange={(e) => setEndOdometer(e.target.value)}
+                    placeholder={`البداية: ${details.trip.startOdometer}`}
+                    style={{ width: '100%', height: '32px', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0 8px', fontSize: '12.5px', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+                    ملاحظات الإغلاق
+                  </label>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="ملاحظة اختيارية..."
+                    style={{ width: '100%', height: '32px', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0 8px', fontSize: '12.5px', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Column 2: Physical Van Stock Audit & Unload Options */}
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <PackageIcon size={15} color="#170e5e" />
+                  <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>
+                    جرد البضاعة المتبقية بالسيارة ({vanStock.length} صنف)
+                  </span>
+                </div>
+                {vanStock.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMatchAllStock}
+                    style={{
+                      background: '#eef2ff',
+                      border: '1px solid #c7d2fe',
+                      borderRadius: '6px',
+                      padding: '3px 8px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: '#170e5e',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    مطابقة الكل دفترياً
+                  </button>
+                )}
+              </div>
+
+              {vanStock.length === 0 ? (
+                <div style={{ minHeight: '160px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '6px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', color: '#15803d', fontSize: '12px', fontWeight: 700 }}>
+                  <CheckCircleIcon size={20} color="#15803d" />
+                  <span>لا توجد بضاعة متبقية في السيارة (الرصيد صفر)</span>
+                </div>
+              ) : (
+                <>
+                  <div style={{ maxHeight: '185px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '5px' }} className="thin-scrollbar">
+                    {vanStock.map((item) => {
+                      const raw = countedStockMap[item.productId];
+                      const hasVal = raw !== undefined && raw !== '';
+                      const curVal = hasVal ? Number(raw) : item.qty;
+                      const isShort = hasVal && curVal < item.qty;
+                      const isOver = hasVal && curVal > item.qty;
+                      return (
+                        <div
+                          key={item.productId}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            padding: '5px 8px',
+                            borderRadius: '7px',
+                            background: isShort ? '#fef2f2' : isOver ? '#eff6ff' : '#f8fafc',
+                            border: `1px solid ${isShort ? '#fecaca' : isOver ? '#bfdbfe' : '#e2e8f0'}`,
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {item.productName}
+                            </div>
+                            <div style={{ fontSize: '10.5px', color: '#64748b' }}>دفتري: {item.qty}</div>
+                          </div>
+                          {/* Strict RTL Stepper Standard: [+] right, qty middle, [-] left */}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCountedStockMap((prev) => ({
+                                  ...prev,
+                                  [item.productId]: String((hasVal ? curVal : item.qty) + 1),
+                                }))
+                              }
+                              style={{ width: '26px', height: '26px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', fontWeight: 800, cursor: 'pointer' }}
+                            >
+                              +
+                            </button>
+                            <input
+                              type="number"
+                              min="0"
+                              value={raw ?? ''}
+                              placeholder={String(item.qty)}
+                              onChange={(e) =>
+                                setCountedStockMap((prev) => ({ ...prev, [item.productId]: e.target.value }))
+                              }
+                              style={{ width: '58px', height: '26px', textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '12px', fontWeight: 700, boxSizing: 'border-box' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCountedStockMap((prev) => ({
+                                  ...prev,
+                                  [item.productId]: String(Math.max(0, (hasVal ? curVal : item.qty) - 1)),
+                                }))
+                              }
+                              style={{ width: '26px', height: '26px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', fontWeight: 800, cursor: 'pointer' }}
+                            >
+                              -
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', fontWeight: 700, color: '#1e293b', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={unloadRemaining}
+                      onChange={(e) => setUnloadRemaining(e.target.checked)}
+                      style={{ accentColor: '#170e5e' }}
+                    />
+                    <span>تفريغ البضاعة المتبقية وإعادتها للمستودع تلقائياً</span>
+                  </label>
+
+                  {!unloadRemaining && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '11.5px', fontWeight: 700, color: '#92400e', background: '#fffbeb', padding: '6px 8px', borderRadius: '6px', border: '1px solid #fde68a', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={nightStockApproved}
+                        onChange={(e) => setNightStockApproved(e.target.checked)}
+                        style={{ accentColor: '#170e5e' }}
+                      />
+                      <span>اعتماد إبقاء البضاعة المتبقية في السيارة لليوم التالي</span>
+                    </label>
+                  )}
+
+                  {stockSummary.shortageCount > 0 && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '11.5px', fontWeight: 700, color: '#991b1b', background: '#fef2f2', padding: '6px 8px', borderRadius: '6px', border: '1px solid #fecaca', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={chargeStockVarianceToRep}
+                        onChange={(e) => setChargeStockVarianceToRep(e.target.checked)}
+                        style={{ accentColor: '#dc2626' }}
+                      />
+                      <span>
+                        تحميل تكلفة العجز المخزني ({stockSummary.shortageCount} صنف — {stockSummary.shortageCost.toFixed(2)} ج.م) على عهدة المندوب
+                      </span>
+                    </label>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </StandardDialog>
+  );
+}

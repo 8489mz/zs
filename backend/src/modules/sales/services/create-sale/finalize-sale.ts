@@ -41,6 +41,7 @@ export class FinalizeSaleService {
       deliveryRepId,
       docNo,
       id,
+      vanTripId,
       onlineOrderToRelease,
       offlineCreatedAt,
       idemCtx,
@@ -166,17 +167,22 @@ export class FinalizeSaleService {
     }
 
     if (!isCodDelivery) {
-      for (const payment of payments) {
-        if (payment.paymentChannel !== 'cash') continue;
-        await this.finance.addTreasuryTransaction(
-          trx,
-          payment.amount,
-          `فاتورة بيع S-${id} - نقدي`,
-          id,
-          auth,
-          normalized.branchId,
-          normalized.locationId,
-        );
+      // INV-POS-VAN-TRIP-NO-DOUBLE-COUNT: cash on an open van trip sits in
+      // rep custody and enters treasury once at trip settlement
+      // (rep_cash_remittance), never at sale creation.
+      if (!vanTripId) {
+        for (const payment of payments) {
+          if (payment.paymentChannel !== 'cash') continue;
+          await this.finance.addTreasuryTransaction(
+            trx,
+            payment.amount,
+            `فاتورة بيع S-${id} - نقدي`,
+            id,
+            auth,
+            normalized.branchId,
+            normalized.locationId,
+          );
+        }
       }
 
       // When a delivery order with a freelance courier is fully prepaid online (prepaid_online),

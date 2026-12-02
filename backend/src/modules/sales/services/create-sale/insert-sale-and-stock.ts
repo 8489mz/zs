@@ -113,6 +113,16 @@ export class InsertSaleAndStockService {
       }
     }
 
+    // INV-POS-VAN-TRIP-NO-DOUBLE-COUNT: when a POS sale with cash tender is
+    // attributed to an open van trip, the cash sits in the rep's pocket
+    // (van_sales_trips.cash_collected) until settleTrip remits it into a
+    // cashier shift (rep_cash_remittance) and posts Dr 1110 / Cr 1130.
+    // Marking collection_status = 'prepaid_by_rep' keeps the creation shift
+    // from double-counting the cash before trip settlement.
+    const hasCashPaymentLeg = payments.some((payment) => payment.paymentChannel === 'cash' && Number(payment.amount || 0) > 0);
+    const effectiveCollectionStatus =
+      vanTripId != null && hasCashPaymentLeg ? 'prepaid_by_rep' : collectionStatus;
+
     const saleInsert = await trx
       .insertInto('sales')
       .values({
@@ -153,7 +163,7 @@ export class InsertSaleAndStockService {
         delivery_rep_id: attributedRepId,
         van_trip_id: vanTripId,
         delivery_status: deliveryStatus,
-        collection_status: collectionStatus,
+        collection_status: effectiveCollectionStatus,
         created_by: auth.userId,
         cancel_reason: '',
         terminal_id: normalized.terminalId || null,
@@ -723,5 +733,7 @@ export class InsertSaleAndStockService {
     }
     ctx.id = id;
     ctx.docNo = docNo;
+    ctx.vanTripId = vanTripId;
+    ctx.collectionStatus = effectiveCollectionStatus;
   }
 }

@@ -417,6 +417,33 @@ async function main(): Promise<void> {
     console.log('  branch fallback shift receives the remittance passed');
   }
 
+  // 2b. Wave 1 Fix #2: legacy van vehicle with null branch_id on both
+  // van_location and source_warehouse still settles into an active branch shift
+  // instead of falsely failing with OPEN_SHIFT_REQUIRED.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await (db as any)
+        .updateTable('stock_locations')
+        .set({ branch_id: null })
+        .where('id', '=', 10)
+        .execute();
+      await seedShift(db, 1, 1);
+      await seedTrip(db, 100);
+      const { van, drawer } = buildServices(db);
+      const result = await van.settleTrip(4, TENANT, ACCOUNT, settlePayload(100), adminAuth);
+      assert.equal(result.status, 'settled');
+      const rows = await treasuryRows(db);
+      assert.equal(rows.length, 1);
+      assert.equal(Number(rows[0].reference_id), 1, 'null-branch van location matches open branch shift');
+      assert.equal(await drawer.computeShiftExpectedCash(1, adminAuth), 100);
+    } finally {
+      await db.destroy();
+    }
+    console.log('  null-branch fleet van location resolves active open shift passed');
+  }
+
   // 3. No open shift: the whole settle fails closed, nothing is written.
   {
     const { pg, db } = await makeDb();
@@ -435,6 +462,39 @@ async function main(): Promise<void> {
       await db.destroy();
     }
     console.log('  no open shift fails closed passed');
+  }
+
+  // 3b. Wave 1 Fix #2: standard wholesale_van tenant without a P10 cashDrawer
+  // override has no cashier shift by design; settling records an idempotent
+  // direct treasury remittance row (reference_type = 'van_trip') + 1 journal.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await pg.exec(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS activity_type text;`);
+      await seedFoundation(db);
+      await (db as any)
+        .updateTable('tenants')
+        .set({ activity_type: 'wholesale_van' })
+        .where('id', '=', TENANT)
+        .execute();
+      await seedTrip(db, 100);
+      const { van } = buildServices(db);
+      const result = await van.settleTrip(4, TENANT, ACCOUNT, settlePayload(100), adminAuth);
+      assert.equal(result.status, 'settled');
+      const rows = await treasuryRows(db);
+      assert.equal(rows.length, 1, 'exactly one direct treasury remittance row');
+      assert.equal(rows[0].txn_type, 'rep_cash_remittance');
+      assert.equal(rows[0].reference_type, 'van_trip');
+      assert.equal(Number(rows[0].reference_id), 11);
+      assert.equal(Number(rows[0].amount), 100);
+      const entries = await journalEntries(db);
+      assert.equal(entries.length, 1, 'exactly one settlement journal');
+      assert.equal(await journalLeg(db, Number(entries[0].id), 1110, 'debit'), 100);
+      assert.equal(await journalLeg(db, Number(entries[0].id), 1130, 'credit'), 100);
+    } finally {
+      await db.destroy();
+    }
+    console.log('  non-P10 wholesale_van direct treasury remittance without shift passed');
   }
 
   // 4. A second settle is rejected (TRIP_NOT_FOUND: the

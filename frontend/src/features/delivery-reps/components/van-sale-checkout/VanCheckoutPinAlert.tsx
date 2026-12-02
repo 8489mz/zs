@@ -64,20 +64,21 @@ export function VanCheckoutPinAlert({
                 : t('delivery_reps.van_sale_checkout_modal.s55', "اعتماد المشرف مطلوب لصرف البونص العيني")}
             </span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '6px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '6px' }}>
             <input
               type="password"
-              maxLength={6}
+              maxLength={64}
               value={supervisorPin}
               onChange={(e) => setSupervisorPin(e.target.value)}
-              placeholder={t('delivery_reps.van_sale_checkout_modal.s56', "PIN المشرف")}
+              placeholder={t('delivery_reps.van_sale_checkout_modal.s56', "PIN أو كلمة مرور المشرف")}
               style={{
                 height: '32px',
                 borderRadius: '5px',
                 border: '1px solid #f97316',
                 fontSize: '12px',
-                fontWeight: 800,
+                fontWeight: 700,
                 textAlign: 'center',
+                padding: '0 6px',
                 backgroundColor: '#ffffff',
                 boxSizing: 'border-box',
               }}

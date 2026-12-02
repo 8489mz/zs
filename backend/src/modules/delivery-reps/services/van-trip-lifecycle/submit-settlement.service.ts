@@ -105,11 +105,18 @@ export class SubmitSettlementService {
       throw new AppError(odometerResult.errorMessageAr!, 'INVALID_ODOMETER', 400);
     }
 
-    const expectedCash = Number(trip.cash_collected || 0);
+    const expensesRow = await this.anyDb
+      .selectFrom('van_trip_expenses')
+      .select(sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('totalExpenses'))
+      .where('trip_id', '=', payload.tripId)
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    const totalTripExpenses = Number(expensesRow?.totalExpenses || 0);
+    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
+    const expectedCash = roundMoney(Number(trip.cash_collected || 0) - totalTripExpenses, bookDigits);
     const countedCash = Number(payload.countedCash || 0);
     // Cash variance at tenant book digits via the shared drawer helper
     // (was hardcoded toFixed(2)).
-    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
     const variance = computeCashDrawerVariance(countedCash, expectedCash, bookDigits);
 
     // INV-VAN-DAILY-SPLIT-SETTLEMENT: a per-day declaration must sum

@@ -89,6 +89,7 @@ import { AccountingTenantFoundationService } from '../../src/modules/accounting/
 import { PurchasesFinanceService } from '../../src/modules/purchases/services/purchases-finance.service';
 import { PurchasesQueryService } from '../../src/modules/purchases/services/purchases-query.service';
 import { PurchasesWriteService } from '../../src/modules/purchases/services/purchases-write.service';
+import { computeShiftCustomerCollectionsByChannel } from '../../src/modules/cash-drawer/helpers/shift-customer-collections.helper';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 const TENANT = 't1';
@@ -341,6 +342,36 @@ async function main(): Promise<void> {
         'the trip cash_collected moves by the collected amount exactly once',
       );
       assert.equal(Number(trip.total_instapay_collections), 0, 'no instapay leg on a cash collection');
+      // Wave 1 Fix #1: van-trip POS cash collection posts to 1130 rep custody (not 1110)
+      // and writes 0 treasury rows / 0 shift-collection cash so settleTrip never double-counts.
+      assert.equal(await countRows(db, 'treasury_transactions'), 0, 'van-trip cash collection writes 0 treasury rows');
+      const jeLines = await (db as any)
+        .selectFrom('journal_entry_lines')
+        .select(['account_id', 'debit', 'partner_type'])
+        .where('tenant_id', '=', TENANT)
+        .execute();
+      const debit1110 = jeLines
+        .filter((l: any) => Number(l.account_id) === 1110)
+        .reduce((s: number, l: any) => s + Number(l.debit || 0), 0);
+      const debit1130None = jeLines
+        .filter((l: any) => Number(l.account_id) === 1130 && l.partner_type === 'none')
+        .reduce((s: number, l: any) => s + Number(l.debit || 0), 0);
+      assert.equal(debit1110, 0, 'van-trip POS cash collection must not debit 1110 before trip settlement');
+      assert.equal(debit1130None, 150, 'van-trip POS cash collection debits 1130 rep custody');
+      const shiftCollections = await computeShiftCustomerCollectionsByChannel(
+        db,
+        {
+          tenantId: TENANT,
+          openerId: 4,
+          createdAt: '2020-01-01T00:00:00.000Z',
+          closedAt: null,
+          branchId: null,
+          locationId: null,
+        },
+        2,
+      );
+      assert.equal(shiftCollections.cash, 0, 'shift cash collections exclude van-trip cash receipts');
+      assert.equal(shiftCollections.cashCount, 0);
     } finally {
       await db.destroy();
     }

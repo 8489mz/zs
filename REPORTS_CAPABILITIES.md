@@ -14,6 +14,14 @@
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
 
+<a id="cap-van-field-returns-in-reports"></a>
+### إدراج مرتجعات الفان الميدانية المعتمدة في تقارير الربحية والتجميع اليومي (Approved Van Field Returns in Commercial Reports & Daily Rollups — 2026-12-02)
+- **السلوك والحدود:**
+  - احتساب المرتجعات الميدانية المعتمدة حصراً (`van_field_returns.status = 'approved'`) وتكلفة البضاعة المرتجعة (`returnedCogs` من تكلفة سطر البيع المجمدة `sale_items.cost_price` أو تكلفة الصنف × معامل الوحدة عبر استعلامات مجمعة بلا N+1) ضمن ملخص التقارير وصافي الربح (`buildReportSummaryAggregates`)، وسلاسل الرسم البياني اليومية (`buildSalesPurchasesSeriesComponents`)، والتجميع التجاري اليومي (`DailyCommercialRollupService.computeAndStoreDailyRollup`)، مع احترام كامل فلاتر النطاق (`branchId`, `locationId`, `userId`, `deliveryRepId`, `discountedOnly`) وتجاهل المرتجعات المعلقة أو المرفوضة، وتخطي الجدول بأمان عبر `to_regclass` في بيئات الاختبار المصغرة.
+- **مصادر التنفيذ:** `backend/src/modules/reports/helpers/reports-van-returns.helper.ts`، `backend/src/modules/reports/helpers/reports-summary.helper.ts`، `backend/src/modules/reports/helpers/reports-series.helper.ts`، `backend/src/modules/reports/services/daily-commercial-rollup.service.ts`.
+- **الاختبارات والحالة (2026-12-02، على قاعدة `7fcd0f9c`):** أُضيفت حالة التحقق (Case 6b) في `backend/test/critical/van-profit-rep-reporting.spec.ts` لإثبات تطابق `netProfitReport` و`DailyCommercialRollupService` مع المرتجعات المعتمدة وتجاهل المعلقة؛ **التشغيل الفعلي للبناء والاختبارات والحراس مؤجل لخطوة التحقق والتسليم بناءً على سياسة التنفيذ.**
+- **مجالات مرتبطة:** [التوزيع الميداني والفان — تحصين الموجة الأولى](VANS_CAPABILITIES.md#cap-wholesale-van-wave1-hardening).
+
 <a id="cap-sales-all-items-time-and-shift-receipt"></a>
 ### مبيعات كافة الأصناف بالساعة وريسيت أصناف الوردية 80mm (Full Sold Items Report, Auto-24h Time Filter & Shift Sold-Items Receipt — 29 November 2026)
 - **السلوك والحدود:**

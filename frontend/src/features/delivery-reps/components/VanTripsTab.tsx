@@ -7,12 +7,14 @@ import { StandardDialog } from '@/shared/components/StandardDialog';
 import { RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
 import { vanSalesApi, type VanTripSummary, type TripAdminDetails, type VanTripExpense, type VanPackagingMovement } from '../api/van-sales.api';
+import { AdminSettleTripModal } from './AdminSettleTripModal';
 
 export function VanTripsTab() {
   const { t: __t } = useTranslation();
   const queryClient = useQueryClient();
   const [tripStatusFilter, setTripStatusFilter] = useState<string>('');
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
+  const [settlingTripId, setSettlingTripId] = useState<number | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const {
@@ -404,14 +406,25 @@ export function VanTripsTab() {
                       </div>
                     )}
                   </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'center' }}>
-                    <Button
-                      variant="secondary"
-                      style={{ fontSize: '11px', padding: '3px 8px', whiteSpace: 'nowrap' }}
-                      onClick={() => setSelectedTripId(t.id)}
-                    >
-                      {__t('delivery_reps.van_trips_tab.s31', __t('delivery_reps.van_trips_tab.s31', "تفاصيل ↗"))}
-                    </Button>
+                                    <td style={{ padding: '8px 6px', textAlign: 'center' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'nowrap' }}>
+                      {t.status !== 'settled' && (
+                        <Button
+                          variant="primary"
+                          style={{ fontSize: '11px', padding: '3px 8px', whiteSpace: 'nowrap', backgroundColor: '#170e5e', color: '#ffffff' }}
+                          onClick={() => setSettlingTripId(t.id)}
+                        >
+                          تسوية وإغلاق
+                        </Button>
+                      )}
+                      <Button
+                        variant="secondary"
+                        style={{ fontSize: '11px', padding: '3px 8px', whiteSpace: 'nowrap' }}
+                        onClick={() => setSelectedTripId(t.id)}
+                      >
+                        {__t('delivery_reps.van_trips_tab.s31', 'تفاصيل ↗')}
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -898,15 +911,35 @@ export function VanTripsTab() {
                 )}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
+                {tripDetails.trip.status !== 'settled' && (
+                  <Button
+                    variant="primary"
+                    style={{ backgroundColor: '#170e5e', color: '#ffffff' }}
+                    onClick={() => {
+                      const targetId = tripDetails.trip.id;
+                      setSelectedTripId(null);
+                      setSettlingTripId(targetId);
+                    }}
+                  >
+                    تسوية وإغلاق الرحلة
+                  </Button>
+                )}
                 <Button variant="secondary" onClick={() => setSelectedTripId(null)}>
                   {__t('delivery_reps.van_trips_tab.s114', __t('delivery_reps.van_trips_tab.s114', "إغلاق"))}
                 </Button>
               </div>
             </div>
           )}
-        </StandardDialog>
+                </StandardDialog>
       )}
+      <AdminSettleTripModal
+        tripId={settlingTripId}
+        onClose={() => setSettlingTripId(null)}
+        onSettled={() => {
+          void refetchTrips();
+        }}
+      />
     </div>
   );
 }

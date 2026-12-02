@@ -19,6 +19,7 @@ export interface SettleSubmitProps {
   isSubmitting: boolean;
   countedStockMap: Record<number, string>;
   inventory: VanStockItem[];
+  onOpenStockAudit?: () => void;
   t: TFunction;
 }
 
@@ -27,7 +28,6 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
   onUnloadRemainingChange,
   nightStockApproved,
   setNightStockApproved,
-  requireSupervisorPin,
   supervisorPin,
   setSupervisorPin,
   pinError,
@@ -36,8 +36,13 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
   isSubmitting,
   countedStockMap,
   inventory,
+  onOpenStockAudit,
   t,
 }) => {
+  // INV-VAN-SELF-SETTLE-PIN-REQUIRED: driver-phone settlement ALWAYS enforces
+  // supervisor PIN or admin password on the backend regardless of the legacy
+  // tenant toggle, so the UI must always render the approval input.
+  const enforceSupervisorPin = true;
   return (
     <>
         {/* Unload Remaining Inventory Checkbox */}
@@ -89,13 +94,13 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
               style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#170e5e' }}
             />
             <label htmlFor="nightStockCheck" style={{ fontSize: '11.5px', fontWeight: 700, color: '#92400e', cursor: 'pointer' }}>
-              {t('delivery_reps.van_settle_tab.s59', "إبقاء البضاعة المتبقية في السيارة لليوم التالي بموافقة صريحة من المشرف (يُعتمد برمز PIN المشرف)")}
+              {t('delivery_reps.van_settle_tab.nightStockApprovalLabel', "إبقاء البضاعة المتبقية في السيارة لليوم التالي بموافقة صريحة من المشرف (يُعتمد برمز PIN المشرف)")}
             </label>
           </div>
         )}
 
         {/* Maker-Checker Supervisor PIN Authorization for Final Settlement */}
-        {requireSupervisorPin && (
+        {enforceSupervisorPin && (
           <div
             style={{
               backgroundColor: '#f8fafc',
@@ -140,22 +145,22 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
               autoComplete="new-password"
               data-lpignore="true"
               data-form-type="other"
-              maxLength={6}
+              maxLength={64}
               value={supervisorPin}
               onChange={(e) => {
                 setSupervisorPin(e.target.value);
                 if (pinError) setPinError('');
               }}
-              placeholder={t('delivery_reps.van_settle_tab.s56', "PIN المشرف")}
+              placeholder={t('delivery_reps.van_settle_tab.s56', "PIN أو كلمة مرور المشرف")}
               style={{
-                width: '120px',
+                width: '150px',
                 height: '36px',
                 borderRadius: '8px',
                 border: '1.5px solid #cbd5e1',
-                fontSize: '14px',
-                fontWeight: 800,
+                fontSize: '13px',
+                fontWeight: 700,
                 textAlign: 'center',
-                letterSpacing: '2px',
+                padding: '0 8px',
                 backgroundColor: '#ffffff',
                 color: '#0f172a',
                 boxSizing: 'border-box',
@@ -185,20 +190,29 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
         <Button
           variant="primary"
           onClick={() => {
-            if (requireSupervisorPin && !supervisorPin.trim()) {
+            if (enforceSupervisorPin && !supervisorPin.trim()) {
               setPinError(t('delivery_reps.van_settle_tab.s57', "يرجى إدخال الرمز السري للمشرف أو أمين الخزينة (PIN) لاعتماد تصفية اليومية واستلام الكاش"));
               return;
             }
+            if (inventory.length > 0) {
+              const uncounted = inventory.filter((inv) => {
+                const raw = countedStockMap[inv.productId];
+                return raw === undefined || raw === '' || Number.isNaN(Number(raw)) || Number(raw) < 0;
+              });
+              if (uncounted.length > 0) {
+                onOpenStockAudit?.();
+                setPinError(
+                  `${t('delivery_reps.van_settle_tab.stockAuditIncompleteError', "يرجى إتمام جرد كافة أصناف السيارة أو الضغط على «مطابقة الكل دفترياً» قبل التصفية")} (${uncounted.length})`,
+                );
+                return;
+              }
+            }
             setPinError('');
 
-            const countedStockArray = Object.keys(countedStockMap).length > 0
-              ? inventory.map((inv) => ({
-                  productId: inv.productId,
-                  countedQty: countedStockMap[inv.productId] !== undefined && countedStockMap[inv.productId] !== ''
-                    ? Number(countedStockMap[inv.productId])
-                    : Number(inv.qty),
-                }))
-              : undefined;
+            const countedStockArray = inventory.map((inv) => ({
+              productId: inv.productId,
+              countedQty: Number(countedStockMap[inv.productId]),
+            }));
 
             onSubmitSettle(supervisorPin.trim() || undefined, countedStockArray, !unloadRemaining && nightStockApproved);
           }}
@@ -214,7 +228,7 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
         >
           {isSubmitting
             ? t('delivery_reps.van_settle_tab.s58', "جاري التصفية والتوريد...")
-            : requireSupervisorPin
+            : enforceSupervisorPin
             ? t('delivery_reps.van_settle_tab.s59', "تأكيد التصفية واعتماد الـ PIN وتوريد الكاش")
             : t('delivery_reps.van_settle_tab.s60', "تأكيد التصفية وإغلاق اليومية وتوريد الكاش")}
         </Button>

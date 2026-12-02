@@ -198,6 +198,7 @@ export class PostSaleService {
         'sale_origin',
         'payment_type',
         'collection_status',
+        sql<string | null>`to_jsonb(sales)->>'van_trip_id'`.as('van_trip_id'),
       ])
       .where('id', '=', saleId)
       .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
@@ -313,9 +314,16 @@ export class PostSaleService {
     const inventoryAccountId = resolvePrefetchedAccount(settings.inventory_account_id, '1140');
 
     if (cashAmount > 0) {
+      // INV-POS-VAN-TRIP-NO-DOUBLE-COUNT: cash collected on a van trip
+      // (whether field portal or POS) sits in rep custody (1130, partnerType
+      // 'none') until postVanTripSettlement clears it with Dr 1110 / Cr 1130.
+      // Debiting 1110 here would double-debit cash and leave 1130 unbalanced.
+      const isCashOnVanTrip = Number((sale as any).van_trip_id || 0) > 0;
       addBookLine({
-        accountId: cashAccountId,
-        description: 'تحصيل نقدي من فاتورة بيع',
+        accountId: isCashOnVanTrip ? customerAccountId : cashAccountId,
+        description: isCashOnVanTrip
+          ? 'عهدة نقدية لدى مندوب التوزيع من فاتورة بيع نقدي'
+          : 'تحصيل نقدي من فاتورة بيع',
         debit: cashAmount,
         credit: 0,
         partnerType: 'none',

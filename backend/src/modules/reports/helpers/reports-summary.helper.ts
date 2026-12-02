@@ -10,6 +10,7 @@ import {
   buildTenantPredicate,
 } from './reports-query.helper';
 import { sumMoney, toMoney } from './reports-math.helper';
+import { fetchApprovedVanFieldReturnsSummary } from './reports-van-returns.helper';
 import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
 export type SummaryCounts = {
@@ -678,6 +679,7 @@ export async function buildReportSummaryAggregates(args: {
     rawCogsRow,
     returnedCogsRow,
     topProductsRows,
+    vanFieldReturnsSummary,
   ] = await Promise.all([
     salesAggQuery.executeTakeFirst(),
     purchasesAggQuery.executeTakeFirst(),
@@ -690,12 +692,13 @@ export async function buildReportSummaryAggregates(args: {
     rawCogsQuery.executeTakeFirst(),
     returnedCogsQuery.executeTakeFirst(),
     topProductsQuery.execute(),
+    fetchApprovedVanFieldReturnsSummary({ db, tenantId, fromDate, toDate, query }),
   ]);
 
-  let returnsCount = 0;
-  let salesReturnCount = 0;
+  let returnsCount = vanFieldReturnsSummary.count;
+  let salesReturnCount = vanFieldReturnsSummary.count;
   let purchaseReturnCount = 0;
-  let salesReturnsTotal = 0;
+  let salesReturnsTotal = vanFieldReturnsSummary.total;
   let purchaseReturnsTotal = 0;
   for (const r of returnsAggRows || []) {
     const c = Number(r.count || 0);
@@ -711,7 +714,7 @@ export async function buildReportSummaryAggregates(args: {
   }
 
   const rawCogs = Number(rawCogsRow?.raw_cogs || 0);
-  const returnedCogs = Number(returnedCogsRow?.returned_cogs || 0);
+  const returnedCogs = Number(returnedCogsRow?.returned_cogs || 0) + vanFieldReturnsSummary.returnedCogs;
   // Return COGS can exceed new-sale COGS in a quiet period; do not clamp it away.
   const cogsOverride = rawCogs - returnedCogs;
 

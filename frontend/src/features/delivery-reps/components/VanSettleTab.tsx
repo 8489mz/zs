@@ -221,6 +221,7 @@ export const VanSettleTab: React.FC<VanSettleTabProps> = ({
           isSubmitting={isSubmitting}
           countedStockMap={audit.countedStockMap}
           inventory={inventory}
+          onOpenStockAudit={() => audit.setShowStockAudit(true)}
           t={t}
         />
       </div>
