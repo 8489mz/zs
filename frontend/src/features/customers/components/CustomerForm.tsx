@@ -23,6 +23,23 @@ import { CustomerVisitDaysPicker } from './CustomerVisitDaysPicker';
 
 const DEFAULT_VALUES = { name: '', phone: '', address: '', balance: 0, type: 'cash' as const, creditLimit: 0, metadata: { currency: 'EGP' } };
 
+/**
+ * INV-VAN-CUSTOMER-CODE-HONORED: the create call sends no metadata,
+ * so the route-schedule write after create is the only way the
+ * entered Distribution values reach the server. It must fire
+ * whenever ANY of them was entered — a code typed on its own
+ * (no route, no rep) was silently dropped before this, because the
+ * guard only looked at route/rep. The backend stores the code in
+ * metadata.customer_code (van-routes-supervisor.slice.ts).
+ */
+export function hasRouteScheduleToApply(values: {
+  route?: string;
+  assignedRepId?: number | null;
+  customerCode?: string;
+}): boolean {
+  return Boolean(values.route || values.assignedRepId || values.customerCode);
+}
+
 export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const { t: __t } = useTranslation();
   const profile = useCustomerProfile();
@@ -60,7 +77,7 @@ export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
     form.reset(DEFAULT_VALUES);
     onSuccess?.();
     const customerId = Number(created?.id ?? created?.customers?.[0]?.id);
-    if (!customerId || (!route && !assignedRepId)) return;
+    if (!customerId || !hasRouteScheduleToApply({ route, assignedRepId, customerCode })) return;
     try {
       await vanSalesApi.setCustomerRouteSchedule(customerId, {
         route,
