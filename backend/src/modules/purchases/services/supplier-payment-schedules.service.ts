@@ -652,6 +652,13 @@ export class SupplierPaymentSchedulesService {
         const paidAmount = this.roundCurrency(Number(installment.paid_amount || 0) + amount, digits);
         const status = paidAmount >= Number(installment.amount || 0) - epsilon ? 'paid' : 'partial';
         const paymentChannel = payload.paymentChannel || 'cash';
+        if (paymentChannel === 'cash' && payload.cashSource === 'main_treasury' && auth.role === 'cashier') {
+          throw new AppError(
+            'الصرف من الخزينة الرئيسية متاح للإدارة أو المدير فقط؛ يجب السداد من درج ورديتك المفتوحة',
+            'MAIN_TREASURY_PAYOUT_FORBIDDEN',
+            403,
+          );
+        }
         let openShiftQuery = db
           .selectFrom('cashier_shifts')
           .select(['id', 'branch_id', 'location_id'])
@@ -663,6 +670,9 @@ export class SupplierPaymentSchedulesService {
           openShiftQuery = openShiftQuery.forUpdate();
         }
         const openShift = (await openShiftQuery.executeTakeFirst()) as OpenCashierShiftRow | undefined;
+        if (paymentChannel === 'cash' && auth.role === 'cashier' && !openShift?.id) {
+          throw new AppError('يجب فتح وردية كاشير أولاً قبل سداد قسط مورد نقداً', 'OPEN_SHIFT_REQUIRED', 400);
+        }
         // INV-DRAWER-NO-NEGATIVE-SUPPLIER-PAYOUT: enforce live drawer cash
         // sufficiency before allowing a cash-drawer installment payout.
         const { cashSource: resolvedCashSource, requiresDrawerCheck } = resolveSupplierCashSource({
@@ -670,14 +680,30 @@ export class SupplierPaymentSchedulesService {
           requestedCashSource: payload.cashSource,
           hasOpenShift: Boolean(openShift?.id),
         });
-        if (requiresDrawerCheck && openShift?.id && this.cashDrawerService) {
-          const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(Number(openShift.id), auth, trx);
-          assertCashDrawerSufficientForPayout({
-            amount,
-            expectedCash,
-            digits,
-            blindBalance: auth.role === 'cashier',
-          });
+        if (requiresDrawerCheck && openShift?.id) {
+          if (
+            payload.branchId != null &&
+            openShift.branch_id != null &&
+            Number(payload.branchId) !== Number(openShift.branch_id)
+          ) {
+            throw new AppError('فرع سداد القسط لا يطابق فرع الوردية المفتوحة الحالية', 'DRAWER_BRANCH_MISMATCH', 400);
+          }
+          if (
+            payload.locationId != null &&
+            openShift.location_id != null &&
+            Number(payload.locationId) !== Number(openShift.location_id)
+          ) {
+            throw new AppError('موقع سداد القسط لا يطابق موقع الوردية المفتوحة الحالية', 'DRAWER_BRANCH_MISMATCH', 400);
+          }
+          if (this.cashDrawerService) {
+            const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(Number(openShift.id), auth, trx);
+            assertCashDrawerSufficientForPayout({
+              amount,
+              expectedCash,
+              digits,
+              blindBalance: auth.role === 'cashier',
+            });
+          }
         }
         const linkToShiftDrawer = resolvedCashSource === 'cash_drawer' && Boolean(openShift?.id);
         const scope = normalizePurchaseScope({

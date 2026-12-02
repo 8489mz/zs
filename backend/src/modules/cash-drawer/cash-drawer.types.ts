@@ -72,6 +72,9 @@ export type ShiftRow = {
     amount: number;
     note: string;
     createdAt: string;
+    reversible?: boolean;
+    movementTxnId?: number;
+    movementTxnType?: string;
   }>;
 };
 

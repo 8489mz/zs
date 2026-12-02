@@ -1,7 +1,8 @@
 import { assertAccountingCloseReady } from '../accounting-close-readiness';
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Kysely } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import { AuditService } from '../../../core/audit/audit.service';
 import { Database } from '../../../database/database.types';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { UpdateAccountingSettingsDto } from '../dto/accounting.dto';
@@ -29,6 +30,7 @@ import { lockAccountingPeriod } from '../accounting-period-lock';
 export interface AccountingSettingsDeps {
   db: Kysely<Database>;
   accountingTenantFoundation: AccountingTenantFoundationService;
+  audit?: AuditService;
   // Bound kernel helper (stays in the facade; passed bound so the moved
   // bodies stay byte-identical).
   assertAccountingAccess: (auth: AuthContext) => void;
@@ -38,11 +40,13 @@ export interface AccountingSettingsDeps {
 export class AccountingSettingsService {
   private readonly db: Kysely<Database>;
   private readonly accountingTenantFoundation: AccountingTenantFoundationService;
+  private readonly audit?: AuditService;
   private readonly assertAccountingAccess: (auth: AuthContext) => void;
 
   constructor(deps: AccountingSettingsDeps) {
     this.db = deps.db;
     this.accountingTenantFoundation = deps.accountingTenantFoundation;
+    this.audit = deps.audit;
     this.assertAccountingAccess = deps.assertAccountingAccess;
   }
 
@@ -159,17 +163,42 @@ export class AccountingSettingsService {
       'sales_tax_account_id',
       'purchase_tax_account_id',
     ];
+    const isAdminActor = auth.role === 'admin' || auth.role === 'super_admin';
+    const touchesLockDates =
+      dto.lockDateAll !== undefined || dto.lockDateNonAdviser !== undefined || dto.lockDateTax !== undefined;
+    const touchesAccountMappings =
+      dto.cashAccountId !== undefined ||
+      dto.bankAccountId !== undefined ||
+      dto.customerReceivableAccountId !== undefined ||
+      dto.supplierPayableAccountId !== undefined ||
+      dto.inventoryAccountId !== undefined ||
+      dto.salesRevenueAccountId !== undefined ||
+      dto.salesDiscountAccountId !== undefined ||
+      dto.cogsAccountId !== undefined ||
+      dto.purchaseAccountId !== undefined ||
+      dto.expensesAccountId !== undefined ||
+      dto.salesTaxAccountId !== undefined ||
+      dto.purchaseTaxAccountId !== undefined;
+    if ((touchesLockDates || touchesAccountMappings) && !isAdminActor) {
+      throw new ForbiddenException(
+        'تعديل تواريخ إغلاق الفترات المحاسبية أو حسابات الربط الرئيسية متاح لمدير النظام فقط.',
+      );
+    }
+
     const accountIds = Array.from(
       new Set(referenceColumns.map((column) => Number(updateData[column] || 0)).filter((id) => id > 0)),
     );
     if (accountIds.length) {
       const owned = await this.db
         .selectFrom('accounting_accounts')
-        .select('id')
+        .select(['id', 'is_active'])
         .where('tenant_id', '=', scope.tenantId)
         .where('id', 'in', accountIds)
         .execute();
       if (owned.length !== accountIds.length) throw new BadRequestException('حساب الإعدادات لا ينتمي لهذه المنشأة.');
+      if (owned.some((acc) => !acc.is_active)) {
+        throw new BadRequestException('لا يمكن ربط إعدادات المحاسبة بحساب غير نشط.');
+      }
     }
 
     updateData.updated_at = new Date();
@@ -189,6 +218,15 @@ export class AccountingSettingsService {
           .where('tenant_id', '=', scope.tenantId)
           .where('id', '=', 1)
           .execute();
+        if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+          const changedKeys = Object.keys(updateData).filter((k) => k !== 'updated_at');
+          await this.audit.logWithExecutor(
+            trx,
+            'تعديل إعدادات المحاسبة',
+            `عدّل ${String(auth.username || '')} إعدادات المحاسبة: ${changedKeys.join(', ')}`,
+            auth,
+          );
+        }
       });
     }
 

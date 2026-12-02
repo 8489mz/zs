@@ -1,36 +1,7 @@
 /**
- * CatalogProductArchiveService — slice P7 of the catalog-product split.
- * Pure move of 3 methods from CatalogProductService (archive: the product
- * archive toggle, the single-product read, and the bulk icon update). No
- * behavior change: the bodies are byte-identical — all 3 methods are
- * already PUBLIC in the facade, so there is no visibility change at all
- * (the facade keeps thin public delegates with the same names/signatures).
- * Deps: db + audit + inventoryScope (required ctor deps) + accountingPosting?
- * (optional — postInventoryAdjustment x2 in toggleProductArchive is guarded
- * by `if (insertedMovement?.id && this.accountingPosting)`, the optional
- * dep itself, never required, never defaulted) + kernel tenantPredicate /
- * hasPermission / tenantId / tenantFields / canViewCostPrice (bound, HR
- * kernel pattern) + cross-slice bookDigits (P1) / getProductOfferColumnCapabilities
- * (P2) / resolveScopedStockByProduct (P4) / fetchListProductRelations +
- * mapListProducts (P5), bound from the facade's delegates at generation.
- * MERGE NOTE: at merge, repoint the cross-slice bindings to the slice
- * instances (HR H1 pattern: this.postingService.bookDigits.bind(...),
- * this.offersService.getProductOfferColumnCapabilities.bind(...),
- * this.posService.resolveScopedStockByProduct.bind(...),
- * this.listService.fetchListProductRelations.bind(...) +
- * this.listService.mapListProducts.bind(...)); the facade delegates keep
- * them working until then. P6 binds this slice's getProduct at ITS merge
- * (P7 merges before P6 precisely because createProduct/updateProduct call
- * getProduct inside their transaction callbacks).
- * No clock sites in this slice. Guard: toFixed2 = 0, inlineRound = 0.
- * No type-alias refs in the moved text; the catalog-product-types import is
- * type-only, for the Deps interface (ProductRow / ProductWriteExecutor /
- * ProductOfferColumnCapabilities) — P1 creates that module at the first merge.
- * Driving spec: catalog-product-save (getProduct, Case 6 `getProduct(` count
- * — merge-owned repoint). No spec pins toggleProductArchive /
- * bulkUpdateIcons directly. PREP NOTE: prep §6.5 lists "P7 deleteProduct" —
- * deleteProduct is L2797, a P6 (write) method, not P7; P7's driven method is
- * getProduct only.
+ * CatalogProductArchiveService — product archive toggle, single-product read,
+ * and bulk icon update (slice P7 of catalog-product split).
+ * Guards: no clock sites, toFixed2 = 0, inlineRound = 0.
  */
 
 import { Injectable } from '@nestjs/common';
@@ -42,6 +13,7 @@ import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
 import { assertActorIsNotLinkedRep } from '../../../common/utils/rep-linked-user.util';
+import { assertWriteOffAllowedForNonAdmin } from '../../../common/utils/anti-theft-settings.util';
 import { InventoryScopeService } from '../../inventory/services/inventory-scope.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { applyStockDelta } from '../../../common/utils/location-stock-ledger';
@@ -266,6 +238,7 @@ export class CatalogProductArchiveService {
                 403,
               );
             }
+            await assertWriteOffAllowedForNonAdmin(trx, this.tenantId(actor), actor);
             const locStocks = await trx
               .selectFrom('product_location_stock')
               .selectAll()

@@ -39,6 +39,7 @@ interface CashDrawerFormsPanelProps {
   requirePasswordOnShiftOpen?: boolean;
   onMovementSubmit: () => void;
   onCloseSubmit: () => void;
+  onGoToExpenses?: () => void;
 }
 
 function normalizeCount(value: unknown): number {
@@ -240,6 +241,7 @@ export function CashDrawerFormsPanel(props: CashDrawerFormsPanelProps) {
           isTransferMovement={isTransferMovement}
           onMovementSubmit={props.onMovementSubmit}
           onCloseForm={props.onCloseForm}
+          onGoToExpenses={props.onGoToExpenses}
         />
       )}
 

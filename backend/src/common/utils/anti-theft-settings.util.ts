@@ -1,5 +1,6 @@
 import type { Kysely, Transaction } from '../../database/kysely';
 import type { Database } from '../../database/database.types';
+import { AppError } from '../errors/app-error';
 
 export interface AntiTheftSettings {
   requirePinForNoSale: boolean;
@@ -145,4 +146,21 @@ export async function loadAntiTheftSettings(
     }
   }
   return parseAntiTheftSettingsFromMap(map);
+}
+
+export async function assertWriteOffAllowedForNonAdmin(
+  db: Kysely<Database> | Transaction<Database>,
+  tenantId: string,
+  actor: { role?: string },
+): Promise<void> {
+  const role = String(actor?.role || '').trim();
+  if (role === 'admin' || role === 'super_admin' || role === 'manager') return;
+  const antiTheft = await loadAntiTheftSettings(db, tenantId);
+  if (antiTheft.requireManagerForWriteOff) {
+    throw new AppError(
+      'تسجيل الهالك أو تصفير المخزون يتطلب صلاحية الإدارة أو المدير (درع منع السرقة مفعّل).',
+      'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
+      403,
+    );
+  }
 }

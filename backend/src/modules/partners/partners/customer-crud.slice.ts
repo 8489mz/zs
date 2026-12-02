@@ -173,6 +173,46 @@ export class CustomerCrudSlice {
     const priceListId = await this.resolveAssignablePriceListId(payload.priceListId, actor);
     const restrictedRepId = await resolveRestrictedRepId(this.db, this.tenantId(actor), actor);
 
+    const actorRole = String(actor.role || '').trim();
+    const isAdminOrManager = ['admin', 'super_admin', 'manager'].includes(actorRole);
+    const actorPerms = Array.isArray(actor.permissions) ? actor.permissions : [];
+    const hasWildcard = actorPerms.includes('*');
+
+    const requestedStoreCredit = Number(payload.storeCreditBalance || 0);
+    if (Math.abs(requestedStoreCredit) > 0.0001 && !isAdminOrManager && !hasWildcard) {
+      throw new AppError(
+        'لا يُسمح بإدخال رصيد متجر افتتاحي من شاشة الكاشير؛ متاح للإدارة فقط',
+        'CUSTOMER_CREDIT_EDIT_FORBIDDEN',
+        403,
+      );
+    }
+
+    const requestedOpeningBalance = Number(payload.balance || 0);
+    if (
+      Math.abs(requestedOpeningBalance) > 0.0001 &&
+      !isAdminOrManager &&
+      !hasWildcard &&
+      !actorPerms.includes('accounting')
+    ) {
+      throw new AppError(
+        'تسجيل رصيد افتتاحي للعميل يتطلب صلاحية الإدارة أو المحاسبة',
+        'CUSTOMER_OPENING_BALANCE_FORBIDDEN',
+        403,
+      );
+    }
+
+    const requestedCustomerType = ['vip', 'credit', 'wholesale', 'half_wholesale'].includes(payload.type as string)
+      ? (payload.type as string)
+      : 'cash';
+    if (
+      (requestedCustomerType === 'wholesale' || requestedCustomerType === 'half_wholesale') &&
+      !isAdminOrManager &&
+      !hasWildcard &&
+      !actorPerms.includes('canSellWholesale')
+    ) {
+      throw new AppError('إنشاء عميل جملة أو نص جملة يتطلب صلاحية البيع بالجملة', 'WHOLESALE_PERMISSION_REQUIRED', 403);
+    }
+
     const inserted = await this.db.transaction().execute(async (trx) => {
       const inserted = await trx
         .insertInto('customers')
@@ -181,12 +221,10 @@ export class CustomerCrudSlice {
           phone,
           address: String(payload.address || '').trim(),
           balance: 0,
-          customer_type: ['vip', 'credit', 'wholesale', 'half_wholesale'].includes(payload.type as string)
-            ? payload.type
-            : 'cash',
+          customer_type: requestedCustomerType,
           price_list_id: priceListId,
           credit_limit: Number(payload.creditLimit || 0),
-          store_credit_balance: Number(payload.storeCreditBalance || 0),
+          store_credit_balance: requestedStoreCredit,
           company_name: String(payload.companyName || '').trim(),
           tax_number: String(payload.taxNumber || '').trim(),
           metadata: payload.metadata ? JSON.stringify(payload.metadata) : null,
@@ -205,9 +243,7 @@ export class CustomerCrudSlice {
         code: customerCode,
       };
       if (restrictedRepId !== null) {
-        const mergedRepIds = Array.from(
-          new Set([...extractAssignedRepIdsFromMetadata(initialMeta), restrictedRepId]),
-        );
+        const mergedRepIds = Array.from(new Set([...extractAssignedRepIdsFromMetadata(initialMeta), restrictedRepId]));
         initialMeta.assigned_rep_ids = mergedRepIds;
         if (!initialMeta.assigned_rep_id) {
           initialMeta.assigned_rep_id = restrictedRepId;
@@ -259,7 +295,7 @@ export class CustomerCrudSlice {
     }
     const existing = await this.db
       .selectFrom('customers')
-      .select(['id', 'phone', 'balance', 'store_credit_balance', 'metadata', 'price_list_id'])
+      .select(['id', 'phone', 'balance', 'store_credit_balance', 'metadata', 'price_list_id', 'customer_type'])
       .where('id', '=', id)
       .where('is_active', '=', true)
       .where(this.tenantPredicate(actor))
@@ -356,15 +392,38 @@ export class CustomerCrudSlice {
       }
     }
 
+    const actorRole = String(actor.role || '').trim();
+    const isAdminOrManager = ['admin', 'super_admin', 'manager'].includes(actorRole);
+    const actorPerms = Array.isArray(actor.permissions) ? actor.permissions : [];
+    const hasWildcard = actorPerms.includes('*');
+    const nextCustomerType: 'vip' | 'credit' | 'wholesale' | 'half_wholesale' | 'cash' =
+      payload.type === 'vip' ||
+      payload.type === 'credit' ||
+      payload.type === 'wholesale' ||
+      payload.type === 'half_wholesale'
+        ? payload.type
+        : 'cash';
+    if (
+      (nextCustomerType === 'wholesale' || nextCustomerType === 'half_wholesale') &&
+      nextCustomerType !== String(existing.customer_type || 'cash') &&
+      !isAdminOrManager &&
+      !hasWildcard &&
+      !actorPerms.includes('canSellWholesale')
+    ) {
+      throw new AppError(
+        'تحويل العميل إلى جملة أو نص جملة يتطلب صلاحية البيع بالجملة',
+        'WHOLESALE_PERMISSION_REQUIRED',
+        403,
+      );
+    }
+
     await this.db
       .updateTable('customers')
       .set({
         name,
         phone,
         address: String(payload.address || '').trim(),
-        customer_type: ['vip', 'credit', 'wholesale', 'half_wholesale'].includes(payload.type as string)
-          ? payload.type
-          : 'cash',
+        customer_type: nextCustomerType,
         ...(priceListId !== undefined ? { price_list_id: priceListId } : {}),
         credit_limit: Number(payload.creditLimit || 0),
         company_name: String(payload.companyName || '').trim(),

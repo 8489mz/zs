@@ -286,6 +286,15 @@ export class InventoryManufacturingCashPostingService {
     );
   }
 
+  async postCashDrawerMovementReversal(
+    queryable: DbOrTx,
+    txnId: number,
+    reason: string,
+    auth: AuthContext,
+  ): Promise<{ reversed: boolean; journalEntryId: number | null }> {
+    return this.postCashDrawerMovementSlice.postCashDrawerMovementReversal(queryable, txnId, reason, auth);
+  }
+
   async postPrepaidCourierDrawerPayout(
     queryable: DbOrTx,
     params: {

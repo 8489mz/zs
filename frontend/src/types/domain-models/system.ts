@@ -47,6 +47,9 @@ export interface ShiftMovementItem {
   amount: number;
   note: string;
   createdAt: string;
+  reversible?: boolean;
+  movementTxnId?: number;
+  movementTxnType?: string;
 }
 
 export interface BlindCloseChannelReconciliation {

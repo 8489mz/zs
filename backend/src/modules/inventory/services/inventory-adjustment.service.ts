@@ -162,6 +162,13 @@ export class InventoryAdjustmentService {
           : payload.actionType === 'add'
             ? requestedQty
             : -requestedQty;
+      if (deltaRequested < 0 && auth.role === 'cashier' && unitCost <= 0 && Number(product.retail_price || 0) > 0) {
+        throw new AppError(
+          'خصم رصيد صنف تكلفته صفرية متاح للإدارة أو المدير فقط لضمان الترحيل المحاسبي الصحيح لتكلفة الهالك',
+          'ZERO_COST_WRITEOFF_FORBIDDEN',
+          403,
+        );
+      }
       if (tracked) {
         if (!payload.locationId || !Number.isSafeInteger(Number(payload.locationId))) {
           throw new AppError('يجب تحديد المخزن عند تسوية صنف متتبع', 'ADJUSTMENT_TRACKED_LOCATION_REQUIRED', 422);

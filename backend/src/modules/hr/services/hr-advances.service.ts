@@ -820,12 +820,12 @@ export class HrAdvancesService {
           ? await this.cashDrawer.computeShiftExpectedCash(shiftId, auth, trx)
           : Number(shift.expected_cash || 0);
 
-        if (amount > drawerCash && !isCallerAdmin && !managerApprovalTag.includes('المدير')) {
-          throw new AppError(
-            `النقدية المتاحة في درج الوردية (${drawerCash.toLocaleString('en-US')} ج.م) غير كافية لصرف هذا المبلغ (${amount.toLocaleString('en-US')} ج.م)؛ يلزم إيداع نقدية أو اعتماد المدير للصرف الاستثنائي`,
-            'HR_DRAWER_INSUFFICIENT_CASH',
-            400,
-          );
+        if (amount > drawerCash + 0.0001) {
+          const blindMessage =
+            auth.role === 'cashier'
+              ? `النقدية المتاحة في درج الوردية غير كافية لصرف هذا المبلغ (${amount.toLocaleString('en-US')})؛ لا يُسمح بجعل رصيد الدرج سالباً.`
+              : `النقدية المتاحة في درج الوردية (${drawerCash.toLocaleString('en-US')}) غير كافية لصرف هذا المبلغ (${amount.toLocaleString('en-US')})؛ قم بتغذية الدرج أولاً أو اصرف من الخزينة الرئيسية.`;
+          throw new AppError(blindMessage, 'HR_DRAWER_INSUFFICIENT_CASH', 400);
         }
 
         const cashierUser = await sql<{ name: string }>`

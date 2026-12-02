@@ -75,9 +75,17 @@ if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
 
 const idleMutation = { isPending: false, isError: false, isSuccess: false, error: null, reset: vi.fn(), mutate: vi.fn() };
 
-function Harness({ onMovementSubmit = vi.fn() }: { onMovementSubmit?: () => void }) {
+function Harness({
+  onMovementSubmit = vi.fn(),
+  onGoToExpenses,
+  defaultType = 'safe_replenishment',
+}: {
+  onMovementSubmit?: () => void;
+  onGoToExpenses?: () => void;
+  defaultType?: MovementValues['type'];
+}) {
   const movementForm = useForm<MovementValues>({
-    defaultValues: { shiftId: '1', type: 'cash_in', amount: 100, note: 'تغذية', managerPin: '' },
+    defaultValues: { shiftId: '1', type: defaultType, amount: 100, note: 'تغذية', managerPin: '', counterpartAccountId: '' },
   });
   const openForm = useForm<OpenShiftValues>({
     defaultValues: { openingCash: 0, note: '', branchId: '', locationId: '' },
@@ -90,7 +98,7 @@ function Harness({ onMovementSubmit = vi.fn() }: { onMovementSubmit?: () => void
       note: '', managerPin: '',
     },
   });
-  const shift = { id: '1', openedByName: 'أمين الصندوق', docNo: 'SHIFT-1' };
+  const shift = { id: '1', openedByName: 'أمين الصندوق', docNo: 'SHIFT-1', expectedCash: 500 };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
     <QueryClientProvider client={queryClient}>
@@ -112,6 +120,7 @@ function Harness({ onMovementSubmit = vi.fn() }: { onMovementSubmit?: () => void
         closeNoteValue=""
         onMovementSubmit={onMovementSubmit}
         onCloseSubmit={vi.fn()}
+        onGoToExpenses={onGoToExpenses}
       />
     </QueryClientProvider>
   );
@@ -205,47 +214,48 @@ describe('CashDrawerFormsPanel close card expected-cash rows (I25)', () => {
 });
 
 describe('CashDrawerFormsPanel movement types', () => {
-  it('offers the two safe-transfer types alongside cash_in and cash_out', async () => {
+  it('offers only asset-to-asset drawer transfer types and hides raw P&L cash_in/cash_out', async () => {
     render(<Harness />);
     fireEvent.click(typeCombobox());
-    expect(await screen.findByText('إيداع')).toBeTruthy();
-    expect(await screen.findByText('صرف')).toBeTruthy();
     expect(await screen.findByText('تحويل للخزنة (إيداع آمن)')).toBeTruthy();
-    expect(await screen.findByText('تغذية الدرج من الخزنة')).toBeTruthy();
+    expect(screen.getAllByText('تغذية الدرج من الخزنة').length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText('تحويل مباشر إلى درج كاشير آخر (نفس الفرع)')).toBeTruthy();
+    expect(screen.queryByText('إيداع')).toBeNull();
+    expect(screen.queryByText('صرف')).toBeNull();
   });
 
-  it('shows a cash/bank counterpart picker for safe_drop and gates submit on it', async () => {
+  it('auto-selects Safe 1111 for safe transfers, filters out 1110/6950, and gates submit when cleared', async () => {
     render(<Harness />);
     await chooseType('تحويل للخزنة (إيداع آمن)');
     expect(await screen.findByText('الحساب المقابل (خزنة / بنك)')).toBeTruthy();
-    const submit = screen.getByRole('button', { name: 'حفظ الحركة' });
-    expect(submit).toBeDisabled();
+    // Safe 1111 is auto-selected once counterpart accounts load.
+    expect(await screen.findByDisplayValue('1111 — الخزينة الآمنة')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'حفظ الحركة' })).not.toBeDisabled();
+
     const boxes = screen.getAllByRole('combobox');
     expect(boxes.length).toBe(2);
     fireEvent.click(boxes[1]);
     expect(await screen.findByText('1120 — بنك')).toBeTruthy();
-    // INV-DRAWER-DISBURSE-CASHIER-PASSWORD (trial T31): the drawer
-    // cash account itself (1110) is never offered as a counterpart
-    // — a transfer from the drawer to itself is rejected
-    // server-side — while the seeded safe account 1111 is offered.
-    expect(await screen.findByText('1111 — الخزينة الآمنة')).toBeTruthy();
     expect(screen.queryByText('1110 — صندوق الدرج')).toBeNull();
     expect(screen.queryByText('6950 — مصروفات')).toBeNull();
-    fireEvent.click(screen.getByText('1120 — بنك'));
-    expect(screen.getByRole('button', { name: 'حفظ الحركة' })).not.toBeDisabled();
-  });
 
-  it('shows the counterpart picker for safe_replenishment too', async () => {
-    render(<Harness />);
-    await chooseType('تغذية الدرج من الخزنة');
-    expect(await screen.findByText('الحساب المقابل (خزنة / بنك)')).toBeTruthy();
+    // Clearing the counterpart disables submit.
+    fireEvent.click(screen.getByText('اختر الحساب المقابل'));
     expect(screen.getByRole('button', { name: 'حفظ الحركة' })).toBeDisabled();
+
+    // Picking a valid counterpart re-enables submit.
+    fireEvent.click(boxes[1]);
+    fireEvent.click(await screen.findByText('1120 — بنك'));
+    expect(screen.getByRole('button', { name: 'حفظ الحركة' })).not.toBeDisabled();
   });
 
-  it('does not ask for a counterpart for cash_in', async () => {
-    render(<Harness />);
-    expect(screen.queryByText('الحساب المقابل (خزنة / بنك)')).toBeNull();
-    expect(screen.getByRole('button', { name: 'حفظ الحركة' })).not.toBeDisabled();
+  it('shows the counterpart picker for safe_replenishment and triggers expense redirect CTA', async () => {
+    const onGoToExpenses = vi.fn();
+    render(<Harness onGoToExpenses={onGoToExpenses} />);
+    expect(await screen.findByText('الحساب المقابل (خزنة / بنك)')).toBeTruthy();
+    const expenseBtn = screen.getByRole('button', { name: 'تسجيل مصروف من الدرج' });
+    fireEvent.click(expenseBtn);
+    expect(onGoToExpenses).toHaveBeenCalledTimes(1);
   });
 
   // INV-CASH-DRAWER-COUNTERPART-CASHIER-ACCESS: the old picker

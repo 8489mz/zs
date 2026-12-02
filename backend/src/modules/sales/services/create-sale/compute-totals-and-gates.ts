@@ -107,7 +107,8 @@ export class ComputeTotalsAndGatesService {
         moneyDigits,
       ),
     );
-    await this.assertDiscountChangeAllowed(trx, auth, unapprovedDiscount, normalized.managerPin, subtotal);
+    const grossDiscountBase = roundSaleResidual(subtotal + lineDiscountTotal, moneyDigits);
+    await this.assertDiscountChangeAllowed(trx, auth, unapprovedDiscount, normalized.managerPin, grossDiscountBase);
     // F1a (INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING): the tenant rep
     // cap binds the COMBINED discount in POS too. The portal path
     // enforces it; POS never did, so a rep posted 8% (4% line + 4%

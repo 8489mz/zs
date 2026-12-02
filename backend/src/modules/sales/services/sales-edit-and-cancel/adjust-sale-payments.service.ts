@@ -111,6 +111,24 @@ export class AdjustSalePaymentsService {
       if (sale.status !== 'posted')
         throw new AppError('لا يمكن تعديل دفعات فاتورة غير مرحّلة أو ملغاة.', 'SALE_EDIT_STATUS_FORBIDDEN', 400);
       assertSaleNotZatcaSigned(sale.zatca_status);
+      if (String(sale.delivery_status || '') === 'settled') {
+        throw new AppError('لا يمكن تعديل دفعات فاتورة توصيل تم تسويتها مع المندوب', 'SALE_DELIVERY_SETTLED', 400);
+      }
+      const existingReturn = await trx
+        .selectFrom('return_documents')
+        .select('id')
+        .where('tenant_id', '=', scope.tenantId)
+        .where('return_type', '=', 'sale')
+        .where('invoice_id', '=', saleId)
+        .limit(1)
+        .executeTakeFirst();
+      if (existingReturn) {
+        throw new AppError(
+          'لا يمكن تعديل دفعات فاتورة لها مرتجعات؛ استخدم تسوية محاسبية',
+          'SALE_EDIT_HAS_RETURNS',
+          400,
+        );
+      }
       // One-edit allowance: this posts a sale_edit journal, exactly
       // like updateSale — a second money edit of the same sale is
       // refused here too, not silently stacked.
@@ -229,6 +247,13 @@ export class AdjustSalePaymentsService {
             .forUpdate()
             .executeTakeFirst()
         : null;
+      if (remainingReceivable > 0 && !customer) {
+        throw new AppError(
+          'لا يمكن تحويل فاتورة بدون عميل مسجّل إلى آجل؛ اربط الفاتورة بعميل أولاً أو غطِّ كامل الإجمالي',
+          'CUSTOMER_REQUIRED_FOR_CREDIT',
+          400,
+        );
+      }
       if (remainingReceivable > 0 && customer) {
         if (
           Number(customer.balance || 0) + remainingReceivable > Number(customer.credit_limit || 0) + 0.001 &&

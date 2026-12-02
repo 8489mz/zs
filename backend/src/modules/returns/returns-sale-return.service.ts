@@ -531,7 +531,8 @@ export class ReturnsSaleReturnService {
       const cashRefund = refundAllocations
         .filter((allocation) => allocation.tender === 'cash')
         .reduce((sum, allocation) => sum + Number(allocation.amount || 0), 0);
-      if (cashRefund >= approvalRequest.threshold) {
+      const cumulativeCashRefund = roundBookMoney(previousCashRefunded + cashRefund, moneyDigits);
+      if (cashRefund > 0 && cumulativeCashRefund >= approvalRequest.threshold) {
         approvedByName = await this.verifyManagerAuthorization(trx, approvalRequest.secret, auth);
       }
     }

@@ -430,6 +430,15 @@ export class CashDrawerService {
     return this.write.reviewCashierShiftClose(shiftId, payload, auth);
   }
 
+  async reverseCashMovement(
+    shiftId: number,
+    movementId: number,
+    payload: { reason?: string },
+    auth: AuthContext,
+  ): Promise<Record<string, unknown>> {
+    return this.write.reverseCashMovement(shiftId, movementId, payload, auth);
+  }
+
   async getShiftSoldItems(shiftId: number, auth: AuthContext): Promise<ShiftSoldItemsPayload> {
     if (auth.role === 'cashier') {
       throw new AppError('غير مصرح بعرض مبيعات الوردية أثناء الإغلاق الأعمى', 'BLIND_CLOSE_FORBIDDEN', 403);

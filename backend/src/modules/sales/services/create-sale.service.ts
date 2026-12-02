@@ -196,6 +196,14 @@ export class CreateSaleService {
 
     const returnedItems = (payload.items || []).filter((item) => Number(item.qty) < 0);
     const isExchange = Boolean(payload.exchangeSaleId);
+    if (
+      isExchange &&
+      auth.role !== 'admin' &&
+      auth.role !== 'super_admin' &&
+      !(Array.isArray(auth.permissions) && (auth.permissions.includes('returns') || auth.permissions.includes('*')))
+    ) {
+      throw new AppError('عملية الاستبدال تتطلب صلاحية المرتجعات', 'EXCHANGE_RETURNS_PERMISSION_REQUIRED', 403);
+    }
     if (returnedItems.length && !isExchange)
       throw new AppError('السطور السالبة تتطلب فاتورة أصلية للاستبدال', 'EXCHANGE_SOURCE_REQUIRED', 400);
     if (

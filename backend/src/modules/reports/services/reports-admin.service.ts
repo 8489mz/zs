@@ -37,6 +37,13 @@ export class ReportsAdminService {
 
   async treasuryTransactions(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
+    if (auth.role === 'cashier') {
+      throw new AppError(
+        'سجل حركات الخزينة التفصيلي وإجماليات النقدية متاح للإدارة والمراجعة فقط حفاظاً على الإغلاق الأعمى',
+        'BLIND_CLOSE_FORBIDDEN',
+        403,
+      );
+    }
     const timezone = await getTenantTimezone(this.db, scope.tenantId);
     const { fromDate, toDate, searchPattern, filter, page, pageSize, offset } = buildReportListState(query, 25, {
       timezone,

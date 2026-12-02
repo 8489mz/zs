@@ -123,6 +123,9 @@ export function decideOfflineSalePriceDrift(params: {
   allowedUnitPrice: number;
   productId: number;
   productName: string;
+  source?: string;
+  costPrice?: number;
+  minSellingPrice?: number;
 }): {
   acceptWithAudit: boolean;
   drift: OfflinePriceDriftItem | null;
@@ -130,6 +133,14 @@ export function decideOfflineSalePriceDrift(params: {
   const provided = Number(params.providedUnitPrice || 0);
   const allowed = Number(params.allowedUnitPrice || 0);
   if (!params.isOfflineSyncSale || !(provided > 0) || !Number.isFinite(provided)) {
+    return { acceptWithAudit: false, drift: null };
+  }
+  if (params.source === 'dashboard') {
+    return { acceptWithAudit: false, drift: null };
+  }
+  // Prevent forging an offline sync to sell zero-cost/service items for pennies (e.g. 0.01 on 1,000).
+  const hasFloor = Number(params.costPrice || 0) > 0 || Number(params.minSellingPrice || 0) > 0;
+  if (!hasFloor && allowed > 0 && provided < allowed * 0.5) {
     return { acceptWithAudit: false, drift: null };
   }
 

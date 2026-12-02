@@ -8,7 +8,8 @@ import { useCashDrawerCatalog } from '@/features/cash-drawer/hooks/useCashDrawer
 import { useCashDrawerMutations } from '@/features/cash-drawer/hooks/useCashDrawerMutations';
 import { useCashDrawerPageActions } from '@/features/cash-drawer/hooks/useCashDrawerPageActions';
 import { useAuthStore } from '@/stores/auth-store';
-import type { CashierShift } from '@/types/domain';
+import { toast } from '@/shared/components/system-alert';
+import type { CashierShift, ShiftMovementItem } from '@/types/domain';
 
 export interface OpenShiftValues {
   openingCash: number;
@@ -76,6 +77,8 @@ export function useCashDrawerPageController() {
   const [confirmAction, setConfirmAction] = useState<CashDrawerConfirmAction | null>(null);
   const [reviewTargetShift, setReviewTargetShift] = useState<CashierShift | null>(null);
   const [reviewManagerNote, setReviewManagerNote] = useState('');
+  const [reverseTarget, setReverseTarget] = useState<{ shiftId: string; item: ShiftMovementItem } | null>(null);
+  const [reverseReason, setReverseReason] = useState('');
 
   const query = useCashierShifts({ page: shiftPage, pageSize: shiftPageSize, search, filter: shiftFilter });
   const openShiftOptionsQuery = useCashierShifts({ page: 1, pageSize: 100, filter: 'open' });
@@ -85,7 +88,7 @@ export function useCashDrawerPageController() {
   const summary = query.data?.summary || { totalItems: 0, openShiftCount: 0, pendingReviewCount: 0, openShiftDocNo: '', totalVariance: 0 };
 
   const openForm = useForm<OpenShiftValues>({ defaultValues: { openingCash: 0, note: '', branchId: '', locationId: '', password: '' } });
-  const movementForm = useForm<MovementValues>({ defaultValues: { shiftId: '', type: 'cash_in', amount: 0, note: '', counterpartAccountId: '', targetShiftId: '', managerPin: '' } });
+  const movementForm = useForm<MovementValues>({ defaultValues: { shiftId: '', type: 'safe_replenishment', amount: 0, note: '', counterpartAccountId: '', targetShiftId: '', managerPin: '' } });
   const closeForm = useForm<CloseShiftValues>({
     defaultValues: {
       shiftId: '',
@@ -108,7 +111,7 @@ export function useCashDrawerPageController() {
     },
   });
 
-  const { openMutation, movementMutation, closeMutation, reviewMutation } = useCashDrawerMutations({
+  const { openMutation, movementMutation, closeMutation, reviewMutation, reverseMovementMutation } = useCashDrawerMutations({
     onOpenSuccess: () => {
       const defaultBranch = (currentUser?.defaultBranchId && branches.find(b => String(b.id) === String(currentUser.defaultBranchId)))
         || branches.find(b => b.name.includes('الرئيسي') || b.name.toLowerCase().includes('main'))
@@ -127,7 +130,7 @@ export function useCashDrawerPageController() {
         password: '',
       });
     },
-    onMovementSuccess: () => movementForm.reset({ shiftId: '', type: 'cash_in', amount: 0, note: '', counterpartAccountId: '', targetShiftId: '', managerPin: '' }),
+    onMovementSuccess: () => movementForm.reset({ shiftId: '', type: 'safe_replenishment', amount: 0, note: '', counterpartAccountId: '', targetShiftId: '', managerPin: '' }),
     onCloseSuccess: () => closeForm.reset({
       shiftId: '',
       countedCash: undefined as unknown as number,
@@ -373,6 +376,41 @@ export function useCashDrawerPageController() {
     }
   };
 
+  const handleReverseMovement = (shiftId: string, item: ShiftMovementItem) => {
+    const movementId = Number(item.movementTxnId || 0);
+    if (!movementId) return;
+    setReverseReason('');
+    setReverseTarget({ shiftId, item });
+  };
+
+  const closeReverseMovementDialog = () => {
+    setReverseTarget(null);
+    setReverseReason('');
+  };
+
+  const submitReverseMovement = async () => {
+    if (!reverseTarget) return;
+    const movementId = Number(reverseTarget.item.movementTxnId || 0);
+    const trimmed = reverseReason.trim();
+    if (!movementId || trimmed.length < 5) return;
+    try {
+      await reverseMovementMutation.mutateAsync({
+        shiftId: reverseTarget.shiftId,
+        movementId,
+        reason: trimmed,
+      });
+      toast.success('تم عكس حركة الدرج بقيد محاسبي عكسي وتحديث رصيد الوردية بنجاح');
+      closeReverseMovementDialog();
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : 'تعذر عكس حركة الدرج';
+      toast.error(msg);
+    }
+  };
+
+  const reversingMovementId = reverseMovementMutation.isPending
+    ? reverseMovementMutation.variables?.movementId ?? null
+    : null;
+
   return {
     currentUser,
     userRole,
@@ -396,6 +434,8 @@ export function useCashDrawerPageController() {
     movementMutation,
     closeMutation,
     reviewMutation,
+    reverseMovementMutation,
+    reversingMovementId,
     branches,
     locations,
     openOptions,
@@ -416,12 +456,15 @@ export function useCashDrawerPageController() {
     totalVariance,
     reviewTargetShift,
     reviewManagerNote,
+    reverseTarget,
+    reverseReason,
     setSearch,
     setShiftFilter,
     setShiftPage,
     setShiftPageSize,
     setConfirmAction,
     setReviewManagerNote,
+    setReverseReason,
     exportShiftRows,
     printShiftRows,
     resetShiftView,
@@ -429,6 +472,9 @@ export function useCashDrawerPageController() {
     performConfirmedAction,
     handleMovementSubmit,
     handleCloseSubmit,
+    handleReverseMovement,
+    closeReverseMovementDialog,
+    submitReverseMovement,
     openReviewDialog,
     closeReviewDialog,
     submitPendingReview,

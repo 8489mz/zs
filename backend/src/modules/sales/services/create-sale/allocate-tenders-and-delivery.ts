@@ -415,8 +415,9 @@ export class AllocateTendersAndDeliveryService {
     });
 
     // INV-LOSS-PREVENTION-ELECTRONIC-REF: when strict electronic payment reference is enabled,
-    // prevent cashiers from booking cash sales as InstaPay/wallet/manual card to hide drawer cash.
-    if (normalized.source === 'pos' && auth.role !== 'admin' && auth.role !== 'super_admin') {
+    // prevent cashiers from booking cash sales as InstaPay/wallet/manual card to hide drawer cash,
+    // regardless of whether the request claims source 'pos' or 'dashboard'.
+    if (auth.role !== 'admin' && auth.role !== 'super_admin') {
       const antiTheftCfg = parseAntiTheftSettingsFromMap(settingsMap);
       if (antiTheftCfg.requireElectronicPaymentRef) {
         const hasManualElectronicLeg = payments.some(
@@ -428,7 +429,7 @@ export class AllocateTendersAndDeliveryService {
         );
         if (hasManualElectronicLeg) {
           const refText = String(
-            (payload as any).transferReference || normalized.terminalAuthCode || (payload as any).terminalRrn || '',
+            payload.transferReference || normalized.terminalAuthCode || payload.terminalRrn || '',
           ).trim();
           if (refText.length < 3) {
             throw new AppError(

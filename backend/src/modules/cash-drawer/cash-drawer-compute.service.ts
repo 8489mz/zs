@@ -93,7 +93,16 @@ export class CashDrawerComputeService {
         and tt.reference_id = ${shiftId}
         and coalesce(tt.payment_channel,'cash') = 'cash'
         and (tt.return_document_id is null or tt.txn_type = 'purchase_return_refund')
-        and coalesce(tt.txn_type, '') not in ('supplier_payment_schedule', 'supplier_payment')
+        and coalesce(tt.txn_type, '') not in ('supplier_payment_schedule', 'supplier_payment', 'movement_reversal')
+        and not exists (
+          select 1
+          from treasury_transactions rev
+          where rev.tenant_id = tt.tenant_id
+            and rev.reference_type = 'cashier_shift'
+            and rev.reference_id = tt.reference_id
+            and rev.txn_type = 'movement_reversal'
+            and to_jsonb(rev)->>'request_key' = ('reverse-tt-' || tt.id::text)
+        )
     `.execute(queryable ?? this.db);
     const row = result.rows?.[0] || {};
     return {
@@ -157,7 +166,7 @@ export class CashDrawerComputeService {
       select coalesce(sum(e.amount), 0) as total
       from expenses e
       where e.tenant_id = ${scope.tenantId} and e.created_by = ${openerId}
-        and e.cancelled_at is null
+        and nullif(to_jsonb(e)->>'cancelled_at', '') is null
         and coalesce(to_jsonb(e)->>'cash_source', 'cash_drawer') != 'main_treasury'
         and e.created_at >= ${shift.created_at}
         and (${shift.closed_at || null}::timestamptz is null or e.created_at <= ${shift.closed_at || null})
@@ -272,10 +281,11 @@ export class CashDrawerComputeService {
               and (cs2.branch_id is null or s.branch_id is null or cs2.branch_id = s.branch_id)
               and (cs2.location_id is null or s.location_id is null or cs2.location_id = s.location_id)
           ) = 1
-        ) ${terminalBranch}`
+        )`
         : sql<boolean>`or false`;
     return sql<boolean>`(
         (s.created_by = ${openerId} and coalesce(s.collection_status, '') <> 'prepaid_by_rep')
+        ${terminalBranch}
         ${fallback}
       )
       and s.created_at >= ${shift.created_at}
@@ -316,15 +326,16 @@ export class CashDrawerComputeService {
     const result = await sql<any>`
       with shift_sales as (
         select s.id, s.total, s.paid_amount, s.payment_type, s.payment_channel, s.collection_status,
+               coalesce(to_jsonb(s)->>'delivery_rep_id', '') as delivery_rep_id_text,
                coalesce(s.delivery_fee, 0) as delivery_fee,
                coalesce(s.delivery_fee_mode, 'freelance_courier') as delivery_fee_mode,
                coalesce(s.tip_amount, 0) as tip_amount
         from sales s
         where s.tenant_id = ${scope.tenantId} and s.status = 'posted' and ${this.shiftSaleCashAttribution(scope.tenantId, shift, openerId)}
       ), payment_rows as (
-        select sp.sale_id, sp.payment_channel, sp.amount from sale_payments sp inner join shift_sales ss on ss.id = sp.sale_id where sp.tenant_id = ${scope.tenantId} and coalesce(ss.collection_status, '') != 'cod'
+        select sp.sale_id, sp.payment_channel, sp.amount from sale_payments sp inner join shift_sales ss on ss.id = sp.sale_id where sp.tenant_id = ${scope.tenantId} and (coalesce(ss.collection_status, '') != 'cod' or coalesce(sp.amount, 0) > 0)
         union all
-        select ss.id as sale_id, case when ss.payment_channel in ('card','wallet','instapay') then ss.payment_channel else 'cash' end as payment_channel, ss.paid_amount as amount from shift_sales ss where ss.payment_channel in ('cash','card','wallet','instapay') and not exists (select 1 from sale_payments sp where sp.tenant_id = ${scope.tenantId} and sp.sale_id = ss.id) and coalesce(ss.collection_status, '') != 'cod'
+        select ss.id as sale_id, case when ss.payment_channel in ('card','wallet','instapay') then ss.payment_channel else 'cash' end as payment_channel, ss.paid_amount as amount from shift_sales ss where ss.payment_channel in ('cash','card','wallet','instapay') and not exists (select 1 from sale_payments sp where sp.tenant_id = ${scope.tenantId} and sp.sale_id = ss.id) and (coalesce(ss.collection_status, '') != 'cod' or (coalesce(ss.paid_amount, 0) > 0 and ss.delivery_rep_id_text = ''))
       )
       select coalesce(sum(case when payment_channel = 'cash' then amount else 0 end), 0) as cash_sales_total,
              coalesce(sum(case when payment_channel = 'card' then amount else 0 end), 0) as card_sales_total,
@@ -509,7 +520,7 @@ export class CashDrawerComputeService {
     // for the outgoing refund separately in whichever shift actually paid it.
     const result = await sql<{ total: string | number }>`
       select coalesce(sum(case when sp.sale_id is not null then sp.cash_paid
-        when s.payment_channel = 'cash' then s.paid_amount else 0 end), 0) as total
+        when s.payment_channel = 'cash' and (coalesce(s.collection_status, '') != 'cod' or coalesce(to_jsonb(s)->>'delivery_rep_id', '') = '') then s.paid_amount else 0 end), 0) as total
       from sales s
       left join lateral (
         select s.id as sale_id,

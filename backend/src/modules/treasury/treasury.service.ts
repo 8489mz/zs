@@ -76,7 +76,7 @@ export class TreasuryService {
               l.name ILIKE ${searchPattern}
             )
           )
-          SELECT *, COUNT(*) OVER() as total_count, SUM(amount) OVER() as total_amount
+          SELECT *, COUNT(*) OVER() as total_count, SUM(CASE WHEN cancelled_at IS NULL THEN amount ELSE 0 END) OVER() as total_amount
           FROM filtered_expenses
           ORDER BY id DESC
           LIMIT ${pageSize} OFFSET ${safeOffset}
@@ -96,7 +96,7 @@ export class TreasuryService {
             WHERE e.tenant_id = ${scope.tenantId}
             ${lastSeenId > 0 ? sql`AND e.id < ${lastSeenId}` : sql``}
           )
-          SELECT *, COUNT(*) OVER() as total_count, SUM(amount) OVER() as total_amount
+          SELECT *, COUNT(*) OVER() as total_count, SUM(CASE WHEN cancelled_at IS NULL THEN amount ELSE 0 END) OVER() as total_amount
           FROM filtered_expenses
           ORDER BY id DESC
           LIMIT ${pageSize} OFFSET ${safeOffset}
@@ -284,13 +284,22 @@ export class TreasuryService {
         }
         return { expenseId: Number(completed.id), idempotent: true };
       }
+      if (payload.cashSource === 'main_treasury' && auth.role === 'cashier') {
+        throw new AppError(
+          'الصرف من الخزينة الرئيسية متاح للإدارة أو المدير فقط؛ يجب الصرف من درج ورديتك المفتوحة',
+          'MAIN_TREASURY_PAYOUT_FORBIDDEN',
+          403,
+        );
+      }
       // INV-DRAWER-NO-NEGATIVE-OUTFLOW: lock caller's open cashier shift when
       // paying an expense from cash_drawer and refuse any payout exceeding live expected cash.
       let openShiftId: number | null = null;
-      if (this.cashDrawerService || payload.cashSource) {
+      let openShiftBranchId: number | null = null;
+      let openShiftLocationId: number | null = null;
+      if (this.cashDrawerService || payload.cashSource || auth.role === 'cashier') {
         let shiftQuery = trx
           .selectFrom('cashier_shifts')
-          .select(['id'])
+          .select(['id', 'branch_id', 'location_id'])
           .where('opened_by', '=', auth.userId)
           .where('status', '=', 'open')
           .where('tenant_id', '=', scope.tenantId)
@@ -300,20 +309,37 @@ export class TreasuryService {
         }
         const openShiftRow = await shiftQuery.executeTakeFirst();
         openShiftId = openShiftRow ? Number(openShiftRow.id) : null;
+        openShiftBranchId = openShiftRow?.branch_id ? Number(openShiftRow.branch_id) : null;
+        openShiftLocationId = openShiftRow?.location_id ? Number(openShiftRow.location_id) : null;
+      }
+      if (auth.role === 'cashier' && openShiftId == null) {
+        throw new AppError('يجب فتح وردية كاشير أولاً قبل تسجيل مصروف نقدي', 'OPEN_SHIFT_REQUIRED', 400);
       }
       const { cashSource: resolvedCashSource, requiresDrawerCheck } = resolveSupplierCashSource({
         paymentChannel: 'cash',
         requestedCashSource: payload.cashSource,
         hasOpenShift: openShiftId != null,
       });
-      if (requiresDrawerCheck && openShiftId != null && this.cashDrawerService) {
-        const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(openShiftId, auth, trx);
-        assertCashDrawerSufficientForPayout({
-          amount,
-          expectedCash,
-          digits,
-          blindBalance: auth.role === 'cashier',
-        });
+      let effectiveBranchId = branchId;
+      let effectiveLocationId = locationId;
+      if (requiresDrawerCheck && openShiftId != null) {
+        if (effectiveBranchId != null && openShiftBranchId != null && effectiveBranchId !== openShiftBranchId) {
+          throw new AppError('فرع المصروف لا يطابق فرع الوردية المفتوحة الحالية', 'DRAWER_BRANCH_MISMATCH', 400);
+        }
+        if (effectiveLocationId != null && openShiftLocationId != null && effectiveLocationId !== openShiftLocationId) {
+          throw new AppError('موقع/مخزن المصروف لا يطابق موقع الوردية المفتوحة الحالية', 'DRAWER_BRANCH_MISMATCH', 400);
+        }
+        if (effectiveBranchId == null) effectiveBranchId = openShiftBranchId;
+        if (effectiveLocationId == null) effectiveLocationId = openShiftLocationId;
+        if (this.cashDrawerService) {
+          const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(openShiftId, auth, trx);
+          assertCashDrawerSufficientForPayout({
+            amount,
+            expectedCash,
+            digits,
+            blindBalance: auth.role === 'cashier',
+          });
+        }
       }
 
       const insert = payload.cashSource
@@ -324,8 +350,8 @@ export class TreasuryService {
               ${amount},
               ${expenseDate},
               ${note},
-              ${branchId},
-              ${locationId},
+              ${effectiveBranchId},
+              ${effectiveLocationId},
               ${costCenterId},
               ${resolvedCashSource},
               ${auth.userId},
@@ -342,8 +368,8 @@ export class TreasuryService {
               ${amount},
               ${expenseDate},
               ${note},
-              ${branchId},
-              ${locationId},
+              ${effectiveBranchId},
+              ${effectiveLocationId},
               ${costCenterId},
               ${auth.userId},
               ${scope.tenantId},
@@ -365,8 +391,8 @@ export class TreasuryService {
           note: 'مصروف: ' + title + expenseCashSourceSuffix,
           reference_type: 'expense',
           reference_id: expenseId,
-          branch_id: branchId,
-          location_id: locationId,
+          branch_id: effectiveBranchId,
+          location_id: effectiveLocationId,
           created_by: auth.userId,
           tenant_id: scope.tenantId,
           account_id: scope.accountId,
@@ -432,6 +458,9 @@ export class TreasuryService {
     auth: AuthContext,
   ): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
+    if (!['admin', 'super_admin', 'manager'].includes(String(auth.role || '').trim())) {
+      throw new AppError('إلغاء المصروفات متاح للإدارة أو المدير فقط', 'EXPENSE_CANCEL_FORBIDDEN', 403);
+    }
     if (!Number.isInteger(expenseId) || expenseId <= 0) {
       throw new AppError('Expense was not found', 'EXPENSE_NOT_FOUND', 404);
     }
@@ -458,9 +487,13 @@ export class TreasuryService {
         amount: number;
         branch_id: number | null;
         location_id: number | null;
+        created_by: number | null;
+        created_at: Date | string | null;
+        cash_source: string | null;
         cancelled_at: Date | string | null;
       }>`
-        SELECT id, title, amount, branch_id, location_id, cancelled_at
+        SELECT id, title, amount, branch_id, location_id, created_by, created_at,
+               to_jsonb(expenses)->>'cash_source' AS cash_source, cancelled_at
         FROM expenses
         WHERE tenant_id = ${scope.tenantId} AND id = ${expenseId}
         FOR UPDATE
@@ -477,6 +510,36 @@ export class TreasuryService {
         throw new AppError('Expense amount must be positive', 'INVALID_EXPENSE_AMOUNT', 400);
       }
       const title = String(expense.title || '').trim();
+      let openShiftToRefresh: number | null = null;
+      if (expense.cash_source !== 'main_treasury' && Number(expense.created_by || 0) > 0 && expense.created_at) {
+        const shiftTableCheck = await sql<{ exists: string | null }>`
+          SELECT to_regclass('public.cashier_shifts')::text AS exists
+        `.execute(trx);
+        if (shiftTableCheck.rows[0]?.exists) {
+          const shiftRes = await sql<{ id: number; status: string }>`
+            SELECT id, status FROM cashier_shifts
+            WHERE tenant_id = ${scope.tenantId}
+              AND opened_by = ${Number(expense.created_by)}
+              AND created_at <= ${expense.created_at}
+              AND (closed_at IS NULL OR closed_at >= ${expense.created_at})
+              AND (${expense.branch_id}::int IS NULL OR branch_id IS NULL OR branch_id = ${expense.branch_id})
+            ORDER BY id DESC
+            LIMIT 1
+            FOR UPDATE
+          `.execute(trx);
+          const linkedShift = shiftRes.rows[0];
+          if (linkedShift) {
+            if (String(linkedShift.status || '') !== 'open') {
+              throw new AppError(
+                'لا يمكن إلغاء مصروف مدفوع من درج وردية مغلقة أو قيد المراجعة حتى لا يختل تطابق الدرج والأستاذ العام',
+                'EXPENSE_SHIFT_CLOSED',
+                409,
+              );
+            }
+            openShiftToRefresh = Number(linkedShift.id);
+          }
+        }
+      }
 
       const reversal = await this.accountingPosting.postExpenseReversal(trx, expenseId, reason, auth);
       if (!reversal.journalEntryId) {
@@ -510,6 +573,15 @@ export class TreasuryService {
         WHERE id = ${expenseId} AND tenant_id = ${scope.tenantId}
       `.execute(trx);
 
+      if (openShiftToRefresh && this.cashDrawerService) {
+        const refreshedExpected = await this.cashDrawerService.computeShiftExpectedCash(openShiftToRefresh, auth, trx);
+        await sql`
+          UPDATE cashier_shifts
+          SET expected_cash = ${refreshedExpected}
+          WHERE id = ${openShiftToRefresh} AND tenant_id = ${scope.tenantId}
+        `.execute(trx);
+      }
+
       return { expenseId, journalEntryId: reversal.journalEntryId, alreadyCancelled: false };
     });
 
@@ -535,6 +607,13 @@ export class TreasuryService {
 
   async createTransfer(payload: CreateTreasuryTransferDto, auth: AuthContext): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
+    if (auth.role === 'cashier') {
+      throw new AppError(
+        'التحويل بين حسابات الخزينة والبنوك متاح للإدارة أو المدير فقط؛ استخدم شاشة درج النقدية لحركات الوردية',
+        'TREASURY_TRANSFER_FORBIDDEN',
+        403,
+      );
+    }
     const fromAccountId = Number(payload.fromAccountId);
     const toAccountId = Number(payload.toAccountId);
     const requestedAmount = Number(payload.amount);

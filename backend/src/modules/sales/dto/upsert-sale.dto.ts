@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
   Validate,
   ValidateNested,
@@ -408,6 +409,11 @@ export class UpsertSaleDto {
   @IsOptional()
   @IsString()
   cardLastFour?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  transferReference?: string;
 
   @IsOptional()
   @IsString()

@@ -3,6 +3,7 @@ import { Kysely, sql } from '../../database/kysely';
 import { AppError } from '../../common/errors/app-error';
 import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, buildCashDrawerShiftDocNo, computeCashDrawerVariance, evaluateShiftOpeningHandover, isCashDrawerOutboundType, isDrawerToDrawerTransferType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType, type ShiftHandoverCandidate } from './helpers/cash-drawer.helper';
 import { prepareShiftCloseSafeSweep } from './helpers/cash-drawer-close-sweep.helper';
+import { executeCashDrawerMovementReversal } from './helpers/cash-drawer-movement-reversal.helper';
 import { executeDrawerToDrawerTransfer } from './helpers/cash-drawer-transfer.helper';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
 import type { ShiftCustomerCollectionsByChannel } from './helpers/shift-customer-collections.helper';
@@ -213,14 +214,15 @@ export class CashDrawerWriteService {
         }
       }
       const openDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
-      const recentClosedRows = await trx
-        .selectFrom('cashier_shifts')
-        .selectAll()
-        .where('tenant_id', '=', scope.tenantId)
-        .where('status', 'in', ['closed', 'pending_review'])
-        .orderBy('id', 'desc')
-        .limit(20)
-        .execute();
+      if (offlineOpenedAt) {
+        const lastClosedForUser = await trx.selectFrom('cashier_shifts').select(['closed_at']).where('tenant_id', '=', scope.tenantId).where('opened_by', '=', auth.userId).where('status', 'in', ['closed', 'pending_review']).where('closed_at', 'is not', null).orderBy('closed_at', 'desc').limit(1).executeTakeFirst();
+        if (lastClosedForUser?.closed_at && offlineOpenedAt.getTime() < new Date(lastClosedForUser.closed_at).getTime()) {
+          throw new AppError('وقت فتح الوردية الأوفلاين يسبق وقت إغلاق آخر وردية مغلقة ولا يمكن تداخل فترتي ورديتين', 'SHIFT_OFFLINE_OPEN_OVERLAP', 400);
+        }
+      }
+      let recentClosedQuery = trx.selectFrom('cashier_shifts').selectAll().where('tenant_id', '=', scope.tenantId).where('status', 'in', ['closed', 'pending_review']);
+      if (resolvedBranchId) recentClosedQuery = recentClosedQuery.where('branch_id', '=', resolvedBranchId);
+      const recentClosedRows = await recentClosedQuery.orderBy('id', 'desc').limit(20).execute();
       const handover = evaluateShiftOpeningHandover({
         openingCash,
         branchId: resolvedBranchId,
@@ -538,6 +540,20 @@ export class CashDrawerWriteService {
 
     const listing = await this.listCashierShifts({}, auth);
     return { ok: true, cashierShifts: listing.cashierShifts, pagination: listing.pagination, summary: listing.summary };
+  }
+
+  async reverseCashMovement(shiftId: number, movementId: number, payload: { reason?: string }, auth: AuthContext): Promise<Record<string, unknown>> {
+    const scope = this.scope(auth);
+    const reversed = await this.tx.runInTransaction(this.db, async (trx) => {
+      const digits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+      return executeCashDrawerMovementReversal({
+        trx, scope, auth, shiftId, movementId, reason: payload?.reason, digits, audit: this.audit,
+        computeShiftExpectedCashFromShift: this.computeShiftExpectedCashFromShift,
+        postCashDrawerMovementReversal: (q, txnId, reason, actor) => this.accountingPosting.postCashDrawerMovementReversal(q, txnId, reason, actor),
+      });
+    });
+    const listing = await this.listCashierShifts({}, auth);
+    return { ok: true, ...reversed, cashierShifts: listing.cashierShifts, pagination: listing.pagination, summary: listing.summary };
   }
 
   async closeCashierShift(shiftId: number, payload: { countedCash?: number; cardDeclaredTotal?: number; cardOperationCount?: number; walletDeclaredTotal?: number; walletOperationCount?: number; instapayDeclaredTotal?: number; instapayOperationCount?: number; cardDetails?: Array<{ amount?: number; reference?: string }>; walletDetails?: Array<{ amount?: number; reference?: string }>; instapayDetails?: Array<{ amount?: number; reference?: string }>; note?: string; managerPin?: string; approverSecret?: string; openTablesOverrideSecret?: string; openTablesOverrideReason?: string; safeSweepAmount?: number; safeSweepAccountId?: number }, auth: AuthContext): Promise<Record<string, unknown>> {
@@ -906,7 +922,16 @@ export class CashDrawerWriteService {
       }
 
       const reviewDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
-      const safeSweep = prepareShiftCloseSafeSweep({ expectedCash: Number((lockedShift as ShiftRow).expected_cash || 0), countedCash: Number((lockedShift as ShiftRow).counted_cash || 0), safeSweepAmount: payload.safeSweepAmount, digits: reviewDigits, mode: 'review' });
+      const reviewExpectedCash = Number((lockedShift as ShiftRow).expected_cash || 0);
+      const reviewCountedCash = Number((lockedShift as ShiftRow).counted_cash || 0);
+      const reviewCashVariance = computeCashDrawerVariance(reviewCountedCash, reviewExpectedCash, reviewDigits);
+      if (reviewCashVariance < 0 && Number(lockedShift.closed_by || 0) === auth.userId && Number(lockedShift.opened_by || 0) !== auth.userId && managerNote.length < 10) {
+        throw new AppError('اعتماد عجز نقدي على وردية كاشير أغلقتها بنفسك يتطلب مبرراً واضحاً (10 أحرف على الأقل)', 'SHIFT_SELF_REVIEW_SHORTAGE_NOTE_REQUIRED', 400);
+      }
+      if (reviewCashVariance !== 0 && managerNote.length < 3) {
+        throw new AppError('يوجد فرق نقدي في الوردية؛ اكتب ملاحظة مراجعة (3 أحرف على الأقل) قبل الاعتماد', 'SHIFT_REVIEW_NOTE_REQUIRED', 400);
+      }
+      const safeSweep = prepareShiftCloseSafeSweep({ expectedCash: reviewExpectedCash, countedCash: reviewCountedCash, safeSweepAmount: payload.safeSweepAmount, digits: reviewDigits, mode: 'review' });
       const sweepReviewStamp = safeSweep.noteStamp;
 
       if (parsedBlindClose) {
