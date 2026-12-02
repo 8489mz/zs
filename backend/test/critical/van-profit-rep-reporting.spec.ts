@@ -1017,13 +1017,23 @@ async function main(): Promise<void> {
       await seedTrip(db, 2, { repId: 1, businessDay: null });
       await seedTrip(db, 3, { repId: 2, businessDay: null });
       await seedProduct(db, 101);
-      const nowIso = new Date().toISOString();
       const now = new Date();
+      const nowIso = now.toISOString();
       const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const prevMonthKey = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}`;
+      const otherDayInMonthIso = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() >= 3 ? 1 : 15,
+        12,
+        0,
+        0,
+      ).toISOString();
       // Supervisor-created (created_by 2), owned by rep 1, today.
       await seedVanSale(db, 701, { tripId: 1, total: 1000, createdAt: nowIso, createdBy: 2, deliveryRepId: 1 });
-      // Rep 1, older day this month (trip 2).
-      await seedVanSale(db, 702, { tripId: 2, total: 500, createdAt: '2026-11-01T08:00:00+02:00', deliveryRepId: 1 });
+      // Rep 1, another distinct day in the current month (trip 2).
+      await seedVanSale(db, 702, { tripId: 2, total: 500, createdAt: otherDayInMonthIso, deliveryRepId: 1 });
       // Rep 2 — must not leak into rep 1's report.
       await seedVanSale(db, 703, { tripId: 3, total: 700, createdAt: nowIso, deliveryRepId: 2 });
       await (db as any)
@@ -1071,7 +1081,7 @@ async function main(): Promise<void> {
           {
             tenant_id: TENANT,
             rep_id: 1,
-            period_month: '2026-10',
+            period_month: prevMonthKey,
             target_amount: 3000,
             collection_target: null,
             visits_target: null,
@@ -1089,7 +1099,7 @@ async function main(): Promise<void> {
       assert.equal(report.currentTarget.targetAmount, 5000);
       assert.equal(report.currentTarget.actualSalesMtd, 1500);
       assert.equal(report.targetsHistory.length, 2);
-      assert.equal(report.dueByDay.length, 2, 'today + 2026-11-01');
+      assert.equal(report.dueByDay.length, 2, 'today + other day in current month');
       assert.equal(
         report.totalDue,
         report.dueByDay.reduce((s: number, d: any) => s + d.due, 0),
