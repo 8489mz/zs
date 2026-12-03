@@ -255,7 +255,13 @@ export class SubmitDamagedSwapSlice {
       damagedQty,
       replacementQty,
       priceDifference: priceDiff,
-      messageAr: this.submitPendingMessageAr(damagedQty, damagedProdName, replacementQty, replacementProdName, priceDiff),
+      messageAr: this.submitPendingMessageAr(
+        damagedQty,
+        damagedProdName,
+        replacementQty,
+        replacementProdName,
+        priceDiff,
+      ),
     };
   }
 
@@ -329,8 +335,7 @@ export class SubmitDamagedSwapSlice {
     const replacementProdName = String(
       byId.get(Number(row.replacement_product_id)) || `صنف #${Number(row.replacement_product_id)}`,
     );
-    const status =
-      row.status === 'approved' || row.status === 'rejected' ? row.status : 'pending_approval';
+    const status = row.status === 'approved' || row.status === 'rejected' ? row.status : 'pending_approval';
     return {
       ok: true,
       swapId: Number(row.id),
@@ -342,8 +347,20 @@ export class SubmitDamagedSwapSlice {
       priceDifference,
       messageAr:
         status === 'pending_approval'
-          ? this.submitPendingMessageAr(damagedQty, damagedProdName, replacementQty, replacementProdName, priceDifference)
-          : this.damagedSwapMessageAr(damagedQty, damagedProdName, replacementQty, replacementProdName, priceDifference),
+          ? this.submitPendingMessageAr(
+              damagedQty,
+              damagedProdName,
+              replacementQty,
+              replacementProdName,
+              priceDifference,
+            )
+          : this.damagedSwapMessageAr(
+              damagedQty,
+              damagedProdName,
+              replacementQty,
+              replacementProdName,
+              priceDifference,
+            ),
     };
   }
 

@@ -106,7 +106,11 @@ export class ApproveDamagedSwapSlice {
       // that outlives its trip stays pending until the supervisor
       // rejects it.
       if (!lockedTrip || lockedTrip.status !== 'open') {
-        throw new AppError('رحلة التوزيع المحددة مغلقة أو تمت تصفيتها، ولا يمكن اعتماد استبدال عليها', 'INVALID_TRIP', 400);
+        throw new AppError(
+          'رحلة التوزيع المحددة مغلقة أو تمت تصفيتها، ولا يمكن اعتماد استبدال عليها',
+          'INVALID_TRIP',
+          400,
+        );
       }
       const vanLocationId = Number(lockedTrip.van_location_id);
 
@@ -328,7 +332,13 @@ export class ApproveDamagedSwapSlice {
         damagedQty,
         replacementQty,
         priceDifference: priceDiff,
-        messageAr: this.damagedSwapMessageAr(damagedQty, damagedProdName, replacementQty, replacementProdName, priceDiff),
+        messageAr: this.damagedSwapMessageAr(
+          damagedQty,
+          damagedProdName,
+          replacementQty,
+          replacementProdName,
+          priceDiff,
+        ),
       };
     });
 

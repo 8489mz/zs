@@ -377,11 +377,7 @@ async function swapRows(db: Kysely<Database>): Promise<Array<Record<string, any>
 }
 
 async function swapRow(db: Kysely<Database>, swapId: number): Promise<Record<string, any>> {
-  const row = await (db as any)
-    .selectFrom('van_damaged_swaps')
-    .selectAll()
-    .where('id', '=', swapId)
-    .executeTakeFirst();
+  const row = await (db as any).selectFrom('van_damaged_swaps').selectAll().where('id', '=', swapId).executeTakeFirst();
   assert.ok(row, `swap ${swapId} must exist`);
   return row;
 }
@@ -552,13 +548,10 @@ async function main(): Promise<void> {
         .set({ status: 'settled' })
         .where('id', '=', TRIP_OPEN_2)
         .execute();
-      await assert.rejects(
-        van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN),
-        (err: any) => {
-          assert.equal(err.code, 'INVALID_TRIP');
-          return true;
-        },
-      );
+      await assert.rejects(van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN), (err: any) => {
+        assert.equal(err.code, 'INVALID_TRIP');
+        return true;
+      });
       assert.equal((await swapRow(db, submitted.swapId)).status, 'pending_approval', 'the refused swap stays pending');
       assert.equal(await locationQty(db, VAN_LOC, 118), 10, 'no stock moved on the refused approval');
       assert.equal((await swapJournal(db, submitted.swapId)).length, 0, 'no journal on the refused approval');
@@ -611,13 +604,10 @@ async function main(): Promise<void> {
         .where('product_id', '=', 110)
         .where('location_id', '=', VAN_LOC)
         .execute();
-      await assert.rejects(
-        van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN),
-        (err: any) => {
-          assert.equal(err.code, 'STOCK_UNAVAILABLE');
-          return true;
-        },
-      );
+      await assert.rejects(van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN), (err: any) => {
+        assert.equal(err.code, 'STOCK_UNAVAILABLE');
+        return true;
+      });
       assert.equal((await swapRow(db, submitted.swapId)).status, 'pending_approval', 'the refused swap stays pending');
       assert.equal(await locationQty(db, VAN_LOC, 110), 1, 'the refused approval moved no stock');
       assert.equal((await swapJournal(db, submitted.swapId)).length, 0, 'no journal on the refused approval');
@@ -644,7 +634,11 @@ async function main(): Promise<void> {
       await (db as any).updateTable('products').set({ retail_price: 8 }).where('id', '=', 112).execute();
       const approved = await van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN);
       assert.equal(approved.priceDifference, 6, 'approval recomputed +6.000 at the new price');
-      assert.equal(Number((await swapRow(db, submitted.swapId)).price_difference), 6, 'the stored difference is the approved one');
+      assert.equal(
+        Number((await swapRow(db, submitted.swapId)).price_difference),
+        6,
+        'the stored difference is the approved one',
+      );
       const entries = await swapJournal(db, submitted.swapId);
       assert.equal(entries.length, 1, 'exactly one swap journal');
       const entryId = Number(entries[0].id);
@@ -690,13 +684,10 @@ async function main(): Promise<void> {
       assert.equal((await swapJournal(db, submitted.swapId)).length, 0, 'no journal on rejection');
       assert.equal((await ledgerRows(db, submitted.swapId)).length, 0, 'no ledger row on rejection');
       assert.equal(await customerBalance(db, 201), 4, 'customer balance untouched by rejection');
-      await assert.rejects(
-        van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN),
-        (err: any) => {
-          assert.equal(err.code, 'SWAP_ALREADY_PROCESSED');
-          return true;
-        },
-      );
+      await assert.rejects(van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN), (err: any) => {
+        assert.equal(err.code, 'SWAP_ALREADY_PROCESSED');
+        return true;
+      });
       console.log('  reject moves nothing + approve-after-reject refused passed');
     }
 
@@ -717,13 +708,10 @@ async function main(): Promise<void> {
       assert.equal(submitted.status, 'pending_approval');
       const approved = await van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN);
       assert.equal(approved.status, 'approved');
-      await assert.rejects(
-        van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN),
-        (err: any) => {
-          assert.equal(err.code, 'SWAP_ALREADY_PROCESSED');
-          return true;
-        },
-      );
+      await assert.rejects(van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN), (err: any) => {
+        assert.equal(err.code, 'SWAP_ALREADY_PROCESSED');
+        return true;
+      });
       assert.equal((await swapJournal(db, submitted.swapId)).length, 1, 'exactly one journal after double approval');
       assert.equal(await locationQty(db, VAN_LOC, 116), 9, 'the replacement left the van once');
       console.log('  double approval refused passed');
