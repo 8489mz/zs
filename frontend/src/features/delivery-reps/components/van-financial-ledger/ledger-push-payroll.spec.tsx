@@ -13,14 +13,45 @@
  * supervisor can fix and retry. Only a fully successful push closes
  * and clears.
  *
+ * WHAT THIS ALSO PINS (INV-PAYROLL-MODAL-KIND-WORDING, round 4
+ * package 4, live trial emad 2026-12-03): the same modal hardcoded
+ * deduction wording for ANY selection, so selecting the +50 bonus
+ * "بونص اختبار ترحيل للمرتبات" showed the title "ترحيل العجوزات
+ * المحددة كاستقطاعات لمسير الرواتب" and a body describing a formal
+ * deduction — while the backend push writes a bonus as an HR
+ * allowance, never a deduction. The modal now receives the selected
+ * items and words itself by composition, mirroring the backend push
+ * slice exactly (only cash_shortage / stock_shortage -> deduction,
+ * everything else -> allowance): all bonuses/commissions -> bonus
+ * wording, all shortages -> the old deduction wording, mixed ->
+ * combined wording. The mutation payload (settlementIds +
+ * targetMonth) is unchanged — display-only fix.
+ *
  * WHAT IS DRIVEN (real ledger mutations hook + real push-payroll
  * modal, mocked api): confirm the push with one selected item.
  * - Case 1: the backend refuses the item (no HR employee link) ->
  *   an error toast carries the per-item reason, NO success toast,
  *   the modal stays open and the selection stays (subtitle still
- *   shows 1 selected item).
+ *   shows 1 selected item — now in BONUS wording, the item is the
+ *   50 EGP bonus).
  * - Case 2: the backend accepts the item -> a success toast fires,
  *   the modal closes and the selection clears.
+ * - Case 3: a shortage-only selection keeps the deduction title,
+ *   subtitle and body, and shows NO bonus wording.
+ * - Case 4: a mixed selection (bonus + shortage) shows the combined
+ *   title, subtitle and body, and NEITHER pure wording.
+ * - Case 5 (unit): getPayrollPushKind maps bonus / commission /
+ *   cash_overage / cash_reimbursement / unknown -> allowance,
+ *   cash_shortage / stock_shortage -> deduction, both kinds ->
+ *   mixed, empty -> deduction (the pre-fix default).
+ *
+ * RED-PROOF (static — frontend vitest is CI-only): with the modal
+ * fix reverted, the modal renders only the deduction title /
+ * subtitle / body for every selection, so the getByText bonus and
+ * mixed assertions in cases 1, 2 and 4 throw (those strings appear
+ * nowhere in the old modal). The old modal also had no selectedItems
+ * prop, so the reverted harness would not even compile the new
+ * cases. CI runs this file.
  *
  * NOT DRIVEN: the backend push itself (pinned by
  * payroll-push-fail-closed.spec.ts, which this package does NOT
@@ -31,7 +62,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LedgerPushPayrollModal } from './ledger-push-payroll-modal';
+import { LedgerPushPayrollModal, getPayrollPushKind } from './ledger-push-payroll-modal';
 import { useLedgerMutations } from './use-ledger-mutations';
 import { createTestQueryClient } from '@/test/test-query-client';
 
@@ -41,9 +72,15 @@ const { mockPushToPayroll, mockToastSuccess, mockToastError } = vi.hoisted(() =>
   mockToastError: vi.fn(),
 }));
 
+// The modal uses both t() forms: t(key, 'fallback') for titles/bodies
+// and t(key, { defaultValue, count }) for the count subtitles, so the
+// mock resolves both and interpolates {{count}} like i18next does.
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (_key: string, fallback?: string) => fallback ?? _key,
+    t: (key: string, fallback?: string | { defaultValue?: string }, opts?: { count?: number }) => {
+      const raw = typeof fallback === 'string' ? fallback : fallback?.defaultValue ?? key;
+      return opts?.count !== undefined ? raw.replace('{{count}}', String(opts.count)) : raw;
+    },
     i18n: { language: 'ar' },
   }),
 }));
@@ -67,10 +104,13 @@ vi.mock('@/shared/components/system-alert', () => ({
 const NO_LINK_REASON =
   'لم يتم الترحيل: المندوب محسن غير مرتبط بموظف في الموارد البشرية — اربط المندوب بموظف ثم أعد الترحيل';
 
-function Harness() {
+const BONUS_ITEM = { id: 7, entryType: 'bonus' };
+const SHORTAGE_ITEM = { id: 8, entryType: 'cash_shortage' };
+
+function Harness({ items }: { items: Array<{ id: number; entryType: string }> }) {
   const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(true);
-  const [ids, setIds] = useState<number[]>([7]);
+  const [ids, setIds] = useState<number[]>(items.map((it) => it.id));
   const mutations = useLedgerMutations({
     queryClient,
     bonusType: 'bonus',
@@ -92,17 +132,18 @@ function Harness() {
       payrollTargetMonth="2026-12"
       pushPayrollMutation={mutations.pushPayrollMutation}
       selectedIds={ids}
+      selectedItems={items}
       setIsPushPayrollOpen={setIsOpen as Dispatch<SetStateAction<boolean>>}
       setPayrollTargetMonth={() => {}}
     />
   );
 }
 
-function renderHarness() {
+function renderHarness(items: Array<{ id: number; entryType: string }>) {
   const queryClient = createTestQueryClient();
   render(
     <QueryClientProvider client={queryClient}>
-      <Harness />
+      <Harness items={items} />
     </QueryClientProvider>,
   );
 }
@@ -119,15 +160,23 @@ describe('LedgerPushPayrollModal push reporting', () => {
       processedCount: 0,
       results: [{ id: 7, repName: 'محسن', amount: 50, success: false, message: NO_LINK_REASON }],
     });
-    renderHarness();
+    renderHarness([BONUS_ITEM]);
     fireEvent.click(screen.getByText('تأكيد الترحيل لمسير الرواتب'));
     await waitFor(() => expect(mockToastError).toHaveBeenCalled());
     expect(mockToastSuccess).not.toHaveBeenCalled();
     expect(mockToastError.mock.calls[0][0]).toContain(NO_LINK_REASON);
     // The modal stays open and the selection stays: the subtitle
-    // still shows 1 selected item.
-    expect(screen.getByText('ترحيل العجوزات المحددة كاستقطاعات لمسير الرواتب')).toBeTruthy();
-    expect(screen.getByText('تم تحديد 1 بند للتسوية والخصم الرسمي من راتب المندوب')).toBeTruthy();
+    // still shows 1 selected item — in BONUS wording, because the
+    // selected item is the 50 EGP bonus, not a shortage. The old
+    // modal called it a deduction here (INV-PAYROLL-MODAL-KIND-WORDING).
+    expect(screen.getByText('ترحيل المكافآت المحددة لمسير الرواتب')).toBeTruthy();
+    expect(screen.getByText('تم تحديد 1 بند مكافأة / عمولة للصرف مع راتب المندوب')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'سيتم نقل هذه المكافآت والعمولات مباشرة إلى موديول الرواتب والأجور (HR) كبند مكافأة / عمولة في مسير الشهر المحدد، وبذلك تقفل في كشف حساب المندوب.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText('ترحيل العجوزات المحددة كاستقطاعات لمسير الرواتب')).toBeNull();
   });
 
   it('closes the modal and clears the selection only on a fully successful push', async () => {
@@ -137,13 +186,62 @@ describe('LedgerPushPayrollModal push reporting', () => {
       processedCount: 1,
       results: [{ id: 7, repName: 'محسن', amount: 50, success: true, message: 'تم الترحيل بنجاح لملف الموظف في مسير شهر 2026-12' }],
     });
-    renderHarness();
+    renderHarness([BONUS_ITEM]);
     fireEvent.click(screen.getByText('تأكيد الترحيل لمسير الرواتب'));
     await waitFor(() => expect(mockToastSuccess).toHaveBeenCalled());
     expect(mockToastError).not.toHaveBeenCalled();
     expect(mockToastSuccess.mock.calls[0][0]).toContain('تم ترحيل 1 بند بنجاح');
     await waitFor(() =>
-      expect(screen.queryByText('ترحيل العجوزات المحددة كاستقطاعات لمسير الرواتب')).toBeNull(),
+      expect(screen.queryByText('ترحيل المكافآت المحددة لمسير الرواتب')).toBeNull(),
     );
+  });
+
+  it('keeps the deduction wording for a shortage-only selection', () => {
+    renderHarness([SHORTAGE_ITEM]);
+    expect(screen.getByText('ترحيل العجوزات المحددة كاستقطاعات لمسير الرواتب')).toBeTruthy();
+    expect(screen.getByText('تم تحديد 1 بند للتسوية والخصم الرسمي من راتب المندوب')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'سيتم نقل هذه العجوزات مباشرة إلى موديول الرواتب والأجور (HR) كبند استقطاع رسمي تحت مسمى (عجز عهدة سيارة توزيع) في مسير الشهر المحدد، وبذلك تقفل في كشف حساب المندوب.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText('ترحيل المكافآت المحددة لمسير الرواتب')).toBeNull();
+    expect(screen.queryByText('ترحيل البنود المحددة (استقطاعات ومكافآت) لمسير الرواتب')).toBeNull();
+  });
+
+  it('shows the combined wording for a mixed selection (bonus + shortage)', () => {
+    renderHarness([BONUS_ITEM, SHORTAGE_ITEM]);
+    expect(screen.getByText('ترحيل البنود المحددة (استقطاعات ومكافآت) لمسير الرواتب')).toBeTruthy();
+    expect(screen.getByText('تم تحديد 2 بند للتسوية — استقطاعات من راتب المندوب ومكافآت تصرف معه')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'سيتم نقل العجوزات المحددة إلى موديول الرواتب والأجور (HR) كبنود استقطاع رسمي، والمكافآت والعمولات كبنود مكافأة / عمولة، في مسير الشهر المحدد، وبذلك تقفل في كشف حساب المندوب.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText('ترحيل العجوزات المحددة كاستقطاعات لمسير الرواتب')).toBeNull();
+    expect(screen.queryByText('ترحيل المكافآت المحددة لمسير الرواتب')).toBeNull();
+  });
+});
+
+describe('getPayrollPushKind', () => {
+  it('maps bonuses, commissions, overages, reimbursements and unknown types to allowance (backend writes them as HR allowances)', () => {
+    expect(getPayrollPushKind([{ entryType: 'bonus' }])).toBe('allowance');
+    expect(getPayrollPushKind([{ entryType: 'commission' }])).toBe('allowance');
+    expect(getPayrollPushKind([{ entryType: 'cash_overage' }])).toBe('allowance');
+    expect(getPayrollPushKind([{ entryType: 'cash_reimbursement' }])).toBe('allowance');
+    expect(getPayrollPushKind([{ entryType: 'waiver' }])).toBe('allowance');
+    expect(getPayrollPushKind([{ entryType: 'something_new' }])).toBe('allowance');
+  });
+
+  it('maps cash and stock shortages to deduction', () => {
+    expect(getPayrollPushKind([{ entryType: 'cash_shortage' }])).toBe('deduction');
+    expect(getPayrollPushKind([{ entryType: 'stock_shortage' }])).toBe('deduction');
+  });
+
+  it('maps a mixed selection to mixed and an empty selection to deduction (the pre-fix default)', () => {
+    expect(
+      getPayrollPushKind([{ entryType: 'bonus' }, { entryType: 'cash_shortage' }]),
+    ).toBe('mixed');
+    expect(getPayrollPushKind([])).toBe('deduction');
   });
 });

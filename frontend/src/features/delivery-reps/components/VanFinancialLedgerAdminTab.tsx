@@ -211,6 +211,15 @@ export function VanFinancialLedgerAdminTab() {
     }
   };
 
+  // INV-PAYROLL-MODAL-KIND-WORDING: the push-to-payroll dialog words
+  // itself by the KIND of the selected items (a bonus is an HR
+  // allowance, never a deduction), so the modal gets the items, not
+  // just their ids. The mutation payload stays ids-only.
+  const selectedItems = useMemo(
+    () => items.filter((it) => selectedIds.includes(it.id)),
+    [items, selectedIds],
+  );
+
   const handleToggleItem = (id: number) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
@@ -319,6 +328,7 @@ export function VanFinancialLedgerAdminTab() {
         payrollTargetMonth={payrollTargetMonth}
         pushPayrollMutation={pushPayrollMutation}
         selectedIds={selectedIds}
+        selectedItems={selectedItems}
         setIsPushPayrollOpen={setIsPushPayrollOpen}
         setPayrollTargetMonth={setPayrollTargetMonth}
       />
