@@ -151,8 +151,12 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
         <StandardDialogFooter
           onClose={onClose}
           cancelText={t('delivery_reps.van_sales_receipt_modal.s2', "إغلاق")}
+          // Footer is ~452px wide but holds 4 buttons (~580px); without wrap the
+          // excess clips the WhatsApp share button in RTL. Wrap locally — the
+          // global .standard-dialog-footer class is shared by every dialog.
+          style={{ flexWrap: 'wrap' }}
           extraActions={
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
               <Button
                 variant="secondary"
                 onClick={handleWhatsAppShare}
