@@ -6,7 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
-import { vanSalesApi, type VanTripSummary, type TripAdminDetails, type VanTripExpense, type VanPackagingMovement } from '../api/van-sales.api';
+import { vanSalesApi, type VanTripSummary, type OpenTripsCashKpi, type TripAdminDetails, type VanTripExpense, type VanPackagingMovement } from '../api/van-sales.api';
 import { AdminSettleTripModal } from './AdminSettleTripModal';
 
 export function VanTripsTab() {
@@ -17,15 +17,21 @@ export function VanTripsTab() {
   const [settlingTripId, setSettlingTripId] = useState<number | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  // INV-MONEY-4-INDICATORS (4b): the envelope carries the page AND the
+  // server-side open-trips KPI. The cards below render `kpi` — never a
+  // client-side sum over the fetched (status-filtered, 50-row-capped)
+  // list, which is what showed 1,260 instead of 2,120 live on emad.
   const {
-    data: trips = [],
+    data: tripsData,
     isLoading: isTripsLoading,
     refetch: refetchTrips,
-  } = useQuery<VanTripSummary[]>({
+  } = useQuery<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi }>({
     queryKey: ['van-sales-admin-trips', tripStatusFilter],
     queryFn: () => vanSalesApi.listAdminTrips({ status: tripStatusFilter || undefined }),
     refetchInterval: 25000,
   });
+  const trips: VanTripSummary[] = tripsData?.trips ?? [];
+  const kpi: OpenTripsCashKpi | undefined = tripsData?.kpi;
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
@@ -157,10 +163,9 @@ export function VanTripsTab() {
     return events.sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
   }, [tripDetails, adminExpenses, adminPackaging]);
 
-  const totalLoaded = trips.reduce((sum, t) => sum + t.loadedAmount, 0);
-  const totalSales = trips.reduce((sum, t) => sum + t.salesAmount, 0);
-  const totalCash = trips.reduce((sum, t) => sum + t.cashCollected, 0);
-  const activeTripsCount = trips.filter((t) => t.status === 'open').length;
+  // The open-trips count comes from the server KPI too: counting the
+  // fetched page would miss open trips beyond the 50-row cap.
+  const activeTripsCount = kpi?.openTripsCount;
 
   const openGoogleMaps = (lat: number, lng: number) => {
     window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank', 'noopener,noreferrer');
@@ -171,30 +176,30 @@ export function VanTripsTab() {
       {/* KPI Metrics */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px' }}>
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s0', __t('delivery_reps.van_trips_tab.s0', "إجمالي مبيعات سيارات الفان"))}</span>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s0', __t('delivery_reps.van_trips_tab.s0', "إجمالي مبيعات سيارات الفان (الرحلات المفتوحة فقط)"))}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', display: 'block', marginTop: '4px' }}>
-            {totalSales.toFixed(2)} <span style={{ fontSize: '13px', color: '#94a3b8' }}><CurrencySymbol /></span>
+            {isTripsLoading || !kpi ? '—' : kpi.salesAmount.toFixed(2)} <span style={{ fontSize: '13px', color: '#94a3b8' }}><CurrencySymbol /></span>
           </span>
         </div>
 
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#16a34a', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s1', __t('delivery_reps.van_trips_tab.s1', "إجمالي النقدية المحصلة (كاش)"))}</span>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: '#16a34a', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s1', __t('delivery_reps.van_trips_tab.s1', "إجمالي النقدية المحصلة (كاش) (الرحلات المفتوحة فقط)"))}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#15803d', display: 'block', marginTop: '4px' }}>
-            {totalCash.toFixed(2)} <span style={{ fontSize: '13px', color: '#86efac' }}><CurrencySymbol /></span>
+            {isTripsLoading || !kpi ? '—' : kpi.cashCollected.toFixed(2)} <span style={{ fontSize: '13px', color: '#86efac' }}><CurrencySymbol /></span>
           </span>
         </div>
 
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#4338ca', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s2', __t('delivery_reps.van_trips_tab.s2', "إجمالي البضاعة المشحونة بالفان"))}</span>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: '#4338ca', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s2', __t('delivery_reps.van_trips_tab.s2', "إجمالي البضاعة المشحونة بالفان (الرحلات المفتوحة فقط)"))}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#312e81', display: 'block', marginTop: '4px' }}>
-            {totalLoaded.toFixed(2)} <span style={{ fontSize: '13px', color: '#a5b4fc' }}><CurrencySymbol /></span>
+            {isTripsLoading || !kpi ? '—' : kpi.loadedAmount.toFixed(2)} <span style={{ fontSize: '13px', color: '#a5b4fc' }}><CurrencySymbol /></span>
           </span>
         </div>
 
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#d97706', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s3', __t('delivery_reps.van_trips_tab.s3', "السيارات في خط السير الآن"))}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#b45309', display: 'block', marginTop: '4px' }}>
-            {activeTripsCount} <span style={{ fontSize: '12px', color: '#f59e0b', fontWeight: 600 }}>{__t('delivery_reps.van_trips_tab.s4', __t('delivery_reps.van_trips_tab.s4', "رحلات مفتوحة"))}</span>
+            {activeTripsCount ?? '—'} <span style={{ fontSize: '12px', color: '#f59e0b', fontWeight: 600 }}>{__t('delivery_reps.van_trips_tab.s4', __t('delivery_reps.van_trips_tab.s4', "رحلات مفتوحة"))}</span>
           </span>
         </div>
       </div>

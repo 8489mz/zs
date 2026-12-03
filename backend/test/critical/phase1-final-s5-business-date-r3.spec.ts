@@ -217,7 +217,7 @@ const CRITICAL_JSON = path.join(BACKEND, 'scripts', 'critical-specs.json');
 const PACKAGE_JSON = path.join(BACKEND, 'package.json');
 const WRITES_SPEC = path.join(BACKEND, 'test', 'critical', 'stock-movements-writes.spec.ts');
 const WRITES_DOC = path.join(REPO_ROOT, 'docs', 'STOCK_MOVEMENTS_WRITES.md');
-const MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';
+const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';
 
 const NEW_INV = 'INV-BUSINESS-DATE-R3-CONTINUATION';
 const NEW_SPEC_NAME = 'phase1-final-s5-business-date-r3.spec.ts';
@@ -635,7 +635,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-VAN-GEOFENCE-NO-COORDS/g) || []).length;
+    const guardCount = (guard.match(/INV-MONEY-4-INDICATORS/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -787,7 +787,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-VAN-GEOFENCE-NO-COORDS/g)'),
+        src.includes('guard.match(/INV-MONEY-4-INDICATORS/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }
@@ -851,7 +851,7 @@ async function main(): Promise<void> {
         `${label} spec highest-migration pin must re-point to 0350`,
       );
       assert.ok(
-        src.includes('the 0352 migration must be the highest-numbered migration on disk'),
+        src.includes('the 0351 migration must be the highest-numbered migration on disk'),
         `${label} spec highest-migration message must re-point to 0350`,
       );
     }
@@ -861,7 +861,7 @@ async function main(): Promise<void> {
       'S2 spec migration-file pin must re-point to 0350',
     );
     assert.ok(
-      s2Src.includes('the 0352 migration must be the highest-numbered migration on disk'),
+      s2Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
       'S2 spec highest-migration assertion must re-point to 0350',
     );
     const s3Src = fs.readFileSync(S3_SPEC, 'utf8');

@@ -168,6 +168,18 @@ export interface VanTripSummary {
   notes?: string;
 }
 
+// INV-MONEY-4-INDICATORS (4b): server-side KPI for the van-center
+// cards. The scope is explicit — open trips ONLY, summed on the server
+// over the whole tenant, never over the fetched (status-filtered,
+// 50-row-capped) list. Mirrors the backend OpenTripsCashKpi.
+export interface OpenTripsCashKpi {
+  scope: 'open-trips-only';
+  openTripsCount: number;
+  cashCollected: number;
+  salesAmount: number;
+  loadedAmount: number;
+}
+
 export interface FleetVehicle {
   id: number;
   plateNumber: string;

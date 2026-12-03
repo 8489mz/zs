@@ -88,13 +88,16 @@ export class VanSalesAdminPreSalesTripsSlice {
 
   async listTrips(req: RequestWithAuth, repId?: string, status?: string, dateFrom?: string, dateTo?: string) {
     const { tenantId } = requireTenantScope(req.authContext!);
-    const trips = await this.vanSalesService.listTripsForAdmin(tenantId, {
+    // INV-MONEY-4-INDICATORS (4b): the envelope carries the server-side
+    // open-trips KPI beside the (filtered, 50-capped) rows — the tab
+    // renders the KPI from here, never by summing the rows.
+    const { trips, kpi } = await this.vanSalesService.listTripsForAdmin(tenantId, {
       repId: repId ? Number(repId) : undefined,
       status,
       dateFrom,
       dateTo,
     });
-    return { ok: true, trips };
+    return { ok: true, trips, kpi };
   }
 
   async getTripDetails(req: RequestWithAuth, id: number, page: string, pageSize: string) {

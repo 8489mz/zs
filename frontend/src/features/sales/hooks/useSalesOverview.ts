@@ -17,7 +17,12 @@ export function useSalesOverview(search: string) {
   }, [salesQuery.data, search]);
 
   const todayIso = todayLocalDateKey();
-  const todaySales = useMemo(() => (salesQuery.data || []).filter((sale) => String(sale.date || '').slice(0, 10) === todayIso), [salesQuery.data, todayIso]);
+  // INV-MONEY-4-INDICATORS (4a): key the row by the operator-local
+  // calendar day of its instant, the same keying as `todayIso` above.
+  // The old UTC slice (String(date).slice(0, 10)) dropped the sale
+  // issued 00:25 EET — Dec 2 22:25 UTC — out of "today" (live emad
+  // case: home 1,820/3 vs log 2,680/4). Rows with no date stay out.
+  const todaySales = useMemo(() => (salesQuery.data || []).filter((sale) => sale.date ? todayLocalDateKey(new Date(sale.date)) === todayIso : false), [salesQuery.data, todayIso]);
   const totals = useMemo(() => ({
     totalSales: (salesQuery.data || []).reduce((sum, sale) => sum + Number(sale.total || 0), 0),
     todaySalesTotal: todaySales.reduce((sum, sale) => sum + Number(sale.total || 0), 0)

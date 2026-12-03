@@ -1,5 +1,5 @@
 import i18n from '@/lib/i18n';
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency, formatDate, todayLocalDateKey } from '@/lib/format';
 import type { Sale } from '@/types/domain';
 import { matchTransactionSearch } from '@/lib/domain/transactions';
 import { getSalePaymentLabel } from '@/features/sales/lib/sales-workspace.helpers';
@@ -44,7 +44,12 @@ export function getSalesTableColumns() {
 }
 
 export function getSalesTotals(rows: Sale[], todayIso: string) {
-  const todaySales = rows.filter((sale) => String(sale.date || '').slice(0, 10) === todayIso);
+  // INV-MONEY-4-INDICATORS (4a): key the row by the operator-local
+  // calendar day of its instant, the same keying as `todayIso`. The old
+  // UTC slice (String(date).slice(0, 10)) dropped the sale issued 00:25
+  // EET — Dec 2 22:25 UTC — out of "today" (live emad case: home
+  // 1,820/3 vs log 2,680/4). Rows with no date stay out.
+  const todaySales = rows.filter((sale) => sale.date ? todayLocalDateKey(new Date(sale.date)) === todayIso : false);
   return {
     todaySales,
     totalSales: rows.reduce((sum, sale) => sum + Number(sale.total || 0), 0),

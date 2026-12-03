@@ -105,7 +105,7 @@ const NEW_INV = 'INV-REP-PRODUCT-EDIT-GATE-F12';
 // packages stacked after F12 re-pin this spec's guard assertion
 // to the newest tail INV; the invariants-file assertion still pins
 // F12 (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
-const GUARD_INV = 'INV-VAN-GEOFENCE-NO-COORDS';
+const GUARD_INV = 'INV-MONEY-4-INDICATORS';
 const NEW_SPEC = 'rep-product-edit-gate-f12.spec.ts';
 
 // Earlier chain specs (wiring loop §4): the R1 list plus the R1–R4,
@@ -1033,11 +1033,11 @@ async function main(): Promise<void> {
     ] as const) {
       const src = readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';`),
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
         `${label} spec highest-migration pin must stay at 0350`,
       );
       assert.ok(
-        src.includes('the 0352 migration must be the highest-numbered migration on disk'),
+        src.includes('the 0351 migration must be the highest-numbered migration on disk'),
         `${label} spec highest-migration message must stay at 0350`,
       );
     }
@@ -1049,14 +1049,14 @@ async function main(): Promise<void> {
     ] as const) {
       const src = readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';`),
+        src.includes(`const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
         `${label} spec migration-file pin must stay at 0350`,
       );
       assert.ok(src.includes('must re-point to 0350'), `${label} spec highest-migration assertions must stay at 0350`);
     }
     const s2Src = readFileSync(S2_SPEC, 'utf8');
     assert.ok(
-      s2Src.includes('the 0352 migration must be the highest-numbered migration on disk'),
+      s2Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
       'S2 spec highest-migration assertion must stay at 0350',
     );
     assert.ok(
@@ -1076,11 +1076,11 @@ async function main(): Promise<void> {
     );
     assert.ok(s4Src.includes('files[files.length - 1],'), 'S4 spec §4 must still compare the highest file on disk');
     assert.ok(
-      s4Src.includes("'2040000000352_van_store_visits_geofence_unmapped_flag.ts',"),
+      s4Src.includes("'2040000000351_van_damaged_swap_supervisor_approval.ts',"),
       'S4 spec §4 highest-migration literal must stay at 0350',
     );
     assert.ok(
-      s4Src.includes('the 0352 migration must be the highest-numbered migration on disk'),
+      s4Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
       'S4 spec highest-migration assertion must stay at 0350',
     );
     assert.ok(
@@ -1099,7 +1099,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('2040000000352_van_store_visits_geofence_unmapped_flag.ts'),
+        src.includes('2040000000351_van_damaged_swap_supervisor_approval.ts'),
         `${label} spec highest-migration pin must stay at 0350`,
       );
     }

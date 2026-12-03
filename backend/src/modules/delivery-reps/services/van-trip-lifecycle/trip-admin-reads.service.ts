@@ -8,7 +8,7 @@ import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/mon
 import { boundedPage } from '../../../../common/utils/bounded-page';
 import { extractCoordinatesFromCustomerLocation, evaluateGeofenceCompliance } from '../../rep-target.engine';
 import { type DayBucket } from '../../van-settlement-split.engine';
-import { type VanTripSummary } from './van-trip-types';
+import { type OpenTripsCashKpi, type VanTripSummary } from './van-trip-types';
 import { type SettlementHelpersService } from './settlement-helpers.service';
 
 @Injectable()
@@ -66,12 +66,49 @@ export class TripAdminReadsService {
   }
 
   /**
-   * Admin audit list of all van trips.
+   * INV-MONEY-4-INDICATORS (4b): the van-center KPI strip, as a fresh
+   * server-side aggregate over OPEN trips only. It deliberately ignores
+   * every list filter (rep/status/date) and the 50-row page cap: the
+   * card must read the money, not the visible page. Settled trips are
+   * excluded — their cash was already supplied to the treasury at
+   * settlement. One SQL aggregate per request, so the number can never
+   * go stale the way the 25s-cached client-side list sum did (live
+   * emad 2026-12-03: card 1,260 vs settlement-expected 2,120).
+   */
+  async getOpenTripsCashKpi(tenantId: string): Promise<OpenTripsCashKpi> {
+    const row = await this.anyDb
+      .selectFrom('van_sales_trips')
+      .select([
+        sql<number>`count(*)`.as('open_trips_count'),
+        sql<number>`coalesce(sum(cash_collected), 0)`.as('cash_collected'),
+        sql<number>`coalesce(sum(sales_amount), 0)`.as('sales_amount'),
+        sql<number>`coalesce(sum(loaded_amount), 0)`.as('loaded_amount'),
+      ])
+      .where('tenant_id', '=', tenantId)
+      .where('status', '=', 'open')
+      .executeTakeFirstOrThrow();
+    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
+    return {
+      scope: 'open-trips-only',
+      openTripsCount: Number(row.open_trips_count || 0),
+      cashCollected: roundMoney(Number(row.cash_collected || 0), bookDigits),
+      salesAmount: roundMoney(Number(row.sales_amount || 0), bookDigits),
+      loadedAmount: roundMoney(Number(row.loaded_amount || 0), bookDigits),
+    };
+  }
+
+  /**
+   * Admin audit list of all van trips. The envelope carries the
+   * open-trips KPI beside the (filtered, 50-capped) rows so the tab
+   * renders both from one fresh snapshot — and so the KPI never has
+   * to be re-derived from the rows. Bundled here, rather than as a
+   * second facade method, so the baselined VanSalesService facade
+   * keeps its recorded line count.
    */
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<VanTripSummary[]> {
+  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi }> {
     let query = this.anyDb
       .selectFrom('van_sales_trips as vt')
       .leftJoin('stock_locations as src', 'src.id', 'vt.source_warehouse_id')
@@ -124,34 +161,40 @@ export class TripAdminReadsService {
       query = query.where('vt.opened_at', '<=', new Date(filters.dateTo));
     }
 
-    const rows = await query.orderBy('vt.id', 'desc').limit(50).execute();
+    const [rows, kpi] = await Promise.all([
+      query.orderBy('vt.id', 'desc').limit(50).execute(),
+      this.getOpenTripsCashKpi(tenantId),
+    ]);
 
-    return rows.map((r: any) => ({
-      id: Number(r.id),
-      repId: Number(r.repId),
-      repName: r.repName,
-      vehicleId: r.vehicleId ? Number(r.vehicleId) : undefined,
-      vehiclePlate: r.vehiclePlate || undefined,
-      vehicleModel: r.vehicleModel || undefined,
-      shiftName: r.shiftName || 'صباحي',
-      startOdometer: Number(r.startOdometer || 0),
-      endOdometer: r.endOdometer ? Number(r.endOdometer) : undefined,
-      vanLocationId: Number(r.vanLocationId),
-      vanLocationName: r.vanLocationName,
-      sourceWarehouseId: Number(r.sourceWarehouseId),
-      sourceWarehouseName: r.sourceWarehouseName,
-      status: r.status,
-      openedAt: String(r.openedAt),
-      closedAt: r.closedAt ? String(r.closedAt) : undefined,
-      loadedAmount: Number(r.loadedAmount || 0),
-      salesAmount: Number(r.salesAmount || 0),
-      cashCollected: Number(r.cashCollected || 0),
-      creditSales: Number(r.creditSales || 0),
-      returnsAmount: Number(r.returnsAmount || 0),
-      cashRefunds: Number(r.cashRefunds || 0),
-      variance: Number(r.variance || 0),
-      notes: r.notes || '',
-    }));
+    return {
+      trips: rows.map((r: any) => ({
+        id: Number(r.id),
+        repId: Number(r.repId),
+        repName: r.repName,
+        vehicleId: r.vehicleId ? Number(r.vehicleId) : undefined,
+        vehiclePlate: r.vehiclePlate || undefined,
+        vehicleModel: r.vehicleModel || undefined,
+        shiftName: r.shiftName || 'صباحي',
+        startOdometer: Number(r.startOdometer || 0),
+        endOdometer: r.endOdometer ? Number(r.endOdometer) : undefined,
+        vanLocationId: Number(r.vanLocationId),
+        vanLocationName: r.vanLocationName,
+        sourceWarehouseId: Number(r.sourceWarehouseId),
+        sourceWarehouseName: r.sourceWarehouseName,
+        status: r.status,
+        openedAt: String(r.openedAt),
+        closedAt: r.closedAt ? String(r.closedAt) : undefined,
+        loadedAmount: Number(r.loadedAmount || 0),
+        salesAmount: Number(r.salesAmount || 0),
+        cashCollected: Number(r.cashCollected || 0),
+        creditSales: Number(r.creditSales || 0),
+        returnsAmount: Number(r.returnsAmount || 0),
+        cashRefunds: Number(r.cashRefunds || 0),
+        variance: Number(r.variance || 0),
+        notes: r.notes || '',
+      })),
+      kpi,
+    };
   }
 
   /**

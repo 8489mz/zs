@@ -18,7 +18,7 @@ export const vanSalesApi = {
   ...vanVisitsLedgerApi,
 };
 
-export type { VanStockItem, VanTripExpense, VanPackagingMovement, CustomerPackagingBalance, PreSalesCatalogItem, PreSalesOrderItemInput, PreSalesOrderRecord, VanTripSummary, FleetVehicle, RepTargetMetrics, VanAssignedVehicle } from '@/features/delivery-reps/api/van-sales/van-sales-types-a';
+export type { VanStockItem, VanTripExpense, VanPackagingMovement, CustomerPackagingBalance, PreSalesCatalogItem, PreSalesOrderItemInput, PreSalesOrderRecord, VanTripSummary, OpenTripsCashKpi, FleetVehicle, RepTargetMetrics, VanAssignedVehicle } from '@/features/delivery-reps/api/van-sales/van-sales-types-a';
 
 export type { VanActiveTripResponse, DriverSaleHistoryItem, CustomerEligibleSaleItem, CustomerEligibleSale, VanFieldReturnRecord, VanDamagedSwapRecord, CustomerRepBalanceItem, SupervisorCustomerRouteItem, RequisitionItemRecord, VanLoadRequisitionRecord, DriverWarehouse, DriverProductStock, DriverAvailableProduct } from '@/features/delivery-reps/api/van-sales/van-sales-types-b';
 

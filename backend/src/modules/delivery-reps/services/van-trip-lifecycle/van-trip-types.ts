@@ -71,6 +71,24 @@ export interface VanTripSummary {
   notes?: string;
 }
 
+/**
+ * INV-MONEY-4-INDICATORS (4b): the van-center KPI strip is a fresh
+ * server-side aggregate over OPEN trips only — never a client-side sum
+ * over the fetched (status-filtered, 50-capped, 25s-cached) trip list.
+ * `scope` is a literal the card renders, so the number can never be
+ * read as "all trips" or "all cash": settled trips are excluded
+ * because their cash was already supplied to the treasury at
+ * settlement. Sums are the stored trip-row counters, rounded to book
+ * digits; the row list itself is untouched.
+ */
+export interface OpenTripsCashKpi {
+  scope: 'open-trips-only';
+  openTripsCount: number;
+  cashCollected: number;
+  salesAmount: number;
+  loadedAmount: number;
+}
+
 export type VanTripLifecycleDeps = {
   db: Kysely<Database>;
   audit: AuditService;

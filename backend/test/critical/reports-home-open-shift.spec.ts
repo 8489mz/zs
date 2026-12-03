@@ -34,6 +34,18 @@
  *    summary still holds all three days (1,320.00 / 165.00 / -86.00);
  *    with the shift open, the Dec-2 22:00 rows join "today"
  *    (820.00 / 65.00 / -475.00) and the two-days-ago rows stay out.
+ * 9. INV-MONEY-4-INDICATORS (4a): the "today" sale issued 00:25 EET
+ *    (Dec 2 22:25 UTC) belongs to the tenant day it was issued on.
+ *    Live case on emad 2026-12-03: home showed today-sales 1,820/3
+ *    while the log held 2,680/4 — the 860 invoice issued 00:25 EET
+ *    dropped out of "today" on the UTC-day boundary. The dashboard
+ *    and the sales-log summary must agree on it: a sale at 00:25
+ *    today (860) plus the 10:00/11:00 sales (100 + 50) plus a 70 sale
+ *    read as today 1,080 / 4 on BOTH surfaces, while the yesterday
+ *    22:00 sale (300) stays out of both. The sales-log side is the
+ *    backend agg_today_* window aggregate on the tenant day, and the
+ *    list service passes that same tenant day into summarizeSales so
+ *    the helper never falls back to the UTC day.
  *
  * Prospective only; PGlite only.
  */
@@ -47,6 +59,7 @@ import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import { ReportsService } from '../../src/modules/reports/reports.service';
+import { SalesQueryService } from '../../src/modules/sales/services/sales-query.service';
 import { dateKey, getBusinessDayBounds } from '../../src/modules/reports/helpers/reports-range.helper';
 import { resolveOpenShiftTodayWindow } from '../../src/modules/reports/helpers/reports-dashboard.helper';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
@@ -102,23 +115,27 @@ async function main(): Promise<void> {
     await pg.exec(`
       CREATE TABLE settings (id bigserial PRIMARY KEY, tenant_id text, key text, value text);
       CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
-      CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, account_id text, total numeric, tax_amount numeric, discount numeric, delivery_fee numeric, delivery_fee_mode text, delivery_rep_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, status text, paid_amount numeric, store_credit_used numeric, payment_type text, payment_channel text, customer_id bigint);
+      CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric, subtotal numeric, tax_amount numeric, tax_rate numeric, discount numeric, delivery_fee numeric, delivery_fee_mode text, delivery_rep_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, status text, paid_amount numeric, tendered_amount numeric, change_amount numeric, store_credit_used numeric, payment_type text, payment_channel text, customer_id bigint, customer_name text, customer_phone text, customer_address text, prices_include_tax boolean, note text, table_number text, order_type text, delivery_status text, collection_status text);
       CREATE TABLE purchases (id bigint PRIMARY KEY, tenant_id text, total numeric, status text, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, supplier_id bigint);
       CREATE TABLE services (id bigint PRIMARY KEY, tenant_id text, amount numeric, is_active boolean, service_date timestamptz, branch_id bigint, location_id bigint, created_by bigint);
       CREATE TABLE expenses (id bigint PRIMARY KEY, tenant_id text, amount numeric, expense_date timestamptz, branch_id bigint, location_id bigint, created_by bigint);
       CREATE TABLE stock_movements (id bigint PRIMARY KEY, tenant_id text, total_cost numeric, movement_type text, reason text, created_at timestamptz, branch_id bigint, location_id bigint, created_by bigint);
-      CREATE TABLE return_documents (id bigint PRIMARY KEY, tenant_id text, return_type text, total numeric, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, invoice_id bigint, refund_allocations jsonb);
+      CREATE TABLE return_documents (id bigint PRIMARY KEY, tenant_id text, return_type text, doc_no text, total numeric, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, invoice_id bigint, refund_allocations jsonb, settlement_mode text, refund_method text);
       CREATE TABLE return_items (id bigint PRIMARY KEY, tenant_id text, return_document_id bigint, sale_item_id bigint, product_id bigint, qty numeric, allocated_tax numeric, cost_price numeric, created_at timestamptz);
       CREATE TABLE treasury_transactions (id bigint PRIMARY KEY, tenant_id text, amount numeric, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz);
-      CREATE TABLE sale_items (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, product_name text, qty numeric, line_total numeric, cost_price numeric, unit_multiplier numeric);
+      CREATE TABLE sale_items (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, product_name text, product_name_en text, qty numeric, unit_price numeric, line_total numeric, line_discount numeric, net_line_total numeric, allocated_tax numeric, unit_name text, unit_multiplier numeric, cost_price numeric, price_type text, modifiers jsonb, serials jsonb);
       CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, retail_price numeric, stock_qty numeric, min_stock_qty numeric, cost_price numeric, is_active boolean, category_id bigint, supplier_id bigint);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, is_active boolean, credit_limit numeric);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, is_active boolean, credit_limit numeric);
       CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, name text, is_active boolean);
       CREATE TABLE customer_ledger (id bigint PRIMARY KEY, tenant_id text, customer_id bigint, amount numeric);
       CREATE TABLE supplier_ledger (id bigint PRIMARY KEY, tenant_id text, supplier_id bigint, amount numeric);
       CREATE TABLE product_offers (id bigint PRIMARY KEY, tenant_id text, is_active boolean, start_date date, end_date date);
       CREATE TABLE sale_payments (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, amount numeric, payment_channel text);
       CREATE TABLE cashier_shifts (id bigint PRIMARY KEY, tenant_id text, account_id text, opened_by bigint, status text, branch_id bigint, location_id bigint, created_at timestamptz, closed_at timestamptz, closed_by bigint, expected_cash numeric, counted_cash numeric);
+      CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
+      CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
+      CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, phone text);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text);
     `);
 
     // All instants derive from Cairo midnight today, so the spec holds
@@ -261,22 +278,67 @@ async function main(): Promise<void> {
       );
     }
 
+    // 9. INV-MONEY-4-INDICATORS (4a): the 00:25 EET sale belongs to
+    // today on BOTH surfaces. No shift is open here (case 3 deleted
+    // it), so the dashboard keeps calendar-day behaviour and the two
+    // surfaces must agree exactly: 860 (00:25) + 100 + 50 + 70 read
+    // as today 1,080 / 4 on the dashboard AND in the sales-log
+    // summary, while the yesterday-22:00 sale (300) stays out of
+    // both. Under UTC bucketing the 00:25 sale would fall on
+    // yesterday and both would read 220 / 3 — the live emad shape
+    // (home 1,820/3 vs log 2,680/4, one 860 invoice missing).
+    await pg.query(`INSERT INTO branches (id, tenant_id, name) VALUES (1, 't1', 'Main')`);
+    await pg.query(`INSERT INTO stock_locations (id, tenant_id, name) VALUES (1, 't1', 'Main')`);
+    await pg.query(`INSERT INTO users (id, tenant_id, username, phone) VALUES (1, 't1', 'actor-1', '01000000001')`);
+    {
+      const saleEAt = new Date(todayStart.getTime() + 25 * 60 * 1000);
+      const saleFAt = new Date(todayStart.getTime() + 12 * HOUR);
+      await pg.query(`
+        INSERT INTO sales (id, tenant_id, account_id, total, tax_amount, discount, delivery_fee, delivery_fee_mode, delivery_rep_id, branch_id, location_id, created_by, created_at, status, paid_amount, store_credit_used, payment_type, payment_channel, customer_id) VALUES
+          (5, 't1', 'a1', 860, 0, 0, 0, NULL, NULL, 1, 1, 1, '${saleEAt.toISOString()}', 'posted', 860, 0, 'cash', 'cash', NULL),
+          (6, 't1', 'a1', 70, 0, 0, 0, NULL, NULL, 1, 1, 1, '${saleFAt.toISOString()}', 'posted', 70, 0, 'cash', 'cash', NULL)
+      `);
+      const dashboard = await overview(db, { branchId: 1, locationId: 1 });
+      assert.equal(dashboard.stats.todaySalesAmount, 1080, '860 (00:25) + 100 + 50 + 70');
+      assert.equal(dashboard.stats.todaySalesCount, 4);
+      // The sales log reads the same tenant day through the backend
+      // agg_today_* aggregates (the list service passes the tenant
+      // day into summarizeSales, so the helper never UTC-buckets).
+      // The stub authorizer only needs assertCanViewSales; the auth
+      // carries the 'reports' permission the real authorizer wants.
+      const salesService = new SalesQueryService(db as never, { assertCanViewSales: () => {} } as never);
+      const listed = (await salesService.listSales({}, { ...AUTH, permissions: ['reports'] } as never)) as unknown as {
+        summary: { todaySalesTotal: number; todaySalesCount: number; totalSales: number };
+      };
+      assert.equal(listed.summary.todaySalesCount, 4, 'the 00:25 sale counts in the log today');
+      assert.equal(listed.summary.todaySalesTotal, 1080);
+      assert.equal(listed.summary.totalSales, 2379, 'all six rows: 300 + 100 + 50 + 999 + 860 + 70');
+      assert.equal(
+        listed.summary.todaySalesTotal,
+        dashboard.stats.todaySalesAmount,
+        'home and log agree on today to the piastre',
+      );
+      console.log('9. 00:25 EET sale counts in today on both surfaces (1,080 / 4, home == log), passed');
+    }
+
     // 4. An open shift on another branch does NOT extend a branch-1 view;
     //    with no branch filter the same shift DOES extend (whole-tenant view).
     await pg.query(
       `INSERT INTO cashier_shifts (id, tenant_id, account_id, opened_by, status, branch_id, location_id, created_at, closed_at, closed_by, expected_cash, counted_cash) VALUES (2, 't1', 'a1', 1, 'open', 2, 1, '${shiftOpenedAt.toISOString()}', NULL, NULL, NULL, NULL)`,
     );
     {
+      // Case 9's rows (860 + 70 today) are in the table now, so the
+      // scoped calendar-day figure is 1,080 / 4, not 150 / 2.
       const scoped = await overview(db, { branchId: 1, locationId: 1 });
-      assert.equal(scoped.stats.todaySalesAmount, 150, 'branch-2 shift must not extend a branch-1 view');
-      assert.equal(scoped.stats.todaySalesCount, 2);
+      assert.equal(scoped.stats.todaySalesAmount, 1080, 'branch-2 shift must not extend a branch-1 view');
+      assert.equal(scoped.stats.todaySalesCount, 4);
       const unscoped = await overview(db, {});
       assert.equal(
         unscoped.stats.todaySalesAmount,
-        450,
+        1380,
         'no branch filter: the open shift extends the whole-tenant view',
       );
-      assert.equal(unscoped.stats.todaySalesCount, 3);
+      assert.equal(unscoped.stats.todaySalesCount, 5);
       console.log('4. other-branch shift does not extend a scoped view but extends the unscoped view, passed');
     }
 
@@ -284,29 +346,32 @@ async function main(): Promise<void> {
     // the shift extension applies to the today summary exactly like it
     // applies to the sales figures. Yesterday 22:00 is inside the
     // shift, so todaySummary takes the 760.00 expense and the 40.00
-    // return: expenses 820.00, returns 65.00, sales 450.00, net sales
-    // 385.00 (450 - 65), COGS 40.00, gross 345.00, net operating
-    // profit -475.00 (345 - 820). Two days ago stays out of both
-    // windows, and the 30-day summary is unchanged (1,320 / 165 / -86).
+    // return: expenses 820.00, returns 65.00, sales 1,380.00 (case 9's
+    // 860 + 70 join the 450), net sales 1,315.00 (1,380 - 65), COGS
+    // 40.00 (case 9's sales carry no items), gross 1,275.00, net
+    // operating profit 455.00 (1,275 - 820). Two days ago stays out
+    // of both windows; the 30-day summary moved only by case 9's
+    // +930 sales (expenses 1,320 / returns 165 unchanged, net
+    // operating profit 844.00).
     await pg.query(
       `INSERT INTO cashier_shifts (id, tenant_id, account_id, opened_by, status, branch_id, location_id, created_at, closed_at, closed_by, expected_cash, counted_cash) VALUES (3, 't1', 'a1', 1, 'open', 1, 1, '${shiftOpenedAt.toISOString()}', NULL, NULL, NULL, NULL)`,
     );
     {
       const result = await overview(db, { branchId: 1, locationId: 1 });
-      assert.equal(result.stats.todaySalesAmount, 450);
-      assert.equal(result.todaySummary.sales.total, 450);
-      assert.equal(result.todaySummary.sales.netSales, 385);
+      assert.equal(result.stats.todaySalesAmount, 1380);
+      assert.equal(result.todaySummary.sales.total, 1380);
+      assert.equal(result.todaySummary.sales.netSales, 1315);
       assert.equal(result.todaySummary.expenses.count, 2);
       assert.equal(result.todaySummary.expenses.total, 820);
       assert.equal(result.todaySummary.returns.count, 2);
       assert.equal(result.todaySummary.returns.total, 65);
-      assert.equal(result.todaySummary.commercial.grossProfit, 345);
-      assert.equal(result.todaySummary.commercial.netOperatingProfit, -475);
+      assert.equal(result.todaySummary.commercial.grossProfit, 1275);
+      assert.equal(result.todaySummary.commercial.netOperatingProfit, 455);
       assert.equal(result.summary.expenses.total, 1320);
       assert.equal(result.summary.returns.total, 165);
-      assert.equal(result.summary.commercial.netOperatingProfit, -86);
+      assert.equal(result.summary.commercial.netOperatingProfit, 844);
       console.log(
-        '8. open shift extends todaySummary to the shift (820 / 65 / -475), two-days-ago rows stay out, 30-day summary unchanged, passed',
+        '8. open shift extends todaySummary to the shift (820 / 65 / +455), two-days-ago rows stay out, 30-day net +844, passed',
       );
     }
 

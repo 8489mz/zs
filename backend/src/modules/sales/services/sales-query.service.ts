@@ -28,7 +28,12 @@ export class SalesQueryService {
   private async fetchSaleBaseRows(
     auth: AuthContext,
     query?: Record<string, unknown>,
-  ): Promise<{ rows: Array<Record<string, unknown>>; totalItems: number; nextCursor: string | null }> {
+  ): Promise<{
+    rows: Array<Record<string, unknown>>;
+    totalItems: number;
+    nextCursor: string | null;
+    todayKey: string;
+  }> {
     const search =
       typeof query?.search === 'string' ? query.search.trim() : typeof query?.q === 'string' ? query.q.trim() : '';
     const numericId = Number(search);
@@ -202,7 +207,7 @@ export class SalesQueryService {
 
     const totalItems = rows.length > 0 ? Number(rows[0].total_count) : 0;
     const nextCursor = rows.length === pageSize ? String(rows[rows.length - 1].id) : null;
-    return { rows, totalItems, nextCursor };
+    return { rows, totalItems, nextCursor, todayKey };
   }
 
   private mapSaleShells(sales: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
@@ -333,11 +338,20 @@ export class SalesQueryService {
     const scope = requireTenantScope(auth);
     this.authz.assertCanViewSales(auth);
 
-    const { rows: baseSales, totalItems, nextCursor } = await this.fetchSaleBaseRows(auth, query);
+    const { rows: baseSales, totalItems, nextCursor, todayKey } = await this.fetchSaleBaseRows(auth, query);
     const shells = this.mapSaleShells(baseSales);
     const firstRow = (baseSales[0] || {}) as Record<string, unknown>;
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, scope.tenantId));
-    const baseSummary = summarizeSales(shells, digits);
+    // INV-MONEY-4-INDICATORS (4a): the tenant day resolved above is
+    // passed through — without it the helper falls back to the UTC day
+    // (pinned legacy behaviour) and a sale issued 00:25 EET counts as
+    // yesterday. The response's today figures come from the SQL
+    // agg_today_* window aggregates on the same tenant day; passing
+    // the key keeps the helper's own today fields on that day too,
+    // so no reader of the summary can UTC-bucket again. Live case on
+    // emad 2026-12-03: home 1,820/3 vs log 2,680/4 — the 860 invoice
+    // issued 00:25 EET (Dec 2 22:25 UTC) dropped out of "today".
+    const baseSummary = summarizeSales(shells, digits, todayKey);
     const isBlindCashier = auth.role === 'cashier';
     const summary = {
       ...baseSummary,

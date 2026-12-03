@@ -25,10 +25,13 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
   const [selectedInventoryVisit, setSelectedInventoryVisit] = useState<any | null>(null);
 
   // 0. Fetch Admin Trips for automatic trip selection & breadcrumbs dropdown
-  const { data: adminTrips = [] } = useQuery({
+  // INV-MONEY-4-INDICATORS (4b): listAdminTrips returns the { trips, kpi }
+  // envelope now; this tab only needs the page.
+  const { data: adminTripsData } = useQuery({
     queryKey: ['van-sales-admin-trips'],
     queryFn: () => vanSalesApi.listAdminTrips(),
   });
+  const adminTrips = adminTripsData?.trips ?? [];
 
   useEffect(() => {
     if (!selectedTripIdForTrail && adminTrips.length > 0) {

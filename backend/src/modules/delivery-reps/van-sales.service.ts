@@ -702,7 +702,7 @@ export class VanSalesService {
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<VanTripSummary[]> {
+  ) {
     return this.tripDelegates.listTripsForAdmin(tenantId, filters);
   }
 
