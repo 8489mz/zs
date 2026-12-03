@@ -42,7 +42,7 @@ export class VanFieldExecutionHistorySlice {
     const rows = await q.orderBy('check_in_at', 'desc').limit(200).execute();
 
     // 2. Fetch direct van field sales (cash / walk-in sales) not already linked in van_store_visits
-    const directVisits: any[] = [];
+    let directVisits: any[] = [];
     if (!filters?.noSaleOnly) {
       const linkedSaleIds = rows.map((r) => r.sale_id).filter(Boolean);
       let sq = this.db
@@ -88,7 +88,7 @@ export class VanFieldExecutionHistorySlice {
       // same engine as check-in: no shop coordinates => not valid,
       // no distance, unmapped flag set; a mapped shop with the rep
       // on site still passes honestly.
-      const directVisits = directSales.map((s: any) => {
+      directVisits = directSales.map((s: any) => {
         const custCoords = extractCoordinatesFromCustomerLocation({ metadata: s.customer_metadata ?? null });
         const geo = FmcgVisitExecutionEngine.evaluateGeofence(
           custCoords?.lat ?? null,
