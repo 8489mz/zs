@@ -5,6 +5,7 @@ import { sortItemsByProductId } from '../van-common.util';
 import { SalesService } from '../../../sales/sales.service';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import type { ConvertPreSalesOrderPayload, ConvertPreSalesOrderResult } from './van-pre-sales-types';
+import { PRE_SALES_ORDER_SOURCE } from './pre-sales-order-source';
 
 export class ConvertPreSalesOrderSlice {
   constructor(
@@ -37,7 +38,7 @@ export class ConvertPreSalesOrderSlice {
       .selectAll()
       .where('id', '=', orderId)
       .where('tenant_id', '=', tenantId)
-      .where('order_source', '=', 'van_presales')
+      .where('order_source', '=', PRE_SALES_ORDER_SOURCE)
       .executeTakeFirst();
 
     if (!order) {

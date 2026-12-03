@@ -80,7 +80,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, branch_id bigint, name text, code text, is_active boolean DEFAULT true, location_type text);
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, vehicle_plate text, van_location_id bigint, employee_id bigint, national_id text, is_van_rep boolean DEFAULT false, updated_at timestamptz DEFAULT NOW());
     CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, assigned_rep_id bigint, van_location_id bigint, current_odometer numeric, plate_number text);
-    CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, end_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, cash_refunds numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, variance numeric DEFAULT 0, stock_variance_amount numeric DEFAULT 0, stock_variance_details text, night_stock_approved boolean, night_stock_approved_by bigint, night_stock_notes text, distance_km numeric, notes text, opened_at timestamptz, submitted_at timestamptz, closed_at timestamptz, settled_by bigint, supervisor_id bigint, updated_at timestamptz);
+    CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, end_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, cash_refunds numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, business_day text, submitted_per_day_cash jsonb, variance numeric DEFAULT 0, stock_variance_amount numeric DEFAULT 0, stock_variance_details text, night_stock_approved boolean, night_stock_approved_by bigint, night_stock_notes text, distance_km numeric, notes text, opened_at timestamptz, submitted_at timestamptz, closed_at timestamptz, settled_by bigint, supervisor_id bigint, updated_at timestamptz);
     CREATE TABLE van_trip_expenses (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, amount numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, name_en text, barcode text, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, stock_qty numeric DEFAULT 0, is_active boolean DEFAULT true, default_location_id bigint, updated_at timestamptz);
     CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, updated_at timestamptz);
@@ -90,6 +90,13 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text, notes text, rejection_reason text, trip_id bigint, reviewed_by bigint, reviewed_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, order_source text, status text, sale_id bigint, customer_id bigint, customer_name text, customer_phone text, rep_id bigint, branch_id bigint, warehouse_location_id bigint, payment_terms text, discount_amount numeric DEFAULT 0, total_amount numeric DEFAULT 0, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, sales_order_id bigint, product_id bigint, quantity numeric, reserved_quantity numeric DEFAULT 0, delivered_quantity numeric DEFAULT 0, unit_price numeric DEFAULT 0, discount numeric DEFAULT 0, unit_name text);
+    CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, account_id text, van_trip_id bigint, status text, total numeric DEFAULT 0, payment_type text, payment_channel text, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE customer_payments (id bigint PRIMARY KEY, tenant_id text, account_id text, van_trip_id bigint, amount numeric DEFAULT 0, payment_channel text, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE sale_payments (id bigint PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, amount numeric DEFAULT 0, payment_channel text, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, status text, refund_method text, total_amount numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE cashier_shifts (id bigint PRIMARY KEY, tenant_id text, account_id text, branch_id bigint, location_id bigint, status text, opened_by bigint, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE treasury_transactions (id bigint PRIMARY KEY, tenant_id text, account_id text, request_key text, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE hr_payroll_runs (id bigint PRIMARY KEY, tenant_id text, account_id text, period_month text, start_date date, end_date date, created_at timestamptz DEFAULT NOW());
     CREATE TABLE hr_employees (id bigint PRIMARY KEY, tenant_id text, account_id text, display_name text, national_id text, status text);
     CREATE TABLE hr_employee_adjustments (id bigserial PRIMARY KEY, tenant_id text, employee_id bigint, adjustment_type text, amount_type text, amount numeric, date date, reason text, status text, source_type text, source_id text, created_by bigint, updated_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
   `);
@@ -598,7 +605,7 @@ async function main(): Promise<void> {
             tenant_id: TENANT,
             account_id: ACCOUNT,
             order_number: `SO-${orderId}`,
-            order_source: 'van_presales',
+            order_source: 'pre_sales_rep',
             status,
             sale_id: null,
             customer_id: null,
@@ -671,6 +678,11 @@ async function main(): Promise<void> {
       // A failed sale reverts the claim to 'approved' — and the
       // reservation was never released outside the sale transaction.
       await seedOrder(302, 'approved');
+      // The convert slice is created lazily and caches the sales
+      // service from the first convert: swapping the stub alone
+      // leaves the old stub in place, so drop the cached slice
+      // first (test harness only — production injects once).
+      (service as any).s6Instance = undefined;
       service.salesService = {
         createSale: async () => {
           throw new Error('SALE_BOOM');
@@ -758,7 +770,7 @@ async function main(): Promise<void> {
     );
     assert.ok(reqSource.includes('INV-VAN-TRIP-LOCKED-STATE-RECHECK'), 'requisitions names the invariant');
     const preSource = readFileSync(
-      resolve(here, '../../src/modules/delivery-reps/services/van-pre-sales.service.ts'),
+      resolve(here, '../../src/modules/delivery-reps/services/van-pre-sales/convert-pre-sales-order.ts'),
       'utf8',
     );
     assert.ok(preSource.includes('INV-VAN-TRIP-LOCKED-STATE-RECHECK'), 'pre-sales names the invariant');

@@ -2,6 +2,7 @@ import { Kysely } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import type { ListPreSalesOrdersFilters } from './van-pre-sales-types';
+import { PRE_SALES_ORDER_SOURCE } from './pre-sales-order-source';
 
 export class PreSalesOrderReadsSlice {
   constructor(private readonly db: Kysely<Database>) {}
@@ -41,7 +42,7 @@ export class PreSalesOrderReadsSlice {
         'so.created_at as createdAt',
       ])
       .where('so.tenant_id', '=', tenantId)
-      .where('so.order_source', '=', 'pre_sales_rep');
+      .where('so.order_source', '=', PRE_SALES_ORDER_SOURCE);
 
     if (filters?.repId) {
       qb = qb.where('so.rep_id', '=', Number(filters.repId));

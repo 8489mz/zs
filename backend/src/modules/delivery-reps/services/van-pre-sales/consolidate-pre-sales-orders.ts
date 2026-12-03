@@ -4,6 +4,7 @@ import { AppError } from '../../../../common/errors/app-error';
 import { releaseLocationStock } from '../../../../common/utils/location-stock-ledger';
 import { generateDailySequenceNumber, sortItemsByProductId } from '../van-common.util';
 import type { ConsolidatePreSalesOrdersPayload, ConsolidatePreSalesOrdersResult } from './van-pre-sales-types';
+import { PRE_SALES_ORDER_SOURCE } from './pre-sales-order-source';
 
 export class ConsolidatePreSalesOrdersSlice {
   constructor(
@@ -62,7 +63,7 @@ export class ConsolidatePreSalesOrdersSlice {
         .select(['id', 'order_number', 'status', 'warehouse_location_id', 'customer_name', 'notes'])
         .where('id', 'in', uniqueOrderIds)
         .where('tenant_id', '=', tenantId)
-        .where('order_source', '=', 'van_presales')
+        .where('order_source', '=', PRE_SALES_ORDER_SOURCE)
         .forUpdate()
         .execute();
 

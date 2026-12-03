@@ -12,6 +12,7 @@ import {
   type MoneyDigits,
 } from '../../../accounting/engines/money-minor-units.engine';
 import type { CreatePreSalesOrderDto, CreatePreSalesOrderResult } from './van-pre-sales-types';
+import { PRE_SALES_ORDER_SOURCE } from './pre-sales-order-source';
 
 export class CreatePreSalesOrderSlice {
   private get anyDb(): any {
@@ -326,7 +327,7 @@ export class CreatePreSalesOrderSlice {
           branch_id: null,
           warehouse_location_id: warehouseLocId > 0 ? warehouseLocId : null,
           rep_id: repId,
-          order_source: 'pre_sales_rep',
+          order_source: PRE_SALES_ORDER_SOURCE,
           payment_terms: payload.paymentMethod,
           subtotal: roundMoney(grossSubtotalAmount, moneyDigits),
           discount_amount: roundMoney(totalDiscountAmount, moneyDigits),

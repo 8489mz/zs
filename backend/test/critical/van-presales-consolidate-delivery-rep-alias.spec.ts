@@ -75,7 +75,7 @@ async function seedWorld(db: Kysely<Database>): Promise<void> {
       customer_name: 'عميل اختبار',
       warehouse_location_id: 1,
       status: 'approved',
-      order_source: 'van_presales',
+      order_source: 'pre_sales_rep',
       notes: '',
     } as never)
     .execute();
