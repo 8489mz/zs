@@ -217,7 +217,7 @@ const CRITICAL_JSON = path.join(BACKEND, 'scripts', 'critical-specs.json');
 const PACKAGE_JSON = path.join(BACKEND, 'package.json');
 const WRITES_SPEC = path.join(BACKEND, 'test', 'critical', 'stock-movements-writes.spec.ts');
 const WRITES_DOC = path.join(REPO_ROOT, 'docs', 'STOCK_MOVEMENTS_WRITES.md');
-const MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';
+const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';
 
 const NEW_INV = 'INV-BUSINESS-DATE-R3-CONTINUATION';
 const NEW_SPEC_NAME = 'phase1-final-s5-business-date-r3.spec.ts';
@@ -803,11 +803,11 @@ async function main(): Promise<void> {
   {
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
-      boundary.includes("'delivery-reps->accounting': 109,"),
+      boundary.includes("'delivery-reps->accounting': 111,"),
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(
@@ -851,7 +851,7 @@ async function main(): Promise<void> {
         `${label} spec highest-migration pin must re-point to 0350`,
       );
       assert.ok(
-        src.includes('the 0350 migration must be the highest-numbered migration on disk'),
+        src.includes('the 0351 migration must be the highest-numbered migration on disk'),
         `${label} spec highest-migration message must re-point to 0350`,
       );
     }
@@ -861,7 +861,7 @@ async function main(): Promise<void> {
       'S2 spec migration-file pin must re-point to 0350',
     );
     assert.ok(
-      s2Src.includes('the 0350 migration must be the highest-numbered migration on disk'),
+      s2Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
       'S2 spec highest-migration assertion must re-point to 0350',
     );
     const s3Src = fs.readFileSync(S3_SPEC, 'utf8');

@@ -386,7 +386,7 @@ async function main(): Promise<void> {
     // removal + spec; no import or edge changes).
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(

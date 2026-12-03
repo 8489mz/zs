@@ -313,7 +313,7 @@ async function main(): Promise<void> {
     'module-boundary must no longer list the accounting|purchases pair',
   );
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
     'module-boundary backend total is now 746 (B5 pinned 752; B6 re-pins 752 -> 750; B7 re-pins 750 -> 746; B8 re-pins 746 -> 738)',
   );
   assert.ok(
@@ -364,7 +364,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('const PINNED_BACKEND_TOTAL = 740;'),
+      src.includes('const PINNED_BACKEND_TOTAL = 742;'),
       `${label} spec must re-pin the backend total 746 -> 738`,
     );
     assert.ok(

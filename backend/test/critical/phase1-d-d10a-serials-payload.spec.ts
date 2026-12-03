@@ -174,7 +174,7 @@ async function main(): Promise<void> {
     // 2. The module-boundary pins do not move (backend-only package).
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
       'module-boundary must still pin the backend total 738',
     );
     assert.ok(

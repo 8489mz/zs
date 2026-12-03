@@ -282,6 +282,14 @@
  * accounting currency helpers, which is the point of the package (one
  * book-digits rule, all writers). No new edge, no new pair.
  *
+ * WC1 (damaged-swap supervisor approval): delivery-reps->accounting
+ * 109 -> 111: the new approve slice states the same two accounting
+ * imports the execute slice already states (tenantBaseCurrency +
+ * currencyMoneyDigits, to resolve book digits under the trip lock
+ * before posting the swap journal). Backend total pin 740 -> 742
+ * (= the edge delta, no other growth). Pure-move duplication, no new
+ * coupling: no new edge, no new pair.
+ *
  * Floors: the scan must still find >= 600 backend / >= 100 frontend
  * statements and >= 60 / >= 45 edges. A floor exists so a broken
  * scanner fails loudly instead of passing vacuously; a phase that
@@ -316,7 +324,7 @@ const PINNED_BACKEND_EDGES: Record<string, number> = {
   'catalog->inventory': 7,
   'catalog->storefront': 9,
   'contracting->accounting': 21,
-  'delivery-reps->accounting': 109,
+  'delivery-reps->accounting': 111,
   'delivery-reps->cash-drawer': 6,
   'delivery-reps->reports': 1,
   'delivery-reps->sales': 9,
@@ -424,7 +432,7 @@ const PINNED_BACKEND_BIDIRECTIONAL_PAIRS: string[] = [];
 const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
 const PINNED_POSTING_EXTERNAL = 97;
 const PINNED_FOUNDATION_EXTERNAL = 20;
-const PINNED_BACKEND_TOTAL = 740;
+const PINNED_BACKEND_TOTAL = 742;
 const PINNED_FRONTEND_TOTAL = 105;
 const BACKEND_TOTAL_FLOOR = 600;
 const FRONTEND_TOTAL_FLOOR = 100;

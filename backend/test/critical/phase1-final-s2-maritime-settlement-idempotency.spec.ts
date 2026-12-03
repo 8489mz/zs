@@ -127,7 +127,7 @@ const GUARD_SPEC = path.join(BACKEND, 'test', 'critical', 'architecture-guard.sp
 const ENGINE_MAP = path.join(REPO_ROOT, 'docs', 'ENGINE_MAP.md');
 const CONTROLLER = path.join(BACKEND, 'src', 'modules', 'maritime-freight', 'maritime-freight.controller.ts');
 const MIGRATIONS_DIR = path.join(BACKEND, 'src', 'database', 'migrations');
-const MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';
+const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';
 const B1_SPEC = path.join(BACKEND, 'test', 'critical', 'phase1-b1-reports-sales.spec.ts');
 const B2_SPEC = path.join(BACKEND, 'test', 'critical', 'phase1-b2-sales-settings.spec.ts');
 const B3_SPEC = path.join(BACKEND, 'test', 'critical', 'phase1-b3-sales-storefront.spec.ts');
@@ -613,7 +613,7 @@ async function main(): Promise<void> {
     assert.equal(
       files[files.length - 1],
       MIGRATION_FILE,
-      'the 0350 migration must be the highest-numbered migration on disk',
+      'the 0351 migration must be the highest-numbered migration on disk',
     );
     const engineMap = fs.readFileSync(ENGINE_MAP, 'utf8');
     assert.ok(engineMap.includes(NEW_INV), 'the engine-map idempotency row must cite the new INV');
@@ -796,11 +796,11 @@ async function main(): Promise<void> {
   {
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
-      boundary.includes("'delivery-reps->accounting': 109,"),
+      boundary.includes("'delivery-reps->accounting': 111,"),
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(
@@ -844,7 +844,7 @@ async function main(): Promise<void> {
         `${label} spec highest-migration pin must re-point to 0350`,
       );
       assert.ok(
-        src.includes('the 0350 migration must be the highest-numbered migration on disk'),
+        src.includes('the 0351 migration must be the highest-numbered migration on disk'),
         `${label} spec highest-migration message must re-point to 0350`,
       );
     }

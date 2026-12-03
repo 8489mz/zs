@@ -106,7 +106,7 @@ const NEW_INV = 'INV-HR-JOINER-TAX-SCALE-BACK';
 const NEW_SPEC = 'phase1-final-hr1-joiner-tax-scaleback.spec.ts';
 const SHA = 'b0c654d702a5d6b2400a816eeaff09000ca5025e';
 const VERIFIED_AT = '2026-11-30';
-const HIGHEST_MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';
+const HIGHEST_MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';
 
 // Earlier chain specs (wiring loop §4): the R4 list plus the R4
 // spec itself, whose wiring assertions the re-pin sweep moves to
@@ -469,11 +469,11 @@ function main(): void {
       'module-boundary must still pin the settings->accounting table 14',
     );
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
-      boundary.includes("'delivery-reps->accounting': 109,"),
+      boundary.includes("'delivery-reps->accounting': 111,"),
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(
@@ -515,7 +515,7 @@ function main(): void {
     assert.equal(
       files[files.length - 1],
       HIGHEST_MIGRATION_FILE,
-      'the 0350 migration must be the highest-numbered migration on disk',
+      'the 0351 migration must be the highest-numbered migration on disk',
     );
     for (const [label, specPath] of [
       ['deposit-3dp', DEPOSIT_3DP_SPEC],
@@ -523,11 +523,11 @@ function main(): void {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';`),
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
         `${label} spec highest-migration pin must re-point to 0350`,
       );
       assert.ok(
-        src.includes('the 0350 migration must be the highest-numbered migration on disk'),
+        src.includes('the 0351 migration must be the highest-numbered migration on disk'),
         `${label} spec highest-migration message must re-point to 0350`,
       );
     }
@@ -539,7 +539,7 @@ function main(): void {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';`),
+        src.includes(`const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
         `${label} spec migration-file pin must re-point to 0350`,
       );
       assert.ok(
@@ -549,7 +549,7 @@ function main(): void {
     }
     const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
     assert.ok(
-      s2Src.includes('the 0350 migration must be the highest-numbered migration on disk'),
+      s2Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
       'S2 spec highest-migration assertion must re-point to 0350',
     );
     assert.ok(
@@ -569,11 +569,11 @@ function main(): void {
     );
     assert.ok(s4Src.includes('files[files.length - 1],'), 'S4 spec §4 must still compare the highest file on disk');
     assert.ok(
-      s4Src.includes("'2040000000350_cashier_shift_close_safe_sweep.ts',"),
+      s4Src.includes("'2040000000351_van_damaged_swap_supervisor_approval.ts',"),
       'S4 spec §4 highest-migration literal must re-point to 0350',
     );
     assert.ok(
-      s4Src.includes('the 0350 migration must be the highest-numbered migration on disk'),
+      s4Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
       'S4 spec highest-migration assertion must re-point to 0350',
     );
     assert.ok(
@@ -588,11 +588,11 @@ function main(): void {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';`),
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
         `${label} spec highest-migration pin must re-point to 0350`,
       );
       assert.ok(
-        src.includes('the 0350 migration must be the highest-numbered migration on disk'),
+        src.includes('the 0351 migration must be the highest-numbered migration on disk'),
         `${label} spec highest-migration message must re-point to 0350`,
       );
     }

@@ -268,7 +268,7 @@ async function main(): Promise<void> {
   // the backend pins do not move. Both baselines stay (66 / 152).
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
     'module-boundary must still pin the backend total 738',
   );
   assert.ok(

@@ -658,11 +658,11 @@ async function main(): Promise<void> {
       'module-boundary must still pin the settings->accounting table 14',
     );
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
-      boundary.includes("'delivery-reps->accounting': 109,"),
+      boundary.includes("'delivery-reps->accounting': 111,"),
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(
@@ -702,21 +702,21 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';`),
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
         `${label} spec highest-migration pin must stay at 0349`,
       );
       assert.ok(
-        src.includes('the 0350 migration must be the highest-numbered migration on disk'),
+        src.includes('the 0351 migration must be the highest-numbered migration on disk'),
         `${label} spec highest-migration message must stay at 0349`,
       );
     }
     const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
     assert.ok(
-      s2Src.includes(`const MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';`),
+      s2Src.includes(`const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
       'S2 spec migration-file pin must stay at 0349',
     );
     assert.ok(
-      s2Src.includes('the 0350 migration must be the highest-numbered migration on disk'),
+      s2Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
       'S2 spec highest-migration assertion must stay at 0349',
     );
     assert.ok(
@@ -729,7 +729,7 @@ async function main(): Promise<void> {
     );
     const s3Src = fs.readFileSync(S3_SPEC, 'utf8');
     assert.ok(
-      s3Src.includes(`const MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';`),
+      s3Src.includes(`const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
       'S3 spec migration-file pin must stay at 0349',
     );
     assert.ok(s3Src.includes('must re-point to 0350'), 'S3 spec highest-migration assertions must stay at 0349');
@@ -742,11 +742,11 @@ async function main(): Promise<void> {
     );
     assert.ok(s4Src.includes('files[files.length - 1],'), 'S4 spec §4 must still compare the highest file on disk');
     assert.ok(
-      s4Src.includes("'2040000000350_cashier_shift_close_safe_sweep.ts',"),
+      s4Src.includes("'2040000000351_van_damaged_swap_supervisor_approval.ts',"),
       'S4 spec §4 highest-migration literal must stay at 0349',
     );
     assert.ok(
-      s4Src.includes('the 0350 migration must be the highest-numbered migration on disk'),
+      s4Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
       'S4 spec highest-migration assertion must stay at 0349',
     );
     assert.ok(
@@ -755,13 +755,13 @@ async function main(): Promise<void> {
     );
     const s5Src = fs.readFileSync(S5_SPEC, 'utf8');
     assert.ok(
-      s5Src.includes(`const MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';`),
+      s5Src.includes(`const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
       'S5 spec migration-file pin must stay at 0349',
     );
     assert.ok(s5Src.includes('must re-point to 0350'), 'S5 spec highest-migration assertions must stay at 0349');
     const s6Src = fs.readFileSync(S6_SPEC, 'utf8');
     assert.ok(
-      s6Src.includes(`const MIGRATION_FILE = '2040000000350_cashier_shift_close_safe_sweep.ts';`),
+      s6Src.includes(`const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
       'S6 spec migration-file pin must stay at 0349',
     );
     assert.ok(s6Src.includes('must re-point to 0350'), 'S6 spec highest-migration assertions must stay at 0349');

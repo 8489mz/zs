@@ -799,11 +799,11 @@ async function main(): Promise<void> {
     // added, removed or moved, so no edge and no total moves).
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
-      boundary.includes("'delivery-reps->accounting': 109,"),
+      boundary.includes("'delivery-reps->accounting': 111,"),
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(

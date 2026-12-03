@@ -206,7 +206,7 @@ async function main(): Promise<void> {
     'module-boundary must keep sales->settings pinned at 4 (the staying leg)',
   );
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 740;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
     'module-boundary must re-pin the backend total 746 -> 738',
   );
   assert.ok(

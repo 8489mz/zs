@@ -285,7 +285,7 @@ const CONTROLLERS = [
   UsersController,
 ];
 
-const LEGACY_SHA256 = '5d31fe49265e4cff4c5469a44309e8d574bf7a0f4e66a0bb0887ff3d1533d30a';
+const LEGACY_SHA256 = '4c9ca26c74b2ef6c5f7b02c80af9c04d51bb1904c052aa3354b762bf8d53fe9d';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [
@@ -346,9 +346,9 @@ async function main(): Promise<void> {
   // 1. Inventory — the full route table from Nest's own metadata.
   const { instances, routes } = collectRoutes();
   assert.equal(CONTROLLERS.length, 101, 'controller classes');
-  assert.equal(instances, 3158, 'expanded route instances after D11');
+  assert.equal(instances, 3164, 'expanded route instances after D11');
   const unique = [...routes.keys()].sort();
-  assert.equal(unique.length, 3156, 'unique routes after D11');
+  assert.equal(unique.length, 3162, 'unique routes after D11');
 
   const nonV1 = unique.filter((r) => !r.split(' ')[1].startsWith('/api/v1/'));
   const v1 = unique.filter((r) => r.split(' ')[1].startsWith('/api/v1/'));
@@ -358,10 +358,10 @@ async function main(): Promise<void> {
   // existed before D11 (the diagnostics twins) — it must be byte-identical
   // to the pre-D11 census.
   const legacy = [...new Set([...nonV1, ...PRE_EXISTING_V1])].sort();
-  assert.equal(legacy.length, 1731, 'legacy routes (must be unchanged by D11)');
-  assert.equal(api.length, 1430, 'legacy api-prefixed routes (excluding v1)');
+  assert.equal(legacy.length, 1734, 'legacy routes (must be unchanged by D11)');
+  assert.equal(api.length, 1433, 'legacy api-prefixed routes (excluding v1)');
   assert.equal(bare.length, 296, 'bare (non-api) routes');
-  assert.equal(v1.length, 1430, 'v1 routes');
+  assert.equal(v1.length, 1433, 'v1 routes');
   assert.equal(sha256(legacy), LEGACY_SHA256, 'legacy route set must be byte-identical to the pre-D11 census');
 
   // The v1 set must be exactly the image of the api set under api/ -> api/v1/.

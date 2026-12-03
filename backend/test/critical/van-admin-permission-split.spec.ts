@@ -143,9 +143,9 @@ async function main(): Promise<void> {
     console.log('1. deliveryRepsAdmin registered (SUPER_ADMIN_PERMISSIONS + Arabic label), passed');
   }
 
-  // 2. The full 64-route admin table: 63 supervisor-only, payroll push keeps its HR gate.
+  // 2. The full 67-route admin table: 66 supervisor-only, payroll push keeps its HR gate.
   {
-    assert.equal(handlerMethods.length, 64, `expected 64 admin routes, found ${handlerMethods.length}`);
+    assert.equal(handlerMethods.length, 67, `expected 67 admin routes, found ${handlerMethods.length}`);
     assert.equal(
       Reflect.getMetadata(REQUIRED_FEATURE_KEY, VanSalesAdminController),
       'deliveryReps',

@@ -591,22 +591,24 @@ async function main(): Promise<void> {
       console.log('  (S3) unlinked rep portal sale is honestly NULL passed');
     }
 
-    // S4. Source pins: the damaged-swap caller (a rep-acted driver
-    // action, trip locked by rep) passes repId like the sale and
-    // the collection do, so its journal follows the same rule.
+    // S4. Source pins: the damaged swap's journal is posted at
+    // supervisor approval (the driver submit only writes the pending
+    // row — no journal), so the approval caller passes the swap's
+    // stored rep id like the sale and the collection do, and the
+    // journal names the rep's login.
     {
       const swapSource = fs.readFileSync(
         path.join(
           __dirname,
-          '../../src/modules/delivery-reps/services/van-collections-and-swaps/execute-damaged-swap.slice.ts',
+          '../../src/modules/delivery-reps/services/van-collections-and-swaps/approve-damaged-swap.slice.ts',
         ),
         'utf8',
       );
       assert.ok(
-        swapSource.includes('resolveSystemAuthContext(tenantId, accountId, repId)'),
-        'the damaged swap passes repId into resolveSystemAuthContext',
+        swapSource.includes('resolveSystemAuthContext(tenantId, accountId, Number(preRead.rep_id))'),
+        'the damaged-swap approval passes the stored repId into resolveSystemAuthContext',
       );
-      console.log('  (S4) damaged-swap caller passes repId passed');
+      console.log('  (S4) damaged-swap approval passes repId passed');
     }
 
     // S5. F20 spec wired into both critical lists (349 specs,
