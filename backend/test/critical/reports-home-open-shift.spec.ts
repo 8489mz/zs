@@ -24,6 +24,16 @@
  *    branches then).
  * 6. Pure window rule: null / opened-after-midnight never extends;
  *    opened-before-midnight extends back to the open instant.
+ * 7. INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the overview also carries a
+ *    today-scoped summary (`todaySummary`) for the figures rendered
+ *    under a "today" label. Live case on emad 2026-12-03: a 760.00
+ *    expense dated Dec 2 showed as "مصروفات اليوم" on Dec 3 (Dec-3
+ *    sales 0.00) because the strip read the 30-day `summary`. With no
+ *    open shift, todaySummary holds only today (expenses 60.00,
+ *    returns 25.00, net operating profit 45.00) while the 30-day
+ *    summary still holds all three days (1,320.00 / 165.00 / -86.00);
+ *    with the shift open, the Dec-2 22:00 rows join "today"
+ *    (820.00 / 65.00 / -475.00) and the two-days-ago rows stay out.
  *
  * Prospective only; PGlite only.
  */
@@ -61,8 +71,20 @@ type OverviewResult = {
     todayPurchasesAmount: number;
     todayPurchasesCount: number;
   };
+  // INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the 30-day range summary and
+  // the today-scoped summary, side by side — the spec asserts they
+  // differ exactly by the out-of-window rows.
+  summary: SummaryShape;
+  todaySummary: SummaryShape;
   topToday: Array<{ productId: string; name: string; qty: number; total: number }>;
   trends: { sales: Array<{ key: string; value: number }>; purchases: Array<{ key: string; value: number }> };
+};
+
+type SummaryShape = {
+  sales: { total: number; netSales: number };
+  expenses: { count: number; total: number };
+  returns: { count: number; total: number };
+  commercial: { grossProfit: number; netOperatingProfit: number };
 };
 
 async function overview(db: Kysely<Database>, query: Record<string, unknown>): Promise<OverviewResult> {
@@ -139,6 +161,23 @@ async function main(): Promise<void> {
         (3, 't1', 3, 2, 'Pants', 1, 50, 10, 1),
         (4, 't1', 4, 1, 'Shirt', 1, 999, 10, 1)
     `);
+    // INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the live emad shape — a
+    // 760.00 expense (and a 40.00 sale return) dated yesterday 22:00,
+    // a 60.00 expense (25.00 return) today, and a 500.00 expense
+    // (100.00 return) two days ago. No return_items rows, so returned
+    // COGS stays 0 and the hand-computed profits below hold exactly.
+    await pg.query(`
+      INSERT INTO expenses (id, tenant_id, amount, expense_date, branch_id, location_id, created_by) VALUES
+        (1, 't1', 760, '${saleAAt.toISOString()}', 1, 1, 1),
+        (2, 't1', 60, '${saleBAt.toISOString()}', 1, 1, 1),
+        (3, 't1', 500, '${saleDAt.toISOString()}', 1, 1, 1)
+    `);
+    await pg.query(`
+      INSERT INTO return_documents (id, tenant_id, return_type, total, branch_id, location_id, created_by, created_at, invoice_id, refund_allocations) VALUES
+        (1, 't1', 'sale', 40, 1, 1, 1, '${saleAAt.toISOString()}', 1, NULL),
+        (2, 't1', 'sale', 25, 1, 1, 1, '${saleBAt.toISOString()}', 2, NULL),
+        (3, 't1', 'sale', 100, 1, 1, 1, '${saleDAt.toISOString()}', 4, NULL)
+    `);
 
     // 1. Open shift spanning midnight: "today" reaches back to the shift.
     await pg.query(
@@ -189,6 +228,37 @@ async function main(): Promise<void> {
       console.log('3. no shift keeps calendar-day figures, passed');
     }
 
+    // 7. INV-DASHBOARD-TODAY-EXPENSES-WINDOW (no shift): the today
+    // figures exclude yesterday. Live shape: the Dec-2 760.00 expense
+    // must NOT appear in todaySummary on Dec 3, and neither must the
+    // Dec-2 40.00 return. Today only: expenses 60.00, returns 25.00,
+    // sales 150.00, net sales 125.00 (150 - 25), COGS 20.00 (two
+    // today items at cost 10 each), gross profit 105.00, net
+    // operating profit 45.00 (105 - 60). The 30-day summary still
+    // holds all three days: expenses 1,320.00, returns 165.00, sales
+    // 1,449.00, net sales 1,284.00, COGS 50.00, gross 1,234.00, net
+    // operating profit -86.00 (1,234 - 1,320).
+    {
+      const result = await overview(db, { branchId: 1, locationId: 1 });
+      assert.equal(result.todaySummary.sales.total, 150);
+      assert.equal(result.todaySummary.sales.netSales, 125);
+      assert.equal(result.todaySummary.expenses.count, 1);
+      assert.equal(result.todaySummary.expenses.total, 60);
+      assert.equal(result.todaySummary.returns.count, 1);
+      assert.equal(result.todaySummary.returns.total, 25);
+      assert.equal(result.todaySummary.commercial.grossProfit, 105);
+      assert.equal(result.todaySummary.commercial.netOperatingProfit, 45);
+      assert.equal(result.summary.sales.total, 1449);
+      assert.equal(result.summary.sales.netSales, 1284);
+      assert.equal(result.summary.expenses.count, 3);
+      assert.equal(result.summary.expenses.total, 1320);
+      assert.equal(result.summary.returns.count, 3);
+      assert.equal(result.summary.returns.total, 165);
+      assert.equal(result.summary.commercial.grossProfit, 1234);
+      assert.equal(result.summary.commercial.netOperatingProfit, -86);
+      console.log('7. todaySummary excludes yesterday (60 / 25 / +45) while the 30-day summary keeps all three days (1320 / 165 / -86), passed');
+    }
+
     // 4. An open shift on another branch does NOT extend a branch-1 view;
     //    with no branch filter the same shift DOES extend (whole-tenant view).
     await pg.query(
@@ -206,6 +276,34 @@ async function main(): Promise<void> {
       );
       assert.equal(unscoped.stats.todaySalesCount, 3);
       console.log('4. other-branch shift does not extend a scoped view but extends the unscoped view, passed');
+    }
+
+    // 8. INV-DASHBOARD-TODAY-EXPENSES-WINDOW (open shift, branch 1):
+    // the shift extension applies to the today summary exactly like it
+    // applies to the sales figures. Yesterday 22:00 is inside the
+    // shift, so todaySummary takes the 760.00 expense and the 40.00
+    // return: expenses 820.00, returns 65.00, sales 450.00, net sales
+    // 385.00 (450 - 65), COGS 40.00, gross 345.00, net operating
+    // profit -475.00 (345 - 820). Two days ago stays out of both
+    // windows, and the 30-day summary is unchanged (1,320 / 165 / -86).
+    await pg.query(
+      `INSERT INTO cashier_shifts (id, tenant_id, account_id, opened_by, status, branch_id, location_id, created_at, closed_at, closed_by, expected_cash, counted_cash) VALUES (3, 't1', 'a1', 1, 'open', 1, 1, '${shiftOpenedAt.toISOString()}', NULL, NULL, NULL, NULL)`,
+    );
+    {
+      const result = await overview(db, { branchId: 1, locationId: 1 });
+      assert.equal(result.stats.todaySalesAmount, 450);
+      assert.equal(result.todaySummary.sales.total, 450);
+      assert.equal(result.todaySummary.sales.netSales, 385);
+      assert.equal(result.todaySummary.expenses.count, 2);
+      assert.equal(result.todaySummary.expenses.total, 820);
+      assert.equal(result.todaySummary.returns.count, 2);
+      assert.equal(result.todaySummary.returns.total, 65);
+      assert.equal(result.todaySummary.commercial.grossProfit, 345);
+      assert.equal(result.todaySummary.commercial.netOperatingProfit, -475);
+      assert.equal(result.summary.expenses.total, 1320);
+      assert.equal(result.summary.returns.total, 165);
+      assert.equal(result.summary.commercial.netOperatingProfit, -86);
+      console.log('8. open shift extends todaySummary to the shift (820 / 65 / -475), two-days-ago rows stay out, 30-day summary unchanged, passed');
     }
 
     // 5. Pure window rule.

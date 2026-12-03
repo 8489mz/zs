@@ -422,6 +422,7 @@ export class ReportsService {
     // rolled-back transaction against a real Postgres instance before this migration shipped.
     const [
       summary,
+      todaySummary,
       productAgg,
       lowStockRows,
       customersCountRow,
@@ -438,6 +439,22 @@ export class ReportsService {
       rawTopTodayRows,
     ] = await Promise.all([
       this.reportSummary(query, auth),
+      // INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the dashboard's "today"
+      // section (DashboardPage "حركة اليوم المالية") rendered
+      // summary.expenses.total under the "مصروفات اليوم" label, but
+      // reportSummary is range-scoped and the overview is fetched with
+      // a trailing-30-day range — so a Dec-2 expense of 760.00 showed
+      // as "today's expenses" on Dec 3 (with 0.00 Dec-3 sales) and the
+      // net profit read -760.00. The today figures therefore come from
+      // a second reportSummary call scoped to the SAME todayWindow the
+      // sales figures use (tenant-timezone day bounds, open-shift
+      // extension included). reportSummary itself is untouched: the
+      // 30-day summary, the trends and netProfitReport keep their own
+      // queries.
+      this.reportSummary(
+        { ...query, from: todayWindow.start.toISOString(), to: todayWindow.end.toISOString() },
+        auth,
+      ),
       this.db
         .selectFrom('products')
         .select([
@@ -694,6 +711,7 @@ export class ReportsService {
     const result = this.withScope({ ...buildDashboardOverviewPayload({
       range,
       summary: summary as Record<string, unknown>,
+      todaySummary: todaySummary as Record<string, unknown>,
       productsCount: Number(productAgg.products_count),
       customersCount: Number(customersCountRow.n),
       suppliersCount: Number(suppliersCountRow.n),

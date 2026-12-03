@@ -78,6 +78,7 @@ import {
   const payload = buildDashboardOverviewPayload({
     range: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-31T23:59:59.999Z' },
     summary: { salesTotal: 1200 },
+    todaySummary: { salesTotal: 300 },
     productsCount: 12,
     customersCount: 4,
     suppliersCount: 3,
@@ -113,6 +114,9 @@ import {
 
   assert.equal((payload.summary as any).totalProducts, 12);
   assert.equal((payload.summary as any).activeOffers, 3);
+  // INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the today-scoped summary rides
+  // the payload untouched — it is never merged with the 30-day summary.
+  assert.equal((payload.todaySummary as any).salesTotal, 300);
   assert.equal((payload.stats as any).customerDebt, 220);
   assert.equal(((payload.lowStock as any[]) || [])[0]?.name, 'Rice');
   assert.equal(((payload.topToday as any[]) || [])[0]?.total, 40);

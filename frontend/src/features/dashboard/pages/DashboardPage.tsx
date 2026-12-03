@@ -214,6 +214,14 @@ export function DashboardPage() {
   }
 
   const { summary, stats, topToday } = overview.data;
+  // INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the "حركة اليوم المالية" strip
+  // below is today-labeled, so its money figures read the today-scoped
+  // summary — never the 30-day range summary. Every other consumer on
+  // this page (hero treasury net, BI grid, export/print snapshot) keeps
+  // `summary`: the hero "صافي الخزينة" and the BI "صافي الربح" cards carry
+  // no "اليوم" label (the BI net profit is the 30-day operating figure
+  // from the manager endpoint), and the export labels say "الفترة".
+  const todaySummary = overview.data.todaySummary ?? summary;
   const smartAlerts = buildDashboardAlerts(overview.data);
   const totalStockAlerts = Number(overview.data.summary.lowStockCount || 0) + Number(overview.data.summary.outOfStockCount || 0);
 
@@ -431,11 +439,11 @@ export function DashboardPage() {
                 </div>
                 <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px', padding: '10px 4px', background: '#f8fafc', borderRadius: '8px', textAlign: 'center', border: '1px solid #f1f5f9', boxSizing: 'border-box' }}>
                   <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap' }}>{t('dashboard.today_expenses', 'مصروفات اليوم')}</span>
-                  <strong style={{ fontSize: '0.98rem', color: '#d97706', fontWeight: 800, whiteSpace: 'nowrap' }}>{formatCurrency(Number(summary.expenses.total || 0))}</strong>
+                  <strong style={{ fontSize: '0.98rem', color: '#d97706', fontWeight: 800, whiteSpace: 'nowrap' }}>{formatCurrency(Number(todaySummary.expenses.total || 0))}</strong>
                 </div>
                 <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px', padding: '10px 4px', background: '#f8fafc', borderRadius: '8px', textAlign: 'center', border: '1px solid #f1f5f9', boxSizing: 'border-box' }}>
                   <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap' }}>{t('dashboard.returns', 'المرتجعات')}</span>
-                  <strong style={{ fontSize: '0.98rem', color: '#0f172a', fontWeight: 800, whiteSpace: 'nowrap' }}>{formatCurrency(Number(summary.returns.total || 0))}</strong>
+                  <strong style={{ fontSize: '0.98rem', color: '#0f172a', fontWeight: 800, whiteSpace: 'nowrap' }}>{formatCurrency(Number(todaySummary.returns.total || 0))}</strong>
                 </div>
               </div>
             </FormSection>

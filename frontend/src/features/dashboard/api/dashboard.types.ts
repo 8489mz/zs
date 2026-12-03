@@ -151,6 +151,15 @@ export type DashboardManagerOverviewPayload = {
 export type DashboardOverviewPayload = {
   range: { from: string; to: string; branchId?: string; locationId?: string };
   summary: DashboardSummarySnapshot;
+  /**
+   * INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the same reportSummary shape as
+   * `summary`, but scoped to the today window (tenant-timezone day, open
+   * shift included) instead of the requested 30-day range. The ONLY source
+   * for money rendered under a "today"/"اليوم" label — `summary` stays the
+   * 30-day range figure for every other card. Absent on stale cached
+   * payloads; readers fall back to `summary` then.
+   */
+  todaySummary?: ReportSummary;
   /** Actual posting-time tender totals and remaining credit, for the selected period. */
   paymentBreakdown?: { cash: number; card: number; online: number; credit: number };
   stats: {

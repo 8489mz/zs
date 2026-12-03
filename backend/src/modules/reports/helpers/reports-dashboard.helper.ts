@@ -359,6 +359,10 @@ type DashboardStatsInput = {
 type DashboardOverviewPayloadInput = {
   range: { from: string; to: string };
   summary: Record<string, unknown>;
+  // INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the same reportSummary shape,
+  // scoped to the today window (see reports.service.ts) — the only
+  // source for figures rendered under a "today"/"اليوم" label.
+  todaySummary: Record<string, unknown>;
   productsCount: number;
   customersCount: number;
   suppliersCount: number;
@@ -417,22 +421,26 @@ export function buildDashboardStats({
 }
 
 export function buildBlindedCashierDashboardOverview(range: { from: string; to: string }): Record<string, unknown> {
+  // The blinded view carries no money at all — the today-scoped summary
+  // is the same zero shape, so the payload shape never differs by role.
+  const zeroSummary = {
+    totalSales: 0,
+    totalPurchases: 0,
+    totalExpenses: 0,
+    netProfit: 0,
+    grossProfit: 0,
+    cashIn: 0,
+    cashOut: 0,
+    salesCount: 0,
+    purchasesCount: 0,
+    returnsTotal: 0,
+    blindedForCashier: true,
+  };
   return {
     ...buildDashboardOverviewPayload({
       range,
-      summary: {
-        totalSales: 0,
-        totalPurchases: 0,
-        totalExpenses: 0,
-        netProfit: 0,
-        grossProfit: 0,
-        cashIn: 0,
-        cashOut: 0,
-        salesCount: 0,
-        purchasesCount: 0,
-        returnsTotal: 0,
-        blindedForCashier: true,
-      },
+      summary: zeroSummary,
+      todaySummary: zeroSummary,
       productsCount: 0,
       customersCount: 0,
       suppliersCount: 0,
@@ -469,6 +477,7 @@ export function buildBlindedCashierDashboardOverview(range: { from: string; to: 
 export function buildDashboardOverviewPayload({
   range,
   summary,
+  todaySummary,
   productsCount,
   customersCount,
   suppliersCount,
@@ -488,6 +497,10 @@ export function buildDashboardOverviewPayload({
       inventorySnapshot,
       activeOffers,
     }),
+    // INV-DASHBOARD-TODAY-EXPENSES-WINDOW: raw reportSummary shape,
+    // today-scoped — deliberately NOT merged with the counts above,
+    // so a today-labeled card can never silently read a 30-day total.
+    todaySummary,
     stats: buildDashboardStats({
       productsCount,
       customersCount,
