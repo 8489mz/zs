@@ -187,36 +187,22 @@ export function useAdminRequisitionReview(
     toast.success(`تمت إضافة الصنف "${prod.name}" بنجاح`);
   };
 
+  // INV-VAN-LOAD-REVIEW-PAYLOAD-MINIMAL: the review payload carries
+  // ONLY productId + qty per item — the exact shape ReviewRequisitionDto
+  // declares. The review lines carry display fields (productName,
+  // barcode, cartons, pieces, cartonMultiplier, packagingUnitName,
+  // unitName, isWeight, packingText) the global validation pipe
+  // rejects (live emad trial 2026-12-03: the first approve + dispatch
+  // of REQ-261203-0001 failed with "الحقل approvedItems > productName
+  // غير مسموح إرساله"). Display fields stay in the review lines for
+  // the modal UI; they never enter the payload. The service stores the
+  // approved items verbatim and reads only productId/qty, and the
+  // read path re-enriches them server-side.
   const formatReviewLinesForPayload = (lines: AdminReviewLine[]) => {
-    return lines.map((l) => {
-      const mult = l.packagingUnit?.multiplier || 1;
-      const isCarton = Boolean(l.packagingUnit && mult > 1);
-      const cartons = l.approvedCartons !== undefined ? l.approvedCartons : (isCarton ? Math.floor(l.approvedQty / mult) : undefined);
-      const pieces = l.approvedPieces !== undefined ? l.approvedPieces : (isCarton ? l.approvedQty % mult : undefined);
-      let packingText = '';
-      if (isCarton && (cartons !== undefined || pieces !== undefined)) {
-        const c = cartons || 0;
-        const p = pieces || 0;
-        if (c > 0 && p > 0) packingText = `${c} ${l.packagingUnit?.name} + ${p} ${l.unit || 'قطعة'}`;
-        else if (c > 0) packingText = `${c} ${l.packagingUnit?.name}`;
-        else packingText = `${p} ${l.unit || 'قطعة'}`;
-      } else {
-        packingText = `${l.approvedQty} ${l.unit || 'قطعة'}`;
-      }
-      return {
-        productId: l.productId,
-        qty: l.approvedQty,
-        productName: l.productName,
-        barcode: l.barcode,
-        cartons,
-        pieces,
-        cartonMultiplier: mult > 1 ? mult : undefined,
-        packagingUnitName: l.packagingUnit?.name,
-        unitName: l.unit,
-        isWeight: l.isWeight,
-        packingText,
-      };
-    });
+    return lines.map((l) => ({
+      productId: l.productId,
+      qty: l.approvedQty,
+    }));
   };
 
   return {

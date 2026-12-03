@@ -21,12 +21,25 @@
  * refetches an invalidated active query — the invalidation call IS the
  * production behaviour). Review (quantities-only, no status change)
  * correctly does NOT touch the badge and is not pinned here.
+ *
+ * WHAT IS PINNED HERE TOO (INV-VAN-LOAD-REVIEW-PAYLOAD-MINIMAL):
+ * the review payload the supervisor sends on approve + dispatch must
+ * carry ONLY productId + qty per item — the exact shape the review
+ * DTO declares. The review lines carry display fields (productName,
+ * barcode, cartons, pieces, cartonMultiplier, packagingUnitName,
+ * unitName, isWeight, packingText) the global validation pipe
+ * rejects (live emad trial 2026-12-03: first approve + dispatch of
+ * REQ-261203-0001 failed with "الحقل approvedItems > productName
+ * غير مسموح إرساله"; the retry succeeded only because it reached
+ * the id-only dispatch path without the review call). The payload
+ * builder must strip every display field.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { VanLoadRequisitionsAdminTab } from './VanLoadRequisitionsAdminTab';
 import { createTestQueryClient } from '@/test/test-query-client';
+import { useAdminRequisitionReview } from './van-load-requisitions/use-admin-requisition-review';
 
 // jsdom has no Element.scrollIntoView; the shared CustomSelect calls it
 // when its dropdown opens.
@@ -168,5 +181,56 @@ describe('VanLoadRequisitionsAdminTab — pending badge invalidation (P10)', () 
         queryKey: ['van-admin-pending-requisitions-badge'],
       }),
     );
+  });
+});
+
+describe('review payload carries only productId + qty (INV-VAN-LOAD-REVIEW-PAYLOAD-MINIMAL)', () => {
+  // The live requisition shape: the server enriches every item with
+  // display fields, so the review lines carry them all — the payload
+  // builder must strip them before the review call.
+  const reviewReqFixture: any = {
+    id: 9,
+    docNo: 'REQ-261203-0001',
+    repId: 41,
+    repName: 'محسن',
+    sourceWarehouseId: 1,
+    sourceWarehouseName: 'المستودع الرئيسي',
+    status: 'pending',
+    notes: '',
+    requestedItems: [
+      {
+        productId: 37730,
+        productName: 'اوزمو 4 صابع 20 قطعه',
+        barcode: '6220000990011',
+        qty: 20,
+        cartons: 1,
+        pieces: 0,
+        cartonMultiplier: 20,
+        packagingUnitName: 'كرتونة',
+        unitName: 'قطعة',
+        isWeight: false,
+        packingText: '1 كرتونة',
+      },
+    ],
+    approvedItems: [],
+  };
+
+  it('formatReviewLinesForPayload strips every display field the review DTO rejects', () => {
+    const { result } = renderHook(() =>
+      useAdminRequisitionReview([], {
+        setSelectedReq: vi.fn(),
+        setSelectedSourceWarehouseId: vi.fn(),
+        setAdminNotes: vi.fn(),
+        setIsAddProductOpen: vi.fn(),
+        setProductSearch: vi.fn(),
+      }),
+    );
+    act(() => {
+      result.current.openReviewModal(reviewReqFixture);
+    });
+    const payload = result.current.formatReviewLinesForPayload(result.current.reviewLines);
+    expect(payload).toHaveLength(1);
+    expect(payload[0]).toEqual({ productId: 37730, qty: 20 });
+    expect(Object.keys(payload[0]).sort()).toEqual(['productId', 'qty']);
   });
 });

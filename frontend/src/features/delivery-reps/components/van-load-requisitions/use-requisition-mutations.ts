@@ -13,7 +13,7 @@ interface UseRequisitionMutationsProps {
   reviewLines: AdminReviewLine[];
   formatReviewLinesForPayload: (
     lines: AdminReviewLine[],
-  ) => { productId: number; qty: number; productName?: string; barcode?: string }[];
+  ) => { productId: number; qty: number }[];
   adminNotes: string;
   activeWarehouseId: number | undefined;
   adminWarehouses: DriverWarehouse[];
@@ -48,7 +48,7 @@ export function useRequisitionMutations({
       sourceWarehouseId,
     }: {
       id: number;
-      items: { productId: number; qty: number; productName?: string; barcode?: string }[];
+      items: { productId: number; qty: number }[];
       notes?: string;
       sourceWarehouseId?: number;
     }) => vanSalesApi.reviewRequisition(id, items, notes, sourceWarehouseId),
@@ -133,20 +133,15 @@ export function useRequisitionMutations({
   const handleDispatch = async (req: VanLoadRequisitionRecord) => {
     const isModalOpen = selectedReq?.id === req.id && reviewLines.length > 0;
 
+    // INV-VAN-LOAD-REVIEW-PAYLOAD-MINIMAL: this branch only feeds the
+    // confirm text and the totals — the items are never sent. It is
+    // still built minimal ({productId, qty} only) so no future sender
+    // can pick up the display fields the review DTO rejects.
     const items = isModalOpen
       ? formatReviewLinesForPayload(reviewLines)
       : (req.approvedItems && req.approvedItems.length > 0 ? req.approvedItems : req.requestedItems || []).map((it: any) => ({
           productId: Number(it.productId),
           qty: Number(it.qty ?? it.approvedQty ?? 0),
-          productName: it.productName,
-          barcode: it.barcode,
-          cartons: it.cartons,
-          pieces: it.pieces,
-          cartonMultiplier: it.cartonMultiplier,
-          packagingUnitName: it.packagingUnitName,
-          unitName: it.unitName,
-          isWeight: it.isWeight,
-          packingText: it.packingText,
         }));
 
     if (!items || items.length === 0) {
