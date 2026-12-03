@@ -74,12 +74,15 @@ const { mockPushToPayroll, mockToastSuccess, mockToastError } = vi.hoisted(() =>
 
 // The modal uses both t() forms: t(key, 'fallback') for titles/bodies
 // and t(key, { defaultValue, count }) for the count subtitles, so the
-// mock resolves both and interpolates {{count}} like i18next does.
+// mock resolves both and interpolates {{count}} like i18next does —
+// count lives in the SECOND-argument options object (i18next form),
+// with the third-argument form kept as a fallback.
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, fallback?: string | { defaultValue?: string }, opts?: { count?: number }) => {
+    t: (key: string, fallback?: string | { defaultValue?: string; count?: number }, opts?: { count?: number }) => {
       const raw = typeof fallback === 'string' ? fallback : fallback?.defaultValue ?? key;
-      return opts?.count !== undefined ? raw.replace('{{count}}', String(opts.count)) : raw;
+      const count = typeof fallback === 'object' ? fallback.count : opts?.count;
+      return count !== undefined ? raw.replace('{{count}}', String(count)) : raw;
     },
     i18n: { language: 'ar' },
   }),
