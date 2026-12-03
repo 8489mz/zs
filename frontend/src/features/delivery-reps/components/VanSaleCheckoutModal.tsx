@@ -340,10 +340,6 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     return customerBalanceAfter > customer.creditLimit;
   }, [isCreditOrSplitDebt, customer?.creditLimit, customerBalanceAfter]);
 
-  const isCashOnlyCustomerCredit = useMemo(() => {
-    return isCreditOrSplitDebt && Boolean(customer?.id) && (!customer?.creditLimit || Number(customer.creditLimit) <= 0);
-  }, [isCreditOrSplitDebt, customer?.id, customer?.creditLimit]);
-
   const isCardPayment = paymentMethod === 'card';
   const isElectronicWalletPayment = paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash';
 
@@ -414,17 +410,15 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       return;
     }
 
-    if (isCashOnlyCustomerCredit && !supervisorPin.trim()) {
-      setValidationError('هذا العميل مصنف كعميل نقدي (سقف الائتمان = 0.00). البيع الآجل له يتطلب إدخال الرمز السري للمشرف (PIN).');
-      return;
-    }
-
     // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a credit
     // sale to a new (unregistered) customer no longer demands a
     // supervisor PIN — the rep sells on credit alone; the backend
     // never blocked it. The discount-cap, bonus, card/wallet,
-    // geofence, credit-exceeded and cash-only gates below still
-    // require a PIN.
+    // geofence and credit-exceeded gates below still require a PIN.
+    // INV-VAN-CASH-ONLY-CREDIT-GATE-REMOVED (user order 2026-12-03):
+    // a registered customer with no credit limit likewise needs no
+    // PIN for credit (wholesale: credit is the norm) — the cash-only
+    // gate is removed from both layers.
 
     if (isCardPayment) {
       if (!supervisorPin.trim()) {
@@ -480,8 +474,6 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         ? transferReference.trim()
         : isDiscountAboveCap
         ? 'اعتماد خصم يتجاوز حد المندوب'
-        : isCashOnlyCustomerCredit
-        ? 'اعتماد بيع آجل لعميل نقدي'
         : (hasBonusItems ? 'اعتماد صرف بونص عيني مجاني' : undefined),
       transferReference: (paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash') ? transferReference.trim() : undefined,
       transferReceiptUrl: transferReceiptUrl.trim() || undefined,
@@ -634,7 +626,6 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
 
         <VanCheckoutPinAlert
           isCreditExceeded={isCreditExceeded}
-          isCashOnlyCustomerCredit={isCashOnlyCustomerCredit}
           isCardPayment={isCardPayment}
           isElectronicWalletPayment={isElectronicWalletPayment}
           isDiscountAboveCap={isDiscountAboveCap}

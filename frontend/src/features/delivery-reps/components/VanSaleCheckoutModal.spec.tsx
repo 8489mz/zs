@@ -149,6 +149,25 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBeUndefined();
   });
 
+  it('INV-VAN-CASH-ONLY-CREDIT-GATE-REMOVED: credit sale to a registered customer with no credit limit confirms without a supervisor PIN', () => {
+    const { onConfirmCheckout } = renderModal({
+      customer: { id: 3069, name: 'محل اختبار - عميل تجريبي', balance: 0, creditLimit: 0 },
+    });
+
+    // Choose the credit payment method.
+    fireEvent.click(screen.getByText('آجل (بالكامل)'));
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+
+    // The cash-only gate is removed for every customer (user order
+    // 2026-12-03; wholesale: credit is the norm): no PIN field is
+    // shown and the checkout goes through with no supervisor override.
+    expect(screen.queryByText(/مصنف نقدي فقط/)).toBeNull();
+    expect(screen.queryByLabelText(/PIN/)).toBeNull();
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+    expect(onConfirmCheckout.mock.calls[0][0].paymentMethod).toBe('credit');
+    expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBeUndefined();
+  });
+
   it('INV-VAN-REP-SELF-SETTLE-NO-PIN (control): a line discount above the cap still blocks without a supervisor PIN', () => {
     const { onConfirmCheckout } = renderModal({
       cartTotal: 100,

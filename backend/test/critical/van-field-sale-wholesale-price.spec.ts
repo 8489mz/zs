@@ -40,9 +40,9 @@
  * spec also carries the service-level proof that a credit sale to a NEW
  * (unregistered) customer succeeds with no supervisor PIN — it reuses
  * this harness because it is the wired field-sale harness. Restoring
- * any of the three removed backend gates (the ad-hoc creation throw,
- * the phantom-credit throw, the cash-only refusal for field-created
- * customers) fails it.
+ * any of the removed backend gates (the ad-hoc creation throw,
+ * the phantom-credit throw, the cash-only refusal — removed for
+ * every customer, not only field-created ones) fails it.
  *
  * HARNESS: the real VanSalesService + the real
  * AccountingPostingService on PGlite, same harness as

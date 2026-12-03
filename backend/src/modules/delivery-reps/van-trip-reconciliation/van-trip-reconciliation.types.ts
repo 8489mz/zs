@@ -125,7 +125,6 @@ export interface CreditLimitEvaluationResult {
   overrideReason?: string;
   reasonCode?:
     | 'CUSTOMER_BLOCKED'
-    | 'CASH_ONLY_CUSTOMER'
     | 'LIMIT_EXCEEDED'
     | 'ZERO_OR_NEGATIVE_REQUEST'
     | 'SUPERVISOR_OVERRIDE'

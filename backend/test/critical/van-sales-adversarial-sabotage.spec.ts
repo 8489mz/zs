@@ -270,6 +270,8 @@ assert.equal(blockedCheck.allowed, false);
 assert.equal(blockedCheck.reasonCode, 'CUSTOMER_BLOCKED');
 
 // Case 5.2: Cash-only customer (creditLimit = 0 with customerType = 'cash')
+// is ALLOWED on credit without a PIN — the cash-only gate is removed
+// for every customer (wholesale: credit is the norm).
 const cashOnlyCheck = evaluateCreditLimitCheck({
   moneyDigits: 2,
   customerId: 6,
@@ -280,8 +282,8 @@ const cashOnlyCheck = evaluateCreditLimitCheck({
   isCreditBlocked: false,
   customerType: 'cash',
 });
-assert.equal(cashOnlyCheck.allowed, false);
-assert.equal(cashOnlyCheck.reasonCode, 'CASH_ONLY_CUSTOMER');
+assert.equal(cashOnlyCheck.allowed, true);
+assert.equal(cashOnlyCheck.reasonCode, undefined);
 
 // Case 5.3: Credit limit breached without PIN
 const limitExceededCheck = evaluateCreditLimitCheck({

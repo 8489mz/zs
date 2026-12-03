@@ -869,10 +869,10 @@ export class ExecuteFieldSaleInternalSlice {
       if ((isCredit || isSplit) && creditOwed > 0 && resolvedCustomerId) {
         // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): the
         // phantom-credit PIN gate for a new customer is removed — the
-        // credit-limit engine below still governs the sale (an EXISTING
-        // cash-only customer still refuses credit without a PIN; a
-        // field-created customer has no admin-assigned limit yet, so
-        // the engine allows him — see evaluateCreditLimitCheck).
+        // credit-limit engine below still governs the sale (a blocked
+        // customer, overdue invoices, or a limit overrun still need a
+        // supervisor PIN; a cash-only classification alone no longer
+        // refuses credit — see evaluateCreditLimitCheck).
         const custRecord = await trxAny
           .selectFrom('customers')
           .select(['id', 'name', 'balance', 'credit_limit', 'is_credit_blocked', 'credit_block_reason', 'customer_type', 'metadata'])
@@ -1007,7 +1007,7 @@ export class ExecuteFieldSaleInternalSlice {
               customerName: custRecord.name || customerName,
               eventCode: 'VAN_SUSPICION_CREDIT_BYPASS',
               severity: 'high',
-              titleAr: 'محاولة كسر سقف الائتمان أو البيع الآجل لعميل نقدي/محظور بدون PIN مشرف',
+              titleAr: 'محاولة كسر سقف الائتمان أو البيع الآجل لعميل محظور بدون PIN مشرف',
               detailsAr: creditCheck.errorMessageAr || `حاول المندوب بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" بالمخالفة لضوابط الائتمان.`,
               attemptedAmount: creditOwed,
             });
@@ -1022,8 +1022,8 @@ export class ExecuteFieldSaleInternalSlice {
           // selling over the customer's credit limit — a supervisor
           // PIN alone is NOT enough. The engine returns isOverridden
           // whenever a PIN approves an overrun, and exceededAmount > 0
-          // exactly for a limit overrun (projected balance above the
-          // limit, including a cash-only customer whose limit is 0);
+          // exactly for a limit overrun (projected balance above a
+          // set limit — a customer with no limit has no overrun);
           // a blocked-customer or overdue-invoice override carries
           // exceededAmount 0 and is NOT a limit overrun, so it keeps
           // the existing PIN flow untouched. The flags are the ones

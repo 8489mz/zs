@@ -4,7 +4,6 @@ import { AlertTriangleIcon } from '@/shared/components/icons/AppIcons';
 
 export interface VanCheckoutPinAlertProps {
   isCreditExceeded: boolean;
-  isCashOnlyCustomerCredit: boolean;
   isCardPayment: boolean;
   isElectronicWalletPayment?: boolean;
   isDiscountAboveCap?: boolean;
@@ -23,7 +22,6 @@ export interface VanCheckoutPinAlertProps {
 
 export function VanCheckoutPinAlert({
   isCreditExceeded,
-  isCashOnlyCustomerCredit,
   isCardPayment,
   isElectronicWalletPayment = false,
   isDiscountAboveCap = false,
@@ -42,9 +40,12 @@ export function VanCheckoutPinAlert({
   // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a credit
   // sale to a new customer no longer requires a supervisor PIN, so it
   // no longer appears in the auto-required reasons below.
+  // INV-VAN-CASH-ONLY-CREDIT-GATE-REMOVED (user order 2026-12-03): a
+  // registered customer with no credit limit likewise needs no PIN
+  // for credit (wholesale: credit is the norm), so the cash-only
+  // reason is removed from the auto-required reasons too.
   const isAutoRequired =
     isCreditExceeded ||
-    isCashOnlyCustomerCredit ||
     isCardPayment ||
     isElectronicWalletPayment ||
     isDiscountAboveCap ||
@@ -95,8 +96,6 @@ export function VanCheckoutPinAlert({
                   ? `قفل جغرافي: موقعك يبعد (${geofenceDistance}م) عن دكان العميل`
                   : isCreditExceeded
                   ? `تنبيه: رصيد العميل بعد الفاتورة سيتجاوز الحد المسموح`
-                  : isCashOnlyCustomerCredit
-                  ? `اعتماد المشرف مطلوب: العميل مصنف نقدي فقط`
                   : isCardPayment
                   ? t('delivery_reps.van_sale_checkout_modal.s54', "اعتماد المشرف ورقم إيصال الشبكة مطلوبان")
                   : isElectronicWalletPayment

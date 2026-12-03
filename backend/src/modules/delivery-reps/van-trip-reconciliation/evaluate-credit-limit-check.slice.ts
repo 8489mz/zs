@@ -81,43 +81,18 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
     };
   }
 
-  // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a
-  // field-created customer is a NEW customer — the rep sells on credit
-  // to him alone, without a supervisor PIN. The cash-only refusal
-  // below applies only to an EXISTING cash customer (valve 6, kept):
-  // a rep-created customer carries no admin-assigned limit yet, so
-  // there is no limit to exceed; control is the admin's post-close
-  // review, which may set a limit or block the customer.
-  const isCashOnlyCustomer =
-    String(params.customerType || '').toLowerCase() === 'cash' && creditLimit <= 0 && !params.isFieldCreatedCustomer;
-
-  if (isCashOnlyCustomer) {
-    if (params.supervisorOverride?.approved) {
-      return {
-        allowed: true,
-        isOverridden: true,
-        overrideReason:
-          params.supervisorOverride.reason || 'اعتماد استثنائي من المشرف للبيع الآجل لعميل نقدي بدون سقف ائتماني',
-        reasonCode: 'SUPERVISOR_OVERRIDE',
-        currentBalance,
-        creditLimit,
-        requestedCreditAmount,
-        projectedBalance,
-        exceededAmount: requestedCreditAmount,
-      };
-    }
-    return {
-      allowed: false,
-      reasonCode: 'CASH_ONLY_CUSTOMER',
-      errorMessageAr: `العميل "${params.customerName}" مصنف كعميل نقدي (سقف الائتمان = 0.00)؛ لا يُسمح بالبيع الآجل أو الجزئي له إلا بعد تخصيص سقف ائتمان من الإدارة أو إدخال رمز اعتماد المشرف (Supervisor PIN)`,
-      currentBalance,
-      creditLimit,
-      requestedCreditAmount,
-      projectedBalance,
-      exceededAmount: requestedCreditAmount,
-    };
-  }
-
+  // INV-VAN-CASH-ONLY-CREDIT-GATE-REMOVED (user order 2026-12-03):
+  // in wholesale, credit is the NORM — about 90% of customers are
+  // credit customers and 10% or less pay cash — so a customer typed
+  // 'cash' with no credit limit no longer needs a supervisor PIN to
+  // buy on credit. The rep sells on credit alone; control is the
+  // admin's post-close review, the explicit customer block, and the
+  // limit-exceeded gate for customers who DO have a limit. The
+  // customer_type / credit_limit fields stay on the record (terms
+  // and reporting), but they no longer gate credit — the engine
+  // receives customerType and simply does not refuse on it. A
+  // customer with a limit of 0 has no limit to exceed, so the
+  // limit check below never fires for him.
   if (creditLimit > 0 && projectedBalance > creditLimit) {
     const exceededAmount = roundBookMoney(projectedBalance - creditLimit, params.moneyDigits);
     if (params.supervisorOverride?.approved) {

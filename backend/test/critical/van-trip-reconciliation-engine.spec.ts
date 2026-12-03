@@ -433,12 +433,18 @@ assert.equal(overrideBlocked.isOverridden, true);
 assert.equal(overrideBlocked.reasonCode, 'SUPERVISOR_OVERRIDE');
 
 // =========================================================================
-// 8. Cash-Only Customer Credit Gate (existing customers only) +
-//    field-created (NEW) customers — INV-VAN-REP-SELF-SETTLE-NO-PIN
-//    (user order 2026-12-03): a rep-created customer is a NEW customer,
-//    so the rep sells on credit to him alone, without a supervisor PIN.
-//    The cash-only refusal below applies only to an EXISTING cash
-//    customer (valve 6, kept).
+// 8. Cash-Only Customer Credit Gate REMOVED (existing customers too) —
+//    INV-VAN-CASH-ONLY-CREDIT-GATE-REMOVED (user order 2026-12-03):
+//    in wholesale, credit is the NORM — about 90% of customers are
+//    credit customers and 10% or less pay cash — so a customer typed
+//    'cash' with no credit limit no longer needs a supervisor PIN to
+//    buy on credit. The rep sells on credit alone; control is the
+//    admin's post-close review, the explicit customer block, and the
+//    limit-exceeded gate for customers who DO have a limit. The
+//    customer_type / credit_limit fields stay on the record (terms
+//    and reporting), but they no longer gate credit. A field-created
+//    (NEW) customer was already allowed without a PIN; the removal
+//    now covers EXISTING customers the same way.
 // =========================================================================
 
 // Test 8.1: INV-VAN-REP-SELF-SETTLE-NO-PIN — a rep-created / field-created
@@ -460,9 +466,30 @@ assert.equal(fieldCreatedAllowed.isOverridden, undefined);
 assert.equal(fieldCreatedAllowed.exceededAmount, 0);
 assert.equal(fieldCreatedAllowed.projectedBalance, 1200);
 
-// Test 8.2: an EXISTING cash-only customer (not field-created) is still
-// permitted only with an approved supervisor PIN (valve 6, kept).
-const cashOnlyOverridden = evaluateCreditLimitCheck({
+// Test 8.2: an EXISTING cash-only customer (not field-created) is
+// ALLOWED on credit WITHOUT a supervisor PIN — the cash-only gate
+// is removed for every customer (wholesale: credit is the norm).
+const cashOnlyAllowed = evaluateCreditLimitCheck({
+  moneyDigits: 2,
+  customerId: 91,
+  customerName: 'كشك السلام - عميل نقدي مسجل',
+  currentBalance: 0,
+  creditLimit: 0,
+  isCreditBlocked: false,
+  customerType: 'cash',
+  isFieldCreatedCustomer: false,
+  requestedCreditAmount: 1200,
+});
+assert.equal(cashOnlyAllowed.allowed, true);
+assert.equal(cashOnlyAllowed.isOverridden, undefined);
+assert.equal(cashOnlyAllowed.reasonCode, undefined);
+assert.equal(cashOnlyAllowed.exceededAmount, 0);
+assert.equal(cashOnlyAllowed.projectedBalance, 1200);
+
+// Test 8.2b: the same existing cash-only customer WITH a supervisor
+// PIN is allowed too — the PIN is simply ignored for this class (no
+// override recorded), because no gate consults it any more.
+const cashOnlyWithPin = evaluateCreditLimitCheck({
   moneyDigits: 2,
   customerId: 91,
   customerName: 'كشك السلام - عميل نقدي مسجل',
@@ -479,9 +506,9 @@ const cashOnlyOverridden = evaluateCreditLimitCheck({
     reason: 'موافقة استثنائية لحين اعتماد سقف الائتمان',
   },
 });
-assert.equal(cashOnlyOverridden.allowed, true);
-assert.equal(cashOnlyOverridden.isOverridden, true);
-assert.equal(cashOnlyOverridden.reasonCode, 'SUPERVISOR_OVERRIDE');
+assert.equal(cashOnlyWithPin.allowed, true);
+assert.equal(cashOnlyWithPin.isOverridden, undefined);
+assert.equal(cashOnlyWithPin.reasonCode, undefined);
 
 // Test 8.3: a field-created customer WITH a supervisor PIN is allowed
 // too — the PIN is simply ignored for this class (no override recorded).
