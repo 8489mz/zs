@@ -34,11 +34,16 @@
  *   recordTripExpense governance, submitTripSettlement odometer,
  *   verifySupervisorPin invalid-PIN / self-approval).
  * - (c) verifySupervisorPin returns approvalMode ('pin' | 'account');
- *   the driver controller passes supervisorId + supervisorApprovalMethod
- *   explicitly into settleTrip; PIN mode records supervisor_id NULL,
- *   settled_by NULL, the shared-PIN method in the trip notes and in
- *   the settlement audit row (created_by null), while account mode
- *   records the identified supervisor everywhere.
+ *   since INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03) the
+ *   driver controller reads NO PIN and verifies none — a PIN sent by
+ *   an older phone build is ignored — and passes supervisorId NULL +
+ *   supervisorApprovalMethod 'unrecorded' explicitly into settleTrip,
+ *   so a driver settle records NO supervisor anywhere and the trip
+ *   notes + audit row record the unrecorded method ('تصفية بلا سجل
+ *   اعتماد مسجَّل'). Account-mode attribution survives only on the
+ *   admin settle path (S9), where the admin session user is recorded.
+ *   The settlement journal still names the rep's linked login (the
+ *   posting identity), as in (a).
  *
  * HARNESS: the real VanSalesService + the real AuditService + the
  * real VanFraudRadarService + the real AccountingPostingService on ONE
@@ -46,7 +51,7 @@
  * (the driver token verifier is stubbed — it resolves the driver from
  * a portal token, not from req.authContext, and carries no money
  * logic; the PIN is driven through the REAL verifySupervisorPin with
- * a bcrypt managerPin in settings, as in the van-self-settle-pin
+ * a bcrypt managerPin in settings, as in the van-rep-self-settle-no-pin
  * spec). Rep 1's phone links him to user 7 (his own login); user 1
  * is the tenant's first active user (the old false attribution); user
  * 2 is a different admin whose login password approves in account
@@ -88,7 +93,6 @@ const REP_PASSWORD = '1111';
 // is the account-mode supervisor (a different admin).
 const REP_LINKED_USER_ID = 7;
 const FIRST_USER_ID = 1;
-const SUPERVISOR_USER_ID = 2;
 
 const adminAuth: any = {
   userId: 1,
@@ -682,12 +686,15 @@ async function main(): Promise<void> {
       console.log('  (S6) trip settlement submission audit row names the rep passed');
     }
 
-    // S7 (a + c, PIN mode). Driver settle with the shared manager PIN
-    // through the REAL controller: the trip records supervisor_id NULL
-    // and settled_by NULL (never 0), the notes record the shared-PIN
-    // approval method, and the settlement audit row records
-    // created_by null while naming the rep and the method. The
-    // settlement journal likewise records created_by null, not 0.
+    // S7 (a + c, PIN ignored). Driver settle carrying the shared
+    // manager PIN through the REAL controller — INV-VAN-REP-SELF-
+    // SETTLE-NO-PIN (user order 2026-12-03): the PIN is ignored, so
+    // the trip records supervisor_id NULL and settled_by NULL (never
+    // 0), the notes record the unrecorded method ('تصفية بلا سجل
+    // اعتماد مسجَّل'), never 'رمز المدير المشترك', and the settlement
+    // audit row records created_by null while naming the rep and the
+    // method. The settlement journal names the rep's linked login
+    // (the posting identity), as in S1.
     {
       // Collect 50 cash onto trip 7 first so the settlement posts a
       // real journal and a remittance row.
@@ -716,28 +723,33 @@ async function main(): Promise<void> {
       assert.equal(trip.supervisor_id, null, 'PIN-mode settle records supervisor_id NULL, never 0');
       assert.equal(trip.night_stock_approved_by, null, 'PIN-mode settle records night_stock_approved_by NULL');
       assert.ok(
-        String(trip.notes || '').includes('رمز المدير المشترك'),
-        'the trip notes record the shared-PIN approval method',
+        String(trip.notes || '').includes('تصفية بلا سجل اعتماد مسجَّل'),
+        'the trip notes record the unrecorded approval method',
       );
       const rows = await auditRows(db, 'VAN_TRIP_SETTLEMENT');
       const pinRow = rows.find((r: any) => String(r.details).includes('#7 '));
       assert.ok(pinRow, 'a settlement audit row exists for trip 7');
       assert.equal(pinRow.created_by, null, 'the PIN-mode settlement audit row records created_by NULL');
       assert.ok(
-        String(pinRow.details).includes('رمز المدير المشترك'),
-        'the audit row names the shared-PIN approval method',
+        String(pinRow.details).includes('تصفية بلا سجل اعتماد مسجَّل'),
+        'the audit row names the unrecorded approval method',
       );
       const journal = await journalFor(db, 'van_trip_settlement', 7);
       assert.ok(journal, 'the settlement posted a journal');
-      assert.equal(journal.created_by, null, 'the settlement journal records created_by NULL, not 0');
-      assert.equal(journal.posted_by, null, 'the settlement journal records posted_by NULL, not 0');
-      console.log('  (S7) PIN-mode settle records no supervisor anywhere passed');
+      assert.equal(Number(journal.created_by), REP_LINKED_USER_ID, 'the settlement journal names the rep linked login');
+      assert.equal(
+        Number(journal.posted_by),
+        REP_LINKED_USER_ID,
+        'the settlement journal poster is the rep linked login',
+      );
+      console.log('  (S7) PIN-ignored settle records no supervisor anywhere passed');
     }
 
-    // S8 (c, account mode). Driver settle with the supervisor's login
-    // password through the REAL controller: the identified supervisor
-    // (user 2) is recorded everywhere — supervisor_id, settled_by,
-    // and the audit row's created_by.
+    // S8 (c, PIN ignored). Driver settle with the supervisor's login
+    // password through the REAL controller — INV-VAN-REP-SELF-
+    // SETTLE-NO-PIN: the PIN is ignored, so account-mode attribution
+    // on the driver path is gone; NO supervisor is recorded anywhere
+    // (a named supervisor is recorded only on the admin path, S9).
     {
       const stockQty = await vanStockQty(db);
       const res: any = await controller.settleTrip('Bearer driver', {
@@ -751,21 +763,13 @@ async function main(): Promise<void> {
       assert.equal(res.ok, true);
       const trip = await tripRow(db, 8);
       assert.equal(trip.status, 'settled', 'the trip settled');
-      assert.equal(
-        Number(trip.settled_by),
-        SUPERVISOR_USER_ID,
-        'account-mode settle records the supervisor as settler',
-      );
-      assert.equal(Number(trip.supervisor_id), SUPERVISOR_USER_ID, 'account-mode settle records the supervisor id');
+      assert.equal(trip.settled_by, null, 'ignored-PIN settle records settled_by NULL');
+      assert.equal(trip.supervisor_id, null, 'ignored-PIN settle records supervisor_id NULL');
       const rows = await auditRows(db, 'VAN_TRIP_SETTLEMENT');
       const accRow = rows.find((r: any) => String(r.details).includes('#8 '));
       assert.ok(accRow, 'a settlement audit row exists for trip 8');
-      assert.equal(
-        Number(accRow.created_by),
-        SUPERVISOR_USER_ID,
-        'the account-mode settlement audit row names the supervisor',
-      );
-      console.log('  (S8) account-mode settle records the identified supervisor passed');
+      assert.equal(accRow.created_by, null, 'the ignored-PIN settlement audit row records created_by NULL');
+      console.log('  (S8) supervisor-password PIN ignored, no supervisor recorded passed');
     }
 
     // S9 (c, admin console). Admin settle through the REAL admin
@@ -815,27 +819,27 @@ async function main(): Promise<void> {
       console.log('  (S10) invalid-PIN suspicion names the rep passed');
     }
 
-    // S11 (b). The rep's own password as supervisor approval is
-    // refused (maker-checker), and the self-approval suspicion row
-    // carries the rep as its actor.
+    // S11 (b, PIN ignored). The rep's own password as supervisor
+    // approval — INV-VAN-REP-SELF-SETTLE-NO-PIN: the PIN is ignored,
+    // so there is no maker-checker refusal on the driver path anymore
+    // (it only runs when an authContext is passed) and no
+    // self-approval suspicion row is written; the settle succeeds
+    // and the trip closes.
     {
       const stockQty = await vanStockQty(db);
-      await assert.rejects(
-        () =>
-          controller.settleTrip('Bearer driver', {
-            tripId: 10,
-            countedCash: 0,
-            unloadRemainingToWarehouse: false,
-            countedStock: [{ productId: 1, countedQty: stockQty }],
-            supervisorPin: REP_PASSWORD,
-          }),
-        /MAKER_CHECKER_SELF_APPROVAL/,
-      );
-      assert.equal((await tripRow(db, 10)).status, 'open', 'the refused settle leaves the trip open');
+      const res: any = await controller.settleTrip('Bearer <redacted>', {
+        tripId: 10,
+        countedCash: 0,
+        unloadRemainingToWarehouse: false,
+        countedStock: [{ productId: 1, countedQty: stockQty }],
+        nightStockApproved: true,
+        supervisorPin: REP_PASSWORD,
+      });
+      assert.equal(res.ok, true);
+      assert.equal((await tripRow(db, 10)).status, 'settled', 'the ignored-PIN settle closes the trip');
       const rows = await auditRows(db, 'VAN_SUSPICION_SELF_APPROVAL');
-      assert.equal(rows.length, 1, 'the self-approval attempt wrote one suspicion row');
-      assert.equal(Number(rows[0].created_by), REP_LINKED_USER_ID, 'the self-approval row names the rep');
-      console.log('  (S11) self-approval suspicion names the rep passed');
+      assert.equal(rows.length, 0, 'no self-approval suspicion row is written anymore');
+      console.log('  (S11) rep-password PIN ignored, settle succeeds passed');
     }
 
     // S12 (b). An explicitly passed actor survives, and a rep with no
