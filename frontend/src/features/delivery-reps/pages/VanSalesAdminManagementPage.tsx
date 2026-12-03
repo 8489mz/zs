@@ -9,6 +9,7 @@ import { VanTripsTab } from '../components/VanTripsTab';
 import { VanFinancialLedgerAdminTab } from '../components/VanFinancialLedgerAdminTab';
 import { VanLoadRequisitionsAdminTab } from '../components/VanLoadRequisitionsAdminTab';
 import { VanFieldReturnsAdminTab } from '../components/VanFieldReturnsAdminTab';
+import { VanDamagedSwapsAdminTab } from '../components/VanDamagedSwapsAdminTab';
 import { VanRepTargetsAdminTab } from '../components/VanRepTargetsAdminTab';
 import { VanRoutesKpiAdminTab } from '../components/VanRoutesKpiAdminTab';
 import { VanPreSalesAdminTab } from '../components/VanPreSalesAdminTab';
@@ -81,6 +82,7 @@ export default function VanSalesAdminManagementPage() {
     reps,
     isRepsLoading,
     pendingReturns,
+    pendingSwaps,
     pendingRequisitions,
     suspicionEventsCount,
   } = useVanSalesAdmin(canManageVanAdmin);
@@ -239,6 +241,7 @@ export default function VanSalesAdminManagementPage() {
         activeTab={activeTab}
         pendingRequisitions={pendingRequisitions}
         pendingReturns={pendingReturns}
+        pendingSwaps={pendingSwaps}
         pendingShortagesCount={pendingShortagesCount}
         setActiveTab={setActiveTab}
         setSearchParams={setSearchParams}
@@ -263,6 +266,9 @@ export default function VanSalesAdminManagementPage() {
 
       {/* Tab 3: Returns */}
       {activeTab === 'returns' && <VanFieldReturnsAdminTab />}
+
+      {/* Tab: Damaged Swaps (INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL) */}
+      {activeTab === 'damaged_swaps' && <VanDamagedSwapsAdminTab />}
 
       {/* Tab: Anti-Theft & Suspicion Radar */}
       {activeTab === 'radar' && <VanFraudRadarAdminTab />}

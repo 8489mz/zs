@@ -29,6 +29,15 @@ export function useVanSalesAdmin(enabled = true) {
     enabled,
   });
 
+  // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: the nav badge for
+  // pending damaged-swap requests awaiting supervisor approval.
+  const pendingSwapsQuery = useQuery({
+    queryKey: ['van-admin-pending-swaps-badge'],
+    queryFn: () => vanSalesApi.listAdminDamagedSwaps({ status: 'pending_approval' }),
+    refetchInterval: 15000,
+    enabled,
+  });
+
   const pendingRequisitionsQuery = useQuery({
     queryKey: ['van-admin-pending-requisitions-badge'],
     queryFn: () => vanSalesApi.listAdminRequisitions({ status: 'pending' }),
@@ -47,6 +56,7 @@ export function useVanSalesAdmin(enabled = true) {
     reps: repsQuery.data || [],
     isRepsLoading: repsQuery.isLoading,
     pendingReturns: pendingReturnsQuery.data || [],
+    pendingSwaps: pendingSwapsQuery.data || [],
     pendingRequisitions: pendingRequisitionsQuery.data || [],
     suspicionEventsCount: fraudRadarSummaryQuery.data?.kpis?.totalSuspicionEvents || 0,
   };

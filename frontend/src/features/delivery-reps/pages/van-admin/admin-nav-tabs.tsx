@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { Dispatch, SetStateAction } from 'react';
 import { TruckIcon, UsersIcon, SlidersIcon, FileTextIcon, CreditCardIcon, CheckCircleIcon, CheckShieldIcon, MapPinIcon } from '@/shared/components/icons/AppIcons';
 import type { SetURLSearchParams } from 'react-router-dom';
-import type { VanFieldReturnRecord, VanLoadRequisitionRecord } from '../../api/van-sales.api';
+import type { VanDamagedSwapRecord, VanFieldReturnRecord, VanLoadRequisitionRecord } from '../../api/van-sales.api';
 import type { DeliveryRep } from '../../hooks/useVanSalesAdmin';
 import type { VanAdminTabKey } from './van-admin-types';
 
@@ -10,6 +10,7 @@ export interface AdminNavTabsProps {
   activeTab: VanAdminTabKey;
   pendingRequisitions: VanLoadRequisitionRecord[];
   pendingReturns: VanFieldReturnRecord[];
+  pendingSwaps: VanDamagedSwapRecord[];
   pendingShortagesCount: number;
   setActiveTab: Dispatch<SetStateAction<VanAdminTabKey>>;
   setSearchParams: SetURLSearchParams;
@@ -21,6 +22,7 @@ export function AdminNavTabs({
   activeTab,
   pendingRequisitions,
   pendingReturns,
+  pendingSwaps,
   pendingShortagesCount,
   setActiveTab,
   setSearchParams,
@@ -85,6 +87,14 @@ export function AdminNavTabs({
             count: pendingReturns.length > 0 ? pendingReturns.length : undefined,
             badgeBg: '#fee2e2',
             badgeColor: '#b91c1c',
+            icon: <FileTextIcon size={14} />,
+          },
+          {
+            key: 'damaged_swaps' as const,
+            label: t('delivery_reps.van_sales_admin_management_page.s16', "استبدال التالف"),
+            count: pendingSwaps.length > 0 ? pendingSwaps.length : undefined,
+            badgeBg: '#fef3c7',
+            badgeColor: '#b45309',
             icon: <FileTextIcon size={14} />,
           },
           {

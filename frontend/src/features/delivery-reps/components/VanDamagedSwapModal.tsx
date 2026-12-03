@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import React, { useState, useMemo } from 'react';
 import { StandardDialog } from '@/shared/components/StandardDialog';
+import { toast } from '@/shared/components/system-alert';
 import { Button } from '@/shared/ui/button';
 import { vanSalesApi, VanStockItem } from '../api/van-sales.api';
 import { roundMoney } from '../utils/van-money.utils';
@@ -20,6 +21,7 @@ export interface VanDamagedSwapModalProps {
   defaultCustomerId?: number | null;
   onSwapSuccess?: (result: {
     swapId: number;
+    status: 'pending_approval' | 'approved' | 'rejected';
     damagedProductName: string;
     replacementProductName: string;
     damagedQty: number;
@@ -84,7 +86,11 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
   const availableVanStock = Number(replacementProduct?.qty || 0);
   const isStockInsufficient = replacementQty > availableVanStock;
 
-  const handleExecuteSwap = async () => {
+  // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: this only SUBMITS the
+  // request — no sound stock leaves the van here. The supervisor
+  // approves it from the damaged-swaps admin tab; until then the swap
+  // is pending_approval and the rep sees the pending confirmation.
+  const handleSubmitSwap = async () => {
     setErrorMsg('');
     if (!damagedProductId) {
       setErrorMsg('يرجى تحديد الصنف التالف أو المعيب');
@@ -105,7 +111,7 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
 
     try {
       setIsSubmitting(true);
-      const res = await vanSalesApi.executeDamagedSwap(tripId, {
+      const res = await vanSalesApi.submitDamagedSwap(tripId, {
         customerId,
         damagedProductId,
         damagedQty,
@@ -116,11 +122,14 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
       });
 
       if (res && res.ok) {
+        // The swap is pending, not executed: show the server's pending
+        // confirmation so the rep never reads this as "done".
+        toast.success(res.messageAr || 'تم إرسال طلب الاستبدال للاعتماد — بانتظار موافقة المشرف قبل صرف البديل');
         onSwapSuccess?.(res);
         onClose();
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'حدث خطأ أثناء تنفيذ عملية الاستبدال');
+      setErrorMsg(err?.message || 'حدث خطأ أثناء إرسال طلب الاستبدال');
     } finally {
       setIsSubmitting(false);
     }
@@ -130,8 +139,8 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
     <StandardDialog
       open={open}
       onClose={onClose}
-      title={t('delivery_reps.van_damaged_swap_modal.s0', "استبدال فوري للبضاعة التالفة والمعيبة")}
-      subtitle={t('delivery_reps.van_damaged_swap_modal.s1', "صرف بضاعة سليمة من سيارة التوزيع مقابل استلام التالف فورياً مع تسوية الفارق السعري")}
+      title={t('delivery_reps.van_damaged_swap_modal.s0', "طلب استبدال للبضاعة التالفة والمعيبة")}
+      subtitle={t('delivery_reps.van_damaged_swap_modal.s1', "إرسال طلب استبدال للاعتماد — لا تُصرف بضاعة سليمة من السيارة إلا بعد موافقة المشرف، والفارق السعري الظاهر هنا متوقع فقط")}
       badge={t('delivery_reps.van_damaged_swap_modal.s2', "استبدال ميداني")}
       compact={true}
       width="min(540px, 96vw)"
@@ -173,7 +182,7 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
           <Button
             type="button"
             variant="primary"
-            onClick={handleExecuteSwap}
+            onClick={handleSubmitSwap}
             disabled={isSubmitting || isStockInsufficient}
             style={{
               flex: 1,
@@ -192,7 +201,7 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
             }}
           >
             <CheckCircleIcon size={15} color="#ffffff" />
-            <span>{isSubmitting ? t('delivery_reps.van_damaged_swap_modal.s4', "جاري الاستبدال...") : t('delivery_reps.van_damaged_swap_modal.s5', "تأكيد وصرف الاستبدال الفوري")}</span>
+            <span>{isSubmitting ? t('delivery_reps.van_damaged_swap_modal.s4', "جاري إرسال الطلب...") : t('delivery_reps.van_damaged_swap_modal.s5', "إرسال طلب الاستبدال للاعتماد")}</span>
           </Button>
         </div>
       }
@@ -475,8 +484,8 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
               {isEvenSwap
                 ? t('delivery_reps.van_damaged_swap_modal.s21', "استبدال متكافئ 1 لـ 1 (بدون فارق سعري)")
                 : priceDifference > 0
-                ? `فارق مستحق على العميل: +${priceDifference.toFixed(2)} ج.م`
-                : `فارق مستحق لصالح العميل: ${priceDifference.toFixed(2)} ج.م`}
+                ? `فارق متوقع مستحق على العميل: +${priceDifference.toFixed(2)} ج.م`
+                : `فارق متوقع مستحق لصالح العميل: ${priceDifference.toFixed(2)} ج.م`}
             </span>
           </div>
 

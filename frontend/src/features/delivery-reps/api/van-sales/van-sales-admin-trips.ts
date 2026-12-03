@@ -3,6 +3,7 @@ import type { FleetVehicle, VanTripSummary } from './van-sales-types-a';
 import type {
   DriverAvailableProduct,
   DriverWarehouse,
+  VanDamagedSwapRecord,
   VanFieldReturnRecord,
   VanLoadRequisitionRecord,
 } from './van-sales-types-b';
@@ -132,6 +133,38 @@ export const vanAdminTripsApi = {
 
   rejectReturn: async (id: number, reason: string): Promise<{ ok: boolean; returnId: number; status: string }> => {
     return http(`/api/van-sales/admin/returns/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  // Admin Damaged Swaps API (INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL):
+  // the review queue for pending swap requests — approval executes
+  // the stock moves + journal, rejection moves nothing.
+  listAdminDamagedSwaps: async (filters?: {
+    status?: string;
+    repId?: number;
+    tripId?: number;
+    customerId?: number;
+  }): Promise<VanDamagedSwapRecord[]> => {
+    const sp = new URLSearchParams();
+    if (filters?.status) sp.set('status', filters.status);
+    if (filters?.repId) sp.set('repId', String(filters.repId));
+    if (filters?.tripId) sp.set('tripId', String(filters.tripId));
+    if (filters?.customerId) sp.set('customerId', String(filters.customerId));
+    const qs = sp.toString();
+    const res = await http<{ ok: boolean; swaps: VanDamagedSwapRecord[] }>(
+      `/api/van-sales/admin/damaged-swaps${qs ? `?${qs}` : ''}`,
+    );
+    return res.swaps || [];
+  },
+
+  approveDamagedSwap: async (id: number): Promise<{ ok: boolean; swapId: number; status: string }> => {
+    return http(`/api/van-sales/admin/damaged-swaps/${id}/approve`, { method: 'POST' });
+  },
+
+  rejectDamagedSwap: async (id: number, reason: string): Promise<{ ok: boolean; swapId: number; status: string }> => {
+    return http(`/api/van-sales/admin/damaged-swaps/${id}/reject`, {
       method: 'POST',
       body: JSON.stringify({ reason }),
     });

@@ -194,6 +194,29 @@ export interface VanFieldReturnRecord {
   createdAt: string;
 }
 
+export interface VanDamagedSwapRecord {
+  id: number;
+  tripId: number;
+  repId: number;
+  repName: string;
+  customerId?: number | null;
+  customerName?: string;
+  damagedProductId: number;
+  damagedProductName: string;
+  damagedQty: number;
+  damageReason: string;
+  replacementProductId: number;
+  replacementProductName: string;
+  replacementQty: number;
+  priceDifference: number;
+  status: 'pending_approval' | 'approved' | 'rejected';
+  approvedByUserId?: number | null;
+  approvedAt?: string | null;
+  rejectedReason?: string | null;
+  notes?: string | null;
+  createdAt: string;
+}
+
 export interface CustomerRepBalanceItem {
   repId: number;
   repName: string;

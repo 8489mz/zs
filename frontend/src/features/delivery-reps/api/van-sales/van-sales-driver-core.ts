@@ -150,7 +150,10 @@ export const vanDriverCoreApi = {
     });
   },
 
-  executeDamagedSwap: async (
+  // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: same URL as before,
+  // submit semantics now — the call only records a pending request;
+  // nothing leaves the van until a supervisor approves it.
+  submitDamagedSwap: async (
     tripId: number,
     payload: {
       customerId?: number;
@@ -164,6 +167,7 @@ export const vanDriverCoreApi = {
   ): Promise<{
     ok: boolean;
     swapId: number;
+    status: 'pending_approval' | 'approved' | 'rejected';
     damagedProductName: string;
     replacementProductName: string;
     damagedQty: number;
@@ -197,6 +201,8 @@ export const vanDriverCoreApi = {
       replacementQty: number;
       priceDifference: number;
       notes?: string | null;
+      status: 'pending_approval' | 'approved' | 'rejected';
+      rejectedReason?: string | null;
       createdAt: string;
     }>;
   }> => {
