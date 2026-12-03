@@ -338,9 +338,15 @@ async function main(): Promise<void> {
       inlineRound: 0,
     },
     {
+      file: 'backend/src/modules/delivery-reps/services/van-collections-and-swaps/approve-damaged-swap.slice.ts',
+      reason: 'message text (damaged-swap price difference in the Arabic approval message), display only',
+      toFixed2: 2,
+      inlineRound: 0,
+    },
+    {
       file: 'backend/src/modules/delivery-reps/services/van-collections-and-swaps/execute-damaged-swap.slice.ts',
       reason: 'message text (damaged-swap price difference in the Arabic success message), display only',
-      toFixed2: 2,
+      toFixed2: 4,
       inlineRound: 0,
     },
     {
