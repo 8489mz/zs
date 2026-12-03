@@ -24,6 +24,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VanSalesMobilePage from './VanSalesMobilePage';
 import { systemConfirm } from '@/shared/components/system-alert';
 import { createTestQueryClient } from '@/test/test-query-client';
+import { useAuthStore } from '@/stores/auth-store';
+import type { AuthUser } from '@/types/auth';
 
 // jsdom has no Element.scrollIntoView; the shared CustomSelect calls it
 // when its dropdown opens.
@@ -416,5 +418,64 @@ describe('VanSalesMobilePage collection/invoice submit guards', () => {
 
     fireEvent.click(await screen.findByText('إتمام البيع والسداد (75.00 ج.م)'));
     await screen.findByText('تأكيد وإصدار الفاتورة');
+  });
+});
+
+describe('VanSalesMobilePage ERP link is gated on the supervisor permission (INV-VAN-ERP-LINK-GATED)', () => {
+  // Live emad trial 2026-12-03: the rep portal header advertised
+  // "لوحة الإدارة (ERP)" (/inventory/van-sales) to every rep, but a rep
+  // session can never pass the console gates — the click bounced to
+  // /login and straight back to /van-sales (a flash of an empty page).
+  // The access gate itself is by-design F12; the defect is rendering
+  // a door the viewer can never use.
+  const ERP_LINK_TEXT = 'لوحة الإدارة (ERP)';
+
+  function setErpUser(permissions: string[] | null) {
+    if (permissions === null) {
+      useAuthStore.setState({ user: null });
+      return;
+    }
+    const user: AuthUser = {
+      id: 'u-test',
+      username: 'test-user',
+      role: 'admin',
+      permissions,
+      displayName: 'Test User',
+      branchIds: [],
+      defaultBranchId: '',
+    };
+    useAuthStore.setState({ user });
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    mockGetActiveTrip.mockResolvedValue(activeTripResponse());
+    currentRep.value = repWithFlag(false);
+  });
+
+  afterEach(() => {
+    useAuthStore.setState({ user: null });
+  });
+
+  it('(1) driver-portal session with no ERP user: no ERP link is rendered', async () => {
+    setErpUser(null);
+    renderPage();
+    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    expect(screen.queryByText(ERP_LINK_TEXT)).toBeNull();
+  });
+
+  it('(2) ERP user with deliveryRepsAdmin: the link is rendered', async () => {
+    setErpUser(['deliveryRepsAdmin']);
+    renderPage();
+    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    expect(screen.getByText(ERP_LINK_TEXT)).toBeTruthy();
+  });
+
+  it('(3) ERP user without the key: no ERP link is rendered', async () => {
+    setErpUser(['sales']);
+    renderPage();
+    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    expect(screen.queryByText(ERP_LINK_TEXT)).toBeNull();
   });
 });

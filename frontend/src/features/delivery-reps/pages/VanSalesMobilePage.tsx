@@ -19,6 +19,7 @@ import { InventoryTab, RequisitionsTab, TransferModal, DamagedSwapModal, useVanI
 import { CollectionTab, CollectionReceiptModal, useVanCollection } from '@/features/delivery-reps/pages/van-sales-mobile/useVanCollection';
 import { SettleTab, SettlementReceiptModal, TripExpenseModal, TripPackagingModal, useVanSettle } from '@/features/delivery-reps/pages/van-sales-mobile/useVanSettle';
 import { TopNav, BottomNav } from '@/features/delivery-reps/pages/van-sales-mobile/VanMobileNav';
+import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 
 export default function VanSalesMobilePage() {
   const { t: __t } = useTranslation();
@@ -37,6 +38,12 @@ export default function VanSalesMobilePage() {
     alert,
     showAlert,
   } = useVanShell();
+
+  // INV-VAN-ERP-LINK-GATED: the ERP console link is rendered only for a
+  // viewer who holds the supervisor-only deliveryRepsAdmin key — a rep
+  // session can never pass the console gates, so showing the link to a
+  // rep advertises a door that bounces to /login and back.
+  const canAccessVanAdmin = useHasAnyPermission('deliveryRepsAdmin');
 
   const [activeTab, setActiveTab] = useState<'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions'>('cockpit');
   const { showFleetInCockpit, setShowFleetInCockpit } = useVanCockpit();
@@ -199,28 +206,30 @@ export default function VanSalesMobilePage() {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-          <a
-            href="/inventory/van-sales"
-            title={__t('delivery_reps.van_sales_mobile_page.s4', __t('delivery_reps.van_sales_mobile_page.s4', "الانتقال إلى لوحة إدارة المشرف والأسطول المركزية"))}
-            className="van-erp-link"
-            style={{
-              backgroundColor: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              color: '#170e5e',
-              borderRadius: '6px',
-              padding: '0 6px',
-              height: '26px',
-              fontSize: '10px',
-              textDecoration: 'none',
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '3px',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {__t('delivery_reps.van_sales_mobile_page.s5', __t('delivery_reps.van_sales_mobile_page.s5', "لوحة الإدارة (ERP)"))}
-          </a>
+          {canAccessVanAdmin && (
+            <a
+              href="/inventory/van-sales"
+              title={__t('delivery_reps.van_sales_mobile_page.s4', __t('delivery_reps.van_sales_mobile_page.s4', "الانتقال إلى لوحة إدارة المشرف والأسطول المركزية"))}
+              className="van-erp-link"
+              style={{
+                backgroundColor: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                color: '#170e5e',
+                borderRadius: '6px',
+                padding: '0 6px',
+                height: '26px',
+                fontSize: '10px',
+                textDecoration: 'none',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '3px',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {__t('delivery_reps.van_sales_mobile_page.s5', __t('delivery_reps.van_sales_mobile_page.s5', "لوحة الإدارة (ERP)"))}
+            </a>
+          )}
           <button
             type="button"
             onClick={handleGlobalRefresh}
