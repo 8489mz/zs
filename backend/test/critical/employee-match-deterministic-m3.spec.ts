@@ -39,6 +39,25 @@
  * (f) source pins: the invariant is named, the old unescaped OR
  *     pattern is gone, and the escape is explicit.
  *
+ * WHAT THIS ALSO PINS (INV-REP-AUTO-CREATE-EMPLOYEE-LEGAL-VALUES,
+ * round 7, live trial emad 2026-12-03): the rep-link modal's
+ * one-click auto-create wrote compensation_type 'salary',
+ * overtime_policy 'default' and attendance_policy 'default' — none
+ * of which is legal under the HR CHECK constraints — so the insert
+ * was refused with a check violation and the modal reported a
+ * generic invalid-value error. The auto-create now writes the legal
+ * values (monthly / review_only / strict, the column defaults) and
+ * links the rep; the salary stays at its default until the admin
+ * sets it on the employee file, because no salary is recorded on
+ * the rep.
+ *
+ * WHAT IS DRIVEN (g): auto-create for a single-word rep name
+ * succeeds, writes legal HR values, links the rep, and a second
+ * call returns the already-linked employee without duplicating.
+ * The harness hr_employees table carries the production CHECK
+ * constraints, so the old illegal values fail the insert here
+ * exactly as they did live.
+ *
  * NOT DRIVEN: a live-Postgres run; true two-connection concurrency
  * (PGlite is single-connection); the frontend rep-linking screens
  * (untouched).
@@ -53,6 +72,7 @@ import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import { VanSalesService } from '../../src/modules/delivery-reps/van-sales.service';
+import { VanRepEmployeeLinkService } from '../../src/modules/delivery-reps/services/van-rep-employee-link.service';
 
 const TENANT = 't1';
 const ACCOUNT = 'a1';
@@ -78,7 +98,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, vehicle_plate text, van_location_id bigint, employee_id bigint, national_id text, is_van_rep boolean DEFAULT false, updated_at timestamptz DEFAULT NOW());
-    CREATE TABLE hr_employees (id bigint PRIMARY KEY, tenant_id text, account_id text, display_name text, national_id text, status text, compensation_type text, hourly_rate numeric, expected_daily_hours numeric, hire_date date, end_of_service_date date, has_social_insurance boolean, insurance_salary numeric, has_income_tax boolean, pay_frequency text, user_id bigint, commission_type text, commission_value numeric, commission_target numeric, delay_policy text, approved_leave_days numeric);
+    CREATE TABLE hr_employees (id bigserial PRIMARY KEY, tenant_id text, account_id text, employee_no text, first_name text, last_name text, display_name text, national_id text, status text, compensation_type text, hourly_rate numeric, expected_daily_hours numeric, hire_date date, end_of_service_date date, has_social_insurance boolean, insurance_salary numeric, has_income_tax boolean, pay_frequency text, overtime_policy text, attendance_policy text, grace_minutes integer, notes text, created_by bigint, updated_by bigint, mobile_punch_enabled boolean, used_annual_leaves integer, base_salary numeric, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(), user_id bigint, commission_type text, commission_value numeric, commission_target numeric, delay_policy text, approved_leave_days numeric, CONSTRAINT hr_employees_compensation_type_valid CHECK (compensation_type IN ('monthly','hourly')), CONSTRAINT hr_employees_overtime_policy_valid CHECK (overtime_policy IN ('review_only','disabled','auto_approved')), CONSTRAINT hr_employees_attendance_policy_valid CHECK (attendance_policy IN ('strict','flexible')));
     CREATE TABLE van_rep_financial_settlements (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, trip_id bigint, entry_type text, amount numeric DEFAULT 0, status text, notes text, settled_at timestamptz, settled_by bigint, settlement_method text, receipt_voucher_no text, payroll_run_id bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE hr_employee_adjustments (id bigserial PRIMARY KEY, tenant_id text, employee_id bigint, run_id bigint, item_id bigint, status text, applied_in_run_id bigint, amount numeric, date date, adjustment_type text, amount_type text, accounting_category text, reason text, source_type text, source_id text, created_by bigint, updated_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE hr_payroll_runs (id bigint PRIMARY KEY, tenant_id text, account_id text, period_month text, start_date date, end_date date, pay_frequency text, status text, updated_at timestamptz);
@@ -333,6 +353,40 @@ async function main(): Promise<void> {
     console.log('  (e) national_id miss falls back to the name match passed');
   }
 
+  // (g) Auto-create from the rep-link modal: a one-click create of
+  // the HR employee file for an unlinked rep succeeds and links the
+  // rep — the values it writes must be legal under the HR CHECK
+  // constraints (live trial emad 2026-12-03: Mohsen, single-word
+  // name, failed twice with an invalid-value error because the
+  // insert wrote illegal policy/type values the database refused).
+  {
+    const { db } = await makeDb();
+    try {
+      await seedRep(db, 4, 'محسن');
+      const linkService = new VanRepEmployeeLinkService({ db });
+      const created = await linkService.autoCreateEmployeeForRep(TENANT, ACCOUNT, 4, adminAuth);
+      assert.equal(created.ok, true, 'the auto-create succeeds');
+      const empId = Number((created as any).employeeId);
+      assert.ok(empId > 0, 'an employee id is returned');
+      const emp = await (db as any).selectFrom('hr_employees').selectAll().where('id', '=', empId).executeTakeFirst();
+      assert.equal(String(emp.display_name), 'محسن', 'the employee carries the rep name');
+      assert.equal(String(emp.compensation_type), 'monthly', 'the compensation type is a legal monthly value');
+      assert.equal(String(emp.overtime_policy), 'review_only', 'the overtime policy is a legal value');
+      assert.equal(String(emp.attendance_policy), 'strict', 'the attendance policy is a legal value');
+      assert.equal(String(emp.status), 'active', 'the employee is active');
+      assert.equal(await repEmployeeId(db, 4), empId, 'the rep is linked to the new employee');
+      // A second auto-create for the same rep returns the existing
+      // employee instead of creating a duplicate.
+      const again = await linkService.autoCreateEmployeeForRep(TENANT, ACCOUNT, 4, adminAuth);
+      assert.equal(Number((again as any).employeeId), empId, 'the second call returns the already-linked employee');
+      const rows = await (db as any).selectFrom('hr_employees').select('id').execute();
+      assert.equal(rows.length, 1, 'no duplicate employee is created');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  (g) auto-create writes legal HR values and links the rep passed');
+  }
+
   // (f) Source pins: the fix names the invariant, the old unescaped
   // OR pattern is gone, and the escape is explicit. (The
   // ARCHITECTURE_INVARIANTS.md entry itself is owned by the
@@ -358,6 +412,26 @@ async function main(): Promise<void> {
       vanSource.includes("eb('national_id', '=', item.repNationalId)") ||
         vanSource.includes("'national_id', '=', item.repNationalId"),
       'the national_id step is an exact match tried first',
+    );
+    const linkSource = readFileSync(
+      resolve(__dirname, '../../src/modules/delivery-reps/services/van-rep-employee-link.service.ts'),
+      'utf8',
+    );
+    assert.ok(
+      linkSource.includes('INV-REP-AUTO-CREATE-EMPLOYEE-LEGAL-VALUES'),
+      'the link service names the auto-create invariant',
+    );
+    assert.ok(
+      !linkSource.includes("compensation_type: 'salary'"),
+      'the auto-create no longer writes the illegal compensation type',
+    );
+    assert.ok(
+      !linkSource.includes("overtime_policy: 'default'"),
+      'the auto-create no longer writes the illegal overtime policy',
+    );
+    assert.ok(
+      !linkSource.includes("attendance_policy: 'default'"),
+      'the auto-create no longer writes the illegal attendance policy',
     );
     console.log('  source pins passed');
   }

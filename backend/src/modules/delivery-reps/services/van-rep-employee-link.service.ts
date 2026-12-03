@@ -102,6 +102,17 @@ export class VanRepEmployeeLinkService {
     const employeeNo = `EMP-${String(rep.id).padStart(4, '0')}`;
     const actorUserId = authContext.userId ? Number(authContext.userId) : null;
 
+    // INV-REP-AUTO-CREATE-EMPLOYEE-LEGAL-VALUES: every value below
+    // must be legal under the hr_employees CHECK constraints, or the
+    // whole insert is refused with a check violation and the modal
+    // reports a generic invalid-value error (live trial emad
+    // 2026-12-03: the auto-create failed twice for Mohsen). The
+    // constraints allow compensation_type monthly | hourly,
+    // overtime_policy review_only | disabled | auto_approved and
+    // attendance_policy strict | flexible — the column defaults are
+    // monthly / review_only / strict. The salary stays at its
+    // default (0) here: no salary is recorded on the rep, so the
+    // admin sets it on the employee file afterwards.
     const inserted = await this.anyDb
       .insertInto('hr_employees')
       .values({
@@ -113,10 +124,10 @@ export class VanRepEmployeeLinkService {
         display_name: displayName,
         national_id: rep.national_id || null,
         status: 'active',
-        compensation_type: 'salary',
+        compensation_type: 'monthly',
         pay_frequency: 'monthly',
-        overtime_policy: 'default',
-        attendance_policy: 'default',
+        overtime_policy: 'review_only',
+        attendance_policy: 'strict',
         has_social_insurance: false,
         has_income_tax: false,
         grace_minutes: 15,
