@@ -44,6 +44,26 @@
  *   cash_overage / cash_reimbursement / unknown -> allowance,
  *   cash_shortage / stock_shortage -> deduction, both kinds ->
  *   mixed, empty -> deduction (the pre-fix default).
+ * - Case 6: a bonus-only successful push toasts the push as a bonus
+ *   ("كمكافأة / عمولة") and never as a deduction.
+ * - Case 7: a shortage-only successful push keeps the deduction toast.
+ * - Case 8: a mixed successful push toasts both kinds together.
+ *
+ * WHAT THIS ALSO PINS (INV-PAYROLL-PUSH-RESULT-KIND-WORDING, round 7,
+ * live trial emad 2026-12-03): the dialog was fixed in round 4, but
+ * the success toast still hardcoded deduction wording, so pushing the
+ * +50 bonus toasted "تم ترحيل 1 بند بنجاح كاستقطاع ..." although the
+ * backend wrote it as an allowance. The modal now passes the kind it
+ * already computed for the dialog into the mutation, and the toast
+ * words itself by that kind; the row note is pinned by
+ * payroll-push-fail-closed.spec.ts case (e), which drives the real
+ * backend push.
+ *
+ * RED-PROOF (static — frontend vitest is CI-only): with the toast
+ * fix reverted, the toast is the hardcoded deduction string for
+ * every selection, so the bonus "كمكافأة / عمولة" assertion in case
+ * 6 and the mixed "(استقطاعات ومكافآت)" assertion in case 8 fail
+ * (those strings appear nowhere in the old handler).
  *
  * RED-PROOF (static — frontend vitest is CI-only): with the modal
  * fix reverted, the modal renders only the deduction title /
@@ -194,9 +214,46 @@ describe('LedgerPushPayrollModal push reporting', () => {
     await waitFor(() => expect(mockToastSuccess).toHaveBeenCalled());
     expect(mockToastError).not.toHaveBeenCalled();
     expect(mockToastSuccess.mock.calls[0][0]).toContain('تم ترحيل 1 بند بنجاح');
+    // INV-PAYROLL-PUSH-RESULT-KIND-WORDING: a bonus push is toasted
+    // as a bonus, never as a deduction.
+    expect(mockToastSuccess.mock.calls[0][0]).toContain('كمكافأة / عمولة');
+    expect(mockToastSuccess.mock.calls[0][0]).not.toContain('كاستقطاع');
     await waitFor(() =>
       expect(screen.queryByText('ترحيل المكافآت المحددة لمسير الرواتب')).toBeNull(),
     );
+  });
+
+  it('toasts a shortage-only successful push as a deduction', async () => {
+    mockPushToPayroll.mockResolvedValue({
+      ok: true,
+      targetMonth: '2026-12',
+      processedCount: 1,
+      results: [{ id: 8, repName: 'محسن', amount: 25, success: true, message: 'تم الترحيل بنجاح لملف الموظف في مسير شهر 2026-12' }],
+    });
+    renderHarness([SHORTAGE_ITEM]);
+    fireEvent.click(screen.getByText('تأكيد الترحيل لمسير الرواتب'));
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalled());
+    expect(mockToastSuccess.mock.calls[0][0]).toContain('تم ترحيل 1 بند بنجاح');
+    expect(mockToastSuccess.mock.calls[0][0]).toContain('كاستقطاع');
+    expect(mockToastSuccess.mock.calls[0][0]).not.toContain('مكافأة');
+  });
+
+  it('toasts a mixed successful push as deductions and bonuses together', async () => {
+    mockPushToPayroll.mockResolvedValue({
+      ok: true,
+      targetMonth: '2026-12',
+      processedCount: 2,
+      results: [
+        { id: 7, repName: 'محسن', amount: 50, success: true, message: 'تم الترحيل بنجاح لملف الموظف في مسير شهر 2026-12' },
+        { id: 8, repName: 'محسن', amount: 25, success: true, message: 'تم الترحيل بنجاح لملف الموظف في مسير شهر 2026-12' },
+      ],
+    });
+    renderHarness([BONUS_ITEM, SHORTAGE_ITEM]);
+    fireEvent.click(screen.getByText('تأكيد الترحيل لمسير الرواتب'));
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalled());
+    expect(mockToastSuccess.mock.calls[0][0]).toContain('تم ترحيل 2 بند بنجاح');
+    expect(mockToastSuccess.mock.calls[0][0]).toContain('(استقطاعات ومكافآت)');
+    expect(mockToastSuccess.mock.calls[0][0]).not.toContain('كاستقطاع لمسير');
   });
 
   it('keeps the deduction wording for a shortage-only selection', () => {

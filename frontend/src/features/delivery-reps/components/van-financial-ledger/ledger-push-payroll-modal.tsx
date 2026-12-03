@@ -134,6 +134,7 @@ export function LedgerPushPayrollModal({
                   pushPayrollMutation.mutate({
                     settlementIds: selectedIds,
                     targetMonth: payrollTargetMonth,
+                    kind,
                   })
                 }
                 disabled={pushPayrollMutation.isPending || selectedIds.length === 0}

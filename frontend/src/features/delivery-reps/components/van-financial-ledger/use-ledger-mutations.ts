@@ -2,6 +2,7 @@ import {useMutation, useQuery, type QueryClient} from '@tanstack/react-query';
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from '@/shared/components/system-alert';
 import { vanSalesApi, type VanRepFinancialSettlementItem } from '../../api/van-sales.api';
+import type { PayrollPushKind } from './ledger-push-payroll-modal';
 
 export function useLedgerMutations(args: {
   queryClient: QueryClient;
@@ -79,8 +80,14 @@ export function useLedgerMutations(args: {
     }: {
       settlementIds: number[];
       targetMonth?: string;
+      // INV-PAYROLL-PUSH-RESULT-KIND-WORDING: the kind the modal
+      // already computed for the dialog — carried in the mutation
+      // variables (never sent to the API) so the success toast can
+      // word the push by what was actually written. A bonus must
+      // never be congratulated as a deduction.
+      kind?: PayrollPushKind;
     }) => vanSalesApi.pushRepShortagesToPayroll({ settlementIds, targetMonth }),
-    onSuccess: (res) => {
+    onSuccess: (res, variables) => {
       // INV-VAN-PAYROLL-PUSH-REPORTING: the backend returns per-item
       // results (success + message each) and processedCount counts
       // SUCCESSES only — but this handler toasted success with the
@@ -101,8 +108,13 @@ export function useLedgerMutations(args: {
         queryClient.invalidateQueries({ queryKey: ['van-rep-financial-ledger'] });
         return;
       }
+      const kind = variables?.kind ?? 'deduction';
       toast.success(
-        `تم ترحيل ${res.processedCount} بند بنجاح كاستقطاع لمسير رواتب شهر ${res.targetMonth}`
+        kind === 'allowance'
+          ? `تم ترحيل ${res.processedCount} بند بنجاح كمكافأة / عمولة لمسير رواتب شهر ${res.targetMonth}`
+          : kind === 'mixed'
+            ? `تم ترحيل ${res.processedCount} بند بنجاح (استقطاعات ومكافآت) لمسير رواتب شهر ${res.targetMonth}`
+            : `تم ترحيل ${res.processedCount} بند بنجاح كاستقطاع لمسير رواتب شهر ${res.targetMonth}`,
       );
       setIsPushPayrollOpen(false);
       setSelectedIds([]);

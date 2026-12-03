@@ -24,6 +24,20 @@
  *     is linked, and a further push is refused — exactly one deduction;
  * (d) a genuinely pushed item (adjustment exists) refuses a second
  *     push with no second deduction.
+ * (e) the pushed row's note words the push by kind: a bonus is
+ *     recorded as a bonus, never as a shortage, while a shortage
+ *     keeps the shortage wording — and the payroll adjustment types
+ *     match (bonus -> allowance, shortage -> deduction).
+ *
+ * WHAT THIS ALSO PINS (INV-PAYROLL-PUSH-RESULT-KIND-WORDING, round 7,
+ * live trial emad 2026-12-03): after the +50 bonus "بونص اختبار
+ * ترحيل للمرتبات" was pushed, the success toast and the ledger row
+ * note both called it a deduction ("تم ترحيل 1 بند بنجاح كاستقطاع
+ * ..." / "تم ترحيل العجز لمسير رواتب شهر ...") although the backend
+ * wrote it as an HR allowance. The row note now words the push by
+ * the item's kind (same classifier as the dialog and the adjustment:
+ * only cash/stock shortages are deductions); the toast is pinned by
+ * ledger-push-payroll.spec.tsx, which drives the real hook.
  *
  * NOT DRIVEN: a live-Postgres run; true two-connection concurrency
  * (PGlite is single-connection); the frontend payroll screens
@@ -209,6 +223,15 @@ async function settlementStatus(db: Kysely<Database>, id: number): Promise<strin
     .where('id', '=', id)
     .executeTakeFirst();
   return String(row?.status || '');
+}
+
+async function settlementNotes(db: Kysely<Database>, id: number): Promise<string> {
+  const row = await (db as any)
+    .selectFrom('van_rep_financial_settlements')
+    .select('notes')
+    .where('id', '=', id)
+    .executeTakeFirst();
+  return String(row?.notes || '');
 }
 
 async function seedDraftRun(db: Kysely<Database>, employeeId: number): Promise<void> {
@@ -420,6 +443,50 @@ async function main(): Promise<void> {
     console.log('  (d) double push of a genuinely pushed item refused passed');
   }
 
+  // (e) The pushed row's note words the push by kind: a bonus is
+  // recorded as a bonus, never as a shortage.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedEmployee(db, 9, 'Rep 4');
+      await seedRep(db, 4, { employee_id: 9 });
+      await seedSettlement(db, 405, 4, 'bonus', 50, 'pending', 'بونص اختبار ترحيل للمرتبات');
+      await seedSettlement(db, 406, 4, 'cash_shortage', 25, 'pending', 'عجز');
+      const service = buildVanService(db);
+      const pushed = await service.pushRepShortagesToPayroll(
+        TENANT,
+        ACCOUNT,
+        { settlementIds: [405, 406], targetMonth: TARGET_MONTH },
+        adminAuth,
+      );
+      assert.equal(pushed.results[0].success, true, 'the bonus push succeeds');
+      assert.equal(pushed.results[1].success, true, 'the shortage push succeeds');
+      const bonusNotes = await settlementNotes(db, 405);
+      assert.match(
+        bonusNotes,
+        /تم ترحيل المكافأة \/ العمولة لمسير رواتب شهر/,
+        'the bonus note says bonus, not shortage',
+      );
+      assert.doesNotMatch(bonusNotes, /العجز/, 'the bonus note never calls it a shortage');
+      const shortageNotes = await settlementNotes(db, 406);
+      assert.match(shortageNotes, /تم ترحيل العجز لمسير رواتب شهر/, 'the shortage note keeps the shortage wording');
+      const adjs = await adjustments(db);
+      assert.equal(
+        String(adjs.find((a: any) => a.source_id === '405')?.adjustment_type),
+        'allowance',
+        'the bonus is written as an allowance',
+      );
+      assert.equal(
+        String(adjs.find((a: any) => a.source_id === '406')?.adjustment_type),
+        'deduction',
+        'the shortage is written as a deduction',
+      );
+    } finally {
+      await db.destroy();
+    }
+    console.log('  (e) pushed row notes word the push by kind passed');
+  }
+
   // Source pins: the fix names the invariant, writes 'money', and no
   // longer writes the illegal 'fixed' unit in this service. (The
   // ARCHITECTURE_INVARIANTS.md entry itself is owned by the
@@ -438,6 +505,9 @@ async function main(): Promise<void> {
     assert.ok(vanSource.includes("amount_type: 'money'"), 'the push writes the money unit');
     assert.ok(!vanSource.includes("amount_type: 'fixed'"), 'the push no longer writes the fixed unit');
     assert.ok(vanSource.includes('غير مرتبط بموظف'), 'the refusal names the missing employee link');
+    assert.ok(vanSource.includes('INV-PAYROLL-PUSH-RESULT-KIND-WORDING'), 'the push names the kind-wording invariant');
+    assert.ok(vanSource.includes('تم ترحيل المكافأة / العمولة'), 'the push words a bonus note as a bonus');
+    assert.ok(vanSource.includes('أعيد ترحيل المكافأة / العمولة'), 'the re-push words a bonus note as a bonus');
     console.log('  source pins passed');
   }
 

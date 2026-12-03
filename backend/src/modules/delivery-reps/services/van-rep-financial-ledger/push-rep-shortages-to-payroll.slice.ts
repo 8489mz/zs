@@ -289,6 +289,16 @@ export class PushRepShortagesToPayrollSlice {
           continue;
         }
 
+        // INV-PAYROLL-PUSH-RESULT-KIND-WORDING: the row note words
+        // the push by what was actually written — only cash/stock
+        // shortages become HR deductions; a bonus or commission is
+        // written as an allowance, so the note must never call it a
+        // shortage. Same classifier as the push dialog and the
+        // adjustment below.
+        const isShortage = ['cash_shortage', 'stock_shortage'].includes(item.entryType);
+        const pushNoteVerb = isShortage ? 'تم ترحيل العجز' : 'تم ترحيل المكافأة / العمولة';
+        const repushNoteVerb = isShortage ? 'أعيد ترحيل العجز' : 'أعيد ترحيل المكافأة / العمولة';
+
         if (!isRepush) {
           const flipped = await trxAny
             .updateTable('van_rep_financial_settlements')
@@ -298,7 +308,7 @@ export class PushRepShortagesToPayrollSlice {
               settled_at: sql`NOW()`,
               settled_by: actorUserId,
               ...(canWriteRunLink && effectiveRunId !== null ? { payroll_run_id: effectiveRunId } : {}),
-              notes: `${item.notes ? item.notes + ' | ' : ''}تم ترحيل العجز لمسير رواتب شهر ${effectiveMonth} (موظف #${resolvedEmployeeId})${rollForwardNote}`,
+              notes: `${item.notes ? item.notes + ' | ' : ''}${pushNoteVerb} لمسير رواتب شهر ${effectiveMonth} (موظف #${resolvedEmployeeId})${rollForwardNote}`,
               updated_at: sql`NOW()`,
             })
             .where('id', '=', item.id)
@@ -323,7 +333,7 @@ export class PushRepShortagesToPayrollSlice {
             .updateTable('van_rep_financial_settlements')
             .set({
               ...(canWriteRunLink && effectiveRunId !== null ? { payroll_run_id: effectiveRunId } : {}),
-              notes: `${lockedItem.notes ? lockedItem.notes + ' | ' : ''}أعيد ترحيل العجز لمسير رواتب شهر ${effectiveMonth} (موظف #${resolvedEmployeeId})${rollForwardNote}`,
+              notes: `${lockedItem.notes ? lockedItem.notes + ' | ' : ''}${repushNoteVerb} لمسير رواتب شهر ${effectiveMonth} (موظف #${resolvedEmployeeId})${rollForwardNote}`,
               updated_at: sql`NOW()`,
             })
             .where('id', '=', item.id)
@@ -337,7 +347,6 @@ export class PushRepShortagesToPayrollSlice {
         // is 'money': 'fixed' is not a legal unit ('money' | 'days' |
         // 'hours') and made the whole payroll run build fail with
         // HR_PAYROLL_DATED_ADJUSTMENT_INVALID.
-        const isShortage = ['cash_shortage', 'stock_shortage'].includes(item.entryType);
         const adjType = isShortage ? 'deduction' : 'allowance';
         const adjReason = isShortage
           ? `استقطاع عجز سيارة فان (حركة #${item.id} - ${item.notes || 'عجز مبيعات'})`
