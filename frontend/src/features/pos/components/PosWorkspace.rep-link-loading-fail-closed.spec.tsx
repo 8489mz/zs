@@ -44,7 +44,7 @@ const testState = vi.hoisted(() => ({
   hasProductsPermission: true,
   mainContentProps: null as { onEditProduct?: unknown; onOpenNewProduct?: unknown } | null,
   headerProps: null as { onOpenNewProduct?: unknown } | null,
-  linkedMe: vi.fn() as unknown as (...args: unknown[]) => Promise<{ linkedRepId: number | null }>,
+  linkedMe: vi.fn<(...args: unknown[]) => Promise<{ linkedRepId: number | null }>>(),
 }));
 
 function renderWorkspace() {
@@ -273,7 +273,7 @@ describe('POS workspace rep-link loading fail-closed (F12)', () => {
     // The lookup never settles: the query stays pending, exactly the
     // window the pre-fix code left open. No waitFor — the affordances
     // must be hidden from the very first render, not after a delay.
-    testState.linkedMe.mockImplementation(() => new Promise(() => {}));
+    testState.linkedMe.mockImplementation(() => new Promise<never>(() => {}));
     renderWorkspace();
 
     expect(screen.getByTestId('pos-main-content')).toHaveAttribute('data-edit-defined', 'no');
