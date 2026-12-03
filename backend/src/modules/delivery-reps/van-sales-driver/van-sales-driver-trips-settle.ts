@@ -116,7 +116,7 @@ export class VanSalesDriverTripsSettleSlice {
     // engine still refuses unapproved overnight retention
     // (NIGHT_STOCK_UNAPPROVED).
     const supervisorId: null = null;
-    const supervisorApprovalMethod: 'unrecorded' = 'unrecorded';
+    const supervisorApprovalMethod = 'unrecorded' as const;
     const nightStockApproved = Boolean(body.nightStockApproved);
 
     return this.vanSalesService.settleTrip(driver.repId, driver.tenantId, driver.accountId, {

@@ -129,52 +129,38 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
 
-  it('INV-VAN-REP-SELF-SETTLE-NO-PIN: credit sale to a new (unregistered) customer confirms without a supervisor PIN', async () => {
-    const user = userEvent.setup();
-    render(
-      <VanSaleCheckoutModal
-        {...baseProps}
-        customer={undefined}
-        newCustomerName="محل جديد"
-        isOpen
-      />,
-    );
+  it('INV-VAN-REP-SELF-SETTLE-NO-PIN: credit sale to a new (unregistered) customer confirms without a supervisor PIN', () => {
+    const { onConfirmCheckout } = renderModal({
+      customer: undefined,
+      newCustomerName: 'محل جديد',
+    });
 
     // Choose the credit payment method.
-    await user.click(screen.getByText('آجل (بالكامل)'));
-    await user.click(screen.getByText('تأكيد وإصدار الفاتورة'));
+    fireEvent.click(screen.getByText('آجل (بالكامل)'));
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
 
     // The new-customer credit gate is removed (user order 2026-12-03):
     // no PIN field is shown and the checkout goes through with no
     // supervisor override.
-    expect(screen.queryByText(/بيع آجل لعميل جديد/)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/PIN/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/بيع آجل لعميل جديد/)).toBeNull();
+    expect(screen.queryByLabelText(/PIN/)).toBeNull();
     expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
-    expect(onConfirmCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        paymentMethod: 'credit',
-        supervisorOverridePin: undefined,
-      }),
-    );
+    expect(onConfirmCheckout.mock.calls[0][0].paymentMethod).toBe('credit');
+    expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBeUndefined();
   });
 
-  it('INV-VAN-REP-SELF-SETTLE-NO-PIN (control): a line discount above the cap still blocks without a supervisor PIN', async () => {
-    const user = userEvent.setup();
-    render(
-      <VanSaleCheckoutModal
-        {...baseProps}
-        cartTotal={100}
-        cart={[{ productId: 1, name: 'صنف', qty: 1, unitPrice: 100, lineDiscount: 10 }]}
-        discountCapPercent={5}
-        isOpen
-      />,
-    );
+  it('INV-VAN-REP-SELF-SETTLE-NO-PIN (control): a line discount above the cap still blocks without a supervisor PIN', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 100,
+      cart: [{ productId: 1, name: 'صنف', qty: 1, unitPrice: 100, lineDiscount: 10 }],
+      discountCapPercent: 5,
+    });
 
     // 10% line discount against a 5% cap: the discount-cap gate (a
     // separate P3 decision) still requires the supervisor PIN.
-    expect(screen.getByText(/الخصم يتجاوز الحد المسموح/)).toBeInTheDocument();
-    await user.click(screen.getByText('تأكيد وإصدار الفاتورة'));
+    expect(screen.getByText(/الخصم يتجاوز الحد المسموح/)).toBeTruthy();
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/الرمز السري للمشرف/)).toBeInTheDocument();
+    expect(screen.getByText(/الرمز السري للمشرف/)).toBeTruthy();
   });
 });
