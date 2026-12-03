@@ -256,7 +256,9 @@ async function main(): Promise<void> {
       assert.equal(result.summary.returns.total, 165);
       assert.equal(result.summary.commercial.grossProfit, 1234);
       assert.equal(result.summary.commercial.netOperatingProfit, -86);
-      console.log('7. todaySummary excludes yesterday (60 / 25 / +45) while the 30-day summary keeps all three days (1320 / 165 / -86), passed');
+      console.log(
+        '7. todaySummary excludes yesterday (60 / 25 / +45) while the 30-day summary keeps all three days (1320 / 165 / -86), passed',
+      );
     }
 
     // 4. An open shift on another branch does NOT extend a branch-1 view;
@@ -303,7 +305,9 @@ async function main(): Promise<void> {
       assert.equal(result.summary.expenses.total, 1320);
       assert.equal(result.summary.returns.total, 165);
       assert.equal(result.summary.commercial.netOperatingProfit, -86);
-      console.log('8. open shift extends todaySummary to the shift (820 / 65 / -475), two-days-ago rows stay out, 30-day summary unchanged, passed');
+      console.log(
+        '8. open shift extends todaySummary to the shift (820 / 65 / -475), two-days-ago rows stay out, 30-day summary unchanged, passed',
+      );
     }
 
     // 5. Pure window rule.
