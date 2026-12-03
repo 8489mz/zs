@@ -216,7 +216,6 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                   onFillPerDayWithDue={fillPerDayWithDue}
                   unloadRemaining={unloadRemaining}
                   onUnloadRemainingChange={setUnloadRemaining}
-                  requireSupervisorPin={Boolean(data?.requireSupervisorPinForSettlement)}
                   isBlindSettlement={Boolean(data?.isBlindSettlement)}
                   onSubmitSettle={async (
                     supervisorPin?: string,
@@ -250,14 +249,14 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                     }
 
                     const activeCustId = activeVisit?.customerId;
-                    // INV-VAN-SELF-SETTLE-PIN-REQUIRED: the rep's phone
+                    // INV-VAN-REP-SELF-SETTLE-NO-PIN: the rep's phone
                     // never sends chargeStockVarianceToRep — the backend
                     // treats a driver-path shortage as pending until a
                     // supervisor decides from the admin side.
-                    // nightStockApproved is the supervisor's explicit
-                    // approval (authorized by the PIN) to keep stock
-                    // in the van overnight; without it the backend
-                    // refuses the settlement when stock remains.
+                    // nightStockApproved is the rep's own declaration
+                    // to keep stock in the van overnight; without it
+                    // the backend refuses the settlement when stock
+                    // remains (NIGHT_STOCK_UNAPPROVED).
                     settleTripMutation.mutate({
                       tripId: data.trip!.id,
                       countedCash: Number(finalCountedCash),

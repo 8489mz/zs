@@ -304,27 +304,13 @@ export class ExecuteFieldSaleInternalSlice {
         overrideSupervisorName = pinVerification.supervisorName ?? '';
       }
 
-      // Security Invariant: Transactional Ad-Hoc Customer Creation AFTER PIN Gate
-      // Prevents a failed credit attempt from persisting an unapproved customer row that bypasses isNewCustomer on retry
+      // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a credit
+      // sale to a new (unregistered) customer no longer demands a
+      // supervisor PIN — the ad-hoc customer is created and the sale
+      // proceeds; control is the admin's post-close review. The
+      // supervisorOverrideApproved checks below (discount cap, bonus,
+      // card, geofence) are untouched.
       if (isNewCustomer && !resolvedCustomerId) {
-        if (isCreditOrSplit && !supervisorOverrideApproved) {
-          await this.vanFraudRadarService.recordSuspicionEvent({
-            tenantId,
-            accountId,
-            repId,
-            tripId: payload.tripId,
-            customerName,
-            eventCode: 'VAN_SUSPICION_CREDIT_BYPASS',
-            severity: 'critical',
-            titleAr: 'محاولة بيع آجل لعميل جديد غير مسجل مسبقاً بدون اعتماد مشرف (مديونية وهمية)',
-            detailsAr: `حاول المندوب فتح حساب آجل لعميل ميداني جديد غير مسجل ("${customerName}") بدون رمز اعتماد المشرف.`,
-          });
-          throw new AppError(
-            `البيع الآجل لعميل جديد ("${customerName}") غير مسجل مسبقاً يتطلب اعتماد المشرف برمز PIN لمنع المديونيات الوهمية`,
-            'NEW_CUSTOMER_CREDIT_REQUIRES_SUPERVISOR_PIN',
-            403,
-          );
-        }
         const initMeta = {
           assigned_rep_id: Number(repId),
           assigned_rep_ids: [Number(repId)],
@@ -881,29 +867,12 @@ export class ExecuteFieldSaleInternalSlice {
       }
 
       if ((isCredit || isSplit) && creditOwed > 0 && resolvedCustomerId) {
-        // Security Invariant: Phantom Credit Prevention
-        // Rep cannot sell on credit to an ad-hoc unregistered customer without supervisor PIN
-        if (isNewCustomer && !supervisorOverrideApproved) {
-          await this.vanFraudRadarService.recordSuspicionEvent({
-            tenantId,
-            accountId,
-            repId,
-            tripId: payload.tripId,
-            customerId: resolvedCustomerId,
-            customerName,
-            eventCode: 'VAN_SUSPICION_CREDIT_BYPASS',
-            severity: 'critical',
-            titleAr: 'محاولة بيع آجل لعميل جديد غير مسجل مسبقاً بدون اعتماد مشرف',
-            detailsAr: `حاول المندوب بيع آجل بقيمة ${creditOwed} ج.م لعميل جديد ("${customerName}") بدون رمز اعتماد المشرف.`,
-            attemptedAmount: creditOwed,
-          });
-          throw new AppError(
-            `البيع الآجل لعميل جديد ("${customerName}") غير مسجل مسبقاً يتطلب اعتماد المشرف برمز PIN لمنع المديونيات الوهمية`,
-            'NEW_CUSTOMER_CREDIT_REQUIRES_SUPERVISOR_PIN',
-            403,
-          );
-        }
-
+        // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): the
+        // phantom-credit PIN gate for a new customer is removed — the
+        // credit-limit engine below still governs the sale (an EXISTING
+        // cash-only customer still refuses credit without a PIN; a
+        // field-created customer has no admin-assigned limit yet, so
+        // the engine allows him — see evaluateCreditLimitCheck).
         const custRecord = await trxAny
           .selectFrom('customers')
           .select(['id', 'name', 'balance', 'credit_limit', 'is_credit_blocked', 'credit_block_reason', 'customer_type', 'metadata'])

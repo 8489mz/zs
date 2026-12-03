@@ -5,7 +5,6 @@ import { AlertTriangleIcon } from '@/shared/components/icons/AppIcons';
 export interface VanCheckoutPinAlertProps {
   isCreditExceeded: boolean;
   isCashOnlyCustomerCredit: boolean;
-  isNewCustomerCredit: boolean;
   isCardPayment: boolean;
   isElectronicWalletPayment?: boolean;
   isDiscountAboveCap?: boolean;
@@ -15,7 +14,6 @@ export interface VanCheckoutPinAlertProps {
   hasBonusItems: boolean;
   isGeofenceBlocked: boolean;
   geofenceDistance: number | null;
-  newCustomerName?: string;
   t: TFunction;
   supervisorPin: string;
   setSupervisorPin: Dispatch<SetStateAction<string>>;
@@ -26,7 +24,6 @@ export interface VanCheckoutPinAlertProps {
 export function VanCheckoutPinAlert({
   isCreditExceeded,
   isCashOnlyCustomerCredit,
-  isNewCustomerCredit,
   isCardPayment,
   isElectronicWalletPayment = false,
   isDiscountAboveCap = false,
@@ -36,17 +33,18 @@ export function VanCheckoutPinAlert({
   hasBonusItems,
   isGeofenceBlocked,
   geofenceDistance,
-  newCustomerName,
   t,
   supervisorPin,
   setSupervisorPin,
   supervisorReason,
   setSupervisorReason,
 }: VanCheckoutPinAlertProps) {
+  // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a credit
+  // sale to a new customer no longer requires a supervisor PIN, so it
+  // no longer appears in the auto-required reasons below.
   const isAutoRequired =
     isCreditExceeded ||
     isCashOnlyCustomerCredit ||
-    isNewCustomerCredit ||
     isCardPayment ||
     isElectronicWalletPayment ||
     isDiscountAboveCap ||
@@ -99,8 +97,6 @@ export function VanCheckoutPinAlert({
                   ? `تنبيه: رصيد العميل بعد الفاتورة سيتجاوز الحد المسموح`
                   : isCashOnlyCustomerCredit
                   ? `اعتماد المشرف مطلوب: العميل مصنف نقدي فقط`
-                  : isNewCustomerCredit
-                  ? `اعتماد المشرف مطلوب: بيع آجل لعميل جديد ("${newCustomerName}")`
                   : isCardPayment
                   ? t('delivery_reps.van_sale_checkout_modal.s54', "اعتماد المشرف ورقم إيصال الشبكة مطلوبان")
                   : isElectronicWalletPayment

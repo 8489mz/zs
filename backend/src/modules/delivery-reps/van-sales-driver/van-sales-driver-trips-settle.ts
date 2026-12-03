@@ -76,18 +76,21 @@ export class VanSalesDriverTripsSettleSlice {
       endOdometer?: number;
       unloadRemainingToWarehouse: boolean;
       countedStock?: { productId: number; countedQty: number }[];
-      // INV-VAN-SELF-SETTLE-PIN-REQUIRED: a driver-supplied value here
+      // INV-VAN-REP-SELF-SETTLE-NO-PIN: a driver-supplied value here
       // is IGNORED — the rep never decides whether his own shortage is
       // charged or waived. The field stays in the type so older phone
       // builds keep sending it without a 400; the service treats the
       // shortage as pending until a supervisor decides.
       chargeStockVarianceToRep?: boolean;
-      // Explicit supervisor-approved overnight retention, requested by
-      // the rep and authorized by the supervisor PIN below. Merely not
-      // unloading is NOT approval.
+      // The rep's own declaration to keep remaining stock in the van
+      // overnight (no supervisor approval anymore — control is the
+      // admin's post-close review). Merely not unloading is NOT
+      // approval.
       nightStockApproved?: boolean;
       activeVisitCustomerId?: number;
       notes?: string;
+      // Accepted for older phone builds and ignored — no PIN is read
+      // or verified on the driver settle path anymore.
       supervisorPin?: string;
       supervisorOverridePin?: string;
     },
@@ -98,106 +101,44 @@ export class VanSalesDriverTripsSettleSlice {
     // sales stay blocked by the strict verifier elsewhere.
     const driver = await this.deliveryRepsService.verifyDriverTokenForSettlement(authHeader);
     await this.deliveryRepsService.assertDriverPinChanged(driver);
-    const pinToVerify = String(body?.supervisorPin || body?.supervisorOverridePin || '').trim();
+    // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): the rep
+    // settles his own trip alone, without a supervisor PIN. No PIN is
+    // read or verified here — a PIN sent by an older phone build is
+    // ignored — and no supervisor authContext is built, so the
+    // service's maker-checker check does not run on this path (it
+    // only runs when an authContext is passed). Control is the
+    // admin's post-close review. The shortage charge/waive decision
+    // stays supervisor-only: chargeStockVarianceDecidedBySupervisor
+    // stays false below, so a shortage stays pending until a
+    // supervisor settles or waives it. Night stock is the rep's own
+    // declaration now: he ticks the retention box and the engine
+    // records it with no approving supervisor; without the tick the
+    // engine still refuses unapproved overnight retention
+    // (NIGHT_STOCK_UNAPPROVED).
+    const supervisorId: null = null;
+    const supervisorApprovalMethod: 'unrecorded' = 'unrecorded';
+    const nightStockApproved = Boolean(body.nightStockApproved);
 
-    // INV-VAN-SELF-SETTLE-PIN-REQUIRED: self-settlement from the
-    // driver's phone ALWAYS requires a supervisor PIN — mandatory, not
-    // opt-in by default. The old path let the PIN be skipped whenever
-    // the tenant setting was absent (default false), so the service
-    // received no authContext and its maker-checker check never ran.
-    // A missing PIN fails closed here, and a verified PIN always
-    // produces the supervisor authContext below, so maker-checker runs
-    // on every driver settle. The rep's own PIN is refused inside
-    // verifySupervisorPin (MAKER_CHECKER_SELF_APPROVAL).
-    if (!pinToVerify) {
-      await this.vanSalesService.recordSuspicionEvent({
-        tenantId: driver.tenantId,
-        accountId: driver.accountId,
-        repId: driver.repId,
-        tripId: body?.tripId,
-        eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_UNAUTHORIZED_LOAD_OR_SETTLE,
-        severity: 'critical',
-        titleAr: 'محاولة إغلاق وتصفية رحلة ذاتياً بدون رمز اعتماد المشرف (PIN)',
-        detailsAr: `حاول المندوب اعتماد وتصفية الرحلة #${body?.tripId} نهائياً من تطبيق المندوب دون إدخال رمز اعتماد المشرف.`,
-        metadata: {
-          tripId: body?.tripId,
-          countedCash: body?.countedCash,
-        },
-      });
-      throw new AppError(
-        'إغلاق وتصفية رحلة التوزيع نهائياً من تطبيق المندوب يتطلب رمز اعتماد المشرف (Supervisor PIN)؛ أو يمكنك مراجعة المشرف لاعتمادها من لوحة الإدارة',
-        'SETTLEMENT_REQUIRES_SUPERVISOR_PIN',
-        403,
-      );
-    }
-    const pinVerification = await this.vanSalesService.verifySupervisorPin(
-      driver.tenantId,
-      pinToVerify,
-      driver.repId,
-      undefined,
-      driver.accountId,
-    );
-
-    // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): the shared manager
-    // PIN carries no user id — verifySupervisorPin returns no
-    // supervisorId in PIN mode, and the old `Number(... || 0)`
-    // silently turned that absence into userId 0. The approval is
-    // now passed explicitly: the identified supervisor's id when
-    // approval came from a login password, null plus the
-    // 'shared_manager_pin' method when it came from the shared PIN,
-    // so the settlement records supervisor_id NULL plus the method
-    // instead of a fabricated id. The AuthContext below still needs
-    // a number userId (its type); 0 there means "no identified
-    // supervisor" and the service treats it that way (every id
-    // writer guards `> 0` / `|| null`, and the settlement audit row
-    // records created_by null in PIN mode).
-    const supervisorId =
-      pinVerification.supervisorId && Number(pinVerification.supervisorId) > 0
-        ? Number(pinVerification.supervisorId)
-        : null;
-    const supervisorApprovalMethod: 'shared_manager_pin' | 'account' =
-      pinVerification.approvalMode === 'account' ? 'account' : 'shared_manager_pin';
-    const supervisorAuthContext = {
-      userId: supervisorId ?? 0,
-      sessionId: 'supervisor-pin-settlement',
-      username: String(pinVerification.supervisorName || 'supervisor'),
-      role: pinVerification.supervisorRole || 'supervisor',
-      permissions: ['deliveryReps', 'sales', 'inventory', 'accounting'],
-      tenantId: driver.tenantId,
-      accountId: driver.accountId,
-    };
-
-    // Night stock is approved only when the rep explicitly asks to keep
-    // the stock overnight AND the supervisor PIN authorizes it. Not
-    // unloading, on its own, never approves overnight retention — the
-    // engine fails closed (NIGHT_STOCK_UNAPPROVED) without both.
-    const nightStockApproved = Boolean(body.nightStockApproved) && Boolean(pinVerification);
-
-    return this.vanSalesService.settleTrip(
-      driver.repId,
-      driver.tenantId,
-      driver.accountId,
-      {
-        tripId: body.tripId,
-        countedCash: body.countedCash,
-        perDayCash: body.perDayCash,
-        unloadRemainingToWarehouse: body.unloadRemainingToWarehouse,
-        countedStock: body.countedStock,
-        chargeStockVarianceDecidedBySupervisor: false,
-        // M18: the approval is passed explicitly (see above) — never
-        // a fabricated supervisor 0.
-        supervisorApprovalMethod,
-        supervisorId,
-        nightStockApproved,
-        nightStockNotes: nightStockApproved
-          ? `تم الإبقاء على البضاعة في سيارة التوزيع لليوم التالي باعتماد المشرف (${pinVerification.supervisorName})`
-          : undefined,
-        endOdometer: body.endOdometer,
-        activeVisitCustomerId: body.activeVisitCustomerId,
-        notes: body.notes,
-      },
-      supervisorAuthContext,
-    );
+    return this.vanSalesService.settleTrip(driver.repId, driver.tenantId, driver.accountId, {
+      tripId: body.tripId,
+      countedCash: body.countedCash,
+      perDayCash: body.perDayCash,
+      unloadRemainingToWarehouse: body.unloadRemainingToWarehouse,
+      countedStock: body.countedStock,
+      chargeStockVarianceDecidedBySupervisor: false,
+      // M18: no supervisor approval exists on this path — the
+      // method is 'unrecorded' and supervisorId is null, never a
+      // fabricated supervisor 0.
+      supervisorApprovalMethod,
+      supervisorId,
+      nightStockApproved,
+      nightStockNotes: nightStockApproved
+        ? 'تم الإبقاء على البضاعة في سيارة التوزيع لليوم التالي بإقرار المندوب (تُراجَع بعد الإغلاق)'
+        : undefined,
+      endOdometer: body.endOdometer,
+      activeVisitCustomerId: body.activeVisitCustomerId,
+      notes: body.notes,
+    });
   }
 
   async submitTripSettlement(

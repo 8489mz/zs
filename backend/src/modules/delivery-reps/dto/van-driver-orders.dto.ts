@@ -36,13 +36,13 @@ import { CountedStockDto, PerDayCashDto } from './van-trips.dto';
  *   tripId as the URL param only. damagedQty / replacementQty are
  *   IsPositive (INVALID_QUANTITY).
  * - settleTrip keeps supervisorPin / supervisorOverridePin optional
- *   even though the slice throws SETTLEMENT_REQUIRES_SUPERVISOR_PIN
- *   when a PIN is required and missing — the DTO must preserve that
- *   403 instead of turning it into a 400. chargeStockVarianceToRep
+ *   for older phone builds — the slice ignores them (no PIN is read
+ *   or verified on the driver settle path anymore) instead of
+ *   turning a missing PIN into a 400. chargeStockVarianceToRep
  *   stays an optional boolean so older phone builds keep sending it
- *   without a 400 (INV-VAN-SELF-SETTLE-PIN-REQUIRED: the service
- *   ignores a driver-supplied value; the rep never decides whether
- *   his own shortage is charged or waived).
+ *   without a 400 (the service ignores a driver-supplied value; the
+ *   rep never decides whether his own shortage is charged or
+ *   waived).
  * - submitTripSettlement has NO frontend caller in the tree; its DTO
  *   mirrors the controller type exactly (no countedStock, no
  *   supervisor PIN fields, no activeVisitCustomerId).

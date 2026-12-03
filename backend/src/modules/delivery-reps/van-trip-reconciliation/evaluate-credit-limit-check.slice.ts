@@ -81,11 +81,17 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
     };
   }
 
-  const isCashOnlyOrFieldCustomer =
-    (String(params.customerType || '').toLowerCase() === 'cash' || Boolean(params.isFieldCreatedCustomer)) &&
-    creditLimit <= 0;
+  // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a
+  // field-created customer is a NEW customer — the rep sells on credit
+  // to him alone, without a supervisor PIN. The cash-only refusal
+  // below applies only to an EXISTING cash customer (valve 6, kept):
+  // a rep-created customer carries no admin-assigned limit yet, so
+  // there is no limit to exceed; control is the admin's post-close
+  // review, which may set a limit or block the customer.
+  const isCashOnlyCustomer =
+    String(params.customerType || '').toLowerCase() === 'cash' && creditLimit <= 0 && !params.isFieldCreatedCustomer;
 
-  if (isCashOnlyOrFieldCustomer) {
+  if (isCashOnlyCustomer) {
     if (params.supervisorOverride?.approved) {
       return {
         allowed: true,

@@ -25,11 +25,10 @@
  *   in place. The caller sends `quantity` per item; the service reads
  *   qty ?? quantity — both spellings are accepted.
  * - SettleTripDriverDto keeps supervisorPin / supervisorOverridePin
- *   optional even though the slice throws
- *   SETTLEMENT_REQUIRES_SUPERVISOR_PIN when a PIN is required and
- *   missing — the DTO preserves that 403 instead of turning it into
- *   a 400. chargeStockVarianceToRep stays accepted so older phone
- *   builds keep sending it without a 400.
+ *   optional for older phone builds — the slice ignores them (no PIN
+ *   is read or verified on the driver settle path anymore) instead of
+ *   turning a missing PIN into a 400. chargeStockVarianceToRep stays
+ *   accepted so older phone builds keep sending it without a 400.
  * - SubmitTripSettlementDto has NO frontend caller in the tree; its
  *   DTO mirrors the controller type exactly (no countedStock, no
  *   supervisor PIN fields, no activeVisitCustomerId) — and a

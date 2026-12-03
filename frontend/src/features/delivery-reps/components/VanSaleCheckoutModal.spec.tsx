@@ -128,4 +128,53 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     );
     expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
+
+  it('INV-VAN-REP-SELF-SETTLE-NO-PIN: credit sale to a new (unregistered) customer confirms without a supervisor PIN', async () => {
+    const user = userEvent.setup();
+    render(
+      <VanSaleCheckoutModal
+        {...baseProps}
+        customer={undefined}
+        newCustomerName="محل جديد"
+        isOpen
+      />,
+    );
+
+    // Choose the credit payment method.
+    await user.click(screen.getByText('آجل (بالكامل)'));
+    await user.click(screen.getByText('تأكيد وإصدار الفاتورة'));
+
+    // The new-customer credit gate is removed (user order 2026-12-03):
+    // no PIN field is shown and the checkout goes through with no
+    // supervisor override.
+    expect(screen.queryByText(/بيع آجل لعميل جديد/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/PIN/)).not.toBeInTheDocument();
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+    expect(onConfirmCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paymentMethod: 'credit',
+        supervisorOverridePin: undefined,
+      }),
+    );
+  });
+
+  it('INV-VAN-REP-SELF-SETTLE-NO-PIN (control): a line discount above the cap still blocks without a supervisor PIN', async () => {
+    const user = userEvent.setup();
+    render(
+      <VanSaleCheckoutModal
+        {...baseProps}
+        cartTotal={100}
+        cart={[{ productId: 1, name: 'صنف', qty: 1, unitPrice: 100, lineDiscount: 10 }]}
+        discountCapPercent={5}
+        isOpen
+      />,
+    );
+
+    // 10% line discount against a 5% cap: the discount-cap gate (a
+    // separate P3 decision) still requires the supervisor PIN.
+    expect(screen.getByText(/الخصم يتجاوز الحد المسموح/)).toBeInTheDocument();
+    await user.click(screen.getByText('تأكيد وإصدار الفاتورة'));
+    expect(onConfirmCheckout).not.toHaveBeenCalled();
+    expect(screen.getByText(/الرمز السري للمشرف/)).toBeInTheDocument();
+  });
 });

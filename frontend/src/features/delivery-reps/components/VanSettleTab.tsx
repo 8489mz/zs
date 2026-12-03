@@ -32,13 +32,11 @@ export const VanSettleTab: React.FC<VanSettleTabProps> = ({
   onUnloadRemainingChange,
   onSubmitSettle,
   isSubmitting,
-  requireSupervisorPin = false,
   isBlindSettlement = false,
 }) => {
   const { t } = useTranslation();
   const [activeSection, setActiveSection] = useState<'settle' | 'activity'>('settle');
   const [activeSubTab, setActiveSubTab] = useState<'sales' | 'collections' | 'returns' | 'expenses' | 'packaging' | 'inventory'>('sales');
-  const [supervisorPin, setSupervisorPin] = useState<string>('');
   const [pinError, setPinError] = useState<string>('');
 
   const money = useSettleMoney({
@@ -212,9 +210,6 @@ export const VanSettleTab: React.FC<VanSettleTabProps> = ({
           onUnloadRemainingChange={onUnloadRemainingChange}
           nightStockApproved={audit.nightStockApproved}
           setNightStockApproved={audit.setNightStockApproved}
-          requireSupervisorPin={requireSupervisorPin}
-          supervisorPin={supervisorPin}
-          setSupervisorPin={setSupervisorPin}
           pinError={pinError}
           setPinError={setPinError}
           onSubmitSettle={onSubmitSettle}

@@ -1,6 +1,5 @@
 import React from 'react';
 import { Button } from '@/shared/ui/button';
-import { ShieldCheckIcon } from '@/shared/components/icons/AppIcons';
 import type { TFunction } from 'i18next';
 import type { VanSettleTabProps } from './van-settle-types';
 import type { VanStockItem } from '../../api/van-sales.api';
@@ -10,9 +9,6 @@ export interface SettleSubmitProps {
   onUnloadRemainingChange: (val: boolean) => void;
   nightStockApproved: boolean;
   setNightStockApproved: (v: boolean) => void;
-  requireSupervisorPin: boolean;
-  supervisorPin: string;
-  setSupervisorPin: (v: string) => void;
   pinError: string;
   setPinError: (v: string) => void;
   onSubmitSettle: VanSettleTabProps['onSubmitSettle'];
@@ -28,8 +24,6 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
   onUnloadRemainingChange,
   nightStockApproved,
   setNightStockApproved,
-  supervisorPin,
-  setSupervisorPin,
   pinError,
   setPinError,
   onSubmitSettle,
@@ -39,10 +33,10 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
   onOpenStockAudit,
   t,
 }) => {
-  // INV-VAN-SELF-SETTLE-PIN-REQUIRED: driver-phone settlement ALWAYS enforces
-  // supervisor PIN or admin password on the backend regardless of the legacy
-  // tenant toggle, so the UI must always render the approval input.
-  const enforceSupervisorPin = true;
+  // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): the rep
+  // settles alone — no supervisor PIN input and no PIN gate here. The
+  // backend reads no PIN on the driver settle path; control is the
+  // admin's post-close review.
   return (
     <>
         {/* Unload Remaining Inventory Checkbox */}
@@ -69,11 +63,11 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
           </label>
         </div>
 
-        {/* INV-VAN-SELF-SETTLE-PIN-REQUIRED: explicit supervisor approval
-        to keep remaining stock in the van overnight. Shown only when
+        {/* INV-VAN-REP-SELF-SETTLE-NO-PIN: the rep's own declaration to
+        keep remaining stock in the van overnight. Shown only when
         stock would stay in the van (not unloading). Defaults off — the
-        supervisor ticks it and authorizes it with the PIN; without it
-        the settlement is refused (NIGHT_STOCK_UNAPPROVED). */}
+        rep ticks it himself; without it the settlement is refused
+        (NIGHT_STOCK_UNAPPROVED). The retention is reviewed after close. */}
         {!unloadRemaining && inventory.length > 0 && (
           <div
             style={{
@@ -94,82 +88,10 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
               style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#170e5e' }}
             />
             <label htmlFor="nightStockCheck" style={{ fontSize: '11.5px', fontWeight: 700, color: '#92400e', cursor: 'pointer' }}>
-              {t('delivery_reps.van_settle_tab.nightStockApprovalLabel', "إبقاء البضاعة المتبقية في السيارة لليوم التالي بموافقة صريحة من المشرف (يُعتمد برمز PIN المشرف)")}
+              {t('delivery_reps.van_settle_tab.nightStockApprovalLabel', "إبقاء البضاعة المتبقية في السيارة لليوم التالي بإقرار المندوب (تُراجَع بعد الإغلاق)")}
             </label>
           </div>
         )}
-
-        {/* Maker-Checker Supervisor PIN Authorization for Final Settlement */}
-        {enforceSupervisorPin && (
-          <div
-            style={{
-              backgroundColor: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: '10px',
-              padding: '10px 12px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-              boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-            }}
-          >
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '8px',
-                  backgroundColor: '#eef2ff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <ShieldCheckIcon size={16} color="#170e5e" strokeWidth={2} />
-              </div>
-              <div>
-                <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#170e5e' }}>
-                  {t('delivery_reps.van_settle_tab.s54', "رمز اعتماد المشرف أو أمين الخزينة (Supervisor PIN):")}
-                </div>
-                <div style={{ fontSize: '10px', color: '#64748b' }}>
-                  {t('delivery_reps.van_settle_tab.s55', "إلزامي لإبراء العهدة واستلام الكاش طبقاً لمبدأ فصل المهام الرقابي (Maker-Checker)")}
-                </div>
-              </div>
-            </div>
-            <input
-              id="supervisor_pin_input"
-              name="supervisor_authorization_pin"
-              type="password"
-              autoComplete="new-password"
-              data-lpignore="true"
-              data-form-type="other"
-              maxLength={64}
-              value={supervisorPin}
-              onChange={(e) => {
-                setSupervisorPin(e.target.value);
-                if (pinError) setPinError('');
-              }}
-              placeholder={t('delivery_reps.van_settle_tab.s56', "PIN أو كلمة مرور المشرف")}
-              style={{
-                width: '150px',
-                height: '36px',
-                borderRadius: '8px',
-                border: '1.5px solid #cbd5e1',
-                fontSize: '13px',
-                fontWeight: 700,
-                textAlign: 'center',
-                padding: '0 8px',
-                backgroundColor: '#ffffff',
-                color: '#0f172a',
-                boxSizing: 'border-box',
-                outline: 'none',
-              }}
-            />
-          </div>
-        )}
-
         {pinError && (
           <div
             style={{
@@ -190,10 +112,6 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
         <Button
           variant="primary"
           onClick={() => {
-            if (enforceSupervisorPin && !supervisorPin.trim()) {
-              setPinError(t('delivery_reps.van_settle_tab.s57', "يرجى إدخال الرمز السري للمشرف أو أمين الخزينة (PIN) لاعتماد تصفية اليومية واستلام الكاش"));
-              return;
-            }
             if (inventory.length > 0) {
               const uncounted = inventory.filter((inv) => {
                 const raw = countedStockMap[inv.productId];
@@ -214,7 +132,7 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
               countedQty: Number(countedStockMap[inv.productId]),
             }));
 
-            onSubmitSettle(supervisorPin.trim() || undefined, countedStockArray, !unloadRemaining && nightStockApproved);
+            onSubmitSettle(undefined, countedStockArray, !unloadRemaining && nightStockApproved);
           }}
           disabled={isSubmitting}
           style={{
@@ -228,8 +146,6 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
         >
           {isSubmitting
             ? t('delivery_reps.van_settle_tab.s58', "جاري التصفية والتوريد...")
-            : enforceSupervisorPin
-            ? t('delivery_reps.van_settle_tab.s59', "تأكيد التصفية واعتماد الـ PIN وتوريد الكاش")
             : t('delivery_reps.van_settle_tab.s60', "تأكيد التصفية وإغلاق اليومية وتوريد الكاش")}
         </Button>
     </>

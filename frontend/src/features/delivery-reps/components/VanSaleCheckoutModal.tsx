@@ -344,10 +344,6 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     return isCreditOrSplitDebt && Boolean(customer?.id) && (!customer?.creditLimit || Number(customer.creditLimit) <= 0);
   }, [isCreditOrSplitDebt, customer?.id, customer?.creditLimit]);
 
-  const isNewCustomerCredit = useMemo(() => {
-    return isCreditOrSplitDebt && !customer?.id && Boolean(newCustomerName && newCustomerName.trim());
-  }, [isCreditOrSplitDebt, customer?.id, newCustomerName]);
-
   const isCardPayment = paymentMethod === 'card';
   const isElectronicWalletPayment = paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash';
 
@@ -423,10 +419,12 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       return;
     }
 
-    if (isNewCustomerCredit && !supervisorPin.trim()) {
-      setValidationError('البيع الآجل لعميل جديد غير مسجل مسبقاً يتطلب إدخال الرمز السري للمشرف (PIN) لمنع المديونيات الوهمية.');
-      return;
-    }
+    // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a credit
+    // sale to a new (unregistered) customer no longer demands a
+    // supervisor PIN — the rep sells on credit alone; the backend
+    // never blocked it. The discount-cap, bonus, card/wallet,
+    // geofence, credit-exceeded and cash-only gates below still
+    // require a PIN.
 
     if (isCardPayment) {
       if (!supervisorPin.trim()) {
@@ -482,8 +480,6 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         ? transferReference.trim()
         : isDiscountAboveCap
         ? 'اعتماد خصم يتجاوز حد المندوب'
-        : isNewCustomerCredit
-        ? 'اعتماد بيع آجل لعميل جديد'
         : isCashOnlyCustomerCredit
         ? 'اعتماد بيع آجل لعميل نقدي'
         : (hasBonusItems ? 'اعتماد صرف بونص عيني مجاني' : undefined),
@@ -639,7 +635,6 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         <VanCheckoutPinAlert
           isCreditExceeded={isCreditExceeded}
           isCashOnlyCustomerCredit={isCashOnlyCustomerCredit}
-          isNewCustomerCredit={isNewCustomerCredit}
           isCardPayment={isCardPayment}
           isElectronicWalletPayment={isElectronicWalletPayment}
           isDiscountAboveCap={isDiscountAboveCap}
@@ -649,7 +644,6 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           hasBonusItems={hasBonusItems}
           isGeofenceBlocked={isGeofenceBlocked}
           geofenceDistance={geofenceDistance}
-          newCustomerName={newCustomerName}
           t={t}
           supervisorPin={supervisorPin}
           setSupervisorPin={setSupervisorPin}

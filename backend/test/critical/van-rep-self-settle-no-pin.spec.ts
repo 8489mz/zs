@@ -1,54 +1,62 @@
 /*
- * New file: backend/test/critical/van-self-settle-pin-required.spec.ts
+ * Renamed file: backend/test/critical/van-rep-self-settle-no-pin.spec.ts
+ * (was van-self-settle-pin-required.spec.ts).
  *
- * WHAT THIS PINS (INV-VAN-SELF-SETTLE-PIN-REQUIRED): self-settlement by
- * the rep was the default. The supervisor-PIN requirement defaulted to
- * false (no settings row meant no PIN), the driver settle endpoint
- * called settleTrip with authContext=undefined whenever no PIN was
- * supplied so the maker-checker check never ran, the controller
- * auto-approved night stock from `!unloadRemainingToWarehouse`, and
- * the rep's own phone decided chargeStockVarianceToRep (default true
- * in the UI) — the person charged decided whether his own shortage was
- * charged or waived (1160 rep receivable vs 7200 warehouse loss).
+ * WHAT THIS PINS (INV-VAN-REP-SELF-SETTLE-NO-PIN, user order
+ * 2026-12-03): the rep settles his own trip alone from the driver
+ * portal, WITHOUT a supervisor PIN. The driver settle endpoint reads
+ * no PIN and verifies none (a PIN sent by an older phone build is
+ * ignored), builds no supervisor authContext, and the service's
+ * maker-checker check does not run on this path — control is the
+ * admin's post-close review. The settlement records supervisor_id
+ * NULL and the approval method 'unrecorded'. What stays
+ * supervisor-only: the rep never decides whether his own shortage is
+ * charged or waived, and night stock without the rep's explicit
+ * retention tick is still refused (NIGHT_STOCK_UNAPPROVED).
  *
  * WHAT IS DRIVEN (real PGlite, real service + real driver controller —
  * the only stubs are the two seams the production code itself owns:
  * stubbed postVanTripSettlement/postVanStockTransfer on the posting
  * service, and a stubbed driver-token verifier for the controller):
- * (1) the PIN requirement defaults to true with no settings row, and
- *     only an explicit false disables it (unparseable values fail
- *     closed to true);
- * (2) a driver settle with no PIN is refused SETTLEMENT_REQUIRES_SUPERVISOR_PIN;
- * (3) a driver settle with the rep's own admin credential is refused
- *     MAKER_CHECKER_SELF_APPROVAL;
- * (4) a driver settle with a valid supervisor PIN settles and runs
- *     maker-checker — PIN mode carries no attribution, so the trip
- *     records NO settler id (honest null, not the first supervisor);
- * (5) maker == checker is refused at the service level too;
+ * (1) the PIN-requirement setting query is unchanged: it defaults to
+ *     true with no settings row, and only an explicit false disables
+ *     it (unparseable values fail closed to true) — the driver
+ *     endpoint simply no longer consults it;
+ * (2) a driver settle with NO PIN settles; the trip records NO
+ *     settler id and NO supervisor id (honest nulls);
+ * (3) a driver settle carrying the rep's own admin credential as the
+ *     PIN settles too — the PIN is ignored, so there is no
+ *     MAKER_CHECKER_SELF_APPROVAL refusal on this path anymore;
+ * (4) a driver settle carrying a valid supervisor PIN settles as
+ *     well — the PIN is ignored, not verified — and still records NO
+ *     settler id and NO supervisor id;
+ * (5) maker == checker is STILL refused at the service level when an
+ *     authContext identifies the rep as the actor (the admin-path
+ *     protection is untouched);
  * (6) a rep-supplied chargeStockVarianceToRep=false on the driver path
  *     is ignored: the stock shortage stays pending on the rep and the
- *     posting is told to charge him (fail closed);
+ *     posting is told to charge him (fail closed) — no PIN needed;
  * (7) the admin settle path is unchanged: a supervisor decision of
  *     false waives the shortage, true charges it;
- * (8) night stock without explicit approval is refused
- *     NIGHT_STOCK_UNAPPROVED, and with explicit approval + PIN it
+ * (8) night stock without the rep's explicit retention tick is
+ *     refused NIGHT_STOCK_UNAPPROVED, and with the tick (no PIN) it
  *     settles with night_stock_approved recorded (approved_by null:
- *     PIN mode carries no attribution);
+ *     no supervisor approves it anymore);
  * (9) a legacy direct service call without authContext still settles
  *     (documented boundary: the four live-Postgres e2e suites call
  *     settleTrip that way; enforcement lives at the HTTP boundary and
  *     a future service-level guard must update those callers first).
  *
- * VERIFICATION (INV-VAN-SUPERVISOR-PIN-AUTHORIZED, F6): the plaintext
- * PIN comparison is gone — verifySupervisorPin now goes through the
- * shared authorizeManagerSecret rule. The fixtures moved with it: the
- * supervisor PIN is a bcrypt managerPin in settings, and the rep's
- * own credential is his admin login password (bcrypt). A plaintext
- * users.pin would never approve; PIN-mode approval attributes to no
+ * VERIFICATION (INV-VAN-SUPERVISOR-PIN-AUTHORIZED, F6): the shared
+ * authorizeManagerSecret rule is untouched — the fixtures still seed
+ * the bcrypt managerPin and the rep's own admin login password
+ * (bcrypt), so cases (3) and (4) prove the PIN is ignored rather
+ * than removed from the fixtures. PIN-mode approval attributes to no
  * user, so settled_by / supervisor_id / night_stock_approved_by are
- * null on PIN-approved settles. The frontend removal of the rep-side
- * checkbox is not driven here (no frontend runner in this VM); it is
- * verified by code inspection.
+ * null on driver settles. The frontend removal of the rep-side PIN
+ * input is not driven here (no frontend runner in this VM); it is
+ * verified by code inspection and by the settle-submit source pin
+ * below.
  */
 
 import 'reflect-metadata';
@@ -109,13 +117,17 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, display_name text, phone text, role text, pin text, pin_hash text, password_hash text, password_salt text, permissions_json text, is_active boolean DEFAULT true);
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, pin_hash text, vehicle_plate text, van_location_id bigint, employee_id bigint, national_id text, is_van_rep boolean DEFAULT false, updated_at timestamptz DEFAULT NOW());
     CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, assigned_rep_id bigint, van_location_id bigint, current_odometer numeric, plate_number text);
-    CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, end_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, cash_refunds numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, variance numeric DEFAULT 0, stock_variance_amount numeric DEFAULT 0, stock_variance_details text, night_stock_approved boolean, night_stock_approved_by bigint, night_stock_notes text, distance_km numeric, notes text, opened_at timestamptz, submitted_at timestamptz, closed_at timestamptz, settled_by bigint, supervisor_id bigint, updated_at timestamptz);
+    CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, end_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, cash_refunds numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, business_day text, submitted_per_day_cash text, variance numeric DEFAULT 0, stock_variance_amount numeric DEFAULT 0, stock_variance_details text, night_stock_approved boolean, night_stock_approved_by bigint, night_stock_notes text, distance_km numeric, notes text, opened_at timestamptz, submitted_at timestamptz, closed_at timestamptz, settled_by bigint, supervisor_id bigint, updated_at timestamptz);
     CREATE TABLE van_trip_expenses (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, amount numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, van_trip_id bigint, customer_id bigint, total numeric DEFAULT 0, status text, payment_type text, payment_channel text, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, van_trip_id bigint, customer_id bigint, amount numeric DEFAULT 0, payment_channel text, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, customer_id bigint, total_amount numeric DEFAULT 0, refund_method text, status text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, name_en text, barcode text, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, stock_qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, is_active boolean DEFAULT true, default_location_id bigint, updated_at timestamptz);
     CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, updated_at timestamptz);
     CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, movement_type text, qty numeric, before_qty numeric, after_qty numeric, reason text, note text, reference_type text, reference_id bigint, created_by bigint, branch_id bigint, location_id bigint, unit_cost numeric, total_cost numeric, created_at timestamptz DEFAULT NOW());
     CREATE TABLE pharmacy_drugs (id bigint PRIMARY KEY, tenant_id text, account_id text, product_id bigint, name text);
     CREATE TABLE pharmacy_batches (id bigint PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number varchar(100) NOT NULL, expiry_date varchar(30) NOT NULL, quantity numeric(14,3) DEFAULT 0 NOT NULL, unit_cost numeric(14,3) DEFAULT 0 NOT NULL, location_id integer, supplier_name varchar(150), status varchar(50) DEFAULT 'active' NOT NULL, notes text, created_at timestamptz DEFAULT NOW() NOT NULL, updated_at timestamptz DEFAULT NOW() NOT NULL);
+    CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, batch_number varchar(100) NOT NULL, expiry_date varchar(30), quantity numeric(14,3) DEFAULT 0 NOT NULL, unit_cost numeric(14,3) DEFAULT 0 NOT NULL, location_id integer, supplier_name varchar(150), status varchar(50) DEFAULT 'active' NOT NULL, notes text, created_at timestamptz DEFAULT NOW() NOT NULL, updated_at timestamptz DEFAULT NOW() NOT NULL);
     CREATE TABLE van_rep_financial_settlements (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, trip_id bigint, entry_type text, amount numeric DEFAULT 0, status text, notes text, settled_at timestamptz, settled_by bigint, settlement_method text, receipt_voucher_no text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
   `);
   return { pg, db };
@@ -382,7 +394,9 @@ async function main(): Promise<void> {
     console.log('  (1) PIN requirement defaults to true passed');
   }
 
-  // (2) Driver settle with no PIN is refused; the trip stays open.
+  // (2) Driver settle with NO PIN settles (user order 2026-12-03);
+  // the trip records NO settler id and NO supervisor id. Restoring
+  // the PIN throw makes this case fail (it expects 'settled').
   {
     const { db } = await makeDb();
     try {
@@ -391,26 +405,26 @@ async function main(): Promise<void> {
       await seedTrip(db, 11);
       const postCalls: unknown[] = [];
       const controller = buildController(buildService(db, postCalls));
-      await assert.rejects(
-        () =>
-          controller.settleTrip('Bearer driver', {
-            tripId: 11,
-            countedCash: 0,
-            unloadRemainingToWarehouse: true,
-          }),
-        /SETTLEMENT_REQUIRES_SUPERVISOR_PIN/,
-      );
-      assert.equal((await tripRow(db, 11)).status, 'open', 'the refused settle leaves the trip open');
-      assert.equal(postCalls.length, 0, 'no posting was attempted');
+      const result = await controller.settleTrip('Bearer driver', {
+        tripId: 11,
+        countedCash: 0,
+        unloadRemainingToWarehouse: true,
+      });
+      assert.equal(result.status, 'settled', 'the no-PIN settle completes');
+      const trip = await tripRow(db, 11);
+      assert.equal(trip.status, 'settled', 'the trip is settled');
+      assert.equal(trip.settled_by, null, 'no supervisor approval means no settler id');
+      assert.equal(trip.supervisor_id, null, 'no supervisor approval means no supervisor id');
+      assert.equal(postCalls.length, 1, 'one settlement posting');
     } finally {
       await db.destroy();
     }
-    console.log('  (2) driver settle without PIN refused passed');
+    console.log('  (2) driver settle without PIN settles passed');
   }
 
-  // (3) Driver settle with the rep's own admin credential is refused
-  // (maker == checker, even when the rep holds an admin role on his
-  // own login).
+  // (3) Driver settle carrying the rep's own admin credential as the
+  // PIN settles too — the PIN is ignored, so there is no
+  // MAKER_CHECKER_SELF_APPROVAL refusal on this path anymore.
   {
     const { db } = await makeDb();
     try {
@@ -418,27 +432,23 @@ async function main(): Promise<void> {
       await seedRep(db);
       await seedTrip(db, 11);
       const controller = buildController(buildService(db, []));
-      await assert.rejects(
-        () =>
-          controller.settleTrip('Bearer driver', {
-            tripId: 11,
-            countedCash: 0,
-            unloadRemainingToWarehouse: true,
-            supervisorPin: '1111',
-          }),
-        /MAKER_CHECKER_SELF_APPROVAL/,
-      );
-      assert.equal((await tripRow(db, 11)).status, 'open', 'the self-approved settle leaves the trip open');
+      const result = await controller.settleTrip('Bearer driver', {
+        tripId: 11,
+        countedCash: 0,
+        unloadRemainingToWarehouse: true,
+        supervisorPin: '1111',
+      });
+      assert.equal(result.status, 'settled', 'the settle completes with the rep credential ignored');
+      assert.equal((await tripRow(db, 11)).status, 'settled', 'the trip is settled');
     } finally {
       await db.destroy();
     }
-    console.log('  (3) driver settle with the rep’s own PIN refused passed');
+    console.log('  (3) driver settle with the rep’s own PIN ignored passed');
   }
 
-  // (4) Driver settle with a valid supervisor PIN settles and runs
-  // maker-checker. PIN mode carries no attribution, so the trip
-  // records NO settler id (honest null — the old "first supervisor
-  // by id" attribution was false and is gone).
+  // (4) Driver settle carrying a valid supervisor PIN settles as well
+  // — the PIN is ignored, not verified — and still records NO
+  // settler id and NO supervisor id (no approval exists to attribute).
   {
     const { db } = await makeDb();
     try {
@@ -452,15 +462,15 @@ async function main(): Promise<void> {
         unloadRemainingToWarehouse: true,
         supervisorPin: '4321',
       });
-      assert.equal(result.status, 'settled', 'the supervisor-PIN settle completes');
+      assert.equal(result.status, 'settled', 'the settle completes with the supervisor PIN ignored');
       const trip = await tripRow(db, 11);
       assert.equal(trip.status, 'settled', 'the trip is settled');
-      assert.equal(trip.settled_by, null, 'PIN mode attributes the approval to no user');
-      assert.equal(trip.supervisor_id, null, 'PIN mode records no supervisor id');
+      assert.equal(trip.settled_by, null, 'no approval means no settler id');
+      assert.equal(trip.supervisor_id, null, 'no approval means no supervisor id');
     } finally {
       await db.destroy();
     }
-    console.log('  (4) driver settle with supervisor PIN settles passed');
+    console.log('  (4) driver settle with supervisor PIN ignored passed');
   }
 
   // (5) Maker == checker is refused at the service level too: the
@@ -528,7 +538,6 @@ async function main(): Promise<void> {
         unloadRemainingToWarehouse: true,
         countedStock: [{ productId: 1, countedQty: 8 }],
         chargeStockVarianceToRep: false,
-        supervisorPin: '4321',
       });
       assert.equal(result.status, 'settled', 'the settle completes');
       assert.equal(result.stockVarianceAmount, 10, 'the shortage is 2 units at cost 5');
@@ -621,10 +630,11 @@ async function main(): Promise<void> {
     console.log('  (7b) admin settle charge decision honored passed');
   }
 
-  // (8) Night stock without explicit approval is refused, even with a
-  // valid supervisor PIN; with explicit approval + PIN it settles and
-  // records the approval. Both sub-cases share one DB (the refusal
-  // leaves trip 11 open and the stock untouched).
+  // (8) Night stock without the rep's explicit retention tick is
+  // refused — the refusal is the engine's, not a PIN gate; with the
+  // tick (no PIN) it settles and records the approval. Both
+  // sub-cases share one DB (the refusal leaves trip 11 open and the
+  // stock untouched).
   {
     const { db } = await makeDb();
     try {
@@ -641,7 +651,6 @@ async function main(): Promise<void> {
             countedCash: 0,
             unloadRemainingToWarehouse: false,
             countedStock: [{ productId: 1, countedQty: 10 }],
-            supervisorPin: '4321',
           }),
         /NIGHT_STOCK_UNAPPROVED/,
       );
@@ -652,45 +661,46 @@ async function main(): Promise<void> {
         unloadRemainingToWarehouse: false,
         countedStock: [{ productId: 1, countedQty: 10 }],
         nightStockApproved: true,
-        supervisorPin: '4321',
       });
       assert.equal(result.status, 'settled', 'the approved night-stock settle completes');
       const trip = await tripRow(db, 12);
       assert.equal(trip.night_stock_approved, true, 'night stock approval is recorded');
-      assert.equal(trip.night_stock_approved_by, null, 'PIN mode attributes the approval to no user');
+      assert.equal(trip.night_stock_approved_by, null, 'no supervisor approves it anymore');
     } finally {
       await db.destroy();
     }
     console.log('  (8a) night stock without explicit approval refused passed');
-    console.log('  (8b) night stock with explicit approval + PIN settles passed');
+    console.log('  (8b) night stock with explicit approval (no PIN) settles passed');
   }
 
-  // Source pins: the invariant name is present in every touched
-  // production file, the driver endpoint no longer derives night stock
-  // approval from unload, and the rep-side checkbox is gone from the
-  // settle tab. (The ARCHITECTURE_INVARIANTS.md entry itself is owned
-  // by the coordinator and is not pinned here.)
+  // Source pins: the new invariant name is present in every touched
+  // production file, the driver endpoint carries no PIN gate anymore,
+  // and the rep-side PIN input is gone from the settle tab. The
+  // ARCHITECTURE_INVARIANTS.md entry itself is pinned exactly once
+  // below (the per-spec pattern); the old entry stays superseded.
   {
     const here = __dirname;
-    const serviceSource = readFileSync(
-      resolve(here, '../../src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip.service.ts'),
-      'utf8',
-    );
-    assert.ok(serviceSource.includes('INV-VAN-SELF-SETTLE-PIN-REQUIRED'), 'service names the invariant');
-    assert.ok(
-      serviceSource.includes('chargeStockVarianceDecidedBySupervisor'),
-      'service carries the supervisor-decision flag',
+    const invariants = readFileSync(resolve(here, '../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
+    assert.equal(
+      invariants.match(/INV-VAN-REP-SELF-SETTLE-NO-PIN/g)?.length ?? 0,
+      1,
+      'the new invariant entry must exist exactly once',
     );
     const controllerSource = readFileSync(
       resolve(here, '../../src/modules/delivery-reps/van-sales-driver/van-sales-driver-trips-settle.ts'),
       'utf8',
     );
-    assert.ok(controllerSource.includes('INV-VAN-SELF-SETTLE-PIN-REQUIRED'), 'settle slice names the invariant');
+    assert.ok(controllerSource.includes('INV-VAN-REP-SELF-SETTLE-NO-PIN'), 'settle slice names the invariant');
+    assert.ok(
+      !controllerSource.includes('SETTLEMENT_REQUIRES_SUPERVISOR_PIN'),
+      'the slice no longer throws the PIN refusal',
+    );
+    assert.ok(!controllerSource.includes('verifySupervisorPin'), 'the slice no longer verifies a PIN');
     assert.ok(
       !controllerSource.includes('nightStockApproved: !body.unloadRemainingToWarehouse'),
       'the slice no longer auto-approves night stock',
     );
-    // #51 split: the facade holds 0 INV lines — the 4 SELF-SETTLE-PIN
+    // #51 split: the facade holds 0 INV lines — the 4 SELF-SETTLE
     // lines live in the van-settle slices (S0/S2/S6/S7). Read them.
     const tabSource = [
       'van-settle/van-settle-types.ts',
@@ -702,17 +712,18 @@ async function main(): Promise<void> {
         readFileSync(resolve(here, `../../../frontend/src/features/delivery-reps/components/${rel}`), 'utf8'),
       )
       .join('\n');
-    assert.ok(tabSource.includes('INV-VAN-SELF-SETTLE-PIN-REQUIRED'), 'settle tab names the invariant');
+    assert.ok(tabSource.includes('INV-VAN-REP-SELF-SETTLE-NO-PIN'), 'settle tab names the invariant');
     assert.ok(!tabSource.includes('setChargeStockVarianceToRep'), 'the rep-side charge checkbox is gone');
+    assert.ok(!tabSource.includes('enforceSupervisorPin'), 'the settle tab no longer enforces a PIN');
     const pageSource = readFileSync(
       resolve(here, '../../../frontend/src/features/delivery-reps/pages/van-sales-mobile/useVanSettle.tsx'),
       'utf8',
     );
-    assert.ok(pageSource.includes('INV-VAN-SELF-SETTLE-PIN-REQUIRED'), 'mobile page names the invariant');
+    assert.ok(pageSource.includes('INV-VAN-REP-SELF-SETTLE-NO-PIN'), 'mobile page names the invariant');
     console.log('  source pins passed');
   }
 
-  console.log('Van self-settle PIN-required tests passed');
+  console.log('Van rep self-settle no-PIN tests passed');
   process.exit(0);
 }
 

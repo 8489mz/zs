@@ -43,7 +43,7 @@
  *   behavior, not introduced here).
  * - No end-to-end HTTP or live-Postgres run here: the controller call
  *   site and the settle/sale/collection/expense paths are covered by
- *   the migrated regression specs (van-self-settle-pin-required,
+ *   the migrated regression specs (van-rep-self-settle-no-pin,
  *   van-field-noncash-evidence); the live-Postgres e2e suites still
  *   carry plaintext PIN fixtures and need migration when run live.
  */

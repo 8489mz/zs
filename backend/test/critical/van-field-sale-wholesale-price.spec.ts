@@ -36,6 +36,14 @@
  * The absolute +/-0.05 client-price tolerance is unchanged; only the
  * higher-client-price branch is skipped for the wholesale tier.
  *
+ * CASE 4 (INV-VAN-REP-SELF-SETTLE-NO-PIN, user order 2026-12-03): this
+ * spec also carries the service-level proof that a credit sale to a NEW
+ * (unregistered) customer succeeds with no supervisor PIN — it reuses
+ * this harness because it is the wired field-sale harness. Restoring
+ * any of the three removed backend gates (the ad-hoc creation throw,
+ * the phantom-credit throw, the cash-only refusal for field-created
+ * customers) fails it.
+ *
  * HARNESS: the real VanSalesService + the real
  * AccountingPostingService on PGlite, same harness as
  * van-field-sale-book-digits.spec.ts (tenant foundation stubbed
@@ -351,7 +359,42 @@ async function main(): Promise<void> {
     }
   }
 
-  // 4. Source pin: the wholesale branch, tier and guard skip live in
+  // 4. INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a credit
+  // sale to a NEW (unregistered) customer succeeds with NO supervisor
+  // PIN — the customer is created ad hoc by the rep and the sale posts
+  // on credit (retail price, since credit_price is 0 for this product).
+  // Restoring any of the three removed backend gates fails this case.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db, 'EGP');
+      await seedProduct(db, 101, 12, 10, 0, 5, 100);
+      const service = buildService(db);
+      const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 1,
+        paymentMethod: 'credit',
+        customerName: 'محل جديد',
+        items: [{ productId: 101, qty: 2, unitPrice: 12 }],
+      });
+      assert.equal(res.total, 24);
+      assert.equal(res.creditOwed, 24);
+      assert.equal(res.customerName, 'محل جديد');
+      const cust = (await (db as any)
+        .selectFrom('customers')
+        .select(['id', 'name', 'balance', 'credit_limit', 'customer_type', 'metadata'])
+        .where('name', '=', 'محل جديد')
+        .executeTakeFirstOrThrow()) as any;
+      assert.equal(Number(cust.balance), 24);
+      assert.equal(Number(cust.credit_limit), 0);
+      assert.equal(cust.customer_type, 'cash');
+      const meta = JSON.parse(cust.metadata);
+      assert.equal(meta.created_by_rep_id, 1);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // 5. Source pin: the wholesale branch, tier and guard skip live in
   // executeFieldSaleInternal.
   // File #52 split: executeFieldSaleInternal now lives in the S1 slice —
   // the slice file IS the method, so the pin reads it to EOF.

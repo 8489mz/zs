@@ -196,11 +196,11 @@ export class VanTripPinGatesService {
   /**
    * Checks whether the tenant requires supervisor PIN authorization for settling van trips.
    * Configurable via system settings (vanSettlementRequireSupervisorPin).
-   * INV-VAN-SELF-SETTLE-PIN-REQUIRED: the PIN is required by DEFAULT
-   * (fail closed). Only an explicit false setting disables it — a
-   * missing row or an unparseable value never silently turns the PIN
-   * off, because the driver settle endpoint must never let a rep
-   * self-settle his own trip.
+   * Retained as a settings query (the admin console and the active-trip
+   * response still read it); the driver settle endpoint no longer
+   * consults it — the rep settles alone without a PIN, and control is
+   * the admin's post-close review. The fail-closed default stays: a
+   * missing row or an unparseable value still reads as PIN required.
    */
   async isSupervisorPinRequiredForSettlement(tenantId: string): Promise<boolean> {
     const row = await this.anyDb

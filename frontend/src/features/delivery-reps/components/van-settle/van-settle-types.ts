@@ -65,18 +65,17 @@ export interface VanSettleTabProps {
   onFillPerDayWithDue?: () => void;
   unloadRemaining: boolean;
   onUnloadRemainingChange: (val: boolean) => void;
-  // INV-VAN-SELF-SETTLE-PIN-REQUIRED: no charge/waive argument — the
+  // INV-VAN-REP-SELF-SETTLE-NO-PIN: no charge/waive argument — the
   // rep's phone never sends that decision; a shortage stays pending
   // until a supervisor decides from the admin side. nightStockApproved
-  // is the supervisor's explicit approval (authorized by the PIN) to
-  // keep remaining stock in the van overnight instead of unloading it.
+  // is the rep's own declaration to keep remaining stock in the van
+  // overnight instead of unloading it (reviewed after close).
   onSubmitSettle: (
     supervisorPin?: string,
     countedStock?: { productId: number; countedQty: number }[],
     nightStockApproved?: boolean,
   ) => void;
   isSubmitting: boolean;
-  requireSupervisorPin?: boolean;
   isBlindSettlement?: boolean;
 }
 
