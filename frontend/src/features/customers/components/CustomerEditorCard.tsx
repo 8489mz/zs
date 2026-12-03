@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
@@ -18,6 +18,8 @@ import type { Customer } from '@/types/domain';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { useCustomerProfile } from '@/features/customers/constants/customer-profiles';
 import { deliveryRepsApi, type DeliveryRep } from '@/shared/api/delivery-reps.api';
+import { toast } from '@/shared/components/system-alert';
+import { hasRouteScheduleToApply } from './CustomerForm';
 import { priceListsApi } from '@/features/sales';
 import { customersApi } from '@/shared/api/customers.api';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
@@ -44,6 +46,24 @@ interface RepScheduleItem {
   repId: number;
   repName: string;
   days: string[];
+}
+
+// INV-CUSTOMER-EDIT-ROUTE-PERSISTS (round 4, package 1): the
+// Distribution values staged here at submit time for the post-save
+// route-schedule write (see the mutation onSuccess below). The update
+// payload already carries them in metadata; this write is what
+// applies them to the routes table the same way the create form does.
+interface PendingRouteSchedule {
+  customerId: number;
+  route?: string;
+  assignedRepId?: number | null;
+  assignedRepIds?: number[];
+  assignedRepName?: string;
+  visitDays?: string[];
+  locationUrl?: string;
+  customerCode?: string;
+  district?: string;
+  repSchedules?: RepScheduleItem[];
 }
 
 /* F14 (van trial problem 16): the opening-balance input below is
@@ -111,7 +131,42 @@ export function CustomerEditorCard({
     defaultValues: { name: '', phone: '', address: '', balance: 0, type: 'cash', creditLimit: 0 },
   });
 
-  const mutation = useUpdateCustomerMutation(customer?.id ? String(customer.id) : undefined, onSaved);
+  // INV-CUSTOMER-EDIT-ROUTE-PERSISTS: staged Distribution values for
+  // the post-save route-schedule write (set in onSubmit, consumed in
+  // the mutation onSuccess below).
+  const pendingRouteScheduleRef = useRef<PendingRouteSchedule | null>(null);
+
+  const mutation = useUpdateCustomerMutation(customer?.id ? String(customer.id) : undefined, async () => {
+    // INV-CUSTOMER-EDIT-ROUTE-PERSISTS (round 4, package 1): the edit
+    // path never ran the route-schedule write the create form runs, so
+    // a route/rep set in the routes table (or typed in this form)
+    // never came back through the edit save — the form reopened empty.
+    // Apply the staged Distribution values once the update succeeds,
+    // mirroring CustomerForm's create path. A failed write warns but
+    // never undoes the saved customer; the supervisor can still set
+    // the route from the routes table. The values are read from the
+    // ref (staged in onSubmit), never from the closure, so a
+    // re-render between submit and success cannot stale them.
+    const pending = pendingRouteScheduleRef.current;
+    pendingRouteScheduleRef.current = null;
+    if (pending && hasRouteScheduleToApply(pending)) {
+      try {
+        await deliveryRepsApi.setCustomerRouteSchedule(pending.customerId, {
+          route: pending.route,
+          assignedRepId: pending.assignedRepId ?? null,
+          assignedRepIds: pending.assignedRepIds,
+          assignedRepName: pending.assignedRepName,
+          visitDays: pending.visitDays,
+          locationUrl: pending.locationUrl,
+          customerCode: pending.customerCode,
+          repSchedules: pending.repSchedules,
+        });
+      } catch {
+        toast.warning('تم حفظ العميل لكن تعذر تطبيق خط السير — حدده من جدول الخطوط');
+      }
+    }
+    onSaved?.();
+  });
   useUnsavedChangesGuard(Boolean(customer) && form.formState.isDirty && !mutation.isPending);
 
   useEffect(() => {
@@ -242,6 +297,27 @@ export function CustomerEditorCard({
         rep_schedules: useRepSpecificSchedules ? finalRepSchedules : [],
       },
     };
+
+    // INV-CUSTOMER-EDIT-ROUTE-PERSISTS: stage the Distribution values
+    // for the post-save route-schedule write (consumed in the mutation
+    // onSuccess). The update payload already carries them in metadata;
+    // this is what applies them to the routes table.
+    if (customer?.id) {
+      const meta = payload.metadata || {};
+      const trimmed = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+      pendingRouteScheduleRef.current = {
+        customerId: Number(customer.id),
+        route: trimmed(meta.route),
+        assignedRepId: selectedRepIds.length > 0 ? selectedRepIds[0] : null,
+        assignedRepIds: selectedRepIds,
+        assignedRepName: repNames.length > 0 ? repNames.join(' ، ') : undefined,
+        visitDays: finalVisitDays,
+        locationUrl: trimmed(meta.location_url),
+        customerCode: trimmed(meta.customer_code),
+        district: trimmed(meta.district),
+        repSchedules: useRepSpecificSchedules ? finalRepSchedules : [],
+      };
+    }
 
     mutation.mutate(payload);
   };

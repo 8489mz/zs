@@ -32,13 +32,31 @@ const DEFAULT_VALUES = { name: '', phone: '', address: '', balance: 0, type: 'ca
  * dropped before this package, because the guard only looked at
  * route/rep. The backend stores the code in metadata.customer_code
  * (van-routes-supervisor.slice.ts).
+ *
+ * INV-CUSTOMER-EDIT-ROUTE-PERSISTS (round 4, package 1 — the P7
+ * follow-up): visit days, a location URL or a district entered alone
+ * were still dropped by the same guard, which only looked at
+ * route/rep/code. The guard now fires for those too. The write itself
+ * carries no district field (SetCustomerRouteScheduleDto has none) —
+ * the district reaches the server through the update/create metadata
+ * payload; the guard firing re-applies the other values with it.
  */
 export function hasRouteScheduleToApply(values: {
   route?: string;
   assignedRepId?: number | null;
   customerCode?: string;
+  visitDays?: string[];
+  locationUrl?: string;
+  district?: string;
 }): boolean {
-  return Boolean(values.route || values.assignedRepId || values.customerCode);
+  return Boolean(
+    values.route ||
+      values.assignedRepId ||
+      values.customerCode ||
+      (values.visitDays && values.visitDays.length > 0) ||
+      values.locationUrl ||
+      values.district,
+  );
 }
 
 export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {

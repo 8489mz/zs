@@ -17,19 +17,24 @@ import { customerFormSchema } from '@/features/customers/schemas/customer.schema
 import { createTestQueryClient } from '@/test/test-query-client';
 import type { Customer } from '@/types/domain';
 
-const { mockBalances, mockMutate } = vi.hoisted(() => ({
+const { mockBalances, mockMutate, mockSetRouteSchedule, captured } = vi.hoisted(() => ({
   mockBalances: vi.fn(),
   mockMutate: vi.fn(),
+  mockSetRouteSchedule: vi.fn(),
+  captured: { onSuccess: undefined as unknown as (() => Promise<void> | void) | undefined },
 }));
 
 vi.mock('@/features/customers/hooks/useCustomerActions', () => ({
-  useUpdateCustomerMutation: () => ({
-    mutate: mockMutate,
-    isPending: false,
-    isError: false,
-    isSuccess: false,
-    error: null,
-  }),
+  useUpdateCustomerMutation: (_customerId: unknown, onSuccess: unknown) => {
+    captured.onSuccess = onSuccess as (() => Promise<void> | void) | undefined;
+    return {
+      mutate: mockMutate,
+      isPending: false,
+      isError: false,
+      isSuccess: false,
+      error: null,
+    };
+  },
 }));
 
 vi.mock('@/shared/hooks/use-catalog-queries', () => ({
@@ -37,7 +42,7 @@ vi.mock('@/shared/hooks/use-catalog-queries', () => ({
 }));
 
 vi.mock('@/shared/api/delivery-reps.api', () => ({
-  deliveryRepsApi: { list: vi.fn().mockResolvedValue([]) },
+  deliveryRepsApi: { list: vi.fn().mockResolvedValue([]), setCustomerRouteSchedule: mockSetRouteSchedule },
 }));
 
 vi.mock('@/shared/api/customers.api', () => ({
@@ -148,5 +153,69 @@ describe('CustomerEditorCard negative stored balance (F14)', () => {
         creditLimit: 0,
       }).success,
     ).toBe(false);
+  });
+});
+
+/* INV-CUSTOMER-EDIT-ROUTE-PERSISTS (round 4, package 1): the edit form
+ * never ran the route-schedule write the create form runs, so a
+ * route/rep set in the routes table (live trial emad 2026-12-03:
+ * C-3069 → Mohsen, خط اختبار 1, Thursday) never came back through
+ * the edit save and the form reopened empty. The card now stages the
+ * Distribution values at submit time and applies them with
+ * setCustomerRouteSchedule once the update succeeds (mirroring the
+ * create path); a failed write warns but never undoes the save. The
+ * mocked update hook never fires its own onSuccess, so the test
+ * invokes the card's wrapped callback the way the real hook would —
+ * before this package the card passed onSaved straight through, so
+ * the captured callback is not a function and the write never fires.
+ * The update payload itself (metadata + priceListId carried) is
+ * pinned by customer-form-route-schedule.spec.ts. */
+describe('CustomerEditorCard edit post-save route write', () => {
+  // The Customer type carries no metadata field; the card reads it
+  // off the row, so the fixture carries it through a cast.
+  const routeCustomer = {
+    ...storedZeroCustomer,
+    metadata: {
+      route: 'خط اختبار 1',
+      district: 'حي الزهور',
+      location_url: 'https://maps.google.com/?q=30,31',
+      customer_code: 'C-3069',
+      visit_days: ['Thursday'],
+      visit_day: 'Thursday',
+      assigned_rep_ids: [5],
+      assigned_rep_id: 5,
+    },
+  } as Customer;
+
+  it('applies the routes-table assignment after a successful edit save', async () => {
+    mockBalances.mockResolvedValue([{ ...routeCustomer, balance: 0 }]);
+    mockMutate.mockClear();
+    mockSetRouteSchedule.mockClear();
+    mockSetRouteSchedule.mockResolvedValue({ ok: true });
+
+    renderCard(routeCustomer);
+
+    // Prefill from metadata: the routes-table assignment shows in the
+    // form before the save.
+    await screen.findByDisplayValue('خط اختبار 1');
+
+    fireEvent.click(screen.getByRole('button', { name: /حفظ تعديلات المحل/ }));
+
+    await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
+
+    expect(captured.onSuccess).toBeTypeOf('function');
+    await captured.onSuccess!();
+
+    expect(mockSetRouteSchedule).toHaveBeenCalledTimes(1);
+    expect(mockSetRouteSchedule).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({
+        route: 'خط اختبار 1',
+        assignedRepIds: [5],
+        visitDays: ['Thursday'],
+        locationUrl: 'https://maps.google.com/?q=30,31',
+        customerCode: 'C-3069',
+      }),
+    );
   });
 });
