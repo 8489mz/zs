@@ -264,6 +264,12 @@ export interface RequisitionItemRecord {
   pieces?: number;
   packingText?: string;
   warehouseAvailQty?: number;
+  /** On-hand qty at the source warehouse (Money-5: the first of the three labelled numbers). */
+  onHandQty?: number;
+  /** Reserved qty at the source warehouse. */
+  reservedQty?: number;
+  /** Orders still holding part of the reserved qty (display only). */
+  reservedHolds?: VanLoadReservedHold[];
   sourceWarehouseId?: number;
   sourceWarehouseName?: string;
 }
