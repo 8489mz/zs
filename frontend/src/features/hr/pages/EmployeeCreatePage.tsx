@@ -35,6 +35,27 @@ export function EmployeeCreatePage() {
   const [submitError, setSubmitError] = useState('');
   const [andAddAnother, setAndAddAnother] = useState(false);
 
+  // INV-HR-EMPLOYEE-SUBMIT-ERROR-VISIBLE: a rejected submit must be VISIBLE.
+  // The gate used to only setSubmitError, while the error box renders at the
+  // very bottom of this long page and the Save buttons sit at the top — so
+  // creating an employee with salary 0 silently did nothing visible. Every
+  // submit failure now goes through fail(): inline error + error toast +
+  // scroll into view + focus the offending field.
+  function fail(message: string, fieldId?: string) {
+    setSubmitError(message);
+    toast.error(message);
+    const field = fieldId ? document.getElementById(fieldId) : null;
+    field?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    field?.focus();
+    // The error box only exists in the DOM after the state settles, so bring
+    // it into view on the next frame as well.
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        document.getElementById('employee-create-submit-error')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      });
+    }
+  }
+
   const workspace = useHrWorkspace({ page: 1, pageSize: 200 });
   const mutations = useHrMutations();
   const departments = useMemo(() => workspace.departments.data?.rows || [], [workspace.departments.data?.rows]);
@@ -91,18 +112,18 @@ export function EmployeeCreatePage() {
     const expectedDailyHours = expectedDailyHoursText ? Number(expectedDailyHoursText) : 0;
     const graceMinutes = graceMinutesText ? Number(graceMinutesText) : 0;
 
-    if (!firstName) { setSubmitError('الاسم الأول مطلوب.'); return; }
-    if (!mobile) { setSubmitError('الموبايل مطلوب.'); return; }
-    if (!hireDate) { setSubmitError('تاريخ التعيين مطلوب.'); return; }
-    if (nationalId && !/^\d{6,20}$/.test(nationalId)) { setSubmitError('رقم الهوية أو الإقامة يجب أن يكون من 6 إلى 20 رقمًا.'); return; }
-    if (Number.isNaN(baseSalary)) { setSubmitError('الراتب الأساسي يجب أن يكون رقمًا صحيحًا.'); return; }
-    if (draft.compensationType === 'hourly' && !(hourlyRate > 0)) { setSubmitError('أجر الساعة مطلوب للموظف بالأجر بالساعة.'); return; }
-    if (draft.compensationType === 'monthly' && !(baseSalary > 0)) { setSubmitError('لازم تسجل الراتب الشهري قبل إضافة الموظف علشان كشف المرتبات ما يطلعش صفر.'); return; }
+    if (!firstName) { fail('الاسم الأول مطلوب.', 'employee-first-name'); return; }
+    if (!mobile) { fail('الموبايل مطلوب.', 'employee-mobile'); return; }
+    if (!hireDate) { fail('تاريخ التعيين مطلوب.', 'employee-hire-date'); return; }
+    if (nationalId && !/^\d{6,20}$/.test(nationalId)) { fail('رقم الهوية أو الإقامة يجب أن يكون من 6 إلى 20 رقمًا.', 'employee-national-id'); return; }
+    if (Number.isNaN(baseSalary)) { fail('الراتب الأساسي يجب أن يكون رقمًا صحيحًا.', 'employee-base-salary'); return; }
+    if (draft.compensationType === 'hourly' && !(hourlyRate > 0)) { fail('أجر الساعة مطلوب للموظف بالأجر بالساعة.', 'employee-hourly-rate'); return; }
+    if (draft.compensationType === 'monthly' && !(baseSalary > 0)) { fail('لازم تسجل الراتب الشهري قبل إضافة الموظف علشان كشف المرتبات ما يطلعش صفر.', 'employee-base-salary'); return; }
     if ((draft.compensationType === 'monthly' || contractType) && !currencyCode) {
-      setSubmitError('حدد العملة في إعدادات المنشأة قبل إنشاء العقد.');
+      fail('حدد العملة في إعدادات المنشأة قبل إنشاء العقد.');
       return;
     }
-    if (expectedDailyHoursText && !(expectedDailyHours > 0 && expectedDailyHours <= 24)) { setSubmitError('ساعات العمل المتوقعة يجب أن تكون أكبر من صفر وحتى 24 أو تُترك فارغة.'); return; }
+    if (expectedDailyHoursText && !(expectedDailyHours > 0 && expectedDailyHours <= 24)) { fail('ساعات العمل المتوقعة يجب أن تكون أكبر من صفر وحتى 24 أو تُترك فارغة.', 'employee-expected-daily-hours'); return; }
 
     try {
       const result = await mutations.saveEmployee.mutateAsync({ payload: { employeeNo: normalizeArabicDigits(String(draft.employeeNo || '').trim()) || undefined, firstName, lastName: String(draft.lastName || '').trim() || undefined, nationalId: nationalId || undefined, mobile, initialContractBaseSalary: (draft.compensationType === 'monthly' || contractType) ? baseSalary : undefined, initialContractType: contractType || 'standard', initialContractCurrency: currencyCode || undefined, status: draft.status, departmentId: toId(draft.departmentId), jobTitleId: toId(draft.jobTitleId), positionId: toId(draft.positionId), hireDate, notes: String(draft.notes || '').trim() || undefined, compensationType: draft.compensationType, payFrequency: draft.payFrequency, hourlyRate: draft.compensationType === 'hourly' ? hourlyRate : undefined, expectedDailyHours: draft.compensationType === 'hourly' && expectedDailyHoursText ? expectedDailyHours : undefined, scheduledCheckInTime: draft.scheduledCheckInTime || undefined, scheduledCheckOutTime: draft.scheduledCheckOutTime || undefined, graceMinutes, overtimePolicy: draft.overtimePolicy, attendancePolicy: draft.attendancePolicy, commissionType: draft.commissionType, commissionValue: draft.commissionValue ? Number(draft.commissionValue) : undefined, commissionTarget: draft.commissionTarget ? Number(draft.commissionTarget) : undefined, delayPolicy: draft.delayPolicy, hasSocialInsurance: draft.hasSocialInsurance, hasIncomeTax: draft.hasIncomeTax, bankName: String(draft.bankName || '').trim() || undefined, bankAccountNumber: String(draft.bankAccountNumber || '').trim() || undefined, iban: String(draft.iban || '').trim() || undefined, bankSwiftCode: String(draft.bankSwiftCode || '').trim() || undefined, annualLeaveBalance: draft.annualLeaveBalance ? Number(draft.annualLeaveBalance) : 21, insuranceSalary: draft.insuranceSalary ? Number(normalizeNumberText(draft.insuranceSalary)) : undefined } });
@@ -128,7 +149,7 @@ export function EmployeeCreatePage() {
         navigate('/hr/employees');
       }
     } catch (error) {
-      setSubmitError(getErrorMessage(error, 'تعذر حفظ الموظف.'));
+      fail(getErrorMessage(error, 'تعذر حفظ الموظف.'));
     }
   }
 
@@ -193,6 +214,7 @@ export function EmployeeCreatePage() {
                 <div>
                   <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('hr.employee_create_page.s8', "الاسم الأول")} <span style={{ color: '#dc2626' }}>*</span></label>
                   <input
+                    id="employee-first-name"
                     value={draft.firstName}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -220,6 +242,7 @@ export function EmployeeCreatePage() {
                 <div>
                   <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('hr.employee_create_page.s12', "الموبايل")} <span style={{ color: '#dc2626' }}>*</span></label>
                   <input
+                    id="employee-mobile"
                     value={draft.mobile}
                     onChange={(e) => setDraft((current) => ({ ...current, mobile: e.target.value }))}
                     placeholder="01xxxxxxxxx"
@@ -232,6 +255,7 @@ export function EmployeeCreatePage() {
                 <div style={{ gridColumn: 'span 2' }}>
                   <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('hr.employee_create_page.s13', "رقم الهوية الوطنية / الإقامة")}</label>
                   <input
+                    id="employee-national-id"
                     value={draft.nationalId}
                     onChange={(e) => setDraft((current) => ({ ...current, nationalId: e.target.value }))}
                     placeholder={t('hr.employee_create_page.s14', "اختياري - من 6 إلى 20 رقمًا")}
@@ -286,8 +310,9 @@ export function EmployeeCreatePage() {
                 {draft.compensationType === 'monthly' ? (
                   <>
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('hr.employee_create_page.s24', "الراتب الأساسي الشهري (")}{getGlobalCurrencySymbol()})</label>
+                      <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('hr.employee_create_page.s24', "الراتب الأساسي الشهري (")}{getGlobalCurrencySymbol()}) <span style={{ color: '#dc2626' }}>*</span></label>
                       <input
+                        id="employee-base-salary"
                         inputMode="decimal"
                         min="0"
                         value={draft.baseSalary}
@@ -313,6 +338,7 @@ export function EmployeeCreatePage() {
                     <div>
                       <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('hr.employee_create_page.s27', "أجر الساعة (")}{getGlobalCurrencySymbol()}) <span style={{ color: '#dc2626' }}>*</span></label>
                       <input
+                        id="employee-hourly-rate"
                         inputMode="decimal"
                         min="0"
                         value={draft.hourlyRate}
@@ -325,6 +351,7 @@ export function EmployeeCreatePage() {
                     <div>
                       <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('hr.employee_create_page.s28', "ساعات العمل اليومية (اختياري)")}</label>
                       <input
+                        id="employee-expected-daily-hours"
                         inputMode="decimal"
                         min="0"
                         value={draft.expectedDailyHours}
@@ -412,6 +439,7 @@ export function EmployeeCreatePage() {
                     </button>
                   </div>
                   <input
+                    id="employee-hire-date"
                     type="date"
                     value={draft.hireDate}
                     onChange={(e) => setDraft((current) => ({ ...current, hireDate: e.target.value }))}
@@ -615,7 +643,7 @@ export function EmployeeCreatePage() {
               />
             </div>
 
-            {submitError ? <div className="error-box" style={{ margin: 0 }}>{submitError}</div> : null}
+            {submitError ? <div id="employee-create-submit-error" className="error-box" style={{ margin: 0 }}>{submitError}</div> : null}
 
             <div className="actions compact-actions" style={{ justifyContent: 'flex-start', gap: '10px', marginTop: '4px' }}>
               <Button
