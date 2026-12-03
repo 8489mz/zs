@@ -65,6 +65,34 @@ export class TrialBalanceService {
 
     const sums = await sumsQuery.execute();
 
+    // Money-2+3 (read-side only): the customer-leg net of the 1130
+    // receivable control account — posted 1130 lines with
+    // partner_type 'customer', under the same as-of / branch filters
+    // as the row totals. The engine derives the custody legs as
+    // total − customer. No journal line is touched.
+    let receivableSplitInput: { accountId: number; customer: number } | undefined;
+    const receivableAccount = accounts.find((acc) => String(acc.code) === '1130');
+    if (receivableAccount) {
+      let legsQuery = this.db
+        .selectFrom('journal_entry_lines as jel')
+        .innerJoin('journal_entries as je', 'je.id', 'jel.journal_entry_id')
+        .select(sql<number>`COALESCE(SUM(jel.debit - jel.credit), 0)`.as('customer_net'))
+        .where('je.tenant_id', '=', tenantId)
+        .where('jel.tenant_id', '=', tenantId)
+        .where('je.status', '=', 'posted')
+        .where('je.entry_date', '<=', targetDate)
+        .where('jel.account_id', '=', Number(receivableAccount.id))
+        .where('jel.partner_type', '=', 'customer');
+      if (params.branchId) {
+        legsQuery = legsQuery.where('jel.branch_id', '=', params.branchId);
+      }
+      const legsRow = await legsQuery.executeTakeFirst();
+      receivableSplitInput = {
+        accountId: Number(receivableAccount.id),
+        customer: Number(legsRow?.customer_net || 0),
+      };
+    }
+
     const y = targetDate.getFullYear();
     const m = String(targetDate.getMonth() + 1).padStart(2, '0');
     const d = String(targetDate.getDate()).padStart(2, '0');
@@ -83,6 +111,7 @@ export class TrialBalanceService {
         totalCredit: Number(row.total_credit),
       })),
       digits,
+      receivableSplitInput,
     );
   }
 }

@@ -803,6 +803,7 @@ export class VanExpensesPackagingCustomersService {
         'doc_no as docNo',
         'created_at as saleDate',
         'payment_type as paymentType',
+        'van_trip_id as vanTripId',
         sql<number>`cast(total as numeric)`.as('total'),
         sql<number>`cast(coalesce(paid_amount, 0) as numeric)`.as('paidAmount'),
         sql<number>`cast(total - coalesce(paid_amount, 0) as numeric)`.as('remaining'),
@@ -967,15 +968,31 @@ export class VanExpensesPackagingCustomersService {
         oldestOverdueDays,
       },
       packagingBalance: Array.isArray(packaging) ? packaging : packaging?.packages || [],
-      recentSales: recentSales.map((s: any) => ({
-        id: Number(s.id),
-        docNo: String(s.docNo || `INV-${s.id}`),
-        saleDate: s.saleDate,
-        paymentType: s.paymentType,
-        total: Number(s.total || 0),
-        paidAmount: Number(s.paidAmount || 0),
-        remaining: Number(s.remaining || 0),
-      })),
+      recentSales: recentSales.map((s: any) => {
+        const total = Number(s.total || 0);
+        // Money-2+3 (read-side only, never rewrites the stored
+        // paid_amount): a cash van sale stores paid_amount 0 — the
+        // cash sits in rep custody until trip settlement — so the
+        // statement must not show it as customer debt. A cash sale
+        // on a van trip reads as paid in full (paidAmount = total,
+        // remaining = 0), mirroring the driver sales list, which
+        // already treats a cash sale with no stored payment as paid.
+        // A cash sale with no trip (COD delivery, cash not yet
+        // collected) keeps its stored amounts.
+        const isCashVanSale = s.paymentType === 'cash' && s.vanTripId != null;
+        const paidAmount = isCashVanSale
+          ? Math.max(Number(s.paidAmount || 0), total)
+          : Number(s.paidAmount || 0);
+        return {
+          id: Number(s.id),
+          docNo: String(s.docNo || `INV-${s.id}`),
+          saleDate: s.saleDate,
+          paymentType: s.paymentType,
+          total,
+          paidAmount,
+          remaining: isCashVanSale ? 0 : Number(s.remaining || 0),
+        };
+      }),
       recentCollections: collectionsList,
     };
   }

@@ -22,6 +22,17 @@ export interface TrialBalanceSumsInput {
   totalCredit: number;
 }
 
+/* Money-2+3 (INV-VAN-CUSTODY-GL-SPLIT-STATEMENT-PAID): the customer-leg
+ * net of the receivable control account (1130), read-side input for
+ * the split. The service sums posted 1130 lines with partner_type
+ * 'customer' under the same as-of / branch filters as the row totals;
+ * the engine derives custody as total − customer, so the split always
+ * reconciles to the row total. */
+export interface ReceivableSplitInput {
+  accountId: number;
+  customer: number;
+}
+
 export interface TrialBalanceRow {
   id: number;
   code: string;
@@ -34,6 +45,8 @@ export interface TrialBalanceRow {
   debit: number;
   /** Net credit balance (0 when the account nets to debit or zero). */
   credit: number;
+  /** 1130 only: customer legs vs rep-custody legs vs row total. */
+  receivableSplit?: { customer: number; custody: number; total: number };
 }
 
 export interface TrialBalanceReportData {
@@ -58,6 +71,7 @@ export function buildTrialBalance(
   accounts: TrialBalanceAccountInput[],
   sums: TrialBalanceSumsInput[],
   digits: MoneyDigits = 2,
+  receivableSplitInput?: ReceivableSplitInput,
 ): TrialBalanceReportData {
   const sumsByAccountId = new Map<number, { debit: number; credit: number }>();
   for (const row of sums) {
@@ -72,7 +86,7 @@ export function buildTrialBalance(
     .map((acc) => {
       const s = sumsByAccountId.get(Number(acc.id)) || { debit: 0, credit: 0 };
       const net = toMoney(s.debit - s.credit, digits);
-      return {
+      const row: TrialBalanceRow = {
         id: Number(acc.id),
         code: String(acc.code),
         nameAr: String(acc.nameAr || ''),
@@ -83,6 +97,19 @@ export function buildTrialBalance(
         debit: net > 0 ? net : 0,
         credit: net < 0 ? toMoney(-net, digits) : 0,
       };
+      // The 1130 split attaches to the receivable control account
+      // only, and only when the service supplied the customer-leg
+      // net. Custody is total − customer by construction, so the
+      // split can never disagree with the row total.
+      if (
+        receivableSplitInput &&
+        Number(acc.id) === Number(receivableSplitInput.accountId) &&
+        String(acc.code) === '1130'
+      ) {
+        const customer = toMoney(receivableSplitInput.customer, digits);
+        row.receivableSplit = { customer, custody: toMoney(net - customer, digits), total: net };
+      }
+      return row;
     });
 
   const totalDebit = toMoney(
