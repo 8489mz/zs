@@ -211,6 +211,23 @@ describe('CashDrawerFormsPanel close card expected-cash rows (I25)', () => {
     expect(screen.queryByText('تحصيلات عملاء نقدي')).toBeNull();
     expect(screen.queryByText('نقدية فواتير ملغاة')).toBeNull();
   });
+
+  it('shows wallet and instapay sales totals alongside cash and visa in manager close summary', () => {
+    render(
+      <CloseHarness
+        shift={{
+          ...closeShiftWithTotals,
+          cashSalesTotal: 1850,
+          cardSalesTotal: 550,
+          walletSalesTotal: 550,
+          instapaySalesTotal: 1000,
+          shiftSalesTotal: 3950,
+        }}
+      />,
+    );
+    expect(screen.getByText('محافظ إلكترونية')).toBeTruthy();
+    expect(screen.getByText('تحويلات إنستاباي')).toBeTruthy();
+  });
 });
 
 describe('CashDrawerFormsPanel movement types', () => {

@@ -194,7 +194,9 @@ export function TreasuryExpenseEntryCard({ expenseForm, setExpenseForm, branches
                 ? 'يُخصم من الخزينة الرئيسية ولا يؤثر على درج الكاشير'
                 : ownOpenDrawer.hasOpenShift && ownOpenDrawer.canShowBalance
                   ? `المتاح في الدرج (${ownOpenDrawer.shiftDocNo}): ${formatCurrency(ownOpenDrawer.availableCash)}`
-                  : undefined
+                  : !ownOpenDrawer.canShowBalance
+                    ? 'متاح للكاشير الصرف من درج ورديته فقط — للصرف من الخزينة الرئيسية يُسجّل بحساب المدير'
+                    : undefined
             }
           >
             <CustomSelect

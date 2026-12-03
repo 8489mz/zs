@@ -35,6 +35,39 @@ interface ExpensesResponse {
   };
 }
 
+export interface TreasuryCashBankAccount {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  accountType: string;
+  normalBalance: string;
+  balance: number;
+  isActive: boolean;
+  flags?: {
+    isCashBank?: boolean;
+  };
+}
+
+export interface CreateTreasuryTransferPayload {
+  fromAccountId: number;
+  toAccountId: number;
+  amount: number;
+  requestKey: string;
+  note?: string;
+}
+
+export interface CreateTreasuryTransferResponse {
+  ok?: boolean;
+  transferId?: number;
+  journalEntryId?: number;
+  idempotent?: boolean;
+}
+
+interface TreasuryAccountsResponse {
+  accounts?: TreasuryCashBankAccount[];
+}
+
 export const treasuryApi = {
   list: async (params: TreasuryTransactionsQueryParams = {}) => {
     const response = await http<TreasuryTransactionsResponse>(`/api/treasury-transactions${buildQueryString(params as Record<string, string | number | undefined | null>)}`);
@@ -89,4 +122,27 @@ export const treasuryApi = {
   createExpense: (payload: unknown) => http('/api/expenses', { method: 'POST', body: JSON.stringify(payload) }),
   cancelExpense: (id: string | number, payload: { reason?: string } = {}) =>
     http(`/api/expenses/${id}/cancel`, { method: 'POST', body: JSON.stringify(payload) }),
+  listCashBankAccounts: async (): Promise<TreasuryCashBankAccount[]> => {
+    const response = await http<TreasuryAccountsResponse>('/api/accounting/accounts');
+    const rows = Array.isArray(response.accounts) ? response.accounts : [];
+    return rows
+      .filter(
+        (account) =>
+          account?.flags?.isCashBank === true &&
+          account.isActive !== false &&
+          account.accountType === 'asset' &&
+          account.normalBalance === 'debit',
+      )
+      .sort((a, b) => {
+        const rank = (code: string) => (code === '1110' ? 0 : code === '1111' ? 1 : 2);
+        const diff = rank(String(a.code || '')) - rank(String(b.code || ''));
+        if (diff !== 0) return diff;
+        return String(a.code || '').localeCompare(String(b.code || ''));
+      });
+  },
+  createTransfer: (payload: CreateTreasuryTransferPayload) =>
+    http<CreateTreasuryTransferResponse>('/api/treasury/transfers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

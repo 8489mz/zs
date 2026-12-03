@@ -3,7 +3,10 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/shared/components/page-header';
+import { Button } from '@/shared/ui/button';
+import { RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import { formatCurrency } from '@/lib/format';
+import { useAuthStore } from '@/stores/auth-store';
 import { useTreasuryPage } from '@/features/treasury/hooks/useTreasuryPage';
 import { useTreasuryPageActions } from '@/features/treasury/hooks/useTreasuryPageActions';
 import {
@@ -12,15 +15,19 @@ import {
 } from '@/features/treasury/lib/treasury-page.helpers';
 import { TreasuryTransactionsCard } from '@/features/treasury/components/TreasuryTransactionsCard';
 import { TreasuryNavTabs } from '@/features/treasury/components/TreasuryNavTabs';
+import { TreasuryTransferModal } from '@/features/treasury/components/TreasuryTransferModal';
 
 export function TreasuryPage() {
   const { t } = useTranslation();
+  const currentUser = useAuthStore((state) => state.user);
+  const canTransferBetweenAccounts = currentUser?.role !== 'cashier';
   const { printMatchingTransactions, exportTransactions: exportTransactionRows } = useTreasuryPageActions();
   const [search, setSearch] = useState('');
   const [txnFilter, setTxnFilter] = useState<TreasuryTransactionFilter>('all');
   const [txnPage, setTxnPage] = useState(1);
   const [txnPageSize, setTxnPageSize] = useState(25);
   const [isExportingTransactions, setIsExportingTransactions] = useState(false);
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
   const { transactionsQuery, transactionRows, transactionSummary, transactionPagination } = useTreasuryPage(
     { page: txnPage, pageSize: txnPageSize, search, filter: txnFilter },
     { page: 1, pageSize: 1, search: '' }
@@ -45,6 +52,16 @@ export function TreasuryPage() {
         title={t('treasury.title', 'الخزينة')}
         description={t('treasury.description', 'حركات وأرصدة الخزينة.')}
         badge={<span className="nav-pill">{t('treasury.financial_transactions', 'الحركات المالية')}</span>}
+        actions={
+          canTransferBetweenAccounts ? (
+            <div className="actions compact-actions">
+              <Button variant="primary" onClick={() => setIsTransferOpen(true)}>
+                <RefreshCwIcon size={15} />
+                <span>تحويل بين الخزائن والحسابات</span>
+              </Button>
+            </div>
+          ) : undefined
+        }
       />
       <TreasuryNavTabs currentTab="treasury" />
       <div className="stats-grid compact-grid treasury-stats-grid">
@@ -70,6 +87,12 @@ export function TreasuryPage() {
           setTxnPage={setTxnPage}
           setTxnPageSize={setTxnPageSize}
         />
+        {canTransferBetweenAccounts ? (
+          <TreasuryTransferModal
+            open={isTransferOpen}
+            onClose={() => setIsTransferOpen(false)}
+          />
+        ) : null}
       </main>
     </div>
   );

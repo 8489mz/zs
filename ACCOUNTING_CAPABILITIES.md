@@ -12,6 +12,14 @@
 
 ## التحديثات الحالية
 
+<a id="cap-shift-close-channels-and-treasury-transfer-ui"></a>
+### إظهار جميع قنوات الدفع عند إغلاق الوردية وتحويلات الخزائن للإدارة (03 December 2026)
+* **حالة القدرة:** منفذة في الفرونت إند مع ربط مباشر بمسار التحويل القائم `POST /api/treasury/transfers` واختبار واجهة مضاف في `frontend/src/features/cash-drawer/components/CashDrawerFormsPanel.spec.tsx` (التحقق الكامل عبر GitHub Actions CI).
+* **السلوك والضوابط:**
+  1. **اكتمال تفصيل طرق الدفع في نافذة إغلاق الوردية للمدير (`CashDrawerFormsPanel.tsx` و`CashDrawerCloseForm.tsx` و`CashDrawerCloseStyleHeader.tsx`):** عرض إجمالي **المحافظ الإلكترونية (`walletSalesTotal`)** و**تحويلات إنستاباي (`instapaySalesTotal`)** جنباً إلى جنب مع النقدي والفيزا وإجمالي الفواتير، مع توضيح أن المدفوعات الإلكترونية والآجلة لا تدخل درج النقدية.
+  2. **توضيح مصدر النقدية للكاشير في شاشة المصروفات (`TreasuryExpenseEntryCard.tsx`):** عرض تلميح واضح للكاشير يبيّن أن الصرف متاح له من درج ورديته فقط وأن الصرف من الخزينة الرئيسية يتم بحساب المدير.
+  3. **نافذة «تحويل بين الخزائن والحسابات» للأدمن في شاشة الخزينة (`TreasuryPage.tsx` و`TreasuryTransferModal.tsx` و`treasury-transfer-request-key.ts` و`shared/api/treasury.api.ts`):** زر ونافذة `StandardDialog` مقتصرة على غير الكاشير (`role !== 'cashier'`) ومربوطة بالمسار الآمن `POST /api/treasury/transfers` مع مفتاح منع تكرار ثابت (`requestKey`)، واختيار افتراضي ذكي (`1110 -> 1111`) مع عرض الرصيد المرحّل المتاح وزر «كامل المتاح» لتسهيل ترحيل الأرصدة التاريخية للخزينة الآمنة أو الإيداعات البنكية بقيد أصل-إلى-أصل دون المساس بالإيرادات أو الورديات.
+
 <a id="cap-cash-drawer-movement-reversal-and-expense-separation"></a>
 ### عكس حركات الدرج النقدية للوردية المفتوحة وفصل حركات الدرج عن المصروفات والإيرادات (02 December 2026)
 * **حالة القدرة:** منفذة في الباك إند والفرونت إند بدون هجرة قاعدة بيانات جديدة (توافق كامل مع المخططات القائمة عبر `to_jsonb(rev)->>'request_key'`)، مع اختبارات تكامل PGlite في `backend/test/critical/cash-drawer-movement-types.spec.ts` واختبارات واجهة في `frontend/src/features/cash-drawer/components/CashDrawerFormsPanel.spec.tsx`.

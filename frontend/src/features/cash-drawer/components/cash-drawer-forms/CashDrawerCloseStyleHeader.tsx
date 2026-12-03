@@ -158,6 +158,8 @@ export function CashDrawerCloseStyleHeader({
             }
             .close-shift-fin-value.tone-green { color: #16a34a; }
             .close-shift-fin-value.tone-blue { color: #2563eb; }
+            .close-shift-fin-value.tone-purple { color: #7c3aed; }
+            .close-shift-fin-value.tone-teal { color: #059669; }
             .close-shift-fin-value.tone-red { color: #dc2626; }
             .close-shift-fin-value.tone-primary { color: #170c5c; }
             .close-shift-fin-footnote {

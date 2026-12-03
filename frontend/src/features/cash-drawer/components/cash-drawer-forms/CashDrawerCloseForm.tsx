@@ -35,6 +35,8 @@ interface CashDrawerCloseFormProps {
   closeOpeningCash: number;
   closeCashSalesTotal: number;
   closeCardSalesTotal: number;
+  closeWalletSalesTotal?: number;
+  closeInstapaySalesTotal?: number;
   closeDeliverySalesTotal: number;
   closeServiceCashTotal: number;
   closeCreditSalesTotal: number;
@@ -69,6 +71,8 @@ export function CashDrawerCloseForm({
   closeOpeningCash,
   closeCashSalesTotal,
   closeCardSalesTotal,
+  closeWalletSalesTotal = 0,
+  closeInstapaySalesTotal = 0,
   closeDeliverySalesTotal,
   closeServiceCashTotal,
   closeCreditSalesTotal,
@@ -283,6 +287,14 @@ export function CashDrawerCloseForm({
                         <span className="close-shift-fin-label">{t('cash_drawer.cash_drawer_forms_panel.s78', "مبيعات فيزا")}</span>
                         <strong className="close-shift-fin-value tone-blue">{formatCurrency(closeCardSalesTotal)}</strong>
                       </div>
+                      <div className="close-shift-fin-item">
+                        <span className="close-shift-fin-label">{t('cash_drawer.cash_drawer_forms_panel.s119', "محافظ إلكترونية")}</span>
+                        <strong className="close-shift-fin-value tone-purple">{formatCurrency(closeWalletSalesTotal)}</strong>
+                      </div>
+                      <div className="close-shift-fin-item">
+                        <span className="close-shift-fin-label">{t('cash_drawer.cash_drawer_forms_panel.s120', "تحويلات إنستاباي")}</span>
+                        <strong className="close-shift-fin-value tone-teal">{formatCurrency(closeInstapaySalesTotal)}</strong>
+                      </div>
                       {closeDeliverySalesTotal > 0 ? (
                         <div className="close-shift-fin-item">
                           <span className="close-shift-fin-label">{t('cash_drawer.cash_drawer_forms_panel.s79', "مبيعات دليفري")}</span>
@@ -363,7 +375,8 @@ export function CashDrawerCloseForm({
                       ) : null}
                     </div>
                     <div className="close-shift-fin-footnote">
-                      {t('cash_drawer.cash_drawer_forms_panel.s90', "النقدية المتوقعة = رصيد الفتح + مبيعات وخدمات النقدي + تحصيلات العملاء + نقدية الفواتير الملغاة - مرتجعات النقدي + حركات الدرج - المصروفات - دفعات الموردين.")}
+                      {t('cash_drawer.cash_drawer_forms_panel.s90', "النقدية المتوقعة = رصيد الفتح + مبيعات وخدمات النقدي + تحصيلات العملاء + نقدية الفواتير الملغاة - مرتجعات النقدي + حركات الدرج - المصروفات - دفعات الموردين.")}{' '}
+                      {t('cash_drawer.cash_drawer_forms_panel.s121', "(مبيعات الفيزا والمحافظ وإنستاباي والآجل تُحتسب ضمن إجمالي المبيعات ولا تدخل درج النقدية.)")}
                     </div>
                   </div>
                 ) : null}

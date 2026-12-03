@@ -61,6 +61,8 @@ export function CashDrawerFormsPanel(props: CashDrawerFormsPanelProps) {
   const selectedCloseShift = props.openOptions.find((shift) => String(shift.id) === String(props.closeForm.watch('shiftId'))) || null;
   const closeCashSalesTotal = Number(selectedCloseShift?.cashSalesTotal || 0);
   const closeCardSalesTotal = Number(selectedCloseShift?.cardSalesTotal || 0);
+  const closeWalletSalesTotal = Number(selectedCloseShift?.walletSalesTotal || 0);
+  const closeInstapaySalesTotal = Number(selectedCloseShift?.instapaySalesTotal || 0);
   const closeCreditSalesTotal = Number(selectedCloseShift?.creditSalesTotal || 0);
   const closeDeliverySalesTotal = Number(selectedCloseShift?.deliverySalesTotal || 0);
   const closeShiftSalesTotal = Number(selectedCloseShift?.shiftSalesTotal || 0);
@@ -266,6 +268,8 @@ export function CashDrawerFormsPanel(props: CashDrawerFormsPanelProps) {
             closeOpeningCash={closeOpeningCash}
             closeCashSalesTotal={closeCashSalesTotal}
             closeCardSalesTotal={closeCardSalesTotal}
+            closeWalletSalesTotal={closeWalletSalesTotal}
+            closeInstapaySalesTotal={closeInstapaySalesTotal}
             closeDeliverySalesTotal={closeDeliverySalesTotal}
             closeServiceCashTotal={closeServiceCashTotal}
             closeCreditSalesTotal={closeCreditSalesTotal}
