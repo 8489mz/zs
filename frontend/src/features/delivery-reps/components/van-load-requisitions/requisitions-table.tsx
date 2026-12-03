@@ -92,7 +92,13 @@ export function RequisitionsTable({
             </thead>
             <tbody>
               {requisitions.map((r) => {
-                const totalReqPieces = (r.requestedItems || []).reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
+                // INV-VAN-LOAD-REQ-PIECES-APPROVED: the list must show what the
+                // supervisor approved for dispatch, not what the rep originally
+                // requested — the details dialog, the dispatch payload and the
+                // printout already read approvedItems first (a pending row has
+                // no approved items yet, so it falls back to the request).
+                const displayItems = (r.approvedItems && r.approvedItems.length > 0 ? r.approvedItems : r.requestedItems) || [];
+                const totalReqPieces = displayItems.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
                 const isPending = r.status === 'pending';
                 const isDispatched = r.status === 'dispatched';
                 const isRejected = r.status === 'rejected';
@@ -118,7 +124,7 @@ export function RequisitionsTable({
                       {r.sourceWarehouseName}
                     </td>
                     <td style={{ padding: '8px 6px', textAlign: 'center', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle' }}>
-                      {(r.requestedItems || []).length} {t('delivery_reps.van_load_requisitions_admin_tab.s30', "صنف")}
+                      {displayItems.length} {t('delivery_reps.van_load_requisitions_admin_tab.s30', "صنف")}
                     </td>
                     <td style={{ padding: '8px 6px', textAlign: 'center', fontWeight: 800, color: '#1e293b', fontSize: '11.5px', verticalAlign: 'middle' }}>
                       {totalReqPieces} {t('delivery_reps.van_load_requisitions_admin_tab.s31', "قطعة")}

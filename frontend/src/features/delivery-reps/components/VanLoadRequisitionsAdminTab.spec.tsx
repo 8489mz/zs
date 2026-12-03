@@ -34,7 +34,7 @@
  * the id-only dispatch path without the review call). The payload
  * builder must strip every display field.
  */
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { VanLoadRequisitionsAdminTab } from './VanLoadRequisitionsAdminTab';
@@ -232,5 +232,63 @@ describe('review payload carries only productId + qty (INV-VAN-LOAD-REVIEW-PAYLO
     expect(payload).toHaveLength(1);
     expect(payload[0]).toEqual({ productId: 37730, qty: 20 });
     expect(Object.keys(payload[0]).sort()).toEqual(['productId', 'qty']);
+  });
+});
+
+describe('requisitions list shows the APPROVED qty, not the requested qty (INV-VAN-LOAD-REQ-PIECES-APPROVED)', () => {
+  // Live emad trial 2026-12-03: REQ-261203-0003 — the rep requested 1 carton,
+  // the supervisor approved 2, the van received 2, but the list column still
+  // said "1 قطعة" because it summed requestedItems and never read
+  // approvedItems (the details dialog, the dispatch payload and the printout
+  // already read approved first).
+  const approvedReq: any = {
+    id: 3,
+    docNo: 'REQ-261203-0003',
+    repId: 41,
+    repName: 'محسن',
+    vehiclePlate: 'اختبار 1234',
+    sourceWarehouseId: 1,
+    sourceWarehouseName: 'المستودع الرئيسي',
+    status: 'dispatched',
+    requestedItems: [
+      { productId: 37730, productName: 'اوزمو 4 صابع 20 قطعه', barcode: '6220000990011', qty: 1 },
+      { productId: 37731, productName: 'صنف اختبار ب', barcode: '6220000990012', qty: 5 },
+    ],
+    approvedItems: [
+      { productId: 37730, productName: 'اوزمو 4 صابع 20 قطعه', barcode: '6220000990011', qty: 2 },
+    ],
+    createdAt: '2026-12-03T12:00:00.000Z',
+  };
+
+  function renderTabWithReqs(reqs: any[]) {
+    const queryClient = createTestQueryClient();
+    mockListRequisitions.mockResolvedValue(reqs);
+    mockGetWarehouses.mockResolvedValue([]);
+    mockGetProducts.mockResolvedValue([]);
+    mockDispatch.mockResolvedValue({ ok: true, requisitionId: 3, tripId: 10, docNo: 'REQ-261203-0003' });
+    mockReject.mockResolvedValue({ ok: true, requisitionId: 3, status: 'rejected' });
+    mockDelete.mockResolvedValue({ ok: true, requisitionId: 3, docNo: 'REQ-261203-0003' });
+    mockSystemConfirm.mockResolvedValue(true);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <VanLoadRequisitionsAdminTab />
+      </QueryClientProvider>,
+    );
+  }
+
+  it('dispatched row shows the approved pieces (2) and approved line count (1)', async () => {
+    renderTabWithReqs([approvedReq]);
+    const row = (await screen.findByText('REQ-261203-0003')).closest('tr') as HTMLElement;
+    expect(within(row).getByText('2 قطعة')).toBeTruthy();
+    expect(within(row).getByText('1 صنف')).toBeTruthy();
+    expect(within(row).queryByText('6 قطعة')).toBeNull();
+    expect(within(row).queryByText('2 صنف')).toBeNull();
+  });
+
+  it('pending row still shows the requested qty while nothing is approved', async () => {
+    renderTab();
+    const row = (await screen.findByText('REQ-261113-0002')).closest('tr') as HTMLElement;
+    expect(within(row).getByText('70 قطعة')).toBeTruthy();
+    expect(within(row).getByText('1 صنف')).toBeTruthy();
   });
 });
