@@ -227,6 +227,18 @@ export const ProductsList: React.FC<ProductsListProps> = ({
               </div>
             </div>
 
+            {/* Money-5: the three labelled numbers + the holding orders, so a drop in the available number reads as reserved stock, not vanished stock. */}
+            {prod.warehouseReserved > 0 && (
+              <div style={{ fontSize: '10.5px', color: '#64748b', lineHeight: 1.5 }}>
+                المخزون: {prod.warehouseStock} • محجوز: {prod.warehouseReserved} • المتاح: {prod.warehouseAvailable}
+                {prod.reservedHolds && prod.reservedHolds.length > 0 && (
+                  <span style={{ color: '#92400e' }}>
+                    {' — '}محجوز لـ: {prod.reservedHolds.map((h) => `${h.docNo} (${h.qty})`).join('، ')}
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* Row 3: Actions / Steppers (Height 28px - 30px) */}
             <div
               style={{

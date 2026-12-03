@@ -116,3 +116,115 @@ export function pendingHoldQtyFor(items: any[], productId: number, warehouseId: 
   }
   return qty;
 }
+
+/**
+ * A sales order still holding reserved stock for a product.
+ * INV-VAN-LOAD-RESERVED-HOLDS (Money-5): the reservation is written
+ * at order creation, before approval, so a pending-approval order
+ * holds exactly like an approved one. The order status is what
+ * decides the hold — reject leaves the line's reserved quantity
+ * stale by design (the lifecycle releases the ledger but never
+ * zeroes the line), so a rejected/cancelled/converted/draft order
+ * must never appear here however large its line qty still reads.
+ * A hold names only part of the reserved total when other reservers
+ * exist (sealed warehouse packages, or a reservation with no order
+ * row): the reserved total is never recomputed from these holds.
+ */
+export interface VanLoadReservedHold {
+  docNo: string;
+  qty: number;
+  status: string;
+  customerName: string;
+  orderSource: string;
+  warehouseLocationId: number | null;
+}
+
+/**
+ * Groups reserved-hold rows per product. One order's lines for the
+ * same product collapse into a single hold (qty summed); rows arrive
+ * ordered by order id, so the holds list in creation order.
+ */
+export function groupReservedHoldRows(rows: any[]): Map<number, VanLoadReservedHold[]> {
+  const byProduct = new Map<number, Map<string, VanLoadReservedHold>>();
+  for (const row of rows || []) {
+    const pid = Number(row.productId);
+    const qty = Number(row.qty || 0);
+    const docNo = String(row.docNo || '');
+    if (!pid || qty <= 0 || !docNo) continue;
+    let perDoc = byProduct.get(pid);
+    if (!perDoc) {
+      perDoc = new Map();
+      byProduct.set(pid, perDoc);
+    }
+    const prev = perDoc.get(docNo);
+    if (prev) {
+      prev.qty += qty;
+    } else {
+      perDoc.set(docNo, {
+        docNo,
+        qty,
+        status: String(row.status || ''),
+        customerName: String(row.customerName || ''),
+        orderSource: String(row.orderSource || ''),
+        warehouseLocationId: row.warehouseLocationId != null ? Number(row.warehouseLocationId) : null,
+      });
+    }
+  }
+  const out = new Map<number, VanLoadReservedHold[]>();
+  for (const [pid, perDoc] of byProduct) out.set(pid, Array.from(perDoc.values()));
+  return out;
+}
+
+/**
+ * The orders still holding reserved stock for the given products:
+ * lines carrying a reserved quantity whose order was never released
+ * (converted / cancelled / rejected / draft orders are excluded —
+ * see the interface note). One query for all products, shared by the
+ * driver form, the admin review list and the pre-sales catalog so
+ * the three screens can never disagree about which documents hold
+ * the stock. Display only — no arithmetic or reservation changes.
+ */
+export async function queryReservedHoldsGrouped(
+  anyDb: any,
+  tenantId: string,
+  productIds: number[],
+): Promise<Map<number, VanLoadReservedHold[]>> {
+  if (!productIds || productIds.length === 0) return new Map();
+  const rows = await anyDb
+    .selectFrom('sales_order_items as soi')
+    .innerJoin('sales_orders as so', 'so.id', 'soi.sales_order_id')
+    .select([
+      'soi.product_id as productId',
+      'so.order_number as docNo',
+      'soi.reserved_quantity as qty',
+      'so.status as status',
+      'so.customer_name as customerName',
+      'so.order_source as orderSource',
+      'so.warehouse_location_id as warehouseLocationId',
+    ])
+    .where('soi.tenant_id', '=', tenantId)
+    .where('so.tenant_id', '=', tenantId)
+    .where('soi.product_id', 'in', productIds)
+    .where('soi.reserved_quantity', '>', 0)
+    .where('so.status', 'not in', ['converted', 'cancelled', 'rejected', 'draft'])
+    .orderBy('so.id', 'asc')
+    .execute()
+    .catch(() => []);
+  return groupReservedHoldRows(rows);
+}
+
+/**
+ * The holds for one product at one warehouse. A hold with no
+ * warehouse on its order (reserved against the unassigned leg) is
+ * shown at every warehouse, because the unassigned leg feeds every
+ * warehouse's available number. No warehouse filter means all holds.
+ */
+export function reservedHoldsFor(
+  grouped: Map<number, VanLoadReservedHold[]>,
+  productId: number,
+  warehouseId?: number | null,
+): VanLoadReservedHold[] {
+  const holds = grouped.get(Number(productId)) || [];
+  if (warehouseId == null) return holds;
+  return holds.filter((h) => h.warehouseLocationId == null || h.warehouseLocationId === Number(warehouseId));
+}

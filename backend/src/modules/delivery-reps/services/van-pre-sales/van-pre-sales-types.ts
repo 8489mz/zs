@@ -10,6 +10,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import type { VanLoadReservedHold } from '../van-load-availability.helper';
 
 export interface PreSalesCatalogItem {
   id: number;
@@ -21,6 +22,8 @@ export interface PreSalesCatalogItem {
   warehouseReserved?: number;
   availableQty: number;
   warehouseAvailable?: number;
+  /** Orders still holding part of the reserved qty (display only — see the helper). */
+  reservedHolds?: VanLoadReservedHold[];
   // INV-REP-SCOPED-DRIVER-READS (M19/D9): the four non-retail prices
   // are present only on staff reads. A driver call (repId present)
   // omits them entirely — the driver sees the retail price only, like

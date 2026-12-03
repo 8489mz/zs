@@ -42,6 +42,9 @@ export function useAdminRequisitionReview(
           return {
             ...line,
             warehouseAvailQty: found.availableQty ?? found.totalStock,
+            onHandQty: found.onHandQty ?? found.totalStock,
+            reservedQty: found.reservedQty ?? 0,
+            reservedHolds: found.reservedHolds ?? line.reservedHolds ?? [],
             warehouseStocks: found.warehouseStocks,
             unit: found.unit || line.unit,
             isWeight: found.isWeight ?? line.isWeight,
@@ -102,6 +105,9 @@ export function useAdminRequisitionReview(
         approvedPieces: appPieces,
         packingText: it.packingText,
         warehouseAvailQty: it.warehouseAvailQty ?? orig?.warehouseAvailQty ?? 0,
+        onHandQty: it.onHandQty ?? orig?.onHandQty ?? 0,
+        reservedQty: it.reservedQty ?? orig?.reservedQty ?? 0,
+        reservedHolds: it.reservedHolds ?? orig?.reservedHolds ?? [],
       };
     });
     setReviewLines(lines);

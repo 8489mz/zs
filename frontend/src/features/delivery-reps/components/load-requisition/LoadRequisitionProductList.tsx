@@ -211,6 +211,18 @@ export function LoadRequisitionProductList({
               </div>
             )}
 
+            {/* Money-5: the three labelled numbers + the holding orders, so a drop in the available number reads as reserved stock, not vanished stock. */}
+            {(prod.reservedQty ?? 0) > 0 && (
+              <div style={{ fontSize: '10.5px', color: '#64748b', lineHeight: 1.5 }}>
+                المخزون: {prod.onHandQty ?? prod.totalStock} • محجوز: {prod.reservedQty} • المتاح: {availQty} {prod.unit}
+                {prod.reservedHolds && prod.reservedHolds.length > 0 && (
+                  <span style={{ color: '#92400e' }}>
+                    {' — '}محجوز لـ: {prod.reservedHolds.map((h) => `${h.docNo} (${h.qty})`).join('، ')}
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* Row 3: Action / Steppers */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginTop: '2px', borderTop: '1px solid #f1f5f9', paddingTop: '4px' }}>
               {totalChosen === 0 ? (

@@ -1,6 +1,7 @@
 import type {
   RepTargetMetrics,
   VanAssignedVehicle,
+  VanLoadReservedHold,
   VanStockItem,
   VanTripSummary,
 } from './van-sales-types-a';
@@ -328,6 +329,8 @@ export interface DriverAvailableProduct {
   reservedQty?: number;
   /** Pending load permits that will draw from the same stock (informational — they reserve nothing). */
   pendingHolds?: VanLoadPendingHold[];
+  /** Orders still holding part of the reserved qty (display only — Money-5). */
+  reservedHolds?: VanLoadReservedHold[];
   warehouseStocks: DriverProductStock[];
   packagingUnit?: { name: string; multiplier: number };
   isWeight?: boolean;

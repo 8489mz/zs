@@ -38,6 +38,33 @@
  * (f) the supplementary-load pre-check uses the same canonical
  *     number — it refuses 19 when 7 are reserved and loads 12.
  *
+ * Money-5 (round 9, P0 #6): the Ozmo readings 4→3→2. Each approved
+ * pre-sales order reserves one carton at CREATION (before approval),
+ * so the available number drops by one carton per order while the
+ * on-hand number does not move — and every van-flow screen showed
+ * the available number ALONE, with no label and no holding document,
+ * so the drop read as stock vanishing. The fix is display-only: the
+ * same three labelled numbers everywhere (on-hand / reserved /
+ * available) plus the holding documents behind the reserved number.
+ * (g) form reserved holds — the Ozmo shape: on-hand 48 pcs (4
+ *     cartons), SO-261203-0012 (pending approval) and SO-261203-0013
+ *     (approved) each reserve 12 pcs: the form shows on-hand 48,
+ *     reserved 24, available 24, and names both orders with qty and
+ *     status — a pending-approval order holds exactly like an
+ *     approved one, because the reservation is written at creation;
+ * (h) admin review list — the same line in listLoadRequisitions
+ *     carries on-hand 48, reserved 24, available 24 and both holds
+ *     (it used to return the available number alone);
+ * (i) pre-sales catalog — the screen the orders are created from
+ *     shows the same three numbers and both holds;
+ * (j) release + unattributed remainder: rejecting SO-0012 through
+ *     the real lifecycle drops it from the holds (reserved 12,
+ *     available 36) even though its lines keep a stale
+ *     reserved quantity — the order STATUS is what excludes it —
+ *     and a reservation with no order row (7 pcs) raises reserved
+ *     to 19 while the holds still sum to 12: holds name a subset
+ *     of reserved, they never recompute it.
+ *
  * NOT DRIVEN: the stuck trial permit REQ-261121-0002 itself (trial
  * data on test10k, not code — no data fix here); true two-connection
  * concurrency (PGlite is single-connection); the frontend screens
@@ -53,6 +80,8 @@ import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import { VanRequisitionsService } from '../../src/modules/delivery-reps/services/van-requisitions.service';
+import { WarehouseCatalogSlice } from '../../src/modules/delivery-reps/services/van-pre-sales/warehouse-catalog';
+import { PreSalesOrderLifecycleSlice } from '../../src/modules/delivery-reps/services/van-pre-sales/pre-sales-order-lifecycle';
 import { TripOpenLoadService } from '../../src/modules/delivery-reps/services/van-trip-lifecycle/trip-open-load.service';
 import {
   getOrCreateVanLocation,
@@ -89,6 +118,22 @@ const adminAuth: any = {
 async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   const pg = new PGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
+  // Each PGlite instance holds WASM memory until closed — Kysely's
+  // destroy alone does not free it, and ten cases on a 6 GB cell OOM
+  // mid-run (the Money-5 extension tripped it at case (g)). Closing
+  // the instance with the connection keeps the peak at one live DB.
+  const origDestroy = db.destroy.bind(db);
+  (db as any).destroy = async () => {
+    try {
+      await origDestroy();
+    } finally {
+      try {
+        await pg.close();
+      } catch {
+        // The dialect already closed the instance — nothing left to free.
+      }
+    }
+  };
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
@@ -96,13 +141,18 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, branch_id bigint, name text, code text, is_active boolean DEFAULT true, location_type text);
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, vehicle_plate text, van_location_id bigint, employee_id bigint, national_id text, is_van_rep boolean DEFAULT false, updated_at timestamptz DEFAULT NOW());
     CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, assigned_rep_id bigint, van_location_id bigint, current_odometer numeric, plate_number text);
+    CREATE TABLE fleet_vehicle_drivers (id bigserial PRIMARY KEY, tenant_id text, account_id text, vehicle_id bigint, rep_id bigint, shift_name text, is_active boolean DEFAULT true);
+    CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
     CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, end_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, business_day date, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, cash_refunds numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, variance numeric DEFAULT 0, stock_variance_amount numeric DEFAULT 0, stock_variance_details text, night_stock_approved boolean, night_stock_approved_by bigint, night_stock_notes text, distance_km numeric, notes text, opened_at timestamptz, submitted_at timestamptz, closed_at timestamptz, settled_by bigint, supervisor_id bigint, updated_at timestamptz);
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text, notes text, rejection_reason text, trip_id bigint, reviewed_by bigint, reviewed_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE suppliers (id bigint PRIMARY KEY, name text);
     CREATE TABLE product_categories (id bigint PRIMARY KEY, name text);
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, name_en text, barcode text, supplier_id bigint, category_id bigint, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, stock_qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, is_active boolean DEFAULT true, default_location_id bigint, metadata text, updated_at timestamptz);
     CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, updated_at timestamptz);
-    CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text, multiplier numeric DEFAULT 1, is_base_unit boolean DEFAULT false);
+    CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text, multiplier numeric DEFAULT 1, is_base_unit boolean DEFAULT false, is_sale_unit_default boolean DEFAULT false);
+    CREATE TABLE product_offers (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, offer_type text, value numeric DEFAULT 0, min_qty numeric, start_date date, end_date date, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, is_active boolean DEFAULT true);
+    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, customer_address text, rep_id bigint, warehouse_location_id bigint, order_source text, payment_terms text, subtotal numeric DEFAULT 0, discount_amount numeric DEFAULT 0, total_amount numeric DEFAULT 0, status text, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, notes text, delivery_date date, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, sales_order_id bigint, product_id bigint, product_name text, unit_name text, unit_multiplier numeric DEFAULT 1, quantity numeric DEFAULT 0, reserved_quantity numeric DEFAULT 0, delivered_quantity numeric DEFAULT 0, unit_price numeric DEFAULT 0, consumer_price numeric, pricing_tier_type text, unit_offer_savings numeric DEFAULT 0, discount numeric DEFAULT 0, total numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
     CREATE TABLE pharmacy_drugs (id bigint PRIMARY KEY, tenant_id text, product_id bigint);
     CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
     CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
@@ -237,6 +287,83 @@ async function formProduct(reqService: any, warehouseId?: number, repId?: number
   const found = (products || []).find((p: any) => Number(p.id) === PRODUCT);
   assert.ok(found, 'the product must be listed by the form');
   return found;
+}
+
+// Money-5 (Ozmo shape): 4 cartons on hand. Mirrors what the
+// pre-sales create path writes — an order row in a holding status,
+// its lines carrying the reserved qty, and the ledger reservation.
+async function setOnHand(db: Kysely<Database>, qty: number): Promise<void> {
+  await (db as any).updateTable('products').set({ stock_qty: qty }).where('id', '=', PRODUCT).execute();
+  await (db as any)
+    .updateTable('product_location_stock')
+    .set({ qty })
+    .where('product_id', '=', PRODUCT)
+    .where('location_id', '=', WAREHOUSE)
+    .execute();
+}
+
+async function seedReservedOrder(db: Kysely<Database>, docNo: string, status: string, qty: number): Promise<number> {
+  const [order] = await (db as any)
+    .insertInto('sales_orders')
+    .values({
+      tenant_id: TENANT,
+      account_id: ACCOUNT,
+      order_number: docNo,
+      customer_id: null,
+      customer_name: 'عميل اختبار',
+      customer_phone: null,
+      customer_address: null,
+      rep_id: REP,
+      warehouse_location_id: WAREHOUSE,
+      order_source: 'pre_sales_rep',
+      payment_terms: 'cash',
+      subtotal: qty * 20,
+      discount_amount: 0,
+      total_amount: qty * 20,
+      status,
+      notes: 'spec order',
+    })
+    .returning(['id'])
+    .execute();
+  const orderId = Number(order.id);
+  await (db as any)
+    .insertInto('sales_order_items')
+    .values({
+      tenant_id: TENANT,
+      account_id: ACCOUNT,
+      sales_order_id: orderId,
+      product_id: PRODUCT,
+      product_name: 'صنف التحميل',
+      unit_name: 'قطعة',
+      unit_multiplier: 1,
+      quantity: qty,
+      reserved_quantity: qty,
+      delivered_quantity: 0,
+      unit_price: 20,
+      pricing_tier_type: 'cash',
+      unit_offer_savings: 0,
+      discount: 0,
+      total: qty * 20,
+    })
+    .execute();
+  await reserveLocationStock(db as any, {
+    tenantId: TENANT,
+    accountId: ACCOUNT,
+    locationId: WAREHOUSE,
+    items: [{ productId: PRODUCT, qty }],
+  });
+  return orderId;
+}
+
+function assertReservedHolds(holds: any[], expected: Array<{ docNo: string; qty: number; status: string }>): void {
+  assert.ok(Array.isArray(holds), 'reservedHolds must be an array, not undefined');
+  assert.equal(holds.length, expected.length, `expected ${expected.length} reserved holds, got ${holds.length}`);
+  for (let i = 0; i < expected.length; i++) {
+    assert.equal(holds[i].docNo, expected[i].docNo, `hold ${i} names the order`);
+    assert.equal(Number(holds[i].qty), expected[i].qty, `hold ${i} qty matches`);
+    assert.equal(holds[i].status, expected[i].status, `hold ${i} status matches`);
+    assert.equal(Number(holds[i].warehouseLocationId), WAREHOUSE, `hold ${i} is at the source warehouse`);
+  }
 }
 
 function assertPreCheckRefusal(error: any, expectedAvailable: number): void {
@@ -557,6 +684,153 @@ async function main(): Promise<void> {
     console.log('  (f) supplementary load uses the same canonical pre-check passed');
   }
 
+  // (g) Money-5, the Ozmo shape: on-hand 48 pcs (4 cartons),
+  // SO-261203-0012 (pending approval) and SO-261203-0013 (approved)
+  // each reserve 12 pcs. The form shows the three labelled numbers
+  // and names both holding orders — a pending-approval order holds
+  // exactly like an approved one, because the reservation is written
+  // at creation, before approval.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await setOnHand(db, 48);
+      await seedReservedOrder(db, 'SO-261203-0012', 'pending_approval', 12);
+      await seedReservedOrder(db, 'SO-261203-0013', 'approved', 12);
+      const reqService = buildReqService(db);
+      const form = await formProduct(reqService, WAREHOUSE);
+      assert.equal(form.onHandQty, 48, 'on-hand is 4 cartons');
+      assert.equal(form.reservedQty, 24, 'reserved is the two cartons held by the orders');
+      assert.equal(form.availableQty, 24, 'available is 2 cartons');
+      assert.equal(form.onHandQty - form.reservedQty, form.availableQty, 'on-hand minus reserved equals available');
+      assertReservedHolds(form.reservedHolds, [
+        { docNo: 'SO-261203-0012', qty: 12, status: 'pending_approval' },
+        { docNo: 'SO-261203-0013', qty: 12, status: 'approved' },
+      ]);
+    } finally {
+      await db.destroy();
+    }
+    console.log('  (g) form shows three numbers + both holding orders passed');
+  }
+
+  // (h) Money-5, admin review list: the same line carries the three
+  // numbers and both holds — it used to return the available number
+  // alone (warehouseAvailQty).
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await setOnHand(db, 48);
+      await seedReservedOrder(db, 'SO-261203-0012', 'pending_approval', 12);
+      await seedReservedOrder(db, 'SO-261203-0013', 'approved', 12);
+      await (db as any)
+        .insertInto('van_load_requisitions')
+        .values({
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'REQ-261203-0009',
+          rep_id: REP,
+          source_warehouse_id: WAREHOUSE,
+          status: 'pending',
+          requested_items: JSON.stringify([{ productId: PRODUCT, qty: 12, sourceWarehouseId: WAREHOUSE }]),
+          approved_items: JSON.stringify([{ productId: PRODUCT, qty: 12, sourceWarehouseId: WAREHOUSE }]),
+          notes: 'spec requisition',
+        })
+        .execute();
+      const reqService = buildReqService(db);
+      const rows = await reqService.listLoadRequisitions(TENANT, {});
+      assert.equal(rows.length, 1, 'one requisition is listed');
+      const line = rows[0].approvedItems[0];
+      assert.equal(line.onHandQty, 48, 'admin line on-hand is 4 cartons');
+      assert.equal(line.reservedQty, 24, 'admin line reserved is the two held cartons');
+      assert.equal(line.warehouseAvailQty, 24, 'admin line available is 2 cartons');
+      assert.equal(line.onHandQty - line.reservedQty, line.warehouseAvailQty, 'the three numbers reconcile');
+      assertReservedHolds(line.reservedHolds, [
+        { docNo: 'SO-261203-0012', qty: 12, status: 'pending_approval' },
+        { docNo: 'SO-261203-0013', qty: 12, status: 'approved' },
+      ]);
+    } finally {
+      await db.destroy();
+    }
+    console.log('  (h) admin review list shows three numbers + both holds passed');
+  }
+
+  // (i) Money-5, pre-sales catalog: the screen the orders are
+  // created from shows the same three numbers and both holds.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await setOnHand(db, 48);
+      await seedReservedOrder(db, 'SO-261203-0012', 'pending_approval', 12);
+      await seedReservedOrder(db, 'SO-261203-0013', 'approved', 12);
+      const catalog = new WarehouseCatalogSlice(db as any);
+      const result = await catalog.listWarehouseCatalog(TENANT, WAREHOUSE, {}, REP);
+      const item = (result.items || []).find((p: any) => Number(p.id) === PRODUCT);
+      assert.ok(item, 'the product must be listed by the catalog');
+      assert.equal(item.stockQty, 48, 'catalog on-hand is 4 cartons');
+      assert.equal(item.reservedQty, 24, 'catalog reserved is the two held cartons');
+      assert.equal(item.availableQty, 24, 'catalog available is 2 cartons');
+      assert.equal(item.stockQty - item.reservedQty, item.availableQty, 'the three numbers reconcile');
+      assertReservedHolds((item as any).reservedHolds, [
+        { docNo: 'SO-261203-0012', qty: 12, status: 'pending_approval' },
+        { docNo: 'SO-261203-0013', qty: 12, status: 'approved' },
+      ]);
+    } finally {
+      await db.destroy();
+    }
+    console.log('  (i) pre-sales catalog shows three numbers + both holds passed');
+  }
+
+  // (j) Money-5, release + unattributed remainder: rejecting
+  // SO-0012 through the real lifecycle drops it from the holds even
+  // though its lines keep a stale reserved quantity (the order
+  // STATUS is what excludes it); a reservation with no order row
+  // raises reserved without adding a hold — holds name a subset of
+  // reserved, they never recompute it.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await setOnHand(db, 48);
+      const order0012 = await seedReservedOrder(db, 'SO-261203-0012', 'pending_approval', 12);
+      await seedReservedOrder(db, 'SO-261203-0013', 'approved', 12);
+      const reqService = buildReqService(db);
+      const lifecycle = new PreSalesOrderLifecycleSlice(db as any);
+      const rejected = await lifecycle.rejectPreSalesOrder(order0012, 1, TENANT, ACCOUNT, 'spec rejection');
+      assert.equal(rejected.status, 'rejected', 'the order is rejected through the real path');
+      const staleLine = await (db as any)
+        .selectFrom('sales_order_items')
+        .select('reserved_quantity')
+        .where('sales_order_id', '=', order0012)
+        .executeTakeFirst();
+      assert.equal(Number(staleLine?.reserved_quantity || 0), 12, 'reject leaves the line qty stale by design');
+      let form = await formProduct(reqService, WAREHOUSE);
+      assert.equal(form.reservedQty, 12, 'reserved drops to the one remaining order');
+      assert.equal(form.availableQty, 36, 'available rises to 3 cartons');
+      assertReservedHolds(form.reservedHolds, [{ docNo: 'SO-261203-0013', qty: 12, status: 'approved' }]);
+      await reserveLocationStock(db as any, {
+        tenantId: TENANT,
+        accountId: ACCOUNT,
+        locationId: WAREHOUSE,
+        items: [{ productId: PRODUCT, qty: 7 }],
+      });
+      form = await formProduct(reqService, WAREHOUSE);
+      assert.equal(form.reservedQty, 19, 'an order-less reservation still raises reserved');
+      assert.equal(form.availableQty, 29, 'available nets it off');
+      assert.equal(form.onHandQty - form.reservedQty, form.availableQty, 'the three numbers still reconcile');
+      assert.equal((form.reservedHolds || []).length, 1, 'no phantom hold is invented for it');
+      assert.equal(
+        (form.reservedHolds || []).reduce((s: number, h: any) => s + Number(h.qty || 0), 0),
+        12,
+        'the listed holds sum to 12, below reserved 19',
+      );
+    } finally {
+      await db.destroy();
+    }
+    console.log('  (j) reject drops the hold, order-less reservation stays unnamed passed');
+  }
+
   // Source pins: the canonical function is defined once in the ledger
   // and both readers call it — the arithmetic is not re-implemented
   // per call site.
@@ -581,6 +855,63 @@ async function main(): Promise<void> {
     assert.ok(tripSource.includes('computeVanLoadAvailableQty'), 'the trip-open pre-check uses the canonical function');
     assert.ok(tripSource.includes('getLocationAvailability'), 'the pre-check reads through the ledger');
     console.log('  source pins passed');
+  }
+
+  // Money-5 source pins: the holding documents come from ONE query
+  // (the shared helper, grouped per product) and all three readers
+  // attach it — the numbers are never re-derived per screen.
+  {
+    const here = __dirname;
+    const helper = readFileSync(
+      resolve(here, '../../src/modules/delivery-reps/services/van-load-availability.helper.ts'),
+      'utf8',
+    );
+    assert.ok(
+      helper.includes('export async function queryReservedHoldsGrouped'),
+      'the helper queries the holding orders',
+    );
+    assert.ok(helper.includes('export function groupReservedHoldRows'), 'the helper groups hold rows per product');
+    assert.ok(helper.includes('VanLoadReservedHold'), 'the helper defines the hold shape');
+    assert.ok(helper.includes('INV-VAN-LOAD-RESERVED-HOLDS'), 'the helper names the invariant');
+    const reqSource = readFileSync(
+      resolve(here, '../../src/modules/delivery-reps/services/van-requisitions.service.ts'),
+      'utf8',
+    );
+    assert.ok(reqSource.includes('reservedHolds'), 'the form and the admin list attach reserved holds');
+    assert.ok(
+      reqSource.includes('queryReservedHoldsGrouped'),
+      'the requisition service reads through the shared helper',
+    );
+    const catalogSource = readFileSync(
+      resolve(here, '../../src/modules/delivery-reps/services/van-pre-sales/warehouse-catalog.ts'),
+      'utf8',
+    );
+    assert.ok(catalogSource.includes('reservedHolds'), 'the pre-sales catalog attaches reserved holds');
+    assert.ok(catalogSource.includes('queryReservedHoldsGrouped'), 'the catalog reads through the shared helper');
+    const productsList = readFileSync(
+      resolve(here, '../../../frontend/src/features/delivery-reps/components/van-pre-sales/products-list.tsx'),
+      'utf8',
+    );
+    assert.ok(productsList.includes('reservedHolds'), 'the pre-sales list renders the holds');
+    assert.ok(productsList.includes('المخزون'), 'the pre-sales list labels the on-hand number');
+    assert.ok(productsList.includes('محجوز'), 'the pre-sales list labels the reserved number');
+    const loadList = readFileSync(
+      resolve(
+        here,
+        '../../../frontend/src/features/delivery-reps/components/load-requisition/LoadRequisitionProductList.tsx',
+      ),
+      'utf8',
+    );
+    assert.ok(loadList.includes('reservedHolds'), 'the driver load list renders the holds');
+    const dispatchModal = readFileSync(
+      resolve(
+        here,
+        '../../../frontend/src/features/delivery-reps/components/van-load-requisitions/review-dispatch-modal.tsx',
+      ),
+      'utf8',
+    );
+    assert.ok(dispatchModal.includes('reservedHolds'), 'the admin dispatch modal renders the holds');
+    console.log('  Money-5 source pins passed');
   }
 
   console.log('van-load-available-qty: all cases passed');

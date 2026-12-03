@@ -2,6 +2,7 @@ import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { listRepUsableWarehouseScope, assertWarehouseInRepScope } from '../van-common.util';
+import { queryReservedHoldsGrouped, reservedHoldsFor } from '../van-load-availability.helper';
 import type { ListWarehouseCatalogQuery, ListWarehouseCatalogResult, PreSalesCatalogItem } from './van-pre-sales-types';
 
 export class WarehouseCatalogSlice {
@@ -156,6 +157,7 @@ export class WarehouseCatalogSlice {
     }
 
     const productIds = rawProducts.map((p: any) => Number(p.id));
+    const reservedHoldsByProduct = await queryReservedHoldsGrouped(this.anyDb, tenantId, productIds);
 
     // Fetch units
     const units = await this.anyDb
@@ -308,6 +310,7 @@ export class WarehouseCatalogSlice {
         warehouseReserved: reserved,
         availableQty: available,
         warehouseAvailable: available,
+        reservedHolds: reservedHoldsFor(reservedHoldsByProduct, pid, targetWhId),
         // INV-REP-SCOPED-DRIVER-READS (M19/D9): driver reads carry no
         // cost/wholesale/credit/consumer price at all — retail only.
         ...(repId != null

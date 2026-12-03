@@ -7,6 +7,8 @@ import { generateDailySequenceNumber, listRepUsableWarehouseScope, assertWarehou
 import { computeLocationAvailability, computeVanLoadAvailableQty } from '../../../common/utils/location-stock-ledger';
 import {
   groupPendingHoldsByProduct,
+  queryReservedHoldsGrouped,
+  reservedHoldsFor,
   summarizeProductBalances,
   type ProductBalanceSummary,
   type VanLoadPendingHold,
@@ -234,6 +236,7 @@ export class VanRequisitionsService {
 
     if (allProductIds.size > 0) {
       const pids = Array.from(allProductIds);
+      const reservedHoldsByProduct = await queryReservedHoldsGrouped(this.anyDb, tenantId, pids);
       const prods = await this.anyDb
         .selectFrom('products')
         .select([
@@ -385,6 +388,9 @@ export class VanRequisitionsService {
             barcode: p?.barcode || '',
             retailPrice: Number(p?.retailPrice || 0),
             warehouseAvailQty,
+            onHandQty: (whBal?.qty || 0) + unassignedQty,
+            reservedQty: (whBal?.reservedQty || 0) + (bal?.unassignedReserved || 0),
+            reservedHolds: reservedHoldsFor(reservedHoldsByProduct, pid, Number(r.sourceWarehouseId)),
             unitName: baseName,
             packagingUnit: packUnit,
             isWeight,
@@ -748,6 +754,7 @@ export class VanRequisitionsService {
     // pending load permits that will draw from the same stock.
     const balanceByProduct = new Map<number, ProductBalanceSummary>();
     const holdsByProduct = new Map<number, VanLoadPendingHold[]>();
+    let reservedHoldsByProduct: Map<number, any> = new Map();
 
     if (productIds.length > 0) {
       const [unitRows, batchRows, genericBatchRows, balanceRows, pendingReqRows] = await Promise.all([
@@ -880,6 +887,8 @@ export class VanRequisitionsService {
       }
     }
 
+    reservedHoldsByProduct = await queryReservedHoldsGrouped(this.anyDb, tenantId, productIds);
+
     const targetWhId = warehouseId && Number(warehouseId) > 0 ? Number(warehouseId) : undefined;
     const nowRef = new Date();
 
@@ -973,6 +982,7 @@ export class VanRequisitionsService {
         availableQty,
         reservedQty,
         pendingHolds,
+        reservedHolds: reservedHoldsFor(reservedHoldsByProduct, pId, targetWhId),
         warehouseStocks: whStocks,
         supplierId: p.supplier_id ? Number(p.supplier_id) : undefined,
         supplierName: (p.supplier_name || '').trim() || 'الشركة العامة',

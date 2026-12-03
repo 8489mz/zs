@@ -276,6 +276,17 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                   {avail % mult > 0 ? ` + ${avail % mult} ${it.unit || t('delivery_reps.van_load_requisitions_admin_tab.s80', "قطعة")}` : ''}
                                 </div>
                               )}
+                              {/* Money-5: the three labelled numbers + the holding orders. */}
+                              {(it.reservedQty ?? 0) > 0 && (
+                                <div style={{ fontSize: '10px', color: '#64748b', marginTop: '2px', fontWeight: 600, lineHeight: 1.5 }}>
+                                  المخزون: {it.onHandQty ?? avail} • محجوز: {it.reservedQty} • المتاح: {avail}
+                                  {it.reservedHolds && it.reservedHolds.length > 0 && (
+                                    <span style={{ color: '#92400e' }}>
+                                      {' — '}محجوز لـ: {it.reservedHolds.map((h) => `${h.docNo} (${h.qty})`).join('، ')}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </td>
                             <td style={{ padding: '10px 12px', textAlign: 'center', verticalAlign: 'middle' }}>
                               {selectedReq.status === 'pending' ? (
@@ -711,6 +722,11 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                     }}
                                   >
                                     {t('delivery_reps.van_load_requisitions_admin_tab.s103', "متاح:")} {p.availableQty ?? p.totalStock} {t('delivery_reps.van_load_requisitions_admin_tab.s104', "قطعة")}
+                                    {(p.reservedQty ?? 0) > 0 && (
+                                      <span style={{ color: '#64748b', fontWeight: 600 }}>
+                                        {' '}(المخزون: {p.onHandQty ?? p.totalStock} • محجوز: {p.reservedQty})
+                                      </span>
+                                    )}
                                   </span>
                                   <span style={{ fontSize: '11.5px', color: '#170e5e', fontWeight: 800 }}>
                                     {alreadyInReview ? t('delivery_reps.van_load_requisitions_admin_tab.s105', "+ زيادة كمية") : t('delivery_reps.van_load_requisitions_admin_tab.s106', "+ إضافة")}

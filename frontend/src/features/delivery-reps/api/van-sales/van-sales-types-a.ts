@@ -59,6 +59,16 @@ export interface CustomerPackagingBalance {
   netOwedToCompany: number;
 }
 
+/** A sales order still holding reserved stock for a product (Money-5). */
+export interface VanLoadReservedHold {
+  docNo: string;
+  qty: number;
+  status: string;
+  customerName?: string;
+  orderSource?: string;
+  warehouseLocationId?: number | null;
+}
+
 export interface PreSalesCatalogItem {
   id: number;
   name: string;
@@ -75,6 +85,8 @@ export interface PreSalesCatalogItem {
   warehouseStock: number;
   warehouseReserved: number;
   warehouseAvailable: number;
+  /** Orders still holding part of the reserved qty (display only). */
+  reservedHolds?: VanLoadReservedHold[];
   units: Array<{
     id: number;
     name: string;
