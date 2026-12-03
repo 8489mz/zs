@@ -468,11 +468,11 @@ async function guardChecks(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';`),
         `${label} spec highest-migration pin must stay at 0349`,
       );
       assert.ok(
-        src.includes('the 0351 migration must be the highest-numbered migration on disk'),
+        src.includes('the 0352 migration must be the highest-numbered migration on disk'),
         `${label} spec highest-migration message must stay at 0349`,
       );
     }
@@ -484,14 +484,14 @@ async function guardChecks(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
+        src.includes(`const MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';`),
         `${label} spec migration-file pin must stay at 0349`,
       );
       assert.ok(src.includes('must re-point to 0350'), `${label} spec highest-migration assertions must stay at 0349`);
     }
     const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
     assert.ok(
-      s2Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
+      s2Src.includes('the 0352 migration must be the highest-numbered migration on disk'),
       'S2 spec highest-migration assertion must stay at 0349',
     );
     assert.ok(
@@ -511,11 +511,11 @@ async function guardChecks(): Promise<void> {
     );
     assert.ok(s4Src.includes('files[files.length - 1],'), 'S4 spec §4 must still compare the highest file on disk');
     assert.ok(
-      s4Src.includes("'2040000000351_van_damaged_swap_supervisor_approval.ts',"),
+      s4Src.includes("'2040000000352_van_store_visits_geofence_unmapped_flag.ts',"),
       'S4 spec §4 highest-migration literal must stay at 0349',
     );
     assert.ok(
-      s4Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
+      s4Src.includes('the 0352 migration must be the highest-numbered migration on disk'),
       'S4 spec highest-migration assertion must stay at 0349',
     );
     assert.ok(
@@ -524,32 +524,32 @@ async function guardChecks(): Promise<void> {
     );
     const s7Src = fs.readFileSync(S7_SPEC, 'utf8');
     assert.ok(
-      s7Src.includes('2040000000351_van_damaged_swap_supervisor_approval.ts'),
+      s7Src.includes('2040000000352_van_store_visits_geofence_unmapped_flag.ts'),
       'S7 spec highest-migration pin must stay at 0349',
     );
     const s8Src = fs.readFileSync(S8_SPEC, 'utf8');
     assert.ok(
-      s8Src.includes('2040000000351_van_damaged_swap_supervisor_approval.ts'),
+      s8Src.includes('2040000000352_van_store_visits_geofence_unmapped_flag.ts'),
       'S8 spec highest-migration pin must stay at 0349',
     );
     const s9Src = fs.readFileSync(S9_SPEC, 'utf8');
     assert.ok(
-      s9Src.includes('2040000000351_van_damaged_swap_supervisor_approval.ts'),
+      s9Src.includes('2040000000352_van_store_visits_geofence_unmapped_flag.ts'),
       'S9 spec highest-migration pin must stay at 0349',
     );
     const s10Src = fs.readFileSync(S10_SPEC, 'utf8');
     assert.ok(
-      s10Src.includes('2040000000351_van_damaged_swap_supervisor_approval.ts'),
+      s10Src.includes('2040000000352_van_store_visits_geofence_unmapped_flag.ts'),
       'S10 spec highest-migration pin must stay at 0349',
     );
     const s11Src = fs.readFileSync(S11_SPEC, 'utf8');
     assert.ok(
-      s11Src.includes('2040000000351_van_damaged_swap_supervisor_approval.ts'),
+      s11Src.includes('2040000000352_van_store_visits_geofence_unmapped_flag.ts'),
       'S11 spec highest-migration pin must stay at 0349',
     );
     const s12Src = fs.readFileSync(S12_SPEC, 'utf8');
     assert.ok(
-      s12Src.includes('2040000000351_van_damaged_swap_supervisor_approval.ts'),
+      s12Src.includes('2040000000352_van_store_visits_geofence_unmapped_flag.ts'),
       'S12 spec highest-migration pin must stay at 0349',
     );
   }
