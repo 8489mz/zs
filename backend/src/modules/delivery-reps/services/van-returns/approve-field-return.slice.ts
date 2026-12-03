@@ -110,7 +110,17 @@ export class ApproveFieldReturnSlice {
         .where('tenant_id', '=', tenantId)
         .forUpdate()
         .executeTakeFirst();
-      if (!lockedTrip || lockedTrip.status !== 'open') {
+      // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL (user order
+      // 2026-12-03): a field return is a post-trip adjustment the
+      // supervisor reviews after settlement, so approval accepts a
+      // trip that is 'open' OR 'settled'. Settlement never checks
+      // for pending returns, so requiring an open trip stranded
+      // them with no reopen path (live emad trial 2026-12-03:
+      // return VRET-261203-0001 on settled trip #9). A missing trip
+      // still fails, and a cash refund on a settled trip fails
+      // closed below (the cash was delivered to the safe at
+      // settlement, so the trip's cash_collected is stale).
+      if (!lockedTrip || (lockedTrip.status !== 'open' && lockedTrip.status !== 'settled')) {
         throw new AppError('رحلة التوزيع المحددة مغلقة أو غير صالحة', 'INVALID_TRIP', 400);
       }
 
@@ -142,6 +152,21 @@ export class ApproveFieldReturnSlice {
       const refundMethod: 'credit' | 'cash' = ret.refund_method === 'cash' ? 'cash' : 'credit';
 
       if (refundMethod === 'cash') {
+        // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: a cash
+        // refund on a SETTLED trip fails closed, before the custody
+        // guard below — the cash was delivered to the safe at
+        // settlement, so the trip's cash_collected is stale history
+        // and deducting from it would silently overstate the safe.
+        // A settled cash refund is a safe-side adjustment, never a
+        // trip-custody deduction; it stays rejected until the
+        // supervisor handles it outside this approval.
+        if (lockedTrip.status === 'settled') {
+          throw new AppError(
+            'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب',
+            'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
+            400,
+          );
+        }
         // Custody guard (van F5): this check runs inside the transaction
         // on the trip row freshly re-read AFTER the FOR UPDATE lock
         // above, so a concurrent approval waits for the lock and then
@@ -166,7 +191,9 @@ export class ApproveFieldReturnSlice {
       // APPROVAL-TIME PROVENANCE RE-VALIDATION (van F3): submit-time
       // checks run outside any transaction, so the basis they verified
       // can evaporate before approval — the sale edited down or
-      // cancelled, another return approved first, or the trip settled.
+      // cancelled, or another return approved first. (A settled trip
+      // no longer evaporates the basis: approval accepts settled
+      // trips, so settlement is not a failure cause here.)
       // Approval trusts nothing from submission: it re-reads the
       // current sales/returns state inside this transaction (under
       // the trip lock above) and fails closed, leaving the request

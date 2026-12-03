@@ -25,7 +25,17 @@ WHAT THIS PINS, driving the real approveFieldReturn with a mock DB:
 - An unlinked return priced above the highest net unit the rep
   charged the customer is rejected (RETURN_PRICE_EXCEEDS_NET).
 - An unlinked return within the remaining aggregate passes.
-- A return on a settled trip is rejected (INVALID_TRIP).
+- A return on a SETTLED trip is approved like one on an open trip
+  (INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL): a field return is
+  a post-trip adjustment the supervisor reviews after settlement, so
+  approval must not require the trip to be open — settlement never
+  checks for pending returns, so requiring an open trip stranded
+  them with no reopen path (live emad trial 2026-12-03: return
+  VRET-261203-0001 on settled trip #9 rejected twice with
+  INVALID_TRIP). A CASH refund on a settled trip still fails closed
+  (RETURN_CASH_REFUND_AFTER_SETTLEMENT): the cash was delivered to
+  the safe at settlement, so the trip's cash_collected is stale and
+  deducting from it would overstate the safe.
 - The trip row is locked (FOR UPDATE) on the transaction before
   the provenance reads.
 - INV-VAN-RETURN-METHOD-MATCH: the mock sale carries payment_type
@@ -322,10 +332,56 @@ async function main() {
     );
   }
 
-  // 8. Settled trip -> rejected before any provenance work.
+  // 8. Settled trip + CREDIT refund -> passes the gate and reaches
+  // the stock step (a field return is a post-trip adjustment; the
+  // approval must not require the trip to be open).
   {
     const service = buildService({
       ret: retFixture(),
+      trip: tripRow('settled'),
+      sale: {
+        id: 7,
+        doc_no: 'S-1',
+        customer_id: 21,
+        resolved_rep_id: 4,
+        status: 'posted',
+        payment_type: 'credit',
+        total: 1000,
+        paid_amount: 0,
+      },
+      saleLines: [{ id: 101, product_id: 1, qty: 10, line_total: 1000, product_name: 'Widget' }],
+      existingReturns: [
+        {
+          id: 30,
+          items_json: JSON.stringify([{ productId: 1, qty: 2, saleItemId: 101 }]),
+          status: 'approved',
+          refund_method: 'credit',
+          total_amount: 200,
+        },
+        { id: 31, items_json: JSON.stringify([{ productId: 1, qty: 8, saleItemId: 101 }]), status: 'pending_approval' },
+      ],
+      repSales: [],
+      soldLines: [],
+      counters,
+    });
+    await assert.rejects(
+      async () => service.approveFieldReturn('t1', 'a1', 31, 99),
+      /unexpected query on table products/,
+    );
+  }
+
+  // 9. Settled trip + CASH refund -> fails closed before any stock
+  // work: the cash was delivered to the safe at settlement, so the
+  // trip's cash_collected is stale (400 is below the recorded 500,
+  // so the custody guard alone would pass — the new check must fire
+  // first).
+  {
+    const service = buildService({
+      ret: retFixture({
+        refund_method: 'cash',
+        items_json: JSON.stringify([{ productId: 1, qty: 4, unitPrice: 100, saleItemId: 101 }]),
+        total_amount: 400,
+      }),
       trip: tripRow('settled'),
       sale: {
         id: 7,
@@ -343,7 +399,10 @@ async function main() {
       soldLines: [],
       counters,
     });
-    await assert.rejects(async () => service.approveFieldReturn('t1', 'a1', 31, 99), /INVALID_TRIP/);
+    await assert.rejects(
+      async () => service.approveFieldReturn('t1', 'a1', 31, 99),
+      /RETURN_CASH_REFUND_AFTER_SETTLEMENT/,
+    );
   }
 
   assert.equal(counters.tripLockReads > 0, true, 'the trip row must be locked inside the approval transaction');
