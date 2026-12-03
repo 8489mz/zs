@@ -85,8 +85,14 @@ export function PosWorkspace() {
   // products-page editor is still openable by a rep (its save 403s);
   // hiding it there is its own package.
   const linkedRepId = useLinkedRep();
-  const isLinkedRep = linkedRepId !== null;
-  const canEditProduct = useHasAnyPermission('products') && !isLinkedRep;
+  // INV-POS-REP-LINK-LOADING-FAIL-CLOSED: while the link check is in
+  // flight the hook returns undefined — "not yet known" — and the
+  // editor affordances stay hidden until it resolves. The old code
+  // treated "still loading" as "not a rep" (null), so a rep saw the
+  // price editor until the response arrived.
+  const isLinkedRepLoading = linkedRepId === undefined;
+  const isLinkedRep = linkedRepId !== null && linkedRepId !== undefined;
+  const canEditProduct = useHasAnyPermission('products') && !isLinkedRep && !isLinkedRepLoading;
   const [modifiersModalLineKey, setModifiersModalLineKey] = useState<string>('');
   const [shortcutRecallDraftId, setShortcutRecallDraftId] = useState('');
   const [scannedSale, setScannedSale] = useState<Sale | null>(null);
@@ -187,8 +193,11 @@ export function PosWorkspace() {
   }, []);
   // F12: undefined for a linked rep, so the add button (rendered only
   // when onOpenNewProduct is defined) disappears and Ctrl+Alt+N does
-  // nothing; a non-rep cashier gets the handler unchanged.
-  const openNewProductForNonRep = isLinkedRep ? undefined : handleOpenNewProduct;
+  // nothing; a non-rep cashier gets the handler unchanged. Also
+  // undefined while the link check is still loading
+  // (INV-POS-REP-LINK-LOADING-FAIL-CLOSED) — the buttons must not
+  // flash visible before the check resolves.
+  const openNewProductForNonRep = isLinkedRep || isLinkedRepLoading ? undefined : handleOpenNewProduct;
   const allowNegativeStockSales = isNegativeStockSalesAllowed(pos.settingsQuery.data);
 
   /* INV-POS-COLD-ENTRY-CACHED-CATALOG-PAINT: productsQuery.isLoading is
