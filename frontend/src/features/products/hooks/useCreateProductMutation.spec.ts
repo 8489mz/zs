@@ -33,4 +33,14 @@ describe('buildProductPayload', () => {
     expect(buildProductPayload(makeValues({ nameEn: '' })).nameEn).toBeUndefined();
     expect(buildProductPayload(makeValues({ nameEn: '   ' })).nameEn).toBeUndefined();
   });
+
+  // INV-PRODUCT-EDIT-HALF-WHOLESALE: the create form rendered the
+  // half-wholesale field but this builder never copied it, so a price
+  // entered at creation was silently lost. FAILS with the builder line
+  // reverted (payload.halfWholesalePrice is undefined).
+  it('carries halfWholesalePrice on create when set, and omits it when unset', () => {
+    expect(buildProductPayload(makeValues({ halfWholesalePrice: 55 })).halfWholesalePrice).toBe(55);
+    expect(buildProductPayload(makeValues({ halfWholesalePrice: 0 })).halfWholesalePrice).toBeUndefined();
+    expect(buildProductPayload(makeValues()).halfWholesalePrice).toBeUndefined();
+  });
 });

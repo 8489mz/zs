@@ -173,7 +173,7 @@ export function EditProductForm({
     resolver: zodResolver(productFormSchema),
     defaultValues: {
       name: '', nameEn: '', barcode: '', itemKind: 'standard', styleCode: '', color: '', size: '', fashionColors: '', fashionSizes: '', variantStock: 0,
-      costPrice: 0, retailPrice: 0, wholesalePrice: 0, creditPrice: 0, consumerPrice: 0, stock: 0, minStock: 5, categoryId: '', supplierId: '', notes: '',
+      costPrice: 0, retailPrice: 0, wholesalePrice: 0, halfWholesalePrice: 0, creditPrice: 0, consumerPrice: 0, stock: 0, minStock: 5, categoryId: '', supplierId: '', notes: '',
       icon: '', imageUrl: '', expiryDate: '',
     }
   });
@@ -735,6 +735,9 @@ export function EditProductForm({
               </Field>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginTop: '0.65rem' }}>
+              <Field label={t('products.edit_product_form.half_wholesale_price', "سعر نصف الجملة")}>
+                <input className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('halfWholesalePrice')} disabled={isFormDisabled} placeholder={t('products.edit_product_form.half_wholesale_price_placeholder', "اختياري - افتراضياً نفس الجملة")} />
+              </Field>
               <Field label={t('products.edit_product_form.s43', "سعر البيع الآجل (التوزيع والجملة)")}>
                 <input className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('creditPrice')} disabled={isFormDisabled} placeholder={t('products.edit_product_form.s44', "اختياري - افتراضياً نفس الكاش")} />
               </Field>

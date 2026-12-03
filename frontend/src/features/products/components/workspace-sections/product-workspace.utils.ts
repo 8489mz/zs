@@ -93,6 +93,12 @@ export function buildUpdatePayload(
     costPrice: Number(values.costPrice || 0),
     retailPrice: Number(values.retailPrice || 0),
     wholesalePrice: Number(values.wholesalePrice || 0),
+    // INV-PRODUCT-EDIT-HALF-WHOLESALE: the half-wholesale price must travel
+    // with the update payload — the edit form (and the workspace card, which
+    // already rendered the field) sent it nowhere, so the backend kept the
+    // stored value and an edited price never landed. Null means "not set"
+    // (sale paths fall back to wholesale), mirroring creditPrice below.
+    halfWholesalePrice: values.halfWholesalePrice != null && Number(values.halfWholesalePrice) > 0 ? Number(values.halfWholesalePrice) : null,
     creditPrice: values.creditPrice != null && Number(values.creditPrice) > 0 ? Number(values.creditPrice) : null,
     consumerPrice: values.consumerPrice != null && Number(values.consumerPrice) > 0 ? Number(values.consumerPrice) : null,
     minStock: Number(values.minStock || 0),

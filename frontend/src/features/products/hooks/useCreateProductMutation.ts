@@ -84,6 +84,12 @@ export function buildProductPayload(values: ProductFormValues) {
     costPrice: Number(values.costPrice || 0),
     retailPrice: Number(values.retailPrice || 0),
     wholesalePrice: Number(values.wholesalePrice || 0),
+    // INV-PRODUCT-EDIT-HALF-WHOLESALE: the create form rendered the
+    // half-wholesale field but this builder never copied it, so a price
+    // entered at creation was silently lost. Omitted when unset (mirrors
+    // creditPrice), so the backend stores "not set" and sale paths fall
+    // back to wholesale.
+    halfWholesalePrice: values.halfWholesalePrice != null && Number(values.halfWholesalePrice) > 0 ? Number(values.halfWholesalePrice) : undefined,
     creditPrice: values.creditPrice != null && Number(values.creditPrice) > 0 ? Number(values.creditPrice) : undefined,
     consumerPrice: values.consumerPrice != null && Number(values.consumerPrice) > 0 ? Number(values.consumerPrice) : undefined,
     stock: groupedEntryEnabled ? 0 : Number(values.stock || 0),

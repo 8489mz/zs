@@ -8,6 +8,7 @@ import { QueryClient } from '@tanstack/react-query';
 import {
   buildUpdatePayload,
   refetchAndSelectProduct,
+  toProductFormValues,
 } from '@/features/products/components/workspace-sections/product-workspace.utils';
 import { productsApi } from '@/features/products/api/products.api';
 import { productFormSchema } from '@/features/products/schemas/product.schema';
@@ -15,7 +16,7 @@ import type { Product } from '@/types/domain';
 
 const existingProduct = { id: 7, metadata: {}, offers: [] } as unknown as Product;
 
-function makeValues(nameEn: string) {
+function makeValues(nameEn: string, extra: Record<string, unknown> = {}) {
   return productFormSchema.parse({
     name: 'منتج اختبار',
     nameEn,
@@ -24,6 +25,7 @@ function makeValues(nameEn: string) {
     wholesalePrice: 60,
     stock: 0,
     minStock: 0,
+    ...extra,
   });
 }
 
@@ -40,6 +42,28 @@ describe('buildUpdatePayload', () => {
   it('carries nameEn when the field has a value', () => {
     const payload = buildUpdatePayload(makeValues('Edited Manual Product'), existingProduct, [], []);
     expect(payload.nameEn).toBe('Edited Manual Product');
+  });
+
+  // INV-PRODUCT-EDIT-HALF-WHOLESALE: the edit form's half-wholesale price
+  // never reached the server — buildUpdatePayload dropped the field, so an
+  // edited price was silently lost on save. FAILS with the builder line
+  // reverted (payload.halfWholesalePrice is undefined).
+  it('carries halfWholesalePrice on update when set', () => {
+    const payload = buildUpdatePayload(makeValues('', { halfWholesalePrice: 55 }), existingProduct, [], []);
+    expect(payload.halfWholesalePrice).toBe(55);
+  });
+
+  it('sends null for halfWholesalePrice when unset, so the backend stores "not set"', () => {
+    const payload = buildUpdatePayload(makeValues(''), existingProduct, [], []);
+    expect(payload.halfWholesalePrice).toBeNull();
+    expect(buildUpdatePayload(makeValues('', { halfWholesalePrice: 0 }), existingProduct, [], []).halfWholesalePrice).toBeNull();
+  });
+
+  it('round-trips the stored half-wholesale price through the edit form values', () => {
+    const stored = { id: 7, metadata: {}, offers: [], halfWholesalePrice: 55 } as unknown as Product;
+    expect(buildUpdatePayload(toProductFormValues(stored), stored, [], []).halfWholesalePrice).toBe(55);
+    const unset = { id: 7, metadata: {}, offers: [], halfWholesalePrice: null } as unknown as Product;
+    expect(buildUpdatePayload(toProductFormValues(unset), unset, [], []).halfWholesalePrice).toBeNull();
   });
 });
 
