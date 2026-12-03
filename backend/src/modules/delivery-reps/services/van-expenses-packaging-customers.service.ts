@@ -980,9 +980,7 @@ export class VanExpensesPackagingCustomersService {
         // A cash sale with no trip (COD delivery, cash not yet
         // collected) keeps its stored amounts.
         const isCashVanSale = s.paymentType === 'cash' && s.vanTripId != null;
-        const paidAmount = isCashVanSale
-          ? Math.max(Number(s.paidAmount || 0), total)
-          : Number(s.paidAmount || 0);
+        const paidAmount = isCashVanSale ? Math.max(Number(s.paidAmount || 0), total) : Number(s.paidAmount || 0);
         return {
           id: Number(s.id),
           docNo: String(s.docNo || `INV-${s.id}`),

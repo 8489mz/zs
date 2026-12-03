@@ -248,7 +248,8 @@ async function main(): Promise<void> {
     });
   });
 
-  if (failures.length) throw new Error(`${failures.length} van-custody-gl-split case(s) failed: ${failures.join(', ')}`);
+  if (failures.length)
+    throw new Error(`${failures.length} van-custody-gl-split case(s) failed: ${failures.join(', ')}`);
   console.log('van-custody-gl-split tests passed');
 }
 
