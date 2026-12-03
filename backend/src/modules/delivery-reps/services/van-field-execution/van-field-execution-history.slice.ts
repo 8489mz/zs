@@ -1,6 +1,7 @@
 import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { FmcgVisitExecutionEngine } from '../../fmcg-visit-execution.engine';
+import { extractCoordinatesFromCustomerLocation } from '../../rep-target.engine';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { getTenantTimezone } from '../../../../common/utils/tenant-timezone.util';
 import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/money-minor-units.engine';
@@ -41,7 +42,7 @@ export class VanFieldExecutionHistorySlice {
     const rows = await q.orderBy('check_in_at', 'desc').limit(200).execute();
 
     // 2. Fetch direct van field sales (cash / walk-in sales) not already linked in van_store_visits
-    let directVisits: any[] = [];
+    const directVisits: any[] = [];
     if (!filters?.noSaleOnly) {
       const linkedSaleIds = rows.map((r) => r.sale_id).filter(Boolean);
       let sq = this.db
@@ -62,6 +63,7 @@ export class VanFieldExecutionHistorySlice {
           's.total as sale_amount',
           's.payment_type',
           's.doc_no',
+          'c.metadata as customer_metadata',
         ])
         .where('s.tenant_id', '=', tenantId)
         .where('s.van_trip_id', 'is not', null);
@@ -78,30 +80,49 @@ export class VanFieldExecutionHistorySlice {
 
       const directSales = await sq.orderBy('s.created_at', 'desc').limit(100).execute();
 
-      directVisits = directSales.map((s: any) => ({
-        id: -Number(s.id),
-        trip_id: s.trip_id ? Number(s.trip_id) : null,
-        rep_id: s.rep_id ? Number(s.rep_id) : 0,
-        customer_id: s.customer_id ? Number(s.customer_id) : null,
-        customer_name: s.customer_name || 'عميل نقدي عام',
-        check_in_at: s.check_in_at,
-        check_out_at: s.check_out_at,
-        dwell_time_seconds: 60,
-        check_in_lat: s.check_in_lat != null ? Number(s.check_in_lat) : null,
-        check_in_lng: s.check_in_lng != null ? Number(s.check_in_lng) : null,
-        is_geofence_valid: true,
-        geofence_distance_meters: 0,
-        has_sale: true,
-        sale_id: Number(s.id),
-        sale_amount: Number(s.sale_amount || 0),
-        // INV-VAN-VISITS-TRACKING-COLLECTIONS: a cash sale is cash in
-        // hand, not a collection — it must not inflate "تحصيلات".
-        has_collection: false,
-        collection_amount: 0,
-        no_sale_reason: null,
-        no_sale_notes: s.doc_no ? `فاتورة بيع مباشر #${s.doc_no}` : 'فاتورة بيع ميداني',
-        store_inventory: '[]',
-      }));
+      // INV-VAN-GEOFENCE-NO-COORDS: a direct sale is NOT a verified
+      // visit — the old code hardcoded is_geofence_valid:true at
+      // distance 0 here, so every unlinked field sale (including
+      // walk-in cash sales and sales to shops with no coordinates)
+      // rendered as "مطابق (0م)". Evaluate each sale through the
+      // same engine as check-in: no shop coordinates => not valid,
+      // no distance, unmapped flag set; a mapped shop with the rep
+      // on site still passes honestly.
+      const directVisits = directSales.map((s: any) => {
+        const custCoords = extractCoordinatesFromCustomerLocation({ metadata: s.customer_metadata ?? null });
+        const geo = FmcgVisitExecutionEngine.evaluateGeofence(
+          custCoords?.lat ?? null,
+          custCoords?.lng ?? null,
+          s.check_in_lat != null ? Number(s.check_in_lat) : null,
+          s.check_in_lng != null ? Number(s.check_in_lng) : null,
+          300,
+        );
+        return {
+          id: -Number(s.id),
+          trip_id: s.trip_id ? Number(s.trip_id) : null,
+          rep_id: s.rep_id ? Number(s.rep_id) : 0,
+          customer_id: s.customer_id ? Number(s.customer_id) : null,
+          customer_name: s.customer_name || 'عميل نقدي عام',
+          check_in_at: s.check_in_at,
+          check_out_at: s.check_out_at,
+          dwell_time_seconds: 60,
+          check_in_lat: s.check_in_lat != null ? Number(s.check_in_lat) : null,
+          check_in_lng: s.check_in_lng != null ? Number(s.check_in_lng) : null,
+          is_geofence_valid: geo.isValid,
+          geofence_distance_meters: geo.distanceMeters,
+          is_unmapped_customer: geo.isUnmappedCustomer,
+          has_sale: true,
+          sale_id: Number(s.id),
+          sale_amount: Number(s.sale_amount || 0),
+          // INV-VAN-VISITS-TRACKING-COLLECTIONS: a cash sale is cash in
+          // hand, not a collection — it must not inflate "تحصيلات".
+          has_collection: false,
+          collection_amount: 0,
+          no_sale_reason: null,
+          no_sale_notes: s.doc_no ? `فاتورة بيع مباشر #${s.doc_no}` : 'فاتورة بيع ميداني',
+          store_inventory: '[]',
+        };
+      });
     }
 
     const allVisits = [...rows, ...directVisits].sort((a: any, b: any) => {
@@ -158,7 +179,11 @@ export class VanFieldExecutionHistorySlice {
         checkOutAt: r.check_out_at,
         dwellTimeSeconds: r.dwell_time_seconds,
         isGeofenceValid: r.is_geofence_valid,
-        geofenceDistanceMeters: Number(r.geofence_distance_meters || 0),
+        // INV-VAN-GEOFENCE-NO-COORDS: keep null as null — `|| 0`
+        // here used to resurrect the false "مطابق (0م)" for
+        // unmapped shops on the last mile to the UI.
+        geofenceDistanceMeters: r.geofence_distance_meters == null ? null : Number(r.geofence_distance_meters),
+        isUnmappedCustomer: Boolean(r.is_unmapped_customer),
         hasSale: r.has_sale,
         saleId: r.sale_id,
         saleAmount: Number(r.sale_amount || 0),

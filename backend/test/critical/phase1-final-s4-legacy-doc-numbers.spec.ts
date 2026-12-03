@@ -447,8 +447,8 @@ async function main(): Promise<void> {
     assert.ok(files.includes(MIGRATION_FILE), 'the 0344 migration file must exist in the migrations directory');
     assert.equal(
       files[files.length - 1],
-      '2040000000351_van_damaged_swap_supervisor_approval.ts',
-      'the 0351 migration must be the highest-numbered migration on disk',
+      '2040000000352_van_store_visits_geofence_unmapped_flag.ts',
+      'the 0352 migration must be the highest-numbered migration on disk',
     );
     const engineMap = fs.readFileSync(ENGINE_MAP, 'utf8');
     assert.ok(engineMap.includes(NEW_INV), 'the engine-map document-numbers row must cite the new INV');
@@ -690,21 +690,21 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
+        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';`),
         `${label} spec highest-migration pin must re-point to 0350`,
       );
       assert.ok(
-        src.includes('the 0351 migration must be the highest-numbered migration on disk'),
+        src.includes('the 0352 migration must be the highest-numbered migration on disk'),
         `${label} spec highest-migration message must re-point to 0350`,
       );
     }
     const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
     assert.ok(
-      s2Src.includes(`const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
+      s2Src.includes(`const MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';`),
       'S2 spec migration-file pin must re-point to 0350',
     );
     assert.ok(
-      s2Src.includes('the 0351 migration must be the highest-numbered migration on disk'),
+      s2Src.includes('the 0352 migration must be the highest-numbered migration on disk'),
       'S2 spec highest-migration assertion must re-point to 0350',
     );
     assert.ok(
@@ -717,7 +717,7 @@ async function main(): Promise<void> {
     );
     const s3Src = fs.readFileSync(S3_SPEC, 'utf8');
     assert.ok(
-      s3Src.includes(`const MIGRATION_FILE = '2040000000351_van_damaged_swap_supervisor_approval.ts';`),
+      s3Src.includes(`const MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';`),
       'S3 spec migration-file pin must re-point to 0350',
     );
     assert.ok(s3Src.includes('must re-point to 0350'), 'S3 spec highest-migration assertions must re-point to 0350');

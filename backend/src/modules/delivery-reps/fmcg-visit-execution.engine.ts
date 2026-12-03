@@ -13,7 +13,11 @@ export interface VisitCoordinates {
 
 export interface GeofenceEvaluationResult {
   isValid: boolean;
-  distanceMeters: number;
+  // null when no geofence distance exists at all: the shop has no
+  // coordinates, so there is nothing to measure against. Never 0 —
+  // 0 renders as a verified "مطابق (0م)" pass for a shop that was
+  // never actually checked (INV-VAN-GEOFENCE-NO-COORDS).
+  distanceMeters: number | null;
   thresholdMeters: number;
   isUnmappedCustomer: boolean;
 }
@@ -73,10 +77,19 @@ export class FmcgVisitExecutionEngine {
     const rLat = repLat != null ? Number(repLat) : null;
     const rLng = repLng != null ? Number(repLng) : null;
 
+    // INV-VAN-GEOFENCE-NO-COORDS: a shop with no coordinates was
+    // never geofence-checked, so it must NOT read as a pass. The old
+    // code returned isValid:true at distance 0 here, and the
+    // supervisor visits table rendered it as "مطابق (0م)". No
+    // coordinates => not valid, no distance, flag stays set so the
+    // caller can persist it and the UI can say so instead. This is
+    // deliberately NOT a fraud breach: the exemption in checkInVisit
+    // (`!isValid && !isUnmappedCustomer`) still skips the fraud
+    // radar for unmapped shops — unknown is not a violation.
     if (cLat == null || cLng == null || isNaN(cLat) || isNaN(cLng)) {
       return {
-        isValid: true,
-        distanceMeters: 0,
+        isValid: false,
+        distanceMeters: null,
         thresholdMeters,
         isUnmappedCustomer: true,
       };

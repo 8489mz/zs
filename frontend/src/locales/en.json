@@ -7717,7 +7717,8 @@
       "s67": "No tracking points have been recorded for this trip yet",
       "s68": "Make sure to start the trip and enable location access on the representative's phone",
       "s79": "Log of actual route points and stations and operation details (click any station to show it on the map):",
-      "s90": "Items and remaining quantities on the store shelf during the visit"
+      "s90": "Items and remaining quantities on the store shelf during the visit",
+      "s96": "No shop coordinates"
     },
     "vehicle_maintenance_modal": {
       "s0": "Distribution Van",

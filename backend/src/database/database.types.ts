@@ -5927,7 +5927,8 @@ export interface VanStoreVisitTable {
   check_in_lat: ColumnType<number | null, number | null | undefined, number | null | undefined>;
   check_in_lng: ColumnType<number | null, number | null | undefined, number | null | undefined>;
   is_geofence_valid: ColumnType<boolean, boolean | undefined, boolean>;
-  geofence_distance_meters: ColumnType<number, number | undefined, number>;
+  geofence_distance_meters: ColumnType<number | null, number | null | undefined, number | null>;
+  is_unmapped_customer: ColumnType<boolean, boolean | undefined, boolean>;
   has_sale: ColumnType<boolean, boolean | undefined, boolean>;
   sale_id: ColumnType<number | null, number | null | undefined, number | null | undefined>;
   sale_amount: ColumnType<number, number | string | undefined, number | string>;

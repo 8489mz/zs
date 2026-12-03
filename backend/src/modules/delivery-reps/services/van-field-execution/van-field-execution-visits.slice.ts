@@ -165,6 +165,10 @@ export class VanFieldExecutionVisitsSlice {
         check_in_lng: payload.longitude != null ? payload.longitude : null,
         is_geofence_valid: geofenceResult.isValid,
         geofence_distance_meters: geofenceResult.distanceMeters,
+        // INV-VAN-GEOFENCE-NO-COORDS: persist the unmapped flag —
+        // without this the history read cannot tell a verified
+        // 0m check-in from a shop that was never checked.
+        is_unmapped_customer: geofenceResult.isUnmappedCustomer,
         store_inventory: JSON.stringify([]),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),

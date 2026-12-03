@@ -354,13 +354,20 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                           <span style={{ fontWeight: 700 }}>{dwellMins}</span> {__t('delivery_reps.van_visits_tracking_admin_tab.s25', __t('delivery_reps.van_visits_tracking_admin_tab.s25', "دقيقة"))}
                         </td>
                         <td style={{ padding: '10px 14px' }}>
-                          {v.isGeofenceValid ? (
+                          {/* INV-VAN-GEOFENCE-NO-COORDS: a shop with no coordinates was never
+                              checked — it must not render as "مطابق (0م)". Unmapped shops get
+                              their own badge; a null distance never renders as 0م. */}
+                          {v.isUnmappedCustomer ? (
+                            <span style={{ backgroundColor: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
+                              {__t('delivery_reps.van_visits_tracking_admin_tab.s96', __t('delivery_reps.van_visits_tracking_admin_tab.s96', "بدون إحداثيات للمحل"))}
+                            </span>
+                          ) : v.isGeofenceValid ? (
                             <span style={{ backgroundColor: '#ecfdf5', color: '#065f46', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
-                              {__t('delivery_reps.van_visits_tracking_admin_tab.s26', __t('delivery_reps.van_visits_tracking_admin_tab.s26', "مطابق ("))}{v.geofenceDistanceMeters}{__t('delivery_reps.van_visits_tracking_admin_tab.s27', __t('delivery_reps.van_visits_tracking_admin_tab.s27', "م)"))}
+                              {__t('delivery_reps.van_visits_tracking_admin_tab.s26', __t('delivery_reps.van_visits_tracking_admin_tab.s26', "مطابق ("))}{v.geofenceDistanceMeters ?? '—'}{__t('delivery_reps.van_visits_tracking_admin_tab.s27', __t('delivery_reps.van_visits_tracking_admin_tab.s27', "م)"))}
                             </span>
                           ) : (
                             <span style={{ backgroundColor: '#fef2f2', color: '#991b1b', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
-                              {__t('delivery_reps.van_visits_tracking_admin_tab.s28', __t('delivery_reps.van_visits_tracking_admin_tab.s28', "كسر نطاق ("))}{v.geofenceDistanceMeters}{__t('delivery_reps.van_visits_tracking_admin_tab.s29', __t('delivery_reps.van_visits_tracking_admin_tab.s29', "م)"))}
+                              {__t('delivery_reps.van_visits_tracking_admin_tab.s28', __t('delivery_reps.van_visits_tracking_admin_tab.s28', "كسر نطاق ("))}{v.geofenceDistanceMeters ?? '—'}{__t('delivery_reps.van_visits_tracking_admin_tab.s29', __t('delivery_reps.van_visits_tracking_admin_tab.s29', "م)"))}
                             </span>
                           )}
                         </td>

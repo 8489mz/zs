@@ -87,7 +87,7 @@ const cust1 = stops[0]; // Supermarket Al-Nour (30.0444, 31.2357)
 // Rep arrives at (30.0445, 31.2358) which is ~15 meters away
 const checkInGeofence = FmcgVisitExecutionEngine.evaluateGeofence(cust1.lat, cust1.lng, 30.0445, 31.2358, 300);
 assert.equal(checkInGeofence.isValid, true);
-assert.ok(checkInGeofence.distanceMeters < 50);
+assert.ok(checkInGeofence.distanceMeters != null && checkInGeofence.distanceMeters < 50);
 
 const checkInTime = new Date('2026-10-14T09:00:00.000Z');
 
@@ -213,7 +213,7 @@ const rogueCheckIn = FmcgVisitExecutionEngine.evaluateGeofence(
   300,
 );
 assert.equal(rogueCheckIn.isValid, false);
-assert.ok(rogueCheckIn.distanceMeters > 300);
+assert.ok(rogueCheckIn.distanceMeters != null && rogueCheckIn.distanceMeters > 300);
 
 // Mandatory No-Sale Reason from standard list
 const selectedReasonCode = 'store_closed';

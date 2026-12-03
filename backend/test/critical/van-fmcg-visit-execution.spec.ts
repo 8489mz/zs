@@ -32,7 +32,7 @@ describe('FMCG Visit Execution & Merchandising Engine Specification', () => {
       300,
     );
     assert.equal(validResult.isValid, true);
-    assert.ok(validResult.distanceMeters < 300);
+    assert.ok(validResult.distanceMeters != null && validResult.distanceMeters < 300);
 
     // Driver 600 meters away (Breach)
     const breachRepLat = 30.0555;
@@ -45,11 +45,16 @@ describe('FMCG Visit Execution & Merchandising Engine Specification', () => {
       300,
     );
     assert.equal(breachResult.isValid, false);
-    assert.ok(breachResult.distanceMeters > 300);
+    assert.ok(breachResult.distanceMeters != null && breachResult.distanceMeters > 300);
 
-    // Unmapped customer (null GPS) should pass gracefully with isUnmappedCustomer=true
+    // INV-VAN-GEOFENCE-NO-COORDS: an unmapped customer (null GPS) is
+    // NOT a pass — no coordinates means never checked, so the result
+    // is invalid with no distance and the unmapped flag set. The old
+    // assertion pinned isValid:true at distance 0 here, which is
+    // exactly what rendered as "مطابق (0م)" in the supervisor table.
     const unmappedResult = FmcgVisitExecutionEngine.evaluateGeofence(null, null, validRepLat, validRepLng, 300);
-    assert.equal(unmappedResult.isValid, true);
+    assert.equal(unmappedResult.isValid, false);
+    assert.equal(unmappedResult.distanceMeters, null);
     assert.equal(unmappedResult.isUnmappedCustomer, true);
   });
 
