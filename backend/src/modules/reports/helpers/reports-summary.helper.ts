@@ -13,6 +13,14 @@ import { sumMoney, toMoney } from './reports-math.helper';
 import { fetchApprovedVanFieldReturnsSummary } from './reports-van-returns.helper';
 import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
+// INV-REPORTS-OPERATING-MATERIALS-6900: stock issued permanently for
+// operations posts Dr 6900 / Cr 1140 with no row in the expenses table.
+// Both money reports (financial summary, net profit) break that amount
+// out under this one account code and label, so the same range always
+// shows the same figure on both sides of the cross-link.
+export const OPERATING_MATERIALS_ACCOUNT_CODE = '6900';
+export const OPERATING_MATERIALS_LABEL = 'مواد تشغيل مصروفة (6900)';
+
 export type SummaryCounts = {
   salesCount: number;
   servicesCount: number;
@@ -79,6 +87,10 @@ type SummaryMoneyRow = {
 
 type SummaryExpenseRow = {
   amount?: string | number | null;
+};
+
+type SummaryOperatingMaterialsRow = {
+  total_cost?: string | number | null;
 };
 
 type SummaryTreasuryRow = {
@@ -180,7 +192,15 @@ export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTot
     expenses: {
       count: counts.expensesCount,
       total: totals.expensesTotal,
+      // INV-REPORTS-OPERATING-MATERIALS-6900: total is the recorded
+      // expenses-table figure PLUS the final-issue 6900 amount (which
+      // has no expenses row). The split below is the only place the
+      // 760.00 is visible on its own; recordedTotal is derived, never
+      // stored, so the three figures always reconcile exactly.
+      recordedTotal: toMoney(totals.expensesTotal - toMoney(totals.operatingMaterialsTotal || 0)),
       operatingMaterialsTotal: toMoney(totals.operatingMaterialsTotal || 0),
+      operatingMaterialsAccountCode: OPERATING_MATERIALS_ACCOUNT_CODE,
+      operatingMaterialsLabel: OPERATING_MATERIALS_LABEL,
     },
     returns: {
       count: counts.returnsCount,
@@ -226,6 +246,78 @@ export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTot
   };
 }
 
+// INV-REPORTS-OPERATING-MATERIALS-6900: the net-profit view is a reshape
+// of the summary payload, never a second computation — so its 6900 line
+// is read off summary.expenses, the same source the summary report
+// renders. expensesTotal already contains the 6900 amount; the split
+// below only breaks it out, and the reconciliation pins
+// recorded + operating materials = expensesTotal.
+export function buildNetProfitLines(summary: Record<string, any>): {
+  lines: {
+    revenue: number;
+    salesTaxTotal: number;
+    returnsNetOfTax: number;
+    discountsTotal: number;
+    netSales: number;
+    cogs: number;
+    grossProfit: number;
+    expensesTotal: number;
+    recordedExpensesTotal: number;
+    operatingMaterialsTotal: number;
+    operatingMaterialsAccountCode: string;
+    operatingMaterialsLabel: string;
+    netOperatingProfit: number;
+  };
+  reconciliation: {
+    expectedNetOperatingProfit: number;
+    netOperatingProfit: number;
+    recordedExpensesTotal: number;
+    operatingMaterialsTotal: number;
+  };
+} {
+  const sales = summary.sales ?? {};
+  const returns = summary.returns ?? {};
+  const commercial = summary.commercial ?? {};
+  const expenses = summary.expenses ?? {};
+  const tax = summary.tax ?? {};
+  const revenue = Number(sales.total ?? 0) + Number(sales.servicesTotal ?? 0);
+  const salesTaxTotal = Number(tax.salesTaxTotal ?? 0);
+  const returnsNetOfTax = Number(tax.returnsNetOfTax ?? 0);
+  // Informational only — already netted inside revenue.
+  const discountsTotal = Number(returns.discountsTotal ?? 0);
+  const cogs = Number(commercial.cogs ?? 0);
+  const grossProfit = Number(commercial.grossProfit ?? 0);
+  const expensesTotal = Number(expenses.total ?? 0);
+  const operatingMaterialsTotal = Number(expenses.operatingMaterialsTotal ?? 0);
+  const recordedExpensesTotal = Number(expenses.recordedTotal ?? expensesTotal - operatingMaterialsTotal);
+  const netOperatingProfit = Number(commercial.netOperatingProfit ?? 0);
+  return {
+    lines: {
+      revenue,
+      salesTaxTotal,
+      returnsNetOfTax,
+      discountsTotal,
+      netSales: Number(sales.netSales ?? 0),
+      cogs,
+      grossProfit,
+      expensesTotal,
+      recordedExpensesTotal,
+      operatingMaterialsTotal,
+      operatingMaterialsAccountCode: OPERATING_MATERIALS_ACCOUNT_CODE,
+      operatingMaterialsLabel: OPERATING_MATERIALS_LABEL,
+      netOperatingProfit,
+    },
+    // The chain the spec pins: every line above reconciles to the
+    // final figure; discounts are excluded by design (see above).
+    reconciliation: {
+      expectedNetOperatingProfit: revenue - salesTaxTotal - returnsNetOfTax - cogs - expensesTotal,
+      netOperatingProfit,
+      recordedExpensesTotal,
+      operatingMaterialsTotal,
+    },
+  };
+}
+
 export function splitReturnRowsByType(rows: SummaryReturnRow[]) {
   const sales = rows.filter((row) => row.return_type === 'sale');
   const purchases = rows.filter((row) => row.return_type === 'purchase');
@@ -241,6 +333,7 @@ export function buildReportSummaryPayload(args: {
   servicesRows?: SummaryMoneyRow[];
   purchasesRows?: SummaryMoneyRow[];
   expensesRows?: SummaryExpenseRow[];
+  operatingMaterialsRows?: SummaryOperatingMaterialsRow[];
   returnsRows?: SummaryReturnRow[];
   treasuryRows?: SummaryTreasuryRow[];
   saleItemsRows?: SummarySaleItemRow[];
@@ -258,6 +351,7 @@ export function buildReportSummaryPayload(args: {
     servicesRows = [],
     purchasesRows = [],
     expensesRows = [],
+    operatingMaterialsRows = [],
     returnsRows = [],
     treasuryRows = [],
     saleItemsRows = [],
@@ -282,10 +376,19 @@ export function buildReportSummaryPayload(args: {
     totalsOverride?.purchasesTotal != null
       ? toMoney(totalsOverride.purchasesTotal)
       : sumMoney(purchasesRows, (row) => row.total);
+  // INV-REPORTS-OPERATING-MATERIALS-6900: the row-evaluation path must
+  // count the final-issue 6900 amount exactly like the aggregate path
+  // does (expenses table + stock_movements transfer_final_issue). Before
+  // this the row path silently dropped it, so the same range reported a
+  // different expenses.total depending on which path ran.
+  const operatingMaterialsTotal =
+    totalsOverride?.operatingMaterialsTotal != null
+      ? toMoney(totalsOverride.operatingMaterialsTotal)
+      : sumMoney(operatingMaterialsRows, (row) => row.total_cost);
   const expensesTotal =
     totalsOverride?.expensesTotal != null
       ? toMoney(totalsOverride.expensesTotal)
-      : sumMoney(expensesRows, (row) => row.amount);
+      : toMoney(sumMoney(expensesRows, (row) => row.amount) + operatingMaterialsTotal);
   const salesReturnsTotal =
     totalsOverride?.salesReturnsTotal != null
       ? toMoney(totalsOverride.salesReturnsTotal)
@@ -389,7 +492,7 @@ export function buildReportSummaryPayload(args: {
         servicesTotal,
         purchasesTotal,
         expensesTotal,
-        operatingMaterialsTotal: totalsOverride?.operatingMaterialsTotal ?? 0,
+        operatingMaterialsTotal,
         salesReturnsTotal,
         purchaseReturnsTotal,
         salesDiscountsTotal,
@@ -412,6 +515,34 @@ export function buildReportSummaryPayload(args: {
     ),
     topProducts: topProductsOverride != null ? topProductsOverride : buildTopProducts(saleItemsRows, topProductsLimit),
   };
+}
+
+// INV-REPORTS-OPERATING-MATERIALS-6900: the row-evaluation twin of the
+// aggregate path's operating-materials query below — same table, same
+// movement_type/reason, same tenant-day window — so the FakeDb-backed
+// spec (and any non-aggregate caller) sees the same 6900 figure the
+// production SQL path reports. Display only: it reads stock_movements,
+// never the journal.
+export function selectOperatingMaterialsRows(args: {
+  db: Kysely<Database>;
+  query: ReportRangeQueryDto;
+  fromDate: Date;
+  toDate: Date;
+  tenantId: string;
+}) {
+  const { db, query, fromDate, toDate, tenantId } = args;
+  return applyReportScopeFilter(
+    db
+      .selectFrom('stock_movements as m')
+      .select(['m.total_cost', 'm.branch_id', 'm.location_id', 'm.created_by', 'm.created_at'])
+      .where('m.movement_type', '=', 'transfer_final_issue')
+      .where('m.reason', '=', 'final_issue')
+      .where('m.created_at', '>=', fromDate)
+      .where('m.created_at', '<=', toDate)
+      .where(buildTenantPredicate(tenantId, 'm')),
+    query,
+    'm',
+  );
 }
 
 export async function buildReportSummaryAggregates(args: {

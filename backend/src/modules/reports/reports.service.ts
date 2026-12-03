@@ -11,7 +11,7 @@ import { Database } from '../../database/database.types';
 import { ReportRangeQueryDto } from './dto/report-query.dto';
 import { buildPagination, filterScope, parseRange, resolveTenantDayRange } from './helpers/reports-range.helper';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
-import { buildCustomerRfmPayload, buildReportSummaryAggregates, buildReportSummaryPayload, resolveSummaryProductsLimit } from './helpers/reports-summary.helper';
+import { buildCustomerRfmPayload, buildNetProfitLines, buildReportSummaryAggregates, buildReportSummaryPayload, resolveSummaryProductsLimit, selectOperatingMaterialsRows } from './helpers/reports-summary.helper';
 import {
   buildSalesPurchasesSeries,
   buildSalesPurchasesSeriesComponents,
@@ -140,8 +140,18 @@ export class ReportsService {
       const treasuryQuery = applyReportScopeFilter(this.db.selectFrom('treasury_transactions').select(['amount', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query);
       const saleItemsQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(this.db.selectFrom('sale_items as si').innerJoin('sales as s', (join) => join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id')).select(['si.product_id', 'si.product_name', 'si.qty', 'si.line_total', 'si.cost_price', 'si.unit_multiplier', 's.branch_id', 's.location_id', 's.created_by', 's.created_at']).where('s.status', '=', 'posted').where('s.created_at', '>=', fromDate).where('s.created_at', '<=', toDate).where(this.tenantPredicate(auth, 's')).where(this.tenantPredicate(auth, 'si')), query, 's'), query, 's'), query, 's');
       const returnedSaleItemsQuery = applyDiscountedOnlyReturnsFilter(applyDeliveryRepReturnsFilter(applyReportScopeFilter(this.db.selectFrom('return_items as ri').innerJoin('return_documents as rd', (join) => join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id')).leftJoin('sale_items as si', (join) => join.onRef('si.id', '=', 'ri.sale_item_id').onRef('si.tenant_id', '=', 'ri.tenant_id')).leftJoin('products as p', (join) => join.onRef('p.id', '=', 'ri.product_id').onRef('p.tenant_id', '=', 'ri.tenant_id')).select(['ri.qty', 'ri.allocated_tax', (eb) => eb.fn.coalesce('ri.cost_price', 'si.cost_price', 'p.cost_price').as('cost_price'), 'rd.branch_id', 'rd.location_id', 'rd.created_by', 'rd.created_at']).where('rd.return_type', '=', 'sale').where('rd.created_at', '>=', fromDate!).where('rd.created_at', '<=', toDate!).where(this.tenantPredicate(auth, 'rd')).where(this.tenantPredicate(auth, 'ri')), query, 'rd'), query, 'rd'), query, 'rd');
+      // INV-REPORTS-OPERATING-MATERIALS-6900: row-path twin of the
+      // aggregate operating-materials query — without it this path
+      // dropped the final-issue 6900 amount from expenses entirely.
+      const operatingMaterialsQuery = selectOperatingMaterialsRows({
+        db: this.db,
+        query,
+        fromDate: fromDate!,
+        toDate: toDate!,
+        tenantId: this.scope(auth).tenantId,
+      });
 
-      const [salesRows, purchasesRows, rawServicesRows, expensesRows, returnsRows, treasuryRows, saleItemsRows, returnedSaleItemsRows] = await Promise.all([
+      const [salesRows, purchasesRows, rawServicesRows, expensesRows, returnsRows, treasuryRows, saleItemsRows, returnedSaleItemsRows, operatingMaterialsRows] = await Promise.all([
         salesQuery.execute(),
         purchasesQuery.execute(),
         servicesQuery.execute(),
@@ -150,6 +160,7 @@ export class ReportsService {
         treasuryQuery.execute(),
         saleItemsQuery.execute(),
         returnedSaleItemsQuery.execute(),
+        operatingMaterialsQuery.execute(),
       ]);
 
       // INV-REPORTS-REAL-SALES-PURCHASES-SERIES: the trend series is
@@ -160,6 +171,7 @@ export class ReportsService {
         servicesRows: rawServicesRows,
         purchasesRows: purchasesRows,
         expensesRows: expensesRows,
+        operatingMaterialsRows: operatingMaterialsRows,
         returnsRows: returnsRows,
         treasuryRows: treasuryRows,
         saleItemsRows: saleItemsRows,
@@ -251,44 +263,17 @@ export class ReportsService {
    * discount is shown to prove the deduction, not subtracted again.
    * The arithmetic chain is revenue − sales tax − returns (net of
    * tax) − COGS − expenses = netOperatingProfit; the spec asserts it
-   * to the piastre.
+   * to the piastre. The line-building itself lives in
+   * buildNetProfitLines (reports-summary.helper.ts) so this service
+   * stays under the 1000-line guardrail; the 6900 split there reads
+   * the same summary.expenses the summary report renders.
    */
   async netProfitReport(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     const summary = (await this.reportSummary(query, auth)) as Record<string, any>;
-    const sales = summary.sales ?? {};
-    const returns = summary.returns ?? {};
-    const commercial = summary.commercial ?? {};
-    const expenses = summary.expenses ?? {};
-    const tax = summary.tax ?? {};
-    const revenue = Number(sales.total ?? 0) + Number(sales.servicesTotal ?? 0);
-    const salesTaxTotal = Number(tax.salesTaxTotal ?? 0);
-    const returnsNetOfTax = Number(tax.returnsNetOfTax ?? 0);
-    const discountsTotal = Number(returns.discountsTotal ?? 0);
-    const cogs = Number(commercial.cogs ?? 0);
-    const grossProfit = Number(commercial.grossProfit ?? 0);
-    const expensesTotal = Number(expenses.total ?? 0);
-    const netOperatingProfit = Number(commercial.netOperatingProfit ?? 0);
     return {
       range: summary.range,
       scope: summary.scope ?? {},
-      lines: {
-        revenue,
-        salesTaxTotal,
-        returnsNetOfTax,
-        // Informational only — already netted inside revenue.
-        discountsTotal,
-        netSales: Number(sales.netSales ?? 0),
-        cogs,
-        grossProfit,
-        expensesTotal,
-        netOperatingProfit,
-      },
-      // The chain the spec pins: every line above reconciles to the
-      // final figure; discounts are excluded by design (see above).
-      reconciliation: {
-        expectedNetOperatingProfit: revenue - salesTaxTotal - returnsNetOfTax - cogs - expensesTotal,
-        netOperatingProfit,
-      },
+      ...buildNetProfitLines(summary),
     };
   }
 
