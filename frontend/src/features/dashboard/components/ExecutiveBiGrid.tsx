@@ -105,6 +105,14 @@ export function ExecutiveBiGrid({ overviewData, managerData, isLoading = false }
     <section className="executive-bi-section" style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '20px' }}>
       
       {/* الشريط الإحصائي العلوي (KPI Strip) - 3 في سطر واحد دائماً */}
+      {/* INV-DASHBOARD-KPI-STRIP-30DAY-LABEL: the three strip figures
+          are trailing-30-day values from the manager endpoint (average
+          invoice, gross profit, net operating profit) — the range label
+          sits directly above the strip so the page title ("لوحة التحكم
+          اليومية") never makes them read as today's figures. */}
+      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>
+        {t('dashboard.last_30_days', 'آخر 30 يوم')}
+      </div>
       <div
         className="executive-kpi-strip keep-grid-row"
         style={{

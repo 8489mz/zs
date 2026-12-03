@@ -123,4 +123,14 @@ describe('ExecutiveBiGrid Component', () => {
     expect(screen.getByText('لا توجد مبيعات مسجلة للقطاعات بعد')).toBeInTheDocument();
     expect(screen.getByText(/ستظهر القطاعات والمنتجات الأكثر ربحية هنا تلقائياً/)).toBeInTheDocument();
   });
+
+  // INV-DASHBOARD-KPI-STRIP-30DAY-LABEL: the strip figures are
+  // trailing-30-day values from the manager endpoint, so the strip
+  // carries a range label — without it the page title ("لوحة التحكم
+  // اليومية") makes the 30-day net profit read as today's figure.
+  it('labels the KPI strip figures as trailing-30-day values', () => {
+    render(<ExecutiveBiGrid overviewData={mockOverview} managerData={null} />);
+
+    expect(screen.getByText('آخر 30 يوم')).toBeInTheDocument();
+  });
 });
