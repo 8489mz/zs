@@ -35,6 +35,13 @@ export interface CashierRiskMetric {
   suspectReturnsCount: number;
   riskLevel: RiskLevel;
   score: number;
+  /**
+   * Whether the fed sample is large enough for the rate to support a
+   * risk judgement at all. A cashier below the minimums is never
+   * escalated to 'high' — the raw rate is still reported, but the
+   * judgement stays 'low'/'medium' until the sample grows.
+   */
+  sampleSufficient: boolean;
 }
 
 export interface AnomalyReportSummary {
@@ -55,6 +62,17 @@ export interface AnomalyDetectorOptions {
   highRiskReturnRatePercent?: number;
   mediumRiskReturnRatePercent?: number;
   highValueThreshold?: number;
+  /**
+   * Minimum-sample guards: a cashier's return rate supports a risk
+   * judgement only once the fed window holds at least this many sales,
+   * this many returns, and this much sales value. Below the minimums
+   * the rate is still reported as observed, but it never escalates
+   * the cashier to 'high' — one 100 EGP return is a 100% rate on a
+   * sample of one, not a fraud pattern.
+   */
+  minSalesCount?: number;
+  minReturnsCount?: number;
+  minSalesTotal?: number;
 }
 
 export function detectReturnsAnomalies(
@@ -66,6 +84,9 @@ export function detectReturnsAnomalies(
   const highRateLimit = options.highRiskReturnRatePercent ?? 5;
   const medRateLimit = options.mediumRiskReturnRatePercent ?? 2.5;
   const highValLimit = options.highValueThreshold ?? 1000;
+  const minSalesCount = options.minSalesCount ?? 10;
+  const minReturnsCount = options.minReturnsCount ?? 3;
+  const minSalesTotal = options.minSalesTotal ?? 1000;
 
   // Build lookup map for sales
   const salesMap = new Map<string, Sale>();
@@ -87,6 +108,9 @@ export function detectReturnsAnomalies(
 
   // Analyze each return record
   const analyzedRecords: AnalyzedReturnRecord[] = [];
+  // Sum of returns whose original sale is in the fed sales list — the
+  // only numerator the fed denominator can support (see below).
+  let matchedReturnsTotal = 0;
   const cashierReturnsMap = new Map<string, {
     name: string;
     count: number;
@@ -193,7 +217,16 @@ export function detectReturnsAnomalies(
 
     analyzedRecords.push(analyzed);
 
-    // Aggregate cashier stats
+    // Aggregate cashier stats — window-aligned only: a return counts
+    // toward its cashier's rate ONLY when its original sale is in the
+    // fed sales list. The returns feed carries all history while the
+    // sales feed carries only the newest 30 sales, so counting an
+    // out-of-window return against a 30-sale denominator invents a
+    // rate the data cannot support. Unmatched returns still appear in
+    // analyzedRecords above (with the unmatched_sale flag); they just
+    // do not enter any rate.
+    if (!originalSale) return;
+    matchedReturnsTotal += returnAmount;
     const currentCashier = cashierReturnsMap.get(cashierKey) || {
       name: cashierName,
       count: 0,
@@ -225,9 +258,23 @@ export function detectReturnsAnomalies(
     const returnsTotal = returnsData.total;
     const returnRatePercent = salesTotal > 0 ? Number(((returnsTotal / salesTotal) * 100).toFixed(2)) : (returnsTotal > 0 ? 100 : 0);
 
+    // Minimum-sample gate: the rate only supports a risk judgement
+    // once the fed window holds enough sales, enough returns, and
+    // enough sales value. Below the minimums the rate is reported
+    // as observed but contributes nothing to the score and can never
+    // escalate the cashier to 'high' — a single rapid return stays
+    // visible at record level (CCTV check) without branding the
+    // cashier a fraud pattern.
+    const sampleSufficient =
+      salesData.count >= minSalesCount &&
+      returnsData.count >= minReturnsCount &&
+      salesData.total >= minSalesTotal;
+
     let score = 0;
-    if (returnRatePercent >= highRateLimit && returnsData.count >= 2) score += 40;
-    else if (returnRatePercent >= medRateLimit) score += 20;
+    if (sampleSufficient) {
+      if (returnRatePercent >= highRateLimit) score += 40;
+      else if (returnRatePercent >= medRateLimit) score += 20;
+    }
 
     if (returnsData.rapidCount >= 2) score += 35;
     else if (returnsData.rapidCount >= 1) score += 20;
@@ -235,7 +282,7 @@ export function detectReturnsAnomalies(
     if (returnsData.suspectCount >= 3) score += 25;
 
     let riskLevel: RiskLevel = 'low';
-    if (score >= 50 || (returnRatePercent >= highRateLimit && returnsData.rapidCount >= 1)) {
+    if (sampleSufficient && (score >= 50 || (returnRatePercent >= highRateLimit && returnsData.rapidCount >= 1))) {
       riskLevel = 'high';
     } else if (score >= 25 || returnsData.rapidCount > 0 || returnsData.suspectCount > 0) {
       riskLevel = 'medium';
@@ -253,6 +300,7 @@ export function detectReturnsAnomalies(
       suspectReturnsCount: returnsData.suspectCount,
       riskLevel,
       score,
+      sampleSufficient,
     });
   });
 
@@ -264,7 +312,10 @@ export function detectReturnsAnomalies(
 
   const totalSalesAmount = sales.reduce((sum, s) => sum + Number(s.total || 0), 0);
   const totalReturnsAmount = returns.filter((r) => (r.returnType || r.type || 'sale') === 'sale').reduce((sum, r) => sum + Number(r.total || 0), 0);
-  const overallReturnRatePercent = totalSalesAmount > 0 ? Number(((totalReturnsAmount / totalSalesAmount) * 100).toFixed(2)) : 0;
+  // Overall rate aligned to the fed window too: the numerator is the
+  // matched returns only, never all-history returns over a 30-sale
+  // denominator. totalReturnsAmount above keeps the factual feed total.
+  const overallReturnRatePercent = totalSalesAmount > 0 ? Number(((matchedReturnsTotal / totalSalesAmount) * 100).toFixed(2)) : 0;
   const totalRapidReturnsCount = analyzedRecords.filter((r) => r.timeGapMinutes !== null && r.timeGapMinutes <= rapidLimit).length;
   const totalSuspectReturnsCount = analyzedRecords.filter((r) => r.riskLevel !== 'low').length;
   const highRiskCashiersCount = cashierMetrics.filter((c) => c.riskLevel === 'high').length;
