@@ -50,8 +50,7 @@ async function main(): Promise<void> {
       CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, full_name text, name text, phone text, van_location_id bigint, vehicle_plate text, is_active boolean DEFAULT true);
       CREATE TABLE branches (id bigserial PRIMARY KEY, tenant_id text, is_active boolean DEFAULT true);
       CREATE TABLE stock_locations (id bigserial PRIMARY KEY, tenant_id text, account_id text, branch_id bigint, name text, code text, location_type text, is_active boolean DEFAULT true);
-      CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, barcode text, retail_price numeric DEFAULT 0, packaging_unit_id bigint);
-      CREATE TABLE packaging_units (id bigint PRIMARY KEY, name text);
+      CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, barcode text, retail_price numeric DEFAULT 0);
       CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text);
       CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, location_id bigint, product_id bigint, qty numeric DEFAULT 0);
       CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text);
@@ -124,10 +123,9 @@ async function main(): Promise<void> {
         },
       ])
       .execute();
-    await anyDb.insertInto('packaging_units').values({ id: 1, name: 'قطعة' }).execute();
     await anyDb
       .insertInto('products')
-      .values({ id: 5, tenant_id: TENANT, name: 'Product 5', barcode: 'B5', retail_price: 60, packaging_unit_id: 1 })
+      .values({ id: 5, tenant_id: TENANT, name: 'Product 5', barcode: 'B5', retail_price: 60 })
       .execute();
     await anyDb
       .insertInto('product_location_stock')
@@ -234,6 +232,7 @@ async function main(): Promise<void> {
     assert.equal((otherSuggested as any).lastOrderDocNo, 'INV-70');
     assert.equal((otherSuggested as any).items.length, 1);
     assert.equal(Number((otherSuggested as any).items[0].unitPrice), 123);
+    assert.equal((otherSuggested as any).items[0].unitName, 'قطعة');
     assert.equal(Number((otherSuggested as any).items[0].availableVanQty), 4);
 
     // 2. Another rep's customer is forbidden on both reads.

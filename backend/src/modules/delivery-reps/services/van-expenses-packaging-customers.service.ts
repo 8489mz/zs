@@ -663,13 +663,12 @@ export class VanExpensesPackagingCustomersService {
     const saleItems = await this.anyDb
       .selectFrom('sale_items as si')
       .leftJoin('products as p', 'p.id', 'si.product_id')
-      .leftJoin('packaging_units as pu', 'pu.id', 'p.packaging_unit_id')
       .select([
         'si.product_id as productId',
         sql<string>`coalesce(si.product_name, p.name, '')`.as('productName'),
         sql<number>`cast(coalesce(si.quantity, 0) as numeric)`.as('qty'),
         sql<number>`cast(coalesce(si.unit_price, 0) as numeric)`.as('unitPrice'),
-        sql<string>`coalesce(si.unit_name, pu.name, 'قطعة')`.as('unitName'),
+        sql<string>`coalesce(si.unit_name, 'قطعة')`.as('unitName'),
         sql<number>`cast(coalesce(si.unit_multiplier, 1) as numeric)`.as('unitMultiplier'),
         'p.barcode',
         sql<number>`cast(coalesce(p.retail_price, 0) as numeric)`.as('retailPrice'),
