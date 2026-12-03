@@ -153,6 +153,10 @@ async function main(): Promise<void> {
     posIndex.includes("export { getOfflineSalesQueue } from '@/features/pos/lib/pos-offline-sync';"),
     'pos/index.ts must re-export getOfflineSalesQueue from pos-offline-sync',
   );
+  assert.ok(
+    posIndex.includes("export { clearOfflineQueue, enqueueOfflineSale } from '@/features/pos/lib/pos-offline-sync';"),
+    'pos/index.ts must re-export clearOfflineQueue and enqueueOfflineSale for runtime-environment.spec',
+  );
   const salesIndex = fs.readFileSync(SALES_INDEX, 'utf8');
   assert.ok(
     salesIndex.includes("export { salesApi } from '@/features/sales/api/sales.api';"),

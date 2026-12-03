@@ -6,6 +6,7 @@ export { restaurantAdvancedFnbApi } from '@/features/pos/api/restaurant-advanced
 export { getProductPrice } from '@/features/pos/lib/pos.domain';
 export { getPosTerminalCode } from '@/features/pos/lib/pos-offline-sync';
 export { getOfflineSalesQueue } from '@/features/pos/lib/pos-offline-sync';
+export { clearOfflineQueue, enqueueOfflineSale } from '@/features/pos/lib/pos-offline-sync';
 export { getPosAvailability, isPosAvailable } from '@/features/pos/lib/pos-availability';
 export type { PosDisabledReason, PosSettingsLike } from '@/features/pos/lib/pos-availability';
 export {

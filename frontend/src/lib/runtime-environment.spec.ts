@@ -14,7 +14,7 @@ import {
   clearOfflineQueue,
   enqueueOfflineSale,
   getOfflineSalesQueue,
-} from '@/features/pos/lib/pos-offline-sync';
+} from '@/features/pos';
 import {
   createOfflineProvisionalShift,
   createOfflineQuickCustomer,
