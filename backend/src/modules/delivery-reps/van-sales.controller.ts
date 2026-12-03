@@ -179,13 +179,16 @@ export class VanSalesController {
     return this.driverSales.recordCollection(authHeader, body);
   }
 
+  // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: same URL as before,
+  // submit semantics now — the call only records a pending request.
+  // No immediate-execute route is kept alongside.
   @Post('trips/:tripId/damaged-swap')
-  async executeDamagedSwap(
+  async submitDamagedSwap(
     @Headers('authorization') authHeader: string,
     @Param('tripId', ParseIntPipe) tripId: number,
     @Body() body: ExecuteDamagedSwapDto,
   ) {
-    return this.driverSales.executeDamagedSwap(authHeader, tripId, body);
+    return this.driverSales.submitDamagedSwap(authHeader, tripId, body);
   }
 
   @Get('trips/:tripId/damaged-swaps')

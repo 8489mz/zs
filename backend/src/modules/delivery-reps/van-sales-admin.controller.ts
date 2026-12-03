@@ -232,6 +232,37 @@ export class VanSalesAdminController {
     return this.adminFleet.rejectReturn(req, id, body);
   }
 
+  // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: supervisor review queue
+  // for pending damaged swaps — approval executes the stock moves +
+  // journal, rejection moves nothing.
+  @Get('damaged-swaps')
+  @RequirePermissions('deliveryRepsAdmin')
+  async listDamagedSwaps(
+    @Req() req: RequestWithAuth,
+    @Query('status') status?: string,
+    @Query('repId') repId?: string,
+    @Query('tripId') tripId?: string,
+    @Query('customerId') customerId?: string,
+  ) {
+    return this.adminFleet.listDamagedSwaps(req, status, repId, tripId, customerId);
+  }
+
+  @Post('damaged-swaps/:id/approve')
+  @RequirePermissions('deliveryRepsAdmin')
+  async approveDamagedSwap(@Req() req: RequestWithAuth, @Param('id', ParseIntPipe) id: number) {
+    return this.adminFleet.approveDamagedSwap(req, id);
+  }
+
+  @Post('damaged-swaps/:id/reject')
+  @RequirePermissions('deliveryRepsAdmin')
+  async rejectDamagedSwap(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: RejectWithReasonDto,
+  ) {
+    return this.adminFleet.rejectDamagedSwap(req, id, body);
+  }
+
   @Get('available-products')
   @RequirePermissions('deliveryRepsAdmin')
   async getAdminAvailableProducts(@Req() req: RequestWithAuth, @Query('warehouseId') warehouseId?: string) {

@@ -607,13 +607,42 @@ export class VanSalesService {
     return this.fieldCollection.recordFieldCollectionInternal(repId, tenantId, accountId, payload);
   }
 
-  async executeDamagedSwap(
+  // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: the driver endpoint only
+  // submits a pending swap request; execution happens on supervisor
+  // approval (approveDamagedSwap) — the immediate-execute path was
+  // removed, not kept alongside (same removal the returns path did).
+  async submitDamagedSwap(
     repId: number,
     tenantId: string,
     accountId: string,
     payload: ExecuteDamagedSwapPayload,
   ): Promise<ExecuteDamagedSwapResult> {
-    return this.fieldCollection.executeDamagedSwap(repId, tenantId, accountId, payload);
+    return this.fieldCollection.submitDamagedSwap(repId, tenantId, accountId, payload);
+  }
+
+  async approveDamagedSwap(
+    tenantId: string,
+    accountId: string,
+    swapId: number,
+    approvedByUserId: number,
+  ): Promise<ExecuteDamagedSwapResult> {
+    return this.fieldCollection.approveDamagedSwap(tenantId, accountId, swapId, approvedByUserId);
+  }
+
+  async rejectDamagedSwap(
+    tenantId: string,
+    swapId: number,
+    rejectionReason: string,
+    rejectedByUserId: number,
+  ): Promise<{ ok: boolean; swapId: number; status: 'rejected' }> {
+    return this.fieldCollection.rejectDamagedSwap(tenantId, swapId, rejectionReason, rejectedByUserId);
+  }
+
+  async listDamagedSwaps(
+    tenantId: string,
+    filters: { status?: string; repId?: number; tripId?: number; customerId?: number } = {},
+  ) {
+    return this.fieldCollection.listDamagedSwaps(tenantId, filters);
   }
 
   private async assertTripOwnedByRep(tenantId: string, tripId: number, repId: number): Promise<void> {

@@ -5992,6 +5992,12 @@ export interface VanDamagedSwapTable {
   replacement_product_id: number;
   replacement_qty: number;
   price_difference: ColumnType<number, number | undefined, number>;
+  // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL (migration 0351): the
+  // swap is pending_approval until a supervisor approves/rejects it.
+  status: 'pending_approval' | 'approved' | 'rejected' | string;
+  approved_by_user_id?: number | null;
+  approved_at?: Date | string | null;
+  rejected_reason?: string | null;
   notes?: string | null;
   created_at: ColumnType<Date, string | undefined, never>;
   updated_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;

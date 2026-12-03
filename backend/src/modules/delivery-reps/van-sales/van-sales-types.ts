@@ -263,6 +263,11 @@ export type ExecuteDamagedSwapPayload = {
 export type ExecuteDamagedSwapResult = {
   ok: boolean;
   swapId: number;
+  // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: the driver endpoint only
+  // submits — a fresh row is 'pending_approval' (nothing moved); it
+  // becomes 'approved' when a supervisor executes it, 'rejected'
+  // when a supervisor refuses it.
+  status: 'pending_approval' | 'approved' | 'rejected';
   damagedProductName: string;
   replacementProductName: string;
   damagedQty: number;

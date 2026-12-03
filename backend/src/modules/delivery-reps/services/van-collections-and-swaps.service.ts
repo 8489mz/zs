@@ -15,7 +15,8 @@ import { Database } from '../../../database/database.types';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { VanFraudRadarService } from './van-fraud-radar.service';
 import { RecordFieldCollectionSlice } from './van-collections-and-swaps/record-field-collection.slice';
-import { ExecuteDamagedSwapSlice } from './van-collections-and-swaps/execute-damaged-swap.slice';
+import { SubmitDamagedSwapSlice } from './van-collections-and-swaps/execute-damaged-swap.slice';
+import { ApproveDamagedSwapSlice } from './van-collections-and-swaps/approve-damaged-swap.slice';
 import { RepScopedReadsSlice } from './van-collections-and-swaps/rep-scoped-reads.slice';
 import type { VanCollectionsAndSwapsDeps } from './van-collections-and-swaps/van-collections-and-swaps.types';
 
@@ -65,9 +66,14 @@ export class VanCollectionsAndSwapsService {
     return (this.recordFieldCollectionSliceInstance ??= new RecordFieldCollectionSlice(this.collectionsDeps));
   }
 
-  private executeDamagedSwapSliceInstance?: ExecuteDamagedSwapSlice;
-  private get executeDamagedSwapSlice(): ExecuteDamagedSwapSlice {
-    return (this.executeDamagedSwapSliceInstance ??= new ExecuteDamagedSwapSlice(this.collectionsDeps));
+  private submitDamagedSwapSliceInstance?: SubmitDamagedSwapSlice;
+  private get submitDamagedSwapSlice(): SubmitDamagedSwapSlice {
+    return (this.submitDamagedSwapSliceInstance ??= new SubmitDamagedSwapSlice(this.collectionsDeps));
+  }
+
+  private approveDamagedSwapSliceInstance?: ApproveDamagedSwapSlice;
+  private get approveDamagedSwapSlice(): ApproveDamagedSwapSlice {
+    return (this.approveDamagedSwapSliceInstance ??= new ApproveDamagedSwapSlice(this.collectionsDeps));
   }
 
   private repScopedReadsSliceInstance?: RepScopedReadsSlice;
@@ -97,7 +103,10 @@ export class VanCollectionsAndSwapsService {
     return this.recordFieldCollectionSlice.recordFieldCollectionInternal(repId, tenantId, accountId, payload);
   }
 
-  async executeDamagedSwap(
+  // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: the driver endpoint only
+  // submits a pending swap request; nothing moves until a supervisor
+  // approves it (approveDamagedSwap) or refuses it (rejectDamagedSwap).
+  async submitDamagedSwap(
     repId: number,
     tenantId: string,
     accountId: string,
@@ -115,6 +124,7 @@ export class VanCollectionsAndSwapsService {
   ): Promise<{
     ok: boolean;
     swapId: number;
+    status: 'pending_approval' | 'approved' | 'rejected';
     damagedProductName: string;
     replacementProductName: string;
     damagedQty: number;
@@ -122,7 +132,76 @@ export class VanCollectionsAndSwapsService {
     priceDifference: number;
     messageAr: string;
   }> {
-    return this.executeDamagedSwapSlice.executeDamagedSwap(repId, tenantId, accountId, payload);
+    return this.submitDamagedSwapSlice.submitDamagedSwap(repId, tenantId, accountId, payload);
+  }
+
+  async approveDamagedSwap(
+    tenantId: string,
+    accountId: string,
+    swapId: number,
+    approvedByUserId: number,
+  ): Promise<{
+    ok: boolean;
+    swapId: number;
+    status: 'pending_approval' | 'approved' | 'rejected';
+    damagedProductName: string;
+    replacementProductName: string;
+    damagedQty: number;
+    replacementQty: number;
+    priceDifference: number;
+    messageAr: string;
+  }> {
+    return this.approveDamagedSwapSlice.approveDamagedSwap(tenantId, accountId, swapId, approvedByUserId);
+  }
+
+  async rejectDamagedSwap(
+    tenantId: string,
+    swapId: number,
+    rejectionReason: string,
+    rejectedByUserId: number,
+  ): Promise<{ ok: boolean; swapId: number; status: 'rejected' }> {
+    return this.approveDamagedSwapSlice.rejectDamagedSwap(tenantId, swapId, rejectionReason, rejectedByUserId);
+  }
+
+  async listDamagedSwaps(
+    tenantId: string,
+    filters: { status?: string; repId?: number; tripId?: number; customerId?: number } = {},
+  ) {
+    let query = this.anyDb
+      .selectFrom('van_damaged_swaps as vds')
+      .leftJoin('products as dp', 'dp.id', 'vds.damaged_product_id')
+      .leftJoin('products as rp', 'rp.id', 'vds.replacement_product_id')
+      .leftJoin('customers as c', 'c.id', 'vds.customer_id')
+      .leftJoin('delivery_representatives as dr', 'dr.id', 'vds.rep_id')
+      .select([
+        'vds.id',
+        'vds.trip_id as tripId',
+        'vds.rep_id as repId',
+        'dr.name as repName',
+        'vds.customer_id as customerId',
+        'c.name as customerName',
+        'vds.damaged_product_id as damagedProductId',
+        'dp.name as damagedProductName',
+        'vds.damaged_qty as damagedQty',
+        'vds.damage_reason as damageReason',
+        'vds.replacement_product_id as replacementProductId',
+        'rp.name as replacementProductName',
+        'vds.replacement_qty as replacementQty',
+        'vds.price_difference as priceDifference',
+        'vds.status',
+        'vds.approved_by_user_id as approvedByUserId',
+        'vds.approved_at as approvedAt',
+        'vds.rejected_reason as rejectedReason',
+        'vds.notes',
+        'vds.created_at as createdAt',
+      ])
+      .where('vds.tenant_id', '=', tenantId)
+      .orderBy('vds.id', 'desc');
+    if (filters.status) query = query.where('vds.status', '=', filters.status);
+    if (filters.repId != null) query = query.where('vds.rep_id', '=', filters.repId);
+    if (filters.tripId != null) query = query.where('vds.trip_id', '=', filters.tripId);
+    if (filters.customerId != null) query = query.where('vds.customer_id', '=', filters.customerId);
+    return query.execute();
   }
 
   async assertTripOwnedByRep(tenantId: string, tripId: number, repId: number): Promise<void> {

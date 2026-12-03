@@ -87,6 +87,32 @@ export class VanSalesAdminFleetSlice {
     return res;
   }
 
+  // Damaged Swaps Management Endpoints (INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL)
+  async listDamagedSwaps(req: RequestWithAuth, status?: string, repId?: string, tripId?: string, customerId?: string) {
+    const { tenantId } = requireTenantScope(req.authContext!);
+    const swaps = await this.vanSalesService.listDamagedSwaps(tenantId, {
+      status,
+      repId: repId ? Number(repId) : undefined,
+      tripId: tripId ? Number(tripId) : undefined,
+      customerId: customerId ? Number(customerId) : undefined,
+    });
+    return { ok: true, swaps };
+  }
+
+  async approveDamagedSwap(req: RequestWithAuth, id: number) {
+    const { tenantId, accountId } = requireTenantScope(req.authContext!);
+    const userId = req.authContext!.userId;
+    const res = await this.vanSalesService.approveDamagedSwap(tenantId, accountId, id, userId);
+    return res;
+  }
+
+  async rejectDamagedSwap(req: RequestWithAuth, id: number, body: { reason?: string }) {
+    const { tenantId } = requireTenantScope(req.authContext!);
+    const userId = req.authContext!.userId;
+    const res = await this.vanSalesService.rejectDamagedSwap(tenantId, id, body.reason || '', userId);
+    return res;
+  }
+
   async getAdminAvailableProducts(req: RequestWithAuth, warehouseId?: string) {
     const { tenantId } = requireTenantScope(req.authContext!);
     const parsedWhId = warehouseId && warehouseId !== 'all' ? Number(warehouseId) : undefined;

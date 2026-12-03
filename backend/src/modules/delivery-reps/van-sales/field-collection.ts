@@ -256,13 +256,38 @@ export class FieldCollectionService {
     return this.getCollectionsAndSwaps().recordFieldCollectionInternal(repId, tenantId, accountId, payload);
   }
 
-  async executeDamagedSwap(
+  async submitDamagedSwap(
     repId: number,
     tenantId: string,
     accountId: string,
     payload: ExecuteDamagedSwapPayload,
   ): Promise<ExecuteDamagedSwapResult> {
-    return this.getCollectionsAndSwaps().executeDamagedSwap(repId, tenantId, accountId, payload);
+    return this.getCollectionsAndSwaps().submitDamagedSwap(repId, tenantId, accountId, payload);
+  }
+
+  async approveDamagedSwap(
+    tenantId: string,
+    accountId: string,
+    swapId: number,
+    approvedByUserId: number,
+  ): Promise<ExecuteDamagedSwapResult> {
+    return this.getCollectionsAndSwaps().approveDamagedSwap(tenantId, accountId, swapId, approvedByUserId);
+  }
+
+  async rejectDamagedSwap(
+    tenantId: string,
+    swapId: number,
+    rejectionReason: string,
+    rejectedByUserId: number,
+  ): Promise<{ ok: boolean; swapId: number; status: 'rejected' }> {
+    return this.getCollectionsAndSwaps().rejectDamagedSwap(tenantId, swapId, rejectionReason, rejectedByUserId);
+  }
+
+  async listDamagedSwaps(
+    tenantId: string,
+    filters: { status?: string; repId?: number; tripId?: number; customerId?: number } = {},
+  ) {
+    return this.getCollectionsAndSwaps().listDamagedSwaps(tenantId, filters);
   }
 
   /**

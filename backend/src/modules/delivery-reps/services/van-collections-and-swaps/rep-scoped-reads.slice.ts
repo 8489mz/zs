@@ -160,6 +160,8 @@ export class RepScopedReadsSlice {
         sql<number>`cast(vds.replacement_qty as numeric)`.as('replacementQty'),
         sql<number>`cast(vds.price_difference as numeric)`.as('priceDifference'),
         'vds.notes',
+        'vds.status',
+        'vds.rejected_reason as rejectedReason',
         'vds.created_at as createdAt',
       ])
       .where('vds.trip_id', '=', tripId)

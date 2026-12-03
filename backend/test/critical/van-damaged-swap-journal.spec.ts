@@ -1,12 +1,18 @@
 /*
 New file: backend/test/critical/van-damaged-swap-journal.spec.ts
 
-WHAT THIS PINS (INV-VAN-DAMAGED-SWAP-JOURNAL-QUARANTINE): the real
-executeDamagedSwap posts a balanced GL journal in the SAME
-transaction as the stock moves, quarantines the damaged qty in the
-damaged location (never back into sellable van stock), mirrors the
-price difference between the customer subledger and the GL, and
-executes a retried clientTxId exactly once.
+WHAT THIS PINS (INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL): the driver
+endpoint only SUBMITS a damaged swap (status='pending_approval' — no
+stock move, no journal, no ledger row), and only a supervisor with
+deliveryRepsAdmin can approve it. Approval re-validates everything
+under lock (trip still open, replacement still in van stock, prices
+as they stand at approval time, a damaged location exists) and then
+executes the moves plus the balanced journal in one transaction.
+Rejection moves nothing. An already-processed request refuses a
+second decision. The journal itself keeps the rules of the earlier
+damaged-swap quarantine invariant: one balanced entry, source
+'van_damaged_swap', source_id = the swap id, damaged qty quarantined
+in the damaged location (never back into sellable van stock).
 
 THE JOURNAL (one entry, source 'van_damaged_swap', source_id = the
 swap id, all legs at tenant book digits — KWD, 3 decimals here):
@@ -22,38 +28,58 @@ economics and the retail-value difference has no money movement.
 
 THE CASES (one shared PGlite DB; each case uses its own products,
 customer and trip rows so cases stay independent):
-1. Positive priceDiff: damaged 2 x cost 4.000 / retail 10.000,
-   replacement 2 x cost 5.000 / retail 12.000 — priceDiff +4.000.
-   Journal Dr 5300 8.000, Dr 5100 10.000, Dr 1130 4.000,
-   Cr 1140 18.000, Cr 4100 4.000, balanced at 22.000; customer
-   balance 0 -> 4.000 with a 'swap_price_adjustment' ledger row
-   keyed on the swap id; van replacement stock 10 -> 8; damaged
+1. Positive priceDiff: submit parks the request (status
+   pending_approval) and moves NOTHING — van stock, damaged
+   location, journal, ledger and customer balance all untouched;
+   approve then posts the journal Dr 5300 8.000, Dr 5100 10.000,
+   Dr 1130 4.000, Cr 1140 18.000, Cr 4100 4.000, balanced at 22.000;
+   customer balance 0 -> 4.000 with a 'swap_price_adjustment' ledger
+   row keyed on the swap id; van replacement stock 10 -> 8; damaged
    qty 0 in the van, 2 in the damaged location.
-2. Negative priceDiff: damaged 1 x cost 3.000 / retail 12.000,
-   replacement 1 x cost 2.000 / retail 10.000 — priceDiff -2.000.
-   Journal Dr 5300 3.000, Dr 5100 2.000, Dr 4100 2.000,
-   Cr 1140 5.000, Cr 1130 2.000, balanced at 7.000; customer
-   balance 50 -> 48 with a -2.000 ledger row.
-3. Retry: the same clientTxId twice returns the same swapId with
-   exactly one swap row, one journal and one balance move.
-4. Swap on a settled trip is refused (INVALID_TRIP).
-5. Zero damaged qty is refused (INVALID_QUANTITY).
-6. Swap with no customer posts the cost legs only — no 1130/4100
-   legs and no ledger row — and stores a null customer_id.
-7. Swap with no damaged location is refused (SWAP_REJECTED) and
-   writes no swap row. Runs last: it deletes the damaged location.
+2. Negative priceDiff: submit -> approve. Journal Dr 5300 3.000,
+   Dr 5100 2.000, Dr 4100 2.000, Cr 1140 5.000, Cr 1130 2.000,
+   balanced at 7.000; customer balance 50 -> 48 with a -2.000 row.
+3. Retry: the same clientTxId submitted twice returns the same
+   swapId with exactly one swap row, still pending, nothing moved;
+   one approval then executes once (one journal, one balance move).
+4. Trip settles between submit and approve: approval is refused
+   (INVALID_TRIP); the swap stays pending_approval, nothing moved.
+5. Submit on a settled trip is refused (INVALID_TRIP).
+6. Zero damaged qty is refused at submit (INVALID_QUANTITY).
+7. Stock evaporates between submit and approve: approval is refused
+   (STOCK_UNAVAILABLE); the swap stays pending, nothing moved.
+8. Prices move between submit and approve: approval recomputes the
+   difference from the prices as they stand and stores it (submit
+   indicated +2.000, approval books +6.000).
+9. Reject: submit -> reject with a reason stores the rejection and
+   moves nothing; approving a rejected request is refused
+   (SWAP_ALREADY_PROCESSED).
+10. Double approval: the second approval is refused
+    (SWAP_ALREADY_PROCESSED); exactly one journal exists.
+11. Swap with no customer: submit -> approve posts the cost legs
+    only — no 1130/4100 legs and no ledger row — and stores a null
+    customer_id.
+12. Swap with no damaged location is refused at submit
+    (SWAP_REJECTED) and writes no swap row. Runs last: it deletes
+    the damaged location.
+13. Source + invariant pins (presence only for sources; the INV line
+    itself is added by the merge, never by this package): the submit
+    slice parks the request and never moves stock; the approve slice
+    posts through postVanDamagedSwap; the driver URL calls submit;
+    the INV entry exists exactly once.
 
-WHAT IS DRIVEN: the real executeDamagedSwap (real product locks,
-real evaluateDamagedSwap, real moveVanStock, real
-postVanDamagedSwap journal) on PGlite, reusing the
-van-settle-journal-legs spec's proven harness shape. Journal legs
-are summed from the posted journal rows, never re-implemented.
+WHAT IS DRIVEN: the real submitDamagedSwap + approveDamagedSwap +
+rejectDamagedSwap (real product locks, real evaluateDamagedSwap,
+real moveVanStock, real postVanDamagedSwap journal) on PGlite,
+reusing the van-settle-journal-legs spec's proven harness shape.
+Journal legs are summed from the posted journal rows, never
+re-implemented.
 
 NOT DRIVEN: a live swap-to-settlement run on Postgres (deferred by
 written decision); two-terminal concurrency (PGlite is
 single-connection — the trip-row lock serializes retries on
 Postgres, the spec proves the sequential retry); the migration
-itself (0315) — the spec schema mirrors its post-migration shape.
+itself (0351) — the spec schema mirrors its post-migration shape.
 */
 
 import 'reflect-metadata';
@@ -71,8 +97,10 @@ const ACCOUNT = 'a1';
 const VAN_LOC = 10;
 const DAMAGED_LOC = 11;
 const REP = 4;
+const ADMIN = 1;
 const TRIP_OPEN = 11;
 const TRIP_SETTLED = 12;
+const TRIP_OPEN_2 = 13;
 
 async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   const pg = new PGlite();
@@ -100,7 +128,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, tenant_id text, account_id text);
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, vehicle_plate text, van_location_id bigint, is_van_rep boolean DEFAULT false, updated_at timestamptz DEFAULT NOW());
     CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, end_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, cash_refunds numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, variance numeric DEFAULT 0, stock_variance_amount numeric DEFAULT 0, stock_variance_details text, night_stock_approved boolean, night_stock_approved_by bigint, night_stock_notes text, distance_km numeric, notes text, opened_at timestamptz, submitted_at timestamptz, closed_at timestamptz, settled_by bigint, supervisor_id bigint, updated_at timestamptz);
-    CREATE TABLE van_damaged_swaps (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, damaged_product_id bigint, damaged_qty numeric DEFAULT 0, damage_reason text, replacement_product_id bigint, replacement_qty numeric DEFAULT 0, price_difference numeric(18,3) DEFAULT 0, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE van_damaged_swaps (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, damaged_product_id bigint, damaged_qty numeric DEFAULT 0, damage_reason text, replacement_product_id bigint, replacement_qty numeric DEFAULT 0, price_difference numeric(18,3) DEFAULT 0, status text NOT NULL DEFAULT 'pending_approval', approved_by_user_id bigint, approved_at timestamptz, rejected_reason text, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
   `);
   return { pg, db };
 }
@@ -178,32 +206,25 @@ async function seed(db: Kysely<Database>): Promise<void> {
     .insertInto('delivery_representatives')
     .values({ id: REP, tenant_id: TENANT, account_id: ACCOUNT, name: 'Rep One', phone: null, van_location_id: VAN_LOC })
     .execute();
-  await anyDb
-    .insertInto('van_sales_trips')
-    .values({
-      id: TRIP_OPEN,
-      tenant_id: TENANT,
-      account_id: ACCOUNT,
-      rep_id: REP,
-      van_location_id: VAN_LOC,
-      source_warehouse_id: VAN_LOC,
-      status: 'open',
-      settlement_status: 'open',
-    })
-    .execute();
-  await anyDb
-    .insertInto('van_sales_trips')
-    .values({
-      id: TRIP_SETTLED,
-      tenant_id: TENANT,
-      account_id: ACCOUNT,
-      rep_id: REP,
-      van_location_id: VAN_LOC,
-      source_warehouse_id: VAN_LOC,
-      status: 'settled',
-      settlement_status: 'settled',
-    })
-    .execute();
+  for (const [tripId, status] of [
+    [TRIP_OPEN, 'open'],
+    [TRIP_SETTLED, 'settled'],
+    [TRIP_OPEN_2, 'open'],
+  ] as const) {
+    await anyDb
+      .insertInto('van_sales_trips')
+      .values({
+        id: tripId,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        rep_id: REP,
+        van_location_id: VAN_LOC,
+        source_warehouse_id: VAN_LOC,
+        status,
+        settlement_status: status,
+      })
+      .execute();
+  }
   // Damaged products (odd ids) hold no van stock; replacements (even
   // ids) hold 10 units in the van. Costs carry a third decimal so a
   // 2-decimal rounding anywhere in the path fails the assertions.
@@ -216,6 +237,16 @@ async function seed(db: Kysely<Database>): Promise<void> {
     [106, 'Replacement F', 1.5, 6.0, 10],
     [107, 'Damaged G', 2.0, 8.0, 0],
     [108, 'Replacement H', 3.0, 9.0, 10],
+    [109, 'Damaged I', 2.0, 8.0, 0],
+    [110, 'Replacement J', 3.0, 9.0, 10],
+    [111, 'Damaged K', 1.0, 5.0, 0],
+    [112, 'Replacement L', 1.0, 6.0, 10],
+    [113, 'Damaged M', 1.0, 5.0, 0],
+    [114, 'Replacement N', 1.0, 5.0, 10],
+    [115, 'Damaged O', 2.0, 7.0, 0],
+    [116, 'Replacement P', 2.0, 8.0, 10],
+    [117, 'Damaged Q', 1.0, 4.0, 0],
+    [118, 'Replacement R', 1.0, 5.0, 10],
   ];
   for (const [id, name, cost, retail, stock] of products) {
     await anyDb
@@ -256,6 +287,10 @@ async function seed(db: Kysely<Database>): Promise<void> {
   await anyDb
     .insertInto('customers')
     .values({ id: 203, tenant_id: TENANT, account_id: ACCOUNT, name: 'Cust Three', balance: 0 })
+    .execute();
+  await anyDb
+    .insertInto('customers')
+    .values({ id: 204, tenant_id: TENANT, account_id: ACCOUNT, name: 'Cust Four', balance: 0 })
     .execute();
 }
 
@@ -341,6 +376,16 @@ async function swapRows(db: Kysely<Database>): Promise<Array<Record<string, any>
   return (db as any).selectFrom('van_damaged_swaps').selectAll().orderBy('id', 'asc').execute();
 }
 
+async function swapRow(db: Kysely<Database>, swapId: number): Promise<Record<string, any>> {
+  const row = await (db as any)
+    .selectFrom('van_damaged_swaps')
+    .selectAll()
+    .where('id', '=', swapId)
+    .executeTakeFirst();
+  assert.ok(row, `swap ${swapId} must exist`);
+  return row;
+}
+
 function swapPayload(overrides: Record<string, unknown>): any {
   return {
     tripId: TRIP_OPEN,
@@ -359,13 +404,35 @@ async function main(): Promise<void> {
     await seed(db);
     const { van } = buildServices(db);
 
-    // 1. Positive priceDiff: balanced journal, quarantine, ledger mirror.
+    // 1. Positive priceDiff: submit parks the request and moves
+    // NOTHING; approve posts the balanced journal + quarantine.
     {
-      const result = await van.executeDamagedSwap(REP, TENANT, ACCOUNT, swapPayload({ customerId: 201 }));
-      assert.equal(result.ok, true);
-      assert.equal(result.priceDifference, 4);
-      assert.equal(result.swapId > 0, true);
-      const entries = await swapJournal(db, result.swapId);
+      const submitted = await van.submitDamagedSwap(REP, TENANT, ACCOUNT, swapPayload({ customerId: 201 }));
+      assert.equal(submitted.ok, true);
+      assert.equal(submitted.status, 'pending_approval', 'submit parks the request, it does not execute it');
+      assert.equal(submitted.priceDifference, 4, 'the submit-time difference is indicative');
+      assert.equal(submitted.swapId > 0, true);
+      const parked = await swapRow(db, submitted.swapId);
+      assert.equal(parked.status, 'pending_approval');
+      assert.equal(Number(parked.price_difference), 4);
+      // The theft-hole closure: nothing moved at submit time.
+      assert.equal(await locationQty(db, VAN_LOC, 102), 10, 'no replacement left the van at submit');
+      assert.equal(await locationQty(db, VAN_LOC, 101), 0, 'no damaged qty in the van at submit');
+      assert.equal(await locationQty(db, DAMAGED_LOC, 101), 0, 'no damaged qty quarantined at submit');
+      assert.equal((await swapJournal(db, submitted.swapId)).length, 0, 'no journal at submit');
+      assert.equal((await ledgerRows(db, submitted.swapId)).length, 0, 'no ledger row at submit');
+      assert.equal(await customerBalance(db, 201), 0, 'customer balance untouched at submit');
+
+      const approved = await van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN);
+      assert.equal(approved.ok, true);
+      assert.equal(approved.status, 'approved');
+      assert.equal(approved.swapId, submitted.swapId);
+      assert.equal(approved.priceDifference, 4);
+      const stored = await swapRow(db, submitted.swapId);
+      assert.equal(stored.status, 'approved');
+      assert.equal(Number(stored.approved_by_user_id), ADMIN);
+      assert.ok(stored.approved_at, 'approval is timestamped');
+      const entries = await swapJournal(db, submitted.swapId);
       assert.equal(entries.length, 1, 'exactly one swap journal');
       const entryId = Number(entries[0].id);
       assert.equal(await journalLeg(db, entryId, 5300, 'debit'), 8, 'damaged cost written off');
@@ -377,7 +444,7 @@ async function main(): Promise<void> {
       assert.equal(totals.debit, totals.credit, 'the swap journal balances');
       assert.equal(totals.debit, 22, 'both sides equal 22.000 at book digits');
       assert.equal(await customerBalance(db, 201), 4, 'customer balance moved by the price difference');
-      const ledger = await ledgerRows(db, result.swapId);
+      const ledger = await ledgerRows(db, submitted.swapId);
       assert.equal(ledger.length, 1, 'exactly one ledger row for the swap');
       assert.equal(ledger[0].entry_type, 'swap_price_adjustment', 'the ledger row is not mislabelled as a sale');
       assert.equal(Number(ledger[0].amount), 4);
@@ -385,12 +452,12 @@ async function main(): Promise<void> {
       assert.equal(await locationQty(db, VAN_LOC, 102), 8, 'replacement left the van');
       assert.equal(await locationQty(db, VAN_LOC, 101), 0, 'damaged qty is NOT sellable van stock');
       assert.equal(await locationQty(db, DAMAGED_LOC, 101), 2, 'damaged qty sits quarantined in the damaged location');
-      console.log('  positive priceDiff journal + quarantine passed');
+      console.log('  submit parks + approve executes (positive priceDiff) passed');
     }
 
     // 2. Negative priceDiff: the customer is owed the difference.
     {
-      const result = await van.executeDamagedSwap(
+      const submitted = await van.submitDamagedSwap(
         REP,
         TENANT,
         ACCOUNT,
@@ -402,9 +469,12 @@ async function main(): Promise<void> {
           replacementQty: 1,
         }),
       );
-      assert.equal(result.ok, true);
-      assert.equal(result.priceDifference, -2);
-      const entries = await swapJournal(db, result.swapId);
+      assert.equal(submitted.status, 'pending_approval');
+      assert.equal(submitted.priceDifference, -2);
+      const approved = await van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN);
+      assert.equal(approved.ok, true);
+      assert.equal(approved.priceDifference, -2);
+      const entries = await swapJournal(db, submitted.swapId);
       assert.equal(entries.length, 1, 'exactly one swap journal');
       const entryId = Number(entries[0].id);
       assert.equal(await journalLeg(db, entryId, 5300, 'debit'), 3);
@@ -416,7 +486,7 @@ async function main(): Promise<void> {
       assert.equal(totals.debit, totals.credit, 'the swap journal balances');
       assert.equal(totals.debit, 7, 'both sides equal 7.000 at book digits');
       assert.equal(await customerBalance(db, 202), 48, 'customer balance reduced by the price difference');
-      const ledger = await ledgerRows(db, result.swapId);
+      const ledger = await ledgerRows(db, submitted.swapId);
       assert.equal(ledger.length, 1);
       assert.equal(ledger[0].entry_type, 'swap_price_adjustment');
       assert.equal(Number(ledger[0].amount), -2);
@@ -424,10 +494,11 @@ async function main(): Promise<void> {
       assert.equal(await locationQty(db, VAN_LOC, 104), 9);
       assert.equal(await locationQty(db, VAN_LOC, 103), 0, 'damaged qty is NOT sellable van stock');
       assert.equal(await locationQty(db, DAMAGED_LOC, 103), 1, 'damaged qty sits quarantined');
-      console.log('  negative priceDiff journal + ledger mirror passed');
+      console.log('  submit -> approve (negative priceDiff) passed');
     }
 
-    // 3. Retry with the same clientTxId executes once.
+    // 3. Retry with the same clientTxId submits once, still pending;
+    // one approval executes once.
     {
       const payload = swapPayload({
         customerId: 203,
@@ -437,9 +508,10 @@ async function main(): Promise<void> {
         replacementQty: 1,
         clientTxId: 'swap-retry-1',
       });
-      const first = await van.executeDamagedSwap(REP, TENANT, ACCOUNT, payload);
-      const second = await van.executeDamagedSwap(REP, TENANT, ACCOUNT, payload);
+      const first = await van.submitDamagedSwap(REP, TENANT, ACCOUNT, payload);
+      const second = await van.submitDamagedSwap(REP, TENANT, ACCOUNT, payload);
       assert.equal(second.swapId, first.swapId, 'the retry returns the original swap');
+      assert.equal(second.status, 'pending_approval', 'the retried submit is still pending');
       assert.equal(second.priceDifference, first.priceDifference);
       assert.equal(second.damagedProductName, first.damagedProductName);
       assert.equal(
@@ -447,41 +519,220 @@ async function main(): Promise<void> {
         1,
         'one swap row for the retried tx',
       );
+      assert.equal(await locationQty(db, VAN_LOC, 106), 10, 'the retry moved no stock');
+      assert.equal(await customerBalance(db, 203), 0, 'the retry moved no money');
+      const approved = await van.approveDamagedSwap(TENANT, ACCOUNT, first.swapId, ADMIN);
+      assert.equal(approved.swapId, first.swapId);
       assert.equal((await swapJournal(db, first.swapId)).length, 1, 'one journal for the retried swap');
       assert.equal(await customerBalance(db, 203), 1, 'the balance moved once, not twice');
       assert.equal((await ledgerRows(db, first.swapId)).length, 1, 'one ledger row for the retried swap');
       assert.equal(await locationQty(db, VAN_LOC, 106), 9, 'the replacement left the van once');
-      console.log('  clientTxId retry executes once passed');
+      console.log('  clientTxId retry submits once + approves once passed');
     }
 
-    // 4. Swap on a settled trip is refused.
+    // 4. Trip settles between submit and approve: approval refused,
+    // the swap stays pending, nothing moved.
     {
+      const submitted = await van.submitDamagedSwap(
+        REP,
+        TENANT,
+        ACCOUNT,
+        swapPayload({
+          tripId: TRIP_OPEN_2,
+          customerId: 202,
+          damagedProductId: 117,
+          damagedQty: 1,
+          replacementProductId: 118,
+          replacementQty: 1,
+        }),
+      );
+      assert.equal(submitted.status, 'pending_approval');
+      await (db as any)
+        .updateTable('van_sales_trips')
+        .set({ status: 'settled' })
+        .where('id', '=', TRIP_OPEN_2)
+        .execute();
       await assert.rejects(
-        van.executeDamagedSwap(REP, TENANT, ACCOUNT, swapPayload({ tripId: TRIP_SETTLED, customerId: 201 })),
+        van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN),
         (err: any) => {
           assert.equal(err.code, 'INVALID_TRIP');
           return true;
         },
       );
-      console.log('  closed-trip refusal passed');
+      assert.equal((await swapRow(db, submitted.swapId)).status, 'pending_approval', 'the refused swap stays pending');
+      assert.equal(await locationQty(db, VAN_LOC, 118), 10, 'no stock moved on the refused approval');
+      assert.equal((await swapJournal(db, submitted.swapId)).length, 0, 'no journal on the refused approval');
+      console.log('  approval after trip settlement refused passed');
     }
 
-    // 5. Zero damaged qty is refused.
+    // 5. Submit on a settled trip is refused.
     {
       await assert.rejects(
-        van.executeDamagedSwap(REP, TENANT, ACCOUNT, swapPayload({ damagedQty: 0, customerId: 201 })),
+        van.submitDamagedSwap(REP, TENANT, ACCOUNT, swapPayload({ tripId: TRIP_SETTLED, customerId: 201 })),
+        (err: any) => {
+          assert.equal(err.code, 'INVALID_TRIP');
+          return true;
+        },
+      );
+      console.log('  submit on closed trip refused passed');
+    }
+
+    // 6. Zero damaged qty is refused at submit.
+    {
+      await assert.rejects(
+        van.submitDamagedSwap(REP, TENANT, ACCOUNT, swapPayload({ damagedQty: 0, customerId: 201 })),
         (err: any) => {
           assert.equal(err.code, 'INVALID_QUANTITY');
           return true;
         },
       );
-      console.log('  zero-qty refusal passed');
+      console.log('  zero-qty submit refused passed');
     }
 
-    // 6. Swap with no customer: cost legs only, no receivable leg.
+    // 7. Stock evaporates between submit and approve: approval
+    // refused (STOCK_UNAVAILABLE); the swap stays pending.
+    {
+      const submitted = await van.submitDamagedSwap(
+        REP,
+        TENANT,
+        ACCOUNT,
+        swapPayload({
+          customerId: 201,
+          damagedProductId: 109,
+          damagedQty: 2,
+          replacementProductId: 110,
+          replacementQty: 2,
+        }),
+      );
+      assert.equal(submitted.status, 'pending_approval');
+      await (db as any)
+        .updateTable('product_location_stock')
+        .set({ qty: 1 })
+        .where('product_id', '=', 110)
+        .where('location_id', '=', VAN_LOC)
+        .execute();
+      await assert.rejects(
+        van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN),
+        (err: any) => {
+          assert.equal(err.code, 'STOCK_UNAVAILABLE');
+          return true;
+        },
+      );
+      assert.equal((await swapRow(db, submitted.swapId)).status, 'pending_approval', 'the refused swap stays pending');
+      assert.equal(await locationQty(db, VAN_LOC, 110), 1, 'the refused approval moved no stock');
+      assert.equal((await swapJournal(db, submitted.swapId)).length, 0, 'no journal on the refused approval');
+      assert.equal((await ledgerRows(db, submitted.swapId)).length, 0, 'no ledger row on the refused approval');
+      console.log('  approval with evaporated stock refused passed');
+    }
+
+    // 8. Prices move between submit and approve: approval recomputes
+    // the difference from the prices as they stand and stores it.
+    {
+      const submitted = await van.submitDamagedSwap(
+        REP,
+        TENANT,
+        ACCOUNT,
+        swapPayload({
+          customerId: 204,
+          damagedProductId: 111,
+          damagedQty: 2,
+          replacementProductId: 112,
+          replacementQty: 2,
+        }),
+      );
+      assert.equal(submitted.priceDifference, 2, 'submit indicated +2.000 at the old price');
+      await (db as any).updateTable('products').set({ retail_price: 8 }).where('id', '=', 112).execute();
+      const approved = await van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN);
+      assert.equal(approved.priceDifference, 6, 'approval recomputed +6.000 at the new price');
+      assert.equal(Number((await swapRow(db, submitted.swapId)).price_difference), 6, 'the stored difference is the approved one');
+      const entries = await swapJournal(db, submitted.swapId);
+      assert.equal(entries.length, 1, 'exactly one swap journal');
+      const entryId = Number(entries[0].id);
+      assert.equal(await journalLeg(db, entryId, 5300, 'debit'), 2, 'damaged cost 1.000 x 2');
+      assert.equal(await journalLeg(db, entryId, 5100, 'debit'), 2, 'replacement cost 1.000 x 2');
+      assert.equal(await journalLeg(db, entryId, 1130, 'debit'), 6, 'receivable at the recomputed difference');
+      assert.equal(await journalLeg(db, entryId, 1140, 'credit'), 4, 'inventory out at cost');
+      assert.equal(await journalLeg(db, entryId, 4100, 'credit'), 6, 'revenue at the recomputed difference');
+      const totals = await journalTotals(db, entryId);
+      assert.equal(totals.debit, totals.credit, 'the swap journal balances');
+      assert.equal(totals.debit, 10, 'both sides equal 10.000 at book digits');
+      assert.equal(await customerBalance(db, 204), 6, 'customer balance moved by the recomputed difference');
+      assert.equal(await locationQty(db, VAN_LOC, 112), 8, 'replacement left the van');
+      assert.equal(await locationQty(db, DAMAGED_LOC, 111), 2, 'damaged qty sits quarantined');
+      console.log('  approval recomputes the price difference passed');
+    }
+
+    // 9. Reject: submit -> reject stores the rejection and moves
+    // nothing; approving a rejected request is refused.
+    {
+      const submitted = await van.submitDamagedSwap(
+        REP,
+        TENANT,
+        ACCOUNT,
+        swapPayload({
+          customerId: 201,
+          damagedProductId: 113,
+          damagedQty: 1,
+          replacementProductId: 114,
+          replacementQty: 1,
+        }),
+      );
+      assert.equal(submitted.status, 'pending_approval');
+      const rejected = await van.rejectDamagedSwap(TENANT, submitted.swapId, 'لا يوجد تالف فعلي', ADMIN);
+      assert.equal(rejected.ok, true);
+      assert.equal(rejected.status, 'rejected');
+      const stored = await swapRow(db, submitted.swapId);
+      assert.equal(stored.status, 'rejected');
+      assert.equal(stored.rejected_reason, 'لا يوجد تالف فعلي');
+      assert.equal(Number(stored.approved_by_user_id), ADMIN, 'the reviewer is recorded');
+      assert.equal(await locationQty(db, VAN_LOC, 114), 10, 'rejection moved no stock');
+      assert.equal(await locationQty(db, DAMAGED_LOC, 113), 0, 'rejection quarantined nothing');
+      assert.equal((await swapJournal(db, submitted.swapId)).length, 0, 'no journal on rejection');
+      assert.equal((await ledgerRows(db, submitted.swapId)).length, 0, 'no ledger row on rejection');
+      assert.equal(await customerBalance(db, 201), 4, 'customer balance untouched by rejection');
+      await assert.rejects(
+        van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN),
+        (err: any) => {
+          assert.equal(err.code, 'SWAP_ALREADY_PROCESSED');
+          return true;
+        },
+      );
+      console.log('  reject moves nothing + approve-after-reject refused passed');
+    }
+
+    // 10. Double approval: the second approval is refused; exactly
+    // one journal exists.
+    {
+      const submitted = await van.submitDamagedSwap(
+        REP,
+        TENANT,
+        ACCOUNT,
+        swapPayload({
+          damagedProductId: 115,
+          damagedQty: 1,
+          replacementProductId: 116,
+          replacementQty: 1,
+        }),
+      );
+      assert.equal(submitted.status, 'pending_approval');
+      const approved = await van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN);
+      assert.equal(approved.status, 'approved');
+      await assert.rejects(
+        van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN),
+        (err: any) => {
+          assert.equal(err.code, 'SWAP_ALREADY_PROCESSED');
+          return true;
+        },
+      );
+      assert.equal((await swapJournal(db, submitted.swapId)).length, 1, 'exactly one journal after double approval');
+      assert.equal(await locationQty(db, VAN_LOC, 116), 9, 'the replacement left the van once');
+      console.log('  double approval refused passed');
+    }
+
+    // 11. Swap with no customer: cost legs only, no receivable leg.
     {
       const before = (await swapRows(db)).length;
-      const result = await van.executeDamagedSwap(
+      const submitted = await van.submitDamagedSwap(
         REP,
         TENANT,
         ACCOUNT,
@@ -492,12 +743,15 @@ async function main(): Promise<void> {
           replacementQty: 1,
         }),
       );
-      assert.equal(result.ok, true);
-      assert.equal(result.priceDifference, 1);
+      assert.equal(submitted.status, 'pending_approval');
+      assert.equal(submitted.priceDifference, 1);
+      const approved = await van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, ADMIN);
+      assert.equal(approved.ok, true);
+      assert.equal(approved.priceDifference, 1);
       const rows = await swapRows(db);
       assert.equal(rows.length, before + 1);
       assert.equal(rows[rows.length - 1].customer_id, null, 'the swap row stores a null customer');
-      const entries = await swapJournal(db, result.swapId);
+      const entries = await swapJournal(db, submitted.swapId);
       assert.equal(entries.length, 1, 'exactly one swap journal');
       const entryId = Number(entries[0].id);
       assert.equal(await journalLeg(db, entryId, 5300, 'debit'), 2);
@@ -507,31 +761,33 @@ async function main(): Promise<void> {
       assert.equal(await journalLeg(db, entryId, 4100, 'credit'), 0, 'no revenue leg without a customer');
       const totals = await journalTotals(db, entryId);
       assert.equal(totals.debit, totals.credit, 'the swap journal balances');
-      assert.equal((await ledgerRows(db, result.swapId)).length, 0, 'no ledger row without a customer');
+      assert.equal((await ledgerRows(db, submitted.swapId)).length, 0, 'no ledger row without a customer');
+      assert.equal(await locationQty(db, VAN_LOC, 108), 9, 'replacement left the van');
+      assert.equal(await locationQty(db, DAMAGED_LOC, 107), 1, 'damaged qty sits quarantined');
       console.log('  no-customer swap posts cost legs only passed');
     }
 
-    // 7. No damaged location: fail closed, nothing written. Last: it
+    // 12. No damaged location: fail closed, nothing written. Last: it
     // deletes the damaged location.
     {
       const before = (await swapRows(db)).length;
       const vanBefore = await locationQty(db, VAN_LOC, 102);
       await (db as any).deleteFrom('stock_locations').where('id', '=', DAMAGED_LOC).execute();
       await assert.rejects(
-        van.executeDamagedSwap(REP, TENANT, ACCOUNT, swapPayload({ customerId: 201 })),
+        van.submitDamagedSwap(REP, TENANT, ACCOUNT, swapPayload({ customerId: 201 })),
         (err: any) => {
           assert.equal(err.code, 'SWAP_REJECTED');
           return true;
         },
       );
       assert.equal((await swapRows(db)).length, before, 'no swap row was written');
-      assert.equal(await locationQty(db, VAN_LOC, 102), vanBefore, 'no stock moved on the refused swap');
+      assert.equal(await locationQty(db, VAN_LOC, 102), vanBefore, 'no stock moved on the refused submit');
       assert.equal((await swapJournal(db, before + 1)).length, 0, 'no journal was posted');
       console.log('  missing damaged location fails closed passed');
     }
 
-    // 8. Source pins (presence only; the INV line itself is added by
-    // the merge, never by this package).
+    // 13. Source + invariant pins (presence only for sources; the INV
+    // line itself is added by the merge, never by this package).
     {
       const { readFileSync } = await import('node:fs');
       const { resolve } = await import('node:path');
@@ -547,22 +803,53 @@ async function main(): Promise<void> {
         'utf8',
       );
       assert.ok(s1Source.includes("'van_damaged_swap'"), 'the journal source is van_damaged_swap');
-      // File #67 split: the swap source moved to the S2 slice.
-      const vanSource = readFileSync(
+      // The submit slice parks the request and never moves stock.
+      const submitSource = readFileSync(
         resolve(
           here,
           '../../src/modules/delivery-reps/services/van-collections-and-swaps/execute-damaged-swap.slice.ts',
         ),
         'utf8',
       );
-      assert.ok(vanSource.includes('postVanDamagedSwap'), 'executeDamagedSwap posts through postVanDamagedSwap');
-      assert.ok(vanSource.includes("'swap_price_adjustment'"), 'the ledger row uses swap_price_adjustment');
+      assert.ok(submitSource.includes("'pending_approval'"), 'the submit parks the request as pending_approval');
+      assert.ok(submitSource.includes('findSwapByClientTxId'), 'the submit checks clientTxId before recording');
+      assert.ok(!submitSource.includes('moveVanStock'), 'the submit moves no stock — execution is approval-only');
+      // The approve slice executes the moves + journal.
+      const approveSource = readFileSync(
+        resolve(
+          here,
+          '../../src/modules/delivery-reps/services/van-collections-and-swaps/approve-damaged-swap.slice.ts',
+        ),
+        'utf8',
+      );
+      assert.ok(approveSource.includes('postVanDamagedSwap'), 'approval posts through postVanDamagedSwap');
+      assert.ok(approveSource.includes("'swap_price_adjustment'"), 'the ledger row uses swap_price_adjustment');
       assert.ok(
-        vanSource.includes("location_type', '=', 'damaged'"),
+        approveSource.includes("location_type', '=', 'damaged'"),
         'the damaged qty is routed to the damaged location',
       );
-      assert.ok(vanSource.includes('findSwapByClientTxId'), 'the swap checks clientTxId before executing');
-      console.log('  source pins passed');
+      // The driver URL calls submit, never an immediate execute.
+      const controllerSource = readFileSync(
+        resolve(here, '../../src/modules/delivery-reps/van-sales.controller.ts'),
+        'utf8',
+      );
+      assert.ok(controllerSource.includes('submitDamagedSwap'), 'the driver damaged-swap URL calls submit');
+      assert.ok(
+        !controllerSource.includes('executeDamagedSwap'),
+        'no immediate-execute driver route is kept alongside',
+      );
+      const invariants = readFileSync(resolve(here, '../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
+      assert.equal(
+        invariants.split('INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL').length - 1,
+        1,
+        'the invariant entry must exist exactly once',
+      );
+      assert.equal(
+        invariants.split('INV-VAN-DAMAGED-SWAP-JOURNAL-QUARANTINE').length - 1,
+        1,
+        'the earlier journal invariant must still exist exactly once',
+      );
+      console.log('  source + invariant pins passed');
     }
   } finally {
     await db.destroy();

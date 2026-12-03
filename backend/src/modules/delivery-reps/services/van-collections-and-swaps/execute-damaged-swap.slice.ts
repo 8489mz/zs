@@ -5,7 +5,16 @@ import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import type { VanCollectionsAndSwapsDeps } from './van-collections-and-swaps.types';
 
-export class ExecuteDamagedSwapSlice {
+// NOTE (INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL): this file now holds
+// the SUBMIT step only. It used to execute the swap immediately —
+// dispensing sound van stock with no invoice, no supervisor approval
+// and no proof of damaged receipt (live wave-C test 2026-12-03).
+// The driver endpoint now only records a pending request: no stock
+// move, no journal, no ledger. Execution lives in
+// approve-damaged-swap.slice.ts and runs only when a supervisor
+// approves the request. The file keeps its old name so the package
+// renames no file; the class/method names below are the honest ones.
+export class SubmitDamagedSwapSlice {
   constructor(private readonly deps: VanCollectionsAndSwapsDeps) {}
 
   private get anyDb(): any {
@@ -13,12 +22,15 @@ export class ExecuteDamagedSwapSlice {
   }
 
   /**
-   * Instant Field Damaged / Broken Goods Swap (استبدال التالف والمعيب الفوري في الميدان).
-   * Swaps damaged/crushed/expired goods on the spot from the vehicle.
-   * Decrements replacement product stock from van, increments damaged stock in van,
-   * calculates any price variance, and updates customer balance if customer has an account.
+   * Submit a damaged / broken goods swap request (استبدال التالف
+   * والمعيب الفوري في الميدان — الطلب فقط). Validates the request
+   * (trip open, quantities, products, van-stock availability, a
+   * damaged location exists) and parks it at
+   * status='pending_approval' until a supervisor approves it.
+   * NOTHING moves here: no replacement leaves the van, no damaged
+   * qty enters quarantine, no journal, no customer ledger row.
    */
-  async executeDamagedSwap(
+  async submitDamagedSwap(
     repId: number,
     tenantId: string,
     accountId: string,
@@ -36,6 +48,7 @@ export class ExecuteDamagedSwapSlice {
   ): Promise<{
     ok: boolean;
     swapId: number;
+    status: 'pending_approval' | 'approved' | 'rejected';
     damagedProductName: string;
     replacementProductName: string;
     damagedQty: number;
@@ -67,15 +80,6 @@ export class ExecuteDamagedSwapSlice {
       );
     }
 
-    // Resolved on the pool handle BEFORE the transaction: the journal
-    // posts on the tx handle, and a pool read inside an open PGlite
-    // transaction waits forever on the single connection.
-    // F20 (trial problem 38): the swap is rep-acted (driver
-    // endpoint, trip locked by rep), so repId is passed like the
-    // sale and the collection — a linked rep's journal names his
-    // login, an unlinked rep's is honestly NULL, never the admin.
-    const systemAuth = await this.deps.resolveSystemAuthContext(tenantId, accountId, repId);
-
     const damagedPid = Number(payload.damagedProductId);
     const replacementPid = Number(payload.replacementProductId);
     const damagedQty = Number(payload.damagedQty || 0);
@@ -98,7 +102,7 @@ export class ExecuteDamagedSwapSlice {
       // Book digits resolved once on THIS transaction handle (D4).
       const bookDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
 
-      // Lock the trip row FIRST: it serializes concurrent swaps and
+      // Lock the trip row FIRST: it serializes concurrent submits and
       // retries on this trip, so the in-tx idempotency check below
       // cannot race a twin transaction (a FOR UPDATE read that finds
       // zero rows locks nothing — the trip row always exists here).
@@ -147,7 +151,9 @@ export class ExecuteDamagedSwapSlice {
       damagedProdName = damagedProd.name || `صنف #${damagedPid}`;
       replacementProdName = replacementProd.name || `صنف #${replacementPid}`;
 
-      // Check current van stock for replacement product
+      // Check current van stock for replacement product (submit-time
+      // availability: an early refusal for a typo, not the authority
+      // — approval re-checks it under lock, stock may move meanwhile).
       const vanStockRow = await trxAny
         .selectFrom('product_location_stock')
         .select([sql<number>`cast(coalesce(qty, 0) as numeric)`.as('qty')])
@@ -182,15 +188,15 @@ export class ExecuteDamagedSwapSlice {
         );
       }
 
+      // The evaluated difference is indicative: approval recomputes
+      // it from the prices at approval time and stores that value.
       priceDiff = evalResult.priceDifference;
 
       // INV-VAN-DAMAGED-SWAP-JOURNAL-QUARANTINE: the damaged qty must
-      // NOT return to sellable van stock — mirror the returns path
-      // (postVanFieldReturn isDamaged leg / van-returns.service.ts),
+      // NOT return to sellable van stock — mirror the returns path,
       // which routes damaged items to the tenant's damaged location.
-      // Fail closed when the tenant has none: silently leaving the
-      // damaged qty sellable in the van is worse than refusing the
-      // swap. The van itself is never a quarantine target.
+      // Checked here so a request with nowhere to quarantine fails
+      // fast; approval checks it again before executing.
       const damagedLoc = await trxAny
         .selectFrom('stock_locations')
         .select(['id'])
@@ -206,50 +212,9 @@ export class ExecuteDamagedSwapSlice {
           400,
         );
       }
-      const damagedLocationId = Number(damagedLoc.id);
-      const vanLocRow = await trxAny
-        .selectFrom('stock_locations')
-        .select(['branch_id'])
-        .where('id', '=', vanLocationId)
-        .where('tenant_id', '=', tenantId)
-        .executeTakeFirst();
-      const branchId = vanLocRow?.branch_id ? Number(vanLocRow.branch_id) : null;
 
-      // Deduct replacement stock from van
-      await this.deps.moveVanStock(trx, {
-        productId: replacementPid,
-        delta: -replacementQty,
-        locationId: vanLocationId,
-        tenantId,
-        accountId,
-        userId: null,
-        movementType: 'van_swap_out',
-        note: `استبدال تالف فوري - صرف البديل (${replacementProdName})`,
-        referenceType: 'van_sales_trip',
-        referenceId: Number(trip.id),
-        skipGlobalUpdate: false,
-        unitCost: Number(replacementProd.cost_price || 0),
-      });
-
-      // Receive damaged stock into the QUARANTINE (damaged) location —
-      // never back into the van as sellable stock.
-      await this.deps.moveVanStock(trx, {
-        productId: damagedPid,
-        delta: damagedQty,
-        locationId: damagedLocationId,
-        tenantId,
-        accountId,
-        userId: null,
-        movementType: 'van_swap_damaged_in',
-        note: `استبدال تالف فوري - استلام التالف (${damagedProdName}) إلى موقع التالف [${payload.damageReason || 'كسر/تالف'}]`,
-        referenceType: 'van_sales_trip',
-        referenceId: Number(trip.id),
-        skipGlobalUpdate: false,
-        unitCost: Number(damagedProd.cost_price || 0),
-      });
-
-      // Record swap row in van_damaged_swaps FIRST: the journal and the
-      // ledger row both key on the swap id, never on the trip id.
+      // Record the pending swap row FIRST and ONLY: no stock move, no
+      // journal, no ledger row until a supervisor approves it.
       const inserted = await trxAny
         .insertInto('van_damaged_swaps')
         .values({
@@ -262,6 +227,7 @@ export class ExecuteDamagedSwapSlice {
           replacement_product_id: replacementPid,
           replacement_qty: replacementQty,
           price_difference: priceDiff,
+          status: 'pending_approval',
           notes: payload.clientTxId
             ? `${payload.notes || ''} [tx:${payload.clientTxId}]`.trim()
             : payload.notes || null,
@@ -272,71 +238,6 @@ export class ExecuteDamagedSwapSlice {
         .executeTakeFirstOrThrow();
 
       createdSwapId = Number(inserted.id);
-
-      // If price difference exists and customer is specified, record difference in customer ledger
-      if (priceDiff !== 0 && payload.customerId) {
-        const custRecord = await trxAny
-          .selectFrom('customers')
-          .select(['id', 'balance'])
-          .where('id', '=', payload.customerId)
-          .where('tenant_id', '=', tenantId)
-          .forUpdate()
-          .executeTakeFirst();
-
-        if (custRecord) {
-          const updatedCust = await trxAny
-            .updateTable('customers')
-            .set({
-              balance: sql`coalesce(balance, 0) + ${priceDiff}`,
-              updated_at: sql`NOW()`,
-            })
-            .where('id', '=', payload.customerId)
-            .where('tenant_id', '=', tenantId)
-            .returning(['balance'])
-            .executeTakeFirst();
-
-          await trxAny
-            .insertInto('customer_ledger')
-            .values({
-              customer_id: payload.customerId,
-              // 'sale_credit' mislabels this row as a credit sale (trip
-              // counters read sale_credit rows as sales); a swap price
-              // adjustment is its own kind, and its GL mirror is the
-              // 1130 leg of the van_damaged_swap journal below.
-              entry_type: 'swap_price_adjustment',
-              amount: priceDiff,
-              balance_after: Number(updatedCust?.balance || 0),
-              note: `فارق سعر استبدال تالف #${createdSwapId}: ${replacementProdName} بدلاً من ${damagedProdName}`,
-              reference_type: 'van_swap',
-              reference_id: createdSwapId,
-              van_trip_id: payload.tripId,
-              tenant_id: tenantId,
-              account_id: accountId,
-            })
-            .execute();
-        }
-      }
-
-      // The balanced GL journal for the whole swap — same transaction
-      // as the stock moves, so a failure anywhere rolls everything
-      // back together. The journal's 1130 leg mirrors the ledger row
-      // above; with no customer there is no receivable leg to mirror.
-      await this.deps.accountingPosting.postVanDamagedSwap(
-        trx,
-        createdSwapId,
-        {
-          damagedQty,
-          damagedUnitCost: Number(damagedProd.cost_price || 0),
-          replacementQty,
-          replacementUnitCost: Number(replacementProd.cost_price || 0),
-          priceDifference: priceDiff,
-          customerId: payload.customerId || null,
-          branchId,
-          locationId: vanLocationId,
-          damagedLocationId,
-        },
-        systemAuth,
-      );
     });
 
     // A twin transaction won the race and this tx replayed: return the
@@ -348,12 +249,13 @@ export class ExecuteDamagedSwapSlice {
     return {
       ok: true,
       swapId: createdSwapId,
+      status: 'pending_approval',
       damagedProductName: damagedProdName,
       replacementProductName: replacementProdName,
       damagedQty,
       replacementQty,
       priceDifference: priceDiff,
-      messageAr: this.damagedSwapMessageAr(damagedQty, damagedProdName, replacementQty, replacementProdName, priceDiff),
+      messageAr: this.submitPendingMessageAr(damagedQty, damagedProdName, replacementQty, replacementProdName, priceDiff),
     };
   }
 
@@ -380,7 +282,7 @@ export class ExecuteDamagedSwapSlice {
       .executeTakeFirst();
   }
 
-  private damagedSwapMessageAr(
+  private submitPendingMessageAr(
     damagedQty: number,
     damagedProdName: string,
     replacementQty: number,
@@ -389,11 +291,11 @@ export class ExecuteDamagedSwapSlice {
   ): string {
     const diffNote =
       priceDiff > 0
-        ? ` وفارق سعر مستحق على العميل قدره ${priceDiff.toFixed(2)} ج.م`
+        ? ` وفارق سعر متوقع مستحق على العميل قدره ${priceDiff.toFixed(2)} ج.م`
         : priceDiff < 0
-          ? ` وفارق سعر مستحق لصالح العميل قدره ${Math.abs(priceDiff).toFixed(2)} ج.م`
-          : ' (استبدال متكافئ 1 لـ 1 بدون فارق سعري)';
-    return `تم استبدال ${damagedQty} من (${damagedProdName}) بـ ${replacementQty} من (${replacementProdName}) بنجاح${diffNote}`;
+          ? ` وفارق سعر متوقع مستحق لصالح العميل قدره ${Math.abs(priceDiff).toFixed(2)} ج.م`
+          : '';
+    return `تم إرسال طلب الاستبدال (${damagedQty} من ${damagedProdName} مقابل ${replacementQty} من ${replacementProdName}) للاعتماد — بانتظار موافقة المشرف قبل صرف البديل${diffNote}`;
   }
 
   private async buildDamagedSwapResult(
@@ -403,6 +305,7 @@ export class ExecuteDamagedSwapSlice {
   ): Promise<{
     ok: boolean;
     swapId: number;
+    status: 'pending_approval' | 'approved' | 'rejected';
     damagedProductName: string;
     replacementProductName: string;
     damagedQty: number;
@@ -426,21 +329,37 @@ export class ExecuteDamagedSwapSlice {
     const replacementProdName = String(
       byId.get(Number(row.replacement_product_id)) || `صنف #${Number(row.replacement_product_id)}`,
     );
+    const status =
+      row.status === 'approved' || row.status === 'rejected' ? row.status : 'pending_approval';
     return {
       ok: true,
       swapId: Number(row.id),
+      status,
       damagedProductName: damagedProdName,
       replacementProductName: replacementProdName,
       damagedQty,
       replacementQty,
       priceDifference,
-      messageAr: this.damagedSwapMessageAr(
-        damagedQty,
-        damagedProdName,
-        replacementQty,
-        replacementProdName,
-        priceDifference,
-      ),
+      messageAr:
+        status === 'pending_approval'
+          ? this.submitPendingMessageAr(damagedQty, damagedProdName, replacementQty, replacementProdName, priceDifference)
+          : this.damagedSwapMessageAr(damagedQty, damagedProdName, replacementQty, replacementProdName, priceDifference),
     };
+  }
+
+  private damagedSwapMessageAr(
+    damagedQty: number,
+    damagedProdName: string,
+    replacementQty: number,
+    replacementProdName: string,
+    priceDiff: number,
+  ): string {
+    const diffNote =
+      priceDiff > 0
+        ? ` وفارق سعر مستحق على العميل قدره ${priceDiff.toFixed(2)} ج.م`
+        : priceDiff < 0
+          ? ` وفارق سعر مستحق لصالح العميل قدره ${Math.abs(priceDiff).toFixed(2)} ج.م`
+          : ' (استبدال متكافئ 1 لـ 1 بدون فارق سعري)';
+    return `تم استبدال ${damagedQty} من (${damagedProdName}) بـ ${replacementQty} من (${replacementProdName}) بنجاح${diffNote}`;
   }
 }

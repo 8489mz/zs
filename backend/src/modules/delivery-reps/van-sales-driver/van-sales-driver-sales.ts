@@ -121,7 +121,7 @@ export class VanSalesDriverSalesSlice {
     return this.vanSalesService.recordFieldCollection(driver.repId, driver.tenantId, driver.accountId, body);
   }
 
-  async executeDamagedSwap(
+  async submitDamagedSwap(
     authHeader: string,
     tripId: number,
     body: {
@@ -136,7 +136,7 @@ export class VanSalesDriverSalesSlice {
     },
   ) {
     const driver = await this.verifyDriver(authHeader);
-    return this.vanSalesService.executeDamagedSwap(driver.repId, driver.tenantId, driver.accountId, {
+    return this.vanSalesService.submitDamagedSwap(driver.repId, driver.tenantId, driver.accountId, {
       tripId,
       ...body,
     });
