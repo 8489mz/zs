@@ -418,12 +418,14 @@ export class ComputeTotalsAndGatesService {
     // and POS never did, so an immediate-cash sale posted the full
     // price while the same sale in the field got the discount.
     // Immediate cash only: paymentType 'cash' with every declared
-    // tender leg on the cash channel (no legs = the tender
-    // engine's cash fallback) — card, wallet, instapay and mixed
-    // tenders never see it, exactly like the portal's
-    // card/instapay/split branches — and never a delivery: the POS
-    // COD model treats any cash-paid delivery as cash out for
-    // collection, not cash in hand at posting. Applied AFTER the
+    // tender leg on the cash channel (no legs = no leg is invented
+    // any more — WC2c removed the tender fallback for cash sales,
+    // so a no-legs cash sale fails the underpaid-cash gate
+    // downstream instead of posting as paid) — card, wallet,
+    // instapay and mixed tenders never see it, exactly like the
+    // portal's card/instapay/split branches — and never a delivery:
+    // the POS COD model treats any cash-paid delivery as cash out
+    // for collection, not cash in hand at posting. Applied AFTER the
     // rep-cap check above (a rep at the 5% cap still posts with the
     // cash discount, no PIN — the portal's rule), after the
     // expected-total check (the frontend displays the pre-discount

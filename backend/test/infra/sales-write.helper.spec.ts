@@ -521,11 +521,13 @@ assert.equal(
 );
 
 assert.equal(calculateCollectibleTotal(120, 20, 2), 100);
-assert.deepEqual(resolveSalePayments('credit', [{ paymentChannel: 'cash', amount: 10 }], 100), [
+assert.deepEqual(resolveSalePayments([{ paymentChannel: 'cash', amount: 10 }], 100), [
   { paymentChannel: 'cash', amount: 10 },
 ]);
-assert.deepEqual(resolveSalePayments('credit', [], 100), []);
-assert.deepEqual(resolveSalePayments('cash', [], 55), [{ paymentChannel: 'cash', amount: 55 }]);
+assert.deepEqual(resolveSalePayments([], 100), []);
+// WC2c (INV-POS-CASH-NO-LEGS-REJECTED): a cash sale with no legs
+// invents no leg — the no-legs fallback is gone for cash sales.
+assert.deepEqual(resolveSalePayments([], 55), []);
 assert.equal(calculatePaidAmount([{ amount: 10 }, { amount: 5.255 }], 2), 15.26);
 
 // Sale-edit guard at book digits: two 0.004 payments plus a 0.008 header

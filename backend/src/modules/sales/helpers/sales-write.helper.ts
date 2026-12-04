@@ -917,10 +917,8 @@ export function calculateAllowedSaleUnitPrice(params: {
 }
 
 export function resolveSalePayments(
-  paymentType: 'cash' | 'credit',
   payments: NormalizedSalePayload['payments'],
   collectibleTotal: number,
-  fallbackPaymentChannel: 'cash' | 'card' | 'wallet' | 'instapay' | 'mixed' | 'credit' = 'cash',
 ): Array<{ paymentChannel: 'cash' | 'card' | 'wallet' | 'instapay'; amount: number }> {
   const collectibleCents = Math.round(collectibleTotal * 100);
   if (!Number.isSafeInteger(collectibleCents) || collectibleCents < 0) {
@@ -939,22 +937,13 @@ export function resolveSalePayments(
   if (declaredCents > collectibleCents) {
     throw new AppError('Payment lines exceed invoice total', 'INVALID_PAID_AMOUNT', 400);
   }
-  let validPayments = payments;
-  if (!validPayments.length && collectibleTotal > 0 && paymentType !== 'credit') {
-    validPayments = [
-      {
-        paymentChannel:
-          fallbackPaymentChannel === 'card'
-            ? 'card'
-            : fallbackPaymentChannel === 'wallet'
-              ? 'wallet'
-              : fallbackPaymentChannel === 'instapay'
-                ? 'instapay'
-                : 'cash',
-        amount: collectibleTotal,
-      },
-    ];
-  }
+  // WC2c (INV-POS-CASH-NO-LEGS-REJECTED): no invented leg — a cash
+  // sale with no declared legs resolves to no legs at all, exactly
+  // like a credit sale. The old no-legs fallback used to synthesise
+  // a full leg for the collectible total here; that is the same
+  // silent-paid hole removed from allocateSaleTenders, and this
+  // helper had no production caller left to carry it.
+  const validPayments = payments;
 
   const result: Array<{ paymentChannel: 'cash' | 'card' | 'wallet' | 'instapay'; amount: number }> = [];
   let remainingTotal = collectibleCents;

@@ -16,10 +16,23 @@ export type AppliedSaleTender = SaleTenderInput & { tenderedAmount: number; chan
  * no money in hand yet: the courier collects it. Inventing a full
  * cash leg posts Dr 1110 for money in the courier's pocket, while
  * treasury skips COD and settlement then refuses the order outright
- * (paid_amount > 0.009). Explicit prepaid statuses keep the fallback:
- * the money is already in (gateway / rep), so a no-legs shape is a
- * paid sale, not an unpaid one. Non-delivery sales and credit sales
- * are untouched: the counter-cash fallback stays exactly as it was.
+ * (paid_amount > 0.009). R7-D kept the fallback for explicit prepaid
+ * statuses (the money is already in, gateway / rep) and for
+ * non-delivery sales; WC2c below removes it for every cash sale.
+ * Credit sales are untouched by the fallback either way.
+ *
+ * WC2c (INV-POS-CASH-NO-LEGS-REJECTED, 2026-12-03) REMOVES the
+ * counter-cash fallback for cash sales: a cash sale
+ * (paymentType 'cash') with no declared legs now applies NOTHING,
+ * on any channel — a POS cash sale with no payment legs is no
+ * longer posted as fully paid for money nobody handed over, and
+ * the caller rejects the underpaid cash sale with 400 instead. A
+ * prepaid delivery must now DECLARE its leg to post as paid; a
+ * no-legs prepaid shape is rejected by the caller's underpaid
+ * gate, never silently paid. Credit sales and zero totals still
+ * apply nothing, and a declared partial leg still posts exactly
+ * as typed. The suppressFallback flag stays for the COD path
+ * (it now only restates what the cash rule already does).
  */
 export function shouldSuppressTenderFallback(input: {
   orderType: string | null | undefined;
@@ -61,7 +74,7 @@ export function allocateSaleTenders(input: {
   const totalCents = cents(input.collectibleTotal, 'Invoice total', digits);
   const declared = input.payments.length
     ? input.payments
-    : input.paymentType === 'credit' || totalCents === 0 || input.suppressFallback
+    : input.paymentType === 'credit' || input.paymentType === 'cash' || totalCents === 0 || input.suppressFallback
       ? []
       : [{ paymentChannel: input.fallbackChannel, amount: totalCents / scale }];
   const cashOverride = cents(input.tenderedCash || 0, 'Cash tender', digits);

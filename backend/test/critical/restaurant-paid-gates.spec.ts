@@ -53,15 +53,31 @@ zero sale_payments rows, Dr 1130 for the full total with no Dr 1110
 leg, a customer-ledger debt, and no treasury row — and the real
 DeliveryRepsService.settleOrder then settles it end to end
 (treasury cash_in of total minus fee, settlement journal Dr 1110 +
-Dr 2115 / Cr 1130, ledger nets to zero). The counter-cash fallback
-is untouched (a no-legs takeaway sale still posts fully paid cash),
-a declared partial COD leg posts exactly as typed, an explicit
-prepaid_online delivery keeps the fallback, and a non-delivery
-edit restating smaller legs keeps the stored legs —
+Dr 2115 / Cr 1130, ledger nets to zero). A declared partial COD leg
+posts exactly as typed, and a non-delivery edit restating smaller
+legs keeps the stored legs —
 INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK (2026-11-16) made updateSale
 never touch sale_payments, so the old INVALID_PAID_AMOUNT edit
 gate (whose premise — a payload tender allocation — no longer
 exists) is gone.
+
+WHAT WC2c (INV-POS-CASH-NO-LEGS-REJECTED) PINS, in the same harness:
+R7-D deliberately left the counter-cash fallback in place, so a
+POS cash sale with NO payment legs at all still posted as fully
+paid — the engine invented a full cash leg for money nobody
+handed over — and a POS cash sale paid short was rejected only
+for non-deliveries while an explicitly-prepaid delivery with no
+legs kept the invented leg. After this fix the engine invents NO
+leg for a cash sale (paymentType 'cash' with no declared legs
+applies nothing, on any channel), and the underpaid-cash gate
+rejects every underpaid cash sale with 400 INVALID_PAID_AMOUNT
+except a genuine COD delivery (collection 'cod' / 'pending',
+where the unpaid remainder is a courier receivable, never a
+silent paid sale): a no-legs POS cash sale is rejected, a
+no-legs prepaid delivery is rejected, and a prepaid delivery
+must now DECLARE its gateway leg to post as paid. Credit sales,
+zero totals, COD deliveries and declared partial COD legs are
+unchanged.
 
 REGRESSION GUARDS (already enforced at base — these cases pass
 before the fix too, and must keep passing): I41 — a credit sale
@@ -935,6 +951,9 @@ async function main(): Promise<void> {
 
   // 15. R7-D pure engine: the suppressFallback flag stops the
   // invented leg, and the helper decides it from delivery + status.
+  // WC2c: a cash sale with no legs invents no leg at all any more —
+  // the counter-cash fallback is gone for paymentType 'cash', with
+  // or without the suppression flag.
   await check('R7-D tender fallback suppression is a pure engine decision', async () => {
     const base = {
       paymentType: 'cash' as const,
@@ -946,9 +965,8 @@ async function main(): Promise<void> {
     assert.deepEqual(suppressed.payments, [], 'a suppressed fallback invents no leg');
     assert.equal(suppressed.appliedAmount, 0, 'a suppressed fallback applies nothing');
     const kept = allocateSaleTenders(base);
-    assert.equal(kept.payments.length, 1, 'without the flag the fallback still fires');
-    assert.equal(kept.payments[0].paymentChannel, 'cash', 'the fallback leg is cash');
-    assert.equal(kept.appliedAmount, 500, 'the fallback leg covers the full total');
+    assert.deepEqual(kept.payments, [], 'a cash sale with no legs invents no leg');
+    assert.equal(kept.appliedAmount, 0, 'a cash sale with no legs applies nothing');
     // The helper: COD and unstated-status deliveries suppress; explicit
     // prepaid deliveries, non-deliveries and credit sales do not.
     assert.equal(
@@ -1055,21 +1073,28 @@ async function main(): Promise<void> {
     }
   });
 
-  // 18. R7-D REGRESSION GUARD: the counter-cash fallback is
-  // untouched — a no-legs takeaway sale still posts fully paid cash.
-  await check('R7-D counter cash with no legs still falls back to full cash', async () => {
+  // 18. WC2c: the counter-cash fallback is GONE — a no-legs
+  // takeaway sale is rejected 400 with no sale written, never
+  // posted as fully paid cash. With no customer the unpaid
+  // remainder has no debtor, so the customer-required gate fires
+  // first (CUSTOMER_REQUIRED_FOR_CREDIT); with a customer the
+  // underpaid gate fires instead (case 26). At base the fallback
+  // invented the full 100 cash leg and the sale posted paid.
+  await check('WC2c counter cash with no legs is rejected, never paid by fallback', async () => {
     const { pg, db } = await makeDb();
     try {
       await seedFoundation(db);
       await seedShift(db, 1, 2);
       const { sales } = buildServices(db);
-      const saleId = await createAndGetId(sales, posPayload(100, { payments: [], tenderedAmount: 0 }), cashierAuth);
-      const row = await saleFullRow(db, saleId);
-      assert.equal(Number(row.paid_amount), 100, 'the counter sale is fully paid by the fallback');
-      assert.equal((await paymentRows(db, saleId)).length, 1, 'the fallback leg is recorded');
-      const journal = await journalByCode(db, 'sale', saleId);
-      assert.equal(journal.get('1110')?.debit, 100, 'counter cash still debits the till');
-      assert.equal(journal.get('1130'), undefined, 'no receivable exists for a paid counter sale');
+      await assert.rejects(
+        createAndGetId(sales, posPayload(100, { payments: [], tenderedAmount: 0 }), cashierAuth),
+        (err: any) => err && err.code === 'CUSTOMER_REQUIRED_FOR_CREDIT',
+      );
+      const count = await (db as any)
+        .selectFrom('sales')
+        .select(sql`count(*)`.as('n'))
+        .executeTakeFirst();
+      assert.equal(Number((count as any).n), 0, 'no sale is written');
     } finally {
       await db.destroy();
     }
@@ -1155,11 +1180,14 @@ async function main(): Promise<void> {
     }
   });
 
-  // 22. R7-D carve-out boundary: an EXPLICITLY prepaid delivery
-  // keeps the fallback — the money is already in, so a no-legs
-  // shape is a paid sale. The invented leg rides the declared
-  // channel (card), never cash.
-  await check('R7-D explicitly prepaid delivery keeps the fallback', async () => {
+  // 22. WC2c: an EXPLICITLY prepaid delivery posts as paid only
+  // with a DECLARED leg — the gateway money is proven by the leg
+  // itself, never invented. R7-D used to let the fallback invent
+  // the card leg for a no-legs prepaid shape; that invented leg is
+  // gone with the cash fallback, so the no-legs shape is rejected
+  // by the underpaid gate (case 27) and only the declared-leg
+  // shape below posts paid.
+  await check('WC2c explicitly prepaid delivery posts paid on its declared leg', async () => {
     const { pg, db } = await makeDb();
     try {
       await seedFoundation(db);
@@ -1174,14 +1202,14 @@ async function main(): Promise<void> {
           collectionStatus: 'prepaid_online',
           deliveryRepId: 1,
           paymentChannel: 'card',
-          payments: [],
+          payments: [{ paymentChannel: 'card', amount: 100 }],
           tenderedAmount: 0,
         }),
         cashierAuth,
       );
       const row = await saleFullRow(db, saleId);
       assert.equal(Number(row.paid_amount), 100, 'the prepaid delivery is fully paid');
-      assert.equal(row.payment_channel, 'card', 'the fallback leg rides the declared card channel');
+      assert.equal(row.payment_channel, 'card', 'the declared leg rides the declared card channel');
       assert.equal(row.collection_status, 'prepaid_online', 'the prepaid status is kept');
       const journal = await journalByCode(db, 'sale', saleId);
       assert.equal(journal.get('1120')?.debit, 100, 'the prepaid amount debits the bank, not the till');
@@ -1317,6 +1345,82 @@ async function main(): Promise<void> {
       const row = await saleRow(db, saleId);
       assert.equal(row.payment_type, 'credit', 'explicit credit posts as credit');
       assert.equal(Number(row.paid_amount), 0, 'the credit sale is unpaid');
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  // 25. WC2c engine: the removal is channel-independent — a cash
+  // sale with no legs invents no leg even when the fallback channel
+  // is card (the POS card-settle shape). At base the engine
+  // invented a full 500 card leg here.
+  await check('WC2c no-legs cash invents no leg on any channel', async () => {
+    const result = allocateSaleTenders({
+      paymentType: 'cash',
+      payments: [],
+      collectibleTotal: 500,
+      fallbackChannel: 'card',
+    });
+    assert.deepEqual(result.payments, [], 'no leg is invented for a cash sale');
+    assert.equal(result.appliedAmount, 0, 'nothing is applied for a cash sale with no legs');
+  });
+
+  // 26. WC2c createSale: a POS no-legs cash sale WITH a customer is
+  // rejected 400 INVALID_PAID_AMOUNT — the shortfall is never
+  // converted into customer credit. At base the fallback invented
+  // the full leg and the sale posted paid 100.
+  await check('WC2c POS no-legs cash + customer is rejected, never flipped to credit', async () => {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedShift(db, 1, 2);
+      const { sales } = buildServices(db);
+      await assert.rejects(
+        createAndGetId(sales, posPayload(100, { customerId: 7, payments: [], tenderedAmount: 0 }), cashierAuth),
+        (err: any) => err && err.code === 'INVALID_PAID_AMOUNT',
+      );
+      const count = await (db as any)
+        .selectFrom('sales')
+        .select(sql`count(*)`.as('n'))
+        .executeTakeFirst();
+      assert.equal(Number((count as any).n), 0, 'no sale is written');
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  // 27. WC2c createSale: a POS prepaid delivery with no legs is
+  // rejected 400 INVALID_PAID_AMOUNT — a prepaid claim with no
+  // declared leg must not post as paid 0 under a 'prepaid_online'
+  // label. At base the fallback invented the full card leg and the
+  // sale posted paid 100.
+  await check('WC2c POS prepaid delivery with no legs is rejected', async () => {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedShift(db, 1, 2);
+      const { sales } = buildServices(db);
+      await assert.rejects(
+        createAndGetId(
+          sales,
+          posPayload(100, {
+            customerId: 7,
+            orderType: 'delivery',
+            collectionStatus: 'prepaid_online',
+            deliveryRepId: 1,
+            paymentChannel: 'card',
+            payments: [],
+            tenderedAmount: 0,
+          }),
+          cashierAuth,
+        ),
+        (err: any) => err && err.code === 'INVALID_PAID_AMOUNT',
+      );
+      const count = await (db as any)
+        .selectFrom('sales')
+        .select(sql`count(*)`.as('n'))
+        .executeTakeFirst();
+      assert.equal(Number((count as any).n), 0, 'no sale is written');
     } finally {
       await db.destroy();
     }

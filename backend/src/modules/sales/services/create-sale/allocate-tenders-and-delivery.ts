@@ -385,10 +385,26 @@ export class AllocateTendersAndDeliveryService {
     // rejected by the INVALID_PAID_AMOUNT throw below instead of
     // being reclassified as credit. Non-POS conversions keep the old
     // flip (deposit-carrying and guest COD conversions).
+    // WC2c (INV-POS-CASH-NO-LEGS-REJECTED): the COD exemption on
+    // the underpaid throw below covers ONLY a genuine COD delivery
+    // — the courier still has to collect the remainder, so the
+    // unpaid part is a receivable, never a silent paid sale. An
+    // explicitly-prepaid delivery ('prepaid_online' /
+    // 'prepaid_by_rep') claims the money is ALREADY in, so an
+    // underpaid one is a contradiction, not a receivable: it is
+    // rejected with 400 like any other underpaid cash sale. Before
+    // WC2c the no-legs fallback masked this shape entirely (the
+    // invented leg made it look fully paid); with the fallback
+    // gone, the exemption has to be narrowed or a prepaid sale
+    // with no declared leg would post paid 0 under a 'prepaid'
+    // label. isCodDelivery itself is untouched — the treasury
+    // suppression in finalize-sale still keys off it.
+    const underpaidCashIsCod =
+      isCodDelivery && collectionStatus !== 'prepaid_online' && collectionStatus !== 'prepaid_by_rep';
     const isPartialCredit =
       normalized.source !== 'pos' && Boolean(normalized.customerId) && paidAmount + 0.0001 < collectibleTotal;
     const effectivePaymentType = isPartialCredit || normalized.paymentType === 'credit' ? 'credit' : 'cash';
-    if (effectivePaymentType !== 'credit' && !isCodDelivery && paidAmount + 0.0001 < collectibleTotal) {
+    if (effectivePaymentType !== 'credit' && !underpaidCashIsCod && paidAmount + 0.0001 < collectibleTotal) {
       throw new AppError('Paid amount cannot be less than invoice total', 'INVALID_PAID_AMOUNT', 400);
     }
     // INV-REST-PAID-GATES-2 (R4-D): POS-only submit gates — zero
