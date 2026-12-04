@@ -117,7 +117,11 @@ export function useAdminRequisitionReview(
     setReviewLines((prev) =>
       prev.map((l) => {
         if (l.productId !== productId) return l;
-        const safe = Math.max(0, newQty);
+        // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the approved qty never
+        // passes what the source warehouse can load — avail 0 means
+        // unknown here, so the server gate stays the authority.
+        const avail = l.warehouseAvailQty > 0 ? l.warehouseAvailQty : Number.POSITIVE_INFINITY;
+        const safe = Math.min(avail, Math.max(0, newQty));
         const mult = l.packagingUnit?.multiplier || 1;
         let c = l.approvedCartons;
         let p = l.approvedPieces;
@@ -135,9 +139,12 @@ export function useAdminRequisitionReview(
       prev.map((l) => {
         if (l.productId !== productId) return l;
         const mult = l.packagingUnit?.multiplier || 1;
-        const safeC = Math.max(0, cartons);
-        const safeP = Math.max(0, pieces);
-        const total = safeC * mult + safeP;
+        // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: clamp the approved total
+        // to the available qty, keeping the carton/piece split.
+        const avail = l.warehouseAvailQty > 0 ? l.warehouseAvailQty : Number.POSITIVE_INFINITY;
+        const total = Math.min(avail, Math.max(0, cartons) * mult + Math.max(0, pieces));
+        const safeC = mult > 1 ? Math.floor(total / mult) : Math.max(0, cartons);
+        const safeP = mult > 1 ? total - safeC * mult : Math.max(0, pieces);
         return {
           ...l,
           approvedCartons: safeC,
@@ -159,11 +166,14 @@ export function useAdminRequisitionReview(
       if (existing) {
         const mult = existing.packagingUnit?.multiplier || 1;
         const inc = mult > 1 ? mult : 1;
-        const newQty = existing.approvedQty + inc;
-        const newCartons = mult > 1 ? (existing.approvedCartons || 0) + 1 : undefined;
+        // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: adding one more unit
+        // never passes what the source warehouse can load.
+        const avail = existing.warehouseAvailQty > 0 ? existing.warehouseAvailQty : Number.POSITIVE_INFINITY;
+        const newQty = Math.min(avail, existing.approvedQty + inc);
+        const newCartons = mult > 1 ? Math.floor(newQty / mult) : (existing.approvedCartons || 0);
         return prev.map((l) =>
           l.productId === prod.id
-            ? { ...l, approvedQty: newQty, approvedCartons: newCartons }
+            ? { ...l, approvedQty: newQty, approvedCartons: newCartons, approvedPieces: mult > 1 ? newQty - newCartons * mult : l.approvedPieces }
             : l,
         );
       }

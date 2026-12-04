@@ -111,7 +111,10 @@ export const CompactStepper = memo(function CompactStepper({
           value={isNaN(value) ? '' : value}
           onChange={(e) => {
             const parsed = isDecimal ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
-            if (!isNaN(parsed)) onChange(parsed);
+            // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: a typed qty never
+            // escapes the stepper's declared min/max — the input's max
+            // attribute alone does not stop typing a bigger number.
+            if (!isNaN(parsed)) onChange(Math.min(max, Math.max(min, parsed)));
             else if (e.target.value === '') onChange(0);
           }}
           onFocus={(e) => e.target.select()}

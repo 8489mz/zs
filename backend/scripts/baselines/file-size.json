@@ -17,6 +17,7 @@
     "src/modules/ai-copilot/services/ai-agent.service.ts": 1025,
     "src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip.service.ts": 1076,
     "src/modules/delivery-reps/van-sales.service.ts": 1054,
+    "src/modules/delivery-reps/services/van-requisitions.service.ts": 1069,
     "src/modules/hr/engines/biometric-log-parser.engine.ts": 1035,
     "src/modules/hr/services/hr-employees.service.ts": 1103,
     "src/modules/import-sales/services/import-commercial.service.ts": 1093,

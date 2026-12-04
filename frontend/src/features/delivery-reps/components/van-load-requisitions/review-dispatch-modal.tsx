@@ -309,13 +309,17 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                           <button
                                             type="button"
                                             onClick={() => onUpdateLineCartonsPieces(it.productId, (it.approvedCartons || 0) + 1, it.approvedPieces || 0)}
+                                            // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: one more
+                                            // carton must not pass the available qty.
+                                            disabled={avail > 0 && ((it.approvedCartons || 0) + 1) * mult + (it.approvedPieces || 0) > avail}
                                             style={{
                                               width: '24px',
                                               height: '100%',
                                               border: 'none',
                                               backgroundColor: '#f8fafc',
                                               color: '#334155',
-                                              cursor: 'pointer',
+                                              cursor: avail > 0 && ((it.approvedCartons || 0) + 1) * mult + (it.approvedPieces || 0) > avail ? 'not-allowed' : 'pointer',
+                                              opacity: avail > 0 && ((it.approvedCartons || 0) + 1) * mult + (it.approvedPieces || 0) > avail ? 0.35 : 1,
                                               display: 'flex',
                                               alignItems: 'center',
                                               justifyContent: 'center',
@@ -328,10 +332,12 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                           <input
                                             type="number"
                                             min="0"
+                                            max={avail > 0 ? Math.floor((avail - (it.approvedPieces || 0)) / mult) : undefined}
                                             className="no-spin-arrows"
                                             value={it.approvedCartons ?? 0}
                                             onChange={(e) => {
-                                              const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+                                              const maxC = avail > 0 ? Math.floor((avail - (it.approvedPieces || 0)) / mult) : Number.POSITIVE_INFINITY;
+                                              const val = Math.min(maxC, Math.max(0, parseInt(e.target.value, 10) || 0));
                                               onUpdateLineCartonsPieces(it.productId, val, it.approvedPieces || 0);
                                             }}
                                             style={{
@@ -388,13 +394,17 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                           <button
                                             type="button"
                                             onClick={() => onUpdateLineCartonsPieces(it.productId, it.approvedCartons || 0, (it.approvedPieces || 0) + 1)}
+                                            // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: one more
+                                            // piece must not pass the available qty.
+                                            disabled={avail > 0 && (it.approvedCartons || 0) * mult + (it.approvedPieces || 0) + 1 > avail}
                                             style={{
                                               width: '24px',
                                               height: '100%',
                                               border: 'none',
                                               backgroundColor: '#f8fafc',
                                               color: '#334155',
-                                              cursor: 'pointer',
+                                              cursor: avail > 0 && (it.approvedCartons || 0) * mult + (it.approvedPieces || 0) + 1 > avail ? 'not-allowed' : 'pointer',
+                                              opacity: avail > 0 && (it.approvedCartons || 0) * mult + (it.approvedPieces || 0) + 1 > avail ? 0.35 : 1,
                                               display: 'flex',
                                               alignItems: 'center',
                                               justifyContent: 'center',
@@ -407,10 +417,12 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                           <input
                                             type="number"
                                             min="0"
+                                            max={avail > 0 ? avail - (it.approvedCartons || 0) * mult : undefined}
                                             className="no-spin-arrows"
                                             value={it.approvedPieces ?? 0}
                                             onChange={(e) => {
-                                              const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+                                              const maxP = avail > 0 ? avail - (it.approvedCartons || 0) * mult : Number.POSITIVE_INFINITY;
+                                              const val = Math.min(maxP, Math.max(0, parseInt(e.target.value, 10) || 0));
                                               onUpdateLineCartonsPieces(it.productId, it.approvedCartons || 0, val);
                                             }}
                                             style={{
@@ -483,13 +495,17 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                       <button
                                         type="button"
                                         onClick={() => onUpdateLineQty(it.productId, (it.approvedQty || 0) + (it.isWeight ? 1 : 1))}
+                                        // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the approved
+                                        // qty stops at the available qty.
+                                        disabled={avail > 0 && (it.approvedQty || 0) >= avail}
                                         style={{
                                           width: '26px',
                                           height: '100%',
                                           border: 'none',
                                           backgroundColor: '#f8fafc',
                                           color: '#475569',
-                                          cursor: 'pointer',
+                                          cursor: avail > 0 && (it.approvedQty || 0) >= avail ? 'not-allowed' : 'pointer',
+                                          opacity: avail > 0 && (it.approvedQty || 0) >= avail ? 0.35 : 1,
                                           display: 'flex',
                                           alignItems: 'center',
                                           justifyContent: 'center',
@@ -502,11 +518,15 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                       <input
                                         type="number"
                                         min="0"
+                                        max={avail > 0 ? avail : undefined}
                                         step={it.isWeight ? '0.1' : '1'}
                                         className="no-spin-arrows"
                                         value={it.approvedQty}
                                         onChange={(e) => {
-                                          const val = Math.max(0, (it.isWeight ? parseFloat(e.target.value) : parseInt(e.target.value, 10)) || 0);
+                                          const val = Math.min(
+                                            avail > 0 ? avail : Number.POSITIVE_INFINITY,
+                                            Math.max(0, (it.isWeight ? parseFloat(e.target.value) : parseInt(e.target.value, 10)) || 0),
+                                          );
                                           onUpdateLineQty(it.productId, val);
                                         }}
                                         style={{

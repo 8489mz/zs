@@ -316,6 +316,11 @@ export function LoadRequisitionProductList({
                       onDecrement={() => handleCartonDecrement(prod, currentCartons, currentPieces)}
                       onChange={(val) => handleUpdateProductUnits(prod, val, currentPieces)}
                       disabledDecrement={currentCartons <= 0}
+                      // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the carton
+                      // stepper stops at the available qty — a carton
+                      // more would need pieces the warehouse cannot load.
+                      max={availQty > 0 ? Math.floor((availQty - currentPieces) / mult) : undefined}
+                      disabledIncrement={availQty > 0 && currentCartons >= Math.floor((availQty - currentPieces) / mult)}
                       height="28px"
                       inputWidth="32px"
                     />
@@ -327,6 +332,8 @@ export function LoadRequisitionProductList({
                       onDecrement={() => handlePieceDecrement(prod, currentCartons, currentPieces)}
                       onChange={(val) => handleUpdateProductUnits(prod, currentCartons, val)}
                       disabledDecrement={currentPieces <= 0}
+                      max={availQty > 0 ? availQty - currentCartons * mult : undefined}
+                      disabledIncrement={availQty > 0 && currentPieces >= availQty - currentCartons * mult}
                       height="28px"
                       inputWidth="32px"
                     />
@@ -343,10 +350,14 @@ export function LoadRequisitionProductList({
                     isDecimal={Boolean(prod.isWeight)}
                     step={prod.isWeight ? 0.5 : 1}
                     min={0}
+                    // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the stepper
+                    // stops at the available qty for this warehouse.
+                    max={availQty > 0 ? availQty : undefined}
                     onIncrement={() => handleSingleIncrement(prod, totalChosen)}
                     onDecrement={() => handleSingleDecrement(prod, totalChosen)}
                     onChange={(val) => handleUpdateProductUnits(prod, 0, val)}
                     disabledDecrement={totalChosen <= 0}
+                    disabledIncrement={availQty > 0 && totalChosen >= availQty}
                     height="28px"
                     inputWidth={prod.isWeight ? '44px' : '36px'}
                   />

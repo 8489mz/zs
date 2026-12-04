@@ -87,15 +87,38 @@ export class VanRequisitionDispatchService {
     });
 
     if (payload.dispatchImmediately) {
-      const dispatchRes = await this.dispatchRequisition(tenantId, accountId, subRes.requisitionId, userId);
-      return {
-        ok: true,
-        docNo: subRes.docNo,
-        requisitionId: subRes.requisitionId,
-        dispatched: true,
-        tripId: dispatchRes.tripId,
-        isSupplementary: dispatchRes.isSupplementary,
-      };
+      try {
+        const dispatchRes = await this.dispatchRequisition(tenantId, accountId, subRes.requisitionId, userId);
+        return {
+          ok: true,
+          docNo: subRes.docNo,
+          requisitionId: subRes.requisitionId,
+          dispatched: true,
+          tripId: dispatchRes.tripId,
+          isSupplementary: dispatchRes.isSupplementary,
+        };
+      } catch (err) {
+        // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: this permit was created
+        // only to be dispatched at once, and the dispatch runs in its
+        // own transaction — so a failed dispatch leaves a pending
+        // permit that can never dispatch. Remove the just-created
+        // pending rows (a multi-warehouse submit creates one per
+        // warehouse; the explicit-warehouse branch returns only the
+        // first id) and rethrow the original dispatch error. A delete
+        // that itself fails leaves the permit pending — the
+        // pre-existing behaviour, never worse — so it is swallowed.
+        const createdIdsList = (subRes as { requisitionIds?: number[] }).requisitionIds;
+        const createdIds = createdIdsList && createdIdsList.length > 0 ? createdIdsList : [subRes.requisitionId];
+        for (const id of createdIds) {
+          try {
+            await this.vanRequisitionsService.deleteLoadRequisition(tenantId, id);
+          } catch {
+            // The permit stays pending; the dispatch error below is
+            // what the caller must see.
+          }
+        }
+        throw err;
+      }
     }
 
     return {

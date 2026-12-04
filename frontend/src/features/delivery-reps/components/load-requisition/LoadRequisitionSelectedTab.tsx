@@ -213,6 +213,10 @@ export function LoadRequisitionSelectedTab({
                               onDecrement={() => handleCartonDecrement(prod, line.cartons || 0, line.pieces || 0)}
                               onChange={(val) => handleUpdateProductUnits(prod, val, line.pieces || 0)}
                               disabledDecrement={(line.cartons || 0) <= 0}
+                              // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the
+                              // carton stepper stops at the available qty.
+                              max={line.availableInWarehouse > 0 ? Math.floor((line.availableInWarehouse - (line.pieces || 0)) / mult) : undefined}
+                              disabledIncrement={line.availableInWarehouse > 0 && (line.cartons || 0) >= Math.floor((line.availableInWarehouse - (line.pieces || 0)) / mult)}
                               height="26px"
                               inputWidth="30px"
                             />
@@ -224,6 +228,8 @@ export function LoadRequisitionSelectedTab({
                               onDecrement={() => handlePieceDecrement(prod, line.cartons || 0, line.pieces || 0)}
                               onChange={(val) => handleUpdateProductUnits(prod, line.cartons || 0, val)}
                               disabledDecrement={(line.pieces || 0) <= 0}
+                              max={line.availableInWarehouse > 0 ? line.availableInWarehouse - (line.cartons || 0) * mult : undefined}
+                              disabledIncrement={line.availableInWarehouse > 0 && (line.pieces || 0) >= line.availableInWarehouse - (line.cartons || 0) * mult}
                               height="26px"
                               inputWidth="30px"
                             />
@@ -235,9 +241,14 @@ export function LoadRequisitionSelectedTab({
                             isDecimal={Boolean(line.isWeight)}
                             step={line.isWeight ? 0.5 : 1}
                             min={0}
+                            // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the
+                            // stepper stops at the available qty.
+                            max={line.availableInWarehouse > 0 ? line.availableInWarehouse : undefined}
                             onIncrement={() => handleSingleIncrement(prod, line.qty)}
                             onDecrement={() => handleSingleDecrement(prod, line.qty)}
                             onChange={(val) => handleUpdateProductUnits(prod, 0, val)}
+                            disabledDecrement={line.qty <= 0}
+                            disabledIncrement={line.availableInWarehouse > 0 && line.qty >= line.availableInWarehouse}
                             height="26px"
                             inputWidth={line.isWeight ? '44px' : '36px'}
                           />

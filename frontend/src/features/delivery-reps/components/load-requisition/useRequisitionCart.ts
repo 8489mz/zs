@@ -142,9 +142,9 @@ export function useRequisitionCart({
   ) => {
     const mult = product.packagingUnit?.multiplier || 1;
     const isCartonItem = Boolean(product.packagingUnit && mult > 1);
-    const safeCartons = isCartonItem ? Math.max(0, targetCartons) : 0;
-    const safePieces = Math.max(0, targetPieces);
-    const totalQty = (safeCartons * mult) + safePieces;
+    let safeCartons = isCartonItem ? Math.max(0, targetCartons) : 0;
+    let safePieces = Math.max(0, targetPieces);
+    let totalQty = (safeCartons * mult) + safePieces;
 
     // Determine source warehouse
     let sourceWhId: number;
@@ -174,8 +174,20 @@ export function useRequisitionCart({
       }
     }
 
+    // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: never save a requested qty
+    // above what the source warehouse can load — clamp the total to
+    // the available number (the server 400s anything above it, so an
+    // unclamped cart could never submit). availStock 0 means the
+    // warehouse is unknown/empty here, so leave it to the server.
     if (availStock > 0 && totalQty > availStock) {
       toast.warning(`الكمية المطلوبة من "${product.name}" تتجاوز المتاح بالمخزن (${availStock})`);
+      totalQty = availStock;
+      if (isCartonItem) {
+        safeCartons = Math.floor(availStock / mult);
+        safePieces = availStock - safeCartons * mult;
+      } else {
+        safePieces = availStock;
+      }
     }
 
     setLines((prev) => {

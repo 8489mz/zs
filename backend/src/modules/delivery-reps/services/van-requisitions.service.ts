@@ -4,7 +4,11 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { generateDailySequenceNumber, listRepUsableWarehouseScope, assertWarehouseInRepScope } from './van-common.util';
-import { computeLocationAvailability, computeVanLoadAvailableQty } from '../../../common/utils/location-stock-ledger';
+import {
+  computeLocationAvailability,
+  computeVanLoadAvailableQty,
+  getLocationAvailability,
+} from '../../../common/utils/location-stock-ledger';
 import {
   groupPendingHoldsByProduct,
   queryReservedHoldsGrouped,
@@ -21,6 +25,55 @@ export class VanRequisitionsService {
 
   private get anyDb(): any {
     return this.db;
+  }
+
+  /**
+   * INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the early-fail guard for load
+   * quantities. A request for 999,999 cartons against stock 26 used
+   * to be saved as a pending permit (submit checked nothing, review
+   * stored whatever it was given) and only dispatch refused it. Every
+   * line is now checked BEFORE the save, against the same canonical
+   * available the dispatch pre-check enforces (on-hand minus
+   * reserved, capped by the global leg): qty <= 0 fails with
+   * INVALID_LOAD_QTY, qty above the available number fails with
+   * INSUFFICIENT_SOURCE_STOCK naming both numbers. The dispatch gate
+   * stays the authority under lock — a concurrent move landing after
+   * this read still fails closed there — so this check never replaces
+   * it, it only stops an impossible permit from being saved.
+   */
+  private async assertLoadItemsWithinAvailable(
+    dbHandle: any,
+    tenantId: string,
+    accountId: string,
+    items: { productId: number; qty: number; sourceWarehouseId?: number }[],
+    resolveWarehouseId: (item: { productId: number; qty: number; sourceWarehouseId?: number }) => number,
+  ): Promise<void> {
+    for (const item of items) {
+      const pid = Number(item.productId);
+      const qty = Number(item.qty);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        throw new AppError(`الكمية المطلوبة للصنف #${pid} يجب أن تكون أكبر من صفر`, 'INVALID_LOAD_QTY', 400);
+      }
+      const warehouseId = resolveWarehouseId(item);
+      // Read-only availability on the caller's handle: no balance row
+      // is created and no quantity is seeded, so the check itself
+      // never mutates stock. An unknown product fails closed here
+      // with PRODUCT_NOT_FOUND instead of reaching the save.
+      const availability = await getLocationAvailability(dbHandle, {
+        tenantId,
+        accountId,
+        productId: pid,
+        locationId: warehouseId,
+      });
+      const avail = computeVanLoadAvailableQty(availability);
+      if (avail < qty) {
+        throw new AppError(
+          `رصيد المستودع المصدر لا يكفي للصنف #${pid}. المتوفر للتحميل: ${avail}، المطلوب: ${qty}`,
+          'INSUFFICIENT_SOURCE_STOCK',
+          400,
+        );
+      }
+    }
   }
 
   async submitLoadRequisition(
@@ -68,6 +121,15 @@ export class VanRequisitionsService {
       .orderBy('id', 'asc')
       .executeTakeFirst();
     if (defaultWh) defaultWhId = Number(defaultWh.id);
+
+    // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: refuse an impossible qty
+    // before any permit row is written — the same canonical
+    // available the dispatch pre-check enforces, resolved per line
+    // to its own source warehouse (explicit top-level warehouse,
+    // per-item warehouse, or the default warehouse).
+    await this.assertLoadItemsWithinAvailable(this.anyDb, tenantId, accountId, payload.items, (it) =>
+      Number(it.sourceWarehouseId || payload.sourceWarehouseId || defaultWhId || 1),
+    );
 
     // If sourceWarehouseId is explicitly specified, all items belong to this warehouse:
     if (payload.sourceWarehouseId && Number(payload.sourceWarehouseId) > 0) {
@@ -417,7 +479,7 @@ export class VanRequisitionsService {
   ) {
     const req = await this.anyDb
       .selectFrom('van_load_requisitions')
-      .select(['id', 'status'])
+      .select(['id', 'status', 'account_id', 'source_warehouse_id'])
       .where('id', '=', requisitionId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
@@ -425,6 +487,15 @@ export class VanRequisitionsService {
     if (req.status !== 'pending') {
       throw new AppError('لا يمكن تعديل طلب تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
     }
+
+    // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the supervisor cannot
+    // approve more than the source warehouse can load — the check
+    // reads the row's own account and the (possibly new) source
+    // warehouse, so a warehouse switch is validated against the new
+    // warehouse, not the old one.
+    await this.assertLoadItemsWithinAvailable(this.anyDb, tenantId, req.account_id, approvedItems, () =>
+      Number(sourceWarehouseId || req.source_warehouse_id),
+    );
 
     const updateSet: any = {
       approved_items: JSON.stringify(approvedItems),
