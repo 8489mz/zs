@@ -207,10 +207,25 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
       for (const item of res.items) {
         const invItem = inventory.find((inv) => inv.productId === item.productId);
         if (invItem && invItem.qty > 0 && onAddToCart) {
-          const qtyToAdd = Math.min(invItem.qty, item.suggestedQty || 1);
+          // INV-VAN-SUGGESTED-ORDER-UNIT: the suggested qty is
+          // expressed in the previous order's sale unit, while van
+          // stock is counted in pieces — the cap must compare both
+          // in the sale unit, and the cart line must keep the
+          // previous unit and its conversion factor instead of the
+          // default unit the add lands in.
+          const mult = Number(item.unitMultiplier || 1);
+          const maxInSaleUnit = Math.floor(invItem.qty / mult);
+          if (maxInSaleUnit <= 0) {
+            missingStockCount++;
+            continue;
+          }
+          const qtyToAdd = Math.min(maxInSaleUnit, item.suggestedQty || 1);
           const alreadyInCart = cart.find((c) => c.productId === item.productId);
           if (!alreadyInCart) {
             onAddToCart(invItem);
+            if (onChangeUnit && item.unitName) {
+              onChangeUnit(item.productId, item.unitName, mult);
+            }
             if (qtyToAdd > 1) {
               onUpdateCartQty(item.productId, qtyToAdd - 1);
             }
