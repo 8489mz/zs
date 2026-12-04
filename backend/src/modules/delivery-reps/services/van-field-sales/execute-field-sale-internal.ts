@@ -21,6 +21,7 @@ import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/ten
 import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
 import { resolveSaleTaxRate } from '../../../sales/engines/sale-tax-rate.engine';
+import { allocateVanSaleLinePricing } from '../../../sales/engines/invoice-discount.engine';
 import { resolvePriceListContext, resolveListEffectivePrice } from '../../../sales/engines/price-list-resolution.engine';
 import { computeInvoiceTotals } from '../../../../common/utils/invoice-totals';
 import type { Database } from '../../../../database/database.types';
@@ -1158,6 +1159,22 @@ export class ExecuteFieldSaleInternalSlice {
       else if (isCredit) creditOwed = totalSale;
       else if (isSplit) creditOwed = toBookMoney(totalSale - cashPaid);
 
+      // INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: price the lines
+      // net at creation, with exactly the return backfill's inputs
+      // (sales.discount / sales.tax_amount), so a van line is never
+      // "legacy priced" and a second return never hits the
+      // reconciliation wall for want of net pricing. An empty sale
+      // has no lines to price and keeps its previous behaviour.
+      const vanLineAllocations = saleItemRecords.length > 0
+        ? allocateVanSaleLinePricing({
+          lines: saleItemRecords.map((it) => ({ lineTotal: Number(it.line_total || 0), qty: Number(it.qty || 0) })),
+          invoiceDiscount: discountSale,
+          invoiceTax: vanTaxAmount,
+          pricesIncludeTax: false,
+          digits: bookDigits,
+        })
+        : [];
+
       const tempDocNo = `TMP-VAN-${Date.now()}`;
       const insertedSale = await trxAny
         .insertInto('sales')
@@ -1258,6 +1275,10 @@ export class ExecuteFieldSaleInternalSlice {
             unit_price: it.unit_price,
             line_total: it.line_total,
             line_discount: Number(it.line_discount || 0),
+            net_unit_price: vanLineAllocations[recordIdx].netUnitPrice,
+            net_line_total: vanLineAllocations[recordIdx].netLineTotal,
+            allocated_discount: vanLineAllocations[recordIdx].allocatedDiscount,
+            allocated_tax: vanLineAllocations[recordIdx].allocatedTax,
             cost_price: it.cost_price,
             consumer_price: it.consumer_price,
             pricing_tier_type: it.pricing_tier_type,

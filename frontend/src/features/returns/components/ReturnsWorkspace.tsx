@@ -91,6 +91,11 @@ export function ReturnsWorkspace() {
   // The exact payload and key survive HTTP failures within this mounted workspace.
   // Never generate a new key when a refund may already have committed.
   const returnAttempt = useRef<{ key: string; payload: Record<string, unknown> } | null>(null);
+  // INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: the last submitted
+  // reason/PIN, so the settlement action can retry the same return
+  // after reconciling the invoice.
+  const lastReturnSubmit = useRef<{ reason: string; managerPin?: string } | null>(null);
+  const [isReconcilingLegacy, setIsReconcilingLegacy] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
@@ -400,6 +405,33 @@ export function ReturnsWorkspace() {
     },
   });
 
+  // INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: the legacy guard
+  // blocked this return — settle the invoice's old pricing, then
+  // retry the same return instead of leaving a dead end.
+  const isLegacyReconciliationError =
+    (createMutation.error as { code?: string } | null)?.code === 'RETURN_LEGACY_RECONCILIATION_REQUIRED';
+
+  const handleReconcileLegacy = async () => {
+    const invoiceId = Number(selectedInvoice?.id || form.invoiceId);
+    if (!invoiceId) return;
+    setIsReconcilingLegacy(true);
+    try {
+      const healed = await returnsApi.reconcileLegacySale(invoiceId);
+      if ((healed.unresolvedLegacyProducts || []).length > 0) {
+        toast.warning('ما زالت الفاتورة محظورة: مرتجع سابق بلا ربط بسطر يحتاج مراجعة يدوية.');
+        return;
+      }
+      toast.success('تمت تسوية أسعار الفاتورة — تتم إعادة المحاولة الآن.');
+      await queryClient.invalidateQueries({ queryKey: ['returns-invoice-quantities'] });
+      const last = lastReturnSubmit.current;
+      void createMutation.mutate(last ?? { reason: returnReason, managerPin });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'تعذرت تسوية الفاتورة.');
+    } finally {
+      setIsReconcilingLegacy(false);
+    }
+  };
+
   const resetReturnsView = () => {
     setSearch('');
     setViewFilter('all');
@@ -665,8 +697,12 @@ export function ReturnsWorkspace() {
               toast.warning('راجع كميات المرتجع بعد تحديث بيانات الفاتورة قبل الاعتماد');
               return;
             }
+            lastReturnSubmit.current = { reason, managerPin: pin };
             void createMutation.mutate({ reason, managerPin: pin });
           }}
+          isLegacyReconciliationError={isLegacyReconciliationError}
+          onReconcileLegacy={() => void handleReconcileLegacy()}
+          isReconcilingLegacy={isReconcilingLegacy}
           returnedQtyByLine={returnedQtyByLine}
           blockedProductIds={blockedProductIds}
           returnHistoryReady={returnHistoryReady}

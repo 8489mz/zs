@@ -233,7 +233,13 @@ export class ReturnsSaleReturnService {
       // Minimal test schema without van_field_returns
     }
 
-    const legacyPricedLineIds = new Set(saleItems.filter((line) => line.net_line_total == null).map((line) => Number(line.id)));
+    // INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: the snapshot below
+    // predates the backfill, so it is re-derived from the backfilled
+    // rows right after it — otherwise every legacy-priced line stays
+    // "legacy" for this call and the guard below throws, rolling the
+    // backfill back: the second return on any van line could never
+    // succeed, because no in-product settlement existed at all.
+    let legacyPricedLineIds = new Set(saleItems.filter((line) => line.net_line_total == null).map((line) => Number(line.id)));
     if (legacyPricedLineIds.size > 0) {
       const allocations = allocateInvoiceDiscount({
         lines: saleItems.map((line) => ({ lineTotal: Number(line.line_total || 0), qty: Number(line.qty || 0) })),
@@ -253,6 +259,7 @@ export class ReturnsSaleReturnService {
           allocated_discount: allocation.allocatedDiscount, allocated_tax: allocation.allocatedTax,
         });
       }
+      legacyPricedLineIds = new Set(saleItems.filter((line) => line.net_line_total == null).map((line) => Number(line.id)));
     }
 
     for (const requestItem of [...items].sort((a, b) => a.productId - b.productId)) {
@@ -276,7 +283,18 @@ export class ReturnsSaleReturnService {
         .where('product_id', '!=', Number(saleItem.product_id))
         .executeTakeFirst();
       const isPreparedComposite = Boolean(consumedComponent);
-      if (unreconciledReturnLines.has(saleLineId) || (legacyPricedLineIds.has(saleLineId) && (returnedQtyByLine.get(saleLineId) || 0) > 0)) {
+      // INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: the legacy-priced
+      // branch blocks only when unreconciled invoice money (discount
+      // or tax) is actually at stake — the purchase-guard precedent,
+      // where the tax guard fires only when originalTaxCents > 0.
+      // With zero invoice discount and zero tax there is no money a
+      // prior return could have mis-split, so a backfilled van line
+      // never blocks on its own history. The unreconciled prior-row
+      // branch above it is unchanged: a prior return row with a NULL
+      // allocated_tax always blocks until it is reconciled.
+      const hasUnreconciledInvoiceMoney =
+        Number(sale.discount || 0) > 0 || Number(sale.tax_amount || 0) > 0;
+      if (unreconciledReturnLines.has(saleLineId) || (legacyPricedLineIds.has(saleLineId) && (returnedQtyByLine.get(saleLineId) || 0) > 0 && hasUnreconciledInvoiceMoney)) {
         throw new AppError('مرتجع سابق يحتاج تسوية الضريبة والخصم قبل مرتجع جديد', 'RETURN_LEGACY_RECONCILIATION_REQUIRED', 409);
       }
       if (legacyReturnedProducts.has(requestItem.productId)) {
@@ -769,5 +787,121 @@ export class ReturnsSaleReturnService {
       );
     }
     return [returnDocumentId];
+  }
+
+  /**
+   * INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: the settlement the
+   * legacy guard demands, as an admin-only operation (the facade
+   * enforces the role before opening the transaction). Heals a
+   * poisoned sale invoice in one transaction: (1) backfills NULL net
+   * pricing on its sale lines with exactly the createSaleReturn
+   * backfill's inputs; (2) fills NULL allocated_tax on its prior
+   * sale-return rows pro-rata from the line's allocated tax, so the
+   * filled tax sums to the tax attributable to the total returned
+   * qty — never overwriting a value a prior return already recorded.
+   * A prior return row with no sale_item_id link has no line to
+   * attribute to: it is left untouched and reported in
+   * unresolvedLegacyProducts, and the guard for it stays. Writes no
+   * journal, no treasury row and no document: it only completes the
+   * pricing the original sale should have carried.
+   */
+  async reconcileLegacySaleReturn(
+    trx: Transaction<Database>,
+    invoiceId: number,
+    auth: AuthContext,
+  ): Promise<{
+    invoiceId: number;
+    saleLinesBackfilled: number;
+    returnItemsReconciled: number;
+    unresolvedLegacyProducts: number[];
+  }> {
+    const scope = this.scope(auth);
+    const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+    const sale = await trx.selectFrom('sales').selectAll()
+      .where('id', '=', Number(invoiceId)).where('status', '=', 'posted')
+      .where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
+    if (!sale) throw new AppError('Invoice not found', 'INVOICE_NOT_FOUND', 404);
+    const saleItems = await trx.selectFrom('sale_items').selectAll()
+      .where('sale_id', '=', Number(invoiceId)).where(this.tenantPredicate(auth))
+      .orderBy('id', 'asc').forUpdate().execute();
+    let saleLinesBackfilled = 0;
+    if (saleItems.some((line) => line.net_line_total == null)) {
+      const allocations = allocateInvoiceDiscount({
+        lines: saleItems.map((line) => ({ lineTotal: Number(line.line_total || 0), qty: Number(line.qty || 0) })),
+        invoiceDiscount: Number(sale.discount || 0), invoiceTax: Number(sale.tax_amount || 0),
+        pricesIncludeTax: Boolean(sale.prices_include_tax), digits: moneyDigits,
+      });
+      for (let index = 0; index < saleItems.length; index += 1) {
+        const line = saleItems[index];
+        if (line.net_line_total != null) continue;
+        const allocation = allocations[index];
+        await trx.updateTable('sale_items').set({
+          net_unit_price: allocation.netUnitPrice, net_line_total: allocation.netLineTotal,
+          allocated_discount: allocation.allocatedDiscount, allocated_tax: allocation.allocatedTax,
+        }).where('id', '=', Number(line.id)).where('tenant_id', '=', scope.tenantId).execute();
+        Object.assign(line, {
+          net_unit_price: allocation.netUnitPrice, net_line_total: allocation.netLineTotal,
+          allocated_discount: allocation.allocatedDiscount, allocated_tax: allocation.allocatedTax,
+        });
+        saleLinesBackfilled += 1;
+      }
+    }
+    const priorRows = await trx.selectFrom('return_items as ri')
+      .innerJoin('return_documents as rd', (join) => join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id'))
+      .select(['ri.id', 'ri.product_id', 'ri.sale_item_id', 'ri.qty', 'ri.allocated_tax'])
+      .where('rd.return_type', '=', 'sale')
+      .where('rd.invoice_id', '=', Number(invoiceId))
+      .where(this.tenantPredicate(auth, 'rd'))
+      .where(this.tenantPredicate(auth, 'ri'))
+      .orderBy('ri.id', 'asc')
+      .execute();
+    const unresolvedLegacyProducts: number[] = [];
+    const rowsByLine = new Map<number, typeof priorRows>();
+    for (const row of priorRows) {
+      const pId = Number(row.product_id || 0);
+      if (!row.sale_item_id) {
+        if (Number(row.qty || 0) > 0 && pId > 0 && !unresolvedLegacyProducts.includes(pId)) {
+          unresolvedLegacyProducts.push(pId);
+        }
+        continue;
+      }
+      const list = rowsByLine.get(Number(row.sale_item_id)) || [];
+      list.push(row);
+      rowsByLine.set(Number(row.sale_item_id), list);
+    }
+    let returnItemsReconciled = 0;
+    for (const [lineId, rows] of rowsByLine) {
+      const nullRows = rows.filter((row) => row.allocated_tax == null);
+      if (nullRows.length === 0) continue;
+      const line = saleItems.find((entry) => Number(entry.id) === lineId);
+      const soldQty = Number(line?.qty || 0);
+      if (!line || !(soldQty > 0)) continue;
+      const lineTax = Number(line.allocated_tax || 0);
+      const totalReturnedQty = rows.reduce((sum, row) => sum + Number(row.qty || 0), 0);
+      const alreadyPricedTax = rows
+        .filter((row) => row.allocated_tax != null)
+        .reduce((sum, row) => sum + Number(row.allocated_tax || 0), 0);
+      const attributable = roundBookMoney((lineTax * totalReturnedQty) / soldQty, moneyDigits);
+      const toDistribute = Math.max(0, roundBookMoney(attributable - alreadyPricedTax, moneyDigits));
+      const totalNullQty = nullRows.reduce((sum, row) => sum + Number(row.qty || 0), 0);
+      if (!(totalNullQty > 0)) continue;
+      // Shares are pro-rata from the FIXED total; the last row takes
+      // whatever is left so the filled rows sum exactly to the
+      // attributable tax. Each intermediate share is clamped to what
+      // is left, so rounding can never push a share (or the last
+      // row) below zero.
+      let left = toDistribute;
+      for (let index = 0; index < nullRows.length; index += 1) {
+        const row = nullRows[index];
+        const share = index === nullRows.length - 1
+          ? Math.max(0, left)
+          : Math.min(roundBookMoney((toDistribute * Number(row.qty || 0)) / totalNullQty, moneyDigits), left);
+        left = roundBookMoney(left - share, moneyDigits);
+        await trx.updateTable('return_items').set({ allocated_tax: share })
+          .where('id', '=', Number(row.id)).where('tenant_id', '=', scope.tenantId).execute();
+        returnItemsReconciled += 1;
+      }
+    }
+    return { invoiceId: Number(invoiceId), saleLinesBackfilled, returnItemsReconciled, unresolvedLegacyProducts };
   }
 }

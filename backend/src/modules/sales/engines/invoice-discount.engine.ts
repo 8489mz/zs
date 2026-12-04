@@ -85,3 +85,45 @@ export function allocateInvoiceDiscount(input: {
     };
   });
 }
+
+/**
+ * INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: net pricing for a van
+ * field sale, with exactly the return backfill's inputs, so the values
+ * written at creation agree line for line with what the backfill in
+ * returns-sale-return.service.ts would compute for the same invoice.
+ * The one deliberate divergence: a bonus/offer-heavy sale can carry a
+ * header discount larger than the line subtotal — the price cut already
+ * sits inside line_total, so the engine rightly refuses that allocation.
+ * Creation must never fail where it succeeded before (the backfill
+ * would throw on the first return of such a sale, but the sale itself
+ * always succeeded), so only that over-subtotal rejection falls back
+ * to identity pricing (net = line total, nothing allocated) and the
+ * return prices from the stored line totals. Every other engine
+ * rejection (bad digits, empty lines, tax without a base) propagates.
+ */
+export function allocateVanSaleLinePricing(input: {
+  lines: InvoiceDiscountLine[];
+  invoiceDiscount: number;
+  invoiceTax: number;
+  pricesIncludeTax: boolean;
+  digits: MoneyDigits;
+}): AllocatedInvoiceLine[] {
+  try {
+    return allocateInvoiceDiscount(input);
+  } catch (error) {
+    const subtotal = input.lines.reduce((sum, line) => sum + Number(line.lineTotal || 0), 0);
+    if (
+      (error as { code?: string })?.code === 'INVALID_INVOICE_ALLOCATION' &&
+      input.invoiceDiscount - subtotal > 1e-9
+    ) {
+      return input.lines.map((line) => ({
+        allocatedDiscount: 0,
+        allocatedTax: 0,
+        netLineTotal: Number(line.lineTotal || 0),
+        netUnitPrice:
+          Number(line.qty || 0) > 0 ? Number((Number(line.lineTotal || 0) / Number(line.qty)).toFixed(6)) : 0,
+      }));
+    }
+    throw error;
+  }
+}

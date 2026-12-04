@@ -78,4 +78,23 @@ export class ReturnsController {
   createReturn(@Body() payload: CreateReturnDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     return this.returnsService.createReturn(payload, req.authContext!);
   }
+
+  /* INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: admin-only settlement
+   * for a poisoned sale invoice — the action the returns workspace
+   * offers when the legacy guard blocks a second return, instead of
+   * leaving the merchant at a dead end. The service enforces the
+   * admin role; this route only requires the returns permission. */
+  @Post(['returns/sale/:invoiceId/reconcile-legacy', 'v1/returns/sale/:invoiceId/reconcile-legacy'])
+  @RequirePermissions('returns')
+  reconcileLegacySaleReturn(
+    @Param('invoiceId', ParseIntPipe) invoiceId: number,
+    @Req() req: RequestWithAuth,
+  ): Promise<{
+    invoiceId: number;
+    saleLinesBackfilled: number;
+    returnItemsReconciled: number;
+    unresolvedLegacyProducts: number[];
+  }> {
+    return this.returnsService.reconcileLegacySaleReturn(invoiceId, req.authContext!);
+  }
 }

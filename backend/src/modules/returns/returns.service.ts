@@ -1,6 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Kysely, Transaction, sql } from '../../database/kysely';
 import { AuditService } from '../../core/audit/audit.service';
+import { AppError } from '../../common/errors/app-error';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 // previewConsumableStockQty is kept in this import: check-architecture-guardrails.cjs requires the token in returns.service.ts, although no method left in this file calls it.
@@ -347,6 +348,29 @@ export class ReturnsService extends ExchangeReturnPort {
 
   async createReturn(payload: CreateReturnDto, auth: AuthContext): Promise<Record<string, unknown>> {
     return this.createService.createReturn(payload, auth);
+  }
+
+  /**
+   * INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: admin-only settlement
+   * for a poisoned sale invoice — backfills NULL net pricing on its
+   * lines and fills NULL allocated_tax on its prior return rows, so
+   * the next return on that invoice is no longer blocked. Cashiers
+   * and reps cannot reconcile: the guard exists to protect
+   * tax/discount money, so only an admin may declare it settled.
+   */
+  async reconcileLegacySaleReturn(
+    invoiceId: number,
+    auth: AuthContext,
+  ): Promise<{
+    invoiceId: number;
+    saleLinesBackfilled: number;
+    returnItemsReconciled: number;
+    unresolvedLegacyProducts: number[];
+  }> {
+    if (auth.role !== 'admin' && auth.role !== 'super_admin') {
+      throw new AppError('تسوية المرتجعات القديمة تتطلب صلاحية مسؤول', 'FORBIDDEN', 403);
+    }
+    return this.tx.runInTransaction(this.db, (trx) => this.saleReturn.reconcileLegacySaleReturn(trx, invoiceId, auth));
   }
 
   async prepareExchangeReturn(

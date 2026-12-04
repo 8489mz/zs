@@ -79,6 +79,12 @@ type Props = {
   returnHistoryReady?: boolean;
   returnQuantitiesValid?: boolean;
   canRetryUnresolved?: boolean;
+  /** INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: the legacy guard
+   *  blocked this return — the modal offers the admin settlement
+   *  action instead of leaving the merchant at a dead end. */
+  isLegacyReconciliationError?: boolean;
+  onReconcileLegacy?: () => void;
+  isReconcilingLegacy?: boolean;
 };
 
 export function ReturnsCreateModal(props: Props) {
@@ -135,6 +141,9 @@ export function ReturnsCreateModal(props: Props) {
     returnHistoryReady = false,
     returnQuantitiesValid = false,
     canRetryUnresolved = false,
+    isLegacyReconciliationError = false,
+    onReconcileLegacy,
+    isReconcilingLegacy = false,
   } = props;
 
   const [localReason, setLocalReason] = useState('');
@@ -526,6 +535,39 @@ export function ReturnsCreateModal(props: Props) {
             </div>
 
             <MutationFeedback isError={isError} isSuccess={isSuccess} error={error} successText={t('returns.create_success', 'تم تسجيل المرتجع بنجاح.')} />
+            {isLegacyReconciliationError ? (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#92400e' }}>
+                  {t('returns.legacy_reconciliation_title', 'مرتجع سابق على هذه الفاتورة يحتاج تسوية أسعار قبل مرتجع جديد.')}
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#78350f' }}>
+                  {t('returns.legacy_reconciliation_hint', 'التسوية تكمل أسعار سطور الفاتورة القديمة وتملأ ضريبة المرتجعات السابقة، ثم تعيد المحاولة تلقائياً.')}
+                </div>
+                {isAdminRole ? (
+                  <div>
+                    <Button type="button" variant="primary" disabled={isReconcilingLegacy || isBusy} onClick={() => onReconcileLegacy?.()}>
+                      {isReconcilingLegacy
+                        ? t('returns.legacy_reconciling', 'جارٍ التسوية…')
+                        : t('returns.legacy_reconcile_retry', 'تسوية وإعادة المحاولة')}
+                    </Button>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '11.5px', color: '#78350f' }}>
+                    {t('returns.legacy_reconciliation_admin_only', 'التسوية تتطلب مسؤولاً — اطلب من مدير إتمامها من نفس الشاشة.')}
+                  </div>
+                )}
+              </div>
+            ) : null}
           </div>
 
           {/* Left Column: Financial Summary + Conditional Discount Forfeit + Hero Total */}

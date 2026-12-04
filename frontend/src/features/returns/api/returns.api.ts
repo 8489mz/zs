@@ -117,5 +117,18 @@ export const returnsApi = {
       ...headers,
     },
     body: JSON.stringify(payload),
-  })
+  }),
+  // INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: admin-only settlement
+  // for a poisoned sale invoice — backfills NULL net pricing on its
+  // lines and fills NULL allocated_tax on its prior return rows, so a
+  // second return on that invoice is no longer blocked.
+  reconcileLegacySale: (invoiceId: string | number) =>
+    http<{
+      invoiceId: number;
+      saleLinesBackfilled: number;
+      returnItemsReconciled: number;
+      unresolvedLegacyProducts: number[];
+    }>(`/api/returns/sale/${encodeURIComponent(String(invoiceId))}/reconcile-legacy`, {
+      method: 'POST',
+    }),
 };
