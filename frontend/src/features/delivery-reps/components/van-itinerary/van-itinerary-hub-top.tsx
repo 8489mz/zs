@@ -251,7 +251,11 @@ export const VanItineraryHubTop: React.FC<VanItineraryHubTopProps> = ({
             {t('delivery_reps.van_itinerary_tab.s11', "سقف الائتمان")}
           </span>
           <strong style={{ fontSize: '14px', fontWeight: 900, color: '#0f172a', display: 'block', lineHeight: 1.15 }}>
-            {Number(selectedCustomerForHub.creditLimit.toFixed(0)).toLocaleString()} <CurrencySymbol />
+            {selectedCustomerForHub.creditLimit > 0 ? (
+              <>{Number(selectedCustomerForHub.creditLimit.toFixed(0)).toLocaleString()} <CurrencySymbol /></>
+            ) : (
+              t('delivery_reps.van_itinerary_tab.s149', "بدون سقف ائتمان")
+            )}
           </strong>
           {selectedCustomerForHub.creditLimit > 0 ? (
             selectedCustomerForHub.balance >= selectedCustomerForHub.creditLimit ? (
@@ -265,7 +269,7 @@ export const VanItineraryHubTop: React.FC<VanItineraryHubTopProps> = ({
             )
           ) : (
             <span style={{ fontSize: '9px', color: '#64748b', fontWeight: 600, display: 'block', marginTop: '2px' }}>
-              {t('delivery_reps.van_itinerary_tab.s14', "بيع نقدي فوري")}
+              {t('delivery_reps.van_itinerary_tab.s14', "المتاح: بلا حد")}
             </span>
           )}
         </div>
