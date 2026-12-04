@@ -105,7 +105,7 @@ const NEW_INV = 'INV-REP-PRODUCT-EDIT-GATE-F12';
 // packages stacked after F12 re-pin this spec's guard assertion
 // to the newest tail INV; the invariants-file assertion still pins
 // F12 (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
-const GUARD_INV = 'INV-VAN-COLLECTION-GPS';
+const GUARD_INV = 'INV-VAN-FLEET-STATUS-DERIVED';
 const NEW_SPEC = 'rep-product-edit-gate-f12.spec.ts';
 
 // Earlier chain specs (wiring loop §4): the R1 list plus the R1–R4,

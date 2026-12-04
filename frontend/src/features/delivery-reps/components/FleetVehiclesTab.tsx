@@ -88,9 +88,14 @@ export function FleetVehiclesTab() {
     queryFn: () => vanSalesApi.fetchAdminFuelLogs(),
   });
 
+  // The stored status is the single source: the backend derives the
+  // assignment states from the rep (a rep means 'assigned', no rep
+  // means 'available'), so the KPI must not OR the rep in again —
+  // that hybrid counted a contradicted row assigned while its badge
+  // said available.
   const totalVehiclesCount = vehicles.length;
-  const assignedVehiclesCount = vehicles.filter((v) => v.status === 'assigned' || v.assignedRepId).length;
-  const availableVehiclesCount = vehicles.filter((v) => v.status === 'available' && !v.assignedRepId).length;
+  const assignedVehiclesCount = vehicles.filter((v) => v.status === 'assigned').length;
+  const availableVehiclesCount = vehicles.filter((v) => v.status === 'available').length;
   const maintenanceVehiclesCount = vehicles.filter((v) => v.status === 'maintenance').length;
 
   const filteredVehicles = useMemo(() => {

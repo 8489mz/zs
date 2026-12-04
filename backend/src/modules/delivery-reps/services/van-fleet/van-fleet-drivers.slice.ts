@@ -1,6 +1,7 @@
 import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
+import { deriveFleetVehicleStatus } from '../van-common.util';
 
 export class VanFleetDriversSlice {
   constructor(private readonly db: Kysely<Database>) {}
@@ -70,7 +71,7 @@ export class VanFleetDriversSlice {
     // Sync vehicle info to delivery_representatives
     const vehicle = await this.anyDb
       .selectFrom('fleet_vehicles')
-      .select(['id', 'plate_number', 'van_location_id', 'assigned_rep_id'])
+      .select(['id', 'plate_number', 'van_location_id', 'assigned_rep_id', 'status'])
       .where('id', '=', payload.vehicleId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
@@ -93,7 +94,11 @@ export class VanFleetDriversSlice {
           .updateTable('fleet_vehicles')
           .set({
             assigned_rep_id: payload.repId,
-            status: 'assigned',
+            // The shift assigns the rep; the status follows the
+            // derivation — a 'maintenance' vehicle keeps its
+            // lifecycle state, it is not pulled back into service
+            // by adding a shift.
+            status: deriveFleetVehicleStatus(payload.repId, undefined, vehicle.status),
             updated_at: sql`NOW()`,
           })
           .where('id', '=', payload.vehicleId)
@@ -144,7 +149,7 @@ export class VanFleetDriversSlice {
       } else {
         const vehicle = await this.anyDb
           .selectFrom('fleet_vehicles')
-          .select(['plate_number', 'assigned_rep_id'])
+          .select(['plate_number', 'assigned_rep_id', 'status'])
           .where('id', '=', assignment.vehicle_id)
           .where('tenant_id', '=', tenantId)
           .executeTakeFirst();
@@ -175,7 +180,9 @@ export class VanFleetDriversSlice {
               .updateTable('fleet_vehicles')
               .set({
                 assigned_rep_id: nextDriver?.rep_id || null,
-                status: nextDriver?.rep_id ? 'assigned' : 'available',
+                // Same derivation as the assign path: a lifecycle
+                // state survives the shift removal.
+                status: deriveFleetVehicleStatus(nextDriver?.rep_id ?? null, undefined, vehicle.status),
                 updated_at: sql`NOW()`,
               })
               .where('id', '=', assignment.vehicle_id)

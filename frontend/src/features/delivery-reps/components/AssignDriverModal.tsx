@@ -126,19 +126,57 @@ export function AssignDriverModal({
               {t('delivery_reps.assign_driver_modal.s2', "جاري فحص السائقين والورديات...")}
             </div>
           ) : assignedDrivers.length === 0 ? (
-            <div
-              style={{
-                background: '#f8fafc',
-                border: '1px dashed #cbd5e1',
-                borderRadius: '8px',
-                padding: '14px',
-                textAlign: 'center',
-                color: '#64748b',
-                fontSize: '12px',
-              }}
-            >
-              {t('delivery_reps.assign_driver_modal.s3', "المركبة لا يوجد عليها أي سائق مسند حالياً (متاحة للتشغيل).")}
-            </div>
+            vehicle.assignedRepId ? (
+              <div
+                style={{
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  padding: '10px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '6px',
+                    background: '#e0f2fe',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <UsersIcon size={16} color="#0369a1" />
+                </div>
+                <div>
+                  <strong style={{ fontSize: '13px', color: '#0f172a', display: 'block' }}>
+                    {vehicle.assignedRepName || ''}
+                    {vehicle.assignedRepPhone ? ` • ${vehicle.assignedRepPhone}` : ''}
+                  </strong>
+                  <div style={{ fontSize: '11px', color: '#64748b' }}>
+                    {t('delivery_reps.assign_driver_modal.s3a', "مسندة لهذا المندوب بدون وردية مسجلة — أضف وردية أدناه.")}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                style={{
+                  background: '#f8fafc',
+                  border: '1px dashed #cbd5e1',
+                  borderRadius: '8px',
+                  padding: '14px',
+                  textAlign: 'center',
+                  color: '#64748b',
+                  fontSize: '12px',
+                }}
+              >
+                {t('delivery_reps.assign_driver_modal.s3', "المركبة لا يوجد عليها أي سائق مسند حالياً (متاحة للتشغيل).")}
+              </div>
+            )
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {assignedDrivers.map((d) => (

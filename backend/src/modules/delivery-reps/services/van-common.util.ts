@@ -9,6 +9,36 @@ import { AppError } from '../../../common/errors/app-error';
 
 export const FLEET_VEHICLE_STATUSES = ['available', 'assigned', 'maintenance', 'retired'] as const;
 
+export type FleetVehicleStatus = (typeof FLEET_VEHICLE_STATUSES)[number];
+
+/**
+ * Single source of truth for a fleet vehicle's assignment state.
+ *
+ * `status` and `assigned_rep_id` used to be independent columns and
+ * the vehicle form's status won: create/update re-applied the caller
+ * status after the rep assignment, so a vehicle with a rep could sit
+ * at "available" while the KPI counted it assigned and the drivers
+ * dialog (shift rows only) claimed no driver was assigned at all.
+ *
+ * The rule: the assignment states are DERIVED from assigned_rep_id —
+ * a rep means 'assigned', no rep means 'available' — and a caller
+ * 'available'/'assigned' is ignored. 'maintenance' and 'retired' are
+ * explicit lifecycle states: an explicit request enters them, and a
+ * rep change with no requested status leaves them alone; completing
+ * maintenance (requesting 'available'/'assigned') falls through to
+ * the derivation, so the vehicle returns to the state its rep
+ * assignment implies.
+ */
+export function deriveFleetVehicleStatus(
+  assignedRepId: number | null | undefined,
+  requestedStatus?: string | null,
+  currentStatus?: string | null,
+): FleetVehicleStatus {
+  if (requestedStatus === 'maintenance' || requestedStatus === 'retired') return requestedStatus;
+  if (!requestedStatus && (currentStatus === 'maintenance' || currentStatus === 'retired')) return currentStatus;
+  return assignedRepId ? 'assigned' : 'available';
+}
+
 /**
  * Matches the ascending-productId lock order the rest of the codebase uses (sales-write.service.ts,
  * reserveLocationStock) — applyStockDelta locks products then product_location_stock per item, so two

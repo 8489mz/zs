@@ -1,7 +1,7 @@
 import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
-import { FLEET_VEHICLE_STATUSES } from '../van-common.util';
+import { FLEET_VEHICLE_STATUSES, deriveFleetVehicleStatus } from '../van-common.util';
 
 export class VanFleetVehiclesSlice {
   constructor(private readonly db: Kysely<Database>) {}
@@ -143,11 +143,21 @@ export class VanFleetVehiclesSlice {
 
   /**
    * Single entry point for changing which rep drives a fleet vehicle.
+   * The assignment states are DERIVED from the rep (a rep means
+   * 'assigned', no rep means 'available'); a 'maintenance'/'retired'
+   * vehicle keeps its lifecycle state through a rep change, and only
+   * an explicit lifecycle request moves it out (via updateFleetVehicle).
    */
   private async reassignVehicleRep(
     trx: Kysely<Database>,
     tenantId: string,
-    vehicle: { id: number; van_location_id: number | null; assigned_rep_id: number | null; plate_number: string },
+    vehicle: {
+      id: number;
+      van_location_id: number | null;
+      assigned_rep_id: number | null;
+      plate_number: string;
+      status: string;
+    },
     newRepId: number | null,
   ): Promise<void> {
     const trxAny = trx;
@@ -203,7 +213,7 @@ export class VanFleetVehiclesSlice {
       .updateTable('fleet_vehicles')
       .set({
         assigned_rep_id: nextRepId,
-        status: nextRepId ? 'assigned' : 'available',
+        status: deriveFleetVehicleStatus(nextRepId, undefined, vehicle.status),
         updated_at: sql`NOW()`,
       })
       .where('id', '=', vehicle.id)
@@ -303,7 +313,12 @@ export class VanFleetVehiclesSlice {
           current_odometer: Number(payload.currentOdometer || 0),
           fuel_type: payload.fuelType || 'gasoline',
           license_expires_at: payload.licenseExpiresAt || null,
-          status: payload.status || 'available',
+          // The assignment state is derived from the rep, never taken
+          // from the caller: a caller 'assigned' with no rep (or
+          // 'available' with one) must not reach the row. An explicit
+          // 'maintenance'/'retired' request is honored as a lifecycle
+          // state; the rep assignment below keeps it.
+          status: deriveFleetVehicleStatus(payload.assignedRepId ?? null, payload.status),
           assigned_rep_id: null,
           notes: payload.notes?.trim() || null,
         })
@@ -319,23 +334,10 @@ export class VanFleetVehiclesSlice {
             van_location_id: Number(loc.id),
             assigned_rep_id: null,
             plate_number: plateNumber,
+            status: deriveFleetVehicleStatus(payload.assignedRepId ?? null, payload.status),
           },
           Number(payload.assignedRepId),
         );
-      }
-
-      // INV-VAN-DTO-CALLER-PAYLOAD: the fleet form always sends a
-      // status — honor an explicitly requested one. reassignVehicleRep
-      // above flips the status to 'assigned' whenever a rep is set,
-      // so re-apply the requested status last (same precedence as the
-      // update path: payload.status wins over the reassign result).
-      if (payload.status) {
-        await trxAny
-          .updateTable('fleet_vehicles')
-          .set({ status: payload.status, updated_at: sql`NOW()` })
-          .where('id', '=', Number(inserted.id))
-          .where('tenant_id', '=', tenantId)
-          .execute();
       }
     });
 
@@ -388,6 +390,7 @@ export class VanFleetVehiclesSlice {
             van_location_id: existing.van_location_id ? Number(existing.van_location_id) : null,
             assigned_rep_id: existing.assigned_rep_id ? Number(existing.assigned_rep_id) : null,
             plate_number: payload.plateNumber?.trim() || existing.plate_number,
+            status: existing.status || 'available',
           },
           payload.assignedRepId ? Number(payload.assignedRepId) : null,
         );
@@ -417,7 +420,17 @@ export class VanFleetVehiclesSlice {
           fuel_type: payload.fuelType || existing.fuel_type,
           license_expires_at:
             payload.licenseExpiresAt !== undefined ? payload.licenseExpiresAt : existing.license_expires_at,
-          status: payload.status || afterReassign.status,
+          // The assignment state is derived, never taken from the
+          // caller: a caller 'available'/'assigned' that contradicts
+          // the rep is ignored. An explicit 'maintenance'/'retired'
+          // request is honored; with no requested status the vehicle
+          // keeps the state the rep change just derived (a lifecycle
+          // state survives the rep change).
+          status: deriveFleetVehicleStatus(
+            afterReassign.assigned_rep_id ? Number(afterReassign.assigned_rep_id) : null,
+            payload.status,
+            afterReassign.status,
+          ),
           assigned_rep_id: afterReassign.assigned_rep_id,
           notes: payload.notes !== undefined ? payload.notes?.trim() : existing.notes,
           updated_at: sql`NOW()`,
@@ -455,6 +468,7 @@ export class VanFleetVehiclesSlice {
           van_location_id: vehicle.van_location_id ? Number(vehicle.van_location_id) : null,
           assigned_rep_id: vehicle.assigned_rep_id ? Number(vehicle.assigned_rep_id) : null,
           plate_number: vehicle.plate_number,
+          status: vehicle.status || 'available',
         },
         repId,
       );
