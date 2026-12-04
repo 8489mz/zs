@@ -603,8 +603,8 @@ export class ExecuteFieldSaleInternalSlice {
             // client still sends.
             unitPrice = systemAuthorizedPrice;
           } else {
-            // Higher price accepted
-            unitPrice = clientPrice;
+            // INV-VAN-RETAIL-PRICE-OVERCHARGE-BLOCK: server price wins on retail too — a higher client price never overrides it.
+            unitPrice = systemAuthorizedPrice;
           }
         }
 
