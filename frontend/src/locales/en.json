@@ -8103,7 +8103,10 @@
       "s126": "Please start the distribution trip first to record the collection receipt",
       "s146": "Failed to cancel order",
       "s149": "← Back to car inventory",
-      "s166": "Failed to cancel order"
+      "s166": "Failed to cancel order",
+      "s197": "Switch customer during an active visit",
+      "s198": "End visit and start a new visit",
+      "s199": "Stay in the current visit"
     },
     "van_gps_mandatory_modal": {
       "s1": "System requirement mandatory to start field visits and sales operations",

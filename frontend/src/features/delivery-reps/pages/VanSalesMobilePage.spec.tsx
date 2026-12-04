@@ -22,7 +22,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VanSalesMobilePage from './VanSalesMobilePage';
-import { systemConfirm } from '@/shared/components/system-alert';
+import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { createTestQueryClient } from '@/test/test-query-client';
 import { useAuthStore } from '@/stores/auth-store';
 import type { AuthUser } from '@/types/auth';
@@ -477,5 +477,127 @@ describe('VanSalesMobilePage ERP link is gated on the supervisor permission (INV
     renderPage();
     await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
     expect(screen.queryByText(ERP_LINK_TEXT)).toBeNull();
+  });
+});
+
+/* INV-VAN-MID-VISIT-SWITCH-GUARD — choosing another customer
+ * silently swapped the visit: the old visit was left open AND
+ * unclosable from that device (the localStorage entry was
+ * overwritten, so its server visit id was lost), and the cart
+ * survived the switch, so items for A could be invoiced to B.
+ *
+ * Cases, all with the GPS flag OFF (no geolocation in this
+ * environment): (1) switch confirmed -> the old visit is checked
+ * out first, the cart is cleared, the new visit starts. (2) switch
+ * cancelled -> nothing changes: no check-out, no second check-in,
+ * the cart survives. (3) re-picking the SAME customer asks
+ * nothing. (4) the server check-out fails and the new check-in is
+ * refused with 409 -> the refusal surfaces as an error toast
+ * instead of a silent swallow, and the cart is still cleared.
+ *
+ * The page is rendered for real with its data layer stubbed at the
+ * module boundary; the rep picks customers through the sale tab,
+ * exactly as on the phone.
+ */
+const CUSTOMER_B_NAME = 'محل ثانٍ للاختبار';
+const CUSTOMER_B_ID = 2;
+
+describe('VanSalesMobilePage mid-visit customer switch (INV-VAN-MID-VISIT-SWITCH-GUARD)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    mockCheckInVisit.mockResolvedValue({ ok: true, visitId: 1, customerName: CUSTOMER_NAME, geofence: null, checkInAt: '2026-11-13T07:00:00.000Z' });
+    mockCheckOutVisit.mockResolvedValue({ ok: true, visitId: 1, dwellTimeSeconds: 0, dwellTimeMinutes: 0 });
+    mockSystemConfirm.mockResolvedValue(false);
+    mockGetActiveTrip.mockResolvedValue({
+      ...activeTripResponse(0, [SALE_ITEM]),
+      customers: [
+        { id: 1, name: CUSTOMER_NAME, phone: '01099990002', balance: 0 },
+        { id: CUSTOMER_B_ID, name: CUSTOMER_B_NAME, phone: '01099990003', balance: 0 },
+      ],
+    });
+  });
+
+  async function startVisitWithItem() {
+    currentRep.value = repWithFlag(false);
+    renderPage();
+    await pickCustomer();
+    await screen.findByText('تغيير العميل');
+    expect(mockCheckInVisit).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByText('فتح قائمة بضاعة السيارة للاختيار'));
+    fireEvent.click(await screen.findByText('إضافة'));
+    await screen.findByText('إتمام البيع والسداد (75.00 ج.م)');
+  }
+
+  async function switchToCustomerB() {
+    fireEvent.click(screen.getByText('تغيير العميل'));
+    const picker = await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByText(CUSTOMER_B_NAME));
+  }
+
+  it('(1) switch confirmed: old visit checked out first, cart cleared, new visit started', async () => {
+    await startVisitWithItem();
+    mockSystemConfirm.mockResolvedValue(true);
+    await switchToCustomerB();
+
+    await waitFor(() => expect(mockCheckInVisit).toHaveBeenCalledTimes(2));
+    expect(mockCheckOutVisit).toHaveBeenCalledTimes(1);
+    expect(mockCheckOutVisit).toHaveBeenCalledWith(1);
+    expect(mockCheckInVisit.mock.calls[1][0].customerId).toBe(CUSTOMER_B_ID);
+    // The confirm names the old customer, the new customer and the cart clearing.
+    expect(mockSystemConfirm).toHaveBeenCalledTimes(1);
+    const message = String(mockSystemConfirm.mock.calls[0][0].message || '');
+    expect(message).toContain(CUSTOMER_NAME);
+    expect(message).toContain(CUSTOMER_B_NAME);
+    expect(message).toContain('سلة');
+    // The cart is empty: no checkout button for the old items.
+    await waitFor(() => expect(screen.queryByText('إتمام البيع والسداد (75.00 ج.م)')).toBeNull());
+  });
+
+  it('(2) switch cancelled: nothing changes — no check-out, no second check-in, cart survives', async () => {
+    await startVisitWithItem();
+    mockSystemConfirm.mockResolvedValue(false);
+    await switchToCustomerB();
+
+    // Let the (declined) switch settle: the confirm resolved, and no
+    // visit call follows a cancel.
+    await waitFor(() => expect(mockSystemConfirm).toHaveBeenCalledTimes(1));
+    expect(mockCheckOutVisit).not.toHaveBeenCalled();
+    expect(mockCheckInVisit).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('إتمام البيع والسداد (75.00 ج.م)')).toBeTruthy();
+    // The old visit banner is still live.
+    expect(screen.getByText('إنهاء الزيارة')).toBeTruthy();
+  });
+
+  it('(3) re-picking the same customer asks nothing', async () => {
+    await startVisitWithItem();
+    fireEvent.click(screen.getByText('تغيير العميل'));
+    const picker = await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByText(CUSTOMER_NAME));
+
+    await waitFor(() => expect(screen.getByText('تغيير العميل')).toBeTruthy());
+    expect(mockSystemConfirm).not.toHaveBeenCalled();
+    expect(mockCheckInVisit).toHaveBeenCalledTimes(1);
+    expect(mockCheckOutVisit).not.toHaveBeenCalled();
+  });
+
+  it('(4) check-out fails and the new check-in is refused with 409: the refusal surfaces, the cart is still cleared', async () => {
+    await startVisitWithItem();
+    mockSystemConfirm.mockResolvedValue(true);
+    mockCheckOutVisit.mockRejectedValueOnce(new Error('network down'));
+    mockCheckInVisit.mockRejectedValueOnce(
+      Object.assign(new Error('لديك زيارة مفتوحة للعميل "محل اختبار تجريبي" لم تُغلق بعد'), { code: 'VAN_VISIT_ALREADY_OPEN' }),
+    );
+    await switchToCustomerB();
+
+    await waitFor(() => expect(mockCheckInVisit).toHaveBeenCalledTimes(2));
+    expect(mockCheckOutVisit).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalled());
+    expect(String(vi.mocked(toast.error).mock.calls[0][0] || '')).toContain('زيارة مفتوحة');
+    // The cart is still cleared: the switch was confirmed, so A's
+    // items must never reach B's invoice.
+    await waitFor(() => expect(screen.queryByText('إتمام البيع والسداد (75.00 ج.م)')).toBeNull());
   });
 });

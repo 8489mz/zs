@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import {
   TruckIcon,
   RefreshCwIcon,
@@ -62,7 +62,12 @@ export default function VanSalesMobilePage() {
     if (data?.hasActiveTrip && activeTab === 'cockpit') return 'sale';
     return activeTab;
   }, [data?.hasActiveTrip, activeTab]);
-  const visit = useVanVisit({ session, data });
+  // INV-VAN-MID-VISIT-SWITCH-GUARD: the switch guard in useVanVisit
+  // names and clears the cart — the sale hook that owns it is
+  // created below, so the ref is kept fresh after every render and
+  // the guard reads it at switch time.
+  const switchCartRef = useRef({ getItemCount: () => 0, clear: () => {} });
+  const visit = useVanVisit({ session, data, switchCart: switchCartRef });
   const { activeVisit, handleStartVisit, handleEndVisit } = visit;
   const sale = useVanSale({
     session,
@@ -79,11 +84,19 @@ export default function VanSalesMobilePage() {
     setSelectedCustomerId,
     setNewCustomerName,
     cart,
+    setCart,
     addToCart,
     updateCartQty,
     allAvailableCustomers,
     cartTotal,
   } = sale;
+  // INV-VAN-MID-VISIT-SWITCH-GUARD: keep the switch-guard cart ref
+  // fresh after every render (no dep array — the count must track
+  // the live cart, and the guard only reads it on a user switch,
+  // after effects have run).
+  useEffect(() => {
+    switchCartRef.current = { getItemCount: () => cart.length, clear: () => setCart([]) };
+  });
   const inv = useVanInventory({ data });
   const { setInventorySubMode } = inv;
   const collection = useVanCollection({ session, queryClient, setPendingSyncCount, showAlert, data, allAvailableCustomers, activeVisit });

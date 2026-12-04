@@ -118,6 +118,56 @@ export class VanFieldExecutionVisitsSlice {
     const customerLat = meta.latitude ?? meta.gps_lat ?? meta.lat ?? null;
     const customerLng = meta.longitude ?? meta.gps_lng ?? meta.lng ?? null;
 
+    // INV-VAN-MID-VISIT-SWITCH-GUARD: a rep has at most one open
+    // visit — a check-in for another customer while one is open is
+    // refused with 409, never auto-closed: the open row is the
+    // supervisor-visible "left open" signal, and auto-closing it
+    // would erase that signal. A check-in for the SAME customer is
+    // idempotent and returns the open visit (resume after a reload,
+    // and the shelf-inventory fast path, which checks in for the
+    // customer it is inventorying). Runs after the scope checks, so
+    // an unauthorized caller still gets the scope refusal first, and
+    // before the geofence evaluation, so a refused switch records no
+    // fraud suspicion.
+    const openVisit = await this.db
+      .selectFrom('van_store_visits')
+      .select([
+        'id',
+        'customer_id',
+        'customer_name',
+        'check_in_at',
+        'is_geofence_valid',
+        'geofence_distance_meters',
+        'is_unmapped_customer',
+      ])
+      .where('tenant_id', '=', tenantId)
+      .where('rep_id', '=', repId)
+      .where('check_out_at', 'is', null)
+      .orderBy('check_in_at', 'desc')
+      .executeTakeFirst();
+    if (openVisit) {
+      if (Number(openVisit.customer_id) === Number(payload.customerId)) {
+        return {
+          ok: true,
+          visitId: openVisit.id,
+          customerName: openVisit.customer_name ?? customer.name,
+          geofence: {
+            isValid: openVisit.is_geofence_valid,
+            distanceMeters:
+              openVisit.geofence_distance_meters != null ? Number(openVisit.geofence_distance_meters) : null,
+            thresholdMeters: 300,
+            isUnmappedCustomer: openVisit.is_unmapped_customer ?? false,
+          },
+          checkInAt: openVisit.check_in_at,
+        };
+      }
+      throw new AppError(
+        `لديك زيارة مفتوحة للعميل "${openVisit.customer_name ?? openVisit.customer_id}" لم تُغلق بعد — أغلقها أولاً قبل بدء زيارة عميل آخر`,
+        'VAN_VISIT_ALREADY_OPEN',
+        409,
+      );
+    }
+
     const geofenceResult: GeofenceEvaluationResult = FmcgVisitExecutionEngine.evaluateGeofence(
       customerLat,
       customerLng,

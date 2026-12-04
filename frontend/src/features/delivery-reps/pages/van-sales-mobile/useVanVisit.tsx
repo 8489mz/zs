@@ -19,9 +19,15 @@ export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | '
 export interface UseVanVisitDeps {
   session: { token: string; rep: DriverPortalUser } | null;
   data: VanActiveTripResponse | undefined;
+  // INV-VAN-MID-VISIT-SWITCH-GUARD: the cart the switch guard names
+  // and clears. A ref, because the sale hook that owns the cart is
+  // created after this hook — the page keeps .current fresh, and the
+  // guard reads it at switch time.
+  switchCart?: { current: { getItemCount: () => number; clear: () => void } };
 }
 
-export function useVanVisit({ session, data }: UseVanVisitDeps) {
+export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
+  const { t: __t } = useTranslation();
   // Active Customer Visit Tracking
   const [activeVisit, setActiveVisit] = useState<{
     customerId: number;
@@ -111,6 +117,38 @@ export function useVanVisit({ session, data }: UseVanVisitDeps) {
     });
   };
 
+  // INV-VAN-MID-VISIT-SWITCH-GUARD: the check-in is fire-and-forget,
+  // so a server refusal surfaces here, not at the call site. A 409
+  // means another visit is still open on the server — the server
+  // refuses instead of auto-closing it, so the open row stays the
+  // supervisor-visible "left open" signal. The local visit stays
+  // (offline-style, no server id); the rep can still sell, and the
+  // old visit stays open until it is closed server-side. Any other
+  // failure stays silent, as before (offline check-in).
+  const attachServerVisit = (customerId: number, promise: Promise<any>) => {
+    promise
+      .then((res: any) => {
+        // P7: keep the server visit id — ending the visit calls
+        // checkOutVisit on it (server stamps check-out + dwell).
+        // The check-in is fire-and-forget, so a missing id just
+        // means there is no server visit to close.
+        if (res?.visitId) {
+          setActiveVisit((prev) => {
+            if (!prev || prev.customerId !== customerId) return prev;
+            const withId = { ...prev, visitId: Number(res.visitId) };
+            try { localStorage.setItem('zs_van_active_visit', JSON.stringify(withId)); } catch {}
+            return withId;
+          });
+        }
+      })
+      .catch((err: any) => {
+        if (err?.code === 'VAN_VISIT_ALREADY_OPEN') {
+          toast.error(err?.message || 'توجد زيارة مفتوحة لم تُغلق بعد — أغلقها أولاً قبل بدء زيارة جديدة');
+        }
+        // Any other failure stays silent, as before (offline check-in).
+      });
+  };
+
   const handleStartVisit = async (
     customerId: number,
     customerName: string,
@@ -119,6 +157,28 @@ export function useVanVisit({ session, data }: UseVanVisitDeps) {
     if (activeVisit && activeVisit.customerId === customerId) {
       onSuccess?.();
       return;
+    }
+
+    // INV-VAN-MID-VISIT-SWITCH-GUARD: picking another customer
+    // mid-visit used to silently overwrite the localStorage entry —
+    // the old server visit stayed open with its id lost, unclosable
+    // from this device, and the cart survived into the new
+    // customer's invoice. A switch now names the old customer, the
+    // elapsed time and the cart clearing, ends the old visit first
+    // (its server check-out is awaited, so the new check-in never
+    // races it), and only then starts the new visit with an empty
+    // cart. Cancelling changes nothing.
+    if (activeVisit && activeVisit.customerId !== customerId) {
+      const cartCount = switchCart?.current?.getItemCount() ?? 0;
+      const confirmed = await systemConfirm({
+        title: __t('delivery_reps.van_sales_mobile_page.s197', __t('delivery_reps.van_sales_mobile_page.s197', "تبديل العميل أثناء زيارة جارية")),
+        message: `أنت الآن في زيارة "${activeVisit.customerName}" (المدة المنقضية: ${formatDuration(visitDurationSecs)}). بدء زيارة "${customerName}" سيُنهي زيارة "${activeVisit.customerName}" أولاً${cartCount > 0 ? ` ويمسح السلة الحالية (${cartCount} ${cartCount === 1 ? 'صنف' : 'أصناف'})` : ' ويمسح السلة الحالية'} — لا يمكن فوترة أصناف العميل الأول للعميل الثاني.`,
+        confirmText: __t('delivery_reps.van_sales_mobile_page.s198', __t('delivery_reps.van_sales_mobile_page.s198', "إنهاء الزيارة وبدء زيارة جديدة")),
+        cancelText: __t('delivery_reps.van_sales_mobile_page.s199', __t('delivery_reps.van_sales_mobile_page.s199', "البقاء في الزيارة الحالية")),
+      });
+      if (!confirmed) return;
+      await handleEndVisit();
+      switchCart?.current?.clear();
     }
 
     // INV-VAN-GPS-FLAG-OFF-VISIT: when the admin has explicitly switched
@@ -143,26 +203,11 @@ export function useVanVisit({ session, data }: UseVanVisitDeps) {
         localStorage.setItem('zs_van_active_visit', JSON.stringify(visitData));
       } catch {}
 
-      vanSalesApi.checkInVisit({
+      attachServerVisit(customerId, vanSalesApi.checkInVisit({
         tripId: data?.trip?.id,
         customerId,
         customerName,
-      }).then((res: any) => {
-        // P7: keep the server visit id — ending the visit calls
-        // checkOutVisit on it (server stamps check-out + dwell).
-        // The check-in is fire-and-forget, so a missing id just
-        // means there is no server visit to close.
-        if (res?.visitId) {
-          setActiveVisit((prev) => {
-            if (!prev || prev.customerId !== customerId) return prev;
-            const withId = { ...prev, visitId: Number(res.visitId) };
-            try { localStorage.setItem('zs_van_active_visit', JSON.stringify(withId)); } catch {}
-            return withId;
-          });
-        }
-      }).catch(() => {
-        // Silently handled in background
-      });
+      }));
 
       toast.success(`تم بدء الزيارة: "${customerName}" (${nowStr})`);
       setGpsBlockedModalOpen(false);
@@ -189,27 +234,13 @@ export function useVanVisit({ session, data }: UseVanVisitDeps) {
         localStorage.setItem('zs_van_active_visit', JSON.stringify(visitData));
       } catch {}
 
-      vanSalesApi.checkInVisit({
+      attachServerVisit(customerId, vanSalesApi.checkInVisit({
         tripId: data?.trip?.id,
         customerId,
         customerName,
         latitude: coords.latitude,
         longitude: coords.longitude,
-      }).then((res: any) => {
-        // P7: keep the server visit id — ending the visit calls
-        // checkOutVisit on it (server stamps check-out + dwell).
-        if (res?.visitId) {
-          setActiveVisit((prev) => {
-            if (!prev || prev.customerId !== customerId) return prev;
-            const withId = { ...prev, visitId: Number(res.visitId) };
-            try { localStorage.setItem('zs_van_active_visit', JSON.stringify(withId)); } catch {}
-            return withId;
-          });
-        }
-      }).catch(() => {
-        // Silently handled in background
-      });
-
+      }));
       toast.success(`تم التقاط إحداثيات GPS وبدأت الزيارة: "${customerName}" (${nowStr})`);
       setGpsBlockedModalOpen(false);
       setGpsBlockedInfo(null);
@@ -234,7 +265,7 @@ export function useVanVisit({ session, data }: UseVanVisitDeps) {
     void handleStartVisit(gpsBlockedInfo.customerId, gpsBlockedInfo.customerName, gpsBlockedInfo.onSuccess);
   };
 
-  const handleEndVisit = () => {
+  const handleEndVisit = async (): Promise<boolean> => {
     // P7 (RC-10): the server owns the visit end — capture the id
     // BEFORE clearing local state, then close the visit server-side
     // (it stamps check_out_at + dwell_time_seconds; no client time
@@ -242,15 +273,23 @@ export function useVanVisit({ session, data }: UseVanVisitDeps) {
     // restored from an older localStorage entry without an id) means
     // there is nothing to close. A repeated call is harmless: the
     // backend re-stamps the same visit instead of erroring.
+    // INV-VAN-MID-VISIT-SWITCH-GUARD: resolves true when the server
+    // visit is closed (or there was none to close) and false when
+    // the check-out failed — the mid-visit switch awaits it, so the
+    // new check-in never races the old check-out into a 409.
+    // Fire-and-forget callers keep ignoring the result.
     const visitId = activeVisit?.visitId;
     setActiveVisit(null);
     try {
       localStorage.removeItem('zs_van_active_visit');
     } catch {}
-    if (visitId) {
-      vanSalesApi.checkOutVisit(visitId).catch(() => {
-        toast.warning('تعذّر إغلاق الزيارة على الخادم — ستظل مفتوحة حتى إعادة المحاولة');
-      });
+    if (!visitId) return true;
+    try {
+      await vanSalesApi.checkOutVisit(visitId);
+      return true;
+    } catch {
+      toast.warning('تعذّر إغلاق الزيارة على الخادم — ستظل مفتوحة حتى إعادة المحاولة');
+      return false;
     }
   };
 
