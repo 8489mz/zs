@@ -22,7 +22,7 @@ export type ZeroPricePayloadShape = {
   wholesalePrice?: number | null;
   halfWholesalePrice?: number | null;
   creditPrice?: number | null;
-  fashionVariants?: Array<{ retailPrice?: number | null; wholesalePrice?: number | null }>;
+  fashionVariants?: Array<{ retailPrice?: number | null; wholesalePrice?: number | null } & Record<string, unknown>>;
 };
 
 // INV-PRODUCT-ZERO-PRICE-WARN: the client mirror of the server gate —
