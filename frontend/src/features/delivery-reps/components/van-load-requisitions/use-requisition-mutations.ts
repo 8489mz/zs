@@ -76,6 +76,12 @@ export function useRequisitionMutations({
       );
       queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions'] });
       queryClient.invalidateQueries({ queryKey: ['van-sales-admin-trips'] });
+      // INV-VAN-TRIP-DETAILS-DIALOG-FRESH: dispatch raises the trip's
+      // loaded amount, and the trip-details dialog reads the cached
+      // ['van-trip-admin-details', tripId] query — without this the
+      // open dialog keeps showing the pre-dispatch loaded amount
+      // (trip #10 showed 3,440 after the dispatch raised it to 4,210).
+      queryClient.invalidateQueries({ queryKey: ['van-trip-admin-details', data.tripId] });
       // INV-VAN-ADMIN-INVALIDATIONS (P10): dispatch changes the pending
       // count — without this the pending-loads badge stays stale until a
       // manual refresh.

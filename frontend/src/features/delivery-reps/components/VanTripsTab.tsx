@@ -54,6 +54,11 @@ export function VanTripsTab() {
     queryKey: ['van-trip-admin-details', selectedTripId],
     queryFn: () => vanSalesApi.getTripDetails(selectedTripId!),
     enabled: Boolean(selectedTripId),
+    // INV-VAN-TRIP-DETAILS-DIALOG-FRESH: refetch on dialog open —
+    // the app QueryClient keeps queries fresh for five minutes and
+    // never refetches on window focus, so without this a reopened
+    // dialog serves the cached pre-dispatch loaded amount.
+    refetchOnMount: 'always',
   });
 
   // Query for admin trip expenses
