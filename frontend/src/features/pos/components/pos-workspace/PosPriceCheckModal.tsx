@@ -11,6 +11,7 @@ import { matchProductByCode } from '@/features/pos/lib/pos-workspace.helpers';
 import { getBarcodeLookupCandidates, remapArabicKeyboardToEnglish } from '@/features/pos/lib/pos-barcode-normalizer';
 import { matchProductByWeightedCode, parseWeightedBarcode } from '@/features/pos/lib/weighted-barcode';
 import { lookupProductByBarcodeFromStorage } from '@/features/pos/lib/pos-catalog-storage';
+import { shouldShowPriceCheckNotFound } from './pos-price-check-not-found';
 import { posApi } from '@/features/pos/api/pos.api';
 import { useAuthStore } from '@/stores/auth-store';
 import type { PosPriceType } from '@/features/pos/types/pos.types';
@@ -201,6 +202,7 @@ export function PosPriceCheckModal({
         useAuthStore.getState().user?.tenantId || useAuthStore.getState().tenant?.id || '',
       ).trim();
       const lookupCodes = weighted ? [weighted.productCode] : getBarcodeLookupCandidates(remapped);
+      let barcodeMatched = false;
       for (const code of lookupCodes) {
         let fetched: Product[] = [];
         try {
@@ -219,7 +221,8 @@ export function PosPriceCheckModal({
               weighted,
               sourceCode: remapped,
             });
-            return;
+            barcodeMatched = true;
+            break;
           }
         } else {
           const rMatch = matchProductByCode(fetched, code);
@@ -230,11 +233,18 @@ export function PosPriceCheckModal({
               multiplier: rMatch.match.multiplier || 1,
               sourceCode: code,
             });
-            return;
+            barcodeMatched = true;
+            break;
           }
         }
       }
-      setNotFoundQuery(raw);
+      // A name matching two or more products leaves visible
+      // suggestions on screen, so the "not found" banner must not
+      // show for it — only a query with no name match at all and a
+      // failed barcode lookup may raise the banner.
+      if (shouldShowPriceCheckNotFound(textMatches.length, barcodeMatched)) {
+        setNotFoundQuery(raw);
+      }
     } finally {
       setIsSearching(false);
       window.requestAnimationFrame(() => {
