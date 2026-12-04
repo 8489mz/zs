@@ -74,6 +74,8 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, branch_id bigint, name text, code text, is_active boolean DEFAULT true, location_type text);
+    CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, name_en text, barcode text, style_code text, metadata text, stock_qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0, half_wholesale_price numeric, credit_price numeric DEFAULT 0, consumer_price numeric DEFAULT 0, is_active boolean DEFAULT true, track_serials boolean DEFAULT false, default_location_id bigint, updated_at timestamptz);
+    CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, updated_at timestamptz);
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text, notes text, rejection_reason text, trip_id bigint, reviewed_by bigint, reviewed_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
   `);
   return { pg, db };
@@ -93,6 +95,27 @@ async function seedWarehouse(db: Kysely<Database>): Promise<void> {
       location_type: 'branch_stock',
     })
     .execute();
+}
+
+async function seedProducts(db: Kysely<Database>): Promise<void> {
+  // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: submitLoadRequisition reads
+  // products + product_location_stock before saving, and an unknown
+  // product fails closed with PRODUCT_NOT_FOUND. The submitted items
+  // (10 in (c), 15 in (d)) must exist with stock covering the qty.
+  for (const id of [10, 15]) {
+    await (db as any)
+      .insertInto('products')
+      .values({
+        id,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: `Product ${id}`,
+        stock_qty: 100,
+        reserved_qty: 0,
+        retail_price: 10,
+      })
+      .execute();
+  }
 }
 
 async function seedPendingRequisition(db: Kysely<Database>, repId: number): Promise<number> {
@@ -232,6 +255,7 @@ async function main(): Promise<void> {
     const { db } = await makeDb();
     try {
       await seedWarehouse(db);
+      await seedProducts(db);
       const service = buildReqService(db);
       const res = await service.submitLoadRequisition(REP_ID, TENANT, ACCOUNT, {
         sourceWarehouseId: 1,
@@ -262,6 +286,7 @@ async function main(): Promise<void> {
     const { db } = await makeDb();
     try {
       await seedWarehouse(db);
+      await seedProducts(db);
       await seedPendingRequisition(db, REP_ID);
       const reqService = buildReqService(db);
       const vanService = Object.create(VanSalesService.prototype);
