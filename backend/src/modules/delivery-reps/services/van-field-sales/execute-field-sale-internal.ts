@@ -791,6 +791,42 @@ export class ExecuteFieldSaleInternalSlice {
             discountSale = toBookMoney(discountSale + systemCashDiscountAmount);
           }
         }
+        // INV-VAN-CASH-PAID-AMOUNT: the rep's paidAmount declaration
+        // is cross-checked here, in the sale transaction, against the
+        // server-computed net cash due — never trusted, never ignored.
+        // Before this gate the branch below set cashPaid = totalSale
+        // unconditionally, so a direct-API or offline-synced call
+        // could declare 0 or -100 and still book a fully-paid cash
+        // sale. The declaration must be present and finite, at least
+        // 0, and equal to this pre-tax net due (after the rep invoice
+        // discount above and the system cash discount just applied —
+        // the amount the driver checkout computes, which never sends
+        // tax) within the codebase's 0.05 money-equality band, else
+        // 400. The tax block below still tops cashPaid up to the
+        // tax-inclusive total (pre-existing behaviour).
+        const declaredCash = payload.paidAmount;
+        if (declaredCash == null || !Number.isFinite(Number(declaredCash))) {
+          throw new AppError(
+            'البيع النقدي الميداني يتطلب إدخال المبلغ النقدي المستلم (paidAmount)',
+            'VAN_CASH_PAID_AMOUNT_REQUIRED',
+            400,
+          );
+        }
+        const declaredCashBook = toBookMoney(declaredCash);
+        if (declaredCashBook < 0) {
+          throw new AppError(
+            'المبلغ النقدي المستلم في البيع الميداني لا يمكن أن يكون سالباً',
+            'VAN_CASH_PAID_AMOUNT_NEGATIVE',
+            400,
+          );
+        }
+        if (Math.abs(declaredCashBook - totalSale) > 0.05) {
+          throw new AppError(
+            `المبلغ النقدي المستلم (${declaredCashBook} ج.م) لا يساوي إجمالي البيع النقدي (${totalSale} ج.م)`,
+            'VAN_CASH_PAID_AMOUNT_MISMATCH',
+            400,
+          );
+        }
         cashPaid = totalSale;
         creditOwed = 0;
       } else if (isCredit) {
@@ -800,6 +836,19 @@ export class ExecuteFieldSaleInternalSlice {
         cashPaid = 0;
         creditOwed = 0;
       } else if (isSplit) {
+        // INV-VAN-CASH-PAID-AMOUNT: a negative split declaration used
+        // to be silently clamped to 0 below (full credit), so cash
+        // actually collected could be hidden from the books. A
+        // negative declaration is refused outright; a missing or zero
+        // split declaration keeps the previous behaviour (full
+        // credit) and is not re-decided here.
+        if (payload.paidAmount != null && Number(payload.paidAmount) < 0) {
+          throw new AppError(
+            'المبلغ النقدي في البيع المجزأ لا يمكن أن يكون سالباً',
+            'VAN_SPLIT_PAID_AMOUNT_NEGATIVE',
+            400,
+          );
+        }
         const rawPaid = Number(payload.paidAmount || 0);
         cashPaid = Math.max(0, Math.min(totalSale, toBookMoney(rawPaid)));
         creditOwed = Math.max(0, toBookMoney(totalSale - cashPaid));

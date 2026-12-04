@@ -24,6 +24,10 @@ import { CountedStockDto, PerDayCashDto } from './van-trips.dto';
  *   clamped with Math.max(0, ...) in the service; unitPrice is
  *   resolved by the service against the system-authorized price).
  *   CREDIT_REQUIRES_CUSTOMER stays in the service.
+ * - executeSale paidAmount carries Min(0) (negative refused at the
+ *   edge); presence and equality to the net cash due stay in the
+ *   service, which is the backstop for direct callers and the
+ *   offline sync replay.
  * - submitFieldReturn.saleId is REQUIRED even though the controller
  *   type marks it optional: the service throws
  *   RETURN_REQUIRES_SALE_ID without it, and the real caller always
@@ -237,6 +241,7 @@ export class ExecuteSaleDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   paidAmount?: number;
 
   @IsArray()
