@@ -1376,6 +1376,8 @@ export interface CustomerPaymentTable {
   van_trip_id?: number | null;
   rep_id?: number | null;
   client_tx_id?: string | null;
+  gps_lat?: number | null;
+  gps_lng?: number | null;
   created_at: ColumnType<Date, string | undefined, never>;
   // INV-VAN-OFFLINE-TIMESTAMPS: the server receipt instant of an
   // offline collection (created_at keeps the offline instant).

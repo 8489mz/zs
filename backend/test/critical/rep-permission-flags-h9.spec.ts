@@ -576,7 +576,9 @@ async function main(): Promise<void> {
 
     // 10. (D4 + B10) The same rep's NON-cash collection is unaffected
     // (supervisor PIN + real transfer reference, the existing
-    // non-cash evidence gate).
+    // non-cash evidence gate). The payload carries GPS so the
+    // collection GPS gate (this rep's flag is on) does not refuse it
+    // first — the case pins the evidence gate, not the GPS gate.
     const instapay = await service.recordFieldCollection(REP_NOCASH, TENANT, ACCOUNT, {
       tripId: 11,
       customerId: CUST_DEBT14,
@@ -584,17 +586,22 @@ async function main(): Promise<void> {
       paymentMethod: 'instapay',
       transferReference: 'REF123',
       supervisorOverridePin: PIN,
+      gpsLat: 30.05,
+      gpsLng: 31.25,
     });
     assert.equal(instapay.ok, true);
     assert.equal(instapay.amount, 40);
     assert.equal(await customerBalance(CUST_DEBT14), 60);
 
     // 11. (D4 + B10) can_collect_cash true: a cash collection works.
+    // GPS is carried for the same reason as case 10.
     const cash = await service.recordFieldCollection(REP_NODISC, TENANT, ACCOUNT, {
       tripId: 12,
       customerId: CUST_DEBT11,
       amount: 40,
       paymentMethod: 'cash',
+      gpsLat: 30.05,
+      gpsLng: 31.25,
     });
     assert.equal(cash.ok, true);
     assert.equal(await customerBalance(CUST_DEBT11), 60);

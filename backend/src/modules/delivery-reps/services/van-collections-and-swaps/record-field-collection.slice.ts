@@ -13,6 +13,7 @@ import {
   evaluateGeofenceCompliance,
   isValidCoordinatePair,
   extractAssignedRepIds,
+  hasGpsCoordinates,
   loadRepPermissions,
   resolveIsolatedRepCustomerBalance,
   validateIsolatedRepCollection,
@@ -58,6 +59,15 @@ export class RecordFieldCollectionSlice {
     // read — a tampered or stale offline stamp fails fast.
     const offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
 
+    // INV-VAN-COLLECTION-GPS: the acting rep's flags are loaded
+    // once, lazily, on the pool handle before any read — the GPS gate
+    // below and the cash gate share the one load.
+    let repFlags: Awaited<ReturnType<typeof loadRepPermissions>> | null = null;
+    const getRepFlags = async () => {
+      if (!repFlags) repFlags = await loadRepPermissions(this.anyDb, tenantId, repId);
+      return repFlags;
+    };
+
     // H9 (D4 + B10): a cash collection is gated on the acting rep's
     // can_collect_cash flag, read on the pool handle before any
     // write. Non-cash channels (instapay / vodafone_cash /
@@ -68,8 +78,8 @@ export class RecordFieldCollectionSlice {
     // customer reads, so a forbidden rep learns nothing about the
     // trip or customer from the attempt.
     if (resolveFieldCollectionChannel(payload.paymentMethod) === 'cash') {
-      const repFlags = await loadRepPermissions(this.anyDb, tenantId, repId);
-      if (!repFlags.can_collect_cash) {
+      const flags = await getRepFlags();
+      if (!flags.can_collect_cash) {
         await this.deps.recordSuspicionEvent({
           tenantId,
           accountId,
@@ -85,6 +95,27 @@ export class RecordFieldCollectionSlice {
         throw new AppError(
           'صلاحية التحصيل النقدي (can_collect_cash) مغلقة لهذا المندوب، فلا يمكنه تحصيل نقدية ميدانياً',
           'REP_CANNOT_COLLECT_CASH',
+          403,
+        );
+      }
+    }
+
+    // INV-VAN-COLLECTION-GPS: when the acting rep's
+    // require_gps_on_visit flag is on, a field collection without
+    // usable GPS coordinates is refused — the same gate as the visit
+    // check-in, at the collection entry point. A partial fix (one
+    // coordinate only) and the (0, 0) "no fix" pair both count as
+    // missing GPS. Runs before the trip and customer reads, so a
+    // GPS-less attempt is refused without learning anything about
+    // them; a rep whose flag is explicitly off, or a legacy rep with
+    // no permissions object at all, keeps collecting without GPS
+    // and the payment row stores NULL coordinates honestly.
+    if (!hasGpsCoordinates(payload.gpsLat, payload.gpsLng)) {
+      const flags = await getRepFlags();
+      if (flags.require_gps_on_visit) {
+        throw new AppError(
+          'إحداثيات GPS مطلوبة لتسجيل سند التحصيل الميداني (require_gps_on_visit مفعّل لهذا المندوب) ولم يتم إرسالها',
+          'REP_COLLECTION_GPS_REQUIRED',
           403,
         );
       }
@@ -399,6 +430,12 @@ export class RecordFieldCollectionSlice {
           note: payload.notes || defaultColNote,
           transfer_reference: payload.transferReference || null,
           transfer_receipt_url: payload.transferReceiptUrl || null,
+          // INV-VAN-COLLECTION-GPS: the voucher carries the
+          // collection coordinates itself, next to the ledger row —
+          // NULL when the rep collected without GPS (flag off or
+          // legacy rep), never a (0, 0) pair.
+          gps_lat: payload.gpsLat != null ? Number(payload.gpsLat) : null,
+          gps_lng: payload.gpsLng != null ? Number(payload.gpsLng) : null,
           tenant_id: tenantId,
           account_id: accountId,
           // INV-VAN-OFFLINE-TIMESTAMPS: an offline collection keeps

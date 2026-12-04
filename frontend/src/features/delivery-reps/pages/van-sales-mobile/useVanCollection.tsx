@@ -173,16 +173,52 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
 
     const clientTxId = `van_col_${data.trip.id}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
+    // INV-VAN-COLLECTION-GPS: the capture failure is surfaced, never
+    // swallowed — the old `catch {}` turned a desktop geolocation
+    // denial into undefined coordinates, and the active-visit
+    // fallback was undefined too (a visit started with the GPS flag
+    // off carries no coordinates), so the voucher was recorded with
+    // no GPS and nobody was told. The error wording mirrors
+    // requestGpsPosition in useVanVisit.
+    const gpsRequired = session?.rep?.permissions?.require_gps_on_visit !== false;
     let gpsLat: number | undefined;
     let gpsLng: number | undefined;
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+    let gpsFailure: string | null = null;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      gpsFailure = 'خدمة تحديد المواقع (GPS) غير مدعومة على هذا الجهاز أو المتصفح.';
+    } else {
       try {
         const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 3500, enableHighAccuracy: true });
         });
         gpsLat = pos.coords.latitude;
         gpsLng = pos.coords.longitude;
-      } catch {}
+      } catch (err: any) {
+        if (err?.code === 1) {
+          gpsFailure = 'تم رفض إذن الوصول للموقع الجغرافي في المتصفح. يرجى تفعيل إذن الموقع.';
+        } else if (err?.code === 2) {
+          gpsFailure = 'خدمة الـ GPS غير مفعّلة في الهاتف أو يتعذر استقبال إشارة الأقمار الصناعية.';
+        } else if (err?.code === 3) {
+          gpsFailure = 'انتهت مهلة التقاط الموقع الجغرافي. تأكد من تفعيل الـ GPS بالهاتف ثم أعد المحاولة.';
+        } else {
+          gpsFailure = 'خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات.';
+        }
+      }
+    }
+    const finalGpsLat = gpsLat ?? activeVisit?.latitude;
+    const finalGpsLng = gpsLng ?? activeVisit?.longitude;
+    if (finalGpsLat == null || finalGpsLng == null) {
+      if (gpsRequired) {
+        // Block: the server refuses a GPS-less collection for this
+        // rep anyway — refuse here, with the reason, so the rep can
+        // retry (tap submit again after enabling GPS) instead of
+        // watching a silent server refusal.
+        showAlert('error', `${gpsFailure || 'تعذّر تحديد موقع GPS.'} لم يتم تسجيل سند التحصيل — فعّل الـ GPS ثم أعد المحاولة.`);
+        isCollectionProcessingRef.current = false;
+        setIsCollectionProcessing(false);
+        return;
+      }
+      showAlert('warning', `${gpsFailure || 'تعذّر تحديد موقع GPS.'} سيُسجَّل السند بدون إحداثيات.`);
     }
     try {
       recordCollectionMutation.mutate({
@@ -193,8 +229,8 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
         paymentMethod: colPaymentMethod,
         transferReference: colPaymentMethod !== 'cash' && colTransferRef.trim() ? colTransferRef.trim() : undefined,
         supervisorOverridePin: colPaymentMethod !== 'cash' && colSupervisorPin.trim() ? colSupervisorPin.trim() : undefined,
-        gpsLat: gpsLat || activeVisit?.latitude,
-        gpsLng: gpsLng || activeVisit?.longitude,
+        gpsLat: finalGpsLat,
+        gpsLng: finalGpsLng,
       });
     } catch (err) {
       isCollectionProcessingRef.current = false;
