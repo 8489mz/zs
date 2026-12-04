@@ -445,9 +445,10 @@ describe('load-permit counters stay fresh (INV-VAN-LOAD-PERMIT-COUNTERS-FRESH)',
     renderTabWithMixedReqs();
     await screen.findByText('REQ-261203-0011');
     fireEvent.click(screen.getByRole('button', { name: 'تم الصرف' }));
-    // The table now shows only the dispatched row…
-    await waitFor(() => expect(screen.queryByText('REQ-261203-0011')).toBeNull());
-    expect(screen.getByText('REQ-261203-0013')).toBeTruthy();
+    // Wait for the refetch to LAND (findByText): the loading state
+    // hides the old row too, so waiting on its absence races the fetch.
+    await screen.findByText('REQ-261203-0013');
+    expect(screen.queryByText('REQ-261203-0011')).toBeNull();
     // …while the total and the pending card still count all permits.
     expect(screen.getByText(/إجمالي السجلات:/).textContent).toContain('6');
     expect(kpiCardFor('طلبات قيد المراجعة والصرف').textContent).toContain('2 طلب تحميل');

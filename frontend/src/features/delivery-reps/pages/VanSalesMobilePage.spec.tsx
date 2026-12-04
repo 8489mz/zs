@@ -59,6 +59,11 @@ vi.mock('@/shared/api/delivery-reps.api', () => ({
   driverPortalApi: {
     getStoredSession: () => ({ token: 'driver-token', rep: currentRep.value }),
     getStoredMustChangePin: () => false,
+    // INV-VAN-REP-PERMISSIONS-RELOAD (5836d1d0): useVanShell reloads the
+    // session from the server once when the portal opens; the stub
+    // resolves null (no fresh session) so the stored session is kept
+    // and these tests stay about visits, not the reload.
+    refreshStoredSession: vi.fn().mockResolvedValue(null),
     logout: vi.fn(),
   },
 }));
@@ -576,7 +581,15 @@ describe('VanSalesMobilePage mid-visit customer switch (INV-VAN-MID-VISIT-SWITCH
     fireEvent.click(screen.getByText('تغيير العميل'));
     const picker = await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
     fireEvent.click(picker);
-    fireEvent.click(await screen.findByText(CUSTOMER_NAME));
+    // The selected-customer card still shows this customer's name, so
+    // a plain findByText is ambiguous (card + dropdown option) — click
+    // the dropdown option itself.
+    await waitFor(() => expect(screen.getAllByText(CUSTOMER_NAME).length).toBeGreaterThan(1));
+    const dropdownOption = screen
+      .getAllByText(CUSTOMER_NAME)
+      .find((el) => el.closest('.custom-combobox-option'));
+    expect(dropdownOption).toBeTruthy();
+    fireEvent.click(dropdownOption!);
 
     await waitFor(() => expect(screen.getByText('تغيير العميل')).toBeTruthy());
     expect(mockSystemConfirm).not.toHaveBeenCalled();

@@ -139,7 +139,10 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     expect(src).not.toContain('handleAddStockItemToReturn');
     expect(src).not.toContain('resolveUnlinkedUnitPrice');
     expect(src).not.toContain('VanStockItem');
-    const invariants = fs.readFileSync(path.resolve(__dirname, '../../../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
+    // One level deeper than the customers/components specs, so the
+    // frontend dir is five levels up, not four.
+    const frontendDir = path.resolve(__dirname, '../../../../..');
+    const invariants = fs.readFileSync(path.join(frontendDir, '..', 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
     expect(invariants.split('INV-VAN-RETURN-UNLINKED-UI-REMOVED').length - 1).toBe(1);
   });
 });
