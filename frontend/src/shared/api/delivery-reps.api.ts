@@ -387,6 +387,44 @@ export const driverPortalApi = {
     }
   },
 
+  // INV-VAN-REP-PERMISSIONS-RELOAD: the stored rep snapshot (token +
+  // rep, including rep.permissions) is written once at login and never
+  // refreshed, so a permission granted afterwards — the per-line
+  // discount flag, the invoice-discount flag, or the visit GPS flag —
+  // stays invisible in the portal until the rep logs out and back in,
+  // and the checkout hides the discount field even though the server
+  // would accept the discount. The login endpoint is the only read
+  // that returns the rep's permissions, so the reload replays the
+  // login with the device's own cached credentials (the phone and PIN
+  // the app itself stored for offline login, scoped to the stored
+  // rep's tenant) and returns the server's fresh reply, which the
+  // login already persists exactly like a fresh login. The reload is
+  // silent and never throws: offline, a missing stored session,
+  // missing cached credentials, or any login failure returns null and
+  // leaves the stored snapshot untouched; cached credentials that
+  // belong to a different rep than the stored session are refused
+  // without a request; a network drop mid-flight that falls back to
+  // the cached reply also counts as no refresh.
+  refreshStoredSession: async (): Promise<{ token: string; rep: DriverPortalUser } | null> => {
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+      const stored = driverPortalApi.getStoredSession();
+      if (!stored) return null;
+      const cached = driverPortalApi.getOfflineAuthCache();
+      if (!cached || !cached.phone || !cached.pinCode) return null;
+      // The cached credentials and the stored session are written by
+      // the same login, so they always belong to the same rep; a
+      // mismatch means diverged storage, and replaying it could
+      // overwrite one rep's session with another's — refuse instead.
+      if (cached.rep && cached.rep.id !== stored.rep.id) return null;
+      const fresh = await driverPortalApi.login(cached.phone, cached.pinCode, stored.rep.tenantId);
+      if (!fresh || fresh.isOffline) return null;
+      return { token: fresh.token, rep: fresh.rep };
+    } catch {
+      return null;
+    }
+  },
+
   logout: () => {
     localStorage.removeItem('zs_driver_portal_token');
     localStorage.removeItem('zs_driver_portal_rep');

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { driverPortalApi } from '@/shared/api/delivery-reps.api';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
@@ -13,6 +13,23 @@ export function useVanShell() {
   const [isOnline, setIsOnline] = useState(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
+
+  // INV-VAN-REP-PERMISSIONS-RELOAD: the stored rep snapshot is
+  // written once at login, so a permission granted afterwards stays
+  // stale — the checkout hides the discount field until the next
+  // login. Reload the session from the server once when the portal
+  // opens (online only); a failed reload keeps the stored session —
+  // the portal must stay usable offline and the next open retries.
+  const didRefreshSessionRef = useRef(false);
+  useEffect(() => {
+    if (didRefreshSessionRef.current) return;
+    didRefreshSessionRef.current = true;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (!driverPortalApi.getStoredSession()) return;
+    void driverPortalApi.refreshStoredSession().then((fresh) => {
+      if (fresh) setSession(fresh);
+    });
+  }, []);
 
   // Monitor connectivity, load pending outbox items, and listen to sync completion
   useEffect(() => {
