@@ -120,6 +120,85 @@ export function updatePosItemNotes(cart: PosItem[], lineKey: string, notes: stri
   });
 }
 
+export interface ChangePosLineUnitOptions {
+  digits: MoneyDigits;
+  allowNegativeStockSales?: boolean;
+  eightySixedProductIds?: Array<number | string>;
+}
+
+/* INV-POS-LINE-UNIT-PICKER: switch one cart line to another of the
+ * product's sale units, keeping the qty number and repricing in the
+ * new unit — the same semantics as the rep portal's changeCartItemUnit.
+ * The re-add through addPosItem merges into an existing line of the
+ * target unit and enforces the stock limit in the new unit, so a
+ * switch the branch cannot fill is refused, never silently cut. A
+ * combo-instance line, a serial-tracked line, a weighted line and a
+ * line carrying a per-line discount refuse: a combo instance must
+ * stay distinct, serials count base pieces, a scale weight is its
+ * own unit, and a discount amount belongs to the old unit's gross.
+ * A held-line price freeze is dropped on the switched line — the
+ * switch is a deliberate reprice, and the price-list effect
+ * re-resolves any applied price-list price from the new unit
+ * multiplier. The picker only selects a unit; no price is ever typed
+ * or edited here. */
+export function changePosLineUnit(
+  cart: PosItem[],
+  lineKey: string,
+  product: Product,
+  nextUnitId: string,
+  options: ChangePosLineUnitOptions,
+): { cart: PosItem[]; lineKey: string } {
+  const line = cart.find((item) => item.lineKey === lineKey);
+  if (!line) throw new Error('السطر غير موجود في السلة.');
+  const nextUnit = safeUnits(product).find((entry) => String(entry.id || entry.name || '') === String(nextUnitId || ''));
+  if (!nextUnit) throw new Error('الوحدة غير متاحة لهذا الصنف.');
+  if (String(line.unitId || line.unitName || '') === String(nextUnit.id || nextUnit.name || '')) return { cart, lineKey };
+  if (/::combo-[^:]+$/.test(String(line.lineKey || ''))) {
+    throw new Error('لا يمكن تغيير وحدة صنف ضمن وجبة مجمعة — احذف السطر وأعد إضافته بالوحدة المطلوبة.');
+  }
+  if (line.trackSerials || (line.serials && line.serials.length > 0)) {
+    throw new Error('لا يمكن تغيير وحدة صنف له سيريال — احذف السطر وأعد إضافته بالوحدة المطلوبة.');
+  }
+  if (line.isWeighted === true) {
+    throw new Error('لا يمكن تغيير وحدة سطر الوزن — احذف السطر وأعد مسح استيكر الميزان.');
+  }
+  if (Number(line.lineDiscount || 0) > 0) {
+    throw new Error('أزل خصم الصنف أولًا قبل تغيير الوحدة.');
+  }
+  const rest = cart.filter((item) => item.lineKey !== lineKey);
+  const moved = addPosItem(rest, product, {
+    priceType: line.priceType,
+    digits: options.digits,
+    unitId: nextUnit.id,
+    allowNegativeStockSales: options.allowNegativeStockSales,
+    quantity: line.qty,
+    isWeighted: false,
+    sourceBarcode: line.sourceBarcode,
+    modifiers: line.modifiers,
+    notes: line.notes,
+    seatNumber: line.seatNumber,
+    course: line.course,
+    eightySixedProductIds: options.eightySixedProductIds,
+  });
+  const targetKey = buildPosLineKey({
+    productId: product.id,
+    unitId: nextUnit.id || nextUnit.name,
+    priceType: line.priceType,
+    modifiers: line.modifiers,
+    seatNumber: line.seatNumber,
+    course: line.course,
+  });
+  const target = moved.find((item) => item.lineKey === targetKey || item.lineKey.startsWith(`${targetKey}::note-`))
+    || moved.find((item) => item.productId === product.id && String(item.unitId || item.unitName || '') === String(nextUnit.id || nextUnit.name || ''));
+  if (!target) throw new Error('تعذّر تغيير الوحدة.');
+  const nextCart = moved.map((item) => {
+    if (item.lineKey !== target.lineKey || item.priceHeldAt == null) return item;
+    const { priceHeldAt: _dropped, ...kept } = item;
+    return kept;
+  });
+  return { cart: nextCart, lineKey: target.lineKey };
+}
+
 /* INV-POS-LINE-DISCOUNT: set (or clear, with 0) the per-line TOTAL
  * discount on one cart line. The amount is rounded at book digits and
  * clamped to the line gross, so the cart can never hold a discount

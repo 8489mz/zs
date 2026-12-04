@@ -179,4 +179,85 @@ describe('PosCartItemsList', () => {
     const qtyInputs = screen.getAllByLabelText(/الكمية/) as HTMLInputElement[];
     expect(qtyInputs[0].classList.contains('no-spin-arrows')).toBe(true);
   });
+
+  /* INV-POS-LINE-UNIT-PICKER: the cart row carries a unit picker with
+   * the product's defined sale units. Picking كرتونة reports the line
+   * key and the carton unit id — the handler (not the row) reprices
+   * the line, so the row can never type or edit a price. No picker
+   * renders without the handler, or for a single-unit product. */
+  it('shows a unit picker on a multi-unit row and reports the picked unit', () => {
+    const onLineUnitChange = vi.fn();
+    const products = [
+      {
+        id: 'p1',
+        name: 'شاي',
+        barcode: '123',
+        categoryId: '',
+        supplierId: '',
+        costPrice: 5,
+        retailPrice: 10,
+        stock: 24,
+        minStock: 0,
+        units: [
+          { id: 'u-piece', name: 'قطعة', multiplier: 1, barcode: '123', isBaseUnit: true, isSaleUnit: true, isPurchaseUnit: true },
+          { id: 'u-box', name: 'علبة', multiplier: 6, barcode: '123-BOX', isBaseUnit: false, isSaleUnit: true, isPurchaseUnit: false },
+          { id: 'u-carton', name: 'كرتونة', multiplier: 12, barcode: '123-CTN', isBaseUnit: false, isSaleUnit: true, isPurchaseUnit: false },
+        ],
+      },
+    ];
+    render(
+      <PosCartItemsList
+        cart={[{ ...cart[0], qty: 2, price: 10, unitId: 'u-piece' }]}
+        products={products as any}
+        lastAddedLineKey=""
+        selectedLineKey=""
+        canApplyDiscount
+        onQtyChange={vi.fn()}
+        onLineUnitChange={onLineUnitChange}
+        onRemoveItem={vi.fn()}
+        onSelectLine={vi.fn()}
+        onItemNoteChange={vi.fn()}
+      />,
+    );
+
+    const picker = screen.getByLabelText(/وحدة البيع/) as HTMLSelectElement;
+    expect(picker.value).toBe('u-piece');
+    expect(Array.from(picker.options).map((option) => option.textContent)).toEqual(['قطعة', 'علبة', 'كرتونة']);
+    fireEvent.change(picker, { target: { value: 'u-carton' } });
+    expect(onLineUnitChange).toHaveBeenCalledWith('line-1', 'u-carton');
+  });
+
+  it('does not render the unit picker without the handler or for a single-unit product', () => {
+    render(
+      <PosCartItemsList
+        cart={cart}
+        products={[
+          {
+            id: 'p1',
+            name: 'قميص',
+            barcode: '',
+            categoryId: '',
+            supplierId: '',
+            costPrice: 80,
+            retailPrice: 100,
+            stock: 10,
+            minStock: 1,
+            units: [
+              { id: 'u1', name: 'قطعة', multiplier: 1, barcode: '', isBaseUnit: true, isSaleUnit: true, isPurchaseUnit: true },
+            ],
+          } as any,
+        ]}
+        lastAddedLineKey=""
+        selectedLineKey=""
+        canApplyDiscount
+        onQtyChange={vi.fn()}
+        onLineUnitChange={vi.fn()}
+        onRemoveItem={vi.fn()}
+        onSelectLine={vi.fn()}
+        onItemNoteChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByLabelText(/وحدة البيع/)).not.toBeInTheDocument();
+  });
 });

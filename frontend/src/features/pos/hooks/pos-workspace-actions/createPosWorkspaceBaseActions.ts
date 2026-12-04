@@ -1,6 +1,7 @@
 import {
   addPosItem,
   addSerialToPosLine,
+  changePosLineUnit,
   isNegativeStockSalesAllowed,
   isServiceProduct,
   isWeightedSaleUnit,
@@ -375,6 +376,40 @@ export function createPosWorkspaceBaseActions(
     }
   }
 
+  /* INV-POS-LINE-UNIT-PICKER: switch one cart line to another sale
+   * unit (piece / box / carton). The pure helper keeps the qty number
+   * and reprices in the new unit; the action only re-points the
+   * selection at the switched line (its key carries the unit) and
+   * surfaces a refusal through the submit message. No price is typed
+   * or edited anywhere on this path. */
+  function setLineUnit(lineKey: string, unitId: string) {
+    try {
+      const line = params.cart.find((item) => item.lineKey === lineKey);
+      if (!line) {
+        params.setSubmitMessage('السطر غير موجود في السلة.');
+        return;
+      }
+      const product = (params.products || []).find((entry) => String(entry.id) === String(line.productId));
+      if (!product) {
+        params.setSubmitMessage('تعذّر تغيير الوحدة: الصنف غير موجود في الكتالوج.');
+        return;
+      }
+      const { cart: nextCart, lineKey: nextLineKey } = changePosLineUnit(params.cart, lineKey, product, unitId, {
+        digits: bookDigits,
+        allowNegativeStockSales: isNegativeStockSalesAllowed(params.settings),
+        eightySixedProductIds: params.eightySixedProductIds,
+      });
+      params.setSelectedLineKey(nextLineKey);
+      params.setCart(nextCart);
+      params.setSubmitMessage('');
+      params.setPostSaleSaleKey('');
+      params.requestBarcodeFocus();
+    } catch (error) {
+      params.setSubmitMessage(error instanceof Error ? error.message : 'تعذّر تغيير الوحدة.');
+      params.requestBarcodeFocus();
+    }
+  }
+
   function setItemModifiers(lineKey: string, modifiers: any[]) {
     try {
       const nextCart = updatePosItemModifiers(params.cart, lineKey, modifiers);
@@ -667,6 +702,7 @@ export function createPosWorkspaceBaseActions(
     setQty,
     setItemNote,
     setLineDiscount,
+    setLineUnit,
     setItemModifiers,
     setItemSeat,
     addLineSerial,

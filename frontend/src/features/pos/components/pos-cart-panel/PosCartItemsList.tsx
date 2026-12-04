@@ -8,7 +8,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import type { Product } from '@/types/domain';
 import type { PosCartPanelProps } from './posCartPanel.types';
 
-export function PosCartItemsList({ cart, products, onNavigateToProducts, lastAddedLineKey, selectedLineKey, canApplyDiscount, allowNegativeStockSales, onQtyChange, onLineDiscountChange, onItemNoteChange, onItemModifiersClick, onItemSeatChange, onEditProduct, onRemoveItem, onSelectLine, onChangeLineQtyByDelta, onAddLineSerial, onRemoveLineSerial, onFocusBarcodeEntry }: Pick<PosCartPanelProps, 'cart' | 'products' | 'onNavigateToProducts' | 'lastAddedLineKey' | 'selectedLineKey' | 'canApplyDiscount' | 'allowNegativeStockSales' | 'onQtyChange' | 'onLineDiscountChange' | 'onItemNoteChange' | 'onItemModifiersClick' | 'onItemSeatChange' | 'onEditProduct' | 'onRemoveItem' | 'onSelectLine' | 'onChangeLineQtyByDelta' | 'onAddLineSerial' | 'onRemoveLineSerial' | 'onFocusBarcodeEntry'>) {
+export function PosCartItemsList({ cart, products, onNavigateToProducts, lastAddedLineKey, selectedLineKey, canApplyDiscount, allowNegativeStockSales, onQtyChange, onLineDiscountChange, onLineUnitChange, onItemNoteChange, onItemModifiersClick, onItemSeatChange, onEditProduct, onRemoveItem, onSelectLine, onChangeLineQtyByDelta, onAddLineSerial, onRemoveLineSerial, onFocusBarcodeEntry }: Pick<PosCartPanelProps, 'cart' | 'products' | 'onNavigateToProducts' | 'lastAddedLineKey' | 'selectedLineKey' | 'canApplyDiscount' | 'allowNegativeStockSales' | 'onQtyChange' | 'onLineDiscountChange' | 'onLineUnitChange' | 'onItemNoteChange' | 'onItemModifiersClick' | 'onItemSeatChange' | 'onEditProduct' | 'onRemoveItem' | 'onSelectLine' | 'onChangeLineQtyByDelta' | 'onAddLineSerial' | 'onRemoveLineSerial' | 'onFocusBarcodeEntry'>) {
   const __t = useCachedT();
   const t = useCachedT();
   const settingsQuery = useSettingsQuery();
@@ -70,6 +70,7 @@ export function PosCartItemsList({ cart, products, onNavigateToProducts, lastAdd
   const handleItemModifiersClick = useCallback((lineKey: string) => onItemModifiersClick?.(lineKey), [onItemModifiersClick]);
   const handleItemSeatChange = useCallback((lineKey: string, seat?: number) => onItemSeatChange?.(lineKey, seat), [onItemSeatChange]);
   const handleQtyChange = useCallback((lineKey: string, qty: number) => onQtyChange(lineKey, qty), [onQtyChange]);
+  const handleLineUnitChange = useCallback((lineKey: string, unitId: string) => onLineUnitChange?.(lineKey, unitId), [onLineUnitChange]);
   const handleChangeLineQtyByDelta = useCallback((lineKey: string, delta: number) => onChangeLineQtyByDelta?.(lineKey, delta), [onChangeLineQtyByDelta]);
   const handleAddLineSerial = useCallback((lineKey: string, serial: string) => onAddLineSerial?.(lineKey, serial), [onAddLineSerial]);
   const handleRemoveLineSerial = useCallback((lineKey: string, serial: string) => onRemoveLineSerial?.(lineKey, serial), [onRemoveLineSerial]);
@@ -217,6 +218,7 @@ export function PosCartItemsList({ cart, products, onNavigateToProducts, lastAdd
               onItemSeatChange={handleItemSeatChange}
               onQtyChange={handleQtyChange}
               onLineDiscountChange={onLineDiscountChange}
+              onLineUnitChange={handleLineUnitChange}
               canApplyDiscount={canApplyDiscount}
               onChangeLineQtyByDelta={handleChangeLineQtyByDelta}
               onAddLineSerial={handleAddLineSerial}

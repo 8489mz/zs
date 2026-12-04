@@ -7,7 +7,8 @@ export { getSaleUnit, getStockLimit, isNegativeStockSalesAllowed, getProductItem
 export { modifiersSignature, buildPosLineKey, posLineNotesMatch, isServiceProduct } from '@/features/pos/lib/pos-domain/pos-domain-line-keys';
 export type { PosLineModifierLike, BuildPosLineKeyInput } from '@/features/pos/lib/pos-domain/pos-domain-line-keys';
 
-export { addPosItem, updatePosItemNotes, updatePosItemLineDiscount } from '@/features/pos/lib/pos-domain/pos-domain-cart-add';
+export { addPosItem, changePosLineUnit, updatePosItemNotes, updatePosItemLineDiscount } from '@/features/pos/lib/pos-domain/pos-domain-cart-add';
+export type { ChangePosLineUnitOptions } from '@/features/pos/lib/pos-domain/pos-domain-cart-add';
 
 export { buildComboLineKey, applyComboToCart, updatePosItemModifiers, updatePosItemSeat } from '@/features/pos/lib/pos-domain/pos-domain-combo';
 export type { ComboSelection, ApplyComboToCartOptions } from '@/features/pos/lib/pos-domain/pos-domain-combo';

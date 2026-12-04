@@ -284,6 +284,7 @@ export function PosWorkspaceMainContentComponent({
                 onQtyChange={pos.setQty}
                 onItemNoteChange={pos.setItemNote}
                 onLineDiscountChange={pos.setLineDiscount}
+                onLineUnitChange={pos.setLineUnit}
                 onItemModifiersClick={onItemModifiersClick}
                 onItemSeatChange={pos.setItemSeat}
                 onEditProduct={onEditProduct}

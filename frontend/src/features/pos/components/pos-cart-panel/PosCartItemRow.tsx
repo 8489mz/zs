@@ -29,6 +29,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
   onItemModifiersClick,
   onQtyChange,
   onLineDiscountChange,
+  onLineUnitChange,
   canApplyDiscount,
   onChangeLineQtyByDelta,
   onAddLineSerial,
@@ -61,6 +62,20 @@ export const PosCartItemRow = memo(function PosCartItemRow({
   const minQty = isWeightedLine ? 0.001 : 1;
   const isAtMinQty = Number(item.qty || minQty) <= minQty;
   const isServiceOrBom = product?.itemType === 'service' || Boolean(product?.hasBom || product?.has_bom);
+  /* INV-POS-LINE-UNIT-PICKER: the unit picker shows only where the
+   * switch can actually run — a multi-unit product, a plain line
+   * (no weight, no combo instance, no serials, no per-line discount).
+   * It only selects a unit; the price comes from the product's unit
+   * factor and is never typed or edited. */
+  const saleUnits = product?.units || [];
+  const isComboLine = /::combo-[^:]+$/.test(String(item.lineKey || ''));
+  const canChangeUnit = typeof onLineUnitChange === 'function'
+    && saleUnits.length > 1
+    && !isWeightedLine
+    && !isComboLine
+    && !item.trackSerials
+    && !(item.serials && item.serials.length > 0)
+    && Number(item.lineDiscount || 0) <= 0;
   const stockLimitNum = Number(item.stockLimit);
   const hasFiniteStockCap = !allowNegativeStockSales
     && !isServiceOrBom
@@ -336,7 +351,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
         ) : null}
       </div>
 
-      <div className="pos-cart-col pos-cart-col-qty" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+      <div className="pos-cart-col pos-cart-col-qty" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: '2px' }}>
         {isWeightedQtyLocked ? (
           <div
             className="pos-cart-qty-locked-badge"
@@ -571,6 +586,44 @@ export const PosCartItemRow = memo(function PosCartItemRow({
           </button>
         </div>
         )}
+        {canChangeUnit ? (
+          <select
+            aria-label={t('pos.sale_unit', 'وحدة البيع')}
+            value={String(item.unitId || item.unitName || '')}
+            onClick={(event) => event.stopPropagation()}
+            onChange={(event) => {
+              const nextUnitId = event.target.value;
+              if (nextUnitId && nextUnitId !== String(item.unitId || '')) {
+                onLineUnitChange(item.lineKey, nextUnitId);
+              }
+            }}
+            style={{
+              height: '22px',
+              minHeight: '22px',
+              maxWidth: '100%',
+              fontSize: '11px',
+              fontWeight: 700,
+              color: '#170e5e',
+              background: '#f8fafc',
+              border: '1px solid #cbd5e1',
+              borderRadius: '5px',
+              padding: '0 2px',
+              paddingInlineEnd: '16px',
+              boxSizing: 'border-box',
+              cursor: 'pointer',
+              outline: 'none',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+            }}
+          >
+            {saleUnits.map((unit: any) => (
+              <option key={String(unit.id || unit.name)} value={String(unit.id || unit.name)}>
+                {unit.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
       </div>
 
       <div className="pos-cart-col pos-cart-col-price" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', textAlign: 'center', width: '100%' }}>

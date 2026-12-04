@@ -76,6 +76,45 @@ describe('POS sale contracts', () => {
     }
   });
 
+  /* INV-POS-LINE-UNIT-PICKER: a line the cashier switched to cartons
+   * posts in cartons — qty 2, unit name كرتونة, multiplier 12, price
+   * 120 per carton — on both payload builders, so the backend deducts
+   * 24 base pieces and the invoice shows cartons, not pieces. */
+  it('posts a carton line in cartons on every payload builder', () => {
+    const cartonLine: PosItem = {
+      ...cart[0],
+      qty: 2,
+      price: 120,
+      unitId: 'u-carton',
+      unitName: 'كرتونة',
+      unitMultiplier: 12,
+      lineKey: '1::u-carton::retail',
+    };
+    const input = {
+      cart: [cartonLine],
+      customerId: '',
+      paymentType: 'cash' as const,
+      paymentChannel: 'cash' as const,
+      discount: 0,
+      deliveryFee: 0,
+      note: '',
+      paidAmount: 240,
+      tenderedAmount: 240,
+      payments: [{ paymentChannel: 'cash' as const, amount: 240 }],
+      taxRate: 0,
+      pricesIncludeTax: false,
+      expectedTotal: 240,
+    };
+    for (const build of [buildPosSalePayload, buildLegacyPosSalePayload]) {
+      expect((build(input) as any).items[0]).toMatchObject({
+        qty: 2,
+        unitName: 'كرتونة',
+        unitMultiplier: 12,
+        price: 120,
+      });
+    }
+  });
+
   it('rejects a credit sale before submit when no customer is selected', () => {
     expect(() => validatePosSaleInput({
       cart,

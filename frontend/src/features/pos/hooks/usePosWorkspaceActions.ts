@@ -44,6 +44,7 @@ interface PosWorkspaceActions {
   setQty: (lineKey: string, qty: number) => boolean | void;
   setItemNote: (lineKey: string, notes: string) => void;
   setLineDiscount: (lineKey: string, discount: number) => void;
+  setLineUnit: (lineKey: string, unitId: string) => void;
   addLineSerial: (lineKey: string, serial: string) => void;
   removeLineSerial: (lineKey: string, serial: string) => void;
   setItemModifiers: (lineKey: string, modifiers: any[]) => void;
@@ -343,6 +344,7 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
     setQty: wrappedSetQty,
     setItemNote: base.setItemNote,
     setLineDiscount: base.setLineDiscount,
+    setLineUnit: base.setLineUnit,
     addLineSerial: base.addLineSerial,
     removeLineSerial: base.removeLineSerial,
     setItemModifiers: base.setItemModifiers,

@@ -88,6 +88,12 @@ export interface PosCartPanelProps {
    * render the line-discount input leave it unset and the input stays
    * hidden; the POS cart panel always passes it. */
   onLineDiscountChange?: (lineKey: string, discount: number) => void;
+  /* INV-POS-LINE-UNIT-PICKER: switch one cart line to another sale
+   * unit (piece / box / carton). Optional like onLineDiscountChange:
+   * panels that do not render the unit picker leave it unset and the
+   * picker stays hidden; the POS cart panel always passes it. The
+   * handler only selects a unit — it never types or edits a price. */
+  onLineUnitChange?: (lineKey: string, unitId: string) => void;
   onItemNoteChange: (lineKey: string, notes: string) => void;
   onItemModifiersClick?: (lineKey: string) => void;
   onAddLineSerial?: (lineKey: string, serial: string) => void;
