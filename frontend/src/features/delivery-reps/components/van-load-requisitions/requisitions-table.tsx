@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/ui/button';
 import { ChevronDownIcon, FileTextIcon, PrinterIcon, Trash2Icon, TruckIcon, XCircleIcon } from '@/shared/components/icons/AppIcons';
@@ -33,6 +34,31 @@ export function RequisitionsTable({
   defaultPaperSize,
 }: RequisitionsTableProps) {
   const { t } = useTranslation();
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+
+  // INV-VAN-LOAD-REQ-PRINT-MENU-CLOSE: dismiss the floating print
+  // menu on a document mousedown outside the split-button wrapper
+  // (mirroring ReportPrintMenu) and on Escape. The old full-screen
+  // backdrop div is gone: it swallowed the first click on every
+  // other row button, so the supervisor had to click twice.
+  useEffect(() => {
+    if (activePrintMenuId === null) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target as Node)) {
+        onPrintMenuChange(null);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onPrintMenuChange(null);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [activePrintMenuId, onPrintMenuChange]);
+
   return (
     <>
       {/* Requisitions Table (Zero Horizontal Scroll Standard) */}
@@ -207,7 +233,7 @@ export function RequisitionsTable({
                           {t('delivery_reps.van_load_requisitions_admin_tab.s42', "معاينة")}
                         </Button>
                         {/* Split Print Button */}
-                        <div style={{ display: 'inline-flex', alignItems: 'stretch', position: 'relative' }}>
+                        <div ref={activePrintMenuId === r.id ? menuContainerRef : undefined} style={{ display: 'inline-flex', alignItems: 'stretch', position: 'relative' }}>
                           <button
                             type="button"
                             style={{
@@ -227,7 +253,10 @@ export function RequisitionsTable({
                               fontWeight: 600,
                               lineHeight: '1.2',
                             }}
-                            onClick={() => onPrint(r)}
+                            onClick={() => {
+                              onPrintMenuChange(null);
+                              onPrint(r);
+                            }}
                             title={`طباعة مباشرة (${defaultPaperSize === 'receipt' ? t('delivery_reps.van_load_requisitions_admin_tab.s43', "إيصال حراري 80mm") : t('delivery_reps.van_load_requisitions_admin_tab.s44', "نموذج A4")})`}
                           >
                             <PrinterIcon size={12} />
@@ -339,14 +368,6 @@ export function RequisitionsTable({
           </table>
         )}
       </div>
-
-      {/* Backdrop to close print dropdown when clicking outside */}
-      {activePrintMenuId !== null && (
-        <div
-          style={{ position: 'fixed', inset: 0, zIndex: 90 }}
-          onClick={() => onPrintMenuChange(null)}
-        />
-      )}
     </>
   );
 }
