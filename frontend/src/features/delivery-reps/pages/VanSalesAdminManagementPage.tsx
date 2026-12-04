@@ -74,7 +74,10 @@ export default function VanSalesAdminManagementPage() {
       setRequireSupervisorPinDraft(Boolean(settingsQuery.data.vanSettlementRequireSupervisorPin));
       setBlindSettlementDraft(Boolean(settingsQuery.data.vanSettlementBlindMode));
       const storedCap = Number(settingsQuery.data.vanRepDiscountCapPercent);
-      setDiscountCapDraft(Number.isFinite(storedCap) ? Math.min(100, Math.max(0, storedCap)) : 5);
+      // INV-VAN-REP-DISCOUNT-CAP-RANGE: no clamp here — a stored
+      // out-of-range value must reach the draft so the dialog shows
+      // the range error instead of silently rewriting it to 100.
+      setDiscountCapDraft(Number.isFinite(storedCap) ? storedCap : 5);
     }
   }, [settingsQuery.data]);
 

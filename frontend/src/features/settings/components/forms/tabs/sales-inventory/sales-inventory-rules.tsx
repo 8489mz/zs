@@ -98,6 +98,9 @@ export interface SalesInventoryRulesProps {
 
 export function SalesInventoryRules({ form, disabled, settings, isRestaurantVertical, showPosSettings, showPhysicalInventory, isStoreFleet, isChangingPin, setIsChangingPin }: SalesInventoryRulesProps) {
   const { t } = useTranslation();
+  // INV-VAN-REP-DISCOUNT-CAP-RANGE: the cap range error, read live so
+  // the inline message and the save-button disable react while typing.
+  const capError = form.formState.errors.vanRepDiscountCapPercent;
   return (
     <>
       {/* ===== خيارات وقواعد البيع والمخزون (للتجارة والتجزئة والأنشطة العامة) ===== */}
@@ -599,17 +602,31 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                     </small>
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <input
-                    type="number"
-                    id="vanRepDiscountCapPercent"
-                    min={0}
-                    max={100}
-                    {...form.register('vanRepDiscountCapPercent', { valueAsNumber: true })}
-                    disabled={disabled}
-                    style={{ width: '64px', height: '30px', padding: '0 6px', fontSize: '0.85rem', fontWeight: 800, textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '6px' }}
-                  />
-                  <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#170e5e' }}>%</span>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <input
+                      type="number"
+                      id="vanRepDiscountCapPercent"
+                      min={0}
+                      max={100}
+                      {...form.register('vanRepDiscountCapPercent', {
+                        valueAsNumber: true,
+                        // INV-VAN-REP-DISCOUNT-CAP-RANGE: validate on
+                        // every change so the inline error and the
+                        // save-button disable react while typing
+                        // (the form validates on submit only).
+                        onChange: () => {
+                          void form.trigger('vanRepDiscountCapPercent');
+                        },
+                      })}
+                      disabled={disabled}
+                      style={{ width: '64px', height: '30px', padding: '0 6px', fontSize: '0.85rem', fontWeight: 800, textAlign: 'center', border: capError ? '1px solid #dc2626' : '1px solid #cbd5e1', borderRadius: '6px' }}
+                    />
+                    <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#170e5e' }}>%</span>
+                  </div>
+                  {capError ? (
+                    <span style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 700 }}>{capError.message}</span>
+                  ) : null}
                 </div>
               </div>
 

@@ -43,7 +43,10 @@ export function SettingsMainFormActions(props: SettingsMainFormActionsProps) {
         type="submit"
         isPending={mutation.isPending}
         isSuccess={mutation.isSuccess}
-        disabled={!canManageSettings}
+        // INV-VAN-REP-DISCOUNT-CAP-RANGE: no save while the rep
+        // discount cap is out of range — the tab validates the field
+        // on change, so this reacts while typing.
+        disabled={!canManageSettings || !!form.formState.errors.vanRepDiscountCapPercent}
         idleText={setupMode ? __t('settings.forms.settings_main_form.s24', "حفظ والانتقال للخطوة التالية") : __t('settings.forms.settings_main_form.s25', "حفظ الإعدادات")}
         pendingText={__t('settings.forms.settings_main_form.s26', "جارٍ الحفظ...")}
         successText={__t('settings.forms.settings_main_form.s23', "تم حفظ الإعدادات بنجاح.")}

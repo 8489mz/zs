@@ -13,6 +13,7 @@ import { getIndustryProfile, normalizeIndustryProfileKey } from '../../../core/t
 import { filterProtectedModuleKeysForActor } from '../settings-module-entitlement.engine';
 import { PLAN_MANAGED_MODULES_SETTING_KEY } from '../../../common/constants/platform-settings-keys';
 import { hashManagerPin, isBcryptHash, MANAGER_PIN_SETTING_KEYS } from '../../../common/utils/manager-approval';
+import { VAN_REP_DISCOUNT_CAP_SETTING_KEYS } from '../../../common/utils/rep-settings.slice';
 
 export class SettingsSave {
   constructor(
@@ -125,6 +126,32 @@ export class SettingsSave {
         throw new AppError('المنطقة الزمنية المحددة غير صالحة', 'INVALID_TIMEZONE', 400);
       }
       normalizedPayload.timezone = tz;
+    }
+
+    // INV-VAN-REP-DISCOUNT-CAP-RANGE: the tenant rep discount cap is a
+    // percent, 0–100. A stored 100 lets a rep discount 100% (free
+    // goods, no supervisor PIN), so the save refuses anything outside
+    // the range instead of clipping it silently; a non-numeric value
+    // fails loudly rather than landing as a stored string the reader
+    // then defaults. Absent, null or empty stays untouched (the read
+    // path keeps its default). No new ceiling is invented: 100 stays
+    // storable. Both spellings of the key are checked.
+    for (const key of VAN_REP_DISCOUNT_CAP_SETTING_KEYS) {
+      if (!(key in normalizedPayload)) continue;
+      const raw = normalizedPayload[key];
+      if (raw === null || raw === undefined || raw === '') continue;
+      let parsed: unknown = raw;
+      if (typeof parsed === 'string') {
+        try {
+          parsed = JSON.parse(parsed);
+        } catch {
+          parsed = raw;
+        }
+      }
+      const pct = Number(parsed);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+        throw new AppError('سقف خصم المناديب يجب أن يكون بين 0 و 100%', 'VAN_REP_DISCOUNT_CAP_OUT_OF_RANGE', 400);
+      }
     }
 
     const tenantRow = await this.db

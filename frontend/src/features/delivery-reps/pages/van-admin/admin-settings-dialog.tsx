@@ -33,6 +33,10 @@ export function AdminSettingsDialog({
 }: AdminSettingsDialogProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  // INV-VAN-REP-DISCOUNT-CAP-RANGE: the cap is a percent, 0–100. No
+  // silent clamp anywhere: an out-of-range draft shows the range
+  // error inline and the save button stays disabled until it is fixed.
+  const capOutOfRange = !Number.isFinite(discountCapDraft) || discountCapDraft < 0 || discountCapDraft > 100;
   return (
     <StandardDialog
       open={isSettingsModalOpen}
@@ -108,34 +112,40 @@ export function AdminSettingsDialog({
         <div
           style={{
             display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
+            flexDirection: 'column',
             padding: '12px 14px',
             borderRadius: '10px',
-            border: '1px solid #e2e8f0',
+            border: capOutOfRange ? '1px solid #dc2626' : '1px solid #e2e8f0',
             backgroundColor: '#f8fafc',
-            gap: '12px',
+            gap: '6px',
           }}
         >
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', marginBottom: '3px' }}>
-              {t('delivery_reps.van_sales_admin_management_page.s65', "سقف خصم المندوب %")}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', marginBottom: '3px' }}>
+                {t('delivery_reps.van_sales_admin_management_page.s65', "سقف خصم المندوب %")}
+              </div>
+              <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>
+                {t('delivery_reps.van_sales_admin_management_page.s66', "الحد الأقصى للخصم الإجمالي (سطور + فاتورة) الذي يمنحه أي مندوب بدون رمز المشرف. الافتراضي 5%. صفر يعني منع الخصم تماماً.")}
+              </div>
             </div>
-            <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>
-              {t('delivery_reps.van_sales_admin_management_page.s66', "الحد الأقصى للخصم الإجمالي (سطور + فاتورة) الذي يمنحه أي مندوب بدون رمز المشرف. الافتراضي 5%. صفر يعني منع الخصم تماماً.")}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={discountCapDraft}
+                onChange={(e) => setDiscountCapDraft(Number(e.target.value))}
+                style={{ width: '56px', height: '28px', padding: '1px 6px', fontSize: '13px', fontWeight: 800, textAlign: 'center', border: capOutOfRange ? '1px solid #dc2626' : '1px solid #cbd5e1', borderRadius: '6px' }}
+              />
+              <span style={{ fontSize: '13px', fontWeight: 800, color: '#170e5e' }}>%</span>
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={discountCapDraft}
-              onChange={(e) => setDiscountCapDraft(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
-              style={{ width: '56px', height: '28px', padding: '1px 6px', fontSize: '13px', fontWeight: 800, textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '6px' }}
-            />
-            <span style={{ fontSize: '13px', fontWeight: 800, color: '#170e5e' }}>%</span>
-          </div>
+          {capOutOfRange ? (
+            <div style={{ fontSize: '11.5px', color: '#dc2626', fontWeight: 700 }}>
+              {t('delivery_reps.van_sales_admin_management_page.s67', "سقف خصم المناديب يجب أن يكون بين 0 و 100%")}
+            </div>
+          ) : null}
         </div>
 
         {/* Manager Approval PIN: single place is Settings > Security.
@@ -188,7 +198,7 @@ export function AdminSettingsDialog({
                 setIsSavingSettings(false);
               }
             }}
-            disabled={isSavingSettings}
+            disabled={isSavingSettings || capOutOfRange}
             style={{ backgroundColor: '#170e5e', color: '#ffffff', fontWeight: 800 }}
           >
             {isSavingSettings ? t('delivery_reps.van_sales_admin_management_page.s63', "جاري الحفظ...") : t('delivery_reps.van_sales_admin_management_page.s64', "حفظ الإعدادات")}

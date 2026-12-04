@@ -103,3 +103,28 @@ describe('Z-Pay save round-trip', () => {
     expect(settings.walletProviderName).toBe('Orange Cash');
   });
 });
+
+describe('Rep discount cap save round-trip (INV-VAN-REP-DISCOUNT-CAP-RANGE)', () => {
+  it('saving a form that carries an edited cap keeps the edited value', () => {
+    const current = { ...savedZPay, vanRepDiscountCapPercent: 5 } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, { vanRepDiscountCapPercent: 8, storeName: 'My Store' });
+    expect(settings.vanRepDiscountCapPercent).toBe(8);
+  });
+
+  it('saving a new cap overwrites the previously saved one', () => {
+    const current = { ...savedZPay, vanRepDiscountCapPercent: 100 } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, { vanRepDiscountCapPercent: 5, storeName: 'My Store' });
+    expect(settings.vanRepDiscountCapPercent).toBe(5);
+  });
+
+  it('saving without a cap does not clobber the saved one', () => {
+    const current = { ...savedZPay, vanRepDiscountCapPercent: 5 } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, { storeName: 'My Store' });
+    expect(settings.vanRepDiscountCapPercent).toBe(5);
+  });
+
+  it('falls back to the default cap when nothing is saved yet', () => {
+    const { settings } = buildSettingsUpdatePayload(savedZPay, { storeName: 'My Store' });
+    expect(settings.vanRepDiscountCapPercent).toBe(5);
+  });
+});

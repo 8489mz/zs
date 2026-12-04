@@ -189,3 +189,14 @@ export function parseBoundedNumber(raw: unknown, fallback: number, min: number, 
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, num));
 }
+
+// INV-VAN-REP-DISCOUNT-CAP-RANGE: like parseBoundedNumber but WITHOUT
+// the clamp — an out-of-range stored value must reach the form
+// untouched so the schema range error fires instead of the value
+// being silently rewritten to 100 on load.
+export function parseRawNumber(raw: unknown, fallback: number): number {
+  if (raw === '' || raw === null || raw === undefined || typeof raw === 'boolean') return fallback;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  return num;
+}

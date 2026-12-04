@@ -13,7 +13,7 @@ import { buildZPayFormValues, buildAntiTheftFormValues } from '@/features/settin
 import { resolveBridgePrinter, resolveElectronPrinter } from '@/lib/printer-preferences';
 import { useAuthStore } from '@/stores/auth-store';
 
-import { SETTINGS_FIELD_METADATA, parseBoundedNumber } from './settings-field-metadata';
+import { SETTINGS_FIELD_METADATA, parseBoundedNumber, parseRawNumber } from './settings-field-metadata';
 import { SettingsMainFormSetupBanner } from './settings-main-form/settings-main-form-setup-banner';
 import { SettingsMainFormNotices } from './settings-main-form/settings-main-form-notices';
 import { SettingsMainFormTabs } from './settings-main-form/settings-main-form-tabs';
@@ -356,11 +356,12 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
       defaultDeliveryFee: Number(settings.defaultDeliveryFee ?? 0),
       vanSettlementRequireSupervisorPin: (settings as any).vanSettlementRequireSupervisorPin === true,
       vanSettlementBlindMode: (settings as any).vanSettlementBlindMode === true,
-      vanRepDiscountCapPercent: parseBoundedNumber(
+      // INV-VAN-REP-DISCOUNT-CAP-RANGE: no clamp here — a stored
+      // out-of-range value must reach the form so the schema range
+      // error fires instead of the value being silently rewritten.
+      vanRepDiscountCapPercent: parseRawNumber(
         (settings as any).vanRepDiscountCapPercent ?? (settings as any).van_rep_discount_cap_percent,
         5,
-        0,
-        100,
       ),
       cashDiscountPercent: parseBoundedNumber(
         (settings as any).cashDiscountPercent ?? (settings as any).cash_discount_percent,

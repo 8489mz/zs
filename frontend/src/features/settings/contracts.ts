@@ -144,6 +144,15 @@ export function buildSettingsUpdatePayload(
     deliveryFeeMode,
     storeFleetCommissionRate,
     defaultDeliveryFee,
+    // INV-VAN-REP-DISCOUNT-CAP-RANGE: the edited rep discount cap
+    // must travel to the server — the spread of currentSettings above
+    // only carries the STORED value, so an edit was silently dropped
+    // and the next save kept the old cap. Passed through unclamped:
+    // the form schema (0–100) and the server (400 outside 0–100)
+    // are the authorities, never a clip here.
+    vanRepDiscountCapPercent: values.vanRepDiscountCapPercent !== undefined
+      ? Number(values.vanRepDiscountCapPercent ?? 5)
+      : Number(current?.vanRepDiscountCapPercent ?? current?.van_rep_discount_cap_percent ?? 5),
     crmModuleEnabled: values.crmModuleEnabled !== undefined
       ? values.crmModuleEnabled === true
       : current?.crmModuleEnabled === true,

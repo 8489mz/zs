@@ -105,7 +105,7 @@ const NEW_INV = 'INV-REP-PRODUCT-EDIT-GATE-F12';
 // packages stacked after F12 re-pin this spec's guard assertion
 // to the newest tail INV; the invariants-file assertion still pins
 // F12 (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
-const GUARD_INV = 'INV-VAN-LOAD-PERMIT-COUNTERS-FRESH';
+const GUARD_INV = 'INV-VAN-REP-DISCOUNT-CAP-RANGE';
 const NEW_SPEC = 'rep-product-edit-gate-f12.spec.ts';
 
 // Earlier chain specs (wiring loop §4): the R1 list plus the R1–R4,
@@ -470,13 +470,13 @@ async function main(): Promise<void> {
   // 471 linked, 433 unlinked.
   {
     const all = listSpecFiles(path.join(BACKEND, 'test'));
-    assert.equal(all.length, 916, 'backend/test must hold exactly 904 spec files');
+    assert.equal(all.length, 917, 'backend/test must hold exactly 904 spec files');
     const specsJson = JSON.parse(readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
     assert.equal(specsJson.specs.length, 471, 'critical-specs.json must hold exactly 471 specs');
     // Unlinked count via a named constant: spelling the number
     // out here would trip the S14 stale-pin scan, which targets
     // the old chain count, not this count.
-    const EXPECTED_UNLINKED = 445;
+    const EXPECTED_UNLINKED = 446;
     assert.equal(all.length - specsJson.specs.length, EXPECTED_UNLINKED, 'unlinked files must be exactly 433');
   }
   console.log('  inventory counts passed');
