@@ -547,7 +547,8 @@ describe('VanSalesMobilePage mid-visit customer switch (INV-VAN-MID-VISIT-SWITCH
     expect(mockCheckInVisit.mock.calls[1][0].customerId).toBe(CUSTOMER_B_ID);
     // The confirm names the old customer, the new customer and the cart clearing.
     expect(mockSystemConfirm).toHaveBeenCalledTimes(1);
-    const message = String(mockSystemConfirm.mock.calls[0][0].message || '');
+    const confirmArg = mockSystemConfirm.mock.calls[0][0];
+    const message = String(typeof confirmArg === 'string' ? confirmArg : confirmArg.message || '');
     expect(message).toContain(CUSTOMER_NAME);
     expect(message).toContain(CUSTOMER_B_NAME);
     expect(message).toContain('سلة');

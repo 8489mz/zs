@@ -66,7 +66,7 @@ export default function VanSalesMobilePage() {
   // names and clears the cart — the sale hook that owns it is
   // created below, so the ref is kept fresh after every render and
   // the guard reads it at switch time.
-  const switchCartRef = useRef({ getItemCount: () => 0, clear: () => {} });
+  const switchCartRef = useRef<{ getItemCount: () => number; clear: () => void }>({ getItemCount: () => 0, clear: () => {} });
   const visit = useVanVisit({ session, data, switchCart: switchCartRef });
   const { activeVisit, handleStartVisit, handleEndVisit } = visit;
   const sale = useVanSale({
