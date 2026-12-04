@@ -19,7 +19,7 @@
     "src/modules/delivery-reps/van-sales.service.ts": 1054,
     "src/modules/delivery-reps/services/van-requisitions.service.ts": 1069,
     "src/modules/hr/engines/biometric-log-parser.engine.ts": 1035,
-    "src/modules/hr/services/hr-employees.service.ts": 1103,
+    "src/modules/hr/services/hr-employees.service.ts": 1132,
     "src/modules/import-sales/services/import-commercial.service.ts": 1093,
     "src/modules/import-sales/services/import-projects-partners.service.ts": 1100,
     "src/modules/import-sales/services/import-receipt-posting.service.ts": 1018,

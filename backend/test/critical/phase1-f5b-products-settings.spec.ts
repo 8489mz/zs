@@ -233,7 +233,7 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-F5D-MAINTENANCE-PRODUCTS-DECOUPLED/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the F5b INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-USERS-TAB-BADGE-UNKNOWN-WHILE-LOADING/g) || []).length;
+  const guardCount = (guard.match(/INV-HR-REP-PIN-STATUS-RESOLVED/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the F5b INV exactly once');
 
   // 4. Wiring: both critical lists carry the same specs in identical order, the F5c spec last.
@@ -315,7 +315,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-USERS-TAB-BADGE-UNKNOWN-WHILE-LOADING/g)'),
+      src.includes('guard.match(/INV-HR-REP-PIN-STATUS-RESOLVED/g)'),
       `${label} spec guard assertion must re-pin to the F5b INV`,
     );
   }

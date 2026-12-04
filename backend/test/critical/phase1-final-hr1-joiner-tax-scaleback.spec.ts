@@ -379,7 +379,7 @@ function main(): void {
     // only moves guard.match lines that name the INV literally —
     // the RegExp form is invisible to it and breaks on the next
     // package's tail move (it broke R1's §3 in R2).
-    const guardCount = (guard.match(/INV-USERS-TAB-BADGE-UNKNOWN-WHILE-LOADING/g) || []).length;
+    const guardCount = (guard.match(/INV-HR-REP-PIN-STATUS-RESOLVED/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
   console.log('  invariant pin passed');
@@ -454,7 +454,7 @@ function main(): void {
     for (const [label, specPath] of EARLIER_GUARD) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-USERS-TAB-BADGE-UNKNOWN-WHILE-LOADING/g)'),
+        src.includes('guard.match(/INV-HR-REP-PIN-STATUS-RESOLVED/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }

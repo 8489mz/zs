@@ -29,6 +29,80 @@ export function phoneIdentifiersMatch(a: unknown, b: unknown): boolean {
 }
 
 /**
+ * #16ii (INV-HR-REP-PIN-STATUS-RESOLVED): the rep PIN is the single
+ * source of truth for whether a van rep has a PIN set — HR keeps its
+ * own pin_hash column but must never report "not set" for a person
+ * who has an active rep PIN. The link is the shared rep<->user phone
+ * scheme: the employee's primary contact phone, the linked login
+ * user's phone, or the linked login user's username, matched against
+ * the phones of the tenant's reps that have a PIN set, with the same
+ * normalization as phoneIdentifiersMatch. Pure matcher: the caller
+ * fetches the rep phones (one query per HR read); this function only
+ * matches, so a rep PIN is resolved, never written through to HR.
+ */
+export function employeeHasLinkedRepPin(employeeIdentifiers: Array<unknown>, repPinPhones: Array<unknown>): boolean {
+  for (const identifier of employeeIdentifiers) {
+    for (const repPhone of repPinPhones) {
+      if (phoneIdentifiersMatch(identifier, repPhone)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * #16ii (INV-HR-REP-PIN-STATUS-RESOLVED): phones of a tenant's reps
+ * that have a PIN set. The rep row is the canonical PIN store, so HR
+ * resolves PIN status through it instead of trusting
+ * hr_employees.pin_hash alone. One query per HR read. A failed lookup
+ * reads as "no linked rep PIN" — the HR list/profile must never fail
+ * because the reps table is unavailable (rep-route-gate precedent).
+ */
+export async function linkedRepPinPhones(dbConn: any, tenantId: string): Promise<string[]> {
+  try {
+    const rows = await dbConn
+      .selectFrom('delivery_representatives')
+      .select('phone')
+      .where('tenant_id', '=', tenantId)
+      .where('pin_hash', 'is not', null)
+      .where('pin_hash', '<>', '')
+      .execute();
+    return (rows as { phone: string | null }[]).map((r) => String(r.phone || '')).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * #16ii: the linked login users for the given employee user ids —
+ * the user leg of the rep<->user link (rep.phone == users.phone OR
+ * users.username). Same fault tolerance as linkedRepPinPhones: a
+ * database without a users.phone column reads as "no user phone";
+ * the username leg still applies from the employee row itself.
+ */
+export async function linkedUserPhonesById(
+  dbConn: any,
+  tenantId: string,
+  userIds: number[],
+): Promise<Map<number, { phone: string | null; username: string | null }>> {
+  const byId = new Map<number, { phone: string | null; username: string | null }>();
+  if (userIds.length === 0) return byId;
+  try {
+    const rows = await dbConn
+      .selectFrom('users')
+      .select(['id', 'phone', 'username'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', userIds)
+      .execute();
+    for (const r of rows as { id: number; phone: string | null; username: string | null }[]) {
+      byId.set(Number(r.id), { phone: r.phone, username: r.username });
+    }
+  } catch {
+    // No linked-user phones — the username leg still applies.
+  }
+  return byId;
+}
+
+/**
  * F12 (user decision 2026-12-02): a van rep must NEVER edit any price
  * of any product. The gate is REP IDENTITY, not a permission trim:
  * the cashier default (INV-CASHIER-DEFAULT-MAXIMAL) keeps 'products'

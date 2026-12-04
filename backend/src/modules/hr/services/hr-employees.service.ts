@@ -13,6 +13,11 @@ import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.
 import { requireStoredHrMoney } from '../engines/hr-payroll-run.engine';
 import { createPasswordRecord } from '../../../core/auth/utils/password-hasher';
 import { assertSecurePasscode } from '../../../core/auth/utils/password-policy';
+import {
+  employeeHasLinkedRepPin,
+  linkedRepPinPhones,
+  linkedUserPhonesById,
+} from '../../../common/utils/rep-linked-user.util';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import { type RawBuilder } from 'kysely';
 import {
@@ -269,12 +274,25 @@ export class HrEmployeesService {
       result.rows.map((row) => Number(row.id)),
       String(auth.tenantId || ''),
     );
+    // #16ii: resolve the linked rep PIN once per page — the rep row
+    // is the canonical PIN store, so an employee whose linked rep has
+    // a PIN set is never "not set" in HR.
+    const repPhones = await linkedRepPinPhones(this.db, String(auth.tenantId || ''));
+    const pageUserIds = [
+      ...new Set(result.rows.map((row) => Number(row.user_id)).filter((n) => Number.isSafeInteger(n) && n > 0)),
+    ];
+    const linkedUsers = await linkedUserPhonesById(this.db, String(auth.tenantId || ''), pageUserIds);
     const rows = result.rows.map((row) => ({
       id: String(row.id),
       employeeNo: clean(row.employee_no),
       nationalId: canViewEmployeeFiles ? clean(row.national_id) : '',
       // الرمز نفسه لا يُعاد أبداً — حالة وجوده فقط (البند O20)
-      hasPinCode: Boolean(row.pin_hash),
+      hasPinCode:
+        Boolean(row.pin_hash) ||
+        employeeHasLinkedRepPin(
+          [row.primary_phone, linkedUsers.get(Number(row.user_id))?.phone, row.username],
+          repPhones,
+        ),
       firstName: clean(row.first_name),
       lastName: clean(row.last_name),
       displayName: clean(row.display_name) || `${clean(row.first_name)} ${clean(row.last_name)}`.trim(),
@@ -356,12 +374,23 @@ export class HrEmployeesService {
       String(auth.tenantId || ''),
       Number(row.used_annual_leaves || 0),
     );
+    // #16ii: same linked-rep-PIN resolution as the list.
+    const repPhones = await linkedRepPinPhones(this.db, String(auth.tenantId || ''));
+    const linkedUserId = Number(row.user_id);
+    const linkedUsers = await linkedUserPhonesById(
+      this.db,
+      String(auth.tenantId || ''),
+      Number.isSafeInteger(linkedUserId) && linkedUserId > 0 ? [linkedUserId] : [],
+    );
+    const hasPinCode =
+      Boolean(row.pin_hash) ||
+      employeeHasLinkedRepPin([row.primary_phone, linkedUsers.get(linkedUserId)?.phone, row.username], repPhones);
     const employee = {
       id: String(row.id),
       employeeNo: clean(row.employee_no),
       nationalId: clean(row.national_id),
       // الرمز نفسه لا يُعاد أبداً — حالة وجوده فقط (البند O20)
-      hasPinCode: Boolean(row.pin_hash),
+      hasPinCode,
       firstName: clean(row.first_name),
       lastName: clean(row.last_name),
       displayName: clean(row.display_name) || `${clean(row.first_name)} ${clean(row.last_name)}`.trim(),
