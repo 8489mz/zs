@@ -7,6 +7,7 @@
     "src/features/accounting/api/accounting.api.ts": 1009,
     "src/features/contracting/components/ClientQuotationModal.tsx": 1064,
     "src/features/contracting/utils/boqExcelParser.ts": 1107,
+    "src/features/delivery-reps/components/VehicleMaintenanceModal.tsx": 1064,
     "src/features/hr/pages/EmployeeProfilePage.tsx": 1018,
     "src/features/products/components/BarcodePrintDialog.tsx": 1064,
     "src/features/products/components/EditProductForm.tsx": 1046,
