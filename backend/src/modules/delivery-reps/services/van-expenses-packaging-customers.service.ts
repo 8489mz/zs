@@ -875,7 +875,7 @@ export class VanExpensesPackagingCustomersService {
         ])
         .where('tenant_id', '=', tenantId)
         .where('customer_id', '=', customerId)
-        .where('entry_type', 'in', ['payment', 'customer_payment'])
+        .where('entry_type', 'in', ['payment', 'customer_payment', 'customer_collection'])
         .orderBy('id', 'desc')
         .limit(5)
         .execute();

@@ -1,6 +1,12 @@
-export function formatLedgerEntryType(rawType?: string | null, note?: string | null): string {
+export function formatLedgerEntryType(
+  rawType?: string | null,
+  note?: string | null,
+  context?: { referenceType?: string | null; ledgerKind?: 'customer' | 'supplier' },
+): string {
   const type = String(rawType || '').trim().toLowerCase();
   const lowerNote = String(note || '').toLowerCase();
+  const referenceType = String(context?.referenceType || '').trim().toLowerCase();
+  const ledgerKind = context?.ledgerKind;
 
   if (type === 'sale_credit' || type === 'sale') return 'فاتورة بيع آجل';
   if (type === 'sale_paid') return 'فاتورة بيع مدفوعة';
@@ -8,6 +14,13 @@ export function formatLedgerEntryType(rawType?: string | null, note?: string | n
   if (type === 'purchase_credit' || type === 'purchase' || type === 'purchase_invoice' || type === 'bill') return 'فاتورة شراء آجل';
   if (type === 'purchase_cancel_restore') return 'إلغاء فاتورة شراء';
   if (type === 'customer_payment' || type === 'collection' || type === 'customer_collection') return 'سداد عميل';
+  /* A generic 'payment' row is ambiguous: on the supplier ledger it
+   * is money TO a supplier, but on a customer ledger — or with a
+   * van_collection reference — it is money FROM a customer. Legacy
+   * van collections were written with the generic type, so the
+   * context, not the type alone, decides. Without context the
+   * supplier reading stays, as before. */
+  if (type === 'payment' && (referenceType === 'van_collection' || ledgerKind === 'customer')) return 'سداد عميل';
   if (type === 'supplier_payment' || type === 'payment' || type === 'supplier_disbursement') return 'سداد للمورد';
   /* INV-SUPPLIER-PAGE-BILL-STATEMENT: the non-stock bill and the
    * advance marker/application rows the supplier statement shows.

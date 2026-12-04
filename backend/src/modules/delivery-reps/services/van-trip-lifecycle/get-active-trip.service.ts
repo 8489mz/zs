@@ -649,7 +649,7 @@ export class GetActiveTripService {
         ])
         .where('cl.tenant_id', '=', tenantId)
         .where(sql<boolean>`cl.van_trip_id = ${Number(tripRow.id)}`)
-        .where('cl.entry_type', '=', 'payment')
+        .where('cl.entry_type', 'in', ['payment', 'customer_collection'])
         .orderBy('cl.id', 'desc')
         .execute();
 

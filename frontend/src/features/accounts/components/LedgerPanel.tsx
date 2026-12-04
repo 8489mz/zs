@@ -124,7 +124,8 @@ export function LedgerPanel({
   pagination,
   onPageChange,
   onPageSizeChange,
-  summary
+  summary,
+  ledgerKind
 }: {
   title: string;
   value: string;
@@ -138,6 +139,7 @@ export function LedgerPanel({
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
   summary?: LedgerSummary | null;
+  ledgerKind?: 'customer' | 'supplier';
 }) {
   const { t } = useTranslation();
   const selectedOption = useMemo(() => options.find((option) => String(option.id) === String(value)) || null, [options, value]);
@@ -205,7 +207,19 @@ export function LedgerPanel({
         rows={entries}
         empty={<div className="muted small">{value ? t('accounts.ledger_panel.s7', "لا توجد قيود مطابقة لهذا الكشف.") : t('accounts.ledger_panel.s8', "اختر عنصرًا لعرض الكشف.")}</div>}
         columns={[
-          { key: 'type', header: t('accounts.ledger_panel.s9', "النوع"), cell: (entry) => formatLedgerEntryType(readEntryText(entry, ['entry_type', 'entryType', 'type']), readEntryText(entry, ['note', 'description'])) },
+          {
+            key: 'type',
+            header: t('accounts.ledger_panel.s9', "النوع"),
+            cell: (entry) =>
+              formatLedgerEntryType(
+                readEntryText(entry, ['entry_type', 'entryType', 'type']),
+                readEntryText(entry, ['note', 'description']),
+                {
+                  referenceType: readEntryText(entry, ['reference_type', 'referenceType']),
+                  ledgerKind,
+                },
+              ),
+          },
           { key: 'note', header: t('accounts.ledger_panel.s10', "الملاحظة"), cell: (entry) => readEntryText(entry, ['note', 'description']) || '—' },
           { key: 'date', header: t('accounts.ledger_panel.s11', "التاريخ"), cell: (entry) => formatDate(readEntryText(entry, ['created_at', 'createdAt', 'date'])) },
           { key: 'debit', header: t('accounts.ledger_panel.s12', "مدين"), className: 'numeric-cell', cell: (entry) => {

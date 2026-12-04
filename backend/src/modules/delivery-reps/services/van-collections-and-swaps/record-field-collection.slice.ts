@@ -469,7 +469,11 @@ export class RecordFieldCollectionSlice {
         .insertInto('customer_ledger')
         .values({
           customer_id: payload.customerId,
-          entry_type: 'payment',
+          // INV-VAN-COLLECTION-LEDGER-CUSTOMER-COLLECTION: a van
+          // collection is money FROM a customer — the generic
+          // 'payment' fell into the mapper's supplier branch and
+          // the customer statement showed it as "سداد للمورد".
+          entry_type: 'customer_collection',
           amount: -amount,
           balance_after: finalBalance,
           note: finalNote,

@@ -288,7 +288,7 @@ export class TripAdminReadsService {
       ])
       .where('cl.tenant_id', '=', tenantId)
       .where(sql<boolean>`cl.van_trip_id = ${tripId}`)
-      .where('cl.entry_type', '=', 'payment')
+      .where('cl.entry_type', 'in', ['payment', 'customer_collection'])
       .orderBy('cl.id', 'desc')
       .limit(pageSize + 1)
       .offset(offset)

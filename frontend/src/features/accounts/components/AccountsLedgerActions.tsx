@@ -13,9 +13,10 @@ interface AccountsLedgerActionsProps {
   canPrint: boolean;
   disabled: boolean;
   loadAllEntries: () => Promise<LedgerEntry[] | undefined>;
+  ledgerKind?: 'customer' | 'supplier';
 }
 
-export function AccountsLedgerActions({ title, filename, partyName, entries, canPrint, disabled, loadAllEntries }: AccountsLedgerActionsProps) {
+export function AccountsLedgerActions({ title, filename, partyName, entries, canPrint, disabled, loadAllEntries, ledgerKind }: AccountsLedgerActionsProps) {
   const { t } = useTranslation();
   return (
     <div className="section-header-actions-group">
@@ -24,7 +25,7 @@ export function AccountsLedgerActions({ title, filename, partyName, entries, can
         className="section-header-action-btn"
         onClick={async () => {
           const rows = await loadAllEntries();
-          if (rows) exportLedgerCsv(filename, rows);
+          if (rows) exportLedgerCsv(filename, rows, ledgerKind);
         }}
         disabled={disabled || !canPrint}
       >
@@ -33,7 +34,7 @@ export function AccountsLedgerActions({ title, filename, partyName, entries, can
       <Button
         variant="secondary"
         className="section-header-action-btn"
-        onClick={() => void copyLedgerSummary(title, partyName, entries, async () => (await loadAllEntries()) || [])}
+        onClick={() => void copyLedgerSummary(title, partyName, entries, async () => (await loadAllEntries()) || [], ledgerKind)}
         disabled={disabled || !canPrint}
       >
         {t('accounts.accounts_ledger_actions.s1', "نسخ")}
@@ -41,7 +42,7 @@ export function AccountsLedgerActions({ title, filename, partyName, entries, can
       <Button
         variant="secondary"
         className="section-header-action-btn"
-        onClick={() => void printLedgerSummary(title, partyName, entries, async () => (await loadAllEntries()) || [])}
+        onClick={() => void printLedgerSummary(title, partyName, entries, async () => (await loadAllEntries()) || [], ledgerKind)}
         disabled={disabled || !canPrint}
       >
         {t('accounts.accounts_ledger_actions.s2', "طباعة")}

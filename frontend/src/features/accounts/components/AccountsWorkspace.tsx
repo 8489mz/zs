@@ -95,6 +95,7 @@ export function AccountsWorkspace() {
                 canPrint={canPrint}
                 disabled={!controller.selectedCustomerId}
                 loadAllEntries={controller.exportCustomerLedger}
+                ledgerKind="customer"
               />
             )}
             isLoading={controller.customerBalancesQuery.isLoading || controller.customerLedgerQuery.isLoading}
@@ -118,6 +119,7 @@ export function AccountsWorkspace() {
               pagination={controller.customerLedgerPagination}
               onPageChange={controller.setCustomerLedgerPage}
               onPageSizeChange={controller.setCustomerLedgerPageSize}
+              ledgerKind="customer"
             />
           </AccountsLedgerCard>
 
@@ -161,6 +163,7 @@ export function AccountsWorkspace() {
                   canPrint={canPrint}
                   disabled={!controller.selectedSupplierId}
                   loadAllEntries={controller.exportSupplierLedger}
+                  ledgerKind="supplier"
                 />
               )}
               isLoading={controller.supplierBalancesQuery.isLoading || controller.supplierLedgerQuery.isLoading}
@@ -184,6 +187,7 @@ export function AccountsWorkspace() {
                 pagination={controller.supplierLedgerPagination}
                 onPageChange={controller.setSupplierLedgerPage}
                 onPageSizeChange={controller.setSupplierLedgerPageSize}
+                ledgerKind="supplier"
               />
             </AccountsLedgerCard>
 
