@@ -71,9 +71,10 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
  * - Balance floor: a credit refund larger than the customer's balance
  *   (lowered by a prior collection) is refused with
  *   REFUND_EXCEEDS_CUSTOMER_BALANCE, and the balance is untouched.
- * - Unlinked returns: a credit refund past the balance is refused by
- *   the floor; a cash refund within the trip's cash still posts
- *   (existing behaviour preserved — there is no sale to match).
+ * - Unlinked returns: any refund without its original sale is refused
+ *   at approval with RETURN_REQUIRES_SALE_ID since
+ *   INV-VAN-RETURN-UNLINKED-UI-REMOVED — no cash moves, no journal,
+ *   the request stays pending (the old floor/cash behaviour is gone).
  * This is not an end-to-end post on live Postgres; the live-Postgres
  * acceptance run remains the end-to-end proof, as does the live
  * van-field-returns e2e (which needs a real Postgres connection).
@@ -103,6 +104,13 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, branch_id bigint, location_type text, is_active boolean);
     CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, account_id text, status text, van_location_id bigint, source_warehouse_id bigint, rep_id bigint, cash_collected numeric, cash_refunds numeric, returns_amount numeric, updated_at timestamptz DEFAULT NOW());
     CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, trip_id bigint, rep_id bigint, customer_id bigint, sale_id bigint, status text, return_reason text, refund_method text, total_amount numeric, items_json text, notes text, rejection_reason text, approved_by bigint, approved_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint,
+      batch_number varchar(100) NOT NULL, expiry_date varchar(30), quantity numeric(14,3) DEFAULT 0 NOT NULL,
+      unit_cost numeric(14,3) DEFAULT 0 NOT NULL, location_id integer, supplier_name varchar(150),
+      status varchar(50) DEFAULT 'active' NOT NULL, notes text, created_at timestamptz DEFAULT NOW() NOT NULL,
+      updated_at timestamptz DEFAULT NOW() NOT NULL);
+    CREATE TABLE sale_inventory_batch_allocations (id bigserial PRIMARY KEY, tenant_id text, account_id text,
+      sale_id bigint, sale_item_id bigint, product_id bigint, inventory_batch_id bigint, quantity numeric);
     INSERT INTO accounting_settings (id, tenant_id, cash_account_id, bank_account_id, customer_receivable_account_id, inventory_account_id, sales_revenue_account_id, sales_tax_account_id, cogs_account_id, updated_at) VALUES (1, 't1', 10, 20, 30, 40, 60, 50, 80, NOW());
     INSERT INTO accounting_accounts VALUES
       (10, 't1', '1110', 'نقد', 'Cash', 'asset', true, false, NULL, true, false, false, false, false),
@@ -787,9 +795,10 @@ async function main(): Promise<void> {
     }
   }
 
-  // Case 9a: unlinked credit refund past the balance is refused by
-  // the floor (there is no sale leg to match, so the floor is the
-  // guard).
+  // Case 9a: an unlinked credit refund is refused at approval with
+  // RETURN_REQUIRES_SALE_ID since INV-VAN-RETURN-UNLINKED-UI-REMOVED
+  // — the refusal happens before any leg or balance work, so the old
+  // balance-floor refusal no longer applies to unlinked rows.
   {
     const { pg, db } = await makeDb();
     try {
@@ -803,18 +812,20 @@ async function main(): Promise<void> {
       });
       await assert.rejects(
         () => returns.approveFieldReturn('t1', 'a1', 1, 1),
-        (err: any) => err.code === 'REFUND_EXCEEDS_CUSTOMER_BALANCE',
-        'an unlinked credit refund past the balance must be refused',
+        (err: any) => err.code === 'RETURN_REQUIRES_SALE_ID',
+        'an unlinked credit refund must be refused for the missing sale link',
       );
       assert.equal(await customerBalance(db), 10);
+      assert.equal(await returnStatus(db, 1), 'pending_approval');
+      assert.equal(await journalCount(db, 'van_field_return'), 0);
     } finally {
       await db.destroy();
     }
   }
 
-  // Case 9b: unlinked cash refund within the trip's cash still posts
-  // (existing behaviour preserved — there is no sale to match, and
-  // the trip-cash custody guard is the control).
+  // Case 9b: an unlinked cash refund is refused at approval too —
+  // the old behaviour (cash posts within the trip's cash with no
+  // sale to match) ended with INV-VAN-RETURN-UNLINKED-UI-REMOVED.
   {
     const { pg, db } = await makeDb();
     try {
@@ -826,10 +837,15 @@ async function main(): Promise<void> {
         totalAmount: 40,
         items: [{ productId: 100, qty: 2, unitPrice: 20 }],
       });
-      const approved = await returns.approveFieldReturn('t1', 'a1', 1, 1);
-      assert.equal(approved.status, 'approved');
-      assert.equal(await customerBalance(db), 10, 'an unlinked cash refund must not touch the customer balance');
-      assert.equal((await tripRow(db)).cashCollected, 960);
+      await assert.rejects(
+        () => returns.approveFieldReturn('t1', 'a1', 1, 1),
+        (err: any) => err.code === 'RETURN_REQUIRES_SALE_ID',
+        'an unlinked cash refund must be refused for the missing sale link',
+      );
+      assert.equal(await customerBalance(db), 10, 'a refused unlinked refund must not touch the customer balance');
+      assert.equal((await tripRow(db)).cashCollected, 1000, 'a refused unlinked refund must not move trip cash');
+      assert.equal(await returnStatus(db, 1), 'pending_approval');
+      assert.equal(await journalCount(db, 'van_field_return'), 0);
     } finally {
       await db.destroy();
     }

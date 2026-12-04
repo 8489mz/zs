@@ -39,10 +39,14 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
  * post-sale remaining quantity reconstructed from the post-restock
  * stock read, exactly as the sales-return mirror does. Sequential
  * field returns telescope to the posted COGS, and a full return nets
- * COGS to zero. The legacy plain computation stays for: unlinked
- * returns, damaged-location restock, unresolvable or ambiguous lines
- * (including several sale lines at differing frozen costs with no
- * saleItemId to disambiguate), and a missing sale. A resolved line
+ * COGS to zero. The legacy plain computation stays for: damaged-
+ * location restock and unresolvable or ambiguous lines (including
+ * several sale lines at differing frozen costs with no saleItemId
+ * to disambiguate). An unlinked return — no sale_id — is refused at
+ * approval with RETURN_REQUIRES_SALE_ID since
+ * INV-VAN-RETURN-UNLINKED-UI-REMOVED, and a missing sale row fails
+ * closed with SALE_NOT_FOUND; neither ever approves with the plain
+ * computation. A resolved line
  * whose frozen cost is missing or invalid fails closed with
  * VAN_FIELD_RETURN_FROZEN_COST_INVALID instead of silently falling
  * back to the current product cost. A zero frozen cost (prepared
@@ -62,7 +66,7 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
  * - The worked case: reversal 91.87, GL inventory 183.75.
  * - Sequential partial returns telescope to the posted COGS.
  * - A full return nets COGS to zero.
- * - An unlinked return keeps the plain computation.
+ * - An unlinked return is refused at approval with RETURN_REQUIRES_SALE_ID (no stock, no journal, stays pending).
  * - A damaged-location return keeps the plain computation.
  * - An ambiguous differing-cost line keeps the plain computation.
  * - A moved current cost does not move the reversal: the frozen
@@ -493,7 +497,10 @@ async function main(): Promise<void> {
     }
   }
 
-  // Case 4: an unlinked return keeps the plain computation.
+  // Case 4: an unlinked return is refused at approval
+  // (INV-VAN-RETURN-UNLINKED-UI-REMOVED): no sale link, no payout —
+  // it stays pending for a supervisor to reject, moves no stock and
+  // posts no journal.
   {
     const { pg, db } = await makeDb();
     try {
@@ -511,10 +518,24 @@ async function main(): Promise<void> {
         totalAmount: 40,
         items: [{ productId: 100, qty: 2, unitPrice: 20 }],
       });
-      await returns.approveFieldReturn('t1', 'a1', 1, 1);
-      const ret = await journalByCode(db, 'van_field_return', 1);
-      assert.equal(ret.get('1140')?.debit, 32);
-      assert.equal(ret.get('5100')?.credit, 32);
+      await assert.rejects(
+        () => returns.approveFieldReturn('t1', 'a1', 1, 1),
+        (err: any) => err.code === 'RETURN_REQUIRES_SALE_ID',
+        'an unlinked return must fail closed, never approve with the plain computation',
+      );
+      const pending = await (db as any)
+        .selectFrom('van_field_returns')
+        .select(['status'])
+        .where('id', '=', 1)
+        .executeTakeFirst();
+      assert.equal(pending.status, 'pending_approval');
+      assert.equal(await locationQty(db, 900), 6);
+      const entries = await (db as any)
+        .selectFrom('journal_entries')
+        .select(['id'])
+        .where('source_type', '=', 'van_field_return')
+        .execute();
+      assert.equal(entries.length, 0);
     } finally {
       await db.destroy();
     }
