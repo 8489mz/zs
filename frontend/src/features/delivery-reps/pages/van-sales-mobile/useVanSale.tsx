@@ -10,6 +10,7 @@ import { useMutation, type QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 import { useServerClock } from '@/shared/hooks/use-server-clock';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
+import { applySaleToTripCache } from '@/features/delivery-reps/pages/van-sales-mobile/van-trip-kpi';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { Button } from '@/shared/ui/button';
 import { ReceiptIcon } from '@/shared/components/icons/AppIcons';
@@ -437,6 +438,22 @@ export function useVanSale({
       }
     },
     onSuccess: (res: any) => {
+      // INV-VAN-PORTAL-KPI-STRIP-LAG: apply the just-completed sale
+      // to the cached trip row at once, before the invalidation
+      // below — the strip reads that row, and a refetch that misses
+      // would otherwise leave it one sale behind for up to 60s.
+      // The bump keys on the money the result says moved, so a
+      // deduped reply (0/0) and an offline sale (already bumped in
+      // the snapshot) change nothing; the bumped row is also written
+      // to the offline snapshot, so a refetch that falls back to it
+      // still shows the sale. The invalidation that follows
+      // refetches and the server row confirms or corrects the bump.
+      const prevTrip = queryClient.getQueryData<VanActiveTripResponse>(['van-sales-active-trip']);
+      const bumpedTrip = applySaleToTripCache(prevTrip, res);
+      if (bumpedTrip && bumpedTrip !== prevTrip) {
+        queryClient.setQueryData(['van-sales-active-trip'], bumpedTrip);
+        void vanOfflineDb.saveSnapshot(bumpedTrip, session);
+      }
       vanOfflineDb.getPendingCount().then(setPendingSyncCount);
       const isOff = res?.isOffline;
       if (isOff) {
