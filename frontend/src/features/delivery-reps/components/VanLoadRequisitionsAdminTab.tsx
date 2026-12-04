@@ -76,11 +76,17 @@ export function VanLoadRequisitionsAdminTab() {
     refetchInterval: 15000,
   });
 
-  // Query all requisitions for stable KPI statistics across filters
+  // Query all requisitions for stable KPI statistics across filters.
+  // INV-VAN-LOAD-PERMIT-COUNTERS-FRESH: this query had no refetch
+  // interval and no mutation ever invalidated its key, so the counters
+  // stayed frozen at their mount-time values (0 on a fresh open) until
+  // a manual refresh — it refetches every 15s like the list query, and
+  // every requisition mutation invalidates this key on success.
   const { data: allRequisitions = [] } = useQuery<VanLoadRequisitionRecord[]>({
     queryKey: ['van-admin-load-requisitions-all-stats'],
     queryFn: () => vanSalesApi.listAdminRequisitions(),
     staleTime: 15_000,
+    refetchInterval: 15_000,
   });
 
   const statsSource = allRequisitions.length > 0 ? allRequisitions : requisitions;
@@ -152,7 +158,11 @@ export function VanLoadRequisitionsAdminTab() {
         pendingCount={pendingReqs.length}
         dispatchedCount={dispatchedReqs.length}
         rejectedCount={rejectedReqs.length}
-        totalCount={requisitions.length}
+        // INV-VAN-LOAD-PERMIT-COUNTERS-FRESH: the total is a counter
+        // over ALL permits, so it reads the same unfiltered stats
+        // source as the three status counters — the filtered list
+        // shrank it under a status filter.
+        totalCount={statsSource.length}
       />
       <RequisitionsFilterBar
         statusFilter={statusFilter}
@@ -161,7 +171,7 @@ export function VanLoadRequisitionsAdminTab() {
         onManualRefresh={handleManualRefresh}
         onCreateClick={() => setViewMode('create')}
         pendingCount={pendingReqs.length}
-        totalCount={requisitions.length}
+        totalCount={statsSource.length}
       />
 
       <RequisitionsTable

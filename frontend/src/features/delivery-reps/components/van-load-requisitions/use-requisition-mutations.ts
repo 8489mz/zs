@@ -55,6 +55,10 @@ export function useRequisitionMutations({
     onSuccess: () => {
       toast.success('تم حفظ تعديل أصناف وكميات إذن التحميل بنجاح');
       queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions'] });
+      // INV-VAN-LOAD-PERMIT-COUNTERS-FRESH: the KPI counters derive
+      // from the unfiltered stats query, so every requisition
+      // mutation invalidates its key too — never the list key alone.
+      queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions-all-stats'] });
     },
     onError: (err: any) => {
       toast.error(err?.message || 'فشل تحديث كميات الطلب');
@@ -76,6 +80,10 @@ export function useRequisitionMutations({
       // count — without this the pending-loads badge stays stale until a
       // manual refresh.
       queryClient.invalidateQueries({ queryKey: ['van-admin-pending-requisitions-badge'] });
+      // INV-VAN-LOAD-PERMIT-COUNTERS-FRESH: dispatch moves a permit
+      // pending -> dispatched, so the stats query behind the KPI
+      // counters must refetch too.
+      queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions-all-stats'] });
       setSelectedReq(null);
     },
     onError: (err: any) => {
@@ -92,6 +100,10 @@ export function useRequisitionMutations({
       // INV-VAN-ADMIN-INVALIDATIONS (P10): a rejection also changes the
       // pending count behind the badge.
       queryClient.invalidateQueries({ queryKey: ['van-admin-pending-requisitions-badge'] });
+      // INV-VAN-LOAD-PERMIT-COUNTERS-FRESH: rejection moves a permit
+      // pending -> rejected, so the stats query behind the KPI
+      // counters must refetch too.
+      queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions-all-stats'] });
       setSelectedReq(null);
       setRejectModalReq(null);
       setRejectReasonInput('');
@@ -110,6 +122,10 @@ export function useRequisitionMutations({
       // INV-VAN-ADMIN-INVALIDATIONS (P10): deleting a pending requisition
       // also changes the pending count behind the badge.
       queryClient.invalidateQueries({ queryKey: ['van-admin-pending-requisitions-badge'] });
+      // INV-VAN-LOAD-PERMIT-COUNTERS-FRESH: deleting a permit removes
+      // it from the counts, so the stats query behind the KPI
+      // counters must refetch too.
+      queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions-all-stats'] });
       setSelectedReq(null);
     },
     onError: (err: any) => {

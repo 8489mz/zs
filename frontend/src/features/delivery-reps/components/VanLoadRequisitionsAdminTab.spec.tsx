@@ -33,13 +33,36 @@
  * غير مسموح إرساله"; the retry succeeded only because it reached
  * the id-only dispatch path without the review call). The payload
  * builder must strip every display field.
+ *
+ * WHAT IS PINNED HERE TOO (INV-VAN-LOAD-PERMIT-COUNTERS-FRESH, P1 #4):
+ * the KPI counters (pending / dispatched / rejected / total) were stuck
+ * at their mount-time values — the unfiltered stats query behind them
+ * had no refetchInterval and no mutation ever invalidated its key, so
+ * dispatching, rejecting, deleting, or creating a permit left the
+ * counters frozen (0 on a fresh open) until a manual refresh; and the
+ * total counter read the status-filtered list, so it shrank under a
+ * filter. The fix: the stats query refetches every 15s, every
+ * requisition mutation invalidates the stats key on success, and all
+ * four counters derive from the same unfiltered stats source.
+ * - Cases 1–3: dispatch / reject / delete invalidate the stats key.
+ * - Case 4: review (quantities-only) invalidates the stats key too.
+ * - Case 5: the KPI cards read the unfiltered stats source (2 pending
+ *   / 1 dispatched / 3 rejected / 6 total from a 6-row stats set).
+ * - Case 6: with a status filter applied the table shows only the
+ *   filtered rows while the total and the pending card stay unfiltered.
+ * - Case 7: the stats query carries refetchInterval: 15_000 (source
+ *   pin — the interval itself is not observable inside a short test).
  */
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { ReactNode } from 'react';
 import { VanLoadRequisitionsAdminTab } from './VanLoadRequisitionsAdminTab';
 import { createTestQueryClient } from '@/test/test-query-client';
 import { useAdminRequisitionReview } from './van-load-requisitions/use-admin-requisition-review';
+import { useRequisitionMutations } from './van-load-requisitions/use-requisition-mutations';
 
 // jsdom has no Element.scrollIntoView; the shared CustomSelect calls it
 // when its dropdown opens.
@@ -52,6 +75,7 @@ const {
   mockDispatch,
   mockReject,
   mockDelete,
+  mockReview,
   mockSystemConfirm,
 } = vi.hoisted(() => ({
   mockListRequisitions: vi.fn(),
@@ -60,6 +84,7 @@ const {
   mockDispatch: vi.fn(),
   mockReject: vi.fn(),
   mockDelete: vi.fn(),
+  mockReview: vi.fn(),
   mockSystemConfirm: vi.fn(),
 }));
 
@@ -82,7 +107,7 @@ vi.mock('../api/van-sales.api', async (importOriginal) => {
       dispatchRequisition: mockDispatch,
       rejectRequisition: mockReject,
       deleteRequisition: mockDelete,
-      reviewRequisition: vi.fn(),
+      reviewRequisition: mockReview,
     },
   };
 });
@@ -290,5 +315,150 @@ describe('requisitions list shows the APPROVED qty, not the requested qty (INV-V
     const row = (await screen.findByText('REQ-261113-0002')).closest('tr') as HTMLElement;
     expect(within(row).getByText('70 قطعة')).toBeTruthy();
     expect(within(row).getByText('1 صنف')).toBeTruthy();
+  });
+});
+
+describe('load-permit counters stay fresh (INV-VAN-LOAD-PERMIT-COUNTERS-FRESH)', () => {
+  const STATS_KEY = 'van-admin-load-requisitions-all-stats';
+
+  // 2 pending + 1 dispatched + 3 rejected = 6 total, so every counter
+  // has a distinct value and a filtered-list total cannot pass by luck.
+  const mixedReqs: any[] = [
+    { ...pendingReq, id: 11, docNo: 'REQ-261203-0011', status: 'pending' },
+    { ...pendingReq, id: 12, docNo: 'REQ-261203-0012', status: 'pending' },
+    { ...pendingReq, id: 13, docNo: 'REQ-261203-0013', status: 'dispatched' },
+    { ...pendingReq, id: 14, docNo: 'REQ-261203-0014', status: 'rejected' },
+    { ...pendingReq, id: 15, docNo: 'REQ-261203-0015', status: 'rejected' },
+    { ...pendingReq, id: 16, docNo: 'REQ-261203-0016', status: 'rejected' },
+  ];
+
+  function renderTabWithMixedReqs() {
+    const queryClient = createTestQueryClient();
+    // The list query passes { status } (undefined when unfiltered);
+    // the stats query passes nothing — both must see the full set
+    // unless a real status filter is applied.
+    mockListRequisitions.mockImplementation((filters?: { status?: string }) =>
+      Promise.resolve(
+        filters?.status ? mixedReqs.filter((r) => r.status === filters.status) : mixedReqs,
+      ),
+    );
+    mockGetWarehouses.mockResolvedValue([]);
+    mockGetProducts.mockResolvedValue([]);
+    mockDispatch.mockResolvedValue({ ok: true, requisitionId: 13, tripId: 10, docNo: 'REQ-261203-0013' });
+    mockReject.mockResolvedValue({ ok: true, requisitionId: 11, status: 'rejected' });
+    mockDelete.mockResolvedValue({ ok: true, requisitionId: 11, docNo: 'REQ-261203-0011' });
+    mockSystemConfirm.mockResolvedValue(true);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <VanLoadRequisitionsAdminTab />
+      </QueryClientProvider>,
+    );
+  }
+
+  const kpiCardFor = (label: string) => screen.getByText(label).closest('div') as HTMLElement;
+
+  it('case 1: dispatching a requisition invalidates the stats key', async () => {
+    const { invalidateSpy } = renderTab();
+    await screen.findByText('REQ-261113-0002');
+    fireEvent.click(screen.getByRole('button', { name: 'صرف' }));
+    await waitFor(() => expect(mockDispatch).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STATS_KEY] }),
+    );
+  });
+
+  it('case 2: rejecting a requisition invalidates the stats key', async () => {
+    const { invalidateSpy } = renderTab();
+    await screen.findByText('REQ-261113-0002');
+    fireEvent.click(screen.getByRole('button', { name: 'رفض' }));
+    await screen.findByText('تأكيد رفض الإذن');
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد رفض الإذن' }));
+    await waitFor(() => expect(mockReject).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STATS_KEY] }),
+    );
+  });
+
+  it('case 3: deleting a requisition invalidates the stats key', async () => {
+    const { invalidateSpy } = renderTab();
+    await screen.findByText('REQ-261113-0002');
+    fireEvent.click(screen.getByTitle('حذف الطلب نهائياً'));
+    await waitFor(() => expect(mockDelete).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STATS_KEY] }),
+    );
+  });
+
+  it('case 4: saving reviewed quantities invalidates the stats key', async () => {
+    const queryClient = createTestQueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    mockReview.mockResolvedValue({ ok: true });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () =>
+        useRequisitionMutations({
+          selectedReq: pendingReq,
+          reviewLines: [
+            {
+              productId: 1,
+              productName: 'صنف اختبار جملة أ',
+              requestedQty: 70,
+              approvedQty: 70,
+              warehouseAvailQty: 100,
+            },
+          ],
+          formatReviewLinesForPayload: (lines) =>
+            lines.map((l) => ({ productId: l.productId, qty: l.approvedQty })),
+          adminNotes: '',
+          activeWarehouseId: 1,
+          adminWarehouses: [],
+          rejectModalReq: null,
+          rejectReasonInput: '',
+          setSelectedReq: vi.fn(),
+          setRejectModalReq: vi.fn(),
+          setRejectReasonInput: vi.fn(),
+        }),
+      { wrapper },
+    );
+    await act(async () => {
+      await result.current.reviewMutation.mutateAsync({
+        id: 2,
+        items: [{ productId: 1, qty: 70 }],
+      });
+    });
+    expect(mockReview).toHaveBeenCalled();
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STATS_KEY] });
+  });
+
+  it('case 5: the KPI counters derive from the unfiltered stats source', async () => {
+    renderTabWithMixedReqs();
+    await screen.findByText('REQ-261203-0011');
+    expect(kpiCardFor('طلبات قيد المراجعة والصرف').textContent).toContain('2 طلب تحميل');
+    expect(kpiCardFor('طلبات تم صرفها وبدء رحلتها').textContent).toContain('1 رحلة منطلقة');
+    expect(kpiCardFor('طلبات تحميل مرفوضة').textContent).toContain('3 طلب');
+    expect(kpiCardFor('إجمالي أذونات التحميل المسجلة').textContent).toContain('6 إذن');
+  });
+
+  it('case 6: the total stays unfiltered when a status filter is applied', async () => {
+    renderTabWithMixedReqs();
+    await screen.findByText('REQ-261203-0011');
+    fireEvent.click(screen.getByRole('button', { name: 'تم الصرف' }));
+    // The table now shows only the dispatched row…
+    await waitFor(() => expect(screen.queryByText('REQ-261203-0011')).toBeNull());
+    expect(screen.getByText('REQ-261203-0013')).toBeTruthy();
+    // …while the total and the pending card still count all permits.
+    expect(screen.getByText(/إجمالي السجلات:/).textContent).toContain('6');
+    expect(kpiCardFor('طلبات قيد المراجعة والصرف').textContent).toContain('2 طلب تحميل');
+    expect(kpiCardFor('إجمالي أذونات التحميل المسجلة').textContent).toContain('6 إذن');
+  });
+
+  it('case 7: the stats query refetches on a 15s interval (source pin)', () => {
+    const src = fs.readFileSync(path.resolve(__dirname, './VanLoadRequisitionsAdminTab.tsx'), 'utf8');
+    const start = src.indexOf("queryKey: ['van-admin-load-requisitions-all-stats']");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const block = src.slice(start, start + 400);
+    expect(block).toContain('refetchInterval: 15_000');
   });
 });

@@ -151,6 +151,11 @@ export function DriverNewLoadRequisitionView({
       const repName = rep?.name || 'المندوب';
       queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions'] });
       queryClient.invalidateQueries({ queryKey: ['van-sales-admin-trips'] });
+      // INV-VAN-LOAD-PERMIT-COUNTERS-FRESH: creating a permit adds one
+      // to the counts (pending, or dispatched when created with
+      // immediate dispatch), so the stats query behind the KPI
+      // counters must refetch too.
+      queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions-all-stats'] });
       setAdminSubmitResult({
         docNo: res.docNo,
         dispatched: res.dispatched,
