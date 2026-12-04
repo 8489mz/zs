@@ -6,7 +6,9 @@ import { currencyMoneyDigits } from '../../../accounting/engines/money-minor-uni
 import { normalizeCustomerCode, getCustomerRepBalancesMap } from '../van-common.util';
 import {
   extractCoordinatesFromCustomerLocation,
+  type GeofenceEvaluationResult,
   evaluateGeofenceCompliance,
+  computeGeofenceComplianceRate,
   extractAssignedRepIds,
 } from '../../rep-target.engine';
 import { extractCustomerVisitDays, normalizeDayKey, DAY_KEY_TO_ARABIC } from '../../van-routes-schedule.util';
@@ -87,6 +89,7 @@ export class VanRoutesSupervisorSlice {
 
     let geofenceCompliantCount = 0;
     let geofenceViolationsCount = 0;
+    const geofenceEvaluations: Array<Pick<GeofenceEvaluationResult, 'status'>> = [];
     for (const v of allVisitsKpi) {
       const custCoords = extractCoordinatesFromCustomerLocation({ metadata: v.customerMetadata });
       const geo = evaluateGeofenceCompliance({
@@ -96,9 +99,15 @@ export class VanRoutesSupervisorSlice {
         customerLng: custCoords?.lng ?? null,
         maxAllowedMeters: 300,
       });
+      geofenceEvaluations.push({ status: geo.status });
       if (geo.status === 'within_geofence') geofenceCompliantCount++;
       else if (geo.status === 'outside_geofence') geofenceViolationsCount++;
     }
+    // The rate runs over evaluated visits only: a visit with no rep
+    // GPS or no shop coordinates is unevaluated, never a pass or a
+    // breach. With no evaluated visit the rate is null, never a
+    // default 100.
+    const geofenceRate = computeGeofenceComplianceRate(geofenceEvaluations);
 
     const reasonsMap: Record<string, number> = {
       no_cash: 0,
@@ -139,6 +148,8 @@ export class VanRoutesSupervisorSlice {
       strikeRate,
       geofenceCompliantCount,
       geofenceViolationsCount,
+      geofenceComplianceRate: geofenceRate.geofenceComplianceRate,
+      unevaluatedCount: geofenceRate.unevaluatedCount,
       negativeReasonsBreakdown: reasonsMap,
       repeatedNegativeCustomersCount,
       totalFuelLiters,

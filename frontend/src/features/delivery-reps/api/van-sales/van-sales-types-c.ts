@@ -239,7 +239,8 @@ export interface SupervisorRouteKpiSummary {
   strikeRate: number;
   withinGeofenceCount?: number;
   outOfGeofenceCount?: number;
-  geofenceComplianceRate?: number;
+  geofenceComplianceRate?: number | null;
+  unevaluatedCount?: number;
   negativeReasonsBreakdown: Record<string, number>;
   repeatedNegativeCustomersCount: number;
   totalFuelLiters: number;

@@ -39,6 +39,8 @@ export {
   calculateHaversineDistanceMeters,
   type GeofenceEvaluationResult,
   evaluateGeofenceCompliance,
+  type GeofenceComplianceRateResult,
+  computeGeofenceComplianceRate,
 } from './rep-target/rep-geo.slice';
 export { type BatchExpiryStatusResult, evaluateBatchExpiryStatus } from './rep-target/batch-expiry.slice';
 export {

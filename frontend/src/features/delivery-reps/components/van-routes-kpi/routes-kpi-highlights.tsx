@@ -57,10 +57,11 @@ export function RoutesKpiHighlights({
       >
         <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#4338ca', display: 'block' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s11', __t('delivery_reps.van_routes_kpi_admin_tab.s11', "الالتزام بالنطاق الجغرافي (Geofence)"))}</span>
         <span style={{ fontSize: '22px', fontWeight: 900, color: '#170e5e', display: 'block', marginTop: '4px' }}>
-          {kpiData?.geofenceComplianceRate ?? 100}%
+          {kpiData?.geofenceComplianceRate == null ? '—' : `${kpiData.geofenceComplianceRate}%`}
         </span>
         <span style={{ fontSize: '11px', color: '#64748b' }}>
           {__t('delivery_reps.van_routes_kpi_admin_tab.s12', __t('delivery_reps.van_routes_kpi_admin_tab.s12', "ضمن 300م:"))} {kpiData?.withinGeofenceCount ?? 0} {__t('delivery_reps.van_routes_kpi_admin_tab.s13', __t('delivery_reps.van_routes_kpi_admin_tab.s13', "• خارج النطاق:"))} {kpiData?.outOfGeofenceCount ?? 0}
+          {(kpiData?.unevaluatedCount ?? 0) > 0 ? ` • غير مقيَّمة: ${kpiData?.unevaluatedCount}` : ''}
         </span>
       </div>
 

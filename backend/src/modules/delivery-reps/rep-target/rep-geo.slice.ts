@@ -138,3 +138,41 @@ export function evaluateGeofenceCompliance(params: {
     maxAllowedMeters,
   };
 }
+
+export interface GeofenceComplianceRateResult {
+  geofenceComplianceRate: number | null;
+  withinGeofenceCount: number;
+  outOfGeofenceCount: number;
+  unevaluatedCount: number;
+}
+
+/**
+ * Computes the routes geofence compliance rate over evaluated visits
+ * only. A visit whose evaluation is neither within nor outside the
+ * geofence (no rep GPS, no shop coordinates) is unevaluated: it is
+ * not a pass and not a breach, it is excluded from the denominator
+ * and counted separately. When no visit was evaluated the rate is
+ * null — never a default 100 and never 0 — so the caller renders
+ * "—" instead of a measured-looking number. Rounds to one decimal,
+ * like the KPI strike rate.
+ */
+export function computeGeofenceComplianceRate(
+  evaluations: Array<Pick<GeofenceEvaluationResult, 'status'>>,
+): GeofenceComplianceRateResult {
+  let withinGeofenceCount = 0;
+  let outOfGeofenceCount = 0;
+  let unevaluatedCount = 0;
+  for (const evaluation of evaluations) {
+    if (evaluation.status === 'within_geofence') withinGeofenceCount++;
+    else if (evaluation.status === 'outside_geofence') outOfGeofenceCount++;
+    else unevaluatedCount++;
+  }
+  const evaluatedCount = withinGeofenceCount + outOfGeofenceCount;
+  return {
+    geofenceComplianceRate:
+      evaluatedCount > 0 ? Number(((withinGeofenceCount / evaluatedCount) * 100).toFixed(1)) : null,
+    withinGeofenceCount,
+    outOfGeofenceCount,
+    unevaluatedCount,
+  };
+}
