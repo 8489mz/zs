@@ -70,6 +70,24 @@ import { recordStockMovement } from '../../../common/utils/stock-movement-writer
 import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { ProductOfferColumnCapabilities, ProductWriteExecutor } from './catalog-product-types';
 
+/**
+ * INV-PRODUCT-ZERO-PRICE-WARN: the four sale tiers that price a sale —
+ * retail, wholesale, half-wholesale, credit. A draft has no selling
+ * price when every one of them is 0 or unset. The consumer price is NOT
+ * a sale tier (no sale path prices from it), and the cost price is NOT
+ * one either (zero cost stays allowed for gifted stock / samples).
+ */
+export function productDraftHasNoSellingPrice(draft: {
+  retailPrice?: number | null;
+  wholesalePrice?: number | null;
+  halfWholesalePrice?: number | null;
+  creditPrice?: number | null;
+}): boolean {
+  return [draft.retailPrice, draft.wholesalePrice, draft.halfWholesalePrice, draft.creditPrice].every(
+    (price) => price === undefined || price === null || Number(price) <= 0,
+  );
+}
+
 export interface CatalogProductWriteDeps {
   db: Kysely<Database>;
   audit: AuditService;
@@ -321,6 +339,7 @@ export class CatalogProductWriteService {
       isVegetarian: Boolean(payload.isVegetarian),
       isGlutenFree: Boolean(payload.isGlutenFree),
       isHighRiskShrinkage: payload.isHighRiskShrinkage === undefined ? undefined : Boolean(payload.isHighRiskShrinkage),
+      confirmZeroPrice: payload.confirmZeroPrice === undefined ? undefined : Boolean(payload.confirmZeroPrice),
     };
   }
 
@@ -545,6 +564,23 @@ export class CatalogProductWriteService {
           return draft;
         })
       : [normalized];
+
+    // INV-PRODUCT-ZERO-PRICE-WARN: a saleable product whose every
+    // selling tier is 0 or unset is refused unless the caller confirms
+    // explicitly (confirmZeroPrice). Raw materials are never sold and
+    // carry no selling tiers by design, so they are exempt; zero COST
+    // stays allowed — only the selling tiers gate. Checked per fashion
+    // draft: a variant's own retail or wholesale price counts for it.
+    if (normalized.itemType !== 'raw_material' && !normalized.confirmZeroPrice) {
+      const zeroPriceDraft = drafts.find((draft) => productDraftHasNoSellingPrice(draft));
+      if (zeroPriceDraft) {
+        throw new AppError(
+          `الصنف "${zeroPriceDraft.name}" بلا سعر بيع: كل مستويات البيع (قطاعي / جملة / نصف جملة / آجل) صفر أو غير مضبوطة. أكّد الإنشاء صراحةً أو أدخل سعر بيع.`,
+          'PRODUCT_ZERO_PRICE_CONFIRM_REQUIRED',
+          400,
+        );
+      }
+    }
 
     await this.ensureStyleCodeAvailable(normalized.styleCode, normalized.itemKind, actor, [], drafts);
     this.ensureAdvancedOffersSupported(normalized, await this.getProductOfferColumnCapabilities());

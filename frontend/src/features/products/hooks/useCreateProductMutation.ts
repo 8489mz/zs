@@ -4,13 +4,45 @@ import { productsApi } from '@/features/products/api/products.api';
 import { bomsApi } from '@/shared/api/boms.api';
 import { extractCreatedEntityId } from '@/lib/api/extract-created-entity-id';
 import { getFriendlyApiErrorMessage } from '@/lib/errors';
-import { toast } from '@/shared/components/system-alert';
+import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { normalizeArabicInput, normalizeArabicSearchKey } from '@/lib/arabic-normalization';
 import type { ProductUnit } from '@/types/domain';
 import type { ProductFormOutput } from '@/features/products/schemas/product.schema';
 import { normalizeProductUnits } from '@/features/products/components/ProductUnitsEditor';
 import { normalizeNumericStyleCode } from '@/features/products/lib/style-code';
 import { splitFashionTokens, type FashionVariantDraft } from '@/features/products/components/fashion-variants.utils';
+
+/** Sentinel thrown when the user declines the zero-price confirm: the
+ * save is aborted silently (no error toast for a deliberate cancel). */
+export const ZERO_PRICE_CONFIRM_DECLINED = 'ZERO_PRICE_CONFIRM_DECLINED';
+
+export type ZeroPricePayloadShape = {
+  itemType?: string;
+  retailPrice?: number | null;
+  wholesalePrice?: number | null;
+  halfWholesalePrice?: number | null;
+  creditPrice?: number | null;
+  fashionVariants?: Array<{ retailPrice?: number | null; wholesalePrice?: number | null }>;
+};
+
+// INV-PRODUCT-ZERO-PRICE-WARN: the client mirror of the server gate —
+// the payload has no selling price when every sale tier (retail,
+// wholesale, half-wholesale, credit) is 0 or unset, checked per
+// fashion draft (a variant's own retail/wholesale counts for it, and
+// the parent half-wholesale/credit carry into every draft). Raw
+// materials are never sold and carry no selling tiers by design.
+export function isZeroPriceProductPayload(payload: ZeroPricePayloadShape): boolean {
+  if (payload.itemType === 'raw_material') return false;
+  const tierIsZero = (value: number | null | undefined) => value == null || Number(value) <= 0;
+  if (!tierIsZero(payload.halfWholesalePrice) || !tierIsZero(payload.creditPrice)) return false;
+  const variants = Array.isArray(payload.fashionVariants) ? payload.fashionVariants : [];
+  if (!variants.length) return tierIsZero(payload.retailPrice) && tierIsZero(payload.wholesalePrice);
+  return variants.every(
+    (variant) =>
+      tierIsZero(variant.retailPrice ?? payload.retailPrice) &&
+      tierIsZero(variant.wholesalePrice ?? payload.wholesalePrice),
+  );
+}
 
 export type ProductFormValues = ProductFormOutput & {
   units?: ProductUnit[];
@@ -113,7 +145,23 @@ export function useCreateProductMutation(onSuccess?: (productId: string, name: s
 
   return useMutation({
     mutationFn: async (values: ProductFormValues) => {
-      const result = await productsApi.create(buildProductPayload(values));
+      const payload = buildProductPayload(values);
+      // INV-PRODUCT-ZERO-PRICE-WARN: explicit confirm before a
+      // price-less product is created; the server refuses the same
+      // payload without confirmZeroPrice.
+      if (isZeroPriceProductPayload(payload)) {
+        const confirmed = await systemConfirm({
+          title: 'صنف بلا سعر بيع',
+          message:
+            'كل مستويات البيع (قطاعي / جملة / نصف جملة / آجل) صفر أو غير مضبوطة لهذا الصنف. سيُحفظ الصنف بلا سعر بيع ولن يمكن بيعه بسعر من الفان أو الكاشير — هل تريد المتابعة؟',
+          confirmText: 'نعم، حفظ بلا سعر',
+          cancelText: 'تراجع',
+          variant: 'warning',
+        });
+        if (!confirmed) throw new Error(ZERO_PRICE_CONFIRM_DECLINED);
+        (payload as Record<string, unknown>).confirmZeroPrice = true;
+      }
+      const result = await productsApi.create(payload);
       const productId = extractCreatedEntityId(result);
 
       if (values.isCombo && values.comboComponents && values.comboComponents.length > 0 && productId) {
@@ -156,6 +204,9 @@ export function useCreateProductMutation(onSuccess?: (productId: string, name: s
       }
     },
     onError: (error) => {
+      // A declined zero-price confirm aborts the save silently: the
+      // user already chose to stop, so no error toast.
+      if (error instanceof Error && error.message === ZERO_PRICE_CONFIRM_DECLINED) return;
       const msg = getFriendlyApiErrorMessage(error, 'تعذر حفظ الصنف. برجاء التحقق من صحة البيانات والمحاولة مرة أخرى.');
       toast.error(msg);
     }

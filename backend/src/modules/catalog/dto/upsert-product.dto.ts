@@ -367,6 +367,15 @@ export class UpsertProductDto {
   @Type(() => Boolean)
   @IsBoolean()
   isHighRiskShrinkage?: boolean;
+
+  // Explicit confirmation that the caller knowingly creates a product
+  // with no selling price (all sale tiers 0/unset). The server refuses
+  // such a create without it; the products workspace asks the user and
+  // resends with this flag.
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  confirmZeroPrice?: boolean;
 }
 
 export type NormalizedProductUnit = {
@@ -484,4 +493,5 @@ export type NormalizedUpsertProduct = {
   isVegetarian?: boolean;
   isGlutenFree?: boolean;
   isHighRiskShrinkage?: boolean;
+  confirmZeroPrice?: boolean;
 };

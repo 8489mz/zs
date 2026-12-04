@@ -608,6 +608,16 @@ export class ExecuteFieldSaleInternalSlice {
           }
         }
 
+        // INV-VAN-ZERO-PRICE-SALE-BLOCK: the POS mirror — a non-bonus
+        // line whose final unitPrice is 0 or below is refused, never
+        // posted. A catalog-derived 0 (every sale tier 0/unset, no
+        // client price) used to post a 0-total sale while deducting
+        // stock. Bonus lines are exempt: their 0 is the bonus itself,
+        // owned by the BOGO-or-PIN gate above.
+        if (!isBonus && unitPrice <= 0) {
+          throw new AppError('Sale item price must be greater than zero', 'INVALID_SALE_PRICE', 400);
+        }
+
         // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the explicit
         // per-line discount, enforced against the ONE tenant cap.
         // The rep's discount on a line is the lowered-price delta

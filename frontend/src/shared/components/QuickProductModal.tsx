@@ -12,7 +12,7 @@ import { useCategoriesQuery, useLocationsQuery, useProductsQuery } from '@/share
 import { sharedProductsApi } from '@/shared/api/products';
 import { invalidateCatalogDomain } from '@/app/query-invalidation';
 import type { Product } from '@/types/domain';
-import { systemAlert } from '@/shared/components/system-alert';
+import { systemAlert, systemConfirm } from '@/shared/components/system-alert';
 
 const quickProductSchema = z.object({
   name: z.string().min(1, 'اسم الصنف أو الخدمة مطلوب'),
@@ -165,6 +165,27 @@ function QuickProductModalContent({ isOpen, onClose, initialName = '', itemType,
         units
       };
 
+      // INV-PRODUCT-ZERO-PRICE-WARN: explicit confirm before a
+      // price-less product is created; raw materials are exempt (the
+      // server gate skips them too). This modal collects only the
+      // retail/wholesale tiers, so both at 0 is the whole check.
+      if (
+        itemType !== 'raw_material' &&
+        Number(payload.retailPrice || 0) <= 0 &&
+        Number(payload.wholesalePrice || 0) <= 0
+      ) {
+        const confirmed = await systemConfirm({
+          title: 'صنف بلا سعر بيع',
+          message:
+            'كل مستويات البيع (قطاعي / جملة) صفر أو غير مضبوطة لهذا الصنف. سيُحفظ الصنف بلا سعر بيع ولن يمكن بيعه بسعر من الفان أو الكاشير — هل تريد المتابعة؟',
+          confirmText: 'نعم، حفظ بلا سعر',
+          cancelText: 'تراجع',
+          variant: 'warning',
+        });
+        if (!confirmed) throw new Error('ZERO_PRICE_CONFIRM_DECLINED');
+        (payload as Record<string, unknown>).confirmZeroPrice = true;
+      }
+
       try {
         return (await sharedProductsApi.create(payload)) as { id: number; products?: Product[]; existingProduct?: Product };
       } catch (err: any) {
@@ -219,6 +240,9 @@ function QuickProductModalContent({ isOpen, onClose, initialName = '', itemType,
       onClose();
     },
     onError: (err: any) => {
+      // A declined zero-price confirm aborts the save silently: the
+      // user already chose to stop, so no alert.
+      if (String(err?.message || '') === 'ZERO_PRICE_CONFIRM_DECLINED') return;
       systemAlert(err?.response?.data?.message || err?.message || 'حدث خطأ أثناء حفظ الصنف. تأكد من صحة البيانات.');
     }
   });

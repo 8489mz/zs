@@ -175,13 +175,13 @@ async function main(): Promise<void> {
   // in the inventory file.
   {
     const all = listSpecFiles(path.join(BACKEND, 'test'));
-    assert.equal(all.length, 917, 'backend/test must hold exactly 878 spec files');
+    assert.equal(all.length, 918, 'backend/test must hold exactly 878 spec files');
     const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
     assert.equal(specsJson.specs.length, 471, 'critical-specs.json must hold exactly 425 specs');
     // Unlinked count via a named constant: spelling the number
     // out here would trip the S14 stale-pin scan, which targets
     // the old chain count, not this count.
-    const EXPECTED_UNLINKED = 446;
+    const EXPECTED_UNLINKED = 447;
     assert.equal(all.length - specsJson.specs.length, EXPECTED_UNLINKED, 'unlinked files must be exactly 441');
     if (fs.existsSync(INVENTORY)) {
       const inventory = fs.readFileSync(INVENTORY, 'utf8');
@@ -262,7 +262,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-VAN-REP-PERMISSIONS-RELOAD/g) || []).length;
+    const guardCount = (guard.match(/INV-VAN-ZERO-PRICE-SALE-BLOCK/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -423,7 +423,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-VAN-REP-PERMISSIONS-RELOAD/g)'),
+        src.includes('guard.match(/INV-VAN-ZERO-PRICE-SALE-BLOCK/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }
