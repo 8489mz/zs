@@ -36,8 +36,24 @@
  * even though an unlinked return can no longer be submitted under the
  * linkage lock — whether the picker should stay or go is an open
  * product question, not decided by this repair.
+ *
+ * WC2d (INV-VAN-OVER-COLLECTION-FUEL-GUARDS): the collection box
+ * accepted 9,999 against a 460 debt with no warning and a live proof
+ * button — the server refuses with 422, but the UI invited the attempt
+ * (live emad trial 2026-12-03, customer C-3069 owes 460).
+ * - Case 9: amount 9,999 vs debt 460 -> inline over-debt error shown,
+ *   proof button disabled, no submit.
+ * - Case 10: amount 460.01 vs debt 460 -> same block (strictly above).
+ * - Case 11: amount 460 exactly (full payment) -> no error, proof
+ *   button enabled, submit fires once.
+ * - Case 12: amount 400 (partial) -> no error, proof button enabled.
+ *
+ * NOT DRIVEN (WC2d): the server-side 422 refusal itself (already
+ * live-confirmed); a zero/credit balance is unchanged — the guard only
+ * fires on a positive balance, so no new block is invented there.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { VanCollectionTab } from './VanCollectionTab';
@@ -48,9 +64,10 @@ import { toast } from '@/shared/components/system-alert';
 // when its dropdown opens.
 window.HTMLElement.prototype.scrollIntoView = vi.fn() as unknown as typeof window.HTMLElement.prototype.scrollIntoView;
 
-const { mockGetEligibleSales, mockSubmitReturn } = vi.hoisted(() => ({
+const { mockGetEligibleSales, mockSubmitReturn, mockSubmitCollection } = vi.hoisted(() => ({
   mockGetEligibleSales: vi.fn(),
   mockSubmitReturn: vi.fn(),
+  mockSubmitCollection: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -303,5 +320,80 @@ describe('VanCollectionTab unlinked return picker (P6)', () => {
     await waitFor(() => expect(mockSubmitReturn).toHaveBeenCalledTimes(1));
     const payload = mockSubmitReturn.mock.calls[0][0];
     expect(payload.refundMethod).toBe('credit');
+  });
+});
+
+// WC2d: the live emad case — C-3069 owes 460.
+const debtor460: any = {
+  id: 3069,
+  name: 'محل اختبار - عميل تجريبي',
+  phone: '01122220003',
+  balance: 460,
+  creditLimit: 5000,
+  customerCode: 'C-3069',
+};
+
+function CollectionHarness({ initialAmount = '' }: { initialAmount?: string }) {
+  const [colCustomerId, setColCustomerId] = useState<number | ''>(debtor460.id);
+  const [colAmount, setColAmount] = useState(initialAmount);
+  const queryClient = createTestQueryClient();
+  return (
+    <QueryClientProvider client={queryClient}>
+      <VanCollectionTab
+        tripId={6}
+        customers={[debtor460]}
+        colCustomerId={colCustomerId}
+        onColCustomerChange={setColCustomerId}
+        colAmount={colAmount}
+        onColAmountChange={setColAmount}
+        onSubmitCollection={mockSubmitCollection}
+        isSubmitting={false}
+        initialSubMode="collection"
+        inventory={[]}
+      />
+    </QueryClientProvider>
+  );
+}
+
+function renderCollection(initialAmount = '') {
+  return render(<CollectionHarness initialAmount={initialAmount} />);
+}
+
+function proofButton() {
+  return screen.getByRole('button', { name: 'إثبات تحصيل النقدية' });
+}
+
+describe('VanCollectionTab over-collection guard (WC2d)', () => {
+  it('case 9: amount 9,999 vs debt 460 -> inline error, proof disabled, no submit', () => {
+    renderCollection();
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '9999' } });
+    expect(screen.getByText(/يتجاوز المديونية الحالية/)).toBeTruthy();
+    expect(proofButton()).toBeDisabled();
+    fireEvent.click(proofButton());
+    expect(mockSubmitCollection).not.toHaveBeenCalled();
+  });
+
+  it('case 10: amount 460.01 vs debt 460 -> same block (strictly above)', () => {
+    renderCollection();
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '460.01' } });
+    expect(screen.getByText(/يتجاوز المديونية الحالية/)).toBeTruthy();
+    expect(proofButton()).toBeDisabled();
+    expect(mockSubmitCollection).not.toHaveBeenCalled();
+  });
+
+  it('case 11: amount 460 exactly (full payment) -> no error, proof fires once', () => {
+    renderCollection();
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '460' } });
+    expect(screen.queryByText(/يتجاوز المديونية الحالية/)).toBeNull();
+    expect(proofButton()).not.toBeDisabled();
+    fireEvent.click(proofButton());
+    expect(mockSubmitCollection).toHaveBeenCalledTimes(1);
+  });
+
+  it('case 12: amount 400 (partial) -> no error, proof enabled', () => {
+    renderCollection();
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '400' } });
+    expect(screen.queryByText(/يتجاوز المديونية الحالية/)).toBeNull();
+    expect(proofButton()).not.toBeDisabled();
   });
 });

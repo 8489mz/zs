@@ -42,6 +42,13 @@ export function CollectionActiveBox({
   const isNonCash = colPaymentMethod !== 'cash';
   const missingElectronicEvidence =
     isNonCash && (colTransferRef.trim().length < 3 || !colSupervisorPin.trim());
+  // INV-VAN-OVER-COLLECTION-FUEL-GUARDS (WC2d): the box accepted 9,999
+  // against a 460 debt with no warning and a live proof button (the
+  // server refuses with 422, but the UI invited the attempt). An amount
+  // above a positive balance is an inline error and the proof button
+  // stays disabled; an exact full payment stays allowed.
+  const amountNum = Number(colAmount);
+  const overDebt = selectedCustomer.balance > 0 && amountNum > selectedCustomer.balance;
   return (
     <div
       ref={collectionFormRef}
@@ -205,7 +212,7 @@ export function CollectionActiveBox({
             width: '100%',
             height: '36px',
             backgroundColor: '#ffffff',
-            border: '1px solid #cbd5e1',
+            border: overDebt ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
             borderRadius: '6px',
             padding: '0 10px',
             fontSize: '14px',
@@ -215,6 +222,26 @@ export function CollectionActiveBox({
             outlineColor: '#170e5e',
           }}
         />
+        {overDebt && (
+          <div
+            style={{
+              marginTop: '4px',
+              backgroundColor: '#fef2f2',
+              border: '1px solid #fecaca',
+              borderRadius: '6px',
+              padding: '6px 8px',
+              fontSize: '11.5px',
+              fontWeight: 800,
+              color: '#991b1b',
+              lineHeight: 1.5,
+            }}
+          >
+            {t(
+              'delivery_reps.van_collection_tab.s28',
+              `المبلغ يتجاوز المديونية الحالية (${selectedCustomer.balance.toFixed(2)} ج.م) — لا يمكن إثبات تحصيل أكبر من الدين`,
+            )}
+          </div>
+        )}
       </div>
 
       {/* Row 3b: Payment Channel + Electronic Supervisor PIN Gate */}
@@ -311,7 +338,7 @@ export function CollectionActiveBox({
         <Button
           variant="primary"
           onClick={onSubmitCollection}
-          disabled={isSubmitting || !Number(colAmount) || missingElectronicEvidence}
+          disabled={isSubmitting || !Number(colAmount) || missingElectronicEvidence || overDebt}
           style={{
             flex: 1,
             minWidth: 0,

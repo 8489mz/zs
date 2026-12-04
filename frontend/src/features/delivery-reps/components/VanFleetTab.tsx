@@ -38,6 +38,10 @@ export const VanFleetTab: React.FC<VanFleetTabProps> = ({
   const numLiters = parseFloat(liters) || 0;
   const numPpl = parseFloat(pricePerLiter) || 0;
   const calculatedTotal = (numLiters * numPpl).toFixed(2);
+  // INV-VAN-OVER-COLLECTION-FUEL-GUARDS (WC2d): the form accepted −10
+  // litres (total −155) with save enabled — the server refuses, but the
+  // UI invited the attempt. Save stays disabled while litres are zero
+  // or negative; the submit handler's toast is the backstop, not the gate.
 
   // INV-VAN-FUEL-VEHICLE-GATE (P14): fuel is tracked per vehicle
   // (consumption needs the vehicle's last odometer). With no vehicle
@@ -309,7 +313,7 @@ export const VanFleetTab: React.FC<VanFleetTabProps> = ({
           <Button
             type="submit"
             variant="primary"
-            disabled={isSubmitting || !hasVehicle}
+            disabled={isSubmitting || !hasVehicle || numLiters <= 0}
             style={{ backgroundColor: '#170e5e', color: '#ffffff', fontSize: '12.5px', fontWeight: 800, height: '36px' }}
           >
             {isSubmitting ? t('delivery_reps.van_fleet_tab.s14', "جاري الحفظ...") : t('delivery_reps.van_fleet_tab.s15', "حفظ عملية التفويل وحساب الاستهلاك")}

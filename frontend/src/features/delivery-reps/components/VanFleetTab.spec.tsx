@@ -23,6 +23,16 @@
  * vehicle-less fuel); vehicle linking itself (fleet assignment, needs
  * a registered vehicle — the fleet is empty). Vehicle-less fuel stays
  * forbidden by design: consumption needs the vehicle's last odometer.
+ *
+ * WC2d (INV-VAN-OVER-COLLECTION-FUEL-GUARDS): the form accepted −10
+ * litres (total −155) with save enabled — the server refuses, but the
+ * UI invited the attempt (live emad trial 2026-12-03).
+ * - Case 5: vehicle present, litres −10 -> the save button is disabled
+ *   and no fuel log is recorded.
+ * - Case 6: vehicle present, litres empty -> the save button is
+ *   disabled (zero litres can never save).
+ * - Case 7: vehicle present, litres 40 with odometer + price -> the
+ *   save button is enabled and submit records the fuel log.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -140,5 +150,42 @@ describe('VanFleetTab — fuel gating without a vehicle (P14)', () => {
     renderTab({ vehicle, fuelLogs: [oneLog] });
     expect(screen.queryByText(EMPTY_STATE)).toBeNull();
     expect(screen.getByText('سجل التفويلات السابقة للمركبة')).toBeTruthy();
+  });
+
+  it('case 5 (WC2d): litres −10 -> save disabled and nothing is recorded', () => {
+    renderTab({ vehicle, fuelLogs: [] });
+    fireEvent.change(screen.getByPlaceholderText('مثال: 45200'), { target: { value: '1100' } });
+    fireEvent.change(screen.getByPlaceholderText('مثال: 40'), { target: { value: '-10' } });
+    fireEvent.change(screen.getByPlaceholderText('مثال: 15.50'), { target: { value: '15' } });
+    expect(
+      screen.getByRole('button', { name: 'حفظ عملية التفويل وحساب الاستهلاك' }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ عملية التفويل وحساب الاستهلاك' }));
+    expect(mockRecordFuelLog).not.toHaveBeenCalled();
+  });
+
+  it('case 6 (WC2d): litres empty -> save disabled', () => {
+    renderTab({ vehicle, fuelLogs: [] });
+    fireEvent.change(screen.getByPlaceholderText('مثال: 45200'), { target: { value: '1100' } });
+    fireEvent.change(screen.getByPlaceholderText('مثال: 15.50'), { target: { value: '15' } });
+    expect(
+      screen.getByRole('button', { name: 'حفظ عملية التفويل وحساب الاستهلاك' }),
+    ).toBeDisabled();
+    expect(mockRecordFuelLog).not.toHaveBeenCalled();
+  });
+
+  it('case 7 (WC2d): litres 40 with odometer + price -> save enabled and recorded', async () => {
+    renderTab({ vehicle, fuelLogs: [] });
+    fireEvent.change(screen.getByPlaceholderText('مثال: 45200'), { target: { value: '1100' } });
+    fireEvent.change(screen.getByPlaceholderText('مثال: 40'), { target: { value: '40' } });
+    fireEvent.change(screen.getByPlaceholderText('مثال: 15.50'), { target: { value: '15' } });
+    const save = screen.getByRole('button', { name: 'حفظ عملية التفويل وحساب الاستهلاك' });
+    expect(save).not.toBeDisabled();
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(mockRecordFuelLog).toHaveBeenCalledWith(
+        expect.objectContaining({ vehicleId: 5, liters: 40 }),
+      ),
+    );
   });
 });
