@@ -1,3 +1,5 @@
+import { labelInternalCode } from '@/shared/lib/internal-code-labels';
+
 export const getEntryTypeBadge = (type: string) => {
   switch (type) {
     case 'cash_shortage':
@@ -13,7 +15,7 @@ export const getEntryTypeBadge = (type: string) => {
     case 'cash_reimbursement':
       return { label: 'سداد نقدي بالخزينة', bg: '#f8fafc', color: '#166534', border: '#bbf7d0' };
     default:
-      return { label: type, bg: '#f8fafc', color: '#475569', border: '#e2e8f0' };
+      return { label: labelInternalCode(type), bg: '#f8fafc', color: '#475569', border: '#e2e8f0' };
   }
 };
 

@@ -13,6 +13,7 @@ import { ManualJournalEntryDialog } from '../components/ManualJournalEntryDialog
 import { PlusIcon } from '@/shared/components/icons/AppIcons';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { translateUiText } from '@/lib/auto-translator';
+import { labelInternalCode } from '@/shared/lib/internal-code-labels';
 
 function mapStatusLabel(status: string, isEn?: boolean) {
   if (isEn) {
@@ -46,7 +47,7 @@ function mapSourceLabel(sourceType: string, isEn?: boolean) {
     if (sourceType === 'expense_reversal') return 'Expense Reversal';
     if (sourceType === 'opening_balance') return 'Opening Balance';
     if (sourceType === 'manual') return 'Manual';
-    return sourceType || '';
+    return labelInternalCode(sourceType, true);
   }
   if (sourceType === 'sale') return 'بيع';
   if (sourceType === 'sale_edit') return 'تعديل بيع';
@@ -66,7 +67,7 @@ function mapSourceLabel(sourceType: string, isEn?: boolean) {
   if (sourceType === 'expense_reversal') return 'عكس مصروف';
   if (sourceType === 'opening_balance') return 'رصيد افتتاحي';
   if (sourceType === 'manual') return 'يدوي';
-  return sourceType || '';
+  return labelInternalCode(sourceType);
 }
 
 export function AccountingJournalEntriesPage() {

@@ -9,6 +9,7 @@ import { ReportMetricCard } from '@/shared/components/report-metric-card';
 import { formatCurrency } from '@/lib/format';
 
 import { accountingApi } from '@/features/accounting/api/accounting.api';
+import { labelInternalCode } from '@/shared/lib/internal-code-labels';
 
 function sourceLabel(sourceType: string) {
   if (sourceType === 'sale') return 'بيع';
@@ -23,7 +24,7 @@ function sourceLabel(sourceType: string) {
   if (sourceType === 'sale_reversal' || sourceType === 'sale_cancel') return 'إلغاء بيع';
   if (sourceType === 'purchase_reversal' || sourceType === 'purchase_cancel') return 'إلغاء شراء';
   if (sourceType === 'opening_balance') return 'أرصدة افتتاحية';
-  return sourceType || '-';
+  return labelInternalCode(sourceType) || '-';
 }
 
 export function AccountingCashMovementPage() {

@@ -1,5 +1,6 @@
 import { downloadExcelFile } from '@/lib/browser';
 import { SINGLE_STORE_MODE } from '@/config/product-scope';
+import { labelInternalCode } from '@/shared/lib/internal-code-labels';
 import type { ExpenseRecord, Location } from '@/types/domain';
 
 export type TreasuryTransactionFilter = 'all' | 'in' | 'out' | 'expense' | 'today';
@@ -75,7 +76,7 @@ export function formatTreasuryType(type?: string) {
     'hr_advance': 'سلفة موظف',
     'hr_payroll': 'مرتبات موظفين',
   };
-  return map[type] || type;
+  return map[type] || labelInternalCode(type);
 }
 
 export function exportTransactionCsv(rows: TreasuryTransactionRow[]) {

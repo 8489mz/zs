@@ -14,6 +14,7 @@ import { StandardDialog, StandardDialogFooter } from '@/shared/components/Standa
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { useIsMobile } from '@/shared/hooks/use-is-mobile';
 import { useDebouncedValue } from '@/shared/hooks/use-debounced-value';
+import { labelInternalCode } from '@/shared/lib/internal-code-labels';
 
 const movementLabels: Record<string, string> = {
   opening: 'رصيد افتتاحي',
@@ -84,7 +85,7 @@ const MOVEMENT_FILTER_OPTIONS = [
 ];
 
 function getMovementLabel(type: string) {
-  return movementLabels[type] || type || 'movement';
+  return movementLabels[type] || labelInternalCode(type) || 'movement';
 }
 
 function MovementPill({ type }: { type: string }) {
