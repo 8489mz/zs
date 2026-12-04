@@ -68,8 +68,8 @@ export class PostVanTripSettlementSlice {
    * if any was collected, is physically in the rep's pocket, not the till. This is the same "collect
    * now, settle later" shape as postDeliveryRepSettlement, generalized to a whole trip: it reduces
    * that pooled receivable by the amount the rep actually hands over, and reconciles the difference
-   * against a shortage/overage account (mirroring the cashier-shift variance treatment) rather than
-   * silently adjusting cash by whatever was collected.
+   * against rep custody for a cash shortage (Dr 1160, matching a charged stock shortage) or an
+   * overage gain (Cr 7100) rather than silently adjusting cash by whatever was collected.
    */
   async postVanTripSettlement(
     queryable: DbOrTx,
@@ -157,7 +157,13 @@ export class PostVanTripSettlementSlice {
     }
 
     if (variance < -this.maxAllowedDifference(bookDigits)) {
-      const shortageAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '7200');
+      // INV-VAN-SETTLE-CASH-SHORTAGE-CUSTODY: a cash shortage is rep
+      // custody (Dr 1160), never an expense — the same account a
+      // charged stock shortage books below, so the settle screen and
+      // the receipt promise ("charged to the rep's custody") hold in
+      // the general ledger, and the later cash collection credits
+      // this same account.
+      const shortageAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1160');
       addBookLine({
         accountId: shortageAccountId,
         description: `عجز تصفية رحلة توزيع #${tripId}`,

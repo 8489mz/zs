@@ -64,6 +64,12 @@ function makeDb(ctx: Ctx): Record<string, any> {
       // rep-cash-remittance-shift.spec.ts on PGlite.
       if (key === 'cashier_shifts') return { id: 7, branch_id: 1, location_id: 10 };
       if (key.startsWith('product_location_stock')) return null;
+      // Repair note: computeTripDayBuckets (file #43 S5 move) now
+      // reads the trip's day buckets from sales / customer_payments /
+      // van_field_returns. This fixture has no sales, collections or
+      // refunds — the trip cash comes from the trip aggregates — so
+      // those tables answer empty (execute() maps a null row to []).
+      if (key === 'sales' || key === 'customer_payments' || key === 'van_field_returns') return null;
       throw new Error(`unexpected selectFrom table ${key}`);
     };
     const builder: Record<string, any> = {};
@@ -112,6 +118,13 @@ function makeDb(ctx: Ctx): Record<string, any> {
       ctx.inserts.push({ table, values });
       return [];
     };
+    // Repair note: the per-day remittance insert (file #43 S5 move)
+    // uses .returning(['id']).executeTakeFirstOrThrow(). The mock
+    // fakes the returned id; the cash_remittance row itself is not
+    // captured here — its content is pinned by
+    // rep-cash-remittance-shift.spec.ts on PGlite.
+    builder.returning = () => builder;
+    builder.executeTakeFirstOrThrow = async () => ({ id: 9001 });
     return builder;
   };
   const db: Record<string, any> = {

@@ -19,9 +19,11 @@ import {
  * INV-DTO-DELIVERY-REPS-58 (D3): admin trip / fleet / requisition
  * DTOs. PerDayCashDto and CountedStockDto are shared with the driver
  * settle DTOs (same per-day split shape, INV-VAN-DAILY-SPLIT-
- * SETTLEMENT). Ranges mirror the service throws: countedCash carries
- * no Min (the admin settle service defaults a missing value to 0 and
- * never throws on a negative one); review approvedItems is a required
+ * SETTLEMENT). Ranges mirror the service throws: countedCash and
+ * countedQty carry Min(0) — a negative counted amount is rejected
+ * at the pipe before it can reach the settle service (the service
+ * itself still defaults a missing value to 0 and never throws on a
+ * negative one, so the DTO is the gate); review approvedItems is a required
  * array with NO min-size (the service stores it as JSON and tolerates
  * an empty list). AdminRequisitionItemDto whitelists the display
  * fields the admin caller always sends (productName / barcode): the
@@ -48,6 +50,7 @@ export class PerDayCashDto {
   businessDay!: string;
 
   @IsNumber()
+  @Min(0)
   countedCash!: number;
 }
 
@@ -57,6 +60,7 @@ export class CountedStockDto {
   productId!: number;
 
   @IsNumber()
+  @Min(0)
   countedQty!: number;
 }
 
@@ -66,6 +70,7 @@ export class SettleTripAdminDto {
   repId!: number;
 
   @IsNumber()
+  @Min(0)
   countedCash!: number;
 
   @IsOptional()

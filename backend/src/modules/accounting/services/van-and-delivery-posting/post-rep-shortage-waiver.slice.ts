@@ -36,9 +36,10 @@ export class PostRepShortageWaiverSlice {
    * INV-VAN-REP-SHORTAGE-WAIVER-REVERSAL: waiving a pending stock
    * shortage charged to the rep must reverse what trip settlement
    * booked — Dr 7200 / Cr 1160 — or the rep custody debit 1160
-   * stands stranded forever. A cash shortage needs no reversal
-   * (Dr 7200 already stands at trip settlement), so this method is
-   * called only for stock_shortage waivers. The caller serializes
+   * stands stranded forever. A cash shortage posts no reversal here
+   * (its Dr 1160 custody debit stands at trip settlement — converting
+   * a waived cash shortage to expense is an open follow-up), so this
+   * method is called only for stock_shortage waivers. The caller serializes
    * on the settlement row (FOR UPDATE) and flips the status in the
    * same transaction; this method additionally pre-checks for an
    * existing posted journal for the item as a defensive dedup (no

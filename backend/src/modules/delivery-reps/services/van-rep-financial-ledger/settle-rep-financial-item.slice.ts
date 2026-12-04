@@ -226,8 +226,11 @@ export class SettleRepFinancialItemSlice {
           // (Dr 1160 / Cr 1140). Waiving it must reverse that custody
           // debit (Dr 7200 / Cr 1160) in this same transaction, BEFORE
           // the status flip, so a posting throw leaves the row
-          // pending. Cash-shortage waivers need no reversal (Dr 7200
-          // already stands) and bonus/commission waivers post nothing.
+          // pending. Cash-shortage waivers still post no reversal here
+          // (the Dr 1160 custody debit stands — converting a waived
+          // cash shortage to expense is an open follow-up, not part
+          // of the custody-leg change) and bonus/commission waivers
+          // post nothing.
           // A zero (or negative) stock shortage has nothing to reverse.
           let journalEntryId: number | null = null;
           const waiverEntryType = String(item.entry_type || '');
@@ -333,7 +336,10 @@ export class SettleRepFinancialItemSlice {
         // no such leg fails closed here, before the shift is resolved
         // or any journal is posted, so the operator sees the root cause
         // instead of an incidental missing-shift error. Cash shortages
-        // need no custody leg — Dr 7200 already stands for them.
+        // need no custody-leg check here — trip settlement books their
+        // Dr 1160 directly, so the collection reverses it without a
+        // guard (a pre-fix pending cash shortage has no 1160 leg; its
+        // collection is an open follow-up, not blocked here).
         if (entryType === 'stock_shortage') {
           await this.assertRepStockShortageCustodyLeg(trxAny, tenantId, item, amount, bookDigits);
         }

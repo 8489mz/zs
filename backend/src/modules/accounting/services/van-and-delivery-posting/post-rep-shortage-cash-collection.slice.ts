@@ -40,15 +40,14 @@ export class PostRepShortageCashCollectionSlice {
   /**
    * INV-REP-SHORTAGE-CASH-SETTLE: cash a rep hands over later for a pending
    * shortage is NEW cash. Trip settlement already debited 1110 only for the
-   * counted cash and booked the shortage itself — Dr 7200 for a cash
-   * shortage, Dr 1160 rep custody for a stock shortage charged to the rep —
-   * so collecting it posts Dr 1110 / Cr 7200 (cash-shortage recovery) or
-   * Cr 1160 (stock-shortage custody cleared), reversing exactly what trip
-   * settlement booked. The caller serializes on the settlement row
+   * counted cash and booked the shortage itself to rep custody — Dr 1160
+   * for a cash shortage as well as for a stock shortage charged to the
+   * rep — so collecting it posts Dr 1110 / Cr 1160, reversing exactly
+   * what trip settlement booked. The caller serializes on the settlement row
    * (FOR UPDATE) and writes the treasury row and the status flip in the
    * same transaction; this method additionally pre-checks for an existing
    * posted journal for the item as a defensive dedup (no unique index
-   * covers this source type). The credit accounts are the same codes
+   * covers this source type). The credit account is the same code
    * postVanTripSettlement used at trip settlement — flagged for reversal
    * if the owner prefers a different recovery account.
    */
@@ -70,7 +69,9 @@ export class PostRepShortageCashCollectionSlice {
     if (!(amount > 0)) {
       throw new AppError('مبلغ تحصيل العجز يجب أن يكون أكبر من صفر', 'SETTLEMENT_AMOUNT_INVALID', 400);
     }
-    const creditCode = params.entryType === 'cash_shortage' ? '7200' : '1160';
+    // Both shortage kinds stand as rep custody (Dr 1160) from trip
+    // settlement, so collecting either one credits that same account.
+    const creditCode = '1160';
     const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);
     if (!settings)
       throw new Error(`Accounting settings missing while posting rep shortage cash collection ${settlementItemId}`);
@@ -113,7 +114,7 @@ export class PostRepShortageCashCollectionSlice {
           accountId: creditAccountId,
           description:
             params.entryType === 'cash_shortage'
-              ? 'استرداد عجز كاش سبق إثباته كمصروف'
+              ? 'تصفية عهدة المندوب من عجز كاش محصل'
               : 'تصفية عهدة المندوب من عجز مخزني محمل عليه',
           debit: 0,
           credit: amount,

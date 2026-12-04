@@ -25,8 +25,8 @@
  * comment in van-sales.service.ts): 'waived' is the only
  * extinguishing status (a waived stock shortage reverses its Dr 1160
  * custody debit; a waived bonus posts nothing). 'settled' shortage
- * means cash was actually collected (Dr 1110 / Cr 7200 or Cr 1160 +
- * treasury + drawer row) — the charge was real, and the settled
+ * means cash was actually collected (Dr 1110 / Cr 1160 + treasury +
+ * drawer row) — the charge was real, and the settled
  * bucket is displayed alongside so collected cash stays visible.
  * 'pushed_to_payroll' means an hr adjustment was WRITTEN (status
  * 'pending') but the money leaves the rep's pay only when the

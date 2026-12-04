@@ -4,8 +4,8 @@ New file: backend/test/critical/rep-shortage-cash-settle.spec.ts
 WHAT THIS PINS (INV-REP-SHORTAGE-CASH-SETTLE): when a rep later pays a
 pending shortage in cash through settleRepFinancialItem, the cash is real
 money movement, not a status flip: exactly one balanced journal (Dr 1110 /
-Cr 7200 for a cash shortage, Cr 1160 for a stock shortage charged to the
-rep) through postDomainJournal, exactly one treasury row
+Cr 1160 for either shortage — the cash shortage now reverses the rep
+custody trip settlement booked, not an expense) through postDomainJournal, exactly one treasury row
 (txn_type rep_cash_remittance, reference_type cashier_shift, deterministic
 request_key rep-shortage-cash:<itemId>) linked to the receiving shift, and
 the status flip, all in ONE transaction. The receiving shift is the
@@ -36,10 +36,9 @@ insert) plus the real
 CashDrawerService.computeShiftExpectedCash, on PGlite. GL totals are
 summed from the posted journal lines, never re-implemented.
 
-DELEGATED DECISIONS, FLAGGED FOR REVERSAL: (1) the credit accounts —
-7200 for a cash shortage (reversing the shortage expense trip settlement
-booked) and 1160 for a stock shortage (clearing the rep custody trip
-settlement booked) — are the same codes postVanTripSettlement used, so
+DELEGATED DECISIONS, FLAGGED FOR REVERSAL: (1) the credit account —
+1160 for either shortage (reversing the rep-custody trip settlement
+booked) — is the same code postVanTripSettlement used, so
 the recovery reverses exactly what was booked; (2) the settler-shift-first
 order with a branch fallback, and no cross-cashier attribution beyond
 that branch; (3) the voucher day is the tenant business day (Clock P3;
@@ -375,7 +374,7 @@ async function itemRow(db: Kysely<Database>, id: number): Promise<Record<string,
 async function main(): Promise<void> {
   // 1. Cash shortage, cash settle: the settler's own shift receives the
   // cash, the other shift is untouched, exactly one balanced journal
-  // (Dr 1110 / Cr 7200), exactly one deterministic treasury row.
+  // (Dr 1110 / Cr 1160), exactly one deterministic treasury row.
   {
     const { pg, db } = await makeDb();
     try {
@@ -414,12 +413,12 @@ async function main(): Promise<void> {
       assert.equal(Number(entries[0].location_id), 10, 'the journal carries the receiving shift location');
       assert.equal(await journalLeg(db, Number(entries[0].id), 1110, 'debit'), 25, 'GL cash is debited exactly once');
       assert.equal(
-        await journalLeg(db, Number(entries[0].id), 7200, 'credit'),
+        await journalLeg(db, Number(entries[0].id), 1160, 'credit'),
         25,
-        'the shortage expense is recovered, not booked as new income',
+        'the rep custody balance is cleared, not booked as new income',
       );
       assert.equal(await journalLeg(db, Number(entries[0].id), 1110, 'credit'), 0);
-      assert.equal(await journalLeg(db, Number(entries[0].id), 7200, 'debit'), 0);
+      assert.equal(await journalLeg(db, Number(entries[0].id), 7200, 'credit'), 0);
       const item = await itemRow(db, 101);
       assert.equal(item.status, 'settled');
       assert.equal(item.settlement_method, 'cash');

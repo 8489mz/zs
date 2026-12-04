@@ -50,7 +50,7 @@
  * timestamped, actor-attributed, event-coded record of the blocked
  * attempt; the audit write is best-effort and can never mask the
  * fail-closed error; (5) cash_shortage items need no custody leg —
- * Dr 7200 already stands for them — and are untouched.
+ * Dr 1160 custody now stands for them — and are untouched.
  *
  * BASE-RED: at base, cases 3, 4 and 6 pass the settle (waiver posts
  * Dr 7200 / Cr 1160, cash posts Cr 1160) because no guard exists;
@@ -617,9 +617,9 @@ async function main(): Promise<void> {
   });
 
   // 5a. Cash-shortage cash settle is unchanged: it needs no custody
-  // leg (Dr 7200 already stands for a cash shortage), so it settles
-  // Dr 1110 / Cr 7200 even with no trip journal at all.
-  await check('M4 cash-shortage cash settle unchanged: Dr 1110 / Cr 7200 with no trip journal', async () => {
+  // leg (Dr 1160 custody now stands for a cash shortage), so it settles
+  // Dr 1110 / Cr 1160 even with no trip journal at all.
+  await check('M4 cash-shortage cash settle unchanged: Dr 1110 / Cr 1160 with no trip journal', async () => {
     const { pg, db } = await makeDb();
     try {
       await seedFoundation(db);
@@ -639,14 +639,14 @@ async function main(): Promise<void> {
       assert.equal(entries.length, 1, 'exactly one collection journal');
       assert.equal(await journalLeg(db, Number(entries[0].id), 1110, 'debit'), 25);
       assert.equal(
-        await journalLeg(db, Number(entries[0].id), 7200, 'credit'),
+        await journalLeg(db, Number(entries[0].id), 1160, 'credit'),
         25,
-        'the shortage expense is recovered',
+        'the rep custody balance is cleared',
       );
       assert.equal(
-        await journalLeg(db, Number(entries[0].id), 1160, 'credit'),
+        await journalLeg(db, Number(entries[0].id), 7200, 'credit'),
         0,
-        'custody is untouched by a cash shortage',
+        'no expense leg for a cash shortage',
       );
       assert.equal((await auditRows(db)).length, 0, 'no block audit row');
     } finally {

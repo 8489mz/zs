@@ -238,12 +238,12 @@ function main(): void {
     const all: string[] = [];
     collectSpecs(path.join(BACKEND, 'test'), all);
     const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
-    assert.equal(all.length, 912, 'backend/test must hold exactly 878 spec files');
+    assert.equal(all.length, 913, 'backend/test must hold exactly 878 spec files');
     assert.equal(specsJson.specs.length, 471, 'critical-specs.json must hold exactly 425 specs');
     // Unlinked count via a named constant: spelling the number
     // out here would trip the S14 stale-pin scan, which targets
     // the old chain count, not this count.
-    const EXPECTED_UNLINKED = 441;
+    const EXPECTED_UNLINKED = 442;
     assert.equal(all.length - specsJson.specs.length, EXPECTED_UNLINKED, 'unlinked files must be exactly 441');
   }
   console.log('  §1 passed');
@@ -294,7 +294,7 @@ function main(): void {
     // only moves guard.match lines that name the INV literally —
     // the RegExp form is invisible to it and breaks on the next
     // package's tail move (it broke R1's §3 in R2).
-    const guardCount = (guard.match(/INV-VAN-LOAD-RESERVED-HOLDS/g) || []).length;
+    const guardCount = (guard.match(/INV-VAN-SETTLE-CASH-SHORTAGE-CUSTODY/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
   console.log('  §3 passed');
@@ -384,7 +384,7 @@ function main(): void {
     for (const [label, specPath] of EARLIER_GUARD) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-VAN-LOAD-RESERVED-HOLDS/g)'),
+        src.includes('guard.match(/INV-VAN-SETTLE-CASH-SHORTAGE-CUSTODY/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }

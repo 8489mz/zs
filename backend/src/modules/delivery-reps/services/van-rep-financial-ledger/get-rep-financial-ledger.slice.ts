@@ -134,8 +134,8 @@ export class GetRepFinancialLedgerSlice {
     //   nothing — a waived item never was / no longer is money
     //   between company and rep, so it leaves both totals.
     // - 'settled' shortage = cash actually collected from the rep
-    //   (settleRepFinancialItem cash branch: Dr 1110 / Cr 7200 or
-    //   Cr 1160 + treasury + drawer row, one transaction). The old
+    //   (settleRepFinancialItem cash branch: Dr 1110 / Cr 1160 +
+    //   treasury + drawer row, one transaction). The old
     //   formula dropped it from the subtraction, so the headline net
     //   understated what was charged in the window; the settled
     //   bucket is displayed alongside, so what is already collected

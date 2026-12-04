@@ -88,6 +88,7 @@ export class SettleTripDriverDto {
   tripId!: number;
 
   @IsNumber()
+  @Min(0)
   countedCash!: number;
 
   @IsOptional()
@@ -141,6 +142,7 @@ export class SubmitTripSettlementDto {
   tripId!: number;
 
   @IsNumber()
+  @Min(0)
   countedCash!: number;
 
   @IsOptional()
