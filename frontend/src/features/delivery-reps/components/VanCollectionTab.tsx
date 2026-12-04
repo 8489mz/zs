@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import React, { useState, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { vanSalesApi, CustomerEligibleSale, CustomerEligibleSaleItem, VanStockItem } from '../api/van-sales.api';
+import { vanSalesApi, CustomerEligibleSale, CustomerEligibleSaleItem } from '../api/van-sales.api';
 import { toast } from '@/shared/components/system-alert';
 import {
   isCloudBrowserWanOffline,
@@ -19,10 +19,6 @@ import { CollectionReturnForm } from './van-collection/collection-return-form';
 interface VanCollectionTabProps {
   tripId: number;
   customers: CustomerOption[];
-  // INV-VAN-UNLINKED-RETURN-PICKER: the trip's van-stock items, for
-  // the unlinked return picker (no invoice selected). The page already
-  // holds this list (data.inventory); the tab never had it.
-  inventory?: VanStockItem[];
   colCustomerId: number | '';
   onColCustomerChange: (val: number | '') => void;
   colAmount: string;
@@ -44,7 +40,6 @@ interface VanCollectionTabProps {
 export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
   tripId,
   customers,
-  inventory = [],
   colCustomerId,
   onColCustomerChange,
   colAmount,
@@ -175,44 +170,6 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
           saleItemId: item.saleItemId,
           unitMultiplier: item.unitMultiplier ?? 1,
           unitName: item.unitName ?? 'قطعة',
-        },
-      ]);
-    }
-  };
-
-  // INV-VAN-UNLINKED-RETURN-PICKER: the unlinked return prices exactly
-  // like the sale cart (VanSalesMobilePage addToCart) — wholesale price
-  // for a wholesale-typed customer when it exists and is > 0, else the
-  // retail price. Van-stock qty is in PIECES (P9), so the line carries
-  // multiplier 1 and the base unit name.
-  const resolveUnlinkedUnitPrice = (item: VanStockItem) => {
-    const returnCustomer = customers.find((c) => c.id === Number(returnCustomerId));
-    return returnCustomer?.customer_type === 'wholesale' && item.wholesalePrice != null && Number(item.wholesalePrice) > 0
-      ? Number(item.wholesalePrice)
-      : item.retailPrice;
-  };
-
-  const handleAddStockItemToReturn = (item: VanStockItem) => {
-    if (item.qty <= 0) return;
-    const existingIndex = returnCart.findIndex((c) => c.saleItemId === undefined && c.productId === item.productId);
-    if (existingIndex >= 0) {
-      if (returnCart[existingIndex].qty < item.qty) {
-        const updated = [...returnCart];
-        updated[existingIndex].qty += 1;
-        setReturnCart(updated);
-      }
-    } else {
-      setReturnCart([
-        ...returnCart,
-        {
-          productId: item.productId,
-          productName: item.productName,
-          qty: 1,
-          unitPrice: resolveUnlinkedUnitPrice(item),
-          maxQty: item.qty,
-          saleItemId: undefined,
-          unitMultiplier: 1,
-          unitName: item.stockUnitName || 'قطعة',
         },
       ]);
     }
@@ -452,14 +409,11 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
               customers={customers}
               eligibleSales={eligibleSales}
               handleAddSaleItemToReturn={handleAddSaleItemToReturn}
-              handleAddStockItemToReturn={handleAddStockItemToReturn}
               handleSubmitReturn={handleSubmitReturn}
               handleUpdateReturnQty={handleUpdateReturnQty}
-              inventory={inventory}
               isLoadingSales={isLoadingSales}
               isSubmittingReturn={isSubmittingReturn}
               refundMethod={refundMethod}
-              resolveUnlinkedUnitPrice={resolveUnlinkedUnitPrice}
               returnCart={returnCart}
               returnCustomerId={returnCustomerId}
               returnNotes={returnNotes}

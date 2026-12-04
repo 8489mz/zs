@@ -20,11 +20,12 @@ WHAT THIS PINS, driving the real approveFieldReturn with a mock DB:
 - A linked return is measured against remaining quantity EXCLUDING
   itself: sold 10, another return 2, this return 8 passes the
   re-check (and reaches the stock step); asking 9 fails.
-- An unlinked return with no posted rep sales left is rejected
-  (NO_REP_SALES_HISTORY_FOR_RETURN).
-- An unlinked return priced above the highest net unit the rep
-  charged the customer is rejected (RETURN_PRICE_EXCEEDS_NET).
-- An unlinked return within the remaining aggregate passes.
+- An unlinked return is refused at approval with
+  RETURN_REQUIRES_SALE_ID (INV-VAN-RETURN-UNLINKED-UI-REMOVED):
+  approval fails closed on a row whose sale link is missing, before
+  any aggregate-history re-check — no posted rep sales, a price above
+  the highest net unit, or a quantity inside the remaining aggregate
+  all refuse the same way, and none of them can reach the stock step.
 - A return on a SETTLED trip is approved like one on an open trip
   (INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL): a field return is
   a post-trip adjustment the supervisor reviews after settlement, so
@@ -272,7 +273,8 @@ async function main() {
     await assert.rejects(async () => service.approveFieldReturn('t1', 'a1', 31, 99), /RETURN_QTY_EXCEEDS_SOLD/);
   }
 
-  // 5. Unlinked: no posted rep sales left -> rejected.
+  // 5. Unlinked: no posted rep sales left -> refused with the
+  // linkage code (the legacy history branch is gone).
   {
     const service = buildService({
       ret: retFixture({
@@ -288,10 +290,11 @@ async function main() {
       soldLines: [],
       counters,
     });
-    await assert.rejects(async () => service.approveFieldReturn('t1', 'a1', 31, 99), /NO_REP_SALES_HISTORY_FOR_RETURN/);
+    await assert.rejects(async () => service.approveFieldReturn('t1', 'a1', 31, 99), /RETURN_REQUIRES_SALE_ID/);
   }
 
-  // 6. Unlinked: price above the highest net unit -> rejected.
+  // 6. Unlinked: price above the highest net unit -> refused with
+  // the linkage code before any price check.
   {
     const service = buildService({
       ret: retFixture({
@@ -307,10 +310,11 @@ async function main() {
       soldLines: [{ product_id: 1, product_name: 'Widget', qty: 10, line_total: 500 }],
       counters,
     });
-    await assert.rejects(async () => service.approveFieldReturn('t1', 'a1', 31, 99), /RETURN_PRICE_EXCEEDS_NET/);
+    await assert.rejects(async () => service.approveFieldReturn('t1', 'a1', 31, 99), /RETURN_REQUIRES_SALE_ID/);
   }
 
-  // 7. Unlinked: within the remaining aggregate -> passes re-check.
+  // 7. Unlinked: within the remaining aggregate -> still refused
+  // with the linkage code; it must not reach the stock step.
   {
     const service = buildService({
       ret: retFixture({
@@ -326,10 +330,7 @@ async function main() {
       soldLines: [{ product_id: 1, product_name: 'Widget', qty: 10, line_total: 500 }],
       counters,
     });
-    await assert.rejects(
-      async () => service.approveFieldReturn('t1', 'a1', 31, 99),
-      /unexpected query on table products/,
-    );
+    await assert.rejects(async () => service.approveFieldReturn('t1', 'a1', 31, 99), /RETURN_REQUIRES_SALE_ID/);
   }
 
   // 8. Settled trip + CREDIT refund -> passes the gate and reaches

@@ -341,83 +341,25 @@ export class ApproveFieldReturnSlice {
         });
         this.assertRefundMethodCoveredByLegs(legs, refundMethod, totalAmount, moneyDigits);
       } else {
-        const repCustomerSales = await trxAny
-          .selectFrom('sales as s')
-          .leftJoin('van_sales_trips as vt', (join: any) =>
-            join.onRef('vt.id', '=', 's.van_trip_id').onRef('vt.tenant_id', '=', 's.tenant_id'),
-          )
-          .select(['s.id'])
-          .where('s.customer_id', '=', ret.customer_id)
-          .where('s.tenant_id', '=', tenantId)
-          .where('s.status', '=', 'posted')
-          .where(sql<boolean>`coalesce(s.delivery_rep_id, vt.rep_id) = ${Number(ret.rep_id)}`)
-          .execute();
-        const repSaleIds = repCustomerSales.map((s: any) => Number(s.id));
-        if (!repSaleIds.length) {
-          throw new AppError(
-            'لا يمكن تسجيل مرتجع بدون فاتورة لعميل لم يسبق لهذا المندوب البيع له',
-            'NO_REP_SALES_HISTORY_FOR_RETURN',
-            403,
-          );
-        }
-        const soldLines = await trxAny
-          .selectFrom('sale_items')
-          .select(['product_id', 'product_name', 'qty', 'line_total'])
-          .where('sale_id', 'in', repSaleIds)
-          .where('tenant_id', '=', tenantId)
-          .execute();
-        const existingCustomerReturns = await trxAny
-          .selectFrom('van_field_returns')
-          .select(['id', 'items_json'])
-          .where('customer_id', '=', ret.customer_id)
-          .where('rep_id', '=', ret.rep_id)
-          .where('tenant_id', '=', tenantId)
-          .where(sql<boolean>`status in ('approved', 'pending_approval')`)
-          .execute();
-        const returnedByProduct = new Map<number, number>();
-        for (const retRow of existingCustomerReturns) {
-          if (Number(retRow.id) === Number(returnId)) continue;
-          const parsed =
-            typeof retRow.items_json === 'string' ? JSON.parse(retRow.items_json) : retRow.items_json || [];
-          for (const it of parsed) {
-            const pid = Number(it.productId);
-            returnedByProduct.set(pid, (returnedByProduct.get(pid) || 0) + Number(it.qty || 0));
-          }
-        }
-        for (const item of returnItems) {
-          const pid = Number(item.productId);
-          const matchingLines = soldLines.filter((sl: any) => Number(sl.product_id) === pid);
-          const totalSoldQty = matchingLines.reduce((sum: number, sl: any) => sum + Number(sl.qty || 0), 0);
-          const maxNetUnitPrice = matchingLines.reduce((maxP: number, sl: any) => {
-            const q = Number(sl.qty || 0);
-            const netU = q > 0 ? roundMoney(Number(sl.line_total || 0) / q, moneyDigits) : 0;
-            return Math.max(maxP, netU);
-          }, 0);
-          const alreadyRet = returnedByProduct.get(pid) || 0;
-          const remainingQty = Number((totalSoldQty - alreadyRet).toFixed(3));
-          if (totalSoldQty <= 0 || Number(item.qty) > remainingQty + 0.001) {
-            throw new AppError(
-              `الكمية المطلوب ردها (${item.qty}) للصنف #${pid} تتجاوز إجمالي ما باعه هذا المندوب للعميل صافي المرتجعات السابقة (${Math.max(0, remainingQty)})`,
-              'RETURN_QTY_EXCEEDS_SOLD',
-              400,
-            );
-          }
-          if (Number(item.unitPrice) > maxNetUnitPrice + 0.05) {
-            throw new AppError(
-              `سعر المرتجع (${item.unitPrice}) يتجاوز السعر الصافي الذي بيع به الصنف للعميل (${maxNetUnitPrice})`,
-              'RETURN_PRICE_EXCEEDS_NET',
-              400,
-            );
-          }
-        }
+        // INV-VAN-RETURN-UNLINKED-UI-REMOVED: a field return without
+        // its original sale is refused at approval, with the same
+        // code submit uses — the legacy aggregate-history branch
+        // that re-validated unlinked rows against the rep total
+        // sold qty and highest net unit is deleted. A historical
+        // unlinked row stays pending_approval for a supervisor to
+        // reject; it can never pay out stock, credit, or a journal.
+        throw new AppError(
+          'المرتجع الميداني يتطلب ربطه بالفاتورة الأصلية — المرتجع بدون فاتورة غير مسموح اعتماده',
+          'RETURN_REQUIRES_SALE_ID',
+          400,
+        );
       }
 
       // INV-VAN-RETURN-METHOD-MATCH: a credit refund must never
       // drive the customer's balance below zero. The leg check above
       // bounds a linked refund by the sale's credit leg, but a
       // collection since the sale may already have lowered the
-      // balance below that leg — and an unlinked refund has no sale
-      // leg at all. The customer row is locked FOR UPDATE here,
+      // balance below that leg. The customer row is locked FOR UPDATE here,
       // before any stock work, so two concurrent approvals cannot
       // both pass the floor against the same balance. Fail closed,
       // never silently clamp: the request stays pending_approval for
@@ -496,8 +438,9 @@ export class ApproveFieldReturnSlice {
         // (cartons); van stock is in PIECES. Convert with the matched
         // DB sale line's own multiplier — never the client value
         // (the provenance re-check above already matched this line).
-        // Unlinked returns have no sale line, so their qty is already
-        // pieces (multiplier 1). unitCost becomes the per-piece price,
+        // Approval requires a linked sale, so every approved return
+        // has a matched line; the multiplier-1 fallback below is
+        // defensive only. unitCost becomes the per-piece price,
         // so the movement value is unchanged (12 x 12 = 1 x 144).
         const linkedLine =
           item.saleItemId != null
@@ -533,9 +476,9 @@ export class ApproveFieldReturnSlice {
         });
 
         // INV-VAN-GENERIC-FEFO: restore the generic batches the original
-        // sale consumed, newest allocation first. Linked returns only:
-        // an unlinked return has no sale line to attribute the original
-        // batch to, so it restocks pooled-only (recorded limitation).
+        // sale consumed, newest allocation first. Approval requires a
+        // linked sale, so every approved return has a sale line to
+        // attribute the original batch to.
         // Damaged returns skip the restore — the goods leave the
         // saleable ledger instead of returning to it.
         if (linkedLine && !isDamaged && ret.sale_id) {

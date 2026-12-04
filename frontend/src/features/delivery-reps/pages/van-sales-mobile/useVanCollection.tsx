@@ -274,7 +274,6 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                 <VanCollectionTab
                   tripId={data.trip!.id}
                   customers={allAvailableCustomers}
-                  inventory={data?.inventory || []}
                   colCustomerId={colCustomerId}
                   onColCustomerChange={setColCustomerId}
                   colAmount={colAmount}

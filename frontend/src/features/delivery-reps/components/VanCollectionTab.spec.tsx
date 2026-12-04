@@ -10,32 +10,35 @@
  * "لا توجد فواتير مرحلة سابقة لهذا العميل." (live trial test10k
  * 2026-11-13).
  *
+ * P1 #7 (INV-VAN-RETURN-UNLINKED-UI-REMOVED) REMOVED that picker:
+ * the server has refused every unlinked return since the linkage lock,
+ * so the van-stock picker with working "+ إضافة" buttons was a trap —
+ * the refusal only surfaced as a toast on the final click. The form
+ * now renders no unlinked picker at all: a return is built only from
+ * the items of a picked original invoice.
  * WHAT IS DRIVEN (real tab, mocked api): render the return form with a
- * customer selected and the trip's van-stock inventory passed in.
- * - Case 1: customer with no invoices -> the unlinked picker renders
- *   the van-stock items.
- * - Case 2: adding an unlinked item fills the cart and enables submit.
- * - Case 3 (CORRECTED 2026-11-17, ci-full #74): submitting an unlinked
- *   return is REFUSED — INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK (2026-11-16)
- *   superseded the 2026-11-13 unlinked-submit expectation: the server
- *   refuses a missing saleId with 400 RETURN_REQUIRES_SALE_ID, and the
- *   form guard toasts "يرجى اختيار الفاتورة الأصلية للمرتجع" without
- *   calling submitFieldReturn. The case pins that refusal.
- * - Case 4 (CORRECTED 2026-11-17, ci-full #74): a wholesale-typed
- *   customer -> the unlinked cart line still prices at the wholesale
- *   price (same rule as the sale cart), and submitting it is refused
- *   the same way — no API call.
- * - Case 5 (no-regression): the linked flow is unchanged — picking an
- *   eligible sale renders its items and hides the unlinked picker.
+ * customer selected and no sale picked.
+ * - Case 1: customer with no invoices -> NO unlinked section renders:
+ *   no heading, no van-stock item names, no "+ إضافة" buttons; the
+ *   submit stays disabled with an empty cart.
+ * - Case 2: a wholesale-typed customer with no invoices -> the same
+ *   absence (the wholesale unlinked pricing rule retired with the
+ *   picker — no unlinked cart line can exist to price).
+ * - Case 3 (source pin): the no-invoice submit guard still toasts
+ *   "يرجى اختيار الفاتورة الأصلية للمرتجع" before any API call — the
+ *   guard is defense for the offline path, which shares the handler;
+ *   no unlinked cart can be built via the UI anymore, so the guard
+ *   itself is not drivable through clicks. The server-side refusal
+ *   stays pinned by van-return-linkage-payment-lock.spec.ts.
+ * - Case 4 (renumbered from old case 5, no-regression): the linked
+ *   flow is unchanged — picking an eligible sale renders its items
+ *   and no unlinked section exists in either state.
  *
  * NOT DRIVEN: the backend refusal of saleId: null (pinned by
  * van-return-linkage-payment-lock.spec.ts — missing saleId is refused
  * 400 RETURN_REQUIRES_SALE_ID before any other validation); the
- * approval-time stock posting for unlinked lines (legacy plain path,
- * unchanged). NOTE: the unlinked picker + cart still render (cases 1/2)
- * even though an unlinked return can no longer be submitted under the
- * linkage lock — whether the picker should stay or go is an open
- * product question, not decided by this repair.
+ * approval-time refusal of historical unlinked rows (pinned by
+ * van-field-return-unlinked-approve.spec.ts).
  *
  * WC2d (INV-VAN-OVER-COLLECTION-FUEL-GUARDS): the collection box
  * accepted 9,999 against a 460 debt with no warning and a live proof
@@ -54,11 +57,12 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { VanCollectionTab } from './VanCollectionTab';
 import { createTestQueryClient } from '@/test/test-query-client';
-import { toast } from '@/shared/components/system-alert';
 
 // jsdom has no Element.scrollIntoView; the shared CustomSelect calls it
 // when its dropdown opens.
@@ -117,33 +121,6 @@ const wholesaleCustomer: any = {
   customerCode: 'C-3061',
   customer_type: 'wholesale',
 };
-
-const inventory: any[] = [
-  {
-    productId: 1,
-    productName: 'صنف اختبار جملة أ',
-    barcode: '6220000990011',
-    qty: 46,
-    costPrice: 8,
-    retailPrice: 12,
-    wholesalePrice: 10,
-    unitName: 'كرتونة',
-    stockUnitName: 'قطعة',
-    packagingUnit: { name: 'كرتونة', multiplier: 12 },
-  },
-  {
-    productId: 2,
-    productName: 'صنف اختبار جملة ب',
-    barcode: '6220000990021',
-    qty: 64,
-    costPrice: 15,
-    retailPrice: 24,
-    wholesalePrice: 20,
-    unitName: 'كرتونة',
-    stockUnitName: 'قطعة',
-    packagingUnit: { name: 'كرتونة', multiplier: 12 },
-  },
-];
 
 const cashSale: any = {
   id: 100,
@@ -224,58 +201,49 @@ function renderTab(props: { customer?: any; customers?: any[]; sales?: any[] } =
         isSubmitting={false}
         initialSubMode="return"
         initialReturnCustomerId={customer.id}
-        inventory={inventory}
       />
     </QueryClientProvider>,
   );
 }
 
-describe('VanCollectionTab unlinked return picker (P6)', () => {
-  it('case 1: customer with no invoices gets a van-stock picker', async () => {
+describe('VanCollectionTab unlinked return picker removed (P1 #7)', () => {
+  it('case 1: customer with no invoices gets NO unlinked picker', async () => {
     renderTab();
     await screen.findByText('لا توجد فواتير مرحلة سابقة لهذا العميل.');
-    expect(await screen.findByText('أو إرجاع بدون فاتورة — من بضاعة السيارة:')).toBeTruthy();
-    expect(screen.getByText('صنف اختبار جملة أ')).toBeTruthy();
-    expect(screen.getByText('صنف اختبار جملة ب')).toBeTruthy();
-    expect(screen.getAllByText('+ إضافة').length).toBeGreaterThan(0);
-  });
-
-  it('case 2: adding an unlinked item fills the cart and enables submit', async () => {
-    renderTab();
-    await screen.findByText('لا توجد فواتير مرحلة سابقة لهذا العميل.');
-    const submitBefore = screen.getByRole('button', { name: /إرسال إذن المرتجع للإدارة/ });
-    expect(submitBefore).toBeDisabled();
-    fireEvent.click(screen.getAllByText('+ إضافة')[0]);
-    expect(await screen.findByText('أصناف إذن المرتجع المطلوب اعتمادها (1):')).toBeTruthy();
-    const submitAfter = screen.getByRole('button', { name: /إرسال إذن المرتجع للإدارة/ });
-    expect(submitAfter).not.toBeDisabled();
-  });
-
-  it('case 3: submitting an unlinked return is refused — no API call (INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK)', async () => {
-    renderTab();
-    await screen.findByText('لا توجد فواتير مرحلة سابقة لهذا العميل.');
-    fireEvent.click(screen.getAllByText('+ إضافة')[0]);
-    fireEvent.click(screen.getByRole('button', { name: /إرسال إذن المرتجع للإدارة/ }));
-    // The guard runs synchronously before any await: the warning fires
-    // and submitFieldReturn is never reached.
-    expect(toast.warning).toHaveBeenCalledWith('يرجى اختيار الفاتورة الأصلية للمرتجع');
+    expect(screen.queryByText('أو إرجاع بدون فاتورة — من بضاعة السيارة:')).toBeNull();
+    expect(screen.queryByText('صنف اختبار جملة أ')).toBeNull();
+    expect(screen.queryByText('صنف اختبار جملة ب')).toBeNull();
+    expect(screen.queryByText('+ إضافة')).toBeNull();
+    const submit = screen.getByRole('button', { name: /إرسال إذن المرتجع للإدارة/ });
+    expect(submit).toBeDisabled();
     expect(mockSubmitReturn).not.toHaveBeenCalled();
   });
 
-  it('case 4: a wholesale-typed customer prices the unlinked line at wholesale — and submitting it is refused', async () => {
+  it('case 2: a wholesale-typed customer with no invoices gets NO unlinked picker either', async () => {
     renderTab({ customer: wholesaleCustomer });
     await screen.findByText('لا توجد فواتير مرحلة سابقة لهذا العميل.');
-    fireEvent.click(screen.getAllByText('+ إضافة')[0]);
-    // The cart line still carries the wholesale price (same rule as the
-    // sale cart), even though the return cannot be submitted unlinked.
-    expect(await screen.findByText(/سعر الإرجاع: 10\.00/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /إرسال إذن المرتجع للإدارة/ }));
-    expect(toast.warning).toHaveBeenCalledWith('يرجى اختيار الفاتورة الأصلية للمرتجع');
+    expect(screen.queryByText('أو إرجاع بدون فاتورة — من بضاعة السيارة:')).toBeNull();
+    expect(screen.queryByText('صنف اختبار جملة أ')).toBeNull();
+    expect(screen.queryByText('+ إضافة')).toBeNull();
+  });
+
+  it('case 3: the no-invoice submit guard still toasts before any API call (source pin)', () => {
+    // No unlinked cart can be built via the UI anymore, so the guard
+    // itself is not drivable through clicks — pin its presence in the
+    // tab source instead; it is defense for the offline path, which
+    // shares the submit handler.
+    const src = fs.readFileSync(path.resolve(__dirname, './VanCollectionTab.tsx'), 'utf8');
+    expect(src).toContain("toast.warning('يرجى اختيار الفاتورة الأصلية للمرتجع')");
+    expect(src).not.toContain('handleAddStockItemToReturn');
+    expect(src).not.toContain('resolveUnlinkedUnitPrice');
     expect(mockSubmitReturn).not.toHaveBeenCalled();
   });
 
-  it('case 5: linked flow unchanged — picking a sale renders its items and hides the unlinked picker', async () => {
+  it('case 4: linked flow unchanged — picking a sale renders its items and no unlinked section exists', async () => {
     renderTab({ sales: [cashSale] });
+    // Before picking: no unlinked section either.
+    await screen.findByPlaceholderText('اختر الفاتورة الأصلية');
+    expect(screen.queryByText('أو إرجاع بدون فاتورة — من بضاعة السيارة:')).toBeNull();
     const picker = await screen.findByPlaceholderText('اختر الفاتورة الأصلية');
     fireEvent.click(picker);
     const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith('فاتورة #VAN-261113-0002'));
@@ -349,7 +317,6 @@ function CollectionHarness({ initialAmount = '' }: { initialAmount?: string }) {
         onSubmitCollection={mockSubmitCollection}
         isSubmitting={false}
         initialSubMode="collection"
-        inventory={[]}
       />
     </QueryClientProvider>
   );

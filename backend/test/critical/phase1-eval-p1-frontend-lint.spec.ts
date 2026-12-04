@@ -237,7 +237,7 @@ function main(): void {
   const invCount = (invariants.match(/INV-PHASE1-EVAL-P1-FRONTEND-LINT/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the P1 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-VAN-ZERO-PRICE-SALE-BLOCK/g) || []).length;
+  const guardCount = (guard.match(/INV-VAN-RETURN-UNLINKED-UI-REMOVED/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the P1 INV exactly once');
 
   // 4. Wiring: both critical lists carry 403 specs in identical order, this spec last.
@@ -395,7 +395,7 @@ function main(): void {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-VAN-ZERO-PRICE-SALE-BLOCK/g)'),
+      src.includes('guard.match(/INV-VAN-RETURN-UNLINKED-UI-REMOVED/g)'),
       `${label} spec guard assertion must re-pin to the P1 INV`,
     );
   }

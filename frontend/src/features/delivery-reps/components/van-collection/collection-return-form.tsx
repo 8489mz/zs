@@ -3,7 +3,7 @@ import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
-import type { CustomerEligibleSale, CustomerEligibleSaleItem, VanStockItem } from '../../api/van-sales.api';
+import type { CustomerEligibleSale, CustomerEligibleSaleItem } from '../../api/van-sales.api';
 import {RETURN_REASONS, type CustomerOption} from './van-collection-types';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -11,14 +11,11 @@ export interface CollectionReturnFormProps {
   customers: CustomerOption[];
   eligibleSales: CustomerEligibleSale[];
   handleAddSaleItemToReturn: (item: CustomerEligibleSaleItem) => void;
-  handleAddStockItemToReturn: (item: VanStockItem) => void;
   handleSubmitReturn: () => Promise<void>;
   handleUpdateReturnQty: (index: number, delta: number) => void;
-  inventory: VanStockItem[];
   isLoadingSales: boolean;
   isSubmittingReturn: boolean;
   refundMethod: 'credit' | 'cash';
-  resolveUnlinkedUnitPrice: (item: VanStockItem) => number;
   returnCart: Array<{
     productId: number;
     productName: string;
@@ -56,14 +53,11 @@ export function CollectionReturnForm({
   customers,
   eligibleSales,
   handleAddSaleItemToReturn,
-  handleAddStockItemToReturn,
   handleSubmitReturn,
   handleUpdateReturnQty,
-  inventory,
   isLoadingSales,
   isSubmittingReturn,
   refundMethod,
-  resolveUnlinkedUnitPrice,
   returnCart,
   returnCustomerId,
   returnNotes,
@@ -207,67 +201,6 @@ export function CollectionReturnForm({
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* 3a. Unlinked return — van-stock picker (no invoice selected) */}
-      {returnCustomerId && !selectedSale && (
-        <div style={{ backgroundColor: '#f8fafc', borderRadius: '10px', padding: '12px', border: '1px solid #e2e8f0' }}>
-          <span style={{ fontSize: '12px', fontWeight: 800, color: '#1e293b', display: 'block', marginBottom: '8px' }}>
-            {t('delivery_reps.van_collection_tab.s79', "أو إرجاع بدون فاتورة — من بضاعة السيارة:")}
-          </span>
-          {inventory.length === 0 ? (
-            <div style={{ fontSize: '12px', color: '#64748b', backgroundColor: '#ffffff', padding: '8px 12px', borderRadius: '8px' }}>
-              {t('delivery_reps.van_collection_tab.s80', "لا توجد بضاعة محملة في السيارة حالياً.")}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {inventory.map((item) => (
-                <div
-                  key={item.productId}
-                  style={{
-                    backgroundColor: '#ffffff',
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                  }}
-                >
-                  <div>
-                    <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', display: 'block' }}>{item.productName}</span>
-                    <span style={{ fontSize: '11px', color: '#64748b' }}>
-                      {t('delivery_reps.van_collection_tab.s81', "المتاح في السيارة:")} {item.qty} {item.stockUnitName || 'قطعة'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '12px', fontWeight: 800, color: '#059669' }}>
-                      {resolveUnlinkedUnitPrice(item).toFixed(2)} <CurrencySymbol /> {t('delivery_reps.van_collection_tab.s62', "/ ق")}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={item.qty <= 0}
-                      onClick={() => handleAddStockItemToReturn(item)}
-                      style={{
-                        backgroundColor: item.qty > 0 ? '#170e5e' : '#cbd5e1',
-                        color: '#ffffff',
-                        border: 'none',
-                        borderRadius: '6px',
-                        padding: '4px 8px',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        cursor: item.qty > 0 ? 'pointer' : 'not-allowed',
-                      }}
-                    >
-                      {t('delivery_reps.van_collection_tab.s63', "+ إضافة")}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
