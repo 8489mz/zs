@@ -12,6 +12,7 @@ import {
   FleetOilChangeRecord,
   FleetMaintenanceAlert,
 } from '../api/van-sales.api';
+import { deriveVehicleMaintenanceSummary } from './vehicle-maintenance-state';
 import {
   AlertTriangleIcon,
   CheckCircleIcon,
@@ -115,6 +116,11 @@ export function VehicleMaintenanceModal({
   });
 
   if (!vehicle) return null;
+
+  // Explicit maintenance states: a missing expiry date or a missing
+  // oil record is 'unknown', never proof of validity — the green
+  // "all clear" box below renders only when both are measured valid.
+  const maintenanceSummary = deriveVehicleMaintenanceSummary(vehicle, oilChanges);
 
   return (
     <StandardDialog
@@ -243,8 +249,72 @@ export function VehicleMaintenanceModal({
         {/* TAB 1: ALERTS */}
         {activeTab === 'alerts' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {/* License Expiration Banner Check */}
-            {vehicle.licenseExpiresAt && (
+            {/* License state — explicit: no expiry date means the
+                validity is unknown, never "renewed and valid". */}
+            {maintenanceSummary.license === 'unknown' ? (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: '10px',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  fontSize: '12.5px',
+                }}
+              >
+                <AlertTriangleIcon size={20} color="#d97706" />
+                <div>
+                  <strong style={{ color: '#92400e' }}>{t('delivery_reps.vehicle_maintenance_modal.s87', "تاريخ انتهاء الرخصة غير مسجل")}</strong>
+                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
+                    {t('delivery_reps.vehicle_maintenance_modal.s88', "لم يتم تسجيل تاريخ انتهاء رخصة هذه المركبة، فلا يمكن تأكيد صلاحيتها. سجّل تاريخ الانتهاء من بيانات المركبة.")}
+                  </div>
+                </div>
+              </div>
+            ) : maintenanceSummary.license === 'expired' ? (
+              <div
+                style={{
+                  background: '#fff1f2',
+                  border: '1px solid #fecdd3',
+                  borderRadius: '10px',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  fontSize: '12.5px',
+                }}
+              >
+                <AlertTriangleIcon size={20} color="#e11d48" />
+                <div>
+                  <strong style={{ color: '#9f1239' }}>{t('delivery_reps.vehicle_maintenance_modal.s90', "رخصة المركبة منتهية")}</strong>
+                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
+                    {t('delivery_reps.vehicle_maintenance_modal.s91', "انتهت بتاريخ:")} {new Date(vehicle.licenseExpiresAt as string).toLocaleDateString('ar-EG')}
+                  </div>
+                </div>
+              </div>
+            ) : maintenanceSummary.license === 'expiring-soon' ? (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: '10px',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  fontSize: '12.5px',
+                }}
+              >
+                <AlertTriangleIcon size={20} color="#d97706" />
+                <div>
+                  <strong style={{ color: '#92400e' }}>{t('delivery_reps.vehicle_maintenance_modal.s89', "رخصة المركبة تقترب من الانتهاء")}</strong>
+                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
+                    {t('delivery_reps.vehicle_maintenance_modal.s7', "تنتهي بتاريخ:")} {new Date(vehicle.licenseExpiresAt as string).toLocaleDateString('ar-EG')}
+                  </div>
+                </div>
+              </div>
+            ) : (
               <div
                 style={{
                   background: '#f8fafc',
@@ -260,7 +330,7 @@ export function VehicleMaintenanceModal({
                 <div>
                   <strong style={{ color: '#0f172a' }}>{t('delivery_reps.vehicle_maintenance_modal.s6', "رخصة تسيير المركبة:")}</strong>
                   <span style={{ color: '#64748b', marginRight: '6px' }}>
-                    {t('delivery_reps.vehicle_maintenance_modal.s7', "تنتهي بتاريخ:")} {new Date(vehicle.licenseExpiresAt).toLocaleDateString('ar-EG')}
+                    {t('delivery_reps.vehicle_maintenance_modal.s7', "تنتهي بتاريخ:")} {new Date(vehicle.licenseExpiresAt as string).toLocaleDateString('ar-EG')}
                   </span>
                 </div>
                 <span
@@ -278,7 +348,82 @@ export function VehicleMaintenanceModal({
               </div>
             )}
 
-            {vehicleAlerts.length === 0 ? (
+            {/* Oil state — explicit: no oil record means the oil
+                validity is unknown, never "valid". */}
+            {maintenanceSummary.oil === 'unknown' ? (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: '10px',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  fontSize: '12.5px',
+                }}
+              >
+                <AlertTriangleIcon size={20} color="#d97706" />
+                <div>
+                  <strong style={{ color: '#92400e' }}>{t('delivery_reps.vehicle_maintenance_modal.s92', "لا يوجد سجل غيار زيت مسجل لهذه المركبة")}</strong>
+                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
+                    {t('delivery_reps.vehicle_maintenance_modal.s93', "لم يتم تسجيل أي غيار زيت، فلا يمكن تأكيد صلاحية الزيت. سجّل أول غيار زيت من تبويب غيار الزيت.")}
+                  </div>
+                </div>
+              </div>
+            ) : maintenanceSummary.oil === 'overdue' ? (
+              <div
+                style={{
+                  background: '#fff1f2',
+                  border: '1px solid #fecdd3',
+                  borderRadius: '10px',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  fontSize: '12.5px',
+                }}
+              >
+                <AlertTriangleIcon size={20} color="#e11d48" />
+                <div>
+                  <strong style={{ color: '#9f1239' }}>{t('delivery_reps.vehicle_maintenance_modal.s94', "غيار الزيت مستحق التغيير")}</strong>
+                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
+                    {t('delivery_reps.vehicle_maintenance_modal.s95', "تجاوزت المركبة موعد غيار الزيت.")}
+                    {' '}
+                    {t('delivery_reps.vehicle_maintenance_modal.s21', "الغيّار القادم عند")} {Number(maintenanceSummary.oilNextDueOdometer).toLocaleString()} {t('delivery_reps.vehicle_maintenance_modal.s29', "كم")}
+                    {' — '}
+                    العداد الحالي: {Number(vehicle.currentOdometer || 0).toLocaleString()} {t('delivery_reps.vehicle_maintenance_modal.s29', "كم")}
+                  </div>
+                </div>
+              </div>
+            ) : maintenanceSummary.oil === 'due-soon' ? (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: '10px',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  fontSize: '12.5px',
+                }}
+              >
+                <AlertTriangleIcon size={20} color="#d97706" />
+                <div>
+                  <strong style={{ color: '#92400e' }}>{t('delivery_reps.vehicle_maintenance_modal.s96', "اقتراب موعد غيار الزيت")}</strong>
+                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
+                    {t('delivery_reps.vehicle_maintenance_modal.s97', "متبقي على موعد غيار الزيت:")} {Number(maintenanceSummary.oilKmRemaining).toLocaleString()} {t('delivery_reps.vehicle_maintenance_modal.s29', "كم")}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {/* No alerts proves nothing on its own: the green "all
+                clear" box renders only when the license AND the oil
+                are both measured valid. Otherwise the state boxes
+                above already name what is unknown or due. */}
+            {vehicleAlerts.length === 0 && maintenanceSummary.allVerified ? (
               <div
                 style={{
                   background: '#f0fdf4',
@@ -295,7 +440,7 @@ export function VehicleMaintenanceModal({
                   {t('delivery_reps.vehicle_maintenance_modal.s10', "غيار الزيت ساري ورخصة المركبة مجددة وصالحة.")}
                 </p>
               </div>
-            ) : (
+            ) : vehicleAlerts.length === 0 ? null : (
               vehicleAlerts.map((alt) => (
                 <div
                   key={alt.id}

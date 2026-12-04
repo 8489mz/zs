@@ -7807,7 +7807,18 @@
       "s72": "Odometer reading at refueling (km)",
       "s78": "Total amount (automatically calculated)",
       "s79": "Fuel station name",
-      "s81": "Notes or receipt number"
+      "s81": "Notes or receipt number",
+      "s87": "License expiry date not recorded",
+      "s88": "No expiry date is recorded for this vehicle, so its validity cannot be confirmed. Record the expiry date in the vehicle details.",
+      "s89": "Vehicle license is about to expire",
+      "s90": "Vehicle license expired",
+      "s91": "Expired on:",
+      "s92": "No oil change record for this vehicle",
+      "s93": "No oil change has been recorded, so oil validity cannot be confirmed. Record the first oil change from the oil changes tab.",
+      "s94": "Oil change is overdue",
+      "s95": "The vehicle has passed its oil change due point.",
+      "s96": "Oil change is due soon",
+      "s97": "Remaining until the oil change is due:"
     },
     "delivery_reps_page": {
       "s0": "Delegates & Fleet Management",
