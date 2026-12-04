@@ -30,8 +30,11 @@
  *     -> submit 21 refuses naming avail 20, submit 20 succeeds;
  * (h) admin create with dispatchImmediately whose dispatch throws
  *     deletes the just-created pending permit and rethrows;
- * (i) the invariant entry exists exactly once and is the last INV
- *     line in ARCHITECTURE_INVARIANTS.md.
+ * (i) the invariant entry exists exactly once in
+ *     ARCHITECTURE_INVARIANTS.md. (No "last INV line" check: the
+ *     last line moves with every later package, so pinning it here
+ *     would break on the next merge; the tail itself is covered by
+ *     architecture-guard.spec.ts, F12 §3 and the 54-spec sweep.)
  *
  * NOT DRIVEN: true two-connection concurrency (PGlite is
  * single-connection — the dispatch lock is the authority there).
@@ -395,8 +398,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // (i) The invariant entry exists exactly once and is the last INV
-  // line in the invariants file.
+  // (i) The invariant entry exists exactly once in the invariants
+  // file. (No "last INV line" check here: the last line moves with
+  // every later package; the tail is covered by the guard spec.)
   {
     const invariants = readFileSync(INVARIANTS, 'utf8');
     const ids = invariants
@@ -409,7 +413,6 @@ async function main(): Promise<void> {
       1,
       'the invariants file must carry the new INV exactly once',
     );
-    assert.equal(ids[ids.length - 1], NEW_INV, 'the newest invariant entry must be the last INV- line');
   }
 
   console.log('van-load-qty-submit-review checks passed');
