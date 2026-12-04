@@ -65,14 +65,18 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
     });
   });
 
-  // Print Modal state
-  const [printedTransfer, setPrintedTransfer] = useState<{
+  // Print Modal state — one pick list per executed transfer group
+  // (a re-routed suggestion draws from another warehouse, so approve
+  // can produce several transfers; the lists open in turn).
+  const [printedTransfers, setPrintedTransfers] = useState<{
     docNo: string;
     items: PickListItem[];
     fromName: string;
     toName: string;
     carrierName?: string;
-  } | null>(null);
+  }[] | null>(null);
+  const [printedTransferIndex, setPrintedTransferIndex] = useState(0);
+  const printedTransfer = printedTransfers ? printedTransfers[printedTransferIndex] : null;
 
   // Initialize source and destination locations when locations load
   useEffect(() => {
@@ -174,35 +178,62 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
     setStatusMessage(null);
 
     try {
-      const res = await inventoryReplenishmentApi.execute({
-        fromLocationId: Number(fromLocationId),
-        toLocationId: Number(toLocationId),
-        items: validItems.map((it) => ({ productId: it.productId, qty: it.suggestedQty })),
-        note: note || `إذن إمداد أرفف ذكي (تغطية ${coverDays * 24} ساعة)`,
-        ...(carrierName.trim() ? { carrierName: carrierName.trim() } : {}),
-      });
+      // Group by effective source: a re-routed row draws from its
+      // alternative warehouse, not the chosen source — one transfer
+      // per source, executed in turn.
+      const groups = new Map<number, typeof validItems>();
+      for (const it of validItems) {
+        const srcId = it.sourcedFromLocationId ?? Number(fromLocationId);
+        const group = groups.get(srcId) ?? [];
+        group.push(it);
+        groups.set(srcId, group);
+      }
 
-      const fromLoc = locations.find((l: any) => Number(l.id) === Number(fromLocationId));
       const toLoc = locations.find((l: any) => Number(l.id) === Number(toLocationId));
+      const transfers: {
+        docNo: string;
+        items: PickListItem[];
+        fromName: string;
+        toName: string;
+        carrierName?: string;
+      }[] = [];
+      for (const [srcId, groupItems] of groups) {
+        const res = await inventoryReplenishmentApi.execute({
+          fromLocationId: srcId,
+          toLocationId: Number(toLocationId),
+          items: groupItems.map((it) => ({ productId: it.productId, qty: it.suggestedQty })),
+          note: note || `إذن إمداد أرفف ذكي (تغطية ${coverDays * 24} ساعة)`,
+          ...(carrierName.trim() ? { carrierName: carrierName.trim() } : {}),
+        });
 
-      setPrintedTransfer({
-        docNo: res.docNo,
-        items: validItems.map((it) => ({
-          productId: it.productId,
-          productName: it.productName,
-          barcode: it.barcode,
-          qty: it.suggestedQty,
-          cartonMultiplier: it.cartonMultiplier,
-          cartonName: it.cartonName,
-          cartonsCount: it.cartonsCount,
-          warehouseStock: it.warehouseStock,
-        })),
-        fromName: fromLoc?.name || 'المستودع الرئيسي',
-        toName: toLoc?.name || 'صالة المحل',
-        carrierName: carrierName.trim() || undefined,
+        const fromLoc = locations.find((l: any) => Number(l.id) === srcId);
+        transfers.push({
+          docNo: res.docNo,
+          items: groupItems.map((it) => ({
+            productId: it.productId,
+            productName: it.productName,
+            barcode: it.barcode,
+            qty: it.suggestedQty,
+            cartonMultiplier: it.cartonMultiplier,
+            cartonName: it.cartonName,
+            cartonsCount: it.cartonsCount,
+            warehouseStock: it.effectiveSourceStock,
+          })),
+          fromName: fromLoc?.name || 'المستودع الرئيسي',
+          toName: toLoc?.name || 'صالة المحل',
+          carrierName: carrierName.trim() || undefined,
+        });
+      }
+
+      setPrintedTransferIndex(0);
+      setPrintedTransfers(transfers);
+      setStatusMessage({
+        type: 'success',
+        text:
+          transfers.length > 1
+            ? `تم اعتماد ${transfers.length} أذون صرف: ${transfers.map((tr) => `#${tr.docNo}`).join('، ')} بنجاح!`
+            : `تم اعتماد إذن الصرف رقم #${transfers[0].docNo} بنجاح!`,
       });
-
-      setStatusMessage({ type: 'success', text: `تم اعتماد إذن الصرف رقم #${res.docNo} بنجاح!` });
       if (onSuccess) onSuccess();
     } catch (err: any) {
       setStatusMessage({ type: 'error', text: err?.message || 'تعذر اعتماد إذن الصرف' });
@@ -461,7 +492,7 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                 </span>
                 {unavailableInSourceCount > 0 && (
                   <span style={{ backgroundColor: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0', padding: '3px 8px', borderRadius: '6px', fontWeight: 700, fontSize: '11.5px' }}>
-                    {unavailableInSourceCount} {t('inventory.smart_replenishment_modal.s23', "غير متوفر بهذا المستودع (متاح ببدائل)")}
+                    {unavailableInSourceCount} {t('inventory.smart_replenishment_modal.s23', "غير متوفر بأي مستودع")}
                   </span>
                 )}
               </div>
@@ -522,7 +553,7 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                         <td style={{ padding: '10px 12px' }}>
                           {item.urgency === 'unavailable_in_source' && (
                             <span style={{ backgroundColor: '#f1f5f9', color: '#475569', fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
-                              {t('inventory.smart_replenishment_modal.s40', "غير متاح بهذا المخزن")}
+                              {t('inventory.smart_replenishment_modal.s40', "غير متاح بأي مستودع")}
                             </span>
                           )}
                           {item.urgency === 'out_of_stock' && (
@@ -548,18 +579,27 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                             <div style={{ fontSize: '11px', color: '#64748b', fontFamily: 'monospace', marginTop: '2px' }}>{item.barcode}</div>
                           )}
 
-                          {/* Multi-Warehouse Alternative Indicator */}
-                          {item.warehouseStock <= 0 && item.alternativeLocations && item.alternativeLocations.length > 0 && (
+                          {/* Routed source: the row draws from the fullest alternative when the chosen source is empty */}
+                          {item.sourcedFromLocationId && (
                             <div style={{ fontSize: '10.5px', color: '#065f46', backgroundColor: '#f0fdf4', borderRadius: '6px', padding: '2px 8px', marginTop: '4px', border: '1px solid #bbf7d0', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
                               <LightbulbIcon size={12} color="#059669" />
-                              <span>{t('inventory.smart_replenishment_modal.s44', "متوفر في مخازن أخرى:")} {item.alternativeLocations.map((a) => `${a.locationName} (${a.qty} ق)`).join(' | ')}</span>
+                              <span>{t('inventory.smart_replenishment_modal.s44', "سيتم الصرف من:")} {item.sourcedFromLocationName} ({item.effectiveSourceStock} ق)</span>
                             </div>
                           )}
 
-                          {item.warehouseStock <= 0 && (!item.alternativeLocations || item.alternativeLocations.length === 0) && (
+                          {/* Out of every warehouse — decided by the enterprise total, never by the alternatives list */}
+                          {item.outOfEnterpriseStock && (
                             <div style={{ fontSize: '10.5px', color: '#b91c1c', backgroundColor: '#fef2f2', borderRadius: '6px', padding: '2px 8px', marginTop: '4px', border: '1px solid #fecaca', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 700 }}>
                               <AlertTriangleIcon size={12} color="#dc2626" />
                               <span>{t('inventory.smart_replenishment_modal.s45', "نفد من كافة مخازن المؤسسة بالكامل!")}</span>
+                            </div>
+                          )}
+
+                          {/* Stock exists on the global column but is not located in any warehouse row — cannot be drawn, and not "out of all warehouses" either */}
+                          {!item.sourcedFromLocationId && !item.outOfEnterpriseStock && item.effectiveSourceStock <= 0 && (
+                            <div style={{ fontSize: '10.5px', color: '#475569', backgroundColor: '#f8fafc', borderRadius: '6px', padding: '2px 8px', marginTop: '4px', border: '1px solid #e2e8f0', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
+                              <AlertTriangleIcon size={12} color="#64748b" />
+                              <span>{t('inventory.smart_replenishment_modal.s51', "رصيد عام غير موزع على مخزن محدد")}</span>
                             </div>
                           )}
 
@@ -602,7 +642,7 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                         </td>
 
                         <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                          {item.warehouseStock <= 0 ? (
+                          {item.effectiveSourceStock <= 0 ? (
                             <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>
                               {t('inventory.smart_replenishment_modal.s49', "اختر مخزناً آخر للصرف")}
                             </span>
@@ -627,7 +667,7 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                               <input
                                 type="number"
                                 min="0"
-                                max={item.warehouseStock}
+                                max={item.effectiveSourceStock}
                                 value={item.suggestedQty}
                                 onChange={(e) => handleQtyInput(item.productId, e.target.value)}
                                 style={{
@@ -689,13 +729,18 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
         </div>
       </StandardDialog>
 
-      {/* Printable Dialog */}
+      {/* Printable Dialogs — one per executed transfer group, in turn */}
       {printedTransfer && (
         <ReplenishmentPickListPrintModal
           isOpen={Boolean(printedTransfer)}
           onClose={() => {
-            setPrintedTransfer(null);
-            onClose();
+            if (printedTransfers && printedTransferIndex + 1 < printedTransfers.length) {
+              setPrintedTransferIndex(printedTransferIndex + 1);
+            } else {
+              setPrintedTransfers(null);
+              setPrintedTransferIndex(0);
+              onClose();
+            }
           }}
           docNo={printedTransfer.docNo}
           items={printedTransfer.items}

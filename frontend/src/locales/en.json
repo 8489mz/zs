@@ -17762,7 +17762,7 @@
       "s17": "The main warehouse is being created...",
       "s20": "Settled in the store",
       "s22": "Sales compensation",
-      "s23": "Not available in this warehouse (available in alternatives)",
+      "s23": "Not available in any warehouse",
       "s24": "Required to be withdrawn:",
       "s25": "Items |",
       "s27": "Sales of the ongoing",
@@ -17771,10 +17771,10 @@
       "s34": "Shop balance",
       "s36": "S",
       "s37": "Selected warehouse balance",
-      "s40": "Not available in this store",
+      "s40": "Not available in any warehouse",
       "s41": "Settled in the store",
       "s43": "Sales compensation",
-      "s44": "Available in other warehouses:",
+      "s44": "Will be drawn from:",
       "s46": "Purchase alert: balance covers",
       "s47": "Days - Preferably purchase before",
       "s48": "(Remaining warehouses:",
@@ -17794,7 +17794,8 @@
       "s28": "Hour and check balances of all warehouses...",
       "s31": "There are no missing or sold items currently requiring replenishment from the warehouse in the selected showroom.",
       "s38": "Suggested Quantity for Release",
-      "s49": "Choose another warehouse for disbursement"
+      "s49": "Choose another warehouse for disbursement",
+      "s51": "General stock not assigned to a specific warehouse"
     },
     "stock_movement_register": {
       "s2": "Total deductions",

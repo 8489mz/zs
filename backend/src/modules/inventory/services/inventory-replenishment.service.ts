@@ -7,34 +7,13 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings.util';
 import { InventoryScopeService } from './inventory-scope.service';
 import { InventoryTransferService } from './inventory-transfer.service';
+import {
+  evaluateSmartShelfSuggestion,
+  type AlternativeLocationStock,
+  type ReplenishmentSuggestionItem,
+} from '../engines/inventory-replenishment.engine';
 
-export interface AlternativeLocationStock {
-  locationId: number;
-  locationName: string;
-  qty: number;
-}
-
-export interface ReplenishmentSuggestionItem {
-  productId: number;
-  productName: string;
-  barcode: string;
-  currentShopStock: number;
-  warehouseStock: number;
-  totalEnterpriseStock: number;
-  alternativeLocations: AlternativeLocationStock[];
-  sold48h: number;
-  dailySalesRate: number;
-  daysOfSupplyRemaining: number;
-  recommendedPurchaseDeadline?: string;
-  suggestedQty: number;
-  reorderPoint: number;
-  costPrice: number;
-  salePrice: number;
-  cartonMultiplier?: number;
-  cartonName?: string;
-  cartonsCount?: number;
-  urgency: 'out_of_stock' | 'low_stock' | 'sales_replenish' | 'unavailable_in_source';
-}
+export type { AlternativeLocationStock, ReplenishmentSuggestionItem };
 
 @Injectable()
 export class InventoryReplenishmentService {
@@ -177,7 +156,13 @@ export class InventoryReplenishmentService {
       const locStocks = productLocationStockMap.get(pid) || new Map();
       const shopStock = locStocks.get(toLoc.id) || 0;
       const warehouseStock = locStocks.get(fromLoc.id) || 0;
-      const totalEnterpriseStock = productTotalEnterpriseStockMap.get(pid) || Number(product.stock_qty || 0);
+      // A zero sum over existing location rows is a true zero — fall
+      // back to the global column ONLY when the product has no
+      // location rows at all (a falsy `||` here used to resurrect a
+      // stale global stock and hide a real enterprise stock-out).
+      const totalEnterpriseStock = productTotalEnterpriseStockMap.has(pid)
+        ? productTotalEnterpriseStockMap.get(pid)!
+        : Number(product.stock_qty || 0);
 
       // Alternatives across the other 5+ warehouses
       const alternativeLocations: AlternativeLocationStock[] = [];
@@ -193,99 +178,29 @@ export class InventoryReplenishmentService {
 
       const soldQty = salesMap.get(pid) || 0;
       const reorderPoint = Number(product.min_stock_qty || 0);
-
-      const isOutOfStock = shopStock <= 0;
-      const isLowStock = reorderPoint > 0 && shopStock <= reorderPoint;
-      const hasRecentSales = soldQty > 0;
-
-      if (!isOutOfStock && !isLowStock && !hasRecentSales) {
-        continue;
-      }
-
-      // Calculate Target Requirement for 48h (or coverDays)
-      let targetRequirement = 0;
-      if (soldQty > 0) {
-        targetRequirement += soldQty;
-      }
-      if (reorderPoint > 0) {
-        targetRequirement = Math.max(targetRequirement, reorderPoint * 2);
-      } else {
-        targetRequirement = Math.max(targetRequirement, 6);
-      }
-
-      const deficit = targetRequirement - shopStock;
-      if (deficit <= 0 && soldQty === 0) {
-        continue;
-      }
-
-      let rawNeeded = Math.max(1, deficit > 0 ? deficit : soldQty);
-
-      // Package / Carton rounding
       const packUnit = packagingUnitMap.get(pid);
-      let cartonName: string | undefined;
-      let cartonMultiplier: number | undefined;
-      let cartonsCount: number | undefined;
 
-      if (packUnit && packUnit.multiplier > 1) {
-        cartonMultiplier = packUnit.multiplier;
-        cartonName = packUnit.name;
-        cartonsCount = Math.ceil(rawNeeded / cartonMultiplier);
-        rawNeeded = cartonsCount * cartonMultiplier;
-      }
-
-      // Propose quantity bounded by warehouse stock:
-      // CRITICAL: If warehouseStock is 0, NEVER propose drawing from this warehouse! Set to 0!
-      const isUnavailableInSource = warehouseStock <= 0;
-      const suggestedQty = isUnavailableInSource ? 0 : Math.min(rawNeeded, warehouseStock);
-
-      let urgency: 'out_of_stock' | 'low_stock' | 'sales_replenish' | 'unavailable_in_source' = 'sales_replenish';
-      if (isUnavailableInSource) {
-        urgency = 'unavailable_in_source';
-      } else if (isOutOfStock) {
-        urgency = 'out_of_stock';
-      } else if (isLowStock) {
-        urgency = 'low_stock';
-      }
-
-      // Predictive Purchase Deadline based on Enterprise-wide velocity
-      const dailySalesRate = Number((soldQty / coverDays).toFixed(1));
-      let daysOfSupplyRemaining = 999;
-      let recommendedPurchaseDeadline: string | undefined;
-
-      if (dailySalesRate > 0) {
-        daysOfSupplyRemaining = Math.max(0, Math.floor(totalEnterpriseStock / dailySalesRate));
-        if (daysOfSupplyRemaining <= 7) {
-          const deadlineDate = new Date();
-          deadlineDate.setDate(deadlineDate.getDate() + Math.max(1, daysOfSupplyRemaining - 1));
-          recommendedPurchaseDeadline = deadlineDate.toLocaleDateString('ar-EG', {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
-          });
-        }
-      }
-
-      candidates.push({
+      // The per-product verdict, quantity, source routing and
+      // enterprise-out flag live in the pure engine (same rules,
+      // same formulas — see the engine header).
+      const suggestion = evaluateSmartShelfSuggestion({
         productId: pid,
         productName: product.name || `صنف #${pid}`,
         barcode: product.barcode || '',
-        currentShopStock: shopStock,
-        warehouseStock,
+        shopStock,
+        sourceStock: warehouseStock,
         totalEnterpriseStock,
         alternativeLocations,
-        sold48h: soldQty,
-        dailySalesRate,
-        daysOfSupplyRemaining,
-        recommendedPurchaseDeadline,
-        suggestedQty,
+        soldQty,
         reorderPoint,
         costPrice: Number(product.cost_price || 0),
         salePrice: Number(product.retail_price || 0),
-        cartonMultiplier,
-        cartonName,
-        cartonsCount,
-        urgency,
+        coverDays,
+        packUnit,
       });
+      if (suggestion) {
+        candidates.push(suggestion);
+      }
     }
 
     // Sort: available items first (out_of_stock -> low_stock -> sales_replenish), unavailable at end

@@ -26,6 +26,14 @@ export interface ReplenishmentSuggestionItem {
   cartonName?: string;
   cartonsCount?: number;
   urgency: 'out_of_stock' | 'low_stock' | 'sales_replenish' | 'unavailable_in_source';
+  /** The location the suggested quantity is actually drawn from when it is not the chosen source. */
+  sourcedFromLocationId?: number;
+  /** Name of the routed source location, when re-routed. */
+  sourcedFromLocationName?: string;
+  /** Stock at the location the suggestion draws from (chosen source, or fullest alternative). */
+  effectiveSourceStock: number;
+  /** True exactly when the enterprise total is zero. */
+  outOfEnterpriseStock: boolean;
 }
 
 export interface ReplenishmentSuggestionsResponse {
