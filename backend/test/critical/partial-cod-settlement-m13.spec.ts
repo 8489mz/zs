@@ -701,9 +701,20 @@ async function main(): Promise<void> {
         );
         const row = await saleFullRow(db, saleId);
         assert.notEqual(row.delivery_status, 'settled', 'the refused batch leaves the order unsettled');
+        // The prepaid fixture is FULLY paid (wallet 131.60 of
+        // 131.60): an underpaid prepaid delivery is rejected at
+        // creation by INV-POS-CASH-NO-LEGS-REJECTED — prepaid claims
+        // the money is already in, so a shortfall is a contradiction,
+        // not a receivable — and can never reach this endpoint. The
+        // refusal under test keys on collection_status !== 'cod',
+        // not on partial payment, so the fully-paid fixture exercises
+        // the same branch.
         const prepaidId = await createAndGetId(
           sales,
-          partialStoreFleetPayload({ collectionStatus: 'prepaid_online' }),
+          partialStoreFleetPayload({
+            collectionStatus: 'prepaid_online',
+            payments: [{ paymentChannel: 'wallet', amount: 131.6 }],
+          }),
           cashierAuth,
         );
         await assert.rejects(
