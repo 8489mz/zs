@@ -607,7 +607,10 @@ async function main(): Promise<void> {
 
   // 14. Source pins: the DTO carries Min(0) on paidAmount, the slice
   // carries the three guard codes, and the invariant is pinned once
-  // in the invariants file and once in the architecture guard.
+  // in the invariants file. (The guard tail is NOT pinned here: the
+  // tail moves with every later package, so a guard pin would break
+  // on the next merge; the tail itself is covered by
+  // architecture-guard.spec.ts, F12 §3 and the 54-spec sweep.)
   {
     const dto = readFileSync(
       resolve(__dirname, '../../src/modules/delivery-reps/dto/van-driver-orders.dto.ts'),
@@ -631,9 +634,6 @@ async function main(): Promise<void> {
     const invariants = readFileSync(resolve(__dirname, '../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'the new INV must appear exactly once in ARCHITECTURE_INVARIANTS.md');
-    const guard = readFileSync(resolve(__dirname, './architecture-guard.spec.ts'), 'utf8');
-    const guardCount = (guard.match(new RegExp(NEW_INV, 'g')) || []).length;
-    assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
   console.log('van-cash-paid-amount: all cases passed');
