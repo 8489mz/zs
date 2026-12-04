@@ -47,7 +47,7 @@ export function resolveBonusRestorePrice(input: {
 export function toggleBonusLine<T extends BonusPricedLine>(
   line: T,
   recomputedUnitPrice?: number,
-): T {
+): T & BonusPricedLine {
   if (!line.isBonus) {
     return {
       ...line,
@@ -91,7 +91,13 @@ export function refreshStoredBonusPrice<T extends BonusPricedLine>(
 // waives (fail closed: the PIN is still demanded).
 export function hasActiveBogoPromotion(
   appliedPromotions:
-    | ReadonlyArray<{ applyType?: string; bonusItems?: ReadonlyArray<unknown> }>
+    | ReadonlyArray<{
+        promoId?: number;
+        promoName?: string;
+        promoType?: string;
+        applyType?: string;
+        bonusItems?: ReadonlyArray<unknown>;
+      }>
     | null
     | undefined,
 ): boolean {
