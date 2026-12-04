@@ -43,8 +43,10 @@ export interface TripKpiRow {
 }
 
 export interface TripKpiCache {
+  // No index signature here on purpose: one would make a concrete
+  // cache type such as VanActiveTripResponse unassignable to this
+  // constraint (TS2345 at the useVanSale call site).
   trip?: TripKpiRow | null;
-  [key: string]: unknown;
 }
 
 export function applySaleToTripCache<T extends TripKpiCache>(
