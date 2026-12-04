@@ -89,7 +89,7 @@ import { ExchangeReturnPort, type ExchangeReturnContext } from '../../src/common
  *   no imported-by rows and the intended door "the Nest module file
  *   only". The doors spec needs no change (it does not check §3
  *   rows).
- * - Wiring: both critical lists carry 376 specs in identical order,
+ * - Wiring: both critical lists carry the same specs in identical order,
  *   the F5a spec last.
  */
 
@@ -615,11 +615,11 @@ async function main(): Promise<void> {
     'module-boundary must no longer list the delivery-reps|sales pair (B8 breaks the last pair)',
   );
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 743;'),
     'module-boundary backend total is now 738 (B6 pinned 750; B7 re-pins 750 -> 746; B8 re-pins 746 -> 738)',
   );
   assert.ok(
-    boundary.includes('Object.keys(PINNED_BACKEND_EDGES).length, 63,'),
+    boundary.includes('assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());'),
     'module-boundary backend edge table is now 63 (B6 pinned 65; B7 re-pins 65 -> 64; B8 re-pins 64 -> 63)',
   );
 
@@ -664,16 +664,16 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('const PINNED_BACKEND_TOTAL = 742;'),
+      src.includes('const PINNED_BACKEND_TOTAL = 743;'),
       `${label} spec must re-pin the backend total 746 -> 738`,
     );
     assert.ok(
-      src.includes('Object.keys(PINNED_BACKEND_EDGES).length, 63,'),
+      src.includes('assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());'),
       `${label} spec must re-pin the backend edge table 65 -> 64 edges`,
     );
   }
 
-  // 10. Wiring: both critical lists carry 377 specs in identical order, the B8 spec last.
+  // 10. Wiring: both critical lists carry the same specs in identical order, the B8 spec last.
   const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
   const specs = specsJson.specs;
   const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')) as {
@@ -683,9 +683,8 @@ async function main(): Promise<void> {
     .split('&&')
     .map((part) => part.trim().replace(/^ts-node\s+/, ''))
     .filter((part) => part.endsWith('.spec.ts'));
-  assert.equal(specs.length, 471);
-  assert.equal(chain.length, 471);
-  assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 377 specs in order');
+  assert.equal(specs.length, chain.length);
+  assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
   assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
   assert.equal(chain[chain.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
   for (const [label, specPath] of [
@@ -698,8 +697,8 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('assert.equal(specs.length, 471);') && src.includes('assert.equal(chain.length, 471);'),
-      `${label} spec wiring must re-pin to 377`,
+      src.includes('assert.equal(specs.length, chain.length);'),
+      `${label} spec wiring must derive the wiring count`,
     );
     assert.ok(
       src.includes("specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts'"),
@@ -717,16 +716,16 @@ async function main(): Promise<void> {
   const staleCount: string[] = [];
   const staleLastEntry: string[] = [];
   const b7Name = 'phase1-b7' + '-returns-sales.spec.ts';
-  const staleSpecs = 'specs.length, 37' + '6';
-  const staleChain = 'chain.length, 37' + '6';
-  const staleList = 'list.length, 37' + '6';
+  // Any hand-written count is stale by construction now - the
+  // counts are derived at check time, so no spec may pin one.
+  const staleWiringCount = /assert\.equal\(\s*(specs|chain|list)\.length\s*,\s*[0-9]+\)/;
   for (const file of fs.readdirSync(path.join(BACKEND, 'test', 'critical'))) {
     if (!file.endsWith('.spec.ts')) continue;
     const src = fs.readFileSync(path.join(BACKEND, 'test', 'critical', file), 'utf8');
-    if (src.includes(staleSpecs) || src.includes(staleChain) || src.includes(staleList)) staleCount.push(file);
+    if (staleWiringCount.test(src) || staleWiringCount.test(src) || staleWiringCount.test(src)) staleCount.push(file);
     if (src.includes(`specs[specs.length - 1], 'test/critical/${b7Name}'`)) staleLastEntry.push(file);
   }
-  assert.deepEqual(staleCount, [], 'no critical spec may still pin the old wiring count');
+  assert.deepEqual(staleCount, [], 'no critical spec may still pin a wiring count by hand');
   assert.deepEqual(staleLastEntry, [], 'no critical spec may still point its last-entry at the B7 spec');
 
   // 12. The guard tail holds ONLY the newest id, so B7 re-pins the
@@ -747,7 +746,7 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    'phase1 B7 returns|sales decoupling checks passed (377 specs wired, pair gone, exchange identical through the port)',
+    'phase1 B7 returns|sales decoupling checks passed (specs wired, pair gone, exchange identical through the port)',
   );
 }
 

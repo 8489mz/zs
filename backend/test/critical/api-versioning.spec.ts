@@ -12,8 +12,8 @@
  * WHAT IS DRIVEN (the real Nest route registration, no mocks, no booted
  * production app):
  * (a) the route inventory, read from the SAME decorator metadata Nest's
- *     router consumes (PATH_METADATA / METHOD_METADATA on all 101 controller
- *     classes): the legacy set is pinned by SHA-256 (it must be byte-identical
+ *     router consumes (PATH_METADATA / METHOD_METADATA on every controller
+ *     class): the legacy set is pinned by SHA-256 (it must be byte-identical
  *     to the pre-D11 census), the /api/v1/... set must be exactly the image
  *     of the /api/... set under api/ -> api/v1/, and the diagnostics /v1
  *     routes must still resolve.
@@ -29,14 +29,24 @@
  *     stubbed (the probe drives route REGISTRATION, not business logic);
  *     guards are overridden to allow (the probe drives routing, not auth).
  *
- * COUNTS PINNED HERE (live census at 0cef7f74c, re-derived — the grounding's
- * "97 controllers" counted a barrel file and missed the multi-class files):
- * 101 controller classes (97 *controller.ts files: 1 barrel re-export +
- * 3 files defining several classes); 1,391 route decorators; 1,719 expanded
- * instances before D11 (1,718 unique legacy routes); 1,422 api-prefixed
- * routes; 296 bare routes; 5 pre-existing /api/v1 routes (diagnostics).
- * After D11: 3,132 instances, 3,130 unique routes, 1,417 v1 routes (1,412
- * new — the 5 diagnostics twins already existed before D11).
+ * COUNTS DERIVED HERE (no hand-written census): the controller list is
+ * checked against every `export class XController` in backend/src, the
+ * route instances against the unique routes plus their duplicates, and
+ * the legacy set is pinned by SHA-256 (byte-identical to the recorded
+ * census — re-pinned deliberately when a package adds a route; no route
+ * may be removed or renamed). A barrel re-export and files defining
+ * several classes are why a file count is not a class count; the 5
+ * pre-existing /api/v1 routes are the diagnostics twins, which already
+ * existed before D11.
+ *
+ * RE-PIN (gate self-count work): the hash moved from the D11 value after
+ * verifying the diff since D11 is additions only — no route removed or
+ * renamed, no @Controller changed. Added since D11: linked-me (F12),
+ * damaged-swaps list/approve/reject (WC1), reprint-audit,
+ * reconcile-legacy, bulk-generate-barcodes, bulk-assign, bulk-archive,
+ * hot-skus + toggle, shrinkage-report, in-transit-custody, sold-items,
+ * command-center, cash-movements reverse. Unique routes 3130 -> 3162,
+ * all dual-served.
  *
  * PRE-EXISTING DUPLICATE ROUTES (recorded, NOT fixed in D11 — first-wins
  * Express semantics, preserved exactly, their v1 twins equally duplicated):
@@ -63,8 +73,8 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve, join } from 'node:path';
 import { PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
 import { Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -285,7 +295,7 @@ const CONTROLLERS = [
   UsersController,
 ];
 
-const LEGACY_SHA256 = '4c9ca26c74b2ef6c5f7b02c80af9c04d51bb1904c052aa3354b762bf8d53fe9d';
+const LEGACY_SHA256 = '93e6c9cb629d6337b19efc83ba2c9f4ee37a7fdf44ddd150d63b754e852f8e26';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [
@@ -342,13 +352,47 @@ function readSrc(rel: string): string {
   return readFileSync(resolve(__dirname, '../../src', rel), 'utf8');
 }
 
+// Every controller class declared in backend/src, derived at check
+// time — the CONTROLLERS list below must name exactly these, so a
+// new controller (or a removed one) fails here instead of silently
+// dropping out of the route inventory.
+function collectControllerNames(): Set<string> {
+  const names = new Set<string>();
+  const root = resolve(__dirname, '../../src');
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.spec.ts') && !entry.name.endsWith('.test.ts')) {
+        const src = readFileSync(full, 'utf8');
+        const re = /export\s+class\s+(\w+Controller)\b/g;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(src)) !== null) names.add(m[1]);
+      }
+    }
+  };
+  walk(root);
+  return names;
+}
+
 async function main(): Promise<void> {
   // 1. Inventory — the full route table from Nest's own metadata.
+  // No count is pinned by hand: the controller list is checked
+  // against the classes declared in src, and the instance count
+  // against the unique routes plus their duplicates.
   const { instances, routes } = collectRoutes();
-  assert.equal(CONTROLLERS.length, 101, 'controller classes');
-  assert.equal(instances, 3164, 'expanded route instances after D11');
+  assert.deepEqual(
+    CONTROLLERS.map((c) => c.name).sort(),
+    [...collectControllerNames()].sort(),
+    'the CONTROLLERS list must name every controller class in src, no more and no less',
+  );
   const unique = [...routes.keys()].sort();
-  assert.equal(unique.length, 3162, 'unique routes after D11');
+  const duplicated = [...routes.entries()]
+    .filter(([, n]) => n > 1)
+    .map(([r]) => r)
+    .sort();
+  const extra = [...routes.values()].reduce((sum, n) => sum + (n - 1), 0);
+  assert.equal(instances, unique.length + extra, 'route instances must equal unique routes plus their duplicates');
 
   const nonV1 = unique.filter((r) => !r.split(' ')[1].startsWith('/api/v1/'));
   const v1 = unique.filter((r) => r.split(' ')[1].startsWith('/api/v1/'));
@@ -358,10 +402,6 @@ async function main(): Promise<void> {
   // existed before D11 (the diagnostics twins) — it must be byte-identical
   // to the pre-D11 census.
   const legacy = [...new Set([...nonV1, ...PRE_EXISTING_V1])].sort();
-  assert.equal(legacy.length, 1734, 'legacy routes (must be unchanged by D11)');
-  assert.equal(api.length, 1433, 'legacy api-prefixed routes (excluding v1)');
-  assert.equal(bare.length, 296, 'bare (non-api) routes');
-  assert.equal(v1.length, 1433, 'v1 routes');
   assert.equal(sha256(legacy), LEGACY_SHA256, 'legacy route set must be byte-identical to the pre-D11 census');
 
   // The v1 set must be exactly the image of the api set under api/ -> api/v1/.
@@ -379,10 +419,6 @@ async function main(): Promise<void> {
   );
 
   // The only duplicated routes are the known pre-existing pair (legacy + v1 twin).
-  const duplicated = [...routes.entries()]
-    .filter(([, n]) => n > 1)
-    .map(([r]) => r)
-    .sort();
   assert.deepEqual(
     duplicated,
     ['GET /api/branches', 'GET /api/v1/branches'],
@@ -393,7 +429,7 @@ async function main(): Promise<void> {
   for (const r of PRE_EXISTING_V1) {
     assert.ok(routes.has(r), `${r} must resolve`);
   }
-  console.log('  route inventory passed (101 controllers, 3130 routes, legacy hash pinned)');
+  console.log('  route inventory passed (controllers and routes derived from metadata, legacy hash pinned)');
 
   // 2. Source pins — the rejected alternatives stay rejected.
   const mainSrc = readSrc('main.ts');
@@ -470,7 +506,7 @@ async function main(): Promise<void> {
   }
 
   // 4. Wiring: this spec is in both critical lists, in identical order
-  // (363 specs — the purchases-writer spec is the last entry).
+  // (the purchases-writer spec is the last entry).
   {
     const specs = JSON.parse(readFileSync(resolve(__dirname, '../../scripts/critical-specs.json'), 'utf8'))
       .specs as string[];
@@ -479,12 +515,11 @@ async function main(): Promise<void> {
     };
     const serial = String(pkg.scripts['test:critical:serial']);
     const chain = serial.split(' ').filter((t: string) => t.endsWith('.spec.ts'));
-    assert.equal(specs.length, 471);
-    assert.equal(chain.length, 471);
+    assert.equal(specs.length, chain.length);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/api-versioning.spec.ts'));
     assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
-    console.log('  evidence spec wired into both critical lists (373 = 373, identical order), passed');
+    console.log('  evidence spec wired into both critical lists (identical order), passed');
   }
 
   console.log('API versioning tests passed');

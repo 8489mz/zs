@@ -46,7 +46,7 @@
  *    calls applyStockDelta(trx, …) directly, and holds no
  *    insertInto('stock_movements') of its own.
  * 5. Wiring: this spec is in both critical lists, in identical order
- *    (363 specs — the purchases-writer spec is the last entry).
+ *    (the purchases-writer spec is the last entry).
  *
  * Deliberately NOT driven here: syncInventory behaviour, WhatsApp
  * notification content, real marketplace webhook ingestion, cost-rounding
@@ -293,7 +293,7 @@ async function main(): Promise<void> {
     console.log('  4. source pins: passed');
 
     // 5. Wiring: this spec is in both critical lists, in identical order
-    // (363 specs — the purchases-writer spec is the last entry).
+    // (the purchases-writer spec is the last entry).
     {
       const specs = JSON.parse(readFileSync(resolve(__dirname, '../../scripts/critical-specs.json'), 'utf8'))
         .specs as string[];
@@ -302,12 +302,11 @@ async function main(): Promise<void> {
       };
       const serial = String(pkg.scripts['test:critical:serial']);
       const chain = serial.split(' ').filter((t: string) => t.endsWith('.spec.ts'));
-      assert.equal(specs.length, 471);
-      assert.equal(chain.length, 471);
+      assert.equal(specs.length, chain.length);
       assert.deepEqual(chain, specs);
       assert.ok(specs.includes('test/critical/marketplace-sync-sim-row.spec.ts'));
       assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
-      console.log('  5. evidence spec wired into both critical lists (373 = 373, identical order), passed');
+      console.log('  5. evidence spec wired into both critical lists (identical order), passed');
     }
 
     console.log('Marketplace sync sim movement row tests passed');

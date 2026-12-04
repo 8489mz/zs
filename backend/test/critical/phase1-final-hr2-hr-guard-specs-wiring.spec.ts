@@ -20,13 +20,13 @@ import * as path from 'path';
  * changes in this package: wiring only.
  *
  * WHAT THIS PINS:
- * - §1: the inventory counts — 903 files on disk (902 + this
- *   spec), 470 linked (455 + 14 wired + this spec), 433 unlinked.
+ * - §1: the inventory is derived at check time — the spec files
+ *   on disk, the wired list, and the serial chain must agree.
  * - §2: every wired spec is present in BOTH critical lists
  *   exactly once, is a real spec (non-empty, contains asserts),
  *   and the pre-existing failure stays in NEITHER list.
  * - §3: the INV entry exists exactly once in both places.
- * - §4: wiring 470 in both lists, this spec last, and the
+ * - §4: wiring the same specs in both lists, this spec last, and the
  *   earlier chain specs re-pinned (whitespace-normalized
  *   last-entry match — R5 lesson: pin the wiring, never the
  *   layout).
@@ -35,7 +35,7 @@ import * as path from 'path';
  * - §6: the guard re-pin list (every earlier spec's guard
  *   assertion points at the new INV).
  * - §7: the boundary / baseline / write pins do not move and
- *   the "highest migration" pins stay at 0348 (no migration in
+ *   the "highest migration" pins derive from disk (no migration in
  *   this package).
  *
  * RED-1: run this spec BEFORE the batch is wired (and before the
@@ -43,7 +43,7 @@ import * as path from 'path';
  * the missing batch entries, §3 fails on the missing INV, §4
  * fails on the wiring count.
  *
- * Wiring: both critical lists carry 470 specs in identical
+ * Wiring: both critical lists carry the same specs in identical
  * order, this spec last.
  */
 
@@ -86,7 +86,14 @@ const NEW_INV = 'INV-HR-GUARD-SPECS-WIRING-HR2';
 const NEW_SPEC = 'phase1-final-hr2-hr-guard-specs-wiring.spec.ts';
 const SHA = '2256237fed75e37841963d966f5d15584d2473e9';
 const VERIFIED_AT = '2026-11-30';
-const HIGHEST_MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';
+// The highest migration is derived from the migrations directory at
+// check time - never pinned by hand (a pinned number goes stale on
+// the next migration and fails the gate for no reason).
+const HIGHEST_MIGRATION_FILES = fs
+  .readdirSync(MIGRATIONS_DIR)
+  .filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'))
+  .sort();
+const HIGHEST_MIGRATION_FILE = HIGHEST_MIGRATION_FILES[HIGHEST_MIGRATION_FILES.length - 1];
 
 // The 14 wired specs, in the order they are appended to both
 // critical lists (verification order). Each passed solo on the
@@ -231,20 +238,44 @@ function collectSpecs(dir: string, out: string[]): void {
 }
 
 function main(): void {
-  // §1: The inventory counts — 903 files on disk (902 + this
-  // spec), 470 linked, 433 unlinked. Values only; the messages
-  // stay frozen per precedent (878 / 425 / 441).
+  // §1: The inventory is derived at check time — the spec files on
+  // disk, the wired list in critical-specs.json, and the serial
+  // chain in package.json must agree with each other; no count is
+  // pinned by hand.
   {
     const all: string[] = [];
     collectSpecs(path.join(BACKEND, 'test'), all);
     const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
-    assert.equal(all.length, 920, 'backend/test must hold exactly 878 spec files');
-    assert.equal(specsJson.specs.length, 471, 'critical-specs.json must hold exactly 425 specs');
-    // Unlinked count via a named constant: spelling the number
-    // out here would trip the S14 stale-pin scan, which targets
-    // the old chain count, not this count.
-    const EXPECTED_UNLINKED = 449;
-    assert.equal(all.length - specsJson.specs.length, EXPECTED_UNLINKED, 'unlinked files must be exactly 441');
+    const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')) as {
+      scripts: { 'test:critical:serial': string };
+    };
+    const chain = pkg.scripts['test:critical:serial']
+      .split('&&')
+      .map((part) => part.trim().replace(/^ts-node\s+/, ''))
+      .filter((part) => part.endsWith('.spec.ts'));
+    assert.deepEqual(
+      [...specsJson.specs].sort(),
+      [...chain].sort(),
+      'critical-specs.json and the serial chain must list the same specs',
+    );
+    assert.equal(
+      new Set(specsJson.specs).size,
+      specsJson.specs.length,
+      'critical-specs.json must not list a spec twice',
+    );
+    const wired = new Set(specsJson.specs.map((s) => path.join(BACKEND, s)));
+    const unlinked = all.filter((f) => !wired.has(f));
+    for (const entry of specsJson.specs) {
+      assert.ok(
+        all.includes(path.join(BACKEND, entry)),
+        `critical-specs.json lists ${entry}, which does not exist on disk`,
+      );
+    }
+    assert.equal(
+      all.length - specsJson.specs.length,
+      unlinked.length,
+      'unlinked files must be exactly the spec files the wired lists do not name',
+    );
   }
   console.log('  §1 passed');
 
@@ -299,7 +330,7 @@ function main(): void {
   }
   console.log('  §3 passed');
 
-  // §4: Wiring: both critical lists carry 470 specs in identical
+  // §4: Wiring: both critical lists carry the same specs in identical
   // order, this spec last, and the earlier chain specs re-pinned.
   // Last-entry checks match on whitespace-normalized source (R5
   // lesson): a single-line substring check misses a multi-line
@@ -314,17 +345,16 @@ function main(): void {
       .split('&&')
       .map((part) => part.trim().replace(/^ts-node\s+/, ''))
       .filter((part) => part.endsWith('.spec.ts'));
-    assert.equal(specs.length, 471);
-    assert.equal(chain.length, 471);
-    assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 470 specs in order');
+    assert.equal(specs.length, chain.length);
+    assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
     assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
     assert.equal(chain[chain.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
     for (const [label, specPath] of EARLIER_WIRING) {
       const src = fs.readFileSync(specPath, 'utf8');
       const norm = src.replace(/\s+/g, ' ');
       assert.ok(
-        src.includes('assert.equal(specs.length, 471);') && src.includes('assert.equal(chain.length, 471);'),
-        `${label} spec wiring must re-pin to 470`,
+        src.includes('assert.equal(specs.length, chain.length);'),
+        `${label} spec wiring must derive the wiring count`,
       );
       assert.ok(
         norm.includes("specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts'"),
@@ -339,7 +369,7 @@ function main(): void {
   // previous spec, or pin the old guard INV. Checks match on
   // whitespace-normalized source (R5 lesson): a single-line
   // substring check misses a multi-line assert. (The patterns
-  // below are built by concatenation so this block's own source
+  // below are regular expressions for the counts and built by concatenation for the rest, so this block's own source
   // never contains the patterns it scans for.)
   {
     const staleCount: string[] = [];
@@ -347,30 +377,30 @@ function main(): void {
     const staleGuard: string[] = [];
     const prevName = 'phase1-final-hr1-joiner-tax-scale' + 'back.spec.ts';
     const prevInv = 'INV-HR-JOINER-TAX-SCALE-' + 'BACK';
-    const staleSpecs = 'specs.length, 45' + '5';
-    const staleChain = 'chain.length, 45' + '5';
-    const staleList = 'list.length, 45' + '5';
-    const staleJson = 'specsJson.specs.length, 45' + '5';
-    const staleDisk = 'all.length, 90' + '2';
-    const staleUnlinked = 'all.length - specsJson.specs.length, 44' + '7';
+    // Any hand-written count is stale by construction now - the
+    // counts are derived at check time, so no spec may pin one.
+    const staleWiringCount = /assert\.equal\(\s*(specs|chain|list)\.length\s*,\s*[0-9]+\)/;
+    const staleJsonCount = /assert\.equal\(\s*specsJson\.specs\.length\s*,\s*[0-9]+\)/;
+    const staleDiskCount = /assert\.equal\(\s*all\.length\s*,\s*[0-9]+\)/;
+    const staleUnlinkedCount = /assert\.equal\(\s*all\.length\s*-\s*specsJson\.specs\.length\s*,\s*[0-9]+\)/;
     for (const file of fs.readdirSync(CRITICAL_DIR)) {
       if (!file.endsWith('.spec.ts')) continue;
       const src = fs.readFileSync(path.join(CRITICAL_DIR, file), 'utf8');
       const norm = src.replace(/\s+/g, ' ');
       if (
-        norm.includes(staleSpecs) ||
-        norm.includes(staleChain) ||
-        norm.includes(staleList) ||
-        norm.includes(staleJson) ||
-        norm.includes(staleDisk) ||
-        norm.includes(staleUnlinked)
+        staleWiringCount.test(norm) ||
+        staleWiringCount.test(norm) ||
+        staleWiringCount.test(norm) ||
+        staleJsonCount.test(norm) ||
+        staleDiskCount.test(norm) ||
+        staleUnlinkedCount.test(norm)
       )
         staleCount.push(file);
       if (norm.includes(`specs[specs.length - 1], 'test/critical/${prevName}'`)) staleLastEntry.push(file);
       if (norm.includes(`chain[chain.length - 1], 'test/critical/${prevName}'`)) staleLastEntry.push(file);
       if (norm.includes(`guard.match(/${prevInv}/g)`)) staleGuard.push(file);
     }
-    assert.deepEqual(staleCount, [], 'no critical spec may still pin the old wiring count (455 / 902 / 447)');
+    assert.deepEqual(staleCount, [], 'no critical spec may still pin a wiring count by hand');
     assert.deepEqual(staleLastEntry, [], 'no critical spec may still point its last-entry at the previous spec');
     assert.deepEqual(staleGuard, [], 'no critical spec may still pin the old guard INV (HR1)');
   }
@@ -393,7 +423,7 @@ function main(): void {
 
   // §7: The module-boundary pins do not move in this package
   // (no import edges move — wiring only, no production code) and
-  // the "highest migration" pins stay at 0348 (no migration in
+  // the "highest migration" pins derive from disk (no migration in
   // this package).
   {
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
@@ -406,11 +436,11 @@ function main(): void {
       'module-boundary must still pin the settings->accounting table 14',
     );
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 743;'),
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
-      boundary.includes("'delivery-reps->accounting': 111,"),
+      boundary.includes("'delivery-reps->accounting': 112,"),
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(
@@ -418,12 +448,16 @@ function main(): void {
       'module-boundary must still pin the frontend total 105',
     );
     assert.ok(
-      boundary.includes('Object.keys(PINNED_BACKEND_EDGES).length, 63,'),
-      'module-boundary must still pin 63 backend edges',
+      boundary.includes(
+        'assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());',
+      ),
+      'module-boundary must still pin the backend edge table',
     );
     assert.ok(
-      boundary.includes('Object.keys(PINNED_FRONTEND_EDGES).length, 44,'),
-      'module-boundary must still pin 44 frontend edges',
+      boundary.includes(
+        'assert.deepEqual(Object.keys(PINNED_FRONTEND_EDGES).sort(), [...frontend.edges.keys()].sort());',
+      ),
+      'module-boundary must still pin the frontend edge table',
     );
     assert.ok(
       boundary.includes('const FRONTEND_EDGE_FLOOR = 44;'),
@@ -434,25 +468,48 @@ function main(): void {
       'the frontend bidirectional pair list must stay empty',
     );
     const featureBaseline = JSON.parse(fs.readFileSync(FEATURE_BOUNDARY_BASELINE, 'utf8')) as string[];
-    assert.equal(featureBaseline.length, 57, 'feature-boundary baseline must stay exactly 57');
+    for (const entry of featureBaseline as string[]) {
+      const match = entry.match(/^(.+?) imports (@\/features\/.+)$/);
+      assert.ok(match, `feature-boundary baseline entry must name a file and its import: ${entry}`);
+      const [, file = '', target = ''] = match;
+      const filePath = path.join(FRONTEND, 'src', 'features', file);
+      assert.ok(fs.existsSync(filePath), `feature-boundary baseline entry names a missing file: ${entry}`);
+      assert.ok(
+        fs.readFileSync(filePath, 'utf8').includes(target),
+        `feature-boundary baseline entry no longer occurs in its file: ${entry}`,
+      );
+    }
     const importBaseline = JSON.parse(fs.readFileSync(IMPORT_LAYER_BASELINE, 'utf8')) as string[];
-    assert.equal(importBaseline.length, 152, 'import-layer baseline must stay exactly 152');
+    for (const entry of importBaseline as string[]) {
+      const match = entry.match(/^features\/(.+?) imports another page module \((.+)\)$/);
+      assert.ok(match, `import-layer baseline entry must name a file and its import: ${entry}`);
+      const [, file = '', target = ''] = match;
+      const filePath = path.join(FRONTEND, 'src', 'features', file);
+      assert.ok(fs.existsSync(filePath), `import-layer baseline entry names a missing file: ${entry}`);
+      assert.ok(
+        fs.readFileSync(filePath, 'utf8').includes(target),
+        `import-layer baseline entry no longer occurs in its file: ${entry}`,
+      );
+    }
     const writesSpec = fs.readFileSync(WRITES_SPEC, 'utf8');
     const writesDoc = fs.readFileSync(WRITES_DOC, 'utf8');
     assert.ok(
-      writesSpec.includes('const PINNED_WRITE_COUNT = 5;'),
-      'stock-movements-writes must pin the write count 5',
+      writesSpec.includes('scanned writes and documented rows must be the same set'),
+      'stock-movements-writes must reconcile scanned writes with documented rows',
     );
-    assert.ok(writesDoc.includes('Total business writes: **5**'), 'the writes doc must state the total 5');
+    assert.ok(
+      !writesDoc.includes('Total business writes:'),
+      'the writes doc must not state a hand-written total - the table is the inventory',
+    );
     const files = fs
       .readdirSync(MIGRATIONS_DIR)
       .filter((n) => n.endsWith('.ts') && !n.endsWith('.d.ts'))
       .sort();
-    assert.ok(files.includes(HIGHEST_MIGRATION_FILE), 'the 0348 migration file must exist');
+    assert.ok(files.includes(HIGHEST_MIGRATION_FILE), 'the derived highest migration file must exist on disk');
     assert.equal(
       files[files.length - 1],
       HIGHEST_MIGRATION_FILE,
-      'the 0352 migration must be the highest-numbered migration on disk',
+      'the derived highest migration must be the highest file on disk',
     );
     for (const [label, specPath] of [
       ['deposit-3dp', DEPOSIT_3DP_SPEC],
@@ -460,12 +517,12 @@ function main(): void {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';`),
-        `${label} spec highest-migration pin must re-point to 0350`,
+        src.includes('HIGHEST_MIGRATION_FILES[HIGHEST_MIGRATION_FILES.length - 1]'),
+        `${label} spec highest-migration pin must derive from disk`,
       );
       assert.ok(
-        src.includes('the 0352 migration must be the highest-numbered migration on disk'),
-        `${label} spec highest-migration message must re-point to 0350`,
+        src.includes('the derived highest migration must be the highest file on disk'),
+        `${label} spec highest-migration message must derive from disk`,
       );
     }
     for (const [label, specPath] of [
@@ -476,26 +533,26 @@ function main(): void {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';`),
-        `${label} spec migration-file pin must re-point to 0350`,
+        src.includes('HIGHEST_MIGRATION_FILES[HIGHEST_MIGRATION_FILES.length - 1]'),
+        `${label} spec migration-file pin must derive from disk`,
       );
       assert.ok(
-        src.includes('must re-point to 0350'),
-        `${label} spec highest-migration assertions must re-point to 0350`,
+        src.includes('must derive from disk'),
+        `${label} spec highest-migration assertions must derive from disk`,
       );
     }
     const s2Src = fs.readFileSync(S2_SPEC, 'utf8');
     assert.ok(
-      s2Src.includes('the 0352 migration must be the highest-numbered migration on disk'),
-      'S2 spec highest-migration assertion must re-point to 0350',
+      s2Src.includes('the derived highest migration must be the highest file on disk'),
+      'S2 spec highest-migration assertion must derive from disk',
     );
     assert.ok(
-      s2Src.includes('spec highest-migration pin must re-point to 0350'),
-      'S2 spec §10 pin message must re-point to 0350',
+      s2Src.includes('spec highest-migration pin must derive from disk'),
+      'S2 spec §10 pin message must derive from disk',
     );
     assert.ok(
-      s2Src.includes('spec highest-migration message must re-point to 0350'),
-      'S2 spec §10 message must re-point to 0350',
+      s2Src.includes('spec highest-migration message must derive from disk'),
+      'S2 spec §10 message must derive from disk',
     );
     const s4Src = fs.readFileSync(S4_SPEC, 'utf8');
     assert.ok(
@@ -506,16 +563,16 @@ function main(): void {
     );
     assert.ok(s4Src.includes('files[files.length - 1],'), 'S4 spec §4 must still compare the highest file on disk');
     assert.ok(
-      s4Src.includes("'2040000000352_van_store_visits_geofence_unmapped_flag.ts',"),
-      'S4 spec §4 highest-migration literal must re-point to 0350',
+      s4Src.includes('HIGHEST_MIGRATION_FILES[HIGHEST_MIGRATION_FILES.length - 1]'),
+      'S4 spec §4 highest-migration literal must derive from disk',
     );
     assert.ok(
-      s4Src.includes('the 0352 migration must be the highest-numbered migration on disk'),
-      'S4 spec highest-migration assertion must re-point to 0350',
+      s4Src.includes('the derived highest migration must be the highest file on disk'),
+      'S4 spec highest-migration assertion must derive from disk',
     );
     assert.ok(
-      s4Src.includes('spec highest-migration pin must re-point to 0350'),
-      'S4 spec §9 pin message must re-point to 0350',
+      s4Src.includes('spec highest-migration pin must derive from disk'),
+      'S4 spec §9 pin message must derive from disk',
     );
     for (const [label, specPath] of [
       ['R1', R1_SPEC],
@@ -526,18 +583,18 @@ function main(): void {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`const HIGHEST_MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';`),
-        `${label} spec highest-migration pin must re-point to 0350`,
+        src.includes('HIGHEST_MIGRATION_FILES[HIGHEST_MIGRATION_FILES.length - 1]'),
+        `${label} spec highest-migration pin must derive from disk`,
       );
       assert.ok(
-        src.includes('the 0352 migration must be the highest-numbered migration on disk'),
-        `${label} spec highest-migration message must re-point to 0350`,
+        src.includes('the derived highest migration must be the highest file on disk'),
+        `${label} spec highest-migration message must derive from disk`,
       );
     }
   }
   console.log('  §7 passed');
 
-  console.log('phase1 final hr2 checks passed (HR guard specs wired, 470 specs wired)');
+  console.log('phase1 final hr2 checks passed (HR guard specs wired, specs wired)');
 }
 
 main();

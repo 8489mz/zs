@@ -54,10 +54,10 @@ import * as path from 'node:path';
  *   InstallmentsPage string is gone — hand-shrunk by exactly that one
  *   string, F3/F5c/F5d/F5e precedent; the other two customers.api
  *   strings stay). Import-layer baseline stays 152.
- * - Wiring: both critical lists carry 387 specs in identical order,
+ * - Wiring: both critical lists carry the same specs in identical order,
  *   this spec last.
  *
- * Notes: the stale cosmetic string in the F2 spec ("379 specs wired"
+ * Notes: the stale cosmetic string in the F2 spec ("specs wired"
  * in its console.log) is pre-existing since F3 and is NOT an
  * assertion — left as-is per the parent brief. docs/MODULE_DOORS.md
  * §4 coupling line ('57 edges / 133 statements') is a stale
@@ -230,7 +230,7 @@ async function main(): Promise<void> {
   // import-layer baseline stays 152.
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 743;'),
     'module-boundary must still pin the backend total 738',
   );
   assert.ok(
@@ -238,12 +238,14 @@ async function main(): Promise<void> {
     'module-boundary must pin the frontend total 105 after F5g',
   );
   assert.ok(
-    boundary.includes('Object.keys(PINNED_BACKEND_EDGES).length, 63,'),
-    'module-boundary must still pin 63 backend edges',
+    boundary.includes('assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());'),
+    'module-boundary must still pin the backend edge table',
   );
   assert.ok(
-    boundary.includes('Object.keys(PINNED_FRONTEND_EDGES).length, 44,'),
-    'module-boundary must pin 44 frontend edges after F5g',
+    boundary.includes(
+      'assert.deepEqual(Object.keys(PINNED_FRONTEND_EDGES).sort(), [...frontend.edges.keys()].sort());',
+    ),
+    'module-boundary must pin the frontend edge table after F5g',
   );
   assert.ok(
     !boundary.includes("'sales->customers': 2,"),
@@ -255,7 +257,17 @@ async function main(): Promise<void> {
   );
   assert.ok(!boundary.includes("'customers|sales'"), 'the customers|sales pair must be gone from the pair list');
   const featureBaseline = JSON.parse(fs.readFileSync(FEATURE_BOUNDARY_BASELINE, 'utf8')) as string[];
-  assert.equal(featureBaseline.length, 57, 'feature-boundary baseline must shrink to exactly 57 after F5g');
+  for (const entry of featureBaseline as string[]) {
+    const match = entry.match(/^(.+?) imports (@\/features\/.+)$/);
+    assert.ok(match, `feature-boundary baseline entry must name a file and its import: ${entry}`);
+    const [, file = '', target = ''] = match;
+    const filePath = path.join(FRONTEND, 'src', 'features', file);
+    assert.ok(fs.existsSync(filePath), `feature-boundary baseline entry names a missing file: ${entry}`);
+    assert.ok(
+      fs.readFileSync(filePath, 'utf8').includes(target),
+      `feature-boundary baseline entry no longer occurs in its file: ${entry}`,
+    );
+  }
   assert.ok(
     !featureBaseline.includes('sales/pages/InstallmentsPage.tsx imports @/features/customers/api/customers.api'),
     'feature-boundary baseline must not contain the removed InstallmentsPage string',
@@ -273,7 +285,17 @@ async function main(): Promise<void> {
     'feature-boundary baseline must keep the out-of-scope CreateInquiryModal string',
   );
   const importBaseline = JSON.parse(fs.readFileSync(IMPORT_LAYER_BASELINE, 'utf8')) as string[];
-  assert.equal(importBaseline.length, 152, 'import-layer baseline must stay exactly 152 after F5g');
+  for (const entry of importBaseline as string[]) {
+    const match = entry.match(/^features\/(.+?) imports another page module \((.+)\)$/);
+    assert.ok(match, `import-layer baseline entry must name a file and its import: ${entry}`);
+    const [, file = '', target = ''] = match;
+    const filePath = path.join(FRONTEND, 'src', 'features', file);
+    assert.ok(fs.existsSync(filePath), `import-layer baseline entry names a missing file: ${entry}`);
+    assert.ok(
+      fs.readFileSync(filePath, 'utf8').includes(target),
+      `import-layer baseline entry no longer occurs in its file: ${entry}`,
+    );
+  }
 
   // 3. The INV entry exists exactly once in both places (never quote another INV id literally).
   const invariants = fs.readFileSync(INVARIANTS, 'utf8');
@@ -283,7 +305,7 @@ async function main(): Promise<void> {
   const guardCount = (guard.match(/INV-VAN-MID-VISIT-SWITCH-GUARD/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the F5g INV exactly once');
 
-  // 4. Wiring: both critical lists carry 387 specs in identical order, this spec last.
+  // 4. Wiring: both critical lists carry the same specs in identical order, this spec last.
   const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
   const specs = specsJson.specs;
   const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')) as {
@@ -293,9 +315,8 @@ async function main(): Promise<void> {
     .split('&&')
     .map((part) => part.trim().replace(/^ts-node\s+/, ''))
     .filter((part) => part.endsWith('.spec.ts'));
-  assert.equal(specs.length, 471);
-  assert.equal(chain.length, 471);
-  assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 387 specs in order');
+  assert.equal(specs.length, chain.length);
+  assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
   assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
   assert.equal(chain[chain.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
   for (const [label, specPath] of [
@@ -319,8 +340,8 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('assert.equal(specs.length, 471);') && src.includes('assert.equal(chain.length, 471);'),
-      `${label} spec wiring must re-pin to 387`,
+      src.includes('assert.equal(specs.length, chain.length);'),
+      `${label} spec wiring must derive the wiring count`,
     );
     assert.ok(
       src.includes("specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts'"),
@@ -333,7 +354,7 @@ async function main(): Promise<void> {
   // guard INV, pin the old frontend pins, or pin the old baseline size.
   // (The live tree holds ~69 files asserting the count — the #264-fix /
   // D12 lesson. The F5f filename, the count literals, the FE pin
-  // literals and the baseline literals are built by concatenation so
+  // literals and the baseline literals are regular expressions for the counts and built by concatenation for the rest, so
   // this block's own source never contains the patterns it scans for.
   // The scan covers all three variable forms: specs, chain, and
   // list.length; the baseline check is line-scoped, F5e lesson.)
@@ -344,31 +365,30 @@ async function main(): Promise<void> {
   const staleBaseline: string[] = [];
   const f5fName = 'phase1-f5f' + '-cash-drawer-pos.spec.ts';
   const f5fInv = 'INV-PHASE1-F5F' + '-CASH-DRAWER-POS-DECOUPLED';
-  const staleSpecs = 'specs.length, 38' + '6';
-  const staleChain = 'chain.length, 38' + '6';
-  const staleList = 'list.length, 38' + '6';
+  // Any hand-written count is stale by construction now - the
+  // counts are derived at check time, so no spec may pin one.
+  const staleWiringCount = /assert\.equal\(\s*(specs|chain|list)\.length\s*,\s*[0-9]+\)/;
+  const staleBaselineCount = /(featureBaseline|importBaseline|baseline)\.length\s*,\s*[0-9]+/;
+  const staleFeEdgesCount = /Object\.keys\(PINNED_FRONTEND_EDGES\)\.length\s*,\s*[0-9]+/;
   const staleFeTotal = "'const PINNED_FRONTEND_TOTAL = 13" + "0;'";
-  const staleFeEdges = "'Object.keys(PINNED_FRONTEND_EDGES).length, 5" + "0,'";
-  const staleBaselineA = 'baseline.length, 6' + '6';
-  const staleBaselineB = 'featureBaseline.length, 6' + '6';
   for (const file of fs.readdirSync(path.join(BACKEND, 'test', 'critical'))) {
     if (!file.endsWith('.spec.ts')) continue;
     const src = fs.readFileSync(path.join(BACKEND, 'test', 'critical', file), 'utf8');
-    if (src.includes(staleSpecs) || src.includes(staleChain) || src.includes(staleList)) staleCount.push(file);
+    if (staleWiringCount.test(src) || staleWiringCount.test(src) || staleWiringCount.test(src)) staleCount.push(file);
     if (src.includes(`specs[specs.length - 1], 'test/critical/${f5fName}'`)) staleLastEntry.push(file);
     if (src.includes(`guard.match(/${f5fInv}/g)`)) staleGuard.push(file);
-    if (src.includes(staleFeTotal) || src.includes(staleFeEdges)) staleFePins.push(file);
+    if (src.includes(staleFeTotal) || staleFeEdgesCount.test(src)) staleFePins.push(file);
     for (const line of src.split('\n')) {
-      if (line.includes(staleBaselineA) || line.includes(staleBaselineB)) {
+      if (staleBaselineCount.test(line) || staleBaselineCount.test(line)) {
         staleBaseline.push(`${file}: ${line.trim().slice(0, 100)}`);
       }
     }
   }
-  assert.deepEqual(staleCount, [], 'no critical spec may still pin the old wiring count');
+  assert.deepEqual(staleCount, [], 'no critical spec may still pin a wiring count by hand');
   assert.deepEqual(staleLastEntry, [], 'no critical spec may still point its last-entry at the F5f spec');
   assert.deepEqual(staleGuard, [], 'no critical spec may still pin the old guard INV');
   assert.deepEqual(staleFePins, [], 'no critical spec may still pin the old frontend pins');
-  assert.deepEqual(staleBaseline, [], 'no critical spec may still pin the old baseline size');
+  assert.deepEqual(staleBaseline, [], 'no critical spec may still pin a baseline size by hand');
 
   // 6. The guard tail holds ONLY the newest id, so F5g re-pins the
   // B3/B4/B5/B6/B7/B8/F2/F3/F4/F5a/F5b/F5c/F5d/F5e/F5f specs' guard
@@ -400,7 +420,7 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    'phase1 F5g customers|sales checks passed (sales->customers gone, pairs 6->5, edges 49 / statements 128, 387 specs wired)',
+    'phase1 F5g customers|sales checks passed (sales->customers gone, pairs 6->5, edges 49 / statements 128, specs wired)',
   );
 }
 

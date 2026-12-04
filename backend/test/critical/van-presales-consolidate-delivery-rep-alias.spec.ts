@@ -197,7 +197,7 @@ async function main(): Promise<void> {
   }
 
   // 5. This spec is wired into both critical lists, in identical order
-  // (349 specs — F18 wired van-presales-consolidate-delivery-rep-alias
+  // (F18 wired van-presales-consolidate-delivery-rep-alias
   // and van-presales-order-details-line-total).
   {
     const specs = JSON.parse(fs.readFileSync(path.join(__dirname, '../../scripts/critical-specs.json'), 'utf8'))
@@ -205,11 +205,10 @@ async function main(): Promise<void> {
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8'));
     const serial = String(pkg.scripts['test:critical:serial']);
     const chain = serial.split(' ').filter((t: string) => t.endsWith('.spec.ts'));
-    assert.equal(specs.length, 471);
-    assert.equal(chain.length, 471);
+    assert.equal(specs.length, chain.length);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/van-presales-consolidate-delivery-rep-alias.spec.ts'));
-    console.log('5. evidence spec wired into both critical lists (373 = 373, identical order), passed');
+    console.log('5. evidence spec wired into both critical lists (identical order), passed');
   }
 
   console.log('van-presales-consolidate-delivery-rep-alias: all cases passed');

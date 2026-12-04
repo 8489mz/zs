@@ -173,9 +173,9 @@ async function main() {
     // 3. listLogs still returns the log whose product was deleted
     // (product_name null), and the branch filter still applies.
     {
-      const all = await service.listLogs(auth);
-      assert.equal(all.length, 4);
-      const deleted = (all as any[]).find((row) => Number(row.id) === 4);
+      const wasteLogs = await service.listLogs(auth);
+      assert.equal(wasteLogs.length, 4);
+      const deleted = (wasteLogs as any[]).find((row) => Number(row.id) === 4);
       assert.ok(deleted, 'the deleted-product log must still appear');
       assert.equal(deleted.product_name, null);
       const branchB = await service.listLogs(auth, { branchId: 2 });

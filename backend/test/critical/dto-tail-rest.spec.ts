@@ -482,7 +482,7 @@ async function main(): Promise<void> {
   }
 
   // 16. Wiring: both new specs are in both critical lists, in
-  // identical order (349 specs — the dto-tail-rest spec is the
+  // identical order (the dto-tail-rest spec is the
   // last entry).
   {
     const specs = JSON.parse(readFileSync(resolve(__dirname, '../../scripts/critical-specs.json'), 'utf8'))
@@ -492,13 +492,12 @@ async function main(): Promise<void> {
     };
     const serial = String(pkg.scripts['test:critical:serial']);
     const chain = serial.split(' ').filter((t: string) => t.endsWith('.spec.ts'));
-    assert.equal(specs.length, 471);
-    assert.equal(chain.length, 471);
+    assert.equal(specs.length, chain.length);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/dto-tail-core.spec.ts'));
     assert.ok(specs.includes('test/critical/dto-tail-rest.spec.ts'));
     assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
-    console.log('  evidence spec wired into both critical lists (373 = 373, identical order), passed');
+    console.log('  evidence spec wired into both critical lists (identical order), passed');
   }
 
   console.log('DTO tail-rest tests passed');

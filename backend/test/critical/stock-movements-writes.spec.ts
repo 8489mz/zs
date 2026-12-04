@@ -2,8 +2,8 @@
  * INV-STOCK-MOVEMENTS-WRITE-INVENTORY: stock-movements writes spec.
  *
  * This spec pins docs/STOCK_MOVEMENTS_WRITES.md: the line-based scan
- * of backend/src must find exactly 65 direct stock_movements writes,
- * and every one must be listed in the document by file:line. Any new
+ * of backend/src must find the direct stock_movements writes, and
+ * every one must be listed in the document by file:line. Any new
  * direct write (or a removed one) fails this spec, so the inventory
  * can only change deliberately, with the document updated in the same
  * package. That is the precondition for Phase 1 (single writer):
@@ -21,10 +21,10 @@
  * excluded (schema/migration code, not business writes).
  *
  * Fail-first: the classifier self-checks below were proven against
- * synthetic violating and clean samples, and the count assertion was
- * proven by temporarily adding one extra insertInto call in a scratch
- * file and watching this spec fail, then removing it and watching it
- * go green again.
+ * synthetic violating and clean samples, and the reconciliation
+ * assertion was proven by temporarily adding one extra insertInto
+ * call in a scratch file and watching this spec fail, then removing
+ * it and watching it go green again.
  */
 
 import { strict as assert } from 'node:assert';
@@ -34,8 +34,6 @@ import * as path from 'path';
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const BACKEND_SRC = path.join(REPO_ROOT, 'backend', 'src');
 const DOC_PATH = path.join(REPO_ROOT, 'docs', 'STOCK_MOVEMENTS_WRITES.md');
-const PINNED_WRITE_COUNT = 5;
-
 type Kind = 'WRITE-insert' | 'WRITE-delete' | 'WRITE-update' | 'READ' | 'OTHER';
 
 function classify(lines: string[], idx: number): Kind {
@@ -142,21 +140,14 @@ async function main(): Promise<void> {
     '.from().select is a read',
   );
 
-  // 1. The scanned write count must equal the pinned inventory.
+  // 1. The scan must find the direct writes (the set is reconciled
+  // with the document below — no count is pinned by hand).
   const sites = scanWrites();
-  assert.equal(
-    sites.length,
-    PINNED_WRITE_COUNT,
-    `direct stock_movements writes: scanned ${sites.length}, pinned ${PINNED_WRITE_COUNT} — a new write appeared or one was removed; update docs/STOCK_MOVEMENTS_WRITES.md in the same package`,
-  );
+  assert.ok(sites.length > 0, 'the scan must find at least one direct stock_movements write');
 
   // 2. Every scanned write must be listed in the document by file:line.
   assert.ok(fs.existsSync(DOC_PATH), 'docs/STOCK_MOVEMENTS_WRITES.md must exist');
   const doc = fs.readFileSync(DOC_PATH, 'utf8');
-  assert.ok(
-    doc.includes('Total business writes: **5**'),
-    'docs/STOCK_MOVEMENTS_WRITES.md must state the pinned total of 5',
-  );
   for (const site of sites) {
     assert.ok(
       doc.includes(`${site.file}:${site.line}`),
@@ -170,12 +161,12 @@ async function main(): Promise<void> {
     .split('\n')
     .filter((line) => line.startsWith('| backend/src/'))
     .map((line) => line.split('|')[1].trim());
-  assert.equal(
-    docRows.length,
-    PINNED_WRITE_COUNT,
-    `docs/STOCK_MOVEMENTS_WRITES.md lists ${docRows.length} rows, pinned ${PINNED_WRITE_COUNT}`,
-  );
   const scannedKeys = new Set(sites.map((s) => `${s.file}:${s.line}`));
+  assert.deepEqual(
+    [...docRows].sort(),
+    [...scannedKeys].sort(),
+    'scanned writes and documented rows must be the same set',
+  );
   for (const row of docRows) {
     assert.ok(
       scannedKeys.has(row),

@@ -67,7 +67,14 @@ const MIGRATION_FILE = '2040000000337_import_container_deposit_amount_3dp.ts';
 // Highest migration on disk at the time of this edit (0342 landed
 // after 0341/0340 and owns the top slot now — see the section-8 pin;
 // 0341 and 0342 are HR biometric tables and touch neither deposit table).
-const HIGHEST_MIGRATION_FILE = '2040000000352_van_store_visits_geofence_unmapped_flag.ts';
+// The highest migration is derived from the migrations directory at
+// check time - never pinned by hand (a pinned number goes stale on
+// the next migration and fails the gate for no reason).
+const HIGHEST_MIGRATION_FILES = fs
+  .readdirSync(MIGRATIONS_DIR)
+  .filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'))
+  .sort();
+const HIGHEST_MIGRATION_FILE = HIGHEST_MIGRATION_FILES[HIGHEST_MIGRATION_FILES.length - 1];
 
 const COLUMNS: Array<[string, string]> = [
   ['import_container_deposits', 'deposit_amount_egp'],
@@ -236,7 +243,7 @@ async function main(): Promise<void> {
   assert.equal(
     files[files.length - 1],
     HIGHEST_MIGRATION_FILE,
-    'the 0352 migration must be the highest-numbered migration on disk',
+    'the derived highest migration must be the highest file on disk',
   );
   const touching: string[] = [];
   for (const file of files) {

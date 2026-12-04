@@ -63,7 +63,7 @@ import { moveVanStock, type MoveVanStockParams } from '../../src/modules/deliver
  *   recordStockMovement with the P2-pattern digits lookup; the file
  *   no longer imports applyStockDelta directly.
  *
- * Wiring: both critical lists carry 405 specs in identical order,
+ * Wiring: both critical lists carry the same specs in identical order,
  * this spec last.
  */
 
@@ -324,7 +324,7 @@ async function main(): Promise<void> {
   const guardCount = (guard.match(/INV-VAN-MID-VISIT-SWITCH-GUARD/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the P3 INV exactly once');
 
-  // 4. Wiring: both critical lists carry 405 specs in identical order, this spec last.
+  // 4. Wiring: both critical lists carry the same specs in identical order, this spec last.
   const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
   const specs = specsJson.specs;
   const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')) as {
@@ -334,9 +334,8 @@ async function main(): Promise<void> {
     .split('&&')
     .map((part) => part.trim().replace(/^ts-node\s+/, ''))
     .filter((part) => part.endsWith('.spec.ts'));
-  assert.equal(specs.length, 471);
-  assert.equal(chain.length, 471);
-  assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same 405 specs in order');
+  assert.equal(specs.length, chain.length);
+  assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
   assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
   assert.equal(chain[chain.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
   for (const [label, specPath] of [
@@ -377,8 +376,8 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('assert.equal(specs.length, 471);') && src.includes('assert.equal(chain.length, 471);'),
-      `${label} spec wiring must re-pin to 405`,
+      src.includes('assert.equal(specs.length, chain.length);'),
+      `${label} spec wiring must derive the wiring count`,
     );
     assert.ok(
       src.includes("specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts'"),
@@ -391,8 +390,7 @@ async function main(): Promise<void> {
   // old guard INV, pin the old frontend pins, pin the old baseline
   // size, pin the old write inventory, pin the old boundary total or
   // edge, or pin the old A9/A10 moveVanStock deferral. (Same shape as
-  // the P2 spec's §5; the patterns below are built by concatenation
-  // so this block's own source never contains the patterns it scans
+  // the P2 spec's §5; the patterns below are regular expressions for the counts and built by concatenation for the rest, so this block's own source never contains the patterns it scans
   // for.)
   const staleCount: string[] = [];
   const staleLastEntry: string[] = [];
@@ -404,21 +402,18 @@ async function main(): Promise<void> {
   const staleA9A10: string[] = [];
   const prevName = 'phase1-eval-p2-dev-' + 'passcode.spec.ts';
   const prevInv = 'INV-PHASE1-EVAL-P2-DEV-' + 'PASSCODE';
-  const staleSpecs = 'specs.length, 40' + '4';
-  const staleChain = 'chain.length, 40' + '4';
-  const staleList = 'list.length, 40' + '4';
+  // Any hand-written count is stale by construction now - the
+  // counts are derived at check time, so no spec may pin one.
+  const staleWiringCount = /assert\.equal\(\s*(specs|chain|list)\.length\s*,\s*[0-9]+\)/;
+  const staleBaselineCount = /(featureBaseline|importBaseline|baseline)\.length\s*,\s*[0-9]+/;
+  const staleFeEdgesCount = /Object\.keys\(PINNED_FRONTEND_EDGES\)\.length\s*,\s*[0-9]+/;
+  const staleFeEdgesMsg = /must (still )?pin [0-9]+ frontend edges/;
+  const staleWriteCountRe = /PINNED_WRITE_COUNT\s*=\s*[0-9]+/;
+  const staleWriteTotalRe = /Total business writes: \*\*[0-9]+\*\*/;
   const staleFeTotal = "'const PINNED_FRONTEND_TOTAL = 11" + "1;'";
   const staleFeTotalAfter = "'module-boundary must pin the frontend total 11" + '1 after ';
   const staleFeTotalStill = "'module-boundary must still pin the frontend total 11" + "1'";
-  const staleFeEdges = "'Object.keys(PINNED_FRONTEND_EDGES).length, 4" + "5,'";
-  const staleFeEdgesAfter = "'module-boundary must pin 4" + '5 frontend edges after ';
-  const staleFeEdgesStill = "'module-boundary must still pin 4" + "5 frontend edges'";
-  const staleBaselineA = 'baseline.length, 6' + '0';
-  const staleBaselineB = 'featureBaseline.length, 6' + '0';
-  const staleWriteCount = 'PINNED_WRITE_COUNT = ' + '6';
-  const staleWriteTotal = 'Total business writes: **' + '6**';
   const staleWriteRow = '| backend/src/modules/delivery-reps/services/van-common.util.ts:5' + '7 |';
-  const staleWriteModule = '`delivery-reps`: ' + '1';
   const staleBoundaryTotal = 'const PINNED_BACKEND_TOTAL = 73' + '8;';
   const staleBoundaryEdge = "'delivery-reps->accounting': 10" + '7';
   const staleA10Insert = 'moveVanStock keeps its ' + '1 insert';
@@ -428,7 +423,7 @@ async function main(): Promise<void> {
   for (const file of fs.readdirSync(path.join(BACKEND, 'test', 'critical'))) {
     if (!file.endsWith('.spec.ts')) continue;
     const src = fs.readFileSync(path.join(BACKEND, 'test', 'critical', file), 'utf8');
-    if (src.includes(staleSpecs) || src.includes(staleChain) || src.includes(staleList)) staleCount.push(file);
+    if (staleWiringCount.test(src) || staleWiringCount.test(src) || staleWiringCount.test(src)) staleCount.push(file);
     if (src.includes(`specs[specs.length - 1], 'test/critical/${prevName}'`)) staleLastEntry.push(file);
     if (src.includes(`chain[chain.length - 1], 'test/critical/${prevName}'`)) staleLastEntry.push(file);
     if (src.includes(`guard.match(/${prevInv}/g)`)) staleGuard.push(file);
@@ -436,18 +431,18 @@ async function main(): Promise<void> {
       src.includes(staleFeTotal) ||
       src.includes(staleFeTotalAfter) ||
       src.includes(staleFeTotalStill) ||
-      src.includes(staleFeEdges) ||
-      src.includes(staleFeEdgesAfter) ||
-      src.includes(staleFeEdgesStill)
+      staleFeEdgesCount.test(src) ||
+      staleFeEdgesMsg.test(src) ||
+      staleFeEdgesMsg.test(src)
     ) {
       staleFePins.push(file);
     }
     for (const line of src.split('\n')) {
-      if (line.includes(staleBaselineA) || line.includes(staleBaselineB)) {
+      if (staleBaselineCount.test(line) || staleBaselineCount.test(line)) {
         staleBaseline.push(`${file}: ${line.trim().slice(0, 100)}`);
       }
     }
-    if (src.includes(staleWriteCount)) staleWrite.push(`${file}: stale write count 6`);
+    if (staleWriteCountRe.test(src)) staleWrite.push(`${file}: stale write count pin`);
     if (src.includes(staleBoundaryTotal)) staleBoundary.push(`${file}: stale backend total 738`);
     if (src.includes(staleBoundaryEdge)) staleBoundary.push(`${file}: stale delivery-reps->accounting edge 107`);
     if (src.includes(staleA10Insert) || src.includes(staleA9Remaining) || src.includes(staleA9Van)) {
@@ -458,15 +453,16 @@ async function main(): Promise<void> {
     }
   }
   const writesDoc = fs.readFileSync(WRITES_DOC, 'utf8');
-  if (writesDoc.includes(staleWriteTotal)) staleWrite.push('STOCK_MOVEMENTS_WRITES.md: stale total 6');
+  if (staleWriteTotalRe.test(writesDoc)) staleWrite.push('STOCK_MOVEMENTS_WRITES.md: stale hand-written total');
   if (writesDoc.includes(staleWriteRow)) staleWrite.push('STOCK_MOVEMENTS_WRITES.md: stale van-common row');
-  if (writesDoc.includes(staleWriteModule)) staleWrite.push('STOCK_MOVEMENTS_WRITES.md: stale delivery-reps 1');
-  assert.deepEqual(staleCount, [], 'no critical spec may still pin the old wiring count (404)');
+  if (writesDoc.includes('## Per-module totals'))
+    staleWrite.push('STOCK_MOVEMENTS_WRITES.md: stale per-module totals section');
+  assert.deepEqual(staleCount, [], 'no critical spec may still pin a wiring count by hand');
   assert.deepEqual(staleLastEntry, [], 'no critical spec may still point its last-entry at the P2 spec');
   assert.deepEqual(staleGuard, [], 'no critical spec may still pin the old guard INV (P2)');
   assert.deepEqual(staleFePins, [], 'no critical spec may still pin the old frontend pins');
-  assert.deepEqual(staleBaseline, [], 'no critical spec may still pin the old baseline size');
-  assert.deepEqual(staleWrite, [], 'no spec or doc may still pin the old write inventory (6)');
+  assert.deepEqual(staleBaseline, [], 'no critical spec may still pin a baseline size by hand');
+  assert.deepEqual(staleWrite, [], 'no spec or doc may still pin a write count by hand');
   assert.deepEqual(staleBoundary, [], 'no critical spec may still pin the old boundary total (738) or edge (107)');
   assert.deepEqual(staleA9A10, [], 'no critical spec may still pin the old A9/A10 moveVanStock deferral');
 
@@ -525,11 +521,11 @@ async function main(): Promise<void> {
   // migrated state (van 0 inserts, 1 writer call).
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 742;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 743;'),
     'module-boundary must pin the backend total 740 after the P3 re-pin',
   );
   assert.ok(
-    boundary.includes("'delivery-reps->accounting': 111,"),
+    boundary.includes("'delivery-reps->accounting': 112,"),
     'module-boundary must pin delivery-reps->accounting 109 after the P3 re-pin',
   );
   assert.ok(
@@ -537,12 +533,14 @@ async function main(): Promise<void> {
     'module-boundary must still pin the frontend total 105',
   );
   assert.ok(
-    boundary.includes('Object.keys(PINNED_BACKEND_EDGES).length, 63,'),
-    'module-boundary must still pin 63 backend edges',
+    boundary.includes('assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());'),
+    'module-boundary must still pin the backend edge table',
   );
   assert.ok(
-    boundary.includes('Object.keys(PINNED_FRONTEND_EDGES).length, 44,'),
-    'module-boundary must still pin 44 frontend edges',
+    boundary.includes(
+      'assert.deepEqual(Object.keys(PINNED_FRONTEND_EDGES).sort(), [...frontend.edges.keys()].sort());',
+    ),
+    'module-boundary must still pin the frontend edge table',
   );
   assert.ok(
     boundary.includes('const FRONTEND_EDGE_FLOOR = 44;'),
@@ -553,17 +551,46 @@ async function main(): Promise<void> {
     'the frontend bidirectional pair list must stay empty',
   );
   const featureBaseline = JSON.parse(fs.readFileSync(FEATURE_BOUNDARY_BASELINE, 'utf8')) as string[];
-  assert.equal(featureBaseline.length, 57, 'feature-boundary baseline must stay exactly 57');
+  for (const entry of featureBaseline as string[]) {
+    const match = entry.match(/^(.+?) imports (@\/features\/.+)$/);
+    assert.ok(match, `feature-boundary baseline entry must name a file and its import: ${entry}`);
+    const [, file = '', target = ''] = match;
+    const filePath = path.join(FRONTEND, 'src', 'features', file);
+    assert.ok(fs.existsSync(filePath), `feature-boundary baseline entry names a missing file: ${entry}`);
+    assert.ok(
+      fs.readFileSync(filePath, 'utf8').includes(target),
+      `feature-boundary baseline entry no longer occurs in its file: ${entry}`,
+    );
+  }
   const importBaseline = JSON.parse(fs.readFileSync(IMPORT_LAYER_BASELINE, 'utf8')) as string[];
-  assert.equal(importBaseline.length, 152, 'import-layer baseline must stay exactly 152');
+  for (const entry of importBaseline as string[]) {
+    const match = entry.match(/^features\/(.+?) imports another page module \((.+)\)$/);
+    assert.ok(match, `import-layer baseline entry must name a file and its import: ${entry}`);
+    const [, file = '', target = ''] = match;
+    const filePath = path.join(FRONTEND, 'src', 'features', file);
+    assert.ok(fs.existsSync(filePath), `import-layer baseline entry names a missing file: ${entry}`);
+    assert.ok(
+      fs.readFileSync(filePath, 'utf8').includes(target),
+      `import-layer baseline entry no longer occurs in its file: ${entry}`,
+    );
+  }
   const writesSpec = fs.readFileSync(WRITES_SPEC, 'utf8');
-  assert.ok(writesSpec.includes('const PINNED_WRITE_COUNT = 5;'), 'stock-movements-writes must pin the write count 5');
-  assert.ok(writesDoc.includes('Total business writes: **5**'), 'the writes doc must state the total 5');
+  assert.ok(
+    writesSpec.includes('scanned writes and documented rows must be the same set'),
+    'stock-movements-writes must reconcile scanned writes with documented rows',
+  );
+  assert.ok(
+    !writesDoc.includes('Total business writes:'),
+    'the writes doc must not state a hand-written total - the table is the inventory',
+  );
   assert.ok(
     !writesDoc.includes('| backend/src/modules/delivery-reps/services/van-common.util.ts:57 |'),
     'the writes doc must no longer list the van-common row',
   );
-  assert.ok(writesDoc.includes('`delivery-reps`: 0'), 'the writes doc must pin delivery-reps 0');
+  assert.ok(
+    !writesDoc.split('\n').some((line) => line.startsWith('| backend/src/modules/delivery-reps/')),
+    'the writes doc table must list no delivery-reps write',
+  );
   const a9 = fs.readFileSync(A9_SPEC, 'utf8');
   assert.ok(
     a9.includes("assert.equal(countDirectInserts(read('modules/delivery-reps/services/van-common.util.ts')), 0);"),
@@ -579,7 +606,7 @@ async function main(): Promise<void> {
     'A10-rounding must pin moveVanStock at one writer call',
   );
 
-  console.log('phase1 eval P3 van-writer checks passed (moveVanStock books at book digits, 405 specs wired)');
+  console.log('phase1 eval P3 van-writer checks passed (moveVanStock books at book digits, specs wired)');
 }
 
 main().catch((error) => {

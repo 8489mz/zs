@@ -35,9 +35,9 @@
  * RED-PROVEN: before the fix `listTripsForAdmin` returned a bare
  * array, so `result.kpi` is undefined and every case below throws.
  * Prospective only; PGlite only. NOT wired into critical-specs.json
- * (471 stays) — an orphan spec by design, like the other round-9
- * package specs; the s9/hr2/f12 inventory pins are bumped to 909/438
- * in this package for the one new file.
+ * — an orphan spec by design, like the other round-9 package specs;
+ * the inventory is derived from disk and the wired lists, so the
+ * one new file needs no re-pin.
  */
 
 import 'reflect-metadata';

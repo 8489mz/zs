@@ -13,28 +13,14 @@
 - Re-scanned at HEAD `df235ac89` (Phase 1 A9, INV-PHASE1-A9-REMAINING-WRITER): −18 writes — the remaining sites (catalog archive `:277/:319/:364`, fashion zeroing `:554`, preorder sale `:751`, adjustment `:256`, count `:638/:817`, QA relocation `:348/:360`, maintenance `:121/:154/:305`, returns `:460/:367/:380`, suppliers-stock `:225`, tradein `:401`) now go through the unified row-writer; the writer's single shared insert is already counted, so the pin drops by the full 18. Totals are identical by construction (the writer computes roundMoney(|delta| * unitCost) from the same inputs) except the two shapes A9 corrected: the archive :319/:364 rows stamp the GLOBAL basis via row-only mode (the naive delta mode was proven wrong by the residual spec), and the QA legs retire the .toFixed(6) spelling (0.333 x 3 books 1.00 at 2dp). The preorder sale row keeps total_cost NULL via omitTotalCost (the A7 sale-row shape). The 2 receipt-posting sites (:339/:701) stay hand-written, DEFERRED to A10 (4-decimal totals diverge from the writer's book-digits total on 99% @2dp / 90% @3dp of realistic lines, brute-forced with the real roundMoney) alongside the 3 purchases sites. The writer's shared insert re-lines `:214` → `:228` (omitTotalCost forwarding on the row-only params). Total 29 → 11. 59 callers migrated so far; the rest still write their own rows.
 - Re-scanned at HEAD `d3ee3ee8d` (Phase 1 A10, INV-PHASE1-A10-ROUNDING-UNIFICATION): −5 writes — the last deferred sites now go through the unified row-writer on the unified rounding: GRN `:301` (composite mode: totalUnitCost = lineUnitCost, freightShare = allocatedFreight), create `:708` (composite mode: totalUnitCost = baseUnitCost, freightShare = allocatedFreight), receive-goods `:247` (full-precision mode: totalUnitCost = effectiveUnitCost), and the two receipt-posting sites `:339/:701` (full-precision mode: totalUnitCost = value / qty). CORRECTION to the A9 deferral: groupImportReceipts rounds each group's value ONCE at book digits, so the stored total was already a book-digit value and toFixed(4) was a formatting no-op — the real divergence was only the 6dp-unit rounding (0/2M at qty ≤ 500, but 67% @2dp / 95% @3dp at container quantities, brute-forced with the real roundMoney), which the full-precision unit fixes. The writer's single shared insert is already counted, so the pin drops by the full 5; the writer's shared insert re-lines `:228` → `:295` (A10 header + totalUnitCost/freightShare/totalCost). The writer also returns totalCost, so GRN's journal sums the same number the row stores. Total 11 → 6. 64 callers migrated; every business caller except moveVanStock now routes through the writer.
 - Re-scanned at the P3 state (Phase 1 eval P3, INV-PHASE1-EVAL-P3-VAN-WRITER): −1 write — moveVanStock (`backend/src/modules/delivery-reps/services/van-common.util.ts:57`) now routes through the unified writer (`recordStockMovement`); the writer's single shared insert is already counted, so the pin drops by 1. The van totals now book at book digits (2/3dp) instead of the old four-decimal fixed-point spelling — the last toFixed(4) total_cost spelling is gone. Total 6 → 5. 65 callers migrated; every business caller now routes through the writer.
-- Total business writes: **5**. One further write exists in migration code (`backend/src/database/legacy-migration/entities/inventory.migration.ts:108`, data migration, not a business write) and is excluded by design.
+- One further write exists in migration code (`backend/src/database/legacy-migration/entities/inventory.migration.ts:108`, data migration, not a business write) and is excluded by design.
 - The ledger (`applyStockDelta` in `backend/src/common/utils/location-stock-ledger.ts`) updates balances; every business caller now routes its `stock_movements` row through the unified writer (Phase 1 A0–A10 + eval P3). That split is the risk this inventory exists to close in Phase 1 (single writer).
 - `paired` below is file-level (YES if the same file calls `applyStockDelta` anywhere) — deterministic and reproducible. It does NOT prove the ledger call and the row happen in the same branch: see the notes, especially the archive residual.
 - FIXED ASYMMETRY (catalog archive, INV-STOCK-MOVEMENTS-ARCHIVE-ROW): `toggleProductArchive` used to call `applyStockDelta` for the residual global stock (`-remainingGlobal`) with NO `stock_movements` row for it. It now writes the row at line 364, mirroring the sibling deduct rows (same type, reason, reference, cost, posting call) — before_qty remainingGlobal, after_qty 0, qty -remainingGlobal. A zero residual writes no row.
 - Resolves the map's UNVERIFIED maintenance path: `maintenance/maintenance/ticket-parts.slice.ts:154,305` and `maintenance/maintenance/delete-ticket.slice.ts:121` are all real inserts (maintenance_consumption / maintenance_return), listed below.
-- This document is pinned by `backend/test/critical/stock-movements-writes.spec.ts` (INV-STOCK-MOVEMENTS-WRITE-INVENTORY): the scanned write count must equal 5 and every `file:line` below must be listed.
+- This document is pinned by `backend/test/critical/stock-movements-writes.spec.ts` (INV-STOCK-MOVEMENTS-WRITE-INVENTORY): the scanned writes and the documented rows must be the same set — every `file:line` below must be found by the scan, and the scan must find nothing unlisted.
 
-## Per-module totals
-
-- `catalog`: 0
-- `common` (ledger writer): 1
-- `delivery-reps`: 0
-- `import-sales`: 0
-- `inventory`: 0
-- `maintenance`: 0
-- `manufacturing`: 0
-- `purchases`: 0
-- `returns`: 0
-- `settings`: 4
-- `tradein`: 0
-
-## All 5 writes
+## All writes
 
 | file:line | kind | movement_type | paired (file calls applyStockDelta) | notes |
 |---|---|---|---|---|

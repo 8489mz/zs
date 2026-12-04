@@ -895,12 +895,11 @@ async function main(): Promise<void> {
     };
     const serial = String(pkg.scripts['test:critical:serial']);
     const chain = serial.split(' ').filter((t: string) => t.endsWith('.spec.ts'));
-    assert.equal(specs.length, 471);
-    assert.equal(chain.length, 471);
+    assert.equal(specs.length, chain.length);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/opening-balances-ledger.spec.ts'));
     assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
-    console.log('  8. evidence spec wired into both critical lists (373 = 373, identical order), passed');
+    console.log('  8. evidence spec wired into both critical lists (identical order), passed');
   }
 
   console.log('opening-balances-ledger: all cases passed');
