@@ -409,7 +409,10 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
               <button
                 key={pm.id}
                 type="button"
-                onClick={() => setPaymentFilter(pm.id as any)}
+                onClick={() => {
+                  setPaymentFilter(pm.id as any);
+                  setDiscountedOnly(false);
+                }}
                 style={{
                   padding: '2px 8px',
                   borderRadius: '6px',
