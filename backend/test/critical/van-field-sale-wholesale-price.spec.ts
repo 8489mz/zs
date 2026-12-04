@@ -278,6 +278,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 240,
         customerId: 3060,
         items: [{ productId: 101, qty: 2, unitPrice: 144, unitMultiplier: 12 }],
       });
@@ -337,6 +338,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 312,
         customerId: 3061,
         items: [
           { productId: 101, qty: 2, unitPrice: 144, unitMultiplier: 12 },

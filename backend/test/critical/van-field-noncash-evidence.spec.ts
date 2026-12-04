@@ -493,6 +493,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 7,
         paymentMethod: 'cash',
+        paidAmount: 200,
         items: [{ productId: 107, qty: 2 }],
       });
       assert.equal(res.total, 200);

@@ -1132,6 +1132,7 @@ async function main(): Promise<void> {
       const res = await van.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 200,
         items: [{ productId: 101, qty: 2 }],
       });
       assert.equal(res.total, 228);
@@ -1154,6 +1155,7 @@ async function main(): Promise<void> {
       const res2 = await van2.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 200,
         items: [{ productId: 101, qty: 2 }],
       });
       assert.equal(res2.total, 200);

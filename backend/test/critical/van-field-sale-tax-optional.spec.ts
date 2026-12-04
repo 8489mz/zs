@@ -283,6 +283,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 200,
         items: [{ productId: 101, qty: 2 }],
       });
       assert.equal(res.total, 230);
@@ -317,6 +318,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 200,
         items: [{ productId: 102, qty: 2 }],
       });
       assert.equal(res.total, 200);
@@ -343,6 +345,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 100,
         items: [{ productId: 103, qty: 1 }],
       });
       assert.equal(res.total, 110);
@@ -366,6 +369,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 10.125,
         items: [{ productId: 104, qty: 1 }],
       });
       assert.equal(res.total, 11.644);
