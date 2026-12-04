@@ -9,6 +9,7 @@ import { boundedPage } from '../../../../common/utils/bounded-page';
 import { extractCoordinatesFromCustomerLocation, evaluateGeofenceCompliance } from '../../rep-target.engine';
 import { type DayBucket } from '../../van-settlement-split.engine';
 import { type OpenTripsCashKpi, type VanTripSummary } from './van-trip-types';
+import { loadVanStockCountCeilingInputs, physicalCountCeiling } from './van-stock-count-ceiling.slice';
 import { type SettlementHelpersService } from './settlement-helpers.service';
 
 @Injectable()
@@ -336,6 +337,15 @@ export class TripAdminReadsService {
 
     // Per-day cash due buckets + trip expenses so the admin settle modal uses
     // the exact same expected-cash basis as settleTrip.
+    // INV-VAN-SETTLE-COUNT-CEILING: the physical ceiling per item
+    // (opening van qty + qty loaded on this trip) the admin settle
+    // modal blocks on — the same ceiling the settle service
+    // enforces, so the two can never disagree.
+    const countCeilings = await loadVanStockCountCeilingInputs(this.anyDb, {
+      tenantId,
+      vanLocationId: Number(trip.vanLocationId),
+      openedAt: trip.openedAt ? String(trip.openedAt) : null,
+    });
     const timezone = await getTenantTimezone(this.anyDb, tenantId);
     const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
     const [dayBuckets, expensesRow] = await Promise.all([
@@ -430,6 +440,7 @@ export class TripAdminReadsService {
         retailPrice: Number(v.retailPrice || 0),
         costPrice: Number(v.costPrice || 0),
         qty: Number(v.qty || 0),
+        ceilingQty: physicalCountCeiling(Number(v.qty || 0), countCeilings.get(Number(v.productId))).ceilingQty,
       })),
     };
   }

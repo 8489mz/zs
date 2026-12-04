@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
-import { toast } from '@/shared/components/system-alert';
+import { toast, systemConfirm } from '@/shared/components/system-alert';
 import { PackageIcon, CheckCircleIcon, AlertTriangleIcon } from '@/shared/components/icons/AppIcons';
 import { vanSalesApi, type TripAdminDetails } from '../api/van-sales.api';
 
@@ -133,6 +133,12 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
     let countedItems = 0;
     let shortageCount = 0;
     let shortageCost = 0;
+    // INV-VAN-SETTLE-COUNT-CEILING: an overage inside the ceiling
+    // still settles, but only after the supervisor explicitly
+    // re-confirms it below; a count above the ceiling is refused
+    // by the server with 422 and is blocked here first.
+    const overageItems: Array<{ productName: string; systemQty: number; countedQty: number }> = [];
+    const implausibleItems: Array<{ productName: string; systemQty: number; countedQty: number; ceilingQty: number }> = [];
     for (const item of vanStock) {
       const raw = countedStockMap[item.productId];
       if (raw !== undefined && raw !== '' && !Number.isNaN(Number(raw))) {
@@ -141,10 +147,25 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
         if (c < item.qty) {
           shortageCount += 1;
           shortageCost += (item.qty - c) * Number(item.costPrice || 0);
+        } else if (c > item.qty) {
+          overageItems.push({ productName: item.productName, systemQty: item.qty, countedQty: c });
+        }
+        if (
+          item.ceilingQty !== undefined &&
+          item.ceilingQty !== null &&
+          Number.isFinite(c) &&
+          c > Number(item.ceilingQty)
+        ) {
+          implausibleItems.push({
+            productName: item.productName,
+            systemQty: item.qty,
+            countedQty: c,
+            ceilingQty: Number(item.ceilingQty),
+          });
         }
       }
     }
-    return { countedItems, shortageCount, shortageCost };
+    return { countedItems, shortageCount, shortageCost, overageItems, implausibleItems };
   }, [vanStock, countedStockMap]);
 
   const countedNum = Number(countedCash);
@@ -201,7 +222,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
     },
   });
 
-  const handleConfirmSettle = () => {
+  const handleConfirmSettle = async () => {
     if (!details) return;
     const parsedCash = Number(countedCash);
     if (countedCash.trim() === '' || !Number.isFinite(parsedCash) || parsedCash < 0) {
@@ -217,10 +238,43 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
         setValidationError(`يرجى إتمام جرد كافة أصناف السيارة (${uncounted.length} صنف متبقٍ) أو الضغط على «مطابقة الكل دفترياً»`);
         return;
       }
+      // INV-VAN-SETTLE-COUNT-CEILING: a counted qty above the
+      // physical ceiling (opening van qty + qty loaded on this
+      // trip) is refused by the server with 422 — block it here
+      // first, naming the items, so the supervisor corrects the
+      // count instead of submitting phantom units to be booked.
+      if (stockSummary.implausibleItems.length > 0) {
+        setValidationError(
+          `العدد يتجاوز السقف المادي للسيارة (الرصيد الافتتاحي + المحمّل في الرحلة) — راجع العدّ الفعلي قبل التصفية: ${stockSummary.implausibleItems
+            .map((it) => `${it.productName} (السقف ${it.ceilingQty})`)
+            .join('، ')}`,
+        );
+        return;
+      }
       if (!unloadRemaining && !nightStockApproved) {
         setValidationError('عند عدم تفريغ البضاعة للمستودع يجب تفعيل «اعتماد إبقاء البضاعة بالسيارة لليوم التالي»');
         return;
       }
+    }
+    // INV-VAN-SETTLE-COUNT-CEILING: an overage inside the ceiling
+    // still settles, but only after the supervisor explicitly
+    // re-confirms the found units here. No PIN is asked: the
+    // supervisor PIN for trip settlement was cancelled by user
+    // order, so the re-confirm is this explicit confirmation, not
+    // a password. No numeric tolerance is invented — any overage
+    // needs the second confirmation.
+    if (stockSummary.overageItems.length > 0) {
+      const confirmed = await systemConfirm({
+        title: 'تأكيد زيادة جرد السيارة',
+        message: `العدّ يظهر وحدات زائدة عن الدفتري في ${stockSummary.overageItems.length} صنف — ستُسجَّل كزيادة مخزنية (مخزون / إيراد زيادة جرد). أكّد أنك فحصت العدّ الفعلي قبل التصفية.`,
+        impactItems: stockSummary.overageItems.map(
+          (it) => `${it.productName}: دفتري ${it.systemQty} — معدود ${it.countedQty} (+${it.countedQty - it.systemQty})`,
+        ),
+        confirmText: 'تأكيد الزيادة والتصفية',
+        cancelText: 'مراجعة العدّ',
+        variant: 'warning',
+      });
+      if (!confirmed) return;
     }
     setValidationError('');
     settleMutation.mutate();
@@ -445,6 +499,28 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                 )}
               </div>
 
+              {stockSummary.implausibleItems.length > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    background: '#dc2626',
+                    border: '1px solid #b91c1c',
+                    color: '#ffffff',
+                    borderRadius: '8px',
+                    padding: '7px 10px',
+                    fontSize: '12px',
+                    fontWeight: 800,
+                  }}
+                >
+                  <AlertTriangleIcon size={15} color="#ffffff" />
+                  <span>
+                    العدد يتجاوز السقف المادي للسيارة (الرصيد الافتتاحي + المحمّل في الرحلة) — راجع العدّ الفعلي؛ لا يمكن التصفية بهذا العدد: {stockSummary.implausibleItems.map((it) => `${it.productName} (السقف ${it.ceilingQty})`).join('، ')}
+                  </span>
+                </div>
+              )}
+
               {vanStock.length === 0 ? (
                 <div style={{ minHeight: '160px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '6px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', color: '#15803d', fontSize: '12px', fontWeight: 700 }}>
                   <CheckCircleIcon size={20} color="#15803d" />
@@ -459,6 +535,17 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                       const curVal = hasVal ? Number(raw) : item.qty;
                       const isShort = hasVal && curVal < item.qty;
                       const isOver = hasVal && curVal > item.qty;
+                      // INV-VAN-SETTLE-COUNT-CEILING: above the
+                      // physical ceiling the count is refused by the
+                      // server — the row turns blocking red here so
+                      // the supervisor corrects it instead of
+                      // submitting phantom units.
+                      const isImplausible =
+                        hasVal &&
+                        item.ceilingQty !== undefined &&
+                        item.ceilingQty !== null &&
+                        Number.isFinite(curVal) &&
+                        curVal > Number(item.ceilingQty);
                       return (
                         <div
                           key={item.productId}
@@ -469,15 +556,27 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                             gap: '8px',
                             padding: '5px 8px',
                             borderRadius: '7px',
-                            background: isShort ? '#fef2f2' : isOver ? '#eff6ff' : '#f8fafc',
-                            border: `1px solid ${isShort ? '#fecaca' : isOver ? '#bfdbfe' : '#e2e8f0'}`,
+                            background: isImplausible ? '#fef2f2' : isShort ? '#fef2f2' : isOver ? '#eff6ff' : '#f8fafc',
+                            border: `1px solid ${isImplausible ? '#dc2626' : isShort ? '#fecaca' : isOver ? '#bfdbfe' : '#e2e8f0'}`,
                           }}
                         >
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {item.productName}
                             </div>
-                            <div style={{ fontSize: '10.5px', color: '#64748b' }}>دفتري: {item.qty}</div>
+                            <div style={{ fontSize: '10.5px', color: '#64748b' }}>
+                              دفتري: {item.qty}
+                              {item.ceilingQty !== undefined && item.ceilingQty !== null && (
+                                <span style={{ color: isImplausible ? '#b91c1c' : '#64748b', fontWeight: isImplausible ? 800 : 400 }}>
+                                  {' '}• الحد الأقصى: <b>{Number(item.ceilingQty)}</b>
+                                </span>
+                              )}
+                            </div>
+                            {isImplausible && (
+                              <div style={{ fontSize: '10.5px', color: '#b91c1c', fontWeight: 800, marginTop: '2px' }}>
+                                العدد يتجاوز السقف المادي للسيارة — راجع العدّ الفعلي؛ لا يمكن التصفية بهذا العدد.
+                              </div>
+                            )}
                           </div>
                           {/* Strict RTL Stepper Standard: [+] right, qty middle, [-] left */}
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>

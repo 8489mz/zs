@@ -124,6 +124,31 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
                 );
                 return;
               }
+              // INV-VAN-SETTLE-COUNT-CEILING: a counted qty above the
+              // physical ceiling is refused by the server with 422 —
+              // block the submit here first, naming the items, so
+              // the rep corrects the count instead of sending
+              // phantom units to be booked.
+              const implausible = inventory.filter((inv) => {
+                const raw = countedStockMap[inv.productId];
+                return (
+                  raw !== undefined &&
+                  raw !== '' &&
+                  inv.ceilingQty !== undefined &&
+                  inv.ceilingQty !== null &&
+                  Number.isFinite(Number(raw)) &&
+                  Number(raw) > Number(inv.ceilingQty)
+                );
+              });
+              if (implausible.length > 0) {
+                onOpenStockAudit?.();
+                setPinError(
+                  `${t('delivery_reps.van_settle_tab.countCeilingExceededError', "العدد يتجاوز السقف المادي للسيارة (الرصيد الافتتاحي + المحمّل في الرحلة) — راجع العدّ الفعلي قبل التصفية: ")}${implausible
+                    .map((inv) => `${inv.productName} (${t('delivery_reps.van_settle_tab.countCeilingExceededErrorCeiling', "السقف")} ${Number(inv.ceilingQty)})`)
+                    .join('، ')}`,
+                );
+                return;
+              }
             }
             setPinError('');
 

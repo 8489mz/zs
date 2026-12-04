@@ -6,6 +6,13 @@ export interface VanStockItem {
   mainWarehouseQty?: number;
   costPrice: number;
   retailPrice: number;
+  // INV-VAN-SETTLE-COUNT-CEILING: the physical ceiling for the
+  // counted qty at settle time (opening van qty + qty loaded on
+  // this trip). The settle UI blocks above it; the settle service
+  // enforces the same ceiling with 422, so the two can never
+  // disagree. Absent on older payloads: the UI then shows no
+  // ceiling and the server stays the backstop.
+  ceilingQty?: number;
   // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: raw wholesale price (same
   // exposure as the already-exposed costPrice); the rep cart uses it
   // for wholesale-typed customers, the writer stays authoritative.

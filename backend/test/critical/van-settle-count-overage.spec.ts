@@ -1,7 +1,7 @@
 /*
 New file: backend/test/critical/van-settle-count-overage.spec.ts
 
-WHAT THIS PINS (INV-VAN-SETTLE-COUNT-OVERAGE-VISIBLE): the two
+WHAT THIS PINS (INV-VAN-SETTLE-COUNT-OVERAGE-VISIBLE + INV-VAN-SETTLE-COUNT-CEILING): the two
 halves of the van stock audit that used to stay invisible.
 1. UNCOUNTED: reconcileVanStockAudit used to default an uncounted
    item's countedQty to the system qty, so a partial count certified
@@ -18,6 +18,24 @@ halves of the van stock audit that used to stay invisible.
    them Dr 1140 / Cr 7100 at book digits, and a settled
    'stock_overage' row lands in the rep financial ledger — the exact
    mirror of the shortage path, never a silent stock/income increase.
+3. CEILING: a counted qty of 999,999 used to be ACCEPTED and booked
+   (phantom units to van stock, journaled Dr 1140 / Cr 7100, and
+   transferred to the warehouse when "unload remaining" was ticked).
+   Now every counted item carries a physical ceiling — the van's
+   opening qty for the product plus the qty loaded on this trip,
+   read from the van stock movements since the trip opened
+   (opening = system qty minus the net movement delta in that
+   window; loaded = the 'van_load_in' delta in that window; the
+   ceiling never drops below the system qty, so an exact count
+   always settles) — and settleTrip REFUSES with 422
+   VAN_STOCK_COUNT_IMPLAUSIBLE when any counted qty exceeds its
+   ceiling, inside the transaction, before any stock move, journal,
+   or trip update. A counted item with no system stock row is
+   audited at system 0 against the same ceiling instead of being
+   silently dropped. A trip whose opened_at is missing falls back
+   to all movement history for the ceiling (fail-open: it can only
+   loosen the ceiling, never refuse a legitimate settle). Small
+   overages inside the ceiling still settle exactly as before.
 
 THE CASES (EGP, 2 book digits, unless stated; one shared PGlite DB):
 1. Engine: a partial count flags the uncounted item (hasUncountedItems,
@@ -38,6 +56,48 @@ THE CASES (EGP, 2 book digits, unless stated; one shared PGlite DB):
    rows, van qty unchanged.
 6. KWD, 3 book digits: system 10, counted 11 at cost 10.125 —
    journal Dr 1140 10.125 / Cr 7100 10.125 (book digits, not 2dp).
+   The trip loaded 12 (ceiling 12), so the counted 11 is inside
+   the ceiling and settles.
+7. Implausible count refused: system 5, ceiling 10 (loaded 10,
+   sold 5), counted 999,999 — settle refuses 422
+   VAN_STOCK_COUNT_IMPLAUSIBLE naming the product and its ceiling;
+   the trip stays open and nothing is written anywhere.
+8. Boundary: counted exactly at the ceiling (system 5, ceiling
+   10, counted 10) settles as an overage of 5 — journal Dr 1140
+   50 / Cr 7100 50, van qty becomes 10.
+9. Ceiling + 1 refused: system 5, ceiling 10, counted 11 —
+   settle refuses 422 VAN_STOCK_COUNT_IMPLAUSIBLE; the trip stays
+   open and nothing is written anywhere.
+10. Counted with no system row: the product was loaded 4 and sold
+    4, so no van-stock row remains (system 0, ceiling 4). Counted
+    999,999 is refused; counted 2 settles as an overage of 2 —
+    journal Dr 1140 20 / Cr 7100 20, van qty becomes 2.
+11. Missing opened_at falls back to all movement history: the
+    trip carries no opened_at, the product was loaded 10 and sold
+    5, counted 7 settles (the fallback can only loosen the
+    ceiling, never refuse a legitimate settle).
+12. Source pins: the refusal, the overage parameter, the explicit
+    uncounted surfacing, the ceiling query and the Min(0) edge
+    defence exist in the production sources.
+
+WHAT IS DRIVEN: the real reconcileVanStockAudit, the real settleTrip
+(real tenant-currency resolution, real moveVanStock, real
+postVanTripSettlement journal) on PGlite, reusing the
+journal-legs spec's proven harness shape. Journal legs are summed
+from the posted journal rows, never re-implemented. HARNESS REPAIR
+(2026-12-03, WC2a): the schema now carries the columns and tables
+the daily-split settlement and generic-FEFO batches added after
+this harness was written (business_day / submitted_per_day_cash on
+the trip, business_day on the rep ledger, van_field_returns,
+settlement_allocations, inventory_batches, van_trip_id on
+customer_payments) — without them settleTrip fails before any
+assertion runs, so this spec was red at HEAD for the schema alone.
+CEILING HARNESS (2026-12-04): trips carry opened_at and every
+ceiling case seeds the load/sale movements the ceiling is read
+from (open-load 'van_load_in' + field-sale 'van_sale'); cases
+without movements have ceiling == system qty. One product per
+ceiling case, so the shared-DB movement history of one case never
+leaks into another case's ceiling.
 
 WHAT IS DRIVEN: the real reconcileVanStockAudit, the real settleTrip
 (real tenant-currency resolution, real moveVanStock, real
@@ -241,13 +301,19 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
     })
     .execute();
   // Products: 1 = overage case (cost 10), 2 = refusal case B (cost 5),
-  // 3 = shortage case (cost 5), 4 = clean case (cost 5), 5 = KWD case (cost 10.125).
+  // 3 = shortage case (cost 5), 4 = clean case (cost 5), 5 = KWD case (cost 10.125),
+  // 6 = implausible-refusal case (cost 10), 7 = boundary case (cost 10),
+  // 8 = ceiling+1 case (cost 10), 9 = no-system-row case (cost 10).
   const products: Array<[number, string, number]> = [
     [1, 'Item A', 10],
     [2, 'Item B', 5],
     [3, 'Item C', 5],
     [4, 'Item D', 5],
     [5, 'Item E', 10.125],
+    [6, 'Item F', 10],
+    [7, 'Item G', 10],
+    [8, 'Item H', 10],
+    [9, 'Item I', 10],
   ];
   for (const [id, name, cost] of products) {
     await anyDb
@@ -270,7 +336,11 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
   }
 }
 
-async function seedTrip(db: Kysely<Database>, tripId: number): Promise<void> {
+async function seedTrip(
+  db: Kysely<Database>,
+  tripId: number,
+  openedAt: string | null = '2026-01-01T00:00:00.000Z',
+): Promise<void> {
   await (db as any)
     .insertInto('van_sales_trips')
     .values({
@@ -290,8 +360,47 @@ async function seedTrip(db: Kysely<Database>, tripId: number): Promise<void> {
       credit_sales: 0,
       returns_amount: 0,
       cash_refunds: 0,
+      opened_at: openedAt,
     })
     .execute();
+}
+
+/**
+ * Seed the van stock movements the ceiling is read from. Rows are
+ * created at the DB clock (NOW()), inside the trip's opened_at
+ * window, exactly like production loads and field sales: an
+ * open-load 'van_load_in' carries reference_id 0 (the trip does
+ * not exist yet when it is written), a field-sale 'van_sale' and a
+ * supplementary load carry the trip id.
+ */
+async function seedMovements(
+  db: Kysely<Database>,
+  tripId: number,
+  rows: Array<{ productId: number; type: 'van_load_in' | 'van_sale'; qty: number; tripRef?: boolean }>,
+): Promise<void> {
+  for (const row of rows) {
+    await (db as any)
+      .insertInto('stock_movements')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        product_id: row.productId,
+        movement_type: row.type,
+        qty: row.qty,
+        before_qty: row.qty > 0 ? 0 : -row.qty,
+        after_qty: row.qty > 0 ? row.qty : 0,
+        reason: row.type,
+        note: `ceiling harness trip #${tripId}`,
+        reference_type: 'van_sales_trip',
+        reference_id: row.tripRef ? tripId : 0,
+        created_by: null,
+        branch_id: 1,
+        location_id: 10,
+        unit_cost: 10,
+        total_cost: Math.abs(row.qty) * 10,
+      })
+      .execute();
+  }
 }
 
 /** Replace the whole van stock with exactly these rows (system qtys). */
@@ -429,6 +538,80 @@ async function main(): Promise<void> {
     console.log('  engine flags a partial count passed');
   }
 
+  // 1b. Engine: a counted qty above its physical ceiling is flagged
+  // implausible (and listed with its ceiling), an item with no
+  // ceiling is never flagged, and an uncounted item is never flagged
+  // even when its system qty is above its ceiling — the flag needs
+  // a real count, not the display fallback.
+  {
+    const audit = reconcileVanStockAudit(
+      [
+        {
+          productId: 1,
+          productName: 'Item A',
+          systemQty: 5,
+          countedQty: 7,
+          costPrice: 10,
+          retailPrice: 15,
+          ...({ ceilingQty: 10 } as any),
+        },
+        {
+          productId: 2,
+          productName: 'Item B',
+          systemQty: 5,
+          countedQty: 999999,
+          costPrice: 5,
+          retailPrice: 10,
+          ...({ ceilingQty: 10 } as any),
+        },
+        {
+          productId: 3,
+          productName: 'Item C',
+          systemQty: 5,
+          countedQty: 6,
+          costPrice: 30,
+          retailPrice: 45,
+        },
+        {
+          productId: 4,
+          productName: 'Item D',
+          systemQty: 5,
+          costPrice: 5,
+          retailPrice: 10,
+          ...({ ceilingQty: 0 } as any),
+        },
+      ],
+      2,
+    );
+    // (The new result fields are read through `as any` so this
+    // case compiles — and fails at runtime — before the engine
+    // carries them.)
+    const auditAny = audit as any;
+    assert.equal(auditAny.hasImplausibleCounts, true, 'an over-ceiling count is flagged');
+    assert.equal(auditAny.implausibleItemsCount, 1, 'only the over-ceiling count is flagged');
+    assert.equal(auditAny.implausibleItems[0].productId, 2, 'the implausible item is named');
+    assert.equal(auditAny.implausibleItems[0].countedQty, 999999);
+    assert.equal(auditAny.implausibleItems[0].ceilingQty, 10, 'the ceiling travels with the flag');
+    assert.equal(auditAny.implausibleItems[0].systemQty, 5);
+    const flagged = audit.itemVariances.find((iv) => iv.productId === 2)! as any;
+    assert.equal(flagged.implausible, true, 'the variance row carries the flag');
+    assert.equal(flagged.ceilingQty, 10);
+    const inside = audit.itemVariances.find((iv) => iv.productId === 1)! as any;
+    assert.equal(inside.implausible, false, 'a count inside the ceiling is not flagged');
+    assert.equal(inside.ceilingQty, 10);
+    const noCeiling = audit.itemVariances.find((iv) => iv.productId === 3)! as any;
+    assert.equal(noCeiling.implausible, false, 'no ceiling means no flag');
+    assert.equal(noCeiling.ceilingQty, null);
+    const uncounted = audit.itemVariances.find((iv) => iv.productId === 4)! as any;
+    assert.equal(uncounted.implausible, false, 'an uncounted item is never flagged implausible');
+    assert.equal(
+      audit.totalStockOverageCost,
+      20 + 30 + 999994 * 5,
+      'flagging never changes the money math (2x10 + 1x30 + 999994x5)',
+    );
+    console.log('  engine flags an over-ceiling count passed');
+  }
+
   const { pg, db } = await makeDb();
   try {
     await seedFoundation(db);
@@ -471,10 +654,16 @@ async function main(): Promise<void> {
     }
 
     // 3. Overage settles with a journal: system 5, counted 7 at cost
-    // 10 — the 2 found units are worth 20.00.
+    // 10 — the 2 found units are worth 20.00. The trip loaded 10
+    // and sold 5, so the physical ceiling is 10 and the counted 7
+    // is inside it.
     {
       await seedTrip(db, 12);
       await setVanStock(db, [{ productId: 1, qty: 5 }]);
+      await seedMovements(db, 12, [
+        { productId: 1, type: 'van_load_in', qty: 10 },
+        { productId: 1, type: 'van_sale', qty: -5, tripRef: true },
+      ]);
       const result = await van.settleTrip(
         4,
         TENANT,
@@ -590,7 +779,9 @@ async function main(): Promise<void> {
     }
 
     // 6. KWD, 3 book digits: system 10, counted 11 at cost 10.125 —
-    // the overage journals at 10.125, not at 2dp.
+    // the overage journals at 10.125, not at 2dp. The trip loaded
+    // 12 and sold 2, so the physical ceiling is 12 and the counted
+    // 11 is inside it.
     {
       await (db as any)
         .updateTable('settings')
@@ -609,6 +800,10 @@ async function main(): Promise<void> {
         .execute();
       await seedTrip(db, 21);
       await setVanStock(db, [{ productId: 5, qty: 10 }]);
+      await seedMovements(db, 21, [
+        { productId: 5, type: 'van_load_in', qty: 12 },
+        { productId: 5, type: 'van_sale', qty: -2, tripRef: true },
+      ]);
       const result = await van.settleTrip(
         4,
         TENANT,
@@ -639,8 +834,233 @@ async function main(): Promise<void> {
       console.log('  KWD overage at book digits passed');
     }
 
-    // 7. Source pins: the refusal, the overage parameter, and the
-    // explicit uncounted surfacing exist in the production sources.
+    // 7. Implausible count refused: system 5, ceiling 10 (loaded
+    // 10, sold 5), counted 999,999 — the old code booked the
+    // phantom units Dr 1140 / Cr 7100. Now the settle refuses
+    // 422 VAN_STOCK_COUNT_IMPLAUSIBLE, naming the product and its
+    // ceiling, and the trip stays open with nothing written.
+    {
+      await seedTrip(db, 31);
+      await setVanStock(db, [{ productId: 6, qty: 5 }]);
+      await seedMovements(db, 31, [
+        { productId: 6, type: 'van_load_in', qty: 10 },
+        { productId: 6, type: 'van_sale', qty: -5, tripRef: true },
+      ]);
+      await assert.rejects(
+        () =>
+          van.settleTrip(
+            4,
+            TENANT,
+            ACCOUNT,
+            {
+              tripId: 31,
+              countedCash: 0,
+              unloadRemainingToWarehouse: true,
+              endOdometer: 120,
+              countedStock: [{ productId: 6, countedQty: 999999 }],
+              nightStockApproved: true,
+            },
+            adminAuth,
+          ),
+        (err: any) =>
+          err.code === 'VAN_STOCK_COUNT_IMPLAUSIBLE' &&
+          String(err.message).includes('Item F') &&
+          String(err.message).includes('999999') &&
+          String(err.message).includes('السقف المادي 10'),
+        'the refusal names the product, the counted qty and its ceiling',
+      );
+      assert.equal(await tripStatus(db, 31), 'open', 'the refused settle leaves the trip open');
+      assert.equal((await journalEntries(db, 31)).length, 0, 'no settlement journal on a refused settle');
+      assert.equal((await ledgerRows(db, 31)).length, 0, 'no ledger row on a refused settle');
+      assert.equal(await vanQty(db, 6), 5, 'van stock untouched by the refusal');
+      assert.equal((await movementRows(db, 31, 'van_stock_overage')).length, 0, 'no phantom overage movement');
+      console.log('  implausible count refused passed');
+    }
+
+    // 8. Boundary: counted exactly at the ceiling settles — system
+    // 5, ceiling 10, counted 10 is an overage of 5 at cost 10.
+    {
+      await seedTrip(db, 32);
+      await setVanStock(db, [{ productId: 7, qty: 5 }]);
+      await seedMovements(db, 32, [
+        { productId: 7, type: 'van_load_in', qty: 10 },
+        { productId: 7, type: 'van_sale', qty: -5, tripRef: true },
+      ]);
+      const result = await van.settleTrip(
+        4,
+        TENANT,
+        ACCOUNT,
+        {
+          tripId: 32,
+          countedCash: 0,
+          unloadRemainingToWarehouse: false,
+          endOdometer: 120,
+          countedStock: [{ productId: 7, countedQty: 10 }],
+          nightStockApproved: true,
+        },
+        adminAuth,
+      );
+      assert.equal(result.status, 'settled');
+      assert.equal(result.stockOverageAmount, 50, 'the boundary overage is 5 units at cost 10');
+      const entries = await journalEntries(db, 32);
+      assert.equal(entries.length, 1, 'exactly one settlement journal');
+      const entryId = Number(entries[0].id);
+      assert.equal(await journalLeg(db, entryId, 1140, 'debit'), 50);
+      assert.equal(await journalLeg(db, entryId, 7100, 'credit'), 50);
+      const totals = await journalTotals(db, entryId, 3);
+      assert.equal(totals.debit, totals.credit, 'the boundary journal balances');
+      assert.equal(await vanQty(db, 7), 10, 'the found units are now system stock');
+      const moves = await movementRows(db, 32, 'van_stock_overage');
+      assert.equal(moves.length, 1, 'one overage stock movement is recorded');
+      assert.equal(Number(moves[0].qty), 5, 'the movement carries the found units');
+      const rows = await ledgerRows(db, 32);
+      assert.equal(rows.length, 1, 'exactly one ledger row for the overage');
+      assert.equal(rows[0].entry_type, 'stock_overage');
+      assert.equal(Number(rows[0].amount), 50);
+      console.log('  counted at the ceiling settles passed');
+    }
+
+    // 9. Ceiling + 1 refused: system 5, ceiling 10, counted 11.
+    {
+      await seedTrip(db, 33);
+      await setVanStock(db, [{ productId: 8, qty: 5 }]);
+      await seedMovements(db, 33, [
+        { productId: 8, type: 'van_load_in', qty: 10 },
+        { productId: 8, type: 'van_sale', qty: -5, tripRef: true },
+      ]);
+      await assert.rejects(
+        () =>
+          van.settleTrip(
+            4,
+            TENANT,
+            ACCOUNT,
+            {
+              tripId: 33,
+              countedCash: 0,
+              unloadRemainingToWarehouse: false,
+              endOdometer: 120,
+              countedStock: [{ productId: 8, countedQty: 11 }],
+              nightStockApproved: true,
+            },
+            adminAuth,
+          ),
+        (err: any) =>
+          err.code === 'VAN_STOCK_COUNT_IMPLAUSIBLE' &&
+          String(err.message).includes('Item H') &&
+          String(err.message).includes('السقف المادي 10'),
+        'one unit over the ceiling is refused too',
+      );
+      assert.equal(await tripStatus(db, 33), 'open', 'the refused settle leaves the trip open');
+      assert.equal((await journalEntries(db, 33)).length, 0, 'no settlement journal on a refused settle');
+      assert.equal((await ledgerRows(db, 33)).length, 0, 'no ledger row on a refused settle');
+      assert.equal(await vanQty(db, 8), 5, 'van stock untouched by the refusal');
+      console.log('  ceiling plus one refused passed');
+    }
+
+    // 10. Counted with no system row: loaded 4, sold 4 — no
+    // van-stock row remains, so the old code silently dropped the
+    // counted item entirely. Now it is audited at system 0 against
+    // its ceiling 4: 999,999 is refused, 2 settles as an overage.
+    {
+      await seedTrip(db, 34);
+      await setVanStock(db, []);
+      await seedMovements(db, 34, [
+        { productId: 9, type: 'van_load_in', qty: 4 },
+        { productId: 9, type: 'van_sale', qty: -4, tripRef: true },
+      ]);
+      await assert.rejects(
+        () =>
+          van.settleTrip(
+            4,
+            TENANT,
+            ACCOUNT,
+            {
+              tripId: 34,
+              countedCash: 0,
+              unloadRemainingToWarehouse: false,
+              endOdometer: 120,
+              countedStock: [{ productId: 9, countedQty: 999999 }],
+              nightStockApproved: true,
+            },
+            adminAuth,
+          ),
+        (err: any) => err.code === 'VAN_STOCK_COUNT_IMPLAUSIBLE' && String(err.message).includes('Item I'),
+        'a phantom count on a zero-system item is refused',
+      );
+      assert.equal(await tripStatus(db, 34), 'open', 'the refused settle leaves the trip open');
+      assert.equal((await journalEntries(db, 34)).length, 0, 'no settlement journal on a refused settle');
+      assert.equal(await vanQty(db, 9), 0, 'van stock untouched by the refusal');
+
+      await seedTrip(db, 35);
+      await setVanStock(db, []);
+      await seedMovements(db, 35, [
+        { productId: 9, type: 'van_load_in', qty: 4 },
+        { productId: 9, type: 'van_sale', qty: -4, tripRef: true },
+      ]);
+      const result = await van.settleTrip(
+        4,
+        TENANT,
+        ACCOUNT,
+        {
+          tripId: 35,
+          countedCash: 0,
+          unloadRemainingToWarehouse: false,
+          endOdometer: 120,
+          countedStock: [{ productId: 9, countedQty: 2 }],
+          nightStockApproved: true,
+        },
+        adminAuth,
+      );
+      assert.equal(result.status, 'settled');
+      assert.equal(result.stockOverageAmount, 20, 'the found units are 2 at cost 10');
+      const entries = await journalEntries(db, 35);
+      assert.equal(entries.length, 1, 'exactly one settlement journal');
+      const entryId = Number(entries[0].id);
+      assert.equal(await journalLeg(db, entryId, 1140, 'debit'), 20);
+      assert.equal(await journalLeg(db, entryId, 7100, 'credit'), 20);
+      assert.equal(await vanQty(db, 9), 2, 'the found units are now system stock');
+      const moves = await movementRows(db, 35, 'van_stock_overage');
+      assert.equal(moves.length, 1, 'one overage stock movement is recorded');
+      assert.equal(Number(moves[0].qty), 2, 'the movement carries the found units');
+      console.log('  counted with no system row refused-or-settled passed');
+    }
+
+    // 11. Missing opened_at falls back to all movement history:
+    // the trip carries no opened_at, so the ceiling reads every
+    // movement for the product (this trip's load 10 / sale 5 plus
+    // the earlier trip's identical load for the same product) —
+    // the fallback can only loosen the ceiling, never refuse a
+    // legitimate settle, so counted 7 settles.
+    {
+      await seedTrip(db, 36, null);
+      await setVanStock(db, [{ productId: 6, qty: 5 }]);
+      await seedMovements(db, 36, [
+        { productId: 6, type: 'van_load_in', qty: 10 },
+        { productId: 6, type: 'van_sale', qty: -5, tripRef: true },
+      ]);
+      const result = await van.settleTrip(
+        4,
+        TENANT,
+        ACCOUNT,
+        {
+          tripId: 36,
+          countedCash: 0,
+          unloadRemainingToWarehouse: false,
+          endOdometer: 120,
+          countedStock: [{ productId: 6, countedQty: 7 }],
+          nightStockApproved: true,
+        },
+        adminAuth,
+      );
+      assert.equal(result.status, 'settled');
+      assert.equal(result.stockOverageAmount, 20, 'the overage is 2 units at cost 10');
+      assert.equal(await vanQty(db, 6), 7, 'the found units are now system stock');
+      console.log('  missing opened_at falls back to all history passed');
+    }
+
+    // 12. Source pins: the refusal, the overage parameter, the
+    // explicit uncounted surfacing, the ceiling query and the
+    // Min(0) edge defence exist in the production sources.
     {
       const { readFileSync } = await import('node:fs');
       const { resolve } = await import('node:path');
@@ -651,6 +1071,8 @@ async function main(): Promise<void> {
       );
       assert.ok(engineSource.includes('hasUncountedItems'), 'the engine surfaces uncounted items');
       assert.ok(engineSource.includes('uncountedItems'), 'the engine lists the uncounted items');
+      assert.ok(engineSource.includes('hasImplausibleCounts'), 'the engine surfaces over-ceiling counts');
+      assert.ok(engineSource.includes('implausibleItems'), 'the engine lists the implausible items');
       const vanSource = readFileSync(
         resolve(here, '../../src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip.service.ts'),
         'utf8',
@@ -658,6 +1080,35 @@ async function main(): Promise<void> {
       assert.ok(vanSource.includes('VAN_STOCK_AUDIT_INCOMPLETE'), 'settleTrip refuses an incomplete audit');
       assert.ok(vanSource.includes('van_stock_overage'), 'settleTrip adds overage units through a named movement');
       assert.ok(vanSource.includes("entry_type: 'stock_overage'"), 'settleTrip records the overage in the rep ledger');
+      assert.ok(vanSource.includes('VAN_STOCK_COUNT_IMPLAUSIBLE'), 'settleTrip refuses an over-ceiling count');
+      const ceilingSource = readFileSync(
+        resolve(here, '../../src/modules/delivery-reps/services/van-trip-lifecycle/van-stock-count-ceiling.slice.ts'),
+        'utf8',
+      );
+      assert.ok(ceilingSource.includes('van_load_in'), 'the ceiling reads the load movements');
+      assert.ok(ceilingSource.includes('physicalCountCeiling'), 'the ceiling math is a pure function');
+      assert.ok(ceilingSource.includes('opened_at'), 'the ceiling window starts at the trip open');
+      const dtoSource = readFileSync(resolve(here, '../../src/modules/delivery-reps/dto/van-trips.dto.ts'), 'utf8');
+      const countedStockBlock = dtoSource.slice(dtoSource.indexOf('class CountedStockDto'));
+      assert.ok(
+        countedStockBlock.slice(0, countedStockBlock.indexOf('}')).includes('@Min(0)'),
+        'CountedStockDto rejects a negative counted qty at the edge',
+      );
+      const vanTypesSource = readFileSync(
+        resolve(here, '../../src/modules/delivery-reps/services/van-trip-lifecycle/van-trip-types.ts'),
+        'utf8',
+      );
+      assert.ok(vanTypesSource.includes('ceilingQty'), 'the van stock read carries the ceiling per item');
+      const frontendTypesSource = readFileSync(
+        resolve(here, '../../../frontend/src/features/delivery-reps/api/van-sales/van-sales-types-a.ts'),
+        'utf8',
+      );
+      assert.ok(frontendTypesSource.includes('ceilingQty'), 'the driver stock item carries the ceiling');
+      const adminTypesSource = readFileSync(
+        resolve(here, '../../../frontend/src/features/delivery-reps/api/van-sales/van-sales-types-c.ts'),
+        'utf8',
+      );
+      assert.ok(adminTypesSource.includes('ceilingQty'), 'the admin trip details carry the ceiling per item');
       const postingSource = readFileSync(
         resolve(here, '../../src/modules/accounting/accounting-posting.service.ts'),
         'utf8',

@@ -12,6 +12,7 @@ import {
 } from '../../rep-target.engine';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { getCashDiscountPercent } from '../../../../common/utils/rep-settings.slice';
+import { loadVanStockCountCeilingInputs, physicalCountCeiling } from './van-stock-count-ceiling.slice';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/money-minor-units.engine';
 import { type VanTripLifecycleDeps, type VanStockItem, type VanTripSummary } from './van-trip-types';
@@ -408,6 +409,16 @@ export class GetActiveTripService {
     }));
 
     const nowRef = new Date();
+    // INV-VAN-SETTLE-COUNT-CEILING: the physical ceiling per item
+    // (opening van qty + qty loaded on this trip) the settle tab
+    // blocks on — the same ceiling the settle service enforces, so
+    // the two can never disagree. No active trip means no window
+    // start, so the read falls back to all movement history.
+    const countCeilings = await loadVanStockCountCeilingInputs(this.anyDb, {
+      tenantId,
+      vanLocationId: vanLoc.id,
+      openedAt: tripRow?.openedAt ? String(tripRow.openedAt) : null,
+    });
     const inventory: VanStockItem[] = invRows.map((r: any) => {
       const pid = Number(r.productId);
       const baseRetail = Number(r.retailPrice || 0);
@@ -472,6 +483,7 @@ export class GetActiveTripService {
         productName: r.productName || `صنف #${pid}`,
         barcode: r.barcode || '',
         qty: Number(r.qty || 0),
+        ceilingQty: physicalCountCeiling(Number(r.qty || 0), countCeilings.get(pid)).ceilingQty,
         mainWarehouseQty: mainStockMap.get(pid) || 0,
         costPrice: Number(r.costPrice || 0),
         retailPrice: effectiveRetail,

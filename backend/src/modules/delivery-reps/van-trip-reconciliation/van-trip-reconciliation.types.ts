@@ -46,6 +46,12 @@ export interface VanStockAuditItem {
   countedQty?: number;
   costPrice: number;
   retailPrice: number;
+  /**
+   * The physical ceiling for the counted qty: the van's opening qty
+   * for the product plus the qty loaded on this trip. Absent means
+   * no ceiling is known and the count is never flagged implausible.
+   */
+  ceilingQty?: number;
 }
 
 export interface VanStockItemVariance {
@@ -61,6 +67,14 @@ export interface VanStockItemVariance {
   shortageCost: number;
   overageCost: number;
   status: 'balanced' | 'shortage' | 'overage';
+  /** The physical ceiling the count was checked against, if known. */
+  ceilingQty: number | null;
+  /**
+   * True only when a real count was supplied and it exceeds the
+   * ceiling. An uncounted item is never implausible: its displayed
+   * countedQty is the system qty, not a verified count.
+   */
+  implausible: boolean;
 }
 
 /** An item in the van that nobody counted during the audit. */
@@ -69,6 +83,15 @@ export interface VanStockUncountedItem {
   productName: string;
   systemQty: number;
   costPrice: number;
+}
+
+/** A counted item whose count exceeds its physical ceiling. */
+export interface VanStockImplausibleItem {
+  productId: number;
+  productName: string;
+  systemQty: number;
+  countedQty: number;
+  ceilingQty: number;
 }
 
 export interface VanStockAuditResult {
@@ -93,6 +116,15 @@ export interface VanStockAuditResult {
   hasUncountedItems: boolean;
   uncountedItemsCount: number;
   uncountedItems: VanStockUncountedItem[];
+  /**
+   * A counted qty above its physical ceiling is NOT a found unit
+   * to book — it is an implausible count the settle must refuse.
+   * Flagging never changes the money math (the overage cost still
+   * computes); only the caller refuses to settle on it.
+   */
+  hasImplausibleCounts: boolean;
+  implausibleItemsCount: number;
+  implausibleItems: VanStockImplausibleItem[];
 }
 
 export interface CreditLimitEvaluationParams {

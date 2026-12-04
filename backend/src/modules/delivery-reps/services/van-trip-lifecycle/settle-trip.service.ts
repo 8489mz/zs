@@ -9,8 +9,9 @@ import {
   evaluateOdometerReadings,
   evaluateMakerCheckerSettlement,
   evaluateNightStockRetention,
-  reconcileVanStockAudit,
 } from '../../van-trip-reconciliation.engine';
+import type { VanStockAuditResult } from '../../van-trip-reconciliation/van-trip-reconciliation.types';
+import { auditSettleStockCounts } from './van-stock-count-ceiling.slice';
 import {
   allocateDayRemittance,
   normalizePerDayCash,
@@ -311,7 +312,7 @@ export class SettleTripService {
     let totalStockVarianceCost = 0;
     let totalStockOverageCost = 0;
     let totalUnloadedCost = 0;
-    let stockAuditResult: ReturnType<typeof reconcileVanStockAudit> | null = null;
+    let stockAuditResult: VanStockAuditResult | null = null;
 
     await this.db.transaction().execute(async (trx) => {
       const trxAny = trx as any;
@@ -341,6 +342,7 @@ export class SettleTripService {
           'total_instapay_sales',
           'total_instapay_collections',
           'business_day',
+          'opened_at',
           'submitted_per_day_cash',
         ])
         .where('id', '=', payload.tripId)
@@ -456,21 +458,19 @@ export class SettleTripService {
         .where(sql<boolean>`cast(pls.qty as numeric) > 0`)
         .execute();
 
-      // 2. Physical Stock Audit Reconciliation via pure engine
-      const auditItems = remainingStocks.map((rs: any) => {
-        const countedMatch = payload.countedStock?.find((cs) => Number(cs.productId) === Number(rs.productId));
-        return {
-          productId: Number(rs.productId),
-          productName: rs.name,
-          systemQty: Number(rs.qty),
-          countedQty: countedMatch ? Number(countedMatch.countedQty) : undefined,
-          costPrice: Number(rs.costPrice),
-          retailPrice: Number(rs.retailPrice),
-        };
-      });
-
+      // 2. Physical Stock Audit Reconciliation via pure engine, with the
+      // physical ceiling on every count (the slice refuses an over-ceiling
+      // count, 422 VAN_STOCK_COUNT_IMPLAUSIBLE, before any stock move below).
       const stockAuditDigits = currencyMoneyDigits(await tenantBaseCurrency(trxAny, tenantId));
-      stockAuditResult = reconcileVanStockAudit(auditItems, stockAuditDigits);
+      stockAuditResult = await auditSettleStockCounts(trxAny, {
+        tenantId,
+        tripId: payload.tripId,
+        vanLocationId,
+        openedAt: lockedTrip.opened_at ?? null,
+        remainingStocks,
+        countedStock: payload.countedStock,
+        digits: stockAuditDigits,
+      });
       totalStockVarianceCost = stockAuditResult.totalStockShortageCost;
       totalStockOverageCost = stockAuditResult.totalStockOverageCost;
 

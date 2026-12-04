@@ -58,6 +58,21 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                     {t('delivery_reps.van_settle_tab.s39', "عجز")} {stockAuditSummary.shortageCount} {t('delivery_reps.van_settle_tab.s40', "صنف (-")}{stockAuditSummary.totalShortageCost.toFixed(2)} {t('delivery_reps.van_settle_tab.s41', "ج.م)")}
                   </span>
                 )}
+                {stockAuditSummary.implausibleItems.length > 0 && (
+                  <span
+                    style={{
+                      backgroundColor: '#dc2626',
+                      color: '#ffffff',
+                      fontSize: '10.5px',
+                      fontWeight: 800,
+                      padding: '1px 6px',
+                      borderRadius: '4px',
+                      border: '1px solid #b91c1c',
+                    }}
+                  >
+                    {t('delivery_reps.van_settle_tab.countCeilingExceededBadge', "تجاوز السقف المادي")} {stockAuditSummary.implausibleItems.length} {t('delivery_reps.van_settle_tab.countCeilingExceededBadgeSuffix', "صنف — راجع العدّ")}
+                  </span>
+                )}
               </div>
               <button
                 type="button"
@@ -125,13 +140,23 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                     const isShort = hasEntered && countedNum < sysQty;
                     const isOver = hasEntered && countedNum > sysQty;
                     const isExact = hasEntered && countedNum === sysQty;
+                    // INV-VAN-SETTLE-COUNT-CEILING: above the physical
+                    // ceiling the count is refused by the server — the
+                    // row turns blocking red here so the rep corrects
+                    // it instead of submitting phantom units.
+                    const isImplausible =
+                      hasEntered &&
+                      item.ceilingQty !== undefined &&
+                      item.ceilingQty !== null &&
+                      Number.isFinite(countedNum) &&
+                      countedNum > Number(item.ceilingQty);
 
                     return (
                       <div
                         key={item.productId}
                         style={{
-                          backgroundColor: isShort ? '#fff5f5' : isOver ? '#f0f9ff' : '#f8fafc',
-                          border: `1px solid ${isShort ? '#fecaca' : isOver ? '#bae6fd' : '#e2e8f0'}`,
+                          backgroundColor: isImplausible ? '#fef2f2' : isShort ? '#fff5f5' : isOver ? '#f0f9ff' : '#f8fafc',
+                          border: `1px solid ${isImplausible ? '#dc2626' : isShort ? '#fecaca' : isOver ? '#bae6fd' : '#e2e8f0'}`,
                           borderRadius: '8px',
                           padding: '6px 8px',
                           display: 'flex',
@@ -147,7 +172,17 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                           <div style={{ fontSize: '10px', color: '#64748b', display: 'flex', gap: '6px', alignItems: 'center' }}>
                             <span>{t('delivery_reps.van_settle_tab.s46', "دفتري بالسيارة:")} <b>{sysQty}</b></span>
                             {item.barcode && <span>• {item.barcode}</span>}
+                            {item.ceilingQty !== undefined && item.ceilingQty !== null && (
+                              <span style={{ color: isImplausible ? '#b91c1c' : '#64748b', fontWeight: isImplausible ? 800 : 400 }}>
+                                • {t('delivery_reps.van_settle_tab.countCeilingLabel', "الحد الأقصى:")} <b>{Number(item.ceilingQty)}</b>
+                              </span>
+                            )}
                           </div>
+                          {isImplausible && (
+                            <div style={{ fontSize: '10px', color: '#b91c1c', fontWeight: 800, marginTop: '2px' }}>
+                              {t('delivery_reps.van_settle_tab.countCeilingExceededRow', "العدد يتجاوز السقف المادي للسيارة — راجع العدّ الفعلي؛ لا يمكن التصفية بهذا العدد.")}
+                            </div>
+                          )}
                         </div>
 
                         {/* Stepper with strict RTL Standard: [+] on right, [-] on left */}
@@ -218,7 +253,11 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
 
                         {/* Status Badge */}
                         <div style={{ width: '60px', textAlign: 'center', flexShrink: 0 }}>
-                          {isShort ? (
+                          {isImplausible ? (
+                            <span style={{ fontSize: '9.5px', fontWeight: 800, color: '#ffffff', backgroundColor: '#dc2626', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
+                              {t('delivery_reps.van_settle_tab.countCeilingExceededShort', "تجاوز السقف")}
+                            </span>
+                          ) : isShort ? (
                             <span style={{ fontSize: '9.5px', fontWeight: 800, color: '#b91c1c', backgroundColor: '#fee2e2', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
                               {t('delivery_reps.van_settle_tab.s47', "عجز")} {sysQty - countedNum}
                             </span>

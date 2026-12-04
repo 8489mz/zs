@@ -97,6 +97,11 @@ export interface TripAdminDetails {
     retailPrice: number;
     costPrice?: number;
     qty: number;
+    // INV-VAN-SETTLE-COUNT-CEILING: the physical ceiling for the
+    // counted qty (opening van qty + qty loaded on this trip). The
+    // admin settle modal blocks above it; the settle service
+    // enforces the same ceiling with 422.
+    ceilingQty?: number;
   }>;
 }
 

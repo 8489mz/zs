@@ -42,6 +42,19 @@ export function useStockAudit({ inventory }: { inventory: VanStockItem[] }) {
     let totalShortageCost = 0;
     let shortageCount = 0;
     let countedCount = 0;
+    // INV-VAN-SETTLE-COUNT-CEILING: a counted qty above the
+    // physical ceiling (opening van qty + qty loaded on this trip)
+    // is refused by the server with 422 — the UI blocks it here
+    // first, so the rep corrects the count instead of submitting
+    // phantom units. No ceiling on the item means no block (older
+    // payloads); the server stays the backstop.
+    const implausibleItems: Array<{
+      productId: number;
+      productName: string;
+      systemQty: number;
+      countedQty: number;
+      ceilingQty: number;
+    }> = [];
 
     for (const it of inventory) {
       const inputVal = countedStockMap[it.productId];
@@ -55,10 +68,24 @@ export function useStockAudit({ inventory }: { inventory: VanStockItem[] }) {
           totalShortageCost += diff * Number(it.costPrice || 0);
           shortageCount++;
         }
+        if (
+          it.ceilingQty !== undefined &&
+          it.ceilingQty !== null &&
+          Number.isFinite(counted) &&
+          counted > Number(it.ceilingQty)
+        ) {
+          implausibleItems.push({
+            productId: it.productId,
+            productName: it.productName,
+            systemQty: sys,
+            countedQty: counted,
+            ceilingQty: Number(it.ceilingQty),
+          });
+        }
       }
     }
 
-    return { totalShortageQty, totalShortageCost, shortageCount, countedCount };
+    return { totalShortageQty, totalShortageCost, shortageCount, countedCount, implausibleItems };
   }, [inventory, countedStockMap]);
 
   return {

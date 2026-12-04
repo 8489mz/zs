@@ -2,6 +2,7 @@ import { type MoneyDigits, roundMoney as roundBookMoney } from '../../accounting
 import type {
   VanStockAuditItem,
   VanStockAuditResult,
+  VanStockImplausibleItem,
   VanStockItemVariance,
   VanStockUncountedItem,
 } from './van-trip-reconciliation.types';
@@ -16,6 +17,7 @@ export function reconcileVanStockAudit(items: VanStockAuditItem[], digits: Money
   let totalStockOverageCost = 0;
   const itemVariances: VanStockItemVariance[] = [];
   const uncountedItems: VanStockUncountedItem[] = [];
+  const implausibleItems: VanStockImplausibleItem[] = [];
 
   for (const item of items) {
     const systemQty = toQty(item.systemQty);
@@ -38,6 +40,21 @@ export function reconcileVanStockAudit(items: VanStockAuditItem[], digits: Money
     const varianceQty = toQty(countedQty - systemQty);
     const costPrice = Number(item.costPrice || 0);
     const retailPrice = Number(item.retailPrice || 0);
+    // The physical ceiling, when the caller knows it: a real count
+    // above it is implausible, never a found unit. An uncounted
+    // item is never flagged — its displayed countedQty is the
+    // system qty, not a count anyone supplied.
+    const ceilingQty = item.ceilingQty !== undefined ? toQty(item.ceilingQty) : null;
+    const implausible = counted && ceilingQty !== null && countedQty > ceilingQty;
+    if (implausible) {
+      implausibleItems.push({
+        productId: item.productId,
+        productName: item.productName,
+        systemQty,
+        countedQty,
+        ceilingQty: ceilingQty as number,
+      });
+    }
 
     let status: 'balanced' | 'shortage' | 'overage' = 'balanced';
     let shortageCost = 0;
@@ -65,6 +82,8 @@ export function reconcileVanStockAudit(items: VanStockAuditItem[], digits: Money
       shortageCost,
       overageCost,
       status,
+      ceilingQty,
+      implausible,
     });
   }
 
@@ -85,5 +104,8 @@ export function reconcileVanStockAudit(items: VanStockAuditItem[], digits: Money
     hasUncountedItems: uncountedItems.length > 0,
     uncountedItemsCount: uncountedItems.length,
     uncountedItems,
+    hasImplausibleCounts: implausibleItems.length > 0,
+    implausibleItemsCount: implausibleItems.length,
+    implausibleItems,
   };
 }

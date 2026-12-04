@@ -21,6 +21,12 @@ export interface VanStockItem {
   mainWarehouseQty?: number;
   costPrice: number;
   retailPrice: number;
+  // INV-VAN-SETTLE-COUNT-CEILING: the physical ceiling for the
+  // counted qty at settle time (opening van qty + qty loaded on
+  // this trip), read from the van stock movements since the trip
+  // opened. The settle tab blocks on it; the settle service
+  // enforces the same ceiling, so the two can never disagree.
+  ceilingQty?: number;
   wholesalePrice?: number;
   creditPrice?: number | null;
   categoryId?: number | null;
