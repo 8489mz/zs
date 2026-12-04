@@ -103,4 +103,49 @@ describe('VanSaleTab promo evaluation', () => {
       customerType: undefined,
     });
   });
+
+  it('INV-VAN-BONUS-PRICE-RESTORE: the resolved evaluation is lifted up so the checkout modal can waive the bonus PIN on an active BOGO', async () => {
+    const onPromoEvaluationChange = vi.fn();
+    mockEvaluateCartPromotions.mockResolvedValueOnce({
+      ok: true,
+      appliedPromotions: [
+        {
+          promoId: 1,
+          promoName: 'اشتري 2 واحصل على 1 مجاناً',
+          promoType: 'mix_and_match',
+          applyType: 'free_bonus',
+          applicationsCount: 1,
+          discountAmount: 0,
+          bonusItems: [{ productId: 2, bonusQty: 1 }],
+          description: 'تم تطبيق اشتري 2 واحصل على 1 مجاناً (باقة واحدة)',
+        },
+      ],
+      bonusItemsToAdd: [{ productId: 2, productName: 'صنف اختبار', qty: 1, unitPrice: 0, uom: 'قطعة', isBonus: true }],
+      totalPromotionalDiscount: 0,
+      upsellNudges: [],
+    });
+    render(
+      <VanSaleTab
+        customers={CUSTOMERS}
+        selectedCustomerId={7}
+        onSelectCustomer={() => {}}
+        newCustomerName=""
+        onNewCustomerNameChange={() => {}}
+        cart={CART}
+        onUpdateCartQty={() => {}}
+        onPromoEvaluationChange={onPromoEvaluationChange}
+        cartTotal={48}
+        onGoToInventory={() => {}}
+        onSubmitSale={() => {}}
+        isSubmitting={false}
+      />,
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+    expect(onPromoEvaluationChange).toHaveBeenCalledTimes(1);
+    const lifted = onPromoEvaluationChange.mock.calls[0][0];
+    expect(lifted.appliedPromotions[0].applyType).toBe('free_bonus');
+    expect(lifted.appliedPromotions[0].bonusItems).toHaveLength(1);
+  });
 });

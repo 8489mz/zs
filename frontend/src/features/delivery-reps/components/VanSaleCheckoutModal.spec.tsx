@@ -183,3 +183,51 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     expect(screen.getByText(/الرمز السري للمشرف/)).toBeTruthy();
   });
 });
+
+describe('VanSaleCheckoutModal bonus PIN waiver (INV-VAN-BONUS-PRICE-RESTORE, P1 #9)', () => {
+  // One paid line (100) plus one bonus line (0): cashPaid is 100, so
+  // the confirm flow reaches the bonus gate instead of stopping at
+  // the zero-payment guard.
+  const BONUS_CART = [
+    { productId: 1, name: 'صنف مدفوع', qty: 1, unitPrice: 100 },
+    { productId: 2, name: 'صنف بونص', qty: 1, unitPrice: 0, isBonus: true, bonusReason: 'بونص ترويجي ميداني' },
+  ];
+
+  it('case 1 (fail closed): a bonus line with no PIN and no BOGO signal is still blocked', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 100,
+      cart: BONUS_CART,
+      cartItemsCount: 2,
+      cartTotalPieces: 2,
+    });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).not.toHaveBeenCalled();
+    expect(screen.getByText(/أصناف بونص/)).toBeTruthy();
+  });
+
+  it('case 2: a bonus line with an active BOGO confirms without a supervisor PIN', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 100,
+      cart: BONUS_CART,
+      cartItemsCount: 2,
+      cartTotalPieces: 2,
+      hasActiveBogoPromotion: true,
+    });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+    expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBeUndefined();
+  });
+
+  it('case 3 (fail closed): hasActiveBogoPromotion={false} still blocks without a PIN', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 100,
+      cart: BONUS_CART,
+      cartItemsCount: 2,
+      cartTotalPieces: 2,
+      hasActiveBogoPromotion: false,
+    });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).not.toHaveBeenCalled();
+    expect(screen.getByText(/أصناف بونص/)).toBeTruthy();
+  });
+});

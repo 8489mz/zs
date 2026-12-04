@@ -63,6 +63,11 @@ export interface VanSaleCheckoutModalProps {
   // the quick chips never offer a % above the cap.
   canGiveInvoiceDiscount?: boolean;
   discountCapPercent?: number;
+  // INV-VAN-BONUS-PRICE-RESTORE: true when the cart promotion
+  // evaluation shows an active BOGO — the bonus PIN is then waived
+  // (the server already waives it in that case). Absent/false keeps
+  // the old behaviour: a bonus line demands a supervisor PIN.
+  hasActiveBogoPromotion?: boolean;
   systemCashDiscountPercent?: number;
   onConfirmCheckout: (data: {
     paymentMethod: VanPaymentMethod;
@@ -143,6 +148,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   canGiveDiscount,
   canGiveInvoiceDiscount,
   discountCapPercent,
+  hasActiveBogoPromotion = false,
   systemCashDiscountPercent = 0,
   onConfirmCheckout,
 }) => {
@@ -447,7 +453,12 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       return;
     }
 
-    if (hasBonusItems && !supervisorPin.trim()) {
+    // INV-VAN-BONUS-PRICE-RESTORE: the bonus PIN is waived when the
+    // cart promotion evaluation shows an active BOGO — the server
+    // already authorises the bonus in that case, so forcing a PIN
+    // here only blocked real promotional giveaways. A missing or
+    // negative evaluation never waives: the PIN is still demanded.
+    if (hasBonusItems && !hasActiveBogoPromotion && !supervisorPin.trim()) {
       setValidationError('الفاتورة تحتوي على أصناف بونص عيني مجاني. يتطلب إدخال الرمز السري للمشرف (PIN) لتوثيق المصادقة الرقابية.');
       return;
     }

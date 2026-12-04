@@ -5,6 +5,12 @@ export interface CartItem {
   unitPrice: number;
   maxQty: number;
   originalPrice?: number;
+  // INV-VAN-BONUS-PRICE-RESTORE: the charged unit price the line had
+  // before it was toggled to bonus — restored on toggle-off, because
+  // originalPrice exists only when an offer discount is active and
+  // restoring `originalPrice || unitPrice` came back 0 for ordinary
+  // items. Undefined while the line was never a bonus.
+  priceBeforeBonus?: number;
   offerBadge?: string;
   unitName?: string;
   unitMultiplier?: number;

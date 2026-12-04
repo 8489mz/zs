@@ -24,6 +24,19 @@ interface VanSaleTabProps {
   cart: CartItem[];
   onUpdateCartQty: (productId: number, delta: number) => void;
   onToggleBonus?: (productId: number) => void;
+  // INV-VAN-BONUS-PRICE-RESTORE: the checkout modal needs the cart
+  // promotion evaluation to waive the bonus PIN when an active BOGO
+  // covers the cart, so the tab lifts each evaluation up to the hook
+  // that owns both the tab and the modal. Optional: callers that do
+  // not render the modal (specs) pass nothing and nothing changes.
+  onPromoEvaluationChange?: (
+    evaluation: {
+      appliedPromotions: any[];
+      bonusItemsToAdd: any[];
+      totalPromotionalDiscount: number;
+      upsellNudges: any[];
+    } | null,
+  ) => void;
   onChangeUnit?: (productId: number, unitName: string, multiplier: number) => void;
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the per-line discount
   // input shows only when the rep may discount and the tenant cap
@@ -55,6 +68,7 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
   cart,
   onUpdateCartQty,
   onToggleBonus,
+  onPromoEvaluationChange,
   onChangeUnit,
   canGiveDiscount,
   discountCapPercent,
@@ -113,6 +127,7 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
   useEffect(() => {
     if (cart.length === 0) {
       setPromoEvaluation(null);
+      onPromoEvaluationChange?.(null);
       return;
     }
     const timer = setTimeout(() => {
@@ -138,13 +153,14 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
         .then((res) => {
           if (res && res.ok) {
             setPromoEvaluation(res);
+            onPromoEvaluationChange?.(res);
           }
         })
         .catch(() => {});
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [cart, cartSubtotal, selectedCustomer]);
+  }, [cart, cartSubtotal, selectedCustomer, onPromoEvaluationChange]);
 
   const handleAutoInsertBonuses = () => {
     if (!promoEvaluation?.bonusItemsToAdd || !onAddToCart) return;

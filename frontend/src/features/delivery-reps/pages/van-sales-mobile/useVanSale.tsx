@@ -15,6 +15,11 @@ import { Button } from '@/shared/ui/button';
 import { ReceiptIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
 import { VanSaleTab, CartItem } from '@/features/delivery-reps/components/VanSaleTab';
+import {
+  hasActiveBogoPromotion,
+  refreshStoredBonusPrice,
+  toggleBonusLine,
+} from '@/features/delivery-reps/components/van-sale/van-sale-bonus';
 import { VanPreSalesTab } from '@/features/delivery-reps/components/VanPreSalesTab';
 import { VanSalesHistoryTab } from '@/features/delivery-reps/components/VanSalesHistoryTab';
 import { VanSaleCheckoutModal } from '@/features/delivery-reps/components/VanSaleCheckoutModal';
@@ -62,6 +67,17 @@ export function useVanSale({
   const [newCustomerName, setNewCustomerName] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'credit' | 'card' | 'split'>('cash');
   const [cart, setCart] = useState<CartItem[]>([]);
+
+  // INV-VAN-BONUS-PRICE-RESTORE: the cart promotion evaluation lives
+  // in VanSaleTab, but the checkout modal (a sibling) needs it to waive
+  // the bonus PIN when an active BOGO covers the cart — the tab lifts
+  // each evaluation up through onPromoEvaluationChange.
+  const [promoEvaluation, setPromoEvaluation] = useState<{
+    appliedPromotions: any[];
+    bonusItemsToAdd: any[];
+    totalPromotionalDiscount: number;
+    upsellNudges: any[];
+  } | null>(null);
 
   const [lastSaleReceipt, setLastSaleReceipt] = useState<any | null>(null);
 
@@ -238,12 +254,17 @@ export function useVanSale({
           if (nextBonus) {
             showAlert('info', 'تم تحديد الصنف كبونص مجاني. سيتطلب اعتماد المشرف برمز PIN عند إتمام الفاتورة ما لم يتوفر عرض ترويجي نشط.');
           }
-          return {
-            ...c,
-            isBonus: nextBonus,
-            bonusReason: nextBonus ? 'بونص ترويجي ميداني' : undefined,
-            unitPrice: nextBonus ? 0 : (c.originalPrice || c.unitPrice),
-          };
+          // INV-VAN-BONUS-PRICE-RESTORE: toggle-on stores the charged
+          // price and zeroes the line; toggle-off restores exactly
+          // that price (the recompute is the fallback only when
+          // nothing was stored — see van-sale-bonus.ts).
+          if (nextBonus) return toggleBonusLine(c);
+          const stockItem = data?.inventory?.find((it) => it.productId === productId);
+          const mult = Number(c.unitMultiplier || 1);
+          const recomputed = stockItem
+            ? Math.round(resolvePreviewBasePiecePrice(stockItem, c.qty * mult) * mult * 100) / 100
+            : undefined;
+          return toggleBonusLine(c, recomputed);
         }
         return c;
       }),
@@ -260,12 +281,18 @@ export function useVanSale({
             ? resolvePreviewBasePiecePrice(stockItem, c.qty * mult)
             : (c.originalPrice || c.unitPrice);
           const newUnitPrice = c.isBonus ? 0 : Math.round(basePrice * mult * 100) / 100;
-          return {
+          const nextLine = {
             ...c,
             unitName,
             unitMultiplier: mult,
             unitPrice: newUnitPrice,
           };
+          // INV-VAN-BONUS-PRICE-RESTORE: changing the unit while the
+          // line is bonus keeps the stored pre-bonus price honest —
+          // otherwise toggle-off restores the old unit's price.
+          return c.isBonus && stockItem
+            ? refreshStoredBonusPrice(nextLine, Math.round(basePrice * mult * 100) / 100)
+            : nextLine;
         }
         return c;
       }),
@@ -289,7 +316,17 @@ export function useVanSale({
               !c.isBonus && stockItem
                 ? Math.round(resolvePreviewBasePiecePrice(stockItem, next * mult) * mult * 100) / 100
                 : c.unitPrice;
-            return { ...c, qty: next, unitPrice: nextPrice };
+            const updated = { ...c, qty: next, unitPrice: nextPrice };
+            // INV-VAN-BONUS-PRICE-RESTORE: a qty change while the
+            // line is bonus refreshes the stored pre-bonus price
+            // (tier prices can move with qty); the charged price
+            // stays 0 until toggle-off.
+            return c.isBonus && stockItem
+              ? refreshStoredBonusPrice(
+                  updated,
+                  Math.round(resolvePreviewBasePiecePrice(stockItem, next * mult) * mult * 100) / 100,
+                )
+              : updated;
           }
           return c;
         })
@@ -499,6 +536,8 @@ export function useVanSale({
     cartTotal,
     cartSubtotal,
     cartDiscount,
+    promoEvaluation,
+    setPromoEvaluation,
     executeSaleMutation,
   };
 }
@@ -538,6 +577,7 @@ export const SaleTab: React.FC<SaleTabProps> = ({
     updateCartLineDiscount,
     toggleCartItemBonus,
     changeCartItemUnit,
+    setPromoEvaluation,
     cartTotal,
     addToCart,
     deliveryProofPhoto,
@@ -577,6 +617,11 @@ export const SaleTab: React.FC<SaleTabProps> = ({
                   cart={cart}
                   onUpdateCartQty={updateCartQty}
                   onToggleBonus={toggleCartItemBonus}
+                  // INV-VAN-BONUS-PRICE-RESTORE: the tab lifts each
+                  // cart promotion evaluation up so the checkout modal
+                  // can waive the bonus PIN when an active BOGO
+                  // covers the cart.
+                  onPromoEvaluationChange={setPromoEvaluation}
                   onChangeUnit={changeCartItemUnit}
                   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the
                   // per-line discount input shows only when the rep
@@ -733,6 +778,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
     cartTotal,
     cartSubtotal,
     cartDiscount,
+    promoEvaluation,
     cartonsCount,
     setCartonsCount,
     deliveryProofPhoto,
@@ -775,6 +821,11 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
           // discount section needs the per-rep invoice permission
           // AND the tenant cap (the server enforces both).
           canGiveInvoiceDiscount={session?.rep?.permissions?.can_give_invoice_discount === true}
+          // INV-VAN-BONUS-PRICE-RESTORE: the bonus PIN is waived
+          // when the cart promotion evaluation shows an active BOGO
+          // (the server already waives it in that case); a missing
+          // evaluation never waives — the PIN is still demanded.
+          hasActiveBogoPromotion={hasActiveBogoPromotion(promoEvaluation?.appliedPromotions)}
           discountCapPercent={data?.discountCapPercent}
           systemCashDiscountPercent={Number(data?.cashDiscountPercent || 0)}
           onConfirmCheckout={async (checkoutData) => {
