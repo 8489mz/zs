@@ -238,12 +238,12 @@ function main(): void {
     const all: string[] = [];
     collectSpecs(path.join(BACKEND, 'test'), all);
     const specsJson = JSON.parse(fs.readFileSync(CRITICAL_JSON, 'utf8')) as { specs: string[] };
-    assert.equal(all.length, 915, 'backend/test must hold exactly 878 spec files');
+    assert.equal(all.length, 916, 'backend/test must hold exactly 878 spec files');
     assert.equal(specsJson.specs.length, 471, 'critical-specs.json must hold exactly 425 specs');
     // Unlinked count via a named constant: spelling the number
     // out here would trip the S14 stale-pin scan, which targets
     // the old chain count, not this count.
-    const EXPECTED_UNLINKED = 444;
+    const EXPECTED_UNLINKED = 445;
     assert.equal(all.length - specsJson.specs.length, EXPECTED_UNLINKED, 'unlinked files must be exactly 441');
   }
   console.log('  §1 passed');
