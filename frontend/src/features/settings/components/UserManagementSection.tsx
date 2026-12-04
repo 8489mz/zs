@@ -24,6 +24,7 @@ import {
   SmartphoneIcon,
   XIcon,
 } from '@/shared/components/icons/AppIcons';
+import { resolveUsersTabBadge } from '@/features/settings/components/user-management/users-tab-badge';
 import { resolveCurrentVertical } from '@/shared/verticals/vertical-scope';
 import { useUserManagementController } from '@/features/settings/hooks/useUserManagementController';
 import { useScrollIntoViewOnChange } from '@/shared/hooks/use-scroll-into-view-on-change';
@@ -297,8 +298,17 @@ export function UserManagementSection({ branches, setupMode = false, setupStepKe
                   fontSize: '11px',
                   fontFamily: 'monospace',
                 }}
+                title={
+                  usersQuery.isError
+                    ? t('settings.user_management_section.s15', 'تعذّر تحميل عدد المستخدمين')
+                    : undefined
+                }
               >
-                {userSummary.totalItems || 0}
+                {resolveUsersTabBadge({
+                  hasResolvedData: usersQuery.data !== undefined,
+                  isError: usersQuery.isError,
+                  totalItems: userSummary.totalItems,
+                })}
               </span>
             </button>
 
