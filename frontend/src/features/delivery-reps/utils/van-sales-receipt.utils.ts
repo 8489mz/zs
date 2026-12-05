@@ -21,6 +21,10 @@ export interface VanSaleReceiptItem {
 export interface VanSaleReceiptData {
   docNo: string;
   saleId?: number;
+  // INV-VAN-REP-RECEIPT-SYNC-STATUS: carried from the sale result
+  // (true only for a queued offline sale); undefined on an online
+  // result and on a receipt rebuilt from the server history.
+  isOffline?: boolean;
   total: number;
   paymentMethod: 'cash' | 'credit' | 'card' | 'split' | 'instapay' | 'vodafone_cash' | string;
   paidAmount?: number;
@@ -54,6 +58,29 @@ export interface VanSaleReceiptData {
   storeName?: string;
   transferReference?: string;
   autoShareWhatsApp?: boolean;
+}
+
+export type VanSaleSyncStatus = 'synced' | 'pending-sync';
+
+// INV-VAN-REP-RECEIPT-SYNC-STATUS: the field docNo IS the ERP
+// document number; what the rep could not see was whether the sale
+// had reached the system. A queued offline sale is pending-sync; an
+// explicit online result, or a positive server sale id (online
+// result / history row), is synced. An offline placeholder id is
+// negative and is never shown as a system id, and with no offline
+// flag and no positive id the state is unknown (null: no badge, no
+// share line) rather than a guessed "synced".
+export function deriveVanSaleSyncStatus(
+  receipt: Pick<VanSaleReceiptData, 'saleId' | 'isOffline'>,
+): VanSaleSyncStatus | null {
+  if (receipt.isOffline) return 'pending-sync';
+  if (receipt.isOffline === false) return 'synced';
+  if (receipt.saleId != null && receipt.saleId > 0) return 'synced';
+  return null;
+}
+
+export function vanSaleSyncStatusLabel(status: VanSaleSyncStatus): string {
+  return status === 'pending-sync' ? 'بانتظار المزامنة' : 'مُرحّلة للنظام';
 }
 
 export interface VanSaleBalanceBlock {
@@ -361,9 +388,12 @@ export function formatVanSaleShareMessage(
   if (storeName && storeName.trim()) {
     lines.push(`*${storeName.trim()}*`);
   }
+  const syncStatus = deriveVanSaleSyncStatus(receipt);
   lines.push(
     `*فاتورة بيع مباشر (Van Sale)*`,
     `رقم الفاتورة: #${receipt.docNo}`,
+    ...(receipt.saleId != null && receipt.saleId > 0 ? [`رقم القيد بالنظام: #${receipt.saleId}`] : []),
+    ...(syncStatus ? [`حالة المزامنة: ${vanSaleSyncStatusLabel(syncStatus)}`] : []),
     `التاريخ والوقت: ${dateStr} - ${timeStr}`,
     `العميل: ${receipt.customerName}${receipt.customerCode ? ` [${receipt.customerCode.replace(/^#/, '')}]` : ''}`,
     `المندوب: ${receipt.repName || 'مندوب التوزيع'}${receipt.vehiclePlate ? ` (${receipt.vehiclePlate})` : ''}`,

@@ -25,6 +25,7 @@ import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi } from 'vitest';
 import { VanSalesHistoryTab } from './VanSalesHistoryTab';
+import { VanSalesReceiptModal } from './VanSalesReceiptModal';
 
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-i18next')>();
@@ -104,5 +105,44 @@ describe('VanSalesHistoryTab piece total', () => {
     const parcelsCell = parcelsLabel.parentElement;
     expect(parcelsCell?.textContent).toContain('36');
     expect(document.body.textContent).toContain('24 قطعة');
+  });
+});
+
+describe('VanSalesHistoryTab sync status (INV-VAN-REP-RECEIPT-SYNC-STATUS)', () => {
+  it('shows the system sale id and synced badge on each history row', async () => {
+    renderTab();
+    expect(await screen.findByText('#VAN-261113-0002')).toBeTruthy();
+    expect(document.body.textContent).toContain('قيد #1');
+    expect(document.body.textContent).toContain('قيد #2');
+    expect(screen.getAllByText('مُرحّلة للنظام')).toHaveLength(2);
+  });
+});
+
+describe('VanSalesReceiptModal sync status (INV-VAN-REP-RECEIPT-SYNC-STATUS)', () => {
+  const baseReceipt = {
+    docNo: 'VAN-261203-0004',
+    total: 860,
+    paymentMethod: 'cash',
+    customerName: 'عميل اختبار',
+    items: [{ productId: 1, name: 'صنف اختبار', qty: 1, unitPrice: 860, lineTotal: 860 }],
+  };
+
+  it('shows the system sale id and synced badge for an online sale', () => {
+    render(<VanSalesReceiptModal receipt={{ ...baseReceipt, saleId: 4242 }} onClose={() => {}} />);
+    expect(document.body.textContent).toContain('رقم القيد بالنظام:');
+    expect(document.body.textContent).toContain('#4242');
+    expect(screen.getByText('مُرحّلة للنظام')).toBeTruthy();
+  });
+
+  it('shows pending-sync and hides the negative placeholder id for an offline sale', () => {
+    render(
+      <VanSalesReceiptModal
+        receipt={{ ...baseReceipt, saleId: -1730000000000, isOffline: true }}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByText('بانتظار المزامنة')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('رقم القيد بالنظام:');
+    expect(document.body.textContent).not.toContain('-1730000000000');
   });
 });

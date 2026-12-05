@@ -17,6 +17,7 @@ import { vanSalesApi, DriverSaleHistoryItem } from '../api/van-sales.api';
 import {
   printVanSaleThermalReceipt,
   formatVanSaleShareMessage,
+  deriveVanSaleSyncStatus,
   VanSaleReceiptData,
 } from '../utils/van-sales-receipt.utils';
 
@@ -129,6 +130,9 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
     return {
       docNo: sale.docNo,
       saleId: sale.id,
+      // INV-VAN-REP-RECEIPT-SYNC-STATUS: a history row comes from the
+      // server, so its receipt is by definition already synced.
+      isOffline: false,
       total: sale.total,
       subtotal: sale.subtotal,
       discount: sale.discount,
@@ -686,6 +690,27 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
                         ? t('delivery_reps.van_sales_history_tab.s32', "دفع مركب")
                         : t('delivery_reps.van_sales_history_tab.s33', "آجل (على الحساب)")}
                     </span>
+                    {/* INV-VAN-REP-RECEIPT-SYNC-STATUS: system sale id +
+                        sync badge beside the document number. */}
+                    {sale.id > 0 && (
+                      <span style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 700, color: '#64748b' }}>
+                        {t('delivery_reps.van_sales_history_tab.sale_id_label', "قيد")} #{sale.id}
+                      </span>
+                    )}
+                    {deriveVanSaleSyncStatus({ saleId: sale.id }) && (
+                      <span
+                        style={{
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          backgroundColor: '#dcfce7',
+                          color: '#166534',
+                          padding: '2px 8px',
+                          borderRadius: '6px',
+                        }}
+                      >
+                        {t('delivery_reps.van_sales_history_tab.sync_status_synced', "مُرحّلة للنظام")}
+                      </span>
+                    )}
                   </div>
 
                   <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>

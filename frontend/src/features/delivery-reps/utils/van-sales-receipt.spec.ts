@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   buildVanSaleThermalReceiptHtml,
   deriveVanSaleBalanceBlock,
+  deriveVanSaleSyncStatus,
   formatVanSaleShareMessage,
   VanSaleReceiptData,
 } from './van-sales-receipt.utils';
@@ -215,5 +216,39 @@ describe('Van Sales Receipt Utilities', () => {
     const html = buildVanSaleThermalReceiptHtml(flatReceipt, { currency: 'ج.م', showConsumerPrice: true });
     expect(html).toContain('سعر المستهلك: 50.00 ج.م');
     expect(html).not.toContain('هامش المحل');
+  });
+
+  it('derives the sync status from the offline flag and server sale id (INV-VAN-REP-RECEIPT-SYNC-STATUS)', () => {
+    // Queued offline sale: pending, even though it carries a negative
+    // placeholder id.
+    expect(deriveVanSaleSyncStatus({ isOffline: true, saleId: -1730000000000 })).toBe('pending-sync');
+    // Online result / history row: positive server id means synced.
+    expect(deriveVanSaleSyncStatus({ saleId: 101 })).toBe('synced');
+    expect(deriveVanSaleSyncStatus({ isOffline: false })).toBe('synced');
+    // No flag and no positive id: unknown, never a guessed "synced".
+    expect(deriveVanSaleSyncStatus({})).toBeNull();
+    expect(deriveVanSaleSyncStatus({ saleId: -1730000000000 })).toBeNull();
+  });
+
+  it('share text carries the system sale id and sync state (INV-VAN-REP-RECEIPT-SYNC-STATUS)', () => {
+    const synced = formatVanSaleShareMessage(sampleReceipt, 'ج.م');
+    expect(synced).toContain('رقم القيد بالنظام: #101');
+    expect(synced).toContain('حالة المزامنة: مُرحّلة للنظام');
+
+    const pending = formatVanSaleShareMessage(
+      { ...sampleReceipt, saleId: -1730000000000, isOffline: true },
+      'ج.م',
+    );
+    expect(pending).toContain('حالة المزامنة: بانتظار المزامنة');
+    // The negative offline placeholder id is never shown as a system id.
+    expect(pending).not.toContain('رقم القيد بالنظام');
+    expect(pending).not.toContain('-1730000000000');
+
+    const unknown = formatVanSaleShareMessage(
+      { docNo: 'VAN-261203-0004', total: 100, paymentMethod: 'cash', customerName: 'عميل نقدي' },
+      'ج.م',
+    );
+    expect(unknown).not.toContain('حالة المزامنة');
+    expect(unknown).not.toContain('رقم القيد بالنظام');
   });
 });

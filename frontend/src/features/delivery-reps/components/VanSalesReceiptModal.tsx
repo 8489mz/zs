@@ -11,6 +11,7 @@ import {
   VanSaleReceiptData,
   printVanSaleThermalReceipt,
   formatVanSaleShareMessage,
+  deriveVanSaleSyncStatus,
 } from '../utils/van-sales-receipt.utils';
 import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
 
@@ -48,6 +49,8 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   }, []);
 
   if (!receipt) return null;
+
+  const syncStatus = deriveVanSaleSyncStatus(receipt);
 
   const handleBluetoothEscPosPrint = async () => {
     setIsBluetoothPrinting(true);
@@ -292,6 +295,38 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
               #{receipt.docNo}
             </span>
           </div>
+
+          {/* INV-VAN-REP-RECEIPT-SYNC-STATUS: system sale id (positive
+              server id only — an offline placeholder id is negative and
+              never shown) plus the online / pending-sync badge. */}
+          {receipt.saleId != null && receipt.saleId > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ color: '#64748b' }}>{t('delivery_reps.van_sales_receipt_modal.sale_id_label', "رقم القيد بالنظام:")}</span>
+              <span style={{ fontFamily: 'monospace', fontWeight: 800, color: '#170e5e', fontSize: '13px' }}>
+                #{receipt.saleId}
+              </span>
+            </div>
+          )}
+
+          {syncStatus && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ color: '#64748b' }}>{t('delivery_reps.van_sales_receipt_modal.sync_status_label', "حالة المزامنة:")}</span>
+              <span
+                style={{
+                  fontWeight: 700,
+                  color: syncStatus === 'pending-sync' ? '#92400e' : '#166534',
+                  backgroundColor: syncStatus === 'pending-sync' ? '#fef3c7' : '#dcfce7',
+                  padding: '2px 8px',
+                  borderRadius: '6px',
+                  fontSize: '11px',
+                }}
+              >
+                {syncStatus === 'pending-sync'
+                  ? t('delivery_reps.van_sales_receipt_modal.sync_status_pending', "بانتظار المزامنة")
+                  : t('delivery_reps.van_sales_receipt_modal.sync_status_synced', "مُرحّلة للنظام")}
+              </span>
+            </div>
+          )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ color: '#64748b' }}>{t('delivery_reps.van_sales_receipt_modal.s11', "العميل:")}</span>
