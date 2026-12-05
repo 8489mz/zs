@@ -20,6 +20,8 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VanSalesMobilePage from './VanSalesMobilePage';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
@@ -423,6 +425,110 @@ describe('VanSalesMobilePage collection/invoice submit guards', () => {
 
     fireEvent.click(await screen.findByText('إتمام البيع والسداد (75.00 ج.م)'));
     await screen.findByText('تأكيد وإصدار الفاتورة');
+  });
+});
+
+/* R10-P0-3 / C6(b) — the collection form accepted a NEGATIVE amount:
+ * Number('-100') is -100 (truthy), so the old `!Number(colAmount)`
+ * submit guard passed it and the proof button stayed live, and the
+ * -100 payload reached the server (which refuses 400 / 422) instead of
+ * being refused in the UI. The customer owes 460 here, so the valid
+ * control collects 100 and the over-debt attempt collects 9999.
+ *
+ * Cases: (6) amount -100 -> inline non-positive error, proof disabled,
+ * recordCollection never called. (7) amount 0 -> same block. (8) amount
+ * 9999 vs debt 460 -> over-debt error, proof disabled, no call (the
+ * submit guard's balance cap, second layer under the tab's own guard).
+ * (9) amount 100 (partial, positive) -> no error, proof fires once,
+ * recordCollection called with amount 100. (10) source pin: the submit
+ * guard in useVanCollection requires a positive amount and caps at the
+ * customer's remaining balance.
+ */
+describe('VanSalesMobilePage collection amount must be positive (R10-P0-3)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    mockCheckInVisit.mockResolvedValue({ ok: true, visitId: 1, customerName: CUSTOMER_NAME, geofence: null, checkInAt: '2026-11-13T07:00:00.000Z' });
+    mockCheckOutVisit.mockResolvedValue({ ok: true, visitId: 1, dwellTimeSeconds: 0, dwellTimeMinutes: 0 });
+    mockGetActiveTrip.mockResolvedValue(activeTripResponse(460));
+    mockRecordCollection.mockResolvedValue({
+      ok: true,
+      receiptNo: 'COL-261113-0001',
+      amount: 100,
+      customerName: CUSTOMER_NAME,
+      newBalance: 360,
+    });
+  });
+
+  async function openCollectionWithCustomer() {
+    currentRep.value = repWithFlag(false);
+    renderPage();
+    await pickCustomer();
+    fireEvent.click(screen.getByText('تحصيل / مرتجع'));
+    await screen.findByText('تحصيل نقدية');
+    // The grid's per-customer "تحصيل نقدية" action selects the customer
+    // for collection (amount defaults to the 460 balance); only then
+    // does the active box with the proof button render. Picking the
+    // customer on the sale tab alone does NOT select it for collection.
+    fireEvent.click(screen.getByText('تحصيل نقدية'));
+    await screen.findByText('إثبات تحصيل النقدية');
+  }
+
+  function amountInput() {
+    return screen.getByPlaceholderText('0.00');
+  }
+
+  function proofButton() {
+    return screen.getByRole('button', { name: 'إثبات تحصيل النقدية' });
+  }
+
+  it('(6) amount -100 -> inline error, proof disabled, recordCollection never called', async () => {
+    await openCollectionWithCustomer();
+    fireEvent.change(amountInput(), { target: { value: '-100' } });
+    expect(screen.getByText('مبلغ التحصيل يجب أن يكون أكبر من صفر')).toBeTruthy();
+    expect(proofButton()).toBeDisabled();
+    fireEvent.click(proofButton());
+    expect(mockRecordCollection).not.toHaveBeenCalled();
+  });
+
+  it('(7) amount 0 -> proof disabled, recordCollection never called', async () => {
+    await openCollectionWithCustomer();
+    fireEvent.change(amountInput(), { target: { value: '0' } });
+    expect(proofButton()).toBeDisabled();
+    fireEvent.click(proofButton());
+    expect(mockRecordCollection).not.toHaveBeenCalled();
+  });
+
+  it('(8) amount 9999 vs debt 460 -> over-debt error, proof disabled, no call', async () => {
+    await openCollectionWithCustomer();
+    fireEvent.change(amountInput(), { target: { value: '9999' } });
+    expect(screen.getByText(/يتجاوز المديونية الحالية/)).toBeTruthy();
+    expect(proofButton()).toBeDisabled();
+    fireEvent.click(proofButton());
+    expect(mockRecordCollection).not.toHaveBeenCalled();
+  });
+
+  it('(9) amount 100 (partial, positive) -> proof fires once with amount 100', async () => {
+    await openCollectionWithCustomer();
+    fireEvent.change(amountInput(), { target: { value: '100' } });
+    expect(screen.queryByText('مبلغ التحصيل يجب أن يكون أكبر من صفر')).toBeNull();
+    expect(screen.queryByText(/يتجاوز المديونية الحالية/)).toBeNull();
+    expect(proofButton()).not.toBeDisabled();
+    fireEvent.click(proofButton());
+    await waitFor(() => expect(mockRecordCollection).toHaveBeenCalledTimes(1));
+    expect(mockRecordCollection.mock.calls[0][0].amount).toBe(100);
+    expect(mockRecordCollection.mock.calls[0][0].customerId).toBe(1);
+  });
+
+  it('(10) source pin: the submit guard requires a positive amount capped at the remaining balance', () => {
+    const src = fs.readFileSync(
+      path.resolve(__dirname, './van-sales-mobile/useVanCollection.tsx'),
+      'utf8',
+    );
+    expect(src).toContain('const colAmountNum = Number(colAmount);');
+    expect(src).toContain('colAmountNum <= 0');
+    expect(src).toContain('colAmountNum > colCustomerBalance');
+    expect(src).toContain('colCustomer?.balance');
   });
 });
 
