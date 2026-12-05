@@ -54,6 +54,26 @@
  * NOT DRIVEN (WC2d): the server-side 422 refusal itself (already
  * live-confirmed); a zero/credit balance is unchanged — the guard only
  * fires on a positive balance, so no new block is invented there.
+ *
+ * R10-P0-5 (INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON): the P8
+ * pick-time auto-default (cases 6–8 below, as originally written) plus
+ * the 'damaged' / 'credit' initial values turned add-item -> submit
+ * into one click on a cash-out the rep never chose — picking cash
+ * invoice VAN-261203-0004 auto-selected "دفع كاش من السيارة" with a
+ * reason already showing. The auto-set is dropped entirely (a
+ * "suggested" pre-highlight is visually identical to a default): both
+ * choices start empty, picking an invoice clears the settlement, and
+ * the submit stays disabled until the rep taps a settlement button AND
+ * picks a reason. Cases 6–8 are rewritten to that behaviour — the
+ * submit must NOT fire after pick + add alone, and must fire with the
+ * explicitly tapped method once both choices are made.
+ * - Case 6: cash invoice picked + item added -> submit disabled, no
+ *   API call; tap cash + pick reason -> submit fires, refundMethod
+ *   'cash', returnReason 'damaged'.
+ * - Case 7: credit invoice picked + item added -> submit disabled;
+ *   tap credit + pick reason -> submit fires, refundMethod 'credit'.
+ * - Case 8: cash invoice picked, rep explicitly taps credit + picks a
+ *   reason -> the explicit choice wins, payload refundMethod 'credit'.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
@@ -128,8 +148,8 @@ const cashSale: any = {
   createdAt: '2026-11-13T10:00:00.000Z',
   total: 288,
   discount: 0,
-  // INV-VAN-RETURN-REFUND-METHOD-DEFAULT (P8): the source invoice's
-  // payment type — the form defaults the settlement from it.
+  // R10-P0-5: the source invoice's payment type no longer defaults
+  // the settlement — picking it must NOT choose a method by itself.
   paymentType: 'cash',
   items: [
     {
@@ -175,6 +195,17 @@ async function pickSale(docNo: string) {
   fireEvent.click(picker);
   const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith(`فاتورة #${docNo}`));
   fireEvent.click(option);
+}
+
+async function pickReason() {
+  const picker = await screen.findByPlaceholderText('اختر سبب المرتجع');
+  fireEvent.click(picker);
+  const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith('بضاعة تالفة'));
+  fireEvent.click(option);
+}
+
+function returnSubmitButton() {
+  return screen.getByRole('button', { name: /إرسال إذن المرتجع للإدارة/ });
 }
 
 function renderTab(props: { customer?: any; customers?: any[]; sales?: any[] } = {}) {
@@ -253,38 +284,53 @@ describe('VanCollectionTab unlinked return picker removed (P1 #7)', () => {
     expect(screen.queryByText('أو إرجاع بدون فاتورة — من بضاعة السيارة:')).toBeNull();
   });
 
-  it('case 6 (P8): picking a cash invoice defaults the settlement to cash refund', async () => {
+  it('case 6 (R10-P0-5): picking a cash invoice does NOT enable submit — explicit settlement + reason required', async () => {
     renderTab({ sales: [cashSale] });
     await pickSale('VAN-261113-0002');
     expect(await screen.findByText(/بنود الفاتورة الأصلية #/)).toBeTruthy();
     fireEvent.click(screen.getAllByText('+ إضافة')[0]);
-    fireEvent.click(screen.getByRole('button', { name: /إرسال إذن المرتجع للإدارة/ }));
+    // One click was the whole trap: pick + add alone must not submit.
+    expect(returnSubmitButton()).toBeDisabled();
+    fireEvent.click(returnSubmitButton());
+    expect(mockSubmitReturn).not.toHaveBeenCalled();
+    // Explicit choices: tap the cash settlement, pick a reason.
+    fireEvent.click(screen.getByText('دفع كاش من السيارة'));
+    await pickReason();
+    expect(returnSubmitButton()).not.toBeDisabled();
+    fireEvent.click(returnSubmitButton());
     await waitFor(() => expect(mockSubmitReturn).toHaveBeenCalledTimes(1));
     const payload = mockSubmitReturn.mock.calls[0][0];
     expect(payload.saleId).toBe(100);
     expect(payload.refundMethod).toBe('cash');
+    expect(payload.returnReason).toBe('damaged');
   });
 
-  it('case 7 (P8): picking a credit invoice defaults the settlement to credit', async () => {
+  it('case 7 (R10-P0-5): picking a credit invoice does NOT enable submit either', async () => {
     renderTab({ sales: [creditSale] });
     await pickSale('VAN-261113-0003');
     expect(await screen.findByText(/بنود الفاتورة الأصلية #/)).toBeTruthy();
     fireEvent.click(screen.getAllByText('+ إضافة')[0]);
-    fireEvent.click(screen.getByRole('button', { name: /إرسال إذن المرتجع للإدارة/ }));
+    expect(returnSubmitButton()).toBeDisabled();
+    expect(mockSubmitReturn).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('خصم من الحساب (آجل)'));
+    await pickReason();
+    fireEvent.click(returnSubmitButton());
     await waitFor(() => expect(mockSubmitReturn).toHaveBeenCalledTimes(1));
     const payload = mockSubmitReturn.mock.calls[0][0];
     expect(payload.saleId).toBe(101);
     expect(payload.refundMethod).toBe('credit');
+    expect(payload.returnReason).toBe('damaged');
   });
 
-  it('case 8 (P8): the manual override still works after the auto-default', async () => {
+  it('case 8 (R10-P0-5): the explicit choice wins over the invoice payment type', async () => {
     renderTab({ sales: [cashSale] });
     await pickSale('VAN-261113-0002');
     expect(await screen.findByText(/بنود الفاتورة الأصلية #/)).toBeTruthy();
-    // Auto-default is cash; the rep switches to credit manually.
+    // Cash invoice, but the rep explicitly taps credit and picks a reason.
     fireEvent.click(screen.getByText('خصم من الحساب (آجل)'));
+    await pickReason();
     fireEvent.click(screen.getAllByText('+ إضافة')[0]);
-    fireEvent.click(screen.getByRole('button', { name: /إرسال إذن المرتجع للإدارة/ }));
+    fireEvent.click(returnSubmitButton());
     await waitFor(() => expect(mockSubmitReturn).toHaveBeenCalledTimes(1));
     const payload = mockSubmitReturn.mock.calls[0][0];
     expect(payload.refundMethod).toBe('credit');

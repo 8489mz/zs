@@ -23,6 +23,27 @@
  * NOT DRIVEN: the approval-time refusal of historical unlinked rows
  * (pinned by backend/test/critical/van-field-return-unlinked-approve.spec.ts);
  * the tab-level submit guard (pinned by VanCollectionTab.spec.tsx case 3).
+ *
+ * R10-P0-5 (INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON): the form
+ * pre-selected BOTH decisions that move money — the reason defaulted to
+ * 'damaged' from first render and picking a cash invoice auto-set the
+ * settlement to cash — so add-item -> submit was one click on an 860 EGP
+ * cash-out the rep never chose. The fix initialises both to empty and
+ * drops the pick-time auto-set entirely (a "suggested" pre-highlight is
+ * visually identical to a default, so it would reintroduce the trap the
+ * moment any submit gate reads it): the rep must tap a settlement
+ * button AND pick a reason, and the submit stays disabled until both
+ * are explicitly chosen. Picking (or changing) an invoice clears both
+ * choices, so a choice made for one invoice never leaks into the
+ * next return.
+ * WHAT IS DRIVEN (real form, mocked handlers):
+ * - Case 4: fresh form, cart non-empty, no settlement and no reason ->
+ *   submit disabled (RED-proven: the pre-fix defaults enabled it).
+ * - Case 5: reason chosen, no settlement -> submit disabled.
+ * - Case 6: settlement chosen, no reason -> submit disabled.
+ * - Case 7: both explicitly chosen -> submit enabled and fires.
+ * - Case 8: picking a cash invoice does NOT set the refund method
+ *   (setRefundMethod is called with '' — never 'cash').
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -73,7 +94,14 @@ const cashSale: any = {
   ],
 };
 
-function renderForm(props: { sale?: any } = {}) {
+function renderForm(props: {
+  sale?: any;
+  eligibleSales?: any[];
+  refundMethod?: 'credit' | 'cash' | '';
+  returnReason?: string;
+  returnCart?: any[];
+  totalReturnAmount?: number;
+} = {}) {
   const handlers = {
     handleAddSaleItemToReturn: vi.fn(),
     handleSubmitReturn: vi.fn(async () => {}),
@@ -88,17 +116,17 @@ function renderForm(props: { sale?: any } = {}) {
   render(
     <CollectionReturnForm
       customers={[retailCustomer]}
-      eligibleSales={props.sale ? [props.sale] : []}
+      eligibleSales={props.eligibleSales ?? (props.sale ? [props.sale] : [])}
       handleAddSaleItemToReturn={handlers.handleAddSaleItemToReturn}
       handleSubmitReturn={handlers.handleSubmitReturn}
       handleUpdateReturnQty={handlers.handleUpdateReturnQty}
       isLoadingSales={false}
       isSubmittingReturn={false}
-      refundMethod="credit"
-      returnCart={[]}
+      refundMethod={props.refundMethod ?? 'credit'}
+      returnCart={props.returnCart ?? []}
       returnCustomerId={3060}
       returnNotes=""
-      returnReason="damaged"
+      returnReason={props.returnReason ?? 'damaged'}
       selectedSale={props.sale}
       selectedSaleId={props.sale ? props.sale.id : ''}
       setRefundMethod={handlers.setRefundMethod}
@@ -107,10 +135,25 @@ function renderForm(props: { sale?: any } = {}) {
       setReturnNotes={handlers.setReturnNotes}
       setReturnReason={handlers.setReturnReason}
       setSelectedSaleId={handlers.setSelectedSaleId}
-      totalReturnAmount={0}
+      totalReturnAmount={props.totalReturnAmount ?? 0}
     />,
   );
   return handlers;
+}
+
+const cartItem: any = {
+  productId: 1,
+  productName: 'صنف اختبار جملة أ',
+  qty: 1,
+  unitPrice: 144,
+  maxQty: 2,
+  saleItemId: 1001,
+  unitMultiplier: 12,
+  unitName: 'كرتونة',
+};
+
+function submitButton() {
+  return screen.getByRole('button', { name: /إرسال إذن المرتجع للإدارة/ });
 }
 
 describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
@@ -139,10 +182,47 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     expect(src).not.toContain('handleAddStockItemToReturn');
     expect(src).not.toContain('resolveUnlinkedUnitPrice');
     expect(src).not.toContain('VanStockItem');
+    // R10-P0-5: the submit gate requires BOTH explicit choices.
+    expect(src).toContain('!refundMethod || !returnReason');
     // One level deeper than the customers/components specs, so the
     // frontend dir is five levels up, not four.
     const frontendDir = path.resolve(__dirname, '../../../../..');
     const invariants = fs.readFileSync(path.join(frontendDir, '..', 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
     expect(invariants.split('INV-VAN-RETURN-UNLINKED-UI-REMOVED').length - 1).toBe(1);
+    expect(invariants.split('INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON').length - 1).toBe(1);
+  });
+
+  it('case 4 (R10-P0-5): fresh form, cart non-empty, nothing chosen -> submit disabled', () => {
+    renderForm({ sale: cashSale, refundMethod: '', returnReason: '', returnCart: [cartItem], totalReturnAmount: 144 });
+    expect(screen.getByPlaceholderText('اختر سبب المرتجع')).toBeTruthy();
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it('case 5 (R10-P0-5): reason chosen, no settlement -> submit disabled', () => {
+    renderForm({ sale: cashSale, refundMethod: '', returnReason: 'damaged', returnCart: [cartItem], totalReturnAmount: 144 });
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it('case 6 (R10-P0-5): settlement chosen, no reason -> submit disabled', () => {
+    renderForm({ sale: cashSale, refundMethod: 'cash', returnReason: '', returnCart: [cartItem], totalReturnAmount: 144 });
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it('case 7 (R10-P0-5): both explicitly chosen -> submit enabled and fires', () => {
+    const handlers = renderForm({ sale: cashSale, refundMethod: 'cash', returnReason: 'damaged', returnCart: [cartItem], totalReturnAmount: 144 });
+    expect(submitButton()).not.toBeDisabled();
+    fireEvent.click(submitButton());
+    expect(handlers.handleSubmitReturn).toHaveBeenCalledTimes(1);
+  });
+
+  it('case 8 (R10-P0-5): picking a cash invoice does NOT set the refund method', async () => {
+    const handlers = renderForm({ eligibleSales: [cashSale], refundMethod: '', returnReason: '' });
+    const picker = await screen.findByPlaceholderText('اختر الفاتورة الأصلية');
+    fireEvent.click(picker);
+    const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith('فاتورة #VAN-261113-0002'));
+    fireEvent.click(option);
+    expect(handlers.setSelectedSaleId).toHaveBeenCalledWith(100);
+    expect(handlers.setRefundMethod).toHaveBeenCalledWith('');
+    expect(handlers.setRefundMethod).not.toHaveBeenCalledWith('cash');
   });
 });

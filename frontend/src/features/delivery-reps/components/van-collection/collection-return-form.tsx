@@ -15,7 +15,7 @@ export interface CollectionReturnFormProps {
   handleUpdateReturnQty: (index: number, delta: number) => void;
   isLoadingSales: boolean;
   isSubmittingReturn: boolean;
-  refundMethod: 'credit' | 'cash';
+  refundMethod: 'credit' | 'cash' | '';
   returnCart: Array<{
     productId: number;
     productName: string;
@@ -31,7 +31,7 @@ export interface CollectionReturnFormProps {
   returnReason: string;
   selectedSale: CustomerEligibleSale | undefined;
   selectedSaleId: number | '';
-  setRefundMethod: Dispatch<SetStateAction<'credit' | 'cash'>>;
+  setRefundMethod: Dispatch<SetStateAction<'credit' | 'cash' | ''>>;
   setReturnCart: Dispatch<SetStateAction<Array<{
     productId: number;
     productName: string;
@@ -90,6 +90,11 @@ export function CollectionReturnForm({
             setReturnCustomerId(val ? Number(val) : '');
             setSelectedSaleId('');
             setReturnCart([]);
+            // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: a new
+            // customer starts a fresh return — a settlement or reason
+            // chosen for the previous customer never carries over.
+            setRefundMethod('');
+            setReturnReason('');
           }}
           options={[
             { value: '', label: t('delivery_reps.van_collection_tab.s50', "-- اختر العميل --") },
@@ -121,20 +126,20 @@ export function CollectionReturnForm({
               onChange={(val) => {
                 setSelectedSaleId(val ? Number(val) : '');
                 setReturnCart([]);
-                // INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK: there is
-                // no empty option anymore — a new return MUST link
-                // to an invoice, so clearing the pick is not
-                // possible and the unlinked 'credit' default is
-                // gone. The rep can still override the refund
-                // method manually afterwards (this fires only at
-                // pick time). The server still validates the
-                // chosen method against the sale's legs at submit.
-                if (!val) {
-                  setRefundMethod('credit');
-                  return;
-                }
-                const picked = eligibleSales.find((s) => String(s.id) === String(val));
-                setRefundMethod(picked?.paymentType === 'credit' ? 'credit' : 'cash');
+                // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: picking
+                // an invoice NEVER chooses the settlement — the
+                // earlier pick-time auto-set (cash invoice -> cash
+                // refund) is dropped entirely, not kept as a
+                // "suggestion": a pre-highlighted suggestion looks
+                // exactly like a default, so it would reintroduce the
+                // one-click cash-out the moment any submit gate reads
+                // it. Both choices are cleared on every pick, so a
+                // choice made for one invoice never leaks into the
+                // next return; the rep taps a settlement button and
+                // picks a reason to choose. The server still validates
+                // the chosen method against the sale's legs at submit.
+                setRefundMethod('');
+                setReturnReason('');
               }}
               options={[
                 ...eligibleSales.map((s) => ({
@@ -367,7 +372,10 @@ export function CollectionReturnForm({
       <Button
         variant="primary"
         onClick={handleSubmitReturn}
-        disabled={isSubmittingReturn || returnCart.length === 0}
+        // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: no explicit
+        // settlement AND reason, no submit — add-item alone must
+        // never send a cash-out the rep never chose.
+        disabled={isSubmittingReturn || returnCart.length === 0 || !refundMethod || !returnReason}
         style={{ backgroundColor: '#dc2626', color: '#ffffff', height: '42px', fontSize: '12.5px', fontWeight: 800 }}
       >
         {isSubmittingReturn ? t('delivery_reps.van_collection_tab.s78', "جاري رفع إذن المرتجع للإدارة...") : `إرسال إذن المرتجع للإدارة (${totalReturnAmount.toFixed(2)} ${getGlobalCurrencySymbol()})`}

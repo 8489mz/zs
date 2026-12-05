@@ -74,9 +74,13 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
     }
   }, [initialReturnCustomerId]);
   const [selectedSaleId, setSelectedSaleId] = useState<number | ''>('');
-  const [returnReason, setReturnReason] = useState<string>('damaged');
+  // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: both start EMPTY —
+  // no pre-selected reason, no pre-selected settlement. The rep must
+  // tap a settlement button AND pick a reason before the submit
+  // enables; picking an invoice never chooses either for them.
+  const [returnReason, setReturnReason] = useState<string>('');
   const [returnNotes, setReturnNotes] = useState<string>('');
-  const [refundMethod, setRefundMethod] = useState<'credit' | 'cash'>('credit');
+  const [refundMethod, setRefundMethod] = useState<'credit' | 'cash' | ''>('');
   const [returnCart, setReturnCart] = useState<Array<{
     productId: number;
     productName: string;
@@ -206,6 +210,18 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
       toast.warning('يرجى إضافة صنف واحد على الأقل للمرتجع');
       return;
     }
+    // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: the submit button
+    // is already disabled until both are chosen; these guards cover
+    // the offline path, which shares this handler. Neither choice may
+    // ride in on a default or an invoice pick.
+    if (!refundMethod) {
+      toast.warning('يرجى اختيار طريقة تسوية المرتجع');
+      return;
+    }
+    if (!returnReason) {
+      toast.warning('يرجى اختيار سبب المرتجع');
+      return;
+    }
 
     const payload = {
       tripId,
@@ -233,6 +249,11 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
         setReturnResult({ docNo: offRes.docNo, total: offRes.totalAmount });
         setReturnCart([]);
         setReturnNotes('');
+        // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: the next return
+        // starts unchosen — a choice made for this return never
+        // carries over as a silent default for the next one.
+        setRefundMethod('');
+        setReturnReason('');
         toast.success(`تم حفظ إذن المرتجع أوفلاين #${offRes.docNo} وسيتم ترحيله للسيرفر تلقائياً.`);
         onReturnSuccess?.(offRes.docNo, offRes.totalAmount);
       } catch (err: any) {
@@ -248,6 +269,11 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
       setReturnResult({ docNo: res.returnDocNo, total: res.totalAmount });
       setReturnCart([]);
       setReturnNotes('');
+      // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: the next return
+      // starts unchosen — a choice made for this return never
+      // carries over as a silent default for the next one.
+      setRefundMethod('');
+      setReturnReason('');
       toast.success(`تم إرسال إذن المرتجع #${res.returnDocNo} للإدارة بنجاح!`);
       onReturnSuccess?.(res.returnDocNo, res.totalAmount);
     } catch (err: any) {
@@ -263,6 +289,11 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
           setReturnResult({ docNo: offRes.docNo, total: offRes.totalAmount });
           setReturnCart([]);
           setReturnNotes('');
+          // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: the next return
+          // starts unchosen — a choice made for this return never
+          // carries over as a silent default for the next one.
+          setRefundMethod('');
+          setReturnReason('');
           toast.success(`تم حفظ إذن المرتجع أوفلاين #${offRes.docNo} وسيتم ترحيله للسيرفر تلقائياً.`);
           onReturnSuccess?.(offRes.docNo, offRes.totalAmount);
           return;
