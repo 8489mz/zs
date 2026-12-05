@@ -357,6 +357,25 @@ jobs:
       - name: Backend full-suite summary gate
         if: ${{ !cancelled() }}
         run: |
+          {
+            echo "## Backend ci-full step outcomes"
+            echo
+            echo "| Step | Outcome |"
+            echo "| --- | --- |"
+            echo "| be_build | ${{ steps.be_build.outcome }} |"
+            echo "| be_gate | ${{ steps.be_gate.outcome }} |"
+            echo "| be_lint_format | ${{ steps.be_lint_format.outcome }} |"
+            echo "| be_infra | ${{ steps.be_infra.outcome }} |"
+            echo "| be_returns_cost | ${{ steps.be_returns_cost.outcome }} |"
+            echo "| be_po_conv | ${{ steps.be_po_conv.outcome }} |"
+            echo "| be_zatca | ${{ steps.be_zatca.outcome }} |"
+            echo "| be_p1 | ${{ steps.be_p1.outcome }} |"
+            echo "| be_start | ${{ steps.be_start.outcome }} |"
+            echo "| be_import | ${{ steps.be_import.outcome }} |"
+            echo "| be_e2e | ${{ steps.be_e2e.outcome }} |"
+            echo "| be_approvals | ${{ steps.be_approvals.outcome }} |"
+            echo "| be_saas | ${{ steps.be_saas.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
           echo "be_build=${{ steps.be_build.outcome }}"
           echo "be_gate=${{ steps.be_gate.outcome }}"
           echo "be_lint_format=${{ steps.be_lint_format.outcome }}"
@@ -395,3 +414,11 @@ jobs:
         with:
           name: backend-log
           path: /tmp/backend.log
+          if-no-files-found: ignore
+      - name: Upload backend test-runner logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-runner-logs
+          path: backend/test-runner-logs
+          if-no-files-found: ignore

@@ -36,10 +36,14 @@
  * Worker sizing: peak single-spec RSS measured 3.46 GB on 2026-12-05
  * (import-form4-clearance-gate.spec.ts; returns-payout-truth.spec.ts
  * 3.32 GB, van-field-return-cogs-residual-mirror.spec.ts ~2.8 GB and
- * still growing — all create one fresh PGlite per case). Requested
- * workers are clamped so workers * 3.5 GB stays under 80% of RAM;
- * CI runs with --workers 4 but clamps to 3 (16 GB runner), this VM
- * clamps to 1.
+ * still growing — all create one fresh PGlite per case). The budget
+ * below deliberately reserves 4.5 GB per worker: three workers still
+ * failed ci-full run 465 at the masked backend summary gate, so the
+ * extra headroom covers runner/PostgreSQL overhead and parallel
+ * contention instead of budgeting only the isolated spec peak.
+ * Requested workers are clamped so workers * 4.5 GB stays under 80%
+ * of RAM; CI runs with --workers 4 but clamps to 2 (16 GB runner),
+ * this VM clamps to 1.
  * Per-spec watchdog: 10 min, then kill + report as a timeout failure.
  *
  * Usage:
@@ -56,7 +60,7 @@ const BACKEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const SCRIPTS_DIR = path.join(BACKEND_ROOT, 'scripts');
 const DEFAULT_LIST = path.join(SCRIPTS_DIR, 'critical-specs.json');
 const DEFAULT_LOG_DIR = path.join(BACKEND_ROOT, 'test-runner-logs');
-const PER_SPEC_PEAK_GB = 3.5; // measured worst single-spec RSS 2026-12-05: 3.46 GB (design §1.2, re-measured — the 2.1 GB pin went stale as PGlite-heavy specs grew; re-measure the worst peak whenever a heavy spec is added)
+const PER_SPEC_PEAK_GB = 4.5; // conservative worker budget 2026-12-05: measured worst isolated RSS 3.46 GB, but 3 workers still failed ci-full run 465; reserve headroom for runner/PostgreSQL overhead and contention (design §1.2; re-measure whenever a heavy spec is added)
 const MEMORY_BUDGET_FRACTION = 0.8;
 const SPEC_TIMEOUT_MS = 10 * 60 * 1000; // watchdog per spec (design §7.2)
 const TAIL_LINES = 40;
@@ -66,7 +70,7 @@ function usage() {
   console.log(
     'Usage: node scripts/run-critical.mjs [--list <specs.json>] [--workers N] [--log-dir <dir>]\n' +
       '  --list    spec list JSON ({ "specs": ["test/critical/....spec.ts", ...] }), default scripts/critical-specs.json\n' +
-      '  --workers worker cap; default min(4, cpus), clamped by memory (workers * 3.5 GB < 80% of RAM)\n' +
+      '  --workers worker cap; default min(4, cpus), clamped by memory (workers * 4.5 GB < 80% of RAM)\n' +
       '  --log-dir per-spec log directory, default backend/test-runner-logs',
   );
 }
