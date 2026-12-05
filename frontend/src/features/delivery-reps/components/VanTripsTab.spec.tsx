@@ -17,6 +17,12 @@
  *   "(الرحلات المفتوحة فقط)" is on the cards.
  * - Case 2: while the query is loading the KPI values read '—', never
  *   a flashing 0.00.
+ * - Case 3 (INV-MONEY-4-INDICATORS, 4d): the second row shows the
+ *   settled/all-trips KPI from the same envelope (sales 4,800.00 /
+ *   cash 4,280.00, labelled "(كل الرحلات)") — the settled trip's
+ *   money is visible there even though the open-only cards exclude
+ *   it; the all-trips figures are deliberately not the client sums
+ *   (3,900.00 / 3,380.00 / 6,000.00), which stay absent.
  *
  * NOT DRIVEN: the backend KPI itself (proven by the
  * van-trips-open-cash-kpi backend spec); the trip table rows.
@@ -99,6 +105,17 @@ const envelope = {
     salesAmount: 3000,
     loadedAmount: 5000,
   },
+  // Deliberately NOT the client sums (3,900 / 3,380 / 6,000), so case
+  // 1 can still assert those numbers are absent while case 3 asserts
+  // the all-trips cards show these server figures.
+  allTripsKpi: {
+    scope: 'all-trips',
+    tripsCount: 3,
+    settledTripsCount: 1,
+    cashCollected: 4280,
+    salesAmount: 4800,
+    loadedAmount: 7000,
+  },
 };
 
 function renderTab() {
@@ -131,7 +148,22 @@ describe('VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)
     renderTab();
 
     await screen.findByText('جاري تحميل رحلات التوزيع...');
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(4);
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(6);
     expect(screen.queryByText('0.00')).toBeNull();
+  });
+
+  it('case 3: the second row shows the settled/all-trips KPI, labelled (كل الرحلات)', async () => {
+    mockListAdminTrips.mockResolvedValue(envelope);
+    renderTab();
+
+    await screen.findByText('4800.00');
+    await screen.findByText('4280.00');
+    expect(screen.getByText('إجمالي مبيعات سيارات الفان (كل الرحلات)')).toBeTruthy();
+    expect(screen.getByText('إجمالي النقدية المحصلة (كاش) (كل الرحلات)')).toBeTruthy();
+    expect(screen.getByText('1 رحلة مغلقة من أصل 3')).toBeTruthy();
+    // The open-only cards are untouched by the new row.
+    await screen.findByText('2120.00');
+    expect(screen.queryByText('3380.00')).toBeNull();
+    expect(screen.queryByText('3900.00')).toBeNull();
   });
 });

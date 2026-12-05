@@ -199,6 +199,19 @@ export interface OpenTripsCashKpi {
   loadedAmount: number;
 }
 
+// INV-MONEY-4-INDICATORS (4d): the second van-center KPI, over ALL
+// trips (open plus settled) — the total beside the open-only cards,
+// so a settled fleet never reads as "no van sales" when the open KPI
+// drops to 0.00. Mirrors the backend AllTripsCashKpi.
+export interface AllTripsCashKpi {
+  scope: 'all-trips';
+  tripsCount: number;
+  settledTripsCount: number;
+  cashCollected: number;
+  salesAmount: number;
+  loadedAmount: number;
+}
+
 export interface FleetVehicle {
   id: number;
   plateNumber: string;

@@ -637,12 +637,24 @@ export class ReportsService {
     // Financial dashboard: actual checkout tenders, not guessed percentages.
     // Join invoice-level preaggregated payments so mixed tenders never multiply
     // the invoice total. Credit is the remaining debt not paid at checkout.
+    // INV-MONEY-4-INDICATORS (4c): a cash van sale writes no
+    // sale_payments row and stores paid_amount = 0 — the cash sits with
+    // the rep until settlement (collection_status 'prepaid_by_rep') —
+    // so the tender-only cash leg read 0 and the whole invoice fell
+    // into credit. A full-cash sale on a van trip therefore counts at
+    // its full total as cash (van_cash_amount) and is treated as paid
+    // in the credit remainder. A split van sale is deliberately NOT
+    // promoted: its cash leg lives only in the trip's cash_collected,
+    // so no per-sale cash amount exists to count.
     const breakdownResult = await sql<{
       cash: number | string; card: number | string;
       online: number | string; credit: number | string;
     }>`
       with scoped_sales as (
-        select id, total, paid_amount, store_credit_used, payment_type, payment_channel, customer_id
+        select id, total, paid_amount, store_credit_used, payment_type, payment_channel, customer_id, van_trip_id, collection_status,
+          case when payment_type = 'cash' and payment_channel = 'cash'
+            and (van_trip_id is not null or collection_status = 'prepaid_by_rep')
+            then total else 0 end as van_cash_amount
         from sales
         where tenant_id = ${tenantId} and status = 'posted'
           and created_at >= ${new Date(range.from)}
@@ -674,12 +686,12 @@ export class ReportsService {
         group by rd.invoice_id
       )
       select
-        coalesce(sum(coalesce(t.cash, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel = 'cash' then s.paid_amount else 0 end)), 0) as cash,
+        coalesce(sum(coalesce(t.cash, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel = 'cash' then greatest(coalesce(s.paid_amount, 0), coalesce(s.van_cash_amount, 0)) else 0 end)), 0) as cash,
         coalesce(sum(coalesce(t.card, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel = 'card' then s.paid_amount else 0 end)), 0) as card,
         coalesce(sum(coalesce(t.online, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel in ('wallet', 'instapay') then s.paid_amount else 0 end)), 0) as online,
         coalesce(sum(case when s.customer_id is not null
           then greatest(0, s.total - coalesce(s.store_credit_used, 0)
-            - greatest(coalesce(s.paid_amount, 0), coalesce(t.paid, 0))
+            - greatest(coalesce(s.paid_amount, 0), coalesce(t.paid, 0), coalesce(s.van_cash_amount, 0))
             - coalesce(r.reversed, 0)) else 0 end), 0) as credit
       from scoped_sales s
       left join tenders t on t.sale_id = s.id

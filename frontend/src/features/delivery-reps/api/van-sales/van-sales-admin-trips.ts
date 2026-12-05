@@ -1,5 +1,5 @@
 import { http } from '@/lib/http';
-import type { FleetVehicle, OpenTripsCashKpi, VanTripSummary } from './van-sales-types-a';
+import type { AllTripsCashKpi, FleetVehicle, OpenTripsCashKpi, VanTripSummary } from './van-sales-types-a';
 import type {
   DriverAvailableProduct,
   DriverWarehouse,
@@ -13,22 +13,24 @@ export const vanAdminTripsApi = {
   // INV-MONEY-4-INDICATORS (4b): returns the fetched page AND the
   // server-side open-trips KPI. Callers must render the KPI from
   // `kpi` — never re-sum the (filtered, capped) `trips` list.
+  // (4d): `allTripsKpi` rides the same envelope — the settled /
+  // all-trips total beside the open-only cards.
   listAdminTrips: async (filters?: {
     repId?: number;
     status?: string;
     dateFrom?: string;
     dateTo?: string;
-  }): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi }> => {
+  }): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }> => {
     const searchParams = new URLSearchParams();
     if (filters?.repId) searchParams.set('repId', String(filters.repId));
     if (filters?.status) searchParams.set('status', filters.status);
     if (filters?.dateFrom) searchParams.set('dateFrom', filters.dateFrom);
     if (filters?.dateTo) searchParams.set('dateTo', filters.dateTo);
     const qs = searchParams.toString();
-    const res = await http<{ ok: boolean; trips: VanTripSummary[]; kpi: OpenTripsCashKpi }>(
+    const res = await http<{ ok: boolean; trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }>(
       `/api/van-sales/admin/trips${qs ? `?${qs}` : ''}`,
     );
-    return { trips: res.trips || [], kpi: res.kpi };
+    return { trips: res.trips || [], kpi: res.kpi, allTripsKpi: res.allTripsKpi };
   },
 
   getTripDetails: async (tripId: number): Promise<TripAdminDetails> => {

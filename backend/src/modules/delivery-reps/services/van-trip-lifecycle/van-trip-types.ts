@@ -95,6 +95,25 @@ export interface OpenTripsCashKpi {
   loadedAmount: number;
 }
 
+/**
+ * INV-MONEY-4-INDICATORS (4d): the second van-center KPI, over ALL
+ * trips — open plus settled. The open-only KPI reads 0.00 once trips
+ * #9/#10 settle, which is correct for its scope but reads as "no van
+ * sales"; this total beside it shows the settled money too. It is a
+ * fresh server-side aggregate over the whole tenant, ignoring every
+ * list filter and the 50-row page cap exactly like the open KPI.
+ * `settledTripsCount` names how many of the trips are settled, so
+ * the reader can see the split without re-summing the rows.
+ */
+export interface AllTripsCashKpi {
+  scope: 'all-trips';
+  tripsCount: number;
+  settledTripsCount: number;
+  cashCollected: number;
+  salesAmount: number;
+  loadedAmount: number;
+}
+
 export type VanTripLifecycleDeps = {
   db: Kysely<Database>;
   audit: AuditService;

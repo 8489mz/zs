@@ -6,7 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
-import { vanSalesApi, type VanTripSummary, type OpenTripsCashKpi, type TripAdminDetails, type VanTripExpense, type VanPackagingMovement } from '../api/van-sales.api';
+import { vanSalesApi, type VanTripSummary, type OpenTripsCashKpi, type AllTripsCashKpi, type TripAdminDetails, type VanTripExpense, type VanPackagingMovement } from '../api/van-sales.api';
 import { AdminSettleTripModal } from './AdminSettleTripModal';
 
 export function VanTripsTab() {
@@ -25,13 +25,18 @@ export function VanTripsTab() {
     data: tripsData,
     isLoading: isTripsLoading,
     refetch: refetchTrips,
-  } = useQuery<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi }>({
+  } = useQuery<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }>({
     queryKey: ['van-sales-admin-trips', tripStatusFilter],
     queryFn: () => vanSalesApi.listAdminTrips({ status: tripStatusFilter || undefined }),
     refetchInterval: 25000,
   });
   const trips: VanTripSummary[] = tripsData?.trips ?? [];
   const kpi: OpenTripsCashKpi | undefined = tripsData?.kpi;
+  // INV-MONEY-4-INDICATORS (4d): the settled/all-trips total from the
+  // same envelope — rendered beside the open-only cards, never
+  // re-summed from the fetched rows, so a settled fleet never reads
+  // as "no van sales" when the open KPI drops to 0.00.
+  const allTripsKpi: AllTripsCashKpi | undefined = tripsData?.allTripsKpi;
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
@@ -205,6 +210,29 @@ export function VanTripsTab() {
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#d97706', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s3', __t('delivery_reps.van_trips_tab.s3', "السيارات في خط السير الآن"))}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#b45309', display: 'block', marginTop: '4px' }}>
             {activeTripsCount ?? '—'} <span style={{ fontSize: '12px', color: '#f59e0b', fontWeight: 600 }}>{__t('delivery_reps.van_trips_tab.s4', __t('delivery_reps.van_trips_tab.s4', "رحلات مفتوحة"))}</span>
+          </span>
+        </div>
+      </div>
+
+      {/* All-trips totals (INV-MONEY-4-INDICATORS 4d): the settled /
+      all-trips sales + cash beside the open-only cards above. The
+      open-only cards keep their meaning; this row is the one that
+      still shows money once every trip is settled. */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '14px' }}>
+        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s10', __t('delivery_reps.van_trips_tab.s10', "إجمالي مبيعات سيارات الفان (كل الرحلات)"))}</span>
+          <span style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', display: 'block', marginTop: '4px' }}>
+            {isTripsLoading || !allTripsKpi ? '—' : allTripsKpi.salesAmount.toFixed(2)} <span style={{ fontSize: '13px', color: '#94a3b8' }}><CurrencySymbol /></span>
+          </span>
+          <span style={{ fontSize: '11px', fontWeight: 600, color: '#94a3b8', display: 'block', marginTop: '2px' }}>
+            {isTripsLoading || !allTripsKpi ? '—' : `${allTripsKpi.settledTripsCount} رحلة مغلقة من أصل ${allTripsKpi.tripsCount}`}
+          </span>
+        </div>
+
+        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: '#16a34a', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s11', __t('delivery_reps.van_trips_tab.s11', "إجمالي النقدية المحصلة (كاش) (كل الرحلات)"))}</span>
+          <span style={{ fontSize: '22px', fontWeight: 800, color: '#15803d', display: 'block', marginTop: '4px' }}>
+            {isTripsLoading || !allTripsKpi ? '—' : allTripsKpi.cashCollected.toFixed(2)} <span style={{ fontSize: '13px', color: '#86efac' }}><CurrencySymbol /></span>
           </span>
         </div>
       </div>

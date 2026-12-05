@@ -31,9 +31,18 @@
  *    zeros with count 0.
  * 5. Book-digits rounding: two open trips at 60.125 + 40.001 sum to
  *    100.126 and the KPI rounds to 100.13 (EGP 2dp).
+ * 6. INV-MONEY-4-INDICATORS (4d): a second server-side KPI covers ALL
+ *    trips, so a settled trip never reads as "no van sales" once the
+ *    open-only KPI drops to 0.00: over the same fixture the all-trips
+ *    KPI reads cash 4,240 (2,120 open + 2,120 settled), sales 5,160,
+ *    loaded 8,510, 3 trips of which 1 settled. It ignores the list
+ *    filters exactly like the open KPI, and an empty tenant reads
+ *    zeros. The open-only KPI is unchanged by it.
  *
  * RED-PROVEN: before the fix `listTripsForAdmin` returned a bare
  * array, so `result.kpi` is undefined and every case below throws.
+ * The all-trips KPI is RED-proven the same way: before its fix
+ * `result.allTripsKpi` is undefined and case 6 throws.
  * Prospective only; PGlite only. NOT wired into critical-specs.json
  * — an orphan spec by design, like the other round-9 package specs;
  * the inventory is derived from disk and the wired lists, so the
@@ -105,6 +114,14 @@ async function main(): Promise<void> {
         salesAmount: number;
         loadedAmount: number;
       };
+      allTripsKpi: {
+        scope: string;
+        tripsCount: number;
+        settledTripsCount: number;
+        cashCollected: number;
+        salesAmount: number;
+        loadedAmount: number;
+      };
     };
     const list = async (
       tenantId: string,
@@ -170,6 +187,39 @@ async function main(): Promise<void> {
       assert.equal(result.kpi.cashCollected, 100.13, '60.125 + 40.001 = 100.126 rounds to 100.13');
       assert.equal(result.kpi.salesAmount, 100.13);
       console.log('5. KPI sums round to book digits (100.126 -> 100.13), passed');
+    }
+
+    // 6. The all-trips KPI counts settled trips too: over the case-1
+    // fixture (open cash 2,120 / sales 2,580 / loaded 4,300 plus the
+    // settled trip's 2,120 / 2,580 / 4,210) it reads cash 4,240,
+    // sales 5,160, loaded 8,510, 3 trips of which 1 settled — while
+    // the open-only KPI on the same call still reads 2,120 / 2.
+    // The t2 tenant (one open trip, 999) and the empty t3 tenant pin
+    // the per-tenant scope and the zeros.
+    {
+      const result = await list('t1');
+      assert.equal(result.allTripsKpi.scope, 'all-trips');
+      assert.equal(result.allTripsKpi.tripsCount, 3);
+      assert.equal(result.allTripsKpi.settledTripsCount, 1);
+      assert.equal(result.allTripsKpi.cashCollected, 4240, '2,120 open + 2,120 settled');
+      assert.equal(result.allTripsKpi.salesAmount, 5160, '2,580 open + 2,580 settled');
+      assert.equal(result.allTripsKpi.loadedAmount, 8510, '4,300 open + 4,210 settled');
+      assert.equal(result.kpi.cashCollected, 2120, 'the open-only KPI is unchanged by the all-trips KPI');
+      assert.equal(result.kpi.openTripsCount, 2);
+      const t2 = await list('t2');
+      assert.equal(t2.allTripsKpi.tripsCount, 1);
+      assert.equal(t2.allTripsKpi.settledTripsCount, 0);
+      assert.equal(t2.allTripsKpi.cashCollected, 999);
+      const t3 = await list('t3');
+      assert.equal(t3.allTripsKpi.scope, 'all-trips');
+      assert.equal(t3.allTripsKpi.tripsCount, 0);
+      assert.equal(t3.allTripsKpi.settledTripsCount, 0);
+      assert.equal(t3.allTripsKpi.cashCollected, 0);
+      assert.equal(t3.allTripsKpi.salesAmount, 0);
+      assert.equal(t3.allTripsKpi.loadedAmount, 0);
+      console.log(
+        '6. all-trips KPI counts settled too (cash 4,240 / sales 5,160 / 3 trips, 1 settled), open KPI unchanged, passed',
+      );
     }
 
     console.log('van-trips-open-cash-kpi: all cases passed');

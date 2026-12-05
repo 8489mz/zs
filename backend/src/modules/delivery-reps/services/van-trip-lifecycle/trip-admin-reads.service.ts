@@ -8,7 +8,7 @@ import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/mon
 import { boundedPage } from '../../../../common/utils/bounded-page';
 import { extractCoordinatesFromCustomerLocation, evaluateGeofenceCompliance } from '../../rep-target.engine';
 import { type DayBucket } from '../../van-settlement-split.engine';
-import { type OpenTripsCashKpi, type VanTripSummary } from './van-trip-types';
+import { type AllTripsCashKpi, type OpenTripsCashKpi, type VanTripSummary } from './van-trip-types';
 import { loadVanStockCountCeilingInputs, physicalCountCeiling } from './van-stock-count-ceiling.slice';
 import { type SettlementHelpersService } from './settlement-helpers.service';
 
@@ -99,6 +99,37 @@ export class TripAdminReadsService {
   }
 
   /**
+   * INV-MONEY-4-INDICATORS (4d): the all-trips KPI — the same
+   * server-side aggregate as the open-only KPI, but over every trip
+   * in the tenant (open plus settled), so the van center always shows
+   * a settled/all-trips total beside the open-only cards. It ignores
+   * every list filter and the 50-row page cap the same way; the
+   * open-only KPI above is unchanged by it.
+   */
+  async getAllTripsCashKpi(tenantId: string): Promise<AllTripsCashKpi> {
+    const row = await this.anyDb
+      .selectFrom('van_sales_trips')
+      .select([
+        sql<number>`count(*)`.as('trips_count'),
+        sql<number>`count(*) filter (where status = 'settled')`.as('settled_trips_count'),
+        sql<number>`coalesce(sum(cash_collected), 0)`.as('cash_collected'),
+        sql<number>`coalesce(sum(sales_amount), 0)`.as('sales_amount'),
+        sql<number>`coalesce(sum(loaded_amount), 0)`.as('loaded_amount'),
+      ])
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirstOrThrow();
+    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
+    return {
+      scope: 'all-trips',
+      tripsCount: Number(row.trips_count || 0),
+      settledTripsCount: Number(row.settled_trips_count || 0),
+      cashCollected: roundMoney(Number(row.cash_collected || 0), bookDigits),
+      salesAmount: roundMoney(Number(row.sales_amount || 0), bookDigits),
+      loadedAmount: roundMoney(Number(row.loaded_amount || 0), bookDigits),
+    };
+  }
+
+  /**
    * Admin audit list of all van trips. The envelope carries the
    * open-trips KPI beside the (filtered, 50-capped) rows so the tab
    * renders both from one fresh snapshot — and so the KPI never has
@@ -109,7 +140,7 @@ export class TripAdminReadsService {
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi }> {
+  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }> {
     let query = this.anyDb
       .selectFrom('van_sales_trips as vt')
       .leftJoin('stock_locations as src', 'src.id', 'vt.source_warehouse_id')
@@ -162,9 +193,10 @@ export class TripAdminReadsService {
       query = query.where('vt.opened_at', '<=', new Date(filters.dateTo));
     }
 
-    const [rows, kpi] = await Promise.all([
+    const [rows, kpi, allTripsKpi] = await Promise.all([
       query.orderBy('vt.id', 'desc').limit(50).execute(),
       this.getOpenTripsCashKpi(tenantId),
+      this.getAllTripsCashKpi(tenantId),
     ]);
 
     return {
@@ -195,6 +227,7 @@ export class TripAdminReadsService {
         notes: r.notes || '',
       })),
       kpi,
+      allTripsKpi,
     };
   }
 

@@ -1,5 +1,10 @@
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
-import type { OpenTripsCashKpi, VanTripLifecycleService, VanTripSummary } from '../services/van-trip-lifecycle.service';
+import type {
+  AllTripsCashKpi,
+  OpenTripsCashKpi,
+  VanTripLifecycleService,
+  VanTripSummary,
+} from '../services/van-trip-lifecycle.service';
 import type { VanFieldSalesService } from '../services/van-field-sales.service';
 import type {
   GetActiveTripResult,
@@ -68,7 +73,7 @@ export class TripDelegatesService {
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi }> {
+  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }> {
     return this.getTripLifecycle().listTripsForAdmin(tenantId, filters);
   }
 

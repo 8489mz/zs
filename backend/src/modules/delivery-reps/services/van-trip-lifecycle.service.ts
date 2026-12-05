@@ -11,12 +11,13 @@ import { type RepTargetCalculationResult } from '../rep-target.engine';
 import { type DayBucket, type PerDayCashInput } from '../van-settlement-split.engine';
 import { type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import type {
+  AllTripsCashKpi,
   OpenTripsCashKpi,
   VanStockItem,
   VanTripSummary,
   VanTripLifecycleDeps,
 } from './van-trip-lifecycle/van-trip-types';
-export type { OpenTripsCashKpi, VanStockItem, VanTripSummary };
+export type { AllTripsCashKpi, OpenTripsCashKpi, VanStockItem, VanTripSummary };
 
 @Injectable()
 export class VanTripLifecycleService {
@@ -318,7 +319,7 @@ export class VanTripLifecycleService {
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi }> {
+  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }> {
     return this.tripAdminReads.listTripsForAdmin(tenantId, filters);
   }
 
