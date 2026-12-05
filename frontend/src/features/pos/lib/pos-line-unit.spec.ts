@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addPosItem, changePosLineUnit } from '@/features/pos/lib/pos.domain';
 import { calcCartLineTotal } from '@/features/pos/lib/pos-modifier-totals';
+import { findInvertedBaseUnit } from '@/shared/utils/unit-name';
 import type { Product } from '@/types/domain';
 
 /* INV-POS-LINE-UNIT-PICKER: the POS cart line carries a unit picker
@@ -146,5 +147,81 @@ describe('POS line unit picker', () => {
     const discounted = [{ ...cart[0], lineDiscount: 5 }];
     expect(() => changePosLineUnit(discounted, discounted[0].lineKey, product, 'u-carton', { digits: 2 }))
       .toThrow('خصم');
+  });
+});
+
+/* R10 D2: base is the smallest physical unit. Barbican barley was
+ * stored inverted (carton base x1 at 660, bottle extra x24, stock
+ * 15 cartons): switching to bottle computed floor(15/24) = 0 and
+ * refused with a misleading branch message, and the price formula
+ * would have made the bottle 660 x 24 = 15,840. Re-based (bottle
+ * base 27.50, carton x24, stock 360 bottles) the same switch
+ * commits at 27.50 with stock limits 15 cartons / 360 bottles. */
+describe('POS line unit picker base-is-smallest (R10 D2)', () => {
+  const rebased: Product = {
+    ...product,
+    id: 'barbican',
+    name: 'باربيكان شعير',
+    retailPrice: 27.5,
+    stock: 360,
+    units: [
+      { id: 'u-bottle', name: 'زجاجة', multiplier: 1, barcode: '37728-B', isBaseUnit: true, isSaleUnit: false, isPurchaseUnit: false },
+      { id: 'u-carton', name: 'كرتونة', multiplier: 24, barcode: '37728', isBaseUnit: false, isSaleUnit: true, isPurchaseUnit: true },
+    ],
+  };
+
+  it('re-based Barbican: 1 carton at 660 switches to 1 bottle at 27.50, stock limits 15/360', () => {
+    const cart = addPosItem([], rebased, { priceType: 'retail', quantity: 1, digits: 2 });
+    expect(cart[0].unitName).toBe('كرتونة');
+    expect(cart[0].price).toBe(660);
+    expect(cart[0].stockLimit).toBe(15);
+
+    const { cart: next } = changePosLineUnit(cart, cart[0].lineKey, rebased, 'u-bottle', { digits: 2 });
+    expect(next[0].unitName).toBe('زجاجة');
+    expect(next[0].unitMultiplier).toBe(1);
+    expect(next[0].qty).toBe(1);
+    expect(next[0].price).toBe(27.5);
+    expect(calcCartLineTotal(next[0])).toBe(27.5);
+    expect(next[0].stockLimit).toBe(360);
+  });
+
+  it('inverted Barbican data is refused with the whole-unit message, not the branch message', () => {
+    const inverted: Product = {
+      ...rebased,
+      retailPrice: 660,
+      stock: 15,
+      ...({ globalStock: 15 } as any),
+      units: [
+        { id: 'u-carton', name: 'كرتونة', multiplier: 1, barcode: '37728', isBaseUnit: true, isSaleUnit: true, isPurchaseUnit: true },
+        { id: 'u-bottle', name: 'زجاجة', multiplier: 24, barcode: '37728-B', isBaseUnit: false, isSaleUnit: false, isPurchaseUnit: false },
+      ],
+    } as Product;
+    const cart = addPosItem([], inverted, { priceType: 'retail', quantity: 1, digits: 2 });
+    expect(cart[0].price).toBe(660);
+    expect(() => changePosLineUnit(cart, cart[0].lineKey, inverted, 'u-bottle', { digits: 2 }))
+      .toThrow('المخزون المتاح لا يكفي لوحدة كاملة من هذه الوحدة.');
+  });
+
+  it('write-time guard flags a carton base with a bottle extra and passes the re-based units', () => {
+    const inverted = findInvertedBaseUnit([
+      { name: 'كرتونة', isBaseUnit: true },
+      { name: 'زجاجة', isBaseUnit: false },
+    ]);
+    expect(inverted?.base.name).toBe('كرتونة');
+    expect(inverted?.smaller.name).toBe('زجاجة');
+    expect(findInvertedBaseUnit([
+      { name: 'زجاجة', isBaseUnit: true },
+      { name: 'كرتونة', isBaseUnit: false },
+    ])).toBeNull();
+    expect(findInvertedBaseUnit([
+      { name: 'قطعة', isBaseUnit: true },
+      { name: 'علبة', isBaseUnit: false },
+      { name: 'كرتونة', isBaseUnit: false },
+    ])).toBeNull();
+    // Unknown names are never ranked, so they never block a save.
+    expect(findInvertedBaseUnit([
+      { name: 'كرتونة', isBaseUnit: true },
+      { name: 'وحدة خاصة', isBaseUnit: false },
+    ])).toBeNull();
   });
 });

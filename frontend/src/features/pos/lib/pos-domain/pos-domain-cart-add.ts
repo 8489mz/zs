@@ -26,6 +26,12 @@ export function addPosItem(cart: PosItem[], product: Product, options: AddPosIte
   const isService = isServiceProduct(product);
   const stockLimit = (options.allowNegativeStockSales || isService) ? UNBOUNDED_STOCK_LIMIT : getResolvedStockLimit(product, unit, isWeighted);
   if (stockLimit < minQty) {
+    // R10 D2: stock exists here but no whole unit of the picked
+    // size fits in it (floor(stock / multiplier) = 0) — that is
+    // not a branch-availability refusal, so do not say it is.
+    if (stockLimit <= 0 && Number(product.stock || 0) > 0) {
+      throw new Error('المخزون المتاح لا يكفي لوحدة كاملة من هذه الوحدة.');
+    }
     const globalStock = Number((product as any).globalStock || 0);
     if (globalStock >= minQty && stockLimit <= 0) {
       throw new Error('الصنف موجود، لكنه غير متاح في مخزون هذا الفرع.');

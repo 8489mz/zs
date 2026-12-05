@@ -115,7 +115,11 @@ export function createPosWorkspaceBaseActions(
 
     if (!allowNegativeStockSales && availableQty <= 0) {
       const globalStock = Number((product as any).globalStock || 0);
-      const friendlyMessage = globalStock > 0
+      // R10 D2: stock exists here but no whole unit of the picked
+      // size fits in it — not a branch-availability refusal.
+      const friendlyMessage = Number(product.stock || 0) > 0
+        ? 'المخزون المتاح لا يكفي لوحدة كاملة من هذه الوحدة.'
+        : globalStock > 0
         ? 'الصنف موجود، لكنه غير متاح في مخزون هذا الفرع.'
         : getAddProductErrorMessage(null, product, { availableQty, currentQty: 0, requestedQty, isWeighted });
       params.setSubmitMessage(friendlyMessage);

@@ -67,6 +67,7 @@ import { StorefrontMediaService } from '../../storefront/storefront-media.servic
 import { NormalizedFashionVariant, NormalizedProductOffer, NormalizedUpsertProduct, UpsertProductDto } from '../dto/upsert-product.dto';
 import { normalizeArabicInput, normalizeArabicSearch } from '../../../common/utils/arabic-search.util';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
+import { findInvertedBaseUnit } from '../../../common/utils/product-unit-size.util';
 import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { ProductOfferColumnCapabilities, ProductWriteExecutor } from './catalog-product-types';
 
@@ -219,6 +220,18 @@ export class CatalogProductWriteService {
       if (!unit.isBaseUnit && Number(unit.multiplier || 0) <= 1) {
         throw new AppError(`مضاعف الوحدة "${unit.name}" يجب أن يكون أكبر من 1 مقارنة بالوحدة الأساسية`, 'INVALID_UNITS', 400);
       }
+    }
+    // R10 D2: the base unit must be the smallest physical unit —
+    // stock/prices live in the base and extras are multiples of it,
+    // so a carton base with a bottle extra inverts every price and
+    // stock limit downstream. Unknown unit names are never ranked.
+    const invertedBase = findInvertedBaseUnit(normalizedUnits);
+    if (invertedBase) {
+      throw new AppError(
+        `الوحدة الأساسية "${invertedBase.base.name}" أكبر من وحدة "${invertedBase.smaller.name}" — اجعل أصغر وحدة هي الأساسية للمخزون`,
+        'INVALID_UNITS',
+        400,
+      );
     }
     if (!normalizedUnits.some((unit) => unit.isSaleUnit)) baseUnits[0].isSaleUnit = true;
     if (!normalizedUnits.some((unit) => unit.isPurchaseUnit)) baseUnits[0].isPurchaseUnit = true;

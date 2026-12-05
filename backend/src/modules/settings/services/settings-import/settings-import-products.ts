@@ -4,6 +4,7 @@ import { resolveImportProductNames } from '../settings-import.utils';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import { recordStockMovement } from '../../../../common/utils/stock-movement-writer';
+import { unitSizeRank } from '../../../../common/utils/product-unit-size.util';
 import {
   MAX_IMPORT_ROWS_PER_REQUEST,
   cleanString,
@@ -532,6 +533,12 @@ export class SettingsImportProducts {
       { name: extraUnit2Name, multiplier: rawMultiplier2, barcode: rawExtraBarcode2 },
     ]) {
       if (!candidate.name || !candidate.multiplier || candidate.multiplier <= 0) continue;
+      // R10 D2: never import an extra unit physically smaller than
+      // the base (carton base + bottle extra inverts prices/stock);
+      // skipped like the other invalid candidates in this loop.
+      const baseRank = unitSizeRank(baseUnitName);
+      const candidateRank = unitSizeRank(candidate.name);
+      if (baseRank !== null && candidateRank !== null && candidateRank < baseRank) continue;
       const key = candidate.name.toLowerCase();
       if (seenUnitNames.has(key)) continue;
       seenUnitNames.add(key);

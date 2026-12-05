@@ -3,7 +3,7 @@ import { XIcon } from '@/shared/components/icons/AppIcons';
 import type { ProductUnit } from '@/types/domain';
 import { Button } from '@/shared/ui/button';
 import { UnitCombobox } from '@/shared/components/UnitCombobox';
-import { normalizeUnitName } from '@/shared/utils/unit-name';
+import { findInvertedBaseUnit, normalizeUnitName } from '@/shared/utils/unit-name';
 
 function nextEmptyUnit(): ProductUnit {
   return {
@@ -86,6 +86,9 @@ function unitName(unit: ProductUnit, fallback = 'وحدة') {
 export function ProductUnitsEditor({ units, onChange, disabled = false, title = 'وحدات الصنف' }: ProductUnitsEditorProps) {
   const { t } = useTranslation();
   const normalized = normalizeUnits(units);
+  // R10 D2: base must be the smallest physical unit; the backend
+  // refuses the save, this names the inversion before submit.
+  const invertedBase = findInvertedBaseUnit(normalized);
   const baseUnit = normalized.find((unit) => unit.isBaseUnit) || normalized[0];
   const baseUnitName = unitName(baseUnit, 'الوحدة الأساسية');
 
@@ -258,6 +261,11 @@ export function ProductUnitsEditor({ units, onChange, disabled = false, title = 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.65rem', paddingTop: '0.45rem', borderTop: '1px solid #f1f5f9' }}>
         <span className="muted small" style={{ fontSize: '0.78rem' }}>
           {t('products.product_units_editor.s16', "* حدد أصغر وحدة كأساسية للمخزون، واختر وحدة البيع الافتراضية للكاشير ووحدة الشراء للموردين.")}
+          {invertedBase && (
+            <span style={{ color: '#dc2626', fontWeight: 700, display: 'block', marginTop: '2px' }}>
+              {`الوحدة الأساسية "${invertedBase.base.name}" أكبر من وحدة "${invertedBase.smaller.name}" — اجعل أصغر وحدة هي الأساسية للمخزون`}
+            </span>
+          )}
         </span>
         <Button
           type="button"
