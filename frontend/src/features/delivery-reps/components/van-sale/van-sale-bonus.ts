@@ -106,3 +106,107 @@ export function hasActiveBogoPromotion(
     (p) => p.applyType === 'free_bonus' && Array.isArray(p.bonusItems) && p.bonusItems.length > 0,
   );
 }
+
+// Round 10 P2-5: the promotion banner lingered after the bonus was
+// removed/toggled off. The evaluation state was cleared only when the
+// cart emptied; otherwise a re-evaluation either legitimately
+// re-returned the still-qualifying BOGO (the charged lines still meet
+// the threshold) or failed and kept the stale state. Nothing tied
+// banner visibility to a bonus line actually being in the cart.
+//
+// The fix derives visibility from the CURRENT cart: a product whose
+// bonus line was toggled off or removed is "dismissed" for this cart,
+// and its free-bonus offer (banner line + insert action) is hidden
+// even when a re-evaluation returns it again. Before any bonus is
+// inserted nothing is dismissed, so the offer still shows. Discount
+// promotions are untouched — re-evaluation keeps driving them — and
+// putting the bonus back, emptying the cart, or switching customer
+// clears the dismissal.
+
+export interface PromoEvaluationLike {
+  appliedPromotions: any[];
+  bonusItemsToAdd: any[];
+  totalPromotionalDiscount: number;
+  upsellNudges: any[];
+  [key: string]: any;
+}
+
+export interface BonusCartLineLike {
+  productId: number;
+  isBonus?: boolean;
+}
+
+// Which products count as dismissed after a cart change: every product
+// that WAS a bonus line and no longer is (toggled off or removed),
+// plus earlier dismissals — minus anything that is a bonus line again.
+// An empty cart resets all dismissals so the next sale sees offers.
+export function resolveDismissedBonusProductIds(input: {
+  previousBonusProductIds: readonly number[];
+  cart: readonly BonusCartLineLike[];
+  dismissedBonusProductIds: readonly number[];
+}): number[] {
+  if (input.cart.length === 0) return [];
+  const currentBonus = new Set(
+    input.cart.filter((c) => c.isBonus).map((c) => c.productId),
+  );
+  const next: number[] = [];
+  for (const productId of [
+    ...input.dismissedBonusProductIds,
+    ...input.previousBonusProductIds,
+  ]) {
+    if (!currentBonus.has(productId) && !next.includes(productId)) {
+      next.push(productId);
+    }
+  }
+  return next;
+}
+
+// The evaluation as it may be shown for the current cart. Returns the
+// evaluation unchanged when nothing is dismissed and no offered bonus
+// is already in the cart; otherwise drops dismissed free-bonus offers
+// and already-inserted bonus items, keeping discount promotions, the
+// promotional discount total and upsell nudges. When nothing visible
+// remains the result is null, so callers clear the banner state
+// instead of keeping a stale evaluation around.
+export function deriveVisiblePromoEvaluation<T extends PromoEvaluationLike>(
+  evaluation: T | null | undefined,
+  cart: readonly BonusCartLineLike[],
+  dismissedBonusProductIds: readonly number[],
+): T | null {
+  if (!evaluation) return null;
+  const bonusInCart = new Set(cart.filter((c) => c.isBonus).map((c) => c.productId));
+  const dismissed = new Set(
+    dismissedBonusProductIds.filter((productId) => !bonusInCart.has(productId)),
+  );
+  const bonusItemsToAdd = (evaluation.bonusItemsToAdd || []).filter(
+    (b: any) => !dismissed.has(b?.productId) && !bonusInCart.has(b?.productId),
+  );
+  const appliedPromotions = (evaluation.appliedPromotions || []).flatMap((p: any) => {
+    if (p?.applyType !== 'free_bonus' || dismissed.size === 0) return [p];
+    const bonusItems = Array.isArray(p.bonusItems) ? p.bonusItems : [];
+    const remainingBonusItems = bonusItems.filter((b: any) => !dismissed.has(b?.productId));
+    // A free-bonus offer whose every bonus product was dismissed is
+    // gone from the banner, unless it also carries a real discount.
+    if (bonusItems.length > 0 && remainingBonusItems.length === 0 && !(Number(p.discountAmount) > 0)) {
+      return [];
+    }
+    return remainingBonusItems.length === bonusItems.length
+      ? [p]
+      : [{ ...p, bonusItems: remainingBonusItems }];
+  });
+  const unchanged =
+    bonusItemsToAdd.length === (evaluation.bonusItemsToAdd || []).length &&
+    appliedPromotions.length === (evaluation.appliedPromotions || []).length &&
+    appliedPromotions.every((p: any, idx: number) => p === evaluation.appliedPromotions[idx]);
+  if (unchanged) return evaluation;
+  const upsellNudges = evaluation.upsellNudges || [];
+  if (
+    appliedPromotions.length === 0 &&
+    bonusItemsToAdd.length === 0 &&
+    upsellNudges.length === 0 &&
+    !(Number(evaluation.totalPromotionalDiscount) > 0)
+  ) {
+    return null;
+  }
+  return { ...evaluation, appliedPromotions, bonusItemsToAdd };
+}

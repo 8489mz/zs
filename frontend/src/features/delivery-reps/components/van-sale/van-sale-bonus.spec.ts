@@ -24,6 +24,14 @@
  * - hasActiveBogoPromotion: only an applied promotion that actually
  *   grants free bonus items counts — a discount promo does not waive
  *   the PIN, and a missing evaluation never waives (fail closed).
+ * - deriveVisiblePromoEvaluation / resolveDismissedBonusProductIds
+ *   (Round 10 P2-5, cases 20-28): banner visibility derives from the
+ *   current cart — a bonus toggled off or removed is dismissed for
+ *   that cart and its offer stays hidden under a still-qualifying
+ *   re-evaluation, discount promotions stay visible, and emptying the
+ *   cart resets dismissals. RED pre-fix: the helpers did not exist,
+ *   and the VanSaleTab cases showed the banner lingering after
+ *   toggle-off and after a failed re-evaluation.
  *
  * RED (pre-fix the module does not exist, so this spec fails to import;
  * the modal and tab cases below fail the same way): the helpers are new,
@@ -32,9 +40,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  deriveVisiblePromoEvaluation,
   hasActiveBogoPromotion,
   refreshStoredBonusPrice,
   resolveBonusRestorePrice,
+  resolveDismissedBonusProductIds,
   toggleBonusLine,
 } from './van-sale-bonus';
 
@@ -203,5 +213,124 @@ describe('hasActiveBogoPromotion', () => {
     expect(
       hasActiveBogoPromotion([{ ...freeBonus(9), promoType: 'tiered_qty' }]),
     ).toBe(true);
+  });
+});
+
+describe('deriveVisiblePromoEvaluation (banner follows the current cart)', () => {
+  const bogoEvaluation = {
+    appliedPromotions: [
+      {
+        promoId: 1,
+        promoName: 'اشتري 2 واحصل على 1 مجاناً',
+        promoType: 'mix_and_match',
+        applyType: 'free_bonus',
+        discountAmount: 0,
+        bonusItems: [{ productId: 3, bonusQty: 1 }],
+        description: 'عرض بونص اختبار',
+      },
+    ],
+    bonusItemsToAdd: [{ productId: 3, productName: 'صنف بونص', qty: 1, unitPrice: 0, isBonus: true }],
+    totalPromotionalDiscount: 0,
+    upsellNudges: [],
+  };
+  const chargedCart = [
+    { productId: 2, isBonus: false },
+    { productId: 3, isBonus: false },
+  ];
+
+  it('case 20: before any bonus is inserted the offer and its insert action stay visible', () => {
+    const visible = deriveVisiblePromoEvaluation(bogoEvaluation, chargedCart, []);
+    expect(visible).toBe(bogoEvaluation);
+    expect(visible?.bonusItemsToAdd).toHaveLength(1);
+  });
+
+  it('case 21: after the bonus is toggled off, a re-evaluation that still qualifies does not resurrect the banner', () => {
+    const visible = deriveVisiblePromoEvaluation(bogoEvaluation, chargedCart, [3]);
+    expect(visible).toBeNull();
+  });
+
+  it('case 22: a dismissed bonus hides only the bonus offer — a discount promotion stays visible', () => {
+    const mixed = {
+      ...bogoEvaluation,
+      appliedPromotions: [
+        ...bogoEvaluation.appliedPromotions,
+        {
+          promoId: 2,
+          promoName: 'خصم 10%',
+          promoType: 'invoice_threshold',
+          applyType: 'discount_percent',
+          discountAmount: 77,
+          bonusItems: [],
+          description: 'خصم اختبار',
+        },
+      ],
+      totalPromotionalDiscount: 77,
+    };
+    const visible = deriveVisiblePromoEvaluation(mixed, chargedCart, [3]);
+    expect(visible?.appliedPromotions).toHaveLength(1);
+    expect(visible?.appliedPromotions[0].applyType).toBe('discount_percent');
+    expect(visible?.bonusItemsToAdd).toEqual([]);
+    expect(visible?.totalPromotionalDiscount).toBe(77);
+  });
+
+  it('case 23: manually putting the bonus back in the cart clears the dismissal for that product', () => {
+    const cartWithBonus = [
+      { productId: 2, isBonus: false },
+      { productId: 3, isBonus: true },
+    ];
+    const visible = deriveVisiblePromoEvaluation(bogoEvaluation, cartWithBonus, [3]);
+    expect(visible?.appliedPromotions).toHaveLength(1);
+    // The bonus is already in the cart, so there is nothing to insert.
+    expect(visible?.bonusItemsToAdd).toEqual([]);
+  });
+
+  it('case 24: a missing evaluation stays missing (fail closed)', () => {
+    expect(deriveVisiblePromoEvaluation(null, chargedCart, [3])).toBeNull();
+    expect(deriveVisiblePromoEvaluation(undefined, chargedCart, [])).toBeNull();
+  });
+});
+
+describe('resolveDismissedBonusProductIds', () => {
+  it('case 25: toggling a bonus line off records its product as dismissed', () => {
+    expect(
+      resolveDismissedBonusProductIds({
+        previousBonusProductIds: [3],
+        cart: [
+          { productId: 2, isBonus: false },
+          { productId: 3, isBonus: false },
+        ],
+        dismissedBonusProductIds: [],
+      }),
+    ).toEqual([3]);
+  });
+
+  it('case 26: removing the bonus line from the cart records its product as dismissed', () => {
+    expect(
+      resolveDismissedBonusProductIds({
+        previousBonusProductIds: [3],
+        cart: [{ productId: 2, isBonus: false }],
+        dismissedBonusProductIds: [],
+      }),
+    ).toEqual([3]);
+  });
+
+  it('case 27: emptying the cart resets every dismissal so the next sale sees offers again', () => {
+    expect(
+      resolveDismissedBonusProductIds({
+        previousBonusProductIds: [],
+        cart: [],
+        dismissedBonusProductIds: [3],
+      }),
+    ).toEqual([]);
+  });
+
+  it('case 28: a bonus line present in the cart is never dismissed', () => {
+    expect(
+      resolveDismissedBonusProductIds({
+        previousBonusProductIds: [],
+        cart: [{ productId: 3, isBonus: true }],
+        dismissedBonusProductIds: [3],
+      }),
+    ).toEqual([]);
   });
 });

@@ -180,6 +180,101 @@ describe('VanSaleTab promo evaluation', () => {
     expect(lifted.appliedPromotions[0].applyType).toBe('free_bonus');
     expect(lifted.appliedPromotions[0].bonusItems).toHaveLength(1);
   });
+
+  // Round 10 P2-5: removing/toggling off the bonus restored the price
+  // (770) but the promotion banner lingered — the re-evaluation still
+  // qualified on the remaining charged lines (or failed and kept the
+  // stale state), and nothing tied banner visibility to a bonus line
+  // actually being in the cart.
+  const bogoResult = {
+    ok: true,
+    appliedPromotions: [
+      {
+        promoId: 1,
+        promoName: 'اشتري 2 واحصل على 1 مجاناً',
+        promoType: 'mix_and_match',
+        applyType: 'free_bonus',
+        applicationsCount: 1,
+        discountAmount: 0,
+        bonusItems: [{ productId: 3, bonusQty: 1 }],
+        description: 'عرض بونص اختبار',
+      },
+    ],
+    bonusItemsToAdd: [{ productId: 3, productName: 'صنف بونص', qty: 1, unitPrice: 0, uom: 'قطعة', isBonus: true }],
+    totalPromotionalDiscount: 0,
+    upsellNudges: [],
+  };
+  const cartWithBonus = [
+    { productId: 2, name: 'صنف مدفوع', qty: 2, unitPrice: 385, maxQty: 100, unitName: 'قطعة', unitMultiplier: 1, isBonus: false },
+    { productId: 3, name: 'صنف بونص', qty: 1, unitPrice: 0, priceBeforeBonus: 770, maxQty: 100, unitName: 'قطعة', unitMultiplier: 1, isBonus: true },
+  ];
+  const cartBonusToggledOff = [
+    cartWithBonus[0],
+    { ...cartWithBonus[1], isBonus: false, unitPrice: 770, priceBeforeBonus: undefined },
+  ];
+  const tabProps = (cart: any[], onPromoEvaluationChange: any) => ({
+    customers: CUSTOMERS,
+    selectedCustomerId: 7 as const,
+    onSelectCustomer: () => {},
+    newCustomerName: '',
+    onNewCustomerNameChange: () => {},
+    cart,
+    onUpdateCartQty: () => {},
+    onToggleBonus: () => {},
+    onPromoEvaluationChange,
+    onAddToCart: () => {},
+    cartTotal: 770,
+    onGoToInventory: () => {},
+    onSubmitSale: () => {},
+    isSubmitting: false,
+  });
+
+  it('toggle bonus off: price restored to 770 and the banner is gone even though re-evaluation still qualifies', async () => {
+    const onPromoEvaluationChange = vi.fn();
+    mockEvaluateCartPromotions.mockResolvedValue(bogoResult);
+    const { container, rerender } = render(<VanSaleTab {...tabProps(cartWithBonus, onPromoEvaluationChange)} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+    expect(container.textContent).toContain('عرض بونص اختبار');
+
+    rerender(<VanSaleTab {...tabProps(cartBonusToggledOff, onPromoEvaluationChange)} />);
+    // The banner follows the cart at once, before the re-evaluation lands.
+    expect(container.textContent).not.toContain('عرض بونص اختبار');
+    expect(container.textContent).toContain('770.00');
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+    expect(container.textContent).not.toContain('عرض بونص اختبار');
+    expect(container.textContent).not.toContain('إدراج البونص الترويجي');
+    expect(container.textContent).toContain('770.00');
+    const liftedCalls = onPromoEvaluationChange.mock.calls;
+    expect(liftedCalls[liftedCalls.length - 1][0]).toBeNull();
+  });
+
+  it('a failed re-evaluation clears the stale banner instead of keeping it', async () => {
+    const onPromoEvaluationChange = vi.fn();
+    mockEvaluateCartPromotions.mockResolvedValueOnce(bogoResult);
+    const { container, rerender } = render(<VanSaleTab {...tabProps(cartWithBonus, onPromoEvaluationChange)} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+    expect(container.textContent).toContain('عرض بونص اختبار');
+
+    mockEvaluateCartPromotions.mockRejectedValueOnce(new Error('offline'));
+    rerender(
+      <VanSaleTab
+        {...tabProps([{ ...cartWithBonus[0], qty: 3 }, cartWithBonus[1]], onPromoEvaluationChange)}
+      />,
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+    expect(container.textContent).not.toContain('عرض بونص اختبار');
+    const liftedCalls = onPromoEvaluationChange.mock.calls;
+    expect(liftedCalls[liftedCalls.length - 1][0]).toBeNull();
+  });
 });
 
 describe('i18n key collisions (INV-I18N-KEY-COLLISION-VAN-SALE)', () => {

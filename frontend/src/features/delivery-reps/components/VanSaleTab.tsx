@@ -10,6 +10,7 @@ import { SaleCustomerForm } from './van-sale/sale-customer-form';
 import { SaleProducts } from './van-sale/sale-products';
 import { SaleCheckout } from './van-sale/sale-checkout';
 import { SalePickerDialog } from './van-sale/sale-picker-dialog';
+import { useVanSalePromoEvaluation } from './van-sale/use-promo-evaluation';
 
 
 
@@ -117,55 +118,18 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
     }
   }, [selectedCustomerId]);
 
-  const [promoEvaluation, setPromoEvaluation] = useState<{
-    appliedPromotions: any[];
-    bonusItemsToAdd: any[];
-    totalPromotionalDiscount: number;
-    upsellNudges: any[];
-  } | null>(null);
-
-  useEffect(() => {
-    if (cart.length === 0) {
-      setPromoEvaluation(null);
-      onPromoEvaluationChange?.(null);
-      return;
-    }
-    const timer = setTimeout(() => {
-      // INV-VAN-SALES-MOCK-IMPORT-ORIGINAL: promo evaluation is
-      // non-critical — a missing function (stale or partial API) must
-      // degrade silently, never throw synchronously inside the timer,
-      // where the chained .catch cannot reach it.
-      const evaluate = vanSalesApi.evaluateCartPromotions;
-      if (typeof evaluate !== 'function') return;
-      evaluate({
-          cartItems: cart.map((c) => ({
-            productId: c.productId,
-            productName: c.name,
-            qty: c.qty,
-            unitPrice: c.unitPrice,
-            uom: c.unitName,
-            multiplier: c.unitMultiplier,
-            isBonus: c.isBonus,
-          })),
-          invoiceSubtotal: cartSubtotal,
-          customerType: (selectedCustomer as any)?.customer_type,
-        })
-        .then((res) => {
-          if (res && res.ok) {
-            setPromoEvaluation(res);
-            onPromoEvaluationChange?.(res);
-          }
-        })
-        .catch(() => {});
-    }, 250);
-
-    return () => clearTimeout(timer);
-  }, [cart, cartSubtotal, selectedCustomer, onPromoEvaluationChange]);
+  const visiblePromoEvaluation = useVanSalePromoEvaluation({
+    cart,
+    cartSubtotal,
+    selectedCustomerId,
+    selectedCustomer,
+    onPromoEvaluationChange,
+  });
 
   const handleAutoInsertBonuses = () => {
-    if (!promoEvaluation?.bonusItemsToAdd || !onAddToCart) return;
+    if (!visiblePromoEvaluation?.bonusItemsToAdd || !onAddToCart) return;
     let inserted = 0;
-    for (const b of promoEvaluation.bonusItemsToAdd) {
+    for (const b of visiblePromoEvaluation.bonusItemsToAdd) {
       const alreadyBonusInCart = cart.find((c) => c.productId === b.productId && c.isBonus);
       if (!alreadyBonusInCart) {
         const invItem = inventory.find((i) => i.productId === b.productId);
@@ -337,7 +301,7 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
         inventorySelectOptions={inventorySelectOptions}
         onGoToInventory={onGoToInventory}
         onUpdateCartQty={onUpdateCartQty}
-        promoEvaluation={promoEvaluation}
+        promoEvaluation={visiblePromoEvaluation}
         setIsPickerOpen={setIsPickerOpen}
         totalPieces={totalPieces}
         canGiveDiscount={canGiveDiscount}
