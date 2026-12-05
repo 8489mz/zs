@@ -7,6 +7,7 @@ type PgErrorLike = {
   column?: unknown;
   constraint?: unknown;
   table?: unknown;
+  hint?: unknown;
   cause?: unknown;
   originalError?: unknown;
   error?: unknown;
@@ -341,13 +342,41 @@ function mapForeignKeyViolation(error: PgErrorLike, message: string, detail: str
   return new AppError(MSG_FOREIGN_KEY, 'DB_FOREIGN_KEY_VIOLATION', 409);
 }
 
+function mapUndefinedColumn(error: PgErrorLike, message: string, detail: string): AppError {
+  // The pg driver leaves column/table empty for 42703, so fall back to
+  // parsing the message: `column t.c does not exist`,
+  // `column "c" of relation "t" does not exist`, or bare `column "c" ...`.
+  const qualified = message.match(/column\s+"?(?:([a-zA-Z0-9_]+)"?\.)?"?([a-zA-Z0-9_]+)"?/i);
+  const relation = message.match(/of relation\s+"?([a-zA-Z0-9_]+)"?/i);
+  const column = normalizeKey(pickFirstString(error.column, qualified?.[2]));
+  const table = normalizeKey(pickFirstString(error.table, qualified?.[1], relation?.[1]));
+  // Server-side only: this log line is what identifies the failing query's
+  // missing column (code ahead of the deployed DB's migrations). The client
+  // keeps the generic message; schema internals never reach it in production.
+  console.error('[DB_UNDEFINED_COLUMN]', {
+    pgCode: '42703',
+    column: column || null,
+    table: table || null,
+    message: message || null,
+    detail: detail || null,
+    hint: asText(error.hint) || null,
+  });
+  const isProd = process.env.NODE_ENV === 'production';
+  return new AppError(
+    MSG_UNDEFINED_COLUMN,
+    'DB_UNDEFINED_COLUMN',
+    500,
+    isProd ? undefined : { pgCode: '42703', column: column || null, table: table || null },
+  );
+}
+
 function mapKnownCode(code: KnownPgCode, error: PgErrorLike, message: string, detail: string): AppError {
   if (code === '23502') return mapNotNullViolation(error, message, detail);
   if (code === '23505') return mapUniqueViolation(error, message, detail);
   if (code === '23503') return mapForeignKeyViolation(error, message, detail);
   if (code === '23514')
     return new AppError(MSG_INVALID_FIELD, 'DB_CHECK_VIOLATION', 400, { constraint: asText(error.constraint) || null });
-  if (code === '42703') return new AppError(MSG_UNDEFINED_COLUMN, 'DB_UNDEFINED_COLUMN', 500);
+  if (code === '42703') return mapUndefinedColumn(error, message, detail);
   if (code === '42P01') return new AppError(MSG_UNDEFINED_TABLE, 'DB_UNDEFINED_TABLE', 500);
   if (code === '22001') return new AppError(MSG_TEXT_TOO_LONG, 'DB_STRING_TOO_LONG', 400);
   if (code === '40P01')
