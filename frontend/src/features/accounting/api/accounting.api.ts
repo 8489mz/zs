@@ -562,6 +562,9 @@ export interface TrialBalanceRow {
   totalCredit: number;
   debit: number;
   credit: number;
+  // 1130 only: customer debt vs cash in rep custody, reconciling to
+  // the row total (computed by the backend, display-only here).
+  receivableSplit?: { customer: number; custody: number; total: number };
 }
 
 export interface TrialBalanceReportData {

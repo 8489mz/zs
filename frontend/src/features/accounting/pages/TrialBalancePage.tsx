@@ -212,7 +212,16 @@ export function TrialBalancePage() {
                         return (
                           <tr key={row.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                             <td style={{ padding: '8px 4px', color: '#64748b', width: '80px' }}>{row.code}</td>
-                            <td style={{ padding: '8px 4px', fontWeight: 600, color: '#1e293b' }}>{rowName}</td>
+                            <td style={{ padding: '8px 4px', fontWeight: 600, color: '#1e293b' }}>
+                              {rowName}
+                              {row.receivableSplit && (
+                                <div style={{ fontSize: '0.75rem', fontWeight: 500, color: '#64748b', marginTop: '2px' }}>
+                                  {isEn ? 'Customer debt' : 'ديون عملاء'}: {formatCurrency(row.receivableSplit.customer)}
+                                  {' · '}
+                                  {isEn ? 'Rep custody cash' : 'عهدة نقدية لدى المندوب'}: {formatCurrency(row.receivableSplit.custody)}
+                                </div>
+                              )}
+                            </td>
                             <td style={{ padding: '8px 4px', textAlign: 'left', fontWeight: 700, color: '#0f172a' }}>
                               {formatCurrency(row.debit)}
                             </td>

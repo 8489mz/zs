@@ -63,6 +63,8 @@ export interface Sale {
   pricesIncludeTax: boolean;
   total: number;
   paidAmount: number;
+  remaining?: number;
+  vanTripId?: number | string | null;
   tenderedAmount?: number;
   changeAmount?: number;
   deliveryFee?: number;

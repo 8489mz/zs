@@ -1,4 +1,5 @@
 import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { resolveCashVanSalePaidDisplay } from '../../../common/utils/cash-van-sale-paid.util';
 
 type SaleRow = Record<string, unknown>;
 
@@ -13,6 +14,18 @@ type SaleListSummary = {
   cashiers: string[];
   topCustomers: Array<{ name: string; total: number; count: number }>;
 };
+
+// Cash van-trip sale reads as paid in full (stored paid_amount stays
+// 0 in rep custody until settlement) — same shared rule as the field
+// customer statement, read-side only.
+function salePaidDisplay(sale: Record<string, unknown>) {
+  return resolveCashVanSalePaidDisplay({
+    paymentType: sale.payment_type || sale.paymentType,
+    vanTripId: sale.van_trip_id ?? sale.vanTripId,
+    total: sale.total,
+    paidAmount: sale.paid_amount ?? sale.paidAmount,
+  });
+}
 
 export function mapSaleRows(
   sales: Array<Record<string, unknown>>,
@@ -109,7 +122,9 @@ export function mapSaleRows(
     taxAmount: Number(sale.tax_amount || sale.taxAmount || 0),
     pricesIncludeTax: Boolean(sale.prices_include_tax ?? sale.pricesIncludeTax),
     total: Number(sale.total || 0),
-    paidAmount: Number(sale.paid_amount || sale.paidAmount || 0),
+    paidAmount: salePaidDisplay(sale).paidAmount,
+    remaining: salePaidDisplay(sale).remaining,
+    vanTripId: sale.van_trip_id ?? sale.vanTripId ?? null,
     tenderedAmount: Number(sale.tendered_amount || sale.tenderedAmount || 0),
     changeAmount: Number(sale.change_amount || sale.changeAmount || 0),
     storeCreditUsed: Number(sale.store_credit_used || sale.storeCreditUsed || 0),

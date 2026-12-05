@@ -76,6 +76,25 @@ describe('TrialBalancePage', () => {
     expect(await screen.findByText(/100\.00/)).toBeTruthy();
   });
 
+  it('renders the customer/custody split on the 1130 row', async () => {
+    mockTrialBalance.mockResolvedValueOnce({
+      ...balancedReport,
+      rows: [
+        ...balancedReport.rows,
+        {
+          id: 3, code: '1130', nameAr: 'العملاء', nameEn: 'Receivable', accountType: 'asset',
+          totalDebit: 1720, totalCredit: 0, debit: 1720, credit: 0,
+          receivableSplit: { customer: 460, custody: 1260, total: 1720 },
+        },
+      ],
+    } as unknown as typeof balancedReport);
+    renderPage();
+    expect(await screen.findByText(/ديون عملاء/)).toBeTruthy();
+    expect(screen.getByText(/عهدة نقدية لدى المندوب/)).toBeTruthy();
+    expect(screen.getByText(/460\.00/)).toBeTruthy();
+    expect(screen.getByText(/1,260\.00/)).toBeTruthy();
+  });
+
   it('is wired as a route with a navigation entry and a link from the balance sheet', () => {
     const routes = fs.readFileSync(path.resolve(__dirname, '../routes.tsx'), 'utf8');
     expect(routes).toContain("path: 'accounting/trial-balance'");

@@ -29,7 +29,15 @@ export function SaleDetailCard({ sale, isLoading = false, onEdit, onCancel, onPr
   if (!sale) return <FormSection title={t('sales.8f6d39')}><div className="muted">{t('sales.272f58')}</div></FormSection>;
 
   const statusText = sale.status === 'posted' ? 'مرحلة' : sale.status === 'cancelled' ? t('sales.e92ebe') : sale.status === 'draft' ? 'مسودة' : (sale.status || 'draft');
-  const paidAmount = Number(sale.paidAmount ?? sale.total ?? 0);
+  // Cash van-trip sale: stored paid_amount is 0 (cash in rep custody
+  // until trip settlement) — it reads as paid in full, never as
+  // customer debt. The backend applies the same rule; this keeps a
+  // stale payload from showing paid 0 / remaining = total.
+  const storedPaidAmount = Number(sale.paidAmount ?? sale.total ?? 0);
+  const paidAmount =
+    sale.paymentType === 'cash' && sale.vanTripId != null
+      ? Math.max(storedPaidAmount, Number(sale.total || 0))
+      : storedPaidAmount;
   const remaining = Math.max(0, Number(sale.total || 0) - paidAmount);
 
   // Amounts breakdown (INV-INVOICE-DETAIL-AMOUNTS): the GET already returns

@@ -67,6 +67,23 @@ describe('Sale detail card payment + linked returns', () => {
     expect(screen.queryByText('المرتجعات المرتبطة')).toBeNull();
   });
 
+  it('reads a cash van-trip invoice as paid in full, not paid 0 with the total remaining', async () => {
+    renderCard({
+      ...cardSale,
+      docNo: 'VAN-261203-0001',
+      paymentType: 'cash',
+      paymentChannel: 'cash',
+      total: 860,
+      paidAmount: 0,
+      vanTripId: 10,
+      linkedReturns: [],
+    });
+
+    expect(await screen.findByText('المدفوع')).toBeTruthy();
+    expect(screen.getAllByText('860.00').length).toBeGreaterThan(0);
+    expect(screen.queryByText('المتبقي')).toBeNull();
+  });
+
   it('shows no returns section when the sale has no linked returns', async () => {
     renderCard({ ...cardSale, linkedReturns: [] });
 

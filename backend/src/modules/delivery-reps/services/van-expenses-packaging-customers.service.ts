@@ -28,6 +28,7 @@ import { DAY_KEY_TO_ARABIC, normalizeDayKey } from '../van-routes-schedule.util'
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { type RecordVanSuspicionParams } from './van-fraud-radar.service';
+import { resolveCashVanSalePaidDisplay } from '../../../common/utils/cash-van-sale-paid.util';
 
 export type VanExpensesPackagingCustomersDeps = {
   db: Kysely<Database>;
@@ -979,8 +980,13 @@ export class VanExpensesPackagingCustomersService {
         // already treats a cash sale with no stored payment as paid.
         // A cash sale with no trip (COD delivery, cash not yet
         // collected) keeps its stored amounts.
-        const isCashVanSale = s.paymentType === 'cash' && s.vanTripId != null;
-        const paidAmount = isCashVanSale ? Math.max(Number(s.paidAmount || 0), total) : Number(s.paidAmount || 0);
+        const { paidAmount, remaining } = resolveCashVanSalePaidDisplay({
+          paymentType: s.paymentType,
+          vanTripId: s.vanTripId,
+          total,
+          paidAmount: s.paidAmount,
+          remaining: s.remaining,
+        });
         return {
           id: Number(s.id),
           docNo: String(s.docNo || `INV-${s.id}`),
@@ -988,7 +994,7 @@ export class VanExpensesPackagingCustomersService {
           paymentType: s.paymentType,
           total,
           paidAmount,
-          remaining: isCashVanSale ? 0 : Number(s.remaining || 0),
+          remaining,
         };
       }),
       recentCollections: collectionsList,

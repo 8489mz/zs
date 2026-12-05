@@ -30,6 +30,8 @@ import { Database } from '../../src/database/database.types';
 import { TrialBalanceService } from '../../src/modules/accounting/services/trial-balance.service';
 import { buildTrialBalance } from '../../src/modules/accounting/engines/trial-balance.engine';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const TENANT = 't1';
 const auth = { tenantId: TENANT, accountId: 'a1', role: 'admin', userId: 1, permissions: [] } as unknown as AuthContext;
@@ -246,6 +248,28 @@ async function main(): Promise<void> {
       custody: 0,
       total: 0,
     });
+  });
+
+  // 6. The split is DISPLAYED, not just computed: the frontend row
+  // type carries receivableSplit and the trial-balance page renders
+  // the customer / custody amounts on the row that carries it.
+  await check('frontend type and page render the customer/custody split', async () => {
+    const api = readFileSync(
+      resolve(__dirname, '../../../frontend/src/features/accounting/api/accounting.api.ts'),
+      'utf8',
+    );
+    const rowType = api.slice(
+      api.indexOf('export interface TrialBalanceRow'),
+      api.indexOf('export interface TrialBalanceReportData'),
+    );
+    assert.ok(rowType.includes('receivableSplit'), 'TrialBalanceRow carries receivableSplit');
+    const page = readFileSync(
+      resolve(__dirname, '../../../frontend/src/features/accounting/pages/TrialBalancePage.tsx'),
+      'utf8',
+    );
+    assert.ok(page.includes('row.receivableSplit.customer'), 'page renders the customer leg');
+    assert.ok(page.includes('row.receivableSplit.custody'), 'page renders the custody leg');
+    assert.ok(page.includes('ديون عملاء') && page.includes('عهدة نقدية لدى المندوب'), 'split legs are labelled');
   });
 
   if (failures.length)

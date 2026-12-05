@@ -12,6 +12,7 @@ import { getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant
 import { resolveTenantDayRange } from '../../reports/helpers/reports-range.helper';
 import { resolveRestrictedRepId } from '../../../common/utils/rep-linked-user.util';
 import { SalesAuthorizationService } from './sales-authorization.service';
+import { resolveCashVanSalePaidDisplay } from '../../../common/utils/cash-van-sale-paid.util';
 
 @Injectable()
 export class SalesQueryService {
@@ -229,7 +230,19 @@ export class SalesQueryService {
       taxAmount: Number(sale.tax_amount || 0),
       pricesIncludeTax: Boolean(sale.prices_include_tax),
       total: Number(sale.total || 0),
-      paidAmount: Number(sale.paid_amount || 0),
+      paidAmount: resolveCashVanSalePaidDisplay({
+        paymentType: sale.payment_type,
+        vanTripId: sale.van_trip_id,
+        total: sale.total,
+        paidAmount: sale.paid_amount,
+      }).paidAmount,
+      remaining: resolveCashVanSalePaidDisplay({
+        paymentType: sale.payment_type,
+        vanTripId: sale.van_trip_id,
+        total: sale.total,
+        paidAmount: sale.paid_amount,
+      }).remaining,
+      vanTripId: sale.van_trip_id ?? null,
       tenderedAmount: Number(sale.tendered_amount || 0),
       changeAmount: Number(sale.change_amount || 0),
       storeCreditUsed: Number(sale.store_credit_used || 0),
@@ -629,7 +642,12 @@ export class SalesQueryService {
             .executeTakeFirst();
           if (custRow) {
             const currentBal = roundMoney(Number(custRow.balance || 0), digits);
-            const unpaidOnSale = Math.max(0, Number(sale.total || 0) - Number(sale.paid_amount || 0));
+            const unpaidOnSale = resolveCashVanSalePaidDisplay({
+              paymentType: sale.payment_type,
+              vanTripId: sale.van_trip_id,
+              total: sale.total,
+              paidAmount: sale.paid_amount,
+            }).remaining;
             mappedSale.customerCurrentBalance = currentBal;
             mappedSale.customerPreviousBalance = roundMoney(currentBal - unpaidOnSale, digits);
           }

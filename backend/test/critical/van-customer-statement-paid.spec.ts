@@ -35,6 +35,9 @@ import {
   VanExpensesPackagingCustomersService,
   type VanExpensesPackagingCustomersDeps,
 } from '../../src/modules/delivery-reps/services/van-expenses-packaging-customers.service';
+import { SalesQueryService } from '../../src/modules/sales/services/sales-query.service';
+import { SalesAuthorizationService } from '../../src/modules/sales/services/sales-authorization.service';
+import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 const TENANT = 't1';
 const CUSTOMER_ID = 7;
@@ -47,7 +50,14 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
     CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_credit_blocked boolean DEFAULT false, credit_block_reason text, customer_type text, price_list_id integer, location_url text, metadata text, store_credit_balance numeric DEFAULT 0, loyalty_points numeric DEFAULT 0, is_active boolean DEFAULT true, updated_at timestamptz);
     CREATE TABLE van_trip_packaging_movements (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, package_type text, delivered_qty numeric DEFAULT 0, returned_qty numeric DEFAULT 0);
-    CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, customer_id bigint, customer_name text, customer_phone text, customer_address text, payment_type text, payment_channel text, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, total numeric DEFAULT 0, paid_amount numeric DEFAULT 0, status text, collection_status text, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz DEFAULT NOW(), van_trip_id bigint, delivery_rep_id bigint);
+    CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, customer_id bigint, customer_name text, customer_phone text, customer_address text, payment_type text, payment_channel text, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, total numeric DEFAULT 0, paid_amount numeric DEFAULT 0, tendered_amount numeric DEFAULT 0, change_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, status text, note text, table_number text, order_type text, collection_status text, delivery_status text, delivery_fee_mode text, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz DEFAULT NOW(), van_trip_id bigint, delivery_rep_id bigint);
+    CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
+    CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
+    CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text);
+    CREATE TABLE sale_items (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, product_name text, product_name_en text, qty numeric, unit_price numeric, line_total numeric, line_discount numeric, net_line_total numeric, allocated_tax numeric, unit_name text, unit_multiplier numeric, cost_price numeric, price_type text, modifiers text, serials text);
+    CREATE TABLE sale_payments (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, payment_channel text, amount numeric);
+    CREATE TABLE return_documents (id bigserial PRIMARY KEY, tenant_id text, doc_no text, invoice_id bigint, total numeric, created_at timestamptz, settlement_mode text, refund_method text, return_type text);
     CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, amount numeric, note text, transfer_reference text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, created_at timestamptz DEFAULT NOW());
   `);
@@ -200,6 +210,43 @@ async function main(): Promise<void> {
       const stmt: any = await service.getCustomerFieldStatement(TENANT, CUSTOMER_ID);
       assert.equal(stmt.overdueAnalysis.hasOverdueInvoices, false);
       assert.equal(stmt.overdueAnalysis.totalOverdueAmount, 0);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  // 4. INVOICE DETAILS + SALES LIST (the live gap): the same cash van
+  // sale through getSaleById and listSales reads paid 860 /
+  // remaining 0, while the stored paid_amount stays 0. Credit van
+  // and no-trip COD keep owing their totals on both paths.
+  await check('sale detail and list read a cash van sale as paid, stored amount untouched', async () => {
+    const { pg, db } = await makeDb();
+    try {
+      await seedSale(pg, 1, 'VAN-261203-0001', 'cash', 860, 0, 10, 1);
+      await seedSale(pg, 2, 'VAN-261203-0002', 'credit', 860, 0, 10, 1);
+      await seedSale(pg, 3, 'Z-261203-0001', 'cash', 500, 0, null, 1);
+      const query = new SalesQueryService(db, new SalesAuthorizationService(db));
+      const auth = {
+        tenantId: TENANT,
+        accountId: 'a1',
+        role: 'admin',
+        userId: 1,
+        permissions: ['sales'],
+      } as unknown as AuthContext;
+      const detail: any = await query.getSaleById(1, auth);
+      assert.deepEqual(
+        [detail.sale.paidAmount, detail.sale.remaining, Number(detail.sale.vanTripId)],
+        [860, 0, 10],
+        'cash van invoice details: paid in full, nothing remaining',
+      );
+      assert.equal(detail.sale.customerPreviousBalance, 460, 'previous balance is not reduced by a custody sale');
+      const list: any = await query.listSales({}, auth);
+      const byDoc = new Map<string, any>(list.sales.map((s: any) => [s.docNo, s]));
+      assert.deepEqual([byDoc.get('VAN-261203-0001').paidAmount, byDoc.get('VAN-261203-0001').remaining], [860, 0]);
+      assert.deepEqual([byDoc.get('VAN-261203-0002').paidAmount, byDoc.get('VAN-261203-0002').remaining], [0, 860]);
+      assert.deepEqual([byDoc.get('Z-261203-0001').paidAmount, byDoc.get('Z-261203-0001').remaining], [0, 500]);
+      const stored = await pg.query<{ paid_amount: string }>('SELECT paid_amount FROM sales WHERE id = 1');
+      assert.equal(Number(stored.rows[0].paid_amount), 0, 'stored paid_amount is never rewritten');
     } finally {
       await db.destroy();
     }
