@@ -307,7 +307,15 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
             <Button
               variant="primary"
               onClick={handleConfirmSettle}
-              disabled={isLoading || !details || settleMutation.isPending}
+              // INV-VAN-SETTLE-COUNT-CEILING (R10-P0-12): the Confirm
+              // button is disabled while any counted qty is above
+              // the physical ceiling — the server refuses with 422,
+              // so the button must not look clickable until the
+              // count is corrected. The click handler keeps the
+              // same check as a backstop. A cash shortage alone
+              // never disables Confirm — the shortage settles as a
+              // pending custody charge.
+              disabled={isLoading || !details || settleMutation.isPending || stockSummary.implausibleItems.length > 0}
               style={{ backgroundColor: '#170e5e', color: '#ffffff', fontWeight: 800 }}
             >
               {settleMutation.isPending ? 'جاري التسوية والإغلاق...' : 'تأكيد التسوية وإغلاق الرحلة'}
