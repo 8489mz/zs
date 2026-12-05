@@ -48,6 +48,8 @@ vi.mock('@/features/inventory/hooks/useInventoryActionCatalog', () => ({
   useInventoryActionCatalog: () => ({
     locationsQuery: { data: mockLocations, refetch: vi.fn() },
     branchesQuery: { data: [] },
+    productsQuery: { data: [], isLoading: false },
+    locationStocksQuery: { data: [], isLoading: false },
   }),
 }));
 
@@ -96,5 +98,11 @@ describe('WarehousesGridPage show-items link', () => {
     expect(await screen.findByText('رصيد الفرع الرئيسي')).toBeTruthy();
     fireEvent.click(screen.getByText('عرض الأصناف'));
     expect(mockNavigate).toHaveBeenCalledWith('/inventory/warehouses/1');
+  });
+
+  it('(c) the all-warehouses balance export buttons are at the top', async () => {
+    renderPage();
+    expect(await screen.findByText('تصدير PDF')).toBeTruthy();
+    expect(screen.getByText('تصدير Excel')).toBeTruthy();
   });
 });

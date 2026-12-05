@@ -13,6 +13,7 @@ import { catalogApi } from '@/shared/api/catalog';
 import { AssignProductsModal } from '../components/AssignProductsModal';
 import { formatCurrency } from '@/lib/format';
 import type { Product } from '@/types/domain';
+import { buildWarehouseBalanceRowsFromCatalog, groupWarehouseBalances, type WarehouseBalanceExportMode } from '@/shared/lib/warehouse-balance-export';
 
 export function WarehouseDetailsPage() {
   const { t } = useTranslation();
@@ -26,6 +27,7 @@ export function WarehouseDetailsPage() {
   const [showZeroStock, setShowZeroStock] = useState(false);
   const [productSearch, setProductSearch] = useState('');
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [exportMode, setExportMode] = useState<WarehouseBalanceExportMode>('balance');
   const [activeCardProduct, setActiveCardProduct] = useState<Product | null>(null);
 
   const categoriesQuery = useQuery({ queryKey: ['catalogCategories'], queryFn: () => catalogApi.categories() });
@@ -111,6 +113,16 @@ export function WarehouseDetailsPage() {
     });
   }, [locationProducts, selectedCategoryId, showZeroStock, productSearch]);
 
+  const balanceGroups = useMemo(() => groupWarehouseBalances(
+    buildWarehouseBalanceRowsFromCatalog(
+      rawProducts,
+      stocks,
+      locationsQuery.data || [],
+      new Map(categories.map((cat: any) => [String(cat.id), String(cat.name)])),
+    ),
+    { locationId: String(locationId), locationName: location?.name || 'المخزن', mode: exportMode },
+  ), [rawProducts, stocks, locationsQuery.data, categories, locationId, location?.name, exportMode]);
+
   const isLoading = productsQuery.isLoading || locationStocksQuery.isLoading || categoriesQuery.isLoading;
 
   return (
@@ -147,6 +159,18 @@ export function WarehouseDetailsPage() {
             </Button>
             <Button variant="secondary" onClick={() => setIsAssignModalOpen(true)}>
               {t('inventory.warehouse_details_page.s1', "تعيين أصناف للمخزن")}
+            </Button>
+            <Button variant={exportMode === 'balance' ? 'primary' : 'secondary'} aria-pressed={exportMode === 'balance'} onClick={() => setExportMode('balance')}>
+              فيه رصيد بس
+            </Button>
+            <Button variant={exportMode === 'short' ? 'primary' : 'secondary'} aria-pressed={exportMode === 'short'} onClick={() => setExportMode('short')}>
+              ناقص بس
+            </Button>
+            <Button variant="secondary" onClick={() => void import('@/shared/lib/warehouse-balance-export-actions').then((m) => m.printWarehouseBalancesPdf(balanceGroups, location?.name || 'المخزن', exportMode))} disabled={isLoading}>
+              تصدير PDF
+            </Button>
+            <Button variant="secondary" onClick={() => void import('@/shared/lib/warehouse-balance-export-actions').then((m) => m.exportWarehouseBalancesExcel(balanceGroups, location?.name || 'المخزن', exportMode))} disabled={isLoading}>
+              تصدير Excel
             </Button>
             <Button variant="secondary" onClick={() => navigate('/inventory/warehouses')}>
               {t('inventory.warehouse_details_page.s2', "العودة للمخازن")}

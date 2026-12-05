@@ -400,3 +400,8 @@ Inventory adjustment, physical count and damage source writes now use the tenant
 
 - `backend/src/modules/purchases/engines/landed-cost-allocation.engine.ts` and `landed-cost-wac.engine.ts` allocate incoming receipt costs and sold-stock COGS in base-currency minor units (2 or 3), always reconciling the original sum exactly.
 - `backend/src/modules/purchases/services/purchase-landed-costs.service.ts` obtains tenant base currency, validates source money precision, and carries thousandths into stock WAC and GL. Purchase import legacy assumptions and full mixed-currency receipts remain release blockers.
+
+
+### 2026-12-06 — warehouse current-balance export/print
+
+- Warehouses list and warehouse detail pages expose top تصدير PDF / تصدير Excel actions. Mode toggle فيه رصيد بس (default, balances above zero) or ناقص بس (zero, or at/below minimum stock when set, at that warehouse quantity; assigned items only). a specific warehouse is headlined by its name, all warehouses are grouped under a headline per warehouse with its total balance, and unassigned stock is its own explicit group. Reports inventory export/print use the same grouping when the status filter is all; low/out/attention/dead filters are unchanged. Pure helper `frontend/src/shared/lib/warehouse-balance-export.ts` with spec; PDF is the existing A4 print document saved as PDF. No live trial yet; deploy gated on ci-full.

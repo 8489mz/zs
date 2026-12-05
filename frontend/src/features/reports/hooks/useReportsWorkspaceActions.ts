@@ -10,6 +10,8 @@ import {
   integerFormatter,
   inventoryStatusLabel,
 } from '@/features/reports/lib/reports-format';
+import { groupWarehouseBalances } from '@/shared/lib/warehouse-balance-export';
+import { exportWarehouseBalancesExcel, printWarehouseBalancesPdf } from '@/shared/lib/warehouse-balance-export-actions';
 
 export function useReportsWorkspaceActions({
   report,
@@ -63,6 +65,15 @@ export function useReportsWorkspaceActions({
       days: deadStockDays,
       locationId: effectiveLocationId,
     });
+    if (inventoryFilter === 'all') {
+      // Current balance only: zero items excluded, grouped under a
+      // headline per warehouse (or the selected warehouse alone).
+      const groups = groupWarehouseBalances(rows, selectedLocation
+        ? { locationId: String(selectedLocation.id), locationName: selectedLocation.name }
+        : undefined);
+      exportWarehouseBalancesExcel(groups, selectedLocation ? selectedLocation.name : 'كل المخازن');
+      return;
+    }
     const title = inventoryFilter === 'dead'
       ? `المخزون الراكد${locationSuffix} ${todayDate}.xlsx`
       : `أرصدة ونواقص المخزون${locationSuffix} ${todayDate}.xlsx`;
@@ -179,7 +190,14 @@ export function useReportsWorkspaceActions({
       locationId: effectiveLocationId,
     });
     if (!rows.length) return;
-    
+    if (inventoryFilter === 'all') {
+      const groups = groupWarehouseBalances(rows, selectedLocation
+        ? { locationId: String(selectedLocation.id), locationName: selectedLocation.name }
+        : undefined);
+      printWarehouseBalancesPdf(groups, locationLabel);
+      return;
+    }
+
     const isReceipt = format === 'receipt';
     const totalQty = rows.reduce((acc, r) => acc + (r.stock || 0), 0);
     const totalCost = rows.reduce((acc, r) => acc + ((r.stock || 0) * (r.costPrice || 0)), 0);

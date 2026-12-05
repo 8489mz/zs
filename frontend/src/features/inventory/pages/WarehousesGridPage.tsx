@@ -16,6 +16,7 @@ import { useCreateLocationMutation, useUpdateLocationMutation, useDeleteLocation
 import { formatCurrency } from '@/lib/format';
 import { WarehousesNavTabs } from '@/features/inventory/components/WarehousesNavTabs';
 import type { Location } from '@/types/domain';
+import { buildWarehouseBalanceRowsFromCatalog, groupWarehouseBalances, type WarehouseBalanceExportMode } from '@/shared/lib/warehouse-balance-export';
 
 const LOCATION_TYPE_OPTIONS = [
   { value: 'internal_warehouse', label: 'مخزن داخلي (لا يظهر كأرصدة فروع)' },
@@ -42,13 +43,14 @@ function formatLocationType(type?: string) {
 export function WarehousesGridPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { locationsQuery, branchesQuery } = useInventoryActionCatalog();
+  const { locationsQuery, branchesQuery, productsQuery, locationStocksQuery } = useInventoryActionCatalog();
   const locations = locationsQuery.data || [];
 
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'fixed' | 'van_stock' | 'all'>('fixed');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<Location | null>(null);
+  const [exportMode, setExportMode] = useState<WarehouseBalanceExportMode>('balance');
 
   const fixedCount = useMemo(() => locations.filter((l) => l.locationType !== 'van_stock').length, [locations]);
   const vanCount = useMemo(() => locations.filter((l) => l.locationType === 'van_stock').length, [locations]);
@@ -142,6 +144,11 @@ export function WarehousesGridPage() {
     }
   };
 
+  const allBalanceGroups = useMemo(() => groupWarehouseBalances(
+    buildWarehouseBalanceRowsFromCatalog(productsQuery.data || [], locationStocksQuery.data || [], locations),
+    { locationId: '', mode: exportMode },
+  ), [productsQuery.data, locationStocksQuery.data, locations, exportMode]);
+
   const filteredLocations = useMemo(() => {
     let list = locations;
     if (typeFilter === 'fixed') {
@@ -172,6 +179,18 @@ export function WarehousesGridPage() {
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginInlineEnd: 6 }}><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
               {t('inventory.warehouses_grid_page.s2', "إضافة مخزن جديد")}
+            </Button>
+            <Button variant={exportMode === 'balance' ? 'primary' : 'secondary'} aria-pressed={exportMode === 'balance'} onClick={() => setExportMode('balance')}>
+              فيه رصيد بس
+            </Button>
+            <Button variant={exportMode === 'short' ? 'primary' : 'secondary'} aria-pressed={exportMode === 'short'} onClick={() => setExportMode('short')}>
+              ناقص بس
+            </Button>
+            <Button variant="secondary" onClick={() => void import('@/shared/lib/warehouse-balance-export-actions').then((m) => m.printWarehouseBalancesPdf(allBalanceGroups, 'كل المخازن', exportMode))} disabled={productsQuery.isLoading || locationStocksQuery.isLoading}>
+              تصدير PDF
+            </Button>
+            <Button variant="secondary" onClick={() => void import('@/shared/lib/warehouse-balance-export-actions').then((m) => m.exportWarehouseBalancesExcel(allBalanceGroups, 'كل المخازن', exportMode))} disabled={productsQuery.isLoading || locationStocksQuery.isLoading}>
+              تصدير Excel
             </Button>
             </div>
         )}

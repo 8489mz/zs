@@ -474,6 +474,7 @@
     "test/critical/sale-edit-van-trip-open.spec.ts",
     "test/critical/van-settlement-flags-sales.spec.ts",
     "test/critical/postgres-error-mapping-undefined-column.spec.ts",
+    "test/critical/warehouse-balance-export.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }
