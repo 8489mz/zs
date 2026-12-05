@@ -14,9 +14,12 @@
  * with the stub matching the real return shape
  * (van-sales-fraud-promotions.ts:124).
  */
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { VanSaleTab } from './VanSaleTab';
+import mockAr from '@/locales/ar.json';
 
 const { mockEvaluateCartPromotions, mockGetCustomerLastSoldPrices } = vi.hoisted(() => ({
   mockEvaluateCartPromotions: vi.fn().mockResolvedValue({
@@ -29,9 +32,38 @@ const { mockEvaluateCartPromotions, mockGetCustomerLastSoldPrices } = vi.hoisted
   mockGetCustomerLastSoldPrices: vi.fn().mockResolvedValue({ lastPrices: {} }),
 }));
 
+// INV-I18N-KEY-COLLISION-VAN-SALE: resolve t() from the REAL ar.json
+// (like i18next does — a present key wins over the code fallback), so a
+// key reused for a different string renders the wrong Arabic here too
+// instead of being masked by the fallback.
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (_key: string, fallback?: string) => fallback ?? _key,
+    t: (
+      key: string,
+      fallback?: string | { defaultValue?: string; balance?: string },
+      opts?: { balance?: string },
+    ) => {
+      const resolved = key
+        .split('.')
+        .reduce<unknown>(
+          (node, part) =>
+            node && typeof node === 'object'
+              ? (node as Record<string, unknown>)[part]
+              : undefined,
+          mockAr,
+        );
+      const raw =
+        typeof resolved === 'string'
+          ? resolved
+          : typeof fallback === 'string'
+            ? fallback
+            : fallback?.defaultValue ?? key;
+      const balance =
+        typeof fallback === 'object' ? fallback.balance : opts?.balance;
+      return balance !== undefined
+        ? raw.replace('{{balance}}', String(balance))
+        : raw;
+    },
     i18n: { language: 'ar' },
   }),
 }));
@@ -147,5 +179,76 @@ describe('VanSaleTab promo evaluation', () => {
     const lifted = onPromoEvaluationChange.mock.calls[0][0];
     expect(lifted.appliedPromotions[0].applyType).toBe('free_bonus');
     expect(lifted.appliedPromotions[0].bonusItems).toHaveLength(1);
+  });
+});
+
+describe('i18n key collisions (INV-I18N-KEY-COLLISION-VAN-SALE)', () => {
+  it('the per-line discount input is labelled خصم, not عدد البنود:', () => {
+    const { container } = render(
+      <VanSaleTab
+        customers={CUSTOMERS}
+        selectedCustomerId={7}
+        onSelectCustomer={() => {}}
+        newCustomerName=""
+        onNewCustomerNameChange={() => {}}
+        cart={CART}
+        onUpdateCartQty={() => {}}
+        cartTotal={48}
+        onGoToInventory={() => {}}
+        onSubmitSale={() => {}}
+        isSubmitting={false}
+        canGiveDiscount
+        discountCapPercent={5}
+        onLineDiscountChange={() => {}}
+      />,
+    );
+    // Rendered from the real ar.json: the discount label and the
+    // checkout item-count line are different strings on different keys.
+    expect(container.textContent).toContain('خصم');
+    // عدد البنود: appears once (the checkout count line) — pre-fix the
+    // discount label rendered it a second time.
+    expect(screen.getAllByText(/عدد البنود:/)).toHaveLength(1);
+  });
+
+  it('each collided string owns its key in ar.json and at its call site', () => {
+    const ar = mockAr as unknown as {
+      delivery_reps: {
+        van_collection_tab: Record<string, string>;
+        van_sale_tab: Record<string, string>;
+      };
+      shared: {
+        delivery_reps: {
+          upsert_delivery_rep_modal: Record<string, string>;
+        };
+      };
+    };
+    // New keys carry the intended Arabic.
+    expect(ar.delivery_reps.van_collection_tab.s84).toBe(
+      'المبلغ يتجاوز المديونية الحالية ({{balance}} ج.م) — لا يمكن إثبات تحصيل أكبر من الدين',
+    );
+    expect(ar.delivery_reps.van_sale_tab.s79).toBe('خصم');
+    expect(ar.shared.delivery_reps.upsert_delivery_rep_modal.s64).toBe(
+      'خصم على الفاتورة أيضاً (بجانب خصم السطور)',
+    );
+    // The original keys keep their original strings for their owners.
+    expect(ar.delivery_reps.van_collection_tab.s28).toBe(
+      'العملاء المطلوب تحصيلهم',
+    );
+    expect(ar.delivery_reps.van_sale_tab.s43).toBe('عدد البنود:');
+    expect(ar.shared.delivery_reps.upsert_delivery_rep_modal.s58).toBe(
+      'الحد الأقصى:',
+    );
+    // Call sites use the new keys, not the collided ones.
+    const read = (rel: string) =>
+      fs.readFileSync(path.resolve(__dirname, rel), 'utf8');
+    expect(read('./van-collection/collection-active-box.tsx')).toContain(
+      "t('delivery_reps.van_collection_tab.s84'",
+    );
+    expect(read('./van-sale/sale-products.tsx')).toContain(
+      "t('delivery_reps.van_sale_tab.s79'",
+    );
+    expect(
+      read('../../../shared/components/delivery-reps/UpsertDeliveryRepModal.tsx'),
+    ).toContain("t('shared.delivery_reps.upsert_delivery_rep_modal.s64'");
   });
 });

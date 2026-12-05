@@ -264,10 +264,11 @@ export function CollectionActiveBox({
               lineHeight: 1.5,
             }}
           >
-            {t(
-              'delivery_reps.van_collection_tab.s28',
-              `المبلغ يتجاوز المديونية الحالية (${selectedCustomer.balance.toFixed(2)} ج.م) — لا يمكن إثبات تحصيل أكبر من الدين`,
-            )}
+            {t('delivery_reps.van_collection_tab.s84', {
+              defaultValue:
+                'المبلغ يتجاوز المديونية الحالية ({{balance}} ج.م) — لا يمكن إثبات تحصيل أكبر من الدين',
+              balance: selectedCustomer.balance.toFixed(2),
+            })}
           </div>
         )}
       </div>

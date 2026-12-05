@@ -721,7 +721,7 @@ export function UpsertDeliveryRepModal({
                         onChange={(e) => setCanGiveInvoiceDiscount(e.target.checked)}
                         style={{ cursor: 'pointer' }}
                       />
-                      <span style={{ fontSize: '10px', color: '#475569' }}>{t('shared.delivery_reps.upsert_delivery_rep_modal.s58', "خصم على الفاتورة أيضاً (بجانب خصم السطور)")}</span>
+                      <span style={{ fontSize: '10px', color: '#475569' }}>{t('shared.delivery_reps.upsert_delivery_rep_modal.s64', "خصم على الفاتورة أيضاً (بجانب خصم السطور)")}</span>
                     </label>
                   ) : (
                     <span style={{ fontSize: '9.5px', color: '#64748b', marginRight: '18px', display: 'block', lineHeight: 1.2 }}>

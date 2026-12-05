@@ -317,7 +317,7 @@ export function SaleProducts({
                     {/* INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: per-line discount amount (TOTAL on the line, not per unit). Shown only when the rep may discount and the tenant cap is above zero; the server re-checks the cap — an over-cap value is refused at submit, never silently trimmed here. */}
                     {canGiveDiscount === true && (discountCapPercent ?? 5) > 0 && !c.isBonus && onLineDiscountChange && (
                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', fontWeight: 700, color: '#475569' }}>
-                        {t('delivery_reps.van_sale_tab.s43', "خصم")}
+                        {t('delivery_reps.van_sale_tab.s79', "خصم")}
                         <input
                           type="number"
                           min={0}

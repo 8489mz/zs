@@ -83,6 +83,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { VanCollectionTab } from './VanCollectionTab';
 import { createTestQueryClient } from '@/test/test-query-client';
+import mockAr from '@/locales/ar.json';
 
 // jsdom has no Element.scrollIntoView; the shared CustomSelect calls it
 // when its dropdown opens.
@@ -94,9 +95,39 @@ const { mockGetEligibleSales, mockSubmitReturn, mockSubmitCollection } = vi.hois
   mockSubmitCollection: vi.fn(),
 }));
 
+// INV-I18N-KEY-COLLISION-VAN-SALE: resolve t() from the REAL ar.json
+// (like i18next does — a present key wins over the code fallback), so a
+// key reused for a different string renders the wrong Arabic here too
+// instead of being masked by the fallback. The over-debt warning used
+// to share the customers-to-collect key and rendered that string.
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (_key: string, fallback?: string) => fallback ?? _key,
+    t: (
+      key: string,
+      fallback?: string | { defaultValue?: string; balance?: string },
+      opts?: { balance?: string },
+    ) => {
+      const resolved = key
+        .split('.')
+        .reduce<unknown>(
+          (node, part) =>
+            node && typeof node === 'object'
+              ? (node as Record<string, unknown>)[part]
+              : undefined,
+          mockAr,
+        );
+      const raw =
+        typeof resolved === 'string'
+          ? resolved
+          : typeof fallback === 'string'
+            ? fallback
+            : fallback?.defaultValue ?? key;
+      const balance =
+        typeof fallback === 'object' ? fallback.balance : opts?.balance;
+      return balance !== undefined
+        ? raw.replace('{{balance}}', String(balance))
+        : raw;
+    },
     i18n: { language: 'ar' },
   }),
 }));
@@ -380,7 +411,11 @@ describe('VanCollectionTab over-collection guard (WC2d)', () => {
   it('case 9: amount 9,999 vs debt 460 -> inline error, proof disabled, no submit', () => {
     renderCollection();
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '9999' } });
-    expect(screen.getByText(/يتجاوز المديونية الحالية/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        'المبلغ يتجاوز المديونية الحالية (460.00 ج.م) — لا يمكن إثبات تحصيل أكبر من الدين',
+      ),
+    ).toBeTruthy();
     expect(proofButton()).toBeDisabled();
     fireEvent.click(proofButton());
     expect(mockSubmitCollection).not.toHaveBeenCalled();

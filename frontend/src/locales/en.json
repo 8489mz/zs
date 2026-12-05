@@ -5743,7 +5743,8 @@
       "s28": "Clients to be Collected",
       "s58": "(Net prices after discount):",
       "s60": "| Previously Returned:",
-      "s65": "Return Price:"
+      "s65": "Return Price:",
+      "s84": "The amount exceeds the current debt ({{balance}} EGP) — a collection larger than the debt cannot be recorded"
     },
     "van_customer_statement_modal": {
       "s0": "Customer Statement of Account",
@@ -7226,7 +7227,8 @@
       "s47": "Subtotal (before discount):",
       "s64": "No matching items in the current vehicle stock",
       "s72": "Last price for the customer:",
-      "s74": "Maximum quantity in the vehicle has been reached"
+      "s74": "Maximum quantity in the vehicle has been reached",
+      "s79": "Discount"
     },
     "van_settlement_receipt_modal": {
       "s2": "Close & Continue",
@@ -8392,7 +8394,8 @@
         "s33": "Area, Street, Property Number",
         "s43": "Example: 5678 N & R (Van)",
         "s45": "Delegate Permissions and Controls in the Field Application",
-        "s47": "Edit Routes and Visits"
+        "s47": "Edit Routes and Visits",
+        "s64": "Invoice discount too (besides line discounts)"
       }
     },
     "dual_calendar_badge": {
