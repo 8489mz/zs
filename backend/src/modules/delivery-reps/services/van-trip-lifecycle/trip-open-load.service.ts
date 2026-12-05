@@ -198,7 +198,9 @@ export class TripOpenLoadService {
         for (const item of this.sortItemsByProductId(payload.items!)) {
           const pid = Number(item.productId);
           const qty = Number(item.qty || 0);
-          if (qty <= 0) continue;
+          if (qty <= 0) {
+            throw new AppError(`الكمية المطلوبة للصنف #${pid} يجب أن تكون أكبر من صفر`, 'INVALID_LOAD_QTY', 400);
+          }
 
           const effectiveLocId = Number((item as { sourceWarehouseId?: number }).sourceWarehouseId || sourceLocId);
           if (effectiveLocId === vanLoc.id) {
@@ -504,7 +506,9 @@ export class TripOpenLoadService {
       for (const item of this.sortItemsByProductId(payload.items)) {
         const pid = Number(item.productId);
         const qty = Number(item.qty || 0);
-        if (qty <= 0) continue;
+        if (qty <= 0) {
+          throw new AppError(`الكمية المطلوبة للصنف #${pid} يجب أن تكون أكبر من صفر`, 'INVALID_LOAD_QTY', 400);
+        }
 
         const effectiveLocId = Number(item.sourceWarehouseId || sourceLocId);
         if (effectiveLocId === vanLoc.id) {

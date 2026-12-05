@@ -64,6 +64,12 @@
  *     and a reservation with no order row (7 pcs) raises reserved
  *     to 19 while the holds still sum to 12: holds name a subset
  *     of reserved, they never recompute it.
+ * (k) A26 residual (round 10): a direct load line with qty <= 0 is
+ *     REJECTED with 400 INVALID_LOAD_QTY on BOTH direct paths
+ *     (openTripAndLoad and loadSupplementaryStockToActiveTrip) —
+ *     it used to be silently skipped, returning ok and loading
+ *     nothing. No trip is created by the refused open and no stock
+ *     moves on either path.
  *
  * NOT DRIVEN: the stuck trial permit REQ-261121-0002 itself (trial
  * data on test10k, not code — no data fix here); true two-connection
@@ -831,6 +837,84 @@ async function main(): Promise<void> {
     console.log('  (j) reject drops the hold, order-less reservation stays unnamed passed');
   }
 
+  // (k) A26 residual: qty <= 0 on a direct load is refused with
+  // 400 INVALID_LOAD_QTY on both paths, never silently skipped.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      const tripService = buildTripService(db);
+      const assertInvalidLoadQty = (e: any): boolean => {
+        assert.equal(e?.code, 'INVALID_LOAD_QTY', 'the refusal carries the invalid-qty code');
+        assert.equal(e?.statusCode, 400, 'the refusal is a 400');
+        return true;
+      };
+      for (const badQty of [0, -5]) {
+        await assert.rejects(
+          () =>
+            tripService.openTripAndLoad(REP, TENANT, ACCOUNT, {
+              sourceWarehouseId: WAREHOUSE,
+              items: [{ productId: PRODUCT, qty: badQty }],
+            }),
+          assertInvalidLoadQty,
+        );
+      }
+      assert.equal(
+        await (db as any)
+          .selectFrom('van_sales_trips')
+          .selectAll()
+          .execute()
+          .then((r: any[]) => r.length),
+        0,
+        'no trip was created by the refused direct loads',
+      );
+      assert.equal(await locationQty(db, WAREHOUSE), ON_HAND, 'the source stock is untouched');
+      assert.equal(await locationQty(db, VAN_LOC), 0, 'nothing reached the van');
+
+      await (db as any)
+        .insertInto('van_sales_trips')
+        .values({
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          rep_id: REP,
+          vehicle_id: null,
+          start_odometer: 100,
+          van_location_id: VAN_LOC,
+          source_warehouse_id: WAREHOUSE,
+          status: 'open',
+          settlement_status: 'open',
+          loaded_amount: 0,
+          sales_amount: 0,
+          cash_collected: 0,
+          credit_sales: 0,
+          returns_amount: 0,
+          variance: 0,
+        })
+        .execute();
+      const tripRow = await (db as any)
+        .selectFrom('van_sales_trips')
+        .select('id')
+        .where('rep_id', '=', REP)
+        .executeTakeFirst();
+      const tripId = Number(tripRow.id);
+      for (const badQty of [0, -5]) {
+        await assert.rejects(
+          () =>
+            tripService.loadSupplementaryStockToActiveTrip(REP, TENANT, ACCOUNT, tripId, {
+              sourceWarehouseId: WAREHOUSE,
+              items: [{ productId: PRODUCT, qty: badQty }],
+            }),
+          assertInvalidLoadQty,
+        );
+      }
+      assert.equal(await locationQty(db, WAREHOUSE), ON_HAND, 'the source stock is still untouched');
+      assert.equal(await locationQty(db, VAN_LOC), 0, 'nothing reached the van on the supplementary path');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  (k) qty <= 0 direct load refused on both paths passed');
+  }
+
   // Source pins: the canonical function is defined once in the ledger
   // and both readers call it — the arithmetic is not re-implemented
   // per call site.
@@ -854,6 +938,8 @@ async function main(): Promise<void> {
     );
     assert.ok(tripSource.includes('computeVanLoadAvailableQty'), 'the trip-open pre-check uses the canonical function');
     assert.ok(tripSource.includes('getLocationAvailability'), 'the pre-check reads through the ledger');
+    assert.ok(tripSource.includes('INVALID_LOAD_QTY'), 'the direct-load paths refuse non-positive quantities');
+    assert.ok(!tripSource.includes('if (qty <= 0) continue'), 'no direct-load loop silently skips a non-positive line');
     console.log('  source pins passed');
   }
 
