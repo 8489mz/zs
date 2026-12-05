@@ -6,9 +6,9 @@ export function useReportsWorkspaceState() {
   const [from, setFrom] = useState(defaultRange.from);
   const [to, setTo] = useState(defaultRange.to);
   const [submittedRange, setSubmittedRange] = useState(defaultRange);
-  const [locationId, setLocationId] = useState<'all' | string>('all');
+  const [locationId, setLocationIdState] = useState<'all' | string>('all');
   const [submittedLocationId, setSubmittedLocationId] = useState<'all' | string>('all');
-  const [userId, setUserId] = useState<'all' | string>('all');
+  const [userId, setUserIdState] = useState<'all' | string>('all');
   const [submittedUserId, setSubmittedUserId] = useState<'all' | string>('all');
   // F13 (trial problem 18): discounted-invoices-only filter for the sales
   // report. Draft until applied, like location/user above.
@@ -29,6 +29,26 @@ export function useReportsWorkspaceState() {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [employeeRole, setEmployeeRole] = useState<'all' | 'super_admin' | 'admin' | 'cashier'>('all');
   const [employeeActivityType, setEmployeeActivityType] = useState<'all' | 'sales' | 'returns' | 'purchases' | 'expenses' | 'shifts' | 'audit'>('all');
+
+  // A20: changing branch/warehouse or user clears the discounted-only
+  // filter (draft AND submitted), so the new scope never silently stays
+  // narrowed to discounted invoices. Re-selecting the same value is
+  // not a change and keeps the toggle.
+  const setLocationId = (value: 'all' | string) => {
+    if (value !== locationId) {
+      setDiscountedOnly(false);
+      setSubmittedDiscountedOnly(false);
+    }
+    setLocationIdState(value);
+  };
+
+  const setUserId = (value: 'all' | string) => {
+    if (value !== userId) {
+      setDiscountedOnly(false);
+      setSubmittedDiscountedOnly(false);
+    }
+    setUserIdState(value);
+  };
 
   const applyPresetRange = (range: { from: string; to: string }) => {
     setFrom(range.from);
