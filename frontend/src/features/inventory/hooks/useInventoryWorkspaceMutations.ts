@@ -6,6 +6,7 @@ import { withIdempotency, checkIdempotencyStatus } from '@/lib/idempotency';
 import { INVENTORY_OPERATION_TYPES } from '@/features/inventory/lib/inventory-operation-types';
 import { acquireInventoryAttempt, mayReleaseInventoryAttempt, inventoryTransferActionAttemptKey, type InventoryOperationAttempt } from '@/features/inventory/lib/inventory-operation-attempt';
 import type { StockCountItem, StockTransferItem, StockTransfer } from '@/types/domain';
+import { clearStockCountDraft } from '@/features/inventory/lib/stock-count-draft';
 
 async function executeStickyInventoryMutation<T>(
   ref: { current: InventoryOperationAttempt<Record<string, unknown>> | null },
@@ -186,6 +187,7 @@ export function useInventoryWorkspaceMutations({
     onSuccess: async () => {
       countAttempt.current = null;
       await refreshInventoryQueries();
+      clearStockCountDraft();
       setCountItems([]);
       setCountForm({ branchId: '', locationId: '', note: '', managerPin: '', productId: '', countedQty: '0', reason: '', itemNote: '' });
     },

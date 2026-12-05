@@ -1,6 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { buildCountLocationStockMap, filterCountableProductsAtLocation } from '@/features/inventory/lib/count-location-scoping';
 import { classifyStockCountBarcodeScan } from '@/features/inventory/lib/count-barcode-identity';
+import {
+  clearStockCountDraft,
+  isStockCountDirty,
+  loadStockCountDraft,
+  saveStockCountDraft,
+} from '@/features/inventory/lib/stock-count-draft';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FormSection } from '@/shared/components/form-section';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
@@ -155,10 +161,13 @@ export function StockCountComposerCard({
     { key: 'full', label: 'جرد شامل للمخزن', description: 'جهّز شيت عد لكل الأصناف ثم أدخل الفروقات بعد العد الفعلي.' },
   ]), []);
 
-  const [countType, setCountType] = useState<StockCountType>('quick');
-  const [selectedCategoryId, setSelectedCategoryId] = useState('');
-  const [selectedSupplierId, setSelectedSupplierId] = useState('');
-  const [isCountStarted, setIsCountStarted] = useState(false);
+  const [restoredDraft] = useState(() => loadStockCountDraft());
+  const [countType, setCountType] = useState<StockCountType>(
+    (restoredDraft?.composer.countType as StockCountType) || 'quick',
+  );
+  const [selectedCategoryId, setSelectedCategoryId] = useState(restoredDraft?.composer.selectedCategoryId || '');
+  const [selectedSupplierId, setSelectedSupplierId] = useState(restoredDraft?.composer.selectedSupplierId || '');
+  const [isCountStarted, setIsCountStarted] = useState(Boolean(restoredDraft?.composer.isCountStarted && restoredDraft?.items.length));
   const [startCountMessage, setStartCountMessage] = useState('');
   const [showExpectedInElectronicCount, setShowExpectedInElectronicCount] = useState(false);
   const [barcodeScanInput, setBarcodeScanInput] = useState('');
@@ -199,7 +208,12 @@ export function StockCountComposerCard({
     }
   }, [form.locationId]);
 
+  const countTypeEffectSeenRef = useRef(false);
   useEffect(() => {
+    if (!countTypeEffectSeenRef.current) {
+      countTypeEffectSeenRef.current = true;
+      return;
+    }
     if (countType !== 'category') setSelectedCategoryId('');
     if (countType !== 'supplier') setSelectedSupplierId('');
     onItemsChange(() => []);
@@ -207,8 +221,56 @@ export function StockCountComposerCard({
     setStartCountMessage('');
   }, [countType, onItemsChange]);
 
+  // Persist the count draft on every change; clear it only when the
+  // composer is empty again (successful submit or explicit discard).
+  useEffect(() => {
+    if (!items.length && !form.locationId && !form.note) {
+      clearStockCountDraft();
+      return;
+    }
+    saveStockCountDraft({
+      version: 1,
+      form,
+      items,
+      composer: { countType, selectedCategoryId, selectedSupplierId, isCountStarted },
+    });
+  }, [form, items, countType, selectedCategoryId, selectedSupplierId, isCountStarted]);
+
+  async function handleCountTypeChange(next: StockCountType) {
+    if (next === countType) return;
+    if (isStockCountDirty(items)) {
+      const confirmed = await systemConfirm({
+        title: 'تغيير طريقة الجرد',
+        message: 'عندك كميات معدودة لسه ما اتحفظتش، وتغيير طريقة الجرد هيمسحها. تكمل؟',
+        confirmText: 'نعم، تغيير ومسح',
+        cancelText: 'إلغاء',
+        variant: 'danger',
+      });
+      if (!confirmed) return;
+    }
+    setCountType(next);
+  }
+
+  async function handleDiscardCount() {
+    const confirmed = await systemConfirm({
+      title: 'إلغاء الجرد الحالي',
+      message: 'هيتم مسح الكميات المعدودة والمسودة المحفوظة نهائياً. تكمل؟',
+      confirmText: 'نعم، إلغاء الجرد',
+      cancelText: 'تراجع',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    clearStockCountDraft();
+    onItemsChange(() => []);
+    onFormChange({ branchId: '', locationId: '', note: '', managerPin: '', productId: '', countedQty: '0', reason: '', itemNote: '' });
+    setIsCountStarted(false);
+    setStartCountMessage('');
+    setLastScannedItem(null);
+  }
+
   useEffect(() => {
     if (isSuccess) {
+      clearStockCountDraft();
       setIsCountStarted(false);
       setCountType('quick');
       setSelectedCategoryId('');
@@ -606,7 +668,7 @@ export function StockCountComposerCard({
           form={form}
           scopeProducts={scopeProducts}
           countType={countType}
-          setCountType={setCountType}
+          setCountType={(next: StockCountType) => void handleCountTypeChange(next)}
           SINGLE_STORE_MODE={SINGLE_STORE_MODE}
           onFormChange={onFormChange}
           branchOptions={branchOptions}
@@ -643,6 +705,7 @@ export function StockCountComposerCard({
             canShowExpectedCount={canShowExpectedCount}
             financialSummary={financialSummary}
             handleBackToSetup={handleBackToSetup}
+            handleDiscardCount={() => void handleDiscardCount()}
             isPending={isPending}
             onSubmit={onSubmit}
             buildSessionNoteWithType={buildSessionNoteWithType}

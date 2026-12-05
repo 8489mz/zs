@@ -11,7 +11,7 @@ export interface StockCountComposerSetupProps {
   form: { branchId: string; locationId: string; note: string; managerPin: string; productId: string; countedQty: string; reason: string; itemNote: string };
   scopeProducts: Product[];
   countType: StockCountType;
-  setCountType: React.Dispatch<React.SetStateAction<StockCountType>>;
+  setCountType: (next: StockCountType) => void;
   SINGLE_STORE_MODE: boolean;
   onFormChange: (patch: Partial<{ branchId: string; locationId: string; note: string; managerPin: string; productId: string; countedQty: string; reason: string; itemNote: string }>) => void;
   branchOptions: Array<{ value: string; label: string }>;

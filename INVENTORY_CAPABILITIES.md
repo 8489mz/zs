@@ -405,3 +405,8 @@ Inventory adjustment, physical count and damage source writes now use the tenant
 ### 2026-12-06 — warehouse current-balance export/print
 
 - Warehouses list and warehouse detail pages expose top تصدير PDF / تصدير Excel actions. Mode toggle فيه رصيد بس (default, balances above zero) or ناقص بس (zero, or at/below minimum stock when set, at that warehouse quantity; assigned items only). a specific warehouse is headlined by its name, all warehouses are grouped under a headline per warehouse with its total balance, and unassigned stock is its own explicit group. Reports inventory export/print use the same grouping when the status filter is all; low/out/attention/dead filters are unchanged. Pure helper `frontend/src/shared/lib/warehouse-balance-export.ts` with spec; PDF is the existing A4 print document saved as PDF. No live trial yet; deploy gated on ci-full.
+
+
+### 2026-12-06 — stock-count leave protection and draft restore
+
+- With unsaved counted data, leaving the count section or switching to sessions history requires confirmation, and browser close/reload warns. The count form, items and composer state persist as a local draft (manager PIN never persisted) and restore on return; the draft clears only on successful session creation or explicit confirmed discard. Helper `frontend/src/features/inventory/lib/stock-count-draft.ts` with spec. No live trial yet; deploy gated on ci-full.

@@ -18,6 +18,8 @@ import type { InventorySectionKey } from '@/features/inventory/pages/inventory.p
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { useSettingsQuery, useCategoriesQuery, useSuppliersQuery } from '@/shared/hooks/use-catalog-queries';
 import { toast, systemConfirm } from '@/shared/components/system-alert';
+import { isStockCountDirty } from '@/features/inventory/lib/stock-count-draft';
+import { useStockCountLeaveProtection } from '@/features/inventory/hooks/useStockCountLeaveProtection';
 
 export function useInventoryWorkspaceController(currentSection: InventorySectionKey) {
   const queryClient = useQueryClient();
@@ -52,6 +54,9 @@ export function useInventoryWorkspaceController(currentSection: InventorySection
     setSelectedSessionIds([]);
     setSelectedSessionId('');
   }, [sessionFilter, setSelectedSessionId, setSelectedSessionIds, setSessionsPage]);
+
+  const countDirty = isStockCountDirty(state.countItems);
+  useStockCountLeaveProtection(currentSection === 'counts', countDirty);
 
   const mutations = useInventoryWorkspaceMutations({
     queryClient,
@@ -311,6 +316,7 @@ export function useInventoryWorkspaceController(currentSection: InventorySection
     setCountForm: state.setCountForm,
     countItems: state.countItems,
     setCountItems: state.setCountItems,
+    countDirty,
     postingPin: state.postingPin,
     setPostingPin: state.setPostingPin,
     transferActionConfirm: state.transferActionConfirm,

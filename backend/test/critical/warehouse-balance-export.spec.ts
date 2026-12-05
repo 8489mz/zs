@@ -28,7 +28,10 @@ async function main(): Promise<void> {
   const grid = read('../../../frontend/src/features/inventory/pages/WarehousesGridPage.tsx');
   const reports = read('../../../frontend/src/features/reports/hooks/useReportsWorkspaceActions.ts');
 
-  assert.ok(helper.includes("mode === 'balance' ? qty <= 0 : !isShort"), 'balance mode excludes zero, short mode keeps short only');
+  assert.ok(
+    helper.includes("mode === 'balance' ? qty <= 0 : !isShort"),
+    'balance mode excludes zero, short mode keeps short only',
+  );
   assert.ok(helper.includes('minStock > 0 && qty <= minStock'), 'short includes at-or-below minimum when set');
   assert.ok(details.includes('فيه رصيد بس') && details.includes('ناقص بس'), 'detail page must offer the mode toggle');
   assert.ok(grid.includes('فيه رصيد بس') && grid.includes('ناقص بس'), 'warehouses list must offer the mode toggle');
@@ -36,10 +39,19 @@ async function main(): Promise<void> {
   assert.ok(helper.includes('رصيده'), 'each group headline must carry its warehouse total');
   assert.ok(actions.includes('downloadExcelFile'), 'Excel must use the existing download helper');
   assert.ok(actions.includes('printHtmlDocument'), 'PDF must use the existing A4 print helper');
-  assert.ok(details.includes('تصدير PDF') && details.includes('تصدير Excel'), 'warehouse detail must expose both exports at the top');
-  assert.ok(grid.includes('تصدير PDF') && grid.includes('تصدير Excel'), 'warehouses list must expose both exports at the top');
+  assert.ok(
+    details.includes('تصدير PDF') && details.includes('تصدير Excel'),
+    'warehouse detail must expose both exports at the top',
+  );
+  assert.ok(
+    grid.includes('تصدير PDF') && grid.includes('تصدير Excel'),
+    'warehouses list must expose both exports at the top',
+  );
   assert.ok(grid.includes("'كل المخازن'"), 'the list export must cover all warehouses grouped');
-  assert.ok(reports.includes("if (inventoryFilter === 'all')"), 'reports balance path must be scoped to the all filter');
+  assert.ok(
+    reports.includes("if (inventoryFilter === 'all')"),
+    'reports balance path must be scoped to the all filter',
+  );
   assert.ok(reports.includes('groupWarehouseBalances'), 'reports must use the shared grouping');
   assert.ok(reports.includes("inventoryFilter === 'dead'"), 'dead-stock export semantics must stay');
 

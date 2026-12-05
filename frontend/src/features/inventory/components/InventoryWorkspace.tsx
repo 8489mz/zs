@@ -13,6 +13,7 @@ import { useInventoryWorkspaceController } from '@/features/inventory/hooks/useI
 import { PlusCircleIcon, LayersIcon } from '@/shared/components/icons/AppIcons';
 import type { InventorySectionKey } from '@/features/inventory/pages/inventory.page-config';
 import type { Product } from '@/types/domain';
+import { confirmLeaveStockCount } from '@/features/inventory/hooks/useStockCountLeaveProtection';
 
 export function InventoryWorkspace({ currentSection }: { currentSection: InventorySectionKey }) {
   const { t } = useTranslation();
@@ -188,8 +189,11 @@ export function InventoryWorkspace({ currentSection }: { currentSection: Invento
               type="button"
               className={`stock-count-segmented-btn ${countSubView === 'history' ? 'stock-count-segmented-btn--active' : ''}`}
               onClick={() => {
-                inventory.setSelectedSessionId('');
-                setCountSubView('history');
+                void confirmLeaveStockCount(inventory.countDirty).then((confirmed) => {
+                  if (!confirmed) return;
+                  inventory.setSelectedSessionId('');
+                  setCountSubView('history');
+                });
               }}
             >
               <LayersIcon size={16} />

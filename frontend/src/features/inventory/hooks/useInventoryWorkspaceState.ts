@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { StockCountItem, StockTransfer, StockTransferItem } from '@/types/domain';
 import type { InventoryStatusFilter } from '@/features/inventory/utils/inventory-mappers';
+import { EMPTY_STOCK_COUNT_FORM, loadStockCountDraft } from '@/features/inventory/lib/stock-count-draft';
 
 export type TransferActionConfirmState = {
   action: 'receive' | 'cancel';
@@ -29,8 +30,8 @@ export function useInventoryWorkspaceState() {
   const [damagedPageSize, setDamagedPageSize] = useState(10);
   const [transferForm, setTransferForm] = useState({ fromLocationId: '', toLocationId: '', note: '', recipientName: '', productId: '', qty: '1', serials: '', batchAllocations: '' });
   const [transferItems, setTransferItems] = useState<StockTransferItem[]>([]);
-  const [countForm, setCountForm] = useState({ branchId: '', locationId: '', note: '', managerPin: '', productId: '', countedQty: '0', reason: '', itemNote: '' });
-  const [countItems, setCountItems] = useState<StockCountItem[]>([]);
+  const [countForm, setCountForm] = useState(() => loadStockCountDraft()?.form || { ...EMPTY_STOCK_COUNT_FORM });
+  const [countItems, setCountItems] = useState<StockCountItem[]>(() => loadStockCountDraft()?.items || []);
   const [postingPin, setPostingPin] = useState('');
   const [createdTransfer, setCreatedTransfer] = useState<StockTransfer | null>(null);
   const [transferActionConfirm, setTransferActionConfirm] = useState<TransferActionConfirmState | null>(null);

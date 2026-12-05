@@ -20,13 +20,14 @@ export interface StockCountComposerSessionBarProps {
   canShowExpectedCount: boolean;
   financialSummary: { deficitCost: number; surplusCost: number; netCost: number };
   handleBackToSetup: () => void;
+  handleDiscardCount?: () => void;
   isPending: boolean;
   onSubmit: (options?: { noteOverride?: string }) => void;
   buildSessionNoteWithType: (baseNote: string) => string;
   form: { branchId: string; locationId: string; note: string; managerPin: string; productId: string; countedQty: string; reason: string; itemNote: string };
 }
 
-export function StockCountComposerSessionBar({ selectedCountType, selectedLocation, t, selectedCategoryId, categoryOptions, selectedSupplierId, supplierOptions, items, countedCount, totalCounted, totalVariance, canShowExpectedCount, financialSummary, handleBackToSetup, isPending, onSubmit, buildSessionNoteWithType, form }: StockCountComposerSessionBarProps) {
+export function StockCountComposerSessionBar({ selectedCountType, selectedLocation, t, selectedCategoryId, categoryOptions, selectedSupplierId, supplierOptions, items, countedCount, totalCounted, totalVariance, canShowExpectedCount, financialSummary, handleBackToSetup, handleDiscardCount, isPending, onSubmit, buildSessionNoteWithType, form }: StockCountComposerSessionBarProps) {
   return (
     <div className="stock-count-session-bar">
       <div className="stock-count-session-meta">
@@ -52,6 +53,9 @@ export function StockCountComposerSessionBar({ selectedCountType, selectedLocati
 
       <div className="actions compact-actions">
         <Button type="button" variant="secondary" onClick={handleBackToSetup} disabled={isPending}>{t('inventory.sections.inventory_composer_cards.s51', "تعديل الإعدادات")}</Button>
+        {handleDiscardCount ? (
+          <Button type="button" variant="danger" onClick={handleDiscardCount} disabled={isPending}>إلغاء الجرد الحالي</Button>
+        ) : null}
         <SubmitButton
           type="button"
           onClick={() => onSubmit({ noteOverride: buildSessionNoteWithType(form.note) })}
