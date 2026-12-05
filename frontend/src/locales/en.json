@@ -17812,7 +17812,9 @@
       "s31": "There are no missing or sold items currently requiring replenishment from the warehouse in the selected showroom.",
       "s38": "Suggested Quantity for Release",
       "s49": "Choose another warehouse for disbursement",
-      "s51": "General stock not assigned to a specific warehouse"
+      "s51": "General stock not assigned to a specific warehouse",
+      "s52": "Alternative warehouse quantities:",
+      "s53": "This item does not appear in the replenishment suggestions for the two selected locations — try changing the source warehouse or shop location above."
     },
     "stock_movement_register": {
       "s2": "Total deductions",

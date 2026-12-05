@@ -139,6 +139,44 @@ describe('PosProductsPanel', () => {
     }
   });
 
+  // Round 10 A12: clicking an out-of-stock card opens the smart shelf
+  // focused on that product (alternatives + per-warehouse quantities +
+  // enterprise-out badge) instead of only showing a toast. The item is
+  // still never added to the cart.
+  it('opens the smart shelf focused on the clicked out-of-stock product', async () => {
+    const user = userEvent.setup();
+    const onAddProduct = vi.fn();
+    const outOfStock = { ...createProduct(2), id: '2', stock: 0 };
+
+    renderWithClient(
+      <PosProductsPanel
+        search=""
+        onSearchChange={vi.fn()}
+        onSearchSubmitFirstResult={() => false}
+        priceType="retail"
+        onPriceTypeChange={vi.fn()}
+        products={[outOfStock]}
+        recentProducts={[]}
+        onAddProduct={onAddProduct}
+        productFilter="all"
+        onProductFilterChange={vi.fn()}
+        searchInputRef={createRef<HTMLInputElement>()}
+        posMode="touch"
+      />,
+      { allowNegativeStockSales: false, posHideOutOfStockItems: false }
+    );
+
+    const outOfStockButton = screen.getByText('Product 002').closest('button');
+    expect(outOfStockButton).toBeTruthy();
+    if (outOfStockButton) {
+      await user.click(outOfStockButton);
+      expect(onAddProduct).not.toHaveBeenCalled();
+      expect(
+        await screen.findByText('محرك إمداد الأرفف الذكي وتتبع المخازن', {}, { timeout: 10000 }),
+      ).toBeInTheDocument();
+    }
+  });
+
   it('hides out-of-stock items when posHideOutOfStockItems is enabled in settings', () => {
     const inStock = { ...createProduct(1), stock: 10 };
     const outOfStock = { ...createProduct(2), stock: 0 };

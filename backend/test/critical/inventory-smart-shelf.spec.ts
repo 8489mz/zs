@@ -51,6 +51,12 @@
  * stepper on the chosen source and never grouped execution by
  * source.
  *
+ * ROUND 10 A12 EXTENSION: the shelf was unreachable from POS — the
+ * only entry was the inventory header button and an out-of-stock POS
+ * card click only toasted. The POS panel now lazy-opens this modal
+ * focused on the clicked product (same endpoint, same engine), and
+ * the modal renders every alternative warehouse with its quantity.
+ *
  * Run from `backend/` (NOT plain node):
  *   `npx ts-node test/critical/inventory-smart-shelf.spec.ts`
  * It is not in the `test:critical` chain in package.json: the new
@@ -68,6 +74,7 @@ const REPO_ROOT = resolve(__dirname, '../../..');
 const ENGINE_PATH = resolve(REPO_ROOT, 'backend/src/modules/inventory/engines/inventory-replenishment.engine.ts');
 const SERVICE_PATH = resolve(REPO_ROOT, 'backend/src/modules/inventory/services/inventory-replenishment.service.ts');
 const MODAL_PATH = resolve(REPO_ROOT, 'frontend/src/features/inventory/components/SmartReplenishmentModal.tsx');
+const POS_PANEL_PATH = resolve(REPO_ROOT, 'frontend/src/features/pos/components/PosProductsPanel.tsx');
 const AR_LOCALE_PATH = resolve(REPO_ROOT, 'frontend/src/locales/ar.json');
 
 function baseInput(overrides: Record<string, unknown> = {}) {
@@ -314,7 +321,62 @@ async function main(): Promise<void> {
     );
   }
 
-  // 14. Invariant pin — the new INV once in ARCHITECTURE_INVARIANTS.md.
+  // 14. Round 10 A12 — POS reachability: an out-of-stock card click
+  // opens the smart shelf focused on that product instead of only
+  // toasting, and the modal is lazy so the POS bundle never carries
+  // it. The toast survives only for a product with no numeric
+  // server id (offline provisional).
+  {
+    const src = readFileSync(POS_PANEL_PATH, 'utf8');
+    assert.ok(
+      src.includes("import('@/features/inventory/components/SmartReplenishmentModal')"),
+      'the POS panel must lazy-load the smart-shelf modal',
+    );
+    assert.ok(
+      src.includes('setSmartShelfProduct({ id: productId, name: firstProduct?.name || group.title })'),
+      'an out-of-stock activation must open the shelf for the clicked product',
+    );
+    assert.ok(
+      src.includes('focusProductId={smartShelfProduct.id}'),
+      'the modal must open focused on the clicked product',
+    );
+    assert.ok(
+      src.includes('Number.isInteger(productId) && productId > 0'),
+      'only a numeric server product id may open the shelf',
+    );
+  }
+
+  // 15. Round 10 A12 — focused modal: the suggestions response is
+  // filtered to the focused product, every alternative warehouse
+  // renders with its own quantity, and a focused product missing
+  // from the suggestions gets its own empty state (never the
+  // "shelves are full" message).
+  {
+    const src = readFileSync(MODAL_PATH, 'utf8');
+    assert.ok(
+      src.includes('suggestionsQuery.data.items.filter((it) => it.productId === focusProductId)'),
+      'a focused open must keep only the focused product row',
+    );
+    assert.ok(
+      src.includes('item.alternativeLocations.map((alt) =>'),
+      'every alternative warehouse must render',
+    );
+    assert.ok(
+      src.includes('{alt.locationName}: {alt.qty}'),
+      'each alternative warehouse must show its own quantity',
+    );
+    assert.ok(
+      src.includes("t('inventory.smart_replenishment_modal.s53'"),
+      'a focused product missing from suggestions needs its own empty state',
+    );
+    assert.ok(
+      src.includes('inventoryReplenishmentApi.getSuggestions(Number(fromLocationId), Number(toLocationId), coverDays)'),
+      'the focused open must call the existing suggestions endpoint unchanged',
+    );
+  }
+
+
+  // 16. Invariant pin — the new INV once in ARCHITECTURE_INVARIANTS.md.
   {
     const invariants = readFileSync(resolve(REPO_ROOT, 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;

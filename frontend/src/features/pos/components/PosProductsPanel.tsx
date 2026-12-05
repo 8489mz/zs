@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { Suspense, lazy, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/shared/ui/button';
@@ -56,6 +56,15 @@ interface PosProductsPanelProps {
   onOpenShortcutsHelp?: () => void;
   restaurantModuleEnabled?: boolean;
 }
+
+// Round 10 A12: the smart-shelf modal is loaded on demand only, so the
+// POS initial bundle (and print/speed work) never carries it. It opens
+// focused on the out-of-stock product that was clicked.
+const LazySmartReplenishmentModal = lazy(() =>
+  import('@/features/inventory/components/SmartReplenishmentModal').then((m) => ({
+    default: m.SmartReplenishmentModal,
+  })),
+);
 
 const favoritesStorageKey = 'pos-group-favorites-v2';
 const cardDensityStorageKey = 'pos-card-density-preference-v2';
@@ -409,6 +418,9 @@ function PosProductsPanelComponent({
   const setSelectedCategoryId = onSelectedCategoryIdChange ?? setLocalSelectedCategoryId;
   const [isStudioOpen, setIsStudioOpen] = useState(false);
   const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
+  // Round 10 A12: the out-of-stock product whose smart-shelf
+  // alternatives are showing (null = modal closed).
+  const [smartShelfProduct, setSmartShelfProduct] = useState<{ id: number; name: string } | null>(null);
 
   const handleCameraBarcodeScan = (scannedCode: string) => {
     if (searchInputRef.current) {
@@ -575,8 +587,19 @@ function PosProductsPanelComponent({
   const activateGroup = useCallback((group: PosProductGroup | null) => {
     if (!group) return false;
     if (isOutOfStockGroup(group)) {
-      toast.warning(t('pos.item_out_of_stock_warning', 'الصنف نافذ من المخزون ولا يمكن بيعه حالياً'));
-      focusSearchInput(latestGroupActionRefs.current.searchInputRef);
+      // Round 10 A12: an out-of-stock click opens the smart shelf for
+      // this product — alternative warehouses, per-warehouse
+      // quantities and the out-of-all-warehouses badge — instead of a
+      // toast that answers nothing. Only a product with no numeric
+      // server id (offline provisional) keeps the plain toast.
+      const firstProduct = group.products[0];
+      const productId = Number(firstProduct?.id);
+      if (Number.isInteger(productId) && productId > 0) {
+        setSmartShelfProduct({ id: productId, name: firstProduct?.name || group.title });
+      } else {
+        toast.warning(t('pos.item_out_of_stock_warning', 'الصنف نافذ من المخزون ولا يمكن بيعه حالياً'));
+        focusSearchInput(latestGroupActionRefs.current.searchInputRef);
+      }
       return false;
     }
     if (group.hasVariants) {
@@ -806,6 +829,20 @@ function PosProductsPanelComponent({
           open={isStudioOpen}
           onClose={() => setIsStudioOpen(false)}
         />
+
+        {smartShelfProduct ? (
+          <Suspense fallback={null}>
+            <LazySmartReplenishmentModal
+              isOpen={Boolean(smartShelfProduct)}
+              focusProductId={smartShelfProduct.id}
+              focusProductName={smartShelfProduct.name}
+              onClose={() => {
+                setSmartShelfProduct(null);
+                focusSearchInput(searchInputRef);
+              }}
+            />
+          </Suspense>
+        ) : null}
 
         <CameraBarcodeScannerModal
           isOpen={isCameraScannerOpen}

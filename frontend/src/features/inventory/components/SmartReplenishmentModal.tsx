@@ -25,6 +25,15 @@ interface SmartReplenishmentModalProps {
   onClose: () => void;
   onSuccess?: () => void;
   defaultToLocationId?: string;
+  /**
+   * Round 10 A12: when opened from a POS out-of-stock card, focus the
+   * suggestions on that one product — its alternative warehouses with
+   * per-warehouse quantities and the enterprise-out badge — instead of
+   * the full shelf list. The endpoint and engine are unchanged; the
+   * focus is a client-side filter over the same suggestions response.
+   */
+  focusProductId?: number | null;
+  focusProductName?: string;
 }
 
 export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = ({
@@ -32,6 +41,8 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
   onClose,
   onSuccess,
   defaultToLocationId,
+  focusProductId,
+  focusProductName,
 }) => {
   const { t } = useTranslation();
   const { locationsQuery } = useInventoryActionCatalog();
@@ -115,14 +126,19 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
     enabled: isOpen && Boolean(fromLocationId) && Boolean(toLocationId) && fromLocationId !== toLocationId,
   });
 
-  // Sync query data to local editable state
+  // Sync query data to local editable state. A focused open (from a
+  // POS out-of-stock card) keeps only that product's row.
   useEffect(() => {
     if (suggestionsQuery.data?.items) {
-      setEditableItems(suggestionsQuery.data.items);
+      setEditableItems(
+        focusProductId
+          ? suggestionsQuery.data.items.filter((it) => it.productId === focusProductId)
+          : suggestionsQuery.data.items,
+      );
     } else if (isSameLocation) {
       setEditableItems([]);
     }
-  }, [suggestionsQuery.data, isSameLocation]);
+  }, [suggestionsQuery.data, isSameLocation, focusProductId]);
 
   if (!isOpen) return null;
 
@@ -521,11 +537,23 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
               </div>
             ) : isSameLocation ? null : editableItems.length === 0 ? (
               <div style={{ padding: '50px 20px', textAlign: 'center', backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-                <CheckCircleIcon size={38} color="#16a34a" style={{ margin: '0 auto 10px' }} />
-                <h3 style={{ margin: 0, fontWeight: 800, color: '#0f172a', fontSize: '16px' }}>{t('inventory.smart_replenishment_modal.s30', "الأرفف ممتلئة تماماً!")}</h3>
-                <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#64748b' }}>
-                  {t('inventory.smart_replenishment_modal.s31', "لا توجد أصناف ناقصة أو مباعة تتطلب تعويضاً من المستودع حالياً في صالة العرض المحددة.")}
-                </p>
+                {focusProductId ? (
+                  <>
+                    <AlertTriangleIcon size={38} color="#b45309" style={{ margin: '0 auto 10px' }} />
+                    <h3 style={{ margin: 0, fontWeight: 800, color: '#0f172a', fontSize: '16px' }}>{focusProductName || ''}</h3>
+                    <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#64748b' }}>
+                      {t('inventory.smart_replenishment_modal.s53', "هذا الصنف غير ظاهر في مقترحات الإمداد للموقعين المختارين — جرّب تغيير المستودع المصدر أو موقع المحل بالأعلى.")}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircleIcon size={38} color="#16a34a" style={{ margin: '0 auto 10px' }} />
+                    <h3 style={{ margin: 0, fontWeight: 800, color: '#0f172a', fontSize: '16px' }}>{t('inventory.smart_replenishment_modal.s30', "الأرفف ممتلئة تماماً!")}</h3>
+                    <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#64748b' }}>
+                      {t('inventory.smart_replenishment_modal.s31', "لا توجد أصناف ناقصة أو مباعة تتطلب تعويضاً من المستودع حالياً في صالة العرض المحددة.")}
+                    </p>
+                  </>
+                )}
               </div>
             ) : (
               <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
@@ -584,6 +612,23 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                             <div style={{ fontSize: '10.5px', color: '#065f46', backgroundColor: '#f0fdf4', borderRadius: '6px', padding: '2px 8px', marginTop: '4px', border: '1px solid #bbf7d0', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
                               <LightbulbIcon size={12} color="#059669" />
                               <span>{t('inventory.smart_replenishment_modal.s44', "سيتم الصرف من:")} {item.sourcedFromLocationName} ({item.effectiveSourceStock} ق)</span>
+                            </div>
+                          )}
+
+                          {/* Alternative warehouses with their quantities — every other location holding this item */}
+                          {item.alternativeLocations.length > 0 && (
+                            <div style={{ marginTop: '4px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px' }}>
+                              <span style={{ fontSize: '10.5px', color: '#475569', fontWeight: 700 }}>
+                                {t('inventory.smart_replenishment_modal.s52', "كميات المخازن البديلة:")}
+                              </span>
+                              {item.alternativeLocations.map((alt) => (
+                                <span
+                                  key={alt.locationId}
+                                  style={{ fontSize: '10.5px', color: '#1e40af', backgroundColor: '#eff6ff', borderRadius: '6px', padding: '2px 8px', border: '1px solid #bfdbfe', fontWeight: 700 }}
+                                >
+                                  {alt.locationName}: {alt.qty}
+                                </span>
+                              ))}
                             </div>
                           )}
 
