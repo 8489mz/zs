@@ -105,7 +105,7 @@ const NEW_INV = 'INV-REP-PRODUCT-EDIT-GATE-F12';
 // packages stacked after F12 re-pin this spec's guard assertion
 // to the newest tail INV; the invariants-file assertion still pins
 // F12 (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
-const GUARD_INV = 'INV-POS-SHIFT-MENU-ESCAPE';
+const GUARD_INV = 'INV-VAN-ZERO-TOTAL-SALE-BLOCK';
 const NEW_SPEC = 'rep-product-edit-gate-f12.spec.ts';
 
 // Earlier chain specs (wiring loop §4): the R1 list plus the R1–R4,
@@ -675,7 +675,7 @@ async function main(): Promise<void> {
         CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
         CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
         CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint, status text, refund_method text, total_amount numeric DEFAULT 0);
-        CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, customer_id bigint, customer_name text, customer_phone text, customer_address text, payment_type text, payment_channel text, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, total numeric DEFAULT 0, paid_amount numeric DEFAULT 0, tendered_amount numeric DEFAULT 0, change_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, status text DEFAULT 'posted', collection_status text, delivery_status text, note text, table_number text, order_type text, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, created_at timestamptz DEFAULT NOW());
+        CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, customer_id bigint, customer_name text, customer_phone text, customer_address text, payment_type text, payment_channel text, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, total numeric DEFAULT 0, paid_amount numeric DEFAULT 0, tendered_amount numeric DEFAULT 0, change_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, status text DEFAULT 'posted', collection_status text, delivery_status text, note text, table_number text, order_type text, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, van_trip_id bigint, created_at timestamptz DEFAULT NOW());
         CREATE TABLE sale_items (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, product_name text, product_name_en text, qty numeric, unit_price numeric, line_total numeric, line_discount numeric, net_line_total numeric, allocated_tax numeric, unit_name text, unit_multiplier numeric, cost_price numeric, price_type text, modifiers jsonb, serials jsonb);
         CREATE TABLE sale_payments (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, payment_channel text, amount numeric);
         CREATE TABLE return_documents (id bigserial PRIMARY KEY, tenant_id text, doc_no text, invoice_id bigint, return_type text, total numeric, created_at timestamptz, settlement_mode text, refund_method text);

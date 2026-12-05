@@ -24,7 +24,7 @@ export function SalesTable({ rows, selectedId, onSelect, onEdit, onCancel, onPri
         <div className="actions compact-actions" style={{ flexWrap: 'nowrap' }}>
           {onSelect ? <Button variant={selectedId === sale.id ? 'primary' : 'secondary'} onClick={() => onSelect(sale)}>{t('sales.cc0478')}</Button> : null}
           {onPrint ? <Button variant="secondary" onClick={() => onPrint(sale)}>{t('sales.88c5d1')}</Button> : null}
-          {onEdit ? (
+          {onEdit && sale.vanTripId == null ? (
             <Button
               variant="secondary"
               onClick={() => onEdit(sale)}

@@ -49,6 +49,14 @@ export function CollectionActiveBox({
   // stays disabled; an exact full payment stays allowed.
   const amountNum = Number(colAmount);
   const overDebt = selectedCustomer.balance > 0 && amountNum > selectedCustomer.balance;
+  // R10-P0-3 / C6(b): Number('-100') is -100 (truthy), so the old
+  // `!Number(colAmount)` disable passed a negative amount and the proof
+  // button stayed live. A non-positive amount is an inline error and
+  // the proof button stays disabled; the submit guard in
+  // useVanCollection refuses it again as the second layer. The error
+  // shows only once something was typed — an empty field is not an error.
+  const nonPositiveAmount = colAmount.trim() !== '' && Number.isFinite(amountNum) && amountNum <= 0;
+  const invalidAmount = nonPositiveAmount || overDebt;
   return (
     <div
       ref={collectionFormRef}
@@ -212,7 +220,7 @@ export function CollectionActiveBox({
             width: '100%',
             height: '36px',
             backgroundColor: '#ffffff',
-            border: overDebt ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+            border: invalidAmount ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
             borderRadius: '6px',
             padding: '0 10px',
             fontSize: '14px',
@@ -222,6 +230,26 @@ export function CollectionActiveBox({
             outlineColor: '#170e5e',
           }}
         />
+        {nonPositiveAmount && (
+          <div
+            style={{
+              marginTop: '4px',
+              backgroundColor: '#fef2f2',
+              border: '1px solid #fecaca',
+              borderRadius: '6px',
+              padding: '6px 8px',
+              fontSize: '11.5px',
+              fontWeight: 800,
+              color: '#991b1b',
+              lineHeight: 1.5,
+            }}
+          >
+            {t(
+              'delivery_reps.van_collection_tab.s83',
+              'مبلغ التحصيل يجب أن يكون أكبر من صفر',
+            )}
+          </div>
+        )}
         {overDebt && (
           <div
             style={{
@@ -338,7 +366,7 @@ export function CollectionActiveBox({
         <Button
           variant="primary"
           onClick={onSubmitCollection}
-          disabled={isSubmitting || !Number(colAmount) || missingElectronicEvidence || overDebt}
+          disabled={isSubmitting || !Number(colAmount) || amountNum <= 0 || missingElectronicEvidence || overDebt}
           style={{
             flex: 1,
             minWidth: 0,

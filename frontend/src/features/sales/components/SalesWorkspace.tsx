@@ -187,7 +187,7 @@ export function SalesWorkspace() {
             setIsDetailOpen(true);
           }}
           onEditSale={(sale) => {
-            if (sale.status === 'cancelled') return;
+            if (sale.status === 'cancelled' || sale.vanTripId != null) return;
             setSelectedSaleId(sale.id);
             setSaleToEdit(sale);
             setEditFeedback('');
@@ -214,7 +214,7 @@ export function SalesWorkspace() {
             sale={selectedSale || undefined}
             isLoading={saleDetailQuery.isLoading}
             onPrint={canPrint && selectedSale ? () => selectedSale ? printSaleDocument(selectedSale, printSettings, printSettings?.paperSize === 'receipt' ? 'receipt' : 'a4') : undefined : undefined}
-            onEdit={canEditInvoices && selectedSale && selectedSale.status !== 'cancelled' ? () => {
+            onEdit={canEditInvoices && selectedSale && selectedSale.status !== 'cancelled' && selectedSale.vanTripId == null ? () => {
               setSaleToEdit(selectedSale);
               setEditFeedback('');
               setIsDetailOpen(false);

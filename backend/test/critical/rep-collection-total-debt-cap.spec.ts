@@ -36,6 +36,15 @@
  * evidence gate is untouched). Cases are isolated by distinct trip /
  * customer ids on the single shared database.
  *
+ * R10-P0-3 / C6(b): the UI accepted a NEGATIVE collection — `Number('-100')`
+ * is -100 (truthy), so the old `!Number(colAmount)` submit guard passed
+ * it and the payload reached the server (and the offline queue). The
+ * server already refuses it at three layers (DTO `@IsPositive()`, the
+ * outer `INVALID_AMOUNT` 400, the engine `INVALID_COLLECTION_AMOUNT`
+ * 422) — cases E5/S5 below pin the engine + service refusal against the
+ * real UI payload, and the frontend proof (page spec) pins that -100
+ * never leaves the UI at all.
+ *
  * LIMITS (recorded, not fixed here): the receipt's rep new balance
  * (repPreviousBalance - amount) can go negative when a rep collects
  * unassigned legacy balance beyond his own share (case 3: 100 - 120 =
@@ -90,7 +99,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       CREATE TABLE product_offers (id bigserial PRIMARY KEY, product_id bigint, offer_type text, value numeric, min_qty numeric, start_date text, end_date text, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, happy_hour_start text, happy_hour_end text, days_of_week text, tenant_id text, is_active boolean DEFAULT true);
       CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_credit_blocked boolean DEFAULT false, credit_block_reason text, customer_type text, location_url text, metadata text, is_active boolean DEFAULT true, updated_at timestamptz);
       CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, gps_lat numeric, gps_lng numeric, tenant_id text, account_id text);
-      CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, note text, transfer_reference text, transfer_receipt_url text, payment_channel text, van_trip_id bigint, rep_id bigint, client_tx_id text, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, note text, transfer_reference text, transfer_receipt_url text, payment_channel text, van_trip_id bigint, rep_id bigint, client_tx_id text, gps_lat numeric, gps_lng numeric, created_at timestamptz DEFAULT NOW());
       CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
     `);
   return { pg, db };
@@ -154,8 +163,8 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
     .insertInto('delivery_representatives')
     .values({ id: 1, tenant_id: TENANT, account_id: ACCOUNT, name: 'Rep 1', van_location_id: 20, is_van_rep: true })
     .execute();
-  // One open trip per service case (1-4), one customer per case (21-24).
-  for (let tripId = 1; tripId <= 4; tripId++) {
+  // One open trip per service case (1-5), one customer per case (21-25).
+  for (let tripId = 1; tripId <= 5; tripId++) {
     await anyDb
       .insertInto('van_sales_trips')
       .values({ id: tripId, tenant_id: TENANT, account_id: ACCOUNT, rep_id: 1, van_location_id: 20, status: 'open' })
@@ -273,6 +282,35 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
       reference_type: 'sale',
       reference_id: null,
       van_trip_id: 4,
+      tenant_id: TENANT,
+      account_id: ACCOUNT,
+    })
+    .execute();
+  // Customer 25: owes 100, all of it rep 1's share (ledger +100 via trip 5) — the C6(b) negative-amount customer.
+  await anyDb
+    .insertInto('customers')
+    .values({
+      id: 25,
+      tenant_id: TENANT,
+      account_id: ACCOUNT,
+      name: 'Shop Customer 25',
+      balance: 100,
+      credit_limit: 0,
+      customer_type: 'cash',
+      metadata: '{}',
+      is_active: true,
+    })
+    .execute();
+  await anyDb
+    .insertInto('customer_ledger')
+    .values({
+      customer_id: 25,
+      entry_type: 'sale',
+      amount: 100,
+      balance_after: 100,
+      reference_type: 'sale',
+      reference_id: null,
+      van_trip_id: 5,
       tenant_id: TENANT,
       account_id: ACCOUNT,
     })
@@ -438,6 +476,27 @@ async function main(): Promise<void> {
       console.log('  (E4) engine: over-total collection refused, no advance concept exists passed');
     }
 
+    // E5 (R10-P0-3 / C6(b)). Engine: a non-positive amount is refused
+    // with its own code — -100 and 0 alike, balances unchanged. This is
+    // the server layer the UI hole used to reach.
+    {
+      for (const badAmount of [-100, 0]) {
+        const v = validateIsolatedRepCollection({
+          repId: 1,
+          collectionAmount: badAmount,
+          repBalance: 100,
+          otherRepsBalance: 0,
+          totalCustomerBalance: 100,
+          moneyDigits: 2,
+        });
+        assert.equal(v.allowed, false, `amount ${badAmount} must be refused`);
+        assert.equal(v.errorCode, 'INVALID_COLLECTION_AMOUNT');
+        assert.equal(v.repNewBalance, 100, 'rep balance unchanged on refusal');
+        assert.equal(v.companyNewBalance, 100, 'company balance unchanged on refusal');
+      }
+      console.log('  (E5) engine: non-positive amount refused with INVALID_COLLECTION_AMOUNT passed');
+    }
+
     // S1. Service: collecting exactly the total debt posts — the
     // customer balance drops to exactly 0, never below.
     {
@@ -521,6 +580,40 @@ async function main(): Promise<void> {
       );
       assert.equal(await customerBalance(db, 24), 100, 'customer balance unchanged after refusal');
       console.log('  (S4) service: one minor unit over total debt refused passed');
+    }
+
+    // S5 (R10-P0-3 / C6(b)). Service: the exact payload the UI used to
+    // send for -100 — {tripId, clientTxId, customerId, amount: -100,
+    // paymentMethod, gpsLat, gpsLng} — is REFUSED at the outer layer
+    // with INVALID_AMOUNT (400), before any write and before the engine
+    // (the engine's own INVALID_COLLECTION_AMOUNT is pinned by E5 for a
+    // caller that reaches the internal path): no payment row, no
+    // journal, trip cash untouched, customer balance unchanged at 100.
+    {
+      clearCollectionCaches();
+      const journalsBefore = await journalCount(db, 'van_field_collection');
+      const paymentsBefore = await paymentsCount(db);
+      await assert.rejects(
+        () =>
+          service.recordFieldCollection(1, TENANT, ACCOUNT, {
+            tripId: 5,
+            clientTxId: 'van_col_r10p03_neg',
+            customerId: 25,
+            amount: -100,
+            paymentMethod: 'cash',
+            gpsLat: 30.0444,
+            gpsLng: 31.2357,
+          }),
+        (err: any) => err.code === 'INVALID_AMOUNT',
+        'a -100 collection must be refused with the non-positive-amount code',
+      );
+      assert.equal(await customerBalance(db, 25), 100, 'customer balance unchanged after refusal');
+      assert.ok((await customerBalance(db, 25)) >= 0, 'customer balance never negative');
+      assert.equal(await paymentsCount(db), paymentsBefore, 'no customer_payments row was written');
+      assert.equal(await journalCount(db, 'van_field_collection'), journalsBefore, 'no collection journal was posted');
+      const trip = await tripRow(db, 5);
+      assert.equal(Number(trip.cash_collected), 0, 'trip cash total untouched');
+      console.log('  (S5) service: -100 payload refused, balance unchanged passed');
     }
 
     // Source pins: the floor guard sits at the balance write, and the

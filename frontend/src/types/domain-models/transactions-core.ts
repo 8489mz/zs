@@ -70,6 +70,9 @@ export interface Sale {
   tableNumber?: string;
   deliveryRepId?: number | string | null;
   deliveryRepName?: string | null;
+  // Set when the sale belongs to a van trip; the dashboard hides
+  // the Edit button for such sales (server guard authoritative).
+  vanTripId?: number | null;
   collectionStatus?: string | null;
   deliveryStatus?: string | null;
   payments?: SalePayment[];

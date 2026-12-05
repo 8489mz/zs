@@ -288,9 +288,12 @@ async function testUpdateSaleTripLock(): Promise<void> {
     editReason: 'تصحيح سعر',
     paymentType: 'cash',
   };
+  // The trip row is locked before the guard, and the guard now
+  // refuses an open-trip edit before the shift check runs — the
+  // edit never reaches the cashier_shifts read.
   await assert.rejects(
     async () => service.updateSale(7, editPayload, adminAuth),
-    /unexpected query on table cashier_shifts/,
+    (err: any) => err?.code === 'SALE_EDIT_VAN_TRIP_OPEN',
   );
   assert.equal(counters.tripLockReads, 1, 'the trip row must be locked before the shift check');
   assert.equal(counters.tripLockForUpdate, true, 'the trip lock must be FOR UPDATE');

@@ -389,6 +389,22 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     if (isSubmitting) return;
     setValidationError('');
 
+    // INV-VAN-ZERO-TOTAL-SALE-BLOCK: a 0-total sale — every line
+    // bonus, or the charged lines discounted to nothing — never
+    // reaches the server from this modal, with or without a
+    // supervisor PIN: the PIN only authorises a bonus line, it does
+    // not authorise a sale with nothing charged. The tab submit is
+    // disabled for the same cart (sale-checkout.tsx); this is the
+    // second layer for any path that opens the modal directly. The
+    // backend still accepts a PIN-approved 0-total sale — refusing
+    // it server-side needs a product decision first (open).
+    const hasChargedLine = (cart || []).some((c) => !c.isBonus && c.qty > 0 && c.unitPrice > 0);
+    const isZeroTotalSale = cartTotal <= 0 || (cart !== undefined && cart.length > 0 && !hasChargedLine);
+    if (isZeroTotalSale) {
+      setValidationError('إجمالي الفاتورة 0.00 ج.م — الفاتورة بونص بالكامل بلا أصناف مدفوعة. أضف صنفاً مدفوعاً قبل إتمام البيع.');
+      return;
+    }
+
     const finalMethod: VanPaymentMethod = isActuallySplit ? 'split' : paymentMethod;
 
     if (finalMethod === 'credit' && !hasCustomer) {

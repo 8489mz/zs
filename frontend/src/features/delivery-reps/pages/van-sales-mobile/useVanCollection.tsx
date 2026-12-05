@@ -326,8 +326,24 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                     if (isCollectionProcessingRef.current || recordCollectionMutation.isPending) {
                       return;
                     }
-                    if (!colCustomerId || !Number(colAmount)) {
-                      showAlert('error', __t('delivery_reps.van_sales_mobile_page.s174', __t('delivery_reps.van_sales_mobile_page.s174', "يرجى اختيار العميل وإدخال مبلغ التحصيل")));
+                    // R10-P0-3 / C6(b): a negative collection must never
+                    // leave the UI. Number('-100') is -100 (truthy), so
+                    // the old `!Number(colAmount)` check passed it and
+                    // the submit reached the server (which refuses 400 /
+                    // 422) — and the offline queue — instead of being
+                    // refused here with a reason. The remaining balance
+                    // is the max: the server caps a collection at the
+                    // customer's total debt, so an amount above it is
+                    // refused here too, naming both amounts.
+                    const colAmountNum = Number(colAmount);
+                    if (!colCustomerId || !Number.isFinite(colAmountNum) || colAmountNum <= 0) {
+                      showAlert('error', __t('delivery_reps.van_sales_mobile_page.s174', __t('delivery_reps.van_sales_mobile_page.s174', "يرجى اختيار العميل وإدخال مبلغ تحصيل أكبر من صفر")));
+                      return;
+                    }
+                    const colCustomer = allAvailableCustomers.find((c) => Number(c.id) === Number(colCustomerId));
+                    const colCustomerBalance = Number(colCustomer?.balance || 0);
+                    if (colCustomerBalance > 0 && colAmountNum > colCustomerBalance) {
+                      showAlert('error', `المبلغ (${colAmountNum} ج.م) يتجاوز المديونية الحالية (${colCustomerBalance} ج.م) — لا يمكن إثبات تحصيل أكبر من الدين`);
                       return;
                     }
                     if (colCustomerId && (!activeVisit || activeVisit.customerId !== Number(colCustomerId))) {

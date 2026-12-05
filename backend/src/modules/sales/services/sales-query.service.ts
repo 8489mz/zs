@@ -110,6 +110,7 @@ export class SalesQueryService {
         'u.username as created_by_name',
         'u.username as created_by_username',
         's.delivery_rep_id',
+        's.van_trip_id',
         'dr.name as delivery_rep_name',
         // INV-REST-COD-UNPAID-POST-TRUTH (T12-H1): the mapper reads
         // collection_status / delivery_status / delivery_fee_mode off
@@ -237,6 +238,7 @@ export class SalesQueryService {
       tableNumber: sale.table_number || '',
       orderType: sale.order_type || 'takeaway',
       deliveryRepId: sale.delivery_rep_id || null,
+      vanTripId: sale.van_trip_id || null,
       deliveryRepName: sale.delivery_rep_name || null,
       delivery_rep_name: sale.delivery_rep_name || null,
       createdBy: sale.created_by_name || sale.created_by_username || '',
@@ -544,6 +546,7 @@ export class SalesQueryService {
           'u.username as created_by_name',
           'u.username as created_by_username',
           's.delivery_rep_id',
+          's.van_trip_id',
           'dr.name as delivery_rep_name',
           // INV-REST-COD-UNPAID-POST-TRUTH (T12-H1): same read as the
           // list query above — getSaleById must return the stored
