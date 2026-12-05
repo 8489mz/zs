@@ -16,6 +16,13 @@ export interface NetProfitReport {
     cogs: number;
     grossProfit: number;
     expensesTotal: number;
+    /* INV-REPORTS-OPERATING-MATERIALS-6900: the 6900 split, read off
+    summary.expenses by the backend — recorded + operating materials =
+    expensesTotal. Always sent by GET /api/reports/net-profit. */
+    recordedExpensesTotal: number;
+    operatingMaterialsTotal: number;
+    operatingMaterialsAccountCode: string;
+    operatingMaterialsLabel: string;
     netOperatingProfit: number;
   };
   reconciliation: { expectedNetOperatingProfit: number; netOperatingProfit: number };

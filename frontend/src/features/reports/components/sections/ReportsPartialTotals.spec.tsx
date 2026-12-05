@@ -34,6 +34,7 @@ WHAT THIS PINS, driving the REAL TreasuryReportSection / PurchasesReportSection:
 */
 
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { ReportMetricCard } from '@/shared/components/report-metric-card';
 import { formatCurrency } from '@/lib/format';
@@ -101,6 +102,7 @@ const loadedReportQuery = { isLoading: false, isError: false, error: undefined }
 describe('ReportsPartialTotals', () => {
   it('treasury card with a slow cash-movement source shows loading, never a partial total', () => {
     render(
+      <MemoryRouter>
       <TreasuryReportSection
         report={report}
         reportQuery={loadedReportQuery}
@@ -110,7 +112,8 @@ describe('ReportsPartialTotals', () => {
         accountingCashMovementLoading
         operatingSignalRows={[]}
         formatPercent={(value: number) => `${value}%`}
-      />,
+      />
+      </MemoryRouter>,
     );
 
     // The report alone already knows cashIn = 851.00, but the card must
@@ -123,6 +126,7 @@ describe('ReportsPartialTotals', () => {
 
   it('treasury card with all sources loaded shows the settled 851.00 on the first paint', () => {
     render(
+      <MemoryRouter>
       <TreasuryReportSection
         report={report}
         reportQuery={loadedReportQuery}
@@ -132,7 +136,8 @@ describe('ReportsPartialTotals', () => {
         accountingCashMovementLoading={false}
         operatingSignalRows={[]}
         formatPercent={(value: number) => `${value}%`}
-      />,
+      />
+      </MemoryRouter>,
     );
 
     // Synchronous assertions: no waitFor, no timers. A 0-start count-up
@@ -142,6 +147,13 @@ describe('ReportsPartialTotals', () => {
     expect(cardValue('إجمالي الخارج')).toBe('240.00');
     expect(cardValue('صافي حركة النقدية')).toBe('611.00');
     expect(cardValue('مجمل الربح')).toBe('775.80');
+    // INV-REPORTS-OPERATING-MATERIALS-6900 (R10-P0-9 A2): the expenses
+    // split renders beside the blended total — recorded + 6900. This
+    // fixture carries no split fields, so both read 0.00; the rows must
+    // still be present (a missing split is 0, never a missing line).
+    expect(screen.getByText('منها: المصروفات المسجلة')).toBeTruthy();
+    expect(screen.getByText('منها: مواد تشغيل مصروفة (6900)')).toBeTruthy();
+    expect(screen.getByText('عرض في تقرير صافي الربح')).toBeTruthy();
   });
 
   it('purchases card with the report loaded shows the 11.00 total on the first paint, never sweep intermediates', () => {

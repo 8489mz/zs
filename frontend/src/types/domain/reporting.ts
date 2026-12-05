@@ -23,6 +23,14 @@ export interface ReportSummary {
   expenses: {
     count: number;
     total: number;
+    /* INV-REPORTS-OPERATING-MATERIALS-6900: total is the recorded
+    expenses-table figure PLUS the final-issue 6900 amount (which has
+    no expenses row). Optional so old cached payloads still
+    type-check; the sections fall back to total − materials. */
+    recordedTotal?: number;
+    operatingMaterialsTotal?: number;
+    operatingMaterialsAccountCode?: string;
+    operatingMaterialsLabel?: string;
   };
   services?: {
     count?: number;

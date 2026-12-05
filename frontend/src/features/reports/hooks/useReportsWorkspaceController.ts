@@ -20,7 +20,7 @@ export function useReportsWorkspaceController(currentSection: ReportsSectionKey)
   const usersQuery = useQuery({ queryKey: queryKeys.settingsUsers, queryFn: userDirectoryApi.users });
   const customTimeRange = isCustomTimeRange(state.submittedRange.from, state.submittedRange.to);
   const { reportQuery } = useReportsOverview(state.submittedRange.from, state.submittedRange.to, {
-    enabled: ['overview', 'sales', 'purchases'].includes(currentSection),
+    enabled: ['overview', 'sales', 'purchases', 'treasury', 'net_profit'].includes(currentSection),
     locationId: state.submittedLocationId !== 'all' ? state.submittedLocationId : undefined,
     userId: state.submittedUserId !== 'all' ? state.submittedUserId : undefined,
     discountedOnly: state.submittedDiscountedOnly,

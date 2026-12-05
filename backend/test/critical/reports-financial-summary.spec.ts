@@ -13,8 +13,23 @@
  * for the same range. The original journal is never edited; a mistaken
  * issue is corrected prospectively via reverseFinalIssue only.
  * With no final-issue row the split is 0 and the old totals stand.
+ *
+ * Case 3 — R10-P0-9 A2 (frontend render): the backend split above is
+ * invisible until the two report sections render it. Source pins on the
+ * real frontend files (this ts-node spec has no DOM; the vitest
+ * ReportsPartialTotals spec drives the real Treasury component). The
+ * treasury section renders recorded + 6900 = total with a cross-link to
+ * the net-profit tab, the net-profit rows break out the same split with
+ * a cross-link back, both ReportSummary types and NetProfitReport carry
+ * the split under the backend field names, and the summary query runs
+ * on the treasury + net-profit tabs — it did not, so on a direct landing
+ * the report was null: the treasury tab showed its empty state
+ * ("لا توجد بيانات كافية") and the net-profit tab showed its error
+ * state ("تعذر تحميل تقرير صافي الربح") with no range to fetch.
  */
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ReportsService } from '../../src/modules/reports/reports.service';
 
 type RowMap = Record<string, unknown[]>;
@@ -194,6 +209,65 @@ const AUTH = { tenantId: 'tenant-a', accountId: 'account-a' } as never;
   assert.equal(plainNetProfit.lines.operatingMaterialsTotal, 0);
   assert.equal(plainNetProfit.lines.netOperatingProfit, 920);
   assert.equal(plainNetProfit.reconciliation.expectedNetOperatingProfit, 920);
+
+  // Case 3 — R10-P0-9 A2: the frontend renders the 6900 split in both
+  // reports. Source pins on the real files (see the header): each pin
+  // below fails on the pre-fix tree, where `operatingMaterials` had
+  // zero hits across frontend/src.
+  const FRONTEND = join(__dirname, '..', '..', '..', 'frontend', 'src');
+  const readFrontend = (relative: string): string => readFileSync(join(FRONTEND, relative), 'utf8');
+  const treasurySrc = readFrontend('features/reports/components/sections/TreasuryReportSection.tsx');
+  const netProfitSrc = readFrontend('features/reports/components/sections/NetProfitReportSection.tsx');
+  const reportsApiSrc = readFrontend('features/reports/api/reports.api.ts');
+  const summaryTypeA = readFrontend('types/domain-models/reports.ts');
+  const summaryTypeB = readFrontend('types/domain/reporting.ts');
+  const controllerSrc = readFrontend('features/reports/hooks/useReportsWorkspaceController.ts');
+
+  // Treasury renders recorded + 6900 = total (never the blended total
+  // alone) and cross-links to the net-profit tab.
+  assert.ok(treasurySrc.includes('report?.expenses.operatingMaterialsTotal'), 'treasury must read the 6900 split off report.expenses');
+  assert.ok(treasurySrc.includes('report?.expenses.recordedTotal'), 'treasury must read the recorded-expenses split off report.expenses');
+  assert.ok(
+    treasurySrc.includes('مواد تشغيل مصروفة (6900)') || treasurySrc.includes('operatingMaterialsLabel'),
+    'treasury must render the 6900 line under its account label',
+  );
+  assert.ok(treasurySrc.includes("to=\"/reports/net_profit\""), 'treasury must cross-link to the net-profit tab');
+
+  // Net-profit rows break out the same split beside the blended total,
+  // and cross-link back to the treasury tab.
+  assert.ok(netProfitSrc.includes('lines.recordedExpensesTotal'), 'net-profit rows must render the recorded-expenses split');
+  assert.ok(netProfitSrc.includes('lines.operatingMaterialsTotal'), 'net-profit rows must render the 6900 split');
+  assert.ok(
+    netProfitSrc.includes('مواد تشغيل مصروفة (6900)') || netProfitSrc.includes('operatingMaterialsLabel'),
+    'net-profit must render the 6900 line under its account label',
+  );
+  assert.ok(netProfitSrc.includes("to=\"/reports/treasury\""), 'net-profit must cross-link to the treasury tab');
+  // A missing range is "still loading", never the load-failed error:
+  // before this package the section showed "تعذر تحميل تقرير صافي
+  // الربح" whenever the summary had not delivered a range yet.
+  assert.ok(netProfitSrc.includes('if (!from || !to)'), 'net-profit must treat a missing range as loading, not as a load error');
+
+  // Types carry the split under the backend field names exactly.
+  for (const [name, src] of [
+    ['types/domain-models/reports.ts', summaryTypeA],
+    ['types/domain/reporting.ts', summaryTypeB],
+  ] as const) {
+    assert.ok(src.includes('recordedTotal'), `${name} ReportSummary.expenses must declare recordedTotal`);
+    assert.ok(src.includes('operatingMaterialsTotal'), `${name} ReportSummary.expenses must declare operatingMaterialsTotal`);
+    assert.ok(src.includes('operatingMaterialsAccountCode'), `${name} ReportSummary.expenses must declare operatingMaterialsAccountCode`);
+  }
+  assert.ok(reportsApiSrc.includes('recordedExpensesTotal'), 'NetProfitReport.lines must declare recordedExpensesTotal');
+  assert.ok(reportsApiSrc.includes('operatingMaterialsTotal'), 'NetProfitReport.lines must declare operatingMaterialsTotal');
+  assert.ok(reportsApiSrc.includes('operatingMaterialsAccountCode'), 'NetProfitReport.lines must declare operatingMaterialsAccountCode');
+  assert.ok(reportsApiSrc.includes('operatingMaterialsLabel'), 'NetProfitReport.lines must declare operatingMaterialsLabel');
+
+  // The summary query must run on the treasury + net-profit tabs: it
+  // ran only on overview/sales/purchases, so on a direct landing the
+  // report was null and both tabs showed their empty/error states.
+  assert.ok(
+    controllerSrc.includes("['overview', 'sales', 'purchases', 'treasury', 'net_profit']"),
+    'the reports summary query must be enabled on the treasury and net-profit tabs',
+  );
 
   console.log('reports-financial-summary.spec: ok');
 })().catch((error) => {

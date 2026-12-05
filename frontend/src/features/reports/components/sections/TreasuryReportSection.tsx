@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { QueryCard } from '@/shared/components/query-card';
 import { ReportMetricCard } from '@/features/reports/components/ReportMetricCard';
 import { formatCurrency } from '@/lib/format';
@@ -31,6 +32,14 @@ export function TreasuryReportSection({
   const netCash = report?.treasury.net ?? cash?.netMovement ?? financial?.netCashMovement ?? 0;
   const grossProfit = report?.commercial.grossProfit ?? financial?.grossProfit ?? 0;
   const expenses = report?.expenses.total ?? financial?.operatingExpenses ?? 0;
+  /* INV-REPORTS-OPERATING-MATERIALS-6900: the expenses total is the
+  recorded expenses-table figure PLUS the final-issue 6900 amount,
+  which has no expenses row. The split below breaks it out so the
+  760.00-style figure is visible on its own; recordedTotal is derived
+  (total − materials) on old payloads that predate the split fields. */
+  const operatingMaterialsTotal = report?.expenses.operatingMaterialsTotal ?? 0;
+  const recordedExpensesTotal = report?.expenses.recordedTotal ?? expenses - operatingMaterialsTotal;
+  const operatingMaterialsLabel = report?.expenses.operatingMaterialsLabel ?? 'مواد تشغيل مصروفة (6900)';
   const netProfit = report?.commercial.netOperatingProfit ?? financial?.netProfit ?? 0;
   const grossMarginPercent = report?.commercial.grossMarginPercent ?? (financial?.netSales ? (grossProfit / Math.max(1, financial.netSales)) * 100 : 0);
   const values = [cashIn, cashOut, netCash, grossProfit, expenses, netProfit];
@@ -69,6 +78,24 @@ export function TreasuryReportSection({
             <strong>{row.value}</strong>
           </div>
         ))}
+        {report ? (
+          <>
+            <div className="metric-row" key="expenses-recorded">
+              <span>{t('reports.sections.treasury_report_section.s21', 'منها: المصروفات المسجلة')}</span>
+              <strong>{formatCurrency(recordedExpensesTotal)}</strong>
+            </div>
+            <div className="metric-row" key="expenses-operating-materials">
+              <span>{`${t('reports.sections.treasury_report_section.s22', 'منها: ')}${operatingMaterialsLabel}`}</span>
+              <strong>{formatCurrency(operatingMaterialsTotal)}</strong>
+            </div>
+            <div className="metric-row" key="expenses-6900-crosslink">
+              <span>{t('reports.sections.treasury_report_section.s23', 'تفصيل المصروفات (مسجلة + مواد تشغيل 6900 = الإجمالي)')}</span>
+              <Link to="/reports/net_profit" style={{ color: '#170e5e', fontWeight: 700 }}>
+                {t('reports.sections.treasury_report_section.s24', 'عرض في تقرير صافي الربح')}
+              </Link>
+            </div>
+          </>
+        ) : null}
       </div>
     </QueryCard>
   );

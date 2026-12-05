@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { reportsApi } from '@/features/reports/api/reports.api';
 import { deliveryRepsApi } from '@/shared/api/delivery-reps.api';
@@ -15,6 +16,11 @@ import { CustomSelect } from '@/shared/ui/custom-select';
  * subtracted again. The arithmetic chain is
  * revenue − sales tax − returns (net of tax) − COGS − expenses =
  * net operating profit.
+ * INV-REPORTS-OPERATING-MATERIALS-6900: the expenses line is broken
+ * out below it — recorded expenses + مواد تشغيل مصروفة (6900) =
+ * expensesTotal — with a cross-link to the treasury tab, which renders
+ * the same split. A missing range (the summary has not delivered one
+ * yet) is a loading state, never the load-failed error.
  */
 export function NetProfitReportSection({ from, to }: { from?: string; to?: string }) {
   const { t } = useTranslation();
@@ -44,16 +50,32 @@ export function NetProfitReportSection({ from, to }: { from?: string; to?: strin
   const fmt = (v: number | undefined | null) =>
     Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+  /* INV-REPORTS-OPERATING-MATERIALS-6900: no range yet means the
+  summary has not delivered one — still loading, never a load error.
+  (Before this package the section showed "تعذر تحميل تقرير صافي
+  الربح" whenever from/to were missing, e.g. on a direct landing on
+  the net-profit tab where the summary query did not run.) */
+  if (!from || !to) {
+    return <div style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>{t('reports.net_profit_report.s0', 'جاري تحميل تقرير صافي الربح...')}</div>;
+  }
   if (query.isLoading) {
     return <div style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>{t('reports.net_profit_report.s0', 'جاري تحميل تقرير صافي الربح...')}</div>;
   }
   if (query.isError || !query.data) {
-    return <div style={{ padding: '24px', textAlign: 'center', color: '#dc2626' }}>{t('reports.net_profit_report.s1', 'تعذر تحميل تقرير صافي الربح')}</div>;
+    const detail = query.error instanceof Error && query.error.message ? ` (${query.error.message})` : '';
+    return <div style={{ padding: '24px', textAlign: 'center', color: '#dc2626' }}>{t('reports.net_profit_report.s1', 'تعذر تحميل تقرير صافي الربح')}{detail}</div>;
   }
 
   const reps = repsQuery.data || [];
   const lines = query.data.lines;
-  const rows: Array<{ label: string; value: number; sign: 1 | -1; bold?: boolean; note?: string }> = [
+  /* INV-REPORTS-OPERATING-MATERIALS-6900: the two `sub` rows break the
+  expenses total out — recorded expenses + مواد تشغيل مصروفة (6900) =
+  expensesTotal. They are detail rows (muted, indented), not extra
+  deductions: the parent المصروفات row already carries the full
+  amount, so a reader must never add the sub-rows to it again. */
+  const operatingMaterialsTotal = lines.operatingMaterialsTotal ?? 0;
+  const recordedExpensesTotal = lines.recordedExpensesTotal ?? lines.expensesTotal - operatingMaterialsTotal;
+  const rows: Array<{ label: string; value: number; sign: 1 | -1; bold?: boolean; note?: string; sub?: boolean }> = [
     { label: t('reports.net_profit_report.s2', 'الإيرادات (صافي بعد الخصومات)'), value: lines.revenue, sign: 1 },
     { label: t('reports.net_profit_report.s3', 'ضريبة المبيعات'), value: lines.salesTaxTotal, sign: -1 },
     { label: t('reports.net_profit_report.s4', 'المرتجعات (صافي بعد الضريبة)'), value: lines.returnsNetOfTax, sign: -1 },
@@ -62,6 +84,8 @@ export function NetProfitReportSection({ from, to }: { from?: string; to?: strin
     { label: t('reports.net_profit_report.s7', 'تكلفة البضاعة المباعة'), value: lines.cogs, sign: -1 },
     { label: t('reports.net_profit_report.s8', 'مجمل الربح'), value: lines.grossProfit, sign: 1, bold: true },
     { label: t('reports.net_profit_report.s9', 'المصروفات'), value: lines.expensesTotal, sign: -1 },
+    { label: t('reports.net_profit_report.s13', 'منها: المصروفات المسجلة'), value: recordedExpensesTotal, sign: -1, note: 'info', sub: true },
+    { label: lines.operatingMaterialsLabel ?? 'مواد تشغيل مصروفة (6900)', value: operatingMaterialsTotal, sign: -1, note: 'info', sub: true },
     { label: t('reports.net_profit_report.s10', 'صافي الربح التشغيلي'), value: lines.netOperatingProfit, sign: 1, bold: true },
   ];
 
@@ -101,10 +125,11 @@ export function NetProfitReportSection({ from, to }: { from?: string; to?: strin
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 padding: '9px 4px',
+                paddingInlineStart: row.sub ? '20px' : '4px',
                 borderBottom: '1px solid #f1f5f9',
                 fontWeight: row.bold ? 800 : 600,
                 color: row.note === 'info' ? '#64748b' : '#0f172a',
-                fontSize: row.bold ? '14px' : '13px',
+                fontSize: row.bold ? '14px' : row.sub ? '12.5px' : '13px',
                 background: row.bold ? '#f8fafc' : 'transparent',
               }}
             >
@@ -114,6 +139,11 @@ export function NetProfitReportSection({ from, to }: { from?: string; to?: strin
               </span>
             </div>
           ))}
+        </div>
+        <div style={{ marginTop: '10px', fontSize: '12px' }}>
+          <Link to="/reports/treasury" style={{ color: '#170e5e', fontWeight: 700 }}>
+            {t('reports.net_profit_report.s14', 'عرض تفصيل المصروفات (مسجلة + مواد تشغيل 6900) في الخزنة والربحية')}
+          </Link>
         </div>
       </div>
 
