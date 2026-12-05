@@ -5,6 +5,11 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings.util';
+import {
+  collectPackagingUnits,
+  pickDefaultPackagingUnit,
+  type PackagingUnit,
+} from '../../../common/utils/packaging-units.util';
 import { InventoryScopeService } from './inventory-scope.service';
 import { InventoryTransferService } from './inventory-transfer.service';
 import {
@@ -130,22 +135,34 @@ export class InventoryReplenishmentService {
       }
     }
 
-    // 5. Fetch packaging units (cartons / packs)
+    // 5. Fetch packaging units (cartons / packs). INV-VAN-PACKAGING-UNITS-ALL:
+    // rounding uses the sale-default pack when marked, else the LARGEST
+    // pack — the old smallest-factor pick rounded to the middle unit
+    // (علبة) and hid the carton the warehouse actually ships.
     const unitsRows = await this.db
       .selectFrom('product_units')
-      .select(['product_id', 'name', 'multiplier'])
+      .select(['product_id', 'name', 'multiplier', 'is_base_unit', 'is_sale_unit_default'])
       .where('tenant_id', '=', tenantId)
       .where('multiplier', '>', 1)
       .where('product_id', 'in', productIds)
       .orderBy('multiplier', 'asc')
       .execute();
 
-    const packagingUnitMap = new Map<number, { name: string; multiplier: number }>();
+    const packagingUnitsByProduct = new Map<number, PackagingUnit[]>();
     for (const u of unitsRows) {
       const pid = Number(u.product_id);
-      if (!packagingUnitMap.has(pid)) {
-        packagingUnitMap.set(pid, { name: u.name || 'كرتونة', multiplier: Number(u.multiplier || 1) });
-      }
+      const list = packagingUnitsByProduct.get(pid) || [];
+      list.push({
+        name: u.name || 'كرتونة',
+        multiplier: Number(u.multiplier || 1),
+        isSaleUnitDefault: Boolean(u.is_sale_unit_default),
+      });
+      packagingUnitsByProduct.set(pid, list);
+    }
+    const packagingUnitMap = new Map<number, { name: string; multiplier: number }>();
+    for (const [pid, units] of packagingUnitsByProduct) {
+      const chosen = pickDefaultPackagingUnit(collectPackagingUnits(units));
+      if (chosen) packagingUnitMap.set(pid, chosen);
     }
 
     // 6. Evaluate replenishment candidates with multi-warehouse awareness & purchase deadline

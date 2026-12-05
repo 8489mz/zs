@@ -260,6 +260,30 @@ async function main(): Promise<void> {
     assert.equal(result.cartonMultiplier, 12, 'the carton multiplier travels with the row');
   }
 
+  // 10b. INV-VAN-PACKAGING-UNITS-ALL: with علبة x6 + كرتونة x24 the
+  // service hands the engine the sale-default/largest pack, so a
+  // 7-unit need rounds to one 24-unit carton, not two 6-unit boxes.
+  {
+    const result = evaluateSmartShelfSuggestion(
+      baseInput({
+        shopStock: 0,
+        soldQty: 7,
+        reorderPoint: 0,
+        sourceStock: 100,
+        totalEnterpriseStock: 100,
+        packUnit: { name: 'كرتونة', multiplier: 24 },
+      }),
+    );
+    assert.ok(result);
+    assert.equal(result.suggestedQty, 24, '7 units round up to one 24-unit carton');
+    assert.equal(result.cartonName, 'كرتونة');
+    const src = readFileSync(SERVICE_PATH, 'utf8');
+    assert.ok(
+      src.includes('pickDefaultPackagingUnit(collectPackagingUnits(units))'),
+      'the service must choose the sale-default/largest pack, not the smallest factor',
+    );
+  }
+
   // 11. Service wiring: the service calls the engine, never the
   // old inline shop-scoped verdict, and the enterprise total uses
   // a has() lookup so a zero sum over existing location rows does

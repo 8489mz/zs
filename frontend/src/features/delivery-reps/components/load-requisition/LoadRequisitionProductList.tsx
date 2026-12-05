@@ -12,6 +12,7 @@ export interface LoadRequisitionProductListProps {
     product: DriverAvailableProduct,
     targetCartons: number,
     targetPieces: number,
+    chosenUnit?: { name: string; multiplier: number },
   ) => void;
   handleCatalogAdd: (product: DriverAvailableProduct) => void;
   handleCartonIncrement: (
@@ -107,11 +108,19 @@ export function LoadRequisitionProductList({
       {items.map((prod) => {
         const availQty = prod.availableQty ?? prod.totalStock;
         const isOutOfStock = availQty <= 0;
-        const mult = prod.packagingUnit?.multiplier || 1;
-        const isCartonItem = Boolean(prod.packagingUnit && mult > 1);
-
         // Current chosen quantity in lines
         const lineItem = lines.find((l) => Number(l.productId) === prod.id);
+        // INV-VAN-PACKAGING-UNITS-ALL: every packaging level is a choice
+        // (قطعة / علبة / كرتونة); the stepper counts in the chosen level.
+        const packagingUnits =
+          prod.packagingUnits && prod.packagingUnits.length > 0
+            ? prod.packagingUnits
+            : prod.packagingUnit
+              ? [prod.packagingUnit]
+              : [];
+        const effectiveUnit = lineItem?.packagingUnit || prod.packagingUnit;
+        const mult = effectiveUnit?.multiplier || 1;
+        const isCartonItem = Boolean(effectiveUnit && mult > 1);
         const totalChosen = lineItem ? lineItem.qty : 0;
         const currentCartons = lineItem?.cartons ?? (isCartonItem ? Math.floor(totalChosen / mult) : 0);
         const currentPieces = lineItem?.pieces ?? (isCartonItem ? totalChosen % mult : totalChosen);
@@ -194,7 +203,7 @@ export function LoadRequisitionProductList({
                 {!isOutOfStock ? (
                   isCartonItem ? (
                     <>
-                      {availCartons} {prod.packagingUnit?.name} {availPieces > 0 ? `+ ${availPieces}ق` : ''} ({availQty}{t('delivery_reps.driver_new_load_requisition_view.s17', "ق)")}
+                      {availCartons} {effectiveUnit?.name} {availPieces > 0 ? `+ ${availPieces}ق` : ''} ({availQty}{t('delivery_reps.driver_new_load_requisition_view.s17', "ق)")}
                     </>
                   ) : (
                     `متاح: ${availQty} ${prod.unit}`
@@ -220,6 +229,41 @@ export function LoadRequisitionProductList({
                     {' — '}محجوز لـ: {prod.reservedHolds.map((h) => `${h.docNo} (${h.qty})`).join('، ')}
                   </span>
                 )}
+              </div>
+            )}
+
+            {packagingUnits.length > 1 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                {packagingUnits.map((u) => {
+                  const active = effectiveUnit?.name === u.name && effectiveUnit?.multiplier === u.multiplier;
+                  return (
+                    <button
+                      key={`${u.name}-${u.multiplier}`}
+                      type="button"
+                      disabled={isOutOfStock}
+                      onClick={() => {
+                        const total = lineItem ? lineItem.qty : 0;
+                        if (total > 0) {
+                          handleUpdateProductUnits(prod, Math.floor(total / u.multiplier), total % u.multiplier, u);
+                        } else {
+                          handleUpdateProductUnits(prod, 1, 0, u);
+                        }
+                      }}
+                      style={{
+                        border: `1px solid ${active ? '#170e5e' : '#cbd5e1'}`,
+                        backgroundColor: active ? '#170e5e' : '#f8fafc',
+                        color: active ? '#ffffff' : '#334155',
+                        borderRadius: '999px',
+                        padding: '2px 8px',
+                        fontSize: '10.5px',
+                        fontWeight: 800,
+                        cursor: isOutOfStock ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      {u.name} ×{u.multiplier}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -250,7 +294,7 @@ export function LoadRequisitionProductList({
                       }}
                     >
                       <PlusIcon size={12} />
-                      <span>{t('delivery_reps.driver_new_load_requisition_view.s19', "+ حجز")} {prod.packagingUnit?.name || t('delivery_reps.driver_new_load_requisition_view.s20', "كرتونة")}</span>
+                      <span>{t('delivery_reps.driver_new_load_requisition_view.s19', "+ حجز")} {effectiveUnit?.name || t('delivery_reps.driver_new_load_requisition_view.s20', "كرتونة")}</span>
                     </button>
                     <button
                       type="button"
@@ -311,7 +355,7 @@ export function LoadRequisitionProductList({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <CompactStepper
                       value={currentCartons}
-                      unitLabel={prod.packagingUnit?.name || t('delivery_reps.driver_new_load_requisition_view.s25', "كرتونة")}
+                      unitLabel={effectiveUnit?.name || t('delivery_reps.driver_new_load_requisition_view.s25', "كرتونة")}
                       onIncrement={() => handleCartonIncrement(prod, currentCartons, currentPieces)}
                       onDecrement={() => handleCartonDecrement(prod, currentCartons, currentPieces)}
                       onChange={(val) => handleUpdateProductUnits(prod, val, currentPieces)}

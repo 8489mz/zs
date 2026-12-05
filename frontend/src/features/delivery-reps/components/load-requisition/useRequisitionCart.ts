@@ -30,6 +30,7 @@ export interface UseRequisitionCartReturn {
     product: DriverAvailableProduct,
     targetCartons: number,
     targetPieces: number,
+    chosenUnit?: { name: string; multiplier: number },
   ) => void;
   handleCatalogAdd: (product: DriverAvailableProduct) => void;
   handleCartonIncrement: (
@@ -139,9 +140,15 @@ export function useRequisitionCart({
     product: DriverAvailableProduct,
     targetCartons: number,
     targetPieces: number,
+    chosenUnit?: { name: string; multiplier: number },
   ) => {
-    const mult = product.packagingUnit?.multiplier || 1;
-    const isCartonItem = Boolean(product.packagingUnit && mult > 1);
+    // INV-VAN-PACKAGING-UNITS-ALL: the pack the stepper counts in is the
+    // explicitly chosen level (e.g. علبة), else the line's existing
+    // level, else the product default — never silently the carton only.
+    const existingLine = lines.find((l) => Number(l.productId) === product.id);
+    const effectiveUnit = chosenUnit || existingLine?.packagingUnit || product.packagingUnit;
+    const mult = effectiveUnit?.multiplier || 1;
+    const isCartonItem = Boolean(effectiveUnit && mult > 1);
     let safeCartons = isCartonItem ? Math.max(0, targetCartons) : 0;
     let safePieces = Math.max(0, targetPieces);
     let totalQty = (safeCartons * mult) + safePieces;
@@ -207,7 +214,8 @@ export function useRequisitionCart({
         barcode: product.barcode || '',
         unitPrice: product.retailPrice || 0,
         unit: product.unit || 'قطعة',
-        packagingUnit: product.packagingUnit,
+        packagingUnit: effectiveUnit,
+        packagingUnits: product.packagingUnits,
         isWeight: Boolean(product.isWeight),
         cartons: isCartonItem ? safeCartons : undefined,
         pieces: isCartonItem ? safePieces : undefined,
@@ -228,7 +236,7 @@ export function useRequisitionCart({
         return [...prev, newLine];
       }
     });
-  }, [selectedWarehouseFilter, warehouses]);
+  }, [selectedWarehouseFilter, warehouses, lines]);
 
   // Stepper handlers
   const handleCatalogAdd = useCallback((product: DriverAvailableProduct) => {

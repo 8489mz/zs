@@ -36,6 +36,7 @@ export interface VanStockItem {
   hasActiveOffer?: boolean;
   offerBadge?: string;
   packagingUnit?: { name: string; multiplier: number };
+  packagingUnits?: { name: string; multiplier: number; isSaleUnitDefault?: boolean }[];
   availableUnits?: { id: number; name: string; multiplier: number; isBase: boolean }[];
   earliestExpiryDate?: string | null;
   batchNumber?: string | null;

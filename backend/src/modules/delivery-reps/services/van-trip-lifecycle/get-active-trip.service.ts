@@ -16,6 +16,7 @@ import { loadVanStockCountCeilingInputs, physicalCountCeiling } from './van-stoc
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/money-minor-units.engine';
 import { type VanTripLifecycleDeps, type VanStockItem, type VanTripSummary } from './van-trip-types';
+import { collectPackagingUnits, pickDefaultPackagingUnit } from '../../../../common/utils/packaging-units.util';
 
 @Injectable()
 export class GetActiveTripService {
@@ -285,7 +286,7 @@ export class GetActiveTripService {
         ? await Promise.all([
             this.anyDb
               .selectFrom('product_units')
-              .select(['id', 'product_id', 'name', 'multiplier', 'is_base_unit'])
+              .select(['id', 'product_id', 'name', 'multiplier', 'is_base_unit', 'is_sale_unit_default'])
               .where('product_id', 'in', prodIds)
               .orderBy('multiplier', 'asc')
               .execute(),
@@ -322,6 +323,7 @@ export class GetActiveTripService {
         name: u.name,
         multiplier: Number(u.multiplier || 1),
         isBase: Boolean(u.is_base_unit) || Number(u.multiplier) === 1,
+        isSaleUnitDefault: Boolean(u.is_sale_unit_default),
       });
     }
 
@@ -424,7 +426,8 @@ export class GetActiveTripService {
       const baseRetail = Number(r.retailPrice || 0);
       const offer = offersByProdId.get(pid);
       const availUnits = unitsByProdId.get(pid) || [];
-      const packUnitObj = availUnits.find((u) => u.multiplier > 1);
+      const packagingUnits = collectPackagingUnits(availUnits);
+      const packUnitObj = pickDefaultPackagingUnit(packagingUnits);
       let effectiveRetail = baseRetail;
       let discountPerUnit = 0;
       let offerBadge: string | undefined;
@@ -504,7 +507,8 @@ export class GetActiveTripService {
         // unitName stays the packaging name for the cart/picker, which
         // legitimately sells in cartons.
         stockUnitName: availUnits.find((u) => u.isBase)?.name || 'قطعة',
-        packagingUnit: packUnitObj ? { name: packUnitObj.name, multiplier: packUnitObj.multiplier } : undefined,
+        packagingUnit: packUnitObj,
+        packagingUnits,
         availableUnits: availUnits.length > 0 ? availUnits : undefined,
         earliestExpiryDate: expiryInfo.earliestExpiryDate,
         batchNumber: rawBatchNo ? String(rawBatchNo) : null,

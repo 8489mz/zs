@@ -18,6 +18,11 @@ import {
   type VanLoadPendingHold,
 } from './van-load-availability.helper';
 import { evaluateBatchExpiryStatus } from '../rep-target.engine';
+import {
+  collectPackagingUnits,
+  pickDefaultPackagingUnit,
+  type PackagingUnit,
+} from '../../../common/utils/packaging-units.util';
 
 @Injectable()
 export class VanRequisitionsService {
@@ -317,7 +322,7 @@ export class VanRequisitionsService {
 
       const unitRows = await this.anyDb
         .selectFrom('product_units')
-        .select(['product_id', 'name', 'multiplier', 'is_base_unit'])
+        .select(['product_id', 'name', 'multiplier', 'is_base_unit', 'is_sale_unit_default'])
         .where('tenant_id', '=', tenantId)
         .where('product_id', 'in', pids)
         .orderBy('multiplier', 'desc')
@@ -328,6 +333,7 @@ export class VanRequisitionsService {
         {
           baseUnitName: string;
           packagingUnit?: { name: string; multiplier: number };
+          packagingUnits: PackagingUnit[];
           isWeight: boolean;
         }
       >();
@@ -336,7 +342,7 @@ export class VanRequisitionsService {
         const pid = Number(u.product_id);
         let entry = unitsMap.get(pid);
         if (!entry) {
-          entry = { baseUnitName: 'قطعة', isWeight: false };
+          entry = { baseUnitName: 'قطعة', isWeight: false, packagingUnits: [] };
           unitsMap.set(pid, entry);
         }
         const mult = Number(u.multiplier || 1);
@@ -358,16 +364,19 @@ export class VanRequisitionsService {
             entry.isWeight = true;
           }
         } else if (mult > 1) {
-          if (
-            !entry.packagingUnit ||
-            name.includes('كرتون') ||
-            name.includes('صندوق') ||
-            name.includes('طرد') ||
-            name.includes('شيكارة')
-          ) {
-            entry.packagingUnit = { name: name || 'كرتونة', multiplier: mult };
-          }
+          // INV-VAN-PACKAGING-UNITS-ALL: keep every packaging level;
+          // the legacy single unit is derived after the loop.
+          entry.packagingUnits.push({
+            name: name || 'كرتونة',
+            multiplier: mult,
+            isSaleUnitDefault: Boolean(u.is_sale_unit_default),
+          });
         }
+      }
+
+      for (const entry of unitsMap.values()) {
+        entry.packagingUnits = collectPackagingUnits(entry.packagingUnits);
+        entry.packagingUnit = pickDefaultPackagingUnit(entry.packagingUnits);
       }
 
       for (const r of parsedRows) {
@@ -455,6 +464,7 @@ export class VanRequisitionsService {
             reservedHolds: reservedHoldsFor(reservedHoldsByProduct, pid, Number(r.sourceWarehouseId)),
             unitName: baseName,
             packagingUnit: packUnit,
+            packagingUnits: uInfo?.packagingUnits || [],
             isWeight,
             cartons,
             pieces,
@@ -815,6 +825,7 @@ export class VanRequisitionsService {
       {
         baseUnitName: string;
         packagingUnit?: { name: string; multiplier: number };
+        packagingUnits: PackagingUnit[];
         isWeight: boolean;
       }
     >();
@@ -831,7 +842,7 @@ export class VanRequisitionsService {
       const [unitRows, batchRows, genericBatchRows, balanceRows, pendingReqRows] = await Promise.all([
         this.anyDb
           .selectFrom('product_units')
-          .select(['product_id', 'name', 'multiplier', 'is_base_unit'])
+          .select(['product_id', 'name', 'multiplier', 'is_base_unit', 'is_sale_unit_default'])
           .where('tenant_id', '=', tenantId)
           .where('product_id', 'in', productIds)
           .orderBy('multiplier', 'desc')
@@ -915,7 +926,7 @@ export class VanRequisitionsService {
         const pid = Number(u.product_id);
         let entry = unitsMap.get(pid);
         if (!entry) {
-          entry = { baseUnitName: 'قطعة', isWeight: false };
+          entry = { baseUnitName: 'قطعة', isWeight: false, packagingUnits: [] };
           unitsMap.set(pid, entry);
         }
         const mult = Number(u.multiplier || 1);
@@ -937,16 +948,19 @@ export class VanRequisitionsService {
             entry.isWeight = true;
           }
         } else if (mult > 1) {
-          if (
-            !entry.packagingUnit ||
-            name.includes('كرتون') ||
-            name.includes('صندوق') ||
-            name.includes('طرد') ||
-            name.includes('شيكارة')
-          ) {
-            entry.packagingUnit = { name: name || 'كرتونة', multiplier: mult };
-          }
+          // INV-VAN-PACKAGING-UNITS-ALL: keep every packaging level;
+          // the legacy single unit is derived after the loop.
+          entry.packagingUnits.push({
+            name: name || 'كرتونة',
+            multiplier: mult,
+            isSaleUnitDefault: Boolean(u.is_sale_unit_default),
+          });
         }
+      }
+
+      for (const entry of unitsMap.values()) {
+        entry.packagingUnits = collectPackagingUnits(entry.packagingUnits);
+        entry.packagingUnit = pickDefaultPackagingUnit(entry.packagingUnits);
       }
 
       for (const [pid, entry] of summarizeProductBalances(balanceRows || [])) {
@@ -1047,6 +1061,7 @@ export class VanRequisitionsService {
         retailPrice: Number(p.retail_price || 0),
         unit: baseUnit,
         packagingUnit: unitInfo?.packagingUnit,
+        packagingUnits: unitInfo?.packagingUnits || [],
         isWeight,
         totalStock,
         onHandQty: totalStock,

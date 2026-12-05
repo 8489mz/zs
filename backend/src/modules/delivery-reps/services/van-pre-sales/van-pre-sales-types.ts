@@ -38,6 +38,7 @@ export interface PreSalesCatalogItem {
   categoryId?: number | null;
   categoryName?: string | null;
   packagingUnit?: { name: string; multiplier: number } | null;
+  packagingUnits?: Array<{ name: string; multiplier: number; isSaleUnitDefault?: boolean }>;
   units: Array<{
     id: number;
     name: string;

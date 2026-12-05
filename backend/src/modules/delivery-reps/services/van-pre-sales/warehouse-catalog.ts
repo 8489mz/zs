@@ -4,6 +4,7 @@ import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../.
 import { listRepUsableWarehouseScope, assertWarehouseInRepScope } from '../van-common.util';
 import { queryReservedHoldsGrouped, reservedHoldsFor } from '../van-load-availability.helper';
 import type { ListWarehouseCatalogQuery, ListWarehouseCatalogResult, PreSalesCatalogItem } from './van-pre-sales-types';
+import { collectPackagingUnits, pickDefaultPackagingUnit } from '../../../../common/utils/packaging-units.util';
 
 export class WarehouseCatalogSlice {
   constructor(private readonly db: Kysely<Database>) {}
@@ -297,8 +298,9 @@ export class WarehouseCatalogSlice {
         isSaleDefault: u.isSaleUnitDefault,
       }));
       const activeOffers = offersByProduct.get(pid) || [];
-      const packUnit = productUnits.find((u) => Number(u.multiplier) > 1);
-      const packagingUnit = packUnit ? { name: packUnit.name, multiplier: Number(packUnit.multiplier) } : null;
+      // INV-VAN-PACKAGING-UNITS-ALL: every packaging level, not the first.
+      const packagingUnits = collectPackagingUnits(productUnits);
+      const packagingUnit = pickDefaultPackagingUnit(packagingUnits) ?? null;
 
       return {
         id: pid,
@@ -327,6 +329,7 @@ export class WarehouseCatalogSlice {
         categoryId: p.category_id ? Number(p.category_id) : null,
         categoryName: (p.category_name || '').trim() || 'عام',
         packagingUnit,
+        packagingUnits,
         units: productUnits,
         activeOffers,
         offers: activeOffers,

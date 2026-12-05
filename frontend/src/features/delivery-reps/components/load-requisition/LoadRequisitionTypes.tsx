@@ -10,6 +10,7 @@ export interface RequisitionLineItem {
   unitPrice: number;
   unit: string;
   packagingUnit?: { name: string; multiplier: number };
+  packagingUnits?: { name: string; multiplier: number; isSaleUnitDefault?: boolean }[];
   isWeight?: boolean;
   cartons?: number;
   pieces?: number;

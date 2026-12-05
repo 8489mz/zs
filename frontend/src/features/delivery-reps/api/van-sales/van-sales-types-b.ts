@@ -259,6 +259,7 @@ export interface RequisitionItemRecord {
   cartonMultiplier?: number;
   packagingUnitName?: string;
   packagingUnit?: { name: string; multiplier: number };
+  packagingUnits?: { name: string; multiplier: number; isSaleUnitDefault?: boolean }[];
   isWeight?: boolean;
   cartons?: number;
   pieces?: number;
@@ -339,6 +340,7 @@ export interface DriverAvailableProduct {
   reservedHolds?: VanLoadReservedHold[];
   warehouseStocks: DriverProductStock[];
   packagingUnit?: { name: string; multiplier: number };
+  packagingUnits?: { name: string; multiplier: number; isSaleUnitDefault?: boolean }[];
   isWeight?: boolean;
   supplierId?: number;
   supplierName?: string;
