@@ -31,6 +31,14 @@ export function PreSalesConsolidateDialog({
   setShowConsolidateDialog,
 }: PreSalesConsolidateDialogProps) {
   const { t } = useTranslation();
+  // A23: converted orders in the current list are NOT part of this
+  // aggregation — conversion already dispensed their goods (invoice
+  // or an earlier permit), so loading them again would dispense the
+  // same goods twice. Surface that instead of silently counting
+  // fewer orders than the supervisor sees in the list.
+  const excludedConvertedOrders = orders.filter(
+    (o) => o.status === 'converted' && !selectedOrderIds.includes(o.id),
+  );
   return (
     <StandardDialog
       open={true}
@@ -83,6 +91,22 @@ export function PreSalesConsolidateDialog({
             </strong>
           </div>
         </div>
+
+        {excludedConvertedOrders.length > 0 ? (
+          <div
+            style={{
+              backgroundColor: '#fffbeb',
+              border: '1px solid #fde68a',
+              borderRadius: '10px',
+              padding: '10px 12px',
+              fontSize: '12px',
+              color: '#92400e',
+            }}
+          >
+            الطلبات المحولة ({excludedConvertedOrders.map((o) => `#${o.orderNumber}`).join('، ')}) لن تدخل إذن
+            التحميل لأنها نُفذت وصُرفت بضاعتها بالفعل، وإدراجها يصرف البضاعة مرتين.
+          </div>
+        ) : null}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
           <label style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>

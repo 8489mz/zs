@@ -196,8 +196,12 @@ export type ConsolidatePreSalesOrdersResult = {
   ok: boolean;
   requisitionId: number;
   docNo: string;
+  /** Same number as docNo, under the name the admin toast reads. */
+  requisitionDocNo: string;
   consolidatedOrdersCount: number;
   itemsCount: number;
+  /** Same count as itemsCount, under the name the admin toast reads. */
+  totalDistinctItems: number;
   targetRepId: number;
   targetRepName: string;
 };
@@ -205,6 +209,11 @@ export type ConsolidatePreSalesOrdersResult = {
 export type ConvertPreSalesOrderResult = {
   ok: boolean;
   orderId: number;
+  /** Real order number, under the name the admin toast reads. */
+  orderNumber: string;
   saleId: number;
   docNo: string | null;
+  /** Same number as docNo, under the name the admin toast reads. */
+  invoiceDocNo: string | null;
+  totalAmount: number;
 };

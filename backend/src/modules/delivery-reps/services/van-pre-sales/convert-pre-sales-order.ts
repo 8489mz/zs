@@ -274,11 +274,18 @@ export class ConvertPreSalesOrderSlice {
         .execute();
     });
 
+    // A23: the admin toast reads orderNumber/invoiceDocNo (the FE API
+    // type has always declared them); returning only docNo rendered
+    // "#undefined" twice. Return both names, docNo kept for callers
+    // that already read it.
     return {
       ok: true,
       orderId,
+      orderNumber: String(order.order_number || ''),
       saleId,
       docNo,
+      invoiceDocNo: docNo,
+      totalAmount,
     };
   }
 }

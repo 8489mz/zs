@@ -73,12 +73,28 @@ export class ConsolidatePreSalesOrdersSlice {
 
       const nonApproved = orders.filter((o: any) => o.status !== 'approved');
       if (nonApproved.length > 0) {
-        const nums = nonApproved.map((o: any) => o.order_number).join('، ');
-        throw new AppError(
-          `يجب أن تكون كافة الطلبات المحددة في حالة (معتمد) قبل التجميع. الطلبات غير المعتمدة: ${nums}`,
-          'ORDERS_NOT_APPROVED',
-          400,
-        );
+        // A23: a converted order is excluded from load-permit
+        // aggregation BY DESIGN, and the refusal must say so.
+        // Conversion is terminal and already dispensed the goods —
+        // either as a wholesale invoice sale (sale_id set, stock out
+        // of the warehouse) or into an earlier load permit — so
+        // loading it again would dispense the same goods twice.
+        // Silently dropping it from the count (the old frontend
+        // aggregation) read as a lost order; name it and the reason.
+        const converted = nonApproved.filter((o: any) => o.status === 'converted');
+        const others = nonApproved.filter((o: any) => o.status !== 'converted');
+        const parts: string[] = [];
+        if (converted.length > 0) {
+          const nums = converted.map((o: any) => o.order_number).join('، ');
+          parts.push(
+            `الطلبات المحولة لن تدخل إذن التحميل لأنها نُفذت وصُرفت بضاعتها بالفعل، وإدراجها يصرف البضاعة مرتين: ${nums}`,
+          );
+        }
+        if (others.length > 0) {
+          const nums = others.map((o: any) => o.order_number).join('، ');
+          parts.push(`يجب أن تكون كافة الطلبات المحددة في حالة (معتمد) قبل التجميع. الطلبات غير المعتمدة: ${nums}`);
+        }
+        throw new AppError(parts.join(' — '), 'ORDERS_NOT_APPROVED', 400);
       }
 
       const orderItems = await trxAny
@@ -257,8 +273,13 @@ export class ConsolidatePreSalesOrdersSlice {
         ok: true,
         requisitionId: Number(insertedReq.id),
         docNo,
+        // A23: aliases under the names the admin toast reads
+        // (requisitionDocNo/totalDistinctItems); docNo/itemsCount
+        // kept for existing callers.
+        requisitionDocNo: docNo,
         consolidatedOrdersCount: orders.length,
         itemsCount: consolidatedItems.length,
+        totalDistinctItems: consolidatedItems.length,
         targetRepId,
         targetRepName: String(rep.name || ''),
       };

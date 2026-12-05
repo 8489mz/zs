@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
 import {
@@ -159,6 +159,22 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps }
   };
 
   const approvedOrders = orders.filter((o) => o.status === 'approved');
+
+  // A23: an order selected while approved may since have been
+  // converted (invoice/permit dispensed its goods). Drop such stale
+  // selections so the dialog count/total never include a converted
+  // order the permit aggregation must exclude. Only ids visible in
+  // the current list are pruned — selections outside the current
+  // filter are untouched.
+  useEffect(() => {
+    setSelectedOrderIds((prev) => {
+      const next = prev.filter((id) => {
+        const visible = orders.find((o) => o.id === id);
+        return !visible || visible.status === 'approved';
+      });
+      return next.length === prev.length ? prev : next;
+    });
+  }, [orders]);
 
   const toggleSelectOrder = (orderId: number) => {
     setSelectedOrderIds((prev) =>
