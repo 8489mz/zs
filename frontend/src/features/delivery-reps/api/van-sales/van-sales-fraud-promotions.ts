@@ -58,6 +58,10 @@ export const vanFraudPromotionsApi = {
   }> => {
     return http(`/api/driver-portal/van-sales/customers/${customerId}/suggested-order`, {
       headers: getDriverAuthHeaders(),
+      // Interactive button: a hung request must surface the error
+      // toast and re-enable the button instead of leaving it
+      // silently disabled for the default 30s request timeout.
+      timeoutMs: 15_000,
     });
   },
 

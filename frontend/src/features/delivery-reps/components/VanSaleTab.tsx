@@ -204,6 +204,11 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
       }
       let addedCount = 0;
       let missingStockCount = 0;
+      // Every outcome of this button must speak: a press that adds
+      // nothing because the usual order is already in the cart, and
+      // each line the van cannot fill (named, with the van qty),
+      // instead of a silent no-op or a bare missing count.
+      const missingStockLines: string[] = [];
       for (const item of res.items) {
         const invItem = inventory.find((inv) => inv.productId === item.productId);
         if (invItem && invItem.qty > 0 && onAddToCart) {
@@ -217,6 +222,7 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
           const maxInSaleUnit = Math.floor(invItem.qty / mult);
           if (maxInSaleUnit <= 0) {
             missingStockCount++;
+            missingStockLines.push(`${item.productName || invItem.productName} (متاح بالسيارة: ${invItem.qty})`);
             continue;
           }
           const qtyToAdd = Math.min(maxInSaleUnit, item.suggestedQty || 1);
@@ -233,13 +239,17 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
           }
         } else if (!invItem || invItem.qty <= 0) {
           missingStockCount++;
+          missingStockLines.push(`${item.productName || `صنف #${item.productId}`} (متاح بالسيارة: ${invItem?.qty ?? 0})`);
         }
       }
       if (addedCount > 0) {
         toast.success(`تم إدراج ${addedCount} أصناف من الطلب المعتاد للعميل بالسلة بنجاح`);
       }
       if (missingStockCount > 0) {
-        toast.warning(`يوجد ${missingStockCount} أصناف من الطلب المعتاد غير متوفرة في سيارة التوزيع حالياً`);
+        toast.warning(`يوجد ${missingStockCount} أصناف من الطلب المعتاد غير متوفرة في سيارة التوزيع حالياً: ${missingStockLines.join('، ')}`);
+      }
+      if (addedCount === 0 && missingStockCount === 0) {
+        toast.info('الطلب المعتاد موجود بالسلة بالفعل');
       }
     } catch (err: any) {
       toast.error(err?.message || 'تعذر جلب الطلب المعتاد للعميل');

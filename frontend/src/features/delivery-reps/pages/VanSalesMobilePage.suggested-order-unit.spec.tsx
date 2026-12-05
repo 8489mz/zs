@@ -20,7 +20,15 @@
  * 2 cartons the van can fill are added (1800.00), not 5 pieces.
  * (3) previous order 2 cartons, van stock 5 pieces (less than one
  * full carton) -> nothing is added and the missing-stock warning
- * fires; the cart stays empty instead of silently adding pieces.
+ * fires, naming the product and the van qty; the cart stays empty
+ * instead of silently adding pieces. (4) a second press with the
+ * usual order already in the cart -> an explicit info toast says
+ * so and the cart is not doubled (pre-fix this press was a silent
+ * no-op). (5) van stock 0 (the product is absent from the trip
+ * inventory) -> the warning names the product with van qty 0 and
+ * the cart stays empty. (6) the suggested-order request fails
+ * (403) -> the error toast fires, the cart stays empty and the
+ * button is re-enabled for a retry.
  *
  * The page is rendered for real with its data layer stubbed at the
  * module boundary; the rep picks the customer through the sale tab
@@ -299,8 +307,64 @@ describe('VanSalesMobilePage repeat usual order keeps the previous order unit (I
     await loadSuggestedOrder();
 
     await waitFor(() => expect(vi.mocked(toast.warning)).toHaveBeenCalled());
+    // The warning names the line the van cannot fill and its van
+    // qty, not a bare count.
+    expect(vi.mocked(toast.warning)).toHaveBeenCalledWith(expect.stringContaining(`${PRODUCT_NAME} (متاح بالسيارة: 5)`));
     // The cart stays empty: no checkout button at all — the old code
     // silently added 2 pieces instead.
     expect(screen.queryByText(/إتمام البيع والسداد/)).toBeNull();
+  });
+
+  it('(4) second press with the usual order already in the cart: explicit info toast, cart not doubled', async () => {
+    mockGetActiveTrip.mockResolvedValue(activeTripResponse([saleItem(24)]));
+    mockGetCustomerSuggestedOrder.mockResolvedValue(suggestedOrderResponse(2, 24));
+    renderPage();
+    await pickCustomer();
+    await screen.findByText('تغيير العميل');
+    await loadSuggestedOrder();
+    await screen.findByText('إتمام البيع والسداد (1800.00 ج.م)');
+
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(toast.info).mockClear();
+    vi.mocked(toast.warning).mockClear();
+    await loadSuggestedOrder();
+
+    // Pre-fix this press added nothing and said nothing.
+    await waitFor(() => expect(vi.mocked(toast.info)).toHaveBeenCalledWith('الطلب المعتاد موجود بالسلة بالفعل'));
+    expect(vi.mocked(toast.success)).not.toHaveBeenCalledWith(expect.stringContaining('تم إدراج'));
+    expect(vi.mocked(toast.warning)).not.toHaveBeenCalled();
+    expect(screen.getByText('إتمام البيع والسداد (1800.00 ج.م)')).toBeTruthy();
+  });
+
+  it('(5) van stock 0: the warning names the product with van qty 0 and the cart stays empty', async () => {
+    // The active-trip inventory filters qty > 0, so a product with
+    // no van stock is absent from it entirely.
+    mockGetActiveTrip.mockResolvedValue(activeTripResponse([]));
+    mockGetCustomerSuggestedOrder.mockResolvedValue(suggestedOrderResponse(1, 0));
+    renderPage();
+    await pickCustomer();
+    await screen.findByText('تغيير العميل');
+    await loadSuggestedOrder();
+
+    await waitFor(() => expect(vi.mocked(toast.warning)).toHaveBeenCalled());
+    expect(vi.mocked(toast.warning)).toHaveBeenCalledWith(expect.stringContaining(`${PRODUCT_NAME} (متاح بالسيارة: 0)`));
+    expect(vi.mocked(toast.success)).not.toHaveBeenCalledWith(expect.stringContaining('تم إدراج'));
+    expect(screen.queryByText(/إتمام البيع والسداد/)).toBeNull();
+  });
+
+  it('(6) suggested-order request fails with 403: error toast, empty cart, button re-enabled', async () => {
+    mockGetActiveTrip.mockResolvedValue(activeTripResponse([saleItem(24)]));
+    mockGetCustomerSuggestedOrder.mockRejectedValue(
+      Object.assign(new Error('هذا العميل غير مسند إليك'), { status: 403 }),
+    );
+    renderPage();
+    await pickCustomer();
+    await screen.findByText('تغيير العميل');
+    await loadSuggestedOrder();
+
+    await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith('هذا العميل غير مسند إليك'));
+    expect(screen.queryByText(/إتمام البيع والسداد/)).toBeNull();
+    const button = (await screen.findByText('تكرار الطلب المعتاد')).closest('button');
+    expect(button?.disabled).toBe(false);
   });
 });
