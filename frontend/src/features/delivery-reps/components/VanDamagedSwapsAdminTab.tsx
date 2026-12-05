@@ -7,6 +7,7 @@ import { StandardDialog } from '@/shared/components/StandardDialog';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { vanSalesApi, type VanDamagedSwapRecord } from '../api/van-sales.api';
 import { RefreshCwIcon, FileTextIcon } from '@/shared/components/icons/AppIcons';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: the supervisor review
 // queue for damaged-swap requests. A rep's submit only parks the
@@ -126,28 +127,28 @@ export function VanDamagedSwapsAdminTab() {
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#d97706', display: 'block' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s0', "طلبات استبدال قيد المراجعة والاعتماد")}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#b45309', display: 'block', marginTop: '4px' }}>
-            {pendingSwaps.length} <span style={{ fontSize: '13px', color: '#f59e0b' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s1', "طلب")}</span>
+            {resolveCountBadge({ isUnknown: isLoading, count: pendingSwaps.length })} <span style={{ fontSize: '13px', color: '#f59e0b' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s1', "طلب")}</span>
           </span>
         </div>
 
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#dc2626', display: 'block' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s2', "كمية البديل المطلوب صرفها")}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#991b1b', display: 'block', marginTop: '4px' }}>
-            {pendingReplacementQty} <span style={{ fontSize: '13px', color: '#fca5a5' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s3', "قطعة")}</span>
+            {resolveCountBadge({ isUnknown: isLoading, count: pendingReplacementQty })} <span style={{ fontSize: '13px', color: '#fca5a5' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s3', "قطعة")}</span>
           </span>
         </div>
 
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#16a34a', display: 'block' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s4', "إجمالي الطلبات المعتمدة والمنفذة")}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#15803d', display: 'block', marginTop: '4px' }}>
-            {approvedSwaps.length} <span style={{ fontSize: '13px', color: '#86efac' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s5', "طلب")}</span>
+            {resolveCountBadge({ isUnknown: isLoading, count: approvedSwaps.length })} <span style={{ fontSize: '13px', color: '#86efac' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s5', "طلب")}</span>
           </span>
         </div>
 
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#170e5e', display: 'block' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s6', "إجمالي الطلبات المرفوضة")}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#170e5e', display: 'block', marginTop: '4px' }}>
-            {rejectedSwaps.length} <span style={{ fontSize: '13px', color: '#a5b4fc' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s7', "طلب")}</span>
+            {resolveCountBadge({ isUnknown: isLoading, count: rejectedSwaps.length })} <span style={{ fontSize: '13px', color: '#a5b4fc' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s7', "طلب")}</span>
           </span>
         </div>
       </div>

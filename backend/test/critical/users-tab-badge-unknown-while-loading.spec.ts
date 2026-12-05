@@ -2,10 +2,16 @@
 // @ts-nocheck
 /*
  * New file: backend/test/critical/users-tab-badge-unknown-while-loading.spec.ts
- * Pins INV-USERS-TAB-BADGE-UNKNOWN-WHILE-LOADING, driving the REAL gate
- * in frontend/src/features/settings/components/user-management/
- * users-tab-badge.ts (imported from production code) plus source pins
- * on the user-management section that renders the badge.
+ * Pins INV-USERS-TAB-BADGE-UNKNOWN-WHILE-LOADING, driving the REAL
+ * shared gate in frontend/src/shared/utils/count-badge.ts (imported
+ * from production code; Round 10 P2-4 extracted it from the
+ * users-tab badge gate, which now delegates to it) plus source pins
+ * on that delegation and on the user-management section that
+ * renders the badge. The delegating module itself cannot be
+ * runtime-imported here: its extensionless relative import is
+ * bundler resolution, which plain Node ESM refuses — so the
+ * mapping is pinned by its exact source expression (§8) and the
+ * decision it delegates to is executed directly (§1-§7).
  *
  * NOTE on the @ts-nocheck above: this spec runs under plain Node, not
  * ts-node, because the frontend package is ESM ("type": "module") and
@@ -29,17 +35,20 @@
  * the tenant had no users at all.
  *
  * WHAT THIS PINS:
- * Gate truth table (hasResolvedData, isError, totalItems):
- * 1. (false, false, 0) -> '—': THE BUG — the query has not resolved
- *    yet, so the count is unknown, never 0.
- * 2. (false, true, 0) -> '—': a first-load error never claims 0.
- * 3. (true, false, 0) -> 0: a genuinely measured zero still shows 0.
- * 4. (true, false, 1) -> 1: a settled count of one shows as 1.
- * 5. (true, false, 5) -> 5: a settled count shows as-is.
- * 6. (true, true, 5) -> '—': an error after a settled count does not
- *    keep presenting the stale count as if it were current.
- * 7. (true, true, 0) -> '—': an error with a zero summary is
- *    unknown, not 0.
+ * Shared gate truth table (isUnknown, count) — the users wrapper
+ * maps (hasResolvedData, isError, totalItems) onto it as
+ * isUnknown = !hasResolvedData || isError, count = totalItems
+ * (pinned exactly in §8), so:
+ * 1. unresolved (unknown, 0) -> '—': THE BUG — the query has not
+ *    resolved yet, so the count is unknown, never 0.
+ * 2. first-load error (unknown, 0) -> '—': never claims 0.
+ * 3. resolved zero (known, 0) -> 0: a genuinely measured zero
+ *    still shows 0.
+ * 4. resolved one (known, 1) -> 1: a settled count of one shows 1.
+ * 5. resolved five (known, 5) -> 5: a settled count shows as-is.
+ * 6. error after settle (unknown, 5) -> '—': the stale count is
+ *    not presented as if it were current.
+ * 7. error with zero summary (unknown, 0) -> '—': unknown, not 0.
  * Section (source pins — the section itself is a React component, so
  * the wiring is pinned by reading its source):
  * 8. The section imports the gate and calls it with the query state
@@ -73,12 +82,13 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveUsersTabBadge } from '../../../frontend/src/features/settings/components/user-management/users-tab-badge.ts';
+import { resolveCountBadge } from '../../../frontend/src/shared/utils/count-badge.ts';
 
 const NEW_INV = 'INV-USERS-TAB-BADGE-UNKNOWN-WHILE-LOADING';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(HERE, '../../..');
 const SECTION = path.join(REPO_ROOT, 'frontend/src/features/settings/components/UserManagementSection.tsx');
+const USERS_BADGE = path.join(REPO_ROOT, 'frontend/src/features/settings/components/user-management/users-tab-badge.ts');
 const USERS_QUERY = path.join(REPO_ROOT, 'frontend/src/features/settings/hooks/useSettingsUsersPageQuery.ts');
 const USERS_SERVICE = path.join(REPO_ROOT, 'backend/src/modules/users/users.service.ts');
 const INVARIANTS = path.join(REPO_ROOT, 'ARCHITECTURE_INVARIANTS.md');
@@ -86,43 +96,54 @@ const INVARIANTS = path.join(REPO_ROOT, 'ARCHITECTURE_INVARIANTS.md');
 function main(): void {
   // §1-§7: gate truth table.
   assert.equal(
-    resolveUsersTabBadge({ hasResolvedData: false, isError: false, totalItems: 0 }),
+    resolveCountBadge({ isUnknown: true, count: 0 }),
     '—',
     'unresolved query shows an unknown badge, never 0 — the bug',
   );
   assert.equal(
-    resolveUsersTabBadge({ hasResolvedData: false, isError: true, totalItems: 0 }),
+    resolveCountBadge({ isUnknown: true, count: 0 }),
     '—',
     'a first-load error never claims 0 users',
   );
   assert.equal(
-    resolveUsersTabBadge({ hasResolvedData: true, isError: false, totalItems: 0 }),
+    resolveCountBadge({ isUnknown: false, count: 0 }),
     0,
     'a genuinely measured zero still shows as 0',
   );
   assert.equal(
-    resolveUsersTabBadge({ hasResolvedData: true, isError: false, totalItems: 1 }),
+    resolveCountBadge({ isUnknown: false, count: 1 }),
     1,
     'a settled count of one shows as 1',
   );
   assert.equal(
-    resolveUsersTabBadge({ hasResolvedData: true, isError: false, totalItems: 5 }),
+    resolveCountBadge({ isUnknown: false, count: 5 }),
     5,
     'a settled count shows as-is',
   );
   assert.equal(
-    resolveUsersTabBadge({ hasResolvedData: true, isError: true, totalItems: 5 }),
+    resolveCountBadge({ isUnknown: true, count: 5 }),
     '—',
     'an error after a settled count does not keep showing the stale count',
   );
   assert.equal(
-    resolveUsersTabBadge({ hasResolvedData: true, isError: true, totalItems: 0 }),
+    resolveCountBadge({ isUnknown: true, count: 0 }),
     '—',
     'an error with a zero summary is unknown, not 0',
   );
   console.log('  gate truth table passed');
 
-  // §8-§9: section source pins.
+  // §8-§9: delegation + section source pins.
+  const usersBadgeSrc = fs.readFileSync(USERS_BADGE, 'utf8');
+  assert.ok(
+    usersBadgeSrc.includes("from '../../../../shared/utils/count-badge'"),
+    'the users badge gate must import the shared count-badge gate',
+  );
+  assert.ok(
+    usersBadgeSrc.includes(
+      'return resolveCountBadge({ isUnknown: !input.hasResolvedData || input.isError, count: input.totalItems });',
+    ),
+    'the users badge gate must map unresolved-or-errored onto the shared unknown decision',
+  );
   const sectionSrc = fs.readFileSync(SECTION, 'utf8');
   assert.ok(
     sectionSrc.includes("from '@/features/settings/components/user-management/users-tab-badge'"),

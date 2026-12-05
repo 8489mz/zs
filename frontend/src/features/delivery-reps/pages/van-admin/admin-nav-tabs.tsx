@@ -5,6 +5,7 @@ import type { SetURLSearchParams } from 'react-router-dom';
 import type { VanDamagedSwapRecord, VanFieldReturnRecord, VanLoadRequisitionRecord } from '../../api/van-sales.api';
 import type { DeliveryRep } from '../../hooks/useVanSalesAdmin';
 import type { VanAdminTabKey } from './van-admin-types';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 export interface AdminNavTabsProps {
   activeTab: VanAdminTabKey;
@@ -15,6 +16,7 @@ export interface AdminNavTabsProps {
   setActiveTab: Dispatch<SetStateAction<VanAdminTabKey>>;
   setSearchParams: SetURLSearchParams;
   suspicionEventsCount: number;
+  isRepsLoading: boolean;
   vanDrivers: DeliveryRep[];
 }
 
@@ -27,6 +29,7 @@ export function AdminNavTabs({
   setActiveTab,
   setSearchParams,
   suspicionEventsCount,
+  isRepsLoading,
   vanDrivers,
 }: AdminNavTabsProps) {
   const { t } = useTranslation();
@@ -225,7 +228,7 @@ export function AdminNavTabs({
           {
             key: 'drivers' as const,
             label: t('delivery_reps.van_sales_admin_management_page.s15', "بيانات مناديب التوزيع"),
-            count: vanDrivers.length,
+            count: resolveCountBadge({ isUnknown: isRepsLoading, count: vanDrivers.length }),
             badgeBg: '#e2e8f0',
             badgeColor: '#334155',
             icon: <UsersIcon size={14} />,

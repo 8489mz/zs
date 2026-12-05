@@ -249,6 +249,7 @@ export default function VanSalesAdminManagementPage() {
         setActiveTab={setActiveTab}
         setSearchParams={setSearchParams}
         suspicionEventsCount={suspicionEventsCount}
+        isRepsLoading={isRepsLoading}
         vanDrivers={vanDrivers}
       />
 

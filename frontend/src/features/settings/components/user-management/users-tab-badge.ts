@@ -13,9 +13,13 @@
  * the query errored — and the settled count once the query resolves.
  * Across refetches the query keeps its previous data, so the badge
  * keeps showing the previous count instead of flashing unknown; a
- * genuinely measured 0 still shows as 0. Pure function, no imports;
- * imported identically by the section and by the backend pinning spec.
+ * genuinely measured 0 still shows as 0. The unknown decision
+ * itself lives in the shared count-badge gate (Round 10 P2-4
+ * extracted it for the van-admin badges/KPIs); this module only
+ * maps the users query state onto it.
  */
+
+import { resolveCountBadge } from '../../../../shared/utils/count-badge';
 
 /** Inputs to the ERP-users tab badge decision. */
 export interface UsersTabBadgeInput {
@@ -33,6 +37,5 @@ export interface UsersTabBadgeInput {
  * otherwise — including a genuinely measured 0.
  */
 export function resolveUsersTabBadge(input: UsersTabBadgeInput): number | '—' {
-  if (!input.hasResolvedData || input.isError) return '—';
-  return input.totalItems;
+  return resolveCountBadge({ isUnknown: !input.hasResolvedData || input.isError, count: input.totalItems });
 }
