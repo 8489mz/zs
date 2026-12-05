@@ -645,7 +645,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-POS-LINE-UNIT-PICKER/g) || []).length;
+    const guardCount = (guard.match(/INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -790,7 +790,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-POS-LINE-UNIT-PICKER/g)'),
+        src.includes('guard.match(/INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }
