@@ -225,27 +225,39 @@ const AUTH = { tenantId: 'tenant-a', accountId: 'account-a' } as never;
 
   // Treasury renders recorded + 6900 = total (never the blended total
   // alone) and cross-links to the net-profit tab.
-  assert.ok(treasurySrc.includes('report?.expenses.operatingMaterialsTotal'), 'treasury must read the 6900 split off report.expenses');
-  assert.ok(treasurySrc.includes('report?.expenses.recordedTotal'), 'treasury must read the recorded-expenses split off report.expenses');
+  assert.ok(
+    treasurySrc.includes('report?.expenses.operatingMaterialsTotal'),
+    'treasury must read the 6900 split off report.expenses',
+  );
+  assert.ok(
+    treasurySrc.includes('report?.expenses.recordedTotal'),
+    'treasury must read the recorded-expenses split off report.expenses',
+  );
   assert.ok(
     treasurySrc.includes('مواد تشغيل مصروفة (6900)') || treasurySrc.includes('operatingMaterialsLabel'),
     'treasury must render the 6900 line under its account label',
   );
-  assert.ok(treasurySrc.includes("to=\"/reports/net_profit\""), 'treasury must cross-link to the net-profit tab');
+  assert.ok(treasurySrc.includes('to="/reports/net_profit"'), 'treasury must cross-link to the net-profit tab');
 
   // Net-profit rows break out the same split beside the blended total,
   // and cross-link back to the treasury tab.
-  assert.ok(netProfitSrc.includes('lines.recordedExpensesTotal'), 'net-profit rows must render the recorded-expenses split');
+  assert.ok(
+    netProfitSrc.includes('lines.recordedExpensesTotal'),
+    'net-profit rows must render the recorded-expenses split',
+  );
   assert.ok(netProfitSrc.includes('lines.operatingMaterialsTotal'), 'net-profit rows must render the 6900 split');
   assert.ok(
     netProfitSrc.includes('مواد تشغيل مصروفة (6900)') || netProfitSrc.includes('operatingMaterialsLabel'),
     'net-profit must render the 6900 line under its account label',
   );
-  assert.ok(netProfitSrc.includes("to=\"/reports/treasury\""), 'net-profit must cross-link to the treasury tab');
+  assert.ok(netProfitSrc.includes('to="/reports/treasury"'), 'net-profit must cross-link to the treasury tab');
   // A missing range is "still loading", never the load-failed error:
   // before this package the section showed "تعذر تحميل تقرير صافي
   // الربح" whenever the summary had not delivered a range yet.
-  assert.ok(netProfitSrc.includes('if (!from || !to)'), 'net-profit must treat a missing range as loading, not as a load error');
+  assert.ok(
+    netProfitSrc.includes('if (!from || !to)'),
+    'net-profit must treat a missing range as loading, not as a load error',
+  );
 
   // Types carry the split under the backend field names exactly.
   for (const [name, src] of [
@@ -253,13 +265,31 @@ const AUTH = { tenantId: 'tenant-a', accountId: 'account-a' } as never;
     ['types/domain/reporting.ts', summaryTypeB],
   ] as const) {
     assert.ok(src.includes('recordedTotal'), `${name} ReportSummary.expenses must declare recordedTotal`);
-    assert.ok(src.includes('operatingMaterialsTotal'), `${name} ReportSummary.expenses must declare operatingMaterialsTotal`);
-    assert.ok(src.includes('operatingMaterialsAccountCode'), `${name} ReportSummary.expenses must declare operatingMaterialsAccountCode`);
+    assert.ok(
+      src.includes('operatingMaterialsTotal'),
+      `${name} ReportSummary.expenses must declare operatingMaterialsTotal`,
+    );
+    assert.ok(
+      src.includes('operatingMaterialsAccountCode'),
+      `${name} ReportSummary.expenses must declare operatingMaterialsAccountCode`,
+    );
   }
-  assert.ok(reportsApiSrc.includes('recordedExpensesTotal'), 'NetProfitReport.lines must declare recordedExpensesTotal');
-  assert.ok(reportsApiSrc.includes('operatingMaterialsTotal'), 'NetProfitReport.lines must declare operatingMaterialsTotal');
-  assert.ok(reportsApiSrc.includes('operatingMaterialsAccountCode'), 'NetProfitReport.lines must declare operatingMaterialsAccountCode');
-  assert.ok(reportsApiSrc.includes('operatingMaterialsLabel'), 'NetProfitReport.lines must declare operatingMaterialsLabel');
+  assert.ok(
+    reportsApiSrc.includes('recordedExpensesTotal'),
+    'NetProfitReport.lines must declare recordedExpensesTotal',
+  );
+  assert.ok(
+    reportsApiSrc.includes('operatingMaterialsTotal'),
+    'NetProfitReport.lines must declare operatingMaterialsTotal',
+  );
+  assert.ok(
+    reportsApiSrc.includes('operatingMaterialsAccountCode'),
+    'NetProfitReport.lines must declare operatingMaterialsAccountCode',
+  );
+  assert.ok(
+    reportsApiSrc.includes('operatingMaterialsLabel'),
+    'NetProfitReport.lines must declare operatingMaterialsLabel',
+  );
 
   // The summary query must run on the treasury + net-profit tabs: it
   // ran only on overview/sales/purchases, so on a direct landing the
