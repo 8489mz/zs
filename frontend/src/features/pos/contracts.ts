@@ -113,6 +113,9 @@ function normalizeCart(items: PosItem[]) {
     productId: item.productId,
     name: item.name,
     qty: normalizeCartQty(item),
+    // Real product_units id only; synthetic cart unit ids stay local
+    // and the server verifies by unit name instead.
+    unitId: /^\d+$/.test(String(item.unitId || '')) ? Number(item.unitId) : undefined,
     unitName: item.unitName,
     unitMultiplier: Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0 ? Number(item.unitMultiplier) : 1,
     price: normalizeMoney(Number(item.price || 0)),
@@ -346,6 +349,7 @@ export function buildLegacyPosSalePayload(input: CreatePosSaleInput) {
     items: normalizedItems.map((item) => ({
       productId: item.productId,
       qty: item.qty,
+      unitId: item.unitId,
       unitName: item.unitName,
       unitMultiplier: item.unitMultiplier,
       price: item.price,

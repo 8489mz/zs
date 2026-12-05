@@ -154,7 +154,11 @@ export function normalizeSalePayload(payload: UpsertSaleDto): NormalizedSalePayl
         // change their totals.
         lineDiscount: item.lineDiscount != null ? Number(item.lineDiscount) : undefined,
         offerName: item.offerName ? String(item.offerName).trim() : undefined,
-        unitName: String(item.unitName || 'قطعة').trim() || 'قطعة',
+        unitId: Number((item as any).unitId) > 0 ? Number((item as any).unitId) : undefined,
+        // No invented label on a multiplier-only line: naming it the
+        // base piece would make the verified-unit lookup reject a
+        // legitimate legacy carton line (see the engine).
+        unitName: String(item.unitName || '').trim() || (Number(item.unitMultiplier ?? 1) === 1 ? 'قطعة' : ''),
         unitMultiplier: Number(item.unitMultiplier ?? 1),
         priceType: (['retail', 'wholesale', 'half_wholesale', 'credit'].includes(item.priceType as string)
           ? item.priceType

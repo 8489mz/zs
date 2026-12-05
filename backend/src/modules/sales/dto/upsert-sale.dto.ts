@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -94,6 +95,12 @@ class SaleItemDto {
   @IsOptional()
   @IsString()
   unitName?: string;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  unitId?: number;
 
   @Type(() => Number)
   @IsOptional()
@@ -451,6 +458,7 @@ export type NormalizedSalePayload = {
     offerDiscount?: number;
     lineDiscount?: number;
     offerName?: string;
+    unitId?: number;
     unitName: string;
     unitMultiplier: number;
     priceType: 'retail' | 'wholesale' | 'half_wholesale' | 'credit';

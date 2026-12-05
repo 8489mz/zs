@@ -15,6 +15,7 @@ export type ExecuteFieldSaleInternalPayload = {
     productId: number;
     qty: number;
     unitPrice?: number;
+    unitId?: number;
     unitName?: string;
     unitMultiplier?: number;
     isBonus?: boolean;

@@ -172,6 +172,11 @@ export class ExecuteSaleItemDto {
   @Min(1)
   productId!: number;
 
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  unitId?: number;
+
   @IsNumber()
   qty!: number;
 

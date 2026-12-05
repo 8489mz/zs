@@ -17,6 +17,7 @@ import {
   type OfflinePriceDriftItem,
   type OfflineStockShortfallItem,
 } from '../../engines/pos-offline-sale.engine';
+import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../engines/sale-unit-multiplier.engine';
 import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
 
 export class PrepareSaleItemsService {
@@ -68,6 +69,7 @@ export class PrepareSaleItemsService {
             .execute()
         : [];
     const productMap = new Map(productRows.map((p) => [Number(p.id), p]));
+    const saleUnitsByProduct = await fetchSaleUnitsByProduct(trx, scope.tenantId, productIds);
 
     const allOffers =
       productIds.length > 0
@@ -165,6 +167,17 @@ export class PrepareSaleItemsService {
       }
       const product = productMap.get(item.productId);
       if (!product) throw new AppError(`Product #${item.productId} not found`, 'PRODUCT_NOT_FOUND', 404);
+      // INV-SALE-UNIT-MULTIPLIER-VERIFIED: the stored product_units
+      // factor replaces the client-sent one before any price, stock
+      // or cost math; an unknown unit fails closed. Service lines
+      // carry no stock conversion, so they pin to the base factor.
+      if (product.item_type === 'service') {
+        item.unitMultiplier = 1;
+      } else {
+        const verifiedUnit = resolveVerifiedSaleUnit(item.productId, saleUnitsByProduct.get(item.productId) || [], item);
+        item.unitMultiplier = verifiedUnit.multiplier;
+        item.unitName = verifiedUnit.unitName;
+      }
 
       const activeOffers = offersByProductId.get(item.productId) || [];
       // INV-VAN-PRICE-LIST-WIRING: the tier is derived server-side

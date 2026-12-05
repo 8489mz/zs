@@ -12,6 +12,7 @@ export interface CartItem {
   // items. Undefined while the line was never a bonus.
   priceBeforeBonus?: number;
   offerBadge?: string;
+  unitId?: number;
   unitName?: string;
   unitMultiplier?: number;
   isBonus?: boolean;

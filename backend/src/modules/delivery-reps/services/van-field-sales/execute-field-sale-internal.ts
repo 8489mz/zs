@@ -21,6 +21,7 @@ import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/ten
 import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
 import { resolveSaleTaxRate } from '../../../sales/engines/sale-tax-rate.engine';
+import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../sales/engines/sale-unit-multiplier.engine';
 import { allocateVanSaleLinePricing } from '../../../sales/engines/invoice-discount.engine';
 import { resolvePriceListContext, resolveListEffectivePrice } from '../../../sales/engines/price-list-resolution.engine';
 import { computeInvoiceTotals } from '../../../../common/utils/invoice-totals';
@@ -60,7 +61,6 @@ export class ExecuteFieldSaleInternalSlice {
   private get anyDb(): any {
     return this.db;
   }
-
 
   public async executeFieldSaleInternal(
     repId: number,
@@ -280,6 +280,7 @@ export class ExecuteFieldSaleInternalSlice {
         .where('is_active', '=', true)
         .execute() : [];
 
+      const saleUnitsByProduct = await fetchSaleUnitsByProduct(trxAny, tenantId, productIds);
       const offersByProduct = new Map<number, any[]>();
       for (const off of rawOffers) {
         const pId = Number(off.product_id);
@@ -347,8 +348,7 @@ export class ExecuteFieldSaleInternalSlice {
         const inputQty = Number(item.qty || 0);
         if (inputQty <= 0) continue;
 
-        const multiplier = Number((item).unitMultiplier || 1);
-        const unitName = (item).unitName || null;
+        const { multiplier, unitName } = resolveVerifiedSaleUnit(pid, saleUnitsByProduct.get(pid) || [], item);
         const isBonus = Boolean((item).isBonus) || (item.unitPrice !== undefined && item.unitPrice !== null && Number(item.unitPrice) === 0);
         const bonusReason = (item).bonusReason || (isBonus ? 'بونص ترويجي / عينة مجانية' : null);
         const baseQty = Number((inputQty * multiplier).toFixed(4));

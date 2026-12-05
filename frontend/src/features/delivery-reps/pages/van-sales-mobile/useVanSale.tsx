@@ -11,6 +11,7 @@ import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryI
 import { useServerClock } from '@/shared/hooks/use-server-clock';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { applySaleToTripCache } from '@/features/delivery-reps/pages/van-sales-mobile/van-trip-kpi';
+import { convertCartQtyOnUnitSwitch, maxQtyInSaleUnit } from '@/features/delivery-reps/pages/van-sales-mobile/van-cart-unit';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { Button } from '@/shared/ui/button';
 import { ReceiptIcon } from '@/shared/components/icons/AppIcons';
@@ -213,8 +214,9 @@ export function useVanSale({
     setCart((prev) => {
       const exists = prev.find((c) => c.productId === item.productId);
       if (exists) {
-        if (exists.qty >= item.qty) {
-          showAlert('error', `أقصى كمية متوفرة بالسيارة هي ${item.qty}`);
+        const capInSaleUnit = maxQtyInSaleUnit(item.qty, Number(exists.unitMultiplier || 1));
+        if (exists.qty >= capInSaleUnit) {
+          showAlert('error', `أقصى كمية متوفرة بالسيارة هي ${capInSaleUnit}`);
           return prev;
         }
         return prev.map((c) => {
@@ -238,6 +240,7 @@ export function useVanSale({
           originalPrice: item.originalPrice,
           offerBadge: item.offerBadge,
           maxQty: item.qty,
+          unitId: initialUnit?.id,
           unitName: initialUnit?.name || (typeof item.packagingUnit === 'string' ? item.packagingUnit : item.packagingUnit?.name) || 'قطعة',
           unitMultiplier: mult,
           availableUnits: item.availableUnits,
@@ -278,15 +281,33 @@ export function useVanSale({
         if (c.productId === productId) {
           const stockItem = data?.inventory?.find((it) => it.productId === productId);
           const mult = multiplier || 1;
+          // INV-VAN-CART-UNIT-CONVERSION: qty converts so the base
+          // pieces in the cart survive the switch; a switch the van
+          // stock cannot fill even once is refused, line unchanged.
+          const convertedQty = convertCartQtyOnUnitSwitch({
+            qty: c.qty,
+            oldMultiplier: Number(c.unitMultiplier || 1),
+            newMultiplier: mult,
+            vanPieces: stockItem?.qty ?? c.maxQty,
+          });
+          if (convertedQty == null) {
+            showAlert('error', 'رصيد السيارة لا يكفي لوحدة واحدة من الوحدة المختارة');
+            return c;
+          }
           const basePrice = stockItem
-            ? resolvePreviewBasePiecePrice(stockItem, c.qty * mult)
+            ? resolvePreviewBasePiecePrice(stockItem, convertedQty * mult)
             : (c.originalPrice || c.unitPrice);
           const newUnitPrice = c.isBonus ? 0 : Math.round(basePrice * mult * 100) / 100;
           const nextLine = {
             ...c,
+            qty: convertedQty,
+            unitId: c.availableUnits?.find((un) => un.name === unitName && Number(un.multiplier) === mult)?.id,
             unitName,
             unitMultiplier: mult,
             unitPrice: newUnitPrice,
+            lineDiscount: c.lineDiscount
+              ? Math.min(c.lineDiscount, convertedQty * newUnitPrice) || undefined
+              : undefined,
           };
           // INV-VAN-BONUS-PRICE-RESTORE: changing the unit while the
           // line is bonus keeps the stored pre-bonus price honest —
@@ -306,8 +327,9 @@ export function useVanSale({
         .map((c) => {
           if (c.productId === productId) {
             const next = c.qty + delta;
-            if (next > c.maxQty) {
-              showAlert('error', `أقصى كمية متوفرة هي ${c.maxQty}`);
+            const capInSaleUnit = maxQtyInSaleUnit(c.maxQty, Number(c.unitMultiplier || 1));
+            if (next > capInSaleUnit) {
+              showAlert('error', `أقصى كمية متوفرة هي ${capInSaleUnit}`);
               return c;
             }
             if (next <= 0) return { ...c, qty: next };
@@ -914,6 +936,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
                   qty: c.qty,
                   unitPrice: c.unitPrice,
                   originalPrice: c.originalPrice,
+                  unitId: c.unitId,
                   unitName: c.unitName,
                   unitMultiplier: c.unitMultiplier,
                   isBonus: c.isBonus,

@@ -11,6 +11,7 @@ import { SaleProducts } from './van-sale/sale-products';
 import { SaleCheckout } from './van-sale/sale-checkout';
 import { SalePickerDialog } from './van-sale/sale-picker-dialog';
 import { useVanSalePromoEvaluation } from './van-sale/use-promo-evaluation';
+import { convertCartQtyOnUnitSwitch } from '../pages/van-sales-mobile/van-cart-unit';
 
 
 
@@ -196,8 +197,15 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
             if (onChangeUnit && item.unitName) {
               onChangeUnit(item.productId, item.unitName, mult);
             }
-            if (qtyToAdd > 1) {
-              onUpdateCartQty(item.productId, qtyToAdd - 1);
+            // The unit switch converts the just-added qty to preserve
+            // pieces, so top up from the converted qty — not from 1 —
+            // to land exactly on the suggested qty in the sale unit.
+            const initialMult = Number(invItem.availableUnits?.[0]?.multiplier || 1);
+            const convertedQty = item.unitName
+              ? convertCartQtyOnUnitSwitch({ qty: 1, oldMultiplier: initialMult, newMultiplier: mult, vanPieces: invItem.qty }) ?? 1
+              : 1;
+            if (qtyToAdd > convertedQty) {
+              onUpdateCartQty(item.productId, qtyToAdd - convertedQty);
             }
             addedCount++;
           }
