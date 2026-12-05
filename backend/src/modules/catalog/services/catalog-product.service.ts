@@ -274,7 +274,11 @@ export class CatalogProductService {
       return 'قطعة';
     if (lower === 'kg' || lower === 'كجم' || lower === 'كيلو' || lower === 'كيلوجرام') return 'kg';
     if (lower === 'g' || lower === 'gm' || lower === 'gram' || lower === 'جرام') return 'g';
-    if (['box', 'boxes', 'carton', 'cartons', 'كرتونه'].includes(lower)) return 'كرتونة';
+    // R10-P0-13(b): box -> صندوق, carton -> كرتونة (distinct pack
+    // levels; can/cans stay علبة). Mirrors the frontend and import
+    // normalisers so a 3-level product keeps all three units.
+    if (['box', 'boxes'].includes(lower)) return 'صندوق';
+    if (['carton', 'cartons', 'كرتونه'].includes(lower)) return 'كرتونة';
     if (['packet', 'pack', 'packs'].includes(lower)) return 'باكت';
     if (['bottle', 'bottles'].includes(lower)) return 'زجاجة';
     if (['can', 'cans'].includes(lower)) return 'علبة';

@@ -218,6 +218,90 @@ async function run(): Promise<void> {
   assert.equal(units3[1]?.name, 'كرتونة');
   assert.equal(Number(units3[1]?.multiplier), 12);
 
+  // 4) INV-IMPORT-UNIT-NAMES-DISTINCT: English piece/box/carton are
+  //    three distinct pack levels (قطعة + صندوق + كرتونة). Box and
+  //    carton both used to normalize to كرتونة, so the dedupe dropped
+  //    one level and a 3-level product could never import intact.
+  const res4 = await service.importProducts(
+    [
+      {
+        name: 'شاي صندوق وكرتونة',
+        barcode: '622300300',
+        unitName: 'piece',
+        extraUnitName: 'box',
+        extraUnitMultiplier: '6',
+        extraUnitBarcode: '622300301',
+        extraUnit2Name: 'carton',
+        extraUnit2Multiplier: '24',
+        extraUnit2Barcode: '622300302',
+      },
+    ],
+    actor,
+  );
+  assert.equal(res4.inserted, 1);
+  assert.deepEqual(res4.warnings, []);
+  const prod4 = await db
+    .selectFrom('products')
+    .select(['id'])
+    .where('barcode', '=', '622300300')
+    .executeTakeFirstOrThrow();
+  const units4 = await db
+    .selectFrom('product_units')
+    .selectAll()
+    .where('product_id', '=', Number(prod4.id))
+    .orderBy('multiplier', 'asc')
+    .execute();
+  assert.deepEqual(
+    units4.map((u) => ({ name: u.name, multiplier: Number(u.multiplier) })),
+    [
+      { name: 'قطعة', multiplier: 1 },
+      { name: 'صندوق', multiplier: 6 },
+      { name: 'كرتونة', multiplier: 24 },
+    ],
+  );
+
+  // 5) A genuinely duplicate-named extra unit is still dropped, but
+  //    never silently: the import result carries a row warning naming
+  //    the product, the dropped unit and its multiplier.
+  const res5 = await service.importProducts(
+    [
+      {
+        name: 'قهوة وحدة مكررة',
+        barcode: '622400400',
+        unitName: 'piece',
+        extraUnitName: 'كرتونة',
+        extraUnitMultiplier: '6',
+        extraUnit2Name: 'carton',
+        extraUnit2Multiplier: '24',
+      },
+    ],
+    actor,
+  );
+  assert.equal(res5.inserted, 1);
+  const warnings5 = res5.warnings as string[];
+  assert.equal(warnings5.length, 1);
+  assert.ok(warnings5[0]?.includes('قهوة وحدة مكررة'));
+  assert.ok(warnings5[0]?.includes('كرتونة'));
+  assert.ok(warnings5[0]?.includes('24'));
+  const prod5 = await db
+    .selectFrom('products')
+    .select(['id'])
+    .where('barcode', '=', '622400400')
+    .executeTakeFirstOrThrow();
+  const units5 = await db
+    .selectFrom('product_units')
+    .selectAll()
+    .where('product_id', '=', Number(prod5.id))
+    .orderBy('multiplier', 'asc')
+    .execute();
+  assert.deepEqual(
+    units5.map((u) => ({ name: u.name, multiplier: Number(u.multiplier) })),
+    [
+      { name: 'قطعة', multiplier: 1 },
+      { name: 'كرتونة', multiplier: 6 },
+    ],
+  );
+
   await pg.close();
   console.log('settings-import-3-units.spec: ok');
 }

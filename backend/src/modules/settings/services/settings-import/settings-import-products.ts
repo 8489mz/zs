@@ -103,6 +103,7 @@ export class SettingsImportProducts {
       let updated = 0;
       let skipped = 0;
       let stockQtyIgnoredOnUpdate = 0;
+      const unitWarnings: string[] = [];
       const locationsCache = new Map<string, { locationId: number; branchId: number | null }>();
 
       for (const rawRow of rows) {
@@ -304,10 +305,12 @@ export class SettingsImportProducts {
           inserted += 1;
         }
 
-        await this.syncProductUnitsFromImport(trx, productId, row, lookup, barcode, Boolean(existing), actor);
+        unitWarnings.push(
+          ...(await this.syncProductUnitsFromImport(trx, productId, row, lookup, barcode, Boolean(existing), actor, name)),
+        );
       }
 
-      return { inserted, updated, skipped, stockQtyIgnoredOnUpdate };
+      return { inserted, updated, skipped, stockQtyIgnoredOnUpdate, unitWarnings };
     });
 
     await this.audit.log(
@@ -320,12 +323,14 @@ export class SettingsImportProducts {
       inserted: result.inserted,
       updated: result.updated,
       skipped: result.skipped,
-      warnings:
-        result.stockQtyIgnoredOnUpdate > 0
+      warnings: [
+        ...(result.stockQtyIgnoredOnUpdate > 0
           ? [
               `تم إهمال stockQty لعدد ${result.stockQtyIgnoredOnUpdate} من الأصناف الموجودة مسبقًا. استخدم إدخال الرصيد الأولي أو تعديل المخزون بدلًا من هذا.`,
             ]
-          : [],
+          : []),
+        ...result.unitWarnings,
+      ],
     };
   }
 
@@ -339,7 +344,11 @@ export class SettingsImportProducts {
       return 'قطعة';
     if (lower === 'kg' || lower === 'كجم' || lower === 'كيلو' || lower === 'كيلوجرام') return 'kg';
     if (lower === 'g' || lower === 'gm' || lower === 'gram' || lower === 'جرام') return 'g';
-    if (['box', 'boxes', 'carton', 'cartons', 'كرتونه', 'كرتونة'].includes(lower)) return 'كرتونة';
+    // R10-P0-13(b): box -> صندوق, carton -> كرتونة (distinct pack
+    // levels; can/cans stay علبة). Collapsing both to كرتونة made
+    // the dedupe below drop one level of a 3-level product.
+    if (['box', 'boxes', 'صندوق'].includes(lower)) return 'صندوق';
+    if (['carton', 'cartons', 'كرتونه', 'كرتونة'].includes(lower)) return 'كرتونة';
     if (['packet', 'pack', 'packs', 'باكت'].includes(lower)) return 'باكت';
     if (['bottle', 'bottles', 'زجاجه', 'زجاجة'].includes(lower)) return 'زجاجة';
     if (['can', 'cans', 'علبه', 'علبة'].includes(lower)) return 'علبة';
@@ -365,7 +374,8 @@ export class SettingsImportProducts {
     productBarcode: string | null,
     isExisting: boolean,
     actor: AuthContext,
-  ): Promise<void> {
+    productName: string,
+  ): Promise<string[]> {
     const scope = this.scope(actor);
 
     const rawBaseUnit = cleanString(
@@ -496,7 +506,7 @@ export class SettingsImportProducts {
 
     // If existing product and no unit columns or data provided at all in this row, preserve existing units
     if (isExisting && !hasAnyUnitField) {
-      return;
+      return [];
     }
 
     const baseUnitName = this.normalizeImportUnitName(rawBaseUnit) || 'قطعة';
@@ -526,6 +536,7 @@ export class SettingsImportProducts {
       extraUnitName = saleUnitName;
     }
 
+    const warnings: string[] = [];
     const seenUnitNames = new Set<string>([baseUnitName.toLowerCase()]);
     const validExtraUnits: Array<{ name: string; multiplier: number; barcode: string | null }> = [];
     for (const candidate of [
@@ -540,7 +551,16 @@ export class SettingsImportProducts {
       const candidateRank = unitSizeRank(candidate.name);
       if (baseRank !== null && candidateRank !== null && candidateRank < baseRank) continue;
       const key = candidate.name.toLowerCase();
-      if (seenUnitNames.has(key)) continue;
+      if (seenUnitNames.has(key)) {
+        // R10-P0-13(b): a duplicate-named extra unit is dropped, but
+        // never silently — the row warning names the product, the
+        // dropped unit and its multiplier so the merchant can fix
+        // the sheet instead of losing a pack level unnoticed.
+        warnings.push(
+          `الصنف "${productName}": تم تجاهل وحدة إضافية مكررة الاسم "${candidate.name}" (معامل ${candidate.multiplier}) لأن وحدة بنفس الاسم موجودة بالفعل في نفس الصف. غيّر اسم إحدى الوحدتين في ملف الاستيراد.`,
+        );
+        continue;
+      }
       seenUnitNames.add(key);
       validExtraUnits.push({
         name: candidate.name,
@@ -644,5 +664,6 @@ export class SettingsImportProducts {
         })
         .execute();
     }
+    return warnings;
   }
 }

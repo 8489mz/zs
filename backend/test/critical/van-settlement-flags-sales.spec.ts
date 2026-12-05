@@ -1,7 +1,7 @@
 /*
 New file: backend/test/critical/van-settlement-flags-sales.spec.ts
 
-WHAT THIS PINS (INV-VAN-SETTLED-SALES-FLAGS-TREASURY-SCOPE): settling
+WHAT THIS PINS (INV-IMPORT-UNIT-NAMES-DISTINCT): settling
 a van trip stamps the trip's own sales settled in the same
 transaction (delivery_status='settled', driver_cash_settled=true,
 settled_at, settled_by), and the custody / KPI / settlements-list /
@@ -290,7 +290,7 @@ function partC(): void {
 
   const invariants = read('ARCHITECTURE_INVARIANTS.md');
   assert.equal(
-    invariants.split('INV-VAN-SETTLED-SALES-FLAGS-TREASURY-SCOPE').length - 1,
+    invariants.split('INV-IMPORT-UNIT-NAMES-DISTINCT').length - 1,
     1,
     'the invariant entry must exist exactly once',
   );

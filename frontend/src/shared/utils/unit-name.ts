@@ -15,7 +15,12 @@ export function normalizeUnitName(rawUnit?: string): string {
 
   // English words to Arabic & normalizations
   if (['piece', 'pieces', 'pcs', 'pc', 'item', 'items', 'unit', 'units', 'قطعه', 'حبة', 'حبه'].includes(lower)) return 'قطعة';
-  if (['box', 'boxes', 'carton', 'cartons', 'كرتونه'].includes(lower)) return 'كرتونة';
+  // R10-P0-13(b): box and carton are different pack levels — box is
+  // صندوق, carton is كرتونة; collapsing both to كرتونة made the
+  // import dedupe silently drop one level of a 3-level product.
+  // can/cans stay علبة, so صندوق is the distinct middle name.
+  if (['box', 'boxes'].includes(lower)) return 'صندوق';
+  if (['carton', 'cartons', 'كرتونه'].includes(lower)) return 'كرتونة';
   if (['packet', 'pack', 'packs'].includes(lower)) return 'باكت';
   if (['bottle', 'bottles'].includes(lower)) return 'زجاجة';
   if (['can', 'cans'].includes(lower)) return 'علبة';
