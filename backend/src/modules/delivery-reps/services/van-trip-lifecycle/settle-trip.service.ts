@@ -713,6 +713,35 @@ export class SettleTripService {
         .where('tenant_id', '=', tenantId)
         .execute();
 
+      // INV-VAN-SETTLED-SALES-FLAGS-TREASURY-SCOPE: stamp the trip's
+      // own sales settled in this same transaction. Before this the
+      // trip row flipped to settled while its invoices kept
+      // delivery_status NULL / driver_cash_settled=false, so every
+      // custody, audit-radar, KPI and settlements-list detector kept
+      // flagging settled-trip invoices as unsettled custody (live:
+      // custody 3,440 over 4 invoices, 0% delivery success and 0.00
+      // collected while the van module showed the trips settled).
+      // Only the rep's non-cancelled trip sales are stamped, and a
+      // sale already settled individually keeps its original
+      // settled_at. Prospective only: historical settled-trip sales
+      // are not rewritten; the custody/KPI/list detectors exclude
+      // them read-side by joining the settled trip instead.
+      await trxAny
+        .updateTable('sales')
+        .set({
+          delivery_status: 'settled',
+          driver_cash_settled: true,
+          settled_at: sql`NOW()`,
+          settled_by: actorUserId || null,
+          updated_at: sql`NOW()`,
+        })
+        .where('tenant_id', '=', tenantId)
+        .where('van_trip_id', '=', payload.tripId)
+        .where('delivery_rep_id', '=', repId)
+        .where('status', '!=', 'cancelled')
+        .where((eb: any) => eb.or([eb('delivery_status', 'is', null), eb('delivery_status', '!=', 'settled')]))
+        .execute();
+
       // Record cash variance in rep financial ledger. The gate is
       // nonzero-at-book-digits (INV-VAN-SETTLE-BOOK-DIGITS-VARIANCE):
       // the old fixed 0.01 gate dropped real fils variances on

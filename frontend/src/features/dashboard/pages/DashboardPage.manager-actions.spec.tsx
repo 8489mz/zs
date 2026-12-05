@@ -197,7 +197,8 @@ describe('Dashboard daily home layout', () => {
     expect(useDashboardManagerOverviewMock).toHaveBeenCalledWith(true);
     expect(screen.getAllByText('ملخص اليوم').length).toBeGreaterThan(0);
     expect(screen.getByText('مبيعات اليوم')).toBeInTheDocument();
-    expect(screen.getByText('صافي الخزينة')).toBeInTheDocument();
+    expect(screen.getAllByText('صافي حركة الخزينة').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('حركة آخر 30 يوم من حركات الخزينة — ليست رصيدًا').length).toBeGreaterThan(0);
     expect(screen.getByLabelText('إجراءات سريعة')).toBeInTheDocument();
     expect(screen.getByText('تنبيهات عاجلة وموجز تنفيذي')).toBeInTheDocument();
     expect(screen.getByText('مركز اتخاذ القرارات')).toBeInTheDocument();

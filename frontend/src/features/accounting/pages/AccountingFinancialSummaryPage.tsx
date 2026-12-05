@@ -35,7 +35,7 @@ export function AccountingFinancialSummaryPage() {
       { key: 'grossProfit', label: 'مجمل الربح', value: formatCurrency(cards.grossProfit) },
       { key: 'expenses', label: 'المصروفات', value: formatCurrency(cards.operatingExpenses) },
       { key: 'netProfit', label: 'صافي الربح', value: formatCurrency(cards.netProfit) },
-      { key: 'cashMovement', label: 'صافي حركة النقدية', value: formatCurrency(cards.netCashMovement) },
+      { key: 'cashMovement', label: 'صافي حركة النقدية — حركة الفترة من دفتر الأستاذ، ليست رصيدًا', value: formatCurrency(cards.netCashMovement) },
     ];
   }, [cards]);
 

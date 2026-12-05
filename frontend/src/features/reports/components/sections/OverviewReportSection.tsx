@@ -9,6 +9,7 @@ import { CircularProgress } from '@/shared/components/charts/CircularProgress';
 import { SalesTrendChart } from '@/shared/components/charts/SalesTrendChart';
 import { ShiftAnalysisChart } from '@/shared/components/charts/ShiftAnalysisChart';
 import { useShiftAnalysisBars } from '@/features/reports/hooks/useShiftAnalysisBars';
+import { treasuryFlowScopeLabel } from '@/shared/lib/treasury-scope-label';
 import { ShoppingCartIcon, PackageIcon, CreditCardIcon, TrendingUpIcon } from '@/shared/components/icons/AppIcons';
 
 export function OverviewReportSection({
@@ -18,7 +19,8 @@ export function OverviewReportSection({
   accountingCashMovement,
   executiveRows,
   formatPercent,
-}: Pick<ReportsSectionContentProps, 'report' | 'reportQuery' | 'accountingFinancialSummary' | 'accountingCashMovement' | 'executiveRows' | 'formatPercent'>) {
+  rangeDays,
+}: Pick<ReportsSectionContentProps, 'report' | 'reportQuery' | 'accountingFinancialSummary' | 'accountingCashMovement' | 'executiveRows' | 'formatPercent' | 'rangeDays'>) {
   const { t } = useTranslation();
   const financial = accountingFinancialSummary?.cards;
   const cash = accountingCashMovement?.totals;
@@ -46,7 +48,7 @@ export function OverviewReportSection({
     { label: 'إجمالي البيع', value: salesTotal, helper: 'كل البيع المسجل', tone: 'primary', progress: Math.round((Math.abs(salesTotal) / statMax) * 100) },
     { label: 'صافي البيع', value: netSales, helper: 'بعد المرتجعات والخصومات', tone: 'success', progress: Math.round((Math.abs(netSales) / statMax) * 100) },
     { label: 'مجمل الربح', value: grossProfit, helper: 'بعد تكلفة البضاعة', tone: 'profit', progress: Math.round((Math.abs(grossProfit) / statMax) * 100) },
-    { label: 'صافي حركة النقدية', value: netCashMovement, helper: 'داخل وخارج خلال الفترة', tone: 'treasury', progress: Math.round((Math.abs(netCashMovement) / statMax) * 100) },
+    { label: 'صافي حركة النقدية', value: netCashMovement, helper: treasuryFlowScopeLabel(report?.treasury ? 'treasury_transactions' : 'general_ledger', rangeDays), tone: 'treasury', progress: Math.round((Math.abs(netCashMovement) / statMax) * 100) },
   ];
   interface MetricClusterItem {
     label: string;

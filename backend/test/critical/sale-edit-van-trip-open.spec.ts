@@ -513,7 +513,7 @@ async function main(): Promise<void> {
     // C26 re-pin this spec's guard assertion to the newest tail INV; the
     // invariants-file assertion above still pins C26 (its line stays in
     // ARCHITECTURE_INVARIANTS.md exactly once).
-    const GUARD_INV = 'INV-I18N-KEY-COLLISION-VAN-SALE';
+    const GUARD_INV = 'INV-VAN-SETTLED-SALES-FLAGS-TREASURY-SCOPE';
     const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
     console.log('  INV pin exactly-once passed');

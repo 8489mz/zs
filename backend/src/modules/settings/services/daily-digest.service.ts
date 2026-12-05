@@ -360,6 +360,7 @@ export class DailyDigestService {
               eb.or([eb('s.driver_cash_settled', 'is', null), eb('s.driver_cash_settled', '=', false)]),
               eb.or([eb('s.delivery_status', 'is', null), eb('s.delivery_status', '!=', 'settled')]),
               eb.or([eb('s.collection_status', 'is', null), eb('s.collection_status', '!=', 'prepaid_online')]),
+              sql<boolean>`NOT EXISTS (SELECT 1 FROM van_sales_trips vt WHERE vt.id = s.van_trip_id AND vt.tenant_id = s.tenant_id AND vt.status = 'settled')`,
             ]),
           )
           .where('s.created_at', '<=', deliveryCutoff)

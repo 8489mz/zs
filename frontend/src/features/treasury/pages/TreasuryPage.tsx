@@ -66,9 +66,9 @@ export function TreasuryPage() {
       <TreasuryNavTabs currentTab="treasury" />
       <div className="stats-grid compact-grid treasury-stats-grid">
         <div className="stat-card"><span>{t('treasury.matching_transactions', 'عدد الحركات المطابقة')}</span><strong>{transactionPagination?.totalItems || 0}</strong></div>
-        <div className="stat-card"><span>{t('treasury.cash_in', 'داخل الخزينة')}</span><strong>{formatCurrency(transactionSummary.cashIn)}</strong></div>
-        <div className="stat-card"><span>{t('treasury.cash_out', 'خارج الخزينة')}</span><strong>{formatCurrency(transactionSummary.cashOut)}</strong></div>
-        <div className="stat-card"><span>{t('treasury.net_treasury', 'صافي الخزينة')}</span><strong>{formatCurrency(transactionSummary.net)}</strong></div>
+        <div className="stat-card"><span>{t('treasury.cash_in', 'داخل الخزينة — الحركات المطابقة')}</span><strong>{formatCurrency(transactionSummary.cashIn)}</strong></div>
+        <div className="stat-card"><span>{t('treasury.cash_out', 'خارج الخزينة — الحركات المطابقة')}</span><strong>{formatCurrency(transactionSummary.cashOut)}</strong></div>
+        <div className="stat-card"><span>{t('treasury.net_treasury', 'صافي حركة الحركات المطابقة — ليست رصيدًا')}</span><strong>{formatCurrency(transactionSummary.net)}</strong></div>
       </div>
 
         <TreasuryTransactionsCard

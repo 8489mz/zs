@@ -98,6 +98,10 @@ export class DeliveryRepsAdminService {
             AND COALESCE((to_jsonb(s)->>'driver_cash_settled')::boolean, false) = false
             AND COALESCE(to_jsonb(s)->>'delivery_status', '') != 'settled'
             AND COALESCE(to_jsonb(s)->>'collection_status', '') != 'prepaid_online'
+            AND NOT EXISTS (
+              SELECT 1 FROM van_sales_trips vt
+              WHERE vt.id = s.van_trip_id AND vt.tenant_id = s.tenant_id AND vt.status = 'settled'
+            )
           GROUP BY s.delivery_rep_id
         `.execute(this.db);
         for (const row of agg.rows) {

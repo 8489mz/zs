@@ -252,6 +252,10 @@ export class LossPreventionCommandCenterService {
             eb.or([eb('driver_cash_settled', 'is', null), eb('driver_cash_settled', '=', false)]),
             eb.or([eb('delivery_status', 'is', null), eb('delivery_status', '!=', 'settled')]),
             eb.or([eb('collection_status', 'is', null), eb('collection_status', '!=', 'prepaid_online')]),
+            // INV-VAN-SETTLED-SALES-FLAGS-TREASURY-SCOPE: a sale on an
+            // already-settled van trip is not unsettled custody, even
+            // when it predates the settle-time sales stamp.
+            sql<boolean>`NOT EXISTS (SELECT 1 FROM van_sales_trips vt WHERE vt.id = sales.van_trip_id AND vt.tenant_id = sales.tenant_id AND vt.status = 'settled')`,
           ]),
         )
         .execute(),

@@ -471,6 +471,7 @@
     "test/critical/hr-hourly-attendance-pay.spec.ts",
     "test/critical/phase1-final-hr2-hr-guard-specs-wiring.spec.ts",
     "test/critical/sale-edit-van-trip-open.spec.ts",
+    "test/critical/van-settlement-flags-sales.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }

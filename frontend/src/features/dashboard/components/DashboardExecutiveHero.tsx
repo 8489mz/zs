@@ -439,7 +439,10 @@ export function DashboardExecutiveHero({
             }}
           >
             <div className="dashboard-hero-kpi-title" style={{ fontSize: '0.73rem', color: isDark ? '#94a3b8' : '#64748b', fontWeight: 600, marginBottom: '3px' }}>
-              {t('dashboard.net_treasury', 'صافي الخزينة')}
+              {t('dashboard.net_treasury', 'صافي حركة الخزينة')}
+            </div>
+            <div style={{ fontSize: '0.62rem', color: isDark ? '#94a3b8' : '#64748b', fontWeight: 600, marginBottom: '3px' }}>
+              {t('dashboard.net_treasury_scope', 'حركة آخر 30 يوم من حركات الخزينة — ليست رصيدًا')}
             </div>
             <div className="dashboard-hero-kpi-value-row" style={{ display: 'inline-flex', alignItems: 'baseline', gap: '2px', justifyContent: 'center' }}>
               <strong

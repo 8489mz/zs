@@ -132,7 +132,17 @@ export class DeliveryRepsReadsService {
     if (filters?.status) {
       if (filters.status === 'unsettled') {
         query = query.where((eb) =>
-          eb.or([eb('sales.delivery_status', '!=', 'settled'), eb('sales.delivery_status', 'is', null)]),
+          eb.and([
+            eb.or([eb('sales.delivery_status', '!=', 'settled'), eb('sales.delivery_status', 'is', null)]),
+            sql<boolean>`NOT EXISTS (SELECT 1 FROM van_sales_trips vt WHERE vt.id = sales.van_trip_id AND vt.tenant_id = sales.tenant_id AND vt.status = 'settled')`,
+          ]),
+        );
+      } else if (filters.status === 'settled') {
+        query = query.where((eb) =>
+          eb.or([
+            eb('sales.delivery_status', '=', 'settled'),
+            sql<boolean>`EXISTS (SELECT 1 FROM van_sales_trips vt WHERE vt.id = sales.van_trip_id AND vt.tenant_id = sales.tenant_id AND vt.status = 'settled')`,
+          ]),
         );
       } else {
         query = query.where('sales.delivery_status', '=', filters.status as any);
@@ -222,7 +232,12 @@ export class DeliveryRepsReadsService {
       ])
       .where('s.tenant_id', '=', tenantId)
       .where('s.delivery_rep_id', '=', repId)
-      .where('s.delivery_status', '=', 'settled');
+      .where((eb) =>
+        eb.or([
+          eb('s.delivery_status', '=', 'settled'),
+          sql<boolean>`EXISTS (SELECT 1 FROM van_sales_trips vt WHERE vt.id = s.van_trip_id AND vt.tenant_id = s.tenant_id AND vt.status = 'settled')`,
+        ]),
+      );
 
     if (filters?.dateFrom || filters?.dateTo) {
       const timezone = await getTenantTimezone(this.db, tenantId);
@@ -265,7 +280,7 @@ export class DeliveryRepsReadsService {
       .select([
         sql<number>`count(*)::int`.as('total_orders'),
         sql<number>`count(*) filter (where status = 'returned')::int`.as('returned_orders'),
-        sql<number>`count(*) filter (where status is distinct from 'returned' and delivery_status = 'settled')::int`.as(
+        sql<number>`count(*) filter (where status is distinct from 'returned' and (delivery_status = 'settled' or exists (select 1 from van_sales_trips vt where vt.id = sales.van_trip_id and vt.tenant_id = sales.tenant_id and vt.status = 'settled')))::int`.as(
           'successful_orders',
         ),
         sql<number>`coalesce(avg(extract(epoch from (settled_at - created_at)) * 1000)
@@ -338,10 +353,20 @@ export class DeliveryRepsReadsService {
     // orders); re-implementing the basis in SQL would create the
     // second computation this fix exists to delete.
     const orders = await this.db
-      .selectFrom('sales')
-      .select(['id', 'delivery_fee_mode', 'delivery_status', 'collection_status', 'paid_amount'])
-      .where('delivery_rep_id', '=', repId)
-      .where(this.tenantPredicate(actor))
+      .selectFrom('sales as s')
+      .leftJoin('van_sales_trips as vt', (join) =>
+        join.onRef('vt.id', '=', 's.van_trip_id').onRef('vt.tenant_id', '=', 's.tenant_id'),
+      )
+      .select([
+        's.id',
+        's.delivery_fee_mode',
+        's.delivery_status',
+        's.collection_status',
+        's.paid_amount',
+        'vt.status as trip_status',
+      ])
+      .where('s.delivery_rep_id', '=', repId)
+      .where(sql<boolean>`s.tenant_id = ${tenantId}`)
       .execute();
     let collectedAmount = 0;
     let pendingAmount = 0;
@@ -357,7 +382,7 @@ export class DeliveryRepsReadsService {
         moneyDigits,
         actor,
       );
-      if (order.delivery_status === 'settled') {
+      if (order.delivery_status === 'settled' || order.trip_status === 'settled') {
         collectedAmount += cashDue;
       } else if (order.collection_status === 'cod' || order.collection_status === 'prepaid_by_rep') {
         // INV-REP-PREPAID-SHIFT-TREASURY (M6/A7): an unsettled

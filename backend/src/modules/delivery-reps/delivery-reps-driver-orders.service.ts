@@ -116,10 +116,18 @@ export class DeliveryRepsDriverOrdersService {
     if (filters?.status) {
       if (filters.status === 'pending') {
         query = query.where((eb) =>
-          eb.or([eb('sales.delivery_status', '!=', 'settled'), eb('sales.delivery_status', 'is', null)]),
+          eb.and([
+            eb.or([eb('sales.delivery_status', '!=', 'settled'), eb('sales.delivery_status', 'is', null)]),
+            sql<boolean>`NOT EXISTS (SELECT 1 FROM van_sales_trips vt WHERE vt.id = sales.van_trip_id AND vt.tenant_id = sales.tenant_id AND vt.status = 'settled')`,
+          ]),
         );
       } else if (filters.status === 'settled') {
-        query = query.where('sales.delivery_status', '=', 'settled');
+        query = query.where((eb) =>
+          eb.or([
+            eb('sales.delivery_status', '=', 'settled'),
+            sql<boolean>`EXISTS (SELECT 1 FROM van_sales_trips vt WHERE vt.id = sales.van_trip_id AND vt.tenant_id = sales.tenant_id AND vt.status = 'settled')`,
+          ]),
+        );
       }
     }
 

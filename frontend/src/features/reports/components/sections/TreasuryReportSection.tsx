@@ -6,6 +6,7 @@ import { formatCurrency } from '@/lib/format';
 import { getCurrencyDecimals } from '@/lib/currencies';
 import type { ReportsSectionContentProps } from '@/features/reports/components/reports-section.types';
 import { relativePercent } from '@/features/reports/lib/reports-format';
+import { treasuryFlowScopeLabel } from '@/shared/lib/treasury-scope-label';
 
 export function TreasuryReportSection({
   report,
@@ -15,8 +16,9 @@ export function TreasuryReportSection({
   accountingCashMovement,
   accountingCashMovementLoading,
   operatingSignalRows,
-  formatPercent
-}: Pick<ReportsSectionContentProps, 'report' | 'reportQuery' | 'accountingFinancialSummary' | 'accountingFinancialSummaryLoading' | 'accountingCashMovement' | 'accountingCashMovementLoading' | 'operatingSignalRows' | 'formatPercent'>) {
+  formatPercent,
+  rangeDays
+}: Pick<ReportsSectionContentProps, 'report' | 'reportQuery' | 'accountingFinancialSummary' | 'accountingFinancialSummaryLoading' | 'accountingCashMovement' | 'accountingCashMovementLoading' | 'operatingSignalRows' | 'formatPercent' | 'rangeDays'>) {
   const { t } = useTranslation();
   const financial = accountingFinancialSummary?.cards;
   const cash = accountingCashMovement?.totals;
@@ -43,6 +45,7 @@ export function TreasuryReportSection({
   const netProfit = report?.commercial.netOperatingProfit ?? financial?.netProfit ?? 0;
   const grossMarginPercent = report?.commercial.grossMarginPercent ?? (financial?.netSales ? (grossProfit / Math.max(1, financial.netSales)) * 100 : 0);
   const values = [cashIn, cashOut, netCash, grossProfit, expenses, netProfit];
+  const treasuryScope = treasuryFlowScopeLabel(report?.treasury ? 'treasury_transactions' : 'general_ledger', rangeDays);
 
   return (
     <QueryCard
@@ -58,9 +61,9 @@ export function TreasuryReportSection({
       emptyHint={t('reports.sections.treasury_report_section.s5', "راجع الفترة أو أضف حركات نقدية وبيع وشراء.")}
     >
       <div className="reports-spotlight-grid section-spotlight-grid compact-spotlight-grid">
-        <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.treasury_report_section.s6', "إجمالي الداخل")} value={cashIn} helper={t('reports.sections.treasury_report_section.s7', "داخل النقدية والبنك")} tone="success" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(cashIn, values)} />
-        <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.treasury_report_section.s8', "إجمالي الخارج")} value={cashOut} helper={t('reports.sections.treasury_report_section.s9', "خارج النقدية والبنك")} tone="danger" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(cashOut, values)} />
-        <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.treasury_report_section.s10', "صافي حركة النقدية")} value={netCash} helper={t('reports.sections.treasury_report_section.s11', "خلال الفترة وليس رصيدًا نهائيًا")} tone={netCash >= 0 ? 'success' : 'danger'} formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(netCash, values)} />
+        <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.treasury_report_section.s6', "إجمالي الداخل")} value={cashIn} helper={`${t('reports.sections.treasury_report_section.s7', "داخل النقدية والبنك")} · ${treasuryScope}`} tone="success" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(cashIn, values)} />
+        <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.treasury_report_section.s8', "إجمالي الخارج")} value={cashOut} helper={`${t('reports.sections.treasury_report_section.s9', "خارج النقدية والبنك")} · ${treasuryScope}`} tone="danger" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(cashOut, values)} />
+        <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.treasury_report_section.s10', "صافي حركة النقدية")} value={netCash} helper={treasuryScope} tone={netCash >= 0 ? 'success' : 'danger'} formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(netCash, values)} />
         <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.treasury_report_section.s12', "مجمل الربح")} value={grossProfit} helper={t('reports.sections.treasury_report_section.s13', "بعد تكلفة البضاعة")} tone="success" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(grossProfit, values)} />
         <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.treasury_report_section.s14', "المصروفات")} value={expenses} helper={t('reports.sections.treasury_report_section.s15', "مصروفات تشغيلية")} tone="warning" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(expenses, values)} />
         <ReportMetricCard isLoading={cardsLoading} label={t('reports.sections.treasury_report_section.s16', "صافي الربح")} value={netProfit} helper={`هامش الربح: ${formatPercent(grossMarginPercent)}`} tone={netProfit >= 0 ? 'success' : 'danger'} formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(netProfit, values)} />

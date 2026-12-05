@@ -8,6 +8,7 @@ import { Button } from '@/shared/ui/button';
 import { formatCurrency, todayLocalDateKey } from '@/lib/format';
 import { CheckIcon, XIcon, DownloadIcon, PrinterIcon } from '@/shared/components/icons/AppIcons';
 import { PageHeader } from '@/shared/components/page-header';
+import { treasuryBalanceScopeLabel } from '@/shared/lib/treasury-scope-label';
 import {
   financialReportsApi,
   type BalanceSheetReportData,
@@ -214,6 +215,7 @@ export function BalanceSheetPage() {
             <div style={{ textAlign: 'left' }}>
               <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{t('accounting.balance_sheet_page.s18', "حتى تاريخ:")}</span>
               <strong style={{ display: 'block', fontSize: '0.9rem', color: '#0f172a' }}>{report.asOfDate}</strong>
+              <span style={{ fontSize: '0.72rem', color: '#64748b' }}>{treasuryBalanceScopeLabel(report.asOfDate)}</span>
             </div>
           </div>
 

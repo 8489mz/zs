@@ -6,8 +6,9 @@ import { relativePercent } from '@/features/reports/lib/reports-format';
 import { formatCurrency } from '@/lib/format';
 import { getCurrencyDecimals } from '@/lib/currencies';
 import type { ReportsSectionContentProps } from '@/features/reports/components/reports-section.types';
+import { treasuryFlowScopeLabel } from '@/shared/lib/treasury-scope-label';
 
-export function PurchasesReportSection({ report, reportQuery, printPurchasesRegisterReport }: Pick<ReportsSectionContentProps, 'report' | 'reportQuery' | 'printPurchasesRegisterReport'>) {
+export function PurchasesReportSection({ report, reportQuery, printPurchasesRegisterReport, rangeDays }: Pick<ReportsSectionContentProps, 'report' | 'reportQuery' | 'printPurchasesRegisterReport' | 'rangeDays'>) {
   const { t } = useTranslation();
   const values = [
     report?.purchases.total || 0,
@@ -52,8 +53,8 @@ export function PurchasesReportSection({ report, reportQuery, printPurchasesRegi
           <ReportMetricCard isLoading={reportQuery.isLoading} label={t('reports.sections.purchases_report_section.s10', "إجمالي الشراء")} value={report?.purchases.total || 0} helper={t('reports.sections.purchases_report_section.s11', "قبل التسويات")} tone="warning" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(report?.purchases.total || 0, values)} />
           <ReportMetricCard isLoading={reportQuery.isLoading} label={t('reports.sections.purchases_report_section.s12', "صافي الشراء")} value={report?.purchases.netPurchases || 0} helper={t('reports.sections.purchases_report_section.s13', "بعد الخصومات")} tone="warning" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(report?.purchases.netPurchases || 0, values)} />
           <ReportMetricCard isLoading={reportQuery.isLoading} label={t('reports.sections.purchases_report_section.s14', "المصروفات")} value={report?.expenses.total || 0} helper={t('reports.sections.purchases_report_section.s15', "مرتبطة بالنطاق الحالي")} tone="danger" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(report?.expenses.total || 0, values)} />
-          <ReportMetricCard isLoading={reportQuery.isLoading} label={t('reports.sections.purchases_report_section.s16', "داخل الخزينة")} value={report?.treasury.cashIn || 0} helper={t('reports.sections.purchases_report_section.s17', "تأثير الشراء على النقد")} tone="success" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(report?.treasury.cashIn || 0, values)} />
-          <ReportMetricCard isLoading={reportQuery.isLoading} label={t('reports.sections.purchases_report_section.s18', "صافي الخزينة")} value={report?.treasury.net || 0} helper={t('reports.sections.purchases_report_section.s19', "المحصلة النهائية")} tone={(report?.treasury.net || 0) >= 0 ? 'success' : 'danger'} formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(report?.treasury.net || 0, values)} />
+          <ReportMetricCard isLoading={reportQuery.isLoading} label={t('reports.sections.purchases_report_section.s16', "داخل الخزينة")} value={report?.treasury.cashIn || 0} helper={treasuryFlowScopeLabel('treasury_transactions', rangeDays)} tone="success" formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(report?.treasury.cashIn || 0, values)} />
+          <ReportMetricCard isLoading={reportQuery.isLoading} label={t('reports.sections.purchases_report_section.s18', "صافي حركة الخزينة")} value={report?.treasury.net || 0} helper={treasuryFlowScopeLabel('treasury_transactions', rangeDays)} tone={(report?.treasury.net || 0) >= 0 ? 'success' : 'danger'} formatter={formatCurrency} decimals={getCurrencyDecimals()} progress={relativePercent(report?.treasury.net || 0, values)} />
         </div>
       </QueryCard>
     </div>
