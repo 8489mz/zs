@@ -306,7 +306,7 @@ main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); }
         change_amount numeric, store_credit_used numeric, delivery_fee numeric, status text,
         note text, table_number text, order_type text, branch_id bigint, location_id bigint,
         created_by bigint, created_at timestamptz, collection_status text, delivery_status text,
-        delivery_fee_mode text, delivery_rep_id bigint);
+        delivery_fee_mode text, delivery_rep_id bigint, van_trip_id bigint);
       INSERT INTO sales (id, tenant_id, doc_no, total, status, payment_type, payment_channel, created_at) VALUES
         (1, 't-b6p2-disc', 'S-1', 50, 'posted', 'cash', 'cash', ('${prevDay}'::date + TIME '00:30') AT TIME ZONE '${discZone}'),
         (2, 't-b6p2-disc', 'S-2', 100, 'posted', 'cash', 'cash', ('${tenantDay}'::date + TIME '00:30') AT TIME ZONE '${discZone}'),
