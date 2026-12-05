@@ -4,6 +4,7 @@ import { tenantBaseCurrency } from '../../accounting-currency';
 import { currencyMoneyDigits, MoneyDigits } from '../../engines/money-minor-units.engine';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
 import type { VanAndDeliveryPostingDeps } from './van-and-delivery-posting.types';
+import { repAttributionSuffix, resolveRepAttributionName, stampRepAttribution } from './rep-attribution';
 
 export type PostVanDamagedSwapBoundDeps = {
   ensureTenantFoundation(queryable: DbOrTx, auth: AuthContext): Promise<void>;
@@ -99,6 +100,9 @@ export class PostVanDamagedSwapSlice {
       branchId: number | null;
       locationId: number | null;
       damagedLocationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null; hasFinancialImpact?: boolean }> {
@@ -271,6 +275,8 @@ export class PostVanDamagedSwapSlice {
       );
     }
 
+    const repName = await resolveRepAttributionName(queryable, scope.tenantId, params);
+    stampRepAttribution(lines, params, repName);
     try {
       const entryId = await this.insertPostedJournal(queryable, {
         sourceType: 'van_damaged_swap',
@@ -278,7 +284,7 @@ export class PostVanDamagedSwapSlice {
         tenantId: scope.tenantId,
         accountId: scope.accountId,
         entryDate: new Date(),
-        description: `قيد استبدال تالف ميداني #${swapId}`,
+        description: `قيد استبدال تالف ميداني #${swapId}${repAttributionSuffix(params, repName)}`,
         branchId,
         locationId: vanLocationId,
         createdBy: auth.userId,

@@ -54,7 +54,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -157,29 +157,100 @@ async function main(): Promise<void> {
     assert.equal(labelInternalCode('  van_trip_settlement  '), 'تسوية رحلة');
   }
 
-  // 9. The shared map holds exactly the grounded codes — no
-  // silent extra entries, no missing named code.
+  // 9. Every mapped code has real Arabic + English labels, never
+  // the raw code itself.
   {
-    const keys = Object.keys(INTERNAL_CODE_LABELS).sort();
-    assert.deepEqual(keys, [
-      'cash_remittance',
-      'delivery_rep_settlement',
-      'rep_cash_remittance',
-      'stock_overage',
-      'transfer_final_issue',
-      'transfer_final_issue_reversal',
-      'van_damaged_swap',
-      'van_field_collection',
-      'van_field_return',
-      'van_load_transfer',
-      'van_trip_settlement',
-      'van_unload_transfer',
-    ]);
+    const keys = Object.keys(INTERNAL_CODE_LABELS);
+    assert.ok(keys.length >= 140, `the full inventory must be mapped, got ${keys.length}`);
     for (const key of keys) {
       assert.ok(INTERNAL_CODE_LABELS[key].ar.trim().length > 0, `${key} must have an Arabic label`);
       assert.ok(INTERNAL_CODE_LABELS[key].en.trim().length > 0, `${key} must have an English label`);
       assert.notEqual(INTERNAL_CODE_LABELS[key].ar, key, `${key} must not label itself with the raw code`);
     }
+    // Spot labels for the codes the live trial showed unknown.
+    assert.equal(labelInternalCode('inventory_adjustment'), 'تسوية مخزون');
+    assert.equal(labelInternalCode('supplier_bill'), 'فاتورة مورد');
+    assert.equal(labelInternalCode('sale_return_refund'), 'استرداد مرتجع مبيعات');
+    assert.equal(labelInternalCode('rep_shortage_waiver'), 'إعفاء عجز مندوب');
+    assert.equal(labelInternalCode('pdc_cheque_deposit'), 'إيداع شيك');
+    assert.equal(labelInternalCode('treasury_transfer'), 'تحويل خزنة');
+  }
+
+  // 9b. Writer inventory: every source_type / txn_type literal the
+  // backend writers emit (property literals incl. ternaries,
+  // sourceType assignments, positional treasury writers) plus the
+  // dynamic families must resolve to a real label — a new written
+  // code fails here instead of silently rendering unknown/raw.
+  {
+    const written = new Set();
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== 'migrations' && entry.name !== 'legacy-migration') walk(full);
+        } else if (entry.name.endsWith('.ts')) {
+          const src = readFileSync(full, 'utf8');
+          // Property RHS up to the first comma (ternary branches
+          // included); comparison operands are not written codes.
+          const collect = (rhs) => {
+            const expr = rhs
+              .split(',')[0]
+              .replace(/===?\s*'[a-z][a-z0-9_]*'/g, '')
+              .replace(/!==?\s*'[a-z][a-z0-9_]*'/g, '');
+            for (const lit of expr.matchAll(/'([a-z][a-z0-9_]*)'/g)) written.add(lit[1]);
+          };
+          for (const match of src.matchAll(/\b(?:sourceType|source_type|txnType|txn_type)\s*:\s*([^\n]+)/g))
+            collect(match[1]);
+          for (const match of src.matchAll(/\bsourceType\s*=(?!=)\s*([^\n]+)/g)) collect(match[1]);
+          for (const match of src.matchAll(/addTreasury(?:Payment)?Transaction\(/g)) {
+            const seg = src.slice(match.index + match[0].length, match.index + match[0].length + 400);
+            const args = [];
+            let depth = 0;
+            let cur = '';
+            for (const ch of seg) {
+              if ('([{'.includes(ch)) depth += 1;
+              if (')]}'.includes(ch)) {
+                if (depth === 0) break;
+                depth -= 1;
+              }
+              if (ch === ',' && depth === 0) {
+                args.push(cur);
+                cur = '';
+              } else cur += ch;
+            }
+            args.push(cur);
+            const second = (args[1] || '').trim().match(/^'([a-z][a-z0-9_]*)'$/);
+            if (second) written.add(second[1]);
+          }
+        }
+      }
+    };
+    walk(resolve(REPO_ROOT, 'backend/src'));
+    // Dynamic families: cash_drawer_<movement>, pdc_cheque_<action>,
+    // maritime_container_deposit_<event>.
+    for (const code of [
+      'cash_drawer_cash_in',
+      'cash_drawer_cash_out',
+      'cash_drawer_safe_drop',
+      'cash_drawer_safe_replenishment',
+      'pdc_cheque_cancel',
+      'pdc_cheque_return',
+      'maritime_container_deposit_open',
+      'maritime_container_deposit_refund',
+      'maritime_container_deposit_forfeit',
+    ])
+      written.add(code);
+    assert.ok(written.size >= 110, `writer scan must find the inventory, got ${written.size}`);
+    const unlabelled = [...written].filter((code) => labelInternalCode(code) === UNKNOWN_INTERNAL_CODE_LABEL);
+    assert.deepEqual(unlabelled, [], `written codes without a label: ${unlabelled.join(', ')}`);
+  }
+
+  // 9c. Generic journal reversal of a mapped code derives its
+  // label from the base; reversal of an unmapped code stays unknown.
+  {
+    assert.equal(labelInternalCode('van_field_collection_reversal'), 'عكس تحصيل ميداني');
+    assert.equal(labelInternalCode('supplier_payment_reversal'), 'عكس سداد مورد');
+    assert.equal(labelInternalCode('nope_xyz_reversal'), 'نوع غير معروف');
   }
 
   // 10. Journal page wiring: both language branches fall through
@@ -224,6 +295,10 @@ async function main(): Promise<void> {
     assert.ok(src.includes('labelInternalCode(type)'), 'the treasury map must fall through to the shared map');
     assert.ok(!src.includes('return map[type] || type;'), 'the raw-type fallthrough must be gone from treasury');
     assert.ok(src.includes("if (!type) return '—';"), 'the empty-type dash must stay');
+    assert.ok(
+      src.includes("'sale_return_refund': 'استرداد مرتجع مبيعات'"),
+      'treasury map must label the sale-return refund',
+    );
   }
 
   // 13. Stock-register wiring: the movement pill falls through to
@@ -272,6 +347,26 @@ async function main(): Promise<void> {
     const invariants = readFileSync(resolve(REPO_ROOT, 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'the new INV must appear exactly once in ARCHITECTURE_INVARIANTS.md');
+  }
+
+  // 17. Returns treasury/ledger notes are Arabic at the call sites
+  // (the raw English note showed verbatim as the treasury بيان).
+  {
+    const saleReturn = readFileSync(
+      resolve(REPO_ROOT, 'backend/src/modules/returns/returns-sale-return.service.ts'),
+      'utf8',
+    );
+    assert.ok(!saleReturn.includes("'sale return ' + returnDocNo"), 'English sale-return note must be gone');
+    assert.ok(saleReturn.includes('مرتجع بيع ${returnDocNo}'), 'Arabic sale-return note must be written');
+    const purchaseReturn = readFileSync(
+      resolve(REPO_ROOT, 'backend/src/modules/returns/returns-purchase-return.service.ts'),
+      'utf8',
+    );
+    assert.ok(
+      !purchaseReturn.includes("'purchase return ' + returnDocNo"),
+      'English purchase-return note must be gone',
+    );
+    assert.ok(purchaseReturn.includes('مرتجع شراء ${returnDocNo}'), 'Arabic purchase-return note must be written');
   }
 
   console.log('van-internal-code-labels: all cases passed');

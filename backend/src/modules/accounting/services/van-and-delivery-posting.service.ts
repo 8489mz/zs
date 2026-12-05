@@ -181,6 +181,9 @@ export class VanAndDeliveryPostingService {
       branchId: number | null;
       locationId: number | null;
       damagedLocationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null; hasFinancialImpact?: boolean }> {
@@ -194,7 +197,7 @@ export class VanAndDeliveryPostingService {
     branchId: number | null,
     locationId: number | null,
     auth: AuthContext,
-    opts?: { countedCash?: number },
+    opts?: { countedCash?: number; repId?: number | null; repName?: string | null; costCenterId?: number | null },
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.postDeliveryRepSettlementSlice.postDeliveryRepSettlement(
       queryable,
@@ -215,6 +218,9 @@ export class VanAndDeliveryPostingService {
       entryType: 'cash_shortage' | 'stock_shortage';
       branchId: number | null;
       locationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<number> {
@@ -233,6 +239,9 @@ export class VanAndDeliveryPostingService {
       amount: number;
       branchId: number | null;
       locationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<number> {
@@ -251,6 +260,9 @@ export class VanAndDeliveryPostingService {
       stockShortageAmount?: number;
       stockOverageAmount?: number;
       chargeStockVarianceToRep?: boolean;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
@@ -266,6 +278,9 @@ export class VanAndDeliveryPostingService {
       totalCost: number;
       branchId?: number | null;
       type: 'load' | 'unload';
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
@@ -282,6 +297,9 @@ export class VanAndDeliveryPostingService {
       locationId: number | null;
       paymentMethod?: string;
       transferReference?: string;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
@@ -306,6 +324,9 @@ export class VanAndDeliveryPostingService {
       locationId: number | null;
       saleId?: number | null;
       isDamaged?: boolean;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {

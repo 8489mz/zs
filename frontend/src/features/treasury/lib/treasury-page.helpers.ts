@@ -68,6 +68,7 @@ export function formatTreasuryType(type?: string) {
     'expense': 'مصروف',
     'sale': 'مبيعات',
     'sale_return': 'مرتجع مبيعات',
+    'sale_return_refund': 'استرداد مرتجع مبيعات',
     'return': 'مرتجع',
     'return_document': 'مستند مرتجع',
     'purchase': 'مشتريات',

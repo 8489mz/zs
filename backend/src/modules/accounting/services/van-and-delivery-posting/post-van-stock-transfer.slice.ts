@@ -4,6 +4,7 @@ import { tenantBaseCurrency } from '../../accounting-currency';
 import { currencyMoneyDigits, MoneyDigits } from '../../engines/money-minor-units.engine';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
 import type { VanAndDeliveryPostingDeps } from './van-and-delivery-posting.types';
+import { repAttributionSuffix, resolveRepAttributionName, stampRepAttribution } from './rep-attribution';
 
 export type PostVanStockTransferBoundDeps = {
   ensureTenantFoundation(queryable: DbOrTx, auth: AuthContext): Promise<void>;
@@ -65,6 +66,9 @@ export class PostVanStockTransferSlice {
       totalCost: number;
       branchId?: number | null;
       type: 'load' | 'unload';
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
@@ -119,6 +123,8 @@ export class PostVanStockTransferSlice {
       },
     ];
 
+    const repName = await resolveRepAttributionName(queryable, scope.tenantId, params);
+    stampRepAttribution(lines, params, repName);
     try {
       const entryId = await this.insertPostedJournal(queryable, {
         sourceType,
@@ -126,7 +132,7 @@ export class PostVanStockTransferSlice {
         tenantId: scope.tenantId,
         accountId: scope.accountId,
         entryDate: new Date(),
-        description: `قيد ${descAr}`,
+        description: `قيد ${descAr}${repAttributionSuffix(params, repName)}`,
         branchId: params.branchId ?? null,
         locationId: params.targetLocationId,
         createdBy: auth.userId,

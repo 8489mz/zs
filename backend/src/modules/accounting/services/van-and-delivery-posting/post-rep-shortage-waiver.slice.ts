@@ -5,6 +5,7 @@ import { tenantBaseCurrency } from '../../accounting-currency';
 import { currencyMoneyDigits, MoneyDigits } from '../../engines/money-minor-units.engine';
 import type { DbOrTx } from '../../accounting-posting.service';
 import type { VanAndDeliveryPostingDeps } from './van-and-delivery-posting.types';
+import { repAttributionSuffix, resolveRepAttributionName, stampRepAttribution } from './rep-attribution';
 
 export type PostRepShortageWaiverBoundDeps = {
   ensureTenantFoundation(queryable: DbOrTx, auth: AuthContext): Promise<void>;
@@ -52,6 +53,9 @@ export class PostRepShortageWaiverSlice {
       amount: number;
       branchId: number | null;
       locationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<number> {
@@ -73,13 +77,15 @@ export class PostRepShortageWaiverSlice {
       .where('status', '=', 'posted')
       .executeTakeFirst();
     if (existing) return Number(existing.id);
+    const repName = await resolveRepAttributionName(queryable, scope.tenantId, params);
+    const repSuffix = repAttributionSuffix(params, repName);
     return this.postDomainJournal(queryable, {
       sourceType: 'rep_shortage_waiver',
       sourceId: settlementItemId,
       tenantId: scope.tenantId,
       accountId: scope.accountId,
       entryDate: new Date(),
-      description: `إعفاء إداري لعجز مخزني محمل على المندوب - بند تسوية #${settlementItemId}`,
+      description: `إعفاء إداري لعجز مخزني محمل على المندوب - بند تسوية #${settlementItemId}${repSuffix}`,
       branchId: params.branchId,
       locationId: params.locationId,
       createdBy: auth.userId,
@@ -87,19 +93,21 @@ export class PostRepShortageWaiverSlice {
       lines: [
         {
           accountId: expenseAccountId,
-          description: 'إعفاء عجز مخزني محمل على المندوب - تحويل العهدة إلى مصروف',
+          description: `إعفاء عجز مخزني محمل على المندوب - تحويل العهدة إلى مصروف${repSuffix}`,
           debit: amount,
           credit: 0,
           partnerType: 'none',
           partnerId: null,
+          costCenterId: params.costCenterId ?? null,
         },
         {
           accountId: custodyAccountId,
-          description: 'تصفية عهدة المندوب من عجز مخزني معفى',
+          description: `تصفية عهدة المندوب من عجز مخزني معفى${repSuffix}`,
           debit: 0,
           credit: amount,
           partnerType: 'none',
           partnerId: null,
+          costCenterId: params.costCenterId ?? null,
         },
       ],
     });

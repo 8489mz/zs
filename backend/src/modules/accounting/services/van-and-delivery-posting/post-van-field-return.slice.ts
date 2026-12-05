@@ -7,6 +7,7 @@ import { tenantBaseCurrency } from '../../accounting-currency';
 import { currencyMoneyDigits, MoneyDigits } from '../../engines/money-minor-units.engine';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
 import type { VanAndDeliveryPostingDeps } from './van-and-delivery-posting.types';
+import { repAttributionSuffix, resolveRepAttributionName, stampRepAttribution } from './rep-attribution';
 
 export type PostVanFieldReturnBoundDeps = {
   ensureTenantFoundation(queryable: DbOrTx, auth: AuthContext): Promise<void>;
@@ -213,6 +214,9 @@ export class PostVanFieldReturnSlice {
       locationId: number | null;
       saleId?: number | null;
       isDamaged?: boolean;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
@@ -381,6 +385,8 @@ export class PostVanFieldReturnSlice {
       });
     }
 
+    const repName = await resolveRepAttributionName(queryable, scope.tenantId, params);
+    stampRepAttribution(lines, params, repName);
     try {
       const entryId = await this.insertPostedJournal(queryable, {
         sourceType: 'van_field_return',
@@ -388,7 +394,7 @@ export class PostVanFieldReturnSlice {
         tenantId: scope.tenantId,
         accountId: scope.accountId,
         entryDate: new Date(),
-        description: `قيد مرتجع ميداني معتمد #${returnId}`,
+        description: `قيد مرتجع ميداني معتمد #${returnId}${repAttributionSuffix(params, repName)}`,
         branchId,
         locationId,
         createdBy: auth.userId,

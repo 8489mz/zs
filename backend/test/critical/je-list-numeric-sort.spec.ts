@@ -72,6 +72,15 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
   await pg.exec(`
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
     CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, entry_no text, entry_date timestamptz, description text, source_type text, source_id bigint, status text, branch_id bigint, location_id bigint, created_by bigint, posted_by bigint, posted_at timestamptz, cancelled_at timestamptz, created_at timestamptz);
+    CREATE TABLE journal_entry_lines (id bigint PRIMARY KEY, tenant_id text, journal_entry_id bigint, partner_type text, partner_id bigint, cost_center_id bigint);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, full_name text);
+    CREATE TABLE customer_payments (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE van_damaged_swaps (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE van_rep_financial_settlements (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, delivery_rep_id bigint);
+    CREATE TABLE cost_centers (id bigint PRIMARY KEY, tenant_id text, name text);
     INSERT INTO users VALUES (1, 't1', 'tester');
     -- ids anti-correlated with the numbers on purpose: 15026 carries the
     -- highest id (burned identities / a renamed temp row), 15029 the

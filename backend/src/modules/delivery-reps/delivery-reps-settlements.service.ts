@@ -282,6 +282,7 @@ export class DeliveryRepsSettlementsService {
 
           await this.accountingPosting.postDeliveryRepSettlement(trx, saleId, cashDue, branchId, locationId, actor, {
             countedCash: settledCashAmount,
+            repId: sale.delivery_rep_id ? Number(sale.delivery_rep_id) : null,
           });
         }
       }
@@ -484,6 +485,7 @@ export class DeliveryRepsSettlementsService {
 
       await this.accountingPosting.postDeliveryRepSettlement(trx, saleId, cashDue, branchId, locationId, actor, {
         countedCash: settledCashAmount,
+        repId: sale.delivery_rep_id ? Number(sale.delivery_rep_id) : null,
       });
 
       const updateData: Record<string, any> = {
@@ -757,7 +759,11 @@ export class DeliveryRepsSettlementsService {
           openShift.branchId,
           openShift.locationId,
           actor,
-          { countedCash: countedByOrderId.get(Number(order.id)) ?? cashDue(order) },
+          {
+            countedCash: countedByOrderId.get(Number(order.id)) ?? cashDue(order),
+            repId: Number(repId),
+            repName: repRow?.name ? String(repRow.name) : undefined,
+          },
         );
       }
 

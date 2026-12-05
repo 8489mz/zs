@@ -233,7 +233,12 @@ export function AccountingJournalEntriesPage() {
               {
                 id: 'description',
                 header: t('accounting.accounting_journal_entries_page.s13', "الوصف"),
-                render: (row) => (isEn ? translateUiText(row.description || '') || row.description : row.description) || '',
+                render: (row) => {
+                  const text = (isEn ? translateUiText(row.description || '') || row.description : row.description) || '';
+                  const rep = row.repName && !text.includes(row.repName) ? ` - ${isEn ? 'Rep' : 'المندوب'} ${row.repName}` : '';
+                  const cc = row.costCenterName ? ` - ${isEn ? 'Cost centre' : 'مركز التكلفة'}: ${row.costCenterName}` : '';
+                  return `${text}${rep}${cc}`;
+                },
               },
               {
                 id: 'status',

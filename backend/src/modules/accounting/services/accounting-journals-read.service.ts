@@ -2,7 +2,7 @@ import { tenantBaseCurrency } from '../accounting-currency';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { type MoneyDigits, currencyMoneyDigits } from '../engines/money-minor-units.engine';
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
-import { Kysely } from '../../../database/kysely';
+import { Kysely, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { Database } from '../../../database/database.types';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -181,7 +181,44 @@ export class AccountingJournalsReadService {
         'je.created_at',
         'creator.username as created_by_name',
         'poster.username as posted_by_name',
-      ])
+        // Round 10 A13 rep attribution: the rep behind a van/delivery
+        // entry, resolved from the line partner where one is stamped
+        // and otherwise from the source document that carries the rep
+        // (field collection -> customer_payments, trip/load/unload ->
+        // van_sales_trips, field return, damaged swap, shortage item,
+        // delivery settlement -> the sale). Cost centre likewise from
+        // the lines. Subqueries, not joins, so list rows never fan out.
+        sql<string | null>`coalesce(
+          (select coalesce(dr.full_name, dr.name) from journal_entry_lines l
+             join delivery_representatives dr on dr.id = l.partner_id and dr.tenant_id = l.tenant_id
+            where l.journal_entry_id = je.id and l.tenant_id = je.tenant_id and l.partner_type = 'rep' limit 1),
+          (select coalesce(dr.full_name, dr.name) from customer_payments cp
+             join delivery_representatives dr on dr.id = cp.rep_id and dr.tenant_id = cp.tenant_id
+            where je.source_type = 'van_field_collection' and cp.id = je.source_id and cp.tenant_id = je.tenant_id limit 1),
+          (select coalesce(dr.full_name, dr.name) from van_sales_trips vt
+             join delivery_representatives dr on dr.id = vt.rep_id and dr.tenant_id = vt.tenant_id
+            where je.source_type in ('van_trip_settlement', 'van_load_transfer', 'van_unload_transfer')
+              and vt.id = je.source_id and vt.tenant_id = je.tenant_id limit 1),
+          (select coalesce(dr.full_name, dr.name) from van_field_returns vfr
+             join delivery_representatives dr on dr.id = vfr.rep_id and dr.tenant_id = vfr.tenant_id
+            where je.source_type = 'van_field_return' and vfr.id = je.source_id and vfr.tenant_id = je.tenant_id limit 1),
+          (select coalesce(dr.full_name, dr.name) from van_damaged_swaps vds
+             join delivery_representatives dr on dr.id = vds.rep_id and dr.tenant_id = vds.tenant_id
+            where je.source_type = 'van_damaged_swap' and vds.id = je.source_id and vds.tenant_id = je.tenant_id limit 1),
+          (select coalesce(dr.full_name, dr.name) from van_rep_financial_settlements vrs
+             join delivery_representatives dr on dr.id = vrs.rep_id and dr.tenant_id = vrs.tenant_id
+            where je.source_type in ('rep_shortage_cash_collection', 'rep_shortage_waiver')
+              and vrs.id = je.source_id and vrs.tenant_id = je.tenant_id limit 1),
+          (select coalesce(dr.full_name, dr.name) from sales s
+             join delivery_representatives dr on dr.id = s.delivery_rep_id and dr.tenant_id = s.tenant_id
+            where je.source_type = 'delivery_rep_settlement' and s.id = je.source_id and s.tenant_id = je.tenant_id limit 1)
+        )`.as('rep_name'),
+        sql<string | null>`(select cc.name from journal_entry_lines l
+             join cost_centers cc on cc.id = l.cost_center_id and cc.tenant_id = l.tenant_id
+            where l.journal_entry_id = je.id and l.tenant_id = je.tenant_id and l.cost_center_id is not null limit 1)`.as(
+          'cost_center_name',
+        ),
+      ] as any)
       .where(this.tenantPredicate(auth, 'je'));
 
     if (dateFrom) {
@@ -221,7 +258,7 @@ export class AccountingJournalsReadService {
 
     const totalRow = await countQuery.select((eb) => eb.fn.countAll<number>().as('count')).executeTakeFirst();
     const totalItems = Number(totalRow?.count || 0);
-    const rows = await rowsQuery
+    const rows: any[] = await rowsQuery
       .orderBy('je.entry_no', 'desc')
       .orderBy('je.id', 'desc')
       .limit(pageSize)
@@ -243,6 +280,8 @@ export class AccountingJournalsReadService {
         locationId: row.location_id ? String(row.location_id) : '',
         createdBy: row.created_by ? String(row.created_by) : '',
         createdByName: row.created_by_name || '',
+        repName: (row as any).rep_name || '',
+        costCenterName: (row as any).cost_center_name || '',
         postedBy: row.posted_by ? String(row.posted_by) : '',
         postedByName: row.posted_by_name || '',
         postedAt: row.posted_at,

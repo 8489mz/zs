@@ -423,7 +423,7 @@ export class ReturnsSaleReturnService {
                // writer's total is roundMoney(returnedUnitCost *
                // returnToThis, moneyDigits), the same roundBookMoney
                // expression (an alias for roundMoney) the old row used.
-               const movement = await recordStockMovement(trx, { productId: requestItem.productId, delta: returnToThis, branchId: branchId, locationId: alloc.location_id, tenantId: scope.tenantId, accountId: scope.accountId, allowNegative: true, disableAutoDrain: true, movementType: 'sale_return', referenceType: 'sale_return', referenceId: Number(payload.invoiceId), reason: 'sale_return', note: 'sale return S-' + String(sale.id), unitCost: returnedUnitCost, moneyDigits, createdBy: auth.userId });
+               const movement = await recordStockMovement(trx, { productId: requestItem.productId, delta: returnToThis, branchId: branchId, locationId: alloc.location_id, tenantId: scope.tenantId, accountId: scope.accountId, allowNegative: true, disableAutoDrain: true, movementType: 'sale_return', referenceType: 'sale_return', referenceId: Number(payload.invoiceId), reason: 'sale_return', note: `مرتجع بيع S-${sale.id}`, unitCost: returnedUnitCost, moneyDigits, createdBy: auth.userId });
                await valueStockReceipt(trx, scope.tenantId, requestItem.productId, movement.globalAfter, returnToThis, returnedUnitCost * returnToThis);
             }
          }
@@ -438,7 +438,7 @@ export class ReturnsSaleReturnService {
          // Phase 1 A9: same writer routing as the alloc leg above
          // (writer first, then valueStockReceipt on the returned
          // globalAfter).
-         const movement = await recordStockMovement(trx, { productId: requestItem.productId, delta: preparedLine.stockDelta, branchId: sale.branch_id, locationId: sale.location_id, tenantId: scope.tenantId, accountId: scope.accountId, allowNegative: true, disableAutoDrain: true, movementType: 'sale_return', referenceType: 'sale_return', referenceId: Number(payload.invoiceId), reason: 'sale_return', note: 'sale return S-' + String(sale.id), unitCost: returnedUnitCost, moneyDigits, createdBy: auth.userId });
+         const movement = await recordStockMovement(trx, { productId: requestItem.productId, delta: preparedLine.stockDelta, branchId: sale.branch_id, locationId: sale.location_id, tenantId: scope.tenantId, accountId: scope.accountId, allowNegative: true, disableAutoDrain: true, movementType: 'sale_return', referenceType: 'sale_return', referenceId: Number(payload.invoiceId), reason: 'sale_return', note: `مرتجع بيع S-${sale.id}`, unitCost: returnedUnitCost, moneyDigits, createdBy: auth.userId });
          await valueStockReceipt(trx, scope.tenantId, requestItem.productId, movement.globalAfter, preparedLine.stockDelta, returnedUnitCost * preparedLine.stockDelta);
       }
 
@@ -598,14 +598,14 @@ export class ReturnsSaleReturnService {
         // single leg.
         if (await this.accountingPosting.hasDeliveryCustodyReclassification(trx, Number(sale.id), auth)
           && String((sale).delivery_status || '') !== 'settled') {
-          await this.addCustomerLedgerEntry(trx, customerId, -allocation.amount, 'sale_return', 'sale return ' + returnDocNo, returnDocumentId, auth, sale.branch_id, sale.location_id);
-          await this.addCustomerLedgerEntry(trx, customerId, allocation.amount, 'sale_return_refund', 'sale return refund ' + returnDocNo, returnDocumentId, auth, sale.branch_id, sale.location_id);
+          await this.addCustomerLedgerEntry(trx, customerId, -allocation.amount, 'sale_return', `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id);
+          await this.addCustomerLedgerEntry(trx, customerId, allocation.amount, 'sale_return_refund', `استرداد مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id);
         } else {
-          await this.addCustomerLedgerEntry(trx, customerId, -allocation.amount, 'sale_return', 'sale return ' + returnDocNo, returnDocumentId, auth, sale.branch_id, sale.location_id);
+          await this.addCustomerLedgerEntry(trx, customerId, -allocation.amount, 'sale_return', `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id);
         }
         postedReceivableLeg = true;
       }
-      else if (allocation.tender === 'cash') await this.addTreasuryTransaction(trx, 'sale_return_refund', -allocation.amount, 'sale return ' + returnDocNo, returnDocumentId, auth, sale.branch_id, sale.location_id, true);
+      else if (allocation.tender === 'cash') await this.addTreasuryTransaction(trx, 'sale_return_refund', -allocation.amount, `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id, true);
     }
     // INV-CUSTOMER-SUPPLIER-STATEMENTS: a return of a fully-settled
     // sale allocates no 'receivable' tender (there is no recorded debt
@@ -621,8 +621,8 @@ export class ReturnsSaleReturnService {
     // as the journal credits it — the legs still net to zero, so
     // the customer balance stays exactly unchanged.
     if (customerId && !postedReceivableLeg && total > 0) {
-      await this.addCustomerLedgerEntry(trx, customerId, -refundTotal, 'sale_return', 'sale return ' + returnDocNo, returnDocumentId, auth, sale.branch_id, sale.location_id);
-      await this.addCustomerLedgerEntry(trx, customerId, refundTotal, 'sale_return_refund', 'sale return refund ' + returnDocNo, returnDocumentId, auth, sale.branch_id, sale.location_id);
+      await this.addCustomerLedgerEntry(trx, customerId, -refundTotal, 'sale_return', `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id);
+      await this.addCustomerLedgerEntry(trx, customerId, refundTotal, 'sale_return_refund', `استرداد مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id);
     }
 
     // Reconcile Customer Loyalty Points on Return (ZS-070)

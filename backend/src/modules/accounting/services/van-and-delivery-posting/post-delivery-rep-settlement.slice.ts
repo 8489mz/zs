@@ -5,6 +5,7 @@ import { tenantBaseCurrency } from '../../accounting-currency';
 import { currencyMoneyDigits, MoneyDigits } from '../../engines/money-minor-units.engine';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
 import type { VanAndDeliveryPostingDeps } from './van-and-delivery-posting.types';
+import { repAttributionSuffix, resolveRepAttributionName, stampRepAttribution } from './rep-attribution';
 
 export type PostDeliveryRepSettlementBoundDeps = {
   resolveSystemAccountByCode: VanAndDeliveryPostingDeps['resolveSystemAccountByCode'];
@@ -98,7 +99,7 @@ export class PostDeliveryRepSettlementSlice {
     branchId: number | null,
     locationId: number | null,
     auth: AuthContext,
-    opts?: { countedCash?: number },
+    opts?: { countedCash?: number; repId?: number | null; repName?: string | null; costCenterId?: number | null },
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
     const scope = requireTenantScope(auth);
     const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
@@ -274,6 +275,9 @@ export class PostDeliveryRepSettlementSlice {
       locationId,
     });
 
+    const repParams = { repId: opts?.repId ?? null, repName: opts?.repName, costCenterId: opts?.costCenterId };
+    const repName = await resolveRepAttributionName(queryable, scope.tenantId, repParams);
+    stampRepAttribution(lines, repParams, repName);
     try {
       const entryId = await this.insertPostedJournal(queryable, {
         sourceType: 'delivery_rep_settlement',
@@ -281,7 +285,7 @@ export class PostDeliveryRepSettlementSlice {
         tenantId: scope.tenantId,
         accountId: scope.accountId,
         entryDate: new Date(),
-        description: `قيد تسوية مندوب لفاتورة #${sale.doc_no || saleId}`,
+        description: `قيد تسوية مندوب لفاتورة #${sale.doc_no || saleId}${repAttributionSuffix(repParams, repName)}`,
         branchId,
         locationId,
         createdBy: auth.userId,

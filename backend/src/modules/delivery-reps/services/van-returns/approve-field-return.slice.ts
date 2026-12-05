@@ -621,6 +621,7 @@ export class ApproveFieldReturnSlice {
           isDamaged,
           branchId,
           locationId: targetLocationId,
+          repId: ret.rep_id ? Number(ret.rep_id) : null,
         },
         auth,
       );

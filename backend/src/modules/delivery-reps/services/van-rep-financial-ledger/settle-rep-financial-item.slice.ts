@@ -270,7 +270,12 @@ export class SettleRepFinancialItemSlice {
               journalEntryId = await this.accountingPosting.postRepShortageWaiver(
                 trx,
                 id,
-                { amount: waiverAmount, branchId: waiverBranchId, locationId: waiverLocationId },
+                {
+                  amount: waiverAmount,
+                  branchId: waiverBranchId,
+                  locationId: waiverLocationId,
+                  repId: item.rep_id ? Number(item.rep_id) : null,
+                },
                 authContext,
               );
             }
@@ -358,6 +363,7 @@ export class SettleRepFinancialItemSlice {
             entryType,
             branchId: shift.branch_id ? Number(shift.branch_id) : null,
             locationId: shift.location_id ? Number(shift.location_id) : null,
+            repId: item.rep_id ? Number(item.rep_id) : null,
           },
           authContext,
         );

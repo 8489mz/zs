@@ -5,6 +5,7 @@ import { tenantBaseCurrency } from '../../accounting-currency';
 import { currencyMoneyDigits, MoneyDigits } from '../../engines/money-minor-units.engine';
 import type { DbOrTx } from '../../accounting-posting.service';
 import type { VanAndDeliveryPostingDeps } from './van-and-delivery-posting.types';
+import { repAttributionSuffix, resolveRepAttributionName, stampRepAttribution } from './rep-attribution';
 
 export type PostRepShortageCashCollectionBoundDeps = {
   ensureTenantFoundation(queryable: DbOrTx, auth: AuthContext): Promise<void>;
@@ -57,6 +58,9 @@ export class PostRepShortageCashCollectionSlice {
     params: {
       amount: number;
       entryType: 'cash_shortage' | 'stock_shortage';
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
       branchId: number | null;
       locationId: number | null;
     },
@@ -87,6 +91,8 @@ export class PostRepShortageCashCollectionSlice {
       .where('status', '=', 'posted')
       .executeTakeFirst();
     if (existing) return Number(existing.id);
+    const repName = await resolveRepAttributionName(queryable, scope.tenantId, params);
+    const repSuffix = repAttributionSuffix(params, repName);
     return this.postDomainJournal(queryable, {
       sourceType: 'rep_shortage_cash_collection',
       sourceId: settlementItemId,
@@ -95,8 +101,8 @@ export class PostRepShortageCashCollectionSlice {
       entryDate: new Date(),
       description:
         params.entryType === 'cash_shortage'
-          ? `تحصيل نقدي لعجز كاش مندوب - بند تسوية #${settlementItemId}`
-          : `تحصيل نقدي لعجز مخزني محمل على المندوب - بند تسوية #${settlementItemId}`,
+          ? `تحصيل نقدي لعجز كاش مندوب - بند تسوية #${settlementItemId}${repSuffix}`
+          : `تحصيل نقدي لعجز مخزني محمل على المندوب - بند تسوية #${settlementItemId}${repSuffix}`,
       branchId: params.branchId,
       locationId: params.locationId,
       createdBy: auth.userId,
@@ -104,22 +110,24 @@ export class PostRepShortageCashCollectionSlice {
       lines: [
         {
           accountId: cashAccountId,
-          description: 'نقدية محصلة من مندوب لسداد عجز',
+          description: `نقدية محصلة من مندوب لسداد عجز${repSuffix}`,
           debit: amount,
           credit: 0,
           partnerType: 'none',
           partnerId: null,
+          costCenterId: params.costCenterId ?? null,
         },
         {
           accountId: creditAccountId,
           description:
             params.entryType === 'cash_shortage'
-              ? 'تصفية عهدة المندوب من عجز كاش محصل'
-              : 'تصفية عهدة المندوب من عجز مخزني محمل عليه',
+              ? `تصفية عهدة المندوب من عجز كاش محصل${repSuffix}`
+              : `تصفية عهدة المندوب من عجز مخزني محمل عليه${repSuffix}`,
           debit: 0,
           credit: amount,
           partnerType: 'none',
           partnerId: null,
+          costCenterId: params.costCenterId ?? null,
         },
       ],
     });

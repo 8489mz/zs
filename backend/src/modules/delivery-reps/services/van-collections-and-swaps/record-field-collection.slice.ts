@@ -522,6 +522,8 @@ export class RecordFieldCollectionSlice {
           locationId: vanLocId,
           paymentMethod: payload.paymentMethod || 'cash',
           transferReference: payload.transferReference,
+          repId: Number(repId),
+          repName: auditActor.repName,
         },
         systemAuth,
       );

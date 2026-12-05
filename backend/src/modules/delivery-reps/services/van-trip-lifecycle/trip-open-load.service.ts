@@ -382,6 +382,7 @@ export class TripOpenLoadService {
             totalCost: totalLoadedCost,
             branchId,
             type: 'load',
+            repId: Number(repId),
           },
           systemAuth,
         );
@@ -629,6 +630,7 @@ export class TripOpenLoadService {
             totalCost: totalLoadedCost,
             branchId,
             type: 'load',
+            repId: Number(repId),
           },
           systemAuth,
         );

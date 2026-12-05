@@ -869,6 +869,8 @@ export class SettleTripService {
           stockShortageAmount: totalStockVarianceCost,
           stockOverageAmount: totalStockOverageCost,
           chargeStockVarianceToRep: effectiveChargeToRep,
+          repId: Number(repId),
+          repName: rep?.name ? String(rep.name) : undefined,
         },
         systemAuth,
       );
@@ -978,6 +980,8 @@ export class SettleTripService {
             totalCost: totalUnloadedCost,
             branchId,
             type: 'unload',
+            repId: Number(repId),
+            repName: rep?.name ? String(rep.name) : undefined,
           },
           systemAuth,
         );

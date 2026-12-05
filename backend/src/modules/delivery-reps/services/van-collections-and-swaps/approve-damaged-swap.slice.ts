@@ -319,6 +319,7 @@ export class ApproveDamagedSwapSlice {
           branchId,
           locationId: vanLocationId,
           damagedLocationId,
+          repId: swap.rep_id ? Number(swap.rep_id) : null,
         },
         systemAuth,
       );

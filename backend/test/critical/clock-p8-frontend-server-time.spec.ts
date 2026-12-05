@@ -95,6 +95,15 @@ async function main() {
         CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
         INSERT INTO users VALUES (1, 't1', 'admin');
         CREATE TABLE journal_entries (id bigint PRIMARY KEY, tenant_id text, entry_no text, entry_date date, description text, source_type text, source_id bigint, status text, branch_id bigint, location_id bigint, created_by bigint, posted_by bigint, posted_at timestamptz, cancelled_at timestamptz, created_at timestamptz);
+    CREATE TABLE journal_entry_lines (id bigint PRIMARY KEY, tenant_id text, journal_entry_id bigint, partner_type text, partner_id bigint, cost_center_id bigint);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, full_name text);
+    CREATE TABLE customer_payments (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE van_damaged_swaps (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE van_rep_financial_settlements (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, delivery_rep_id bigint);
+    CREATE TABLE cost_centers (id bigint PRIMARY KEY, tenant_id text, name text);
         INSERT INTO journal_entries VALUES (1, 't1', 'JE-00000001', '2026-11-15', 'manual', 'manual', NULL, 'posted', NULL, NULL, 1, 1, NOW(), NULL, NOW());
       `);
       const res = await service.listJournalEntries({}, AUTH);

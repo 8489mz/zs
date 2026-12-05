@@ -50,6 +50,8 @@ export type JournalEntryListItem = {
   sourceType: string;
   sourceId: string;
   status: 'draft' | 'posted' | 'cancelled' | string;
+  repName?: string;
+  costCenterName?: string;
 };
 
 export type JournalEntryLine = {
