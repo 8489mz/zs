@@ -91,7 +91,7 @@ export function AdminNavTabs({
           },
           {
             key: 'damaged_swaps' as const,
-            label: t('delivery_reps.van_sales_admin_management_page.s16', "استبدال التالف"),
+            label: t('delivery_reps.van_sales_admin_management_page.s65', "استبدال التالف"),
             count: pendingSwaps.length > 0 ? pendingSwaps.length : undefined,
             badgeBg: '#fef3c7',
             badgeColor: '#b45309',
