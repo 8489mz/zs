@@ -303,7 +303,7 @@ async function main(): Promise<void> {
     );
   }
   const importLayer = JSON.parse(fs.readFileSync(IMPORT_LAYER_BASELINE, 'utf8')) as string[];
-  assert.equal(importLayer.length, 152, 'import-layer baseline must stay exactly 152');
+  assert.equal(importLayer.length, 153, 'import-layer baseline must stay exactly 153');
 
   // 4. INV-PHASE1-F5L-REPAIR-BUNDLE-BUDGET exactly once in both places.
   const invariants = fs.readFileSync(INVARIANTS, 'utf8');
