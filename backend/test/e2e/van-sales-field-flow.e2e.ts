@@ -247,6 +247,9 @@ async function main(): Promise<void> {
     const cashSale = await vanSales.executeFieldSale(repId, TENANT, ACCOUNT, {
       tripId: loadResult.tripId,
       paymentMethod: 'cash',
+      // INV-VAN-CASH-PAID-AMOUNT: a cash field sale must declare the cash
+      // received; 3xA at retail 25 = 75 (the net due the guard checks).
+      paidAmount: 75,
       items: [{ productId: Number(productA.id), qty: 3 }],
     });
     assert.equal(cashSale.ok, true);
@@ -372,6 +375,10 @@ async function main(): Promise<void> {
       tripId: loadResult.tripId,
       customerId: Number(customer.id),
       amount: 10,
+      // INV-VAN-COLLECTION-GPS: this rep's creation-default flags have
+      // require_gps_on_visit ON, so a field collection must carry GPS.
+      gpsLat: 30.0444,
+      gpsLng: 31.2357,
     });
     assert.equal(collection.newBalance, 8, '18 owed minus 10 collected');
 
