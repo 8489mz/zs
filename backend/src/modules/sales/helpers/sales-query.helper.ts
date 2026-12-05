@@ -118,6 +118,9 @@ export function mapSaleRows(
     tableNumber: sale.table_number || sale.tableNumber || '',
     orderType: sale.order_type || sale.orderType || 'takeaway',
     deliveryRepId: sale.delivery_rep_id || sale.deliveryRepId || null,
+    // Van-trip sales hide the dashboard Edit button (the server
+    // guard is authoritative); the flag rides the same row.
+    vanTripId: sale.van_trip_id || sale.vanTripId || null,
     deliveryRepName: sale.delivery_rep_name || sale.deliveryRepName || null,
     delivery_rep_name: sale.delivery_rep_name || sale.deliveryRepName || null,
     deliveryStatus: sale.delivery_status || sale.deliveryStatus || null,

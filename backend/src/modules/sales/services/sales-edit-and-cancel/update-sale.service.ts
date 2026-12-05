@@ -111,6 +111,24 @@ export class UpdateSaleService {
       const tripId = Number((sale).van_trip_id || 0) || null;
       const tripOpen = tripId ? await lockOpenTripRow(trx, scope.tenantId, tripId) : false;
 
+      // INV-VAN-SALE-EDIT-OPEN-TRIP: a field sale belongs to no
+      // cashier shift — its creator is the rep's linked login, which
+      // has no cashier_shifts row — so the open-shift block below
+      // never fires for it, and the fail-closed missing-shift check
+      // only runs for POS source while a van edit arrives as
+      // dashboard source. Without this guard the edit applied its
+      // delta to the open trip counters, stock and journal. Refuse
+      // while the trip is open, before any stock/journal work;
+      // correction is by return only. A settled trip's counters are
+      // history and stay untouched.
+      if (tripId && tripOpen) {
+        throw new AppError(
+          'لا يمكن تعديل فاتورة تخص وردية مقفولة أو وردية كاشير آخر؛ استخدم مستند مرتجع أو تسوية',
+          'SALE_EDIT_VAN_TRIP_OPEN',
+          422,
+        );
+      }
+
       // A cashier shift is a historical cash accountability period. A sale
       // belonging to a closed shift cannot be edited in place: doing so would
       // retroactively change that shift's computed totals and cash exposure.
