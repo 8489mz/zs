@@ -3,14 +3,17 @@
 // filtered inventory), the inventory tab, the requisitions tab, and the
 // transfer + damaged-swap modal invocations. The facade calls the hook
 // once and passes hook values as props; the tabs take the trip data and
-// the sale values as props. Both requisitions renderings move verbatim
-// (they are DIFFERENT renderings, not duplicates — no dedup).
+// the sale values as props. The two requisitions renderings (the
+// requisitions sub-mode inside InventoryTab and the standalone
+// RequisitionsTab) share one VanLoadRequisitionCard, so the approved-qty
+// rule cannot drift between them again (R10-P1-5 B2); only the
+// surrounding chrome (headers, back button) differs per tab.
 import { useTranslation } from 'react-i18next';
 import React, { useState, useMemo } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
-import { vanSalesApi, VanActiveTripResponse, VanLoadRequisitionRecord, VanStockItem } from '@/features/delivery-reps/api/van-sales.api';
+import { vanSalesApi, VanActiveTripResponse, RequisitionItemRecord, VanLoadRequisitionRecord, VanStockItem } from '@/features/delivery-reps/api/van-sales.api';
 import { Button } from '@/shared/ui/button';
-import { PackageIcon, RefreshCwIcon } from '@/shared/components/icons/AppIcons';
+import { ChevronDownIcon, ChevronUpIcon, PackageIcon, RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { VanInventoryTab } from '@/features/delivery-reps/components/VanInventoryTab';
 import { VanTransferModal } from '@/features/delivery-reps/components/VanTransferModal';
@@ -228,122 +231,13 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                         {myRequisitions.map((req) => (
-                          <div
+                          <VanLoadRequisitionCard
                             key={req.id}
-                            style={{
-                              backgroundColor: '#f8fafc',
-                              borderRadius: '10px',
-                              padding: '12px 14px',
-                              border: '1px solid #e2e8f0',
-                            }}
-                          >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                              <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-                                {__t('delivery_reps.van_sales_mobile_page.s134', __t('delivery_reps.van_sales_mobile_page.s134', "طلب شحن #"))}{req.docNo}
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: '11px',
-                                  fontWeight: 800,
-                                  padding: '3px 8px',
-                                  borderRadius: '6px',
-                                  whiteSpace: 'nowrap',
-                                  flexShrink: 0,
-                                  backgroundColor:
-                                    req.status === 'dispatched'
-                                      ? '#dcfce7'
-                                      : req.status === 'rejected'
-                                      ? '#fee2e2'
-                                      : '#fef3c7',
-                                  color:
-                                    req.status === 'dispatched'
-                                      ? '#15803d'
-                                      : req.status === 'rejected'
-                                      ? '#b91c1c'
-                                      : '#b45309',
-                                }}
-                              >
-                                {req.status === 'dispatched'
-                                  ? __t('delivery_reps.van_sales_mobile_page.s135', __t('delivery_reps.van_sales_mobile_page.s135', "تم الصرف"))
-                                  : req.status === 'rejected'
-                                  ? __t('delivery_reps.van_sales_mobile_page.s136', __t('delivery_reps.van_sales_mobile_page.s136', "مرفوض"))
-                                  : __t('delivery_reps.van_sales_mobile_page.s137', __t('delivery_reps.van_sales_mobile_page.s137', "قيد المراجعة"))}
-                              </span>
-                            </div>
-                            <div style={{ fontSize: '11.5px', color: '#64748b', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-                              <span>{__t('delivery_reps.van_sales_mobile_page.s138', __t('delivery_reps.van_sales_mobile_page.s138', "المستودع المصدر:"))} <strong style={{ color: '#0f172a' }}>{req.sourceWarehouseName}</strong></span>
-                              <span>{__t('delivery_reps.van_sales_mobile_page.s139', __t('delivery_reps.van_sales_mobile_page.s139', "الأصناف المطلوبة:"))} <strong style={{ color: '#0f172a' }}>{req.requestedItems.length} {__t('delivery_reps.van_sales_mobile_page.s140', __t('delivery_reps.van_sales_mobile_page.s140', "صنف"))}</strong></span>
-                              <span>{__t('delivery_reps.van_sales_mobile_page.s141', __t('delivery_reps.van_sales_mobile_page.s141', "تاريخ الطلب:"))} {new Date(req.createdAt).toLocaleDateString('ar-EG')}</span>
-                            </div>
-                            {req.rejectionReason && (
-                              <div
-                                style={{
-                                  marginTop: '6px',
-                                  padding: '4px 8px',
-                                  backgroundColor: '#fef2f2',
-                                  border: '1px solid #fee2e2',
-                                  borderRadius: '6px',
-                                  fontSize: '10.5px',
-                                  color: '#b91c1c',
-                                  fontWeight: 600,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                  whiteSpace: 'nowrap',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                }}
-                                title={req.rejectionReason}
-                              >
-                                <span style={{ fontWeight: 800, flexShrink: 0 }}>{__t('delivery_reps.van_sales_mobile_page.s142', __t('delivery_reps.van_sales_mobile_page.s142', "سبب الرفض:"))}</span>
-                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                  {req.rejectionReason}
-                                </span>
-                              </div>
-                            )}
-
-                            {req.status === 'pending' && (
-                              <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed #e2e8f0', display: 'flex', justifyContent: 'flex-end' }}>
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  onClick={async () => {
-                                    const confirmed = await systemConfirm({
-                                      title: __t('delivery_reps.van_sales_mobile_page.s143', __t('delivery_reps.van_sales_mobile_page.s143', "إلغاء طلب إذن التحميل")),
-                                      message: `هل تريد إلغاء طلب إذن التحميل #${req.docNo} وإعادة تجهيز أصنافه؟`,
-                                      confirmText: __t('delivery_reps.van_sales_mobile_page.s144', __t('delivery_reps.van_sales_mobile_page.s144', "نعم، إلغاء وتجهيز")),
-                                      cancelText: __t('delivery_reps.van_sales_mobile_page.s145', __t('delivery_reps.van_sales_mobile_page.s145', "تراجع")),
-                                    });
-                                    if (!confirmed) return;
-                                    try {
-                                      await vanSalesApi.cancelMyRequisition(req.id);
-                                      queryClient.invalidateQueries({ queryKey: ['driver-my-requisitions'] });
-                                      showAlert('success', `تم إلغاء طلب إذن التحميل #${req.docNo} واسترجاع الأصناف بنجاح`);
-                                      setViewMode('new-requisition');
-                                    } catch (err: any) {
-                                      showAlert('error', err?.message || __t('delivery_reps.van_sales_mobile_page.s146', __t('delivery_reps.van_sales_mobile_page.s146', "فشل إلغاء الطلب")));
-                                    }
-                                  }}
-                                  style={{
-                                    fontSize: '11px',
-                                    fontWeight: 700,
-                                    color: '#b45309',
-                                    backgroundColor: '#fef3c7',
-                                    borderColor: '#fde68a',
-                                    padding: '4px 10px',
-                                    height: '28px',
-                                    borderRadius: '6px',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                  }}
-                                >
-                                  <RefreshCwIcon size={12} />
-                                  <span>{__t('delivery_reps.van_sales_mobile_page.s147', __t('delivery_reps.van_sales_mobile_page.s147', "إلغاء الطلب المعلق وتعديل الأصناف"))}</span>
-                                </Button>
-                              </div>
-                            )}
-                          </div>
+                            req={req}
+                            queryClient={queryClient}
+                            setViewMode={setViewMode}
+                            showAlert={showAlert}
+                          />
                         ))}
                       </div>
                     )}
@@ -351,6 +245,261 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                 )}
               </div>
     </>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Shared load-requisition card (INV-VAN-LOAD-REQ-PIECES-APPROVED, rep portal).
+// The admin console list already reads approvedItems first (Round 9
+// batch-1-B); the rep portal showed only `{requestedItems.length} صنف`
+// in TWO duplicated renderings here (InventoryTab requisitions sub-mode
+// and RequisitionsTab), so after the supervisor changed a quantity the
+// rep saw the old requested figure while the van had already received
+// the approved figure. Both renderings now use this one card, so they
+// cannot drift again: the summary reads the approved items first,
+// falling back to the requested items while the row is still pending
+// (a pending / offline-outbox row carries approvedItems: []), the
+// requested figures stay visible as a secondary line when they differ,
+// and tapping the header expands the per-line requested / approved /
+// dispensed breakdown (dispensed = approved once dispatched, "—" before).
+// ---------------------------------------------------------------------------
+
+export function getRequisitionDisplayItems(req: VanLoadRequisitionRecord): RequisitionItemRecord[] {
+  const approved = req.approvedItems ?? [];
+  if (approved.length > 0) return approved;
+  return req.requestedItems ?? [];
+}
+
+export function sumRequisitionQty(items: RequisitionItemRecord[]): number {
+  return items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
+}
+
+export interface RequisitionDisplayLine {
+  productId: number;
+  productName: string;
+  requestedQty: number | null;
+  approvedQty: number | null;
+  dispensedQty: number | null;
+}
+
+export function getRequisitionDisplayLines(req: VanLoadRequisitionRecord): RequisitionDisplayLine[] {
+  const lines = new Map<number, RequisitionDisplayLine>();
+  for (const it of req.requestedItems ?? []) {
+    lines.set(it.productId, {
+      productId: it.productId,
+      productName: it.productName,
+      requestedQty: Number(it.qty) || 0,
+      approvedQty: null,
+      dispensedQty: null,
+    });
+  }
+  for (const it of req.approvedItems ?? []) {
+    const line = lines.get(it.productId) ?? {
+      productId: it.productId,
+      productName: it.productName,
+      requestedQty: null,
+      approvedQty: null,
+      dispensedQty: null,
+    };
+    line.approvedQty = Number(it.qty) || 0;
+    lines.set(it.productId, line);
+  }
+  // Dispatch moves exactly the approved quantities onto the van, so for a
+  // dispatched row the dispensed qty is the approved qty; before dispatch
+  // nothing has been dispensed yet.
+  const isDispatched = req.status === 'dispatched';
+  for (const line of lines.values()) {
+    line.dispensedQty = isDispatched ? line.approvedQty : null;
+  }
+  return [...lines.values()];
+}
+
+export interface VanLoadRequisitionCardProps {
+  req: VanLoadRequisitionRecord;
+  queryClient: QueryClient;
+  setViewMode: React.Dispatch<React.SetStateAction<'dashboard' | 'new-requisition'>>;
+  showAlert: (type: 'success' | 'error' | 'warning' | 'info', message: string) => void;
+}
+
+export const VanLoadRequisitionCard: React.FC<VanLoadRequisitionCardProps> = ({
+  req,
+  queryClient,
+  setViewMode,
+  showAlert,
+}) => {
+  const { t: __t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const displayItems = getRequisitionDisplayItems(req);
+  const hasApproved = (req.approvedItems ?? []).length > 0;
+  const totalPieces = sumRequisitionQty(displayItems);
+  const requestedItems = req.requestedItems ?? [];
+  const requestedPieces = sumRequisitionQty(requestedItems);
+  const lines = useMemo(() => getRequisitionDisplayLines(req), [req]);
+  const qtyText = (qty: number | null) => (qty === null ? '—' : String(qty));
+
+  return (
+    <div
+      style={{
+        backgroundColor: '#f8fafc',
+        borderRadius: '10px',
+        padding: '12px 14px',
+        border: '1px solid #e2e8f0',
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+        aria-label={
+          expanded
+            ? __t('delivery_reps.van_sales_mobile_page.s206', __t('delivery_reps.van_sales_mobile_page.s206', "إخفاء تفاصيل الأصناف"))
+            : __t('delivery_reps.van_sales_mobile_page.s205', __t('delivery_reps.van_sales_mobile_page.s205', "عرض تفاصيل الأصناف"))
+        }
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          width: '100%',
+          marginBottom: '8px',
+          padding: 0,
+          background: 'none',
+          border: 'none',
+          cursor: 'pointer',
+          textAlign: 'inherit',
+          font: 'inherit',
+        }}
+      >
+        <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          {__t('delivery_reps.van_sales_mobile_page.s134', __t('delivery_reps.van_sales_mobile_page.s134', "طلب شحن #"))}{req.docNo}
+          {expanded ? <ChevronUpIcon size={14} /> : <ChevronDownIcon size={14} />}
+        </span>
+        <span
+          style={{
+            fontSize: '11px',
+            fontWeight: 800,
+            padding: '3px 8px',
+            borderRadius: '6px',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+            backgroundColor:
+              req.status === 'dispatched'
+                ? '#dcfce7'
+                : req.status === 'rejected'
+                ? '#fee2e2'
+                : '#fef3c7',
+            color:
+              req.status === 'dispatched'
+                ? '#15803d'
+                : req.status === 'rejected'
+                ? '#b91c1c'
+                : '#b45309',
+          }}
+        >
+          {req.status === 'dispatched'
+            ? __t('delivery_reps.van_sales_mobile_page.s135', __t('delivery_reps.van_sales_mobile_page.s135', "تم الصرف"))
+            : req.status === 'rejected'
+            ? __t('delivery_reps.van_sales_mobile_page.s136', __t('delivery_reps.van_sales_mobile_page.s136', "مرفوض"))
+            : __t('delivery_reps.van_sales_mobile_page.s137', __t('delivery_reps.van_sales_mobile_page.s137', "قيد المراجعة"))}
+        </span>
+      </button>
+      <div style={{ fontSize: '11.5px', color: '#64748b', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+        <span>{__t('delivery_reps.van_sales_mobile_page.s138', __t('delivery_reps.van_sales_mobile_page.s138', "المستودع المصدر:"))} <strong style={{ color: '#0f172a' }}>{req.sourceWarehouseName}</strong></span>
+        <span>
+          {hasApproved
+            ? __t('delivery_reps.van_sales_mobile_page.s200', __t('delivery_reps.van_sales_mobile_page.s200', "الأصناف المعتمدة:"))
+            : __t('delivery_reps.van_sales_mobile_page.s139', __t('delivery_reps.van_sales_mobile_page.s139', "الأصناف المطلوبة:"))}{' '}
+          <strong style={{ color: '#0f172a' }}>{`${displayItems.length} ${__t('delivery_reps.van_sales_mobile_page.s140', __t('delivery_reps.van_sales_mobile_page.s140', "صنف"))} • ${totalPieces} ${__t('delivery_reps.van_sales_mobile_page.s201', __t('delivery_reps.van_sales_mobile_page.s201', "قطعة"))}`}</strong>
+        </span>
+        <span>{__t('delivery_reps.van_sales_mobile_page.s141', __t('delivery_reps.van_sales_mobile_page.s141', "تاريخ الطلب:"))} {new Date(req.createdAt).toLocaleDateString('ar-EG')}</span>
+      </div>
+      {hasApproved && (requestedItems.length !== displayItems.length || requestedPieces !== totalPieces) && (
+        <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+          {`${__t('delivery_reps.van_sales_mobile_page.s202', __t('delivery_reps.van_sales_mobile_page.s202', "المطلوب:"))} ${requestedItems.length} ${__t('delivery_reps.van_sales_mobile_page.s140', __t('delivery_reps.van_sales_mobile_page.s140', "صنف"))} • ${requestedPieces} ${__t('delivery_reps.van_sales_mobile_page.s201', __t('delivery_reps.van_sales_mobile_page.s201', "قطعة"))}`}
+        </div>
+      )}
+      {expanded && (
+        <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed #e2e8f0', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          {lines.map((line) => (
+            <div key={line.productId} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>{line.productName}</span>
+              <span style={{ fontSize: '11px', color: '#64748b', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                <span>{`${__t('delivery_reps.van_sales_mobile_page.s202', __t('delivery_reps.van_sales_mobile_page.s202', "المطلوب:"))} ${qtyText(line.requestedQty)}`}</span>
+                <span>{`${__t('delivery_reps.van_sales_mobile_page.s203', __t('delivery_reps.van_sales_mobile_page.s203', "المعتمد:"))} ${qtyText(line.approvedQty)}`}</span>
+                <span>{`${__t('delivery_reps.van_sales_mobile_page.s204', __t('delivery_reps.van_sales_mobile_page.s204', "المصروف:"))} ${qtyText(line.dispensedQty)}`}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {req.rejectionReason && (
+        <div
+          style={{
+            marginTop: '6px',
+            padding: '4px 8px',
+            backgroundColor: '#fef2f2',
+            border: '1px solid #fee2e2',
+            borderRadius: '6px',
+            fontSize: '10.5px',
+            color: '#b91c1c',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '4px',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+          title={req.rejectionReason}
+        >
+          <span style={{ fontWeight: 800, flexShrink: 0 }}>{__t('delivery_reps.van_sales_mobile_page.s142', __t('delivery_reps.van_sales_mobile_page.s142', "سبب الرفض:"))}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {req.rejectionReason}
+          </span>
+        </div>
+      )}
+
+      {req.status === 'pending' && (
+        <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed #e2e8f0', display: 'flex', justifyContent: 'flex-end' }}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={async () => {
+              const confirmed = await systemConfirm({
+                title: __t('delivery_reps.van_sales_mobile_page.s143', __t('delivery_reps.van_sales_mobile_page.s143', "إلغاء طلب إذن التحميل")),
+                message: `هل تريد إلغاء طلب إذن التحميل #${req.docNo} وإعادة تجهيز أصنافه؟`,
+                confirmText: __t('delivery_reps.van_sales_mobile_page.s144', __t('delivery_reps.van_sales_mobile_page.s144', "نعم، إلغاء وتجهيز")),
+                cancelText: __t('delivery_reps.van_sales_mobile_page.s145', __t('delivery_reps.van_sales_mobile_page.s145', "تراجع")),
+              });
+              if (!confirmed) return;
+              try {
+                await vanSalesApi.cancelMyRequisition(req.id);
+                queryClient.invalidateQueries({ queryKey: ['driver-my-requisitions'] });
+                showAlert('success', `تم إلغاء طلب إذن التحميل #${req.docNo} واسترجاع الأصناف بنجاح`);
+                setViewMode('new-requisition');
+              } catch (err: any) {
+                showAlert('error', err?.message || __t('delivery_reps.van_sales_mobile_page.s146', __t('delivery_reps.van_sales_mobile_page.s146', "فشل إلغاء الطلب")));
+              }
+            }}
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              color: '#b45309',
+              backgroundColor: '#fef3c7',
+              borderColor: '#fde68a',
+              padding: '4px 10px',
+              height: '28px',
+              borderRadius: '6px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+            }}
+          >
+            <RefreshCwIcon size={12} />
+            <span>{__t('delivery_reps.van_sales_mobile_page.s147', __t('delivery_reps.van_sales_mobile_page.s147', "إلغاء الطلب المعلق وتعديل الأصناف"))}</span>
+          </Button>
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -436,122 +585,13 @@ export const RequisitionsTab: React.FC<RequisitionsTabProps> = ({
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {myRequisitions.map((req) => (
-                        <div
+                        <VanLoadRequisitionCard
                           key={req.id}
-                          style={{
-                            backgroundColor: '#f8fafc',
-                            borderRadius: '10px',
-                            padding: '12px 14px',
-                            border: '1px solid #e2e8f0',
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                            <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-                              {__t('delivery_reps.van_sales_mobile_page.s154', __t('delivery_reps.van_sales_mobile_page.s154', "طلب شحن #"))}{req.docNo}
-                            </span>
-                            <span
-                              style={{
-                                fontSize: '11px',
-                                fontWeight: 800,
-                                padding: '3px 8px',
-                                borderRadius: '6px',
-                                whiteSpace: 'nowrap',
-                                flexShrink: 0,
-                                backgroundColor:
-                                  req.status === 'dispatched'
-                                    ? '#dcfce7'
-                                    : req.status === 'rejected'
-                                    ? '#fee2e2'
-                                    : '#fef3c7',
-                                color:
-                                  req.status === 'dispatched'
-                                    ? '#15803d'
-                                    : req.status === 'rejected'
-                                    ? '#b91c1c'
-                                    : '#b45309',
-                              }}
-                            >
-                              {req.status === 'dispatched'
-                                ? __t('delivery_reps.van_sales_mobile_page.s155', __t('delivery_reps.van_sales_mobile_page.s155', "تم الصرف"))
-                                : req.status === 'rejected'
-                                ? __t('delivery_reps.van_sales_mobile_page.s156', __t('delivery_reps.van_sales_mobile_page.s156', "مرفوض"))
-                                : __t('delivery_reps.van_sales_mobile_page.s157', __t('delivery_reps.van_sales_mobile_page.s157', "قيد المراجعة"))}
-                            </span>
-                          </div>
-                          <div style={{ fontSize: '11.5px', color: '#64748b', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-                            <span>{__t('delivery_reps.van_sales_mobile_page.s158', __t('delivery_reps.van_sales_mobile_page.s158', "المستودع المصدر:"))} <strong style={{ color: '#0f172a' }}>{req.sourceWarehouseName}</strong></span>
-                            <span>{__t('delivery_reps.van_sales_mobile_page.s159', __t('delivery_reps.van_sales_mobile_page.s159', "الأصناف المطلوبة:"))} <strong style={{ color: '#0f172a' }}>{req.requestedItems.length} {__t('delivery_reps.van_sales_mobile_page.s160', __t('delivery_reps.van_sales_mobile_page.s160', "صنف"))}</strong></span>
-                            <span>{__t('delivery_reps.van_sales_mobile_page.s161', __t('delivery_reps.van_sales_mobile_page.s161', "تاريخ الطلب:"))} {new Date(req.createdAt).toLocaleDateString('ar-EG')}</span>
-                          </div>
-                          {req.rejectionReason && (
-                            <div
-                              style={{
-                                marginTop: '6px',
-                                padding: '4px 8px',
-                                backgroundColor: '#fef2f2',
-                                border: '1px solid #fee2e2',
-                                borderRadius: '6px',
-                                fontSize: '10.5px',
-                                color: '#b91c1c',
-                                fontWeight: 600,
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                              title={req.rejectionReason}
-                            >
-                              <span style={{ fontWeight: 800, flexShrink: 0 }}>{__t('delivery_reps.van_sales_mobile_page.s162', __t('delivery_reps.van_sales_mobile_page.s162', "سبب الرفض:"))}</span>
-                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {req.rejectionReason}
-                              </span>
-                            </div>
-                          )}
-
-                          {req.status === 'pending' && (
-                            <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed #e2e8f0', display: 'flex', justifyContent: 'flex-end' }}>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                onClick={async () => {
-                                  const confirmed = await systemConfirm({
-                                    title: __t('delivery_reps.van_sales_mobile_page.s163', __t('delivery_reps.van_sales_mobile_page.s163', "إلغاء طلب إذن التحميل")),
-                                    message: `هل تريد إلغاء طلب إذن التحميل #${req.docNo} وإعادة تجهيز أصنافه؟`,
-                                    confirmText: __t('delivery_reps.van_sales_mobile_page.s164', __t('delivery_reps.van_sales_mobile_page.s164', "نعم، إلغاء وتجهيز")),
-                                    cancelText: __t('delivery_reps.van_sales_mobile_page.s165', __t('delivery_reps.van_sales_mobile_page.s165', "تراجع")),
-                                  });
-                                  if (!confirmed) return;
-                                  try {
-                                    await vanSalesApi.cancelMyRequisition(req.id);
-                                    queryClient.invalidateQueries({ queryKey: ['driver-my-requisitions'] });
-                                    showAlert('success', `تم إلغاء طلب إذن التحميل #${req.docNo} واسترجاع الأصناف بنجاح`);
-                                    setViewMode('new-requisition');
-                                  } catch (err: any) {
-                                    showAlert('error', err?.message || __t('delivery_reps.van_sales_mobile_page.s166', __t('delivery_reps.van_sales_mobile_page.s166', "فشل إلغاء الطلب")));
-                                  }
-                                }}
-                                style={{
-                                  fontSize: '11px',
-                                  fontWeight: 700,
-                                  color: '#b45309',
-                                  backgroundColor: '#fef3c7',
-                                  borderColor: '#fde68a',
-                                  padding: '4px 10px',
-                                  height: '28px',
-                                  borderRadius: '6px',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                }}
-                              >
-                                <RefreshCwIcon size={12} />
-                                <span>{__t('delivery_reps.van_sales_mobile_page.s167', __t('delivery_reps.van_sales_mobile_page.s167', "إلغاء الطلب المعلق وتعديل الأصناف"))}</span>
-                              </Button>
-                            </div>
-                          )}
-                        </div>
+                          req={req}
+                          queryClient={queryClient}
+                          setViewMode={setViewMode}
+                          showAlert={showAlert}
+                        />
                       ))}
                     </div>
                   )}

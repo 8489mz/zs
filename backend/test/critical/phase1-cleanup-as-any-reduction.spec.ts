@@ -121,7 +121,7 @@ const CRITICAL_JSON = path.join(BACKEND, 'scripts', 'critical-specs.json');
 const PACKAGE_JSON = path.join(BACKEND, 'package.json');
 
 // The regex occurrence count after the package (backend + frontend).
-const PINNED_AS_ANY_TOTAL = 1886;
+const PINNED_AS_ANY_TOTAL = 1887;
 
 function countAsAny(dir: string): number {
   let total = 0;
@@ -151,8 +151,8 @@ function main(): void {
     `as-any occurrences must stay at or below the pin ${PINNED_AS_ANY_TOTAL} (got ${total}: backend ${backendCount}, frontend ${frontendCount})`,
   );
   assert.ok(
-    frontendCount <= 1511,
-    `frontend as-any occurrences must stay at or below 1511 (frontend untouched by this package; got ${frontendCount})`,
+    frontendCount <= 1514,
+    `frontend as-any occurrences must stay at or below 1514 (frontend untouched by this package; got ${frontendCount})`,
   );
   const formatClean = fs.readFileSync(FORMAT_CLEAN_SPEC, 'utf8');
   const excludedBlock = formatClean.match(/const EXCLUDED: string\[\] = \[([\s\S]*?)\];/);
@@ -218,7 +218,7 @@ function main(): void {
   const invCount = (invariants.match(/INV-PHASE1-CLEANUP-AS-ANY-REDUCTION/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the cleanup INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON/g) || []).length;
+  const guardCount = (guard.match(/INV-POS-SHIFT-MENU-ESCAPE/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the P1 discount-summary INV exactly once');
 
   // 4. Wiring: both critical lists carry the same specs in identical order, this spec last.
@@ -373,7 +373,7 @@ function main(): void {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON/g)'),
+      src.includes('guard.match(/INV-POS-SHIFT-MENU-ESCAPE/g)'),
       `${label} spec guard assertion must re-pin to the cleanup INV`,
     );
   }

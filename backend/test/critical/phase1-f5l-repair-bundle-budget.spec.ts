@@ -303,14 +303,14 @@ async function main(): Promise<void> {
     );
   }
   const importLayer = JSON.parse(fs.readFileSync(IMPORT_LAYER_BASELINE, 'utf8')) as string[];
-  assert.equal(importLayer.length, 153, 'import-layer baseline must stay exactly 153');
+  assert.equal(importLayer.length, 154, 'import-layer baseline must stay exactly 154');
 
   // 4. INV-PHASE1-F5L-REPAIR-BUNDLE-BUDGET exactly once in both places.
   const invariants = fs.readFileSync(INVARIANTS, 'utf8');
   const invCount = (invariants.match(/INV-PHASE1-F5L-REPAIR-BUNDLE-BUDGET/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the F5l-REPAIR INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON/g) || []).length;
+  const guardCount = (guard.match(/INV-POS-SHIFT-MENU-ESCAPE/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the F5l-REPAIR INV exactly once');
 
   // 5. Wiring: both critical lists carry the same specs in identical order,
@@ -478,7 +478,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON/g)'),
+      src.includes('guard.match(/INV-POS-SHIFT-MENU-ESCAPE/g)'),
       `${label} spec guard assertion must re-pin to the F5l-REPAIR INV`,
     );
   }

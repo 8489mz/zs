@@ -37,6 +37,24 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
   // settles alone — no supervisor PIN input and no PIN gate here. The
   // backend reads no PIN on the driver settle path; control is the
   // admin's post-close review.
+  // INV-VAN-SETTLE-COUNT-CEILING (R10-P0-12): a counted qty above the
+  // physical ceiling is refused by the server with 422 — the Confirm
+  // button is disabled while any count is implausible, so the rep
+  // corrects the count instead of clicking an enabled button that
+  // only refuses afterwards. The click handler below keeps the same
+  // check as a backstop. A cash shortage alone never disables
+  // Confirm — the shortage settles as a pending custody charge.
+  const implausible = inventory.filter((inv) => {
+    const raw = countedStockMap[inv.productId];
+    return (
+      raw !== undefined &&
+      raw !== '' &&
+      inv.ceilingQty !== undefined &&
+      inv.ceilingQty !== null &&
+      Number.isFinite(Number(raw)) &&
+      Number(raw) > Number(inv.ceilingQty)
+    );
+  });
   return (
     <>
         {/* Unload Remaining Inventory Checkbox */}
@@ -124,22 +142,13 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
                 );
                 return;
               }
-              // INV-VAN-SETTLE-COUNT-CEILING: a counted qty above the
-              // physical ceiling is refused by the server with 422 —
-              // block the submit here first, naming the items, so
-              // the rep corrects the count instead of sending
+              // INV-VAN-SETTLE-COUNT-CEILING: `implausible` is
+              // computed above the return (and gates the Confirm
+              // button's disabled prop) — a counted qty above the
+              // physical ceiling is refused by the server with 422,
+              // so block the submit here first, naming the items,
+              // so the rep corrects the count instead of sending
               // phantom units to be booked.
-              const implausible = inventory.filter((inv) => {
-                const raw = countedStockMap[inv.productId];
-                return (
-                  raw !== undefined &&
-                  raw !== '' &&
-                  inv.ceilingQty !== undefined &&
-                  inv.ceilingQty !== null &&
-                  Number.isFinite(Number(raw)) &&
-                  Number(raw) > Number(inv.ceilingQty)
-                );
-              });
               if (implausible.length > 0) {
                 onOpenStockAudit?.();
                 setPinError(
@@ -159,7 +168,7 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
 
             onSubmitSettle(undefined, countedStockArray, !unloadRemaining && nightStockApproved);
           }}
-          disabled={isSubmitting}
+          disabled={isSubmitting || implausible.length > 0}
           style={{
             backgroundColor: '#170e5e',
             color: '#ffffff',

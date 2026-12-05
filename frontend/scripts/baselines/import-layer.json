@@ -56,6 +56,7 @@
   "features/delivery-reps/pages/VanSalesMobilePage.suggested-order-unit.spec.tsx imports another page module (./VanSalesMobilePage)",
   "features/delivery-reps/pages/van-admin/admin-header.tsx imports another page module (./van-admin-types)",
   "features/delivery-reps/pages/van-admin/admin-nav-tabs.tsx imports another page module (./van-admin-types)",
+  "features/delivery-reps/pages/van-sales-mobile/VanSalesMobilePage.requisitions.spec.tsx imports another page module (./useVanInventory)",
   "features/hr/pages/EmployeeEditPage.tsx imports another page module (./employee-edit/EmployeeAttendancePolicySection)",
   "features/hr/pages/EmployeeEditPage.tsx imports another page module (./employee-edit/EmployeeBankDetailsSection)",
   "features/hr/pages/EmployeeEditPage.tsx imports another page module (./employee-edit/EmployeeCompensationSection)",

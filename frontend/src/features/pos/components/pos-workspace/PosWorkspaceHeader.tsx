@@ -119,6 +119,10 @@ function PosWorkspaceHeaderComponent({
   const [isShiftMenuOpen, setIsShiftMenuOpen] = useState(false);
   const shiftMenuRef = useRef<HTMLDivElement>(null);
 
+  // INV-POS-SHIFT-MENU-ESCAPE: dismiss the shift-options menu on a
+  // document mousedown outside the menu wrapper and on Escape,
+  // mirroring the load-requisitions print menu. Both listeners live
+  // only while the menu is open and are removed on cleanup.
   useEffect(() => {
     if (!isShiftMenuOpen) return;
     const handleOutsideClick = (e: MouseEvent) => {
@@ -126,8 +130,15 @@ function PosWorkspaceHeaderComponent({
         setIsShiftMenuOpen(false);
       }
     };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsShiftMenuOpen(false);
+    };
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, [isShiftMenuOpen]);
 
   useEffect(() => {

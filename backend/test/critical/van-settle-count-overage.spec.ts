@@ -79,6 +79,14 @@ THE CASES (EGP, 2 book digits, unless stated; one shared PGlite DB):
 12. Source pins: the refusal, the overage parameter, the explicit
     uncounted surfacing, the ceiling query and the Min(0) edge
     defence exist in the production sources.
+13. Frontend (R10-P0-12): the Confirm button is disabled while any
+    counted qty is above its ceiling, on both settle screens — the
+    rep screen (settle-submit.tsx, `implausible.length > 0` in the
+    Confirm Button's disabled prop) and the admin modal
+    (AdminSettleTripModal.tsx, `stockSummary.implausibleItems.length
+    > 0` in the confirm button's disabled prop). A cash shortage
+    alone never disables either Confirm — the shortage settles as
+    a pending custody charge, by design.
 
 WHAT IS DRIVEN: the real reconcileVanStockAudit, the real settleTrip
 (real tenant-currency resolution, real moveVanStock, real
@@ -1115,6 +1123,55 @@ async function main(): Promise<void> {
       );
       assert.ok(postingSource.includes('stockOverageAmount'), 'postVanTripSettlement takes the overage amount');
       console.log('  source pins passed');
+    }
+
+    // 13. Frontend (R10-P0-12): the Confirm button is disabled
+    // while any counted qty is above its ceiling, on both settle
+    // screens. The ceiling check used to live only in the click
+    // handler, so the button stayed styled enabled and refused
+    // only after the click; now the same implausible condition
+    // gates the disabled prop. A cash shortage alone never
+    // disables either Confirm — the shortage settles as a pending
+    // custody charge, by design.
+    {
+      const { readFileSync } = await import('node:fs');
+      const { resolve } = await import('node:path');
+      const here = __dirname;
+      // Rep screen: exactly one disabled prop (the Confirm
+      // Button) — it must carry the implausible condition.
+      const repSource = readFileSync(
+        resolve(here, '../../../frontend/src/features/delivery-reps/components/van-settle/settle-submit.tsx'),
+        'utf8',
+      );
+      const repDisabled = repSource.slice(repSource.indexOf('disabled={'));
+      assert.ok(
+        repDisabled.startsWith('disabled={isSubmitting || implausible.length > 0}'),
+        'the rep Confirm button is disabled while a counted stock is implausible',
+      );
+      assert.ok(
+        !repDisabled.slice(0, repDisabled.indexOf('}')).includes('cash'),
+        'no cash condition disables the rep Confirm (a shortage settles as custody)',
+      );
+      // Admin modal: the Cancel button has its own disabled prop,
+      // so target the confirm button by its handler.
+      const adminSource = readFileSync(
+        resolve(here, '../../../frontend/src/features/delivery-reps/components/AdminSettleTripModal.tsx'),
+        'utf8',
+      );
+      const adminConfirm = adminSource.slice(adminSource.indexOf('onClick={handleConfirmSettle}'));
+      const adminDisabled = adminConfirm.slice(adminConfirm.indexOf('disabled={'));
+      assert.ok(
+        adminDisabled.startsWith(
+          'disabled={isLoading || !details || settleMutation.isPending || stockSummary.implausibleItems.length > 0}',
+        ),
+        'the admin Confirm button is disabled while a counted stock is implausible',
+      );
+      const adminDisabledExpr = adminDisabled.slice(0, adminDisabled.indexOf('}'));
+      assert.ok(
+        !adminDisabledExpr.includes('cashVariance') && !adminDisabledExpr.includes('countedCash'),
+        'no cash condition disables the admin Confirm (a shortage settles as custody)',
+      );
+      console.log('  Confirm disabled while a counted stock is implausible passed');
     }
   } finally {
     await db.destroy();
