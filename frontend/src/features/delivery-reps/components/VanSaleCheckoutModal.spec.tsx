@@ -27,6 +27,19 @@
  * package — see the second describe block: INV-VAN-WHATSAPP-SHARE-OPT-IN.
  * The checkbox defaults OFF; ticking it opts in for that one sale only,
  * and re-opening the modal resets it.)
+ *
+ * R10-P0-6 (INV-VAN-ZERO-TOTAL-SALE-BLOCK, frontend only): an
+ * all-bonus cart totals 0.00, and the modal only stopped the CASH
+ * method (cashPaid <= 0) — a credit-method 0-total bonus invoice
+ * confirmed, and with a supervisor PIN it posted outright. The
+ * modal now refuses to confirm a 0-total sale with an explicit
+ * zero-total validation error, PIN or no PIN (the PIN authorises a
+ * bonus line, it does not authorise a sale with nothing charged);
+ * the tab submit is disabled for the same cart in sale-checkout.tsx
+ * (pinned by product-zero-price.spec.ts case 15, source pins). The
+ * backend still accepts a PIN-approved 0-total sale — refusing it
+ * server-side needs a product decision first, so no backend total
+ * guard is part of this package.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -229,5 +242,76 @@ describe('VanSaleCheckoutModal bonus PIN waiver (INV-VAN-BONUS-PRICE-RESTORE, P1
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
     expect(screen.getByText(/أصناف بونص/)).toBeTruthy();
+  });
+});
+
+describe('VanSaleCheckoutModal zero-total bonus sale (INV-VAN-ZERO-TOTAL-SALE-BLOCK, R10-P0-6)', () => {
+  // Every line bonus at 0: the cart total is 0.00. Before this
+  // package the modal only stopped the CASH method (cashPaid <= 0),
+  // so a credit-method 0-total bonus invoice confirmed — with a
+  // supervisor PIN it posted outright. The credit method is chosen
+  // here precisely so the cash guard cannot mask the zero-total
+  // guard: the RED proof is the PIN-entered case confirming pre-fix.
+  const BONUS_ONLY_CART = [
+    { productId: 2, name: 'صنف بونص', qty: 2, unitPrice: 0, isBonus: true, bonusReason: 'بونص ترويجي ميداني' },
+  ];
+
+  it('case 1: an all-bonus 0-total cart on credit shows the zero-total error, not the bonus-PIN error', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 0,
+      cart: BONUS_ONLY_CART,
+      cartItemsCount: 1,
+      cartTotalPieces: 2,
+      customer: undefined,
+      newCustomerName: 'محل جديد',
+    });
+    fireEvent.click(screen.getByText('آجل (بالكامل)'));
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).not.toHaveBeenCalled();
+    expect(screen.getByText(/إجمالي الفاتورة 0\.00/)).toBeTruthy();
+  });
+
+  it('case 2 (RED-proven): a supervisor PIN does NOT waive the zero-total block', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 0,
+      cart: BONUS_ONLY_CART,
+      cartItemsCount: 1,
+      cartTotalPieces: 2,
+      customer: undefined,
+      newCustomerName: 'محل جديد',
+    });
+    fireEvent.click(screen.getByText('آجل (بالكامل)'));
+    fireEvent.change(screen.getByPlaceholderText('PIN أو كلمة مرور المشرف'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).not.toHaveBeenCalled();
+    expect(screen.getByText(/إجمالي الفاتورة 0\.00/)).toBeTruthy();
+  });
+
+  it('case 3 (control): a charged cart still confirms', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 100,
+      cart: [{ productId: 1, name: 'صنف مدفوع', qty: 1, unitPrice: 100 }],
+      cartItemsCount: 1,
+      cartTotalPieces: 1,
+      customer: customerNoPhone,
+    });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  it('case 4 (control): a bonus line inside a charged cart still confirms when BOGO waives the PIN', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 100,
+      cart: [
+        { productId: 1, name: 'صنف مدفوع', qty: 1, unitPrice: 100 },
+        { productId: 2, name: 'صنف بونص', qty: 1, unitPrice: 0, isBonus: true, bonusReason: 'بونص ترويجي ميداني' },
+      ],
+      cartItemsCount: 2,
+      cartTotalPieces: 2,
+      customer: customerNoPhone,
+      hasActiveBogoPromotion: true,
+    });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
   });
 });

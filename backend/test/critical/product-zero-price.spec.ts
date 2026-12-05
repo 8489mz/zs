@@ -51,6 +51,18 @@
  * directly and never go through createProduct, so they are unaffected;
  * the POS block itself (prepare-sale-items) is the mirror, not a
  * second copy of the fix.
+ *
+ * R10-P0-6 (INV-VAN-ZERO-TOTAL-SALE-BLOCK, frontend only): the
+ * per-line block above leaves one hole — a PIN-approved (or BOGO)
+ * all-bonus invoice totals 0.00 and still posts, because no
+ * totalSale <= 0 guard exists anywhere in the server file. The tab
+ * submit is now disabled with a zero-total warning and the checkout
+ * modal refuses to confirm a 0-total sale, PIN or no PIN (case 15
+ * source-pins both). The backend still accepts a PIN-approved
+ * 0-total sale: refusing it server-side is an open product
+ * decision (a free giveaway is currently legal), so no backend
+ * total guard is part of this package — and the offline path
+ * records a sale without any PIN check, gated only at sync time.
  */
 
 import 'reflect-metadata';
@@ -68,6 +80,7 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
 
 const NEW_INV_WARN = 'INV-PRODUCT-ZERO-PRICE-WARN';
 const NEW_INV_BLOCK = 'INV-VAN-ZERO-PRICE-SALE-BLOCK';
+const NEW_INV_TOTAL = 'INV-VAN-ZERO-TOTAL-SALE-BLOCK';
 
 const CAT_TENANT = 't-zero-price';
 const CAT_ACCOUNT = 'a-zero-price';
@@ -699,10 +712,39 @@ async function main(): Promise<void> {
       'POS mirror throw must still exist unchanged',
     );
     const invariants = readFileSync(resolve(__dirname, '../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
-    for (const inv of [NEW_INV_WARN, NEW_INV_BLOCK]) {
+    for (const inv of [NEW_INV_WARN, NEW_INV_BLOCK, NEW_INV_TOTAL]) {
       const count = (invariants.match(new RegExp(inv, 'g')) || []).length;
       assert.equal(count, 1, `${inv} must appear exactly once in ARCHITECTURE_INVARIANTS.md`);
     }
+  }
+
+  // 15. Frontend zero-total guard (R10-P0-6, frontend only): the tab
+  // submit is disabled with a zero-total warning when the cart total
+  // is 0 or holds no charged line, and the checkout modal refuses
+  // to confirm a 0-total sale with an explicit validation error —
+  // even with a supervisor PIN. The server still accepts a
+  // PIN-approved 0-total sale (open product decision); no backend
+  // total guard is pinned here.
+  {
+    const checkout = readFileSync(
+      resolve(__dirname, '../../../frontend/src/features/delivery-reps/components/van-sale/sale-checkout.tsx'),
+      'utf8',
+    );
+    assert.ok(checkout.includes('isZeroTotal'), 'tab submit must compute the zero-total state');
+    assert.ok(
+      checkout.includes('disabled={isSubmitting || isZeroTotal}'),
+      'tab submit must disable on a zero total',
+    );
+    assert.ok(checkout.includes('hasChargedLine'), 'tab submit must check for a charged (non-bonus) line');
+    const modal = readFileSync(
+      resolve(__dirname, '../../../frontend/src/features/delivery-reps/components/VanSaleCheckoutModal.tsx'),
+      'utf8',
+    );
+    assert.ok(modal.includes('isZeroTotalSale'), 'modal must compute the zero-total sale state');
+    assert.ok(
+      modal.includes('إجمالي الفاتورة 0.00'),
+      'modal must carry the explicit zero-total validation error',
+    );
   }
 
   console.log('product-zero-price: all cases passed');

@@ -24,6 +24,15 @@ export function SaleCheckout({
   totalPieces,
 }: SaleCheckoutProps) {
   const { t } = useTranslation();
+  // INV-VAN-ZERO-TOTAL-SALE-BLOCK: a 0-total cart — every line bonus,
+  // or the charged lines discounted to nothing — must not reach the
+  // checkout modal at all: the submit stays disabled and the warning
+  // below names the reason. The modal carries the same block as a
+  // validation error for any path that opens it directly; the backend
+  // still accepts a PIN-approved 0-total sale (open product
+  // decision), so this is a frontend block only.
+  const hasChargedLine = cart.some((c) => !c.isBonus && c.qty > 0 && c.unitPrice > 0);
+  const isZeroTotal = cartTotal <= 0 || (cart.length > 0 && !hasChargedLine);
   return (
     <div
       id="van-sale-checkout-card"
@@ -81,11 +90,32 @@ export function SaleCheckout({
         </div>
       </div>
 
+      {/* Zero-total warning: an all-bonus cart has nothing charged,
+          so there is nothing to sell or collect — the submit below
+          stays disabled until a charged line is added. */}
+      {isZeroTotal && cart.length > 0 && (
+        <div
+          role="alert"
+          style={{
+            backgroundColor: '#fffbeb',
+            border: '1px solid #fcd34d',
+            borderRadius: '9px',
+            padding: '8px 12px',
+            fontSize: '12px',
+            fontWeight: 700,
+            color: '#92400e',
+            lineHeight: 1.6,
+          }}
+        >
+          {t('delivery_reps.van_sale_tab.s78', "إجمالي الفاتورة 0.00 ج.م — الفاتورة بونص بالكامل بلا أصناف مدفوعة. أضف صنفاً مدفوعاً قبل إتمام البيع.")}
+        </div>
+      )}
+
       {/* Primary Action Button */}
       <Button
         variant="primary"
         onClick={onSubmitSale}
-        disabled={isSubmitting}
+        disabled={isSubmitting || isZeroTotal}
         style={{
           backgroundColor: '#170e5e',
           color: '#ffffff',
