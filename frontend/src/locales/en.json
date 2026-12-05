@@ -3234,7 +3234,8 @@
         "s0": "Open store location on Google Maps",
         "s10": "Quick filtering with summaries and the ability to edit and add directly.",
         "s13": "All chargers",
-        "s27": "You can delete selected records at once or clear the current selection."
+        "s27": "You can delete selected records at once or clear the current selection.",
+        "s34": "No credit cap"
       },
       "s7": "Yes, delete selected",
       "s1": "Delete the assignment entity",

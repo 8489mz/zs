@@ -133,7 +133,68 @@ async function main(): Promise<void> {
     'the debt capsule over-limit flag must still require a positive limit',
   );
 
-  // 6. Invariant pin — the new INV once in ARCHITECTURE_INVARIANTS.md.
+  // 6. Round 10 A21: the /customers register card mirrors the same
+  // rule. Its credit-limit cell rendered formatCurrency(0) = "0.00"
+  // unconditionally; now creditLimit <= 0 reads "بدون سقف ائتمان"
+  // (new s34 key) and a positive limit still renders its number.
+  // The register shows no available line, so none is added. RED:
+  // pre-fix the cell had no <= 0 branch at all.
+  {
+    const register = readFileSync(
+      resolve(
+        __dirname,
+        '../../../frontend/src/features/customers/pages/customers-page/CustomersRegisterCard.tsx',
+      ),
+      'utf8',
+    );
+    assert.ok(
+      register.includes(
+        `Number(customer.creditLimit || 0) <= 0\n          ? __t('customers.customers_page.customers_register_card.s34', "بدون سقف ائتمان")\n          : formatCurrency(customer.creditLimit)`,
+      ),
+      'the register credit cell must show "بدون سقف ائتمان" when creditLimit <= 0 and the number otherwise',
+    );
+    assert.ok(
+      !register.includes('formatCurrency(customer.creditLimit || 0)'),
+      'the register credit cell must not render the limit number unconditionally',
+    );
+    const arRegister = (ar as any).customers.customers_page.customers_register_card;
+    const enRegister = (en as any).customers.customers_page.customers_register_card;
+    assert.equal(arRegister.s34, 'بدون سقف ائتمان', 'ar register s34 must be "بدون سقف ائتمان"');
+    assert.equal(enRegister.s34, 'No credit cap', 'en register s34 must be "No credit cap"');
+  }
+
+  // 7. Round 10 A21: the three customer-profile credit-limit hints
+  // (maritime, distribution, general) no longer teach the stale
+  // reading — 0 means no cap, in both languages. RED: pre-fix all
+  // three said "0 = نقدي فقط" / "0 = cash only".
+  {
+    const profiles = readFileSync(
+      resolve(__dirname, '../../../frontend/src/features/customers/constants/customer-profiles.ts'),
+      'utf8',
+    );
+    assert.ok(!profiles.includes('0 = نقدي فقط'), 'no profile hint may say "0 = نقدي فقط"');
+    assert.ok(!profiles.includes('0 = cash only'), 'no profile hint may say "0 = cash only"');
+    assert.equal(
+      (profiles.match(/0 = بدون سقف/g) || []).length,
+      3,
+      'the three Arabic hints must say "0 = بدون سقف"',
+    );
+    assert.equal(
+      (profiles.match(/0 = no cap/g) || []).length,
+      3,
+      'the three English hints must say "0 = no cap"',
+    );
+    const dictionary = readFileSync(
+      resolve(__dirname, '../../../frontend/src/lib/ui-dictionary.json'),
+      'utf8',
+    );
+    assert.ok(
+      !dictionary.includes('0 = نقدي فقط'),
+      'the auto-translator dictionary must not keep the stale hint text',
+    );
+  }
+
+  // 8. Invariant pin — the new INV once in ARCHITECTURE_INVARIANTS.md.
   // (No guard.tail pin here: the guard tail holds only the newest id
   // and the sweep re-pins it, so this orphan spec pins its own INV
   // the way the P1 #11 spec does.)

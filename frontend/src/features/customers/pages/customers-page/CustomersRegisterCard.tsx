@@ -157,7 +157,10 @@ export function CustomersRegisterCard(props: CustomersRegisterCardProps) {
     {
       key: 'creditLimit',
       header: profile.id === 'maritime' ? 'سقف الائتمان' : profile.id === 'contracting' ? 'سقف التمويل' : profile.id === 'distribution' ? 'سقف المديونية' : profile.creditLimitLabel,
-      cell: (customer: Customer) => formatCurrency(customer.creditLimit || 0)
+      cell: (customer: Customer) =>
+        Number(customer.creditLimit || 0) <= 0
+          ? __t('customers.customers_page.customers_register_card.s34', "بدون سقف ائتمان")
+          : formatCurrency(customer.creditLimit)
     },
     ...(profile.showLoyalty ? [{
       key: 'loyaltyPoints',
