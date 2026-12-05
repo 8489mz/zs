@@ -126,3 +126,42 @@ describe('getFriendlyApiErrorMessage — grant refusals name the permission', ()
     ).toBe('لا يمكنك منح دور أعلى من دور حسابك الحالي.');
   });
 });
+
+/*
+ * INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL (Round 10 A24): a
+ * by-design return refusal showed only the generic failure box
+ * ("تعذر تنفيذ العملية المطلوبة.") with no reason, because none of
+ * the three refusal codes was in the frontend code map. Each code
+ * now resolves to its specific Arabic sentence with the code itself
+ * appended, so the approve toast / creation box names the refusal
+ * even when the server message is the generic fallback.
+ */
+describe('getFriendlyApiErrorMessage — by-design return refusals name the reason', () => {
+  const GENERIC = 'تعذر تنفيذ العملية المطلوبة.';
+
+  it('maps the settled-trip cash-refund refusal with its code', () => {
+    expect(
+      getFriendlyApiErrorMessage({
+        response: { data: { code: 'RETURN_CASH_REFUND_AFTER_SETTLEMENT', message: GENERIC } },
+      }),
+    ).toBe(
+      'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
+    );
+  });
+
+  it('maps the closed-trip submit refusal with its code', () => {
+    expect(
+      getFriendlyApiErrorMessage({
+        response: { data: { code: 'INVALID_TRIP', message: GENERIC } },
+      }),
+    ).toBe('رحلة التوزيع المحددة مغلقة أو غير صالحة. (INVALID_TRIP)');
+  });
+
+  it('maps the legacy-reconciliation refusal with its code', () => {
+    expect(
+      getFriendlyApiErrorMessage({
+        response: { data: { code: 'RETURN_LEGACY_RECONCILIATION_REQUIRED', message: GENERIC } },
+      }),
+    ).toBe('مرتجع سابق يحتاج تسوية قبل إنشاء مرتجع جديد. (RETURN_LEGACY_RECONCILIATION_REQUIRED)');
+  });
+});

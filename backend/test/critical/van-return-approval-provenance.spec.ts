@@ -37,6 +37,9 @@ WHAT THIS PINS, driving the real approveFieldReturn with a mock DB:
   (RETURN_CASH_REFUND_AFTER_SETTLEMENT): the cash was delivered to
   the safe at settlement, so the trip's cash_collected is stale and
   deducting from it would overstate the safe.
+- The by-design refusals surface their Arabic reason + code through
+  the HTTP mapper and the backend code-message map, never the
+  generic failure sentence (Round 10 A24, case 10).
 - The trip row is locked (FOR UPDATE) on the transaction before
   the provenance reads.
 - INV-VAN-RETURN-METHOD-MATCH: the mock sale carries payment_type
@@ -50,6 +53,8 @@ WHAT THIS PINS, driving the real approveFieldReturn with a mock DB:
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { VanReturnsService } from '../../src/modules/delivery-reps/services/van-returns.service';
+import { mapToHttpException } from '../../src/common/mappers/error.mapper';
+import { translateErrorMessageFromCode } from '../../src/common/errors/error-translations';
 
 function chainable(terminal: Record<string, any>) {
   const builder: any = {};
@@ -403,6 +408,64 @@ async function main() {
     await assert.rejects(
       async () => service.approveFieldReturn('t1', 'a1', 31, 99),
       /RETURN_CASH_REFUND_AFTER_SETTLEMENT/,
+    );
+  }
+
+  // 10. Message surfacing (Round 10 A24): the by-design refusal of
+  // case 9 must reach the screen as its Arabic reason + code through
+  // the real HTTP mapper, never the generic failure sentence. The
+  // creation-time refusals (settled-trip submit, legacy second
+  // return) resolve from the code map alone, even when the fallback
+  // message carries no Arabic reason.
+  {
+    const service = buildService({
+      ret: retFixture({
+        refund_method: 'cash',
+        items_json: JSON.stringify([{ productId: 1, qty: 4, unitPrice: 100, saleItemId: 101 }]),
+        total_amount: 400,
+      }),
+      trip: tripRow('settled'),
+      sale: {
+        id: 7,
+        doc_no: 'S-1',
+        customer_id: 21,
+        resolved_rep_id: 4,
+        status: 'posted',
+        payment_type: 'credit',
+        total: 1000,
+        paid_amount: 0,
+      },
+      saleLines: [{ id: 101, product_id: 1, qty: 10, line_total: 1000, product_name: 'Widget' }],
+      existingReturns: [],
+      repSales: [],
+      soldLines: [],
+      counters,
+    });
+    let thrown: unknown = null;
+    try {
+      await service.approveFieldReturn('t1', 'a1', 31, 99);
+    } catch (error) {
+      thrown = error;
+    }
+    assert.ok(thrown, 'settled trip + cash refund must still be refused');
+    const httpException = mapToHttpException(thrown);
+    assert.equal(httpException.getStatus(), 400);
+    const body = httpException.getResponse() as { message?: string; code?: string };
+    assert.equal(body.code, 'RETURN_CASH_REFUND_AFTER_SETTLEMENT');
+    assert.match(body.message || '', /لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة/);
+    assert.notEqual(body.message, 'تعذر تنفيذ العملية المطلوبة.');
+
+    assert.equal(
+      translateErrorMessageFromCode('RETURN_CASH_REFUND_AFTER_SETTLEMENT', 'Refused', 400),
+      'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب.',
+    );
+    assert.equal(
+      translateErrorMessageFromCode('INVALID_TRIP', 'Refused', 400),
+      'رحلة التوزيع المحددة مغلقة أو غير صالحة.',
+    );
+    assert.equal(
+      translateErrorMessageFromCode('RETURN_LEGACY_RECONCILIATION_REQUIRED', 'Refused', 409),
+      'مرتجع سابق يحتاج تسوية قبل إنشاء مرتجع جديد.',
     );
   }
 

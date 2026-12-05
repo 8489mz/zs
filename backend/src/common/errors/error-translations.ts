@@ -45,6 +45,15 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   SUPPLIER_ADVANCE_OVERAPPLY: 'المبلغ أكبر من المتبقي من الدفعة المقدمة.',
   SUPPLIER_ADVANCE_EXCEEDS_PAYABLE: 'المبلغ أكبر من الرصيد المستحق للمورد.',
   SUPPLIER_ADVANCE_PURCHASE_MISMATCH: 'الدفعة المقدمة تُطبق فقط على فاتورة شراء مفتوحة لنفس المورد.',
+  /* INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: the by-design
+   * return refusals had no mapping, so a refused second return
+   * surfaced as the generic 'تعذر تنفيذ العملية المطلوبة.' with no
+   * reason (live Round 10 A24). The refusal logic is unchanged;
+   * each code now resolves to its specific Arabic sentence. */
+  RETURN_CASH_REFUND_AFTER_SETTLEMENT:
+    'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب.',
+  INVALID_TRIP: 'رحلة التوزيع المحددة مغلقة أو غير صالحة.',
+  RETURN_LEGACY_RECONCILIATION_REQUIRED: 'مرتجع سابق يحتاج تسوية قبل إنشاء مرتجع جديد.',
   CATEGORY_EXISTS: 'يوجد قسم بنفس الاسم بالفعل.',
   CATEGORY_NOT_FOUND: 'القسم غير موجود.',
   CATEGORY_NAME_REQUIRED: 'اسم القسم مطلوب.',

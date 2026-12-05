@@ -202,6 +202,15 @@ const ARABIC_CODE_MESSAGES: Record<string, string> = {
   SUPPLIER_ADVANCE_OVERAPPLY: 'المبلغ أكبر من المتبقي من الدفعة المقدمة.',
   SUPPLIER_ADVANCE_EXCEEDS_PAYABLE: 'المبلغ أكبر من الرصيد المستحق للمورد.',
   SUPPLIER_ADVANCE_PURCHASE_MISMATCH: 'الدفعة المقدمة تُطبق فقط على فاتورة شراء مفتوحة لنفس المورد.',
+  /* INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: same three
+   * by-design return-refusal codes as the backend error-translations
+   * map — a refused second return showed only the generic failure
+   * box with no reason (live Round 10 A24). mapByCode also appends
+   * the code itself for these three, so the toast/box names it. */
+  RETURN_CASH_REFUND_AFTER_SETTLEMENT:
+    'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب.',
+  INVALID_TRIP: 'رحلة التوزيع المحددة مغلقة أو غير صالحة.',
+  RETURN_LEGACY_RECONCILIATION_REQUIRED: 'مرتجع سابق يحتاج تسوية قبل إنشاء مرتجع جديد.',
   /* INV-USER-GRANT-NAMES-PERMISSION: the grant-guard codes. The
    * star/role codes carry no dynamic detail, so they map statically.
    * GRANT_EXCEEDS_ACTOR_PERMISSIONS is mapped statically too, but
@@ -220,6 +229,12 @@ const ARABIC_CODE_MESSAGES: Record<string, string> = {
   OPENING_STOCK_LEDGER_UNAVAILABLE: 'خدمة القيود المحاسبية غير متاحة لإثبات الرصيد الافتتاحي.',
 };
 
+const CODE_SURFACED_RETURN_REFUSALS = new Set([
+  'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
+  'INVALID_TRIP',
+  'RETURN_LEGACY_RECONCILIATION_REQUIRED',
+]);
+
 function mapByCode(errorCode: string, error: unknown, message: string): string {
   if (!errorCode) return '';
 
@@ -231,7 +246,15 @@ function mapByCode(errorCode: string, error: unknown, message: string): string {
     return mapped;
   }
   if (normalized in API_DB_CODE_FALLBACK_MESSAGES) return API_DB_CODE_FALLBACK_MESSAGES[normalized];
-  if (normalized in ARABIC_CODE_MESSAGES) return ARABIC_CODE_MESSAGES[normalized];
+  if (normalized in ARABIC_CODE_MESSAGES) {
+    // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: surface the
+    // code itself for the by-design return refusals, so the
+    // toast/box names the refusal instead of a generic failure.
+    if (CODE_SURFACED_RETURN_REFUSALS.has(normalized)) {
+      return `${ARABIC_CODE_MESSAGES[normalized]} (${normalized})`;
+    }
+    return ARABIC_CODE_MESSAGES[normalized];
+  }
   return '';
 }
 
@@ -310,6 +333,10 @@ const ENGLISH_CODE_MESSAGES: Record<string, string> = {
   SUPPLIER_ADVANCE_OVERAPPLY: 'The amount exceeds the remaining advance.',
   SUPPLIER_ADVANCE_EXCEEDS_PAYABLE: 'The amount exceeds the supplier payable balance.',
   SUPPLIER_ADVANCE_PURCHASE_MISMATCH: 'An advance can only be applied to an open purchase bill of the same supplier.',
+  RETURN_CASH_REFUND_AFTER_SETTLEMENT:
+    'A cash refund cannot be approved after trip settlement — the collected cash was delivered to the safe at settlement and is no longer in the rep custody.',
+  INVALID_TRIP: 'The selected distribution trip is closed or invalid.',
+  RETURN_LEGACY_RECONCILIATION_REQUIRED: 'A previous return needs reconciliation before a new return can be created.',
   /* INV-USER-GRANT-NAMES-PERMISSION: the star/role codes carry no
    * dynamic detail, so they map statically. GRANT_EXCEEDS is
    * deliberately NOT mapped here: its server message names the
@@ -378,7 +405,10 @@ export function getFriendlyApiErrorMessage(error: unknown, fallback?: string): s
 
   if (isEn) {
     if (code && ENGLISH_CODE_MESSAGES[code.toUpperCase()]) {
-      return ENGLISH_CODE_MESSAGES[code.toUpperCase()];
+      const normalizedCode = code.toUpperCase();
+      return CODE_SURFACED_RETURN_REFUSALS.has(normalizedCode)
+        ? `${ENGLISH_CODE_MESSAGES[normalizedCode]} (${normalizedCode})`
+        : ENGLISH_CODE_MESSAGES[normalizedCode];
     }
     const trimmed = (message || '').trim().replace(/[.،]+$/, '');
     if (trimmed && ARABIC_TO_ENGLISH_ERRORS[trimmed]) {
