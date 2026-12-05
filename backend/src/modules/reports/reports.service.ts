@@ -645,7 +645,17 @@ export class ReportsService {
     // its full total as cash (van_cash_amount) and is treated as paid
     // in the credit remainder. A split van sale is deliberately NOT
     // promoted: its cash leg lives only in the trip's cash_collected,
-    // so no per-sale cash amount exists to count.
+    // so no per-sale cash amount exists to count. R10-P1-11: the van
+    // writer stores an Instapay tender as channel 'bank_transfer'
+    // and a Vodafone Cash tender as 'vodafone_cash' (paid_amount at
+    // the full total), while the online set named only the POS
+    // channels 'wallet'/'instapay' — so such a sale read 0 in every
+    // bucket (tender counted 0 online, paid_amount zeroed the
+    // credit remainder). The online set therefore also names the
+    // van writer's two channels, in the tender sum and in the
+    // no-tender fallback, whose payment-type gate also admits the
+    // van 'instapay'/'vodafone_cash' types. Read-side only: rows
+    // already stored in those channels count with no backfill.
     const breakdownResult = await sql<{
       cash: number | string; card: number | string;
       online: number | string; credit: number | string;
@@ -666,7 +676,7 @@ export class ReportsService {
           sum(sp.amount) as paid,
           sum(case when sp.payment_channel = 'cash' then sp.amount else 0 end) as cash,
           sum(case when sp.payment_channel = 'card' then sp.amount else 0 end) as card,
-          sum(case when sp.payment_channel in ('wallet', 'instapay') then sp.amount else 0 end) as online
+          sum(case when sp.payment_channel in ('wallet', 'instapay', 'vodafone_cash', 'bank_transfer') then sp.amount else 0 end) as online
         from sale_payments sp
         join scoped_sales s on s.id = sp.sale_id
         where sp.tenant_id = ${tenantId}
@@ -688,7 +698,7 @@ export class ReportsService {
       select
         coalesce(sum(coalesce(t.cash, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel = 'cash' then greatest(coalesce(s.paid_amount, 0), coalesce(s.van_cash_amount, 0)) else 0 end)), 0) as cash,
         coalesce(sum(coalesce(t.card, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel = 'card' then s.paid_amount else 0 end)), 0) as card,
-        coalesce(sum(coalesce(t.online, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel in ('wallet', 'instapay') then s.paid_amount else 0 end)), 0) as online,
+        coalesce(sum(coalesce(t.online, case when t.sale_id is null and s.payment_type in ('cash', 'instapay', 'vodafone_cash') and s.payment_channel in ('wallet', 'instapay', 'vodafone_cash', 'bank_transfer') then s.paid_amount else 0 end)), 0) as online,
         coalesce(sum(case when s.customer_id is not null
           then greatest(0, s.total - coalesce(s.store_credit_used, 0)
             - greatest(coalesce(s.paid_amount, 0), coalesce(t.paid, 0), coalesce(s.van_cash_amount, 0))
