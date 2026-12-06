@@ -40,3 +40,10 @@
 - ترحيل إضافي `2040000000320_import_sale_allocations_allocation_type.ts` يضمن إضافة العمود `allocation_type VARCHAR(50) DEFAULT 'sale'` باستخدام `ADD COLUMN IF NOT EXISTS` مع التراجع الآمن `DROP COLUMN IF EXISTS`، لحماية أي قاعدة بيانات قديمة أو منشأة يدوياً.
 - المصدر: `backend/src/database/migrations/2040000000320_import_sale_allocations_allocation_type.ts`، `backend/src/modules/import-sales/helpers/import-lot-allocation.helper.ts`.
 - الاختبار: `backend/test/critical/import-sale-allocations-allocation-type.spec.ts` (تطبيق الترحيل على جدول بدون العمود، التحقق من قراءة الصفوف السابقة بقيمة 'sale'، إدخال صفوف جديدة بنوع 'return'، التحقق من قابلية الإعادة idempotency والتراجع down) — أخضر محلياً؛ `backend/test/critical/returns-conditional-discount-forfeit.spec.ts` — أخضر.
+
+### مرتجع نقدي بعد تسوية رحلة الفان 2026-12-06
+
+- السلوك الحالي والحدود: مرتجع البيع العام (POST /returns) على فاتورة فان رحلتها مسوّاة يُرفض نقدياً بالكود RETURN_CASH_REFUND_AFTER_SETTLEMENT (400) قبل أي كتابة، سواء ظهرت حصة نقدية في التوزيع أو دلّت بيانات الفاتورة المخزنة على تحصيل نقدي ميداني (payment_type/payment_channel = cash أو collection_status = prepaid_by_rep) — لأن بيع الفان النقدي/المجزأ يُختم paid_amount صفراً وبدون صف sale_payments. تسوية رصيد العميل (store_credit)، وعكس مديونية فاتورة آجلة صافية، والرحلات المفتوحة تمر كما هي. باقي الاستبدال الفوري النقدي على رحلة مسوّاة يُرفض بنفس الكود، وباقي رصيد العميل يمر. مستقبلي فقط؛ المستندات التاريخية لا تُعاد كتابتها.
+- مصدر التنفيذ: `backend/src/modules/returns/returns-sale-return.service.ts`، `backend/src/modules/returns/returns-create.service.ts`، `backend/src/common/utils/exchange-return.port.ts`.
+- التحقق: `backend/test/critical/sale-return-cash-only.spec.ts` الحالات 9–13 (شكل بيع الفان النقدي الحقيقي بحمولة المشرف الدقيقة، رصيد عميل، رحلة مفتوحة، بيع مجزأ، باقي استبدال) — فشلت الحالة 9 قبل الإصلاح؛ نتيجة التشغيل بعد الإصلاح تُسجَّل في تقرير الحزمة، والتحقق الحي بعد النشر ما زال مطلوباً.
+- آخر تحقق: 2026-12-06 على قاعدة c95d2c4b مع تعديلات الحزمة المحلية (لم تُدفع بعد).

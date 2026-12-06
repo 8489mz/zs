@@ -321,6 +321,18 @@ export class ReturnsCreateService {
     const cashRefundOut = remainder
       .filter((line) => line.tender === 'cash')
       .reduce((sum, line) => sum + Number(line.amount || 0), 0);
+    // Settled van trip: an exchange remainder leaving as cash is
+    // a cash refund after settlement and is refused with the same
+    // code as the generic return path, before any treasury write
+    // (the caller's transaction rolls the prepared return back).
+    // A store_credit remainder carries no cash leg and passes.
+    if (context.settledVanTrip && cashRefundOut > 0) {
+      throw new AppError(
+        'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب',
+        'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
+        400,
+      );
+    }
     const isAdminRole = auth.role === 'admin' || auth.role === 'super_admin';
     const cleanPin = String(managerPin || '').trim();
     if (!isAdminRole && cashRefundOut > 0 && cashRefundOut >= (await this.getLargeCashRefundThreshold(auth, trx))) {

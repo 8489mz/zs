@@ -571,15 +571,36 @@ export class ReturnsSaleReturnService {
       override: overrideRequested, overrideReason: payload.refundOverrideReason,
     });
     // Settled-trip cash refusal (see the trip lock after the sale
-    // load): only an allocated CASH leg on a settled trip is
-    // refused, before any document or treasury write, so the
-    // restock above rolls back with nothing half-posted.
-    // Store-credit and receivable-only allocations carry no cash
-    // leg and pass, as does an open trip.
+    // load): a cash refund on a settled trip is refused before any
+    // document or treasury write, so the restock above rolls back
+    // with nothing half-posted. Cash-ness is derived from the sale
+    // DATA, never from the caller's refundMethod flag: either the
+    // allocation itself carries a cash leg, or the original sale
+    // collected cash in the field. The second arm is the live
+    // bypass (ZR-261206-0631): a van field cash/split sale stamps
+    // paid_amount 0 and writes NO sale_payments row (the cash sits
+    // in trip custody until settlement), so originalPaid reads 0
+    // and the allocation comes out receivable-only — an
+    // allocated-cash-only check never fires on the real shape.
+    // payment_type/channel 'cash' or collection_status
+    // 'prepaid_by_rep' (cash or split-with-cash collected by the
+    // rep) is the stored evidence of that field cash. A pure
+    // credit sale carries none of those markers, so its
+    // receivable-only reversal still passes, as do store-credit
+    // settlement and open trips.
     const allocatedCashRefund = refundAllocations
       .filter((allocation) => allocation.tender === 'cash')
       .reduce((sum, allocation) => sum + Number(allocation.amount || 0), 0);
-    if (allocatedCashRefund > 0 && linkedVanTripStatus === 'settled') {
+    const fieldCashCollected =
+      linkedVanTripId > 0 &&
+      (sale.payment_type === 'cash' ||
+        sale.payment_channel === 'cash' ||
+        sale.collection_status === 'prepaid_by_rep');
+    if (
+      linkedVanTripStatus === 'settled' &&
+      settlementMode !== 'store_credit' &&
+      (allocatedCashRefund > 0 || fieldCashCollected)
+    ) {
       throw new AppError(
         'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب',
         'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
@@ -812,6 +833,7 @@ export class ReturnsSaleReturnService {
     if (exchangePrepared) {
       exchangePrepared({ returnId: returnDocumentId, total, customerId: Number(sale.customer_id),
         branchId: sale.branch_id, locationId: sale.location_id,
+        settledVanTrip: linkedVanTripStatus === 'settled',
         refundBase: { originalCashPaid, originalNonCashPaid, originalDebt: 0,
           previousCashRefunded, previousNonCashRefunded, previousDebtReversed, hasCustomer: true } });
       return [returnDocumentId];

@@ -66,6 +66,25 @@ reuses):
   ([{receivable 100}], treasury moves 0).
 - Case 8: a paid sale on an OPEN trip still refunds cash in full
   ([{cash 70}], treasury -70).
+- Case 9: the REAL van field cash sale shape (sale_origin
+  'van_sale', payment_type/channel 'cash', collection_status
+  'prepaid_by_rep', paid_amount 0 and NO sale_payments row — the
+  cash sits in trip custody, not on the sale) on a SETTLED trip,
+  sent with the exact ReturnsWorkspace payload
+  (settlementMode 'refund', refundMethod 'cash', serials,
+  managerPin/forfeit/goodwill fields), is refused with the same
+  code and writes nothing. Before this case the allocated leg was
+  receivable-only (originalPaid 0), so the allocated-cash check
+  never fired and the return minted live (ZR-261206-0631).
+- Case 10: the same settled van cash sale settled as
+  store_credit passes; treasury moves 0.
+- Case 11: the same van cash sale on an OPEN trip passes.
+- Case 12: a settled van SPLIT sale (payment_type 'split',
+  channel 'mixed', collection_status 'prepaid_by_rep',
+  paid_amount 0, no sale_payments) refunded in cash is refused.
+- Case 13: a POS exchange on a settled-trip card van sale whose
+  remainder would leave as cash is refused at settle; the same
+  exchange settled as store_credit passes.
 */
 
 const ADMIN = {
@@ -292,6 +311,56 @@ async function seedCreditSale(db: Kysely<Database>): Promise<number> {
 async function attachTrip(db: Kysely<Database>, status: 'open' | 'settled'): Promise<void> {
   await sql`INSERT INTO van_sales_trips VALUES (7, 't1', ${status}, 0, NOW())`.execute(db);
   await sql`UPDATE sales SET van_trip_id = 7 WHERE id = 1`.execute(db);
+}
+
+/* The REAL van field-sale shape: execute-field-sale-internal
+   inserts paid_amount 0 for cash/split (only card/instapay stamp
+   paid_amount = total) and writes a sale_payments row ONLY for
+   card/instapay — field cash lives in van_sales_trips.cash_collected
+   until settlement. No sale_payments row is seeded here on purpose. */
+async function seedVanFieldSale(db: Kysely<Database>, paymentType: 'cash' | 'split' | 'card'): Promise<number> {
+  const channel = paymentType === 'cash' ? 'cash' : paymentType === 'card' ? 'card' : 'mixed';
+  const collection = paymentType === 'card' ? 'settled_to_bank' : 'prepaid_by_rep';
+  const paid = paymentType === 'card' ? 70 : 0;
+  await sql`INSERT INTO sales (id, tenant_id, account_id, doc_no, customer_id, status, total, paid_amount, store_credit_used, discount, tax_amount, subtotal, prices_include_tax, payment_type, payment_channel, branch_id, location_id, tip_amount, delivery_fee, delivery_fee_mode, service_charge, collection_status, sale_origin, delivery_rep_id)
+    VALUES (1, 't1', 'a1', 'VAN-261203-0003', 25, 'posted', 70, ${paid}, 0, 0, 0, 70, false, ${paymentType}, ${channel}, 1, 1, 0, 0, NULL, 0, ${collection}, 'van_sale', 3)`.execute(
+    db,
+  );
+  await sql`INSERT INTO sale_items (id, tenant_id, account_id, sale_id, product_id, product_name, qty, unit_price, line_total, net_unit_price, net_line_total, allocated_discount, allocated_tax, cost_price, unit_multiplier)
+    VALUES (10, 't1', 'a1', 1, 10, 'Widget', 1, 70, 70, 70, 70, 0, 0, 0, 1)`.execute(db);
+  if (paymentType === 'card') {
+    await sql`INSERT INTO sale_payments (tenant_id, account_id, sale_id, payment_channel, amount) VALUES ('t1', 'a1', 1, 'card', 70)`.execute(
+      db,
+    );
+  }
+  return 1;
+}
+
+/* The exact payload ReturnsWorkspace.createMutation sends
+   (frontend/src/features/returns/components/ReturnsWorkspace.tsx):
+   every field, including the undefined optional ones. */
+function supervisorReturnPayload(settlementMode: 'refund' | 'store_credit'): Record<string, unknown> {
+  return {
+    type: 'sale',
+    invoiceId: 1,
+    items: [
+      {
+        productId: 10,
+        productName: 'Widget',
+        qty: 1,
+        saleItemId: 10,
+        serials: [],
+        purchaseItemId: undefined,
+      },
+    ],
+    settlementMode,
+    refundMethod: 'cash',
+    note: 'spec return',
+    managerPin: undefined,
+    forfeitHeaderDiscount: undefined,
+    goodwillRefundAmount: undefined,
+    goodwillRefundReason: undefined,
+  };
 }
 
 async function countRows(db: Kysely<Database>, table: string): Promise<number> {
@@ -549,6 +618,137 @@ async function main(): Promise<void> {
       const result = await createFullReturn(returns, 1, 70, 'cash');
       assert.deepEqual(parseAllocations(result.refundAllocations), [{ tender: 'cash', amount: 70 }]);
       assert.equal(await treasurySum(db, 'sale_return_refund'), -70);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 9 — REAL van cash shape on a SETTLED trip, exact
+  // supervisor payload: refused, nothing written. This is the
+  // live ZR-261206-0631 bypass (paid_amount 0, no sale_payments,
+  // so the allocation was receivable-only).
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedVanFieldSale(db, 'cash');
+      await attachTrip(db, 'settled');
+      const returns = makeServices(db);
+      await assert.rejects(returns.createReturn(supervisorReturnPayload('refund') as never, ADMIN), (error: any) => {
+        assert.equal(error?.code, 'RETURN_CASH_REFUND_AFTER_SETTLEMENT');
+        assert.equal(error?.statusCode, 400);
+        assert.match(String(error?.message || ''), /بعد تسوية الرحلة/);
+        return true;
+      });
+      assert.equal(await countRows(db, 'return_documents'), 0, 'no return document on refusal');
+      assert.equal(await countRows(db, 'return_items'), 0, 'no return items on refusal');
+      assert.equal(await countRows(db, 'treasury_transactions'), 0, 'no treasury row on refusal');
+      assert.equal(await countRows(db, 'journal_entries'), 0, 'no journal on refusal');
+      assert.equal(await countRows(db, 'customer_ledger'), 0, 'no customer ledger row on refusal');
+      assert.equal(await countRows(db, 'stock_movements'), 0, 'restock rolled back on refusal');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 10 — same settled van cash sale, store_credit: passes.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedVanFieldSale(db, 'cash');
+      await attachTrip(db, 'settled');
+      const returns = makeServices(db);
+      const result = (await returns.createReturn(
+        supervisorReturnPayload('store_credit') as never,
+        ADMIN,
+      )) as unknown as Record<string, unknown>;
+      assert.equal(result.ok, true);
+      // paid_amount 0 makes the stored allocation receivable-only;
+      // the point pinned here is that store-credit settlement is
+      // not refused and no cash leaves the treasury.
+      assert.equal(await treasurySum(db, 'sale_return_refund'), 0);
+      assert.equal(await countRows(db, 'return_documents'), 1);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 11 — same van cash sale on an OPEN trip: passes.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedVanFieldSale(db, 'cash');
+      await attachTrip(db, 'open');
+      const returns = makeServices(db);
+      const result = (await returns.createReturn(
+        supervisorReturnPayload('refund') as never,
+        ADMIN,
+      )) as unknown as Record<string, unknown>;
+      assert.equal(result.ok, true);
+      assert.equal(await countRows(db, 'return_documents'), 1);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 12 — settled van SPLIT sale (cash collected in the
+  // field, paid_amount 0): cash refund refused.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedVanFieldSale(db, 'split');
+      await attachTrip(db, 'settled');
+      const returns = makeServices(db);
+      await assert.rejects(
+        returns.createReturn(supervisorReturnPayload('refund') as never, ADMIN),
+        (error: any) => error?.code === 'RETURN_CASH_REFUND_AFTER_SETTLEMENT' && error?.statusCode === 400,
+      );
+      assert.equal(await countRows(db, 'return_documents'), 0, 'no return document on refusal');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 13 — POS exchange on a settled-trip card van sale: a
+  // cash remainder is refused at settle (the whole transaction
+  // rolls back); a store_credit remainder passes.
+  for (const requested of ['cash', 'store_credit'] as const) {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedVanFieldSale(db, 'card');
+      await attachTrip(db, 'settled');
+      const returns = makeServices(db);
+      const runExchange = () =>
+        db.transaction().execute(async (trx) => {
+          const context = await returns.prepareExchangeReturn(
+            trx as never,
+            {
+              type: 'sale',
+              invoiceId: 1,
+              managerPin: undefined,
+              note: 'استبدال فوري ذري',
+              items: [{ productId: 10, qty: 1, saleItemId: 10, serials: [] }],
+            } as never,
+            ADMIN,
+          );
+          return returns.settleExchangeReturn(trx as never, context, 40, requested, ADMIN, undefined);
+        });
+      if (requested === 'cash') {
+        await assert.rejects(
+          runExchange(),
+          (error: any) => error?.code === 'RETURN_CASH_REFUND_AFTER_SETTLEMENT' && error?.statusCode === 400,
+        );
+        assert.equal(await countRows(db, 'return_documents'), 0, 'exchange return rolled back on refusal');
+        assert.equal(await countRows(db, 'treasury_transactions'), 0, 'no treasury row on refusal');
+      } else {
+        const settlement = await runExchange();
+        assert.equal(Number(settlement.refundAmount), 30);
+        assert.equal(await treasurySum(db, 'sale_return_refund'), 0);
+      }
     } finally {
       await db.destroy();
     }

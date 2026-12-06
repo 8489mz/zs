@@ -39,6 +39,10 @@ export interface ExchangeReturnContext {
   branchId: number | null;
   locationId: number | null;
   refundBase: Omit<Parameters<typeof allocateRefundTenders>[0], 'amount' | 'requested'>;
+  /* Server-derived at prepare time (never caller-supplied): the
+   * original sale sits on a settled van trip, so a cash remainder
+   * at settle time must be refused exactly like a cash refund. */
+  settledVanTrip?: boolean;
 }
 
 export abstract class ExchangeReturnPort {
