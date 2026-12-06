@@ -54,7 +54,6 @@ export const MyOrdersView: React.FC<MyOrdersViewProps> = ({
 
   return (
     <>
-        /* MY ORDERS SUB-TAB */
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>{t('delivery_reps.van_pre_sales_tab.s71', "سجل طلبياتي المحجوزة:")}</span>
