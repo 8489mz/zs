@@ -244,13 +244,15 @@ describe('PosCartItemsList', () => {
             supplierId: '',
             costPrice: 500,
             retailPrice: 660,
+            wholesalePrice: 660,
             stock: 15,
             minStock: 0,
+            notes: '',
             units: [
               { id: 'u-carton', name: 'كرتونة', multiplier: 1, barcode: '37728', isBaseUnit: true, isSaleUnit: true, isPurchaseUnit: true },
               { id: 'u-bottle', name: 'زجاجة', multiplier: 24, barcode: '37728-B', isBaseUnit: false, isSaleUnit: false, isPurchaseUnit: false },
             ],
-          } as any,
+          },
         ]}
         lastAddedLineKey=""
         selectedLineKey=""

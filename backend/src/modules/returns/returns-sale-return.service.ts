@@ -102,12 +102,12 @@ export class ReturnsSaleReturnService {
     // is known. The to_regclass guard keeps minimal schemas
     // without van_sales_trips (and sales without van_trip_id)
     // on the old path.
-    const linkedVanTripId = Number((sale as any).van_trip_id || 0);
+    const linkedVanTripId = Number(sale.van_trip_id || 0);
     let linkedVanTripStatus: string | null = null;
     if (linkedVanTripId > 0) {
       const tripReg = await sql<{ tbl: string | null }>`select to_regclass('public.van_sales_trips')::text as tbl`.execute(trx);
       if (tripReg.rows?.[0]?.tbl) {
-        const lockedTrip = await (trx as any)
+        const lockedTrip = await trx
           .selectFrom('van_sales_trips')
           .select(['id', 'status'])
           .where('id', '=', linkedVanTripId)

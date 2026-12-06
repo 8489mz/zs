@@ -175,8 +175,8 @@ describe('VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)
   // (no scope) won over the fallback, and the all-trips cards reused
   // s10/s11, whose real values are the refresh title/spinner text.
   it('case 4: ar/en locale values carry open-only and all-trips scope, refresh keys untouched', () => {
-    const arTab = (ar as any).delivery_reps.van_trips_tab;
-    const enTab = (en as any).delivery_reps.van_trips_tab;
+    const arTab = ar.delivery_reps.van_trips_tab;
+    const enTab = en.delivery_reps.van_trips_tab;
     expect(arTab.s0).toBe('إجمالي مبيعات سيارات الفان (الرحلات المفتوحة فقط)');
     expect(arTab.s1).toBe('إجمالي النقدية المحصلة (كاش) (الرحلات المفتوحة فقط)');
     expect(arTab.s2).toBe('إجمالي البضاعة المشحونة بالفان (الرحلات المفتوحة فقط)');

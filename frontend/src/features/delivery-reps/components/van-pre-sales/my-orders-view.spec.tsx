@@ -20,7 +20,7 @@ describe('MyOrdersView', () => {
         myOrders={[]}
         isMyOrdersLoading={false}
         isMyOrdersFetching={false}
-        refetchMyOrders={vi.fn(async () => ({}) as any)}
+        refetchMyOrders={vi.fn()}
       />,
     );
 
