@@ -102,8 +102,18 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       });
     }
 
+    /* INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: the wire
+     * payload carries message + code at the top level as well as
+     * nested under `error`, so every error resolver — including a
+     * stale tab whose resolver reads only payload.message/code —
+     * names the specific refusal instead of the generic sentence
+     * (live bafc4d22 follow-up: box still generic). */
+    const bodyRecord =
+      body && typeof body === 'object' ? (body as { message?: unknown; code?: unknown }) : null;
     response.status(status).json({
       statusCode: status,
+      message: typeof bodyRecord?.message === 'string' ? bodyRecord.message : undefined,
+      code: typeof bodyRecord?.code === 'string' ? bodyRecord.code : undefined,
       error: body,
       timestamp: new Date().toISOString(),
       path: request.url,

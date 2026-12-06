@@ -145,21 +145,16 @@ function extractCode(payload: unknown): string | undefined {
     details?: unknown;
   };
 
-  if (typeof candidate.code === 'string' && candidate.code.trim()) {
-    return candidate.code.trim();
-  }
-
-  if (candidate.error && typeof candidate.error === 'object') {
-    const nested = extractCode(candidate.error);
-    if (nested) return nested;
-  }
-
-  if (candidate.details && typeof candidate.details === 'object') {
-    const nested = extractCode(candidate.details);
-    if (nested) return nested;
-  }
-
-  return undefined;
+  /* INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: a generic outer
+   * code must not shadow the specific refusal code nested inside. */
+  const own =
+    typeof candidate.code === 'string' && candidate.code.trim() ? candidate.code.trim() : undefined;
+  const nestedError = extractCode(candidate.error);
+  const nestedDetails = extractCode(candidate.details);
+  const specific = [own, nestedError, nestedDetails].find(
+    (code) => code && !['HTTP_ERROR', 'UNKNOWN_ERROR'].includes(code.toUpperCase()),
+  );
+  return specific || own || nestedError || nestedDetails;
 }
 
 function buildErrorMessage(payload: unknown, fallback: string) {

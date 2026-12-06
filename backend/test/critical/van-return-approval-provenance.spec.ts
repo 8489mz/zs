@@ -55,6 +55,8 @@ import { strict as assert } from 'node:assert';
 import { VanReturnsService } from '../../src/modules/delivery-reps/services/van-returns.service';
 import { mapToHttpException } from '../../src/common/mappers/error.mapper';
 import { translateErrorMessageFromCode } from '../../src/common/errors/error-translations';
+import { GlobalExceptionFilter } from '../../src/common/filters/global-exception.filter';
+import { AppError } from '../../src/common/errors/app-error';
 
 function chainable(terminal: Record<string, any>) {
   const builder: any = {};
@@ -467,6 +469,46 @@ async function main() {
       translateErrorMessageFromCode('RETURN_LEGACY_RECONCILIATION_REQUIRED', 'Refused', 409),
       'مرتجع سابق يحتاج تسوية قبل إنشاء مرتجع جديد.',
     );
+  }
+
+  // 11. Live bafc4d22 follow-up: the supervisor box still showed
+  // only the generic sentence. The exact wire payload must carry
+  // the Arabic reason + code at the TOP level too, not only nested
+  // under `error`, so every resolver — including a stale tab whose
+  // resolver reads only payload.message/code — names the refusal.
+  {
+    const filter = new GlobalExceptionFilter({ warn: () => undefined, error: () => undefined } as any);
+    let status = 0;
+    let payload: any = null;
+    const host = {
+      switchToHttp: () => ({
+        getRequest: () => ({ headers: {}, url: '/api/returns', method: 'POST' }),
+        getResponse: () => ({
+          status: (code: number) => {
+            status = code;
+            return {
+              json: (body: unknown) => {
+                payload = body;
+              },
+            };
+          },
+        }),
+      }),
+    } as any;
+    filter.catch(
+      new AppError(
+        'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب',
+        'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
+        400,
+      ),
+      host,
+    );
+    assert.equal(status, 400);
+    assert.equal(payload.code, 'RETURN_CASH_REFUND_AFTER_SETTLEMENT');
+    assert.match(payload.message || '', /لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة/);
+    assert.notEqual(payload.message, 'تعذر تنفيذ العملية المطلوبة.');
+    assert.equal(payload.error.code, 'RETURN_CASH_REFUND_AFTER_SETTLEMENT');
+    assert.match(payload.error.message || '', /لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة/);
   }
 
   assert.equal(counters.tripLockReads > 0, true, 'the trip row must be locked inside the approval transaction');

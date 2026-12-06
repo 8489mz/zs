@@ -192,4 +192,39 @@ describe('getFriendlyApiErrorMessage — by-design return refusals name the reas
       'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
     );
   });
+
+  /* Live bafc4d22 follow-up: the box still showed only the generic
+   * sentence. Every resolver the returns UI uses funnels here, so
+   * the reason + code must surface from ANY nesting the filter /
+   * idempotency replay can produce — including a generic outer
+   * message/code with the specific pair one level deeper — and a
+   * generic message at any level must never shadow it. */
+  it('surfaces the refusal from a deeper nested payload behind generic outer layers', () => {
+    const deepPayload = {
+      statusCode: 400,
+      message: GENERIC,
+      code: 'HTTP_ERROR',
+      error: {
+        message: GENERIC,
+        code: 'HTTP_ERROR',
+        details: {
+          message:
+            'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب',
+          code: 'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
+        },
+      },
+      path: '/api/returns',
+    };
+    expect(getFriendlyApiErrorMessage(deepPayload, GENERIC)).toBe(
+      'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
+    );
+    const apiError = Object.assign(new Error(GENERIC), { status: 400, code: 'HTTP_ERROR', details: deepPayload });
+    expect(getFriendlyApiErrorMessage(apiError, GENERIC)).toBe(
+      'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
+    );
+    const axiosShape = { response: { data: deepPayload } };
+    expect(getFriendlyApiErrorMessage(axiosShape, GENERIC)).toBe(
+      'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
+    );
+  });
 });

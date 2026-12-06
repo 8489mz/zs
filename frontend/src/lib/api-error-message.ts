@@ -58,35 +58,40 @@ function extractResponseData(error: unknown): AnyRecord | null {
   return isObject(data) ? data : null;
 }
 
-function extractPreferredMessage(error: unknown): string {
-  const responseData = extractResponseData(error);
-  if (responseData) {
-    const fromResponse = firstNonEmpty(
-      responseData.message,
-      (responseData.error as AnyRecord | undefined)?.message,
-      (responseData.details as AnyRecord | undefined)?.message,
-    );
-    if (fromResponse) return fromResponse;
-  }
+/* INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: the specific
+ * reason + code must surface from ANY nesting the global filter /
+ * idempotency replay can produce (filter payload in ApiError
+ * details, error.details, response.data, deeper), and a generic
+ * message/code at an outer layer must never shadow the specific
+ * pair inside (live bafc4d22 follow-up: box still generic). */
+function collectErrorFields(error: unknown): { messages: string[]; codes: string[] } {
+  const messages: string[] = [];
+  const codes: string[] = [];
+  const seen = new Set<unknown>();
+  const visit = (value: unknown, depth: number) => {
+    if (!isObject(value) || depth > 6 || seen.has(value)) return;
+    seen.add(value);
+    const message = firstNonEmpty(value.message);
+    if (message) messages.push(message);
+    const code = firstNonEmpty(value.code);
+    if (code) codes.push(code);
+    visit((value.response as AnyRecord | undefined)?.data, depth + 1);
+    visit(value.error, depth + 1);
+    visit(value.details, depth + 1);
+    if (Array.isArray(value.errors)) {
+      const fromErrors = firstMessageInArray(value.errors);
+      if (fromErrors) messages.push(fromErrors);
+    }
+  };
+  visit(error, 0);
+  return { messages, codes };
+}
 
-  if (isObject(error)) {
-    const directMessage = firstNonEmpty(error.message);
-    /* INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: http.ts throws
-     * an ApiError whose message can be the generic fallback while
-     * the real filter payload ({ error: { message, code } }) rides
-     * in `details`. A generic direct message must not shadow the
-     * specific nested reason. */
-    const nested = firstNonEmpty(
-      (error.error as AnyRecord | undefined)?.message,
-      (error.details as AnyRecord | undefined)?.message,
-      ((error.details as AnyRecord | undefined)?.error as AnyRecord | undefined)?.message,
-      ((error.error as AnyRecord | undefined)?.details as AnyRecord | undefined)?.message,
-      error.errors,
-    );
-    if (directMessage && directMessage !== MSG_OPERATION_FAILED) return directMessage;
-    if (nested) return nested;
-    if (directMessage) return directMessage;
-  }
+function extractPreferredMessage(error: unknown): string {
+  const { messages } = collectErrorFields(error);
+  const specific = messages.find((message) => message !== MSG_OPERATION_FAILED);
+  if (specific) return specific;
+  if (messages.length) return messages[0];
 
   if (typeof error === 'string' && error.trim()) return error.trim();
   if (Array.isArray(error)) return firstMessageInArray(error);
@@ -94,27 +99,9 @@ function extractPreferredMessage(error: unknown): string {
 }
 
 function extractErrorCode(error: unknown): string {
-  const responseData = extractResponseData(error);
-  if (responseData) {
-    const fromResponse = firstNonEmpty(
-      responseData.code,
-      (responseData.error as AnyRecord | undefined)?.code,
-      (responseData.details as AnyRecord | undefined)?.code,
-    );
-    if (fromResponse) return fromResponse;
-  }
-
-  if (isObject(error)) {
-    return firstNonEmpty(
-      error.code,
-      (error.error as AnyRecord | undefined)?.code,
-      (error.details as AnyRecord | undefined)?.code,
-      ((error.details as AnyRecord | undefined)?.error as AnyRecord | undefined)?.code,
-      ((error.error as AnyRecord | undefined)?.details as AnyRecord | undefined)?.code,
-    );
-  }
-
-  return '';
+  const { codes } = collectErrorFields(error);
+  const specific = codes.find((code) => !['HTTP_ERROR', 'UNKNOWN_ERROR'].includes(code.trim().toUpperCase()));
+  return specific || codes[0] || '';
 }
 
 function extractColumnFromText(message: string): string {
