@@ -164,4 +164,32 @@ describe('getFriendlyApiErrorMessage — by-design return refusals name the reas
       }),
     ).toBe('مرتجع سابق يحتاج تسوية قبل إنشاء مرتجع جديد. (RETURN_LEGACY_RECONCILIATION_REQUIRED)');
   });
+
+  /* Real supervisor shape (live 891ee459e): the global exception
+   * filter wraps the mapper body under `error`, http.ts throws an
+   * ApiError whose message fell back to the generic sentence, and
+   * the raw filter payload rides in `details`. The refusal reason
+   * + code must still surface from that nested payload — the
+   * axios-style shape above is not what the returns UI receives. */
+  it('surfaces the refusal from the real filter payload nested in ApiError details', () => {
+    const filterPayload = {
+      statusCode: 400,
+      error: {
+        message:
+          'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب',
+        code: 'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
+        details: null,
+      },
+      timestamp: '2026-12-06T00:00:00.000Z',
+      path: '/api/returns',
+      requestId: null,
+    };
+    expect(getFriendlyApiErrorMessage(filterPayload, GENERIC)).toBe(
+      'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
+    );
+    const apiError = Object.assign(new Error(GENERIC), { status: 400, details: filterPayload });
+    expect(getFriendlyApiErrorMessage(apiError, GENERIC)).toBe(
+      'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
+    );
+  });
 });

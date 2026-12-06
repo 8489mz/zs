@@ -87,14 +87,14 @@ export class IdempotencyInterceptor implements NestInterceptor {
           if (existingResult.status === 'committed') {
             return of(existingResult.responsePayload);
           } else if (existingResult.status === 'failed') {
-            // Return stored failure
-            return throwError(
-              () =>
-                new HttpException(
-                  existingResult.responsePayload || existingResult.errorCode || 'Operation previously failed',
-                  HttpStatus.BAD_REQUEST,
-                ),
-            );
+            // Return stored failure, preserving its code so the UI
+            // names the refusal instead of the generic sentence.
+            const stored = existingResult.responsePayload;
+            const storedBody =
+              stored && typeof stored === 'object'
+                ? { ...stored, code: stored.code || existingResult.errorCode }
+                : { message: stored || 'Operation previously failed', code: existingResult.errorCode };
+            return throwError(() => new HttpException(storedBody, HttpStatus.BAD_REQUEST));
           } else if (existingResult.status === 'processing') {
             return throwError(() => new ConflictException('Operation is currently processing'));
           } else if (existingResult.status === 'recovery_required') {
@@ -125,10 +125,14 @@ export class IdempotencyInterceptor implements NestInterceptor {
                 ),
                 catchError((err) => {
                   const errorCode = err && (err.code || err.name) ? String(err.code || err.name) : 'UNKNOWN_ERROR';
-                  const errorPayload =
+                  const rawPayload =
                     typeof err?.getResponse === 'function'
                       ? err.getResponse()
                       : { message: err?.message || 'Operation failed' };
+                  const errorPayload =
+                    rawPayload && typeof rawPayload === 'object'
+                      ? { ...rawPayload, code: rawPayload.code || errorCode }
+                      : { message: String(rawPayload), code: errorCode };
 
                   return from(this.idempotencyService.recordFailure(reservation, errorCode, errorPayload)).pipe(
                     switchMap(() => throwError(() => err)),

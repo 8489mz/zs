@@ -71,14 +71,21 @@ function extractPreferredMessage(error: unknown): string {
 
   if (isObject(error)) {
     const directMessage = firstNonEmpty(error.message);
-    if (directMessage) return directMessage;
-
+    /* INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: http.ts throws
+     * an ApiError whose message can be the generic fallback while
+     * the real filter payload ({ error: { message, code } }) rides
+     * in `details`. A generic direct message must not shadow the
+     * specific nested reason. */
     const nested = firstNonEmpty(
       (error.error as AnyRecord | undefined)?.message,
       (error.details as AnyRecord | undefined)?.message,
+      ((error.details as AnyRecord | undefined)?.error as AnyRecord | undefined)?.message,
+      ((error.error as AnyRecord | undefined)?.details as AnyRecord | undefined)?.message,
       error.errors,
     );
+    if (directMessage && directMessage !== MSG_OPERATION_FAILED) return directMessage;
     if (nested) return nested;
+    if (directMessage) return directMessage;
   }
 
   if (typeof error === 'string' && error.trim()) return error.trim();
@@ -102,6 +109,8 @@ function extractErrorCode(error: unknown): string {
       error.code,
       (error.error as AnyRecord | undefined)?.code,
       (error.details as AnyRecord | undefined)?.code,
+      ((error.details as AnyRecord | undefined)?.error as AnyRecord | undefined)?.code,
+      ((error.error as AnyRecord | undefined)?.details as AnyRecord | undefined)?.code,
     );
   }
 
