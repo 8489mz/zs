@@ -67,23 +67,29 @@ export function ReturnsInvoiceItemsTable({
               const legacyBlocked = blockedProductIds.includes(String(item.productId));
               const remainingQty = remainingInvoiceLineQuantity(baseQty, alreadyReturnedQty,
                 returnHistoryReady, legacyBlocked);
-              const isFullyReturned = remainingQty <= 0.000001;
+              // An unconfirmed return history is not a fully-returned
+              // line: remainingInvoiceLineQuantity returns 0 while the
+              // history is still loading, so the pill/checkbox must
+              // not claim the item was returned in full until the
+              // history actually confirms it.
+              const historyUnconfirmed = !returnHistoryReady;
+              const isFullyReturned = returnHistoryReady && remainingQty <= 0.000001;
               const lineTotal = qty > 0 ? qty * (baseQty > 0 ? Number(item.total || 0) / baseQty : 0) : 0;
               return (
                 <tr key={itemId} style={{ borderBottom: '1px solid #f1f5f9', background: isSelected ? '#f8fafc' : '#ffffff', opacity: isFullyReturned ? 0.58 : 1 }}>
                   <td style={{ textAlign: 'center', padding: '8px' }}>
-                    <input type="checkbox" checked={isSelected} onChange={(e) => onToggleItem(itemId, e.target.checked)} disabled={isFullyReturned} title={isFullyReturned ? t('returns.fully_returned_hint', 'هذا الصنف تم إرجاعه بالكامل ولا يمكن إرجاعه مرة أخرى.') : undefined} />
+                    <input type="checkbox" checked={isSelected} onChange={(e) => onToggleItem(itemId, e.target.checked)} disabled={isFullyReturned || historyUnconfirmed} title={historyUnconfirmed ? t('returns.history_unconfirmed_hint', 'كميات المرتجعات السابقة لم يتم تأكيدها بعد.') : isFullyReturned ? t('returns.fully_returned_hint', 'هذا الصنف تم إرجاعه بالكامل ولا يمكن إرجاعه مرة أخرى.') : undefined} />
                   </td>
                   <td style={{ padding: '8px 10px' }}>
                     <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#0f172a' }}>{item.name || '—'}</div>
                     {legacyBlocked ? <span className="status-pill danger" style={{ fontSize: '10.5px' }}>مرتجع قديم يحتاج تسوية</span> : null}
-                    {isFullyReturned && !legacyBlocked ? <span className="status-pill danger" style={{ fontSize: '10.5px' }}>{t('returns.fully_returned_pill', 'تم إرجاعه بالكامل')}</span> : alreadyReturnedQty > 0 ? <span className="status-pill warning" style={{ fontSize: '10.5px' }}>{t('returns.remaining_qty', 'متبقي للإرجاع: {{qty}}', { qty: remainingQty })}</span> : null}
+                    {historyUnconfirmed && !legacyBlocked ? <span className="status-pill warning" style={{ fontSize: '10.5px' }}>{t('returns.history_unconfirmed_pill', 'كميات المرتجعات السابقة لم يتم تأكيدها بعد')}</span> : isFullyReturned && !legacyBlocked ? <span className="status-pill danger" style={{ fontSize: '10.5px' }}>{t('returns.fully_returned_pill', 'تم إرجاعه بالكامل')}</span> : alreadyReturnedQty > 0 ? <span className="status-pill warning" style={{ fontSize: '10.5px' }}>{t('returns.remaining_qty', 'متبقي للإرجاع: {{qty}}', { qty: remainingQty })}</span> : null}
                     {'serials' in item && Array.isArray(item.serials) && item.serials.length > 0 ? (
                       <label style={{ display: 'block', marginTop: 4, fontSize: '11px', color: '#64748b' }}>
                         {t('returns.serials_label', 'سيريالات المرتجع الجزئي')}
                         <input type="text" value={selectedSerials[itemId] || ''}
                           onChange={(event) => onSetSerials(itemId, event.target.value)}
-                          placeholder={item.serials.join(', ')} disabled={!isSelected || isFullyReturned}
+                          placeholder={item.serials.join(', ')} disabled={!isSelected || isFullyReturned || historyUnconfirmed}
                           aria-label={t('returns.serials_aria', 'سيريالات مرتجع {{name}}', { name: item.name })}
                           style={{ width: '100%', padding: '4px 8px', borderRadius: '4px', border: '1px solid #cbd5e1', fontSize: '11.5px', marginTop: '2px' }}
                         />
@@ -99,7 +105,7 @@ export function ReturnsInvoiceItemsTable({
                       step="0.001"
                       value={selectedItems[itemId] || ''}
                       onChange={(e) => onSetItemQty(itemId, e.target.value)}
-                      disabled={!isSelected || isFullyReturned}
+                      disabled={!isSelected || isFullyReturned || historyUnconfirmed}
                       style={{
                         width: '75px',
                         padding: '4px 6px',

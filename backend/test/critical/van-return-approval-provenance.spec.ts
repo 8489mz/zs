@@ -469,6 +469,21 @@ async function main() {
       translateErrorMessageFromCode('RETURN_LEGACY_RECONCILIATION_REQUIRED', 'Refused', 409),
       'مرتجع سابق يحتاج تسوية قبل إنشاء مرتجع جديد.',
     );
+    // Ordering follow-up: a genuine over-quantity refusal must
+    // also resolve to Arabic from the backend map alone, never
+    // surface as the raw English quantity sentence.
+    assert.equal(
+      translateErrorMessageFromCode(
+        'RETURN_QTY_EXCEEDED',
+        'Return quantity exceeds the remaining quantity on the invoice',
+        400,
+      ),
+      'الكمية المطلوب إرجاعها تتجاوز المتبقي من الفاتورة بعد المرتجعات السابقة.',
+    );
+    assert.equal(
+      translateErrorMessageFromCode('RETURN_QTY_INVALID', 'Return quantity must be greater than zero', 400),
+      'كمية المرتجع يجب أن تكون أكبر من صفر.',
+    );
   }
 
   // 11. Live bafc4d22 follow-up: the supervisor box still showed

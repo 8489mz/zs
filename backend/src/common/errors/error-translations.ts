@@ -54,6 +54,8 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
     'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب.',
   INVALID_TRIP: 'رحلة التوزيع المحددة مغلقة أو غير صالحة.',
   RETURN_LEGACY_RECONCILIATION_REQUIRED: 'مرتجع سابق يحتاج تسوية قبل إنشاء مرتجع جديد.',
+  RETURN_QTY_EXCEEDED: 'الكمية المطلوب إرجاعها تتجاوز المتبقي من الفاتورة بعد المرتجعات السابقة.',
+  RETURN_QTY_INVALID: 'كمية المرتجع يجب أن تكون أكبر من صفر.',
   CATEGORY_EXISTS: 'يوجد قسم بنفس الاسم بالفعل.',
   CATEGORY_NOT_FOUND: 'القسم غير موجود.',
   CATEGORY_NAME_REQUIRED: 'اسم القسم مطلوب.',

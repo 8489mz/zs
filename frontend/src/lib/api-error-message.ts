@@ -208,6 +208,8 @@ const ARABIC_CODE_MESSAGES: Record<string, string> = {
     'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب.',
   INVALID_TRIP: 'رحلة التوزيع المحددة مغلقة أو غير صالحة.',
   RETURN_LEGACY_RECONCILIATION_REQUIRED: 'مرتجع سابق يحتاج تسوية قبل إنشاء مرتجع جديد.',
+  RETURN_QTY_EXCEEDED: 'الكمية المطلوب إرجاعها تتجاوز المتبقي من الفاتورة بعد المرتجعات السابقة.',
+  RETURN_QTY_INVALID: 'كمية المرتجع يجب أن تكون أكبر من صفر.',
   /* INV-USER-GRANT-NAMES-PERMISSION: the grant-guard codes. The
    * star/role codes carry no dynamic detail, so they map statically.
    * GRANT_EXCEEDS_ACTOR_PERMISSIONS is mapped statically too, but
@@ -334,6 +336,8 @@ const ENGLISH_CODE_MESSAGES: Record<string, string> = {
     'A cash refund cannot be approved after trip settlement — the collected cash was delivered to the safe at settlement and is no longer in the rep custody.',
   INVALID_TRIP: 'The selected distribution trip is closed or invalid.',
   RETURN_LEGACY_RECONCILIATION_REQUIRED: 'A previous return needs reconciliation before a new return can be created.',
+  RETURN_QTY_EXCEEDED: 'The return quantity exceeds the remaining quantity on the invoice after previous returns.',
+  RETURN_QTY_INVALID: 'The return quantity must be greater than zero.',
   /* INV-USER-GRANT-NAMES-PERMISSION: the star/role codes carry no
    * dynamic detail, so they map statically. GRANT_EXCEEDS is
    * deliberately NOT mapped here: its server message names the

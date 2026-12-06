@@ -165,6 +165,29 @@ describe('getFriendlyApiErrorMessage — by-design return refusals name the reas
     ).toBe('مرتجع سابق يحتاج تسوية قبل إنشاء مرتجع جديد. (RETURN_LEGACY_RECONCILIATION_REQUIRED)');
   });
 
+  /* Ordering follow-up: when the quantity check fires before the
+   * settled-trip refusal can be reached, its raw English sentence
+   * used to surface verbatim. The quantity codes are mapped to
+   * Arabic too, so a genuine over-quantity attempt names the
+   * remaining quantity instead of showing English. */
+  it('maps a genuine over-quantity refusal to Arabic', () => {
+    expect(
+      getFriendlyApiErrorMessage({
+        response: {
+          data: {
+            code: 'RETURN_QTY_EXCEEDED',
+            message: 'Return quantity exceeds the remaining quantity on the invoice',
+          },
+        },
+      }),
+    ).toBe('الكمية المطلوب إرجاعها تتجاوز المتبقي من الفاتورة بعد المرتجعات السابقة.');
+    expect(
+      getFriendlyApiErrorMessage({
+        response: { data: { code: 'RETURN_QTY_INVALID', message: 'Return quantity must be greater than zero' } },
+      }),
+    ).toBe('كمية المرتجع يجب أن تكون أكبر من صفر.');
+  });
+
   /* Real supervisor shape (live 891ee459e): the global exception
    * filter wraps the mapper body under `error`, http.ts throws an
    * ApiError whose message fell back to the generic sentence, and

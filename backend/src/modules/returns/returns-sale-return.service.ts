@@ -117,6 +117,33 @@ export class ReturnsSaleReturnService {
         linkedVanTripStatus = lockedTrip?.status ?? null;
       }
     }
+    // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL (ordering): a
+    // settled-trip cash refund is refused with its dedicated Arabic
+    // reason BEFORE the per-line quantity checks below — otherwise
+    // an attempt on an invoice whose remaining quantity reads zero
+    // (return history unconfirmed in the dialog, or a prior return
+    // already consumed the line) surfaces the raw English quantity
+    // error and the supervisor never sees the post-settlement
+    // reason. Cash-ness mirrors the post-allocation refusal: the
+    // stored field-cash markers, or a stored paid amount.
+    // Store-credit settlement and a pure unpaid credit sale carry
+    // no cash leg and pass through to the quantity checks.
+    const settledFieldCashCollected =
+      linkedVanTripId > 0 &&
+      (sale.payment_type === 'cash' ||
+        sale.payment_channel === 'cash' ||
+        sale.collection_status === 'prepaid_by_rep');
+    if (
+      linkedVanTripStatus === 'settled' &&
+      payload.settlementMode !== 'store_credit' &&
+      (settledFieldCashCollected || Number(sale.paid_amount || 0) > 0)
+    ) {
+      throw new AppError(
+        'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب',
+        'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
+        400,
+      );
+    }
     // INV-RETURN-CONDITIONAL-DISCOUNT-FORFEIT: the forfeit reprices a
     // refund; an exchange grants store credit for the return total
     // instead, so the two must never mix in one document.

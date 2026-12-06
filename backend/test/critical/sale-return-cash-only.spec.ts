@@ -85,6 +85,15 @@ reuses):
 - Case 13: a POS exchange on a settled-trip card van sale whose
   remainder would leave as cash is refused at settle; the same
   exchange settled as store_credit passes.
+- Case 14 (ORDERING): a settled van cash sale whose line was
+  already fully returned (remaining quantity 0) is still refused
+  with RETURN_CASH_REFUND_AFTER_SETTLEMENT, not the quantity
+  error — the settled-trip refusal fires before the per-line
+  quantity checks.
+- Case 15: the same fully-returned settled sale, settled as
+  store_credit (no cash leg), is refused with
+  RETURN_QTY_EXCEEDED — the ordering fix must not swallow
+  genuine quantity errors for non-cash settlements.
 */
 
 const ADMIN = {
@@ -311,6 +320,15 @@ async function seedCreditSale(db: Kysely<Database>): Promise<number> {
 async function attachTrip(db: Kysely<Database>, status: 'open' | 'settled'): Promise<void> {
   await sql`INSERT INTO van_sales_trips VALUES (7, 't1', ${status}, 0, NOW())`.execute(db);
   await sql`UPDATE sales SET van_trip_id = 7 WHERE id = 1`.execute(db);
+}
+
+/* A prior full return that already consumed sale line 10 (qty 1):
+ * the generic return history for sale 1 now shows remaining 0. */
+async function seedPriorFullReturn(db: Kysely<Database>): Promise<void> {
+  await sql`INSERT INTO return_documents (id, tenant_id, account_id, doc_no, return_type, invoice_id, settlement_mode, refund_method, refund_allocations, total)
+    VALUES (1, 't1', 'a1', 'ZR-PRIOR', 'sale', 1, 'refund', 'cash', '[{"tender":"cash","amount":70}]', 70)`.execute(db);
+  await sql`INSERT INTO return_items (tenant_id, account_id, return_document_id, product_id, product_name, qty, unit_total, line_total, allocated_tax, cost_price, sale_item_id)
+    VALUES ('t1', 'a1', 1, 10, 'Widget', 1, 70, 70, 0, 0, 10)`.execute(db);
 }
 
 /* The REAL van field-sale shape: execute-field-sale-internal
@@ -707,6 +725,59 @@ async function main(): Promise<void> {
         (error: any) => error?.code === 'RETURN_CASH_REFUND_AFTER_SETTLEMENT' && error?.statusCode === 400,
       );
       assert.equal(await countRows(db, 'return_documents'), 0, 'no return document on refusal');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 14 — ORDERING: the settled van cash sale was already
+  // fully returned, so its remaining quantity is 0. The attempt
+  // must still be refused with the post-settlement code — before
+  // the ordering fix the per-line quantity check fired first and
+  // the supervisor saw only the raw English quantity sentence.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedVanFieldSale(db, 'cash');
+      await attachTrip(db, 'settled');
+      await seedPriorFullReturn(db);
+      const returns = makeServices(db);
+      await assert.rejects(returns.createReturn(supervisorReturnPayload('refund') as never, ADMIN), (error: any) => {
+        assert.equal(error?.code, 'RETURN_CASH_REFUND_AFTER_SETTLEMENT');
+        assert.equal(error?.statusCode, 400);
+        assert.match(String(error?.message || ''), /بعد تسوية الرحلة/);
+        return true;
+      });
+      assert.equal(await countRows(db, 'return_documents'), 1, 'no new return document on refusal');
+      assert.equal(await countRows(db, 'return_items'), 1, 'no new return items on refusal');
+      assert.equal(await countRows(db, 'treasury_transactions'), 0, 'no treasury row on refusal');
+      assert.equal(await countRows(db, 'journal_entries'), 0, 'no journal on refusal');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 15 — the ordering fix must not swallow genuine quantity
+  // errors: the same fully-returned settled sale, settled as
+  // store_credit (no cash leg), is refused with the quantity code.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedVanFieldSale(db, 'cash');
+      await attachTrip(db, 'settled');
+      await seedPriorFullReturn(db);
+      const returns = makeServices(db);
+      await assert.rejects(
+        returns.createReturn(supervisorReturnPayload('store_credit') as never, ADMIN),
+        (error: any) => {
+          assert.equal(error?.code, 'RETURN_QTY_EXCEEDED');
+          assert.equal(error?.statusCode, 400);
+          return true;
+        },
+      );
+      assert.equal(await countRows(db, 'return_documents'), 1, 'no new return document on quantity refusal');
     } finally {
       await db.destroy();
     }

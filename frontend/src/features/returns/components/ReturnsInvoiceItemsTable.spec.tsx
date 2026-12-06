@@ -24,7 +24,11 @@ function weighedItem(): SaleItem {
   };
 }
 
-function renderTable(selectedItems: Record<string, string>, handlers: Record<string, unknown> = {}) {
+function renderTable(
+  selectedItems: Record<string, string>,
+  handlers: Record<string, unknown> = {},
+  overrides: { returnHistoryReady?: boolean; returnedQtyByLine?: Record<string, number> } = {},
+) {
   const onToggleItem = vi.fn();
   const onSetItemQty = vi.fn();
   const utils = render(
@@ -35,9 +39,9 @@ function renderTable(selectedItems: Record<string, string>, handlers: Record<str
       onToggleItem={onToggleItem}
       onSetItemQty={onSetItemQty}
       onSetSerials={vi.fn()}
-      returnedQtyByLine={{}}
+      returnedQtyByLine={overrides.returnedQtyByLine ?? {}}
       blockedProductIds={[]}
-      returnHistoryReady
+      returnHistoryReady={overrides.returnHistoryReady ?? true}
       {...(handlers as object)}
     />,
   );
@@ -86,5 +90,23 @@ describe('ReturnsInvoiceItemsTable weighed selection (SPICE-PKG3)', () => {
 
     fireEvent.change(qtyInput, { target: { value: '0.5' } });
     expect(onSetItemQty).toHaveBeenCalledWith('10', '0.5');
+  });
+});
+
+describe('ReturnsInvoiceItemsTable unconfirmed return history', () => {
+  it('never renders an unconfirmed history as fully returned', () => {
+    renderTable({}, {}, { returnHistoryReady: false });
+
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+    expect(screen.getByText('كميات المرتجعات السابقة لم يتم تأكيدها بعد')).toBeInTheDocument();
+    expect(screen.queryByText('تم إرجاعه بالكامل')).not.toBeInTheDocument();
+  });
+
+  it('renders fully returned only once the history confirms it', () => {
+    renderTable({}, {}, { returnHistoryReady: true, returnedQtyByLine: { '10': 0.75 } });
+
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+    expect(screen.getByText('تم إرجاعه بالكامل')).toBeInTheDocument();
+    expect(screen.queryByText('كميات المرتجعات السابقة لم يتم تأكيدها بعد')).not.toBeInTheDocument();
   });
 });
