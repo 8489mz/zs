@@ -195,7 +195,7 @@ describe('app ui coverage', () => {
     expect((await screen.findAllByText(/الرئيسية/)).length).toBeGreaterThan(0);
     expect((await screen.findAllByText('ملخص اليوم')).length).toBeGreaterThan(0);
     expect(await screen.findByText('مبيعات اليوم')).toBeInTheDocument();
-    expect(await screen.findByText('صافي الخزينة')).toBeInTheDocument();
+    expect(await screen.findByText('صافي حركة الخزينة')).toBeInTheDocument();
     // Section titles after the dashboard redesign (see DashboardPage.tsx / DashboardSummaryGrid.tsx).
     expect(await screen.findByText('تنبيهات عاجلة وموجز تنفيذي')).toBeInTheDocument();
     expect(await screen.findByText('مركز اتخاذ القرارات')).toBeInTheDocument();
