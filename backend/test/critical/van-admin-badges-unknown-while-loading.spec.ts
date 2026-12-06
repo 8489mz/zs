@@ -77,8 +77,14 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(HERE, '../../..');
 const NAV_TABS = path.join(REPO_ROOT, 'frontend/src/features/delivery-reps/pages/van-admin/admin-nav-tabs.tsx');
 const ADMIN_PAGE = path.join(REPO_ROOT, 'frontend/src/features/delivery-reps/pages/VanSalesAdminManagementPage.tsx');
-const DAMAGED_SWAPS = path.join(REPO_ROOT, 'frontend/src/features/delivery-reps/components/VanDamagedSwapsAdminTab.tsx');
-const USERS_BADGE = path.join(REPO_ROOT, 'frontend/src/features/settings/components/user-management/users-tab-badge.ts');
+const DAMAGED_SWAPS = path.join(
+  REPO_ROOT,
+  'frontend/src/features/delivery-reps/components/VanDamagedSwapsAdminTab.tsx',
+);
+const USERS_BADGE = path.join(
+  REPO_ROOT,
+  'frontend/src/features/settings/components/user-management/users-tab-badge.ts',
+);
 const INVARIANTS = path.join(REPO_ROOT, 'ARCHITECTURE_INVARIANTS.md');
 
 function main(): void {
@@ -88,21 +94,9 @@ function main(): void {
     '—',
     'still loading shows an unknown badge, never 0 — the bug',
   );
-  assert.equal(
-    resolveCountBadge({ isUnknown: true, count: 5 }),
-    '—',
-    'unknown wins over any placeholder value',
-  );
-  assert.equal(
-    resolveCountBadge({ isUnknown: false, count: 0 }),
-    0,
-    'a genuinely measured zero still shows as 0',
-  );
-  assert.equal(
-    resolveCountBadge({ isUnknown: false, count: 3 }),
-    3,
-    'a settled count shows as-is',
-  );
+  assert.equal(resolveCountBadge({ isUnknown: true, count: 5 }), '—', 'unknown wins over any placeholder value');
+  assert.equal(resolveCountBadge({ isUnknown: false, count: 0 }), 0, 'a genuinely measured zero still shows as 0');
+  assert.equal(resolveCountBadge({ isUnknown: false, count: 3 }), 3, 'a settled count shows as-is');
   console.log('  gate truth table passed');
 
   // §5: the drivers badge renders through the gate.
@@ -111,20 +105,12 @@ function main(): void {
     navTabsSrc.includes("from '@/shared/utils/count-badge'"),
     'admin nav tabs must import the shared count-badge gate',
   );
+  assert.ok(navTabsSrc.includes('isRepsLoading: boolean;'), 'AdminNavTabsProps must carry the reps loading flag');
   assert.ok(
-    navTabsSrc.includes('isRepsLoading: boolean;'),
-    'AdminNavTabsProps must carry the reps loading flag',
-  );
-  assert.ok(
-    navTabsSrc.includes(
-      'count: resolveCountBadge({ isUnknown: isRepsLoading, count: vanDrivers.length })',
-    ),
+    navTabsSrc.includes('count: resolveCountBadge({ isUnknown: isRepsLoading, count: vanDrivers.length })'),
     'the drivers badge must render unknown while the reps query loads',
   );
-  assert.ok(
-    !navTabsSrc.includes('count: vanDrivers.length,'),
-    'the old unconditional drivers count must be gone',
-  );
+  assert.ok(!navTabsSrc.includes('count: vanDrivers.length,'), 'the old unconditional drivers count must be gone');
   console.log('  drivers badge pins passed');
 
   // §6: the page passes isRepsLoading into AdminNavTabs itself.

@@ -88,7 +88,10 @@ const NEW_INV = 'INV-USERS-TAB-BADGE-UNKNOWN-WHILE-LOADING';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(HERE, '../../..');
 const SECTION = path.join(REPO_ROOT, 'frontend/src/features/settings/components/UserManagementSection.tsx');
-const USERS_BADGE = path.join(REPO_ROOT, 'frontend/src/features/settings/components/user-management/users-tab-badge.ts');
+const USERS_BADGE = path.join(
+  REPO_ROOT,
+  'frontend/src/features/settings/components/user-management/users-tab-badge.ts',
+);
 const USERS_QUERY = path.join(REPO_ROOT, 'frontend/src/features/settings/hooks/useSettingsUsersPageQuery.ts');
 const USERS_SERVICE = path.join(REPO_ROOT, 'backend/src/modules/users/users.service.ts');
 const INVARIANTS = path.join(REPO_ROOT, 'ARCHITECTURE_INVARIANTS.md');
@@ -100,36 +103,16 @@ function main(): void {
     '—',
     'unresolved query shows an unknown badge, never 0 — the bug',
   );
-  assert.equal(
-    resolveCountBadge({ isUnknown: true, count: 0 }),
-    '—',
-    'a first-load error never claims 0 users',
-  );
-  assert.equal(
-    resolveCountBadge({ isUnknown: false, count: 0 }),
-    0,
-    'a genuinely measured zero still shows as 0',
-  );
-  assert.equal(
-    resolveCountBadge({ isUnknown: false, count: 1 }),
-    1,
-    'a settled count of one shows as 1',
-  );
-  assert.equal(
-    resolveCountBadge({ isUnknown: false, count: 5 }),
-    5,
-    'a settled count shows as-is',
-  );
+  assert.equal(resolveCountBadge({ isUnknown: true, count: 0 }), '—', 'a first-load error never claims 0 users');
+  assert.equal(resolveCountBadge({ isUnknown: false, count: 0 }), 0, 'a genuinely measured zero still shows as 0');
+  assert.equal(resolveCountBadge({ isUnknown: false, count: 1 }), 1, 'a settled count of one shows as 1');
+  assert.equal(resolveCountBadge({ isUnknown: false, count: 5 }), 5, 'a settled count shows as-is');
   assert.equal(
     resolveCountBadge({ isUnknown: true, count: 5 }),
     '—',
     'an error after a settled count does not keep showing the stale count',
   );
-  assert.equal(
-    resolveCountBadge({ isUnknown: true, count: 0 }),
-    '—',
-    'an error with a zero summary is unknown, not 0',
-  );
+  assert.equal(resolveCountBadge({ isUnknown: true, count: 0 }), '—', 'an error with a zero summary is unknown, not 0');
   console.log('  gate truth table passed');
 
   // §8-§9: delegation + section source pins.

@@ -306,7 +306,16 @@ export class SettingsImportProducts {
         }
 
         unitWarnings.push(
-          ...(await this.syncProductUnitsFromImport(trx, productId, row, lookup, barcode, Boolean(existing), actor, name)),
+          ...(await this.syncProductUnitsFromImport(
+            trx,
+            productId,
+            row,
+            lookup,
+            barcode,
+            Boolean(existing),
+            actor,
+            name,
+          )),
         );
       }
 

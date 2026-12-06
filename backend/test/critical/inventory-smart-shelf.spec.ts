@@ -381,14 +381,8 @@ async function main(): Promise<void> {
       src.includes('suggestionsQuery.data.items.filter((it) => it.productId === focusProductId)'),
       'a focused open must keep only the focused product row',
     );
-    assert.ok(
-      src.includes('item.alternativeLocations.map((alt) =>'),
-      'every alternative warehouse must render',
-    );
-    assert.ok(
-      src.includes('{alt.locationName}: {alt.qty}'),
-      'each alternative warehouse must show its own quantity',
-    );
+    assert.ok(src.includes('item.alternativeLocations.map((alt) =>'), 'every alternative warehouse must render');
+    assert.ok(src.includes('{alt.locationName}: {alt.qty}'), 'each alternative warehouse must show its own quantity');
     assert.ok(
       src.includes("t('inventory.smart_replenishment_modal.s53'"),
       'a focused product missing from suggestions needs its own empty state',
@@ -398,7 +392,6 @@ async function main(): Promise<void> {
       'the focused open must call the existing suggestions endpoint unchanged',
     );
   }
-
 
   // 16. Invariant pin — the new INV once in ARCHITECTURE_INVARIANTS.md.
   {

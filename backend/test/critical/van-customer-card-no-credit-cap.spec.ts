@@ -141,10 +141,7 @@ async function main(): Promise<void> {
   // pre-fix the cell had no <= 0 branch at all.
   {
     const register = readFileSync(
-      resolve(
-        __dirname,
-        '../../../frontend/src/features/customers/pages/customers-page/CustomersRegisterCard.tsx',
-      ),
+      resolve(__dirname, '../../../frontend/src/features/customers/pages/customers-page/CustomersRegisterCard.tsx'),
       'utf8',
     );
     assert.ok(
@@ -174,24 +171,10 @@ async function main(): Promise<void> {
     );
     assert.ok(!profiles.includes('0 = نقدي فقط'), 'no profile hint may say "0 = نقدي فقط"');
     assert.ok(!profiles.includes('0 = cash only'), 'no profile hint may say "0 = cash only"');
-    assert.equal(
-      (profiles.match(/0 = بدون سقف/g) || []).length,
-      3,
-      'the three Arabic hints must say "0 = بدون سقف"',
-    );
-    assert.equal(
-      (profiles.match(/0 = no cap/g) || []).length,
-      3,
-      'the three English hints must say "0 = no cap"',
-    );
-    const dictionary = readFileSync(
-      resolve(__dirname, '../../../frontend/src/lib/ui-dictionary.json'),
-      'utf8',
-    );
-    assert.ok(
-      !dictionary.includes('0 = نقدي فقط'),
-      'the auto-translator dictionary must not keep the stale hint text',
-    );
+    assert.equal((profiles.match(/0 = بدون سقف/g) || []).length, 3, 'the three Arabic hints must say "0 = بدون سقف"');
+    assert.equal((profiles.match(/0 = no cap/g) || []).length, 3, 'the three English hints must say "0 = no cap"');
+    const dictionary = readFileSync(resolve(__dirname, '../../../frontend/src/lib/ui-dictionary.json'), 'utf8');
+    assert.ok(!dictionary.includes('0 = نقدي فقط'), 'the auto-translator dictionary must not keep the stale hint text');
   }
 
   // 8. Invariant pin — the new INV once in ARCHITECTURE_INVARIANTS.md.

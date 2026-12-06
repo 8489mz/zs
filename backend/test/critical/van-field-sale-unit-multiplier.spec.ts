@@ -47,11 +47,13 @@ async function main() {
   // POS catalog alias labels match stored rows (box served as كرتونة,
   // كجم served as kg) — legitimate lines must not be rejected.
   assert.equal(
-    resolveVerifiedSaleUnit(7, [{ id: 1, name: 'box', multiplier: 24 }], { unitName: 'كرتونة', unitMultiplier: 1 }).multiplier,
+    resolveVerifiedSaleUnit(7, [{ id: 1, name: 'box', multiplier: 24 }], { unitName: 'كرتونة', unitMultiplier: 1 })
+      .multiplier,
     24,
   );
   assert.equal(
-    resolveVerifiedSaleUnit(7, [{ id: 2, name: 'كجم', multiplier: 1 }], { unitName: 'kg', unitMultiplier: 1 }).multiplier,
+    resolveVerifiedSaleUnit(7, [{ id: 2, name: 'كجم', multiplier: 1 }], { unitName: 'kg', unitMultiplier: 1 })
+      .multiplier,
     1,
   );
   // Two stored units collapsing to one label with different factors
@@ -68,7 +70,8 @@ async function main() {
   assert.equal(resolveVerifiedSaleUnit(7, [], { unitName: 'كجم', unitMultiplier: 1 }).multiplier, 1);
   expectUnknown({ unitName: 'كرتونة', unitMultiplier: 24 }, []);
   assert.equal(
-    resolveVerifiedSaleUnit(7, [{ id: 31, name: 'كرتونة', multiplier: 24 }], { unitName: 'قطعة', unitMultiplier: 1 }).multiplier,
+    resolveVerifiedSaleUnit(7, [{ id: 31, name: 'كرتونة', multiplier: 24 }], { unitName: 'قطعة', unitMultiplier: 1 })
+      .multiplier,
     1,
   );
   expectUnknown({ unitName: 'قطعة', unitMultiplier: 24 }, [{ id: 31, name: 'كرتونة', multiplier: 24 }]);
@@ -100,7 +103,10 @@ async function main() {
     resolve(root, 'backend/src/modules/sales/services/create-sale/prepare-sale-items.ts'),
     'utf8',
   );
-  for (const [label, src] of [['van', vanWriter], ['pos', posWriter]] as const) {
+  for (const [label, src] of [
+    ['van', vanWriter],
+    ['pos', posWriter],
+  ] as const) {
     assert.ok(src.includes('fetchSaleUnitsByProduct('), `${label} writer must read product_units`);
     assert.ok(src.includes('resolveVerifiedSaleUnit('), `${label} writer must verify the unit`);
   }

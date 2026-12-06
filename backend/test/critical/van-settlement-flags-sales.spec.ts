@@ -85,11 +85,23 @@ function makeMockDb(updates: Update[]): Record<string, any> {
       if (key === 'stock_locations') return { branch_id: 1 };
       if (key === 'cashier_shifts') return { id: 7, branch_id: 1, location_id: 10 };
       if (key.startsWith('product_location_stock')) return null;
-      if (key === 'sales' || key === 'customer_payments' || key === 'van_field_returns' || key === 'stock_movements') return null;
+      if (key === 'sales' || key === 'customer_payments' || key === 'van_field_returns' || key === 'stock_movements')
+        return null;
       throw new Error(`unexpected selectFrom table ${key}`);
     };
     const builder: Record<string, any> = {};
-    for (const name of ['select', 'selectAll', 'where', 'innerJoin', 'leftJoin', 'orderBy', 'limit', 'offset', 'forUpdate', 'groupBy']) {
+    for (const name of [
+      'select',
+      'selectAll',
+      'where',
+      'innerJoin',
+      'leftJoin',
+      'orderBy',
+      'limit',
+      'offset',
+      'forUpdate',
+      'groupBy',
+    ]) {
       builder[name] = () => builder;
     }
     builder.executeTakeFirst = async () => rowFor();
@@ -263,7 +275,7 @@ async function partB(): Promise<void> {
 function partC(): void {
   const root = resolve(__dirname, '../../..');
   const read = (rel: string) => readFileSync(resolve(root, rel), 'utf8');
-  const fragment = "FROM van_sales_trips vt WHERE vt.id =";
+  const fragment = 'FROM van_sales_trips vt WHERE vt.id =';
   for (const rel of [
     'backend/src/modules/sales/services/loss-prevention-command-center.service.ts',
     'backend/src/modules/settings/services/daily-digest.service.ts',

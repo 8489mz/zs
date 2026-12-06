@@ -732,20 +732,14 @@ async function main(): Promise<void> {
       'utf8',
     );
     assert.ok(checkout.includes('isZeroTotal'), 'tab submit must compute the zero-total state');
-    assert.ok(
-      checkout.includes('disabled={isSubmitting || isZeroTotal}'),
-      'tab submit must disable on a zero total',
-    );
+    assert.ok(checkout.includes('disabled={isSubmitting || isZeroTotal}'), 'tab submit must disable on a zero total');
     assert.ok(checkout.includes('hasChargedLine'), 'tab submit must check for a charged (non-bonus) line');
     const modal = readFileSync(
       resolve(__dirname, '../../../frontend/src/features/delivery-reps/components/VanSaleCheckoutModal.tsx'),
       'utf8',
     );
     assert.ok(modal.includes('isZeroTotalSale'), 'modal must compute the zero-total sale state');
-    assert.ok(
-      modal.includes('إجمالي الفاتورة 0.00'),
-      'modal must carry the explicit zero-total validation error',
-    );
+    assert.ok(modal.includes('إجمالي الفاتورة 0.00'), 'modal must carry the explicit zero-total validation error');
   }
 
   console.log('product-zero-price: all cases passed');

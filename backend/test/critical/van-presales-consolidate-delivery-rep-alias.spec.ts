@@ -144,7 +144,11 @@ async function main(): Promise<void> {
       assert.equal(res.targetRepId, 7, 'targetRepId resolved from deliveryRepId');
       assert.ok(String(res.docNo).startsWith('VL-'), `docNo is a VL number, got ${res.docNo}`);
       assert.equal((res as any).requisitionDocNo, res.docNo, 'toast field requisitionDocNo carries the permit number');
-      assert.equal((res as any).totalDistinctItems, res.itemsCount, 'toast field totalDistinctItems carries the item count');
+      assert.equal(
+        (res as any).totalDistinctItems,
+        res.itemsCount,
+        'toast field totalDistinctItems carries the item count',
+      );
       assert.equal((res as any).totalDistinctItems, 1, 'one distinct item consolidated');
       const req = await requisitionRow(db, res.requisitionId);
       assert.equal(Number(req.repId), 7, 'requisition stored for rep 7');
@@ -221,7 +225,14 @@ async function main(): Promise<void> {
       await seedWorld(db);
       await (db as any)
         .updateTable('sales_orders')
-        .set({ order_number: 'SO-261203-0014', total_amount: 1540, payment_terms: 'credit', discount_amount: 0, branch_id: 1, rep_id: 7 })
+        .set({
+          order_number: 'SO-261203-0014',
+          total_amount: 1540,
+          payment_terms: 'credit',
+          discount_amount: 0,
+          branch_id: 1,
+          rep_id: 7,
+        })
         .where('id', '=', 100)
         .execute();
       await (db as any)

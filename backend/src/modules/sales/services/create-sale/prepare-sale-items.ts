@@ -174,7 +174,11 @@ export class PrepareSaleItemsService {
       if (product.item_type === 'service') {
         item.unitMultiplier = 1;
       } else {
-        const verifiedUnit = resolveVerifiedSaleUnit(item.productId, saleUnitsByProduct.get(item.productId) || [], item);
+        const verifiedUnit = resolveVerifiedSaleUnit(
+          item.productId,
+          saleUnitsByProduct.get(item.productId) || [],
+          item,
+        );
         item.unitMultiplier = verifiedUnit.multiplier;
         item.unitName = verifiedUnit.unitName;
       }

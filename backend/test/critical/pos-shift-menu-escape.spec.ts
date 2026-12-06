@@ -57,10 +57,7 @@ const NEW_INV = 'INV-POS-SHIFT-MENU-ESCAPE';
 
 async function main(): Promise<void> {
   const src = readFileSync(
-    resolve(
-      __dirname,
-      '../../../frontend/src/features/pos/components/pos-workspace/PosWorkspaceHeader.tsx',
-    ),
+    resolve(__dirname, '../../../frontend/src/features/pos/components/pos-workspace/PosWorkspaceHeader.tsx'),
     'utf8',
   );
 
@@ -78,7 +75,10 @@ async function main(): Promise<void> {
 
   // 2. Escape closes the menu too — there was no keydown handler
   // anywhere in the shift-menu effect before this fix.
-  assert.ok(src.includes("document.addEventListener('keydown'"), 'the header must register a document keydown listener');
+  assert.ok(
+    src.includes("document.addEventListener('keydown'"),
+    'the header must register a document keydown listener',
+  );
   assert.ok(src.includes("event.key === 'Escape'"), 'the keydown listener must close the menu on Escape');
   assert.ok(src.includes("document.removeEventListener('keydown'"), 'the keydown listener must be removed on cleanup');
 
