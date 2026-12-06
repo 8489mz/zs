@@ -11,7 +11,7 @@ import { SaleProducts } from './van-sale/sale-products';
 import { SaleCheckout } from './van-sale/sale-checkout';
 import { SalePickerDialog } from './van-sale/sale-picker-dialog';
 import { useVanSalePromoEvaluation } from './van-sale/use-promo-evaluation';
-import { convertCartQtyOnUnitSwitch } from '../pages/van-sales-mobile/van-cart-unit';
+import { convertCartQtyOnUnitSwitch } from './van-sale/van-cart-unit';
 
 
 

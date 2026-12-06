@@ -96,6 +96,7 @@ describe('OverviewReportSection shift chart', () => {
           reportQuery={{ isLoading: false, isError: false, error: undefined }}
           executiveRows={[]}
           formatPercent={(value: number) => `${value}%`}
+          rangeDays={30}
         />
       </QueryClientProvider>,
     );
@@ -129,6 +130,7 @@ describe('OverviewReportSection shift chart', () => {
           reportQuery={{ isLoading: false, isError: false, error: undefined }}
           executiveRows={[]}
           formatPercent={(value: number) => `${value}%`}
+          rangeDays={30}
         />
       </QueryClientProvider>,
     );

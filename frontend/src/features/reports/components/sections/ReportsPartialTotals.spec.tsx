@@ -112,6 +112,7 @@ describe('ReportsPartialTotals', () => {
         accountingCashMovementLoading
         operatingSignalRows={[]}
         formatPercent={(value: number) => `${value}%`}
+        rangeDays={30}
       />
       </MemoryRouter>,
     );
@@ -136,6 +137,7 @@ describe('ReportsPartialTotals', () => {
         accountingCashMovementLoading={false}
         operatingSignalRows={[]}
         formatPercent={(value: number) => `${value}%`}
+        rangeDays={30}
       />
       </MemoryRouter>,
     );
@@ -162,6 +164,7 @@ describe('ReportsPartialTotals', () => {
         report={report}
         reportQuery={loadedReportQuery}
         printPurchasesRegisterReport={() => undefined}
+        rangeDays={30}
       />,
     );
 

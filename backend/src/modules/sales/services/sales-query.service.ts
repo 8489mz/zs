@@ -251,7 +251,6 @@ export class SalesQueryService {
       tableNumber: sale.table_number || '',
       orderType: sale.order_type || 'takeaway',
       deliveryRepId: sale.delivery_rep_id || null,
-      vanTripId: sale.van_trip_id || null,
       deliveryRepName: sale.delivery_rep_name || null,
       delivery_rep_name: sale.delivery_rep_name || null,
       createdBy: sale.created_by_name || sale.created_by_username || '',

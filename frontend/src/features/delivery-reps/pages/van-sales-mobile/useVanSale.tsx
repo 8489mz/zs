@@ -11,7 +11,7 @@ import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryI
 import { useServerClock } from '@/shared/hooks/use-server-clock';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { applySaleToTripCache } from '@/features/delivery-reps/pages/van-sales-mobile/van-trip-kpi';
-import { convertCartQtyOnUnitSwitch, maxQtyInSaleUnit } from '@/features/delivery-reps/pages/van-sales-mobile/van-cart-unit';
+import { convertCartQtyOnUnitSwitch, maxQtyInSaleUnit } from '@/features/delivery-reps/components/van-sale/van-cart-unit';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { Button } from '@/shared/ui/button';
 import { ReceiptIcon } from '@/shared/components/icons/AppIcons';

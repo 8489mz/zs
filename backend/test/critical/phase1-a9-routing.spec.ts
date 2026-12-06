@@ -560,13 +560,13 @@ async function main(): Promise<void> {
       const chain = serial.split(' ').filter((t: string) => t.endsWith('.spec.ts'));
       assert.equal(specs.length, chain.length);
       assert.deepEqual(chain, specs);
-      assert.equal(specs[363], 'test/critical/purchases-writer.spec.ts');
-      assert.equal(specs[364], 'test/critical/phase1-a9-routing.spec.ts');
-      assert.equal(specs[365], 'test/critical/phase1-a9-inventory-writer.spec.ts');
-      assert.equal(specs[366], 'test/critical/phase1-a9-services-writer.spec.ts');
-      assert.equal(specs[367], 'test/critical/phase1-a10-rounding.spec.ts');
-      assert.equal(specs[368], 'test/critical/phase1-a10-purchases-writer.spec.ts');
-      assert.equal(specs[369], 'test/critical/phase1-a10-import-writer.spec.ts');
+      assert.equal(specs[364], 'test/critical/purchases-writer.spec.ts');
+      assert.equal(specs[365], 'test/critical/phase1-a9-routing.spec.ts');
+      assert.equal(specs[366], 'test/critical/phase1-a9-inventory-writer.spec.ts');
+      assert.equal(specs[367], 'test/critical/phase1-a9-services-writer.spec.ts');
+      assert.equal(specs[368], 'test/critical/phase1-a10-rounding.spec.ts');
+      assert.equal(specs[369], 'test/critical/phase1-a10-purchases-writer.spec.ts');
+      assert.equal(specs[370], 'test/critical/phase1-a10-import-writer.spec.ts');
       console.log('  evidence specs wired into both critical lists (identical order), passed');
     }
   } finally {

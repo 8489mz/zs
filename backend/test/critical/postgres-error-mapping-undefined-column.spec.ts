@@ -34,7 +34,7 @@ function run(): void {
     // 1. Non-production: mapping pinned, column/table preserved in details
     //    and in the server-side log line.
     process.env.NODE_ENV = 'test';
-    let mapped: ReturnType<typeof mapPostgresErrorToAppError> = null;
+    let mapped: ReturnType<typeof mapPostgresErrorToAppError> | undefined;
     const logs = captureConsoleError(() => {
       mapped = mapPostgresErrorToAppError({
         code: '42703',
@@ -58,7 +58,7 @@ function run(): void {
 
     // 2. pg driver leaves column/table empty for 42703: parse the qualified
     //    name out of the message so the log still names the column.
-    let parsed: ReturnType<typeof mapPostgresErrorToAppError> = null;
+    let parsed: ReturnType<typeof mapPostgresErrorToAppError> | undefined;
     captureConsoleError(() => {
       parsed = mapPostgresErrorToAppError({
         code: '42703',
@@ -73,7 +73,7 @@ function run(): void {
     });
 
     // 3. Insert/update form: column "x" of relation "y" does not exist.
-    let relationForm: ReturnType<typeof mapPostgresErrorToAppError> = null;
+    let relationForm: ReturnType<typeof mapPostgresErrorToAppError> | undefined;
     captureConsoleError(() => {
       relationForm = mapPostgresErrorToAppError({
         code: '42703',
@@ -87,7 +87,7 @@ function run(): void {
     //    message/code, details null, no column/table anywhere in the body —
     //    while the server log still receives the column/table.
     process.env.NODE_ENV = 'production';
-    let http: ReturnType<typeof mapToHttpException> | null = null;
+    let http: ReturnType<typeof mapToHttpException> | undefined;
     const prodLogs = captureConsoleError(() => {
       http = mapToHttpException({
         code: '42703',

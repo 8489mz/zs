@@ -645,17 +645,12 @@ export class ReportsService {
     // its full total as cash (van_cash_amount) and is treated as paid
     // in the credit remainder. A split van sale is deliberately NOT
     // promoted: its cash leg lives only in the trip's cash_collected,
-    // so no per-sale cash amount exists to count. R10-P1-11: the van
-    // writer stores an Instapay tender as channel 'bank_transfer'
-    // and a Vodafone Cash tender as 'vodafone_cash' (paid_amount at
-    // the full total), while the online set named only the POS
-    // channels 'wallet'/'instapay' — so such a sale read 0 in every
-    // bucket (tender counted 0 online, paid_amount zeroed the
-    // credit remainder). The online set therefore also names the
-    // van writer's two channels, in the tender sum and in the
-    // no-tender fallback, whose payment-type gate also admits the
-    // van 'instapay'/'vodafone_cash' types. Read-side only: rows
-    // already stored in those channels count with no backfill.
+    // so no per-sale cash amount exists to count. R10-P1-11: the van writer
+    // stores Instapay as channel 'bank_transfer' and Vodafone Cash as
+    // 'vodafone_cash', so the online set also names those two channels (tender
+    // sum + no-tender fallback, whose type gate admits 'instapay'/
+    // 'vodafone_cash'); otherwise such a sale read 0 in every bucket.
+    // Read-side only: stored rows count with no backfill.
     const breakdownResult = await sql<{
       cash: number | string; card: number | string;
       online: number | string; credit: number | string;

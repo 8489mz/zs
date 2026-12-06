@@ -64,6 +64,7 @@ export interface Sale {
   total: number;
   paidAmount: number;
   remaining?: number;
+  // Set when the sale belongs to a van trip; dashboard hides Edit (server guard authoritative).
   vanTripId?: number | string | null;
   tenderedAmount?: number;
   changeAmount?: number;
@@ -72,9 +73,6 @@ export interface Sale {
   tableNumber?: string;
   deliveryRepId?: number | string | null;
   deliveryRepName?: string | null;
-  // Set when the sale belongs to a van trip; the dashboard hides
-  // the Edit button for such sales (server guard authoritative).
-  vanTripId?: number | null;
   collectionStatus?: string | null;
   deliveryStatus?: string | null;
   payments?: SalePayment[];

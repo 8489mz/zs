@@ -48,7 +48,13 @@ const { currentRep, mockCheckInVisit, mockCheckOutVisit, mockGetActiveTrip, mock
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (_key: string, fallback?: string) => fallback ?? _key,
+    t: (
+      _key: string,
+      fallback?: string | { defaultValue?: string; balance?: string },
+    ) =>
+      typeof fallback === 'object'
+        ? (fallback.defaultValue ?? _key).replace('{{balance}}', fallback.balance ?? '')
+        : (fallback ?? _key),
     i18n: { language: 'ar' },
   }),
   // The page's import graph loads the app i18n setup, which registers

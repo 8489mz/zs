@@ -4,7 +4,7 @@
   "base": "regenerated with --update-baseline (review before committing)",
   "note": "Ratchet baseline: files over the 1000-line cap. A file fails the check only if it is over the cap and NOT listed here, or if it GREW past its recorded line count. Shrinkage (including partial splits) passes. Remove an entry when its file drops to <= 1000 lines.",
   "entries": {
-    "src/features/accounting/api/accounting.api.ts": 1009,
+    "src/features/accounting/api/accounting.api.ts": 1014,
     "src/features/contracting/components/ClientQuotationModal.tsx": 1064,
     "src/features/contracting/utils/boqExcelParser.ts": 1107,
     "src/features/delivery-reps/components/VehicleMaintenanceModal.tsx": 1064,

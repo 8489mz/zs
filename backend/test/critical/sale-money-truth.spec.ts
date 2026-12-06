@@ -186,6 +186,11 @@ function buildCreateSaleService(settingsRows: any[], captured: Array<{ table: st
         // this gap (proven by a stashed base run).
         return chainable({ execute: async () => [] });
       }
+      if (table === 'product_units') {
+        // unit-c multiplier verification reads product_units at line
+        // preparation; no rows = implicit base unit.
+        return chainable({ execute: async () => [] });
+      }
       if (table === 'branches') {
         return chainable({
           executeTakeFirst: async () => ({
@@ -561,6 +566,7 @@ async function main() {
       CREATE TABLE products (id bigint PRIMARY KEY,tenant_id text,account_id text,name text,
         stock_qty numeric DEFAULT 0,reserved_qty numeric DEFAULT 0,cost_price numeric DEFAULT 0,updated_at timestamptz,
         item_type text);
+      CREATE TABLE IF NOT EXISTS product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text, multiplier numeric DEFAULT 1, is_base_unit boolean DEFAULT false);
       CREATE TABLE product_location_stock (id bigserial PRIMARY KEY,tenant_id text,account_id text,product_id bigint,
         branch_id bigint,location_id bigint,qty numeric DEFAULT 0,reserved_qty numeric DEFAULT 0,updated_at timestamptz);
       CREATE TABLE customers (id bigint,tenant_id text,balance numeric DEFAULT 0);
