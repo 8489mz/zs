@@ -1001,8 +1001,8 @@ export interface SalesTable {
   customer_name: string | null;
   customer_phone: string | null;
   customer_address: string | null;
-  payment_type: 'cash' | 'credit';
-  payment_channel: 'cash' | 'card' | 'wallet' | 'instapay' | 'mixed' | 'credit';
+  payment_type: 'cash' | 'credit' | 'card' | 'split' | 'wallet' | 'instapay' | 'vodafone_cash';
+  payment_channel: 'cash' | 'card' | 'wallet' | 'instapay' | 'mixed' | 'credit' | 'bank_transfer' | 'vodafone_cash';
   subtotal: number;
   discount: number;
   // INV-VAN-PRICE-LIST-WIRING: the SYSTEM cash discount computed
