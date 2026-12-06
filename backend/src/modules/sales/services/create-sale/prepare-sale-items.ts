@@ -17,7 +17,7 @@ import {
   type OfflinePriceDriftItem,
   type OfflineStockShortfallItem,
 } from '../../engines/pos-offline-sale.engine';
-import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../engines/sale-unit-multiplier.engine';
+import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../common/utils/sale-unit-multiplier.engine';
 import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
 
 export class PrepareSaleItemsService {

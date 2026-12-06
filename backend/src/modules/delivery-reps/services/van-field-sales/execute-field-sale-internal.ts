@@ -21,7 +21,7 @@ import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/ten
 import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
 import { resolveSaleTaxRate } from '../../../sales/engines/sale-tax-rate.engine';
-import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../sales/engines/sale-unit-multiplier.engine';
+import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../common/utils/sale-unit-multiplier.engine';
 import { allocateVanSaleLinePricing } from '../../../sales/engines/invoice-discount.engine';
 import { resolvePriceListContext, resolveListEffectivePrice } from '../../../sales/engines/price-list-resolution.engine';
 import { computeInvoiceTotals } from '../../../../common/utils/invoice-totals';

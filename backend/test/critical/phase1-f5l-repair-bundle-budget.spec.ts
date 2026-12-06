@@ -267,8 +267,8 @@ async function main(): Promise<void> {
     'module-boundary must still pin the backend total 738',
   );
   assert.ok(
-    boundarySpec.includes('const PINNED_FRONTEND_TOTAL = 105;'),
-    'module-boundary must still pin the frontend total 105',
+    boundarySpec.includes('const PINNED_FRONTEND_TOTAL = 106;'),
+    'module-boundary must still pin the frontend total 106',
   );
   assert.ok(
     boundarySpec.includes(

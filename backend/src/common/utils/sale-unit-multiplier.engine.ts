@@ -1,4 +1,4 @@
-import { AppError } from '../../../common/errors/app-error';
+import { AppError } from '../errors/app-error';
 
 /**
  * INV-SALE-UNIT-MULTIPLIER-VERIFIED: the sale-unit conversion factor

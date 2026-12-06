@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { resolveVerifiedSaleUnit } from '../../src/modules/sales/engines/sale-unit-multiplier.engine';
+import { resolveVerifiedSaleUnit } from '../../src/common/utils/sale-unit-multiplier.engine';
 import { normalizeSalePayload } from '../../src/modules/sales/helpers/sales-payload.helper';
 
 const units = [

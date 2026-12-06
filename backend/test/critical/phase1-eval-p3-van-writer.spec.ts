@@ -529,8 +529,8 @@ async function main(): Promise<void> {
     'module-boundary must pin delivery-reps->accounting 109 after the P3 re-pin',
   );
   assert.ok(
-    boundary.includes('const PINNED_FRONTEND_TOTAL = 105;'),
-    'module-boundary must still pin the frontend total 105',
+    boundary.includes('const PINNED_FRONTEND_TOTAL = 106;'),
+    'module-boundary must still pin the frontend total 106',
   );
   assert.ok(
     boundary.includes('assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());'),

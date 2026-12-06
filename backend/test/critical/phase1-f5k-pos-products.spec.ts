@@ -241,7 +241,7 @@ async function main(): Promise<void> {
   assert.deepEqual(stillPos, [], "no products file may still import from '@/features/pos'");
   const productUnitsEditor = fs.readFileSync(PRODUCT_UNITS_EDITOR, 'utf8');
   assert.ok(
-    productUnitsEditor.includes("import { normalizeUnitName } from '@/shared/utils/unit-name';"),
+    /import \{[^}]*\bnormalizeUnitName\b[^}]*\} from '@\/shared\/utils\/unit-name';/.test(productUnitsEditor),
     'ProductUnitsEditor must import normalizeUnitName from the shared unit-name util (its new home)',
   );
   assert.ok(
@@ -325,7 +325,7 @@ async function main(): Promise<void> {
     sharedUnitName.includes('return trimmed;'),
     'the shared normalizeUnitName must keep its fallthrough byte-identical',
   );
-  assert.ok(!sharedUnitName.includes('import '), 'the shared unit-name util must have zero imports (pure function)');
+  assert.ok(!/^\s*import\s/m.test(sharedUnitName), 'the shared unit-name util must have zero imports (pure function)');
   const sharedWeightedBarcode = fs.readFileSync(SHARED_WEIGHTED_BARCODE, 'utf8');
   assert.ok(
     sharedWeightedBarcode.includes('export function getWeightedBarcodeConfig('),
@@ -508,15 +508,16 @@ async function main(): Promise<void> {
 
   // 2. F5l moves the module-boundary pins: frontend edges 44,
   // statements 105, pairs 0 (the pos|storefront pair is gone); the
-  // backend pins do not move. Baselines 57 / 152.
+  // backend pins do not move. Baselines 57 / 152. Round 10 A12 adds
+  // the pos->inventory lazy edge: frontend statements 105 -> 106.
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
     boundary.includes('const PINNED_BACKEND_TOTAL = 743;'),
-    'module-boundary must still pin the backend total 738',
+    'module-boundary must still pin the backend total 743',
   );
   assert.ok(
-    boundary.includes('const PINNED_FRONTEND_TOTAL = 105;'),
-    'module-boundary must still pin the frontend total 105',
+    boundary.includes('const PINNED_FRONTEND_TOTAL = 106;'),
+    'module-boundary must still pin the frontend total 106',
   );
   assert.ok(
     boundary.includes('assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());'),

@@ -300,6 +300,13 @@
  * 743 = the two edge deltas; the pin had one headroom at WC1).
  * No new edge, no new pair.
  *
+ * Round 10 A12 (POS out-of-stock smart shelf): new frontend edge
+ * pos->inventory 1: PosProductsPanel lazy-imports the inventory
+ * SmartReplenishmentModal so an out-of-stock POS search can open the
+ * smart shelf without bundling it into the POS chunk. Frontend total
+ * pin 105 -> 106 (= the new edge, no other growth). No new pair
+ * (inventory does not import pos).
+ *
  * Floors: the scan must still find >= 600 backend / >= 100 frontend
  * statements and >= 60 / >= 45 edges. A floor exists so a broken
  * scanner fails loudly instead of passing vacuously; a phase that
@@ -415,6 +422,7 @@ const PINNED_FRONTEND_EDGES: Record<string, number> = {
   'manufacturing->products': 2,
   'maritime-freight->customers': 1,
   'maritime-freight->settings': 1,
+  'pos->inventory': 1,
   'pos->products': 5,
   'pos->storefront': 11,
   'products->inventory': 3,
@@ -443,7 +451,7 @@ const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
 const PINNED_POSTING_EXTERNAL = 97;
 const PINNED_FOUNDATION_EXTERNAL = 20;
 const PINNED_BACKEND_TOTAL = 743;
-const PINNED_FRONTEND_TOTAL = 105;
+const PINNED_FRONTEND_TOTAL = 106;
 const BACKEND_TOTAL_FLOOR = 600;
 const FRONTEND_TOTAL_FLOOR = 100;
 const BACKEND_EDGE_FLOOR = 60;

@@ -203,6 +203,12 @@ function buildCreateSaleService(
       // resolves the customer's / tenant-default price list once per
       // sale. No list is configured in this mock, so the lookup
       // returns null and the sale prices at base price.
+      // Verified sale-unit multiplier: prepareSaleItems fetches the
+      // product's stored units; none configured here, so the implicit
+      // base piece (multiplier 1) applies and the sale proceeds.
+      if (table === 'product_units') {
+        return chainable({ execute: async () => [] });
+      }
       if (table === 'price_lists') {
         return chainable({ executeTakeFirst: async () => null });
       }
