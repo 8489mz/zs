@@ -2,8 +2,10 @@ import { useTranslation } from 'react-i18next';
 import type { Dispatch, SetStateAction } from 'react';
 import { Button } from '@/shared/ui/button';
 import { RefreshCwIcon, SearchIcon } from '@/shared/components/icons/AppIcons';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 export interface PreSalesFilterBarProps {
+  isUnknown: boolean;
   approvedCount: number;
   convertedCount: number;
   dateFrom: string;
@@ -24,6 +26,7 @@ export interface PreSalesFilterBarProps {
 }
 
 export function PreSalesFilterBar({
+  isUnknown,
   approvedCount,
   convertedCount,
   dateFrom,
@@ -116,7 +119,7 @@ export function PreSalesFilterBar({
           <option value="all">{t('delivery_reps.van_pre_sales_admin_tab.s10', "كافة الحالات")}</option>
           <option value="pending_supervisor">{t('delivery_reps.van_pre_sales_admin_tab.s11', "بانتظار الاعتماد فقط")}</option>
           <option value="approved">{t('delivery_reps.van_pre_sales_admin_tab.s12', "المعتمدة والجازة للتجهيز")}</option>
-          <option value="converted">{t('delivery_reps.van_pre_sales_admin_tab.s13', "تم التحويل والتنفيذ (")}{convertedCount})</option>
+          <option value="converted">{t('delivery_reps.van_pre_sales_admin_tab.s13', "تم التحويل والتنفيذ (")}{resolveCountBadge({ isUnknown, count: convertedCount })})</option>
           <option value="rejected">{t('delivery_reps.van_pre_sales_admin_tab.s14', "المرفوضة")}</option>
         </select>
 

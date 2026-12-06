@@ -8,6 +8,7 @@ import { RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
 import { vanSalesApi, type VanTripSummary, type OpenTripsCashKpi, type AllTripsCashKpi, type TripAdminDetails, type VanTripExpense, type VanPackagingMovement } from '../api/van-sales.api';
 import { AdminSettleTripModal } from './AdminSettleTripModal';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 export function VanTripsTab() {
   const { t: __t } = useTranslation();
@@ -24,6 +25,7 @@ export function VanTripsTab() {
   const {
     data: tripsData,
     isLoading: isTripsLoading,
+    isError: isTripsError,
     refetch: refetchTrips,
   } = useQuery<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }>({
     queryKey: ['van-sales-admin-trips', tripStatusFilter],
@@ -283,7 +285,7 @@ export function VanTripsTab() {
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 600 }}>
-            {__t('delivery_reps.van_trips_tab.s9', __t('delivery_reps.van_trips_tab.s9', "إجمالي السجلات:"))} {trips.length}
+            {__t('delivery_reps.van_trips_tab.s9', __t('delivery_reps.van_trips_tab.s9', "إجمالي السجلات:"))} {resolveCountBadge({ isUnknown: isTripsLoading || isTripsError, count: trips.length })}
           </span>
           <Button
             variant="secondary"

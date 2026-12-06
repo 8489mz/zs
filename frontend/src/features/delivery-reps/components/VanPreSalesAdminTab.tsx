@@ -43,6 +43,7 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps }
   const {
     data: orders = [],
     isLoading,
+    isError,
     refetch,
     isFetching,
   } = useQuery({
@@ -334,6 +335,7 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps }
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       {/* TOP KPI CARDS */}
       <PreSalesKpiCards
+        isUnknown={isLoading || isError}
         pendingCount={pendingCount}
         approvedCount={approvedCount}
         rejectedCount={rejectedCount}
@@ -342,6 +344,7 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps }
 
       {/* FILTER BAR */}
       <PreSalesFilterBar
+        isUnknown={isLoading || isError}
         approvedCount={approvedCount}
         convertedCount={convertedCount}
         dateFrom={dateFrom}

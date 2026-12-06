@@ -4,6 +4,7 @@ import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { CheckCircleIcon, CheckIcon } from '@/shared/components/icons/AppIcons';
 import type { VanRepFinancialSettlementItem } from '../../api/van-sales.api';
 import { getEntryTypeBadge, getStatusBadge } from './ledger-badges';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 export interface LedgerTableProps {
   allReps: { id: number; name: string; phone?: string; vehicle_plate?: string }[];
@@ -11,6 +12,7 @@ export interface LedgerTableProps {
   handleToggleItem: (id: number) => void;
   handleToggleSelectAll: () => void;
   isLoading: boolean;
+  isUnknown: boolean;
   selectedIds: number[];
   selectedRepId: string;
   setIsPushPayrollOpen: Dispatch<SetStateAction<boolean>>;
@@ -30,6 +32,7 @@ export function LedgerTable({
   handleToggleItem,
   handleToggleSelectAll,
   isLoading,
+  isUnknown,
   selectedIds,
   selectedRepId,
   setIsPushPayrollOpen,
@@ -68,7 +71,7 @@ export function LedgerTable({
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ width: '3px', height: '14px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
           <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-            {t('delivery_reps.van_financial_ledger_admin_tab.s37', "سجل حركات العجوزات والعهد والعمولات (")}{displayItems.length} {t('delivery_reps.van_financial_ledger_admin_tab.s38', "حركة)")}
+            {t('delivery_reps.van_financial_ledger_admin_tab.s37', "سجل حركات العجوزات والعهد والعمولات (")}{resolveCountBadge({ isUnknown, count: displayItems.length })} {t('delivery_reps.van_financial_ledger_admin_tab.s38', "حركة)")}
           </h4>
           {selectedRepId && (
             <span

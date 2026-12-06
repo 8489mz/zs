@@ -6,8 +6,10 @@ import {
   DollarSignIcon,
 } from '@/shared/components/icons/AppIcons';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 export interface PreSalesKpiCardsProps {
+  isUnknown: boolean;
   pendingCount: number;
   approvedCount: number;
   rejectedCount: number;
@@ -15,6 +17,7 @@ export interface PreSalesKpiCardsProps {
 }
 
 export function PreSalesKpiCards({
+  isUnknown,
   pendingCount,
   approvedCount,
   rejectedCount,
@@ -55,7 +58,7 @@ export function PreSalesKpiCards({
         </div>
         <div>
           <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>{t('delivery_reps.van_pre_sales_admin_tab.s4', "بانتظار الاعتماد")}</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#b45309' }}>{pendingCount}</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: '#b45309' }}>{resolveCountBadge({ isUnknown, count: pendingCount })}</div>
         </div>
       </div>
 
@@ -85,7 +88,7 @@ export function PreSalesKpiCards({
         </div>
         <div>
           <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>{t('delivery_reps.van_pre_sales_admin_tab.s5', "معتمدة")}</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#15803d' }}>{approvedCount}</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: '#15803d' }}>{resolveCountBadge({ isUnknown, count: approvedCount })}</div>
         </div>
       </div>
 
@@ -115,7 +118,7 @@ export function PreSalesKpiCards({
         </div>
         <div>
           <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>{t('delivery_reps.van_pre_sales_admin_tab.s6', "مرفوضة / محررة")}</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#b91c1c' }}>{rejectedCount}</div>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: '#b91c1c' }}>{resolveCountBadge({ isUnknown, count: rejectedCount })}</div>
         </div>
       </div>
 
@@ -146,7 +149,7 @@ export function PreSalesKpiCards({
         <div>
           <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>{t('delivery_reps.van_pre_sales_admin_tab.s7', "إجمالي قيمة الطلبيات")}</div>
           <div style={{ fontSize: '17px', fontWeight: 800, color: '#170e5e' }}>
-            {totalAmount.toFixed(2)} <CurrencySymbol />
+            {isUnknown ? '—' : <>{totalAmount.toFixed(2)} <CurrencySymbol /></>}
           </div>
         </div>
       </div>

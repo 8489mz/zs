@@ -1,6 +1,7 @@
 import type { InventorySectionKey } from '@/features/inventory/pages/inventory.page-config';
 import type { StockCountSession, StockTransfer } from '@/types/domain';
 import { formatCurrency } from '@/lib/format';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 export function selectInventoryTransfer(transfers: StockTransfer[], selectedTransferId: string) {
   return transfers.find((transfer) => String(transfer.id) === String(selectedTransferId)) || transfers[0] || null;
@@ -46,6 +47,7 @@ export function buildInventorySectionSpotlightCards(params: {
   currentSection: InventorySectionKey;
   inventory: { total: number; outOfStock: unknown[]; lowStock: unknown[]; inventoryValue?: number | null };
   pendingTransfers: number;
+  transfersUnknown?: boolean;
   transferSummary: { totalItems: number };
   selectedTransfer: StockTransfer | null;
   stockCountSummary: { draft?: number; posted?: number; totalVariance?: number; totalItems: number };
@@ -54,7 +56,7 @@ export function buildInventorySectionSpotlightCards(params: {
   stockMovementsLength: number;
   inventoryValue?: number | null;
 }) {
-  const { currentSection, inventory, pendingTransfers, transferSummary, selectedTransfer, stockCountSummary, damagedSummary, damagedRecordsLength, stockMovementsLength, inventoryValue } = params;
+  const { currentSection, inventory, pendingTransfers, transfersUnknown, transferSummary, selectedTransfer, stockCountSummary, damagedSummary, damagedRecordsLength, stockMovementsLength, inventoryValue } = params;
   if (currentSection === 'overview') {
     const val = inventoryValue ?? inventory.inventoryValue;
     return [
@@ -66,10 +68,10 @@ export function buildInventorySectionSpotlightCards(params: {
   }
   if (currentSection === 'transfers') {
     return [
-      { key: 'pending', label: 'تحويلات بانتظار الاستلام', value: `${pendingTransfers}` },
-      { key: 'all', label: 'إجمالي التحويلات المطابقة', value: `${transferSummary.totalItems}` },
+      { key: 'pending', label: 'تحويلات بانتظار الاستلام', value: `${resolveCountBadge({ isUnknown: Boolean(transfersUnknown), count: pendingTransfers })}` },
+      { key: 'all', label: 'إجمالي التحويلات المطابقة', value: `${resolveCountBadge({ isUnknown: Boolean(transfersUnknown), count: transferSummary.totalItems })}` },
       { key: 'selected', label: 'التحويل المحدد', value: selectedTransfer ? (selectedTransfer.docNo || selectedTransfer.id) : 'لا يوجد' },
-      { key: 'action', label: 'الأولوية الآن', value: pendingTransfers ? `${pendingTransfers} بحاجة استلام` : 'لا توجد معلقة' },
+      { key: 'action', label: 'الأولوية الآن', value: transfersUnknown ? '—' : pendingTransfers ? `${pendingTransfers} بحاجة استلام` : 'لا توجد معلقة' },
     ];
   }
   if (currentSection === 'counts') {

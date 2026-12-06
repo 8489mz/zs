@@ -8,6 +8,7 @@ import { SalesTable } from '@/features/sales/components/SalesTable';
 import type { SalesListFilter } from '@/features/sales/api/sales.api';
 import type { Sale } from '@/types/domain';
 import { useTranslation } from "react-i18next";
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 export type SalesPaymentFilter = SalesListFilter;
 
@@ -96,6 +97,7 @@ export function SalesRegisterCard(props: Props) {
     onPageChange,
     onPageSizeChange,
   } = props;
+  const isUnknown = isLoading || isError;
 
   return (
     <section className="document-prototype-section workspace-panel sales-register-card">
@@ -117,9 +119,9 @@ export function SalesRegisterCard(props: Props) {
         actions={<span className="nav-pill">{activeFilterLabel}</span>}
         meta={(
           <>
-            <span className="toolbar-meta-pill">{t('sales.invoicesCount', 'الفواتير: ')}{totalItems}</span>
-            <span className="toolbar-meta-pill">{t('sales.showingRange', 'المعروض: ')}{rangeStart}-{rangeEnd}</span>
-            <span className="toolbar-meta-pill">{t('sales.totalSales', 'الإجمالي: ')}{formatCurrency(totalSales)}</span>
+            <span className="toolbar-meta-pill">{t('sales.invoicesCount', 'الفواتير: ')}{resolveCountBadge({ isUnknown, count: totalItems })}</span>
+            <span className="toolbar-meta-pill">{t('sales.showingRange', 'المعروض: ')}{isUnknown ? '—' : `${rangeStart}-${rangeEnd}`}</span>
+            <span className="toolbar-meta-pill">{t('sales.totalSales', 'الإجمالي: ')}{isUnknown ? '—' : formatCurrency(totalSales)}</span>
             {selectedSale ? <span className="toolbar-meta-pill">{t('sales.selectedInvoice', 'المحدد: ')}{selectedSale.docNo || selectedSale.id}</span> : null}
           </>
         )}

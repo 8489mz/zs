@@ -7,6 +7,7 @@ import { formatCurrency } from '@/lib/format';
 import { useTranslation } from 'react-i18next';
 import { useCustomerProfile } from '@/features/customers/constants/customer-profiles';
 import type { Customer } from '@/types/domain';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 interface CustomersRegisterCardProps {
   search: string;
@@ -39,6 +40,7 @@ export function CustomersRegisterCard(props: CustomersRegisterCardProps) {
   const { t: __t } = useTranslation();
   const { t, i18n } = useTranslation();
   const profile = useCustomerProfile();
+  const isUnknown = props.customersQuery.isLoading || props.customersQuery.isError;
 
   const columns = [
     {
@@ -222,8 +224,8 @@ export function CustomersRegisterCard(props: CustomersRegisterCardProps) {
         actions={<span className="nav-pill">{props.filterMode === 'all' ? (profile.id === 'maritime' ? __t('customers.customers_page.customers_register_card.s13', "كل الشاحنين") : profile.id === 'contracting' ? __t('customers.customers_page.customers_register_card.s14', "كل جهات الإسناد") : __t('customers.customers_page.customers_register_card.s15', "كل العملاء")) : props.filterMode === 'vip' ? (profile.id === 'maritime' ? __t('customers.customers_page.customers_register_card.s16', "شاحن VIP") : 'VIP') : props.filterMode === 'debt' ? __t('customers.customers_page.customers_register_card.s17', "عليهم رصيد") : __t('customers.customers_page.customers_register_card.s18', "نقدي")}</span>}
         meta={(
           <>
-            <span className="toolbar-meta-pill">{__t('customers.customers_page.customers_register_card.s19', "النتائج:")} {props.summary?.totalCustomers || props.rows.length}</span>
-            <span className="toolbar-meta-pill">{__t('customers.customers_page.customers_register_card.s20', "الرصيد:")} {props.selectedCustomer ? formatCurrency(props.selectedCustomer.balance || 0) : formatCurrency(props.totalBalance)}</span>
+            <span className="toolbar-meta-pill">{__t('customers.customers_page.customers_register_card.s19', "النتائج:")} {resolveCountBadge({ isUnknown, count: props.summary?.totalCustomers || props.rows.length })}</span>
+            <span className="toolbar-meta-pill">{__t('customers.customers_page.customers_register_card.s20', "الرصيد:")} {props.selectedCustomer ? formatCurrency(props.selectedCustomer.balance || 0) : isUnknown ? '—' : formatCurrency(props.totalBalance)}</span>
             {props.selectedCustomer ? <span className="toolbar-meta-pill">{__t('customers.customers_page.customers_register_card.s21', "المحدد:")} {props.selectedCustomer.name}</span> : null}
           </>
         )}

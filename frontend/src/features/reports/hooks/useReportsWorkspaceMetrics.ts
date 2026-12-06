@@ -24,9 +24,13 @@ type MetricsInput = {
   accountingCashMovement?: CashMovementResponse | null;
   accountingReceivablesPayables?: ReceivablesPayablesResponse | null;
   accountingInventoryValue?: InventoryValueResponse | null;
-  inventoryQuery: { data?: { summary?: InventorySummary } };
-  balancesQuery: { data?: { summary?: BalancesSummary } };
-  employeesQuery?: { data?: { summary?: EmployeeReportsSummary; pagination?: { totalItems?: number } } };
+  reportUnknown?: boolean;
+  accountingFinancialSummaryUnknown?: boolean;
+  accountingCashMovementUnknown?: boolean;
+  accountingReceivablesPayablesUnknown?: boolean;
+  inventoryQuery: { isLoading?: boolean; isError?: boolean; data?: { summary?: InventorySummary } };
+  balancesQuery: { isLoading?: boolean; isError?: boolean; data?: { summary?: BalancesSummary } };
+  employeesQuery?: { isLoading?: boolean; isError?: boolean; data?: { summary?: EmployeeReportsSummary; pagination?: { totalItems?: number } } };
 };
 
 export function useReportsWorkspaceMetrics({
@@ -38,6 +42,10 @@ export function useReportsWorkspaceMetrics({
   accountingCashMovement,
   accountingReceivablesPayables,
   accountingInventoryValue,
+  reportUnknown,
+  accountingFinancialSummaryUnknown,
+  accountingCashMovementUnknown,
+  accountingReceivablesPayablesUnknown,
   inventoryQuery,
   balancesQuery,
   employeesQuery,
@@ -74,56 +82,62 @@ export function useReportsWorkspaceMetrics({
   }, [submittedRange]);
 
   const reportHealthRows = useMemo(() => {
+    const inventoryUnknown = Boolean(inventoryQuery.isLoading || inventoryQuery.isError);
+    const balancesUnknown = Boolean(balancesQuery.isLoading || balancesQuery.isError);
+    const employeesUnknown = Boolean(employeesQuery?.isLoading || employeesQuery?.isError);
+    const salesUnknown = Boolean(reportUnknown || (!scopeFiltered && accountingFinancialSummaryUnknown));
+    const treasuryUnknown = Boolean(reportUnknown || accountingCashMovementUnknown);
+    const netCashUnknown = Boolean(treasuryUnknown || accountingFinancialSummaryUnknown);
     switch (currentSection) {
       case 'inventory':
         return [
           { label: 'الأيام المغطاة', value: `${rangeDays} يوم` },
-          { label: 'أصناف نافدة', value: `${inventoryQuery.data?.summary?.outOfStock ?? 0} صنف` },
-          { label: 'أصناف حرجة / منخفضة', value: `${inventoryQuery.data?.summary?.lowStock ?? 0} صنف` },
-          { label: 'أصناف بحالة سليمة', value: `${inventoryQuery.data?.summary?.healthy ?? 0} صنف` },
+          { label: 'أصناف نافدة', value: inventoryUnknown ? '—' : `${inventoryQuery.data?.summary?.outOfStock ?? 0} صنف` },
+          { label: 'أصناف حرجة / منخفضة', value: inventoryUnknown ? '—' : `${inventoryQuery.data?.summary?.lowStock ?? 0} صنف` },
+          { label: 'أصناف بحالة سليمة', value: inventoryUnknown ? '—' : `${inventoryQuery.data?.summary?.healthy ?? 0} صنف` },
         ];
       case 'sales':
         return [
           { label: 'الأيام المغطاة', value: `${rangeDays} يوم` },
-          { label: 'صافي المبيعات', value: formatCurrency(report?.sales.netSales ?? (scopeFiltered ? 0 : financialCards?.netSales ?? 0)) },
-          { label: 'عدد الفواتير', value: `${report?.sales.count ?? 0} فاتورة` },
-          { label: 'المرتجعات والخصم', value: formatCurrency(report?.returns.total ?? (scopeFiltered ? 0 : (financialCards ? financialCards.salesReturns + financialCards.salesDiscounts : 0))) },
+          { label: 'صافي المبيعات', value: salesUnknown ? '—' : formatCurrency(report?.sales.netSales ?? (scopeFiltered ? 0 : financialCards?.netSales ?? 0)) },
+          { label: 'عدد الفواتير', value: reportUnknown ? '—' : `${report?.sales.count ?? 0} فاتورة` },
+          { label: 'المرتجعات والخصم', value: salesUnknown ? '—' : formatCurrency(report?.returns.total ?? (scopeFiltered ? 0 : (financialCards ? financialCards.salesReturns + financialCards.salesDiscounts : 0))) },
         ];
       case 'treasury':
         return [
           { label: 'الأيام المغطاة', value: `${rangeDays} يوم` },
-          { label: 'المقبوضات الكاش', value: formatCurrency(report?.treasury.cashIn ?? cashTotals?.totalIn ?? 0) },
-          { label: 'المدفوعات والمصروفات', value: formatCurrency(report?.treasury.cashOut ?? cashTotals?.totalOut ?? 0) },
-          { label: 'صافي حركة النقدية', value: formatCurrency(report?.treasury.net ?? cashTotals?.netMovement ?? financialCards?.netCashMovement ?? 0) },
+          { label: 'المقبوضات الكاش', value: treasuryUnknown ? '—' : formatCurrency(report?.treasury.cashIn ?? cashTotals?.totalIn ?? 0) },
+          { label: 'المدفوعات والمصروفات', value: treasuryUnknown ? '—' : formatCurrency(report?.treasury.cashOut ?? cashTotals?.totalOut ?? 0) },
+          { label: 'صافي حركة النقدية', value: netCashUnknown ? '—' : formatCurrency(report?.treasury.net ?? cashTotals?.netMovement ?? financialCards?.netCashMovement ?? 0) },
         ];
       case 'purchases':
         return [
           { label: 'الأيام المغطاة', value: `${rangeDays} يوم` },
-          { label: 'صافي المشتريات', value: formatCurrency(report?.purchases.netPurchases ?? report?.purchases.total ?? 0) },
-          { label: 'فواتير الشراء', value: `${report?.purchases.count ?? 0} فاتورة` },
-          { label: 'مرتجعات الشراء', value: formatCurrency(report?.returns.purchasesTotal ?? 0) },
+          { label: 'صافي المشتريات', value: reportUnknown ? '—' : formatCurrency(report?.purchases.netPurchases ?? report?.purchases.total ?? 0) },
+          { label: 'فواتير الشراء', value: reportUnknown ? '—' : `${report?.purchases.count ?? 0} فاتورة` },
+          { label: 'مرتجعات الشراء', value: reportUnknown ? '—' : formatCurrency(report?.returns.purchasesTotal ?? 0) },
         ];
       case 'balances':
         return [
-          { label: 'مديونيات العملاء', value: formatCurrency(receivablesTotals?.customerReceivables ?? 0) },
-          { label: 'مستحقات الموردين', value: formatCurrency(receivablesTotals?.supplierPayables ?? 0) },
-          { label: 'عملاء بمديونية', value: `${balancesQuery.data?.summary?.totalItems ?? 0} عميل` },
-          { label: 'تجاوزوا الحد الائتماني', value: `${balancesQuery.data?.summary?.overLimit ?? 0} عميل` },
+          { label: 'مديونيات العملاء', value: accountingReceivablesPayablesUnknown ? '—' : formatCurrency(receivablesTotals?.customerReceivables ?? 0) },
+          { label: 'مستحقات الموردين', value: accountingReceivablesPayablesUnknown ? '—' : formatCurrency(receivablesTotals?.supplierPayables ?? 0) },
+          { label: 'عملاء بمديونية', value: balancesUnknown ? '—' : `${balancesQuery.data?.summary?.totalItems ?? 0} عميل` },
+          { label: 'تجاوزوا الحد الائتماني', value: balancesUnknown ? '—' : `${balancesQuery.data?.summary?.overLimit ?? 0} عميل` },
         ];
       case 'employees':
         return [
           { label: 'الأيام المغطاة', value: `${rangeDays} يوم` },
-          { label: 'إجمالي الموظفين', value: `${employeesQuery?.data?.summary?.totalUsers ?? 0} موظف` },
-          { label: 'سجلات النشاط', value: `${employeesQuery?.data?.pagination?.totalItems ?? 0} حركة` },
-          { label: 'الموظفون النشطون', value: `${employeesQuery?.data?.summary?.activeUsers ?? 0} نشط` },
+          { label: 'إجمالي الموظفين', value: employeesUnknown ? '—' : `${employeesQuery?.data?.summary?.totalUsers ?? 0} موظف` },
+          { label: 'سجلات النشاط', value: employeesUnknown ? '—' : `${employeesQuery?.data?.pagination?.totalItems ?? 0} حركة` },
+          { label: 'الموظفون النشطون', value: employeesUnknown ? '—' : `${employeesQuery?.data?.summary?.activeUsers ?? 0} نشط` },
         ];
       case 'overview':
       default:
         return [
           { label: 'الأيام المغطاة', value: `${rangeDays} يوم` },
-          { label: 'أصناف حرجة', value: `${inventoryQuery.data?.summary?.lowStock ?? 0} صنف` },
-          { label: 'عملاء بمديونية', value: `${balancesQuery.data?.summary?.totalItems ?? 0} عميل` },
-          { label: 'صافي حركة النقدية', value: formatCurrency(report?.treasury.net ?? cashTotals?.netMovement ?? financialCards?.netCashMovement ?? 0) },
+          { label: 'أصناف حرجة', value: inventoryUnknown ? '—' : `${inventoryQuery.data?.summary?.lowStock ?? 0} صنف` },
+          { label: 'عملاء بمديونية', value: balancesUnknown ? '—' : `${balancesQuery.data?.summary?.totalItems ?? 0} عميل` },
+          { label: 'صافي حركة النقدية', value: netCashUnknown ? '—' : formatCurrency(report?.treasury.net ?? cashTotals?.netMovement ?? financialCards?.netCashMovement ?? 0) },
         ];
     }
   }, [
@@ -143,6 +157,16 @@ export function useReportsWorkspaceMetrics({
     employeesQuery?.data?.summary,
     employeesQuery?.data?.pagination?.totalItems,
     scopeFiltered,
+    reportUnknown,
+    accountingFinancialSummaryUnknown,
+    accountingCashMovementUnknown,
+    accountingReceivablesPayablesUnknown,
+    inventoryQuery.isLoading,
+    inventoryQuery.isError,
+    balancesQuery.isLoading,
+    balancesQuery.isError,
+    employeesQuery?.isLoading,
+    employeesQuery?.isError,
   ]);
 
   const operatingSignalRows = useMemo(() => ([

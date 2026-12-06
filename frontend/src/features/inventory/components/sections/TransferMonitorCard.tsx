@@ -9,6 +9,7 @@ import { formatDate } from '@/lib/format';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
 import { useIsMobile } from '@/shared/hooks/use-is-mobile';
 import type { StockTransfer } from '@/types/domain';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 interface TransferMonitorCardProps {
   isLoading: boolean;
@@ -293,7 +294,7 @@ export function TransferMonitorCard({
   const detailPanelRef = useRef<HTMLDivElement | null>(null);
 
   return (
-    <FormSection title={t('inventory.sections.transfer_monitor_card.s25', "تحويلات مخزون قائمة")} description={t('inventory.sections.transfer_monitor_card.s26', "عرض table-first مع لوحة تفاصيل جانبية حتى تستطيع مراجعة البنود والجهات والحالة بسرعة قبل الاستلام أو الإلغاء.")} actions={<div className="actions compact-actions"><Button variant="secondary" onClick={onExportTransfers} disabled={!visibleTransfers.length}>{t('inventory.sections.transfer_monitor_card.s27', "تصدير Excel")}</Button><span className="nav-pill">{pendingTransfersCount} {t('inventory.sections.transfer_monitor_card.s28', "قيد الاستلام من")} {transferTotalItems}</span></div>}>
+    <FormSection title={t('inventory.sections.transfer_monitor_card.s25', "تحويلات مخزون قائمة")} description={t('inventory.sections.transfer_monitor_card.s26', "عرض table-first مع لوحة تفاصيل جانبية حتى تستطيع مراجعة البنود والجهات والحالة بسرعة قبل الاستلام أو الإلغاء.")} actions={<div className="actions compact-actions"><Button variant="secondary" onClick={onExportTransfers} disabled={!visibleTransfers.length}>{t('inventory.sections.transfer_monitor_card.s27', "تصدير Excel")}</Button><span className="nav-pill">{resolveCountBadge({ isUnknown: isLoading || isError, count: pendingTransfersCount })} {t('inventory.sections.transfer_monitor_card.s28', "قيد الاستلام من")} {resolveCountBadge({ isUnknown: isLoading || isError, count: transferTotalItems })}</span></div>}>
       <div className="filter-chip-row" style={{ marginBottom: 16 }}>
         <Button type="button" variant={transferFilter === 'all' ? 'primary' : 'secondary'} onClick={() => onTransferFilterChange('all')}>{t('inventory.sections.transfer_monitor_card.s29', "الكل")}</Button>
         <Button type="button" variant={transferFilter === 'sent' ? 'primary' : 'secondary'} onClick={() => onTransferFilterChange('sent')}>{t('inventory.sections.transfer_monitor_card.s30', "مرسلة")}</Button>

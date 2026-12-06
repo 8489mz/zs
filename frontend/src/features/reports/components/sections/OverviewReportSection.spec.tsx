@@ -138,4 +138,24 @@ describe('OverviewReportSection shift chart', () => {
     const chart = await screen.findByTestId('shift-analysis-chart');
     expect(JSON.parse(chart.textContent || '[]')).toEqual([]);
   });
+
+  it('shows unknown instead of loading zeros while the report loads', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <OverviewReportSection
+          report={null}
+          reportQuery={{ isLoading: true, isError: false, error: undefined }}
+          accountingFinancialSummaryLoading
+          accountingCashMovementLoading
+          executiveRows={[]}
+          formatPercent={(value: number) => `${value}%`}
+          rangeDays={30}
+        />
+      </QueryClientProvider>,
+    );
+    expect(container.textContent).not.toContain('0.00');
+    expect(container.textContent).not.toContain('0.0%');
+    expect(container.textContent).toContain('—');
+  });
 });

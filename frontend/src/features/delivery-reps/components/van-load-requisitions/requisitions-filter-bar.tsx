@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/ui/button';
 import { PlusIcon, RefreshCwIcon } from '@/shared/components/icons/AppIcons';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 export interface RequisitionsFilterBarProps {
+  isUnknown: boolean;
   statusFilter: string;
   onStatusFilterChange: (value: string) => void;
   isRefreshing: boolean;
@@ -13,6 +15,7 @@ export interface RequisitionsFilterBarProps {
 }
 
 export function RequisitionsFilterBar({
+  isUnknown,
   statusFilter,
   onStatusFilterChange,
   isRefreshing,
@@ -43,7 +46,7 @@ export function RequisitionsFilterBar({
           <div style={{ display: 'flex', gap: '6px' }}>
             {[
               { label: t('delivery_reps.van_load_requisitions_admin_tab.s9', "كافة الطلبات"), value: '' },
-              { label: `بانتظار الصرف (${pendingCount})`, value: 'pending' },
+              { label: `بانتظار الصرف (${resolveCountBadge({ isUnknown, count: pendingCount })})`, value: 'pending' },
               { label: t('delivery_reps.van_load_requisitions_admin_tab.s10', "تم الصرف"), value: 'dispatched' },
               { label: t('delivery_reps.van_load_requisitions_admin_tab.s11', "مرفوض"), value: 'rejected' },
             ].map((f) => (
@@ -71,7 +74,7 @@ export function RequisitionsFilterBar({
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 600 }}>
-            {t('delivery_reps.van_load_requisitions_admin_tab.s12', "إجمالي السجلات:")} {totalCount}
+            {t('delivery_reps.van_load_requisitions_admin_tab.s12', "إجمالي السجلات:")} {resolveCountBadge({ isUnknown, count: totalCount })}
           </span>
           <Button
             variant="secondary"

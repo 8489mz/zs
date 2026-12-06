@@ -10,17 +10,21 @@ import { SalesTrendChart } from '@/shared/components/charts/SalesTrendChart';
 import { ShiftAnalysisChart } from '@/shared/components/charts/ShiftAnalysisChart';
 import { useShiftAnalysisBars } from '@/features/reports/hooks/useShiftAnalysisBars';
 import { treasuryFlowScopeLabel } from '@/shared/lib/treasury-scope-label';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 import { ShoppingCartIcon, PackageIcon, CreditCardIcon, TrendingUpIcon } from '@/shared/components/icons/AppIcons';
 
 export function OverviewReportSection({
   report,
   reportQuery,
   accountingFinancialSummary,
+  accountingFinancialSummaryLoading,
   accountingCashMovement,
+  accountingCashMovementLoading,
   executiveRows,
   formatPercent,
   rangeDays,
-}: Pick<ReportsSectionContentProps, 'report' | 'reportQuery' | 'accountingFinancialSummary' | 'accountingCashMovement' | 'executiveRows' | 'formatPercent' | 'rangeDays'>) {
+}: Pick<ReportsSectionContentProps, 'report' | 'reportQuery' | 'accountingFinancialSummary' | 'accountingFinancialSummaryLoading' | 'accountingCashMovement' | 'accountingCashMovementLoading' | 'executiveRows' | 'formatPercent' | 'rangeDays'>) {
+  const isUnknown = Boolean(reportQuery.isLoading || reportQuery.isError || accountingFinancialSummaryLoading || accountingCashMovementLoading);
   const { t } = useTranslation();
   const financial = accountingFinancialSummary?.cards;
   const cash = accountingCashMovement?.totals;
@@ -88,9 +92,9 @@ export function OverviewReportSection({
         theme: 'theme-blue',
         badge: 'النشاط التجاري',
         items: [
-          { label: 'إجمالي البيع', value: formatCurrency(findVal('إجمالي البيع')) },
-          { label: 'صافي البيع', value: formatCurrency(findVal('صافي البيع')), isHighlight: true },
-          { label: 'إيراد الخدمات', value: formatCurrency(findVal('إيراد الخدمات')) },
+          { label: 'إجمالي البيع', value: isUnknown ? '—' : formatCurrency(findVal('إجمالي البيع')) },
+          { label: 'صافي البيع', value: isUnknown ? '—' : formatCurrency(findVal('صافي البيع')), isHighlight: true },
+          { label: 'إيراد الخدمات', value: isUnknown ? '—' : formatCurrency(findVal('إيراد الخدمات')) },
         ]
       },
       {
@@ -101,10 +105,10 @@ export function OverviewReportSection({
         theme: 'theme-amber',
         badge: 'إدارة التكاليف',
         items: [
-          { label: 'إجمالي الشراء', value: formatCurrency(findVal('إجمالي الشراء')) },
-          { label: 'صافي الشراء', value: formatCurrency(findVal('صافي الشراء')) },
-          { label: 'إجمالي المصروفات', value: formatCurrency(findVal('إجمالي المصروفات')) },
-          { label: 'مردودات وخصومات', value: formatCurrency(findVal('مردودات وخصومات')) },
+          { label: 'إجمالي الشراء', value: isUnknown ? '—' : formatCurrency(findVal('إجمالي الشراء')) },
+          { label: 'صافي الشراء', value: isUnknown ? '—' : formatCurrency(findVal('صافي الشراء')) },
+          { label: 'إجمالي المصروفات', value: isUnknown ? '—' : formatCurrency(findVal('إجمالي المصروفات')) },
+          { label: 'مردودات وخصومات', value: isUnknown ? '—' : formatCurrency(findVal('مردودات وخصومات')) },
         ]
       },
       {
@@ -115,13 +119,13 @@ export function OverviewReportSection({
         theme: 'theme-purple',
         badge: 'الخزينة والبنوك',
         items: [
-          { label: 'داخل النقدية والبنك', value: formatCurrency(findVal('داخل النقدية والبنك')), tone: 'tone-success' },
-          { label: 'خارج النقدية والبنك', value: formatCurrency(findVal('خارج النقدية والبنك')), tone: 'tone-danger' },
+          { label: 'داخل النقدية والبنك', value: isUnknown ? '—' : formatCurrency(findVal('داخل النقدية والبنك')), tone: 'tone-success' },
+          { label: 'خارج النقدية والبنك', value: isUnknown ? '—' : formatCurrency(findVal('خارج النقدية والبنك')), tone: 'tone-danger' },
           { 
             label: 'صافي حركة النقدية', 
-            value: formatCurrency(netCash), 
+            value: isUnknown ? '—' : formatCurrency(netCash),
             isHighlight: true,
-            tone: netCash >= 0 ? 'tone-success' : 'tone-danger' 
+            tone: isUnknown ? undefined : netCash >= 0 ? 'tone-success' : 'tone-danger'
           },
         ]
       },
@@ -133,22 +137,22 @@ export function OverviewReportSection({
         theme: 'theme-emerald',
         badge: 'النتيجة الصافية',
         items: [
-          { label: 'مجمل الربح', value: formatCurrency(findVal('مجمل الربح')) },
+          { label: 'مجمل الربح', value: isUnknown ? '—' : formatCurrency(findVal('مجمل الربح')) },
           { 
             label: 'هامش الربح %', 
-            value: formatPercent(marginPct),
-            progressBar: Math.min(100, Math.max(0, marginPct))
+            value: isUnknown ? '—' : formatPercent(marginPct),
+            progressBar: isUnknown ? undefined : Math.min(100, Math.max(0, marginPct))
           },
           { 
             label: 'صافي الربح', 
-            value: formatCurrency(netProfit),
+            value: isUnknown ? '—' : formatCurrency(netProfit),
             isHeroProfit: true,
-            tone: netProfit >= 0 ? 'tone-success' : 'tone-danger'
+            tone: isUnknown ? undefined : netProfit >= 0 ? 'tone-success' : 'tone-danger'
           },
         ]
       }
     ];
-  }, [executiveRows, formatPercent]);
+  }, [executiveRows, formatPercent, isUnknown]);
 
   // INV-REPORTS-REAL-SALES-PURCHASES-SERIES: the chart draws the
   // backend series — one real net point per bucket of the selected
@@ -189,11 +193,11 @@ export function OverviewReportSection({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px', minHeight: '130px', alignItems: 'center' }}>
               <div style={{ padding: '16px', background: '#f8fafc', borderRadius: '10px', minWidth: 0 }}>
                 <div style={{ color: '#64748b', fontSize: '0.8rem' }}>{t('reports.net_sales', 'صافي المبيعات')}</div>
-                <strong>{formatCurrency(netSales)}</strong>
+                <strong>{isUnknown ? '—' : formatCurrency(netSales)}</strong>
               </div>
               <div style={{ padding: '16px', background: '#f8fafc', borderRadius: '10px', minWidth: 0 }}>
                 <div style={{ color: '#64748b', fontSize: '0.8rem' }}>{t('reports.net_purchases', 'صافي المشتريات')}</div>
-                <strong>{formatCurrency(report?.purchases.netPurchases ?? 0)}</strong>
+                <strong>{isUnknown ? '—' : formatCurrency(report?.purchases.netPurchases ?? 0)}</strong>
               </div>
             </div>
           )}
@@ -208,18 +212,22 @@ export function OverviewReportSection({
         >
           <div className="reports-margin-donut-card" style={{ width: '100%', maxWidth: '340px', margin: '0 auto' }}>
             <div style={{ position: 'relative', marginBottom: '14px' }}>
-              <CircularProgress 
-                value={grossMarginPercent} 
+              {isUnknown ? (
+                <div style={{ height: 165, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem', fontWeight: 700 }}>—</div>
+              ) : (
+              <CircularProgress
+                value={grossMarginPercent}
                 label={t('reports.sections.overview_report_section.s9', "هامش الربح")} 
                 size={165} 
                 strokeWidth={14} 
-                color="var(--accent, #8b5cf6)" 
+                color="var(--accent, #8b5cf6)"
               />
+              )}
             </div>
 
             {/* Unified Progress Bar matching System/Donut color */}
             <div style={{ width: '100%', height: '6px', borderRadius: '9999px', background: '#f1f5f9', display: 'flex', overflow: 'hidden', marginBottom: '12px' }}>
-              <div style={{ width: `${Math.min(100, Math.max(0, grossMarginPercent))}%`, background: 'var(--accent, #8b5cf6)', transition: 'width 0.6s ease', borderRadius: '9999px' }} title={`هامش الربح: ${grossMarginPercent.toFixed(1)}%`} />
+              <div style={{ width: `${isUnknown ? 0 : Math.min(100, Math.max(0, grossMarginPercent))}%`, background: 'var(--accent, #8b5cf6)', transition: 'width 0.6s ease', borderRadius: '9999px' }} title={isUnknown ? 'هامش الربح: —' : `هامش الربح: ${grossMarginPercent.toFixed(1)}%`} />
             </div>
 
             {/* Clean Premium System-Themed Financial Breakdown */}
@@ -232,10 +240,10 @@ export function OverviewReportSection({
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontSize: '0.7rem', fontWeight: 700, background: '#f1f5f9', color: '#64748b', padding: '2px 6px', borderRadius: '4px', minWidth: '44px', textAlign: 'center' }}>
-                    100%
+                    {isUnknown ? '—' : '100%'}
                   </span>
                   <strong style={{ fontSize: '0.875rem', fontWeight: 700, color: '#0f172a', minWidth: '90px', textAlign: 'left' }}>
-                    {formatCurrency(netSales)}
+                    {isUnknown ? '—' : formatCurrency(netSales)}
                   </strong>
                 </div>
               </div>
@@ -248,10 +256,10 @@ export function OverviewReportSection({
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontSize: '0.7rem', fontWeight: 700, background: '#f1f5f9', color: '#64748b', padding: '2px 6px', borderRadius: '4px', minWidth: '44px', textAlign: 'center' }}>
-                    {cogsPercent.toFixed(1)}%
+                    {isUnknown ? '—' : `${cogsPercent.toFixed(1)}%`}
                   </span>
                   <strong style={{ fontSize: '0.875rem', fontWeight: 700, color: '#0f172a', minWidth: '90px', textAlign: 'left' }}>
-                    {formatCurrency(cogs)}
+                    {isUnknown ? '—' : formatCurrency(cogs)}
                   </strong>
                 </div>
               </div>
@@ -264,10 +272,10 @@ export function OverviewReportSection({
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontSize: '0.7rem', fontWeight: 800, background: '#ede9fe', color: '#6d28d9', padding: '2px 6px', borderRadius: '4px', minWidth: '44px', textAlign: 'center' }}>
-                    {grossMarginPercent.toFixed(1)}%
+                    {isUnknown ? '—' : `${grossMarginPercent.toFixed(1)}%`}
                   </span>
                   <strong style={{ fontSize: '0.9rem', fontWeight: 800, color: '#0f172a', minWidth: '90px', textAlign: 'left' }}>
-                    {formatCurrency(grossProfit)}
+                    {isUnknown ? '—' : formatCurrency(grossProfit)}
                   </strong>
                 </div>
               </div>
@@ -326,23 +334,23 @@ export function OverviewReportSection({
       <div className="three-column-grid reports-unified-grid">
         <FormSection title={t('reports.sections.overview_report_section.s24', "حركة البيع")} description={t('reports.sections.overview_report_section.s25', "قراءة مختصرة للنطاق الحالي.")} actions={<span className="nav-pill">{t('reports.sections.overview_report_section.s26', "المبيعات")}</span>} className="reports-breakdown-card reports-motion-card reports-hover-scale">
           <div className="list-stack compact-list">
-            <div className="list-row"><span>{t('reports.sections.overview_report_section.s27', "عدد فواتير البيع")}</span><strong>{report?.sales.count || 0}</strong></div>
-            <div className="list-row"><span>{t('reports.sections.overview_report_section.s28', "إجمالي البيع")}</span><strong>{formatCurrency(salesTotal)}</strong></div>
-            <div className="list-row"><span>{t('reports.sections.overview_report_section.s29', "صافي البيع")}</span><strong>{formatCurrency(netSales)}</strong></div>
+            <div className="list-row"><span>{t('reports.sections.overview_report_section.s27', "عدد فواتير البيع")}</span><strong>{resolveCountBadge({ isUnknown, count: report?.sales.count || 0 })}</strong></div>
+            <div className="list-row"><span>{t('reports.sections.overview_report_section.s28', "إجمالي البيع")}</span><strong>{isUnknown ? '—' : formatCurrency(salesTotal)}</strong></div>
+            <div className="list-row"><span>{t('reports.sections.overview_report_section.s29', "صافي البيع")}</span><strong>{isUnknown ? '—' : formatCurrency(netSales)}</strong></div>
           </div>
         </FormSection>
         <FormSection title={t('reports.sections.overview_report_section.s30', "حركة الشراء")} description={t('reports.sections.overview_report_section.s31', "ملخص مختصر للمشتريات في نفس النطاق.")} actions={<span className="nav-pill">{t('reports.sections.overview_report_section.s32', "المشتريات")}</span>} className="reports-breakdown-card reports-motion-card reports-hover-scale">
           <div className="list-stack compact-list">
-            <div className="list-row"><span>{t('reports.sections.overview_report_section.s33', "عدد فواتير الشراء")}</span><strong>{report?.purchases.count || 0}</strong></div>
-            <div className="list-row"><span>{t('reports.sections.overview_report_section.s34', "إجمالي الشراء")}</span><strong>{formatCurrency(report?.purchases.total || 0)}</strong></div>
-            <div className="list-row"><span>{t('reports.sections.overview_report_section.s35', "صافي الشراء")}</span><strong>{formatCurrency(report?.purchases.netPurchases || 0)}</strong></div>
+            <div className="list-row"><span>{t('reports.sections.overview_report_section.s33', "عدد فواتير الشراء")}</span><strong>{resolveCountBadge({ isUnknown, count: report?.purchases.count || 0 })}</strong></div>
+            <div className="list-row"><span>{t('reports.sections.overview_report_section.s34', "إجمالي الشراء")}</span><strong>{isUnknown ? '—' : formatCurrency(report?.purchases.total || 0)}</strong></div>
+            <div className="list-row"><span>{t('reports.sections.overview_report_section.s35', "صافي الشراء")}</span><strong>{isUnknown ? '—' : formatCurrency(report?.purchases.netPurchases || 0)}</strong></div>
           </div>
         </FormSection>
         <FormSection title={t('reports.sections.overview_report_section.s36', "الربحية والخزنة")} description={t('reports.sections.overview_report_section.s37', "زاوية واحدة تربط الربح بحركة النقد.")} actions={<span className="nav-pill">{t('reports.sections.overview_report_section.s38', "الربحية والخزنة")}</span>} className="reports-breakdown-card reports-motion-card reports-hover-scale">
           <div className="list-stack compact-list">
-            <div className="list-row"><span>{t('reports.sections.overview_report_section.s39', "مجمل الربح")}</span><strong>{formatCurrency(grossProfit)}</strong></div>
-            <div className="list-row"><span>{t('reports.sections.overview_report_section.s40', "صافي حركة النقدية")}</span><strong>{formatCurrency(netCashMovement)}</strong></div>
-            <div className="list-row"><span>{t('reports.sections.overview_report_section.s41', "الفجوة (بيع / شراء)")}</span><strong>{formatCurrency(netSales - (report?.purchases.netPurchases || 0))}</strong></div>
+            <div className="list-row"><span>{t('reports.sections.overview_report_section.s39', "مجمل الربح")}</span><strong>{isUnknown ? '—' : formatCurrency(grossProfit)}</strong></div>
+            <div className="list-row"><span>{t('reports.sections.overview_report_section.s40', "صافي حركة النقدية")}</span><strong>{isUnknown ? '—' : formatCurrency(netCashMovement)}</strong></div>
+            <div className="list-row"><span>{t('reports.sections.overview_report_section.s41', "الفجوة (بيع / شراء)")}</span><strong>{isUnknown ? '—' : formatCurrency(netSales - (report?.purchases.netPurchases || 0))}</strong></div>
           </div>
         </FormSection>
       </div>

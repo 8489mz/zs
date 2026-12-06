@@ -82,7 +82,7 @@ export function VanLoadRequisitionsAdminTab() {
   // stayed frozen at their mount-time values (0 on a fresh open) until
   // a manual refresh — it refetches every 15s like the list query, and
   // every requisition mutation invalidates this key on success.
-  const { data: allRequisitions = [] } = useQuery<VanLoadRequisitionRecord[]>({
+  const { data: allRequisitions = [], isLoading: isAllStatsLoading, isError: isAllStatsError } = useQuery<VanLoadRequisitionRecord[]>({
     queryKey: ['van-admin-load-requisitions-all-stats'],
     queryFn: () => vanSalesApi.listAdminRequisitions(),
     staleTime: 15_000,
@@ -155,6 +155,7 @@ export function VanLoadRequisitionsAdminTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }} dir="rtl">
       <RequisitionsKpiCards
+        isUnknown={isAllStatsLoading || isAllStatsError}
         pendingCount={pendingReqs.length}
         dispatchedCount={dispatchedReqs.length}
         rejectedCount={rejectedReqs.length}
@@ -165,6 +166,7 @@ export function VanLoadRequisitionsAdminTab() {
         totalCount={statsSource.length}
       />
       <RequisitionsFilterBar
+        isUnknown={isAllStatsLoading || isAllStatsError}
         statusFilter={statusFilter}
         onStatusFilterChange={setStatusFilter}
         isRefreshing={isRefreshing}

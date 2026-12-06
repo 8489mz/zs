@@ -185,6 +185,7 @@ export function useInventoryWorkspaceController(currentSection: InventorySection
     currentSection,
     inventory,
     pendingTransfers,
+    transfersUnknown: transfersQuery.isLoading || transfersQuery.isError,
     transferSummary,
     selectedTransfer,
     stockCountSummary,

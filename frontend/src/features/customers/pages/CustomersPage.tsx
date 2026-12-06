@@ -15,6 +15,7 @@ import { WhatsAppMarketingModal } from '@/features/customers/components/WhatsApp
 import { CustomerLoyaltyModal } from '@/features/customers/components/CustomerLoyaltyModal';
 import { useCustomerProfile } from '@/features/customers/constants/customer-profiles';
 import type { Customer } from '@/types/domain';
+import { resolveCountBadge } from '@/shared/utils/count-badge';
 
 export function CustomersPage() {
   const { t, i18n } = useTranslation();
@@ -26,11 +27,12 @@ export function CustomersPage() {
   const [loyaltyCustomer, setLoyaltyCustomer] = useState<Customer | null>(null);
 
   const isEn = i18n.language?.startsWith('en');
+  const isUnknown = controller.customersQuery.isLoading || controller.customersQuery.isError;
   const stats = [
-    { key: 'customers', label: profile.id === 'maritime' ? (isEn ? 'Total Shippers & Importers' : 'عدد الشاحنين والمستوردين') : profile.id === 'contracting' ? (isEn ? 'Total Assigning Authorities & Owners' : 'عدد جهات الإسناد والملاك') : t('sidebar.customers', 'عدد العملاء'), value: controller.summary?.totalCustomers || 0 },
-    { key: 'balance', label: t('customers.total_balances', 'إجمالي الأرصدة'), value: formatCurrency(controller.totalBalance) },
-    { key: 'credit', label: t('customers.total_credit_limits', 'إجمالي حدود الائتمان'), value: formatCurrency(controller.totalCredit) },
-    { key: 'vip', label: profile.id === 'maritime' ? (isEn ? 'Strategic Shippers' : 'شاحنون استراتيجيون') : profile.id === 'contracting' ? (isEn ? 'VIP Developers' : 'مطورون VIP') : t('customers.vip_customers', 'عملاء VIP'), value: controller.vipCount },
+    { key: 'customers', label: profile.id === 'maritime' ? (isEn ? 'Total Shippers & Importers' : 'عدد الشاحنين والمستوردين') : profile.id === 'contracting' ? (isEn ? 'Total Assigning Authorities & Owners' : 'عدد جهات الإسناد والملاك') : t('sidebar.customers', 'عدد العملاء'), value: resolveCountBadge({ isUnknown, count: controller.summary?.totalCustomers || 0 }) },
+    { key: 'balance', label: t('customers.total_balances', 'إجمالي الأرصدة'), value: isUnknown ? '—' : formatCurrency(controller.totalBalance) },
+    { key: 'credit', label: t('customers.total_credit_limits', 'إجمالي حدود الائتمان'), value: isUnknown ? '—' : formatCurrency(controller.totalCredit) },
+    { key: 'vip', label: profile.id === 'maritime' ? (isEn ? 'Strategic Shippers' : 'شاحنون استراتيجيون') : profile.id === 'contracting' ? (isEn ? 'VIP Developers' : 'مطورون VIP') : t('customers.vip_customers', 'عملاء VIP'), value: resolveCountBadge({ isUnknown, count: controller.vipCount }) },
   ] as const;
 
   return (
@@ -39,7 +41,7 @@ export function CustomersPage() {
         <PageHeader
           title={profile.pageTitle}
           description={profile.pageDescription}
-          badge={<span className="nav-pill">{controller.summary?.totalCustomers || 0} {profile.badgeUnit}</span>}
+          badge={<span className="nav-pill">{resolveCountBadge({ isUnknown, count: controller.summary?.totalCustomers || 0 })} {profile.badgeUnit}</span>}
           actions={
             <div className="actions compact-actions">
               <Button variant="primary" onClick={() => setIsCreateOpen(true)}>{profile.addBtnText}</Button>

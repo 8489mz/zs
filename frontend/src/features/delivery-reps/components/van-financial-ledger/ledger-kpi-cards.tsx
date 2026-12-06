@@ -11,9 +11,10 @@ import type { VanRepFinancialLedgerResponse } from '../../api/van-sales.api';
 
 export interface LedgerKpiCardsProps {
   summary: VanRepFinancialLedgerResponse['summary'];
+  isUnknown: boolean;
 }
 
-export function LedgerKpiCards({ summary }: LedgerKpiCardsProps) {
+export function LedgerKpiCards({ summary, isUnknown }: LedgerKpiCardsProps) {
   const { t } = useTranslation();
   return (
     <div
@@ -57,9 +58,9 @@ export function LedgerKpiCards({ summary }: LedgerKpiCardsProps) {
             <AlertTriangleIcon size={15} color="#475569" />
           </div>
         </div>
-        <div style={{ fontSize: '20px', fontWeight: 800, color: summary.totalPendingShortages > 0 ? '#b91c1c' : '#0f172a', fontFamily: 'monospace' }}>
-          {summary.totalPendingShortages.toFixed(2)}{' '}
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}><CurrencySymbol /></span>
+        <div style={{ fontSize: '20px', fontWeight: 800, color: !isUnknown && summary.totalPendingShortages > 0 ? '#b91c1c' : '#0f172a', fontFamily: 'monospace' }}>
+          {isUnknown ? '—' : summary.totalPendingShortages.toFixed(2)}{' '}
+          {isUnknown ? null : <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}><CurrencySymbol /></span>}
         </div>
         <div style={{ fontSize: '10.5px', color: '#94a3b8', marginTop: '4px' }}>
           {t('delivery_reps.van_financial_ledger_admin_tab.s1', "مطالب بها المناديب ولم تسدد")}
@@ -100,8 +101,8 @@ export function LedgerKpiCards({ summary }: LedgerKpiCardsProps) {
           </div>
         </div>
         <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace' }}>
-          {summary.totalSettledShortages.toFixed(2)}{' '}
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}><CurrencySymbol /></span>
+          {isUnknown ? '—' : summary.totalSettledShortages.toFixed(2)}{' '}
+          {isUnknown ? null : <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}><CurrencySymbol /></span>}
         </div>
         <div style={{ fontSize: '10.5px', color: '#94a3b8', marginTop: '4px' }}>
           {t('delivery_reps.van_financial_ledger_admin_tab.s3', "تم توريدها بموجب سندات قبض")}
@@ -142,8 +143,8 @@ export function LedgerKpiCards({ summary }: LedgerKpiCardsProps) {
           </div>
         </div>
         <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace' }}>
-          {summary.totalPushedToPayroll.toFixed(2)}{' '}
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}><CurrencySymbol /></span>
+          {isUnknown ? '—' : summary.totalPushedToPayroll.toFixed(2)}{' '}
+          {isUnknown ? null : <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}><CurrencySymbol /></span>}
         </div>
         <div style={{ fontSize: '10.5px', color: '#94a3b8', marginTop: '4px' }}>
           {t('delivery_reps.van_financial_ledger_admin_tab.s5', "استقطاعات معتمدة بمسير الشهور")}
@@ -184,8 +185,8 @@ export function LedgerKpiCards({ summary }: LedgerKpiCardsProps) {
           </div>
         </div>
         <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace' }}>
-          {summary.totalCommissions.toFixed(2)}{' '}
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}><CurrencySymbol /></span>
+          {isUnknown ? '—' : summary.totalCommissions.toFixed(2)}{' '}
+          {isUnknown ? null : <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}><CurrencySymbol /></span>}
         </div>
         <div style={{ fontSize: '10.5px', color: '#94a3b8', marginTop: '4px' }}>
           {t('delivery_reps.van_financial_ledger_admin_tab.s7', "بونص تارجت وعمولات مبيعات")}
@@ -229,15 +230,15 @@ export function LedgerKpiCards({ summary }: LedgerKpiCardsProps) {
           style={{
             fontSize: '20px',
             fontWeight: 800,
-            color: summary.netRepBalance < 0 ? '#b91c1c' : '#0f172a',
+            color: !isUnknown && summary.netRepBalance < 0 ? '#b91c1c' : '#0f172a',
             fontFamily: 'monospace',
           }}
         >
-          {summary.netRepBalance.toFixed(2)}{' '}
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}><CurrencySymbol /></span>
+          {isUnknown ? '—' : summary.netRepBalance.toFixed(2)}{' '}
+          {isUnknown ? null : <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}><CurrencySymbol /></span>}
         </div>
         <div style={{ fontSize: '10.5px', color: '#94a3b8', marginTop: '4px' }}>
-          {summary.netRepBalance < 0 ? t('delivery_reps.van_financial_ledger_admin_tab.s9', "صافي مطلوب من المناديب") : t('delivery_reps.van_financial_ledger_admin_tab.s10', "صافي مستحق للمناديب")}
+          {!isUnknown && summary.netRepBalance < 0 ? t('delivery_reps.van_financial_ledger_admin_tab.s9', "صافي مطلوب من المناديب") : t('delivery_reps.van_financial_ledger_admin_tab.s10', "صافي مستحق للمناديب")}
         </div>
       </div>
     </div>

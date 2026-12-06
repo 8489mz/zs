@@ -71,6 +71,7 @@ export function VanFinancialLedgerAdminTab() {
   const {
     data: ledgerData,
     isLoading,
+    isError,
     refetch,
   } = useQuery<VanRepFinancialLedgerResponse>({
     queryKey: ['van-rep-financial-ledger', selectedRepId, selectedStatus, dateFrom, dateTo],
@@ -240,7 +241,7 @@ export function VanFinancialLedgerAdminTab() {
       dir="rtl"
     >
       {/* 1. Enterprise Financial KPI Cards */}
-      <LedgerKpiCards summary={summary} />
+      <LedgerKpiCards summary={summary} isUnknown={isLoading || isError} />
 
       {/* 2. Control Toolbar & Filters */}
       <LedgerFilterBar
@@ -279,6 +280,7 @@ export function VanFinancialLedgerAdminTab() {
         handleToggleItem={handleToggleItem}
         handleToggleSelectAll={handleToggleSelectAll}
         isLoading={isLoading}
+        isUnknown={isLoading || isError}
         selectedIds={selectedIds}
         selectedRepId={selectedRepId}
         setIsPushPayrollOpen={setIsPushPayrollOpen}
