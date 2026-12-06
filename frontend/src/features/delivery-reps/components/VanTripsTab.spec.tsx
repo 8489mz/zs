@@ -32,6 +32,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { VanTripsTab } from './VanTripsTab';
 import { createTestQueryClient } from '@/test/test-query-client';
+import ar from '@/locales/ar.json';
+import en from '@/locales/en.json';
 
 const { mockListAdminTrips } = vi.hoisted(() => ({
   mockListAdminTrips: vi.fn(),
@@ -165,5 +167,27 @@ describe('VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)
     await screen.findByText('2120.00');
     expect(screen.queryByText('3380.00')).toBeNull();
     expect(screen.queryByText('3900.00')).toBeNull();
+  });
+
+  // INV-VAN-KPI-SCOPE-LABELS: the REAL locale values carry the scope.
+  // The mocked t above returns the Arabic fallback, so cases 1/3 pass
+  // even when ar.json/en.json are stale — live, the stale s0/s1/s2
+  // (no scope) won over the fallback, and the all-trips cards reused
+  // s10/s11, whose real values are the refresh title/spinner text.
+  it('case 4: ar/en locale values carry open-only and all-trips scope, refresh keys untouched', () => {
+    const arTab = (ar as any).delivery_reps.van_trips_tab;
+    const enTab = (en as any).delivery_reps.van_trips_tab;
+    expect(arTab.s0).toBe('إجمالي مبيعات سيارات الفان (الرحلات المفتوحة فقط)');
+    expect(arTab.s1).toBe('إجمالي النقدية المحصلة (كاش) (الرحلات المفتوحة فقط)');
+    expect(arTab.s2).toBe('إجمالي البضاعة المشحونة بالفان (الرحلات المفتوحة فقط)');
+    expect(enTab.s0).toBe('Total van sales (open trips only)');
+    expect(enTab.s1).toBe('Total cash collected (Cash) (open trips only)');
+    expect(enTab.s2).toBe('Total goods shipped by van (open trips only)');
+    expect(arTab.s115).toBe('إجمالي مبيعات سيارات الفان (كل الرحلات)');
+    expect(arTab.s116).toBe('إجمالي النقدية المحصلة (كاش) (كل الرحلات)');
+    expect(enTab.s115).toBe('Total van sales (all trips)');
+    expect(enTab.s116).toBe('Total cash collected (Cash) (all trips)');
+    expect(arTab.s10).toBe('تحديث قائمة رحلات التوزيع من السيرفر');
+    expect(arTab.s11).toBe('جارٍ التحديث...');
   });
 });

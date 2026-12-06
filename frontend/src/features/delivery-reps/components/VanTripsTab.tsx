@@ -114,11 +114,11 @@ export function VanTripsTab() {
         type: 'sale',
         time: s.createdAt,
         title: `فاتورة بيع #${s.docNo} - ${s.customerName || 'عميل نقدي'}`,
-        subtitle: `طريقة الدفع: ${s.paymentMethod === 'cash' ? 'نقدي' : s.paymentMethod === 'credit' ? 'آجل' : 'مجزأ'}${s.isCreditOverridden ? ' • تم الاعتماد الاستثنائي لسقف الائتمان بالـ PIN' : ''}`,
+        subtitle: `طريقة الدفع: ${s.paymentMethod === 'cash' ? 'نقدي' : s.paymentMethod === 'credit' ? 'آجل' : s.paymentMethod === 'instapay' ? 'إنستاباي' : s.paymentMethod === 'vodafone_cash' ? 'فودافون كاش' : s.paymentMethod === 'card' ? 'بطاقة' : 'مجزأ'}${s.isCreditOverridden ? ' • تم الاعتماد الاستثنائي لسقف الائتمان بالـ PIN' : ''}`,
         amount: s.total,
         gpsLat: s.deliveryGpsLat,
         gpsLng: s.deliveryGpsLng,
-        badge: s.paymentMethod === 'cash' ? 'بيع كاش' : 'بيع آجل',
+        badge: s.paymentMethod === 'cash' ? 'بيع كاش' : s.paymentMethod === 'credit' ? 'بيع آجل' : s.paymentMethod === 'instapay' ? 'بيع إنستاباي' : s.paymentMethod === 'vodafone_cash' ? 'بيع فودافون كاش' : s.paymentMethod === 'card' ? 'بيع بطاقة' : 'بيع مجزأ',
         badgeBg: s.paymentMethod === 'cash' ? '#dcfce7' : '#fef3c7',
         badgeColor: s.paymentMethod === 'cash' ? '#15803d' : '#b45309',
       });
@@ -220,7 +220,7 @@ export function VanTripsTab() {
       still shows money once every trip is settled. */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '14px' }}>
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s10', __t('delivery_reps.van_trips_tab.s10', "إجمالي مبيعات سيارات الفان (كل الرحلات)"))}</span>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s115', __t('delivery_reps.van_trips_tab.s115', "إجمالي مبيعات سيارات الفان (كل الرحلات)"))}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', display: 'block', marginTop: '4px' }}>
             {isTripsLoading || !allTripsKpi ? '—' : allTripsKpi.salesAmount.toFixed(2)} <span style={{ fontSize: '13px', color: '#94a3b8' }}><CurrencySymbol /></span>
           </span>
@@ -230,7 +230,7 @@ export function VanTripsTab() {
         </div>
 
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#16a34a', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s11', __t('delivery_reps.van_trips_tab.s11', "إجمالي النقدية المحصلة (كاش) (كل الرحلات)"))}</span>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: '#16a34a', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s116', __t('delivery_reps.van_trips_tab.s116', "إجمالي النقدية المحصلة (كاش) (كل الرحلات)"))}</span>
           <span style={{ fontSize: '22px', fontWeight: 800, color: '#15803d', display: 'block', marginTop: '4px' }}>
             {isTripsLoading || !allTripsKpi ? '—' : allTripsKpi.cashCollected.toFixed(2)} <span style={{ fontSize: '13px', color: '#86efac' }}><CurrencySymbol /></span>
           </span>
@@ -562,7 +562,7 @@ export function VanTripsTab() {
                           </td>
                           <td style={{ padding: '8px 12px', textAlign: 'center' }}>
                             <span style={{ fontSize: '10.5px', padding: '1px 6px', borderRadius: '4px', background: s.paymentMethod === 'cash' ? '#dcfce7' : '#eff6ff', color: s.paymentMethod === 'cash' ? '#15803d' : '#1d4ed8', fontWeight: 700 }}>
-                              {s.paymentMethod === 'cash' ? __t('delivery_reps.van_trips_tab.s53', __t('delivery_reps.van_trips_tab.s53', "نقدي")) : __t('delivery_reps.van_trips_tab.s54', __t('delivery_reps.van_trips_tab.s54', "آجل"))}
+                              {s.paymentMethod === 'cash' ? __t('delivery_reps.van_trips_tab.s53', __t('delivery_reps.van_trips_tab.s53', "نقدي")) : s.paymentMethod === 'instapay' ? 'إنستاباي' : s.paymentMethod === 'vodafone_cash' ? 'فودافون كاش' : s.paymentMethod === 'card' ? 'بطاقة' : s.paymentMethod === 'split' ? 'مجزأ' : __t('delivery_reps.van_trips_tab.s54', __t('delivery_reps.van_trips_tab.s54', "آجل"))}
                             </span>
                           </td>
                           <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 800 }}>

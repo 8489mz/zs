@@ -7559,8 +7559,8 @@
       "s106": "Wooden Pallets",
       "s108": "Other Empty Containers",
       "s114": "Close",
-      "s1": "Total cash collected (Cash)",
-      "s2": "Total goods shipped by van",
+      "s1": "Total cash collected (Cash) (open trips only)",
+      "s2": "Total goods shipped by van (open trips only)",
       "s16": "The shift and the counter",
       "s19": "Loaded",
       "s21": "Collector",
@@ -7611,7 +7611,7 @@
       "s77": "Remaining types in the car)",
       "s84": "Expense)",
       "s96": "Liability for empties, boxes, and pallets (",
-      "s0": "Total van sales",
+      "s0": "Total van sales (open trips only)",
       "s4": "Open trips",
       "s10": "Updating distribution trip list from server",
       "s36": "Field sales",
@@ -7624,7 +7624,9 @@
       "s97": "Movement)",
       "s102": "Deliverer (outgoing)",
       "s107": "Gas cylinders",
-      "s111": "Station and movement)"
+      "s111": "Station and movement)",
+      "s115": "Total van sales (all trips)",
+      "s116": "Total cash collected (Cash) (all trips)"
     },
     "van_visits_tracking_admin_tab": {
       "s5": "Collections:",

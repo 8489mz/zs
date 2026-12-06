@@ -476,6 +476,7 @@
     "test/critical/postgres-error-mapping-undefined-column.spec.ts",
     "test/critical/warehouse-balance-export.spec.ts",
     "test/critical/stock-count-leave-protection.spec.ts",
+    "test/critical/van-kpi-scope-labels.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }
