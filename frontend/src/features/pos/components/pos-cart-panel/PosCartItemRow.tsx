@@ -1,4 +1,5 @@
 import { useState, memo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useCachedT } from '@/features/pos/lib/cached-t';
 import { formatCurrency, formatCurrencyWithCode } from '@/lib/format';
 import { FileTextIcon, LockIcon, TagIcon, SmartphoneIcon } from '@/shared/components/icons/AppIcons';
@@ -40,6 +41,10 @@ export const PosCartItemRow = memo(function PosCartItemRow({
 }: any) {
   const __t = useCachedT();
   const t = useCachedT();
+  /* Interpolated strings (unit names inside the sentence) go through
+   * the plain translator — the cached wrapper only serves bare
+   * key/default lookups. */
+  const { t: tWithVars } = useTranslation();
   /* INV-POS-LINE-DISCOUNT: the row shows the NET line total (gross
    * minus the line's own discount) — the gross figure would leave the
    * visible rows summing above the shown total. */
@@ -73,7 +78,11 @@ export const PosCartItemRow = memo(function PosCartItemRow({
    * smaller-than-base options are disabled in the picker — the
    * domain guard refuses them anyway, and the picker must not
    * offer a switch that can only fail. Units at or above the base
-   * rank and unknown names stay selectable. */
+   * rank and unknown names stay selectable. A disabled option is
+   * never silent: the reason (base unit is larger, sale by the
+   * smaller unit waits on corrected unit data) shows as visible
+   * helper text under the picker and as the title of the picker
+   * and of each disabled option. */
   const invertedBase = findInvertedBaseUnit(saleUnits);
   const invertedBaseRank = invertedBase ? unitSizeRank(invertedBase.base.name) : null;
   const isSmallerThanBase = (unit: any) => {
@@ -81,6 +90,18 @@ export const PosCartItemRow = memo(function PosCartItemRow({
     const rank = unitSizeRank(unit?.name);
     return rank !== null && rank < invertedBaseRank;
   };
+  const smallerThanBaseUnits = saleUnits.filter(isSmallerThanBase);
+  const smallerThanBaseReason = (unitNames: string) => (invertedBase
+    ? tWithVars('pos.unit_smaller_than_base_hint', {
+      defaultValue: 'الوحدة الأساسية "{{base}}" أكبر من "{{unit}}" — لا يمكن البيع بـ"{{unit}}" حتى تُصحَّح بيانات الوحدات (اجعل أصغر وحدة هي الأساسية).',
+      base: invertedBase.base.name,
+      unit: unitNames,
+    })
+    : '');
+  const pickerDisabledReason = smallerThanBaseUnits.length > 0
+    ? smallerThanBaseReason(smallerThanBaseUnits.map((unit: any) => unit.name).join('، '))
+    : '';
+  const pickerHintId = `pos-unit-smaller-than-base-hint-${index}`;
   const isComboLine = /::combo-[^:]+$/.test(String(item.lineKey || ''));
   const canChangeUnit = typeof onLineUnitChange === 'function'
     && saleUnits.length > 1
@@ -600,8 +621,11 @@ export const PosCartItemRow = memo(function PosCartItemRow({
         </div>
         )}
         {canChangeUnit ? (
+          <>
           <select
             aria-label={t('pos.sale_unit', 'وحدة البيع')}
+            aria-describedby={pickerDisabledReason ? pickerHintId : undefined}
+            title={pickerDisabledReason || undefined}
             value={String(item.unitId || item.unitName || '')}
             onClick={(event) => event.stopPropagation()}
             onChange={(event) => {
@@ -631,11 +655,32 @@ export const PosCartItemRow = memo(function PosCartItemRow({
             }}
           >
             {saleUnits.map((unit: any) => (
-              <option key={String(unit.id || unit.name)} value={String(unit.id || unit.name)} disabled={isSmallerThanBase(unit)}>
+              <option
+                key={String(unit.id || unit.name)}
+                value={String(unit.id || unit.name)}
+                disabled={isSmallerThanBase(unit)}
+                title={isSmallerThanBase(unit) ? smallerThanBaseReason(unit.name) : undefined}
+              >
                 {unit.name}
               </option>
             ))}
           </select>
+          {pickerDisabledReason ? (
+            <span
+              id={pickerHintId}
+              style={{
+                fontSize: '10px',
+                fontWeight: 700,
+                color: '#b45309',
+                lineHeight: 1.35,
+                textAlign: 'center',
+                maxWidth: '150px',
+              }}
+            >
+              {pickerDisabledReason}
+            </span>
+          ) : null}
+          </>
         ) : null}
       </div>
 

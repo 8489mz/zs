@@ -223,6 +223,8 @@ describe('PosCartItemsList', () => {
     const picker = screen.getByLabelText(/وحدة البيع/) as HTMLSelectElement;
     expect(picker.value).toBe('u-piece');
     expect(Array.from(picker.options).map((option) => option.textContent)).toEqual(['قطعة', 'علبة', 'كرتونة']);
+    expect(Array.from(picker.options).every((option) => !option.disabled)).toBe(true);
+    expect(screen.queryByText(/الوحدة الأساسية/)).not.toBeInTheDocument();
     fireEvent.change(picker, { target: { value: 'u-carton' } });
     expect(onLineUnitChange).toHaveBeenCalledWith('line-1', 'u-carton');
   });
@@ -230,7 +232,11 @@ describe('PosCartItemsList', () => {
   /* R11 D2: on inverted base data (carton base, bottle extra) the
    * picker disables the smaller-than-base bottle option instead of
    * offering a switch the domain guard must refuse; the carton
-   * itself stays selectable. */
+   * itself stays selectable. The disabled option is never silent:
+   * a visible helper under the picker (also the picker's title and
+   * aria-describedby target, and the disabled option's title) names
+   * the larger base unit and says the bottle cannot be sold until
+   * the unit data is corrected. */
   it('disables the smaller-than-base unit in the picker on inverted data', () => {
     render(
       <PosCartItemsList
@@ -270,6 +276,13 @@ describe('PosCartItemsList', () => {
     expect(options.map((option) => option.textContent)).toEqual(['كرتونة', 'زجاجة']);
     expect(options[0].disabled).toBe(false);
     expect(options[1].disabled).toBe(true);
+    const reason = /الوحدة الأساسية "كرتونة" أكبر من "زجاجة" — لا يمكن البيع بـ"زجاجة" حتى تُصحَّح بيانات الوحدات/;
+    const helper = screen.getByText(reason);
+    expect(helper).toBeVisible();
+    expect(picker.title).toMatch(reason);
+    expect(options[1].title).toMatch(reason);
+    expect(picker.getAttribute('aria-describedby')).toBe(helper.id);
+    expect(helper.id).not.toBe('');
   });
 
   it('does not render the unit picker without the handler or for a single-unit product', () => {

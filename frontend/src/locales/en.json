@@ -295,6 +295,8 @@
     "saved": "Saved",
     "item_notes": "Item Notes:",
     "double_click_edit": "Double click to edit",
+    "sale_unit": "Sale unit",
+    "unit_smaller_than_base_hint": "Base unit \"{{base}}\" is larger than \"{{unit}}\" — cannot sell by \"{{unit}}\" until the unit data is corrected (make the smallest unit the base).",
     "add_item_note": "Add note to item",
     "retail_price": "Retail Price",
     "wholesale_price": "Wholesale Price",
