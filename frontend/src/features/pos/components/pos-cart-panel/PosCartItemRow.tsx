@@ -5,6 +5,7 @@ import { FileTextIcon, LockIcon, TagIcon, SmartphoneIcon } from '@/shared/compon
 import { PosLineSerialEntry } from './PosLineSerialEntry';
 import { ProductIcon } from '@/shared/components/icons/product-svg-catalog';
 import { calcCartLineDiscount, calcCartLineNetTotal, calcCartLineTotal, calcModifiersTotal } from '@/features/pos/lib/pos-modifier-totals';
+import { findInvertedBaseUnit, unitSizeRank } from '@/shared/utils/unit-name';
 
 export const PosCartItemRow = memo(function PosCartItemRow({
   item,
@@ -68,6 +69,18 @@ export const PosCartItemRow = memo(function PosCartItemRow({
    * It only selects a unit; the price comes from the product's unit
    * factor and is never typed or edited. */
   const saleUnits = product?.units || [];
+  /* R11 D2: on inverted base data (carton base, bottle extra) the
+   * smaller-than-base options are disabled in the picker — the
+   * domain guard refuses them anyway, and the picker must not
+   * offer a switch that can only fail. Units at or above the base
+   * rank and unknown names stay selectable. */
+  const invertedBase = findInvertedBaseUnit(saleUnits);
+  const invertedBaseRank = invertedBase ? unitSizeRank(invertedBase.base.name) : null;
+  const isSmallerThanBase = (unit: any) => {
+    if (invertedBaseRank === null) return false;
+    const rank = unitSizeRank(unit?.name);
+    return rank !== null && rank < invertedBaseRank;
+  };
   const isComboLine = /::combo-[^:]+$/.test(String(item.lineKey || ''));
   const canChangeUnit = typeof onLineUnitChange === 'function'
     && saleUnits.length > 1
@@ -618,7 +631,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
             }}
           >
             {saleUnits.map((unit: any) => (
-              <option key={String(unit.id || unit.name)} value={String(unit.id || unit.name)}>
+              <option key={String(unit.id || unit.name)} value={String(unit.id || unit.name)} disabled={isSmallerThanBase(unit)}>
                 {unit.name}
               </option>
             ))}

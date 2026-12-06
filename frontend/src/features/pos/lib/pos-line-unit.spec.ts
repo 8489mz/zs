@@ -185,7 +185,7 @@ describe('POS line unit picker base-is-smallest (R10 D2)', () => {
     expect(next[0].stockLimit).toBe(360);
   });
 
-  it('inverted Barbican data is refused with the whole-unit message, not the branch message', () => {
+  it('inverted Barbican data is refused naming the inverted base, not as a stock shortage', () => {
     const inverted: Product = {
       ...rebased,
       retailPrice: 660,
@@ -196,10 +196,16 @@ describe('POS line unit picker base-is-smallest (R10 D2)', () => {
         { id: 'u-bottle', name: 'زجاجة', multiplier: 24, barcode: '37728-B', isBaseUnit: false, isSaleUnit: false, isPurchaseUnit: false },
       ],
     } as Product;
+    // The carton (the base itself) still sells at 660: the guard
+    // refuses only the smaller-than-base bottle, and the stock
+    // math is not relaxed to make the bottle fit.
     const cart = addPosItem([], inverted, { priceType: 'retail', quantity: 1, digits: 2 });
     expect(cart[0].price).toBe(660);
+    const explicit = 'الوحدة الأساسية "كرتونة" أكبر من وحدة "زجاجة" — اجعل أصغر وحدة هي الأساسية للمخزون';
     expect(() => changePosLineUnit(cart, cart[0].lineKey, inverted, 'u-bottle', { digits: 2 }))
-      .toThrow('المخزون المتاح لا يكفي لوحدة كاملة من هذه الوحدة.');
+      .toThrow(explicit);
+    expect(() => addPosItem([], inverted, { priceType: 'retail', quantity: 1, unitId: 'u-bottle', digits: 2 }))
+      .toThrow(explicit);
   });
 
   it('write-time guard flags a carton base with a bottle extra and passes the re-based units', () => {

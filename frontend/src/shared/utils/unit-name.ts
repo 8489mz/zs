@@ -80,3 +80,20 @@ export function findInvertedBaseUnit<T extends { name: string; isBaseUnit?: bool
   });
   return smaller ? { base, smaller } : null;
 }
+
+/* R11 D2: existing inverted rows are not re-based by code and the
+ * stock math is not relaxed for them — selling a unit smaller than
+ * the base is refused with the data problem named, so the cashier
+ * is never told the branch simply has no stock. Units at or above
+ * the base rank, and unknown names, are never refused here. */
+export function invertedBaseUnitMessage<T extends { name: string; isBaseUnit?: boolean }>(
+  units: T[],
+  target: { name: string },
+): string | null {
+  const inverted = findInvertedBaseUnit(units);
+  if (!inverted) return null;
+  const baseRank = unitSizeRank(inverted.base.name);
+  const targetRank = unitSizeRank(target.name);
+  if (baseRank === null || targetRank === null || targetRank >= baseRank) return null;
+  return `الوحدة الأساسية "${inverted.base.name}" أكبر من وحدة "${target.name}" — اجعل أصغر وحدة هي الأساسية للمخزون`;
+}

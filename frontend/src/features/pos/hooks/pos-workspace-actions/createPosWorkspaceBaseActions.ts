@@ -36,6 +36,7 @@ import type { PosWorkspaceActionParams } from '@/features/pos/hooks/usePosWorksp
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { currencyMoneyDigits } from '@/shared/utils/money';
 import { isLikelyScannedBarcode, playPosScanErrorBuzz } from '@/features/pos/lib/pos-scan-feedback';
+import { invertedBaseUnitMessage } from '@/shared/utils/unit-name';
 
 export interface PosBaseActionSecurityHooks {
   onProductAdded?: (
@@ -88,6 +89,16 @@ export function createPosWorkspaceBaseActions(
     // off this one flag.
     const allowNegativeStockSales = isNegativeStockSalesAllowed(params.settings) || !!product.hasBom || isServiceProduct(product);
     const unit = resolveSaleUnit(product, unitId);
+    // R11 D2 mirror of the domain guard: a smaller-than-base unit
+    // on inverted data is refused here, before the available-qty
+    // pre-check can dress it up as a stock shortage.
+    const invertedMessage = unit ? invertedBaseUnitMessage(product.units || [], unit) : null;
+    if (invertedMessage) {
+      params.setSubmitMessage(invertedMessage);
+      params.setScannerMessage(invertedMessage);
+      params.requestBarcodeFocus();
+      return false;
+    }
     // SPICE-PKG3 (b): derive weighed from the SELECTED SALE UNIT —
     // tile taps, text search and quick-add never pass isWeighted, so
     // a kg line was treated as a piece line (0.500 -> 1) and a

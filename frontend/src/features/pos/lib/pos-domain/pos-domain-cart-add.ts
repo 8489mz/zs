@@ -6,6 +6,7 @@ import { safeUnits, getMinimumSaleQuantity, getResolvedStockLimit, normalizeSale
 import { getProductItemCode, getSaleUnit, repriceCartLine, UNBOUNDED_STOCK_LIMIT } from '@/features/pos/lib/pos-domain/pos-domain-pricing';
 import { buildPosLineKey, isServiceProduct, posLineNotesMatch, uniquePosLineKey, type AddPosItemOptions } from '@/features/pos/lib/pos-domain/pos-domain-line-keys';
 import { isWeightedSaleUnit } from '@/features/pos/lib/pos-domain/pos-domain-sync-units';
+import { invertedBaseUnitMessage } from '@/shared/utils/unit-name';
 
 export function addPosItem(cart: PosItem[], product: Product, options: AddPosItemOptions) {
   // INV-REST-FNB-TRUTH-2 (R-I11): 86 is enforced at the add, not at
@@ -14,7 +15,12 @@ export function addPosItem(cart: PosItem[], product: Product, options: AddPosIte
   if (options.eightySixedProductIds?.some((id) => String(id) === String(product.id))) {
     throw new Error(`الصنف ${product.name} غير متاح حالياً (86) — تم استبعاده من البيع.`);
   }
-  const unit = safeUnits(product).find((entry) => entry.id === options.unitId) || getSaleUnit(product);
+  const units = safeUnits(product);
+  const unit = units.find((entry) => entry.id === options.unitId) || getSaleUnit(product);
+  // R11 D2: refuse a smaller-than-base unit before any stock check,
+  // naming the inverted base data instead of a stock shortage.
+  const invertedMessage = invertedBaseUnitMessage(units, unit);
+  if (invertedMessage) throw new Error(invertedMessage);
   // SPICE-PKG3 (b): derive weighed from the SELECTED SALE UNIT, not
   // from the entry path — tile taps, text search and quick-add never
   // pass isWeighted, so a kg line was treated as a piece line and
@@ -156,8 +162,13 @@ export function changePosLineUnit(
 ): { cart: PosItem[]; lineKey: string } {
   const line = cart.find((item) => item.lineKey === lineKey);
   if (!line) throw new Error('السطر غير موجود في السلة.');
-  const nextUnit = safeUnits(product).find((entry) => String(entry.id || entry.name || '') === String(nextUnitId || ''));
+  const units = safeUnits(product);
+  const nextUnit = units.find((entry) => String(entry.id || entry.name || '') === String(nextUnitId || ''));
   if (!nextUnit) throw new Error('الوحدة غير متاحة لهذا الصنف.');
+  // R11 D2: same inverted-base refusal on the switch path, before
+  // the re-add reaches its stock check.
+  const invertedMessage = invertedBaseUnitMessage(units, nextUnit);
+  if (invertedMessage) throw new Error(invertedMessage);
   if (String(line.unitId || line.unitName || '') === String(nextUnit.id || nextUnit.name || '')) return { cart, lineKey };
   if (/::combo-[^:]+$/.test(String(line.lineKey || ''))) {
     throw new Error('لا يمكن تغيير وحدة صنف ضمن وجبة مجمعة — احذف السطر وأعد إضافته بالوحدة المطلوبة.');

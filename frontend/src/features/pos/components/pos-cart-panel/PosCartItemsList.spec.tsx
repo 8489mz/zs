@@ -227,6 +227,49 @@ describe('PosCartItemsList', () => {
     expect(onLineUnitChange).toHaveBeenCalledWith('line-1', 'u-carton');
   });
 
+  /* R11 D2: on inverted base data (carton base, bottle extra) the
+   * picker disables the smaller-than-base bottle option instead of
+   * offering a switch the domain guard must refuse; the carton
+   * itself stays selectable. */
+  it('disables the smaller-than-base unit in the picker on inverted data', () => {
+    render(
+      <PosCartItemsList
+        cart={[{ ...cart[0], name: 'باربيكان شعير', qty: 1, price: 660, unitId: 'u-carton', unitName: 'كرتونة' }]}
+        products={[
+          {
+            id: 'p1',
+            name: 'باربيكان شعير',
+            barcode: '37728',
+            categoryId: '',
+            supplierId: '',
+            costPrice: 500,
+            retailPrice: 660,
+            stock: 15,
+            minStock: 0,
+            units: [
+              { id: 'u-carton', name: 'كرتونة', multiplier: 1, barcode: '37728', isBaseUnit: true, isSaleUnit: true, isPurchaseUnit: true },
+              { id: 'u-bottle', name: 'زجاجة', multiplier: 24, barcode: '37728-B', isBaseUnit: false, isSaleUnit: false, isPurchaseUnit: false },
+            ],
+          } as any,
+        ]}
+        lastAddedLineKey=""
+        selectedLineKey=""
+        canApplyDiscount
+        onQtyChange={vi.fn()}
+        onLineUnitChange={vi.fn()}
+        onRemoveItem={vi.fn()}
+        onSelectLine={vi.fn()}
+        onItemNoteChange={vi.fn()}
+      />,
+    );
+
+    const picker = screen.getByLabelText(/وحدة البيع/) as HTMLSelectElement;
+    const options = Array.from(picker.options);
+    expect(options.map((option) => option.textContent)).toEqual(['كرتونة', 'زجاجة']);
+    expect(options[0].disabled).toBe(false);
+    expect(options[1].disabled).toBe(true);
+  });
+
   it('does not render the unit picker without the handler or for a single-unit product', () => {
     render(
       <PosCartItemsList
