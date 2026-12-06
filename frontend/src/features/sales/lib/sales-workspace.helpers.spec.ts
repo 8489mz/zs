@@ -6,7 +6,8 @@
  * through this helper. */
 import { describe, expect, it, vi } from 'vitest';
 import * as posPrinting from '@/lib/pos-printing';
-import { printSaleDocument } from './sales-workspace.helpers';
+import { getSalePaymentLabel, printSaleDocument } from './sales-workspace.helpers';
+import { paymentLabel } from '@/lib/pos-printing/shared';
 import type { Sale } from '@/types/domain';
 
 const fakeSale = {
@@ -40,5 +41,16 @@ describe('printSaleDocument', () => {
       expect.objectContaining({ pageSize: 'a4', isReprint: true }),
     );
     printSpy.mockRestore();
+  });
+});
+
+describe('getSalePaymentLabel / paymentLabel instapay channels', () => {
+  it('labels bank_transfer as InstaPay and vodafone_cash as فودافون كاش', () => {
+    const sale = (paymentChannel: string) =>
+      ({ ...fakeSale, paymentType: 'instapay', paymentChannel }) as unknown as Sale;
+    expect(getSalePaymentLabel(sale('bank_transfer'))).toBe('InstaPay');
+    expect(getSalePaymentLabel(sale('vodafone_cash'))).toBe('فودافون كاش');
+    expect(paymentLabel('bank_transfer')).toBe('InstaPay');
+    expect(paymentLabel('vodafone_cash')).toBe('فودافون كاش');
   });
 });

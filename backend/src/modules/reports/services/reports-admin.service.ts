@@ -66,6 +66,7 @@ export class ReportsAdminService {
       .select([
         't.id',
         't.txn_type',
+        't.payment_channel',
         't.amount',
         't.note',
         't.reference_type',

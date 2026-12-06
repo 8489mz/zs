@@ -3533,6 +3533,7 @@
     "cash": "Cash",
     "pos_cards": "POS & Cards",
     "online_gateways": "Online Store & Gateways",
+    "instapay": "InstaPay",
     "credit_sales": "Credit Sales",
     "no_sales_recorded_yet": "No sales or collections recorded yet",
     "no_sales_recorded_hint": "Payment method breakdowns (cash, cards, online, credit) will appear here once sales are completed.",

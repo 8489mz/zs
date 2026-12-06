@@ -34,18 +34,15 @@
  *    credit at its full total. Counting it as cash at full total
  *    would overstate cash, so the fix deliberately only treats a
  *    full-cash (`payment_type = 'cash'`) van sale as cash.
- * 6. R10-P1-11: a van Instapay / Vodafone Cash sale lands in the
- *    ONLINE bucket. The field-sale writer stores its tender channel
- *    as `bank_transfer` (Instapay) / `vodafone_cash`, with
- *    `paid_amount` at the full total, while the breakdown's online
- *    set was only the POS channels `wallet`/`instapay` — so the
- *    tender row counted 0 online and `paid_amount` zeroed the
- *    credit remainder: the sale read 0 in EVERY bucket. The online
- *    set now also names the van writer's two channels, in both the
- *    tender sum and the no-tender-row fallback (whose payment-type
- *    gate also admits the van `instapay`/`vodafone_cash` types).
- *    Read-side only, so rows already stored in those channels count
- *    without a writer change or a backfill.
+ * 6. A van Instapay / Vodafone Cash sale lands in the INSTAPAY
+ *    bucket, split out of online. The field-sale writer stores its
+ *    tender channel as `bank_transfer` (Instapay) / `vodafone_cash`,
+ *    with `paid_amount` at the full total; the instapay set names
+ *    `instapay`/`bank_transfer`/`vodafone_cash` in both the tender
+ *    sum and the no-tender-row fallback (whose payment-type gate
+ *    also admits the van `instapay`/`vodafone_cash` types), while
+ *    online is the `wallet` channel only. Read-side only, so rows
+ *    already stored in those channels count without a backfill.
  *
  * RED-PROVEN: before the fix case 1 reads cash 100 / credit 3,440.
  * Prospective only; PGlite only. NOT wired into critical-specs.json
@@ -78,7 +75,7 @@ const TZ = 'Africa/Cairo';
 const HOUR = 60 * 60 * 1000;
 
 type OverviewResult = {
-  paymentBreakdown: { cash: number; card: number; online: number; credit: number };
+  paymentBreakdown: { cash: number; card: number; online: number; instapay: number; credit: number };
 };
 
 async function overview(db: Kysely<Database>, query: Record<string, unknown>): Promise<OverviewResult> {
@@ -205,7 +202,7 @@ async function main(): Promise<void> {
       console.log('5. split van sale stays fully credit (known gap: no per-sale cash amount stored), passed');
     }
 
-    // 6. R10-P1-11: van Instapay / Vodafone Cash sales land ONLINE.
+    // 6. Van Instapay / Vodafone Cash sales land in INSTAPAY; wallet stays online.
     // Stored exactly as the field-sale writer stores them:
     // payment_type 'instapay' with tender channel 'bank_transfer',
     // payment_type 'vodafone_cash' with channel 'vodafone_cash',
@@ -219,26 +216,29 @@ async function main(): Promise<void> {
         (10, 't1', 'a1', 600, 0, 0, 0, 4, 1, 1, 1, '${at(19)}', 'posted', 600, 0, 'instapay', 'bank_transfer', 7, 9, 'van_sale', 'settled_to_bank'),
         (11, 't1', 'a1', 350, 0, 0, 0, 4, 1, 1, 1, '${at(20)}', 'posted', 350, 0, 'vodafone_cash', 'vodafone_cash', 7, 9, 'van_sale', 'settled_to_bank'),
         (12, 't1', 'a1', 200, 0, 0, 0, 4, 1, 1, 1, '${at(21)}', 'posted', 200, 0, 'instapay', 'bank_transfer', 7, 9, 'van_sale', 'settled_to_bank'),
-        (13, 't1', 'a1', 150, 0, 0, 0, NULL, 1, 1, 1, '${at(22)}', 'posted', 150, 0, 'cash', 'instapay', NULL, NULL, NULL, NULL)
+        (13, 't1', 'a1', 150, 0, 0, 0, NULL, 1, 1, 1, '${at(22)}', 'posted', 150, 0, 'cash', 'instapay', NULL, NULL, NULL, NULL),
+        (14, 't1', 'a1', 90, 0, 0, 0, NULL, 1, 1, 1, '${at(23)}', 'posted', 90, 0, 'cash', 'wallet', NULL, NULL, NULL, NULL)
     `);
     await pg.query(`
       INSERT INTO sale_payments (id, tenant_id, sale_id, amount, payment_channel) VALUES
         (6, 't1', 10, 600, 'bank_transfer'),
         (7, 't1', 11, 350, 'vodafone_cash'),
-        (8, 't1', 13, 150, 'instapay')
+        (8, 't1', 13, 150, 'instapay'),
+        (9, 't1', 14, 90, 'wallet')
     `);
     {
       const result = await overview(db, { branchId: 1, locationId: 1 });
       assert.equal(
-        result.paymentBreakdown.online,
+        result.paymentBreakdown.instapay,
         1300,
         'van Instapay 600 (bank_transfer tender) + Vodafone Cash 350 + no-tender Instapay 200 + POS Instapay 150',
       );
+      assert.equal(result.paymentBreakdown.online, 90, 'online is the wallet channel only');
       assert.equal(result.paymentBreakdown.cash, 3730, 'online sales add no cash');
       assert.equal(result.paymentBreakdown.card, 1100, 'online sales add no card');
       assert.equal(result.paymentBreakdown.credit, 3060, 'online sales add no credit');
       console.log(
-        '6. van Instapay/Vodafone Cash read online 1,300, cash/card/credit unchanged (pre-fix: online 150, the van sales read 0 everywhere), passed',
+        '6. van Instapay/Vodafone Cash read instapay 1,300, wallet online 90, cash/card/credit unchanged, passed',
       );
     }
 

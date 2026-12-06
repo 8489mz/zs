@@ -43,7 +43,8 @@ export function paymentLabel(paymentType: PaymentType, paymentChannel: string) {
   if (paymentType === 'credit') return 'آجل';
   if (paymentChannel === 'mixed') return 'مختلط';
   if (paymentChannel === 'wallet') return 'محفظة إلكترونية';
-  if (paymentChannel === 'instapay') return 'InstaPay';
+  if (paymentChannel === 'instapay' || paymentChannel === 'bank_transfer') return 'InstaPay';
+  if (paymentChannel === 'vodafone_cash') return 'فودافون كاش';
   if (paymentChannel === 'card') return 'فيزا';
   return 'نقدي';
 }

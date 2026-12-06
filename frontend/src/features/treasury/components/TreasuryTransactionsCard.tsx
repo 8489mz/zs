@@ -8,7 +8,7 @@ import { QueryFeedback } from '@/shared/components/query-feedback';
 import { PaginationControls } from '@/shared/components/pagination-controls';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { SINGLE_STORE_MODE } from '@/config/product-scope';
-import { formatScopeLabel, formatTreasuryType, type TreasuryTransactionFilter, type TreasuryTransactionRow } from '@/features/treasury/lib/treasury-page.helpers';
+import { formatScopeLabel, formatTreasuryChannel, formatTreasuryType, type TreasuryTransactionFilter, type TreasuryTransactionRow } from '@/features/treasury/lib/treasury-page.helpers';
 
 export function TreasuryTransactionsCard({ search, onSearchChange, txnFilter, onTxnFilterChange, onReset, onExport, onPrint, isExporting, transactionsQuery, transactionRows, transactionPagination, txnPageSize, setTxnPage, setTxnPageSize }: {
   search: string;
@@ -43,6 +43,7 @@ export function TreasuryTransactionsCard({ search, onSearchChange, txnFilter, on
       <QueryFeedback isLoading={transactionsQuery.isLoading} isError={transactionsQuery.isError} error={transactionsQuery.error} isEmpty={!transactionPagination?.totalItems} loadingText={t('treasury.loading_treasury', 'جاري تحميل الخزينة...')} errorTitle={t('treasury.error_loading', 'تعذر تحميل حركات الخزينة')} emptyTitle={t('treasury.empty_title', 'لا توجد حركات خزينة حاليًا')} emptyHint={t('treasury.empty_hint', 'ستظهر هنا الحركات المالية بعد التسجيل أو تغيير الفلاتر.')}>
         <DataTable rows={transactionRows} columns={[
           { key: 'type', header: t('treasury.col_type', 'النوع'), cell: (row: TreasuryTransactionRow) => formatTreasuryType(row.txnType || row.type) },
+          { key: 'channel', header: t('treasury.col_channel', 'قناة الدفع'), cell: (row: TreasuryTransactionRow) => formatTreasuryChannel(row.paymentChannel) },
           { key: 'amount', header: t('treasury.col_amount', 'المبلغ'), cell: (row: TreasuryTransactionRow) => formatCurrency(Number(row.amount || 0)) },
           { key: 'note', header: t('treasury.col_note', 'البيان'), cell: (row: TreasuryTransactionRow) => row.note || '—' },
           { key: 'ref', header: t('treasury.col_ref', 'المرجع'), cell: (row: TreasuryTransactionRow) => formatTreasuryType(row.referenceType) },

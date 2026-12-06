@@ -13,7 +13,8 @@ export function paymentLabel(value?: string, cardScheme?: string) {
   if (normalized === 'cash') return 'نقدي';
   if (normalized === 'card') return 'بطاقة / فيزا';
   if (normalized === 'wallet') return 'محفظة إلكترونية';
-  if (normalized === 'instapay') return 'InstaPay';
+  if (normalized === 'instapay' || normalized === 'bank_transfer') return 'InstaPay';
+  if (normalized === 'vodafone_cash') return 'فودافون كاش';
   if (normalized === 'credit') return 'آجل';
   if (normalized === 'mixed') return 'مختلط';
   return value || 'نقدي';

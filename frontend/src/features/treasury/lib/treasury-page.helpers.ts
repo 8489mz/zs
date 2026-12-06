@@ -8,6 +8,7 @@ export type TreasuryTransactionFilter = 'all' | 'in' | 'out' | 'expense' | 'toda
 export interface TreasuryTransactionRow {
   txnType?: string;
   type?: string;
+  paymentChannel?: string;
   amount?: number | string;
   referenceType?: string;
   note?: string;
@@ -76,8 +77,22 @@ export function formatTreasuryType(type?: string) {
     'service': 'خدمات',
     'hr_advance': 'سلفة موظف',
     'hr_payroll': 'مرتبات موظفين',
+    'rep_cash_remittance': 'توريد نقدية مندوب',
   };
   return map[type] || labelInternalCode(type);
+}
+
+export function formatTreasuryChannel(channel?: string) {
+  const map: Record<string, string> = {
+    cash: 'نقدي',
+    card: 'بطاقة',
+    wallet: 'محفظة إلكترونية',
+    instapay: 'إنستاباي',
+    bank_transfer: 'إنستاباي',
+    vodafone_cash: 'فودافون كاش',
+    bank: 'بنكي',
+  };
+  return channel ? map[channel] || channel : '—';
 }
 
 export function exportTransactionCsv(rows: TreasuryTransactionRow[]) {

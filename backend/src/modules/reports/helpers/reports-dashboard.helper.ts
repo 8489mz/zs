@@ -470,7 +470,7 @@ export function buildBlindedCashierDashboardOverview(range: { from: string; to: 
       trends: { sales: [], purchases: [] },
       activeOffers: 0,
     }),
-    paymentBreakdown: { cash: 0, card: 0, online: 0, credit: 0 },
+    paymentBreakdown: { cash: 0, card: 0, online: 0, instapay: 0, credit: 0 },
   };
 }
 

@@ -4,6 +4,7 @@ import { toMoney } from './reports-math.helper';
 export type TreasuryTransactionRow = {
   id?: number | string | null;
   txn_type?: string | null;
+  payment_channel?: string | null;
   amount?: number | string | null;
   note?: string | null;
   reference_type?: string | null;
@@ -34,6 +35,7 @@ export function mapTreasuryTransactions(rows: TreasuryTransactionRow[]) {
   return rows.map((row) => ({
     id: String(row.id ?? ''),
     type: row.txn_type || '',
+    paymentChannel: row.payment_channel || '',
     amount: Number(row.amount || 0),
     note: row.note || '',
     referenceType: row.reference_type || '',

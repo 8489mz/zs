@@ -20,6 +20,7 @@ const PAYMENT_COLORS = {
   cash: '#170e5e',      // كاش - كحلي ملكي
   card: '#2563eb',      // بطاقات وفيزا POS - أزرق بنكي
   online: '#059669',    // متجر إلكتروني وبوابات - أخضر زمردي
+  instapay: '#7c3aed',  // إنستاباي - بنفسجي
   credit: '#d97706',    // مبيعات آجلة - عنبري
 };
 
@@ -55,13 +56,15 @@ export function ExecutiveBiGrid({ overviewData, managerData, isLoading = false }
       cash: Math.max(0, Number(amounts?.cash || 0)),
       card: Math.max(0, Number(amounts?.card || 0)),
       online: Math.max(0, Number(amounts?.online || 0)),
+      instapay: Math.max(0, Number(amounts?.instapay || 0)),
       credit: Math.max(0, Number(amounts?.credit || 0)),
     };
-    const total = values.cash + values.card + values.online + values.credit;
+    const total = values.cash + values.card + values.online + values.instapay + values.credit;
     const items = [
       { name: t('dashboard.cash', 'نقدي (كاش)'), value: values.cash, color: PAYMENT_COLORS.cash },
       { name: t('dashboard.pos_cards', 'بطاقات وماكينات POS'), value: values.card, color: PAYMENT_COLORS.card },
       { name: t('dashboard.online_gateways', 'متجر وبوابات إلكترونية'), value: values.online, color: PAYMENT_COLORS.online },
+      { name: t('dashboard.instapay', 'إنستاباي'), value: values.instapay, color: PAYMENT_COLORS.instapay },
       { name: t('dashboard.credit_sales', 'مبيعات آجلة (ذمم)'), value: values.credit, color: PAYMENT_COLORS.credit },
     ].map((entry) => ({ ...entry, percentage: total > 0 ? Math.round(entry.value / total * 100) : 0 }));
     return { hasData: total > 0, total, items };

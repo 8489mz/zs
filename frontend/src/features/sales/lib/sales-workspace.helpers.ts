@@ -32,7 +32,8 @@ export function getSalePaymentLabel(sale?: Sale | null) {
   if (sale.paymentChannel === 'mixed') return i18n.t('sales.e52ef9', 'مختلط');
   if (sale.paymentChannel === 'card') return i18n.t('pos.card', 'فيزا');
   if (sale.paymentChannel === 'wallet') return i18n.t('pos.wallet', 'محفظة إلكترونية');
-  if (sale.paymentChannel === 'instapay') return i18n.t('pos.instapay', 'InstaPay');
+  if (sale.paymentChannel === 'instapay' || sale.paymentChannel === 'bank_transfer') return i18n.t('pos.instapay', 'InstaPay');
+  if (sale.paymentChannel === 'vodafone_cash') return 'فودافون كاش';
   return i18n.t('pos.cash', 'نقدي');
 }
 

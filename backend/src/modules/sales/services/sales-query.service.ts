@@ -128,6 +128,9 @@ export class SalesQueryService {
         sql<number>`COALESCE(SUM(CASE WHEN s.payment_type = 'credit' OR s.payment_channel = 'credit' THEN s.total ELSE 0 END) OVER(), 0)`.as(
           'agg_credit_total',
         ),
+        sql<number>`COALESCE(SUM(CASE WHEN s.payment_channel IN ('instapay', 'bank_transfer') OR s.payment_type = 'instapay' THEN s.total ELSE 0 END) OVER(), 0)`.as(
+          'agg_instapay_total',
+        ),
         sql<number>`COALESCE(SUM(CASE WHEN s.status = 'cancelled' THEN 1 ELSE 0 END) OVER(), 0)`.as(
           'agg_cancelled_count',
         ),
@@ -184,7 +187,18 @@ export class SalesQueryService {
         qb = qb.where('s.payment_channel', '=', 'card');
       } else if (filter === 'credit') {
         qb = qb.where((eb) => eb.or([eb('s.payment_type', '=', 'credit'), eb('s.payment_channel', '=', 'credit')]));
-      } else if (filter === 'wallet' || filter === 'instapay' || filter === 'mixed') {
+      } else if (filter === 'instapay') {
+        qb = qb.where((eb) =>
+          eb.or([eb('s.payment_channel', 'in', ['instapay', 'bank_transfer']), eb('s.payment_type', '=', 'instapay')]),
+        );
+      } else if (filter === 'wallet') {
+        qb = qb.where((eb) =>
+          eb.or([
+            eb('s.payment_channel', 'in', ['wallet', 'vodafone_cash']),
+            eb('s.payment_type', 'in', ['wallet', 'vodafone_cash']),
+          ]),
+        );
+      } else if (filter === 'mixed') {
         qb = qb.where('s.payment_channel', '=', filter);
       } else if (filter === 'cancelled') {
         qb = qb.where('s.status', '=', 'cancelled');
@@ -390,6 +404,11 @@ export class SalesQueryService {
         ? 0
         : baseSales.length > 0
           ? roundMoney(Number(firstRow.agg_credit_total || 0), digits)
+          : 0,
+      instapayTotal: isBlindCashier
+        ? 0
+        : baseSales.length > 0
+          ? roundMoney(Number(firstRow.agg_instapay_total || 0), digits)
           : 0,
       cancelledCount: isBlindCashier ? 0 : baseSales.length > 0 ? Number(firstRow.agg_cancelled_count || 0) : 0,
     };

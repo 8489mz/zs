@@ -161,7 +161,7 @@ export type DashboardOverviewPayload = {
    */
   todaySummary?: ReportSummary;
   /** Actual posting-time tender totals and remaining credit, for the selected period. */
-  paymentBreakdown?: { cash: number; card: number; online: number; credit: number };
+  paymentBreakdown?: { cash: number; card: number; online: number; instapay: number; credit: number };
   stats: {
     productsCount: number;
     customersCount: number;

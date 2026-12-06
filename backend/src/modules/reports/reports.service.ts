@@ -645,15 +645,13 @@ export class ReportsService {
     // its full total as cash (van_cash_amount) and is treated as paid
     // in the credit remainder. A split van sale is deliberately NOT
     // promoted: its cash leg lives only in the trip's cash_collected,
-    // so no per-sale cash amount exists to count. R10-P1-11: the van writer
-    // stores Instapay as channel 'bank_transfer' and Vodafone Cash as
-    // 'vodafone_cash', so the online set also names those two channels (tender
-    // sum + no-tender fallback, whose type gate admits 'instapay'/
-    // 'vodafone_cash'); otherwise such a sale read 0 in every bucket.
-    // Read-side only: stored rows count with no backfill.
+    // so no per-sale cash amount exists to count. The instapay bucket
+    // takes channels 'instapay'/'bank_transfer'/'vodafone_cash' (the van
+    // writer's stored channels; tender sum + no-tender fallback, whose
+    // type gate admits 'instapay'/'vodafone_cash'), online is 'wallet' only.
     const breakdownResult = await sql<{
       cash: number | string; card: number | string;
-      online: number | string; credit: number | string;
+      online: number | string; instapay: number | string; credit: number | string;
     }>`
       with scoped_sales as (
         select id, total, paid_amount, store_credit_used, payment_type, payment_channel, customer_id, van_trip_id, collection_status,
@@ -671,7 +669,8 @@ export class ReportsService {
           sum(sp.amount) as paid,
           sum(case when sp.payment_channel = 'cash' then sp.amount else 0 end) as cash,
           sum(case when sp.payment_channel = 'card' then sp.amount else 0 end) as card,
-          sum(case when sp.payment_channel in ('wallet', 'instapay', 'vodafone_cash', 'bank_transfer') then sp.amount else 0 end) as online
+          sum(case when sp.payment_channel = 'wallet' then sp.amount else 0 end) as online,
+          sum(case when sp.payment_channel in ('instapay', 'bank_transfer', 'vodafone_cash') then sp.amount else 0 end) as instapay
         from sale_payments sp
         join scoped_sales s on s.id = sp.sale_id
         where sp.tenant_id = ${tenantId}
@@ -693,7 +692,8 @@ export class ReportsService {
       select
         coalesce(sum(coalesce(t.cash, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel = 'cash' then greatest(coalesce(s.paid_amount, 0), coalesce(s.van_cash_amount, 0)) else 0 end)), 0) as cash,
         coalesce(sum(coalesce(t.card, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel = 'card' then s.paid_amount else 0 end)), 0) as card,
-        coalesce(sum(coalesce(t.online, case when t.sale_id is null and s.payment_type in ('cash', 'instapay', 'vodafone_cash') and s.payment_channel in ('wallet', 'instapay', 'vodafone_cash', 'bank_transfer') then s.paid_amount else 0 end)), 0) as online,
+        coalesce(sum(coalesce(t.online, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel = 'wallet' then s.paid_amount else 0 end)), 0) as online,
+        coalesce(sum(coalesce(t.instapay, case when t.sale_id is null and s.payment_type in ('cash', 'instapay', 'vodafone_cash') and s.payment_channel in ('instapay', 'bank_transfer', 'vodafone_cash') then s.paid_amount else 0 end)), 0) as instapay,
         coalesce(sum(case when s.customer_id is not null
           then greatest(0, s.total - coalesce(s.store_credit_used, 0)
             - greatest(coalesce(s.paid_amount, 0), coalesce(t.paid, 0), coalesce(s.van_cash_amount, 0))
@@ -707,6 +707,7 @@ export class ReportsService {
       cash: Number(breakdown?.cash || 0),
       card: Number(breakdown?.card || 0),
       online: Number(breakdown?.online || 0),
+      instapay: Number(breakdown?.instapay || 0),
       credit: Number(breakdown?.credit || 0),
     };
 

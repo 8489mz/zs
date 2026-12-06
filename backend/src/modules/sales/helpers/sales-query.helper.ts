@@ -10,6 +10,7 @@ type SaleListSummary = {
   todaySalesTotal: number;
   cashTotal: number;
   creditTotal: number;
+  instapayTotal: number;
   cancelledCount: number;
   cashiers: string[];
   topCustomers: Array<{ name: string; total: number; count: number }>;
@@ -179,9 +180,14 @@ export function filterSales(rows: SaleRow[], query: Record<string, unknown>): Sa
       case 'credit':
         return paymentType === 'credit' || channel === 'credit';
       case 'wallet':
-        return channel === 'wallet';
+        return (
+          channel === 'wallet' ||
+          channel === 'vodafone_cash' ||
+          paymentType === 'wallet' ||
+          paymentType === 'vodafone_cash'
+        );
       case 'instapay':
-        return channel === 'instapay';
+        return channel === 'instapay' || channel === 'bank_transfer' || paymentType === 'instapay';
       case 'mixed':
         return channel === 'mixed';
       case 'cancelled':
@@ -247,6 +253,17 @@ export function summarizeSales(rows: SaleRow[], digits: MoneyDigits = 2, todayKe
     ),
     creditTotal: roundMoney(
       rows.filter((row) => row.paymentType === 'credit').reduce((sum, row) => sum + Number(row.total || 0), 0),
+      digits,
+    ),
+    instapayTotal: roundMoney(
+      rows
+        .filter(
+          (row) =>
+            row.paymentChannel === 'instapay' ||
+            row.paymentChannel === 'bank_transfer' ||
+            row.paymentType === 'instapay',
+        )
+        .reduce((sum, row) => sum + Number(row.total || 0), 0),
       digits,
     ),
     cancelledCount: rows.filter((row) => row.status === 'cancelled').length,

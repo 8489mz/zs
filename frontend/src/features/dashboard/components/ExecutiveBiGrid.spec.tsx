@@ -133,4 +133,13 @@ describe('ExecutiveBiGrid Component', () => {
 
     expect(screen.getByText('آخر 30 يوم')).toBeInTheDocument();
   });
+
+  it('renders the إنستاباي item from the instapay breakdown bucket', () => {
+    const overview: DashboardOverviewPayload = {
+      ...mockOverview,
+      paymentBreakdown: { cash: 100, card: 0, online: 90, instapay: 1300, credit: 0 },
+    };
+    render(<ExecutiveBiGrid overviewData={overview} managerData={null} />);
+    expect(screen.getByText('إنستاباي')).toBeInTheDocument();
+  });
 });

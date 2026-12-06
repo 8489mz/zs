@@ -13,6 +13,7 @@ export interface SalesListSummary {
   todaySalesTotal: number;
   cashTotal: number;
   creditTotal: number;
+  instapayTotal: number;
   cancelledCount: number;
   cashiers: string[];
   topCustomers: Array<{ name: string; total: number; count: number }>;
@@ -46,6 +47,7 @@ const defaultSummary: SalesListSummary = {
   todaySalesTotal: 0,
   cashTotal: 0,
   creditTotal: 0,
+  instapayTotal: 0,
   cancelledCount: 0,
   cashiers: [],
   topCustomers: [],

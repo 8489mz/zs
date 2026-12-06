@@ -139,6 +139,7 @@ export interface TreasuryTransaction {
   id: string;
   txnType: string;
   type?: string;
+  paymentChannel?: string;
   amount: number;
   note: string;
   referenceType?: string;
