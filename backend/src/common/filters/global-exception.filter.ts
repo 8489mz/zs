@@ -108,8 +108,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
      * stale tab whose resolver reads only payload.message/code —
      * names the specific refusal instead of the generic sentence
      * (live bafc4d22 follow-up: box still generic). */
-    const bodyRecord =
-      body && typeof body === 'object' ? (body as { message?: unknown; code?: unknown }) : null;
+    const bodyRecord = body && typeof body === 'object' ? (body as { message?: unknown; code?: unknown }) : null;
     response.status(status).json({
       statusCode: status,
       message: typeof bodyRecord?.message === 'string' ? bodyRecord.message : undefined,
