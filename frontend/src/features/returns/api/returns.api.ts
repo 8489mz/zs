@@ -108,8 +108,13 @@ export const returnsApi = {
       body: JSON.stringify(payload),
     }),
   getReturnOperationStatus: (idempotencyKey: string) =>
-    http<{ status: string; documentId?: string | null; response?: unknown }>(
-      `/api/operations/${encodeURIComponent('POST:/api/returns')}/${encodeURIComponent(idempotencyKey)}/status`),
+    http<{
+      status: string;
+      operationType?: string;
+      documentId?: string | null;
+      errorCode?: string | null;
+      response?: unknown;
+    }>(`/api/operations/${encodeURIComponent('POST:/api/returns')}/${encodeURIComponent(idempotencyKey)}/status`),
   create: (payload: unknown, headers?: Record<string, string>) => http('/api/returns', {
     method: 'POST',
     headers: {

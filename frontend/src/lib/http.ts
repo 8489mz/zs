@@ -141,20 +141,29 @@ function extractCode(payload: unknown): string | undefined {
 
   const candidate = payload as {
     code?: unknown;
+    errorCode?: unknown;
     error?: unknown;
     details?: unknown;
+    response?: unknown;
   };
 
   /* INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: a generic outer
-   * code must not shadow the specific refusal code nested inside. */
+   * code must not shadow the specific refusal code nested inside,
+   * including the operations-status payload's `response` object and
+   * its sibling `errorCode`. */
   const own =
-    typeof candidate.code === 'string' && candidate.code.trim() ? candidate.code.trim() : undefined;
+    typeof candidate.code === 'string' && candidate.code.trim()
+      ? candidate.code.trim()
+      : typeof candidate.errorCode === 'string' && candidate.errorCode.trim()
+        ? candidate.errorCode.trim()
+        : undefined;
   const nestedError = extractCode(candidate.error);
   const nestedDetails = extractCode(candidate.details);
-  const specific = [own, nestedError, nestedDetails].find(
+  const nestedResponse = extractCode(candidate.response);
+  const specific = [own, nestedError, nestedDetails, nestedResponse].find(
     (code) => code && !['HTTP_ERROR', 'UNKNOWN_ERROR'].includes(code.toUpperCase()),
   );
-  return specific || own || nestedError || nestedDetails;
+  return specific || own || nestedError || nestedDetails || nestedResponse;
 }
 
 function buildErrorMessage(payload: unknown, fallback: string) {

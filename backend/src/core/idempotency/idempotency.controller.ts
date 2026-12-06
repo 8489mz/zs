@@ -79,6 +79,11 @@ export class IdempotencyController {
       status: execution.status,
       operationType: execution.operation_type,
       documentId: execution.document_id,
+      // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: the stored
+      // refusal code rides beside its response payload so the
+      // returns workspace can name the exact refusal even when the
+      // original POST error surfaced only generically.
+      errorCode: execution.error_code,
       response: execution.response_payload ? JSON.parse(execution.response_payload) : undefined,
     };
 

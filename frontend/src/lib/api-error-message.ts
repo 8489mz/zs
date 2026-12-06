@@ -73,8 +73,9 @@ function collectErrorFields(error: unknown): { messages: string[]; codes: string
     seen.add(value);
     const message = firstNonEmpty(value.message);
     if (message) messages.push(message);
-    const code = firstNonEmpty(value.code);
+    const code = firstNonEmpty(value.code, value.errorCode);
     if (code) codes.push(code);
+    visit(value.response, depth + 1);
     visit((value.response as AnyRecord | undefined)?.data, depth + 1);
     visit(value.error, depth + 1);
     visit(value.details, depth + 1);

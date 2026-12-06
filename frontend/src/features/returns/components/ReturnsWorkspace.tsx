@@ -32,7 +32,12 @@ import { useDebouncedValue } from '@/shared/hooks/use-debounced-value';
 import { remainingInvoiceLineQuantity, isSelectedReturnQuantityValid, toggleReturnLineSelection } from '@/features/returns/lib/return-remaining-quantity';
 import { findReturnInRegisterOrRadar } from '@/features/returns/lib/return-radar-selection';
 import { buildReturnRegisterExportQuery } from '@/features/returns/lib/return-register-export-query';
-import { mayReleaseReturnIdempotencyKey, wasReturnCommitted } from '@/features/returns/lib/return-submission-recovery';
+import {
+  mayReleaseReturnIdempotencyKey,
+  resolveReturnSubmissionError,
+  wasReturnCommitted,
+  type ReturnOperationStatus,
+} from '@/features/returns/lib/return-submission-recovery';
 import { toast } from '@/shared/components/system-alert';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -367,8 +372,9 @@ export function ReturnsWorkspace() {
       } catch (error) {
         let status = 'unknown';
         let documentId: string | null | undefined;
+        let operation: ReturnOperationStatus | undefined;
         try {
-          const operation = await returnsApi.getReturnOperationStatus(attempt.key);
+          operation = await returnsApi.getReturnOperationStatus(attempt.key);
           status = operation.status;
           documentId = operation.documentId;
         } catch {
@@ -382,7 +388,7 @@ export function ReturnsWorkspace() {
         if (mayReleaseReturnIdempotencyKey(httpStatus, status)) {
           returnAttempt.current = null;
           setReturnOutcomeUncertain(false);
-          throw error;
+          throw resolveReturnSubmissionError(error, operation);
         }
         setReturnOutcomeUncertain(true);
         throw new Error('نتيجة المرتجع غير مؤكدة. لا تنشئ مرتجعًا جديدًا؛ أعد تأكيد نفس الطلب للتحقق من حالته');

@@ -227,4 +227,37 @@ describe('getFriendlyApiErrorMessage — by-design return refusals name the reas
       'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
     );
   });
+
+  /* Live e2dda1c follow-up: ReturnsWorkspace checks the operation
+   * status after POST /api/returns fails. The status endpoint's
+   * exact payload nests the stored refusal under `response` (not
+   * axios-style `response.data`), with the stored error code beside
+   * it. That payload must name the refusal even when the original
+   * POST ApiError reached the workspace as only the generic
+   * sentence — otherwise the release/rethrow branch discards the
+   * one specific reason the status check just returned. */
+  it('surfaces the refusal from the operations-status response payload', () => {
+    const operationStatus = {
+      status: 'failed',
+      operationType: 'POST:/api/returns',
+      documentId: null,
+      errorCode: 'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
+      response: {
+        message:
+          'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب',
+        code: 'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
+      },
+    };
+    expect(getFriendlyApiErrorMessage(operationStatus, GENERIC)).toBe(
+      'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
+    );
+    const apiError = Object.assign(new Error(GENERIC), {
+      status: 400,
+      code: 'HTTP_ERROR',
+      details: operationStatus,
+    });
+    expect(getFriendlyApiErrorMessage(apiError, GENERIC)).toBe(
+      'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
+    );
+  });
 });
