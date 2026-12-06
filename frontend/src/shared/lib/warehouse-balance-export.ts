@@ -58,7 +58,7 @@ export type WarehouseBalanceExportMode = 'balance' | 'short';
 
 export function groupWarehouseBalances(
   rows: WarehouseBalanceRow[],
-  selected?: { locationId: string; locationName?: string; mode?: WarehouseBalanceExportMode },
+  selected?: { locationId?: string; locationName?: string; mode?: WarehouseBalanceExportMode },
 ): WarehouseBalanceGroup[] {
   const mode = selected?.mode || 'balance';
   const groups = new Map<string, WarehouseBalanceGroup>();
@@ -164,10 +164,26 @@ export function buildWarehouseBalanceExcelRows(
   return rows;
 }
 
+export interface WarehouseBalanceCatalogProduct {
+  id?: string | number | null;
+  name?: string | null;
+  categoryId?: string | number | null;
+  categoryName?: string | null;
+  category?: string | null;
+  supplierName?: string | null;
+  supplier?: string | null;
+  costPrice?: number | string | null;
+  cost?: number | string | null;
+  minStock?: number | string | null;
+  min_stock_qty?: number | string | null;
+  stock?: number | string | null;
+  stockQty?: number | string | null;
+}
+
 // Adapter for the warehouses screens, which hold the product catalog
 // plus per-location stock rows instead of report rows.
 export function buildWarehouseBalanceRowsFromCatalog(
-  products: Array<Record<string, unknown>>,
+  products: WarehouseBalanceCatalogProduct[],
   stocks: Array<{ productId: string | number; locationId: string | number; qty: number | string }>,
   locations: Array<{ id: string | number; name: string; branchName?: string }>,
   categoryNameById?: Map<string, string>,
