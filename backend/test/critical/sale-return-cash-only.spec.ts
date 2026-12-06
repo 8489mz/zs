@@ -54,6 +54,18 @@ reuses):
 - Case 4: a return of an unpaid credit sale still reverses the
   receivable only ([{receivable 100}], journal 1130 Cr 100) —
   no cash is handed for goods never paid for; treasury moves 0.
+- Case 5: the generic /returns path on a PAID sale linked to a
+  SETTLED van trip refuses the allocated cash leg with
+  RETURN_CASH_REFUND_AFTER_SETTLEMENT (400) — the same refusal
+  the field-return approval already gives — and writes zero
+  return / treasury / journal / stock-movement rows (the cash
+  was delivered to the safe at settlement).
+- Case 6: the same settled-trip sale settled as store_credit
+  passes ([{store_credit 70}], treasury moves 0).
+- Case 7: an UNPAID sale on a settled trip passes receivable-only
+  ([{receivable 100}], treasury moves 0).
+- Case 8: a paid sale on an OPEN trip still refunds cash in full
+  ([{cash 70}], treasury -70).
 */
 
 const ADMIN = {
@@ -131,7 +143,9 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       delivery_fee_mode text, service_charge numeric DEFAULT 0, delivery_status text,
       delivery_rep_id bigint, collection_status text, order_type text,
       delivery_signature text, delivery_photo_url text, delivery_gps_lat numeric, delivery_gps_lng numeric,
-      delivery_notes text, settled_at timestamptz, settled_by bigint, updated_at timestamptz, sale_origin text);
+      delivery_notes text, settled_at timestamptz, settled_by bigint, updated_at timestamptz, sale_origin text, van_trip_id bigint);
+    CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, status text,
+      returns_amount numeric DEFAULT 0, updated_at timestamptz);
     CREATE TABLE sale_items (id bigint PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, product_id bigint,
       product_name text, qty numeric, unit_price numeric, line_total numeric, net_unit_price numeric,
       net_line_total numeric, allocated_discount numeric DEFAULT 0, allocated_tax numeric DEFAULT 0,
@@ -274,6 +288,17 @@ async function seedCreditSale(db: Kysely<Database>): Promise<number> {
   return 1;
 }
 
+/* Link sale 1 to van trip 7 in the given status. */
+async function attachTrip(db: Kysely<Database>, status: 'open' | 'settled'): Promise<void> {
+  await sql`INSERT INTO van_sales_trips VALUES (7, 't1', ${status}, 0, NOW())`.execute(db);
+  await sql`UPDATE sales SET van_trip_id = 7 WHERE id = 1`.execute(db);
+}
+
+async function countRows(db: Kysely<Database>, table: string): Promise<number> {
+  const row = await sql<{ c: string }>`SELECT COUNT(*) AS c FROM ${sql.table(table)}`.execute(db);
+  return Number(row.rows[0].c);
+}
+
 async function returnDoc(db: Kysely<Database>, id: number): Promise<any> {
   return db.selectFrom('return_documents').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
 }
@@ -316,6 +341,7 @@ async function createFullReturn(
   saleId: number,
   unitPrice: number,
   refundMethod: 'cash' | 'card',
+  settlementMode: 'refund' | 'store_credit' = 'refund',
 ): Promise<Record<string, unknown>> {
   const result = (await returns.createReturn(
     {
@@ -323,7 +349,7 @@ async function createFullReturn(
       invoiceId: saleId,
       note: 'spec return',
       items: [{ productId: 10, productName: 'Widget', qty: 1, saleItemId: 10 }],
-      settlementMode: 'refund',
+      settlementMode,
       refundMethod,
     } as never,
     ADMIN,
@@ -432,6 +458,97 @@ async function main(): Promise<void> {
       assert.equal(journal.get('1130')?.credit, 100);
       assert.equal(journal.get('1110'), undefined, 'no cash leg on an unpaid return');
       assert.equal(journal.get('1120'), undefined);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 5 — paid sale on a SETTLED van trip, generic /returns
+  // path: the allocated cash leg is refused with the dedicated
+  // code and nothing is written (restock rolls back too).
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedSplitSale(db);
+      await attachTrip(db, 'settled');
+      const returns = makeServices(db);
+      await assert.rejects(
+        returns.createReturn(
+          {
+            type: 'sale',
+            invoiceId: 1,
+            note: 'spec return',
+            items: [{ productId: 10, productName: 'Widget', qty: 1, saleItemId: 10 }],
+            settlementMode: 'refund',
+            refundMethod: 'cash',
+          } as never,
+          ADMIN,
+        ),
+        (error: any) => {
+          assert.equal(error?.code, 'RETURN_CASH_REFUND_AFTER_SETTLEMENT');
+          assert.equal(error?.statusCode, 400);
+          return true;
+        },
+      );
+      assert.equal(await countRows(db, 'return_documents'), 0, 'no return document on refusal');
+      assert.equal(await countRows(db, 'return_items'), 0, 'no return items on refusal');
+      assert.equal(await countRows(db, 'treasury_transactions'), 0, 'no treasury row on refusal');
+      assert.equal(await countRows(db, 'journal_entries'), 0, 'no journal on refusal');
+      assert.equal(await countRows(db, 'stock_movements'), 0, 'restock rolled back on refusal');
+      const product = await sql<{ stock_qty: string }>`SELECT stock_qty FROM products WHERE id = 10`.execute(db);
+      assert.equal(Number(product.rows[0].stock_qty), 100, 'stock unchanged on refusal');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 6 — same settled-trip paid sale, store_credit
+  // settlement: no cash leg, so it passes; treasury moves 0.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedSplitSale(db);
+      await attachTrip(db, 'settled');
+      const returns = makeServices(db);
+      const result = await createFullReturn(returns, 1, 70, 'cash', 'store_credit');
+      assert.deepEqual(parseAllocations(result.refundAllocations), [{ tender: 'store_credit', amount: 70 }]);
+      assert.equal(await treasurySum(db, 'sale_return_refund'), 0);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 7 — unpaid credit sale on a settled trip:
+  // receivable-only, no cash leg, passes; treasury moves 0.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedCreditSale(db);
+      await attachTrip(db, 'settled');
+      const returns = makeServices(db);
+      const result = await createFullReturn(returns, 1, 100, 'cash');
+      assert.deepEqual(parseAllocations(result.refundAllocations), [{ tender: 'receivable', amount: 100 }]);
+      assert.equal(await treasurySum(db, 'sale_return_refund'), 0);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 8 — paid sale on an OPEN trip: cash refund in full,
+  // exactly as before; treasury moves -70.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await seedSplitSale(db);
+      await attachTrip(db, 'open');
+      const returns = makeServices(db);
+      const result = await createFullReturn(returns, 1, 70, 'cash');
+      assert.deepEqual(parseAllocations(result.refundAllocations), [{ tender: 'cash', amount: 70 }]);
+      assert.equal(await treasurySum(db, 'sale_return_refund'), -70);
     } finally {
       await db.destroy();
     }

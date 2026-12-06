@@ -91,6 +91,32 @@ export class ReturnsSaleReturnService {
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
     const sale = await trx.selectFrom('sales').selectAll().where('id', '=', Number(payload.invoiceId)).where('status', '=', 'posted').where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
     if (!sale) throw new AppError('Invoice not found', 'INVOICE_NOT_FOUND', 404);
+    // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: the generic
+    // /returns path must refuse a cash refund on a settled van trip
+    // exactly like the field-return approval does — the cash was
+    // delivered to the safe at settlement. Lock the trip row FOR
+    // UPDATE here, right after the sale load and before the stock
+    // locks, so a concurrent settlement cannot slip between the
+    // status read and the refund allocation below; the refusal
+    // itself fires after allocateRefundTenders, where the cash leg
+    // is known. The to_regclass guard keeps minimal schemas
+    // without van_sales_trips (and sales without van_trip_id)
+    // on the old path.
+    const linkedVanTripId = Number((sale as any).van_trip_id || 0);
+    let linkedVanTripStatus: string | null = null;
+    if (linkedVanTripId > 0) {
+      const tripReg = await sql<{ tbl: string | null }>`select to_regclass('public.van_sales_trips')::text as tbl`.execute(trx);
+      if (tripReg.rows?.[0]?.tbl) {
+        const lockedTrip = await (trx as any)
+          .selectFrom('van_sales_trips')
+          .select(['id', 'status'])
+          .where('id', '=', linkedVanTripId)
+          .where('tenant_id', '=', scope.tenantId)
+          .forUpdate()
+          .executeTakeFirst();
+        linkedVanTripStatus = lockedTrip?.status ?? null;
+      }
+    }
     // INV-RETURN-CONDITIONAL-DISCOUNT-FORFEIT: the forfeit reprices a
     // refund; an exchange grants store credit for the return total
     // instead, so the two must never mix in one document.
@@ -544,6 +570,22 @@ export class ReturnsSaleReturnService {
       hasCustomer: Boolean(sale.customer_id),
       override: overrideRequested, overrideReason: payload.refundOverrideReason,
     });
+    // Settled-trip cash refusal (see the trip lock after the sale
+    // load): only an allocated CASH leg on a settled trip is
+    // refused, before any document or treasury write, so the
+    // restock above rolls back with nothing half-posted.
+    // Store-credit and receivable-only allocations carry no cash
+    // leg and pass, as does an open trip.
+    const allocatedCashRefund = refundAllocations
+      .filter((allocation) => allocation.tender === 'cash')
+      .reduce((sum, allocation) => sum + Number(allocation.amount || 0), 0);
+    if (allocatedCashRefund > 0 && linkedVanTripStatus === 'settled') {
+      throw new AppError(
+        'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب',
+        'RETURN_CASH_REFUND_AFTER_SETTLEMENT',
+        400,
+      );
+    }
     // INV-SPIRIT-LARGE-CASH-REFUND: only a large cash refund needs
     // manager approval. The check runs inside this same transaction,
     // before any document or treasury write, so a rejection rolls
@@ -747,7 +789,6 @@ export class ReturnsSaleReturnService {
     }
 
     // Sync open van trip return counter when a van-linked invoice is returned via /returns.
-    const linkedVanTripId = Number((sale as any).van_trip_id || 0);
     if (linkedVanTripId > 0 && total > 0 && !exchangePrepared) {
       try {
         const tripReg = await sql<{ tbl: string | null }>`select to_regclass('public.van_sales_trips')::text as tbl`.execute(trx);
