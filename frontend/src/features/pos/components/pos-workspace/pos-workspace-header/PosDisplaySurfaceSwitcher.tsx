@@ -172,15 +172,16 @@ export function PosDisplaySurfaceSwitcher({ onFocusSearch }: { onFocusSearch?: (
                     background: isSelected ? 'var(--color-primary-light, rgba(23, 12, 92, 0.08))' : '#ffffff',
                     cursor: 'pointer',
                     textAlign: isEn ? 'left' : 'right',
+                    whiteSpace: 'normal',
                     boxSizing: 'border-box',
                   }}
                 >
                   <DisplaySurfaceThemeSwatch preset={preset} size="sm" />
-                  <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                  <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: '1px', whiteSpace: 'normal' }}>
                     <span style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>
                       {isEn ? preset.labelEn : preset.labelAr}
                     </span>
-                    <span style={{ fontSize: '10.5px', color: '#475569', lineHeight: 1.3 }}>
+                    <span style={{ fontSize: '10.5px', color: '#475569', lineHeight: 1.35, whiteSpace: 'normal' }}>
                       {isEn ? preset.descriptionEn : preset.descriptionAr}
                     </span>
                   </div>

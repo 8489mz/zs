@@ -51,7 +51,7 @@ export function PosProductGroupCardGallery({
         boxSizing: 'border-box',
         padding: 0,
         height: '100%',
-        maxWidth: isMobile ? '100%' : '190px',
+        maxWidth: '100%',
         width: '100%',
         opacity: isOutOfStock ? 0.55 : 1,
         filter: isOutOfStock ? 'grayscale(0.65)' : undefined,
@@ -293,16 +293,19 @@ export function PosProductGroupCardGallery({
           >
             <span
               style={{
-                fontSize: isMobile && mobileGridColumns === '3' ? '10.5px' : '11px',
-                fontWeight: 800,
+                fontSize: isMobile && mobileGridColumns === '3' ? '11px' : isMobile ? '13px' : '16px',
+                fontWeight: 700,
+                lineHeight: 1.15,
+                fontVariantNumeric: 'tabular-nums',
                 color: '#170e5e',
-                letterSpacing: '0.2px',
+                letterSpacing: '-0.01em',
                 direction: 'ltr',
                 display: 'inline-block',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
               }}
+              title={priceLabel}
             >
               {priceLabel}
             </span>

@@ -128,13 +128,14 @@ export function DisplaySurfaceThemeGrid({
               cursor: disabled ? 'not-allowed' : 'pointer',
               opacity: disabled ? 0.65 : 1,
               textAlign: isEn ? 'left' : 'right',
+              whiteSpace: 'normal',
               boxSizing: 'border-box',
               minWidth: 0,
               width: '100%',
             }}
           >
             <DisplaySurfaceThemeSwatch preset={preset} size={compact ? 'sm' : 'md'} />
-            <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: '2px', whiteSpace: 'normal' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
                 <span
                   style={{
@@ -172,7 +173,9 @@ export function DisplaySurfaceThemeGrid({
                   fontSize: '10.5px',
                   fontWeight: 500,
                   color: '#475569',
-                  lineHeight: 1.3,
+                  lineHeight: 1.35,
+                  whiteSpace: 'normal',
+                  overflowWrap: 'break-word',
                   display: '-webkit-box',
                   WebkitLineClamp: 2,
                   WebkitBoxOrient: 'vertical',

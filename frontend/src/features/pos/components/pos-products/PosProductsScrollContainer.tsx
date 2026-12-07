@@ -224,7 +224,7 @@ export function PosProductsScrollContainer({
             display: 'grid',
             gridTemplateColumns: isMobile
               ? (customization.mobileGridColumns === '3' ? 'repeat(3, minmax(0, 1fr))' : customization.mobileGridColumns === '2' ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(130px, 1fr))')
-              : 'repeat(auto-fill, minmax(155px, 185px))',
+              : 'repeat(auto-fill, minmax(155px, 1fr))',
             gap: isMobile ? (customization.mobileGridColumns === '3' ? '6px' : '8px') : '12px',
             alignItems: 'stretch',
             paddingBottom: isMobile ? 'calc(140px + env(safe-area-inset-bottom, 0px))' : '24px',
@@ -232,7 +232,7 @@ export function PosProductsScrollContainer({
             display: 'grid',
             gridTemplateColumns: isMobile
               ? (customization.mobileGridColumns === '3' ? 'repeat(3, minmax(0, 1fr))' : customization.mobileGridColumns === '2' ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(130px, 1fr))')
-              : 'repeat(auto-fill, minmax(155px, 185px))',
+              : 'repeat(auto-fill, minmax(155px, 1fr))',
             gridAutoRows: isMobile ? (customization.mobileGridColumns === '3' ? '106px' : '112px') : '114px',
             gap: isMobile ? (customization.mobileGridColumns === '3' ? '6px' : '8px') : '12px',
             alignItems: 'stretch',

@@ -146,7 +146,7 @@ export function PosProductGroupCardComfortable({
           {metaLabel}
         </div>
         <div className="pick-meta-row pos-pick-meta-row" style={{ direction: 'rtl', width: '100%' }}>
-          <span>{priceLabel}</span>
+          <span title={priceLabel}>{priceLabel}</span>
           <span className="small muted">
             {isOutOfStock
               ? t('pos.out_of_stock', 'نفد')

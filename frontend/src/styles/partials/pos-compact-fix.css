@@ -602,9 +602,39 @@ html[dir="ltr"] .pos-shift-dropdown-menu,
   overflow: hidden;
 }
 
-.pos-workspace .pos-product-card-compact .muted.small,
-.pos-workspace .pos-pick-meta-row {
+.pos-workspace .pos-product-card-compact .muted.small {
   font-size: 10px;
+}
+
+.pos-workspace .pos-pick-meta-row {
+  font-size: 11px;
+  flex-wrap: nowrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.pos-workspace .pos-pick-meta-row > span:first-child {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pos-workspace .pos-pick-meta-row > .muted {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .pos-workspace .pos-pick-meta-row > span:first-child {
+    font-size: 13.5px;
+  }
 }
 
 .pos-workspace .pos-cart-list-premium {

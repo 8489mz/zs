@@ -195,8 +195,11 @@ export function PosProductGroupCardCompact({
         >
           <span
             style={{
-              fontSize: isMobile ? '0.82rem' : '0.92rem',
-              fontWeight: 800,
+              fontSize: isMobile ? '0.85rem' : '16px',
+              fontWeight: 700,
+              lineHeight: 1.15,
+              fontVariantNumeric: 'tabular-nums',
+              letterSpacing: '-0.02em',
               color: '#0f172a',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
