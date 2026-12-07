@@ -102,7 +102,12 @@ const SECTION_BAR: CSSProperties = {
 };
 
 export function PublicDownloadsPage() {
-  const { manifest, bridgeState, checkBridgeStatus } = usePublicDownloads();
+  const { manifest, exeDownloadUrl, zipDownloadUrl, bridgeState, checkBridgeStatus } = usePublicDownloads();
+  const hasOutdatedRunningBridge =
+    bridgeState.status === 'online' &&
+    Boolean(bridgeState.version) &&
+    Boolean(manifest.version) &&
+    bridgeState.version !== manifest.version;
 
   async function handleCopySha(hash: string) {
     if (!hash) return;
@@ -253,13 +258,32 @@ export function PublicDownloadsPage() {
               المحلي <span style={LTR_CHIP}>127.0.0.1:18181</span>. ملف واحد مستقل بدون تثبيت.
             </p>
 
+            {hasOutdatedRunningBridge && (
+              <div
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  color: '#92400e',
+                  fontSize: '0.78rem',
+                  lineHeight: 1.55,
+                  textAlign: 'right',
+                }}
+              >
+                الجسر المثبت حالياً على هذا الجهاز هو الإصدار <strong>v{bridgeState.version}</strong>، ويتوفر الآن الإصدار{' '}
+                <strong>v{manifest.version}</strong>. أوقف النسخة الحالية من شريط المهام («إيقاف الخدمة وإغلاق») ثم نزّل
+                وشغّل النسخة الجديدة.
+              </div>
+            )}
+
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-              <a href={manifest.exeUrl} download={manifest.exeFile} style={{ ...PRIMARY_BTN, flex: '1 1 170px' }}>
+              <a href={exeDownloadUrl} download={manifest.exeFile} style={{ ...PRIMARY_BTN, flex: '1 1 170px' }}>
                 <DownloadIcon size={16} />
                 <span>تحميل مباشر (EXE)</span>
               </a>
 
-              <a href={manifest.zipUrl} download={manifest.zipFile} style={{ ...SECONDARY_BTN, flex: '1 1 170px' }}>
+              <a href={zipDownloadUrl} download={manifest.zipFile} style={{ ...SECONDARY_BTN, flex: '1 1 170px' }}>
                 <ArchiveIcon size={16} />
                 <span>تحميل مضغوط (ZIP)</span>
               </a>

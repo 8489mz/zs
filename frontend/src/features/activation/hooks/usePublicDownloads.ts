@@ -22,7 +22,7 @@ export interface BridgeProbeState {
 }
 
 const DEFAULT_MANIFEST: BridgeManifest = {
-  version: '1.2.0',
+  version: '1.3.0',
   updatedAt: '',
   exeFile: 'z-systems-bridge.exe',
   exeUrl: '/downloads/z-systems-bridge.exe',
@@ -33,6 +33,30 @@ const DEFAULT_MANIFEST: BridgeManifest = {
   zipSizeBytes: 0,
   zipSha256: '',
 };
+
+/**
+ * Appends version + SHA-256 prefix query params to static `/downloads/z-systems-bridge.*`
+ * URLs so Cloudflare Edge (which caches `.exe`/`.zip` for 4h by default) and browser caches
+ * always fetch the exact freshly deployed binary without changing the public filename.
+ */
+export function buildVersionedBridgeDownloadUrl(
+  rawUrl: string,
+  version?: string,
+  sha256?: string,
+): string {
+  const cleanUrl = String(rawUrl || '').trim();
+  if (!cleanUrl) return '';
+  const cleanVersion = String(version || '').trim();
+  const cleanSha = String(sha256 || '').trim().slice(0, 12);
+  if (!cleanVersion && !cleanSha) return cleanUrl;
+
+  const [basePath, existingQuery = ''] = cleanUrl.split('?');
+  const params = new URLSearchParams(existingQuery);
+  if (cleanVersion) params.set('v', cleanVersion);
+  if (cleanSha) params.set('sha', cleanSha);
+  const qs = params.toString();
+  return qs ? `${basePath}?${qs}` : basePath;
+}
 
 export function usePublicDownloads() {
   const [manifest, setManifest] = useState<BridgeManifest>(DEFAULT_MANIFEST);
@@ -74,7 +98,7 @@ export function usePublicDownloads() {
 
   useEffect(() => {
     let active = true;
-    fetch('/downloads/bridge-manifest.json', { cache: 'no-store' })
+    fetch(`/downloads/bridge-manifest.json?t=${Date.now()}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (active && data && typeof data.exeUrl === 'string') {
@@ -89,8 +113,21 @@ export function usePublicDownloads() {
     };
   }, [checkBridgeStatus]);
 
+  const exeDownloadUrl = buildVersionedBridgeDownloadUrl(
+    manifest.exeUrl,
+    manifest.version,
+    manifest.exeSha256,
+  );
+  const zipDownloadUrl = buildVersionedBridgeDownloadUrl(
+    manifest.zipUrl,
+    manifest.version,
+    manifest.zipSha256,
+  );
+
   return {
     manifest,
+    exeDownloadUrl,
+    zipDownloadUrl,
     bridgeState,
     checkBridgeStatus,
   };
