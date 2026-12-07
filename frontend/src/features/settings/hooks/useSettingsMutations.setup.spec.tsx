@@ -165,6 +165,7 @@ const baseSettingsMutationValues = {
   printShowFooter: true,
   printCompactReceipt: true,
   posReceiptTheme: 'classic',
+  displaySurfaceTheme: 'standard' as const,
   printNumberFormat: 'arabic' as const,
   uiLanguage: 'ar' as const,
   currency: 'EGP',
