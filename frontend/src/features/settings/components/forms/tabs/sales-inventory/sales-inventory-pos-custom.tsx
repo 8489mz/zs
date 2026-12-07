@@ -49,7 +49,7 @@ export function SalesInventoryPosCustom({ form, disabled }: SalesInventoryPosCus
               <div style={{ width: '210px', minWidth: '180px', flexShrink: 0 }}>
                 <CustomSelect
                   value={form.watch('posProductCardLayout') || 'comfortable'}
-                  onChange={(val) => form.setValue('posProductCardLayout', val as any, { shouldDirty: true, shouldValidate: true })}
+                  onChange={(val) => form.setValue('posProductCardLayout', val as 'comfortable' | 'compact' | 'gallery', { shouldDirty: true, shouldValidate: true })}
                   options={[
                     { value: 'comfortable', label: t('settings.forms.tabs.sales_inventory_settings_tab.pos_layout_comfortable', "كروت موسعة (افتراضي)") },
                     { value: 'gallery', label: t('settings.forms.tabs.sales_inventory_settings_tab.pos_layout_gallery', "معرض صور فوتوغرافية") },
@@ -114,7 +114,7 @@ export function SalesInventoryPosCustom({ form, disabled }: SalesInventoryPosCus
               <div style={{ width: '210px', minWidth: '180px', flexShrink: 0 }}>
                 <CustomSelect
                   value={form.watch('posDefaultPriceType') || 'retail'}
-                  onChange={(val) => form.setValue('posDefaultPriceType', val as any, { shouldDirty: true, shouldValidate: true })}
+                  onChange={(val) => form.setValue('posDefaultPriceType', val as 'retail' | 'wholesale', { shouldDirty: true, shouldValidate: true })}
                   options={[
                     { value: 'retail', label: t('settings.forms.tabs.sales_inventory_settings_tab.pos_price_retail', "سعر التجزئة / قطاعي (افتراضي)") },
                     { value: 'wholesale', label: t('settings.forms.tabs.sales_inventory_settings_tab.pos_price_wholesale', "سعر الجملة") },
@@ -178,7 +178,7 @@ export function SalesInventoryPosCustom({ form, disabled }: SalesInventoryPosCus
               <div style={{ width: '210px', minWidth: '180px', flexShrink: 0 }}>
                 <CustomSelect
                   value={form.watch('posMobileGridColumns') || 'auto'}
-                  onChange={(val) => form.setValue('posMobileGridColumns', val as any, { shouldDirty: true, shouldValidate: true })}
+                  onChange={(val) => form.setValue('posMobileGridColumns', val as '2' | '3' | 'auto', { shouldDirty: true, shouldValidate: true })}
                   options={[
                     { value: 'auto', label: t('settings.forms.tabs.sales_inventory_settings_tab.pos_cols_auto', "تلقائي بحسب الشاشة") },
                     { value: '2', label: t('settings.forms.tabs.sales_inventory_settings_tab.pos_cols_2', "عمودين (افتراضي)") },
@@ -243,7 +243,7 @@ export function SalesInventoryPosCustom({ form, disabled }: SalesInventoryPosCus
               <div style={{ width: '210px', minWidth: '180px', flexShrink: 0 }}>
                 <CustomSelect
                   value={form.watch('posDuplicateScanMode') || 'merge'}
-                  onChange={(val) => form.setValue('posDuplicateScanMode', val as any, { shouldDirty: true, shouldValidate: true })}
+                  onChange={(val) => form.setValue('posDuplicateScanMode', val as 'merge' | 'separate_line', { shouldDirty: true, shouldValidate: true })}
                   options={[
                     { value: 'merge', label: t('settings.forms.tabs.sales_inventory_settings_tab.pos_duplicate_scan_merge', "دمج وزيادة الكمية في نفس السطر (افتراضي)") },
                     { value: 'separate_line', label: t('settings.forms.tabs.sales_inventory_settings_tab.pos_duplicate_scan_separate', "إضافة سطر جديد مستقل لكل ضربة") },
