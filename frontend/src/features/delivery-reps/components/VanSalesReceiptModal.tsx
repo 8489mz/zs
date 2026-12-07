@@ -14,6 +14,23 @@ import {
   deriveVanSaleSyncStatus,
 } from '../utils/van-sales-receipt.utils';
 import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
+import {
+  connectNativePrinter,
+  getNativePrinterStatus,
+  hasNativeVanPrinter,
+  listNativeBondedPrinters,
+  listNativeBleScanResults,
+  printTestReceiptNative,
+  printVanSaleReceiptNative,
+  resolveNativeArabicMethod,
+  resolveNativePrinterTransport,
+  saveNativeArabicMethod,
+  saveNativePrinterTransport,
+  startNativeBleScan,
+  type NativeArabicMethod,
+  type NativePrinterInfo,
+  type NativePrinterTransport,
+} from '../utils/native-printer.util';
 
 interface VanSalesReceiptModalProps {
   receipt: VanSaleReceiptData | null;
@@ -32,6 +49,82 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   // INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1: remembered per device, default
   // 80mm (the reps' actual printer). The choice survives across sales.
   const [bluetoothWidth, setBluetoothWidth] = React.useState<BluetoothPrinterWidth>(() => resolveBluetoothPrinterWidth());
+
+  // INV-VANREP-PRINTER-BRIDGE-1: native bridge state. Only present inside
+  // the APK (window.VanPrinter); in a browser this whole block stays hidden
+  // and the existing Web Bluetooth path is used.
+  const [isNativePrinter] = React.useState(() => hasNativeVanPrinter());
+  const [nativeStatus, setNativeStatus] = React.useState(() => (hasNativeVanPrinter() ? getNativePrinterStatus() : null));
+  const [nativeTransport, setNativeTransport] = React.useState<NativePrinterTransport>(() => resolveNativePrinterTransport());
+  const [nativeMethod, setNativeMethod] = React.useState<NativeArabicMethod>(() => resolveNativeArabicMethod());
+  const [nativePrinters, setNativePrinters] = React.useState<NativePrinterInfo[]>([]);
+  const [isNativeConnecting, setIsNativeConnecting] = React.useState(false);
+  const [isNativeScanning, setIsNativeScanning] = React.useState(false);
+  const [isTestPrinting, setIsTestPrinting] = React.useState(false);
+  const bleScanTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (bleScanTimerRef.current !== null) {
+        window.clearTimeout(bleScanTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleNativeTransportChange = (transport: NativePrinterTransport) => {
+    setNativeTransport(transport);
+    saveNativePrinterTransport(transport);
+  };
+
+  const handleNativeMethodChange = (method: NativeArabicMethod) => {
+    setNativeMethod(method);
+    saveNativeArabicMethod(method);
+  };
+
+  const handleNativeSearchPrinters = () => {
+    setNativePrinters(listNativeBondedPrinters());
+    setNativeStatus(getNativePrinterStatus());
+    if (nativeTransport !== 'classic') {
+      if (bleScanTimerRef.current !== null) {
+        window.clearTimeout(bleScanTimerRef.current);
+      }
+      setIsNativeScanning(true);
+      startNativeBleScan();
+      bleScanTimerRef.current = window.setTimeout(() => {
+        bleScanTimerRef.current = null;
+        setNativePrinters((prev) => {
+          const ble = listNativeBleScanResults();
+          const seen = new Set(prev.map((p) => p.address));
+          return [...prev, ...ble.filter((p) => !seen.has(p.address))];
+        });
+        setIsNativeScanning(false);
+      }, 8500);
+    }
+  };
+
+  const handleNativeConnect = (address: string) => {
+    setIsNativeConnecting(true);
+    try {
+      const res = connectNativePrinter(address, nativeTransport);
+      setNativeStatus(getNativePrinterStatus());
+      if (res.ok) toast.success(`تم الاتصال بالطابعة (${res.transport === 'ble' ? 'BLE' : 'كلاسيك'})`);
+      else toast.error(res.error || 'تعذر الاتصال بالطابعة');
+    } finally {
+      setIsNativeConnecting(false);
+    }
+  };
+
+  const handleNativeTestPrint = () => {
+    setIsTestPrinting(true);
+    try {
+      const res = printTestReceiptNative(bluetoothWidth);
+      setNativeStatus(getNativePrinterStatus());
+      if (res.ok) toast.success(`تم إرسال الإيصال التجريبي للطابعة (${res.method === 'raster' ? 'صورة' : 'ترميز'})`);
+      else toast.error(res.error === 'printer-not-connected' ? 'اتصل بالطابعة أولاً من القائمة أعلاه' : res.error || 'تعذرت الطباعة التجريبية');
+    } finally {
+      setIsTestPrinting(false);
+    }
+  };
 
   const handleBluetoothWidthChange = (width: BluetoothPrinterWidth) => {
     setBluetoothWidth(width);
@@ -85,6 +178,22 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
 
       // INV-INVOICE-PARITY-CONSUMER-PRICE-1: same setting as the HTML print.
       const showConsumerPrice = getCachedAppSettings()?.printShowConsumerPriceOnReceipt === true;
+
+      // INV-VANREP-PRINTER-BRIDGE-1: inside the APK, print through the
+      // native bridge (Web Bluetooth does not exist in a WebView).
+      if (isNativePrinter) {
+        const nativeRes = printVanSaleReceiptNative(receiptData, bluetoothWidth, { showConsumerPrice });
+        setNativeStatus(getNativePrinterStatus());
+        if (nativeRes.ok) {
+          toast.success(`تم إرسال الفاتورة للطابعة (${nativeRes.transport === 'ble' ? 'BLE' : 'كلاسيك'} / ${nativeRes.method === 'raster' ? 'صورة' : 'ترميز'})`);
+        } else if (nativeRes.error === 'printer-not-connected') {
+          toast.error('اتصل بالطابعة أولاً من قسم طابعة التطبيق بالأسفل');
+        } else {
+          toast.error(nativeRes.error || 'تعذرت الطباعة عبر طابعة التطبيق');
+        }
+        return;
+      }
+
       const bytes = EscPosPrinterUtil.generateReceiptBytes(receiptData, bluetoothWidth, { showConsumerPrice });
       const res = await EscPosPrinterUtil.printViaBluetooth(bytes);
       if (res.ok) {
@@ -274,6 +383,49 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
             </button>
           ))}
         </div>
+
+        {/* NATIVE APP PRINTER (INV-VANREP-PRINTER-BRIDGE-1) — APK only. */}
+        {isNativePrinter && (
+          <div style={{ border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', borderRadius: '10px', padding: '10px 12px', margin: '0 0 12px', textAlign: 'right' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '12px', fontWeight: 800, color: '#0369a1' }}>طابعة التطبيق (بلوتوث أصلي):</span>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: nativeStatus?.connected ? '#15803d' : '#b91c1c' }}>
+                {nativeStatus?.connected ? `متصلة: ${nativeStatus.name || nativeStatus.address || ''} (${nativeStatus.transport === 'ble' ? 'BLE' : 'كلاسيك'})` : 'غير متصلة'}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px', alignItems: 'center' }}>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b' }}>النوع:</span>
+              {([['auto', 'تلقائي'], ['classic', 'كلاسيك'], ['ble', 'BLE']] as const).map(([v, label]) => (
+                <button key={v} type="button" onClick={() => handleNativeTransportChange(v)} style={{ border: nativeTransport === v ? '1px solid #170e5e' : '1px solid #e2e8f0', backgroundColor: nativeTransport === v ? '#170e5e' : '#ffffff', color: nativeTransport === v ? '#ffffff' : '#334155', borderRadius: '6px', padding: '4px 10px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>{label}</button>
+              ))}
+              <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', marginInlineStart: '8px' }}>العربي:</span>
+              {([['raster', 'صورة'], ['codepage', 'ترميز']] as const).map(([v, label]) => (
+                <button key={v} type="button" onClick={() => handleNativeMethodChange(v)} style={{ border: nativeMethod === v ? '1px solid #170e5e' : '1px solid #e2e8f0', backgroundColor: nativeMethod === v ? '#170e5e' : '#ffffff', color: nativeMethod === v ? '#ffffff' : '#334155', borderRadius: '6px', padding: '4px 10px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>{label}</button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
+              <button type="button" onClick={handleNativeSearchPrinters} disabled={isNativeScanning} style={{ border: '1px solid #0284c7', backgroundColor: '#ffffff', color: '#0369a1', borderRadius: '6px', padding: '5px 12px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>
+                {isNativeScanning ? 'جاري البحث...' : 'بحث عن الطابعات'}
+              </button>
+              <button type="button" onClick={handleNativeTestPrint} disabled={isTestPrinting} style={{ border: '1px solid #15803d', backgroundColor: '#ffffff', color: '#15803d', borderRadius: '6px', padding: '5px 12px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>
+                {isTestPrinting ? 'جاري الطباعة...' : 'طباعة تجريبية'}
+              </button>
+            </div>
+            {nativePrinters.length > 0 && (
+              <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {nativePrinters.map((p) => (
+                  <button key={p.address} type="button" onClick={() => handleNativeConnect(p.address)} disabled={isNativeConnecting} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', border: '1px solid #e2e8f0', backgroundColor: '#ffffff', borderRadius: '6px', padding: '6px 10px', fontSize: '12px', fontWeight: 700, color: '#0f172a', cursor: 'pointer', textAlign: 'right' }}>
+                    <span>{p.name}</span>
+                    <span style={{ color: '#64748b', direction: 'ltr' }}>{p.address} · {p.transport === 'ble' ? 'BLE' : 'كلاسيك'}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {nativePrinters.length === 0 && (
+              <p style={{ fontSize: '11px', color: '#64748b', margin: '8px 0 0' }}>إن لم تظهر الطابعة: تأكد من اقترانها بالهاتف من إعدادات البلوتوث أولاً (للكلاسيك)، أو أنها قريبة ومشغلة (لـ BLE).</p>
+            )}
+          </div>
+        )}
 
         {/* RECEIPT SUMMARY CARD */}
         <div

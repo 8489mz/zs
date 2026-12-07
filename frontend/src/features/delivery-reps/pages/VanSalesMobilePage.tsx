@@ -20,6 +20,7 @@ import { CollectionTab, CollectionReceiptModal, useVanCollection } from '@/featu
 import { SettleTab, SettlementReceiptModal, TripExpenseModal, TripPackagingModal, useVanSettle } from '@/features/delivery-reps/pages/van-sales-mobile/useVanSettle';
 import { TopNav, BottomNav } from '@/features/delivery-reps/pages/van-sales-mobile/VanMobileNav';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
+import { isVanRepShell } from '@/lib/van-rep-shell';
 
 export default function VanSalesMobilePage() {
   const { t: __t } = useTranslation();
@@ -39,11 +40,9 @@ export default function VanSalesMobilePage() {
     showAlert,
   } = useVanShell();
 
-  // INV-VAN-ERP-LINK-GATED: the ERP console link is rendered only for a
-  // viewer who holds the supervisor-only deliveryRepsAdmin key — a rep
-  // session can never pass the console gates, so showing the link to a
-  // rep advertises a door that bounces to /login and back.
-  const canAccessVanAdmin = useHasAnyPermission('deliveryRepsAdmin');
+  // INV-VAN-ERP-LINK-GATED & INV-VANREP-SHELL-1: hide the ERP console link
+  // for non-supervisors AND always inside the dedicated Van Rep APK shell.
+  const canAccessVanAdmin = useHasAnyPermission('deliveryRepsAdmin') && !isVanRepShell();
 
   const [activeTab, setActiveTab] = useState<'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions'>('cockpit');
   const { showFleetInCockpit, setShowFleetInCockpit } = useVanCockpit();

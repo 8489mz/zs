@@ -13,6 +13,7 @@ import { getPostLoginRoute } from '@/features/auth/lib/post-login-route';
 import { AppCloseGuard } from '@/shared/layout/AppCloseGuard';
 import { getStoreHostSlug } from '@/lib/store-public-url';
 import { driverPortalApi } from '@/shared/api/delivery-reps.api';
+import { isVanRepShell } from '@/lib/van-rep-shell';
 
 const ActivationPage = lazy(() => import('@/features/activation/pages/ActivationPage').then(m => ({ default: m.ActivationPage })));
 const FirstRunSetupPage = lazy(() => import('@/features/activation/pages/FirstRunSetupPage').then(m => ({ default: m.FirstRunSetupPage })));
@@ -38,6 +39,34 @@ const createRouter = isElectron ? createHashRouter : createBrowserRouter;
  * no ERP shell, no login redirect. The slug comes from the host (see PublicStorefrontPage).
  */
 const storeHostSlug = isElectron ? null : (import.meta.env.VITE_STOREFRONT_PREVIEW === 'true' ? 'demo' : getStoreHostSlug());
+const vanRepShellActive = !isElectron && isVanRepShell();
+
+function vanRepShellRoutes() {
+  return [
+    {
+      path: '/van-sales',
+      element: createLazyRoute(() => import('@/features/delivery-reps/pages/VanSalesMobilePage')),
+    },
+    {
+      path: '/van-sales/load-requisition',
+      element: createLazyRoute(() =>
+        import('@/features/delivery-reps/pages/DriverNewLoadRequisitionPage').then((module) => ({
+          default: () => (
+            <module.DriverNewLoadRequisitionPage
+              onBack={() => {
+                window.location.href = '/van-sales';
+              }}
+              onRequisitionSubmitted={() => {
+                window.location.href = '/van-sales';
+              }}
+            />
+          ),
+        }))
+      ),
+    },
+    { path: '*', element: <Navigate to="/van-sales" replace /> },
+  ];
+}
 
 function storeHostRoutes() {
   const storefront = () => createLazyRoute(() => import('@/features/storefront/pages/PublicStorefrontPage').then((module) => ({ default: module.PublicStorefrontPage })));
@@ -155,6 +184,13 @@ function ProtectedLayout() {
     return <AppSplashLoading />;
   }
 
+  // INV-VANREP-SHELL-1: inside the dedicated Van Rep APK, never expose ERP
+  // activation, login, or admin routes — bounce every non-van path straight
+  // back to /van-sales before checking ERP session state.
+  if (isVanRepShell() && !location.pathname.startsWith('/van-sales') && location.pathname !== '/van') {
+    return <Navigate to="/van-sales" replace />;
+  }
+
   if (appGate === 'activation') return <Navigate to="/activate" replace />;
   if (appGate === 'setup') return <Navigate to="/setup" replace />;
   if (!user) return <Navigate to="/login" replace />;
@@ -195,6 +231,10 @@ function ProtectedLayout() {
 function LoginRoute() {
   const { initialized, user, appGate } = useAuthStore();
 
+  if (isVanRepShell()) {
+    return <Navigate to="/van-sales" replace />;
+  }
+
   if (!initialized || appGate === 'loading') {
     return <AppSplashLoading />;
   }
@@ -223,7 +263,11 @@ function LoginRoute() {
   return <>{LazyLoginPage}</>;
 }
 
-const router = storeHostSlug ? createRouter(storeHostRoutes()) : createRouter([
+const router = storeHostSlug
+  ? createRouter(storeHostRoutes())
+  : vanRepShellActive
+    ? createRouter(vanRepShellRoutes())
+    : createRouter([
   { path: '/activate', element: <AppGateGuard expected="activation"><Suspense fallback={<AppSplashLoading />}><ActivationPage /></Suspense></AppGateGuard> },
   { path: '/setup', element: <AppGateGuard expected="setup"><Suspense fallback={<AppSplashLoading />}><FirstRunSetupPage /></Suspense></AppGateGuard> },
   { path: '/onboarding', element: <Suspense fallback={<AppSplashLoading />}><SaaSOnboardingPage /></Suspense> },

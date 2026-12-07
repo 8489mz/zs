@@ -3,21 +3,60 @@ apply plugin: 'com.android.application'
 android {
     namespace "com.zsystems.pos"
     compileSdk rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig true
+    }
+    // INV-VANREP-SHELL-1: dedicated standalone Van Rep APK flavor ("vanRep")
+    // alongside the full ERP flavor ("erp"). "vanRep" uses its own applicationId
+    // suffix (.vanrep) so it installs independently as "مندوب الفان" without
+    // keystore conflicts or exposure to ERP routes, loads the live SaaS rep
+    // portal with full Service Worker + IndexedDB offline continuity, and exposes
+    // the native Bluetooth ESC/POS bridge (window.VanPrinter).
+    flavorDimensions "mode"
+    productFlavors {
+        erp {
+            dimension "mode"
+            buildConfigField "boolean", "VAN_REP_ONLY", "false"
+            buildConfigField "String", "VAN_REP_BASE_URL", "\"https://app.zsystemai.com\""
+        }
+        vanRep {
+            dimension "mode"
+            applicationIdSuffix ".vanrep"
+            versionNameSuffix "-vanrep.1"
+            buildConfigField "boolean", "VAN_REP_ONLY", "true"
+            def baseUrl = project.findProperty("VAN_REP_BASE_URL") ?: "https://app.zsystemai.com"
+            buildConfigField "String", "VAN_REP_BASE_URL", "\"${baseUrl}\""
+        }
+    }
     defaultConfig {
         applicationId "com.zsystems.pos"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.1.30"
+        versionCode 2
+        versionName "1.1.42"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("VAN_REP_KEYSTORE_PATH")
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv("VAN_REP_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("VAN_REP_KEY_ALIAS")
+                keyPassword System.getenv("VAN_REP_KEY_PASSWORD")
+            }
         }
     }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (System.getenv("VAN_REP_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

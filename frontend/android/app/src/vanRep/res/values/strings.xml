@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">مندوب الفان</string>
+    <string name="title_activity_main">مندوب الفان</string>
+    <string name="package_name">com.zsystems.pos.vanrep</string>
+    <string name="custom_url_scheme">com.zsystems.pos.vanrep</string>
+</resources>

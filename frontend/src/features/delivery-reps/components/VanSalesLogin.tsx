@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TruckIcon } from '@/shared/components/icons/AppIcons';
 import { driverPortalApi } from '@/shared/api/delivery-reps.api';
+import { isVanRepShell } from '@/lib/van-rep-shell';
 
 interface VanSalesLoginProps {
   onLoginSuccess: (session: any) => void;
@@ -269,6 +270,7 @@ export const VanSalesLogin: React.FC<VanSalesLoginProps> = ({ onLoginSuccess }) 
           </button>
         </form>
 
+        {!isVanRepShell() && (
         <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: '10px', textAlign: 'center' }}>
           <Link
             to="/driver"
@@ -301,6 +303,7 @@ export const VanSalesLogin: React.FC<VanSalesLoginProps> = ({ onLoginSuccess }) 
             <span>{__t('delivery_reps.van_sales_login.s12', __t('delivery_reps.van_sales_login.s12', "← العودة لمركز البوابات"))}</span>
           </Link>
         </div>
+        )}
       </div>
 
       {disambiguationTenants && (
