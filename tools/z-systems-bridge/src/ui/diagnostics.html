@@ -65,6 +65,47 @@
       </div>
     </header>
 
+    <!-- Machine-Local Printers Card -->
+    <div class="card" style="margin-bottom: 16px;">
+      <div class="card-title" style="justify-content: space-between;">
+        <span>طابعات هذا الجهاز (إعدادات محلية مستقلة لهذا الكمبيوتر فقط)</span>
+        <span id="machine-identity-badge" style="font-size: 11.5px; font-weight: 700; color: #170e5e; background: #eef2ff; border: 1px solid #c7d2fe; padding: 3px 10px; border-radius: 999px;">جارٍ قراءة هوية الجهاز...</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>طابعة الكاشير (الريسيت الحراري):</label>
+          <select id="local-cashier-printer">
+            <option value="">- نافذة طباعة المتصفح العادية -</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>طابعة الباركود (الاستيكر — اختياري):</label>
+          <select id="local-barcode-printer">
+            <option value="">- نافذة طباعة المتصفح العادية -</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>طابعة الفواتير والمستندات (A4 — اختياري):</label>
+          <select id="local-document-printer">
+            <option value="">- نفس طابعة الكاشير / نافذة المتصفح -</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>مقاس ورق الإيصال لهذا الجهاز:</label>
+          <select id="local-receipt-width">
+            <option value="0">نفس إعداد المنشأة السحابي (افتراضي)</option>
+            <option value="80">80 مم (خاص بهذا الجهاز)</option>
+            <option value="58">58 مم (خاص بهذا الجهاز)</option>
+          </select>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn-primary" onclick="saveLocalPrinters()">حفظ طابعات هذا الجهاز محلياً</button>
+        <button class="btn-secondary" onclick="loadLocalPrinters(true)">تحديث قائمة طابعات ويندوز</button>
+      </div>
+      <div class="result-box" id="local-printers-result" style="min-height: 36px;">هذه الإعدادات محفوظة داخل الجسر على هذا الكمبيوتر فقط ولن تؤثر على باقي أجهزة الكاشير أو المتصفحات.</div>
+    </div>
+
     <div class="grid">
       <!-- POS Terminal Card -->
       <div class="card">
@@ -180,9 +221,96 @@
           addLog(`تم رفض العملية: ${data.message} (كود ${data.code})`, 'declined');
         } else if (data.type === 'ecr_cancelled') {
           addLog(`تم إلغاء العملية: ${data.referenceId}`, 'declined');
+        } else if (data.type === 'printer_config_updated') {
+          addLog('تم تحديث إعدادات طابعات هذا الجهاز محلياً بنجاح', 'approved');
+          loadLocalPrinters(false);
         }
       } catch {}
     };
+
+    function populatePrinterSelect(selectId, printers, currentVal, emptyLabel) {
+      const el = document.getElementById(selectId);
+      if (!el) return;
+      el.innerHTML = '';
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = emptyLabel;
+      el.appendChild(emptyOpt);
+      const cleanVal = String(currentVal || '').trim();
+      if (cleanVal && !printers.includes(cleanVal)) {
+        const savedOpt = document.createElement('option');
+        savedOpt.value = cleanVal;
+        savedOpt.textContent = `${cleanVal} (محفوظة)`;
+        el.appendChild(savedOpt);
+      }
+      for (const name of printers) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        el.appendChild(opt);
+      }
+      el.value = cleanVal;
+    }
+
+    async function loadLocalPrinters(fetchList = true) {
+      const badge = document.getElementById('machine-identity-badge');
+      const resultBox = document.getElementById('local-printers-result');
+      try {
+        const [cfgRes, listRes] = await Promise.all([
+          fetch('/api/printer/config').then((r) => r.json()),
+          fetchList ? fetch('/api/printer/list').then((r) => r.json()).catch(() => ({ printers: [] })) : Promise.resolve(null),
+        ]);
+        if (cfgRes && cfgRes.success) {
+          const machine = cfgRes.machineName || 'جهاز محلي';
+          const shortId = String(cfgRes.deviceId || '').slice(0, 14);
+          if (badge) badge.textContent = `الجهاز: ${machine}${shortId ? ' (' + shortId + ')' : ''}`;
+          const printers = Array.isArray(listRes && listRes.printers) ? listRes.printers : Array.from(document.getElementById('local-cashier-printer').options).map((o) => o.value).filter(Boolean);
+          const p = cfgRes.printers || {};
+          populatePrinterSelect('local-cashier-printer', printers, p.cashier || '', '- نافذة طباعة المتصفح العادية -');
+          populatePrinterSelect('local-barcode-printer', printers, p.barcode || '', '- نافذة طباعة المتصفح العادية -');
+          populatePrinterSelect('local-document-printer', printers, p.document || '', '- نفس طابعة الكاشير / نافذة المتصفح -');
+          const widthEl = document.getElementById('local-receipt-width');
+          if (widthEl) widthEl.value = String(p.receiptWidthMm === 58 || p.receiptWidthMm === 80 ? p.receiptWidthMm : 0);
+        }
+      } catch (err) {
+        if (resultBox) {
+          resultBox.className = 'result-box error';
+          resultBox.textContent = `تعذر قراءة طابعات الجهاز: ${err.message}`;
+        }
+      }
+    }
+
+    async function saveLocalPrinters() {
+      const resultBox = document.getElementById('local-printers-result');
+      resultBox.className = 'result-box';
+      resultBox.textContent = 'جارٍ حفظ طابعات هذا الجهاز...';
+      const payload = {
+        cashier: document.getElementById('local-cashier-printer').value.trim(),
+        barcode: document.getElementById('local-barcode-printer').value.trim(),
+        document: document.getElementById('local-document-printer').value.trim(),
+        receiptWidthMm: Number(document.getElementById('local-receipt-width').value || 0),
+      };
+      try {
+        const res = await fetch('/api/printer/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json();
+        if (json.success) {
+          resultBox.className = 'result-box success';
+          resultBox.textContent = `تم حفظ إعدادات الطابعات محلياً على جهاز (${json.machineName || 'هذا الكمبيوتر'}) بنجاح.`;
+        } else {
+          resultBox.className = 'result-box error';
+          resultBox.textContent = `تعذر الحفظ: ${json.error || 'خطأ غير متوقع'}`;
+        }
+      } catch (err) {
+        resultBox.className = 'result-box error';
+        resultBox.textContent = `خطأ: ${err.message}`;
+      }
+    }
+
+    loadLocalPrinters(true);
 
     async function testTerminalPing() {
       const resultBox = document.getElementById('term-result');

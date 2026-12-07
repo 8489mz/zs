@@ -8,18 +8,171 @@ const http = require('http');
 const url = require('url');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const crypto = require('crypto');
 const { execFile } = require('child_process');
 
 const { chargePax, cancelPax, testPaxConnection } = require('../drivers/ecr/pax-driver');
 const { chargeGeidea, cancelGeidea, testGeideaConnection } = require('../drivers/ecr/geidea-driver');
 const { printRawReceipt, kickCashDrawer, printTestReceipt } = require('../drivers/printer/escpos-driver');
 
-const PORT = 18181;
+const PORT = Number.isFinite(Number(process.env.ZS_BRIDGE_PORT)) && process.env.ZS_BRIDGE_PORT !== ''
+  ? Number(process.env.ZS_BRIDGE_PORT)
+  : 18181;
 const HOST = '127.0.0.1';
+const BRIDGE_VERSION = '1.3.0';
 const startTime = Date.now();
 
 let activeEcrSession = null;
 const sseClients = new Set();
+
+function resolveBridgeConfigPath() {
+  const envPath = String(process.env.ZS_BRIDGE_CONFIG_PATH || '').trim();
+  if (envPath) return envPath;
+  const localAppData = String(process.env.LOCALAPPDATA || '').trim();
+  if (process.platform === 'win32' && localAppData) {
+    return path.join(localAppData, 'Z-Systems', 'Bridge', 'bridge-config.json');
+  }
+  return path.join(os.homedir(), '.z-systems-bridge', 'bridge-config.json');
+}
+
+const LEGACY_CONFIG_PATH = path.join(__dirname, '..', '..', 'bridge-config.json');
+const BRIDGE_CONFIG_PATH = resolveBridgeConfigPath();
+
+function normalizeReceiptWidthMm(raw) {
+  const num = Number(raw);
+  if (num === 58) return 58;
+  if (num === 80) return 80;
+  return 0;
+}
+
+function normalizePrinterRole(rawRole) {
+  const r = String(rawRole || '').trim().toLowerCase();
+  if (r === 'cashier' || r === 'receipt' || r === 'pos') return 'cashier';
+  if (r === 'barcode' || r === 'label' || r === 'sticker') return 'barcode';
+  if (r === 'document' || r === 'a4' || r === 'invoice' || r === 'report') return 'document';
+  return '';
+}
+
+function createDefaultBridgeConfig() {
+  return {
+    serverUrl: 'https://app.zsystemai.com',
+    tenantId: '',
+    bridgeKey: '',
+    deviceId: `zs-${crypto.randomBytes(16).toString('hex')}`,
+    machineName: os.hostname(),
+    printers: {
+      configured: false,
+      cashier: '',
+      barcode: '',
+      document: '',
+      receiptWidthMm: 0,
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+let bridgeConfig = createDefaultBridgeConfig();
+
+function loadBridgeConfig() {
+  const candidates = [BRIDGE_CONFIG_PATH];
+  if (!process.env.ZS_BRIDGE_CONFIG_PATH && LEGACY_CONFIG_PATH !== BRIDGE_CONFIG_PATH) {
+    candidates.push(LEGACY_CONFIG_PATH);
+  }
+  let loaded = null;
+  let loadedFromLegacy = false;
+  for (let i = 0; i < candidates.length; i += 1) {
+    const filePath = candidates[i];
+    try {
+      if (fs.existsSync(filePath)) {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        if (parsed && typeof parsed === 'object') {
+          loaded = parsed;
+          loadedFromLegacy = i > 0;
+          break;
+        }
+      }
+    } catch {}
+  }
+
+  const next = createDefaultBridgeConfig();
+  if (loaded) {
+    if (typeof loaded.serverUrl === 'string' && loaded.serverUrl.trim()) next.serverUrl = loaded.serverUrl.trim();
+    if (typeof loaded.tenantId === 'string') next.tenantId = loaded.tenantId.trim();
+    if (typeof loaded.bridgeKey === 'string') next.bridgeKey = loaded.bridgeKey.trim();
+    if (typeof loaded.deviceId === 'string' && loaded.deviceId.trim()) next.deviceId = loaded.deviceId.trim();
+    const p = loaded.printers && typeof loaded.printers === 'object' ? loaded.printers : null;
+    if (p) {
+      next.printers = {
+        configured:
+          typeof p.configured === 'boolean'
+            ? p.configured
+            : Boolean(String(p.cashier || '').trim() || String(p.barcode || '').trim() || String(p.document || '').trim() || normalizeReceiptWidthMm(p.receiptWidthMm) > 0),
+        cashier: String(p.cashier || '').trim(),
+        barcode: String(p.barcode || '').trim(),
+        document: String(p.document || '').trim(),
+        receiptWidthMm: normalizeReceiptWidthMm(p.receiptWidthMm),
+      };
+    }
+  }
+  bridgeConfig = next;
+  if (!loaded || loadedFromLegacy || !loaded.deviceId) {
+    saveBridgeConfig();
+  }
+}
+
+function saveBridgeConfig() {
+  bridgeConfig.machineName = os.hostname();
+  bridgeConfig.updatedAt = new Date().toISOString();
+  try {
+    fs.mkdirSync(path.dirname(BRIDGE_CONFIG_PATH), { recursive: true });
+    fs.writeFileSync(BRIDGE_CONFIG_PATH, JSON.stringify(bridgeConfig, null, 2), 'utf8');
+  } catch {}
+}
+
+function getPrintersSnapshot() {
+  return {
+    configured: Boolean(bridgeConfig.printers.configured),
+    cashier: String(bridgeConfig.printers.cashier || '').trim(),
+    barcode: String(bridgeConfig.printers.barcode || '').trim(),
+    document: String(bridgeConfig.printers.document || '').trim(),
+    receiptWidthMm: normalizeReceiptWidthMm(bridgeConfig.printers.receiptWidthMm),
+  };
+}
+
+function resolveConfiguredPrinterForRole(normalizedRole, requestedDeviceName) {
+  const reqName = String(requestedDeviceName || '').trim();
+  const snap = getPrintersSnapshot();
+  if (!normalizedRole) {
+    return { deviceName: reqName || undefined, error: null };
+  }
+  if (normalizedRole === 'cashier') {
+    if (snap.cashier) return { deviceName: snap.cashier, error: null };
+    if (snap.configured) return { deviceName: undefined, error: 'لم يتم تحديد طابعة كاشير لهذا الجهاز في إعدادات الجسر المحلي' };
+    if (reqName) return { deviceName: reqName, error: null };
+    return { deviceName: undefined, error: 'لم يتم تحديد طابعة كاشير لهذا الجهاز' };
+  }
+  if (normalizedRole === 'barcode') {
+    // Barcode labels must NEVER fall back to the cashier receipt printer.
+    if (snap.barcode) return { deviceName: snap.barcode, error: null };
+    if (snap.configured) return { deviceName: undefined, error: 'لم يتم تحديد طابعة باركود لهذا الجهاز في إعدادات الجسر المحلي' };
+    if (reqName) return { deviceName: reqName, error: null };
+    return { deviceName: undefined, error: 'لم يتم تحديد طابعة باركود لهذا الجهاز' };
+  }
+  if (normalizedRole === 'document') {
+    if (snap.document) return { deviceName: snap.document, error: null };
+    if (snap.configured) {
+      if (snap.cashier) return { deviceName: snap.cashier, error: null };
+      return { deviceName: undefined, error: 'لم يتم تحديد طابعة مستندات لهذا الجهاز في إعدادات الجسر المحلي' };
+    }
+    if (reqName) return { deviceName: reqName, error: null };
+    if (snap.cashier) return { deviceName: snap.cashier, error: null };
+    return { deviceName: undefined, error: 'لم يتم تحديد طابعة مستندات لهذا الجهاز' };
+  }
+  return { deviceName: reqName || undefined, error: null };
+}
+
+loadBridgeConfig();
 
 function broadcastEvent(type, data = {}) {
   const payload = JSON.stringify({ type, ...data, timestamp: Date.now() });
@@ -178,7 +331,11 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({
       status: 'ONLINE',
       name: 'Z-Systems Hardware Bridge',
-      version: '1.0.0',
+      version: BRIDGE_VERSION,
+      deviceId: bridgeConfig.deviceId,
+      machineName: os.hostname(),
+      supportsLocalPrinterConfig: true,
+      printers: getPrintersSnapshot(),
       uptimeSec: Math.floor((Date.now() - startTime) / 1000),
       activeSession: activeEcrSession ? activeEcrSession.referenceId : null,
     }));
@@ -192,7 +349,7 @@ const server = http.createServer(async (req, res) => {
       'Cache-Control': 'no-cache',
       'Connection': 'keep-alive',
     });
-    res.write(`data: ${JSON.stringify({ type: 'connected', version: '1.0.0' })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: 'connected', version: BRIDGE_VERSION })}\n\n`);
     sseClients.add(res);
     req.on('close', () => sseClients.delete(res));
     return;
@@ -341,6 +498,54 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (pathname === '/api/printer/config' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      success: true,
+      supported: true,
+      version: BRIDGE_VERSION,
+      deviceId: bridgeConfig.deviceId,
+      machineName: os.hostname(),
+      printers: getPrintersSnapshot(),
+    }));
+    return;
+  }
+
+  if (pathname === '/api/printer/config' && req.method === 'POST') {
+    const body = await parseJsonBody(req);
+    const patch = body && typeof body.printers === 'object' && body.printers !== null ? body.printers : (body || {});
+    if (Object.prototype.hasOwnProperty.call(patch, 'cashier')) {
+      bridgeConfig.printers.cashier = String(patch.cashier || '').trim();
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'barcode')) {
+      bridgeConfig.printers.barcode = String(patch.barcode || '').trim();
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'document')) {
+      bridgeConfig.printers.document = String(patch.document || '').trim();
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'receiptWidthMm')) {
+      bridgeConfig.printers.receiptWidthMm = normalizeReceiptWidthMm(patch.receiptWidthMm);
+    }
+    bridgeConfig.printers.configured = true;
+    saveBridgeConfig();
+    const snapshot = getPrintersSnapshot();
+    broadcastEvent('printer_config_updated', {
+      deviceId: bridgeConfig.deviceId,
+      machineName: os.hostname(),
+      printers: snapshot,
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      success: true,
+      supported: true,
+      version: BRIDGE_VERSION,
+      deviceId: bridgeConfig.deviceId,
+      machineName: os.hostname(),
+      printers: snapshot,
+    }));
+    return;
+  }
+
   if (pathname === '/api/printer/warm' && req.method === 'POST') {
     if (isElectronRuntime) {
       getWindowsPrintWindow().catch(() => {});
@@ -358,15 +563,27 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ success: false, error: 'يرجى إرسال محتوى HTML للطباعة' }));
       return;
     }
+    const role = normalizePrinterRole(body.role);
+    const resolved = resolveConfiguredPrinterForRole(role, body.deviceName);
+    if (resolved.error) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, error: resolved.error }));
+      return;
+    }
     if (!isElectronRuntime) {
       res.writeHead(501, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: false, error: 'الطباعة الصامتة من HTML غير متاحة في الجسر بدون واجهة Electron: شغّل تطبيق الجسر (Electron) على هذا الجهاز' }));
+      res.end(JSON.stringify({
+        success: false,
+        resolvedPrinter: resolved.deviceName || null,
+        error: 'الطباعة الصامتة من HTML غير متاحة في الجسر بدون واجهة Electron: شغّل تطبيق الجسر (Electron) على هذا الجهاز',
+      }));
       return;
     }
     try {
-      const deviceName = String(body.deviceName || '').trim() || undefined;
+      const deviceName = resolved.deviceName;
       const pageSize = String(body.pageSize || 'A4');
-      const receiptWidthMm = Number(body.receiptWidthMm || 80);
+      const widthOverride = normalizeReceiptWidthMm(bridgeConfig.printers.receiptWidthMm);
+      const receiptWidthMm = widthOverride || Number(body.receiptWidthMm || 80);
       // Serialize prints: one silent job at a time (shared hidden window).
       // The queue promise is kept settled so one failed job never blocks the next.
       const job = windowsPrintQueue.catch(() => {}).then(() =>
@@ -403,10 +620,10 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`====================================================`);
-  console.log(`  Z-Systems Hardware Bridge v1.0.0                  `);
+  console.log(`  Z-Systems Hardware Bridge v${BRIDGE_VERSION}      `);
   console.log(`  Listening on http://${HOST}:${PORT}              `);
   console.log(`  Diagnostics UI: http://${HOST}:${PORT}/diagnostics`);
   console.log(`====================================================`);
 });
 
-module.exports = { server };
+module.exports = { server, resolveConfiguredPrinterForRole, getPrintersSnapshot };

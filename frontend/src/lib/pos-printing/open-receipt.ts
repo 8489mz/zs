@@ -1,5 +1,9 @@
 import { getCachedAppSettings, printHtmlDocument } from '@/lib/browser';
-import { resolveBridgePrinter, resolveElectronPrinter } from '@/lib/printer-preferences';
+import {
+  resolveBridgePrinter,
+  resolveEffectiveReceiptWidthMm,
+  resolveElectronPrinter,
+} from '@/lib/printer-preferences';
 import { getInvoiceStyles } from '@/lib/pos-printing/template';
 import type { AppSettings } from '@/types/domain';
 import type { PosPrintPageSize } from '@/lib/pos-printing/shared';
@@ -37,6 +41,7 @@ export function openReceiptDocument(
     ? (cashierPrinter || undefined)
     : (documentPrinter || (configuredPaperSize === 'a4' ? cashierPrinter : '') || undefined);
 
+  const bridgeRole = targetPageSize === 'receipt' ? 'cashier' : 'document';
   const windowsPrinterName = targetPageSize === 'receipt'
     ? (resolveBridgePrinter('cashier', effectiveSettings) || undefined)
     : (resolveBridgePrinter('document', effectiveSettings) || undefined);
@@ -48,7 +53,8 @@ export function openReceiptDocument(
     extraStyles: getInvoiceStyles(compact),
     deviceName,
     windowsPrinterName,
-    receiptWidthMm: effectiveSettings?.receiptWidthMm === 58 ? 58 : 80,
+    bridgeRole,
+    receiptWidthMm: resolveEffectiveReceiptWidthMm(effectiveSettings),
     hideHeader: true,
   });
 }

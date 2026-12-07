@@ -20,8 +20,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Z-Systems")]
 [assembly: AssemblyProduct("أداة ربط أجهزة Z-Systems")]
 [assembly: AssemblyCopyright("Z-Systems — www.zsystemai.com")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace ZSystems.HardwareBridge
 {
@@ -48,14 +48,22 @@ namespace ZSystems.HardwareBridge
         private static NotifyIcon _trayIcon;
         private static Control _uiDispatcher;
 
-        private static readonly string ConfigPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bridge-config.json");
+        private static readonly object ConfigLock = new object();
+        private static readonly string LegacyConfigPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bridge-config.json");
+        private static readonly string ConfigPath = ResolvePersistentConfigPath();
         private const string AppDisplayName = "أداة ربط أجهزة Z-Systems";
-        private const string AppVersion = "1.2.0";
+        private const string AppVersion = "1.3.0";
         private const string DeveloperWebsiteUrl = "https://www.zsystemai.com";
         private const string DeveloperWebsiteDisplay = "www.zsystemai.com";
         private static string CloudServerUrl = "https://app.zsystemai.com";
         private static string TenantId = "dev-tenant";
         private static string BridgeKey = "";
+        private static string DeviceId = "";
+        private static bool PrintersConfigured = false;
+        private static string CashierPrinterName = "";
+        private static string BarcodePrinterName = "";
+        private static string DocumentPrinterName = "";
+        private static int ReceiptWidthMmOverride = 0;
         private static bool IsCloudRelayConnected = false;
         private static ContextMenuStrip _trayMenu;
         private static ToolStripMenuItem _tenantMenuItem;
@@ -131,45 +139,215 @@ namespace ZSystems.HardwareBridge
             }
         }
 
-        private static void LoadConfig()
+        private static string ResolvePersistentConfigPath()
         {
             try
             {
-                if (File.Exists(ConfigPath))
+                string envPath = Environment.GetEnvironmentVariable("ZS_BRIDGE_CONFIG_PATH");
+                if (!string.IsNullOrWhiteSpace(envPath))
                 {
-                    string json = File.ReadAllText(ConfigPath, Encoding.UTF8);
-                    var data = Serializer.Deserialize<Dictionary<string, object>>(json);
-                    if (data != null)
+                    string envDir = Path.GetDirectoryName(envPath.Trim());
+                    if (!string.IsNullOrEmpty(envDir) && !Directory.Exists(envDir))
                     {
-                        if (data.ContainsKey("serverUrl") && !string.IsNullOrEmpty(Convert.ToString(data["serverUrl"])))
-                            CloudServerUrl = Convert.ToString(data["serverUrl"]).Trim();
-                        if (data.ContainsKey("tenantId") && !string.IsNullOrEmpty(Convert.ToString(data["tenantId"])))
-                            TenantId = Convert.ToString(data["tenantId"]).Trim();
-                        if (data.ContainsKey("bridgeKey"))
-                            BridgeKey = Convert.ToString(data["bridgeKey"]).Trim();
+                        Directory.CreateDirectory(envDir);
                     }
+                    return envPath.Trim();
                 }
-                else
+
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (!string.IsNullOrWhiteSpace(localAppData))
                 {
-                    SaveConfig();
+                    string dir = Path.Combine(localAppData, "Z-Systems", "Bridge");
+                    if (!Directory.Exists(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+                    return Path.Combine(dir, "bridge-config.json");
                 }
             }
             catch {}
+            return LegacyConfigPath;
+        }
+
+        private static string ResolveStableDeviceId()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography", false))
+                {
+                    if (key != null)
+                    {
+                        string guid = Convert.ToString(key.GetValue("MachineGuid") ?? "").Trim();
+                        if (!string.IsNullOrEmpty(guid))
+                        {
+                            return "zs-" + guid.ToLowerInvariant();
+                        }
+                    }
+                }
+            }
+            catch {}
+            return "zs-" + Guid.NewGuid().ToString("N");
+        }
+
+        private static int NormalizeReceiptWidthOverride(object raw)
+        {
+            if (raw == null) return 0;
+            try
+            {
+                int val = Convert.ToInt32(raw);
+                if (val == 58) return 58;
+                if (val == 80) return 80;
+            }
+            catch {}
+            return 0;
+        }
+
+        private static Dictionary<string, object> GetPrintersConfigSnapshot()
+        {
+            lock (ConfigLock)
+            {
+                return new Dictionary<string, object>
+                {
+                    { "configured", PrintersConfigured },
+                    { "cashier", CashierPrinterName ?? "" },
+                    { "barcode", BarcodePrinterName ?? "" },
+                    { "document", DocumentPrinterName ?? "" },
+                    { "receiptWidthMm", ReceiptWidthMmOverride }
+                };
+            }
+        }
+
+        private static void ApplyLoadedConfigDictionary(Dictionary<string, object> data)
+        {
+            if (data == null) return;
+            if (data.ContainsKey("serverUrl") && !string.IsNullOrEmpty(Convert.ToString(data["serverUrl"])))
+                CloudServerUrl = Convert.ToString(data["serverUrl"]).Trim();
+            if (data.ContainsKey("tenantId") && !string.IsNullOrEmpty(Convert.ToString(data["tenantId"])))
+                TenantId = Convert.ToString(data["tenantId"]).Trim();
+            if (data.ContainsKey("bridgeKey"))
+                BridgeKey = Convert.ToString(data["bridgeKey"]).Trim();
+            if (data.ContainsKey("deviceId") && !string.IsNullOrWhiteSpace(Convert.ToString(data["deviceId"])))
+                DeviceId = Convert.ToString(data["deviceId"]).Trim();
+
+            Dictionary<string, object> printers = data.ContainsKey("printers")
+                ? (data["printers"] as Dictionary<string, object>)
+                : null;
+            if (printers != null)
+            {
+                if (printers.ContainsKey("cashier"))
+                    CashierPrinterName = Convert.ToString(printers["cashier"] ?? "").Trim();
+                if (printers.ContainsKey("barcode"))
+                    BarcodePrinterName = Convert.ToString(printers["barcode"] ?? "").Trim();
+                if (printers.ContainsKey("document"))
+                    DocumentPrinterName = Convert.ToString(printers["document"] ?? "").Trim();
+                if (printers.ContainsKey("receiptWidthMm"))
+                    ReceiptWidthMmOverride = NormalizeReceiptWidthOverride(printers["receiptWidthMm"]);
+                if (printers.ContainsKey("configured"))
+                {
+                    try { PrintersConfigured = Convert.ToBoolean(printers["configured"]); } catch { PrintersConfigured = false; }
+                }
+                else if (!string.IsNullOrEmpty(CashierPrinterName) || !string.IsNullOrEmpty(BarcodePrinterName) || !string.IsNullOrEmpty(DocumentPrinterName) || ReceiptWidthMmOverride > 0)
+                {
+                    PrintersConfigured = true;
+                }
+            }
+        }
+
+        private static void LoadConfig()
+        {
+            lock (ConfigLock)
+            {
+                try
+                {
+                    bool loadedFromLegacy = false;
+                    string sourcePath = null;
+                    if (File.Exists(ConfigPath))
+                    {
+                        sourcePath = ConfigPath;
+                    }
+                    else if (!string.Equals(ConfigPath, LegacyConfigPath, StringComparison.OrdinalIgnoreCase) && File.Exists(LegacyConfigPath))
+                    {
+                        sourcePath = LegacyConfigPath;
+                        loadedFromLegacy = true;
+                    }
+
+                    if (!string.IsNullOrEmpty(sourcePath))
+                    {
+                        string json = File.ReadAllText(sourcePath, Encoding.UTF8);
+                        var data = Serializer.Deserialize<Dictionary<string, object>>(json);
+                        ApplyLoadedConfigDictionary(data);
+                    }
+
+                    bool needsSave = string.IsNullOrEmpty(sourcePath) || loadedFromLegacy;
+                    if (string.IsNullOrWhiteSpace(DeviceId))
+                    {
+                        DeviceId = ResolveStableDeviceId();
+                        needsSave = true;
+                    }
+                    if (needsSave)
+                    {
+                        SaveConfigLocked();
+                    }
+                }
+                catch
+                {
+                    if (string.IsNullOrWhiteSpace(DeviceId))
+                    {
+                        DeviceId = ResolveStableDeviceId();
+                    }
+                }
+            }
         }
 
         private static void SaveConfig()
         {
+            lock (ConfigLock)
+            {
+                SaveConfigLocked();
+            }
+            UpdateTrayMenuLabels();
+        }
+
+        private static void SaveConfigLocked()
+        {
             try
             {
+                if (string.IsNullOrWhiteSpace(DeviceId))
+                {
+                    DeviceId = ResolveStableDeviceId();
+                }
                 var data = new Dictionary<string, object>
                 {
                     { "serverUrl", CloudServerUrl },
                     { "tenantId", TenantId },
                     { "bridgeKey", BridgeKey },
+                    { "deviceId", DeviceId },
+                    { "machineName", Environment.MachineName },
+                    { "printers", new Dictionary<string, object>
+                        {
+                            { "configured", PrintersConfigured },
+                            { "cashier", CashierPrinterName ?? "" },
+                            { "barcode", BarcodePrinterName ?? "" },
+                            { "document", DocumentPrinterName ?? "" },
+                            { "receiptWidthMm", ReceiptWidthMmOverride }
+                        }
+                    },
                     { "updatedAt", DateTime.UtcNow.ToString("o") }
                 };
-                File.WriteAllText(ConfigPath, Serializer.Serialize(data), Encoding.UTF8);
-                UpdateTrayMenuLabels();
+                string serialized = Serializer.Serialize(data);
+                try
+                {
+                    string dir = Path.GetDirectoryName(ConfigPath);
+                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+                    File.WriteAllText(ConfigPath, serialized, Encoding.UTF8);
+                }
+                catch
+                {
+                    File.WriteAllText(LegacyConfigPath, serialized, Encoding.UTF8);
+                }
             }
             catch {}
         }
@@ -353,8 +531,9 @@ namespace ZSystems.HardwareBridge
                 Label lblTechInfo = new Label
                 {
                     Text = string.Format(
-                        "المنفذ المحلي: \u200E127.0.0.1:{0}\u200E\nرمز المنشأة: \u200E{1}\u200E",
+                        "المنفذ المحلي: \u200E127.0.0.1:{0}\u200E | الجهاز: \u200E{1}\u200E\nرمز المنشأة: \u200E{2}\u200E",
                         Port,
+                        Environment.MachineName,
                         string.IsNullOrWhiteSpace(TenantId) ? "غير محدد" : TenantId
                     ),
                     Font = new Font("Segoe UI", 8.25f, FontStyle.Regular),
@@ -589,8 +768,9 @@ namespace ZSystems.HardwareBridge
             var pollPayload = new Dictionary<string, object>
             {
                 { "tenantId", TenantId },
+                { "deviceId", DeviceId },
                 { "machineName", Environment.MachineName },
-                { "bridgeVersion", "1.2.0" }
+                { "bridgeVersion", AppVersion }
             };
 
             byte[] bytes = Encoding.UTF8.GetBytes(Serializer.Serialize(pollPayload));
@@ -1039,9 +1219,13 @@ namespace ZSystems.HardwareBridge
                     {
                         { "status", "ONLINE" },
                         { "name", "Z-Systems Hardware Bridge" },
-                        { "version", "1.2.0" },
+                        { "version", AppVersion },
                         { "runtime", "Windows Native Service" },
                         { "tenantId", TenantId },
+                        { "deviceId", DeviceId },
+                        { "machineName", Environment.MachineName },
+                        { "supportsLocalPrinterConfig", true },
+                        { "printers", GetPrintersConfigSnapshot() },
                         { "cloudRelayConnected", IsCloudRelayConnected },
                         { "serverUrl", CloudServerUrl },
                         { "uptimeSec", (int)(DateTime.UtcNow - StartTime).TotalSeconds }
@@ -1062,7 +1246,7 @@ namespace ZSystems.HardwareBridge
                     context.Response.StatusCode = 200;
                     context.Response.ContentType = "text/event-stream";
                     context.Response.Headers["Cache-Control"] = "no-cache";
-                    byte[] initBytes = Encoding.UTF8.GetBytes("data: {\"type\":\"connected\",\"version\":\"1.2.0\"}\n\n");
+                    byte[] initBytes = Encoding.UTF8.GetBytes("data: {\"type\":\"connected\",\"version\":\"" + AppVersion + "\"}\n\n");
                     context.Response.OutputStream.Write(initBytes, 0, initBytes.Length);
                     context.Response.OutputStream.Flush();
 
@@ -1155,6 +1339,19 @@ namespace ZSystems.HardwareBridge
                 if (path == "/api/printer/list" && context.Request.HttpMethod == "GET")
                 {
                     HandlePrinterList(context);
+                    return;
+                }
+
+                // 10a. Machine-local printer configuration (persisted per physical PC)
+                if (path == "/api/printer/config" && context.Request.HttpMethod == "GET")
+                {
+                    HandlePrinterConfigGet(context);
+                    return;
+                }
+
+                if (path == "/api/printer/config" && context.Request.HttpMethod == "POST")
+                {
+                    HandlePrinterConfigSave(context, jsonBody);
                     return;
                 }
 
@@ -1680,6 +1877,148 @@ namespace ZSystems.HardwareBridge
         [DllImport("winspool.drv", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern bool SetDefaultPrinter(string name);
 
+        private static string NormalizePrinterRole(string rawRole)
+        {
+            string r = (rawRole ?? "").Trim().ToLowerInvariant();
+            if (r == "cashier" || r == "receipt" || r == "pos") return "cashier";
+            if (r == "barcode" || r == "label" || r == "sticker") return "barcode";
+            if (r == "document" || r == "a4" || r == "invoice" || r == "report") return "document";
+            return "";
+        }
+
+        private static string ResolveConfiguredPrinterForRole(string normalizedRole, string requestedDeviceName, out string missingRoleError)
+        {
+            missingRoleError = null;
+            string reqName = (requestedDeviceName ?? "").Trim();
+
+            string localCashier;
+            string localBarcode;
+            string localDocument;
+            bool isConfigured;
+            lock (ConfigLock)
+            {
+                localCashier = (CashierPrinterName ?? "").Trim();
+                localBarcode = (BarcodePrinterName ?? "").Trim();
+                localDocument = (DocumentPrinterName ?? "").Trim();
+                isConfigured = PrintersConfigured;
+            }
+
+            if (string.IsNullOrEmpty(normalizedRole))
+            {
+                return string.IsNullOrEmpty(reqName) ? GetFastDefaultPrinterName() : reqName;
+            }
+
+            if (normalizedRole == "cashier")
+            {
+                if (!string.IsNullOrEmpty(localCashier)) return localCashier;
+                if (isConfigured)
+                {
+                    missingRoleError = "لم يتم تحديد طابعة كاشير لهذا الجهاز في إعدادات الجسر المحلي";
+                    return "";
+                }
+                if (!string.IsNullOrEmpty(reqName)) return reqName;
+                missingRoleError = "لم يتم تحديد طابعة كاشير لهذا الجهاز";
+                return "";
+            }
+
+            if (normalizedRole == "barcode")
+            {
+                // Barcode labels must NEVER fall back to the cashier receipt printer.
+                if (!string.IsNullOrEmpty(localBarcode)) return localBarcode;
+                if (isConfigured)
+                {
+                    missingRoleError = "لم يتم تحديد طابعة باركود لهذا الجهاز في إعدادات الجسر المحلي";
+                    return "";
+                }
+                if (!string.IsNullOrEmpty(reqName)) return reqName;
+                missingRoleError = "لم يتم تحديد طابعة باركود لهذا الجهاز";
+                return "";
+            }
+
+            if (normalizedRole == "document")
+            {
+                if (!string.IsNullOrEmpty(localDocument)) return localDocument;
+                if (isConfigured)
+                {
+                    if (!string.IsNullOrEmpty(localCashier)) return localCashier;
+                    missingRoleError = "لم يتم تحديد طابعة مستندات لهذا الجهاز في إعدادات الجسر المحلي";
+                    return "";
+                }
+                if (!string.IsNullOrEmpty(reqName)) return reqName;
+                if (!string.IsNullOrEmpty(localCashier)) return localCashier;
+                missingRoleError = "لم يتم تحديد طابعة مستندات لهذا الجهاز";
+                return "";
+            }
+
+            return string.IsNullOrEmpty(reqName) ? GetFastDefaultPrinterName() : reqName;
+        }
+
+        private static void HandlePrinterConfigGet(HttpListenerContext context)
+        {
+            var payload = new Dictionary<string, object>
+            {
+                { "success", true },
+                { "supported", true },
+                { "version", AppVersion },
+                { "deviceId", DeviceId },
+                { "machineName", Environment.MachineName },
+                { "printers", GetPrintersConfigSnapshot() }
+            };
+            SendJson(context, 200, payload);
+        }
+
+        private static void HandlePrinterConfigSave(HttpListenerContext context, Dictionary<string, object> body)
+        {
+            try
+            {
+                Dictionary<string, object> source = body ?? new Dictionary<string, object>();
+                Dictionary<string, object> nested = source.ContainsKey("printers")
+                    ? (source["printers"] as Dictionary<string, object>)
+                    : null;
+                Dictionary<string, object> patch = nested ?? source;
+
+                lock (ConfigLock)
+                {
+                    if (patch.ContainsKey("cashier"))
+                        CashierPrinterName = Convert.ToString(patch["cashier"] ?? "").Trim();
+                    if (patch.ContainsKey("barcode"))
+                        BarcodePrinterName = Convert.ToString(patch["barcode"] ?? "").Trim();
+                    if (patch.ContainsKey("document"))
+                        DocumentPrinterName = Convert.ToString(patch["document"] ?? "").Trim();
+                    if (patch.ContainsKey("receiptWidthMm"))
+                        ReceiptWidthMmOverride = NormalizeReceiptWidthOverride(patch["receiptWidthMm"]);
+                    PrintersConfigured = true;
+                    SaveConfigLocked();
+                }
+
+                var snapshot = GetPrintersConfigSnapshot();
+                BroadcastSse("printer_config_updated", new Dictionary<string, object>
+                {
+                    { "deviceId", DeviceId },
+                    { "machineName", Environment.MachineName },
+                    { "printers", snapshot }
+                });
+
+                SendJson(context, 200, new Dictionary<string, object>
+                {
+                    { "success", true },
+                    { "supported", true },
+                    { "version", AppVersion },
+                    { "deviceId", DeviceId },
+                    { "machineName", Environment.MachineName },
+                    { "printers", snapshot }
+                });
+            }
+            catch (Exception ex)
+            {
+                SendJson(context, 500, new Dictionary<string, object>
+                {
+                    { "success", false },
+                    { "error", ex.Message }
+                });
+            }
+        }
+
         // 11. Silent HTML print on a Windows printer (no browser print dialog).
         //    Renders the HTML in a hidden WebBrowser (the same engine family that
         //    prints today's A4 receipt) and prints it with WebBrowser.Print().
@@ -1695,11 +2034,21 @@ namespace ZSystems.HardwareBridge
             {
                 string html = body.ContainsKey("html") ? Convert.ToString(body["html"]) : "";
                 string deviceName = body.ContainsKey("deviceName") ? Convert.ToString(body["deviceName"]) : "";
+                string role = NormalizePrinterRole(body.ContainsKey("role") ? Convert.ToString(body["role"]) : "");
                 string pageSize = body.ContainsKey("pageSize") ? Convert.ToString(body["pageSize"]) : "A4";
                 int receiptWidthMm = 80;
                 if (body.ContainsKey("receiptWidthMm") && body["receiptWidthMm"] != null)
                 {
                     try { receiptWidthMm = Convert.ToInt32(body["receiptWidthMm"]); } catch { receiptWidthMm = 80; }
+                }
+                int widthOverride;
+                lock (ConfigLock)
+                {
+                    widthOverride = ReceiptWidthMmOverride;
+                }
+                if (widthOverride == 58 || widthOverride == 80)
+                {
+                    receiptWidthMm = widthOverride;
                 }
 
                 if (string.IsNullOrWhiteSpace(html))
@@ -1708,9 +2057,13 @@ namespace ZSystems.HardwareBridge
                     return;
                 }
 
-                string printerName = string.IsNullOrWhiteSpace(deviceName)
-                    ? GetFastDefaultPrinterName()
-                    : deviceName.Trim();
+                string missingRoleError;
+                string printerName = ResolveConfiguredPrinterForRole(role, deviceName, out missingRoleError);
+                if (!string.IsNullOrEmpty(missingRoleError) || string.IsNullOrWhiteSpace(printerName))
+                {
+                    SendJson(context, 400, new Dictionary<string, object> { { "success", false }, { "error", missingRoleError ?? "لم يتم تحديد الطابعة المستهدفة على هذا الجهاز" } });
+                    return;
+                }
 
                 if (!VerifyTargetPrinterDirect(printerName))
                 {
@@ -1871,11 +2224,46 @@ namespace ZSystems.HardwareBridge
                     }
                 }
 
+                string role = NormalizePrinterRole(body.ContainsKey("role") ? Convert.ToString(body["role"]) : "");
+                if (!string.IsNullOrEmpty(role))
+                {
+                    string ignoredErr;
+                    string rolePrinter = ResolveConfiguredPrinterForRole(role, "", out ignoredErr);
+                    if (!string.IsNullOrWhiteSpace(rolePrinter))
+                    {
+                        VerifyTargetPrinterDirect(rolePrinter.Trim());
+                    }
+                }
+                else
+                {
+                    string savedCashier;
+                    string savedBarcode;
+                    string savedDoc;
+                    lock (ConfigLock)
+                    {
+                        savedCashier = CashierPrinterName;
+                        savedBarcode = BarcodePrinterName;
+                        savedDoc = DocumentPrinterName;
+                    }
+                    if (!string.IsNullOrWhiteSpace(savedCashier)) VerifyTargetPrinterDirect(savedCashier.Trim());
+                    if (!string.IsNullOrWhiteSpace(savedBarcode)) VerifyTargetPrinterDirect(savedBarcode.Trim());
+                    if (!string.IsNullOrWhiteSpace(savedDoc)) VerifyTargetPrinterDirect(savedDoc.Trim());
+                }
+
                 string pageSize = body.ContainsKey("pageSize") ? Convert.ToString(body["pageSize"]) : "receipt";
                 int receiptWidthMm = 80;
                 if (body.ContainsKey("receiptWidthMm") && body["receiptWidthMm"] != null)
                 {
                     try { receiptWidthMm = Convert.ToInt32(body["receiptWidthMm"]); } catch { receiptWidthMm = 80; }
+                }
+                int widthOverride;
+                lock (ConfigLock)
+                {
+                    widthOverride = ReceiptWidthMmOverride;
+                }
+                if (widthOverride == 58 || widthOverride == 80)
+                {
+                    receiptWidthMm = widthOverride;
                 }
                 int targetWidth = string.Equals(pageSize, "receipt", StringComparison.OrdinalIgnoreCase)
                     ? (receiptWidthMm == 58 ? 220 : 302)

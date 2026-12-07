@@ -12,6 +12,24 @@
 
 ## التحديثات الحالية
 
+<a id="settings-bridge-machine-local-printers"></a>
+### عزل طابعات نقاط البيع محلياً داخل جسر Z-Systems لكل جهاز (Bridge v1.3.0 Machine-Local Printer Config - 7 December 2026)
+- **السلوك الحالي والحدود:**
+  - فصل إعدادات طابعات ويندوز المحلية (الريسيت، الباركود، المستندات A4، ومقاس ورق الإيصال الاختياري الخاص بالجهاز `58/80mm`) عن جدول `settings` السحابي المشترك، وحفظها محلياً داخل **جسر Z-Systems** على كل كمبيوتر فعلي في `%LOCALAPPDATA%\Z-Systems\Bridge\bridge-config.json` (مع ترحيل تلقائي لملف `bridge-config.json` القديم بجانب الـ `.exe` إن وجد، وتوليد/حفظ `deviceId` ثابت مشتق من الجهاز و`machineName`).
+  - إضافة مساري `GET /api/printer/config` و`POST /api/printer/config` (وتضمين `deviceId`، `machineName`، `supportsLocalPrinterConfig`، و`printers` في `GET /health`) في كل من جسر ويندوز (`Program.cs` v1.3.0) وجسر Node/Electron (`bridge-server.js`) مع بث تحديث فوري عبر SSE (`printer_config_updated`) ودعم التوجيه حسب الدور (`role: cashier | barcode | document`) في `/api/printer/print-windows` و`/api/printer/warm` دون المساس بثوابت الأداء (`PERF-19`) وبحظر مطلق لتسريب الباركود إلى طابعة الكاشير (`INV-ELECTRON-BARCODE-AND-RECEIPT-PRINTERS`).
+  - منع الواجهة السحابية (`contracts.ts`, `printer-preferences.ts`, `BridgeDirectPrintersSection.tsx`, `PrintingSettingsTab.tsx`, `BarcodePrinterPicker.tsx`) من الكتابة فوق `posWindowsPrinterName` / `posWindowsBarcodePrinterName` / `posWindowsDocumentPrinterName` في إعدادات المنشأة السحابية عند عمل الجسر `v1.3+`، مع قراءة إعدادات الجسر تلقائياً في الخلفية عبر `AppShell` (باستيراد ديناميكي لا يمس الحزمة الثابتة) و`PosWorkspace` ليطبع كل جهاز على طابعته الفعلية حتى مع تبديل المتصفح (Chrome / Edge / Incognito) أو مسح الكاش أو تبديل الكاشيرات، وقصر التعديل على المدير/من يملك صلاحية الإعدادات.
+  - إضافة بطاقة ضبط طابعات هذا الجهاز داخل شاشة التشخيص المحلية (`tools/z-systems-bridge/src/ui/diagnostics.html`).
+  - **الحدود المعروفة:** الأجهزة التي ما زالت تشغّل الجسر القديم `v1.2.0` تعمل بتوافق خلفي كامل عبر `localStorage` ويظهر لها تنبيه بتحديث الجسر؛ كما يتطلب تفعيل الميزة على أجهزة العملاء إعادة بناء `tools/z-systems-bridge/z-systems-bridge.exe` ومزامنة `frontend/public/downloads/` عبر `tools/z-systems-bridge/build.bat` (مؤجَّل لأمر البناء الصريح من المالك).
+- **مصادر التنفيذ:**
+  - الجسر: `tools/z-systems-bridge/Program.cs`، `tools/z-systems-bridge/src/server/bridge-server.js`، `tools/z-systems-bridge/src/ui/diagnostics.html`، `tools/z-systems-bridge/test/windows-print.test.js`
+  - الواجهة: `frontend/src/shared/lib/hardware-bridge-client.ts`، `frontend/src/features/pos/lib/hardware-bridge-client.ts`، `frontend/src/lib/printer-preferences.ts`، `frontend/src/lib/browser.ts`، `frontend/src/lib/pos-printing/open-receipt.ts`، `frontend/src/lib/pos-printing/kitchen.ts`، `frontend/src/lib/barcode-labels.ts`، `frontend/src/lib/barcode.ts`، `frontend/src/shared/layout/app-shell.tsx`، `frontend/src/features/pos/components/PosWorkspace.tsx`، `frontend/src/features/pos/hooks/pos-workspace-actions/createPosWorkspaceAsyncActions.ts`، `frontend/src/features/settings/contracts.ts`، `frontend/src/features/settings/components/forms/tabs/BridgeDirectPrintersSection.tsx`، `frontend/src/features/settings/components/forms/tabs/PrintingSettingsTab.tsx`، `frontend/src/features/products/components/BarcodePrinterPicker.tsx`
+- **التحقق الفعلي (7 ديسمبر 2026):**
+  - فحص ترجمة `Program.cs` بمترجم .NET Framework 4.0 `csc.exe` إلى ملف مؤقت: نجاح كامل (Exit 0).
+  - اختبارات الجسر `node --test tools/z-systems-bridge/test/windows-print.test.js`: `5/5` اختبارات ناجحة.
+  - اختبارات الواجهة الموجهة (`vitest`): `7/7` ملفات (`50/50` اختباراً ناجحاً): `printer-preferences.spec.ts` (6/6)، `browser-print-bridge.spec.ts` (6/6)، `PrintingSettingsTab.spec.tsx` (8/8)، `BarcodePrintDialog.spec.tsx` (1/1)، `electron-printing.spec.ts` (7/7)، `barcode-labels.test.ts` (17/17)، `useSettingsMutations.spec.tsx` (5/5).
+  - أُجّل البناء (`build.bat` / `npm run build`) والحراس الشاملة والـ `push` حتى أمر المستخدم الصريح.
+- **المجالات المرتبطة:** [المبيعات ونقاط البيع](SALES_CAPABILITIES.md) · [الأصناف والوحدات والمتغيرات](CATALOG_CAPABILITIES.md)
+
 <a id="settings-import-fresh-tenant-chart-seed"></a>
 ### التهيئة التلقائية لشجرة الحسابات عند إنشاء النسخ التجريبية واستيراد الرصيد الافتتاحي (2 December 2026)
 - **السلوك الحالي والحدود:**

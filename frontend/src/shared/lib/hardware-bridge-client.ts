@@ -5,13 +5,43 @@
  * ESC/POS thermal printers, and cash drawers.
  */
 
+import {
+  setBridgeMachinePrinterConfig,
+  type BridgePrinterRole,
+  type BridgeReceiptWidthOverride,
+} from '@/lib/printer-preferences';
+
 const BRIDGE_BASE_URL = 'http://127.0.0.1:18181';
+
+export type { BridgePrinterRole, BridgeReceiptWidthOverride };
+
+export interface BridgeLocalPrintersConfig {
+  configured?: boolean;
+  cashier: string;
+  barcode: string;
+  document: string;
+  receiptWidthMm: BridgeReceiptWidthOverride;
+}
+
+export interface BridgePrinterConfigResponse {
+  success: boolean;
+  supported?: boolean;
+  version?: string;
+  deviceId?: string;
+  machineName?: string;
+  printers?: BridgeLocalPrintersConfig;
+  error?: string;
+}
 
 export interface BridgeHealth {
   status: 'ONLINE' | 'OFFLINE';
   version?: string;
   name?: string;
   uptimeSec?: number;
+  deviceId?: string;
+  machineName?: string;
+  supportsLocalPrinterConfig?: boolean;
+  printers?: BridgeLocalPrintersConfig;
 }
 
 export interface BridgeChargeRequest {
@@ -42,6 +72,7 @@ export interface BridgeChargeResponse {
 export interface BridgeWindowsPrintRequest {
   html: string;
   deviceName?: string;
+  role?: BridgePrinterRole;
   pageSize?: 'A4' | 'receipt' | 'auto';
   receiptWidthMm?: number;
   pageSizeMm?: { widthMm: number; heightMm: number };
@@ -62,6 +93,7 @@ export interface BridgePrinterListResponse {
 export interface BridgeWarmPrintersRequest {
   printers?: string[];
   deviceName?: string;
+  role?: BridgePrinterRole;
   pageSize?: 'A4' | 'receipt' | 'auto';
   receiptWidthMm?: number;
 }
@@ -70,9 +102,50 @@ export class HardwareBridgeClient {
   private static cachedOnline: boolean | null = null;
   private static lastCheckTime = 0;
   private static inFlightCheck: Promise<boolean> | null = null;
+  private static inFlightConfig: Promise<BridgePrinterConfigResponse> | null = null;
+  private static hydratedOnce = false;
   private static readonly CHECK_INTERVAL_MS = 60_000;
   private static keepAliveSource: EventSource | null = null;
   private static keepAliveSubscribers = 0;
+
+  private static syncMachinePrinterConfigFromPayload(data: any): BridgeLocalPrintersConfig | undefined {
+    if (!data || typeof data !== 'object') return undefined;
+    const rawPrinters = data.printers;
+    const supported = data.supportsLocalPrinterConfig === true || data.supported === true || Boolean(rawPrinters && typeof rawPrinters === 'object');
+    if (!supported || !rawPrinters || typeof rawPrinters !== 'object') return undefined;
+
+    const rawWidth = Number(rawPrinters.receiptWidthMm);
+    const receiptWidthMm: BridgeReceiptWidthOverride = rawWidth === 58 ? 58 : rawWidth === 80 ? 80 : 0;
+    const normalized: BridgeLocalPrintersConfig = {
+      configured:
+        typeof rawPrinters.configured === 'boolean'
+          ? rawPrinters.configured
+          : Boolean(
+              String(rawPrinters.cashier || '').trim() ||
+              String(rawPrinters.barcode || '').trim() ||
+              String(rawPrinters.document || '').trim() ||
+              receiptWidthMm > 0,
+            ),
+      cashier: String(rawPrinters.cashier || '').trim(),
+      barcode: String(rawPrinters.barcode || '').trim(),
+      document: String(rawPrinters.document || '').trim(),
+      receiptWidthMm,
+    };
+    setBridgeMachinePrinterConfig({
+      supported: true,
+      configured: Boolean(normalized.configured),
+      deviceId: String(data.deviceId || '').trim(),
+      machineName: String(data.machineName || '').trim(),
+      version: data.version ? String(data.version).trim() : undefined,
+      printers: {
+        cashier: normalized.cashier,
+        barcode: normalized.barcode,
+        document: normalized.document,
+        receiptWidthMm: normalized.receiptWidthMm,
+      },
+    });
+    return normalized;
+  }
 
   /**
    * Maintains a persistent SSE stream (/events) to 127.0.0.1:18181 while POS is mounted.
@@ -91,9 +164,17 @@ export class HardwareBridgeClient {
           this.cachedOnline = true;
           this.lastCheckTime = Date.now();
         };
-        es.onmessage = () => {
+        es.onmessage = (event) => {
           this.cachedOnline = true;
           this.lastCheckTime = Date.now();
+          try {
+            const parsed = JSON.parse(String(event?.data || ''));
+            if (parsed?.type === 'printer_config_updated') {
+              this.syncMachinePrinterConfigFromPayload(parsed.data || parsed);
+            }
+          } catch {
+            // ignore non-JSON or unrelated SSE frames
+          }
         };
         es.onerror = () => {
           // Only mark offline if we had not just verified online; EventSource auto-reconnects.
@@ -179,6 +260,9 @@ export class HardwareBridgeClient {
         const online = res.ok && data?.status === 'ONLINE';
         this.cachedOnline = online;
         this.lastCheckTime = Date.now();
+        if (online) {
+          this.syncMachinePrinterConfigFromPayload(data);
+        }
         return online;
       } catch {
         this.cachedOnline = false;
@@ -228,6 +312,11 @@ export class HardwareBridgeClient {
       });
       if (res.ok) {
         const data = await res.json();
+        this.cachedOnline = data?.status === 'ONLINE';
+        this.lastCheckTime = Date.now();
+        if (data?.status === 'ONLINE') {
+          this.syncMachinePrinterConfigFromPayload(data);
+        }
         return { status: 'ONLINE', ...data };
       }
       return { status: 'OFFLINE' };
@@ -340,6 +429,118 @@ export class HardwareBridgeClient {
       this.lastCheckTime = Date.now();
       return { success: false, error: err instanceof Error ? err.message : 'تعذر الوصول إلى الجسر المحلي' };
     }
+  }
+
+  /**
+   * Read machine-local printer assignments saved inside the local Hardware Bridge
+   * (GET /api/printer/config). Returns { supported: false } cleanly for legacy v1.2 bridges.
+   */
+  static async getPrinterConfig(options?: { force?: boolean }): Promise<BridgePrinterConfigResponse> {
+    if (!options?.force && this.inFlightConfig) {
+      return this.inFlightConfig;
+    }
+    const task = (async (): Promise<BridgePrinterConfigResponse> => {
+      try {
+        const res = await fetch(`${BRIDGE_BASE_URL}/api/printer/config`, {
+          method: 'GET',
+          mode: 'cors',
+          credentials: 'omit',
+          signal: AbortSignal.timeout(1500),
+        });
+        if (res.status === 404) {
+          // Bridge is online, but running legacy v1.2.0 without local printer config.
+          this.cachedOnline = true;
+          this.lastCheckTime = Date.now();
+          setBridgeMachinePrinterConfig(null);
+          return { success: false, supported: false, error: 'إصدار الجسر الحالي قديم ولا يدعم حفظ الطابعات محلياً لكل جهاز' };
+        }
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.success) {
+          this.cachedOnline = true;
+          this.lastCheckTime = Date.now();
+          const normalized = this.syncMachinePrinterConfigFromPayload(data);
+          return {
+            success: true,
+            supported: true,
+            version: data.version,
+            deviceId: data.deviceId,
+            machineName: data.machineName,
+            printers: normalized,
+          };
+        }
+        return { success: false, supported: false, error: data?.error };
+      } catch (err) {
+        return {
+          success: false,
+          supported: false,
+          error: err instanceof Error ? err.message : 'تعذر الوصول إلى الجسر المحلي',
+        };
+      } finally {
+        if (this.inFlightConfig === task) {
+          this.inFlightConfig = null;
+        }
+      }
+    })();
+    this.inFlightConfig = task;
+    return task;
+  }
+
+  /**
+   * Save machine-local printer assignments inside the local Hardware Bridge
+   * (POST /api/printer/config). Never touches shared tenant cloud settings.
+   */
+  static async savePrinterConfig(
+    patch: Partial<Pick<BridgeLocalPrintersConfig, 'cashier' | 'barcode' | 'document' | 'receiptWidthMm'>>,
+  ): Promise<BridgePrinterConfigResponse> {
+    try {
+      const res = await fetch(`${BRIDGE_BASE_URL}/api/printer/config`, {
+        method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.status === 404) {
+        return { success: false, supported: false, error: 'يرجى تحديث أداة جسر Z-Systems إلى الإصدار 1.3.0 لحفظ الطابعات محلياً لكل جهاز' };
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        this.cachedOnline = true;
+        this.lastCheckTime = Date.now();
+        const normalized = this.syncMachinePrinterConfigFromPayload(data);
+        return {
+          success: true,
+          supported: true,
+          version: data.version,
+          deviceId: data.deviceId,
+          machineName: data.machineName,
+          printers: normalized,
+        };
+      }
+      return { success: false, supported: true, error: data?.error || 'تعذر حفظ إعدادات الطابعات في الجسر المحلي' };
+    } catch (err) {
+      return {
+        success: false,
+        supported: false,
+        error: err instanceof Error ? err.message : 'تعذر الوصول إلى الجسر المحلي',
+      };
+    }
+  }
+
+  /**
+   * Non-blocking one-time background hydration on Cloud SaaS web startup so even a fresh
+   * browser profile (Edge, Incognito, cleared cache) knows this PC's bridge printers in <2ms.
+   */
+  static async hydrateLocalPrinterConfig(force = false): Promise<BridgePrinterConfigResponse | null> {
+    if (typeof window === 'undefined' || Boolean((window as any).electronPrinter)) {
+      return null;
+    }
+    if (this.hydratedOnce && !force) {
+      return null;
+    }
+    this.hydratedOnce = true;
+    return this.getPrinterConfig({ force });
   }
 
   /**

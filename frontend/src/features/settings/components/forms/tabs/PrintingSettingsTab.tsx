@@ -7,6 +7,8 @@ import { FormSection } from '@/shared/components/form-section';
 import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { HardwareBridgeClient } from '@/features/pos';
+import type { BridgeLocalPrintersConfig, BridgePrinterConfigResponse } from '@/shared/lib/hardware-bridge-client';
+import { toast } from '@/shared/components/system-alert';
 import { openReceiptDocument } from '@/lib/pos-printing/open-receipt';
 import { ElectronDirectPrintersSection, buildElectronPrinterOptions } from './ElectronDirectPrintersSection';
 import { BridgeDirectPrintersSection } from './BridgeDirectPrintersSection';
@@ -148,29 +150,74 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
   const showPosSettings = isPosModuleEnabled && !isNonPosVertical;
   const showElectronBarcodePrinter = showPosSettings || (!isContractingVertical && !isMaritimeVertical && !isServicesVertical && isInventoryModuleEnabled);
   const [bridgePrinters, setBridgePrinters] = useState<string[] | null>(null);
+  const [bridgeConfig, setBridgeConfig] = useState<BridgePrinterConfigResponse | null>(null);
   const [bridgeScanning, setBridgeScanning] = useState(false);
-  const refreshBridgePrinters = () => {
-    setBridgeScanning(true);
-    HardwareBridgeClient.listPrinters()
-      .then((res) => {
-        if (res?.success && Array.isArray(res.printers) && res.printers.length > 0) {
-          setBridgePrinters(res.printers);
+  const [savingBridgeLocalConfig, setSavingBridgeLocalConfig] = useState(false);
+
+  const loadBridgeState = (onDone?: () => void) => {
+    const listPromise = HardwareBridgeClient.listPrinters().catch(() => null);
+    const configPromise =
+      typeof HardwareBridgeClient.getPrinterConfig === 'function'
+        ? HardwareBridgeClient.getPrinterConfig({ force: true }).catch(() => null)
+        : Promise.resolve(null);
+    return Promise.all([listPromise, configPromise])
+      .then(([listRes, cfgRes]) => {
+        if (listRes?.success && Array.isArray(listRes.printers) && listRes.printers.length > 0) {
+          setBridgePrinters(listRes.printers);
         } else {
           setBridgePrinters(null);
         }
-      })
-      .catch(() => setBridgePrinters(null))
-      .finally(() => setBridgeScanning(false));
-  };
-  useEffect(() => {
-    let cancelled = false;
-    HardwareBridgeClient.listPrinters()
-      .then((res) => {
-        if (!cancelled && res?.success && Array.isArray(res.printers) && res.printers.length > 0) {
-          setBridgePrinters(res.printers);
+        if (cfgRes) {
+          setBridgeConfig(cfgRes);
+        } else {
+          setBridgeConfig(null);
         }
       })
-      .catch(() => undefined);
+      .finally(() => onDone?.());
+  };
+
+  const refreshBridgePrinters = () => {
+    setBridgeScanning(true);
+    void loadBridgeState(() => setBridgeScanning(false));
+  };
+
+  const handleSaveLocalBridgeConfig = (
+    patch: Partial<Pick<BridgeLocalPrintersConfig, 'cashier' | 'barcode' | 'document' | 'receiptWidthMm'>>,
+  ) => {
+    if (typeof HardwareBridgeClient.savePrinterConfig !== 'function') return;
+    setSavingBridgeLocalConfig(true);
+    void HardwareBridgeClient.savePrinterConfig(patch)
+      .then((res) => {
+        if (res?.success) {
+          setBridgeConfig(res);
+          const machineSuffix = res.machineName ? ` (${res.machineName})` : '';
+          toast.success(`تم حفظ إعدادات الطابعة محلياً لهذا الجهاز فقط${machineSuffix}`);
+        } else {
+          toast.error(res?.error || 'تعذر حفظ إعدادات الطابعة في الجسر المحلي');
+        }
+      })
+      .catch(() => {
+        toast.error('تعذر الاتصال بالجسر المحلي لحفظ إعدادات الطابعة');
+      })
+      .finally(() => setSavingBridgeLocalConfig(false));
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const listPromise = HardwareBridgeClient.listPrinters().catch(() => null);
+    const configPromise =
+      typeof HardwareBridgeClient.getPrinterConfig === 'function'
+        ? HardwareBridgeClient.getPrinterConfig({ force: true }).catch(() => null)
+        : Promise.resolve(null);
+    void Promise.all([listPromise, configPromise]).then(([listRes, cfgRes]) => {
+      if (cancelled) return;
+      if (listRes?.success && Array.isArray(listRes.printers) && listRes.printers.length > 0) {
+        setBridgePrinters(listRes.printers);
+      }
+      if (cfgRes) {
+        setBridgeConfig(cfgRes);
+      }
+    });
     return () => { cancelled = true; };
   }, []);
   const isRestaurantVertical = ['restaurant', 'cafe', 'مطعم', 'كافيه'].includes(rawActivity) || Boolean(form.watch('restaurantModuleEnabled'));
@@ -507,8 +554,11 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
         disabled={disabled}
         settings={settings}
         bridgePrinters={bridgePrinters}
+        bridgeConfig={bridgeConfig}
         isScanning={bridgeScanning}
+        isSavingLocalConfig={savingBridgeLocalConfig}
         onRefreshPrinters={refreshBridgePrinters}
+        onSaveLocalBridgeConfig={handleSaveLocalBridgeConfig}
         showPosSettings={showPosSettings}
         showBarcodePrinter={showElectronBarcodePrinter}
       />

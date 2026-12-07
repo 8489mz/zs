@@ -1,4 +1,5 @@
 import type { AppSettings } from '@/types/domain';
+import { isBridgeMachinePrinterConfigActive } from '@/lib/printer-preferences';
 import type { BranchFormOutput, LocationFormOutput, SettingsFormOutput } from '@/features/settings/schemas/settings.schema';
 import { currencyMoneyDigits, roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
 
@@ -344,15 +345,21 @@ export function buildSettingsUpdatePayload(
     posElectronDocumentPrinter: values.posElectronDocumentPrinter !== undefined
       ? cleanText(values.posElectronDocumentPrinter)
       : cleanText(current?.posElectronDocumentPrinter),
-    posWindowsPrinterName: values.posWindowsPrinterName !== undefined
-      ? cleanText(values.posWindowsPrinterName)
-      : cleanText(current?.posWindowsPrinterName),
-    posWindowsBarcodePrinterName: values.posWindowsBarcodePrinterName !== undefined
-      ? cleanText(values.posWindowsBarcodePrinterName)
-      : cleanText(current?.posWindowsBarcodePrinterName),
-    posWindowsDocumentPrinterName: values.posWindowsDocumentPrinterName !== undefined
-      ? cleanText(values.posWindowsDocumentPrinterName)
-      : cleanText(current?.posWindowsDocumentPrinterName),
+    posWindowsPrinterName: isBridgeMachinePrinterConfigActive()
+      ? cleanText(current?.posWindowsPrinterName)
+      : (values.posWindowsPrinterName !== undefined
+        ? cleanText(values.posWindowsPrinterName)
+        : cleanText(current?.posWindowsPrinterName)),
+    posWindowsBarcodePrinterName: isBridgeMachinePrinterConfigActive()
+      ? cleanText(current?.posWindowsBarcodePrinterName)
+      : (values.posWindowsBarcodePrinterName !== undefined
+        ? cleanText(values.posWindowsBarcodePrinterName)
+        : cleanText(current?.posWindowsBarcodePrinterName)),
+    posWindowsDocumentPrinterName: isBridgeMachinePrinterConfigActive()
+      ? cleanText(current?.posWindowsDocumentPrinterName)
+      : (values.posWindowsDocumentPrinterName !== undefined
+        ? cleanText(values.posWindowsDocumentPrinterName)
+        : cleanText(current?.posWindowsDocumentPrinterName)),
     posNetworkThermalPrinterIp: values.posNetworkThermalPrinterIp !== undefined
       ? cleanText(values.posNetworkThermalPrinterIp)
       : cleanText(current?.posNetworkThermalPrinterIp),

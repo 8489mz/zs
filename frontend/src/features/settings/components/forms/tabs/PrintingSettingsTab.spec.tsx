@@ -25,10 +25,11 @@
  * (unchanged); saving the chosen printer name (settings mutation,
  * unchanged).
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useForm } from 'react-hook-form';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PrintingSettingsTab } from './PrintingSettingsTab';
+import { HardwareBridgeClient } from '@/features/pos';
 import type { SettingsFormInput, SettingsFormOutput } from '@/features/settings/schemas/settings.schema';
 
 // jsdom has no Element.scrollIntoView; the shared CustomSelect calls it
@@ -49,6 +50,14 @@ vi.mock('react-i18next', async (importOriginal) => {
 vi.mock('@/features/pos', () => ({
   HardwareBridgeClient: {
     listPrinters: vi.fn().mockResolvedValue({ success: false, printers: [] }),
+    getPrinterConfig: vi.fn().mockResolvedValue({ success: false, supported: false }),
+    savePrinterConfig: vi.fn().mockResolvedValue({
+      success: true,
+      supported: true,
+      machineName: 'CASHIER-PC-2',
+      deviceId: 'zs-pc-2',
+      printers: { configured: true, cashier: 'Xprinter XP-Q200', barcode: '', document: '', receiptWidthMm: 0 },
+    }),
   },
 }));
 
@@ -265,5 +274,37 @@ describe('PrintingSettingsTab electron direct printers', () => {
     expect(callArg.html).toContain('أهلاً بكم دائماً');
     expect(callArg.html).not.toContain('الكاشير:');
     expect(callArg.html).not.toContain('فرع المعادي');
+  });
+
+  it('shows machine-local Bridge v1.3+ isolation badge and saves selected printer locally to the bridge', async () => {
+    vi.mocked(HardwareBridgeClient.listPrinters).mockResolvedValueOnce({
+      success: true,
+      printers: ['Xprinter XP-80C', 'Xprinter XP-Q200'],
+    });
+    vi.mocked(HardwareBridgeClient.getPrinterConfig).mockResolvedValueOnce({
+      success: true,
+      supported: true,
+      version: '1.3.0',
+      deviceId: 'zs-pc-2',
+      machineName: 'CASHIER-PC-2',
+      printers: {
+        configured: true,
+        cashier: 'Xprinter XP-80C',
+        barcode: '',
+        document: '',
+        receiptWidthMm: 0,
+      },
+    });
+
+    renderTab({
+      businessIndustry: 'retail_general',
+      kitchenEnabled: false,
+      electron: false,
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/إعدادات مستقلة لهذا الجهاز فقط: CASHIER-PC-2/)).toBeInTheDocument();
+    });
+    expect(screen.getByText('عرض ورق الإيصال لهذا الجهاز (اختياري)')).toBeInTheDocument();
   });
 });

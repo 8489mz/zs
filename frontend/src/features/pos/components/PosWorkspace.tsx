@@ -42,7 +42,7 @@ import type { PosPriceType } from '@/features/pos/types/pos.types';
 import type { Product, Sale } from '@/types/domain';
 import { toast } from '@/shared/components/system-alert';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
-import { resolveBridgePrinter } from '@/lib/printer-preferences';
+import { resolveBridgePrinter, resolveEffectiveReceiptWidthMm } from '@/lib/printer-preferences';
 import { warmReceiptLogoDataUri } from '@/lib/pos-printing/logo-cache';
 
 
@@ -722,32 +722,55 @@ export function PosWorkspace() {
     };
   }, [catalogsLoading, focusBarcodeEntry]);
 
-  // Keep the local Hardware Bridge awake (/events SSE) and pre-verify target Windows
-  // printer handles + viewport width on POS mount so the very first receipt or barcode
-  // label prints with 0ms health-check or setup latency.
+  // Keep the local Hardware Bridge awake (/events SSE), hydrate machine-local
+  // printer assignments even on fresh browsers/Incognito, and pre-verify target
+  // Windows printer handles + viewport width on POS mount so the very first
+  // receipt or barcode label prints with 0ms health-check or setup latency.
   useEffect(() => {
     const settings = pos.settingsQuery.data;
     if (settings?.logoData) {
       warmReceiptLogoDataUri(settings.logoData);
     }
-    const cashierPrinter = resolveBridgePrinter('cashier', settings);
-    const docPrinter = resolveBridgePrinter('document', settings);
-    const barcodePrinter = resolveBridgePrinter('barcode', settings);
-    const configuredPrinters = Array.from(
-      new Set([cashierPrinter, docPrinter, barcodePrinter].filter((p): p is string => Boolean(p))),
-    );
-    if (configuredPrinters.length === 0) return;
+    const isElectronDesktop = typeof window !== 'undefined' && Boolean((window as any).electronPrinter);
+    if (isElectronDesktop) return;
 
-    const disconnect = HardwareBridgeClient.connectKeepAlive?.();
-    if (typeof HardwareBridgeClient.isAvailable === 'function') {
-      void HardwareBridgeClient.isAvailable().catch(() => undefined);
+    let cancelled = false;
+    let disconnect: (() => void) | undefined;
+
+    const activateBridge = (extraPrinters: string[] = []) => {
+      if (cancelled) return;
+      const cashierPrinter = resolveBridgePrinter('cashier', settings);
+      const docPrinter = resolveBridgePrinter('document', settings);
+      const barcodePrinter = resolveBridgePrinter('barcode', settings);
+      const configuredPrinters = Array.from(
+        new Set([...extraPrinters, cashierPrinter, docPrinter, barcodePrinter].filter((p): p is string => Boolean(p))),
+      );
+      if (configuredPrinters.length === 0) return;
+      if (!disconnect) {
+        disconnect = HardwareBridgeClient.connectKeepAlive?.();
+      }
+      if (typeof HardwareBridgeClient.isAvailable === 'function') {
+        void HardwareBridgeClient.isAvailable().catch(() => undefined);
+      }
+      HardwareBridgeClient.warmPrinters?.({
+        printers: configuredPrinters,
+        pageSize: getPostSalePrintMode(settings || null) === 'a4' ? 'A4' : 'receipt',
+        receiptWidthMm: resolveEffectiveReceiptWidthMm(settings),
+      });
+    };
+
+    activateBridge();
+    if (typeof HardwareBridgeClient.hydrateLocalPrinterConfig === 'function') {
+      void HardwareBridgeClient.hydrateLocalPrinterConfig(true)
+        .then((res) => {
+          if (cancelled || !res?.success || !res.printers) return;
+          activateBridge([res.printers.cashier, res.printers.document, res.printers.barcode]);
+        })
+        .catch(() => undefined);
     }
-    HardwareBridgeClient.warmPrinters?.({
-      printers: configuredPrinters,
-      pageSize: getPostSalePrintMode(settings || null) === 'a4' ? 'A4' : 'receipt',
-      receiptWidthMm: settings?.receiptWidthMm === 58 ? 58 : 80,
-    });
+
     return () => {
+      cancelled = true;
       disconnect?.();
     };
   }, [pos.settingsQuery.data]);

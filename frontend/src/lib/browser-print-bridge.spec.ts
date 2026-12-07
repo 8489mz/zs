@@ -10,6 +10,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { queryClient } from '@/app/providers';
 import { queryKeys } from '@/app/query-keys';
 import { printHtmlDocument } from '@/lib/browser';
+import {
+  resetBridgeMachinePrinterConfigForTests,
+  setBridgeMachinePrinterConfig,
+} from '@/lib/printer-preferences';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
 
 vi.mock('@/features/pos/lib/hardware-bridge-client', () => ({
@@ -49,6 +53,7 @@ describe('printHtmlDocument bridge silent print', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetBridgeMachinePrinterConfigForTests();
     queryClient.removeQueries({ queryKey: queryKeys.settings });
     document.body.querySelectorAll('iframe').forEach((el) => el.remove());
     fakeFrame = makeFakePrintFrame();
@@ -63,6 +68,7 @@ describe('printHtmlDocument bridge silent print', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    resetBridgeMachinePrinterConfigForTests();
     queryClient.removeQueries({ queryKey: queryKeys.settings });
     document.body.querySelectorAll('iframe').forEach((el) => el.remove());
   });
@@ -156,5 +162,40 @@ describe('printHtmlDocument bridge silent print', () => {
     expect(window.open).not.toHaveBeenCalled();
     expect(HardwareBridgeClient.isAvailable).not.toHaveBeenCalled();
     expect(HardwareBridgeClient.printWindows).not.toHaveBeenCalled();
+  });
+
+  it('dispatches role + machine-local printer + 58mm override from Bridge v1.3+ even when cloud settings differ', async () => {
+    queryClient.setQueryData(queryKeys.settings, {
+      posWindowsPrinterName: 'Other-PC-Printer-XP-Q200',
+      receiptWidthMm: 80,
+    });
+    setBridgeMachinePrinterConfig({
+      supported: true,
+      configured: true,
+      deviceId: 'zs-pc-1',
+      machineName: 'CASHIER-1',
+      version: '1.3.0',
+      printers: {
+        cashier: 'This-PC-Printer-XP-80C',
+        barcode: '',
+        document: '',
+        receiptWidthMm: 58,
+      },
+    });
+    vi.mocked(HardwareBridgeClient.isAvailable).mockResolvedValue(true);
+    vi.mocked(HardwareBridgeClient.printWindows).mockResolvedValue({ success: true, printer: 'This-PC-Printer-XP-80C' });
+
+    printHtmlDocument('receipt', '<div>total 40.00</div>', { pageSize: 'receipt', receiptWidthMm: 80 });
+
+    await vi.waitFor(() => {
+      expect(HardwareBridgeClient.printWindows).toHaveBeenCalledWith(
+        expect.objectContaining({
+          deviceName: 'This-PC-Printer-XP-80C',
+          role: 'cashier',
+          pageSize: 'receipt',
+          receiptWidthMm: 58,
+        }),
+      );
+    });
   });
 });

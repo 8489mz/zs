@@ -6,11 +6,15 @@ import { printHtmlDocument, resolvePrintSettings } from '@/lib/browser';
 import { printBatchBarcodeLabels } from '@/lib/barcode-labels';
 import {
   clearWorkstationPrinterPreferencesForCurrentTenant,
+  resetBridgeMachinePrinterConfigForTests,
   resolveBridgePrinter,
+  resolveEffectiveReceiptWidthMm,
   resolveElectronPrinter,
   saveWorkstationPrinterPreference,
+  setBridgeMachinePrinterConfig,
   syncWorkstationPrintersFromSettings,
 } from '@/lib/printer-preferences';
+import { buildSettingsUpdatePayload } from '@/features/settings/contracts';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
 import type { Product } from '@/types/domain';
 
@@ -41,6 +45,7 @@ describe('workstation & tenant printer preferences persistence', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    resetBridgeMachinePrinterConfigForTests();
     queryClient.removeQueries({ queryKey: queryKeys.settings });
     queryClient.removeQueries({ queryKey: queryKeys.posSettings });
     useAuthStore.setState({ tenant: { id: 'tenant-1', slug: 't1', businessName: 'Store 1' } as any });
@@ -48,6 +53,7 @@ describe('workstation & tenant printer preferences persistence', () => {
 
   afterEach(() => {
     localStorage.clear();
+    resetBridgeMachinePrinterConfigForTests();
     delete (window as any).electronPrinter;
     vi.restoreAllMocks();
     queryClient.removeQueries({ queryKey: queryKeys.settings });
@@ -134,10 +140,58 @@ describe('workstation & tenant printer preferences persistence', () => {
       expect(HardwareBridgeClient.printWindows).toHaveBeenCalledWith(
         expect.objectContaining({
           deviceName: 'Xprinter XP-246B',
+          role: 'barcode',
           pageSize: 'auto',
           pageSizeMm: { widthMm: 38, heightMm: 25 },
         }),
       );
     });
+  });
+
+  it('isolates machine-local Bridge v1.3+ printers across PCs, browsers, cleared cache, and cloud saves', () => {
+    // Cloud tenant DB still holds Machine 2's printer from an older setup
+    const cloudSettings = {
+      posWindowsPrinterName: 'Xprinter XP-Q200 (Machine-2)',
+      posWindowsBarcodePrinterName: 'Xprinter Barcode (Machine-2)',
+      posWindowsDocumentPrinterName: 'Canon (Machine-2)',
+      receiptWidthMm: 80 as const,
+    };
+
+    // Machine 1's local Bridge v1.3 reports its own physical printers (even with empty localStorage / fresh Edge)
+    setBridgeMachinePrinterConfig({
+      supported: true,
+      configured: true,
+      deviceId: 'zs-machine-1',
+      machineName: 'CASHIER-PC-1',
+      version: '1.3.0',
+      printers: {
+        cashier: 'Xprinter XP-80C (Machine-1)',
+        barcode: '',
+        document: 'HP LaserJet (Machine-1)',
+        receiptWidthMm: 58,
+      },
+    });
+
+    // Machine 1 resolves its own printers and machine-specific paper width (58mm), NEVER Machine 2's cloud printers
+    expect(resolveBridgePrinter('cashier', cloudSettings)).toBe('Xprinter XP-80C (Machine-1)');
+    expect(resolveBridgePrinter('document', cloudSettings)).toBe('HP LaserJet (Machine-1)');
+    // Intentionally empty barcode printer on Machine 1 stays empty (never leaks Machine 2 barcode or Machine 1 cashier)
+    expect(resolveBridgePrinter('barcode', cloudSettings)).toBe('');
+    expect(resolveEffectiveReceiptWidthMm(cloudSettings)).toBe(58);
+
+    // Syncing cloud settings after unrelated tenant saves must NOT pollute localStorage or override Machine 1
+    syncWorkstationPrintersFromSettings(cloudSettings);
+    expect(resolveBridgePrinter('cashier', cloudSettings)).toBe('Xprinter XP-80C (Machine-1)');
+
+    // Saving tenant settings from Machine 1 must NOT overwrite shared cloud DB posWindows* fields
+    const payload = buildSettingsUpdatePayload(cloudSettings as any, {
+      storeName: 'متجر التجزئة',
+      posWindowsPrinterName: 'Xprinter XP-80C (Machine-1)',
+      posWindowsBarcodePrinterName: '',
+      posWindowsDocumentPrinterName: 'HP LaserJet (Machine-1)',
+    } as any);
+    expect(payload.settings.posWindowsPrinterName).toBe('Xprinter XP-Q200 (Machine-2)');
+    expect(payload.settings.posWindowsBarcodePrinterName).toBe('Xprinter Barcode (Machine-2)');
+    expect(payload.settings.posWindowsDocumentPrinterName).toBe('Canon (Machine-2)');
   });
 });

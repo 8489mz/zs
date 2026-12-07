@@ -1,4 +1,5 @@
-import { escapeHtml, printHtmlDocument, resolvePrintSettings } from '@/lib/browser';
+import { escapeHtml, getCachedAppSettings, printHtmlDocument, resolvePrintSettings } from '@/lib/browser';
+import { resolveBridgePrinter } from '@/lib/printer-preferences';
 import type { AppSettings, Product, ProductUnit, Sale } from '@/types/domain';
 import { formatCurrency } from '@/lib/format';
 import { printPostedSaleReceipt } from '@/lib/pos-printing';
@@ -298,11 +299,10 @@ export function printBarcodeSheet(options: {
     options.settings?.posElectronBarcodePrinter ||
     ''
   ).trim();
-  const barcodeBridgePrinter = String(
-    resolvedPrint.windowsBarcodePrinter ||
-    options.settings?.posWindowsBarcodePrinterName ||
-    ''
-  ).trim();
+  const barcodeBridgePrinter = resolveBridgePrinter(
+    'barcode',
+    options.settings ?? getCachedAppSettings(),
+  );
 
   printHtmlDocument('Barcode Sheet', `
     <div class="barcode-sheet">${cards}</div>
@@ -312,6 +312,7 @@ export function printBarcodeSheet(options: {
     orientation: 'landscape',
     deviceName: barcodePrinterName || undefined,
     windowsPrinterName: barcodeBridgePrinter || undefined,
+    bridgeRole: 'barcode',
     disableWindowsBridge: !barcodeBridgePrinter,
     extraStyles: `
       .barcode-sheet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}

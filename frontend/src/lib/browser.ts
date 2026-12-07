@@ -2,7 +2,13 @@
 import { queryKeys } from '@/app/query-keys';
 import { queryClient } from '@/app/providers';
 import { DEFAULT_STORE_NAME, useAuthStore } from '@/stores/auth-store';
-import { resolveBridgePrinter, resolveElectronPrinter } from '@/lib/printer-preferences';
+import {
+  getBridgeMachinePrinterConfig,
+  resolveBridgePrinter,
+  resolveEffectiveReceiptWidthMm,
+  resolveElectronPrinter,
+  type BridgePrinterRole,
+} from '@/lib/printer-preferences';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
 import type { AppSettings } from '@/types/domain';
 
@@ -249,6 +255,7 @@ export function resolvePrintSettings() {
     windowsPrinterName: resolveBridgePrinter('cashier', cachedSettings),
     windowsDocumentPrinter: resolveBridgePrinter('document', cachedSettings),
     windowsBarcodePrinter: resolveBridgePrinter('barcode', cachedSettings),
+    effectiveReceiptWidthMm: resolveEffectiveReceiptWidthMm(cachedSettings),
     electronCashierPrinter: resolveElectronPrinter('cashier', cachedSettings),
     electronDocumentPrinter: resolveElectronPrinter('document', cachedSettings),
     electronBarcodePrinter: resolveElectronPrinter('barcode', cachedSettings),
@@ -307,6 +314,7 @@ export interface PrintDocumentOptions {
   documentDirection?: 'rtl' | 'ltr';
   deviceName?: string;
   windowsPrinterName?: string;
+  bridgeRole?: BridgePrinterRole;
   receiptWidthMm?: 58 | 80;
   pageSizeMm?: { widthMm: number; heightMm: number };
   pageMarginMm?: number;
@@ -335,6 +343,7 @@ export function printHtmlDocument(titleOrBody: string, bodyOrTitle: string, opti
     autoClose = false,
     documentDirection = 'rtl',
     deviceName,
+    bridgeRole,
     receiptWidthMm = 80,
     pageSizeMm,
     pageMarginMm,
@@ -343,6 +352,13 @@ export function printHtmlDocument(titleOrBody: string, bodyOrTitle: string, opti
   } = options;
 
   const branding = resolvePrintSettings();
+  const bridgeMachineCfg = getBridgeMachinePrinterConfig();
+  const effectiveReceiptWidthMm: 58 | 80 =
+    pageSize === 'receipt' &&
+    bridgeMachineCfg?.supported &&
+    (bridgeMachineCfg.printers.receiptWidthMm === 58 || bridgeMachineCfg.printers.receiptWidthMm === 80)
+      ? bridgeMachineCfg.printers.receiptWidthMm
+      : (receiptWidthMm === 58 ? 58 : 80);
   const safeSubtitle = sanitizePrintText(subtitle);
   const bodyContent = pageSize === 'receipt' ? bodyHtml : stripLeadingDuplicateHeading(bodyHtml, title);
   const bodyHasReceiptHeader = hideHeader || /class=["'][^"']*\b(receipt-header|invoice-card|invoice-store-card|receipt-copy-|receipt-theme-|kitchen-items|kitchen-ticket|cash-drawer-receipt|maintenance-receipt)\b/i.test(bodyContent);
@@ -361,7 +377,7 @@ export function printHtmlDocument(titleOrBody: string, bodyOrTitle: string, opti
     : pageSize === 'A4'
       ? `@page { size: A4 ${orientation === 'landscape' ? 'landscape' : 'portrait'}; margin: ${resolvedMarginMm ?? 8}mm; }`
       : pageSize === 'receipt'
-        ? `@page { size: ${receiptWidthMm === 58 ? 58 : 80}mm auto; margin: ${resolvedMarginMm ?? 0}mm; }`
+        ? `@page { size: ${effectiveReceiptWidthMm}mm auto; margin: ${resolvedMarginMm ?? 0}mm; }`
         : `@page { size: auto; margin: ${resolvedMarginMm ?? 8}mm; }`;
 
   const html = `<!doctype html>
@@ -523,13 +539,13 @@ export function printHtmlDocument(titleOrBody: string, bodyOrTitle: string, opti
           color: #000;
           background: #fff;
           width: 100%;
-          max-width: ${receiptWidthMm === 58 ? 58 : 80}mm;
+          max-width: ${effectiveReceiptWidthMm}mm;
           margin: 0 auto;
         }
         body.receipt-mode .print-shell {
           padding: 2px 2mm 4px;
           width: 100%;
-          max-width: ${receiptWidthMm === 58 ? 58 : 80}mm;
+          max-width: ${effectiveReceiptWidthMm}mm;
           margin: 0 auto;
           box-sizing: border-box;
         }
@@ -671,7 +687,7 @@ export function printHtmlDocument(titleOrBody: string, bodyOrTitle: string, opti
 
   if (effectiveElectronDeviceName && typeof window !== 'undefined' && (window as any).electronPrinter) {
     Promise.resolve(
-      (window as any).electronPrinter.printHtmlSilent({ html, deviceName: effectiveElectronDeviceName, pageSize, receiptWidthMm, pageSizeMm, orientation })
+      (window as any).electronPrinter.printHtmlSilent({ html, deviceName: effectiveElectronDeviceName, pageSize, receiptWidthMm: effectiveReceiptWidthMm, pageSizeMm, orientation })
     )
       .then((res: any) => {
         if (res && res.ok === false) {
@@ -709,9 +725,12 @@ export function printHtmlDocument(titleOrBody: string, bodyOrTitle: string, opti
   // contentWindow.print() shows the usual dialog without a popup.
   // print() needs no user activation, so no window has to be opened
   // synchronously before the async bridge attempt.
-  const fallbackBridgePrinter = pageSize === 'receipt'
-    ? branding.windowsPrinterName
-    : (branding.windowsDocumentPrinter || branding.windowsPrinterName);
+  const effectiveBridgeRole: BridgePrinterRole = bridgeRole || (pageSize === 'receipt' ? 'cashier' : 'document');
+  const fallbackBridgePrinter = effectiveBridgeRole === 'barcode'
+    ? branding.windowsBarcodePrinter
+    : effectiveBridgeRole === 'cashier'
+      ? branding.windowsPrinterName
+      : (branding.windowsDocumentPrinter || branding.windowsPrinterName);
   const windowsPrinterName = disableWindowsBridge
     ? ''
     : String(options.windowsPrinterName || fallbackBridgePrinter || '').trim();
@@ -822,8 +841,9 @@ export function printHtmlDocument(titleOrBody: string, bodyOrTitle: string, opti
         const result = await HardwareBridgeClient.printWindows({
           html,
           deviceName: windowsPrinterName,
+          role: effectiveBridgeRole,
           pageSize,
-          receiptWidthMm,
+          receiptWidthMm: effectiveReceiptWidthMm,
           ...(pageSizeMm ? { pageSizeMm } : {}),
         });
         if (result?.success) {

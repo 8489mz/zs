@@ -63,6 +63,19 @@ export function AppShell({ children }: PropsWithChildren) {
     }
   }, [isEn]);
 
+  // Hydrate machine-local Hardware Bridge printer config once per browser session
+  // (SaaS web only; Electron desktop uses native electronPrinter IPC). Dynamic import
+  // keeps AppShell static bundle unchanged (PERF-6 / PERF-13).
+  useEffect(() => {
+    if (typeof window === 'undefined' || Boolean((window as any).electronPrinter)) return;
+    const timer = window.setTimeout(() => {
+      void import('@/shared/lib/hardware-bridge-client')
+        .then((mod) => mod.HardwareBridgeClient.hydrateLocalPrinterConfig())
+        .catch(() => undefined);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();

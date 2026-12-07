@@ -30,7 +30,7 @@ import { printPostedSaleReceipt } from '@/lib/pos-printing';
 import { prestagePostedSaleReceipt } from '@/lib/pos-printing/prestage';
 import { printKitchenTicket, printKitchenTicketAuto, shouldAutoPrintKitchenTicket } from '@/lib/pos-printing/kitchen';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
-import { resolveBridgePrinter } from '@/lib/printer-preferences';
+import { resolveBridgePrinter, resolveEffectiveReceiptWidthMm } from '@/lib/printer-preferences';
 
 function kickCashDrawerForPostedSale(
   sale: Sale,
@@ -362,12 +362,14 @@ export function createPosWorkspaceAsyncActions(
       const preStageBridgePageSize: 'A4' | 'receipt' = preStageMode === 'a4' ? 'A4' : 'receipt';
       const hasElectronSilent = typeof window !== 'undefined' && Boolean((window as any).electronPrinter?.printHtmlSilent);
       if (!hasElectronSilent) {
-        const preStagePrinter = resolveBridgePrinter(preStageMode === 'a4' ? 'document' : 'cashier', params.settings);
+        const preStageRole = preStageMode === 'a4' ? 'document' : 'cashier';
+        const preStagePrinter = resolveBridgePrinter(preStageRole, params.settings);
         if (preStagePrinter) {
           HardwareBridgeClient.warmPrinters?.({
             deviceName: preStagePrinter,
+            role: preStageRole,
             pageSize: preStageBridgePageSize,
-            receiptWidthMm: params.settings?.receiptWidthMm === 58 ? 58 : 80,
+            receiptWidthMm: resolveEffectiveReceiptWidthMm(params.settings),
           });
         }
       }

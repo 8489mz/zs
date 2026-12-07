@@ -1,4 +1,5 @@
-import { escapeHtml, printHtmlDocument } from '@/lib/browser';
+import { escapeHtml, getCachedAppSettings, printHtmlDocument } from '@/lib/browser';
+import { resolveBridgePrinter, resolveEffectiveReceiptWidthMm, resolveElectronPrinter } from '@/lib/printer-preferences';
 import type { Sale, AppSettings } from '@/types/domain';
 import { formatDateTime } from '@/lib/pos-printing/shared';
 import { resolveItemEnglishName, formatKitchenNote } from '@/features/pos/utils/kitchen-notes.util';
@@ -244,15 +245,18 @@ export function printKitchenTicket(
   },
   settings?: Partial<AppSettings> | null
 ) {
-  const html = buildKitchenTicketDocument(sale, settings);
+  const effectiveSettings = settings ?? getCachedAppSettings();
+  const html = buildKitchenTicketDocument(sale, effectiveSettings);
   const title = `المطبخ ${sale.docNo || sale.id || 'طلب جديد'}`;
-  
+
   printHtmlDocument(title, html, {
     subtitle: '',
     footerHtml: '',
     pageSize: 'receipt',
     extraStyles: getKitchenTicketStyles(),
-    deviceName: settings?.posElectronKitchenPrinter || undefined,
-    windowsPrinterName: settings?.posWindowsPrinterName || undefined,
+    deviceName: resolveElectronPrinter('kitchen', effectiveSettings) || undefined,
+    windowsPrinterName: resolveBridgePrinter('cashier', effectiveSettings) || undefined,
+    bridgeRole: 'cashier',
+    receiptWidthMm: resolveEffectiveReceiptWidthMm(effectiveSettings),
   });
 }

@@ -35,6 +35,16 @@ export function BarcodePrinterPicker({ open, settings }: BarcodePrinterPickerPro
   const [installedPrinters, setInstalledPrinters] = useState<PrinterOptionItem[]>([]);
   const [isScanning, setIsScanning] = useState(false);
   const [bridgeOnline, setBridgeOnline] = useState(false);
+  const [bridgeSupportsLocalConfig, setBridgeSupportsLocalConfig] = useState(false);
+  const [bridgeMachineName, setBridgeMachineName] = useState('');
+
+  const authUser = typeof (useAuthStore as any)?.getState === 'function' ? (useAuthStore as any).getState()?.user : null;
+  const canEditMachinePrinter = !authUser || Boolean(
+    authUser.role === 'super_admin' ||
+    authUser.role === 'admin' ||
+    authUser.permissions?.includes('canManageSettings') ||
+    authUser.permissions?.includes('settings'),
+  );
 
   const scanPrinters = useCallback(async () => {
     setIsScanning(true);
@@ -54,7 +64,12 @@ export function BarcodePrinterPicker({ open, settings }: BarcodePrinterPickerPro
         return;
       }
 
-      const res = await HardwareBridgeClient.listPrinters();
+      const [res, cfgRes] = await Promise.all([
+        HardwareBridgeClient.listPrinters(),
+        typeof HardwareBridgeClient.getPrinterConfig === 'function'
+          ? HardwareBridgeClient.getPrinterConfig({ force: true }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       if (res.success && Array.isArray(res.printers)) {
         setBridgeOnline(true);
         setInstalledPrinters(
@@ -66,10 +81,19 @@ export function BarcodePrinterPicker({ open, settings }: BarcodePrinterPickerPro
       } else {
         setBridgeOnline(false);
       }
+
+      if (cfgRes?.success && cfgRes?.supported && cfgRes.printers) {
+        setBridgeSupportsLocalConfig(true);
+        setBridgeMachineName(String(cfgRes.machineName || '').trim());
+        setSelectedPrinter(resolveBridgePrinter('barcode', settings));
+      } else {
+        setBridgeSupportsLocalConfig(false);
+        setBridgeMachineName('');
+      }
     } finally {
       setIsScanning(false);
     }
-  }, [hasElectron]);
+  }, [hasElectron, settings]);
 
   useEffect(() => {
     if (!open) return;
@@ -93,41 +117,62 @@ export function BarcodePrinterPicker({ open, settings }: BarcodePrinterPickerPro
   }, [hasElectron, installedPrinters, selectedPrinter]);
 
   const handleSelectPrinter = (nextPrinter: string) => {
+    if (!canEditMachinePrinter) {
+      toast.warning('تعديل طابعة الجهاز متاح للمدير فقط');
+      return;
+    }
     const normalized = String(nextPrinter || '').trim();
     const mode = hasElectron ? 'electron' : 'bridge';
-    const settingKey: keyof AppSettings = hasElectron
-      ? 'posElectronBarcodePrinter'
-      : 'posWindowsBarcodePrinterName';
 
     setSelectedPrinter(normalized);
     saveWorkstationPrinterPreference(mode, 'barcode', normalized);
 
-    const patch = { [settingKey]: normalized };
-    queryClient.setQueryData(queryKeys.settings, (prev: any) =>
-      prev && typeof prev === 'object' ? { ...prev, ...patch } : prev,
-    );
-    queryClient.setQueryData(queryKeys.posSettings, (prev: any) =>
-      prev && typeof prev === 'object' ? { ...prev, ...patch } : prev,
-    );
-
-    const user = useAuthStore.getState().user;
-    const canPersistTenant = Boolean(
-      user?.role === 'super_admin' ||
-      user?.role === 'admin' ||
-      user?.permissions?.includes('canManageSettings') ||
-      user?.permissions?.includes('settings'),
-    );
-    if (canPersistTenant) {
-      void settingsApi.update(patch)
-        .then(() => {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
-          void queryClient.invalidateQueries({ queryKey: queryKeys.posSettings });
+    // SaaS Bridge v1.3+: persist strictly inside this physical PC's local bridge,
+    // NEVER mutating shared tenant cloud settings (prevents multi-PC overwrite).
+    if (!hasElectron && bridgeSupportsLocalConfig && typeof HardwareBridgeClient.savePrinterConfig === 'function') {
+      void HardwareBridgeClient.savePrinterConfig({ barcode: normalized })
+        .then((res) => {
+          if (res?.success) {
+            const machineTag = res.machineName ? ` على جهاز (${res.machineName})` : ' على هذا الجهاز';
+            if (normalized) {
+              toast.success(`تم تثبيت طابعة الباركود «${normalized}» محلياً${machineTag}`);
+            } else {
+              toast.info(`تم التبديل إلى نافذة الطباعة العادية${machineTag}`);
+            }
+          } else {
+            toast.error(res?.error || 'تعذر حفظ طابعة الباركود في الجسر المحلي');
+          }
         })
-        .catch(() => undefined);
+        .catch(() => {
+          toast.error('تعذر الوصول إلى الجسر المحلي لحفظ طابعة الباركود');
+        });
+      return;
+    }
+
+    // Electron desktop mode keeps persisting to local desktop DB settings;
+    // legacy SaaS browser mode without Bridge v1.3+ stays workstation-local in localStorage
+    // so it never overwrites other machines' cloud settings.
+    if (hasElectron) {
+      const patch = { posElectronBarcodePrinter: normalized };
+      queryClient.setQueryData(queryKeys.settings, (prev: any) =>
+        prev && typeof prev === 'object' ? { ...prev, ...patch } : prev,
+      );
+      queryClient.setQueryData(queryKeys.posSettings, (prev: any) =>
+        prev && typeof prev === 'object' ? { ...prev, ...patch } : prev,
+      );
+
+      if (canEditMachinePrinter && authUser) {
+        void settingsApi.update(patch)
+          .then(() => {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.posSettings });
+          })
+          .catch(() => undefined);
+      }
     }
 
     if (normalized) {
-      toast.success(`تم تثبيت طابعة الباركود «${normalized}» للطباعة التلقائية بدون اختيار متكرر`);
+      toast.success(`تم تثبيت طابعة الباركود «${normalized}» للطباعة التلقائية على هذا الجهاز`);
     } else {
       toast.info('تم التبديل إلى نافذة الطباعة العادية على هذا الجهاز');
     }
@@ -201,7 +246,7 @@ export function BarcodePrinterPicker({ open, settings }: BarcodePrinterPickerPro
                 }}
               >
                 <AppIcons.CheckCircle size={11} />
-                <span>محفوظة تلقائياً</span>
+                <span>{bridgeMachineName ? `محفوظة للجهاز (${bridgeMachineName})` : 'محفوظة تلقائياً'}</span>
               </span>
             )}
           </span> as any
@@ -213,6 +258,7 @@ export function BarcodePrinterPicker({ open, settings }: BarcodePrinterPickerPro
               value={selectedPrinter}
               options={selectOptions}
               onChange={handleSelectPrinter}
+              disabled={!canEditMachinePrinter}
             />
           </div>
           <button

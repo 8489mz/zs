@@ -1,5 +1,6 @@
 import { buildCode128Svg, normalizeCode128Value, productUnitsWithFallback } from '@/lib/barcode';
-import { escapeHtml, printHtmlDocument, resolvePrintSettings } from '@/lib/browser';
+import { escapeHtml, getCachedAppSettings, printHtmlDocument, resolvePrintSettings } from '@/lib/browser';
+import { resolveBridgePrinter } from '@/lib/printer-preferences';
 import { formatCurrency, formatCurrencyWithCode, formatCurrencyWithSymbol, todayLocalDateKey } from '@/lib/format';
 import type { AppSettings, Product, ProductUnit } from '@/types/domain';
 import {
@@ -496,11 +497,10 @@ export function printBatchBarcodeLabels(
     dispatchOptions?.settings?.posElectronBarcodePrinter ||
     ''
   ).trim();
-  const barcodeBridgePrinter = String(
-    resolvedPrint.windowsBarcodePrinter ||
-    dispatchOptions?.settings?.posWindowsBarcodePrinterName ||
-    ''
-  ).trim();
+  const barcodeBridgePrinter = resolveBridgePrinter(
+    'barcode',
+    dispatchOptions?.settings ?? getCachedAppSettings(),
+  );
 
   printHtmlDocument('ملصقات الباركود والرف', pageHtml, {
     subtitle: `${preset.pageLabel} · ${preset.label}`,
@@ -512,6 +512,7 @@ export function printBatchBarcodeLabels(
     orientation: 'portrait',
     deviceName: barcodePrinterName || undefined,
     windowsPrinterName: barcodeBridgePrinter || undefined,
+    bridgeRole: 'barcode',
     disableWindowsBridge: !barcodeBridgePrinter,
     hideHeader: true,
     extraStyles: `
