@@ -278,10 +278,7 @@ async function run(): Promise<void> {
       workbench.includes('normalizeImportRows(rows, normalizedFieldMappings, resolvedHeaderByFieldKey)'),
       'the check must run on the exact normalized rows the import would send',
     );
-    assert.ok(
-      workbench.includes('shownUnitWarnings'),
-      'the preview must render the duplicate warnings',
-    );
+    assert.ok(workbench.includes('shownUnitWarnings'), 'the preview must render the duplicate warnings');
     assert.ok(
       workbench.includes('unitWarnings.length > 0'),
       'submit must stay disabled while a duplicate-unit warning exists',
@@ -300,9 +297,9 @@ async function run(): Promise<void> {
     // 6) Wiring: this spec is present in both critical lists (presence
     // only — no hand-written count and no last-entry pin, so a later
     // package cannot turn this guard red by appending).
-    const specsJson = JSON.parse(
-      readFileSync(path.join(BACKEND, 'scripts', 'critical-specs.json'), 'utf8'),
-    ) as { specs: string[] };
+    const specsJson = JSON.parse(readFileSync(path.join(BACKEND, 'scripts', 'critical-specs.json'), 'utf8')) as {
+      specs: string[];
+    };
     const pkg = JSON.parse(readFileSync(path.join(BACKEND, 'package.json'), 'utf8')) as {
       scripts: { 'test:critical:serial': string };
     };
@@ -310,10 +307,7 @@ async function run(): Promise<void> {
       .split('&&')
       .map((part) => part.trim().replace(/^ts-node\s+/, ''))
       .filter((part) => part.endsWith('.spec.ts'));
-    assert.ok(
-      specsJson.specs.includes(`test/critical/${NEW_SPEC}`),
-      'critical-specs.json must list this spec',
-    );
+    assert.ok(specsJson.specs.includes(`test/critical/${NEW_SPEC}`), 'critical-specs.json must list this spec');
     assert.ok(chain.includes(`test/critical/${NEW_SPEC}`), 'the serial chain must list this spec');
     assert.deepEqual(
       [...specsJson.specs].sort(),
