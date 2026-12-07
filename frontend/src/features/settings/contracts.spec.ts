@@ -153,3 +153,32 @@ describe('Display surface theme save round-trip', () => {
     expect(settings.displaySurfaceTheme).toBe('standard');
   });
 });
+
+describe('POS duplicate barcode scan mode & receipt merge save round-trip', () => {
+  it('defaults to merge mode and unmerged printed receipts when unset', () => {
+    const { settings } = buildSettingsUpdatePayload(savedZPay, { storeName: 'My Store' });
+    expect(settings.posDuplicateScanMode).toBe('merge');
+    expect(settings.printMergeIdenticalReceiptItems).toBe(false);
+  });
+
+  it('saves separate_line mode and receipt item consolidation when enabled', () => {
+    const { settings } = buildSettingsUpdatePayload(savedZPay, {
+      storeName: 'My Store',
+      posDuplicateScanMode: 'separate_line',
+      printMergeIdenticalReceiptItems: true,
+    });
+    expect(settings.posDuplicateScanMode).toBe('separate_line');
+    expect(settings.printMergeIdenticalReceiptItems).toBe(true);
+  });
+
+  it('preserves saved duplicate scan settings when saving unrelated fields', () => {
+    const current = {
+      ...savedZPay,
+      posDuplicateScanMode: 'separate_line',
+      printMergeIdenticalReceiptItems: true,
+    } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, { storeName: 'My Store' });
+    expect(settings.posDuplicateScanMode).toBe('separate_line');
+    expect(settings.printMergeIdenticalReceiptItems).toBe(true);
+  });
+});

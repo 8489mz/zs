@@ -224,6 +224,52 @@ export function SalesInventoryPosCustom({ form, disabled }: SalesInventoryPosCus
               </div>
               <input type="checkbox" style={premiumCheckboxInputStyle} {...form.register('posShowDaypartRow')} disabled={disabled} />
             </label>
+
+            {/* Card 10: POS Duplicate Barcode Scan Mode */}
+            <div style={{ ...premiumCardStyle, cursor: 'default' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
+                <div style={iconBadgeStyle}>
+                  <SlidersIcon size={20} />
+                </div>
+                <div style={{ ...premiumCardTextStyle, minWidth: 0, flex: 1 }}>
+                  <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>
+                    {t('settings.forms.tabs.sales_inventory_settings_tab.pos_duplicate_scan_mode_title', "سلوك تكرار مسح نفس الصنف بالكاشير")}
+                  </strong>
+                  <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b', lineHeight: 1.4 }}>
+                    {t('settings.forms.tabs.sales_inventory_settings_tab.pos_duplicate_scan_mode_desc', "اختر بين زيادة الكمية في نفس السطر أو فتح سطر جديد مستقل لكل ضربة باركود لتسهيل اكتشاف التكرار بالخطأ أثناء المراجعة")}
+                  </small>
+                </div>
+              </div>
+              <div style={{ width: '210px', minWidth: '180px', flexShrink: 0 }}>
+                <CustomSelect
+                  value={form.watch('posDuplicateScanMode') || 'merge'}
+                  onChange={(val) => form.setValue('posDuplicateScanMode', val as any, { shouldDirty: true, shouldValidate: true })}
+                  options={[
+                    { value: 'merge', label: t('settings.forms.tabs.sales_inventory_settings_tab.pos_duplicate_scan_merge', "دمج وزيادة الكمية في نفس السطر (افتراضي)") },
+                    { value: 'separate_line', label: t('settings.forms.tabs.sales_inventory_settings_tab.pos_duplicate_scan_separate', "إضافة سطر جديد مستقل لكل ضربة") },
+                  ]}
+                  disabled={disabled}
+                />
+              </div>
+            </div>
+
+            {/* Card 11: Merge Identical Items on Printed Receipt */}
+            <label style={premiumCardStyle}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
+                <div style={iconBadgeStyle}>
+                  <SlidersIcon size={20} />
+                </div>
+                <div style={{ ...premiumCardTextStyle, minWidth: 0, flex: 1 }}>
+                  <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>
+                    {t('settings.forms.tabs.sales_inventory_settings_tab.print_merge_identical_receipt_items_title', "دمج الأصناف المتطابقة عند طباعة الإيصال")}
+                  </strong>
+                  <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                    {t('settings.forms.tabs.sales_inventory_settings_tab.print_merge_identical_receipt_items_desc', "تجميع السطور المتطابقة في سطر واحد على الإيصال المطبوع لتوفير الورق مع إبقائها منفصلة للمراجعة على شاشة الكاشير")}
+                  </small>
+                </div>
+              </div>
+              <input type="checkbox" style={premiumCheckboxInputStyle} {...form.register('printMergeIdenticalReceiptItems')} disabled={disabled} />
+            </label>
           </div>
         </FormSection>
     </>

@@ -88,6 +88,8 @@ const baseSettingsMutationValues = {
   posShowCategories: true,
   posShowQuickFilters: true,
   posShowDaypartRow: false,
+  posDuplicateScanMode: 'merge' as const,
+  printMergeIdenticalReceiptItems: false,
   posMobileGridColumns: 'auto' as const,
   posAutoHideBottomNav: true,
   posHideOutOfStockItems: false,

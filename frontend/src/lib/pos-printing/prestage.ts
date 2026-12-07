@@ -53,6 +53,8 @@ export function buildPostedSaleDocument(sale: Sale, options: PrintReceiptOptions
     deliveryRepName: (sale as any).deliveryRepName || (sale as any).delivery_rep_name || null,
     items: ((sale as any).cart || sale.items || []).map((item: any) => ({
       name: item.name,
+      nameEn: item.nameEn || item.name_en || undefined,
+      notes: item.notes || undefined,
       productCode: item.productCode || item.product_code || item.style_code || undefined,
       categoryName: item.categoryName || item.category_name || undefined,
       unitName: item.unitName,
@@ -64,6 +66,7 @@ export function buildPostedSaleDocument(sale: Sale, options: PrintReceiptOptions
       lineDiscount: item.lineDiscount != null ? Number(item.lineDiscount) : (item.line_discount != null ? Number(item.line_discount) : undefined),
       total: Number(item.total || (Number(item.qty || 0) * (Number(item.price || 0) + (item.modifiers || []).reduce((sum: number, mod: any) => sum + Number(mod.price || 0) * Number(mod.qty || 1), 0)) - Number(item.lineDiscount ?? item.line_discount ?? 0))),
       modifiers: item.modifiers,
+      ...(Array.isArray(item.serials) && item.serials.length > 0 ? { serials: item.serials } : {}),
     })),
     subtotal: Number(sale.subTotal || (sale as any).expectedTotal || 0),
     discount: Number(sale.discount || 0),
@@ -104,6 +107,7 @@ function computePrestageSignature(sale: Sale, options: PrintReceiptOptions): str
   return [
     options.pageSize || 'receipt',
     options.copyType || '',
+    Boolean(options.settings?.printMergeIdenticalReceiptItems),
     options.cashierName || '',
     sale.customerName || '',
     sale.customerPhone || '',

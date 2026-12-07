@@ -27,6 +27,9 @@ export interface AddPosItemOptions {
   /** Appended to the lineKey so the new line never merges into an existing
    * line of the same product (used by combo adds — see applyComboToCart). */
   lineKeySuffix?: string;
+  /** When true, re-adding an identical product/unit/priceType creates a
+   * separate cart line instead of incrementing the existing line's qty. */
+  separateLine?: boolean;
 }
 
 /* R-I34 / INV-REST-LINE-IDENTITY: a cart line is identified by its FULL
@@ -104,25 +107,28 @@ export function posLineNotesMatch(a?: string | null, b?: string | null): boolean
   return String(a || '').trim() === String(b || '').trim();
 }
 
-/** A line that cannot merge (notes differ) still needs its own addressable
- * key, or later qty / modifier edits hit the first line with that key. */
-export function uniquePosLineKey(cart: PosItem[], baseKey: string): string {
+/** A line that cannot merge (notes differ or separate-line scan mode) still
+ * needs its own addressable key, or later qty / modifier edits hit the first
+ * line with that key. */
+export function uniquePosLineKey(cart: PosItem[], baseKey: string, marker: 'note' | 'line' = 'note'): string {
   if (!cart.some((line) => line.lineKey === baseKey)) return baseKey;
   let n = 2;
-  while (cart.some((line) => line.lineKey === `${baseKey}::note-${n}`)) n += 1;
-  return `${baseKey}::note-${n}`;
+  while (cart.some((line) => line.lineKey === `${baseKey}::${marker}-${n}`)) n += 1;
+  return `${baseKey}::${marker}-${n}`;
 }
 
 /** Rebuild a line's key after its identity changed (modifiers / seat set
  * after the add). A trailing ::combo-<id> suffix (combo instances are
- * distinct by design) and a ::split suffix (split halves) survive the
- * rebuild — they are instance markers, not identity. */
+ * distinct by design), a ::line-<n> suffix (separate-line scan instances),
+ * and a ::split suffix (split halves) survive the rebuild — they are
+ * instance markers, not identity. */
 export function rekeyPosLine(
   item: PosItem,
   patch: { modifiers?: any[]; seatNumber?: number | null },
 ): string {
   const key = String(item.lineKey || '');
   const combo = key.match(/::(combo-[^:]+)$/);
+  const line = key.match(/::(line-\d+)/);
   const split = /::split$/.test(key) ? '::split' : '';
   const base = buildPosLineKey({
     productId: item.productId,
@@ -134,7 +140,27 @@ export function rekeyPosLine(
       : item.seatNumber,
     course: item.course,
   });
-  return `${base}${combo ? `::${combo[1]}` : ''}${split}`;
+  return `${base}${combo ? `::${combo[1]}` : ''}${line ? `::${line[1]}` : ''}${split}`;
+}
+
+/** Rebuild a line's key when switching the cart price tier (retail/wholesale),
+ * preserving all identity fields and instance markers so separate lines of
+ * the same product never collide on the same lineKey. */
+export function rekeyPosLineForPriceType(item: PosItem, nextPriceType: PosPriceType): string {
+  const key = String(item.lineKey || '');
+  const combo = key.match(/::(combo-[^:]+)/);
+  const line = key.match(/::(line-\d+)/);
+  const note = key.match(/::(note-\d+)/);
+  const split = /::split$/.test(key) ? '::split' : '';
+  const base = buildPosLineKey({
+    productId: item.productId,
+    unitId: item.unitId || item.unitName,
+    priceType: nextPriceType,
+    modifiers: item.modifiers,
+    seatNumber: item.seatNumber,
+    course: item.course,
+  });
+  return `${base}${combo ? `::${combo[1]}` : ''}${line ? `::${line[1]}` : ''}${note ? `::${note[1]}` : ''}${split}`;
 }
 
 // INV-SERVICE-STOCK-NO-STOCK-CHECK (spice trial D02): the single

@@ -705,3 +705,24 @@
   - تشغيل الحارس المعماري `node scripts/saas-electron-offline-isolation-check.mjs` + `perf-budget-check.mjs` + `import-layer-check.mjs` + `feature-boundary-check.mjs` + `file-size-check.mjs` -> اجتياز كامل (`0` مخالفات).
   - تشغيل `vitest run` على `runtime-environment.spec.ts` و`pos-offline-sync.spec.ts` و`pos-offline-vault.spec.ts` و`pos-live-sale-anti-theft.spec.ts` و`createPosWorkspaceAsyncActions.spec.ts` -> اجتياز كامل.
 - **القيود المعلومة:** التزاماً بقواعد المشروع لم يُشغَّل `npm run build` أو `git push` تلقائياً بانتظار أمر المستخدم.
+
+<a id="sales-pos-duplicate-scan-mode"></a>
+### خيار سلوك تكرار مسح نفس الصنف بالكاشير (`posDuplicateScanMode`) ودمج الإيصال المطبوع (`printMergeIdenticalReceiptItems`)
+- **السلوك الحالي والحدود:**
+  - يوفّر النظام إعداداً اختيارياً في شاشة إعدادات المبيعات والمخزون (`تخصيص واجهة الكاشير`):
+    - **`posDuplicateScanMode`**: إما `'merge'` (الافتراضي — دمج وزيادة الكمية في نفس السطر) أو `'separate_line'` (إضافة سطر جديد مستقل لكل ضربة باركود لتسهيل اكتشاف الضرب المكرر بالخطأ أثناء المراجعة).
+    - **`printMergeIdenticalReceiptItems`** (افتراضي `false`): عند تفعيله، تُدمج السطور المتطابقة في الاسم والوحدة والسعر والإضافات والعرض والملاحظات في سطر واحد مجموع على الإيصال المطبوع (HTML / A4 / معاينة / الطابعات الحرارية المباشرة) مع إبقائها منفصلة على شاشة الكاشير.
+  - عند تفعيل وضع السطر المستقل (`separate_line`): يُطبّق فحص رصيد المخزون ومنع تكرار السيريال عبر **كافة** السطور الشقيقة لنفس الصنف في السلة (الإضافة، زيادة الكمية بالعداد، ومزامنة المخزون `syncPosCartStock`)، ويُحافظ على مفاتيح السطور الفريدة عند تبديل نوع السعر (قطاعي/جملة) أو تعديل الإضافات والمقاعد.
+- **حالة التنفيذ:** موجود ومفعّل بالكامل (Backend + Frontend + Printing).
+- **مصدر التنفيذ:**
+  - `backend/src/modules/settings/settings/settings-save.ts`
+  - `frontend/src/types/domain-models/settings.ts` و`frontend/src/types/domain-models/system.ts`
+  - `frontend/src/features/settings/schemas/settings.schema.ts` و`frontend/src/features/settings/contracts.ts` و`frontend/src/features/settings/components/forms/SettingsMainForm.tsx` و`frontend/src/features/settings/components/forms/settings-field-metadata.ts` و`frontend/src/features/settings/components/forms/tabs/sales-inventory/sales-inventory-pos-custom.tsx`
+  - `frontend/src/features/pos/lib/pos-domain/pos-domain-line-keys.ts` و`pos-domain-cart-add.ts` و`pos-domain-serials.ts` و`pos-domain-sync-units.ts` و`pos.domain.ts`
+  - `frontend/src/features/pos/hooks/pos-workspace-actions/createPosWorkspaceBaseActions.ts` و`createPosWorkspaceBaseActions.helpers.ts`
+  - `frontend/src/features/pos/components/pos-cart-panel/PosCartItemsList.tsx` و`PosCartItemRow.tsx`
+  - `frontend/src/lib/pos-printing/consolidate-items.ts` و`template-document.ts` و`hardware.ts` و`prestage.ts` و`frontend/src/lib/pos-printing.ts`
+- **المجالات المتأثرة:** [SETTINGS_CAPABILITIES.md](SETTINGS_CAPABILITIES.md) (ربط مرجعي لإعدادات الكاشير).
+- **التحقق:** `frontend/src/features/pos/lib/pos-duplicate-scan-mode.spec.ts` و`createPosWorkspaceBaseActions.spec.ts` و`pos-line-key.spec.ts` + GitHub Actions CI & Oracle Deploy.
+- **آخر تحقق:** 2026-12-08 (سيُثبت commit النشر مع نتائج الاختبار).
+- **النواقص أو التعارضات:** في وضع `separate_line`، العروض الكمية (`min_qty` / `bundle` / `bogo`) تُحسب على مستوى كمية السطر نفسه؛ إذا أراد التاجر تفعيل عرض كمي على عدة قطع فإما يدخل الكمية ببادئة `N*باركود` أو يستخدم وضع الدمج الافتراضي.

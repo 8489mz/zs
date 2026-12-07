@@ -116,11 +116,23 @@ export function updatePosItemQtyWithOptions(
     const normalizedQty = normalizeSaleQuantity(qty, isWeighted);
     const product = products.find((entry) => String(entry.id) === String(item.productId));
     const resolvedChunks = options.quantityChunks === null ? undefined : (options.quantityChunks || item.quantityChunks);
+    const thisMult = Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0 ? Number(item.unitMultiplier) : 1;
+    const otherLinesQtyInUnit = cart
+      .filter((entry) => entry.lineKey !== lineKey && String(entry.productId) === String(item.productId))
+      .reduce((sum, entry) => {
+        const entryMult = Number.isFinite(Number(entry.unitMultiplier)) && Number(entry.unitMultiplier) > 0 ? Number(entry.unitMultiplier) : 1;
+        return sum + (Number(entry.qty || 0) * entryMult) / thisMult;
+      }, 0);
+    const remainingCap = otherLinesQtyInUnit > 0
+      ? (isWeighted
+          ? Number(Math.max(0.001, Number(item.stockLimit || 0) - otherLinesQtyInUnit).toFixed(3))
+          : Math.max(1, Math.floor(Math.max(0, Number(item.stockLimit || 0) - otherLinesQtyInUnit))))
+      : item.stockLimit;
     if (!product) {
-      const nextQty = options.allowNegativeStockSales ? normalizedQty : Math.min(normalizedQty, item.stockLimit);
+      const nextQty = options.allowNegativeStockSales ? normalizedQty : Math.min(normalizedQty, remainingCap);
       return { ...item, qty: nextQty, quantityChunks: resolvedChunks, serials: trimSerialsToRequiredCount(item.serials, item, nextQty) };
     }
-    const stockLimit = options.allowNegativeStockSales || !!product.hasBom ? UNBOUNDED_STOCK_LIMIT : item.stockLimit;
+    const stockLimit = options.allowNegativeStockSales || !!product.hasBom ? UNBOUNDED_STOCK_LIMIT : remainingCap;
     const finalQty = options.allowNegativeStockSales || !!product.hasBom ? normalizedQty : Math.min(normalizedQty, stockLimit);
     return repriceCartLine({ ...item, quantityChunks: resolvedChunks }, product, finalQty, options.digits);
   });

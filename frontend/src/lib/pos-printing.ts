@@ -57,6 +57,8 @@ export function printPosDraftPreview(options: {
     deliveryRepName: (options as any).deliveryRepName,
     items: (options.items || []).map((item) => ({
       name: item.name,
+      nameEn: item.nameEn || item.name_en || undefined,
+      notes: item.notes || undefined,
       unitName: item.unitName,
       qty: Number(item.qty || 0),
       price: Number(item.price || 0),
@@ -70,6 +72,7 @@ export function printPosDraftPreview(options: {
       lineDiscount: item.lineDiscount ? Number(item.lineDiscount) : undefined,
       total: Number(item.qty || 0) * (Number(item.price || 0) + (item.modifiers || []).reduce((sum: number, mod: any) => sum + Number(mod.price || 0) * Number(mod.qty || 1), 0)) - Number(item.lineDiscount || 0),
       modifiers: item.modifiers,
+      ...(Array.isArray(item.serials) && item.serials.length > 0 ? { serials: item.serials } : {}),
     })),
     subtotal: Number(options.subtotal || 0),
     discount: Number(options.discount || 0),
@@ -176,6 +179,8 @@ export function printGuestCheck(options: {
     orderType: 'dine_in',
     items: (options.items || []).map((item) => ({
       name: item.name,
+      nameEn: item.nameEn || item.name_en || undefined,
+      notes: item.notes || undefined,
       unitName: item.unitName,
       qty: Number(item.qty || 0),
       price: Number(item.price || 0),
@@ -185,6 +190,7 @@ export function printGuestCheck(options: {
       lineDiscount: item.lineDiscount ? Number(item.lineDiscount) : undefined,
       total: Number(item.qty || 0) * (Number(item.price || 0) + (item.modifiers || []).reduce((sum: number, mod: any) => sum + Number(mod.price || 0) * Number(mod.qty || 1), 0)) - Number(item.lineDiscount || 0),
       modifiers: item.modifiers,
+      ...(Array.isArray(item.serials) && item.serials.length > 0 ? { serials: item.serials } : {}),
     })),
     subtotal: Number(options.subtotal || 0),
     discount: Number(options.discount || 0),

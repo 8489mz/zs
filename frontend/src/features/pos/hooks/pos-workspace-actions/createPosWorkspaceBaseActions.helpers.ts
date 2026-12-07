@@ -39,6 +39,19 @@ export function findLineQty(cart: PosItem[], lineKey: string) {
   return Number(cart.find((item) => item.lineKey === lineKey)?.qty || 0);
 }
 
+export function findCommittedProductQtyInUnit(cart: PosItem[], productId: string | number, unitMultiplier = 1) {
+  const validMult = Number.isFinite(unitMultiplier) && unitMultiplier > 0 ? unitMultiplier : 1;
+  const totalBase = cart
+    .filter((item) => String(item.productId) === String(productId))
+    .reduce((sum, item) => {
+      const mult = Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0
+        ? Number(item.unitMultiplier)
+        : 1;
+      return sum + Number(item.qty || 0) * mult;
+    }, 0);
+  return Number((totalBase / validMult).toFixed(3));
+}
+
 export function getAddProductErrorMessage(
   error: unknown,
   product: Product,

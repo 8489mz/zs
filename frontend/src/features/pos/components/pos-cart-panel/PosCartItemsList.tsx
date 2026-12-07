@@ -23,6 +23,17 @@ export function PosCartItemsList({ cart, products, onNavigateToProducts, lastAdd
     });
     return map;
   }, [products]);
+  const committedBaseByProduct = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of cart) {
+      const pid = String(entry.productId);
+      const mult = Number.isFinite(Number(entry.unitMultiplier)) && Number(entry.unitMultiplier) > 0
+        ? Number(entry.unitMultiplier)
+        : 1;
+      map.set(pid, (map.get(pid) || 0) + Number(entry.qty || 0) * mult);
+    }
+    return map;
+  }, [cart]);
   const isRestaurant = settingsQuery.data?.restaurantModuleEnabled === true;
   const allowItemNotes =
     isRestaurant ||
@@ -194,6 +205,14 @@ export function PosCartItemsList({ cart, products, onNavigateToProducts, lastAdd
           const isRecent = lastAddedLineKey === item.lineKey;
 
           const matchedProduct = productMap.get(String(item.productId));
+          const itemMult = Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0
+            ? Number(item.unitMultiplier)
+            : 1;
+          const totalBaseForProduct = committedBaseByProduct.get(String(item.productId)) || 0;
+          const otherBaseForProduct = Math.max(0, totalBaseForProduct - Number(item.qty || 0) * itemMult);
+          const otherLinesQtyInUnit = otherBaseForProduct > 0
+            ? Number((otherBaseForProduct / itemMult).toFixed(3))
+            : 0;
           return (
             <PosCartItemRow
               key={item.lineKey}
@@ -202,6 +221,7 @@ export function PosCartItemsList({ cart, products, onNavigateToProducts, lastAdd
               index={index}
               isSelected={isSelected}
               isRecent={isRecent}
+              otherLinesQtyInUnit={otherLinesQtyInUnit}
               allowItemNotes={allowItemNotes}
               allowItemModifiers={allowItemModifiers}
               isRestaurant={isRestaurant}

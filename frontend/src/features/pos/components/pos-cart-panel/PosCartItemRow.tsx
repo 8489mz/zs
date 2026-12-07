@@ -14,6 +14,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
   index,
   isSelected,
   isRecent,
+  otherLinesQtyInUnit = 0,
   allowItemNotes,
   allowItemModifiers,
   isRestaurant,
@@ -116,7 +117,10 @@ export const PosCartItemRow = memo(function PosCartItemRow({
     && Number.isFinite(stockLimitNum)
     && stockLimitNum > 0
     && stockLimitNum < 1e12;
-  const isAtMaxStock = hasFiniteStockCap && Number(item.qty || 0) >= stockLimitNum - (isWeightedLine ? 0.0001 : 0);
+  const effectiveLineStockCap = hasFiniteStockCap && Number(otherLinesQtyInUnit || 0) > 0
+    ? Math.max(0, stockLimitNum - Number(otherLinesQtyInUnit || 0))
+    : stockLimitNum;
+  const isAtMaxStock = hasFiniteStockCap && Number(item.qty || 0) >= effectiveLineStockCap - (isWeightedLine ? 0.0001 : 0);
   const inputStep = isWeightedLine ? 0.001 : 1;
   const displayedQtyValue = draftQty !== null ? draftQty : String(item.qty ?? minQty);
   const qtyLength = displayedQtyValue.length;

@@ -47,6 +47,7 @@ export function addPosItem(cart: PosItem[], product: Product, options: AddPosIte
   if (requestedQty > stockLimit) {
     throw new Error('الكمية المطلوبة أكبر من المخزون المتاح');
   }
+  const unitMultiplier = Number.isFinite(Number(unit.multiplier)) && Number(unit.multiplier) > 0 ? Number(unit.multiplier) : 1;
   const priceType = options.priceType;
   const incomingModifiers = options.modifiers;
   const incomingNotes = options.notes;
@@ -58,22 +59,47 @@ export function addPosItem(cart: PosItem[], product: Product, options: AddPosIte
     seatNumber: options.seatNumber,
     course: options.course,
   });
-  // The combo suffix is an explicit override: a combo instance keeps its
-  // unique-per-instance key even when two identical combos are ordered.
+  // The suffix is an explicit override: combo instances and separate-line
+  // scans keep unique-per-instance keys even for identical items.
   const lineKey = options.lineKeySuffix
-    ? `${product.id}::${unit.id || unit.name}::${priceType}::${options.lineKeySuffix}`
+    ? `${baseLineKey}::${options.lineKeySuffix}`
     : baseLineKey;
-  const existing = cart.find((item) => item.lineKey === lineKey && posLineNotesMatch(item.notes, incomingNotes));
+  const existing = options.separateLine
+    ? undefined
+    : cart.find((item) => item.lineKey === lineKey && posLineNotesMatch(item.notes, incomingNotes));
   const incomingSerial = options.serialNumber || product.matchedSerialNumber || undefined;
   const isSerialized = Boolean(product.trackSerials || incomingSerial);
+
+  if (incomingSerial) {
+    const cleanIncoming = incomingSerial.trim().toLowerCase();
+    const alreadyInCart = cart.some((item) =>
+      (item.serials || []).some((serial) => serial.trim().toLowerCase() === cleanIncoming),
+    );
+    if (alreadyInCart) {
+      throw new Error('تمت إضافة هذا السيريال إلى السلة بالفعل');
+    }
+  }
+
+  // Enforce branch stock across ALL sibling lines of the same product so
+  // separate-line scans (or mixed units / notes / combos) never oversell.
+  if (!options.allowNegativeStockSales && !isService) {
+    const otherLinesBaseQty = cart
+      .filter((item) => String(item.productId) === String(product.id) && (!existing || item.lineKey !== existing.lineKey))
+      .reduce((sum, item) => {
+        const mult = Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0 ? Number(item.unitMultiplier) : 1;
+        return sum + Number(item.qty || 0) * mult;
+      }, 0);
+    const nextLineQty = existing ? roundQuantity(Number(existing.qty || 0) + requestedQty) : requestedQty;
+    const totalBaseRequired = roundQuantity(otherLinesBaseQty + nextLineQty * unitMultiplier);
+    if (totalBaseRequired > roundQuantity(Number(product.stock || 0)) + 1e-6) {
+      throw new Error('الكمية المطلوبة أكبر من المخزون المتاح');
+    }
+  }
 
   if (existing) {
     const nextQty = roundQuantity(Number(existing.qty || 0) + requestedQty);
     if (nextQty > stockLimit) throw new Error('الكمية المطلوبة أكبر من المخزون المتاح');
     const existingSerials = existing.serials || [];
-    if (incomingSerial && existingSerials.some((serial) => serial.trim().toLowerCase() === incomingSerial.trim().toLowerCase())) {
-      throw new Error('تمت إضافة هذا السيريال إلى السلة بالفعل');
-    }
     const nextSerials = incomingSerial && !existingSerials.includes(incomingSerial)
       ? [...existingSerials, incomingSerial]
       : existingSerials;
@@ -93,7 +119,7 @@ export function addPosItem(cart: PosItem[], product: Product, options: AddPosIte
       : item);
   }
   const newItem: PosItem = {
-    lineKey: uniquePosLineKey(cart, lineKey),
+    lineKey: uniquePosLineKey(cart, lineKey, options.separateLine ? 'line' : 'note'),
     productId: product.id,
     name: product.name,
     nameEn: (product as any).nameEn || (product as any).name_en || undefined,
@@ -103,7 +129,7 @@ export function addPosItem(cart: PosItem[], product: Product, options: AddPosIte
     icon: product.icon || (product as any)?.metadata?.icon || undefined,
     unitId: unit.id,
     unitName: unit.name,
-    unitMultiplier: Number.isFinite(Number(unit.multiplier)) && Number(unit.multiplier) > 0 ? Number(unit.multiplier) : 1,
+    unitMultiplier,
     price: 0,
     costPrice: Number((product as any).costPrice || 0),
     qty: requestedQty,
@@ -205,7 +231,7 @@ export function changePosLineUnit(
     seatNumber: line.seatNumber,
     course: line.course,
   });
-  const target = moved.find((item) => item.lineKey === targetKey || item.lineKey.startsWith(`${targetKey}::note-`))
+  const target = moved.find((item) => item.lineKey === targetKey || item.lineKey.startsWith(`${targetKey}::note-`) || item.lineKey.startsWith(`${targetKey}::line-`))
     || moved.find((item) => item.productId === product.id && String(item.unitId || item.unitName || '') === String(nextUnit.id || nextUnit.name || ''));
   if (!target) throw new Error('تعذّر تغيير الوحدة.');
   const nextCart = moved.map((item) => {

@@ -295,6 +295,8 @@ export interface AppSettings {
   posShowCategories?: boolean;
   posShowQuickFilters?: boolean;
   posShowDaypartRow?: boolean;
+  posDuplicateScanMode?: 'merge' | 'separate_line';
+  printMergeIdenticalReceiptItems?: boolean;
   posMobileGridColumns?: '2' | '3' | 'auto';
   posAutoHideBottomNav?: boolean;
   clothingModuleEnabled?: boolean;

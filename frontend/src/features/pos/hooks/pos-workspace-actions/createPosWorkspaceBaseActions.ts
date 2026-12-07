@@ -7,6 +7,7 @@ import {
   isWeightedSaleUnit,
   removePosItem,
   removeSerialFromPosLine,
+  rekeyPosLineForPriceType,
   repriceCartLine,
   updatePosItemQtyWithOptions,
   updatePosItemNotes,
@@ -23,6 +24,7 @@ import {
 import { parseQuantityPrefixQuery } from '@/features/pos/lib/pos-quantity-prefix';
 import {
   exportHeldDraftRows,
+  findCommittedProductQtyInUnit,
   findLineQty,
   getAddProductErrorMessage,
   resetPosDraftState,
@@ -45,6 +47,13 @@ export interface PosBaseActionSecurityHooks {
   ) => void;
   beforeSetQty?: (lineKey: string, nextQty: number) => boolean;
   onUnknownBarcode?: (code: string, reason: string) => void;
+}
+
+let separateScanLineSequence = 0;
+
+function nextSeparateScanLineSuffix(): string {
+  separateScanLineSequence += 1;
+  return `line-${separateScanLineSequence}`;
 }
 
 export function createPosWorkspaceBaseActions(
@@ -80,7 +89,10 @@ export function createPosWorkspaceBaseActions(
     options: { quantity?: number; isWeighted?: boolean; sourceBarcode?: string; serialNumber?: string } = {},
   ) {
 
-    const lineKey = unitId ? resolveUnitLineKey(product, unitId) : buildSaleLineKey(product, params.priceType);
+    const baseLineKey = unitId ? resolveUnitLineKey(product, unitId) : buildSaleLineKey(product, params.priceType);
+    const isSeparateLineMode = params.settings?.posDuplicateScanMode === 'separate_line';
+    const separateLineSuffix = isSeparateLineMode ? nextSeparateScanLineSuffix() : undefined;
+    const lineKey = separateLineSuffix ? `${baseLineKey}::${separateLineSuffix}` : baseLineKey;
     // INV-SERVICE-STOCK-NO-STOCK-CHECK (spice trial D02): services sell
     // without stock — the same exemption addPosItem already applies.
     // Without it the pre-check refused a 0-stock service before the
@@ -105,9 +117,10 @@ export function createPosWorkspaceBaseActions(
     // 0.750 kg stock floored to 0 available. An explicit caller flag
     // (weighted barcode) still wins.
     const isWeighted = options.isWeighted === true || isWeightedSaleUnit(unit?.name);
+    const unitMultiplier = Number(unit?.multiplier || 1);
     const availableQty = allowNegativeStockSales
       ? Number.MAX_SAFE_INTEGER
-      : resolveAvailableQty(product, Number(unit?.multiplier || 1), isWeighted);
+      : resolveAvailableQty(product, unitMultiplier, isWeighted);
     const requestedQty = Number(options.quantity ?? 1);
     // T13-N2 (INV-REST-WORKSPACE-EXTRAS-RESET, NEW-3): the stock
     // check used to read the render-captured params.cart — but the
@@ -142,7 +155,12 @@ export function createPosWorkspaceBaseActions(
     try {
       let caughtError: unknown = null;
       params.setCart((currentCart) => {
-        liveCurrentQty = findLineQty(currentCart, lineKey);
+        liveCurrentQty = isSeparateLineMode
+          ? findCommittedProductQtyInUnit(currentCart, product.id, unitMultiplier)
+          : Math.max(
+              findLineQty(currentCart, lineKey),
+              findCommittedProductQtyInUnit(currentCart, product.id, unitMultiplier),
+            );
         if (!allowNegativeStockSales && liveCurrentQty > 0 && liveCurrentQty >= availableQty) {
           stockRefusal = true;
           return currentCart;
@@ -158,6 +176,8 @@ export function createPosWorkspaceBaseActions(
             sourceBarcode: options.sourceBarcode,
             serialNumber: options.serialNumber,
             eightySixedProductIds: params.eightySixedProductIds,
+            separateLine: isSeparateLineMode,
+            lineKeySuffix: separateLineSuffix,
           });
         } catch (error) {
           caughtError = error;
@@ -339,11 +359,11 @@ export function createPosWorkspaceBaseActions(
       return repriceCartLine({
         ...item,
         priceType: nextPriceType,
-        lineKey: `${item.productId}::${item.unitId || item.unitName}::${nextPriceType}`,
+        lineKey: rekeyPosLineForPriceType(item, nextPriceType),
       }, product, item.qty, bookDigits);
     }));
     if (selectedLine) {
-      params.setSelectedLineKey(`${selectedLine.productId}::${selectedLine.unitId || selectedLine.unitName}::${nextPriceType}`);
+      params.setSelectedLineKey(rekeyPosLineForPriceType(selectedLine, nextPriceType));
     }
     params.requestBarcodeFocus();
   }

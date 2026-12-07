@@ -17,6 +17,8 @@ export function syncPosCartStock(cart: PosItem[], products: Product[], options: 
   let clampedCount = 0;
   let heldUnavailableCount = 0;
 
+  const remainingBaseByProduct = new Map<string, number>();
+
   const nextCart = cart.flatMap((item) => {
     const product = products.find((entry) => String(entry.id) === String(item.productId));
     if (!product) return [item];
@@ -27,13 +29,23 @@ export function syncPosCartStock(cart: PosItem[], products: Product[], options: 
     // the same exemption addPosItem already applies at the add. Without
     // it a 0-stock service line was removed here (limit 0 < minQty 1).
     const isService = isServiceProduct(product);
-    const stockLimit = (options.allowNegativeStockSales || !!product.hasBom || isService) ? UNBOUNDED_STOCK_LIMIT : getResolvedStockLimit(product, unit, isWeighted);
+    const unbounded = Boolean(options.allowNegativeStockSales || product.hasBom || isService);
+    const stockLimit = unbounded ? UNBOUNDED_STOCK_LIMIT : getResolvedStockLimit(product, unit, isWeighted);
+    const productKey = String(product.id);
+    if (!unbounded && !remainingBaseByProduct.has(productKey)) {
+      remainingBaseByProduct.set(productKey, Math.max(0, Number(product.stock || 0)));
+    }
+    const nextMultiplier = Number.isFinite(Number(unit.multiplier)) && Number(unit.multiplier) > 0 ? Number(unit.multiplier) : 1;
     /* INV-REST-HOLD-RECALL-TRUTH (R5-B): a held price is the agreed
      * price. A line restored from a hold (priceHeldAt) is never
      * repriced and never silently deleted: a stock-out held line is
      * KEPT and flagged so the cashier decides (remove or replace);
      * submit still enforces stock. Only the stock figures refresh. */
     if (item.priceHeldAt != null) {
+      if (!unbounded) {
+        const avail = remainingBaseByProduct.get(productKey) ?? 0;
+        remainingBaseByProduct.set(productKey, Math.max(0, Number((avail - Number(item.qty || 0) * nextMultiplier).toFixed(3))));
+      }
       const heldUnavailable = stockLimit < minQty;
       if (heldUnavailable) heldUnavailableCount += 1;
       if (
@@ -46,15 +58,25 @@ export function syncPosCartStock(cart: PosItem[], products: Product[], options: 
       }
       return [item];
     }
-    if (stockLimit < minQty) {
+    const remainingLimitForLine = unbounded
+      ? UNBOUNDED_STOCK_LIMIT
+      : (() => {
+          const remainingBase = remainingBaseByProduct.get(productKey) ?? 0;
+          const raw = remainingBase / nextMultiplier;
+          return isWeighted ? Number(raw.toFixed(3)) : Math.floor(raw);
+        })();
+    if (remainingLimitForLine < minQty) {
       changed = true;
       removedCount += 1;
       return [];
     }
 
     const normalizedQty = normalizeSaleQuantity(Number(item.qty || minQty), isWeighted);
-    const nextQty = Math.min(normalizedQty, stockLimit);
-    const nextMultiplier = Number.isFinite(Number(unit.multiplier)) && Number(unit.multiplier) > 0 ? Number(unit.multiplier) : 1;
+    const nextQty = Math.min(normalizedQty, remainingLimitForLine);
+    if (!unbounded) {
+      const avail = remainingBaseByProduct.get(productKey) ?? 0;
+      remainingBaseByProduct.set(productKey, Math.max(0, Number((avail - nextQty * nextMultiplier).toFixed(3))));
+    }
     const catalogPrice = getProductPrice(product, item.priceType, nextQty, nextMultiplier, options.digits);
     const nextItem = {
       ...item,

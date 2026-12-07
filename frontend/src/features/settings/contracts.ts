@@ -210,6 +210,12 @@ export function buildSettingsUpdatePayload(
     posShowDaypartRow: values.posShowDaypartRow !== undefined
       ? values.posShowDaypartRow === true
       : (current?.posShowDaypartRow === true),
+    posDuplicateScanMode: values.posDuplicateScanMode !== undefined
+      ? (values.posDuplicateScanMode === 'separate_line' ? 'separate_line' : 'merge')
+      : (current?.posDuplicateScanMode === 'separate_line' ? 'separate_line' : 'merge'),
+    printMergeIdenticalReceiptItems: values.printMergeIdenticalReceiptItems !== undefined
+      ? values.printMergeIdenticalReceiptItems === true
+      : (current?.printMergeIdenticalReceiptItems === true),
     posMobileGridColumns: values.posMobileGridColumns !== undefined
       ? values.posMobileGridColumns
       : (current?.posMobileGridColumns || 'auto'),

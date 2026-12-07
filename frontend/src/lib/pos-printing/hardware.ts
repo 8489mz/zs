@@ -1,5 +1,6 @@
 import type { Sale, AppSettings } from '@/types/domain';
 import { formatDateTime, paymentLabel, defaultInvoiceFooter, type PosPrintPageSize } from './shared';
+import { consolidateReceiptItems } from './consolidate-items';
 
 export interface HardwarePrintOptions {
   pageSize?: PosPrintPageSize;
@@ -120,7 +121,10 @@ export function formatSaleForHardwarePrinter(sale: Sale, options?: HardwarePrint
   }
   out += `${divider}\n`;
 
-  const items: any[] = (sale as any).cart || sale.items || [];
+  const rawItems: any[] = (sale as any).cart || sale.items || [];
+  const items: any[] = settings?.printMergeIdenticalReceiptItems === true
+    ? consolidateReceiptItems(rawItems, settings)
+    : rawItems;
   /* INV-POS-LINE-DISCOUNT: the per-line discounts, summed for the
    * totals section — sale.subTotal is already net of them. */
   const totalLineDiscount = items.reduce((sum, entry) => sum + Number(entry.lineDiscount ?? entry.line_discount ?? 0), 0);

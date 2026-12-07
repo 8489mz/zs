@@ -65,6 +65,8 @@ export const settingsFormSchema = z.object({
   posShowCategories: z.boolean().optional().default(true),
   posShowQuickFilters: z.boolean().optional().default(true),
   posShowDaypartRow: z.boolean().optional().default(false),
+  posDuplicateScanMode: z.enum(['merge', 'separate_line']).optional().default('merge'),
+  printMergeIdenticalReceiptItems: z.boolean().optional().default(false),
   posMobileGridColumns: z.enum(['2', '3', 'auto']).optional().default('auto'),
   posAutoHideBottomNav: z.boolean().optional().default(true),
   printDeliveryRepOnReceipt: z.boolean().default(false),

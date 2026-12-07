@@ -141,6 +141,8 @@ export const SETTINGS_FIELD_METADATA: Record<
   posShowCategories: { tab: 'sales_inventory', label: 'إظهار شريط الأقسام بالكاشير' },
   posShowQuickFilters: { tab: 'sales_inventory', label: 'إظهار شريط الفلاتر السريعة بالكاشير' },
   posShowDaypartRow: { tab: 'sales_inventory', label: 'إظهار تقسيم الوجبات بالكاشير' },
+  posDuplicateScanMode: { tab: 'sales_inventory', label: 'سلوك تكرار مسح نفس الصنف بالكاشير' },
+  printMergeIdenticalReceiptItems: { tab: 'sales_inventory', label: 'دمج الأصناف المتطابقة عند طباعة الإيصال' },
   posMobileGridColumns: { tab: 'sales_inventory', label: 'أعمدة عرض الأصناف على الموبايل' },
   posAutoHideBottomNav: { tab: 'sales_inventory', label: 'إخفاء شريط التنقل السفلي وتثبيت السلة' },
   posKitchenPrinterEnabled: { tab: 'printing', label: 'طابعة المطبخ' },

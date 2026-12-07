@@ -1464,3 +1464,10 @@
 - تفاصيل محرك القراءة والاختبارات المالك لها في [SALES_CAPABILITIES.md](SALES_CAPABILITIES.md#L155) والثوابت في [ARCHITECTURE_INVARIANTS.md](ARCHITECTURE_INVARIANTS.md#L3073-L3074).
 
 <!-- migrated:cap-245:end -->
+
+---
+
+## تحديث 2026-12-08: إعدادات تكرار مسح الصنف بالكاشير ودمج الإيصال المطبوع
+
+- أُضيف الإعدادان `posDuplicateScanMode` (`merge` | `separate_line`) و`printMergeIdenticalReceiptItems` (`boolean`) ضمن قسم تخصيص واجهة الكاشير في `sales-inventory-pos-custom.tsx` مع التطبيع في `backend/src/modules/settings/settings/settings-save.ts`.
+- التفاصيل الكاملة ومسارات التنفيذ والاختبارات في المالك: [SALES_CAPABILITIES.md](SALES_CAPABILITIES.md#sales-pos-duplicate-scan-mode).

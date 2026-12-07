@@ -4,7 +4,7 @@ export { isOfferHappyHourActive, getOfferAppliedPrice } from '@/features/pos/lib
 
 export { getSaleUnit, getStockLimit, isNegativeStockSalesAllowed, getProductItemCode, getProductPrice, getOfferDisplayName, repriceCartLine, getAvailableSaleProducts } from '@/features/pos/lib/pos-domain/pos-domain-pricing';
 
-export { modifiersSignature, buildPosLineKey, posLineNotesMatch, isServiceProduct } from '@/features/pos/lib/pos-domain/pos-domain-line-keys';
+export { modifiersSignature, buildPosLineKey, posLineNotesMatch, isServiceProduct, rekeyPosLine, rekeyPosLineForPriceType } from '@/features/pos/lib/pos-domain/pos-domain-line-keys';
 export type { PosLineModifierLike, BuildPosLineKeyInput } from '@/features/pos/lib/pos-domain/pos-domain-line-keys';
 
 export { addPosItem, changePosLineUnit, updatePosItemNotes, updatePosItemLineDiscount } from '@/features/pos/lib/pos-domain/pos-domain-cart-add';

@@ -129,6 +129,13 @@ export class SettingsSave {
           ? 'transfer_to_branch_stock'
           : 'final_issue';
     }
+    if ('posDuplicateScanMode' in normalizedPayload) {
+      normalizedPayload.posDuplicateScanMode =
+        normalizedPayload.posDuplicateScanMode === 'separate_line' ? 'separate_line' : 'merge';
+    }
+    if ('printMergeIdenticalReceiptItems' in normalizedPayload) {
+      normalizedPayload.printMergeIdenticalReceiptItems = normalizedPayload.printMergeIdenticalReceiptItems === true;
+    }
     if ('timezone' in normalizedPayload && normalizedPayload.timezone) {
       const tz = String(normalizedPayload.timezone).trim();
       if (!isValidTimezone(tz)) {

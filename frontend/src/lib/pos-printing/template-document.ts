@@ -5,6 +5,7 @@ import { formatHijriDate } from '@/lib/hijri';
 import { formatReceiptText } from './template-helpers';
 import { renderStoreHeader, renderMetaPanel } from './template-header';
 import { renderItemsTable } from './template-items';
+import { consolidateReceiptItems } from './consolidate-items';
 import { renderPaymentBreakdown, renderEdcTerminalSlip, renderInvoiceBarcode, renderPaymentQrSection } from './template-payments';
 import { renderFooter, renderTotals } from './template-totals';
 import { renderLoyaltySummary } from './template-loyalty';
@@ -33,7 +34,7 @@ export function buildReceiptDocument(options: {
   isReturn?: boolean;
   isPurchase?: boolean;
   note?: string;
-  items: Array<{ name?: string; nameEn?: string; notes?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; total?: number; modifiers?: any[] }>;
+  items: Array<{ name?: string; nameEn?: string; notes?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; offerName?: string; lineDiscount?: number; total?: number; modifiers?: any[]; serials?: string[] }>;
   subtotal: number;
   discount: number;
   deliveryFee?: number;
@@ -148,6 +149,9 @@ export function buildReceiptDocument(options: {
 
   const theme = getReceiptTheme(options.pageSize, options.settings);
   const copyType = options.copyType || 'customer';
+  const renderedItems = options.settings?.printMergeIdenticalReceiptItems === true
+    ? consolidateReceiptItems(options.items || [], options.settings)
+    : (options.items || []);
 
   function renderSingleReceipt(copy: 'customer' | 'merchant') {
     const isMerchant = copy === 'merchant';
@@ -172,7 +176,7 @@ export function buildReceiptDocument(options: {
         ${copyHeaderBanner}
         ${renderStoreHeader(options.settings, compact)}
         ${renderMetaPanel(metaRows, compact, options.settings)}
-        ${renderItemsTable(options.items, compact, options.settings)}
+        ${renderItemsTable(renderedItems, compact, options.settings)}
         ${renderTotals({
           subtotal: options.subtotal,
           discount: options.discount,
@@ -186,7 +190,7 @@ export function buildReceiptDocument(options: {
           changeAmount: options.changeAmount,
           customerPreviousBalance: options.customerPreviousBalance,
           customerCurrentBalance: options.customerCurrentBalance,
-          items: options.items,
+          items: renderedItems,
           settings: options.settings,
           compact,
           isReturn: options.isReturn,
