@@ -18,6 +18,7 @@ export interface AppSettings {
   hasManagerPin?: boolean;
   autoBackup?: 'on' | 'off' | string;
   accentColor?: string;
+  displaySurfaceTheme?: 'standard' | 'high-contrast' | 'soft-slate' | 'warm-paper' | string;
   logoData?: string;
   businessIndustry?: string;
   activityType?: string;

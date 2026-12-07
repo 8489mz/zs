@@ -17,6 +17,7 @@ import { SETTINGS_FIELD_METADATA, parseBoundedNumber, parseRawNumber } from './s
 import { SettingsMainFormSetupBanner } from './settings-main-form/settings-main-form-setup-banner';
 import { SettingsMainFormNotices } from './settings-main-form/settings-main-form-notices';
 import { SettingsMainFormTabs } from './settings-main-form/settings-main-form-tabs';
+import { DEFAULT_DISPLAY_SURFACE_THEME, normalizeDisplaySurfaceTheme } from '@/lib/theme';
 import { SettingsMainFormActions } from './settings-main-form/settings-main-form-actions';
 export { SETTINGS_FIELD_METADATA };
 
@@ -48,6 +49,7 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
       managerPin: '',
       autoBackup: 'on',
       accentColor: '#170c5c',
+      displaySurfaceTheme: DEFAULT_DISPLAY_SURFACE_THEME,
       logoData: '',
       businessIndustry: 'general',
       currentBranchId: '',
@@ -338,6 +340,7 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
       managerPin: '',
       autoBackup: settings.autoBackup === 'off' ? 'off' : 'on',
       accentColor: settings.accentColor || '#170c5c',
+      displaySurfaceTheme: normalizeDisplaySurfaceTheme(settings.displaySurfaceTheme) ?? DEFAULT_DISPLAY_SURFACE_THEME,
       logoData: settings.logoData || '',
       businessIndustry: ((settings as any)?.businessIndustry as any) || (isWholesaleVertical ? 'wholesale' : 'general'),
       currentBranchId: settings.currentBranchId || '',

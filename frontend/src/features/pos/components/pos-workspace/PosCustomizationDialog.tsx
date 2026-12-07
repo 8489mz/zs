@@ -4,6 +4,9 @@ import { DialogShell } from '@/shared/components/dialog-shell';
 import { Button } from '@/shared/ui/button';
 import { SlidersIcon, XIcon, CheckCircleIcon, RotateCcwIcon } from '@/shared/components/icons/AppIcons';
 import { usePosUiCustomization, type PosUiCustomization, DEFAULT_POS_UI_CUSTOMIZATION } from '@/features/pos/hooks/usePosUiCustomization';
+import { useDisplaySurfaceTheme } from '@/shared/hooks/use-display-surface-theme';
+import { getDisplaySurfaceThemePreset } from '@/lib/theme';
+import { DisplaySurfaceThemeGrid } from '@/shared/components/DisplaySurfaceThemeSwatch';
 import { toast } from '@/shared/components/system-alert';
 
 interface PosCustomizationDialogProps {
@@ -12,8 +15,15 @@ interface PosCustomizationDialogProps {
 }
 
 export function PosCustomizationDialog({ isOpen, onClose }: PosCustomizationDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEn = Boolean(i18n.language && i18n.language.startsWith('en'));
   const { customization, saveCustomization, resetCustomization } = usePosUiCustomization();
+  const {
+    tenantDefaultTheme,
+    effectiveTheme,
+    isDeviceOverridden,
+    setDeviceTheme,
+  } = useDisplaySurfaceTheme();
   const [draft, setDraft] = useState<PosUiCustomization>(customization);
 
   useEffect(() => {
@@ -39,6 +49,7 @@ export function PosCustomizationDialog({ isOpen, onClose }: PosCustomizationDial
 
   const handleReset = async () => {
     await resetCustomization();
+    setDeviceTheme(null);
     setDraft(DEFAULT_POS_UI_CUSTOMIZATION);
   };
 
@@ -228,6 +239,64 @@ export function PosCustomizationDialog({ isOpen, onClose }: PosCustomizationDial
           }}
           className="pos-customization-dialog-body thin-scrollbar"
         >
+          {/* Section 0: Display Surface Clarity & Contrast (Per-Device Instant Preview) */}
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ width: '3px', height: '14px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
+                <strong style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
+                  {t('pos.display_surface_theme.section_title', 'وضوح وتباين الشاشة (لهذا الجهاز فقط)')}
+                </strong>
+              </div>
+              {isDeviceOverridden && (
+                <button
+                  type="button"
+                  data-surface-swatch="true"
+                  onClick={() => {
+                    setDeviceTheme(null);
+                    const defPreset = getDisplaySurfaceThemePreset(tenantDefaultTheme);
+                    toast.info(
+                      isEn
+                        ? `Following store default (${defPreset.shortLabelEn})`
+                        : `تمت استعادة افتراضي المنشأة (${defPreset.shortLabelAr})`,
+                    );
+                  }}
+                  style={{
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#334155',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  <RotateCcwIcon size={11} />
+                  <span>{isEn ? 'Store default' : 'افتراضي المنشأة'}</span>
+                </button>
+              )}
+            </div>
+
+            <div style={selectorContainerStyle}>
+              <span style={descStyle}>
+                {t(
+                  'pos.display_surface_theme.section_desc',
+                  'مخصص لشاشات الكاشير ذات التباين الضعيف أو الإضاءة القوية — يُطبق فوراً على هذا المتصفح فقط.',
+                )}
+              </span>
+              <DisplaySurfaceThemeGrid
+                value={effectiveTheme}
+                onChange={(next) => setDeviceTheme(next)}
+                isEn={isEn}
+                compact
+              />
+            </div>
+          </div>
+
           {/* Section 1: Main Screen Toggles */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>

@@ -3,7 +3,13 @@ import { useEffect, memo } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import type { SettingsFormInput, SettingsFormOutput } from '@/features/settings/schemas/settings.schema';
 import type { Branch, Location } from '@/types/domain';
-import { applyAccentColorToDocument } from '@/lib/theme';
+import {
+  applyAccentColorToDocument,
+  applyDisplaySurfaceThemeToDocument,
+  getDeviceDisplaySurfaceTheme,
+  resolveEffectiveDisplaySurfaceTheme,
+} from '@/lib/theme';
+import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { useAuthStore } from '@/stores/auth-store';
 import { isPlatformAdmin } from '@/shared/system/runtime-environment';
 import { getPillarBadgeInfo } from './general-settings-tab/general-settings-tab-shared';
@@ -87,6 +93,9 @@ export const GeneralSettingsTab = memo(function GeneralSettingsTab({
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const accentColor = form.watch('accentColor') || '#170c5c';
+  const displaySurfaceTheme = form.watch('displaySurfaceTheme') || 'standard';
+  const isDisplaySurfaceDirty = Boolean(form.formState.dirtyFields.displaySurfaceTheme);
+  const { data: persistedSettings } = useSettingsQuery();
   const logoData = form.watch('logoData');
   const user = useAuthStore((s) => s.user);
   const isSuperAdmin = isPlatformAdmin(user) || (user?.role === 'super_admin' && String(user?.username || '').trim().toLowerCase() === 'zs');
@@ -98,6 +107,19 @@ export const GeneralSettingsTab = memo(function GeneralSettingsTab({
       applyAccentColorToDocument(accentColor);
     }
   }, [accentColor]);
+
+  useEffect(() => {
+    if (!isDisplaySurfaceDirty) return;
+    // Live preview unsaved tenant default only when this browser has no local device override.
+    if (!getDeviceDisplaySurfaceTheme()) {
+      applyDisplaySurfaceThemeToDocument(resolveEffectiveDisplaySurfaceTheme(displaySurfaceTheme, null));
+    }
+    return () => {
+      applyDisplaySurfaceThemeToDocument(
+        resolveEffectiveDisplaySurfaceTheme(persistedSettings?.displaySurfaceTheme),
+      );
+    };
+  }, [displaySurfaceTheme, isDisplaySurfaceDirty, persistedSettings?.displaySurfaceTheme]);
 
   const rawAct = String(businessIndustry || tenant?.activityType || 'retail_general').trim().toLowerCase();
   const isContractingVertical = rawAct === 'contracting' || rawAct === 'construction' || rawAct === 'مقاولات' || Boolean(form.watch('contractingModuleEnabled'));

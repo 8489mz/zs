@@ -114,6 +114,15 @@ export class SettingsSave {
           ? 'en'
           : 'ar';
     }
+    if ('displaySurfaceTheme' in normalizedPayload) {
+      const candidate = String(normalizedPayload.displaySurfaceTheme ?? '')
+        .trim()
+        .toLowerCase();
+      normalizedPayload.displaySurfaceTheme =
+        candidate === 'high-contrast' || candidate === 'soft-slate' || candidate === 'warm-paper'
+          ? candidate
+          : 'standard';
+    }
     if ('defaultBranchIssueMode' in normalizedPayload) {
       normalizedPayload.defaultBranchIssueMode =
         normalizedPayload.defaultBranchIssueMode === 'transfer_to_branch_stock'

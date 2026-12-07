@@ -1,6 +1,16 @@
+import { useState } from 'react';
 import { BrandAvatarAndTitlePreview } from './brand-avatar-and-title-preview';
 import { readFileAsDataUrl, RequiredField } from '@/features/settings/components/forms/settings-forms.shared';
-import { ShieldCheckIcon } from '@/shared/components/icons/AppIcons';
+import { MonitorIcon, RotateCcwIcon, ShieldCheckIcon } from '@/shared/components/icons/AppIcons';
+import { DisplaySurfaceThemeGrid } from '@/shared/components/DisplaySurfaceThemeSwatch';
+import {
+  DEFAULT_DISPLAY_SURFACE_THEME,
+  getDisplaySurfaceThemePreset,
+  normalizeDisplaySurfaceTheme,
+  type DisplaySurfaceTheme,
+} from '@/lib/theme';
+import { useDisplaySurfaceTheme } from '@/shared/hooks/use-display-surface-theme';
+import { toast } from '@/shared/components/system-alert';
 import {getIndustrySummary, type getPillarBadgeInfo} from './general-settings-tab-shared';
 import type { useTranslation } from 'react-i18next';
 import type { UseFormReturn } from 'react-hook-form';
@@ -21,6 +31,34 @@ export interface GeneralSettingsBrandProps {
 }
 
 export function GeneralSettingsBrand({ t, form, accentColor, logoData, disabled, info, isSuperAdmin, storeNameLabel, storeNamePlaceholder, rawAct, isEn }: GeneralSettingsBrandProps) {
+  const [surfaceScope, setSurfaceScope] = useState<'tenant' | 'device'>(() => (disabled ? 'device' : 'tenant'));
+  const formSurfaceTheme: DisplaySurfaceTheme =
+    normalizeDisplaySurfaceTheme(form.watch('displaySurfaceTheme')) ?? DEFAULT_DISPLAY_SURFACE_THEME;
+  const {
+    deviceTheme,
+    effectiveTheme,
+    isDeviceOverridden,
+    setDeviceTheme,
+  } = useDisplaySurfaceTheme(formSurfaceTheme);
+  const activeGridValue: DisplaySurfaceTheme =
+    surfaceScope === 'device' ? effectiveTheme : formSurfaceTheme;
+  const devicePreset = deviceTheme ? getDisplaySurfaceThemePreset(deviceTheme) : null;
+  const tenantPreset = getDisplaySurfaceThemePreset(formSurfaceTheme);
+
+  const handleSurfaceThemeChange = (nextTheme: DisplaySurfaceTheme) => {
+    if (surfaceScope === 'device') {
+      setDeviceTheme(nextTheme);
+      const chosen = getDisplaySurfaceThemePreset(nextTheme);
+      toast.success(
+        isEn
+          ? `Applied "${chosen.shortLabelEn}" display mode on this browser/device only`
+          : `تم تطبيق نمط «${chosen.shortLabelAr}» على هذا المتصفح/الجهاز فقط`,
+      );
+      return;
+    }
+    form.setValue('displaySurfaceTheme', nextTheme, { shouldDirty: true, shouldValidate: true });
+  };
+
   return (
     <>
     {/* Card 1: الهوية وبيانات النشاط (Store Identity & Basic Info) */}
@@ -235,6 +273,171 @@ export function GeneralSettingsBrand({ t, form, accentColor, logoData, disabled,
               {t('settings.forms.tabs.general_settings_tab.s14', "الافتراضي")}
             </button>
           </div>
+        </div>
+
+        {/* Display Surface & Monitor Contrast Presets */}
+        <div
+          className="field"
+          style={{
+            marginTop: '4px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+              <MonitorIcon size={14} color="var(--primary, #170e5e)" />
+              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>
+                {t('settings.forms.tabs.general_settings_tab.display_surface_title', 'وضوح العرض وتباين الخلفية')}
+              </label>
+            </div>
+
+            <div
+              role="tablist"
+              aria-label={isEn ? 'Apply display theme scope' : 'نطاق تطبيق نمط العرض'}
+              data-surface-swatch="true"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '2px',
+                padding: '2px',
+                borderRadius: '7px',
+                background: '#e2e8f0',
+                border: '1px solid #cbd5e1',
+                boxSizing: 'border-box',
+              }}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={surfaceScope === 'device'}
+                data-surface-swatch="true"
+                onClick={() => setSurfaceScope('device')}
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '5px',
+                  border: '1px solid transparent',
+                  background: surfaceScope === 'device' ? 'var(--primary, #170e5e)' : 'transparent',
+                  color: surfaceScope === 'device' ? '#ffffff' : '#334155',
+                  fontSize: '0.7rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  boxSizing: 'border-box',
+                }}
+              >
+                {isEn ? 'This Device Only' : 'هذا المتصفح فقط'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={surfaceScope === 'tenant'}
+                data-surface-swatch="true"
+                disabled={disabled}
+                onClick={() => setSurfaceScope('tenant')}
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '5px',
+                  border: '1px solid transparent',
+                  background: surfaceScope === 'tenant' ? 'var(--primary, #170e5e)' : 'transparent',
+                  color: surfaceScope === 'tenant' ? '#ffffff' : '#334155',
+                  fontSize: '0.7rem',
+                  fontWeight: 600,
+                  cursor: disabled ? 'not-allowed' : 'pointer',
+                  opacity: disabled ? 0.55 : 1,
+                  whiteSpace: 'nowrap',
+                  boxSizing: 'border-box',
+                }}
+              >
+                {isEn ? 'Store Default' : 'افتراضي المنشأة'}
+              </button>
+            </div>
+          </div>
+
+          <DisplaySurfaceThemeGrid
+            value={activeGridValue}
+            onChange={handleSurfaceThemeChange}
+            isEn={isEn}
+            disabled={surfaceScope === 'tenant' && disabled}
+            compact
+          />
+
+          {isDeviceOverridden && devicePreset ? (
+            <div
+              data-surface-swatch="true"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                flexWrap: 'wrap',
+                padding: '6px 9px',
+                borderRadius: '7px',
+                background: '#eef2ff',
+                border: '1px solid #c7d2fe',
+                fontSize: '0.71rem',
+                color: '#1e293b',
+              }}
+            >
+              <span style={{ fontWeight: 600 }}>
+                {isEn
+                  ? `Active on this device: ${devicePreset.shortLabelEn} (overrides store default: ${tenantPreset.shortLabelEn})`
+                  : `مخصّص على هذا المتصفح حالياً: «${devicePreset.shortLabelAr}» (يتجاوز افتراضي المنشأة: ${tenantPreset.shortLabelAr})`}
+              </span>
+              <button
+                type="button"
+                data-surface-swatch="true"
+                onClick={() => {
+                  setDeviceTheme(null);
+                  toast.info(
+                    isEn
+                      ? `Now following store default (${tenantPreset.shortLabelEn})`
+                      : `تمت استعادة اتّباع افتراضي المنشأة (${tenantPreset.shortLabelAr})`,
+                  );
+                }}
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '6px',
+                  border: '1px solid #94a3b8',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  fontSize: '0.7rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <RotateCcwIcon size={11} />
+                <span>{isEn ? 'Follow store default' : 'اتّباع افتراضي المنشأة'}</span>
+              </button>
+            </div>
+          ) : (
+            <span style={{ fontSize: '0.7rem', color: '#64748b', lineHeight: 1.45 }}>
+              {surfaceScope === 'device'
+                ? (isEn
+                    ? 'Applies immediately to this browser/monitor only without changing other screens.'
+                    : 'يُطبّق فوراً على هذا المتصفح/الشاشة فقط دون تغيير باقي أجهزة المنشأة أو الموبايل.')
+                : (isEn
+                    ? 'Applies as default for all devices after saving settings — individual POS screens can still override it locally.'
+                    : 'يُحفظ كافتراضي لكل أجهزة المنشأة بعد «حفظ الإعدادات»، ويمكن تخصيص كل شاشة كاشير منفرداً من الـ POS.')}
+            </span>
+          )}
         </div>
       </div>
     </div>

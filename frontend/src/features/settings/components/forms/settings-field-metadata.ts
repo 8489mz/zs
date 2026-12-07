@@ -12,6 +12,7 @@ export const SETTINGS_FIELD_METADATA: Record<
   currentBranchId: { tab: 'general', label: 'الفرع الرئيسي' },
   currentLocationId: { tab: 'general', label: 'مكان الاستلام الافتراضي' },
   accentColor: { tab: 'general', label: 'لون الواجهة الرئيسي' },
+  displaySurfaceTheme: { tab: 'general', label: 'وضوح العرض وتباين الخلفية' },
   logoData: { tab: 'general', label: 'شعار المؤسسة' },
   businessIndustry: { tab: 'general', label: 'طبيعة النشاط التجاري' },
   country: { tab: 'general', label: 'دولة المقر والنشاط' },

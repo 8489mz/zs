@@ -1,0 +1,432 @@
+/* ============================================================================
+   Z-Systems Display Surface & Monitor Contrast Themes
+   Active ONLY when html[data-surface-theme] is set to a non-standard preset:
+     - high-contrast : Crisp slate canvas + bold borders for retail TN monitors
+     - soft-slate    : Anti-glare light-slate surfaces + clear borders
+     - warm-paper    : Warm eye-comfort paper tones + distinct borders
+   Zero rules match in the default 'standard' mode (attribute absent).
+   ============================================================================ */
+
+html[data-surface-theme="high-contrast"]:not(.dark) {
+  --surface-canvas: #d5dde7;
+  --surface-panel: #ffffff;
+  --surface-elevated: #e8eef5;
+  --surface-input: #ffffff;
+  --surface-border: #8293a8;
+  --surface-border-strong: #5b6d82;
+  --surface-row-odd: #ffffff;
+  --surface-row-even: #e9eff6;
+  --surface-row-hover: #dbe5f1;
+  --surface-row-selected: #dde6ff;
+  --surface-btn-bg: #e8eef5;
+  --surface-btn-hover: #d8e2ee;
+  --surface-text: #0b1324;
+  --surface-muted: #334155;
+  --surface-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+
+  --bg: var(--surface-canvas);
+  --card: var(--surface-panel);
+  --surface: var(--surface-panel);
+  --surface-2: var(--surface-elevated);
+  --border: var(--surface-border);
+  --panel-border: var(--surface-border);
+  --sidebar: var(--surface-panel);
+  --sidebar-border: var(--surface-border);
+  --text: var(--surface-text);
+  --muted: var(--surface-muted);
+  --shadow: var(--surface-shadow);
+}
+
+html[data-surface-theme="soft-slate"]:not(.dark) {
+  --surface-canvas: #c7d2df;
+  --surface-panel: #edf1f6;
+  --surface-elevated: #dfe6ef;
+  --surface-input: #f8fafc;
+  --surface-border: #7c8ea4;
+  --surface-border-strong: #55667b;
+  --surface-row-odd: #eef2f7;
+  --surface-row-even: #e1e8f0;
+  --surface-row-hover: #d3deeb;
+  --surface-row-selected: #d5e0fa;
+  --surface-btn-bg: #dce4ee;
+  --surface-btn-hover: #ccd7e5;
+  --surface-text: #0f172a;
+  --surface-muted: #334155;
+  --surface-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+
+  --bg: var(--surface-canvas);
+  --card: var(--surface-panel);
+  --surface: var(--surface-panel);
+  --surface-2: var(--surface-elevated);
+  --border: var(--surface-border);
+  --panel-border: var(--surface-border);
+  --sidebar: var(--surface-panel);
+  --sidebar-border: var(--surface-border);
+  --text: var(--surface-text);
+  --muted: var(--surface-muted);
+  --shadow: var(--surface-shadow);
+}
+
+html[data-surface-theme="warm-paper"]:not(.dark) {
+  --surface-canvas: #dfd6c5;
+  --surface-panel: #f7f3eb;
+  --surface-elevated: #ebe3d5;
+  --surface-input: #fbf9f4;
+  --surface-border: #9a8d7a;
+  --surface-border-strong: #736656;
+  --surface-row-odd: #f7f3eb;
+  --surface-row-even: #ede6d9;
+  --surface-row-hover: #e3dac8;
+  --surface-row-selected: #e5dec9;
+  --surface-btn-bg: #e8e0d1;
+  --surface-btn-hover: #dcd2bf;
+  --surface-text: #1c1917;
+  --surface-muted: #44403c;
+  --surface-shadow: 0 2px 6px rgba(28, 25, 23, 0.1);
+
+  --bg: var(--surface-canvas);
+  --card: var(--surface-panel);
+  --surface: var(--surface-panel);
+  --surface-2: var(--surface-elevated);
+  --border: var(--surface-border);
+  --panel-border: var(--surface-border);
+  --sidebar: var(--surface-panel);
+  --sidebar-border: var(--surface-border);
+  --text: var(--surface-text);
+  --muted: var(--surface-muted);
+  --shadow: var(--surface-shadow);
+}
+
+/* ============================================================================
+   1. Global App Shell, Canvas, Sidebar & Topbars
+   ============================================================================ */
+html[data-surface-theme]:not(.dark),
+html[data-surface-theme]:not(.dark) body,
+html[data-surface-theme]:not(.dark) #root,
+html[data-surface-theme]:not(.dark) .app-root,
+html[data-surface-theme]:not(.dark) .app-layout,
+html[data-surface-theme]:not(.dark) .main-content,
+html[data-surface-theme]:not(.dark) .content-shell,
+html[data-surface-theme]:not(.dark) .page-shell,
+html[data-surface-theme]:not(.dark) .pos-workspace {
+  background: var(--surface-canvas) !important;
+  color: var(--surface-text);
+}
+
+html[data-surface-theme]:not(.dark) .sidebar-fixed,
+html[data-surface-theme]:not(.dark) .topbar,
+html[data-surface-theme]:not(.dark) .app-topbar,
+html[data-surface-theme]:not(.dark) .page-header,
+html[data-surface-theme]:not(.dark) .pos-page-header {
+  background: var(--surface-panel) !important;
+  border-color: var(--surface-border) !important;
+}
+
+html[data-surface-theme]:not(.dark) .sidebar-fixed {
+  border-inline-end: 1.5px solid var(--surface-border) !important;
+}
+
+html[data-surface-theme]:not(.dark) .page-header-description,
+html[data-surface-theme]:not(.dark) .muted,
+html[data-surface-theme]:not(.dark) .small.muted,
+html[data-surface-theme]:not(.dark) .section-description {
+  color: var(--surface-muted) !important;
+}
+
+/* ============================================================================
+   2. Global Cards, Panels, Sections & Dialogs
+   ============================================================================ */
+html[data-surface-theme]:not(.dark) .card,
+html[data-surface-theme]:not(.dark) .panel,
+html[data-surface-theme]:not(.dark) .stat-card,
+html[data-surface-theme]:not(.dark) .form-section,
+html[data-surface-theme]:not(.dark) .document-prototype-section,
+html[data-surface-theme]:not(.dark) .detail-panel,
+html[data-surface-theme]:not(.dark) .inline-create-panel,
+html[data-surface-theme]:not(.dark) .status-surface,
+html[data-surface-theme]:not(.dark) .empty-state,
+html[data-surface-theme]:not(.dark) .surface-note,
+html[data-surface-theme]:not(.dark) .report-metric-card,
+html[data-surface-theme]:not(.dark) .reports-breakdown-card,
+html[data-surface-theme]:not(.dark) .reports-executive-card,
+html[data-surface-theme]:not(.dark) .reports-focus-card {
+  background: var(--surface-panel) !important;
+  border: 1.5px solid var(--surface-border) !important;
+  box-shadow: var(--surface-shadow) !important;
+}
+
+html[data-surface-theme]:not(.dark) .dialog-card,
+html[data-surface-theme]:not(.dark) .standard-dialog,
+html[data-surface-theme]:not(.dark) .pos-checkout-dialog-card,
+html[data-surface-theme]:not(.dark) .pos-customization-dialog-container {
+  background: var(--surface-panel) !important;
+  border: 2px solid var(--surface-border-strong) !important;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.24) !important;
+}
+
+html[data-surface-theme]:not(.dark) .standard-dialog-header,
+html[data-surface-theme]:not(.dark) .pos-checkout-dialog-shell .dialog-card.pos-checkout-dialog-card .section-title {
+  border-bottom-color: var(--surface-border) !important;
+}
+
+html[data-surface-theme]:not(.dark) .standard-dialog-footer {
+  border-top-color: var(--surface-border) !important;
+  background: var(--surface-elevated) !important;
+}
+
+/* Strengthen inline white/slate enterprise cards across Settings & ERP forms */
+html[data-surface-theme]:not(.dark) .settings-page-shell [style*="border: 1px solid rgb(226, 232, 240)"]:not([data-surface-swatch="true"]),
+html[data-surface-theme]:not(.dark) .settings-page-shell [style*="border: 1px solid #e2e8f0"]:not([data-surface-swatch="true"]) {
+  border-color: var(--surface-border) !important;
+  border-width: 1.5px !important;
+}
+
+html[data-surface-theme]:not(.dark) .settings-page-shell [style*="background: rgb(255, 255, 255)"]:not([data-surface-swatch="true"]),
+html[data-surface-theme]:not(.dark) .settings-page-shell [style*="background: #ffffff"]:not([data-surface-swatch="true"]) {
+  background: var(--surface-panel) !important;
+}
+
+html[data-surface-theme]:not(.dark) .settings-page-shell [style*="background: rgb(248, 250, 252)"]:not([data-surface-swatch="true"]),
+html[data-surface-theme]:not(.dark) .settings-page-shell [style*="background: #f8fafc"]:not([data-surface-swatch="true"]) {
+  background: var(--surface-elevated) !important;
+}
+
+/* ============================================================================
+   3. Global Secondary Buttons, Form Controls & Tables
+   ============================================================================ */
+html[data-surface-theme]:not(.dark) .btn-secondary,
+html[data-surface-theme]:not(.dark) .button-secondary,
+html[data-surface-theme]:not(.dark) button.btn-secondary,
+html[data-surface-theme]:not(.dark) .btn.btn-secondary {
+  background: var(--surface-btn-bg) !important;
+  border-color: var(--surface-border-strong) !important;
+  border-width: 1.5px !important;
+  color: var(--surface-text) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-surface-theme]:not(.dark) .btn-secondary:hover:not(:disabled),
+html[data-surface-theme]:not(.dark) .button-secondary:hover:not(:disabled),
+html[data-surface-theme]:not(.dark) button.btn-secondary:hover:not(:disabled),
+html[data-surface-theme]:not(.dark) .btn.btn-secondary:hover:not(:disabled) {
+  background: var(--surface-btn-hover) !important;
+  border-color: var(--primary, #170c5c) !important;
+}
+
+html[data-surface-theme]:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+html[data-surface-theme]:not(.dark) select,
+html[data-surface-theme]:not(.dark) textarea,
+html[data-surface-theme]:not(.dark) .custom-select-trigger {
+  background: var(--surface-input) !important;
+  border: 1.5px solid var(--surface-border-strong) !important;
+  color: var(--surface-text) !important;
+}
+
+html[data-surface-theme]:not(.dark) input::placeholder,
+html[data-surface-theme]:not(.dark) textarea::placeholder {
+  color: var(--surface-muted) !important;
+  opacity: 0.85 !important;
+}
+
+/* Keep locked bare weight inputs inside POS cart borderless */
+html[data-surface-theme]:not(.dark) .pos-cart-qty-shell-weighted input[readonly] {
+  border: none !important;
+  background: transparent !important;
+}
+
+html[data-surface-theme]:not(.dark) .table-wrap,
+html[data-surface-theme]:not(.dark) .detail-table-wrap,
+html[data-surface-theme]:not(.dark) .import-preview-table {
+  background: var(--surface-panel) !important;
+  border: 1.5px solid var(--surface-border-strong) !important;
+}
+
+html[data-surface-theme]:not(.dark) .table-wrap thead th,
+html[data-surface-theme]:not(.dark) table thead th {
+  background: var(--surface-elevated) !important;
+  border-bottom: 1.5px solid var(--surface-border-strong) !important;
+  color: var(--surface-text) !important;
+}
+
+html[data-surface-theme]:not(.dark) .table-wrap tbody td,
+html[data-surface-theme]:not(.dark) table tbody td {
+  border-bottom: 1px solid var(--surface-border) !important;
+}
+
+html[data-surface-theme]:not(.dark) .table-wrap tbody tr:nth-child(even) {
+  background: var(--surface-row-even);
+}
+
+html[data-surface-theme]:not(.dark) .table-wrap tbody tr:hover {
+  background: var(--surface-row-hover) !important;
+}
+
+/* ============================================================================
+   4. POS Workspace — Product Catalog Cards, Cart Table, Steppers & Checkout
+   ============================================================================ */
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-products-panel,
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-cart-panel,
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-checkout-card {
+  background: var(--surface-panel) !important;
+  border: 1.5px solid var(--surface-border) !important;
+  box-shadow: var(--surface-shadow) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-products-scroll {
+  background: var(--surface-canvas) !important;
+  padding: 8px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--surface-border) !important;
+}
+
+/* POS Product Cards — eliminates invisible floating cards on TN monitors */
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-group-card,
+html[data-surface-theme]:not(.dark) .pos-workspace .product-pick-card {
+  background: var(--surface-panel) !important;
+  border: 1.5px solid var(--surface-border-strong) !important;
+  box-shadow: var(--surface-shadow) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-group-card:hover:not(.is-out-of-stock),
+html[data-surface-theme]:not(.dark) .pos-workspace .product-pick-card:hover {
+  border-color: var(--primary, #170c5c) !important;
+  background: var(--surface-elevated) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-group-card.is-selected {
+  border: 2px solid var(--primary, #170c5c) !important;
+  background: var(--surface-row-selected) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-workspace.pos-sale-mode-scanner .pos-group-card {
+  border: 1px solid var(--surface-border) !important;
+  border-bottom: 1.5px solid var(--surface-border-strong) !important;
+  background: var(--surface-row-odd) !important;
+  border-radius: 6px !important;
+  margin-bottom: 4px;
+}
+
+html[data-surface-theme]:not(.dark) .pos-workspace.pos-sale-mode-scanner .pos-group-card:nth-child(even) {
+  background: var(--surface-row-even) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-favorite-star {
+  background: var(--surface-elevated) !important;
+  border: 1.5px solid var(--surface-border) !important;
+  color: var(--surface-muted) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-group-card-meta {
+  color: var(--surface-muted) !important;
+  font-weight: 600 !important;
+}
+
+/* Make the "أضف الآن / افتح الاختيارات" CTA clearly framed as an action pill */
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-pick-meta-row .muted,
+html[data-surface-theme]:not(.dark) .pos-workspace .pos-card-add-pill {
+  background: var(--surface-btn-bg) !important;
+  border: 1px solid var(--surface-border-strong) !important;
+  color: var(--surface-text) !important;
+  padding: 2px 8px !important;
+  border-radius: 6px !important;
+  font-weight: 700 !important;
+}
+
+/* POS Toolbar info badges & window controls */
+html[data-surface-theme]:not(.dark) .pos-header-branch-info,
+html[data-surface-theme]:not(.dark) .pos-window-controls > button,
+html[data-surface-theme]:not(.dark) .pos-window-controls > div > button:not([data-surface-swatch="true"]) {
+  background: var(--surface-btn-bg) !important;
+  border: 1.5px solid var(--surface-border-strong) !important;
+  color: var(--surface-text) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-window-controls > button:hover,
+html[data-surface-theme]:not(.dark) .pos-window-controls > div > button:not([data-surface-swatch="true"]):hover {
+  background: var(--surface-btn-hover) !important;
+  border-color: var(--primary, #170c5c) !important;
+}
+
+/* POS Cart Table — clear header, zebra rows & visible separators */
+html[data-surface-theme]:not(.dark) .pos-cart-table {
+  background: var(--surface-panel) !important;
+  border: 1.5px solid var(--surface-border-strong) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+}
+
+html[data-surface-theme]:not(.dark) .pos-cart-table-head {
+  background: var(--surface-elevated) !important;
+  border-bottom: 1.5px solid var(--surface-border-strong) !important;
+  color: var(--surface-text) !important;
+  font-weight: 800 !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-cart-row {
+  border-bottom: 1.5px solid var(--surface-border) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-cart-row-odd {
+  background: var(--surface-row-odd) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-cart-row-even {
+  background: var(--surface-row-even) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-cart-row:hover {
+  background: var(--surface-row-hover) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-cart-row-selected {
+  background: var(--surface-row-selected) !important;
+  outline: 1.5px solid var(--primary, #170c5c) !important;
+  outline-offset: -1.5px;
+}
+
+/* POS Quantity Stepper buttons (+ / -) — unmistakable boxed buttons */
+html[data-surface-theme]:not(.dark) .pos-cart-qty-btn {
+  background: var(--surface-btn-bg) !important;
+  border: 1.5px solid var(--surface-border-strong) !important;
+  color: var(--surface-text) !important;
+  font-weight: 800 !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-cart-qty-btn:hover:not(:disabled) {
+  background: var(--surface-btn-hover) !important;
+  border-color: var(--primary, #170c5c) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-cart-summary,
+html[data-surface-theme]:not(.dark) .pos-payment-strip,
+html[data-surface-theme]:not(.dark) .pos-checkout-summary {
+  background: var(--surface-elevated) !important;
+  border: 1.5px solid var(--surface-border) !important;
+}
+
+/* POS Checkout Modal sections & money chips */
+html[data-surface-theme]:not(.dark) .pos-checkout-dialog-section {
+  background: var(--surface-elevated) !important;
+  border: 1.5px solid var(--surface-border) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-checkout-customer-section {
+  background: transparent !important;
+  border: none !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-checkout-dialog-chip {
+  background: var(--surface-panel) !important;
+  border: 1.5px solid var(--surface-border-strong) !important;
+  box-shadow: var(--surface-shadow) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-checkout-dialog-chip span {
+  color: var(--surface-muted) !important;
+}
+
+html[data-surface-theme]:not(.dark) .pos-customer-trigger,
+html[data-surface-theme]:not(.dark) .pos-customer-inline-results {
+  background: var(--surface-panel) !important;
+  border: 1.5px solid var(--surface-border-strong) !important;
+}

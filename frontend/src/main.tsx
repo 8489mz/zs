@@ -42,9 +42,11 @@ import { ActivationGuard } from '@/shared/components/ActivationGuard';
 import { SilentErrorBoundary } from '@/core/components/SilentErrorBoundary';
 import { PwaUpdateBanner } from '@/app/pwa-update-banner';
 import { initProductIconTheme } from '@/shared/components/icons/product-icon-theme';
+import { initDisplaySurfaceThemeEarly } from '@/lib/theme';
 import { initUniversalHorizontalScroll } from '@/shared/utils/horizontal-scroll';
 
 initProductIconTheme();
+initDisplaySurfaceThemeEarly();
 initUniversalHorizontalScroll();
 
 // Native Mobile Bridge Initialization (Status bar, hardware back button, splash screen)

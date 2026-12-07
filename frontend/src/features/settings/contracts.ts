@@ -2,6 +2,7 @@ import type { AppSettings } from '@/types/domain';
 import { isBridgeMachinePrinterConfigActive } from '@/lib/printer-preferences';
 import type { BranchFormOutput, LocationFormOutput, SettingsFormOutput } from '@/features/settings/schemas/settings.schema';
 import { currencyMoneyDigits, roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
+import { normalizeDisplaySurfaceTheme, DEFAULT_DISPLAY_SURFACE_THEME } from '@/lib/theme';
 
 function cleanText(value: unknown, fallback = '') {
   const text = String(value ?? '').trim();
@@ -77,6 +78,9 @@ export function buildSettingsUpdatePayload(
   const accentColor = values.accentColor !== undefined && cleanText(values.accentColor)
     ? cleanText(values.accentColor)
     : cleanText(current?.accentColor, '#170c5c');
+  const displaySurfaceTheme = values.displaySurfaceTheme !== undefined
+    ? (normalizeDisplaySurfaceTheme(values.displaySurfaceTheme) ?? DEFAULT_DISPLAY_SURFACE_THEME)
+    : (normalizeDisplaySurfaceTheme(current?.displaySurfaceTheme) ?? DEFAULT_DISPLAY_SURFACE_THEME);
 
   // Module configurations
   const clothingModuleEnabled = values.clothingModuleEnabled !== undefined
@@ -120,6 +124,7 @@ export function buildSettingsUpdatePayload(
     ...(managerPin ? { managerPin } : {}),
     autoBackup,
     accentColor,
+    displaySurfaceTheme,
     logoData,
     currentBranchId,
     currentLocationId,

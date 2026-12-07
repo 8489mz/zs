@@ -128,3 +128,28 @@ describe('Rep discount cap save round-trip (INV-VAN-REP-DISCOUNT-CAP-RANGE)', ()
     expect(settings.vanRepDiscountCapPercent).toBe(5);
   });
 });
+
+describe('Display surface theme save round-trip', () => {
+  it('saves an edited tenant default surface theme', () => {
+    const current = { ...savedZPay, displaySurfaceTheme: 'standard' } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, {
+      storeName: 'My Store',
+      displaySurfaceTheme: 'high-contrast',
+    });
+    expect(settings.displaySurfaceTheme).toBe('high-contrast');
+  });
+
+  it('preserves saved displaySurfaceTheme when saving unrelated settings', () => {
+    const current = { ...savedZPay, displaySurfaceTheme: 'warm-paper' } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, { storeName: 'My Store' });
+    expect(settings.displaySurfaceTheme).toBe('warm-paper');
+  });
+
+  it('falls back to standard for missing or invalid surface theme values', () => {
+    const { settings } = buildSettingsUpdatePayload(savedZPay, {
+      storeName: 'My Store',
+      displaySurfaceTheme: 'invalid-theme',
+    });
+    expect(settings.displaySurfaceTheme).toBe('standard');
+  });
+});

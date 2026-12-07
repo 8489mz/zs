@@ -11,7 +11,13 @@ import { SystemAlertProvider } from '@/shared/components/system-alert';
 
 import { useAuthStore } from '@/stores/auth-store';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
-import { applyAccentColorToDocument } from '@/lib/theme';
+import {
+  applyAccentColorToDocument,
+  applyDisplaySurfaceThemeToDocument,
+  DISPLAY_SURFACE_THEME_EVENT,
+  DISPLAY_SURFACE_THEME_STORAGE_KEY,
+  resolveEffectiveDisplaySurfaceTheme,
+} from '@/lib/theme';
 import { setGlobalSystemCurrency } from '@/lib/currencies';
 import { usePosExitTrace } from './pos-exit-trace';
 
@@ -34,6 +40,27 @@ function ThemeProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     applyAccentColorToDocument(settings?.accentColor);
   }, [settings?.accentColor]);
+
+  useEffect(() => {
+    const syncSurfaceTheme = () => {
+      applyDisplaySurfaceThemeToDocument(
+        resolveEffectiveDisplaySurfaceTheme(settings?.displaySurfaceTheme),
+      );
+    };
+    syncSurfaceTheme();
+    if (typeof window === 'undefined') return;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === DISPLAY_SURFACE_THEME_STORAGE_KEY) {
+        syncSurfaceTheme();
+      }
+    };
+    window.addEventListener(DISPLAY_SURFACE_THEME_EVENT, syncSurfaceTheme);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(DISPLAY_SURFACE_THEME_EVENT, syncSurfaceTheme);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [settings?.displaySurfaceTheme]);
 
   useEffect(() => {
     if (settings?.currency) {

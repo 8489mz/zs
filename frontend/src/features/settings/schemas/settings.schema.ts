@@ -33,6 +33,10 @@ export const settingsFormSchema = z.object({
   }).default(''),
   autoBackup: z.enum(['on', 'off']),
   accentColor: accentColorSchema,
+  displaySurfaceTheme: z
+    .enum(['standard', 'high-contrast', 'soft-slate', 'warm-paper'])
+    .optional()
+    .default('standard'),
   logoData: z.string().optional(),
   businessIndustry: z.string().optional().default('retail_general'),
   activityType: z.string().optional(),

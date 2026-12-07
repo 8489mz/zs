@@ -4,6 +4,7 @@
 import { useTranslation } from 'react-i18next';
 import { MenuIcon, MaximizeIcon } from '@/shared/components/icons/AppIcons';
 import { dispatchPosChromeToggle, dispatchPosFullscreenToggle } from '@/features/pos/lib/pos-shell';
+import { PosDisplaySurfaceSwitcher } from './PosDisplaySurfaceSwitcher';
 
 export function PosWorkspaceHeaderWindowControls({ onFocusSearch }: { onFocusSearch?: () => void }) {
   const { t } = useTranslation();
@@ -11,6 +12,7 @@ export function PosWorkspaceHeaderWindowControls({ onFocusSearch }: { onFocusSea
     <>
           {/* 8. Compact Window Controls */}
           <div className="desktop-only-toolbar-item pos-window-controls" style={{ display: 'flex', alignItems: 'center', gap: '4px', marginInlineStart: 'auto' }}>
+            <PosDisplaySurfaceSwitcher onFocusSearch={onFocusSearch} />
             <button
               type="button"
               onClick={() => {

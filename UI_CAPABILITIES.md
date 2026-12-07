@@ -14,6 +14,17 @@
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
 
+<a id="ui-display-surface-contrast-themes-20261207"></a>
+### أنماط وضوح العرض وتباين الخلفية الهجينة (شاشات الكاشير والإعدادات العامة) — 7 ديسمبر 2026
+- **السلوك والضوابط:**
+  - إضافة 4 أنماط جاهزة لوضوح العرض وتباين الخلفية (`standard` القياسي الافتراضي، `high-contrast` تباين عالٍ لشاشات الكاشير/TN، `soft-slate` رمادي هادئ ضد التوهج، `warm-paper` ورقي دافئ مريح للعين) عبر سمة الجذر `html[data-surface-theme]` دون أي تأثير CSS على الوضع القياسي الافتراضي.
+  - تطبيق معمارية هجينة بطبقتين للأولوية: (1) تخصيص محلي على مستوى المتصفح/الجهاز في `localStorage` (`zs_display_surface_theme_device_v1`) يُحمّل مبكراً قبل أول رسم عبر `initDisplaySurfaceThemeEarly()` لمنع الوميض الأبيض ومرتبط بالشاشة الفعلية وليس بحساب الكاشير، (2) افتراضي للمنشأة محفوظ في جدول `settings` (`displaySurfaceTheme` مع تطبيع وتحقق في `SettingsSave`) كـ fallback لأي جهاز لم يخصّص نفسه محلياً.
+  - توفير التحكم من موضعين متكاملين: داخل **الإعدادات العامة** أسفل «لون الواجهة المخصص» (مع تبديل نطاق «هذا المتصفح فقط» أو «افتراضي المنشأة» ومعاينة مصغّرة حية واستعادة اتّباع افتراضي المنشأة)، و**مبدّل سريع فوري** بأيقونة شاشة في شريط أدوات نقطة البيع (`PosDisplaySurfaceSwitcher` داخل `PosWorkspaceHeaderWindowControls`) وكذلك داخل نافذة «تخصيص واجهة الكاشير» (`PosCustomizationDialog`) لدعم الكمبيوتر والموبايل.
+  - تغطية كاملة لملف `display-surface-themes.css` لكروت الأصناف في الـ POS، أزرار «أضف الآن»، صفوف السلة بتظليل متبادل (Zebra)، أزرار العدادات (`+` / `-`)، نافذة مراجعة وإتمام البيع، الأزرار الثانوية، حقول الإدخال، وجداول وكروت المنظومة.
+- **مسارات التنفيذ:** `frontend/src/lib/theme.ts`، `frontend/src/lib/theme.spec.ts`، `frontend/src/shared/hooks/use-display-surface-theme.ts`، `frontend/src/shared/components/DisplaySurfaceThemeSwatch.tsx`، `frontend/src/styles/partials/display-surface-themes.css`، `frontend/src/styles/app.css`، `frontend/src/main.tsx`، `frontend/src/app/providers.tsx`، `frontend/src/features/settings/components/forms/tabs/general-settings-tab/general-settings-brand.tsx`، `frontend/src/features/settings/components/forms/tabs/GeneralSettingsTab.tsx`، `frontend/src/features/settings/components/forms/SettingsMainForm.tsx`، `frontend/src/features/settings/components/forms/settings-field-metadata.ts`، `frontend/src/features/settings/schemas/settings.schema.ts`، `frontend/src/features/settings/contracts.ts`، `frontend/src/features/settings/contracts.spec.ts`، `frontend/src/types/domain-models/system.ts`، `frontend/src/types/domain-models/settings.ts`، `frontend/src/features/pos/components/pos-workspace/pos-workspace-header/PosDisplaySurfaceSwitcher.tsx`، `frontend/src/features/pos/components/pos-workspace/pos-workspace-header/PosWorkspaceHeaderWindowControls.tsx`، `frontend/src/features/pos/components/pos-workspace/PosCustomizationDialog.tsx`، `backend/src/modules/settings/settings/settings-save.ts`.
+- **المجالات المرتبطة:** [الإعدادات والأنشطة والباقات](SETTINGS_CAPABILITIES.md) · [المبيعات ونقاط البيع](SALES_CAPABILITIES.md)
+- **حالة التحقق (7 ديسمبر 2026):** أُضيفت اختبارات الوحدة (`theme.spec.ts` و`contracts.spec.ts`) ولم تُشغّل حزم الاختبارات أو `tsc` أو البناء تلقائياً التزاماً بسياسة تأجيل التحقق حتى أمر المستخدم الصريح.
+
 <a id="ui-global-shortcuts-guide-20261201"></a>
 ### دليل الاختصارات الموحد للمنظومة والكاشير (`F1`) واختصارات العمل اليومي العامة — 1 ديسمبر 2026
 - **السلوك والضوابط:**
