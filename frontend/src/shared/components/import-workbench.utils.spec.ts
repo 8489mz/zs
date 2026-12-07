@@ -2,7 +2,10 @@
  * the normalized English field keys — the raw Arabic-header row is never spread
  * into the payload — so a 10,000-row import stays under the 10mb JSON limit. */
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { parseImportFile } from '@/lib/browser';
 import {
   aggregateImportResults,
   ChunkImportError,
@@ -262,61 +265,111 @@ describe('import workbench chunking', () => {
  * same per-row duplicate check the backend runs in
  * syncProductUnitsFromImport, on the exact normalized rows the import
  * would send, and the workbench blocks submit while any warning
- * exists. The two xlsx fixtures below are the real rows of
- * unit-b-duplicate-unit.xlsx and unit-b-box-carton.xlsx, read
- * by header exactly as parseImportFile + normalizeImportRows read
- * them (note the fixtures' extra-unit columns hold the factor in the
- * name cell: the warning names the unit exactly as the backend will
- * import it, so the preview warning and the backend warning are the
- * same string).
+ * exists. The two fixture files below are the real
+ * backend/test/fixtures/import/unit-b-duplicate-unit.xlsx and
+ * unit-b-box-carton.xlsx, read through the real parseImportFile +
+ * normalizeImportRows path: base قطعة, sale علبة, purchase كرتونة;
+ * the duplicate file carries كرتونة ×24 twice, the box file
+ * صندوق ×6 then كرتونة ×24. The warning names the unit exactly as
+ * the backend will import it, so the preview warning and the
+ * backend warning are the same string.
  */
 describe('detectDuplicateImportUnits', () => {
-  const dupRaw: CsvRow = {
-    'اسم الصنف (إجباري)': 'اختبار وحدة مكررة',
-    'اسم الصنف (إنجليزي)': 'New product',
-    'الباركود': '777000000011',
-    'القسم': 'عام',
-    'المورد': 'مورد تجريبي',
-    'سعر التكلفة': '50',
-    'سعر البيع': '70',
-    'سعر الجملة': '60',
-    'الحد الأدنى': '5',
-    'الكمية': '240',
-    'المخزن': 'رصيد الفرع الرئيسي',
-    'وحدة القياس الأساسية': 'قطعة',
-    'وحدة البيع': 'علبة',
-    'وحدة الشراء': 'كرتونة',
-    'اسم وحدة إضافية': '24',
-    'معامل الوحدة الإضافية': '777000000012',
-    'باركود الوحدة الإضافية': 'كرتونة',
-    'اسم وحدة إضافية 2': '24',
-    'معامل الوحدة الإضافية 2': '777000000013',
-    'باركود الوحدة الإضافية 2': '123456789014',
-    'ملاحظات': 'ملاحظات',
+  const FIXTURES_DIR = path.resolve(
+    __dirname,
+    '..',
+    '..',
+    '..',
+    '..',
+    'backend',
+    'test',
+    'fixtures',
+    'import',
+  );
+
+  async function readFixtureRows(fileName: string): Promise<CsvRow[]> {
+    const bytes = readFileSync(path.join(FIXTURES_DIR, fileName));
+    return parseImportFile(
+      new File([bytes], fileName, {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+    );
+  }
+
+  /* The exact normalized rows of the two fixture files (verified
+   * cell by cell), so a re-exported sheet with a shifted column
+   * fails here instead of silently re-pinning wrong data. */
+  const EXPECTED_DUP_NORMALIZED = {
+    name: 'اختبار وحدة مكررة',
+    nameEn: 'New product',
+    barcode: '777000000011',
+    categoryName: 'عام',
+    supplierName: 'مورد تجريبي',
+    itemType: '',
+    costPrice: '50',
+    retailPrice: '70',
+    wholesalePrice: '60',
+    minStockQty: '5',
+    stockQty: '240',
+    warehouseName: 'رصيد الفرع الرئيسي',
+    unitName: 'قطعة',
+    saleUnit: 'علبة',
+    purchaseUnit: 'كرتونة',
+    extraUnitName: 'كرتونة',
+    extraUnitMultiplier: '24',
+    extraUnitBarcode: '777000000012',
+    extraUnit2Name: 'كرتونة',
+    extraUnit2Multiplier: '24',
+    extraUnit2Barcode: '777000000013',
+    notes: 'ملاحظات',
   };
 
-  const boxRaw: CsvRow = {
-    ...dupRaw,
-    'اسم الصنف (إجباري)': 'اختبار صندوق كرتونة',
-    'الباركود': '777000000001',
-    'وحدة الشراء': 'صندوق',
-    'اسم وحدة إضافية': '6',
-    'معامل الوحدة الإضافية': '777000000002',
-    'اسم وحدة إضافية 2': '24',
-    'معامل الوحدة الإضافية 2': '777000000003',
+  const EXPECTED_BOX_NORMALIZED = {
+    name: 'اختبار صندوق كرتونة',
+    nameEn: 'New product',
+    barcode: '777000000001',
+    categoryName: 'عام',
+    supplierName: 'مورد تجريبي',
+    itemType: '',
+    costPrice: '50',
+    retailPrice: '70',
+    wholesalePrice: '60',
+    minStockQty: '5',
+    stockQty: '240',
+    warehouseName: 'رصيد الفرع الرئيسي',
+    unitName: 'قطعة',
+    saleUnit: 'علبة',
+    purchaseUnit: 'كرتونة',
+    extraUnitName: 'صندوق',
+    extraUnitMultiplier: '6',
+    extraUnitBarcode: '777000000002',
+    extraUnit2Name: 'كرتونة',
+    extraUnit2Multiplier: '24',
+    extraUnit2Barcode: '777000000003',
+    notes: 'ملاحظات',
   };
 
   const normalized = (rows: CsvRow[]) => normalizeImportRows(rows, PRODUCTS_MAPPINGS, PRODUCTS_RESOLVED);
 
-  it('flags the duplicate-unit fixture row with the exact backend warning text', () => {
-    const warnings = detectDuplicateImportUnits(normalized([dupRaw]));
+  let dupNormalized: CsvRow[];
+  let boxNormalized: CsvRow[];
+
+  beforeAll(async () => {
+    dupNormalized = normalized(await readFixtureRows('unit-b-duplicate-unit.xlsx'));
+    boxNormalized = normalized(await readFixtureRows('unit-b-box-carton.xlsx'));
+  });
+
+  it('reads the duplicate fixture file: كرتونة ×24 twice, exact backend warning', () => {
+    expect(dupNormalized).toEqual([EXPECTED_DUP_NORMALIZED]);
+    const warnings = detectDuplicateImportUnits(dupNormalized);
     expect(warnings).toEqual([
-      'الصنف "اختبار وحدة مكررة": تم تجاهل وحدة إضافية مكررة الاسم "24" (معامل 777000000013) لأن وحدة بنفس الاسم موجودة بالفعل في نفس الصف. غيّر اسم إحدى الوحدتين في ملف الاستيراد.',
+      'الصنف "اختبار وحدة مكررة": تم تجاهل وحدة إضافية مكررة الاسم "كرتونة" (معامل 24) لأن وحدة بنفس الاسم موجودة بالفعل في نفس الصف. غيّر اسم إحدى الوحدتين في ملف الاستيراد.',
     ]);
   });
 
-  it('passes the box/carton fixture row: distinct extra units, no warning', () => {
-    expect(detectDuplicateImportUnits(normalized([boxRaw]))).toEqual([]);
+  it('reads the box/carton fixture file: صندوق ×6 + كرتونة ×24, no warning', () => {
+    expect(boxNormalized).toEqual([EXPECTED_BOX_NORMALIZED]);
+    expect(detectDuplicateImportUnits(boxNormalized)).toEqual([]);
   });
 
   it('passes the clean template row: علبة ×12 + كرتونة ×240', () => {
@@ -416,7 +469,7 @@ describe('detectDuplicateImportUnits', () => {
   });
 
   it('reports one warning per duplicate row and nothing for clean rows', () => {
-    const warnings = detectDuplicateImportUnits(normalized([dupRaw, boxRaw, buildRawProductRow(0)]));
+    const warnings = detectDuplicateImportUnits([...dupNormalized, ...boxNormalized, ...normalized([buildRawProductRow(0)])]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('اختبار وحدة مكررة');
   });

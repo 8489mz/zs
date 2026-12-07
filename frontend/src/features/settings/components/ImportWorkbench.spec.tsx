@@ -1,5 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ImportWorkbench } from '@/shared/components/ImportWorkbench';
 import type { ImportFieldMapping } from '@/shared/components/import-workbench.utils';
@@ -19,14 +21,55 @@ const PRODUCTS_UNIT_MAPPINGS: ImportFieldMapping[] = [
   { key: 'extraUnit2Barcode', label: 'باركود الوحدة الإضافية 2', aliases: ['باركود الوحدة الإضافية 2', 'extraUnit2Barcode'] },
 ];
 
-const PRODUCTS_HEADERS =
-  'اسم الصنف (إجباري),اسم الصنف (إنجليزي),الباركود,القسم,المورد,سعر التكلفة,سعر البيع,سعر الجملة,الحد الأدنى,الكمية,المخزن,وحدة القياس الأساسية,وحدة البيع,وحدة الشراء,اسم وحدة إضافية,معامل الوحدة الإضافية,باركود الوحدة الإضافية,اسم وحدة إضافية 2,معامل الوحدة الإضافية 2,باركود الوحدة الإضافية 2,ملاحظات';
+/* The real unit-b fixture files (backend/test/fixtures/import/),
+ * verified cell by cell: base قطعة, sale علبة, purchase كرتونة; the
+ * duplicate file carries كرتونة ×24 twice, the box file صندوق ×6
+ * then كرتونة ×24. The preview tests upload the actual .xlsx files
+ * so the suite can never again pin a hand-typed row shifted one
+ * column from the sheet. */
+const FIXTURES_DIR = path.resolve(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  '..',
+  '..',
+  'backend',
+  'test',
+  'fixtures',
+  'import',
+);
 
-// The data row of unit-b-duplicate-unit.xlsx, as the preview reads it.
-const DUP_CSV = `${PRODUCTS_HEADERS}\nاختبار وحدة مكررة,New product,777000000011,عام,مورد تجريبي,50,70,60,5,240,رصيد الفرع الرئيسي,قطعة,علبة,كرتونة,24,777000000012,كرتونة,24,777000000013,123456789014,ملاحظات`;
+/* The exact normalized unit row the box/carton fixture sends. */
+const EXPECTED_BOX_UNIT_ROW = {
+  name: 'اختبار صندوق كرتونة',
+  unitName: 'قطعة',
+  saleUnit: 'علبة',
+  purchaseUnit: 'كرتونة',
+  extraUnitName: 'صندوق',
+  extraUnitMultiplier: '6',
+  extraUnitBarcode: '777000000002',
+  extraUnit2Name: 'كرتونة',
+  extraUnit2Multiplier: '24',
+  extraUnit2Barcode: '777000000003',
+};
 
-// The data row of unit-b-box-carton.xlsx: distinct extra units, no warning.
-const BOX_CSV = `${PRODUCTS_HEADERS}\nاختبار صندوق كرتونة,New product,777000000001,عام,مورد تجريبي,50,70,60,5,240,رصيد الفرع الرئيسي,قطعة,علبة,صندوق,6,777000000002,كرتونة,24,777000000003,123456789014,ملاحظات`;
+async function uploadXlsx(container: HTMLElement, fileName: string) {
+  const input = container.querySelector('input[type="file"]');
+  if (!(input instanceof HTMLInputElement)) {
+    throw new Error('File input not found');
+  }
+
+  const user = userEvent.setup();
+  const bytes = readFileSync(path.join(FIXTURES_DIR, fileName));
+  await user.upload(
+    input,
+    new File([bytes], fileName, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }),
+  );
+  return user;
+}
 
 async function uploadCsv(container: HTMLElement, contents: string, fileName = 'import.csv') {
   const input = container.querySelector('input[type="file"]');
@@ -136,11 +179,16 @@ describe('ImportWorkbench', () => {
       />,
     );
 
-    await uploadCsv(container, DUP_CSV, 'unit-b-duplicate-unit.csv');
+    await uploadXlsx(container, 'unit-b-duplicate-unit.xlsx');
 
     const warning = await screen.findByText(/وحدة إضافية مكررة الاسم/);
     expect(warning.textContent).toContain('اختبار وحدة مكررة');
-    expect(warning.textContent).toContain('777000000013');
+    expect(warning.textContent).toContain('"كرتونة"');
+    expect(warning.textContent).toContain('(معامل 24)');
+    // 777000000013 is the dropped second extra's barcode, not the
+    // multiplier: the warning must name the unit and its factor,
+    // never the barcode the old shifted row asserted.
+    expect(warning.textContent).not.toContain('777000000013');
     expect(screen.getByRole('button', { name: 'استيراد الآن' })).toBeDisabled();
     expect(onImportRows).not.toHaveBeenCalled();
   });
@@ -158,7 +206,7 @@ describe('ImportWorkbench', () => {
       />,
     );
 
-    const user = await uploadCsv(container, BOX_CSV, 'unit-b-box-carton.csv');
+    const user = await uploadXlsx(container, 'unit-b-box-carton.xlsx');
 
     expect(await screen.findByText('اختبار صندوق كرتونة')).toBeInTheDocument();
     expect(screen.queryByText(/وحدة إضافية مكررة الاسم/)).not.toBeInTheDocument();
@@ -166,5 +214,6 @@ describe('ImportWorkbench', () => {
     expect(importButton).not.toBeDisabled();
     await user.click(importButton);
     expect(onImportRows).toHaveBeenCalledTimes(1);
+    expect(onImportRows).toHaveBeenCalledWith([EXPECTED_BOX_UNIT_ROW]);
   });
 });
