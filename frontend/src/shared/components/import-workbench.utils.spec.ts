@@ -7,6 +7,7 @@ import {
   aggregateImportResults,
   ChunkImportError,
   chunkImportRows,
+  detectDuplicateImportUnits,
   IMPORT_CHUNK_SIZE,
   importRowsInChunks,
   normalizeImportRows,
@@ -249,5 +250,174 @@ describe('import workbench chunking', () => {
       .toEqual({ kind: 'success', text: 'تمت العملية بنجاح (إضافة 9000، تحديث 800، تخطي 200) من products.xlsx.' });
     expect(summarizeImportResult({ inserted: 5, updated: 0, warnings: ['w1'] }, 5, 'f.csv').kind).toBe('warning');
     expect(summarizeImportResult({}, 10, 'f.csv').text).toContain('معالجة 10');
+  });
+});
+
+/*
+ * INV-IMPORT-DUPLICATE-UNIT-PREVIEW-BLOCK: the import preview never
+ * analysed units at all — it dumped the raw cells — so a sheet with
+ * the same extra unit twice reached استيراد الآن with no warning and
+ * the backend only reported the dropped duplicate after the import
+ * (and after a bogus unit had been stored). The preview now runs the
+ * same per-row duplicate check the backend runs in
+ * syncProductUnitsFromImport, on the exact normalized rows the import
+ * would send, and the workbench blocks submit while any warning
+ * exists. The two xlsx fixtures below are the real rows of
+ * unit-b-duplicate-unit.xlsx and unit-b-box-carton.xlsx, read
+ * by header exactly as parseImportFile + normalizeImportRows read
+ * them (note the fixtures' extra-unit columns hold the factor in the
+ * name cell: the warning names the unit exactly as the backend will
+ * import it, so the preview warning and the backend warning are the
+ * same string).
+ */
+describe('detectDuplicateImportUnits', () => {
+  const dupRaw: CsvRow = {
+    'اسم الصنف (إجباري)': 'اختبار وحدة مكررة',
+    'اسم الصنف (إنجليزي)': 'New product',
+    'الباركود': '777000000011',
+    'القسم': 'عام',
+    'المورد': 'مورد تجريبي',
+    'سعر التكلفة': '50',
+    'سعر البيع': '70',
+    'سعر الجملة': '60',
+    'الحد الأدنى': '5',
+    'الكمية': '240',
+    'المخزن': 'رصيد الفرع الرئيسي',
+    'وحدة القياس الأساسية': 'قطعة',
+    'وحدة البيع': 'علبة',
+    'وحدة الشراء': 'كرتونة',
+    'اسم وحدة إضافية': '24',
+    'معامل الوحدة الإضافية': '777000000012',
+    'باركود الوحدة الإضافية': 'كرتونة',
+    'اسم وحدة إضافية 2': '24',
+    'معامل الوحدة الإضافية 2': '777000000013',
+    'باركود الوحدة الإضافية 2': '123456789014',
+    'ملاحظات': 'ملاحظات',
+  };
+
+  const boxRaw: CsvRow = {
+    ...dupRaw,
+    'اسم الصنف (إجباري)': 'اختبار صندوق كرتونة',
+    'الباركود': '777000000001',
+    'وحدة الشراء': 'صندوق',
+    'اسم وحدة إضافية': '6',
+    'معامل الوحدة الإضافية': '777000000002',
+    'اسم وحدة إضافية 2': '24',
+    'معامل الوحدة الإضافية 2': '777000000003',
+  };
+
+  const normalized = (rows: CsvRow[]) => normalizeImportRows(rows, PRODUCTS_MAPPINGS, PRODUCTS_RESOLVED);
+
+  it('flags the duplicate-unit fixture row with the exact backend warning text', () => {
+    const warnings = detectDuplicateImportUnits(normalized([dupRaw]));
+    expect(warnings).toEqual([
+      'الصنف "اختبار وحدة مكررة": تم تجاهل وحدة إضافية مكررة الاسم "24" (معامل 777000000013) لأن وحدة بنفس الاسم موجودة بالفعل في نفس الصف. غيّر اسم إحدى الوحدتين في ملف الاستيراد.',
+    ]);
+  });
+
+  it('passes the box/carton fixture row: distinct extra units, no warning', () => {
+    expect(detectDuplicateImportUnits(normalized([boxRaw]))).toEqual([]);
+  });
+
+  it('passes the clean template row: علبة ×12 + كرتونة ×240', () => {
+    expect(detectDuplicateImportUnits(normalized([buildRawProductRow(0)]))).toEqual([]);
+  });
+
+  it('flags an extra unit that repeats the base unit name', () => {
+    const warnings = detectDuplicateImportUnits([
+      { name: 'منتج', unitName: 'قطعة', extraUnitName: 'قطعة', extraUnitMultiplier: '2' },
+    ]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('منتج');
+    expect(warnings[0]).toContain('"قطعة"');
+    expect(warnings[0]).toContain('2');
+  });
+
+  it('normalizes English aliases before comparing: carton vs كرتونة is a duplicate', () => {
+    const warnings = detectDuplicateImportUnits([
+      {
+        name: 'منتج',
+        unitName: 'piece',
+        extraUnitName: 'carton',
+        extraUnitMultiplier: '24',
+        extraUnit2Name: 'كرتونة',
+        extraUnit2Multiplier: '6',
+      },
+    ]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('"كرتونة"');
+    expect(warnings[0]).toContain('6');
+  });
+
+  it('infers the first extra from the purchase unit, then flags the repeated second extra', () => {
+    const warnings = detectDuplicateImportUnits([
+      {
+        name: 'منتج',
+        unitName: 'قطعة',
+        saleUnit: 'علبة',
+        purchaseUnit: 'كرتونة',
+        extraUnitName: '',
+        extraUnitMultiplier: '24',
+        extraUnit2Name: 'كرتونة',
+        extraUnit2Multiplier: '12',
+      },
+    ]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('"كرتونة"');
+    expect(warnings[0]).toContain('12');
+  });
+
+  it('skips an extra unit smaller than the base without warning, like the backend', () => {
+    expect(
+      detectDuplicateImportUnits([
+        {
+          name: 'منتج',
+          unitName: 'علبة',
+          extraUnitName: 'قطعة',
+          extraUnitMultiplier: '5',
+          extraUnit2Name: 'قطعة',
+          extraUnit2Multiplier: '10',
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('ignores rows with no product name, like the backend skips them', () => {
+    expect(
+      detectDuplicateImportUnits([
+        { name: '', nameEn: '', extraUnitName: 'كرتونة', extraUnitMultiplier: '24', extraUnit2Name: 'كرتونة', extraUnit2Multiplier: '6' },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('ignores rows without unit fields (non-products workbenches never warn)', () => {
+    expect(detectDuplicateImportUnits([{ name: 'x', barcode: '1' }])).toEqual([]);
+    expect(detectDuplicateImportUnits([])).toEqual([]);
+  });
+
+  it('parses Arabic-Indic multipliers and skips non-numeric ones', () => {
+    expect(
+      detectDuplicateImportUnits([
+        {
+          name: 'منتج',
+          unitName: 'قطعة',
+          extraUnitName: 'كرتونة',
+          extraUnitMultiplier: '٢٤',
+          extraUnit2Name: 'كرتونة',
+          extraUnit2Multiplier: '٦',
+        },
+      ]),
+    ).toHaveLength(1);
+    expect(
+      detectDuplicateImportUnits([
+        { name: 'منتج', unitName: 'قطعة', extraUnitName: 'كرتونة', extraUnitMultiplier: 'abc', extraUnit2Name: 'كرتونة', extraUnit2Multiplier: '6' },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('reports one warning per duplicate row and nothing for clean rows', () => {
+    const warnings = detectDuplicateImportUnits(normalized([dupRaw, boxRaw, buildRawProductRow(0)]));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('اختبار وحدة مكررة');
   });
 });

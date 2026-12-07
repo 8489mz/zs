@@ -4,6 +4,7 @@ import { Button } from '@/shared/ui/button';
 import { parseImportFile } from '@/lib/browser';
 import {
   ChunkImportError,
+  detectDuplicateImportUnits,
   IMPORT_CHUNK_SIZE,
   importRowsInChunks,
   normalizeImportRows,
@@ -103,6 +104,21 @@ export function ImportWorkbench({
   }, [requiredMappings, resolvedHeaderByFieldKey, rows]);
 
   const previewRows = useMemo(() => rows.slice(0, 5), [rows]);
+
+  // INV-IMPORT-DUPLICATE-UNIT-PREVIEW-BLOCK: the preview used to show
+  // the raw cells with no unit analysis, so a sheet with the same
+  // extra unit twice reached استيراد الآن silently and the duplicate
+  // only surfaced in the backend warnings after the import. Run the
+  // same duplicate check the backend runs, on the exact normalized
+  // rows the import would send, and block submit while any warning
+  // exists. Workbenches without unit mappings yield no warnings.
+  const unitWarnings = useMemo(() => {
+    if (!rows.length) return [];
+    return detectDuplicateImportUnits(
+      normalizeImportRows(rows, normalizedFieldMappings, resolvedHeaderByFieldKey),
+    );
+  }, [rows, normalizedFieldMappings, resolvedHeaderByFieldKey]);
+  const shownUnitWarnings = useMemo(() => unitWarnings.slice(0, 10), [unitWarnings]);
 
   async function handleFileSelect(file?: File | null) {
     setStatus({ kind: '', text: '' });
@@ -396,6 +412,20 @@ export function ImportWorkbench({
             </div>
           )}
 
+          {shownUnitWarnings.length > 0 && (
+            <div style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', padding: '10px 14px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: 600 }}>
+              <div style={{ fontWeight: 800, marginBottom: '4px' }}>
+                {t('shared.import_workbench.s19', "وحدات مكررة في الملف — صحّح الملف قبل الاستيراد:")}
+              </div>
+              {shownUnitWarnings.map((warning, index) => (
+                <div key={index}>{warning}</div>
+              ))}
+              {unitWarnings.length > shownUnitWarnings.length && (
+                <div>… ({unitWarnings.length - shownUnitWarnings.length} {t('shared.import_workbench.s20', "تحذيرات أخرى")})</div>
+              )}
+            </div>
+          )}
+
           {status.text && (
             <div style={{
               background: status.kind === 'error' ? '#fef2f2' : status.kind === 'warning' ? '#fffbeb' : '#ecfdf5',
@@ -467,13 +497,14 @@ export function ImportWorkbench({
             <Button
               type="button"
               onClick={() => void handleImport()}
-              disabled={isPending || importProgress != null || !rows.length || !!missingRequiredFields.length}
+              disabled={isPending || importProgress != null || !rows.length || !!missingRequiredFields.length || unitWarnings.length > 0}
+              title={unitWarnings.length > 0 ? t('shared.import_workbench.s21', "يوجد وحدات مكررة في الملف — صحّح الملف قبل الاستيراد") : undefined}
               style={{
                 fontSize: '0.82rem',
                 padding: '7px 20px',
                 fontWeight: 700,
-                background: rows.length && !missingRequiredFields.length ? '#0f172a' : undefined,
-                color: rows.length && !missingRequiredFields.length ? '#ffffff' : undefined,
+                background: rows.length && !missingRequiredFields.length && !unitWarnings.length ? '#0f172a' : undefined,
+                color: rows.length && !missingRequiredFields.length && !unitWarnings.length ? '#ffffff' : undefined,
               }}
             >
               {importProgress != null || isPending ? t('shared.import_workbench.s15', "جارٍ الاستيراد...") : t('shared.import_workbench.s16', "استيراد الآن")}

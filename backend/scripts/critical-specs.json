@@ -479,6 +479,7 @@
     "test/critical/van-kpi-scope-labels.spec.ts",
     "test/critical/instapay-bucket.spec.ts",
     "test/critical/loading-zeros-unknown-while-loading.spec.ts",
+    "test/critical/import-duplicate-unit-warning.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }
