@@ -11,7 +11,7 @@ import { PosWorkspaceAuxDialogs2 } from '@/features/pos/components/pos-workspace
 import { PosPriceCheckModal } from '@/features/pos/components/pos-workspace/PosPriceCheckModal';
 import { printOrderCupLabels } from '@/lib/pos-printing/cup-label';
 import { salesApi } from '@/shared/api/sales.api';
-import { getPostSalePrintMode, getSelectedCustomerName, printCurrentPosDraft } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
+import { getSelectedCustomerName, printCurrentPosDraft } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
 import { isPosModalOpen } from '@/features/pos/lib/pos-keyboard-safety';
 import { posApi } from '@/features/pos/api/pos.api';
 import { isNegativeStockSalesAllowed, repriceCartLine, getProductItemCode, getSaleUnit, summarizeCartQuantities } from '@/features/pos/lib/pos.domain';
@@ -28,6 +28,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useToolbarStore } from '@/stores/toolbar-store';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { usePosWorkspace } from '@/features/pos/hooks/usePosWorkspace';
+import { usePosHardwareBridgeWarmup } from '@/features/pos/hooks/usePosHardwareBridgeWarmup';
 import { usePosWorkspaceKeyboardShortcuts } from '@/features/pos/hooks/usePosWorkspaceKeyboardShortcuts';
 import { useLinkedRep } from '@/features/pos/hooks/useLinkedRep';
 import {
@@ -41,9 +42,6 @@ import {
 import type { PosPriceType } from '@/features/pos/types/pos.types';
 import type { Product, Sale } from '@/types/domain';
 import { toast } from '@/shared/components/system-alert';
-import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
-import { resolveBridgePrinter, resolveEffectiveReceiptWidthMm } from '@/lib/printer-preferences';
-import { warmReceiptLogoDataUri } from '@/lib/pos-printing/logo-cache';
 
 
 export function PosWorkspace() {
@@ -722,58 +720,7 @@ export function PosWorkspace() {
     };
   }, [catalogsLoading, focusBarcodeEntry]);
 
-  // Keep the local Hardware Bridge awake (/events SSE), hydrate machine-local
-  // printer assignments even on fresh browsers/Incognito, and pre-verify target
-  // Windows printer handles + viewport width on POS mount so the very first
-  // receipt or barcode label prints with 0ms health-check or setup latency.
-  useEffect(() => {
-    const settings = pos.settingsQuery.data;
-    if (settings?.logoData) {
-      warmReceiptLogoDataUri(settings.logoData);
-    }
-    const isElectronDesktop = typeof window !== 'undefined' && Boolean((window as any).electronPrinter);
-    if (isElectronDesktop) return;
-
-    let cancelled = false;
-    let disconnect: (() => void) | undefined;
-
-    const activateBridge = (extraPrinters: string[] = []) => {
-      if (cancelled) return;
-      const cashierPrinter = resolveBridgePrinter('cashier', settings);
-      const docPrinter = resolveBridgePrinter('document', settings);
-      const barcodePrinter = resolveBridgePrinter('barcode', settings);
-      const configuredPrinters = Array.from(
-        new Set([...extraPrinters, cashierPrinter, docPrinter, barcodePrinter].filter((p): p is string => Boolean(p))),
-      );
-      if (configuredPrinters.length === 0) return;
-      if (!disconnect) {
-        disconnect = HardwareBridgeClient.connectKeepAlive?.();
-      }
-      if (typeof HardwareBridgeClient.isAvailable === 'function') {
-        void HardwareBridgeClient.isAvailable().catch(() => undefined);
-      }
-      HardwareBridgeClient.warmPrinters?.({
-        printers: configuredPrinters,
-        pageSize: getPostSalePrintMode(settings || null) === 'a4' ? 'A4' : 'receipt',
-        receiptWidthMm: resolveEffectiveReceiptWidthMm(settings),
-      });
-    };
-
-    activateBridge();
-    if (typeof HardwareBridgeClient.hydrateLocalPrinterConfig === 'function') {
-      void HardwareBridgeClient.hydrateLocalPrinterConfig(true)
-        .then((res) => {
-          if (cancelled || !res?.success || !res.printers) return;
-          activateBridge([res.printers.cashier, res.printers.document, res.printers.barcode]);
-        })
-        .catch(() => undefined);
-    }
-
-    return () => {
-      cancelled = true;
-      disconnect?.();
-    };
-  }, [pos.settingsQuery.data]);
+  usePosHardwareBridgeWarmup(pos.settingsQuery.data);
 
   useEffect(() => {
     if (pos.canShowLastSaleActions && pos.lastSale) {

@@ -475,12 +475,12 @@ export class HardwareBridgeClient {
           supported: false,
           error: err instanceof Error ? err.message : 'تعذر الوصول إلى الجسر المحلي',
         };
-      } finally {
-        if (this.inFlightConfig === task) {
-          this.inFlightConfig = null;
-        }
       }
-    })();
+    })().finally(() => {
+      if (this.inFlightConfig === task) {
+        this.inFlightConfig = null;
+      }
+    });
     this.inFlightConfig = task;
     return task;
   }
