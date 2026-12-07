@@ -484,9 +484,12 @@ async function run(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, `${NEW_INV} must appear exactly once in ARCHITECTURE_INVARIANTS.md`);
 
-    // 5) The guard tail holds the newest id exactly once.
+    // 5) The guard tail holds the newest id exactly once. This spec's
+    // own INV stays in the invariants file (step 4); the tail moved on
+    // with later packages, so the guard pin uses the newest tail id.
+    const GUARD_INV = 'INV-VAN-LOAD-REQUISITION-DISPATCHED-LINE';
     const guard = read('backend/test/critical/architecture-guard.spec.ts');
-    const guardCount = (guard.match(new RegExp(NEW_INV, 'g')) || []).length;
+    const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
 
     // 6) Wiring: this spec is present in both critical lists (presence

@@ -149,11 +149,20 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                   <span style={{ fontSize: '11px', color: '#64748b' }}>
                     {t('delivery_reps.van_load_requisitions_admin_tab.s61', "يمكنك تعديل الكمية المعتمدة، إضافة أصناف جديدة، أو استبعاد صنف")}
                   </span>
-                ) : (
+                ) : // INV-VAN-LOAD-REQUISITION-DISPATCHED-LINE: this line
+                // claims the goods were approved AND issued and loaded
+                // onto the rep's van. Only 'dispatched' proves that:
+                // the backend flips pending -> dispatched atomically
+                // with trip_id in the same dispatch transaction, and
+                // never writes 'approved' for a load requisition, so
+                // keying on "not pending" also showed it on rejected
+                // requisitions (live REQ-261203-0004), and keying on
+                // 'approved' alone would never show it at all.
+                selectedReq.status === 'dispatched' ? (
                   <span style={{ fontSize: '11px', color: '#15803d', fontWeight: 700 }}>
                     {t('delivery_reps.van_load_requisitions_admin_tab.s62', "تم اعتماد وصرف البضاعة وتحميلها لسيارة المندوب")}
                   </span>
-                )}
+                ) : null}
               </div>
 
               <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', maxHeight: '380px', overflowY: 'auto' }}>

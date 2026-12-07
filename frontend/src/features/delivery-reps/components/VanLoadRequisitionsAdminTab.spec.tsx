@@ -463,3 +463,100 @@ describe('load-permit counters stay fresh (INV-VAN-LOAD-PERMIT-COUNTERS-FRESH)',
     expect(block).toContain('refetchInterval: 15_000');
   });
 });
+
+describe('review preview shows the issued-and-loaded line only on dispatched requisitions (INV-VAN-LOAD-REQUISITION-DISPATCHED-LINE)', () => {
+  // Live emad trial 2026-12-07: opening the preview of rejected
+  // REQ-261203-0004 showed "تم اعتماد وصرف البضاعة وتحميلها لسيارة
+  // المندوب" above the items table — the modal rendered that line for
+  // every non-pending status, so a rejected requisition claimed its
+  // goods were approved, issued and loaded onto the rep's van. The
+  // line keys on status === 'dispatched' only: the backend flips
+  // pending -> dispatched atomically with trip_id in the same dispatch
+  // transaction, and never writes 'approved' for a load requisition.
+  const DISPATCHED_LINE = 'تم اعتماد وصرف البضاعة وتحميلها لسيارة المندوب';
+
+  const baseItems = [
+    {
+      productId: 37730,
+      productName: 'اوزمو 4 صابع 20 قطعه',
+      barcode: '6220000990011',
+      qty: 20,
+      unit: 'قطعة',
+    },
+  ];
+
+  const rejectedReq: any = {
+    id: 4,
+    docNo: 'REQ-261203-0004',
+    repId: 41,
+    repName: 'محسن',
+    vehiclePlate: '',
+    sourceWarehouseId: 1,
+    sourceWarehouseName: 'المستودع الرئيسي',
+    status: 'rejected',
+    rejectionReason: 'رفض المشرف: الكمية غير متوفرة',
+    requestedItems: baseItems,
+    approvedItems: [],
+    createdAt: '2026-12-03T12:00:00.000Z',
+  };
+
+  const dispatchedReq: any = {
+    id: 1,
+    docNo: 'REQ-261203-0001',
+    repId: 41,
+    repName: 'محسن',
+    vehiclePlate: 'اختبار 1234',
+    sourceWarehouseId: 1,
+    sourceWarehouseName: 'المستودع الرئيسي',
+    status: 'dispatched',
+    tripId: 10,
+    requestedItems: baseItems,
+    approvedItems: baseItems,
+    createdAt: '2026-12-03T12:00:00.000Z',
+  };
+
+  function renderTabWithReq(req: any) {
+    const queryClient = createTestQueryClient();
+    mockListRequisitions.mockResolvedValue([req]);
+    mockGetWarehouses.mockResolvedValue([]);
+    mockGetProducts.mockResolvedValue([]);
+    mockDispatch.mockResolvedValue({ ok: true, requisitionId: req.id, tripId: 10, docNo: req.docNo });
+    mockReject.mockResolvedValue({ ok: true, requisitionId: req.id, status: 'rejected' });
+    mockDelete.mockResolvedValue({ ok: true, requisitionId: req.id, docNo: req.docNo });
+    mockSystemConfirm.mockResolvedValue(true);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <VanLoadRequisitionsAdminTab />
+      </QueryClientProvider>,
+    );
+  }
+
+  async function openPreview(docNo: string) {
+    await screen.findByText(docNo);
+    fireEvent.click(screen.getByRole('button', { name: 'معاينة' }));
+    await screen.findByText(`مراجعة إذن تحميل البضاعة #${docNo}`);
+  }
+
+  it('rejected REQ-261203-0004: no issued-and-loaded line, rejection reason shown', async () => {
+    renderTabWithReq(rejectedReq);
+    await openPreview('REQ-261203-0004');
+    expect(screen.queryByText(DISPATCHED_LINE)).toBeNull();
+    expect(screen.getByText('رفض المشرف: الكمية غير متوفرة')).toBeTruthy();
+  });
+
+  it('dispatched REQ-261203-0001: the issued-and-loaded line is shown', async () => {
+    renderTabWithReq(dispatchedReq);
+    await openPreview('REQ-261203-0001');
+    expect(screen.getByText(DISPATCHED_LINE)).toBeTruthy();
+    expect(screen.getByText('تم الصرف وبدء الرحلة')).toBeTruthy();
+  });
+
+  it('pending requisition: the edit hint shows and the issued-and-loaded line does not', async () => {
+    renderTabWithReq(pendingReq);
+    await openPreview('REQ-261113-0002');
+    expect(screen.queryByText(DISPATCHED_LINE)).toBeNull();
+    expect(
+      screen.getByText('يمكنك تعديل الكمية المعتمدة، إضافة أصناف جديدة، أو استبعاد صنف'),
+    ).toBeTruthy();
+  });
+});
