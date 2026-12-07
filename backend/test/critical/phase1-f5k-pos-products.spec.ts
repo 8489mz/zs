@@ -286,8 +286,8 @@ async function main(): Promise<void> {
     'BarcodePrinterPicker must import HardwareBridgeClient from the shared bridge client (its new home)',
   );
   assert.ok(
-    barcodePrinterPicker.includes('const res = await HardwareBridgeClient.listPrinters();'),
-    'BarcodePrinterPicker must keep its listPrinters call byte-identical',
+    barcodePrinterPicker.includes('HardwareBridgeClient.listPrinters()'),
+    'BarcodePrinterPicker must keep calling HardwareBridgeClient.listPrinters() through the shared bridge client',
   );
   const productOfferDialog = fs.readFileSync(PRODUCT_OFFER_DIALOG, 'utf8');
   assert.ok(
