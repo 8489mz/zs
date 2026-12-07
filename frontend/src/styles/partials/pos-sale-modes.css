@@ -399,6 +399,10 @@
   font-size: 13px;
 }
 
+.pos-workspace.pos-sale-mode-touch .pos-pick-meta-row span:first-child {
+  font-size: 17px;
+}
+
 .pos-workspace.pos-sale-mode-touch .pos-cart-qty-shell {
   grid-template-columns: 52px minmax(74px, 1fr) 52px;
 }
