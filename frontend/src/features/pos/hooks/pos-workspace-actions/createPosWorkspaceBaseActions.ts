@@ -197,7 +197,7 @@ export function createPosWorkspaceBaseActions(
 
   function handleQuickAddCodeSubmit(rawCode?: string, productsOverride?: Product[]) {
     const raw = String(rawCode ?? params.quickAddCode).trim();
-    const parsed = parseQuantityPrefixQuery(raw);
+    const parsed = parseQuantityPrefixQuery(raw, params.settings);
     const code = parsed.cleanQuery || raw;
     const requestedQuantity = parsed.hasPrefix ? parsed.quantity : 1;
 

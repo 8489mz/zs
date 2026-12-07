@@ -425,7 +425,7 @@ export function PosWorkspace() {
   const resolveRemoteBarcodeMatch = useCallback((rawQuery: string) => {
     void (async () => {
       try {
-        const parsed = parseQuantityPrefixQuery(rawQuery);
+        const parsed = parseQuantityPrefixQuery(rawQuery, pos.settingsQuery.data || null);
         const query = parsed.cleanQuery || rawQuery;
         const activeTenantId = String(useAuthStore.getState().user?.tenantId ||
           useAuthStore.getState().tenant?.id || '').trim();
@@ -507,7 +507,7 @@ export function PosWorkspace() {
       return false;
     }
 
-    const parsed = parseQuantityPrefixQuery(raw);
+    const parsed = parseQuantityPrefixQuery(raw, pos.settingsQuery.data || null);
     const query = parsed.cleanQuery || raw;
     const requestedQuantity = parsed.hasPrefix ? parsed.quantity : 1;
 

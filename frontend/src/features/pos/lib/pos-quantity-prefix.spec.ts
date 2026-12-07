@@ -106,24 +106,48 @@ describe('parseQuantityPrefixQuery', () => {
     });
   });
 
-  it('exempts scale barcodes from quantity prefix multiplier', () => {
-    // Standard EAN-13 variable weight prefix 21
-    expect(parseQuantityPrefixQuery('2+210004400250')).toEqual({
+  const weightedEnabled = { weightedBarcodeEnabled: true };
+
+  it('exempts real scale barcodes from quantity prefix multiplier when weighted barcodes are enabled', () => {
+    // Standard EAN-13 variable weight prefix 21, 12 digits: product code 00044, weight 0.250
+    expect(parseQuantityPrefixQuery('2+210004400250', weightedEnabled)).toEqual({
       hasPrefix: false,
       quantity: 1,
       cleanQuery: '210004400250',
     });
+  });
+
+  it('does not exempt ordinary EAN-13 product barcodes that merely start with 20-29 or 99', () => {
+    // زيت دريم 1 لتر: ordinary EAN-13 starting with 22 — the multiplier must apply.
+    expect(parseQuantityPrefixQuery('10+2240082911407', weightedEnabled)).toEqual({
+      hasPrefix: true,
+      quantity: 10,
+      cleanQuery: '2240082911407',
+    });
     // Standard prefix 20
-    expect(parseQuantityPrefixQuery('5*2000010050012')).toEqual({
-      hasPrefix: false,
-      quantity: 1,
+    expect(parseQuantityPrefixQuery('5*2000010050012', weightedEnabled)).toEqual({
+      hasPrefix: true,
+      quantity: 5,
       cleanQuery: '2000010050012',
     });
     // Prefix 99
-    expect(parseQuantityPrefixQuery('3x991234500100')).toEqual({
-      hasPrefix: false,
-      quantity: 1,
+    expect(parseQuantityPrefixQuery('3x991234500100', weightedEnabled)).toEqual({
+      hasPrefix: true,
+      quantity: 3,
       cleanQuery: '991234500100',
+    });
+  });
+
+  it('applies the prefix to a scale-shaped code when weighted barcodes are not enabled', () => {
+    expect(parseQuantityPrefixQuery('2+210004400250')).toEqual({
+      hasPrefix: true,
+      quantity: 2,
+      cleanQuery: '210004400250',
+    });
+    expect(parseQuantityPrefixQuery('2+210004400250', { weightedBarcodeEnabled: false })).toEqual({
+      hasPrefix: true,
+      quantity: 2,
+      cleanQuery: '210004400250',
     });
   });
 });

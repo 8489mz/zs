@@ -1,21 +1,11 @@
+import type { AppSettings } from '@/types/domain';
+import { parseWeightedBarcode } from '@/shared/lib/weighted-barcode';
+
 export interface ParsedQuantityQuery {
   hasPrefix: boolean;
   quantity: number;
   cleanQuery: string;
   isSuffixQuantityChange?: boolean;
-}
-
-/**
- * Checks if a code looks like an electronic scale variable-measure barcode (e.g. EAN-13 with 20-29 or 99 prefix and 12-13 digits).
- */
-export function isScaleBarcodeLike(text: string): boolean {
-  const digits = String(text || '').trim().replace(/\D/g, '');
-  if (digits.length >= 12 && digits.length <= 13) {
-    if (/^(2[0-9]|99)/.test(digits)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /**
@@ -27,12 +17,16 @@ export function isScaleBarcodeLike(text: string): boolean {
  * - "5*اندومي"         => { hasPrefix: true, quantity: 5, cleanQuery: "اندومي" }
  * - "2.5*طماطم"        => { hasPrefix: true, quantity: 2.5, cleanQuery: "طماطم" }
  * - ".25*code"         => { hasPrefix: true, quantity: 0.25, cleanQuery: "code" }
- * - "2+210004400250"   => { hasPrefix: false, quantity: 1, cleanQuery: "210004400250" } (Scale barcode exempt)
+ * - "10+2240082911407" => { hasPrefix: true, quantity: 10, cleanQuery: "2240082911407" } (ordinary EAN-13 starting with 22 keeps its multiplier)
+ * - "2+210004400250"   => { hasPrefix: false, quantity: 1, cleanQuery: "210004400250" } (real scale barcode, only when weighted barcodes are enabled in settings)
  * - "10+" or "10*"     => { hasPrefix: true, quantity: 10, cleanQuery: "" }
  * - "*10" or "+10"     => { hasPrefix: true, quantity: 10, cleanQuery: "", isSuffixQuantityChange: true }
  * - "6221234567890"    => { hasPrefix: false, quantity: 1, cleanQuery: "6221234567890" }
  */
-export function parseQuantityPrefixQuery(rawInput?: string | null): ParsedQuantityQuery {
+export function parseQuantityPrefixQuery(
+  rawInput?: string | null,
+  settings?: Partial<AppSettings> | null,
+): ParsedQuantityQuery {
   const trimmed = String(rawInput || '').trim();
   if (!trimmed) {
     return { hasPrefix: false, quantity: 1, cleanQuery: '' };
@@ -54,9 +48,14 @@ export function parseQuantityPrefixQuery(rawInput?: string | null): ParsedQuanti
     const cleanQuery = prefixMatch[2].trim();
     if (qty > 0 && !isNaN(qty)) {
       // EXCEPTION FOR SCALE / WEIGHTED BARCODES:
-      // If the query after the prefix is a scale barcode (starts with 20-29 or 99 with 12-13 digits),
-      // we disable the multiplier because each scale sticker carries a unique exact weight.
-      if (cleanQuery && isScaleBarcodeLike(cleanQuery)) {
+      // Only a code that actually parses as a weighted barcode under the
+      // tenant's scale settings (enabled, configured prefix, fixed
+      // structure, valid check digit) disables the multiplier, because
+      // each scale sticker carries a unique exact weight. A plain
+      // product barcode that merely starts with 20-29 or 99 (e.g. the
+      // ordinary EAN-13 2240082911407) is NOT a scale barcode and keeps
+      // its multiplier.
+      if (cleanQuery && parseWeightedBarcode(cleanQuery, settings)) {
         return { hasPrefix: false, quantity: 1, cleanQuery };
       }
       return { hasPrefix: true, quantity: qty, cleanQuery };
