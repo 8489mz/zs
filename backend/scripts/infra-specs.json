@@ -42,6 +42,7 @@
     "test/infra/offline-releases-passcode.spec.ts",
     "test/infra/sentry-redaction.spec.ts",
     "test/infra/location-stock-ledger.spec.ts",
-    "test/infra/shift-sold-items.helper.spec.ts"
+    "test/infra/shift-sold-items.helper.spec.ts",
+    "test/infra/settings-import-3-units.spec.ts"
   ]
 }
