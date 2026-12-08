@@ -267,7 +267,7 @@ function main(): void {
     'the F1b entry must carry the in-place correction pointing at the new entry',
   );
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-VAN-LOAD-REQUISITION-REJECTED-APPROVED-QTY-ZERO/g) || []).length;
+  const guardCount = (guard.match(/INV-DASHBOARD-TOP-SELLERS-MERGED/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the discount-fix INV exactly once');
 
   // 4. Wiring: both critical lists carry the same specs in identical order, this spec last.
@@ -420,7 +420,7 @@ function main(): void {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-VAN-LOAD-REQUISITION-REJECTED-APPROVED-QTY-ZERO/g)'),
+      src.includes('guard.match(/INV-DASHBOARD-TOP-SELLERS-MERGED/g)'),
       `${label} spec guard assertion must re-pin to the discount-fix INV`,
     );
   }

@@ -57,7 +57,7 @@ const read = (path: string) => readFileSync(resolve(__dirname, path), 'utf8');
 const NEW_INV = 'INV-VAN-LOAD-REQUISITION-REJECTED-APPROVED-QTY-ZERO';
 const NEW_SPEC = 'requisition-rejected-approved-qty-zero.spec.ts';
 // This package moves the guard tail to the new INV.
-const GUARD_INV = 'INV-VAN-LOAD-REQUISITION-REJECTED-APPROVED-QTY-ZERO';
+const GUARD_INV = 'INV-DASHBOARD-TOP-SELLERS-MERGED';
 
 async function main(): Promise<void> {
   // 1) The hook zeroes the approved side for rejected only.

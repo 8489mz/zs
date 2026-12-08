@@ -263,6 +263,23 @@ export function buildPartnerExposureSnapshot(args: {
   };
 }
 
+export function mergeTopTodayRows(
+  rows: Array<{ productId: string; name: string; qty: number; total: number }>,
+): Array<{ productId: string; name: string; qty: number; total: number }> {
+  const merged = new Map<string, { productId: string; name: string; qty: number; total: number }>();
+  for (const row of rows) {
+    const key = `${row.productId}\u0000${row.name}`;
+    const existing = merged.get(key);
+    if (existing) {
+      existing.qty += row.qty;
+      existing.total += row.total;
+    } else {
+      merged.set(key, { ...row });
+    }
+  }
+  return [...merged.values()];
+}
+
 export function buildTodayOperationsSnapshot(
   todaySalesRows: Array<{ total?: number | string | null; invoice_count?: number | string | null }>,
   todayPurchasesRows: Array<{ total?: number | string | null; invoice_count?: number | string | null }>,
@@ -284,13 +301,21 @@ export function buildTodayOperationsSnapshot(
     todaySalesAmount: windowTotals?.salesAmount ?? sumMoney(todaySalesRows, (row) => row.total),
     todayPurchasesCount,
     todayPurchasesAmount: windowTotals?.purchasesAmount ?? sumMoney(todayPurchasesRows, (row) => row.total),
-    topToday: topTodayRows
-      .map((row) => ({
+    // The SQL rows are grouped by product AND branch/location, so the
+    // same product sold under two branches/locations arrives as two
+    // rows. The merge happens here, AFTER the service ran filterScope
+    // on those rows, so a scoped view only ever merges in-scope rows —
+    // aggregating in SQL instead would destroy the scope keys the
+    // filter needs. The service fetches headroom rows for this merge;
+    // the true top 5 is sliced after merging, below.
+    topToday: mergeTopTodayRows(
+      topTodayRows.map((row) => ({
         productId: String(row.product_id || ''),
         name: String(row.product_name || ''),
         qty: Number(row.qty_total || 0),
         total: Number(row.sales_total || 0),
-      }))
+      })),
+    )
       .sort((a, b) => b.total - a.total)
       .slice(0, 5),
   };

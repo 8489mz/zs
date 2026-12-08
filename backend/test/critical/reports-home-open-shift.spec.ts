@@ -46,6 +46,13 @@
  *    backend agg_today_* window aggregate on the tenant day, and the
  *    list service passes that same tenant day into summarizeSales so
  *    the helper never falls back to the UTC day.
+ * 10. INV-DASHBOARD-TOP-SELLERS-MERGED: the dashboard top-sellers
+ *    list shows ONE line per product, like the sales report: the same
+ *    product sold under two branches/locations (or in two unit
+ *    variants) merges into a single line, qty in base units (the pack
+ *    multiplier applied) and total the sum of the line totals. The
+ *    merge happens after the branch/location scope filter, so a scoped
+ *    view merges only its own rows.
  *
  * Prospective only; PGlite only.
  */
@@ -373,6 +380,80 @@ async function main(): Promise<void> {
       console.log(
         '8. open shift extends todaySummary to the shift (820 / 65 / +455), two-days-ago rows stay out, 30-day net +844, passed',
       );
+    }
+
+    // 10. INV-DASHBOARD-TOP-SELLERS-MERGED: the same product sold
+    // under two branches/locations, in two unit variants, merges into
+    // ONE topToday line with qty in base units and summed total.
+    // Sugar: 2 cartons x24 on branch 1 (480) + 3 pieces on branch 2
+    // (90) read as one line, qty 48 + 3 = 51, total 570. Shirt also
+    // sells on branch 2 (120), so its branch-1 line (300 + 100) merges
+    // with it: one line, qty 4, total 520. The unscoped view sees all
+    // of it; each scoped view merges only its own rows.
+    await pg.query(
+      `INSERT INTO products (id, tenant_id, name, retail_price, stock_qty, min_stock_qty, cost_price, is_active) VALUES (3, 't1', 'Sugar', 20, 100, 2, 10, true)`,
+    );
+    await pg.query(`
+      INSERT INTO sales (id, tenant_id, account_id, total, tax_amount, discount, delivery_fee, delivery_fee_mode, delivery_rep_id, branch_id, location_id, created_by, created_at, status, paid_amount, store_credit_used, payment_type, payment_channel, customer_id) VALUES
+        (7, 't1', 'a1', 480, 0, 0, 0, NULL, NULL, 1, 1, 1, '${saleBAt.toISOString()}', 'posted', 480, 0, 'cash', 'cash', NULL),
+        (8, 't1', 'a1', 210, 0, 0, 0, NULL, NULL, 2, 1, 1, '${saleCAt.toISOString()}', 'posted', 210, 0, 'cash', 'cash', NULL)
+    `);
+    await pg.query(`
+      INSERT INTO sale_items (id, tenant_id, sale_id, product_id, product_name, qty, line_total, cost_price, unit_multiplier) VALUES
+        (5, 't1', 7, 3, 'Sugar', 2, 480, 10, 24),
+        (6, 't1', 8, 3, 'Sugar', 3, 90, 10, 1),
+        (7, 't1', 8, 1, 'Shirt', 1, 120, 10, 1)
+    `);
+    {
+      const unscoped = await overview(db, {});
+      const sugar = unscoped.topToday.filter((row) => row.name === 'Sugar');
+      assert.equal(sugar.length, 1, 'Sugar sold on two branches must appear once');
+      assert.equal(sugar[0]?.qty, 51, '2 cartons x24 + 3 pieces = 51 base units');
+      assert.equal(sugar[0]?.total, 570, '480 + 90');
+      const shirt = unscoped.topToday.filter((row) => row.name === 'Shirt');
+      assert.equal(shirt.length, 1, 'Shirt sold on two branches must appear once');
+      assert.equal(shirt[0]?.qty, 4, '2 + 1 (branch 1) + 1 (branch 2)');
+      assert.equal(shirt[0]?.total, 520, '300 + 100 + 120');
+      assert.equal(unscoped.topToday[0]?.name, 'Sugar', 'merged Sugar (570) outranks merged Shirt (520)');
+      assert.equal(unscoped.topToday.length, 3, 'Sugar, Shirt, Pants — no duplicate lines');
+
+      const branch1 = await overview(db, { branchId: 1, locationId: 1 });
+      const sugar1 = branch1.topToday.filter((row) => row.name === 'Sugar');
+      assert.equal(sugar1.length, 1);
+      assert.equal(sugar1[0]?.qty, 48, 'branch-1 view merges only its own rows: 2 cartons x24');
+      assert.equal(sugar1[0]?.total, 480);
+      const shirt1 = branch1.topToday.filter((row) => row.name === 'Shirt');
+      assert.equal(shirt1.length, 1);
+      assert.equal(shirt1[0]?.qty, 3);
+      assert.equal(shirt1[0]?.total, 400);
+
+      const branch2 = await overview(db, { branchId: 2, locationId: 1 });
+      const sugar2 = branch2.topToday.filter((row) => row.name === 'Sugar');
+      assert.equal(sugar2.length, 1);
+      assert.equal(sugar2[0]?.qty, 3);
+      assert.equal(sugar2[0]?.total, 90);
+      const shirt2 = branch2.topToday.filter((row) => row.name === 'Shirt');
+      assert.equal(shirt2.length, 1);
+      assert.equal(shirt2[0]?.qty, 1);
+      assert.equal(shirt2[0]?.total, 120);
+      console.log(
+        '10. same product on two branches merges into one topToday line (Sugar 51 / 570, Shirt 4 / 520), scoped views merge only their own rows, passed',
+      );
+    }
+
+    // 11. The invariant entry exists exactly once, and the guard tail
+    // holds the newest id exactly once (literal names, never
+    // interpolated, so the next repin can replace them).
+    {
+      const NEW_INV = 'INV-DASHBOARD-TOP-SELLERS-MERGED';
+      const GUARD_INV = 'INV-DASHBOARD-TOP-SELLERS-MERGED';
+      const invariants = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
+      const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
+      assert.equal(invCount, 1, `${NEW_INV} must appear exactly once in ARCHITECTURE_INVARIANTS.md`);
+      const guard = fs.readFileSync(path.join(__dirname, 'architecture-guard.spec.ts'), 'utf8');
+      const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
+      assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
+      console.log('11. invariant entry and guard tail pin the new INV exactly once, passed');
     }
 
     // 5. Pure window rule.

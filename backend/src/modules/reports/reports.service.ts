@@ -569,7 +569,7 @@ export class ReportsService {
           'si.product_name',
           's.branch_id',
           's.location_id',
-          sql<number>`coalesce(sum(si.qty), 0)`.as('qty_total'),
+          sql<number>`coalesce(sum(si.qty * coalesce(si.unit_multiplier, 1)), 0)`.as('qty_total'),
           sql<number>`coalesce(sum(si.line_total), 0)`.as('sales_total'),
         ])
         .where('s.status', '=', 'posted')
@@ -578,7 +578,7 @@ export class ReportsService {
         .where(this.tenantPredicate(auth, 's'))
         .groupBy(['si.product_id', 'si.product_name', 's.branch_id', 's.location_id'])
         .orderBy('sales_total', 'desc')
-        .limit(5)
+        .limit(100) // headroom: rows are merged per product after filterScope, then sliced to 5
         .execute(),
     ]);
 
