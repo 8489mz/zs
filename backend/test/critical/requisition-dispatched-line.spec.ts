@@ -21,7 +21,7 @@
  *     trip_id from 'pending' only, reject sets 'rejected', and no
  *     requisition service writes status 'approved'.
  *  3. the invariant entry exists exactly once, and the guard tail
- *     (moved by this package) holds the new INV exactly once.
+ *     (moved on with later packages) holds the newest INV exactly once.
  *  4. wiring: this spec is present in both critical lists (presence
  *     only — no hand-written count and no last-entry pin, so a later
  *     package cannot turn this guard red by appending). The spec is
@@ -48,8 +48,9 @@ const read = (path: string) => readFileSync(resolve(__dirname, path), 'utf8');
 
 const NEW_INV = 'INV-VAN-LOAD-REQUISITION-DISPATCHED-LINE';
 const NEW_SPEC = 'requisition-dispatched-line.spec.ts';
-// This package moves the guard tail to the new INV.
-const GUARD_INV = 'INV-VAN-LOAD-REQUISITION-DISPATCHED-LINE';
+// The guard tail moved on with later packages; this const tracks the
+// newest tail id (re-pinned by each tail move).
+const GUARD_INV = 'INV-VAN-LOAD-REQUISITION-REJECTED-APPROVED-QTY-ZERO';
 
 async function main(): Promise<void> {
   // 1) The modal gates the s62 line on dispatched only.
@@ -118,7 +119,7 @@ async function main(): Promise<void> {
   // in a guard.match assertion. (The old id is built by
   // concatenation so this block's own source never contains the
   // pattern it scans for.)
-  const oldInv = 'INV-IMPORT-DUPLICATE-UNIT-' + 'PREVIEW-BLOCK';
+  const oldInv = 'INV-VAN-LOAD-REQUISITION-' + 'DISPATCHED-LINE';
   const staleGuard: string[] = [];
   for (const file of readdirSync(join(__dirname))) {
     if (!file.endsWith('.spec.ts')) continue;

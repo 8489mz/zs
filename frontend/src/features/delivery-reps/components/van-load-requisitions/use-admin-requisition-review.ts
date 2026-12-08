@@ -65,6 +65,19 @@ export function useAdminRequisitionReview(
     setIsAddProductOpen(false);
     setProductSearch('');
     const items = (req.approvedItems && req.approvedItems.length > 0 ? req.approvedItems : req.requestedItems) || [];
+    // INV-VAN-LOAD-REQUISITION-REJECTED-APPROVED-QTY-ZERO: the backend
+    // seeds approved_items from the requested items at submit and
+    // reject never clears them, so a rejected requisition arrives here
+    // with approvedItems == requested items — and the preview rendered
+    // that requested qty as approved ("المعتمد للصرف: 1 كرتونة",
+    // footer "1 وحدة"). A rejected requisition approves nothing, so
+    // every review line shows approved 0 (qty, cartons, pieces and
+    // the approved packing text, which describes the approved qty).
+    // Pending is untouched: approvedQty stays the supervisor's
+    // editable draft. Dispatched keeps the real approved qty. The
+    // stored approved_items are left as-is (audit record); only the
+    // preview zeroes the display.
+    const isRejected = req.status === 'rejected';
     const lines: AdminReviewLine[] = items.map((it: any) => {
       const orig = (req.requestedItems || []).find((r) => r.productId === it.productId);
       const mult = it.cartonMultiplier || orig?.cartonMultiplier || it.packagingUnit?.multiplier || orig?.packagingUnit?.multiplier || 1;
@@ -100,10 +113,10 @@ export function useAdminRequisitionReview(
         requestedCartons: reqCartons,
         requestedPieces: reqPieces,
         requestedPackingText: orig?.packingText || it.packingText,
-        approvedQty: appQty,
-        approvedCartons: appCartons,
-        approvedPieces: appPieces,
-        packingText: it.packingText,
+        approvedQty: isRejected ? 0 : appQty,
+        approvedCartons: isRejected ? 0 : appCartons,
+        approvedPieces: isRejected ? 0 : appPieces,
+        packingText: isRejected ? undefined : it.packingText,
         warehouseAvailQty: it.warehouseAvailQty ?? orig?.warehouseAvailQty ?? 0,
         onHandQty: it.onHandQty ?? orig?.onHandQty ?? 0,
         reservedQty: it.reservedQty ?? orig?.reservedQty ?? 0,

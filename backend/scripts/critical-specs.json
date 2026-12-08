@@ -484,6 +484,7 @@
     "test/critical/van-damaged-swap-journal.spec.ts",
     "test/critical/van-packaging-units.spec.ts",
     "test/critical/inventory-smart-shelf.spec.ts",
+    "test/critical/requisition-rejected-approved-qty-zero.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }

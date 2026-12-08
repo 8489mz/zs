@@ -496,7 +496,11 @@ describe('review preview shows the issued-and-loaded line only on dispatched req
     status: 'rejected',
     rejectionReason: 'رفض المشرف: الكمية غير متوفرة',
     requestedItems: baseItems,
-    approvedItems: [],
+    // As the backend actually returns it: approved_items was seeded
+    // from the requested items at submit and reject never cleared it.
+    // An empty list here hid the zero-approved-qty bug, so this
+    // fixture carries the populated shape.
+    approvedItems: baseItems,
     createdAt: '2026-12-03T12:00:00.000Z',
   };
 
@@ -558,5 +562,132 @@ describe('review preview shows the issued-and-loaded line only on dispatched req
     expect(
       screen.getByText('يمكنك تعديل الكمية المعتمدة، إضافة أصناف جديدة، أو استبعاد صنف'),
     ).toBeTruthy();
+  });
+});
+
+describe('rejected requisition preview shows zero approved qty (INV-VAN-LOAD-REQUISITION-REJECTED-APPROVED-QTY-ZERO)', () => {
+  // Live emad trial 2026-12-07/08: opening the preview of a rejected
+  // requisition showed "المعتمد للصرف: 1 كرتونة" and a footer of
+  // "1 وحدة". Root cause: the backend seeds approved_items from the
+  // requested items at submit and reject never clears them, so the
+  // preview fell back to approvedItems (which equal the requested
+  // items) and rendered the requested qty as approved. A rejected
+  // requisition approves nothing: every review line shows 0 approved
+  // and the footer total is 0. The rejected fixture below carries
+  // approvedItems populated exactly as the backend returns them (=
+  // requested); the earlier dispatched-line fixture used
+  // approvedItems: [] and so hid this bug. Pending is untouched
+  // (approvedQty stays the supervisor's editable draft); dispatched
+  // keeps the real approved qty.
+  const cartonItem = {
+    productId: 37730,
+    productName: 'اوزمو 4 صابع 20 قطعه',
+    barcode: '6220000990011',
+    qty: 20,
+    cartons: 1,
+    pieces: 0,
+    cartonMultiplier: 20,
+    packagingUnitName: 'كرتونة',
+    unitName: 'قطعة',
+    isWeight: false,
+    packingText: '1 كرتونة',
+  };
+
+  const rejectedReq: any = {
+    id: 5,
+    docNo: 'REQ-261203-0005',
+    repId: 41,
+    repName: 'محسن',
+    vehiclePlate: '',
+    sourceWarehouseId: 1,
+    sourceWarehouseName: 'المستودع الرئيسي',
+    status: 'rejected',
+    rejectionReason: 'رفض المشرف: الكمية غير متوفرة',
+    requestedItems: [cartonItem],
+    // As the backend actually returns it: approved_items was seeded
+    // from the requested items at submit and reject never cleared it.
+    approvedItems: [{ ...cartonItem }],
+    createdAt: '2026-12-03T12:00:00.000Z',
+  };
+
+  const dispatchedReq: any = {
+    id: 1,
+    docNo: 'REQ-261203-0001',
+    repId: 41,
+    repName: 'محسن',
+    vehiclePlate: 'اختبار 1234',
+    sourceWarehouseId: 1,
+    sourceWarehouseName: 'المستودع الرئيسي',
+    status: 'dispatched',
+    tripId: 10,
+    requestedItems: [cartonItem],
+    approvedItems: [{ ...cartonItem, qty: 40, cartons: 2, pieces: 0, packingText: '2 كرتونة' }],
+    createdAt: '2026-12-03T12:00:00.000Z',
+  };
+
+  function renderTabWithReq(req: any) {
+    const queryClient = createTestQueryClient();
+    mockListRequisitions.mockResolvedValue([req]);
+    mockGetWarehouses.mockResolvedValue([]);
+    mockGetProducts.mockResolvedValue([]);
+    mockDispatch.mockResolvedValue({ ok: true, requisitionId: req.id, tripId: 10, docNo: req.docNo });
+    mockReject.mockResolvedValue({ ok: true, requisitionId: req.id, status: 'rejected' });
+    mockDelete.mockResolvedValue({ ok: true, requisitionId: req.id, docNo: req.docNo });
+    mockSystemConfirm.mockResolvedValue(true);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <VanLoadRequisitionsAdminTab />
+      </QueryClientProvider>,
+    );
+  }
+
+  async function openPreview(docNo: string) {
+    await screen.findByText(docNo);
+    fireEvent.click(screen.getByRole('button', { name: 'معاينة' }));
+    await screen.findByText(`مراجعة إذن تحميل البضاعة #${docNo}`);
+  }
+
+  // The review table's per-line cells, in column order: item,
+  // requested, available, approved. The footer row mirrors it.
+  function approvedCell(row: HTMLElement) {
+    const cells = row.querySelectorAll('td');
+    expect(cells.length).toBe(4);
+    return cells[3];
+  }
+
+  it('rejected REQ-261203-0005: approved column and footer total are 0, requested column untouched', async () => {
+    renderTabWithReq(rejectedReq);
+    await openPreview('REQ-261203-0005');
+    const row = screen.getByText('اوزمو 4 صابع 20 قطعه').closest('tr') as HTMLElement;
+    const approved = approvedCell(row);
+    expect(approved.textContent).toContain('0 قطعة');
+    expect(approved.textContent).not.toContain('1 كرتونة');
+    expect(approved.textContent).not.toContain('20 قطعة');
+    // The rep's request is still shown as requested; only the
+    // approved side is zeroed.
+    const requested = row.querySelectorAll('td')[1];
+    expect(requested.textContent).toContain('20 قطعة');
+    expect(requested.textContent).toContain('1 كرتونة');
+    const footer = screen.getByText(/إجمالي الأصناف:/).closest('tr') as HTMLElement;
+    const footerApproved = approvedCell(footer);
+    expect(footerApproved.textContent).toContain('0 وحدة');
+    expect(footerApproved.textContent).not.toContain('1 وحدة');
+  });
+
+  it('dispatched REQ-261203-0001: the real approved qty is still shown', async () => {
+    renderTabWithReq(dispatchedReq);
+    await openPreview('REQ-261203-0001');
+    const row = screen.getByText('اوزمو 4 صابع 20 قطعه').closest('tr') as HTMLElement;
+    const approved = approvedCell(row);
+    expect(approved.textContent).toContain('40 قطعة');
+    expect(approved.textContent).toContain('2 كرتونة');
+    const footer = screen.getByText(/إجمالي الأصناف:/).closest('tr') as HTMLElement;
+    expect(approvedCell(footer).textContent).toContain('40 وحدة');
+  });
+
+  it('pending requisition: the approved qty stays the supervisor draft', async () => {
+    renderTab();
+    await openPreview('REQ-261113-0002');
+    expect(screen.getByDisplayValue('70')).toBeTruthy();
   });
 });
