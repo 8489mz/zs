@@ -56,6 +56,10 @@ Document every changed/new capability in its owning domain file, including imple
 - **Frozen Direct-Write Ceilings:** Direct writes to these 7 shared financial tables are frozen as a shrinking-only ratchet by `backend/test/critical/financial-tables-writes.spec.ts` (and `journal_entries` / `journal_entry_lines` are locked exclusively to `modules/accounting`). Never add new direct write sites outside canonical writers; regenerate the map via `node scripts/generate-db-table-impact.mjs --write` whenever a write or read site legitimately changes.
 - **Tier-2 Dormant Vertical Quarantine (`hr`, `maritime-freight`, `contracting`) & SCC Ratchet:** Tier-1/Core modules MUST NEVER import from `hr`, `maritime-freight`, or `contracting` (`0` allowed on backend; `2` frozen legacy statements on frontend), and existing 3+ node dependency SCCs may only shrink — never expand (`backend/test/critical/module-boundary.spec.ts`). Tier-2 modules MUST NOT add new write sites on any shared financial table.
 
+## 1-g. Token-Saving Navigation Protocol (`docs/maps/README.md`)
+- **Hierarchical Lookup First:** Every new AI session MUST start at [docs/maps/README.md](docs/maps/README.md) (Layer 0, ~92 lines) and open ONLY the targeted module/feature card(s) under `docs/maps/{backend,frontend}/<name>.md` (Layer 1, ~20–42 lines each) instead of reading the full `docs/CODEBASE_MAP.md` or running blind repo-wide sweeps. Use `node scripts/pack-context.mjs --be <mods> --fe <feats> --task "..."` to pack a compact slice for cross-session handoffs (never commit `.context-packs/`).
+- **Mandatory Map Refresh:** Whenever a task adds/removes files, controllers/routes, Kysely/SQL table queries, or cross-module imports, run `npm run maps:update` before finishing (strictly enforced in CI by `backend/test/critical/project-maps.spec.ts` via `--check`).
+
 ## 2. Inviolable Core Invariants
 - Financial transactions & journal entries are immutable double-entry ledgers.
 - Passwords MUST always be hashed with `bcrypt` (never plaintext).

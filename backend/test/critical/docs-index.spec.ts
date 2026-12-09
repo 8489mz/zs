@@ -108,8 +108,8 @@ async function main(): Promise<void> {
   const dirs = subdirs();
   assert.equal(
     dirs.length,
-    8,
-    'docs/ must hold 8 subdirectories (re-pin this spec + the index if one is added or removed)',
+    9,
+    'docs/ must hold 9 subdirectories (re-pin this spec + the index if one is added or removed)',
   );
   for (const dir of dirs) {
     assert.ok(isSubdirLinked(indexText, dir), `docs/README.md is missing the link for docs/${dir}/`);

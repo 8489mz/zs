@@ -34,6 +34,17 @@ Document every changed/new capability in its owning domain file, including imple
 8. **Production deploy & backup** are guarded by DEPLOY-1..6 (`ARCHITECTURE_INVARIANTS.md` §2.7,
    guard `deploy-pipeline.spec.ts`). Never move the build back onto the server, never `rm -rf` a live
    `dist`, never switch PM2 to cluster mode.
+9. **Token-Saving Navigation Protocol (`docs/maps/README.md`) & Financial Table Blast-Radius (`docs/DB_TABLE_IMPACT.md`):**
+   - Every new Claude session MUST start at `docs/maps/README.md` (Layer 0, ~92 lines) and open ONLY
+     the target card(s) in `docs/maps/{backend,frontend}/<name>.md` (Layer 1) instead of reading the
+     full `docs/CODEBASE_MAP.md` or scanning the whole 4,700-file tree.
+   - Whenever you add/remove files, API routes, Kysely/SQL table queries, or cross-module imports,
+     run `npm run maps:update` (enforced strictly in CI by `backend/test/critical/project-maps.spec.ts`).
+   - Before editing any column, status semantics, or write path on `sales`, `journal_entries`,
+     `journal_entry_lines`, `treasury_transactions`, `customer_ledger`, `supplier_ledger`, or
+     `cashier_shifts`, inspect `docs/DB_TABLE_IMPACT.md` (`financial-tables-writes.spec.ts`). Never
+     import Tier-2 verticals (`hr`, `maritime-freight`, `contracting`) into Tier-1 modules or expand
+     existing SCCs (`module-boundary.spec.ts`).
 
 ---
 

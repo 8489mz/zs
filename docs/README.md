@@ -50,6 +50,7 @@ lives under `docs/` itself.
 | [capabilities/README.md](capabilities/README.md) | Capability-documentation protocol, registry, and migration manifest. |
 | [changelogs/](changelogs/) | Per-batch changelogs. |
 | [hr/](hr/) | HR fix records. |
+| [maps/README.md](maps/README.md) | Generated hierarchical Layer-0 index and compact per-module/per-feature navigation cards (37 backend, 40 frontend). |
 | [reviews/README.md](reviews/README.md) | Live per-module verification register. |
 
 ## Rules for adding a doc

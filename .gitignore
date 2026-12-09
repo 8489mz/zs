@@ -90,6 +90,7 @@ tools/z-systems-bridge/*.exe
 tools/*.exe
 tools/z-systems-bridge/bridge-config.json
 scratch/
+.context-packs/
 scripts/i18n/output/
 scripts/i18n/translation_cache.json
 scripts/i18n/auto-translator-bundle.cjs

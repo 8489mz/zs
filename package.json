@@ -43,7 +43,11 @@
     "e2e:self": "bash ./scripts/run-backend-e2e-local.sh",
     "package:clean": "bash ./scripts/package-clean-release.sh",
     "qa:sale-ready": "bash ./scripts/certify-sale-ready.sh",
-    "qa:toolchain": "node ./scripts/check-toolchain-alignment.cjs"
+    "qa:toolchain": "node ./scripts/check-toolchain-alignment.cjs",
+    "maps:update": "node ./scripts/generate-project-maps.mjs --write",
+    "maps:check": "node ./scripts/generate-project-maps.mjs --check",
+    "pack:context": "node ./scripts/pack-context.mjs",
+    "db:impact:update": "node ./scripts/generate-db-table-impact.mjs --write"
   },
   "engines": {
     "node": ">=22 <23",
