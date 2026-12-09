@@ -47,6 +47,7 @@ export type VanAndDeliveryPostingDeps = {
   hasDeliveryCustodyReclassification: (queryable: DbOrTx, saleId: number, auth: AuthContext) => Promise<boolean>;
   deliveryCustodyPartner: (
     queryable: DbOrTx,
+    tenantId: string,
     saleId: number,
   ) => Promise<{ partnerType: 'rep' | 'none'; partnerId: number | null }>;
   readSaleResidualLines: (

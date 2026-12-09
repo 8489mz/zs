@@ -1,12 +1,25 @@
 import { vanOfflineDb, OfflineOutboxItem } from './van-sales-offline.db';
+import {
+  type VanOfflineScope,
+  extractHttpErrorStatus,
+  isTerminalSyncStatus,
+} from './van-offline-scope';
 import { vanSalesApi } from '../api/van-sales.api';
 import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 
 export interface SyncResult {
   syncedCount: number;
   failedCount: number;
+  quarantinedCount: number;
   totalPending: number;
   errors: string[];
+}
+
+function makeRejectedError(message: string, res: unknown): Error & { status?: number } {
+  const err = new Error(message) as Error & { status?: number };
+  const status = extractHttpErrorStatus(res);
+  if (status != null) err.status = status;
+  return err;
 }
 
 let isSyncInProgress = false;
@@ -18,28 +31,45 @@ export const vanSyncEngine = {
   isSyncing: () => isSyncInProgress,
 
   /**
-   * Run synchronization of all pending outbox items against the server.
+   * Run synchronization of all pending (non-quarantined) outbox items for the
+   * active tenant scope against the server.
    */
-  syncAll: async (onProgress?: (synced: number, total: number) => void): Promise<SyncResult> => {
+  syncAll: async (
+    onProgress?: (synced: number, total: number) => void,
+    explicitScope?: Partial<VanOfflineScope> | null,
+  ): Promise<SyncResult> => {
     if (isSyncInProgress) {
-      return { syncedCount: 0, failedCount: 0, totalPending: 0, errors: ['Sync already in progress'] };
+      return {
+        syncedCount: 0,
+        failedCount: 0,
+        quarantinedCount: 0,
+        totalPending: 0,
+        errors: ['Sync already in progress'],
+      };
     }
 
     if (isCloudBrowserWanOffline()) {
-      return { syncedCount: 0, failedCount: 0, totalPending: 0, errors: ['Device is offline'] };
+      return {
+        syncedCount: 0,
+        failedCount: 0,
+        quarantinedCount: 0,
+        totalPending: 0,
+        errors: ['Device is offline'],
+      };
     }
 
     isSyncInProgress = true;
     const errors: string[] = [];
     let syncedCount = 0;
     let failedCount = 0;
+    let quarantinedCount = 0;
 
     try {
-      const pendingItems = await vanOfflineDb.getPendingOutbox();
+      const pendingItems = await vanOfflineDb.getPendingOutbox(explicitScope);
       const totalPending = pendingItems.length;
 
       if (totalPending === 0) {
-        return { syncedCount: 0, failedCount: 0, totalPending: 0, errors: [] };
+        return { syncedCount: 0, failedCount: 0, quarantinedCount: 0, totalPending: 0, errors: [] };
       }
 
       for (let i = 0; i < pendingItems.length; i++) {
@@ -52,7 +82,7 @@ export const vanSyncEngine = {
               await vanOfflineDb.markSynced(item.clientTxId, res.docNo);
               syncedCount++;
             } else {
-              throw new Error('Sale execution rejected by server');
+              throw makeRejectedError('Sale execution rejected by server', res);
             }
           } else if (item.type === 'collection') {
             const res = await vanSalesApi.recordCollection(item.payload);
@@ -60,7 +90,7 @@ export const vanSyncEngine = {
               await vanOfflineDb.markSynced(item.clientTxId, res.receiptNo);
               syncedCount++;
             } else {
-              throw new Error('Collection rejected by server');
+              throw makeRejectedError('Collection rejected by server', res);
             }
           } else if (item.type === 'return') {
             const res = await vanSalesApi.submitFieldReturn(item.payload);
@@ -68,7 +98,7 @@ export const vanSyncEngine = {
               await vanOfflineDb.markSynced(item.clientTxId, res.returnDocNo);
               syncedCount++;
             } else {
-              throw new Error('Return rejected by server');
+              throw makeRejectedError('Return rejected by server', res);
             }
           } else if (item.type === 'load_requisition') {
             const res = await vanSalesApi.submitLoadRequisition(item.payload);
@@ -76,7 +106,7 @@ export const vanSyncEngine = {
               await vanOfflineDb.markSynced(item.clientTxId, res.docNo);
               syncedCount++;
             } else {
-              throw new Error('Load requisition rejected by server');
+              throw makeRejectedError('Load requisition rejected by server', res);
             }
           }
 
@@ -85,9 +115,28 @@ export const vanSyncEngine = {
           }
         } catch (itemErr: any) {
           failedCount++;
+          const httpStatus = extractHttpErrorStatus(itemErr);
           const msg = itemErr?.message || 'Sync failed for ' + item.docNo;
           errors.push(`${item.docNo}: ${msg}`);
-          await vanOfflineDb.markSyncFailed(item.clientTxId, msg);
+
+          // 401 means session expired — pause batch without burning retry budget or quarantining invoices.
+          if (httpStatus === 401) {
+            break;
+          }
+
+          if (typeof vanOfflineDb.recordSyncFailure === 'function') {
+            const failure = await vanOfflineDb.recordSyncFailure(item.clientTxId, {
+              errorMessage: msg,
+              httpStatus,
+              nonRetryable: isTerminalSyncStatus(httpStatus),
+            });
+            if (failure?.quarantined) {
+              quarantinedCount++;
+            }
+          } else {
+            await vanOfflineDb.markSyncFailed(item.clientTxId, msg);
+            quarantinedCount++;
+          }
         }
       }
 
@@ -95,7 +144,7 @@ export const vanSyncEngine = {
       if (typeof window !== 'undefined' && syncedCount > 0) {
         window.dispatchEvent(
           new CustomEvent('van-offline-sync-completed', {
-            detail: { syncedCount, failedCount },
+            detail: { syncedCount, failedCount, quarantinedCount },
           }),
         );
       }
@@ -103,6 +152,7 @@ export const vanSyncEngine = {
       return {
         syncedCount,
         failedCount,
+        quarantinedCount,
         totalPending,
         errors,
       };
@@ -121,6 +171,7 @@ export const vanSyncEngine = {
       if (onNetworkChange) onNetworkChange(true);
       // Wait 1.5s for network to stabilize then sync
       setTimeout(async () => {
+        if (isCloudBrowserWanOffline()) return;
         try {
           const pendingCount = await vanOfflineDb.getPendingCount();
           if (pendingCount > 0) {

@@ -306,8 +306,8 @@ async function main(): Promise<void> {
       'subscription billing must loop over every due subscription in one run',
     );
     assert.ok(
-      subscription.includes('(sub.invoices_count || 0) + 1'),
-      'the subscription invoice number must come from the per-subscription counter (the sales exclusion reason)',
+      subscription.includes("pg_advisory_xact_lock(hashtext('daily_seq:sales')"),
+      'subscription billing must allocate SUB-INV via a transaction-held tenant+day advisory lock (migration 0355 closes sales.doc_no)',
     );
     const demoSeed = fs.readFileSync(DEMO_SEED, 'utf8');
     assert.ok(

@@ -49,24 +49,30 @@ export function formatJournalEntryNo(sequence: number): string {
 
 /**
  * Allocate the next gapless journal number inside the caller's
- * transaction. The handle MUST be a transaction: on a pool handle the
- * advisory lock would release the moment the SELECT returns, so the
- * call fails closed instead of issuing an unguarded number.
+ * transaction, strictly isolated per tenant. The handle MUST be a
+ * transaction: on a pool handle the advisory lock would release the
+ * moment the SELECT returns, so the call fails closed instead of
+ * issuing an unguarded number.
  */
-export async function allocateJournalNumber(queryable: Kysely<Database>): Promise<number> {
+export async function allocateJournalNumber(queryable: Kysely<Database>, tenantId: string): Promise<number> {
   const handle = queryable as unknown as { isTransaction?: boolean };
   if (!handle?.isTransaction) {
     throw new AppError('Journal numbering requires a transaction handle', 'JOURNAL_NUMBER_REQUIRES_TRANSACTION', 500);
   }
+  const cleanTenantId = String(tenantId || '').trim();
+  if (!cleanTenantId) {
+    throw new AppError('Journal numbering requires a tenant scope', 'JOURNAL_NUMBER_REQUIRES_TENANT', 500);
+  }
   try {
-    await sql`SELECT pg_advisory_xact_lock(hashtext('journal-number'))`.execute(queryable);
+    await sql`SELECT pg_advisory_xact_lock(hashtext('journal-number'), hashtext(${cleanTenantId}))`.execute(queryable);
   } catch (err) {
     if (err instanceof AppError) throw err;
     throw new AppError('Journal number lock failed; the journal was not numbered', 'JOURNAL_NUMBER_LOCK_FAILED', 500);
   }
   const result = await sql<{ last_no: string | null }>`
     SELECT MAX(entry_no) AS last_no FROM journal_entries
-    WHERE entry_no >= 'JE-00000000' AND entry_no <= 'JE-99999999'
+    WHERE tenant_id = ${cleanTenantId}
+      AND entry_no >= 'JE-00000000' AND entry_no <= 'JE-99999999'
   `.execute(queryable);
   const last = result.rows[0]?.last_no;
   return (last ? Number(last.slice(3)) : 0) + 1;

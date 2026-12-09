@@ -483,7 +483,7 @@ export class JournalPostingCoreService {
     // and BEFORE the insert, so a validation failure consumes nothing
     // and nothing is ever "used up": a duplicate-posting race that fails
     // on the unique index leaves no gap behind.
-    const journalNo = await allocateJournalNumber(queryable);
+    const journalNo = await allocateJournalNumber(queryable, params.tenantId);
     const tempEntryNo = `JE-TMP-${randomUUID()}`;
     const insertPayload: Record<string, any> = {
       entry_no: tempEntryNo,

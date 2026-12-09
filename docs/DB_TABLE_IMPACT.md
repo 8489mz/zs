@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 13 | 43 (27) | 3 | 10 | 31 (19) |
 | `customer_ledger` | 8 | 15 (11) | 1 | 6 | 21 (18) |
 | `supplier_ledger` | 6 | 6 (6) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 19 | 183 (100) |
+| `sales` | 6 | 32 (20) | 6 | 19 | 184 (101) |
 | `cashier_shifts` | 5 | 19 (9) | 4 | 12 | 54 (29) |
 | `journal_entries` | 1 | 16 (6) | 3 | 15 | 189 (73) |
 | `journal_entry_lines` | 1 | 5 (3) | 3 | 7 | 64 (34) |
@@ -283,6 +283,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/returns` | `backend/src/modules/returns/returns-relief.service.ts` | 1 | select |
 | `modules/returns` | `backend/src/modules/returns/returns-sale-return.service.ts` | 2 | select |
 | `modules/sales` | `backend/src/modules/sales/services/cashier-fraud-radar.service.ts` | 4 | select, join |
+| `modules/sales` | `backend/src/modules/sales/services/commercial-subscription.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/create-sale/allocate-tenders-and-delivery.ts` | 2 | select |
 | `modules/sales` | `backend/src/modules/sales/services/create-sale/load-sale-context.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/customer-installments.service.ts` | 2 | join |

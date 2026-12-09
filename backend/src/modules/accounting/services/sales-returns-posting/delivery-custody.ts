@@ -193,11 +193,17 @@ export class DeliveryCustodyService {
    */
   async deliveryCustodyPartner(
     queryable: DbOrTx,
+    tenantId: string,
     saleId: number,
   ): Promise<{ partnerType: 'rep' | 'none'; partnerId: number | null }> {
+    const cleanTenantId = String(tenantId || '').trim();
+    if (!cleanTenantId) {
+      throw new AppError('Delivery custody lookup requires tenant scope', 'TENANT_SCOPE_REQUIRED', 500);
+    }
     const entry = await queryable
       .selectFrom('journal_entries')
       .select('id')
+      .where('tenant_id', '=', cleanTenantId)
       .where('source_type', '=', 'delivery_custody_reclassification')
       .where('source_id', '=', saleId)
       .where('status', '=', 'posted')
@@ -206,6 +212,7 @@ export class DeliveryCustodyService {
     const leg = await queryable
       .selectFrom('journal_entry_lines')
       .select(['partner_type', 'partner_id'])
+      .where('tenant_id', '=', cleanTenantId)
       .where('journal_entry_id', '=', Number(entry.id))
       .where('debit', '>', 0)
       .executeTakeFirst();

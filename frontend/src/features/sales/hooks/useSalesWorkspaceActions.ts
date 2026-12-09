@@ -107,7 +107,7 @@ export function useSalesWorkspaceActions(params: {
           </tr>
         </thead>
         <tbody>${result.rows.map((sale) => {
-          const statusColor = sale.status === 'completed' || sale.status === 'paid' ? '#16a34a' : sale.status === 'cancelled' || sale.status === 'refunded' ? '#dc2626' : '#ea580c';
+          const statusColor = sale.status === 'posted' || sale.status === 'completed' || sale.status === 'paid' ? '#16a34a' : sale.status === 'cancelled' || sale.status === 'refunded' ? '#dc2626' : '#ea580c';
           
           let rowHtml = `<tr style="border-bottom: 1px solid #e2e8f0;">
             <td style="border: 1px solid #e2e8f0;"><strong>${escapeHtml(sale.docNo || sale.id)}</strong></td>

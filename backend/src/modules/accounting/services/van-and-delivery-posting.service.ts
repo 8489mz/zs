@@ -84,7 +84,7 @@ export class VanAndDeliveryPostingService {
         this.hasDeliveryCustodyReclassification(queryable, saleId, auth),
       getTenantAccountingSettings: (queryable, tenantId) => this.getTenantAccountingSettings(queryable, tenantId),
       deliverySettlementBasis: (queryable, saleId, auth) => this.deliverySettlementBasis(queryable, saleId, auth),
-      deliveryCustodyPartner: (queryable, saleId) => this.deliveryCustodyPartner(queryable, saleId),
+      deliveryCustodyPartner: (queryable, tenantId, saleId) => this.deliveryCustodyPartner(queryable, tenantId, saleId),
       addLine: (lines, next, digits) => this.addLine(lines, next, digits),
     }));
   }

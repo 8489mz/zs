@@ -266,7 +266,9 @@ export class PostSalesReturnService {
     // dispatched sale credits the SAME custody partner the dispatch
     // posted (deliveryCustodyPartner), so the per-rep balance nets.
     const custodyPartner =
-      saleInCourierCustody && sale?.id ? await this.deliveryCustodyPartner(queryable, Number(sale.id)) : null;
+      saleInCourierCustody && sale?.id
+        ? await this.deliveryCustodyPartner(queryable, scope.tenantId, Number(sale.id))
+        : null;
     const lines: JournalLineDraft[] = [];
     const addBookLine = (line: JournalLineDraft) => this.addLine(lines, line, bookDigits);
     const branchId = returnDocument.branch_id ? Number(returnDocument.branch_id) : null;

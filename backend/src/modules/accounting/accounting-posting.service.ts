@@ -464,9 +464,10 @@ export class AccountingPostingService {
 
   private async deliveryCustodyPartner(
     queryable: DbOrTx,
+    tenantId: string,
     saleId: number,
   ): Promise<{ partnerType: 'rep' | 'none'; partnerId: number | null }> {
-    return this.salesReturnsPosting.deliveryCustodyPartner(queryable, saleId);
+    return this.salesReturnsPosting.deliveryCustodyPartner(queryable, tenantId, saleId);
   }
 
   async getRepCustodyBalance(

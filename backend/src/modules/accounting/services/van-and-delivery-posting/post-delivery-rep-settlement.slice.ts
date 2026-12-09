@@ -83,9 +83,10 @@ export class PostDeliveryRepSettlementSlice {
 
   private deliveryCustodyPartner(
     queryable: DbOrTx,
+    tenantId: string,
     saleId: number,
   ): Promise<{ partnerType: 'rep' | 'none'; partnerId: number | null }> {
-    return this.bound.deliveryCustodyPartner(queryable, saleId);
+    return this.bound.deliveryCustodyPartner(queryable, tenantId, saleId);
   }
 
   private addLine(lines: JournalLineDraft[], next: JournalLineDraft, digits: 2 | 3): void {
@@ -259,7 +260,9 @@ export class PostDeliveryRepSettlementSlice {
     // strand the rep balance. A sale settled without dispatch keeps
     // the old customer-leg credit.
     const inCourierCustody = await this.hasDeliveryCustodyReclassification(queryable, saleId, auth);
-    const custodyPartner = inCourierCustody ? await this.deliveryCustodyPartner(queryable, saleId) : null;
+    const custodyPartner = inCourierCustody
+      ? await this.deliveryCustodyPartner(queryable, scope.tenantId, saleId)
+      : null;
     addBookLine({
       accountId: customerAccountId,
       description: `تسديد مديونية فاتورة #${sale.doc_no || saleId}`,

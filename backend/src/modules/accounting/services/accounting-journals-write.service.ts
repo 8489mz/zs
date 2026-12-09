@@ -548,7 +548,7 @@ export class AccountingJournalsWriteService {
       // insert (and after every check above) so a failure below leaves
       // no gap behind -- the number is computed from visible rows, never
       // from a consumable sequence.
-      const reversalJournalNo = await allocateJournalNumber(trx);
+      const reversalJournalNo = await allocateJournalNumber(trx, scope.tenantId);
       const tempEntryNo = `JE-TMP-${randomUUID()}`;
       const inserted = await trx
         .insertInto('journal_entries')
@@ -662,7 +662,7 @@ export class AccountingJournalsWriteService {
       // insert (and after every check above) so a failure below leaves
       // no gap behind -- the number is computed from visible rows, never
       // from a consumable sequence.
-      const draftJournalNo = await allocateJournalNumber(trx);
+      const draftJournalNo = await allocateJournalNumber(trx, scope.tenantId);
       const entry = await trx
         .insertInto('journal_entries')
         .values({

@@ -584,7 +584,7 @@
      - اتصال مباشر بالبلوتوث عبر Web Bluetooth API (`navigator.bluetooth`) مع تقسيم البيانات إلى حزم 512 بايت (Chunking & Flow Control) لمنع اختناق الطابعات المحمولة.
      - زر مخصص "بلوتوث ESC/POS (58mm)" في نافذة إيصال البيع (`VanSalesReceiptModal.tsx`) يطبع الإيصال فورياً بضغطة زر واحدة شاملاً باركود الفاتورة وتفقيط الطرود وطرق الدفع.
   4. **محرك المزامنة غير المتصلة (Offline-First Sync):**
-     - مكتبة `van-offline-sync.util.ts` المعتمدة على IndexedDB لتخزين طابور المبيعات والتحصيلات والزيارات محلياً ومزامنتها الذرية مع خادم الأوراكل السحابي فور استقرار الاتصال.
+     - محرك `van-sales-offline.db.ts` و`van-sync.engine.ts` المعتمد على IndexedDB لتخزين طابور المبيعات والتحصيلات والمرتجعات وأذونات التحميل محلياً بعزل صارم لكل مستأجر وحجر للعمليات المرفوضة (`400/403/409/422` أو تجاوز حد المحاولات) ومزامنتها مع خادم الأوراكل السحابي فور استقرار الاتصال.
   5. **لوحة تتبع المشرف والميدان (Supervisor Visits & Strike-Rate Admin Tab):**
      - تبويب "التتبع والميدان" (`VanVisitsTrackingAdminTab.tsx`) في لوحة إدارة الفان `/van-sales/management` يعرض:
        - بطاقات KPI: معدل الضرب (Strike-Rate %)، إجمالي الزيارات، الزيارات الإيجابية الناجحة، الزيارات المخترقة للسياج، والزيارات السلبية.
@@ -607,7 +607,9 @@
   - `backend/src/modules/delivery-reps/van-sales.controller.ts`
   - `backend/src/modules/delivery-reps/delivery-reps.module.ts`
   - `frontend/src/features/delivery-reps/utils/escpos-printer.util.ts`
-  - `frontend/src/features/delivery-reps/utils/van-offline-sync.util.ts`
+  - `frontend/src/features/delivery-reps/offline/van-offline-scope.ts`
+  - `frontend/src/features/delivery-reps/offline/van-sales-offline.db.ts`
+  - `frontend/src/features/delivery-reps/offline/van-sync.engine.ts`
   - `frontend/src/features/delivery-reps/api/van-sales.api.ts`
   - `frontend/src/features/delivery-reps/components/VanSalesReceiptModal.tsx`
   - `frontend/src/features/delivery-reps/components/VanStoreInventoryModal.tsx`

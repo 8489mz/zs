@@ -5,7 +5,7 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
-import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
+import { formatDailyDocumentNumber, getDailyDocumentPrefix } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
@@ -353,31 +353,45 @@ export class CommercialSubscriptionService {
         digits,
       );
 
-      // Create Sale Record
-      const invNumber = formatDailyDocumentNumber(
-        'SUB-INV',
-        (sub.invoices_count || 0) + 1,
-        new Date(),
-        4,
-        await getTenantTimezone(this.db, tenantId),
-      );
-
       await this.db.transaction().execute(async (trx: any) => {
+        // Allocate a collision-proof, tenant+day-scoped SUB-INV sequence inside
+        // the transaction under a fail-closed advisory lock (no per-subscription
+        // counter collisions; safe for hyphenated prefixes via SUBSTRING).
+        const businessTz = await getTenantTimezone(trx, tenantId);
+        const dailyPrefix = getDailyDocumentPrefix('SUB-INV', now, businessTz);
+        await sql`SELECT pg_advisory_xact_lock(hashtext('daily_seq:sales'), hashtext(${tenantId + ':' + dailyPrefix}))`.execute(
+          trx,
+        );
+        const seqRes = await trx
+          .selectFrom('sales')
+          .select(
+            sql<number>`COALESCE(MAX(
+              CASE WHEN doc_no ~ ${'^' + dailyPrefix + '[0-9]{1,8}$'}
+                   THEN CAST(SUBSTRING(doc_no FROM LENGTH(${dailyPrefix}) + 1) AS INTEGER)
+                   ELSE 0 END
+            ), 0)`.as('last_seq'),
+          )
+          .where('tenant_id', '=', tenantId)
+          .where('doc_no', 'like', `${dailyPrefix}%`)
+          .executeTakeFirst();
+        const invNumber = formatDailyDocumentNumber('SUB-INV', Number(seqRes?.last_seq || 0) + 1, now, 4, businessTz);
+
         const saleInsert = await trx
           .insertInto('sales')
           .values({
             tenant_id: tenantId,
+            account_id: scope.accountId,
             customer_id: sub.customer_id,
             total: totals.grandTotal,
             subtotal: totals.subtotal,
             tax_amount: totals.taxTotal,
             paid_amount: 0,
             payment_type: 'credit',
-            status: 'completed',
+            payment_channel: 'credit',
+            status: 'posted',
             doc_no: invNumber,
-            invoice_number: invNumber,
             order_type: 'retail',
-            notes: `فاتورة دورية آلية لعقد اشتراك رقم: ${sub.contract_number}`,
+            note: `فاتورة دورية آلية لعقد اشتراك رقم: ${sub.contract_number}`,
             created_at: now,
             updated_at: now,
           })

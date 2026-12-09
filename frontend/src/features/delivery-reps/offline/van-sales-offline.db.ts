@@ -1,84 +1,37 @@
 import type { VanActiveTripResponse, VanStockItem, DriverWarehouse, DriverAvailableProduct } from '../api/van-sales.api';
 import type { DriverPortalUser } from '@/shared/api/delivery-reps.api';
-import { requestStoragePersistence } from '@/lib/storage-persistence';
+import {
+  type VanOfflineScope,
+  buildVanOfflineScope,
+  resolveActiveVanOfflineScope,
+  scopedMetaKey,
+} from './van-offline-scope';
+import {
+  STORE_CUSTOMERS,
+  STORE_INVENTORY,
+  STORE_META,
+  STORE_OUTBOX,
+  type OfflineOutboxItem,
+  type RecordSyncFailureOptions,
+  type RecordSyncFailureResult,
+  getLegacyUnscopedOutboxItems,
+  getScopedFailedOutbox,
+  getScopedPendingOutbox,
+  markOutboxItemSynced,
+  openVanOfflineDb as openDb,
+  recordOutboxSyncFailure,
+  resetVanOfflineDbHandle,
+  retryScopedFailedOutboxItem,
+} from './van-offline-outbox';
 
-const DB_NAME = 'zsystems_van_sales_offline_db';
-const DB_VERSION = 1;
+export type { OfflineOutboxItem, RecordSyncFailureOptions, RecordSyncFailureResult };
 
-const STORE_META = 'van_meta';
-const STORE_INVENTORY = 'van_inventory';
-const STORE_CUSTOMERS = 'van_customers';
-const STORE_OUTBOX = 'van_outbox';
-
-export interface OfflineOutboxItem {
-  clientTxId: string;
-  type: 'sale' | 'collection' | 'return' | 'load_requisition';
-  docNo: string;
-  payload: any;
-  createdAt: string;
-  status: 'pending' | 'syncing' | 'synced' | 'failed';
-  errorMessage?: string;
-}
-
-let dbInstance: IDBDatabase | null = null;
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function isIndexedDbSupported(): boolean {
-  return typeof window !== 'undefined' && typeof window.indexedDB !== 'undefined';
-}
-
-function openDb(): Promise<IDBDatabase> {
-  void requestStoragePersistence();
-  if (dbInstance) return Promise.resolve(dbInstance);
-  if (dbPromise) return dbPromise;
-
-  if (!isIndexedDbSupported()) {
-    return Promise.reject(new Error('IndexedDB is not supported in this environment'));
+function requireActiveScope(explicit?: Partial<VanOfflineScope> | null): VanOfflineScope {
+  const scope = resolveActiveVanOfflineScope(explicit);
+  if (!scope) {
+    throw new Error('Cannot access van offline storage without an active tenant session');
   }
-
-  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-
-      if (!db.objectStoreNames.contains(STORE_META)) {
-        db.createObjectStore(STORE_META, { keyPath: 'key' });
-      }
-
-      if (!db.objectStoreNames.contains(STORE_INVENTORY)) {
-        const invStore = db.createObjectStore(STORE_INVENTORY, { keyPath: 'productId' });
-        invStore.createIndex('barcode', 'barcode', { unique: false });
-      }
-
-      if (!db.objectStoreNames.contains(STORE_CUSTOMERS)) {
-        db.createObjectStore(STORE_CUSTOMERS, { keyPath: 'id' });
-      }
-
-      if (!db.objectStoreNames.contains(STORE_OUTBOX)) {
-        const outboxStore = db.createObjectStore(STORE_OUTBOX, { keyPath: 'clientTxId' });
-        outboxStore.createIndex('status', 'status', { unique: false });
-        outboxStore.createIndex('createdAt', 'createdAt', { unique: false });
-      }
-    };
-
-    request.onsuccess = (event) => {
-      dbInstance = (event.target as IDBOpenDBRequest).result;
-      dbInstance.onversionchange = () => {
-        dbInstance?.close();
-        dbInstance = null;
-        dbPromise = null;
-      };
-      resolve(dbInstance);
-    };
-
-    request.onerror = (event) => {
-      dbPromise = null;
-      reject((event.target as IDBOpenDBRequest).error);
-    };
-  });
-
-  return dbPromise;
+  return scope;
 }
 
 function generateClientTxId(): string {
@@ -98,19 +51,48 @@ function getTodayYYMMDD(): string {
 
 export const vanOfflineDb = {
   /**
-   * Save morning/online snapshot of active trip, inventory, and customers.
+   * Resets cached IndexedDB handle for isolated unit tests.
+   */
+  __resetDbForTests: () => {
+    resetVanOfflineDbHandle();
+  },
+
+  /**
+   * Save morning/online snapshot of active trip, inventory, and customers,
+   * strictly isolated per tenant+account scope.
    */
   saveSnapshot: async (data: VanActiveTripResponse, session?: { token: string; rep: DriverPortalUser } | null): Promise<void> => {
     try {
+      const scope = session?.rep
+        ? buildVanOfflineScope({ tenantId: session.rep.tenantId, repId: session.rep.id })
+        : resolveActiveVanOfflineScope();
+      if (!scope) return;
+
       const db = await openDb();
+      // Check if active scope changed so inventory/customer caches never bleed across tenants
+      const checkTx = db.transaction([STORE_META], 'readonly');
+      const lastScopeReq = checkTx.objectStore(STORE_META).get('last_active_scope_key');
+      await new Promise<void>((resolve, reject) => {
+        checkTx.oncomplete = () => resolve();
+        checkTx.onerror = () => reject(checkTx.error);
+      });
+      const prevScopeKey = lastScopeReq.result?.value as string | undefined;
+
       const tx = db.transaction([STORE_META, STORE_INVENTORY, STORE_CUSTOMERS], 'readwrite');
       const metaStore = tx.objectStore(STORE_META);
       const invStore = tx.objectStore(STORE_INVENTORY);
       const custStore = tx.objectStore(STORE_CUSTOMERS);
 
-      metaStore.put({ key: 'active_trip_snapshot', value: data, updatedAt: new Date().toISOString() });
+      if (prevScopeKey && prevScopeKey !== scope.scopeKey) {
+        invStore.clear();
+        custStore.clear();
+      }
+
+      const nowIso = new Date().toISOString();
+      metaStore.put({ key: 'last_active_scope_key', value: scope.scopeKey, updatedAt: nowIso });
+      metaStore.put({ key: scopedMetaKey('active_trip_snapshot', scope), value: data, scopeKey: scope.scopeKey, updatedAt: nowIso });
       if (session) {
-        metaStore.put({ key: 'offline_session', value: session, updatedAt: new Date().toISOString() });
+        metaStore.put({ key: scopedMetaKey('offline_session', scope), value: session, scopeKey: scope.scopeKey, updatedAt: nowIso });
       }
 
       // Populate inventory
@@ -138,17 +120,24 @@ export const vanOfflineDb = {
   },
 
   /**
-   * Retrieve active trip when offline, hydrating latest local inventory & customers.
+   * Retrieve active trip when offline, hydrating latest local inventory & customers
+   * strictly for the currently authenticated tenant scope.
    */
-  getOfflineActiveTrip: async (): Promise<VanActiveTripResponse | null> => {
+  getOfflineActiveTrip: async (explicitScope?: Partial<VanOfflineScope> | null): Promise<VanActiveTripResponse | null> => {
     try {
+      const scope = resolveActiveVanOfflineScope(explicitScope);
+      if (!scope) return null;
+
       const db = await openDb();
       const tx = db.transaction([STORE_META, STORE_INVENTORY, STORE_CUSTOMERS], 'readonly');
       const metaStore = tx.objectStore(STORE_META);
       const invStore = tx.objectStore(STORE_INVENTORY);
       const custStore = tx.objectStore(STORE_CUSTOMERS);
 
-      const snapReq = metaStore.get('active_trip_snapshot');
+      const scopedSnapReq = metaStore.get(scopedMetaKey('active_trip_snapshot', scope));
+      const lastScopeReq = metaStore.get('last_active_scope_key');
+      const legacySnapReq = metaStore.get('active_trip_snapshot');
+      const legacySessionReq = metaStore.get('offline_session');
       const invReq = invStore.getAll();
       const custReq = custStore.getAll();
 
@@ -157,11 +146,24 @@ export const vanOfflineDb = {
         tx.onerror = () => reject(tx.error);
       });
 
-      const snapshot = snapReq.result?.value as VanActiveTripResponse | undefined;
+      let snapshot = scopedSnapReq.result?.value as VanActiveTripResponse | undefined;
+      let canUseSharedStores = lastScopeReq.result?.value === scope.scopeKey;
+
+      if (!snapshot && legacySnapReq.result?.value) {
+        const legacyRep = legacySessionReq.result?.value?.rep as DriverPortalUser | undefined;
+        const legacyOwned =
+          legacyRep?.tenantId === scope.tenantId &&
+          (scope.repId == null || Number(legacyRep.id) === scope.repId);
+        if (legacyOwned) {
+          snapshot = legacySnapReq.result.value as VanActiveTripResponse;
+          canUseSharedStores = !lastScopeReq.result?.value || lastScopeReq.result.value === scope.scopeKey;
+        }
+      }
+
       if (!snapshot) return null;
 
-      const localInventory = (invReq.result || []) as VanStockItem[];
-      const localCustomers = custReq.result || [];
+      const localInventory = canUseSharedStores ? ((invReq.result || []) as VanStockItem[]) : [];
+      const localCustomers = canUseSharedStores ? (custReq.result || []) : [];
 
       return {
         ...snapshot,
@@ -220,14 +222,17 @@ export const vanOfflineDb = {
   /**
    * Save itinerary list for offline browsing in VanItineraryTab.
    */
-  saveItinerary: async (itinerary: any[]): Promise<void> => {
+  saveItinerary: async (itinerary: any[], explicitScope?: Partial<VanOfflineScope> | null): Promise<void> => {
     try {
+      const scope = resolveActiveVanOfflineScope(explicitScope);
+      if (!scope) return;
       const db = await openDb();
       const tx = db.transaction([STORE_META], 'readwrite');
       const metaStore = tx.objectStore(STORE_META);
       metaStore.put({
-        key: 'itinerary_cache',
+        key: scopedMetaKey('itinerary_cache', scope),
         value: itinerary,
+        scopeKey: scope.scopeKey,
         updatedAt: new Date().toISOString(),
       });
       await new Promise<void>((resolve, reject) => {
@@ -240,14 +245,16 @@ export const vanOfflineDb = {
   },
 
   /**
-   * Retrieve cached itinerary list when offline.
+   * Retrieve cached itinerary list when offline, scoped to active tenant.
    */
-  getItinerary: async (): Promise<any[]> => {
+  getItinerary: async (explicitScope?: Partial<VanOfflineScope> | null): Promise<any[]> => {
     try {
+      const scope = resolveActiveVanOfflineScope(explicitScope);
+      if (!scope) return [];
       const db = await openDb();
       const tx = db.transaction([STORE_META], 'readonly');
       const metaStore = tx.objectStore(STORE_META);
-      const req = metaStore.get('itinerary_cache');
+      const req = metaStore.get(scopedMetaKey('itinerary_cache', scope));
       await new Promise<void>((resolve, reject) => {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
@@ -282,6 +289,7 @@ export const vanOfflineDb = {
     deliveryProofPhoto?: string;
     cartonsCount?: number;
   }): Promise<{ docNo: string; clientTxId: string; total: number }> => {
+    const scope = requireActiveScope();
     const db = await openDb();
     const tx = db.transaction([STORE_META], 'readonly');
     const metaStore = tx.objectStore(STORE_META);
@@ -294,9 +302,10 @@ export const vanOfflineDb = {
     // the rep actually made it.
     const createdAt = new Date().toISOString();
 
-    // Get & increment local invoice counter
-    const seqReq = metaStore.get('offline_sale_seq');
-    const snapReq = metaStore.get('active_trip_snapshot');
+    const seqKey = scopedMetaKey('offline_sale_seq', scope);
+    const snapKey = scopedMetaKey('active_trip_snapshot', scope);
+    const seqReq = metaStore.get(seqKey);
+    const snapReq = metaStore.get(snapKey);
 
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
@@ -321,7 +330,7 @@ export const vanOfflineDb = {
     const custStore2 = tx2.objectStore(STORE_CUSTOMERS);
     const outboxStore2 = tx2.objectStore(STORE_OUTBOX);
 
-    metaStore2.put({ key: 'offline_sale_seq', value: currentSeq });
+    metaStore2.put({ key: seqKey, value: currentSeq });
 
     // Decrement local inventory
     for (const item of params.items) {
@@ -368,7 +377,7 @@ export const vanOfflineDb = {
 
       const updatedSales = [newSaleEntry, ...(snapshot.sales || [])];
       metaStore2.put({
-        key: 'active_trip_snapshot',
+        key: snapKey,
         value: {
           ...snapshot,
           trip: updatedTrip,
@@ -378,7 +387,7 @@ export const vanOfflineDb = {
       });
     }
 
-    // Queue in Outbox
+    // Queue in Outbox (strictly stamped with active tenant scope)
     const outboxItem: OfflineOutboxItem = {
       clientTxId,
       type: 'sale',
@@ -386,6 +395,11 @@ export const vanOfflineDb = {
       payload: { ...params, docNo, clientTxId, total, paidAmount, offlineCreatedAt: createdAt },
       createdAt,
       status: 'pending',
+      attempts: 0,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      repId: scope.repId,
+      scopeKey: scope.scopeKey,
     };
     outboxStore2.put(outboxItem);
 
@@ -409,6 +423,7 @@ export const vanOfflineDb = {
     gpsLat?: number;
     gpsLng?: number;
   }): Promise<{ docNo: string; clientTxId: string }> => {
+    const scope = requireActiveScope();
     const db = await openDb();
     const tx = db.transaction([STORE_META], 'readonly');
     const metaStore = tx.objectStore(STORE_META);
@@ -419,8 +434,10 @@ export const vanOfflineDb = {
     // outbox createdAt AND the payload's offlineCreatedAt.
     const createdAt = new Date().toISOString();
 
-    const seqReq = metaStore.get('offline_col_seq');
-    const snapReq = metaStore.get('active_trip_snapshot');
+    const seqKey = scopedMetaKey('offline_col_seq', scope);
+    const snapKey = scopedMetaKey('active_trip_snapshot', scope);
+    const seqReq = metaStore.get(seqKey);
+    const snapReq = metaStore.get(snapKey);
 
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
@@ -435,7 +452,7 @@ export const vanOfflineDb = {
     const custStore2 = tx2.objectStore(STORE_CUSTOMERS);
     const outboxStore2 = tx2.objectStore(STORE_OUTBOX);
 
-    metaStore2.put({ key: 'offline_col_seq', value: currentSeq });
+    metaStore2.put({ key: seqKey, value: currentSeq });
 
     // Decrement customer debt
     const custGetReq = custStore2.get(params.customerId);
@@ -465,7 +482,7 @@ export const vanOfflineDb = {
       };
       const updatedCols = [newColEntry, ...(snapshot.collections || [])];
       metaStore2.put({
-        key: 'active_trip_snapshot',
+        key: snapKey,
         value: {
           ...snapshot,
           trip: updatedTrip,
@@ -481,6 +498,11 @@ export const vanOfflineDb = {
       payload: { ...params, docNo, clientTxId, offlineCreatedAt: createdAt },
       createdAt,
       status: 'pending',
+      attempts: 0,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      repId: scope.repId,
+      scopeKey: scope.scopeKey,
     });
 
     await new Promise<void>((resolve, reject) => {
@@ -509,6 +531,7 @@ export const vanOfflineDb = {
     items: Array<{ productId: number; qty: number; unitPrice: number; saleItemId?: number }>;
     notes?: string;
   }): Promise<{ docNo: string; clientTxId: string; totalAmount: number }> => {
+    const scope = requireActiveScope();
     const db = await openDb();
     const tx = db.transaction([STORE_META], 'readonly');
     const metaStore = tx.objectStore(STORE_META);
@@ -519,8 +542,10 @@ export const vanOfflineDb = {
     // outbox createdAt AND the payload's offlineCreatedAt.
     const createdAt = new Date().toISOString();
 
-    const seqReq = metaStore.get('offline_ret_seq');
-    const snapReq = metaStore.get('active_trip_snapshot');
+    const seqKey = scopedMetaKey('offline_ret_seq', scope);
+    const snapKey = scopedMetaKey('active_trip_snapshot', scope);
+    const seqReq = metaStore.get(seqKey);
+    const snapReq = metaStore.get(snapKey);
 
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
@@ -536,7 +561,7 @@ export const vanOfflineDb = {
     const invStore2 = tx2.objectStore(STORE_INVENTORY);
     const outboxStore2 = tx2.objectStore(STORE_OUTBOX);
 
-    metaStore2.put({ key: 'offline_ret_seq', value: currentSeq });
+    metaStore2.put({ key: seqKey, value: currentSeq });
 
     for (const item of params.items) {
       const getReq = invStore2.get(item.productId);
@@ -561,7 +586,7 @@ export const vanOfflineDb = {
       };
       const updatedReturns = [newRetEntry, ...(snapshot.returns || [])];
       metaStore2.put({
-        key: 'active_trip_snapshot',
+        key: snapKey,
         value: {
           ...snapshot,
           returns: updatedReturns,
@@ -576,6 +601,11 @@ export const vanOfflineDb = {
       payload: { ...params, returnDocNo: docNo, clientTxId, totalAmount, offlineCreatedAt: createdAt },
       createdAt,
       status: 'pending',
+      attempts: 0,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      repId: scope.repId,
+      scopeKey: scope.scopeKey,
     });
 
     await new Promise<void>((resolve, reject) => {
@@ -586,85 +616,37 @@ export const vanOfflineDb = {
     return { docNo, clientTxId, totalAmount };
   },
 
-  /**
-   * Get all pending items in outbox waiting for sync.
-   */
-  getPendingOutbox: async (): Promise<OfflineOutboxItem[]> => {
-    try {
-      const db = await openDb();
-      const tx = db.transaction([STORE_OUTBOX], 'readonly');
-      const outboxStore = tx.objectStore(STORE_OUTBOX);
-      const req = outboxStore.getAll();
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-      const items = (req.result || []) as OfflineOutboxItem[];
-      return items.filter((item) => item.status === 'pending' || item.status === 'failed');
-    } catch {
-      return [];
-    }
+  getPendingOutbox: (explicitScope?: Partial<VanOfflineScope> | null): Promise<OfflineOutboxItem[]> =>
+    getScopedPendingOutbox(explicitScope),
+
+  getFailedOutbox: (explicitScope?: Partial<VanOfflineScope> | null): Promise<OfflineOutboxItem[]> =>
+    getScopedFailedOutbox(explicitScope),
+
+  getLegacyUnscopedOutbox: (): Promise<OfflineOutboxItem[]> => getLegacyUnscopedOutboxItems(),
+
+  markSynced: (clientTxId: string, serverDocNo?: string): Promise<void> =>
+    markOutboxItemSynced(clientTxId, serverDocNo),
+
+  recordSyncFailure: (
+    clientTxId: string,
+    options: RecordSyncFailureOptions,
+  ): Promise<RecordSyncFailureResult> => recordOutboxSyncFailure(clientTxId, options),
+
+  markSyncFailed: async (clientTxId: string, errorMessage: string, httpStatus?: number): Promise<void> => {
+    await recordOutboxSyncFailure(clientTxId, {
+      errorMessage,
+      httpStatus,
+      nonRetryable: true,
+    });
   },
 
-  /**
-   * Mark an outbox item as successfully synced to server.
-   */
-  markSynced: async (clientTxId: string, serverDocNo?: string): Promise<void> => {
-    try {
-      const db = await openDb();
-      const tx = db.transaction([STORE_OUTBOX], 'readwrite');
-      const outboxStore = tx.objectStore(STORE_OUTBOX);
-      const getReq = outboxStore.get(clientTxId);
-      getReq.onsuccess = () => {
-        const item = getReq.result as OfflineOutboxItem | undefined;
-        if (item) {
-          outboxStore.put({
-            ...item,
-            status: 'synced',
-            docNo: serverDocNo || item.docNo,
-          });
-        }
-      };
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-    } catch (err) {
-      console.warn('[VanOfflineDB] Failed to mark synced:', err);
-    }
-  },
+  retryFailedOutboxItem: (
+    clientTxId: string,
+    explicitScope?: Partial<VanOfflineScope> | null,
+  ): Promise<boolean> => retryScopedFailedOutboxItem(clientTxId, explicitScope),
 
-  /**
-   * Mark an outbox item as failed during sync attempt.
-   */
-  markSyncFailed: async (clientTxId: string, errorMessage: string): Promise<void> => {
-    try {
-      const db = await openDb();
-      const tx = db.transaction([STORE_OUTBOX], 'readwrite');
-      const outboxStore = tx.objectStore(STORE_OUTBOX);
-      const getReq = outboxStore.get(clientTxId);
-      getReq.onsuccess = () => {
-        const item = getReq.result as OfflineOutboxItem | undefined;
-        if (item) {
-          outboxStore.put({
-            ...item,
-            status: 'failed',
-            errorMessage,
-          });
-        }
-      };
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-    } catch {}
-  },
-
-  /**
-   * Count how many items are waiting to sync.
-   */
-  getPendingCount: async (): Promise<number> => {
-    const pending = await vanOfflineDb.getPendingOutbox();
+  getPendingCount: async (explicitScope?: Partial<VanOfflineScope> | null): Promise<number> => {
+    const pending = await getScopedPendingOutbox(explicitScope);
     return pending.length;
   },
 
@@ -759,6 +741,7 @@ export const vanOfflineDb = {
     items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
     notes?: string;
   }): Promise<{ ok: boolean; docNo: string; requisitionId: number; isOffline: boolean }> => {
+    const scope = requireActiveScope();
     const db = await openDb();
     const tx = db.transaction([STORE_OUTBOX], 'readwrite');
     const outboxStore = tx.objectStore(STORE_OUTBOX);
@@ -769,7 +752,7 @@ export const vanOfflineDb = {
     const dd = String(now.getDate()).padStart(2, '0');
     const randSeq = Math.floor(1000 + Math.random() * 9000);
     const docNo = `REQ-OFF-${yy}${mm}${dd}-${randSeq}`;
-    const clientTxId = crypto.randomUUID();
+    const clientTxId = generateClientTxId();
 
     const outboxItem: OfflineOutboxItem = {
       clientTxId,
@@ -778,6 +761,11 @@ export const vanOfflineDb = {
       payload,
       createdAt: now.toISOString(),
       status: 'pending',
+      attempts: 0,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      repId: scope.repId,
+      scopeKey: scope.scopeKey,
     };
 
     outboxStore.put(outboxItem);
