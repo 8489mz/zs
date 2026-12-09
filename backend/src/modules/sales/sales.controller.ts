@@ -86,6 +86,7 @@ export class SalesController {
 
   @Put(['sales/:id', 'v1/sales/:id'])
   @RequirePermissions('canEditInvoices')
+  @UseInterceptors(IdempotencyInterceptor)
   updateSale(
     @Param('id', ParseIntPipe) id: number,
     @Body() payload: UpsertSaleDto,
@@ -100,6 +101,7 @@ export class SalesController {
   // with the complete new leg set, a reason, and a manager PIN.
   @Post(['sales/:id/payment-adjustment', 'v1/sales/:id/payment-adjustment'])
   @RequirePermissions('canEditInvoices')
+  @UseInterceptors(IdempotencyInterceptor)
   adjustSalePayments(
     @Param('id', ParseIntPipe) id: number,
     @Body() payload: AdjustSalePaymentsDto,

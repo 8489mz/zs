@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 import { unwrapArray, type PaginationMeta } from '@/lib/api/contracts';
 import type { CashierShift } from '@/types/domain';
 import { buildQueryString } from '@/lib/query-string';
@@ -91,7 +92,7 @@ export const cashDrawerApi = {
       headers,
     }),
   movement: (id: string, payload: unknown) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/cash-movement`, { method: 'POST', body: JSON.stringify(payload) }),
-  reverseMovement: (id: string, movementId: number, payload?: { reason?: string }) =>
+  reverseMovement: (id: string, movementId: number, payload?: { reason?: string }, idempotencyKey?: string) =>
     http<{
       ok: boolean;
       movementId: number;
@@ -102,8 +103,9 @@ export const cashDrawerApi = {
     }>(`/api/cashier-shifts/${id}/cash-movements/${movementId}/reverse`, {
       method: 'POST',
       body: JSON.stringify(payload || {}),
+      headers: buildIdempotencyHeaders(idempotencyKey),
     }),
-  close: (id: string, payload: unknown) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/close`, { method: 'POST', body: JSON.stringify(payload) }),
-  reviewClose: (id: string, payload: unknown) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/review-close`, { method: 'POST', body: JSON.stringify(payload) }),
+  close: (id: string, payload: unknown, idempotencyKey?: string) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/close`, { method: 'POST', body: JSON.stringify(payload), headers: buildIdempotencyHeaders(idempotencyKey) }),
+  reviewClose: (id: string, payload: unknown, idempotencyKey?: string) => http<{ ok: boolean; cashierShifts: CashierShift[] }>(`/api/cashier-shifts/${id}/review-close`, { method: 'POST', body: JSON.stringify(payload), headers: buildIdempotencyHeaders(idempotencyKey) }),
   getSoldItems: (id: string) => http<ShiftSoldItemsResponse>(`/api/cashier-shifts/${id}/sold-items`),
 };

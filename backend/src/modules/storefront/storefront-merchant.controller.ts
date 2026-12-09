@@ -11,6 +11,7 @@ import {
   Query,
   Req,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { StorefrontService } from './storefront.service';
 import { StorefrontReservationSchedulerService } from './services/storefront-reservation-scheduler.service';
@@ -22,6 +23,7 @@ import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { RequireAnyPermission } from '../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
+import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
 import { UpdateStorefrontSettingsDto } from './dto/update-storefront-settings.dto';
 import { CreateCouponDto, UpdateCouponDto } from './dto/coupon.dto';
 import { CreateDeliveryZoneDto, UpdateDeliveryZoneDto } from './dto/delivery-zone.dto';
@@ -101,6 +103,7 @@ export class StorefrontMerchantController {
   }
 
   @Post('orders/:id/convert-to-sale')
+  @UseInterceptors(IdempotencyInterceptor)
   convertToSale(
     @Param('id', ParseIntPipe) id: number,
     @Body('deliveryRepId') deliveryRepId: number | undefined,

@@ -6,6 +6,7 @@ import { toast } from '@/shared/components/system-alert';
 import { arCollectionsApi, type ArCollectionCaseItem } from '../../api/ar-collections.api';
 import { CalendarIcon, ClockIcon } from '@/shared/components/icons/AppIcons';
 import { todayLocalDateKey } from '@/lib/format';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface ArPromiseToPayModalProps {
   open: boolean;
@@ -25,6 +26,7 @@ export const ArPromiseToPayModal: React.FC<ArPromiseToPayModalProps> = ({
   const [promisedAmount, setPromisedAmount] = useState<number>(0);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const idempotency = useStableIdempotencyKey();
 
   useEffect(() => {
     if (caseItem) {
@@ -54,10 +56,14 @@ export const ArPromiseToPayModal: React.FC<ArPromiseToPayModalProps> = ({
 
     setIsSubmitting(true);
     try {
-      await arCollectionsApi.recordPromiseToPay(caseItem.id, {
+      const body = {
         promisedDate,
         promisedAmount,
         notes: notes.trim() || undefined,
+      };
+      await idempotency.run((key) => arCollectionsApi.recordPromiseToPay(caseItem.id, body, key), {
+        scope: `ar-collections:promise:${caseItem.id}`,
+        fingerprint: JSON.stringify(body),
       });
 
       toast.success(`تم تسجيل تعهد السداد للعميل ${caseItem.customer_name} بنجاح.`);

@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 import { getDriverAuthHeaders } from './van-sales-driver-auth';
 import type { RepTargetMetrics } from './van-sales-types-a';
 import type {
@@ -315,7 +316,7 @@ export const vanDriverCoreApi = {
     activeVisitCustomerId?: number;
     notes?: string;
     supervisorPin?: string;
-  }): Promise<{
+  }, idempotencyKey?: string): Promise<{
     ok: boolean;
     tripId: number;
     expectedCash: number;
@@ -351,7 +352,7 @@ export const vanDriverCoreApi = {
   }> => {
     return http('/api/driver-portal/van-sales/trips/settle', {
       method: 'POST',
-      headers: getDriverAuthHeaders(),
+      headers: buildIdempotencyHeaders(idempotencyKey, getDriverAuthHeaders()),
       body: JSON.stringify(payload),
     });
   },

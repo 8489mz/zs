@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { toast } from '@/shared/components/system-alert';
 import { arCollectionsApi, type ArCollectionCaseItem } from '../../api/ar-collections.api';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface ArInteractionLogModalProps {
   open: boolean;
@@ -27,6 +28,7 @@ export const ArInteractionLogModal: FC<ArInteractionLogModalProps> = ({
   const [promisedAmount, setPromisedAmount] = useState<number>(0);
   const [nextFollowupDate, setNextFollowupDate] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const idempotency = useStableIdempotencyKey();
 
   const interactionTypeOptions = [
     { value: 'call', label: 'اتصال هاتفي' },
@@ -63,13 +65,17 @@ export const ArInteractionLogModal: FC<ArInteractionLogModalProps> = ({
 
     setIsSubmitting(true);
     try {
-      await arCollectionsApi.logInteraction(caseItem.id, {
+      const body = {
         interactionType,
         resultStatus,
         details: details.trim(),
         promisedDate: promisedDate || undefined,
         promisedAmount: promisedAmount > 0 ? promisedAmount : undefined,
         nextFollowupDate: nextFollowupDate || undefined,
+      };
+      await idempotency.run((key) => arCollectionsApi.logInteraction(caseItem.id, body, key), {
+        scope: `ar-collections:log:${caseItem.id}`,
+        fingerprint: JSON.stringify(body),
       });
 
       toast.success('تم توثيق إجراء التحصيل وتحديث سجل المتابعة.');

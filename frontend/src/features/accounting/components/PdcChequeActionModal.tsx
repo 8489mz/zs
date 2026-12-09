@@ -8,6 +8,7 @@ import { CustomSelect } from '@/shared/ui/custom-select';
 import { FileTextIcon, CalendarIcon, AlertTriangleIcon } from '@/shared/components/icons/AppIcons';
 import { formatCurrency, todayLocalDateKey } from '@/lib/format';
 import { pdcChequesApi, type PdcCheque } from '../api/accounting.api';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 export type PdcActionType = 'deposit' | 'collect' | 'clear' | 'bounce' | 'endorse' | 'return' | null;
 
@@ -43,6 +44,7 @@ export function PdcChequeActionModal({
 }: PdcChequeActionModalProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const serverClock = useServerClock(serverTime, serverTimezone);
   const [actionDate, setActionDate] = useState(() => todayLocalDateKey());
   const [bouncedReason, setBouncedReason] = useState('عدم كفاية الرصيد');
@@ -67,7 +69,10 @@ export function PdcChequeActionModal({
 
   const updateStatusMutation = useMutation({
     mutationFn: ({ id, payload }: { id: number; payload: any }) =>
-      pdcChequesApi.updateStatus(id, payload),
+      idempotency.run((key) => pdcChequesApi.updateStatus(id, payload, key), {
+        scope: `accounting:cheque-status:${id}`,
+        fingerprint: JSON.stringify(payload),
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['pdc-cheques-list'] });
       void queryClient.invalidateQueries({ queryKey: ['pdc-cheques-stats'] });

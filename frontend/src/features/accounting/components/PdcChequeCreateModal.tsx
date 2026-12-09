@@ -8,6 +8,7 @@ import { CustomSelect } from '@/shared/ui/custom-select';
 import { FileTextIcon, DollarSignIcon } from '@/shared/components/icons/AppIcons';
 import { pdcChequesApi, type ChequeType, type CreatePdcChequePayload } from '../api/accounting.api';
 import { todayLocalDateKey } from '@/lib/format';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 export interface PdcChequeCreateModalProps {
   open: boolean;
@@ -47,6 +48,7 @@ export function PdcChequeCreateModal({
 }: PdcChequeCreateModalProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const { currencyCode } = useSystemCurrency();
   const [newCheque, setNewCheque] = useState<CreatePdcChequePayload>(() => getInitialState(chequeType, currencyCode));
 
@@ -57,7 +59,11 @@ export function PdcChequeCreateModal({
   }, [open, chequeType, currencyCode]);
 
   const createMutation = useMutation({
-    mutationFn: (payload: CreatePdcChequePayload) => pdcChequesApi.create(payload),
+    mutationFn: (payload: CreatePdcChequePayload) =>
+      idempotency.run((key) => pdcChequesApi.create(payload, key), {
+        scope: `accounting:cheque-create:${payload.type}`,
+        fingerprint: JSON.stringify(payload),
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['pdc-cheques-list'] });
       void queryClient.invalidateQueries({ queryKey: ['pdc-cheques-stats'] });

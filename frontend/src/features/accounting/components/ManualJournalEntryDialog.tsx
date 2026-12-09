@@ -12,6 +12,7 @@ import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { accountingApi, type AccountingAccount } from '../api/accounting.api';
 import { costCentersApi, type CostCenterRecord } from '../api/cost-centers.api';
 import { PlusIcon, Trash2Icon, FileTextIcon, CalculatorIcon, ScaleIcon } from '@/shared/components/icons/AppIcons';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface JournalLineRow {
   id: string;
@@ -70,6 +71,7 @@ export function ManualJournalEntryDialog({ open, onClose, onSuccess, serverTime,
   const [cashFlowCategory, setCashFlowCategory] = useState<'' | 'operating' | 'investing' | 'financing'>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
 
   const [lines, setLines] = useState<JournalLineRow[]>([
     createEmptyRow(),
@@ -143,12 +145,16 @@ export function ManualJournalEntryDialog({ open, onClose, onSuccess, serverTime,
         credit: parseMoney(l.credit),
       }));
 
-      return accountingApi.createJournalEntry({
+      const body = {
         entryDate,
         cashFlowCategory: cashFlowCategory || undefined,
         description: description.trim(),
         reference: reference.trim() || undefined,
         lines: payloadLines,
+      };
+      return idempotency.run((key) => accountingApi.createJournalEntry(body, key), {
+        scope: 'accounting:manual-je',
+        fingerprint: JSON.stringify(body),
       });
     },
     onSuccess: (res) => {

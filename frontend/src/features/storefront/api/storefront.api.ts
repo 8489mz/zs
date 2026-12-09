@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 import type { ModifierGroup, ModifierOption } from '@/shared/api/addons.api';
 import { roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
 import {
@@ -652,12 +653,13 @@ export const storefrontApi = {
       body: JSON.stringify({ reference }),
     }),
 
-  convertToSale: (id: number, deliveryRepId?: number) =>
+  convertToSale: (id: number, deliveryRepId?: number, idempotencyKey?: string) =>
     http<{ ok: boolean; saleId: number; sale: any; message?: string; customerName?: string; isNewCustomer?: boolean; deliveryRepName?: string }>(
       `/api/storefront/admin/orders/${id}/convert-to-sale`,
       {
         method: 'POST',
         body: JSON.stringify({ deliveryRepId }),
+        headers: buildIdempotencyHeaders(idempotencyKey),
       }
     ),
 

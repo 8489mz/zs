@@ -10,6 +10,7 @@ import { DeliveryOrderCard } from '../components/DeliveryOrderCard';
 import { DeliveryDriverHeader } from '../components/DeliveryDriverHeader';
 import { PackageIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface OfflineQueueItem {
   orderId: number;
@@ -23,6 +24,7 @@ interface OfflineQueueItem {
 export function DeliveryDriverMobilePage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const [selectedRepId, setSelectedRepId] = useState<number>(() => {
     return Number(localStorage.getItem('z_active_delivery_rep_id')) || 1;
   });
@@ -79,7 +81,10 @@ export function DeliveryDriverMobilePage() {
   // Mutations
   const settleMutation = useMutation({
     mutationFn: ({ orderId, payload }: { orderId: number; payload?: SettleOrderPayload }) =>
-      deliveryRepsApi.settleOrder(orderId, payload),
+      idempotency.run((key) => deliveryRepsApi.settleOrder(orderId, payload, key), {
+        scope: `driver-mobile:settle:${orderId}`,
+        fingerprint: JSON.stringify(payload || {}),
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['delivery-rep-orders'] });
       setActiveSettleOrder(null);
@@ -113,10 +118,14 @@ export function DeliveryDriverMobilePage() {
 
     for (const item of queue) {
       try {
-        await deliveryRepsApi.settleOrder(item.orderId, {
+        const body = {
           signatureDataUrl: item.deliverySignature,
           proofPhotoUrl: item.deliveryPhotoUrl,
           notes: item.deliveryNotes,
+        };
+        await idempotency.run((key) => deliveryRepsApi.settleOrder(item.orderId, body, key), {
+          scope: `driver-mobile:offline-settle:${item.orderId}`,
+          fingerprint: JSON.stringify(body),
         });
       } catch (e) {
         remaining.push(item);

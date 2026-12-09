@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/button';
 import { goodsReceiptsApi, type GoodsReceiptRecord } from '../api/goods-receipts.api';
 import { toast } from '@/shared/components/system-alert';
 import { formatDate } from '@/lib/format';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface GoodsReceiptsListModalProps {
   open: boolean;
@@ -23,6 +24,7 @@ export const GoodsReceiptsListModal: React.FC<GoodsReceiptsListModalProps> = ({
   const [search, setSearch] = useState('');
   const [selectedReceipt, setSelectedReceipt] = useState<GoodsReceiptRecord | null>(null);
   const [isPosting, setIsPosting] = useState<number | null>(null);
+  const idempotency = useStableIdempotencyKey();
 
   const fetchReceipts = async () => {
     try {
@@ -49,7 +51,7 @@ export const GoodsReceiptsListModal: React.FC<GoodsReceiptsListModalProps> = ({
   const handlePost = async (id: number) => {
     try {
       setIsPosting(id);
-      await goodsReceiptsApi.post(id);
+      await idempotency.run((key) => goodsReceiptsApi.post(id, key), { scope: `grn:post:${id}` });
       toast.success('تم ترحيل إذن الاستلام وتغذية المخزون وقيد GRNI بنجاح.');
       await fetchReceipts();
       if (selectedReceipt?.id === id) {

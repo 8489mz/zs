@@ -494,6 +494,7 @@
     "test/critical/p3a-partner-ledger-writer.spec.ts",
     "test/critical/p3b-cashier-shift-writer.spec.ts",
     "test/critical/p3c-treasury-transaction-writer.spec.ts",
+    "test/critical/tier1-idempotency-coverage-4a.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }

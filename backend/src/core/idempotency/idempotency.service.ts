@@ -1,8 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { Database } from '../../database/database.types';
 import { KYSELY_DB } from '../../database/database.constants';
 import { AppError } from '../../common/errors/app-error';
+import { idempotencyStorage } from './idempotency.context';
 import * as crypto from 'crypto';
 
 export interface IdempotencyReservation {
@@ -40,6 +41,8 @@ export interface IdempotencyReviewItem {
 
 @Injectable()
 export class IdempotencyService {
+  private readonly logger = new Logger(IdempotencyService.name);
+
   constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
 
   /**
@@ -527,5 +530,99 @@ export class IdempotencyService {
       responsePayload,
       updatedAt: new Date(record.updated_at),
     };
+  }
+
+  /**
+   * Executes an async handler under optional x-idempotency-key protection for
+   * non-SessionAuth routes (e.g. driver-portal JWT endpoints) using the exact
+   * same reserve/finalize/failure semantics as IdempotencyInterceptor.
+   * Backward-compatible: when idempotencyKey is omitted or blank, executes directly.
+   */
+  async executeIdempotent<T>(
+    params: {
+      tenantId: string;
+      accountId: string;
+      idempotencyKey?: string;
+      operationType: string;
+      payload?: unknown;
+      pathParams?: Record<string, unknown>;
+      createdByUserId?: number;
+    },
+    handler: () => Promise<T>,
+  ): Promise<T> {
+    const cleanKey = typeof params.idempotencyKey === 'string' ? params.idempotencyKey.trim() : '';
+    if (!cleanKey) {
+      return handler();
+    }
+
+    const reservation: IdempotencyReservation = {
+      tenantId: params.tenantId || '',
+      accountId: params.accountId || '',
+      idempotencyKey: cleanKey,
+      operationType: params.operationType,
+      requestHash: this.generateRequestHash(params.payload, params.pathParams),
+      createdByUserId: params.createdByUserId,
+    };
+
+    const existingResult = await this.reserveOperation(reservation);
+    if (existingResult) {
+      if (existingResult.status === 'committed') {
+        return existingResult.responsePayload as T;
+      }
+      if (existingResult.status === 'failed') {
+        const stored = existingResult.responsePayload;
+        const storedBody =
+          stored && typeof stored === 'object'
+            ? { ...stored, code: stored.code || existingResult.errorCode }
+            : { message: stored || 'Operation previously failed', code: existingResult.errorCode };
+        throw new HttpException(storedBody, HttpStatus.BAD_REQUEST);
+      }
+      if (existingResult.status === 'processing') {
+        throw new ConflictException('Operation is currently processing');
+      }
+      if (existingResult.status === 'recovery_required') {
+        throw new HttpException('Operation requires manual recovery', HttpStatus.UNPROCESSABLE_ENTITY);
+      }
+    }
+
+    return idempotencyStorage.run(
+      { idempotencyKey: cleanKey, operationType: params.operationType, accountId: reservation.accountId },
+      async () => {
+        try {
+          const result = await handler();
+          try {
+            await this.finalizeIfStillProcessing(reservation, result);
+          } catch (finalizeErr: any) {
+            this.logger.error(
+              `Idempotency finalize failed for key=${reservation.idempotencyKey} operation=${reservation.operationType}: ${finalizeErr?.message || finalizeErr}`,
+            );
+            try {
+              await this.markRecoveryRequired(reservation, 'IDEMPOTENCY_FINALIZE_FAILED');
+            } catch (markErr: any) {
+              this.logger.error(
+                `Idempotency recovery marking failed for key=${reservation.idempotencyKey}: ${markErr?.message || markErr}`,
+              );
+            }
+          }
+          return result;
+        } catch (err: any) {
+          const errorCode = err && (err.code || err.name) ? String(err.code || err.name) : 'UNKNOWN_ERROR';
+          const rawPayload =
+            typeof err?.getResponse === 'function'
+              ? err.getResponse()
+              : { message: err?.message || 'Operation failed' };
+          const errorPayload =
+            rawPayload && typeof rawPayload === 'object'
+              ? { ...rawPayload, code: rawPayload.code || errorCode }
+              : { message: String(rawPayload), code: errorCode };
+          try {
+            await this.recordFailure(reservation, errorCode, errorPayload);
+          } catch {
+            // Keep the original error visible to the caller.
+          }
+          throw err;
+        }
+      },
+    );
   }
 }

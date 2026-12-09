@@ -52,7 +52,13 @@ export class IdempotencyInterceptor implements NestInterceptor {
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const request = context.switchToHttp().getRequest<RequestWithAuth>();
-    const idempotencyKey = request.headers['x-idempotency-key'] as string;
+    const rawHeader = request.headers['x-idempotency-key'];
+    const idempotencyKey =
+      typeof rawHeader === 'string'
+        ? rawHeader.trim()
+        : Array.isArray(rawHeader)
+          ? String(rawHeader[0] || '').trim()
+          : '';
 
     // Only apply if key is provided and user is authenticated
     if (!idempotencyKey || !request.authContext) {

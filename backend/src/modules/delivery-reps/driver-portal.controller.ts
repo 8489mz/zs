@@ -1,10 +1,14 @@
-import { Body, Controller, Get, Headers, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Optional, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { IdempotencyService } from '../../core/idempotency/idempotency.service';
 import { DeliveryRepsService } from './delivery-reps.service';
 import { DriverChangePinDto, DriverLoginDto, DriverSettleOrderDto } from './dto/driver-portal.dto';
 
 @Controller(['api/driver-portal', 'api/v1/driver-portal'])
 export class DriverPortalController {
-  constructor(private readonly service: DeliveryRepsService) {}
+  constructor(
+    private readonly service: DeliveryRepsService,
+    @Optional() private readonly idempotencyService?: IdempotencyService,
+  ) {}
 
   @Post('login')
   login(@Body() body: DriverLoginDto) {
@@ -52,9 +56,24 @@ export class DriverPortalController {
     @Param('saleId', ParseIntPipe) saleId: number,
     @Headers('authorization') authHeader: string,
     @Body() body: DriverSettleOrderDto,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
   ) {
     const driver = await this.service.verifyDriverToken(authHeader);
     await this.service.assertDriverPinChanged(driver);
-    return this.service.driverSettleOrder(saleId, driver.repId, driver.tenantId, body);
+    const run = () => this.service.driverSettleOrder(saleId, driver.repId, driver.tenantId, body);
+    if (idempotencyKey && this.idempotencyService) {
+      return this.idempotencyService.executeIdempotent(
+        {
+          tenantId: driver.tenantId,
+          accountId: driver.accountId,
+          idempotencyKey,
+          operationType: 'POST:/api/driver-portal/orders/:saleId/settle',
+          payload: body,
+          pathParams: { saleId: String(saleId) },
+        },
+        run,
+      );
+    }
+    return run();
   }
 }

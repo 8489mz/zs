@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 
 export interface GoodsReceiptLineItem {
   id?: number;
@@ -120,23 +121,26 @@ export const goodsReceiptsApi = {
 
   getById: (id: number) => http<GoodsReceiptRecord>(`/api/goods-receipts/${id}`),
 
-  create: (data: CreateGoodsReceiptPayload) =>
+  create: (data: CreateGoodsReceiptPayload, idempotencyKey?: string) =>
     http<GoodsReceiptRecord>('/api/goods-receipts', {
       method: 'POST',
       body: JSON.stringify(data),
+      headers: buildIdempotencyHeaders(idempotencyKey),
     }),
 
-  post: (id: number) =>
+  post: (id: number, idempotencyKey?: string) =>
     http<{ success: boolean; grnId: number; grniJournalEntryId: number; message: string }>(
       `/api/goods-receipts/${id}/post`,
       {
         method: 'POST',
+        headers: buildIdempotencyHeaders(idempotencyKey),
       },
     ),
 
-  verifyThreeWayMatch: (purchaseId: number, data?: VerifyThreeWayMatchPayload) =>
+  verifyThreeWayMatch: (purchaseId: number, data?: VerifyThreeWayMatchPayload, idempotencyKey?: string) =>
     http<ThreeWayMatchResult>(`/api/goods-receipts/purchases/${purchaseId}/verify-three-way-match`, {
       method: 'POST',
       body: JSON.stringify(data || {}),
+      headers: buildIdempotencyHeaders(idempotencyKey),
     }),
 };

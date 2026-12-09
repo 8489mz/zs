@@ -23,6 +23,7 @@ import { ArPromiseToPayModal } from '../components/collections/ArPromiseToPayMod
 import { ArInteractionLogModal } from '../components/collections/ArInteractionLogModal';
 import { ArDunningLevelsModal } from '../components/collections/ArDunningLevelsModal';
 import { ArCaseDetailsModal } from '../components/collections/ArCaseDetailsModal';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 export const ArCollectionsPage: FC = () => {
   const { t } = useTranslation();
@@ -31,6 +32,7 @@ export const ArCollectionsPage: FC = () => {
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const idempotency = useStableIdempotencyKey();
 
   // Filters
   const [statusFilter, setStatusFilter] = useState('all');
@@ -71,7 +73,7 @@ export const ArCollectionsPage: FC = () => {
   const handleSyncCollections = async () => {
     setSyncing(true);
     try {
-      const res = await arCollectionsApi.syncCollections();
+      const res = await idempotency.run((key) => arCollectionsApi.syncCollections(key), { scope: 'ar-collections:sync' });
       toast.success(
         `اكتملت المزامنة بنجاح: تم فحص ${res.scannedCustomers} عميل، وتحديث ${res.activeCases} ملف نشط، وحظر ${res.creditBlockedCount} عميل متجاوز.`,
       );
@@ -86,9 +88,13 @@ export const ArCollectionsPage: FC = () => {
   const handleToggleBlock = async (item: ArCollectionCaseItem) => {
     const nextBlock = !item.is_credit_blocked;
     try {
-      await arCollectionsApi.toggleCreditBlock(item.id, {
+      const body = {
         block: nextBlock,
         reason: nextBlock ? 'حظر يدوي سريع من لوحة التحصيل' : 'رفع حظر يدوي من لوحة التحصيل',
+      };
+      await idempotency.run((key) => arCollectionsApi.toggleCreditBlock(item.id, body, key), {
+        scope: `ar-collections:block:${item.id}`,
+        fingerprint: JSON.stringify(body),
       });
       toast.success(nextBlock ? 'تم إيقاف البيع الآجل للعميل.' : 'تم رفع حظر البيع الآجل.');
       fetchData();

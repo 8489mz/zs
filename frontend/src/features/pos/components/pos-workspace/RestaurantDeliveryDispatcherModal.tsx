@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RestaurantOperationsDialog } from './RestaurantOperationsDialog';
 import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/components/system-alert';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { deliveryRepsApi, type DeliveryRep } from '@/shared/api/delivery-reps.api';
 import { storefrontApi } from '@/features/storefront';
 import { getGlobalCurrencySymbol, isKuwait } from '@/lib/currencies';
@@ -30,6 +31,7 @@ export function RestaurantDeliveryDispatcherModal({
 }: RestaurantDeliveryDispatcherModalProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const currencySymbol = getGlobalCurrencySymbol();
   const isKwd = isKuwait();
 
@@ -87,7 +89,10 @@ export function RestaurantDeliveryDispatcherModal({
           saleIdsToDispatch.push(Number(order.saleId));
         } else {
           try {
-            const converted = await storefrontApi.convertToSale(orderId, selectedRepId);
+            const converted = await idempotency.run(
+              (key) => storefrontApi.convertToSale(orderId, selectedRepId, key),
+              { scope: `storefront:convert:${orderId}`, fingerprint: JSON.stringify({ deliveryRepId: selectedRepId }) },
+            );
             if (converted?.saleId) {
               saleIdsToDispatch.push(Number(converted.saleId));
             } else {

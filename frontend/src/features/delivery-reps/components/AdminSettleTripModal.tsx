@@ -6,6 +6,7 @@ import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { toast, systemConfirm } from '@/shared/components/system-alert';
 import { PackageIcon, CheckCircleIcon, AlertTriangleIcon } from '@/shared/components/icons/AppIcons';
 import { vanSalesApi, type TripAdminDetails } from '../api/van-sales.api';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface AdminSettleTripModalProps {
   tripId: number | null;
@@ -15,6 +16,7 @@ interface AdminSettleTripModalProps {
 
 export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettleTripModalProps) {
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const [countedCash, setCountedCash] = useState<string>('');
   const [perDayCash, setPerDayCash] = useState<Record<string, string>>({});
   const [countedStockMap, setCountedStockMap] = useState<Record<number, string>>({});
@@ -189,7 +191,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
         countedQty: Number(countedStockMap[item.productId]),
       }));
       const parsedOdometer = endOdometer.trim() !== '' ? Number(endOdometer) : undefined;
-      return vanSalesApi.settleTripAdmin(tripId, {
+      const body = {
         repId: details.trip.repId,
         countedCash: parsedCash,
         perDayCash: perDayPayload,
@@ -203,6 +205,10 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
         endOdometer: parsedOdometer != null && Number.isFinite(parsedOdometer) ? parsedOdometer : undefined,
         chargeStockVarianceToRep: stockSummary.shortageCount > 0 ? chargeStockVarianceToRep : false,
         notes: notes.trim() || undefined,
+      };
+      return idempotency.run((key) => vanSalesApi.settleTripAdmin(tripId, body, key), {
+        scope: `van-trip:admin-settle:${tripId}`,
+        fingerprint: JSON.stringify(body),
       });
     },
     onSuccess: async () => {

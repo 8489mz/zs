@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 import { deliveryRepsApi, type CustomerRouteSchedulePayload } from '@/shared/api/delivery-reps.api';
 import type { SupervisorCustomerRouteItem } from './van-sales-types-b';
 import type {
@@ -73,7 +74,7 @@ export const vanAdminOpsApi = {
     amount: number;
     paymentMethod?: 'cash' | 'bank_transfer';
     notes?: string;
-  }): Promise<{
+  }, idempotencyKey?: string): Promise<{
     ok: boolean;
     repId: number;
     month: string;
@@ -83,6 +84,7 @@ export const vanAdminOpsApi = {
     return http('/api/van-sales/admin/targets/settle-commission', {
       method: 'POST',
       body: JSON.stringify(payload),
+      headers: buildIdempotencyHeaders(idempotencyKey),
     });
   },
 

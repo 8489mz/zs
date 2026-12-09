@@ -14,6 +14,7 @@ import { PlusIcon } from '@/shared/components/icons/AppIcons';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { translateUiText } from '@/lib/auto-translator';
 import { labelInternalCode } from '@/shared/lib/internal-code-labels';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 function mapStatusLabel(status: string, isEn?: boolean) {
   if (isEn) {
@@ -114,13 +115,21 @@ export function AccountingJournalEntriesPage() {
   const [reverseReason, setReverseReason] = useState('');
   const [reversing, setReversing] = useState(false);
   const [reverseFeedback, setReverseFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const idempotency = useStableIdempotencyKey();
 
   async function handleReverseSubmit() {
     if (!selectedEntryId || !reverseReason.trim()) return;
     setReversing(true);
     setReverseFeedback(null);
     try {
-      const res = await accountingApi.reverseJournalEntry(String(selectedEntryId), reverseReason.trim());
+      const reason = reverseReason.trim();
+      const res = await idempotency.run(
+        (key) => accountingApi.reverseJournalEntry(String(selectedEntryId), reason, key),
+        {
+          scope: `accounting:reverse-je:${selectedEntryId}`,
+          fingerprint: JSON.stringify({ selectedEntryId, reason }),
+        },
+      );
       setReverseFeedback({ text: res.message || 'تم عكس القيد بنجاح' });
       query.refetch();
       detailQuery.refetch();

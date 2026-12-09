@@ -8,6 +8,7 @@ import { StandardDialog } from '@/shared/components/StandardDialog';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { vanSalesApi, type VanFieldReturnRecord } from '../api/van-sales.api';
 import { RefreshCwIcon, FileTextIcon } from '@/shared/components/icons/AppIcons';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 const REASON_LABELS: Record<string, { label: string; color: string; bg: string }> = {
   damaged: { label: 'بضاعة تالفة / كسر', color: '#b91c1c', bg: '#fef2f2' },
@@ -21,6 +22,7 @@ const REASON_LABELS: Record<string, { label: string; color: string; bg: string }
 export function VanFieldReturnsAdminTab() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [selectedReturn, setSelectedReturn] = useState<VanFieldReturnRecord | null>(null);
   const [rejectModalReturn, setRejectModalReturn] = useState<VanFieldReturnRecord | null>(null);
@@ -61,7 +63,8 @@ export function VanFieldReturnsAdminTab() {
 
   // Approve Mutation
   const approveMutation = useMutation({
-    mutationFn: ({ id }: { id: number; tripId: number }) => vanSalesApi.approveReturn(id),
+    mutationFn: ({ id }: { id: number; tripId: number }) =>
+      idempotency.run((key) => vanSalesApi.approveReturn(id, key), { scope: `van-return:approve:${id}` }),
     onSuccess: (_data, variables) => {
       toast.success('تم قبول واعتماد إذن المرتجع، وقيد التسوية المخزنية والمالية بنجاح!');
       queryClient.invalidateQueries({ queryKey: ['van-admin-field-returns'] });
@@ -79,7 +82,11 @@ export function VanFieldReturnsAdminTab() {
 
   // Reject Mutation
   const rejectMutation = useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason: string; tripId: number }) => vanSalesApi.rejectReturn(id, reason),
+    mutationFn: ({ id, reason }: { id: number; reason: string; tripId: number }) =>
+      idempotency.run((key) => vanSalesApi.rejectReturn(id, reason, key), {
+        scope: `van-return:reject:${id}`,
+        fingerprint: JSON.stringify({ reason }),
+      }),
     onSuccess: (_data, variables) => {
       toast.info('تم رفض إذن المرتجع');
       queryClient.invalidateQueries({ queryKey: ['van-admin-field-returns'] });

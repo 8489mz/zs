@@ -3,6 +3,7 @@ import { purchaseOrdersApi, type CreatePurchaseOrderPayload, type PurchaseOrderI
 import { suppliersApi } from '@/shared/api/suppliers.api';
 import { sharedProductsApi } from '@/shared/api/products';
 import { toast } from '@/shared/components/system-alert';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 export type { CreatePurchaseOrderPayload, PurchaseOrderItem };
 
@@ -12,6 +13,7 @@ export interface UseCreatePurchaseOrderFormOptions {
 
 export function useCreatePurchaseOrderForm(options: UseCreatePurchaseOrderFormOptions = {}) {
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
 
   const { data: suppliersData, isLoading: isSuppliersLoading } = useQuery({
     queryKey: ['suppliers-list-for-po-page'],
@@ -31,8 +33,13 @@ export function useCreatePurchaseOrderForm(options: UseCreatePurchaseOrderFormOp
   // names the REAL outcome the server returned -- approval is never
   // claimed when the order came back a draft.
   const approveMutation = useMutation({
-    mutationFn: (payload: CreatePurchaseOrderPayload) =>
-      purchaseOrdersApi.create({ ...payload, submitForApproval: true }),
+    mutationFn: (payload: CreatePurchaseOrderPayload) => {
+      const body = { ...payload, submitForApproval: true };
+      return idempotency.run((key) => purchaseOrdersApi.create(body, key), {
+        scope: 'po:create-approve',
+        fingerprint: JSON.stringify(body),
+      });
+    },
     onSuccess: (res) => {
       if (res.status === 'draft') {
         toast.error('تعذر اعتماد أمر الشراء: ما زال في حالة مسودة');
@@ -57,7 +64,11 @@ export function useCreatePurchaseOrderForm(options: UseCreatePurchaseOrderFormOp
   // server-side draft, so it shows in the orders list under the
   // drafts filter. Success is toasted only after the server confirms.
   const draftMutation = useMutation({
-    mutationFn: (payload: CreatePurchaseOrderPayload) => purchaseOrdersApi.create(payload),
+    mutationFn: (payload: CreatePurchaseOrderPayload) =>
+      idempotency.run((key) => purchaseOrdersApi.create(payload, key), {
+        scope: 'po:create-draft',
+        fingerprint: JSON.stringify(payload),
+      }),
     onSuccess: (res) => {
       toast.success('تم حفظ مسودة أمر الشراء بنجاح');
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-list'] });

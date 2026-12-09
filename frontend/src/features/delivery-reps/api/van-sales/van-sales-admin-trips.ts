@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 import type { AllTripsCashKpi, FleetVehicle, OpenTripsCashKpi, VanTripSummary } from './van-sales-types-a';
 import type {
   DriverAvailableProduct,
@@ -51,10 +52,12 @@ export const vanAdminTripsApi = {
       chargeStockVarianceToRep?: boolean;
       notes?: string;
     },
+    idempotencyKey?: string,
   ): Promise<{ ok: boolean; status?: string; variance?: number; expectedCash?: number; countedCash?: number }> => {
     return http(`/api/van-sales/admin/trips/${tripId}/settle`, {
       method: 'POST',
       body: JSON.stringify(payload),
+      headers: buildIdempotencyHeaders(idempotencyKey),
     });
   },
 
@@ -134,14 +137,18 @@ export const vanAdminTripsApi = {
     return res.returns || [];
   },
 
-  approveReturn: async (id: number): Promise<{ ok: boolean; returnId: number; status: string }> => {
-    return http(`/api/van-sales/admin/returns/${id}/approve`, { method: 'POST' });
+  approveReturn: async (id: number, idempotencyKey?: string): Promise<{ ok: boolean; returnId: number; status: string }> => {
+    return http(`/api/van-sales/admin/returns/${id}/approve`, {
+      method: 'POST',
+      headers: buildIdempotencyHeaders(idempotencyKey),
+    });
   },
 
-  rejectReturn: async (id: number, reason: string): Promise<{ ok: boolean; returnId: number; status: string }> => {
+  rejectReturn: async (id: number, reason: string, idempotencyKey?: string): Promise<{ ok: boolean; returnId: number; status: string }> => {
     return http(`/api/van-sales/admin/returns/${id}/reject`, {
       method: 'POST',
       body: JSON.stringify({ reason }),
+      headers: buildIdempotencyHeaders(idempotencyKey),
     });
   },
 

@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 import { getDriverAuthHeaders } from './van-sales-driver-auth';
 import type { VanRepFinancialLedgerResponse } from './van-sales-types-d';
 
@@ -118,11 +119,13 @@ export const vanVisitsLedgerApi = {
 
   settleRepFinancialItem: async (
     id: number,
-    payload: { method: 'cash' | 'waiver'; notes?: string; reason?: string; supervisorPin?: string }
+    payload: { method: 'cash' | 'waiver'; notes?: string; reason?: string; supervisorPin?: string },
+    idempotencyKey?: string,
   ): Promise<{ ok: boolean; id: number; status: string; receiptVoucherNo?: string }> => {
     return http(`/api/van-sales/admin/financial-ledger/${id}/settle`, {
       method: 'POST',
       body: JSON.stringify(payload),
+      headers: buildIdempotencyHeaders(idempotencyKey),
     });
   },
 

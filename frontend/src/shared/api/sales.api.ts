@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 import { unwrapArray, unwrapEntity, type PaginationMeta } from '@/lib/api/contracts';
 import type { Product, Sale } from '@/types/domain';
 import { buildQueryString } from '@/lib/query-string';
@@ -91,10 +92,10 @@ export const salesApi = {
   products: async () => unwrapArray<Product>(await http<Product[] | { products: Product[] }>('/api/products'), 'products'),
   getById: async (saleId: string) => unwrapEntity<Sale>(await http<Sale | SalesEnvelope>(`/api/sales/${saleId}`), 'sale'),
   create: async (payload: unknown) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>('/api/sales', { method: 'POST', body: JSON.stringify(payload) }), 'sale'),
-  cancel: async (saleId: string, reason: string, managerPin: string) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>(`/api/sales/${saleId}/cancel`, { method: 'POST', body: JSON.stringify({ reason, managerPin }) }), 'sale'),
-  update: async (saleId: string, payload: unknown) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>(`/api/sales/${saleId}`, { method: 'PUT', body: JSON.stringify(payload) }), 'sale'),
+  cancel: async (saleId: string, reason: string, managerPin: string, idempotencyKey?: string) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>(`/api/sales/${saleId}/cancel`, { method: 'POST', body: JSON.stringify({ reason, managerPin }), headers: buildIdempotencyHeaders(idempotencyKey) }), 'sale'),
+  update: async (saleId: string, payload: unknown, idempotencyKey?: string) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>(`/api/sales/${saleId}`, { method: 'PUT', body: JSON.stringify(payload), headers: buildIdempotencyHeaders(idempotencyKey) }), 'sale'),
   // INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK: the ONLY writer of a posted
   // sale's payment legs, besides the original sale insert. updateSale
   // never touches the legs; a money correction comes here.
-  adjustPayments: async (saleId: string, payload: { payments: Array<{ paymentChannel: string; amount: number }>; reason: string; managerPin?: string }) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>(`/api/sales/${saleId}/payment-adjustment`, { method: 'POST', body: JSON.stringify(payload) }), 'sale')
+  adjustPayments: async (saleId: string, payload: { payments: Array<{ paymentChannel: string; amount: number }>; reason: string; managerPin?: string }, idempotencyKey?: string) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>(`/api/sales/${saleId}/payment-adjustment`, { method: 'POST', body: JSON.stringify(payload), headers: buildIdempotencyHeaders(idempotencyKey) }), 'sale')
 };

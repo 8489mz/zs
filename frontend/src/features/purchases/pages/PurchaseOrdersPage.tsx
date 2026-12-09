@@ -21,12 +21,14 @@ import { GoodsReceiptModal } from '../components/GoodsReceiptModal';
 import { GoodsReceiptsListModal } from '../components/GoodsReceiptsListModal';
 import { toast } from '@/shared/components/system-alert';
 import { PurchasesNavTabs } from '../components/PurchasesNavTabs';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 export function PurchaseOrdersPage() {
   const { t } = useTranslation();
   useAppToolbar([{ label: 'المشتريات والموردين', to: '/purchases' }, { label: 'أوامر الشراء (PO)' }]);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
@@ -65,7 +67,11 @@ export function PurchaseOrdersPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (payload: CreatePurchaseOrderPayload) => purchaseOrdersApi.create(payload),
+    mutationFn: (payload: CreatePurchaseOrderPayload) =>
+      idempotency.run((key) => purchaseOrdersApi.create(payload, key), {
+        scope: 'po:create',
+        fingerprint: JSON.stringify(payload),
+      }),
     onSuccess: (res) => {
       toast.success(res.message);
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-list'] });
@@ -77,7 +83,8 @@ export function PurchaseOrdersPage() {
   });
 
   const confirmMutation = useMutation({
-    mutationFn: (id: number) => purchaseOrdersApi.confirm(id),
+    mutationFn: (id: number) =>
+      idempotency.run((key) => purchaseOrdersApi.confirm(id, key), { scope: `po:confirm:${id}` }),
     onSuccess: (res) => {
       toast.success(res.message);
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-list'] });
@@ -103,7 +110,8 @@ export function PurchaseOrdersPage() {
   });
 
   const convertMutation = useMutation({
-    mutationFn: (id: number) => purchaseOrdersApi.convertToBill(id),
+    mutationFn: (id: number) =>
+      idempotency.run((key) => purchaseOrdersApi.convertToBill(id, key), { scope: `po:convert:${id}` }),
     onSuccess: (res) => {
       toast.success(res.message);
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-list'] });
@@ -115,7 +123,8 @@ export function PurchaseOrdersPage() {
   });
 
   const cancelMutation = useMutation({
-    mutationFn: (id: number) => purchaseOrdersApi.cancel(id),
+    mutationFn: (id: number) =>
+      idempotency.run((key) => purchaseOrdersApi.cancel(id, key), { scope: `po:cancel:${id}` }),
     onSuccess: (res) => {
       toast.success(res.message);
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-list'] });

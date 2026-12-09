@@ -9,6 +9,7 @@ import { toast } from '@/shared/components/system-alert';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { shouldShowExpiryDateField } from '@/features/products';
 import { useAuthStore } from '@/stores/auth-store';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 export interface GoodsReceiptInitialItem {
   purchaseOrderItemId?: number;
@@ -70,6 +71,7 @@ export const GoodsReceiptModal: React.FC<GoodsReceiptModalProps> = ({
   const [autoPost, setAutoPost] = useState(true);
   const [lines, setLines] = useState<LineState[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const idempotency = useStableIdempotencyKey();
 
   const { data: locations = [] } = useQuery({
     queryKey: ['reference-data', 'locations'],
@@ -206,10 +208,15 @@ export const GoodsReceiptModal: React.FC<GoodsReceiptModalProps> = ({
         })),
       };
 
-      const grn = await goodsReceiptsApi.create(payload);
+      const grn = await idempotency.run((key) => goodsReceiptsApi.create(payload, key), {
+        scope: `grn:create:${purchaseOrderId || supplierId}`,
+        fingerprint: JSON.stringify(payload),
+      });
 
       if (autoPost && grn?.id) {
-        await goodsReceiptsApi.post(grn.id);
+        await idempotency.run((key) => goodsReceiptsApi.post(grn.id, key), {
+          scope: `grn:post:${grn.id}`,
+        });
         toast.success(`تم إنشاء وترحيل إذن الاستلام (${grn.docNo}) وتغذية المخزن وقيد GRNI بنجاح.`);
       } else {
         toast.success(`تم حفظ إذن الاستلام (${grn.docNo}) كمسودة بنجاح.`);

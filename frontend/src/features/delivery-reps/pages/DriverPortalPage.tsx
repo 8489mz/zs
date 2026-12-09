@@ -9,6 +9,7 @@ import { DriverPinChangeScreen } from '../components/DriverPinChangeScreen';
 import { DriverTopBar } from '../components/DriverTopBar';
 import { DriverOrderCard } from '../components/DriverOrderCard';
 import { PackageIcon } from '@/shared/components/icons/AppIcons';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface OfflineQueueItem {
   orderId: number;
@@ -22,6 +23,7 @@ interface OfflineQueueItem {
 export function DriverPortalPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
 
   const [driverUser, setDriverUser] = useState<DriverPortalUser | null>(() => {
     const session = driverPortalApi.getStoredSession();
@@ -112,7 +114,10 @@ export function DriverPortalPage() {
 
     for (const item of offlineQueue) {
       try {
-        await driverPortalApi.settleOrder(item.orderId, item.payload);
+        await idempotency.run((key) => driverPortalApi.settleOrder(item.orderId, item.payload, key), {
+          scope: `driver-portal:offline-settle:${item.orderId}`,
+          fingerprint: JSON.stringify(item.payload || {}),
+        });
       } catch (err: any) {
         if (!navigator.onLine || err?.message?.includes('Network') || err?.message?.includes('Failed to fetch')) {
           remaining.push(item);
@@ -140,7 +145,10 @@ export function DriverPortalPage() {
 
   const settleMutation = useMutation({
     mutationFn: ({ saleId, payload }: { saleId: number; payload?: SettleOrderPayload }) =>
-      driverPortalApi.settleOrder(saleId, payload),
+      idempotency.run((key) => driverPortalApi.settleOrder(saleId, payload, key), {
+        scope: `driver-portal:settle:${saleId}`,
+        fingerprint: JSON.stringify(payload || {}),
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['driver-portal-orders', driverUser?.id] });
       setActiveSettleOrder(null);

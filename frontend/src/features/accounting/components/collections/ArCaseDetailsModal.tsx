@@ -4,6 +4,7 @@ import { StandardDialog, StandardDialogFooter } from '@/shared/components/Standa
 import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/components/system-alert';
 import { arCollectionsApi, type ArCollectionCaseDetails } from '../../api/ar-collections.api';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import {
   ClockIcon,
   PhoneIcon,
@@ -33,6 +34,7 @@ export const ArCaseDetailsModal: FC<ArCaseDetailsModalProps> = ({
   const [data, setData] = useState<ArCollectionCaseDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [togglingBlock, setTogglingBlock] = useState(false);
+  const idempotency = useStableIdempotencyKey();
 
   useEffect(() => {
     if (open && caseId) {
@@ -62,9 +64,13 @@ export const ArCaseDetailsModal: FC<ArCaseDetailsModalProps> = ({
 
     setTogglingBlock(true);
     try {
-      await arCollectionsApi.toggleCreditBlock(data.case.id, {
+      const body = {
         block: nextBlock,
         reason: nextBlock ? 'تم الإيقاف يدوياً من مسؤول التحصيل' : 'تم رفع الحظر يدوياً من مسؤول التحصيل',
+      };
+      await idempotency.run((key) => arCollectionsApi.toggleCreditBlock(data.case.id, body, key), {
+        scope: `ar-collections:block:${data.case.id}`,
+        fingerprint: JSON.stringify(body),
       });
       toast.success(nextBlock ? 'تم إيقاف البيع الآجل للعميل.' : 'تم رفع حظر البيع الآجل عن العميل.');
       loadDetails(data.case.id);

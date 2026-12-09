@@ -1,6 +1,7 @@
 import {useMutation, useQuery, type QueryClient} from '@tanstack/react-query';
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from '@/shared/components/system-alert';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { vanSalesApi, type VanRepFinancialSettlementItem } from '../../api/van-sales.api';
 import type { PayrollPushKind } from './ledger-push-payroll-modal';
 
@@ -42,6 +43,7 @@ export function useLedgerMutations(args: {
   } = args;
 
   // Mutations
+  const idempotency = useStableIdempotencyKey();
   const settleMutation = useMutation({
     mutationFn: ({
       id,
@@ -55,7 +57,14 @@ export function useLedgerMutations(args: {
       notes?: string;
       reason?: string;
       supervisorPin?: string;
-    }) => vanSalesApi.settleRepFinancialItem(id, { method, notes, reason, supervisorPin }),
+    }) =>
+      idempotency.run(
+        (key) => vanSalesApi.settleRepFinancialItem(id, { method, notes, reason, supervisorPin }, key),
+        {
+          scope: `van-ledger:settle:${id}`,
+          fingerprint: JSON.stringify({ method, notes: notes || '', reason: reason || '' }),
+        },
+      ),
     onSuccess: (res) => {
       toast.success(
         res.status === 'settled'

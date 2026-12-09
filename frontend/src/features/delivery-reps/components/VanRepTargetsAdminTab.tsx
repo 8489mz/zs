@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { toast } from '@/shared/components/system-alert';
 import { vanSalesApi, type RepTargetSummary } from '../api/van-sales.api';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import {
   RefreshCwIcon,
   SlidersIcon,
@@ -19,6 +20,7 @@ function getCurrentMonthString() {
 export function VanRepTargetsAdminTab() {
   const { t: __t } = useTranslation();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthString());
   const [editingTargetRep, setEditingTargetRep] = useState<RepTargetSummary | null>(null);
   const [targetAmountInput, setTargetAmountInput] = useState<string>('');
@@ -107,7 +109,11 @@ export function VanRepTargetsAdminTab() {
       amount: number;
       paymentMethod: 'cash' | 'bank_transfer';
       notes?: string;
-    }) => vanSalesApi.settleRepCommission(payload),
+    }) =>
+      idempotency.run((key) => vanSalesApi.settleRepCommission(payload, key), {
+        scope: `van-commission:settle:${payload.repId}:${payload.month}`,
+        fingerprint: JSON.stringify(payload),
+      }),
     onSuccess: (res) => {
       toast.success(`تم صرف وتسوية عمولة المندوب بقيمة ${Number(res.settledAmount).toFixed(2)} وتسجيل القيد المحاسبي بنجاح!`);
       queryClient.invalidateQueries({ queryKey: ['van-admin-rep-targets'] });

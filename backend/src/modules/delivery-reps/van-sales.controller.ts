@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Headers, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Optional, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { IdempotencyService } from '../../core/idempotency/idempotency.service';
 import { VanSalesService } from './van-sales.service';
 import { DeliveryRepsService } from './delivery-reps.service';
 import { VanPreSalesService } from './services/van-pre-sales.service';
@@ -54,12 +55,14 @@ export class VanSalesController {
     private readonly vanPromotionsService: VanPromotionsService,
     private readonly vanRoutesService: VanRoutesService,
     private readonly vanFieldExecutionService: VanFieldExecutionService,
+    @Optional() private readonly idempotencyService?: IdempotencyService,
   ) {
     this.preSalesSlice = new VanSalesDriverPreSalesSlice(this.vanPreSalesService, this.verifyDriver.bind(this));
     this.tripsSettleSlice = new VanSalesDriverTripsSettleSlice(
       this.vanSalesService,
       this.deliveryRepsService,
       this.verifyDriver.bind(this),
+      this.idempotencyService,
     );
     this.driverSales = new VanSalesDriverSalesSlice({
       vanSalesService: this.vanSalesService,
@@ -139,13 +142,21 @@ export class VanSalesController {
   }
 
   @Post('trips/settle')
-  async settleTrip(@Headers('authorization') authHeader: string, @Body() body: SettleTripDriverDto) {
-    return this.tripsSettleSlice.settleTrip(authHeader, body);
+  async settleTrip(
+    @Headers('authorization') authHeader: string,
+    @Body() body: SettleTripDriverDto,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.tripsSettleSlice.settleTrip(authHeader, body, idempotencyKey);
   }
 
   @Post('trips/submit-settlement')
-  async submitTripSettlement(@Headers('authorization') authHeader: string, @Body() body: SubmitTripSettlementDto) {
-    return this.tripsSettleSlice.submitTripSettlement(authHeader, body);
+  async submitTripSettlement(
+    @Headers('authorization') authHeader: string,
+    @Body() body: SubmitTripSettlementDto,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.tripsSettleSlice.submitTripSettlement(authHeader, body, idempotencyKey);
   }
 
   @Post('sales')

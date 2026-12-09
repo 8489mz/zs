@@ -1,5 +1,6 @@
 import { AppError } from '../../../common/errors/app-error';
 import { AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
+import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
 import { DeliveryRepsService } from '../delivery-reps.service';
 import { VanSalesService } from '../van-sales.service';
 
@@ -14,6 +15,7 @@ export class VanSalesDriverTripsSettleSlice {
       name: string;
       phone: string;
     }>,
+    private readonly idempotencyService?: IdempotencyService,
   ) {}
 
   async getActiveTrip(authHeader: string) {
@@ -94,6 +96,7 @@ export class VanSalesDriverTripsSettleSlice {
       supervisorPin?: string;
       supervisorOverridePin?: string;
     },
+    idempotencyKey?: string,
   ) {
     // INV-PORTAL-TENANT-STATUS-ENFORCED: finish-and-settle only. A
     // suspended tenant's driver may settle his already-open trip; the
@@ -119,26 +122,41 @@ export class VanSalesDriverTripsSettleSlice {
     const supervisorApprovalMethod = 'unrecorded' as const;
     const nightStockApproved = Boolean(body.nightStockApproved);
 
-    return this.vanSalesService.settleTrip(driver.repId, driver.tenantId, driver.accountId, {
-      tripId: body.tripId,
-      countedCash: body.countedCash,
-      perDayCash: body.perDayCash,
-      unloadRemainingToWarehouse: body.unloadRemainingToWarehouse,
-      countedStock: body.countedStock,
-      chargeStockVarianceDecidedBySupervisor: false,
-      // M18: no supervisor approval exists on this path — the
-      // method is 'unrecorded' and supervisorId is null, never a
-      // fabricated supervisor 0.
-      supervisorApprovalMethod,
-      supervisorId,
-      nightStockApproved,
-      nightStockNotes: nightStockApproved
-        ? 'تم الإبقاء على البضاعة في سيارة التوزيع لليوم التالي بإقرار المندوب (تُراجَع بعد الإغلاق)'
-        : undefined,
-      endOdometer: body.endOdometer,
-      activeVisitCustomerId: body.activeVisitCustomerId,
-      notes: body.notes,
-    });
+    const run = () =>
+      this.vanSalesService.settleTrip(driver.repId, driver.tenantId, driver.accountId, {
+        tripId: body.tripId,
+        countedCash: body.countedCash,
+        perDayCash: body.perDayCash,
+        unloadRemainingToWarehouse: body.unloadRemainingToWarehouse,
+        countedStock: body.countedStock,
+        chargeStockVarianceDecidedBySupervisor: false,
+        // M18: no supervisor approval exists on this path — the
+        // method is 'unrecorded' and supervisorId is null, never a
+        // fabricated supervisor 0.
+        supervisorApprovalMethod,
+        supervisorId,
+        nightStockApproved,
+        nightStockNotes: nightStockApproved
+          ? 'تم الإبقاء على البضاعة في سيارة التوزيع لليوم التالي بإقرار المندوب (تُراجَع بعد الإغلاق)'
+          : undefined,
+        endOdometer: body.endOdometer,
+        activeVisitCustomerId: body.activeVisitCustomerId,
+        notes: body.notes,
+      });
+
+    if (idempotencyKey && this.idempotencyService) {
+      return this.idempotencyService.executeIdempotent(
+        {
+          tenantId: driver.tenantId,
+          accountId: driver.accountId,
+          idempotencyKey,
+          operationType: 'POST:/api/driver-portal/van-sales/trips/settle',
+          payload: { ...body, repId: driver.repId },
+        },
+        run,
+      );
+    }
+    return run();
   }
 
   async submitTripSettlement(
@@ -152,11 +170,25 @@ export class VanSalesDriverTripsSettleSlice {
       unloadRemainingToWarehouse: boolean;
       notes?: string;
     },
+    idempotencyKey?: string,
   ) {
     // INV-PORTAL-TENANT-STATUS-ENFORCED: finish-and-settle only (see
     // settleTrip above).
     const driver = await this.deliveryRepsService.verifyDriverTokenForSettlement(authHeader);
     await this.deliveryRepsService.assertDriverPinChanged(driver);
-    return this.vanSalesService.submitTripSettlement(driver.repId, driver.tenantId, driver.accountId, body);
+    const run = () => this.vanSalesService.submitTripSettlement(driver.repId, driver.tenantId, driver.accountId, body);
+    if (idempotencyKey && this.idempotencyService) {
+      return this.idempotencyService.executeIdempotent(
+        {
+          tenantId: driver.tenantId,
+          accountId: driver.accountId,
+          idempotencyKey,
+          operationType: 'POST:/api/driver-portal/van-sales/trips/submit-settlement',
+          payload: { ...body, repId: driver.repId },
+        },
+        run,
+      );
+    }
+    return run();
   }
 }

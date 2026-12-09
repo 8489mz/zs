@@ -11,6 +11,7 @@ import {
   Query,
   Req,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { VanSalesService } from './van-sales.service';
 import { VanPreSalesService } from './services/van-pre-sales.service';
@@ -22,6 +23,7 @@ import {
 import { VanRoutesService } from './services/van-routes.service';
 import { VanFieldExecutionService } from './services/van-field-execution.service';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
+import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { RequireAnyPermission, RequirePermissions } from '../../core/auth/decorators/permissions.decorator';
@@ -168,6 +170,7 @@ export class VanSalesAdminController {
 
   @Post('trips/:id/settle')
   @RequirePermissions('deliveryRepsAdmin')
+  @UseInterceptors(IdempotencyInterceptor)
   async settleTripAdmin(
     @Req() req: RequestWithAuth,
     @Param('id', ParseIntPipe) id: number,
@@ -218,12 +221,14 @@ export class VanSalesAdminController {
 
   @Post('returns/:id/approve')
   @RequirePermissions('deliveryRepsAdmin')
+  @UseInterceptors(IdempotencyInterceptor)
   async approveReturn(@Req() req: RequestWithAuth, @Param('id', ParseIntPipe) id: number) {
     return this.adminFleet.approveReturn(req, id);
   }
 
   @Post('returns/:id/reject')
   @RequirePermissions('deliveryRepsAdmin')
+  @UseInterceptors(IdempotencyInterceptor)
   async rejectReturn(
     @Req() req: RequestWithAuth,
     @Param('id', ParseIntPipe) id: number,
@@ -350,6 +355,7 @@ export class VanSalesAdminController {
 
   @Post('targets/settle-commission')
   @RequirePermissions('deliveryRepsAdmin')
+  @UseInterceptors(IdempotencyInterceptor)
   async settleRepCommission(@Req() req: RequestWithAuth, @Body() body: SettleRepCommissionDto) {
     return this.adminTargets.settleRepCommission(req, body);
   }
@@ -610,6 +616,7 @@ export class VanSalesAdminController {
 
   @Post('financial-ledger/:id/settle')
   @RequirePermissions('deliveryRepsAdmin')
+  @UseInterceptors(IdempotencyInterceptor)
   async settleRepFinancialItem(
     @Req() req: RequestWithAuth,
     @Param('id', ParseIntPipe) id: number,

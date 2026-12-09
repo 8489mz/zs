@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 
 export interface DeliveryRep {
   id: number;
@@ -155,11 +156,19 @@ export const deliveryRepsApi = {
     return unwrapArray<DeliveryOrder>(await http<DeliveryOrder[] | { orders: DeliveryOrder[] }>(`/api/delivery-reps/${repId}/orders${qs ? `?${qs}` : ''}`), 'orders');
   },
 
-  settleOrder: async (saleId: number, payload?: SettleOrderPayload): Promise<unknown> =>
-    http(`/api/delivery-reps/settle/${saleId}`, { method: 'POST', body: JSON.stringify(payload || {}) }),
+  settleOrder: async (saleId: number, payload?: SettleOrderPayload, idempotencyKey?: string): Promise<unknown> =>
+    http(`/api/delivery-reps/settle/${saleId}`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+      headers: buildIdempotencyHeaders(idempotencyKey),
+    }),
 
-  settleAllOrders: async (repId: number, expectedAmount: number): Promise<unknown> =>
-    http(`/api/delivery-reps/${repId}/settle-all`, { method: 'POST', body: JSON.stringify({ expectedAmount }) }),
+  settleAllOrders: async (repId: number, expectedAmount: number, idempotencyKey?: string): Promise<unknown> =>
+    http(`/api/delivery-reps/${repId}/settle-all`, {
+      method: 'POST',
+      body: JSON.stringify({ expectedAmount }),
+      headers: buildIdempotencyHeaders(idempotencyKey),
+    }),
 
   listSettlements: async (repId: number, params?: { dateFrom?: string; dateTo?: string }): Promise<any[]> => {
     const searchParams = new URLSearchParams();
@@ -440,11 +449,11 @@ export const driverPortalApi = {
     return res.orders || [];
   },
 
-  settleOrder: async (saleId: number, payload?: SettleOrderPayload): Promise<{ ok: boolean }> => {
+  settleOrder: async (saleId: number, payload?: SettleOrderPayload, idempotencyKey?: string): Promise<{ ok: boolean }> => {
     const token = localStorage.getItem('zs_driver_portal_token');
     return http<{ ok: boolean }>(`/api/driver-portal/orders/${saleId}/settle`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token || ''}` },
+      headers: buildIdempotencyHeaders(idempotencyKey, { Authorization: `Bearer ${token || ''}` }),
       body: JSON.stringify(payload || {}),
     });
   },

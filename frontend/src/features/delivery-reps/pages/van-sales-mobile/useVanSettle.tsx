@@ -19,6 +19,7 @@ import { VanTripExpenseModal } from '@/features/delivery-reps/components/VanTrip
 import { VanTripPackagingModal } from '@/features/delivery-reps/components/VanTripPackagingModal';
 import { VanSettlementReceiptData } from '@/features/delivery-reps/utils/van-settlement-receipt.utils';
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
@@ -83,9 +84,14 @@ export function useVanSettle({
   };
 
   const [lastSettlementReceipt, setLastSettlementReceipt] = useState<VanSettlementReceiptData | null>(null);
+  const idempotency = useStableIdempotencyKey();
 
   const settleTripMutation = useMutation({
-    mutationFn: vanSalesApi.settleTrip,
+    mutationFn: (payload: Parameters<typeof vanSalesApi.settleTrip>[0]) =>
+      idempotency.run((key) => vanSalesApi.settleTrip(payload, key), {
+        scope: `van-trip:driver-settle:${payload.tripId}`,
+        fingerprint: JSON.stringify(payload),
+      }),
     onSuccess: (res) => {
       const isBlind = Boolean(data?.isBlindSettlement);
       if (isBlind) {

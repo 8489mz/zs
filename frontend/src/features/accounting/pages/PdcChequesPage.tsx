@@ -23,11 +23,13 @@ import { PdcChequeVoucherModal } from '../components/PdcChequeVoucherModal';
 import { PdcChequesFilterToolbar } from '../components/PdcChequesFilterToolbar';
 import { PdcChequesTable, STATUS_LABELS } from '../components/PdcChequesTable';
 import { TreasuryNavTabs } from '@/features/treasury';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 export function PdcChequesPage() {
   const { t } = useTranslation();
   useAppToolbar([{ label: 'المالية والمحاسبة', to: '/accounting' }, { label: 'حافظة الشيكات (PDC)' }]);
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const [activeTab, setActiveTab] = useState<'receivable' | 'payable' | 'alerts'>('receivable');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -70,7 +72,10 @@ export function PdcChequesPage() {
   // Mutations
   const updateStatusMutation = useMutation({
     mutationFn: ({ id, payload }: { id: number; payload: any }) =>
-      pdcChequesApi.updateStatus(id, payload),
+      idempotency.run((key) => pdcChequesApi.updateStatus(id, payload, key), {
+        scope: `accounting:cheque-direct-status:${id}`,
+        fingerprint: JSON.stringify(payload),
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pdc-cheques-list'] });
       queryClient.invalidateQueries({ queryKey: ['pdc-cheques-stats'] });

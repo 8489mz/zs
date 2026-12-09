@@ -96,6 +96,7 @@ export class CashDrawerController {
     'v1/cashier-shifts/:id/cash-movements/:movementId/reverse',
   ])
   @RequirePermissions('cashDrawer')
+  @UseInterceptors(IdempotencyInterceptor)
   reverseMovement(
     @Param('id', ParseIntPipe) id: number,
     @Param('movementId', ParseIntPipe) movementId: number,
@@ -107,6 +108,7 @@ export class CashDrawerController {
 
   @Post(['cashier-shifts/:id/close', 'v1/cashier-shifts/:id/close'])
   @RequirePermissions('cashDrawer')
+  @UseInterceptors(IdempotencyInterceptor)
   close(
     @Param('id', ParseIntPipe) id: number,
     @Body() payload: CloseCashierShiftDto,
@@ -117,6 +119,7 @@ export class CashDrawerController {
 
   @Post(['cashier-shifts/:id/review-close', 'v1/cashier-shifts/:id/review-close'])
   @RequirePermissions('cashDrawer')
+  @UseInterceptors(IdempotencyInterceptor)
   reviewClose(
     @Param('id', ParseIntPipe) id: number,
     @Body() payload: ReviewCashierShiftDto,

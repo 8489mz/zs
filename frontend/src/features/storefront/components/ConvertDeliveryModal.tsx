@@ -9,6 +9,7 @@ import { OnlineOrderRecord } from '../types/storefront.types';
 import { toast } from '@/shared/components/system-alert';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import { CustomSelect } from '@/shared/ui/custom-select';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface ConvertDeliveryModalProps {
   order: OnlineOrderRecord | null;
@@ -27,6 +28,7 @@ export function ConvertDeliveryModal({
 }: ConvertDeliveryModalProps) {
   const { t } = useTranslation();
   const [selectedRepId, setSelectedRepId] = useState<number | ''>('');
+  const idempotency = useStableIdempotencyKey();
 
   const deliveryRepsQuery = useQuery({
     queryKey: ['delivery-reps'],
@@ -41,10 +43,11 @@ export function ConvertDeliveryModal({
   const convertMutation = useMutation({
     mutationFn: async () => {
       if (!order) return;
-      return storefrontApi.convertToSale(
-        order.id,
-        selectedRepId ? Number(selectedRepId) : undefined
-      );
+      const repId = selectedRepId ? Number(selectedRepId) : undefined;
+      return idempotency.run((key) => storefrontApi.convertToSale(order.id, repId, key), {
+        scope: `storefront:convert:${order.id}`,
+        fingerprint: JSON.stringify({ deliveryRepId: repId ?? null }),
+      });
     },
     onSuccess: (data) => {
       if (data) {

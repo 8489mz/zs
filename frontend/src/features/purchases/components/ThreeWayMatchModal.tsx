@@ -4,6 +4,7 @@ import { StandardDialog, StandardDialogFooter } from '@/shared/components/Standa
 import { goodsReceiptsApi, type ThreeWayMatchResult } from '../api/goods-receipts.api';
 import { toast } from '@/shared/components/system-alert';
 import { formatCurrency } from '@/lib/format';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface ThreeWayMatchModalProps {
   open: boolean;
@@ -26,6 +27,7 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
   const [managerOverride, setManagerOverride] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const idempotency = useStableIdempotencyKey();
 
   useEffect(() => {
     if (open && purchaseId) {
@@ -62,9 +64,13 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
         return;
       }
 
-      await goodsReceiptsApi.verifyThreeWayMatch(purchaseId, {
+      const body = {
         managerOverride,
         overrideReason: overrideReason.trim() || undefined,
+      };
+      await idempotency.run((key) => goodsReceiptsApi.verifyThreeWayMatch(purchaseId, body, key), {
+        scope: `grn:three-way:${purchaseId}`,
+        fingerprint: JSON.stringify(body),
       });
 
       toast.success('تم فحص واعتماد المطابقة الثلاثية بنجاح.');

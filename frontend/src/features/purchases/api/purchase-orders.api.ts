@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 
 export interface PurchaseOrderItem {
   id?: number;
@@ -102,10 +103,11 @@ export const purchaseOrdersApi = {
 
   getById: (id: number) => http<{ order: PurchaseOrderRecord; items: PurchaseOrderItem[] }>(`/api/purchase-orders/${id}`),
 
-  create: (data: CreatePurchaseOrderPayload) =>
+  create: (data: CreatePurchaseOrderPayload, idempotencyKey?: string) =>
     http<{ success: boolean; id: number; orderNumber: string; status?: PurchaseOrderRecord['status']; message: string }>('/api/purchase-orders', {
       method: 'POST',
       body: JSON.stringify(data),
+      headers: buildIdempotencyHeaders(idempotencyKey),
     }),
 
   update: (id: number, data: Partial<CreatePurchaseOrderPayload> & { status?: string }) =>
@@ -114,19 +116,22 @@ export const purchaseOrdersApi = {
       body: JSON.stringify(data),
     }),
 
-  confirm: (id: number) =>
+  confirm: (id: number, idempotencyKey?: string) =>
     http<{ success: boolean; status?: PurchaseOrderRecord['status']; message: string }>(`/api/purchase-orders/${id}/confirm`, {
       method: 'POST',
+      headers: buildIdempotencyHeaders(idempotencyKey),
     }),
 
-  convertToBill: (id: number) =>
+  convertToBill: (id: number, idempotencyKey?: string) =>
     http<{ success: boolean; convertedPurchaseId?: number; message: string }>(`/api/purchase-orders/${id}/convert-to-bill`, {
       method: 'POST',
+      headers: buildIdempotencyHeaders(idempotencyKey),
     }),
 
-  cancel: (id: number) =>
+  cancel: (id: number, idempotencyKey?: string) =>
     http<{ success: boolean; message: string }>(`/api/purchase-orders/${id}/cancel`, {
       method: 'POST',
+      headers: buildIdempotencyHeaders(idempotencyKey),
     }),
 
   delete: (id: number) =>

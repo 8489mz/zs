@@ -9,6 +9,7 @@ import { DialogShell } from '@/shared/components/dialog-shell';
 import { Card } from '@/shared/ui/card';
 import { ActionConfirmDialog } from '@/shared/components/action-confirm-dialog';
 import { printPostedSaleReceipt } from '@/lib/pos-printing';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 function getLocalDateStr(date: Date = new Date()): string {
   const year = date.getFullYear();
@@ -31,6 +32,7 @@ function cashDueOf(order: any): number {
 export function DeliveryRepOrders({ repId }: { repId: number | null }) {
   const { t: __t } = useTranslation();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo] = useState('');
   const [filterStatus, setFilterStatus] = useState('unsettled');
@@ -67,7 +69,13 @@ export function DeliveryRepOrders({ repId }: { repId: number | null }) {
 
   const settleOrderMutation = useMutation({
     mutationFn: ({ saleId, countedCashAmount }: { saleId: number; countedCashAmount?: number }) =>
-      deliveryRepsApi.settleOrder(saleId, { countedCashAmount }),
+      idempotency.run(
+        (key) => deliveryRepsApi.settleOrder(saleId, { countedCashAmount }, key),
+        {
+          scope: `delivery-rep:settle-order:${saleId}`,
+          fingerprint: JSON.stringify({ saleId, countedCashAmount: countedCashAmount ?? null }),
+        },
+      ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['delivery-rep-orders'] });
       queryClient.invalidateQueries({ queryKey: ['delivery-rep-summary'] });
@@ -77,7 +85,11 @@ export function DeliveryRepOrders({ repId }: { repId: number | null }) {
   });
 
   const settleAllMutation = useMutation({
-    mutationFn: ({ id, amount }: { id: number, amount: number }) => deliveryRepsApi.settleAllOrders(id, amount),
+    mutationFn: ({ id, amount }: { id: number, amount: number }) =>
+      idempotency.run((key) => deliveryRepsApi.settleAllOrders(id, amount, key), {
+        scope: `delivery-rep:settle-all:${id}`,
+        fingerprint: JSON.stringify({ id, amount }),
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['delivery-rep-orders'] });
       queryClient.invalidateQueries({ queryKey: ['delivery-rep-summary'] });

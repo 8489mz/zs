@@ -1,8 +1,22 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
 import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
+import { IdempotencyInterceptor } from '../../../core/idempotency/idempotency.interceptor';
 import { PurchaseOrdersService } from '../services/purchase-orders.service';
 import { CreatePurchaseOrderDto, UpdatePurchaseOrderDto } from '../dto/purchase-order.dto';
 
@@ -35,6 +49,7 @@ export class PurchaseOrdersController {
   }
 
   @Post()
+  @UseInterceptors(IdempotencyInterceptor)
   createOrder(@Body() dto: CreatePurchaseOrderDto, @Req() req: RequestWithAuth) {
     return this.purchaseOrdersService.createOrder(dto, req.authContext!);
   }
@@ -45,6 +60,7 @@ export class PurchaseOrdersController {
   }
 
   @Post(':id/confirm')
+  @UseInterceptors(IdempotencyInterceptor)
   confirmOrder(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
     return this.purchaseOrdersService.confirmOrder(id, req.authContext!);
   }
@@ -57,11 +73,13 @@ export class PurchaseOrdersController {
   // three-way matching use the dedicated goods-receipt endpoints, not this route.
 
   @Post(':id/convert-to-bill')
+  @UseInterceptors(IdempotencyInterceptor)
   convertToBill(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
     return this.purchaseOrdersService.convertToBill(id, req.authContext!);
   }
 
   @Post(':id/cancel')
+  @UseInterceptors(IdempotencyInterceptor)
   cancelOrder(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
     return this.purchaseOrdersService.cancelOrder(id, req.authContext!);
   }

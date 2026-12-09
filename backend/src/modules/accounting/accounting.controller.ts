@@ -11,6 +11,7 @@ import {
   Query,
   Req,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
@@ -18,6 +19,7 @@ import { RequireAnyPermission, RequirePermissions } from '../../core/auth/decora
 import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 import { AccountingAccessGuard } from '../../core/auth/guards/accounting-access.guard';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
+import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AccountingService } from './accounting.service';
 import {
@@ -166,6 +168,7 @@ export class AccountingController {
   }
 
   @Post('journal-entries')
+  @UseInterceptors(IdempotencyInterceptor)
   createJournalEntry(
     @Body() dto: CreateManualJournalEntryDto,
     @Req() req: RequestWithAuth,
@@ -182,6 +185,7 @@ export class AccountingController {
   }
 
   @Post('journal-entries/:id/reverse')
+  @UseInterceptors(IdempotencyInterceptor)
   reverseJournalEntry(
     @Param('id', ParseIntPipe) id: number,
     @Body('reason') reason: string,
@@ -576,11 +580,13 @@ export class AccountingController {
   }
 
   @Post('cheques')
+  @UseInterceptors(IdempotencyInterceptor)
   createCheque(@Body() dto: CreatePdcChequeDto, @Req() req: RequestWithAuth): Promise<any> {
     return this.pdcChequesService.createCheque(req.authContext!, dto);
   }
 
   @Patch('cheques/:id/status')
+  @UseInterceptors(IdempotencyInterceptor)
   updateChequeStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateChequeStatusDto,

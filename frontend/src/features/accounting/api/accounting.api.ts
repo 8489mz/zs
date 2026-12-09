@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 
 export type AccountingAccount = {
   id: string;
@@ -258,11 +259,8 @@ export const accountingApi = {
   generateNextAccountCode: (parentId: number) => http<{ code: string }>(`/api/accounting/accounts/generate-code?parentId=${parentId}`),
   settings: () => http<{ settings: Record<string, unknown> | null }>('/api/accounting/settings'),
   updateSettings: (body: Record<string, unknown>) => http<{ success: boolean }>('/api/accounting/settings', { method: 'PUT', body: JSON.stringify(body) }),
-  createJournalEntry: (body: CreateManualJournalEntryPayload) =>
-    http<{ ok: boolean; entry: { id: number; entryNo: string; totalDebit: number; totalCredit: number }; message: string }>('/api/accounting/journal-entries', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
+  createJournalEntry: (body: CreateManualJournalEntryPayload, idempotencyKey?: string) =>
+    http<{ ok: boolean; entry: { id: number; entryNo: string; totalDebit: number; totalCredit: number }; message: string }>('/api/accounting/journal-entries', { method: 'POST', body: JSON.stringify(body), headers: buildIdempotencyHeaders(idempotencyKey) }),
   journalEntries: (query: Record<string, string | number | undefined>) => {
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) {
@@ -273,14 +271,8 @@ export const accountingApi = {
     return http<{ entries: JournalEntryListItem[]; pagination: Record<string, unknown>; serverTime?: string; serverTimezone?: string }>(`/api/accounting/journal-entries${suffix ? `?${suffix}` : ''}`);
   },
   journalEntry: (id: string) => http<{ entry: JournalEntryDetail }>(`/api/accounting/journal-entries/${encodeURIComponent(id)}`),
-  reverseJournalEntry: (id: string, reason: string) =>
-    http<{ ok: boolean; message: string; reversalEntryId: number; reversalEntryNo: string }>(
-      `/api/accounting/journal-entries/${encodeURIComponent(id)}/reverse`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ reason }),
-      }
-    ),
+  reverseJournalEntry: (id: string, reason: string, idempotencyKey?: string) =>
+    http<{ ok: boolean; message: string; reversalEntryId: number; reversalEntryNo: string }>(`/api/accounting/journal-entries/${encodeURIComponent(id)}/reverse`, { method: 'POST', body: JSON.stringify({ reason }), headers: buildIdempotencyHeaders(idempotencyKey) }),
   financialSummary: (query: Record<string, string | number | undefined>) => {
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) {
@@ -828,17 +820,10 @@ export const pdcChequesApi = {
 
   stats: () => http<PdcChequesStats>('/api/accounting/cheques/stats'),
 
-  create: (body: CreatePdcChequePayload) =>
-    http<PdcCheque>('/api/accounting/cheques', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-
-  updateStatus: (id: number, body: UpdateChequeStatusPayload) =>
-    http<PdcCheque>(`/api/accounting/cheques/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify(body),
-    }),
+  create: (body: CreatePdcChequePayload, idempotencyKey?: string) =>
+    http<PdcCheque>('/api/accounting/cheques', { method: 'POST', body: JSON.stringify(body), headers: buildIdempotencyHeaders(idempotencyKey) }),
+  updateStatus: (id: number, body: UpdateChequeStatusPayload, idempotencyKey?: string) =>
+    http<PdcCheque>(`/api/accounting/cheques/${id}/status`, { method: 'PATCH', body: JSON.stringify(body), headers: buildIdempotencyHeaders(idempotencyKey) }),
 
   delete: (id: number) =>
     http<{ success: boolean }>(`/api/accounting/cheques/${id}`, {

@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 
 export interface ArCollectionsOverview {
   totalOverdue: number;
@@ -130,38 +131,44 @@ export const arCollectionsApi = {
   getCaseDetails: (id: string) =>
     http<ArCollectionCaseDetails>(`/api/accounting/collections/cases/${id}`),
 
-  syncCollections: () =>
+  syncCollections: (idempotencyKey?: string) =>
     http<{
       scannedCustomers: number;
       activeCases: number;
       creditBlockedCount: number;
       settledCasesCount: number;
-    }>('/api/accounting/collections/sync', { method: 'POST' }),
+    }>('/api/accounting/collections/sync', {
+      method: 'POST',
+      headers: buildIdempotencyHeaders(idempotencyKey),
+    }),
 
-  logInteraction: (id: string, payload: CreateCollectionLogPayload) =>
+  logInteraction: (id: string, payload: CreateCollectionLogPayload, idempotencyKey?: string) =>
     http<{ success: boolean; logId: string }>(
       `/api/accounting/collections/cases/${id}/logs`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
+        headers: buildIdempotencyHeaders(idempotencyKey),
       },
     ),
 
-  recordPromiseToPay: (id: string, payload: RecordPromiseToPayPayload) =>
+  recordPromiseToPay: (id: string, payload: RecordPromiseToPayPayload, idempotencyKey?: string) =>
     http<{ success: boolean; logId: string }>(
       `/api/accounting/collections/cases/${id}/promise-to-pay`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
+        headers: buildIdempotencyHeaders(idempotencyKey),
       },
     ),
 
-  toggleCreditBlock: (id: string, payload: ToggleCreditBlockPayload) =>
+  toggleCreditBlock: (id: string, payload: ToggleCreditBlockPayload, idempotencyKey?: string) =>
     http<{ success: boolean; isCreditBlocked: boolean }>(
       `/api/accounting/collections/cases/${id}/toggle-credit-block`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
+        headers: buildIdempotencyHeaders(idempotencyKey),
       },
     ),
 

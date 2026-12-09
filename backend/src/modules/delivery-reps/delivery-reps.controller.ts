@@ -1,9 +1,23 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import { RequirePermissions, AllowAuthenticated } from '../../core/auth/decorators/permissions.decorator';
 import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
+import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
 import { DeliveryRepsService } from './delivery-reps.service';
 import { UpsertDeliveryRepDto } from './dto/upsert-delivery-rep.dto';
 import {
@@ -104,6 +118,7 @@ export class DeliveryRepsController {
 
   @Post('settle/:saleId')
   @RequirePermissions('deliveryReps')
+  @UseInterceptors(IdempotencyInterceptor)
   settleOrder(
     @Param('saleId', ParseIntPipe) saleId: number,
     @Body() body: SettleDeliveryOrderDto,
@@ -114,6 +129,7 @@ export class DeliveryRepsController {
 
   @Post('settle-partial/:saleId')
   @RequirePermissions('deliveryReps')
+  @UseInterceptors(IdempotencyInterceptor)
   settlePartialOrder(
     @Param('saleId', ParseIntPipe) saleId: number,
     @Body() body: SettleDeliveryOrderDto,
@@ -124,6 +140,7 @@ export class DeliveryRepsController {
 
   @Post(':id/settle-all')
   @RequirePermissions('deliveryReps')
+  @UseInterceptors(IdempotencyInterceptor)
   settleAllOrders(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: SettleAllDeliveryOrdersDto,

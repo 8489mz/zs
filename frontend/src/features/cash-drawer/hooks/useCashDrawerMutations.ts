@@ -10,6 +10,7 @@ import {
   type CashDrawerMovementRequestAttempt,
 } from '@/features/cash-drawer/lib/cash-drawer-movement-request-key';
 import { getPosTerminalCode } from '@/features/pos';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface OpenShiftValues {
   openingCash: number;
@@ -77,6 +78,7 @@ export function useCashDrawerMutations(actions?: {
   onReviewSuccess?: () => void;
 }) {
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
 
   const refreshAll = async () => {
     await invalidateTreasuryDomain(queryClient);
@@ -137,8 +139,8 @@ export function useCashDrawerMutations(actions?: {
   });
 
   const closeMutation = useMutation({
-    mutationFn: (values: CloseShiftValues) =>
-      cashDrawerApi.close(values.shiftId, {
+    mutationFn: (values: CloseShiftValues) => {
+      const body = {
         countedCash: declaredTotalOrUndefined(values.countedCash),
         cardDeclaredTotal: declaredTotalOrUndefined(values.cardDeclaredTotal),
         cardOperationCount: Number(values.cardOperationCount || 0),
@@ -170,7 +172,12 @@ export function useCashDrawerMutations(actions?: {
                 : {}),
             }
           : {}),
-      }),
+      };
+      return idempotency.run((key) => cashDrawerApi.close(values.shiftId, body, key), {
+        scope: `shift:close:${values.shiftId}`,
+        fingerprint: JSON.stringify(body),
+      });
+    },
     onSuccess: async (_data, variables) => {
       queryClient.setQueryData(queryKeys.cashierShiftsPage('open:pos'), (old: any) => {
         if (!old?.rows) return { rows: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 1 } };
@@ -185,8 +192,8 @@ export function useCashDrawerMutations(actions?: {
   });
 
   const reviewMutation = useMutation({
-    mutationFn: (values: ReviewShiftValues) =>
-      cashDrawerApi.reviewClose(values.shiftId, {
+    mutationFn: (values: ReviewShiftValues) => {
+      const body = {
         // INV-REST-SHIFT-CLOSE-CONTROL (I22): the review is a
         // decision — approve closes and posts, reject reopens.
         decision: values.decision,
@@ -199,7 +206,12 @@ export function useCashDrawerMutations(actions?: {
                 : {}),
             }
           : {}),
-      }),
+      };
+      return idempotency.run((key) => cashDrawerApi.reviewClose(values.shiftId, body, key), {
+        scope: `shift:review:${values.shiftId}`,
+        fingerprint: JSON.stringify(body),
+      });
+    },
     onSuccess: async () => {
       await refreshAll();
       actions?.onReviewSuccess?.();
@@ -208,7 +220,13 @@ export function useCashDrawerMutations(actions?: {
 
   const reverseMovementMutation = useMutation({
     mutationFn: (values: { shiftId: string; movementId: number; reason?: string }) =>
-      cashDrawerApi.reverseMovement(values.shiftId, values.movementId, { reason: values.reason }),
+      idempotency.run(
+        (key) => cashDrawerApi.reverseMovement(values.shiftId, values.movementId, { reason: values.reason }, key),
+        {
+          scope: `shift:reverse-movement:${values.shiftId}:${values.movementId}`,
+          fingerprint: JSON.stringify({ reason: values.reason || '' }),
+        },
+      ),
     onSuccess: async () => {
       await refreshAll();
     },
