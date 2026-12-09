@@ -18,6 +18,7 @@ lives under `docs/` itself.
 | [CLAUDE_BRAIN.md](CLAUDE_BRAIN.md) | Cognitive methodology for critical analysis and forensic auditing — how an agent thinks, not what a module does. |
 | [CLIENT_DELIVERY_RUNBOOK.md](CLIENT_DELIVERY_RUNBOOK.md) | Set up, manage, back up, and troubleshoot the offline (local-server) client delivery. |
 | [CODEBASE_MAP.md](CODEBASE_MAP.md) | Static map: where each thing lives and the first file to open. |
+| [DB_TABLE_IMPACT.md](DB_TABLE_IMPACT.md) | Generated read/write blast-radius matrix for the seven shared financial tables (`treasury_transactions`, `customer_ledger`, `supplier_ledger`, `sales`, `cashier_shifts`, `journal_entries`, `journal_entry_lines`). |
 | [DEPLOYMENT_PIPELINE.md](DEPLOYMENT_PIPELINE.md) | Oracle VPS deploy pipeline: build on GitHub, ship, swap, health-check. |
 | [DEVELOPMENT_MODE.md](DEVELOPMENT_MODE.md) | Local development mode with hot reload (ports and isolation). |
 | [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md) | Disaster recovery: rebuild on a new server from encrypted backups (full guide). |

@@ -457,6 +457,27 @@ const FRONTEND_TOTAL_FLOOR = 100;
 const BACKEND_EDGE_FLOOR = 60;
 const FRONTEND_EDGE_FLOOR = 44;
 
+// Phase 1 SCC & Tier-2 Quarantine ratchets (2026-12-09): shrinking-only caps
+// on the 11-module BE SCC and 5-feature FE SCC; Tier-2 (hr/maritime-freight/
+// contracting) quarantined to 0 inbound BE edges and 2 legacy FE statements.
+const PINNED_BACKEND_SCC_MEMBERS = new Set(
+  'ai-copilot approvals cash-drawer catalog delivery-reps import-sales inventory purchases sales settings storefront'.split(
+    ' ',
+  ),
+);
+const PINNED_BACKEND_SCC_MAX_COUNT = 1;
+const PINNED_BACKEND_SCC_MAX_INTRA_EDGES = 23;
+const PINNED_BACKEND_SCC_MAX_INTRA_STMTS = 83;
+const PINNED_FRONTEND_SCC_MEMBERS = new Set(['maintenance', 'pos', 'products', 'settings', 'tradein']);
+const PINNED_FRONTEND_SCC_MAX_COUNT = 1;
+const PINNED_FRONTEND_SCC_MAX_INTRA_EDGES = 7;
+const PINNED_FRONTEND_SCC_MAX_INTRA_STMTS = 15;
+const QUARANTINED_TIER2_MODULES = new Set(['hr', 'maritime-freight', 'contracting']);
+const PINNED_FRONTEND_TIER2_LEGACY_ALLOWLIST: Record<string, number> = {
+  'accounts->maritime-freight': 1,
+  'settings->hr': 1,
+};
+
 function stripComments(source: string): string {
   let out = '';
   let i = 0;
@@ -659,6 +680,93 @@ function bidirectionalPairs(edges: Map<string, number>): string[] {
   return pairs.sort();
 }
 
+function findStronglyConnectedComponents(edges: Map<string, number>): string[][] {
+  const adj = new Map<string, string[]>();
+  const nodes = new Set<string>();
+  for (const key of edges.keys()) {
+    const [from, to] = key.split('->');
+    nodes.add(from);
+    nodes.add(to);
+    const list = adj.get(from);
+    if (list) list.push(to);
+    else adj.set(from, [to]);
+  }
+  for (const list of adj.values()) list.sort();
+
+  let nextIndex = 0;
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const indices = new Map<string, number>();
+  const lowlink = new Map<string, number>();
+  const sccs: string[][] = [];
+
+  const strongConnect = (v: string): void => {
+    indices.set(v, nextIndex);
+    lowlink.set(v, nextIndex);
+    nextIndex += 1;
+    stack.push(v);
+    onStack.add(v);
+
+    for (const w of adj.get(v) ?? []) {
+      if (!indices.has(w)) {
+        strongConnect(w);
+        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
+      } else if (onStack.has(w)) {
+        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
+      }
+    }
+
+    if (lowlink.get(v) === indices.get(v)) {
+      const comp: string[] = [];
+      let w = '';
+      do {
+        w = stack.pop()!;
+        onStack.delete(w);
+        comp.push(w);
+      } while (w !== v);
+      if (comp.length >= 2) sccs.push(comp.sort());
+    }
+  };
+
+  for (const node of [...nodes].sort()) {
+    if (!indices.has(node)) strongConnect(node);
+  }
+  return sccs.sort((a, b) => a[0].localeCompare(b[0]));
+}
+
+function measureIntraSccTraffic(
+  edges: Map<string, number>,
+  sccs: string[][],
+): { intraEdges: number; intraStatements: number } {
+  let intraEdges = 0;
+  let intraStatements = 0;
+  for (const comp of sccs) {
+    const members = new Set(comp);
+    for (const [key, count] of edges) {
+      const [from, to] = key.split('->');
+      if (members.has(from) && members.has(to)) {
+        intraEdges += 1;
+        intraStatements += count;
+      }
+    }
+  }
+  return { intraEdges, intraStatements };
+}
+
+function findTier2QuarantineViolations(edges: Map<string, number>, legacyAllowlist: Record<string, number>): string[] {
+  const violations: string[] = [];
+  for (const [key, count] of edges) {
+    const [from, to] = key.split('->');
+    if (QUARANTINED_TIER2_MODULES.has(to) && !QUARANTINED_TIER2_MODULES.has(from)) {
+      const allowed = legacyAllowlist[key] ?? 0;
+      if (count > allowed) {
+        violations.push(`${key} (${count} statements; quarantined Tier-2 cap ${allowed})`);
+      }
+    }
+  }
+  return violations.sort();
+}
+
 async function main(): Promise<void> {
   // 0. Matcher self-checks (fail-first: the parser must resolve the
   //    forms the repo actually uses, and must not count commented-out
@@ -691,6 +799,46 @@ async function main(): Promise<void> {
     resolveBackendFile('../accounting/accounting-posting.service', 'backend/src/modules/sales/foo.service.ts'),
     'backend/src/modules/accounting/accounting-posting.service',
     'deep posting-service imports must resolve to the exact file',
+  );
+  // Fail-first self-checks for Tarjan SCC and Tier-2 quarantine:
+  const cycleEdges = new Map<string, number>([
+    ['a->b', 1],
+    ['b->c', 2],
+    ['c->a', 1],
+    ['c->d', 1],
+  ]);
+  assert.deepEqual(
+    findStronglyConnectedComponents(cycleEdges),
+    [['a', 'b', 'c']],
+    'Tarjan SCC must detect 3-node directed cycles',
+  );
+  assert.deepEqual(
+    measureIntraSccTraffic(cycleEdges, [['a', 'b', 'c']]),
+    { intraEdges: 3, intraStatements: 4 },
+    'intra-SCC counter must count only edges inside the SCC',
+  );
+  const dagEdges = new Map<string, number>([
+    ['a->b', 1],
+    ['b->c', 1],
+    ['a->c', 1],
+  ]);
+  assert.deepEqual(findStronglyConnectedComponents(dagEdges), [], 'Tarjan SCC must return empty on a pure DAG');
+  assert.deepEqual(
+    findTier2QuarantineViolations(
+      new Map<string, number>([
+        ['sales->hr', 1],
+        ['inventory->contracting', 2],
+        ['purchases->maritime-freight', 1],
+        ['hr->accounting', 5],
+      ]),
+      {},
+    ),
+    [
+      'inventory->contracting (2 statements; quarantined Tier-2 cap 0)',
+      'purchases->maritime-freight (1 statements; quarantined Tier-2 cap 0)',
+      'sales->hr (1 statements; quarantined Tier-2 cap 0)',
+    ],
+    'Tier-2 quarantine must reject non-Tier-2 imports into hr/maritime-freight/contracting',
   );
 
   // 1. Backend ratchet: no new edge, no edge may grow, totals pinned.
@@ -768,10 +916,78 @@ async function main(): Promise<void> {
     'frontend bidirectional pairs changed: a new pair appeared or a pinned pair vanished',
   );
 
+  // 5. Tarjan SCC ratchet (3+ node directed cycles): existing SCCs may shrink,
+  //    but no new SCC may appear, no new module/feature may enter an SCC, and
+  //    intra-SCC edges/statements may never grow past the pinned baseline.
+  const backendSccs = findStronglyConnectedComponents(backend.edges);
+  assert.ok(
+    backendSccs.length <= PINNED_BACKEND_SCC_MAX_COUNT,
+    `backend SCC count grew to ${backendSccs.length} (cap ${PINNED_BACKEND_SCC_MAX_COUNT}): ${JSON.stringify(backendSccs)}`,
+  );
+  for (const comp of backendSccs) {
+    for (const member of comp) {
+      assert.ok(
+        PINNED_BACKEND_SCC_MEMBERS.has(member),
+        `backend module "${member}" newly entered a dependency cycle SCC: ${JSON.stringify(comp)}`,
+      );
+    }
+  }
+  const backendSccTraffic = measureIntraSccTraffic(backend.edges, backendSccs);
+  assert.ok(
+    backendSccTraffic.intraEdges <= PINNED_BACKEND_SCC_MAX_INTRA_EDGES,
+    `backend intra-SCC edges grew to ${backendSccTraffic.intraEdges} (cap ${PINNED_BACKEND_SCC_MAX_INTRA_EDGES})`,
+  );
+  assert.ok(
+    backendSccTraffic.intraStatements <= PINNED_BACKEND_SCC_MAX_INTRA_STMTS,
+    `backend intra-SCC statements grew to ${backendSccTraffic.intraStatements} (cap ${PINNED_BACKEND_SCC_MAX_INTRA_STMTS})`,
+  );
+
+  const frontendSccs = findStronglyConnectedComponents(frontend.edges);
+  assert.ok(
+    frontendSccs.length <= PINNED_FRONTEND_SCC_MAX_COUNT,
+    `frontend SCC count grew to ${frontendSccs.length} (cap ${PINNED_FRONTEND_SCC_MAX_COUNT}): ${JSON.stringify(frontendSccs)}`,
+  );
+  for (const comp of frontendSccs) {
+    for (const member of comp) {
+      assert.ok(
+        PINNED_FRONTEND_SCC_MEMBERS.has(member),
+        `frontend feature "${member}" newly entered a dependency cycle SCC: ${JSON.stringify(comp)}`,
+      );
+    }
+  }
+  const frontendSccTraffic = measureIntraSccTraffic(frontend.edges, frontendSccs);
+  assert.ok(
+    frontendSccTraffic.intraEdges <= PINNED_FRONTEND_SCC_MAX_INTRA_EDGES,
+    `frontend intra-SCC edges grew to ${frontendSccTraffic.intraEdges} (cap ${PINNED_FRONTEND_SCC_MAX_INTRA_EDGES})`,
+  );
+  assert.ok(
+    frontendSccTraffic.intraStatements <= PINNED_FRONTEND_SCC_MAX_INTRA_STMTS,
+    `frontend intra-SCC statements grew to ${frontendSccTraffic.intraStatements} (cap ${PINNED_FRONTEND_SCC_MAX_INTRA_STMTS})`,
+  );
+
+  // 6. Tier-2 quarantine: dormant verticals (hr, maritime-freight, contracting)
+  //    must never be imported by Tier-1/Core modules (0 allowed on backend;
+  //    2 shrinking-only legacy statements pinned on frontend).
+  const backendTier2Violations = findTier2QuarantineViolations(backend.edges, {});
+  assert.deepEqual(
+    backendTier2Violations,
+    [],
+    `Tier-2 quarantine violated on backend: ${backendTier2Violations.join('; ')}`,
+  );
+  const frontendTier2Violations = findTier2QuarantineViolations(frontend.edges, PINNED_FRONTEND_TIER2_LEGACY_ALLOWLIST);
+  assert.deepEqual(
+    frontendTier2Violations,
+    [],
+    `Tier-2 quarantine violated on frontend: ${frontendTier2Violations.join('; ')}`,
+  );
+
   console.log(
     `module boundary checks passed (backend ${backend.edges.size} edges / ${backend.total} statements, ` +
       `frontend ${frontend.edges.size} edges / ${frontend.total} statements, ` +
-      `posting ${backend.postingExternal} / foundation ${backend.foundationExternal} external imports)`,
+      `posting ${backend.postingExternal} / foundation ${backend.foundationExternal} external imports, ` +
+      `SCCs BE=${backendSccs.length} [${backendSccTraffic.intraEdges}e/${backendSccTraffic.intraStatements}s] ` +
+      `FE=${frontendSccs.length} [${frontendSccTraffic.intraEdges}e/${frontendSccTraffic.intraStatements}s], ` +
+      `Tier-2 quarantine OK)`,
   );
 }
 

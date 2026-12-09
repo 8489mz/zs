@@ -51,6 +51,11 @@ Document every changed/new capability in its owning domain file, including imple
   - When zeroing stock on archive or variant deletion (`options.zeroStock` / `zeroRemovedStock`), the purpose IS to eliminate any historical discrepancies between global stock and location stock. Do NOT block zeroing with `FASHION_STOCK_RECONCILIATION_REQUIRED` when zeroing is requested; allow the zeroing engine to deduct available location rows and reset both global and location stock to 0 cleanly.
   - Location resolution must never send `0` (`Number(null) === 0`) to `stock_movements`. If a product has no location specified, fall back to its `default_location_id` or active tenant location or pass SQL `null`.
 
+## 1-f. Shared Financial Table Blast-Radius & Tier-2 Quarantine (`docs/DB_TABLE_IMPACT.md`)
+- **Mandatory Blast-Radius Check Before Table Edits:** Before modifying any column, status semantics, payment flag, or write path touching `sales`, `journal_entries`, `journal_entry_lines`, `treasury_transactions`, `customer_ledger`, `supplier_ledger`, or `cashier_shifts`, every AI agent MUST inspect [docs/DB_TABLE_IMPACT.md](docs/DB_TABLE_IMPACT.md) to review all writing and reading modules across the repository.
+- **Frozen Direct-Write Ceilings:** Direct writes to these 7 shared financial tables are frozen as a shrinking-only ratchet by `backend/test/critical/financial-tables-writes.spec.ts` (and `journal_entries` / `journal_entry_lines` are locked exclusively to `modules/accounting`). Never add new direct write sites outside canonical writers; regenerate the map via `node scripts/generate-db-table-impact.mjs --write` whenever a write or read site legitimately changes.
+- **Tier-2 Dormant Vertical Quarantine (`hr`, `maritime-freight`, `contracting`) & SCC Ratchet:** Tier-1/Core modules MUST NEVER import from `hr`, `maritime-freight`, or `contracting` (`0` allowed on backend; `2` frozen legacy statements on frontend), and existing 3+ node dependency SCCs may only shrink — never expand (`backend/test/critical/module-boundary.spec.ts`). Tier-2 modules MUST NOT add new write sites on any shared financial table.
+
 ## 2. Inviolable Core Invariants
 - Financial transactions & journal entries are immutable double-entry ledgers.
 - Passwords MUST always be hashed with `bcrypt` (never plaintext).
