@@ -16,7 +16,7 @@
 - `tradein.controller.ts` (4): `DELETE /api/tradein/transactions/:id`, `GET /api/tradein/transactions`, `GET /api/tradein/transactions/:id`, `POST /api/tradein/transactions`
 
 ## Kysely / SQL Table Footprint
-- **Writes (4):** `treasury_transactions`[FIN], `product_serials`, `products`, `trade_in_transactions`
+- **Writes (3):** `product_serials`, `products`, `trade_in_transactions`
 - **Reads (6):** `sales`[FIN], `treasury_transactions`[FIN], `product_serials`, `products`, `stock_movements`, `trade_in_transactions`
 
 ## Module Neighbors

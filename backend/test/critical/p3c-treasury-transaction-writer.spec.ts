@@ -269,6 +269,30 @@ async function testRoundingAndPersistence(db: Kysely<Database>): Promise<void> {
   );
   assert.deepEqual(transfer.amounts, [-250.56, 250.56]);
 
+  // 4b. Tier-2 contracting parity ('bank_transfer' channel) + typed returningId with explicit createdAt Date.
+  const bankTransfer = await db.transaction().execute((trx) =>
+    recordTreasuryTransaction(
+      trx,
+      {
+        tenantId: 't-egp',
+        accountId: 'a-egp',
+        txnType: 'supplier_payment',
+        amount: -1250.5,
+        paymentChannel: 'bank_transfer',
+        note: 'subcontractor bank transfer',
+        referenceType: 'contracting_subcontractor_payment',
+        referenceId: 901,
+        createdBy: 7,
+        createdAt: new Date('2026-12-09T11:30:00.000Z'),
+        moneyDigits: 2,
+      },
+      { returningId: true },
+    ),
+  );
+  const typedReturnedId: number = bankTransfer.id;
+  assert.ok(typedReturnedId > first.id, 'returningId overload must yield a positive numeric id');
+  assert.equal(bankTransfer.amount, -1250.5);
+
   // 5. Partial unique index conflict (23505) propagates cleanly for caller idempotency handling.
   await assert.rejects(
     () =>
@@ -307,7 +331,7 @@ async function testRoundingAndPersistence(db: Kysely<Database>): Promise<void> {
     ORDER BY id ASC
   `.execute(db);
 
-  assert.equal(rows.rows.length, 5);
+  assert.equal(rows.rows.length, 6);
   assert.equal(Number(rows.rows[0].id), first.id);
   assert.equal(Number(rows.rows[0].amount), 0.3);
   assert.equal(rows.rows[0].request_key, 'drawer-req-001');
@@ -319,6 +343,9 @@ async function testRoundingAndPersistence(db: Kysely<Database>): Promise<void> {
   assert.equal(Number(rows.rows[3].amount), -250.56);
   assert.equal(rows.rows[4].txn_type, 'transfer_in');
   assert.equal(Number(rows.rows[4].amount), 250.56);
+  assert.equal(Number(rows.rows[5].id), typedReturnedId);
+  assert.equal(rows.rows[5].payment_channel, 'bank_transfer');
+  assert.equal(Number(rows.rows[5].amount), -1250.5);
 
   // 6. Transaction rollback atomicity.
   await assert.rejects(

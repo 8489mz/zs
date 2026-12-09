@@ -16,7 +16,7 @@
 - `services.controller.ts` (4): `DELETE /api/services/:id`, `GET /api/services`, `POST /api/services`, `PUT /api/services/:id`
 
 ## Kysely / SQL Table Footprint
-- **Writes (2):** `treasury_transactions`[FIN], `services`
+- **Writes (1):** `services`
 - **Reads (6):** `cashier_shifts`[FIN], `treasury_transactions`[FIN], `branches`, `services`, `stock_locations`, `users`
 
 ## Module Neighbors

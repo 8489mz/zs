@@ -8,6 +8,7 @@ import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { TransactionHelper } from '../../database/helpers/transaction.helper';
 import { recordStockMovement } from '../../common/utils/stock-movement-writer';
+import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 import { formatDailyDocumentNumber } from '../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { UpsertTradeInDto } from './dto/upsert-tradein.dto';
@@ -448,22 +449,19 @@ export class TradeInService {
       // An exchange pays nothing out — the used-device value settles
       // against the linked sale, not through the treasury.
       if (agreed > 0 && !isExchange) {
-        await trx
-          .insertInto('treasury_transactions')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            txn_type: 'expense',
-            amount: -agreed,
-            payment_channel: payload.paymentMethod === 'bank' ? 'bank' : 'cash',
-            note: `سداد شراء جهاز ${payload.deviceBrand ? `${payload.deviceBrand} ` : ''}${payload.deviceModel} (إقرار ${docNo}) - البائع: ${payload.sellerName}`,
-            reference_type: 'trade_in',
-            reference_id: txnId,
-            branch_id: payload.branchId ?? null,
-            location_id: payload.locationId ?? null,
-            created_by: auth.userId ? Number(auth.userId) : null,
-          })
-          .execute();
+        await recordTreasuryTransaction(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          txnType: 'expense',
+          amount: -agreed,
+          paymentChannel: payload.paymentMethod === 'bank' ? 'bank' : 'cash',
+          note: `سداد شراء جهاز ${payload.deviceBrand ? `${payload.deviceBrand} ` : ''}${payload.deviceModel} (إقرار ${docNo}) - البائع: ${payload.sellerName}`,
+          referenceType: 'trade_in',
+          referenceId: txnId,
+          branchId: payload.branchId ?? null,
+          locationId: payload.locationId ?? null,
+          createdBy: auth.userId ? Number(auth.userId) : null,
+        });
       }
 
       // Receipt, cash transfer and posted journal commit or roll back as one unit.

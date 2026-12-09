@@ -8,6 +8,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { CreateSubcontractorPaymentDto } from '../dto/contracting.dto';
@@ -819,20 +820,17 @@ export class ContractingPostingService {
           { accountId: bankAccount, description, debit: 0, credit: amount, partnerType: 'none', partnerId: null },
         ],
       });
-      await trx
-        .insertInto('treasury_transactions')
-        .values({
-          tenant_id: tenantId,
-          account_id: tenantId,
-          txn_type: 'supplier_payment',
-          amount: -amount,
-          note: description,
-          reference_type: 'contracting_subcontractor_payment',
-          reference_id: Number(payment.id),
-          created_by: userId,
-          payment_channel: (dto.paymentMethod || 'bank_transfer') === 'cash' ? 'cash' : 'bank_transfer',
-        } as any)
-        .execute();
+      await recordTreasuryTransaction(trx, {
+        tenantId,
+        accountId: tenantId,
+        txnType: 'supplier_payment',
+        amount: -amount,
+        note: description,
+        referenceType: 'contracting_subcontractor_payment',
+        referenceId: Number(payment.id),
+        createdBy: userId,
+        paymentChannel: (dto.paymentMethod || 'bank_transfer') === 'cash' ? 'cash' : 'bank_transfer',
+      });
 
       return presentPayment(payment);
     });

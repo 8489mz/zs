@@ -10,6 +10,7 @@ import { AccountingPostingService } from '../../accounting/accounting-posting.se
 import { AccountingTenantFoundationService } from '../../accounting/accounting-tenant-foundation.service';
 import { postPharmacyCashReceipt } from '../pharmacy-accounting';
 import { AppError } from '../../../common/errors/app-error';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, toMinorUnits } from '../../accounting/engines/money-minor-units.engine';
 import { UpsertPrescriptionDto } from '../dto/upsert-prescription.dto';
@@ -231,19 +232,17 @@ export class PrescriptionsSlice {
         }
       }
       if (status === 'dispensed' && cashMinor > 0) {
-        await trx
-          .insertInto('treasury_transactions')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            txn_type: 'revenue',
-            amount: patientCash,
-            note: `صرف روشتة ${rx.prescription_no} — نقدي: ${patientCash.toFixed(digits)}`,
-            reference_type: 'pharmacy_prescription',
-            reference_id: Number(rx.id),
-            created_by: auth.userId ? Number(auth.userId) : null,
-          })
-          .execute();
+        await recordTreasuryTransaction(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          txnType: 'revenue',
+          amount: patientCash,
+          note: `صرف روشتة ${rx.prescription_no} — نقدي: ${patientCash.toFixed(digits)}`,
+          referenceType: 'pharmacy_prescription',
+          referenceId: Number(rx.id),
+          createdBy: auth.userId ? Number(auth.userId) : null,
+          moneyDigits: digits,
+        });
         await postPharmacyCashReceipt(
           trx,
           this.accountingFoundation,

@@ -14,6 +14,7 @@ import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date
 import { generateDailySequenceNumber } from '../../../common/utils/daily-sequence.util';
 import { resolveSectorPreset } from '../data/sector-presets.data';
 import { resolveImportProjectDisplayStatus } from '../engines/import-project-status.engine';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 
 /**
  * ImportProjectsPartnersService — slice S1 of the import-sales split.
@@ -95,23 +96,19 @@ export class ImportProjectsPartnersService {
     const equityAccountId = await this.resolveTenantAccount(trx, tenantId, 'equity');
     const cashIsDebit = type === 'DEPOSIT';
 
-    const posted = await trx
-      .insertInto('treasury_transactions')
-      .values({
-        tenant_id: tenantId,
-        account_id: cashAccount.account_id,
-        txn_type: cashIsDebit ? 'partner_capital_deposit' : 'partner_capital_withdrawal',
-        amount: cashIsDebit ? amount : -amount,
-        note: `${cashIsDebit ? 'إيداع' : 'سحب'} رأس مال الشريك: ${partnerName}${note ? ' - ' + note : ''} (سجل ${partnerId})`,
-        reference_type: 'partner_capital',
-        reference_id: null,
-        return_document_id: null,
-        branch_id: null,
-        location_id: null,
-        created_by: userId,
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow();
+    const posted = await recordTreasuryTransaction(trx, {
+      tenantId,
+      accountId: cashAccount.account_id,
+      txnType: cashIsDebit ? 'partner_capital_deposit' : 'partner_capital_withdrawal',
+      amount: cashIsDebit ? amount : -amount,
+      note: `${cashIsDebit ? 'إيداع' : 'سحب'} رأس مال الشريك: ${partnerName}${note ? ' - ' + note : ''} (سجل ${partnerId})`,
+      referenceType: 'partner_capital',
+      referenceId: null,
+      returnDocumentId: null,
+      branchId: null,
+      locationId: null,
+      createdBy: userId,
+    }, { returningId: true });
 
     const postingService =
       this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
@@ -813,20 +810,16 @@ export class ImportProjectsPartnersService {
 
       const equityAccountId = await this.resolveTenantAccount(trx, tenantId, 'equity');
 
-      const postedTreasury = await trx
-        .insertInto('treasury_transactions')
-        .values({
-          tenant_id: tenantId,
-          account_id: scopeAccountId,
-          txn_type: 'partner_payout',
-          amount: -cleanAmount,
-          note: `صرف أرباح الشريك: ${partner.name}`,
-          reference_type: 'partner_payout',
-          reference_id: null,
-          created_by: userId,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
+      const postedTreasury = await recordTreasuryTransaction(trx, {
+        tenantId,
+        accountId: scopeAccountId,
+        txnType: 'partner_payout',
+        amount: -cleanAmount,
+        note: `صرف أرباح الشريك: ${partner.name}`,
+        referenceType: 'partner_payout',
+        referenceId: null,
+        createdBy: userId,
+      }, { returningId: true });
 
       await trx
         .insertInto('import_partner_project_payouts')

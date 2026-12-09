@@ -4,6 +4,7 @@ import { AuditService } from '../../core/audit/audit.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../common/errors/app-error';
+import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 import { boundedPage } from '../../common/utils/bounded-page';
 import { getTenantTimezone, todayTenantDate } from '../../common/utils/tenant-timezone.util';
 import { KYSELY_DB } from '../../database/database.constants';
@@ -93,13 +94,19 @@ export class ServicesService {
     `.execute(db);
     const liveCash = Number(live.rows?.[0]?.total || 0);
     if (!(liveCash > 0)) return 0;
-    await sql`
-      insert into treasury_transactions (
-        txn_type, amount, note, reference_type, reference_id, branch_id, location_id, created_by, created_at, tenant_id, account_id
-      ) values (
-        'cash_out', ${-liveCash}, ${`عكس خدمة نقدي: ${String(serviceName || '').trim()}`}, 'service', ${serviceId}, ${scope.branchId}, ${scope.locationId}, ${auth.userId}, ${new Date()}, ${tenantScope.tenantId}, ${tenantScope.accountId}
-      )
-    `.execute(db);
+    await recordTreasuryTransaction(db, {
+      txnType: 'cash_out',
+      amount: -liveCash,
+      note: `عكس خدمة نقدي: ${String(serviceName || '').trim()}`,
+      referenceType: 'service',
+      referenceId: serviceId,
+      branchId: scope.branchId,
+      locationId: scope.locationId,
+      createdBy: auth.userId,
+      createdAt: new Date(),
+      tenantId: tenantScope.tenantId,
+      accountId: tenantScope.accountId,
+    });
     return liveCash;
   }
 
@@ -124,15 +131,24 @@ export class ServicesService {
       return null;
     }
 
-    const inserted = await sql<{ id: number }>`
-      insert into treasury_transactions (
-        txn_type, amount, note, reference_type, reference_id, branch_id, location_id, created_by, created_at, tenant_id, account_id
-      ) values (
-        'cash_in', ${amount}, ${`خدمة نقدي: ${String(service.name || '').trim()}`}, 'service', ${serviceId}, ${scope.branchId}, ${scope.locationId}, ${auth.userId}, ${new Date()}, ${tenantScope.tenantId}, ${tenantScope.accountId}
-      )
-      returning id
-    `.execute(db);
-    return Number(inserted.rows?.[0]?.id || 0) || null;
+    const inserted = await recordTreasuryTransaction(
+      db,
+      {
+        txnType: 'cash_in',
+        amount,
+        note: `خدمة نقدي: ${String(service.name || '').trim()}`,
+        referenceType: 'service',
+        referenceId: serviceId,
+        branchId: scope.branchId,
+        locationId: scope.locationId,
+        createdBy: auth.userId,
+        createdAt: new Date(),
+        tenantId: tenantScope.tenantId,
+        accountId: tenantScope.accountId,
+      },
+      { returningId: true },
+    );
+    return Number(inserted.id || 0) || null;
   }
 
   // INV-SERVICES-TREASURY-APPEND-ONLY (closed-shift guard): a service

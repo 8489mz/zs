@@ -3,6 +3,7 @@ import { CashDrawerService } from '../../cash-drawer/cash-drawer.service';
 import { Kysely, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { setCashierShiftExpectedCash } from '../../../common/utils/cashier-shift-writer';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -640,16 +641,20 @@ export class HrPayrollPostingService {
           requireOpen: true,
         });
 
-        await sql`
-          INSERT INTO treasury_transactions (
-            tenant_id, account_id, txn_type, amount, payment_channel, note, reference_type,
-            reference_id, branch_id, location_id, created_by
-          ) VALUES (
-            ${auth.tenantId}, ${auth.accountId}, 'cash_out', ${-totalNetPay}, 'cash',
-            ${`صرف رواتب مسير #${id} من درج الكاشير (${cashierName} - وردية #${shiftId})`},
-            'cashier_shift', ${shiftId}, ${shift.branch_id}, ${shift.location_id}, ${auth.userId}
-          )
-        `.execute(trx);
+        const scope = requireTenantScope(auth);
+        await recordTreasuryTransaction(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          txnType: 'cash_out',
+          amount: -totalNetPay,
+          paymentChannel: 'cash',
+          note: `صرف رواتب مسير #${id} من درج الكاشير (${cashierName} - وردية #${shiftId})`,
+          referenceType: 'cashier_shift',
+          referenceId: shiftId,
+          branchId: shift.branch_id ? Number(shift.branch_id) : null,
+          locationId: shift.location_id ? Number(shift.location_id) : null,
+          createdBy: auth.userId,
+        });
       } else if (payload.paymentChannel === 'cash') {
         await this.treasury.recordPayrollPayment(
           trx,
@@ -841,16 +846,20 @@ export class HrPayrollPostingService {
           requireOpen: true,
         });
 
-        await sql`
-          INSERT INTO treasury_transactions (
-            tenant_id, account_id, txn_type, amount, payment_channel, note, reference_type,
-            reference_id, branch_id, location_id, created_by
-          ) VALUES (
-            ${auth.tenantId}, ${auth.accountId}, 'cash_out', ${-netPay}, 'cash',
-            ${`صرف راتب الموظف ${item.display_name} (#${item.employee_id}) من درج الكاشير (${cashierName} - وردية #${shiftId}) - مسير #${item.run_id}`},
-            'cashier_shift', ${shiftId}, ${branchId}, ${locationId}, ${auth.userId}
-          )
-        `.execute(trx);
+        const scope = requireTenantScope(auth);
+        await recordTreasuryTransaction(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          txnType: 'cash_out',
+          amount: -netPay,
+          paymentChannel: 'cash',
+          note: `صرف راتب الموظف ${item.display_name} (#${item.employee_id}) من درج الكاشير (${cashierName} - وردية #${shiftId}) - مسير #${item.run_id}`,
+          referenceType: 'cashier_shift',
+          referenceId: shiftId,
+          branchId,
+          locationId,
+          createdBy: auth.userId,
+        });
       } else if (payload.paymentChannel === 'cash') {
         await this.treasury.recordPayrollPayment(
           trx,

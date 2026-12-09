@@ -8,6 +8,7 @@ import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveFxRate } from '../../accounting/fx-rate-resolution';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 
 /**
  * ImportContainerDepositsService — slice S11 of the import-sales split.
@@ -212,19 +213,16 @@ export class ImportContainerDepositsService {
             .where('tenant_id', '=', tenantId)
             .where('id', '=', bankAccId)
             .executeTakeFirstOrThrow();
-          await trx
-            .insertInto('treasury_transactions')
-            .values({
-              tenant_id: tenantId,
-              account_id: bankScope.account_id,
-              txn_type: 'import_container_deposit',
-              amount: -Number(dto.depositAmountEgp),
-              note: `تأمين حاوية ${dto.containerNo} للخط الملاحي ${dto.shippingLine}`,
-              reference_type: 'import_container_deposit',
-              reference_id: Number(deposit.serial_id),
-              created_by: userId,
-            })
-            .execute();
+          await recordTreasuryTransaction(trx, {
+            tenantId,
+            accountId: bankScope.account_id,
+            txnType: 'import_container_deposit',
+            amount: -Number(dto.depositAmountEgp),
+            note: `تأمين حاوية ${dto.containerNo} للخط الملاحي ${dto.shippingLine}`,
+            referenceType: 'import_container_deposit',
+            referenceId: Number(deposit.serial_id),
+            createdBy: userId,
+          });
           const posting =
             this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
           await posting.postDomainJournal(trx, {
@@ -398,22 +396,19 @@ export class ImportContainerDepositsService {
           .where('tenant_id', '=', tenantId)
           .where('id', '=', bankAccId)
           .executeTakeFirstOrThrow();
-        await trx
-          .insertInto('treasury_transactions')
-          .values({
-            tenant_id: tenantId,
-            account_id: cashScope.account_id,
-            txn_type: 'import_container_refund',
-            amount: currentRefund,
-            note: `استرداد تأمين حاوية #${deposit.container_no}`,
-            reference_type: 'import_container_refund',
-            reference_id: Number(refundEvent.serial_id),
-            return_document_id: null,
-            branch_id: null,
-            location_id: null,
-            created_by: userId,
-          })
-          .execute();
+        await recordTreasuryTransaction(trx, {
+          tenantId,
+          accountId: cashScope.account_id,
+          txnType: 'import_container_refund',
+          amount: currentRefund,
+          note: `استرداد تأمين حاوية #${deposit.container_no}`,
+          referenceType: 'import_container_refund',
+          referenceId: Number(refundEvent.serial_id),
+          returnDocumentId: null,
+          branchId: null,
+          locationId: null,
+          createdBy: userId,
+        });
       }
 
       const lines: any[] = [];

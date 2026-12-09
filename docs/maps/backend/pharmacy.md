@@ -16,7 +16,7 @@
 - `pharmacy.controller.ts` (19): `DELETE /api/pharmacy/drugs/:id`, `GET /api/pharmacy/batches`, `GET /api/pharmacy/clinical-services`, `GET /api/pharmacy/drugs`, `GET /api/pharmacy/drugs/substitutes`, `GET /api/pharmacy/master-catalog`, `GET /api/pharmacy/master-catalog/lookup`, `GET /api/pharmacy/prescriptions`, `GET /api/pharmacy/shortages`, `GET /api/pharmacy/stats` *(+9 more)*
 
 ## Kysely / SQL Table Footprint
-- **Writes (6):** `treasury_transactions`[FIN], `pharmacy_batches`, `pharmacy_clinical_services`, `pharmacy_drugs`, `pharmacy_prescriptions`, `pharmacy_shortages`
+- **Writes (5):** `pharmacy_batches`, `pharmacy_clinical_services`, `pharmacy_drugs`, `pharmacy_prescriptions`, `pharmacy_shortages`
 - **Reads (10):** `treasury_transactions`[FIN], `accounting_accounts`, `pharmacy_batches`, `pharmacy_clinical_services`, `pharmacy_drugs`, `pharmacy_prescriptions`, `pharmacy_shortages`, `products`, `stock_locations`, `suppliers`
 
 ## Module Neighbors

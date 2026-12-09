@@ -8,6 +8,7 @@ import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date
 import { resolveFxRate } from '../../accounting/fx-rate-resolution';
 import { isPaymentMethod, validatePaymentEvidence } from '../engines/import-payment-method.engine';
 import { recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 
 /**
  * ImportForeignTransfersService — slice S10 of the import-sales split.
@@ -430,21 +431,18 @@ export class ImportForeignTransfersService {
         .where('tenant_id', '=', tenantId)
         .execute();
 
-      await trx
-        .insertInto('treasury_transactions')
-        .values({
-          tenant_id: tenantId,
-          account_id: bankScope.account_id,
-          txn_type: 'supplier_payment',
-          amount: -actualEgp,
-          note:
-            `تدبير عملة: حوالة خارجية إلى ${supplier.name} (${cleanForeign} ${currency || 'USD'}) [طريقة الدفع: ${effectivePaymentMethod}]` +
-            (forexVarianceEgp !== 0 ? ` [فروق صرف: ${forexVarianceEgp.toFixed(2)} ج.م]` : ''),
-          reference_type: 'supplier_payment',
-          reference_id: paymentId,
-          created_by: userId,
-        })
-        .execute();
+      await recordTreasuryTransaction(trx, {
+        tenantId,
+        accountId: bankScope.account_id,
+        txnType: 'supplier_payment',
+        amount: -actualEgp,
+        note:
+          `تدبير عملة: حوالة خارجية إلى ${supplier.name} (${cleanForeign} ${currency || 'USD'}) [طريقة الدفع: ${effectivePaymentMethod}]` +
+          (forexVarianceEgp !== 0 ? ` [فروق صرف: ${forexVarianceEgp.toFixed(2)} ج.م]` : ''),
+        referenceType: 'supplier_payment',
+        referenceId: paymentId,
+        createdBy: userId,
+      });
 
       // The shared supplier ledger and suppliers.balance are BASE-CURRENCY EGP.
       // The original foreign-currency units belong only in amount_foreign / Proforma.

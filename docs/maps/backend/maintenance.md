@@ -16,7 +16,7 @@
 - `maintenance.controller.ts` (9): `DELETE /api/maintenance/tickets/:id`, `DELETE /api/maintenance/tickets/:id/parts/:partId`, `GET /api/maintenance/tickets`, `GET /api/maintenance/tickets/:id`, `GET /api/maintenance/tickets/counts`, `PATCH /api/maintenance/tickets/:id/status`, `POST /api/maintenance/tickets`, `POST /api/maintenance/tickets/:id/parts`, `PUT /api/maintenance/tickets/:id`
 
 ## Kysely / SQL Table Footprint
-- **Writes (3):** `treasury_transactions`[FIN], `maintenance_ticket_parts`, `maintenance_tickets`
+- **Writes (2):** `maintenance_ticket_parts`, `maintenance_tickets`
 - **Reads (9):** `journal_entries`[FIN], `treasury_transactions`[FIN], `accounting_accounts`, `maintenance_ticket_parts`, `maintenance_tickets`, `product_location_stock`, `product_serials`, `products`, `stock_movements`
 
 ## Module Neighbors

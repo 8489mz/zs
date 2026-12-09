@@ -10,6 +10,7 @@ import { applyStockDelta, lockStockProducts } from '../../../common/utils/locati
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { recordStockMovementRow } from '../../../common/utils/stock-movement-writer';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 
 /**
  * ImportContainerPreordersService — slice S12 of the import-sales split.
@@ -256,19 +257,16 @@ export class ImportContainerPreordersService {
             .where('tenant_id', '=', tenantId)
             .where('id', '=', bankAccId)
             .executeTakeFirstOrThrow();
-          await trx
-            .insertInto('treasury_transactions')
-            .values({
-              tenant_id: tenantId,
-              account_id: scope.account_id,
-              txn_type: 'import_customer_advance',
-              amount: depositAmount,
-              note: `عربون حجز حاوية #${preorder.preorder_no}`,
-              reference_type: 'import_container_preorder',
-              reference_id: Number(preorder.serial_id),
-              created_by: userId,
-            })
-            .execute();
+          await recordTreasuryTransaction(trx, {
+            tenantId,
+            accountId: scope.account_id,
+            txnType: 'import_customer_advance',
+            amount: depositAmount,
+            note: `عربون حجز حاوية #${preorder.preorder_no}`,
+            referenceType: 'import_container_preorder',
+            referenceId: Number(preorder.serial_id),
+            createdBy: userId,
+          });
           const postingService =
             this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
           await postingService.postDomainJournal(trx, {
@@ -386,19 +384,16 @@ export class ImportContainerPreordersService {
         })
         .returning(['id', 'serial_id'])
         .executeTakeFirstOrThrow();
-      await trx
-        .insertInto('treasury_transactions')
-        .values({
-          tenant_id: tenantId,
-          account_id: bankScope.account_id,
-          txn_type: 'import_customer_advance_refund',
-          amount: -amount,
-          note: `رد عربون حجز ${preorder.preorder_no}`,
-          reference_type: 'import_preorder_refund',
-          reference_id: Number(event.serial_id),
-          created_by: userId,
-        })
-        .execute();
+      await recordTreasuryTransaction(trx, {
+        tenantId,
+        accountId: bankScope.account_id,
+        txnType: 'import_customer_advance_refund',
+        amount: -amount,
+        note: `رد عربون حجز ${preorder.preorder_no}`,
+        referenceType: 'import_preorder_refund',
+        referenceId: Number(event.serial_id),
+        createdBy: userId,
+      });
       const posting = this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
       const journalId = await posting.postDomainJournal(trx, {
         sourceType: 'import_preorder_refund',

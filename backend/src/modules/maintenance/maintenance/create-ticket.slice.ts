@@ -7,6 +7,7 @@ import { AccountingTenantFoundationService } from '../../accounting/accounting-t
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { postMaintenanceJournal } from '../maintenance-accounting';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, toMinorUnits } from '../../accounting/engines/money-minor-units.engine';
@@ -128,21 +129,18 @@ export class CreateTicketSlice {
 
       // If advance payment was made, record cash-in to treasury atomically
       if (payload.advancePayment && Number(payload.advancePayment) > 0) {
-        await trx
-          .insertInto('treasury_transactions')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            txn_type: 'revenue',
-            amount: Number(payload.advancePayment),
-            note: `عربون صيانة تذكرة ${ticketNo} - العميل: ${(payload.customerName || '').trim()}`,
-            reference_type: 'maintenance_ticket',
-            reference_id: ticketId,
-            branch_id: payload.branchId ?? null,
-            location_id: payload.locationId ?? null,
-            created_by: auth.userId ? Number(auth.userId) : null,
-          })
-          .execute();
+        await recordTreasuryTransaction(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          txnType: 'revenue',
+          amount: Number(payload.advancePayment),
+          note: `عربون صيانة تذكرة ${ticketNo} - العميل: ${(payload.customerName || '').trim()}`,
+          referenceType: 'maintenance_ticket',
+          referenceId: ticketId,
+          branchId: payload.branchId ?? null,
+          locationId: payload.locationId ?? null,
+          createdBy: auth.userId ? Number(auth.userId) : null,
+        });
         await postMaintenanceJournal(
           trx,
           this.accountingFoundation,

@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from '../../database/kysely';
+import { Kysely } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
+import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 
 @Injectable()
 export class HrTreasuryAdapter {
@@ -12,23 +13,18 @@ export class HrTreasuryAdapter {
     auth: AuthContext,
   ): Promise<void> {
     const scope = requireTenantScope(auth);
-    await sql`
-      INSERT INTO treasury_transactions (
-        txn_type, amount, note, reference_type, reference_id, branch_id, location_id, created_by, tenant_id, account_id
-      )
-      VALUES (
-        'cash_out',
-        ${-Math.abs(Number(loan.amount || 0))},
-        ${`Employee advance/loan paid: ${loan.employeeName}`},
-        'hr_employee_loan',
-        ${loan.id},
-        ${loan.branchId},
-        ${loan.locationId},
-        ${auth.userId},
-        ${scope.tenantId},
-        ${scope.accountId}
-      )
-    `.execute(db);
+    await recordTreasuryTransaction(db, {
+      txnType: 'cash_out',
+      amount: -Math.abs(Number(loan.amount || 0)),
+      note: `Employee advance/loan paid: ${loan.employeeName}`,
+      referenceType: 'hr_employee_loan',
+      referenceId: loan.id,
+      branchId: loan.branchId,
+      locationId: loan.locationId,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+    });
   }
 
   async recordLoanRepayment(
@@ -44,23 +40,18 @@ export class HrTreasuryAdapter {
     auth: AuthContext,
   ): Promise<void> {
     const scope = requireTenantScope(auth);
-    await sql`
-      INSERT INTO treasury_transactions (
-        txn_type, amount, note, reference_type, reference_id, branch_id, location_id, created_by, tenant_id, account_id
-      )
-      VALUES (
-        'cash_in',
-        ${Math.abs(Number(repayment.amount || 0))},
-        ${`Employee loan repayment: ${repayment.employeeName} / loan #${repayment.loanId}`},
-        'hr_employee_loan_repayment',
-        ${repayment.ledgerId},
-        ${repayment.branchId},
-        ${repayment.locationId},
-        ${auth.userId},
-        ${scope.tenantId},
-        ${scope.accountId}
-      )
-    `.execute(db);
+    await recordTreasuryTransaction(db, {
+      txnType: 'cash_in',
+      amount: Math.abs(Number(repayment.amount || 0)),
+      note: `Employee loan repayment: ${repayment.employeeName} / loan #${repayment.loanId}`,
+      referenceType: 'hr_employee_loan_repayment',
+      referenceId: repayment.ledgerId,
+      branchId: repayment.branchId,
+      locationId: repayment.locationId,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+    });
   }
 
   async recordPayrollPayment(
@@ -69,22 +60,17 @@ export class HrTreasuryAdapter {
     auth: AuthContext,
   ): Promise<void> {
     const scope = requireTenantScope(auth);
-    await sql`
-      INSERT INTO treasury_transactions (
-        txn_type, amount, note, reference_type, reference_id, branch_id, location_id, created_by, tenant_id, account_id
-      )
-      VALUES (
-        'cash_out',
-        ${-Math.abs(Number(payment.amount || 0))},
-        ${`Payroll payment for run #${payment.runId}`},
-        'hr_payroll_payment',
-        ${payment.runId},
-        ${payment.branchId},
-        ${payment.locationId},
-        ${auth.userId},
-        ${scope.tenantId},
-        ${scope.accountId}
-      )
-    `.execute(db);
+    await recordTreasuryTransaction(db, {
+      txnType: 'cash_out',
+      amount: -Math.abs(Number(payment.amount || 0)),
+      note: `Payroll payment for run #${payment.runId}`,
+      referenceType: 'hr_payroll_payment',
+      referenceId: payment.runId,
+      branchId: payment.branchId,
+      locationId: payment.locationId,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+    });
   }
 }

@@ -4,6 +4,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { boundedPage } from '../../../common/utils/bounded-page';
 import { setCashierShiftExpectedCash } from '../../../common/utils/cashier-shift-writer';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -840,16 +841,19 @@ export class HrAdvancesService {
         const txnNote = isWagePayout
           ? `صرف راتب/أجر موظف #${employeeId} (${employee.display_name}) من درج (${cashierName} - وردية #${shiftId})، سند #${loanId}: ${notes}`
           : `سلفة موظف #${employeeId} (${employee.display_name}) من درج (${cashierName} - وردية #${shiftId})، حركة #${loanId}: ${notes}`;
-        await sql`
-          INSERT INTO treasury_transactions (
-            tenant_id, account_id, txn_type, amount, payment_channel, note, reference_type,
-            reference_id, branch_id, location_id, created_by
-          ) VALUES (
-            ${tenantId}, ${accountId}, 'cash_out', ${-amount}, 'cash',
-            ${txnNote},
-            'cashier_shift', ${shiftId}, ${shift.branch_id}, ${shift.location_id}, ${auth.userId}
-          )
-        `.execute(trx);
+        await recordTreasuryTransaction(trx, {
+          tenantId,
+          accountId,
+          txnType: 'cash_out',
+          amount: -amount,
+          paymentChannel: 'cash',
+          note: txnNote,
+          referenceType: 'cashier_shift',
+          referenceId: shiftId,
+          branchId: shift.branch_id ? Number(shift.branch_id) : null,
+          locationId: shift.location_id ? Number(shift.location_id) : null,
+          createdBy: auth.userId,
+        });
         await setCashierShiftExpectedCash(trx, {
           tenantId,
           shiftId,

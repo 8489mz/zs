@@ -17,6 +17,10 @@ import { isPaymentMethod } from '../engines/import-payment-method.engine';
 import { resolveBrokerCapitalizationBucket } from '../engines/import-broker-capitalization.engine';
 import { hasOtherActiveAdmin, isSoloAdminOverride } from '../../../common/utils/manager-approval';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import {
+  recordTreasuryTransaction,
+  recordTreasuryTransactions,
+} from '../../../common/utils/treasury-transaction-writer';
 
 /**
  * ImportTreasuryService — slice S9 of the import-sales split.
@@ -264,19 +268,16 @@ export class ImportTreasuryService {
           .where('tenant_id', '=', tenantId)
           .where('id', '=', bankAccId)
           .executeTakeFirstOrThrow();
-        await trx
-          .insertInto('treasury_transactions')
-          .values({
-            tenant_id: tenantId,
-            account_id: bankScope.account_id,
-            txn_type: 'import_broker_advance',
-            amount: -Number(dto.amountEgp),
-            note: `عهدة مخلص جمركي ${broker.name} - #${dto.advanceNo}`,
-            reference_type: 'import_broker_advance',
-            reference_id: Number(advance.serial_id),
-            created_by: userId,
-          })
-          .execute();
+        await recordTreasuryTransaction(trx, {
+          tenantId,
+          accountId: bankScope.account_id,
+          txnType: 'import_broker_advance',
+          amount: -Number(dto.amountEgp),
+          note: `عهدة مخلص جمركي ${broker.name} - #${dto.advanceNo}`,
+          referenceType: 'import_broker_advance',
+          referenceId: Number(advance.serial_id),
+          createdBy: userId,
+        });
         const posting = this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
         await posting.postDomainJournal(trx, {
           sourceType: 'import_broker_advance',
@@ -909,31 +910,28 @@ export class ImportTreasuryService {
         .where('id', 'in', [sourceAccountId, destinationAccountId])
         .execute();
       const scopeById = new Map(scopes.map((s) => [Number(s.id), s.account_id]));
-      await trx
-        .insertInto('treasury_transactions')
-        .values([
-          {
-            tenant_id: tenantId,
-            account_id: scopeById.get(destinationAccountId) || tenantId,
-            txn_type: 'import_fx_acquisition',
-            amount: egpCost,
-            note: `تدبير عملة: استلام ${foreignAmount} ${currency}`,
-            reference_type: 'import_fx_acquisition',
-            reference_id: serialId,
-            created_by: userId,
-          },
-          {
-            tenant_id: tenantId,
-            account_id: scopeById.get(sourceAccountId) || tenantId,
-            txn_type: 'import_fx_acquisition',
-            amount: -egpCost,
-            note: `تدبير عملة: سداد ${egpCost} ج.م مقابل ${foreignAmount} ${currency}`,
-            reference_type: 'import_fx_acquisition',
-            reference_id: serialId,
-            created_by: userId,
-          },
-        ])
-        .execute();
+      await recordTreasuryTransactions(trx, [
+        {
+          tenantId,
+          accountId: scopeById.get(destinationAccountId) || tenantId,
+          txnType: 'import_fx_acquisition',
+          amount: egpCost,
+          note: `تدبير عملة: استلام ${foreignAmount} ${currency}`,
+          referenceType: 'import_fx_acquisition',
+          referenceId: serialId,
+          createdBy: userId,
+        },
+        {
+          tenantId,
+          accountId: scopeById.get(sourceAccountId) || tenantId,
+          txnType: 'import_fx_acquisition',
+          amount: -egpCost,
+          note: `تدبير عملة: سداد ${egpCost} ج.م مقابل ${foreignAmount} ${currency}`,
+          referenceType: 'import_fx_acquisition',
+          referenceId: serialId,
+          createdBy: userId,
+        },
+      ]);
       await trx
         .updateTable('import_fx_acquisitions')
         .set({ journal_entry_id: journalEntryId })

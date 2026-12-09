@@ -8,7 +8,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `treasury_transactions` | 8 | 25 (16) | 3 | 10 | 31 (19) |
+| `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 31 (19) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 6 | 21 (18) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
 | `sales` | 6 | 32 (20) | 6 | 19 | 184 (101) |
@@ -18,7 +18,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 ## `treasury_transactions`
 
-- **Business writer modules (8):** `common/utils`, `modules/contracting`, `modules/hr`, `modules/import-sales`, `modules/maintenance`, `modules/pharmacy`, `modules/services`, `modules/tradein`
+- **Business writer modules (1):** `common/utils`
 - **Business reader modules (10):** `modules/accounting`, `modules/ai-copilot`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/import-sales`, `modules/maintenance`, `modules/pharmacy`, `modules/reports`, `modules/services`, `modules/tradein`
 
 ### Business Writers
@@ -26,21 +26,6 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
 | `common/utils` | `backend/src/common/utils/treasury-transaction-writer.ts` | 1 | insert |
-| `modules/contracting` | `backend/src/modules/contracting/services/contracting-posting.service.ts` | 1 | insert |
-| `modules/hr` | `backend/src/modules/hr/hr-treasury.adapter.ts` | 3 | insert |
-| `modules/hr` | `backend/src/modules/hr/services/hr-advances.service.ts` | 1 | insert |
-| `modules/hr` | `backend/src/modules/hr/services/hr-payroll-posting.service.ts` | 2 | insert |
-| `modules/import-sales` | `backend/src/modules/import-sales/services/import-container-deposits.service.ts` | 2 | insert |
-| `modules/import-sales` | `backend/src/modules/import-sales/services/import-container-preorders.service.ts` | 2 | insert |
-| `modules/import-sales` | `backend/src/modules/import-sales/services/import-foreign-transfers.service.ts` | 1 | insert |
-| `modules/import-sales` | `backend/src/modules/import-sales/services/import-projects-partners.service.ts` | 2 | insert |
-| `modules/import-sales` | `backend/src/modules/import-sales/services/import-treasury.service.ts` | 2 | insert |
-| `modules/maintenance` | `backend/src/modules/maintenance/maintenance/create-ticket.slice.ts` | 1 | insert |
-| `modules/maintenance` | `backend/src/modules/maintenance/maintenance/update-ticket-status.slice.ts` | 2 | insert |
-| `modules/pharmacy` | `backend/src/modules/pharmacy/pharmacy/clinical.slice.ts` | 1 | insert |
-| `modules/pharmacy` | `backend/src/modules/pharmacy/pharmacy/prescriptions.slice.ts` | 1 | insert |
-| `modules/services` | `backend/src/modules/services/services.service.ts` | 2 | insert |
-| `modules/tradein` | `backend/src/modules/tradein/tradein.service.ts` | 1 | insert |
 
 ### Admin / Demo-Wipe Writers
 

@@ -3,6 +3,7 @@ import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { Database } from '../../../database/database.types';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
@@ -212,22 +213,20 @@ export class UpdateTicketStatusSlice {
             409,
           );
         }
-        await trx
-          .insertInto('treasury_transactions')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            txn_type: 'expense',
-            amount: -advance,
-            payment_channel: 'cash',
-            note: `رد عربون صيانة تذكرة ${ticket.ticket_no} بعد الإلغاء`,
-            reference_type: 'maintenance_advance_refund',
-            reference_id: id,
-            branch_id: ticket.branch_id ? Number(ticket.branch_id) : null,
-            location_id: ticket.location_id ? Number(ticket.location_id) : null,
-            created_by: auth.userId ? Number(auth.userId) : null,
-          })
-          .execute();
+        await recordTreasuryTransaction(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          txnType: 'expense',
+          amount: -advance,
+          paymentChannel: 'cash',
+          note: `رد عربون صيانة تذكرة ${ticket.ticket_no} بعد الإلغاء`,
+          referenceType: 'maintenance_advance_refund',
+          referenceId: id,
+          branchId: ticket.branch_id ? Number(ticket.branch_id) : null,
+          locationId: ticket.location_id ? Number(ticket.location_id) : null,
+          createdBy: auth.userId ? Number(auth.userId) : null,
+          moneyDigits: digits,
+        });
         await postMaintenanceJournal(
           trx,
           this.accountingFoundation,
@@ -286,22 +285,19 @@ export class UpdateTicketStatusSlice {
         }
         const nonCash = ['card', 'wallet', 'instapay'].includes(payload.paymentMethod || '');
         if (remaining > 0) {
-          await trx
-            .insertInto('treasury_transactions')
-            .values({
-              tenant_id: scope.tenantId,
-              account_id: scope.accountId,
-              txn_type: 'revenue',
-              amount: remaining,
-              payment_channel: nonCash ? (payload.paymentMethod as 'card' | 'wallet' | 'instapay') : 'cash',
-              note: `تحصيل صيانة وتسليم جهاز ${ticket.ticket_no} - العميل: ${ticket.customer_name}`,
-              reference_type: 'maintenance_ticket',
-              reference_id: Number(ticket.id),
-              branch_id: ticket.branch_id ? Number(ticket.branch_id) : null,
-              location_id: ticket.location_id ? Number(ticket.location_id) : null,
-              created_by: auth.userId ? Number(auth.userId) : null,
-            })
-            .execute();
+          await recordTreasuryTransaction(trx, {
+            tenantId: scope.tenantId,
+            accountId: scope.accountId,
+            txnType: 'revenue',
+            amount: remaining,
+            paymentChannel: nonCash ? (payload.paymentMethod as 'card' | 'wallet' | 'instapay') : 'cash',
+            note: `تحصيل صيانة وتسليم جهاز ${ticket.ticket_no} - العميل: ${ticket.customer_name}`,
+            referenceType: 'maintenance_ticket',
+            referenceId: Number(ticket.id),
+            branchId: ticket.branch_id ? Number(ticket.branch_id) : null,
+            locationId: ticket.location_id ? Number(ticket.location_id) : null,
+            createdBy: auth.userId ? Number(auth.userId) : null,
+          });
         }
         if (finalCost > 0) {
           await postMaintenanceJournal(

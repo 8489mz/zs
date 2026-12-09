@@ -38,11 +38,12 @@ import { roundMoney, type MoneyDigits } from '../../modules/accounting/engines/m
 
 export type TreasuryTransactionExecutor = Kysely<Database> | Transaction<Database>;
 
-export type TreasuryPaymentChannel = 'cash' | 'bank' | 'card' | 'wallet' | 'instapay';
+export type TreasuryPaymentChannel = 'cash' | 'bank' | 'bank_transfer' | 'card' | 'wallet' | 'instapay';
 
 export const VALID_TREASURY_PAYMENT_CHANNELS: ReadonlySet<TreasuryPaymentChannel> = new Set([
   'cash',
   'bank',
+  'bank_transfer',
   'card',
   'wallet',
   'instapay',
@@ -144,13 +145,13 @@ function validateAndBuildRow(params: RecordTreasuryTransactionParams): {
     throw new AppError('Invalid referenceId for treasury transaction', 'INVALID_TREASURY_REFERENCE', 400);
   }
 
-  let paymentChannelField: { payment_channel: TreasuryPaymentChannel } | Record<string, never> = {};
+  let paymentChannelField: { payment_channel: TreasuryTransactionTable['payment_channel'] } | Record<string, never> = {};
   if (params.paymentChannel !== undefined) {
     const channel = String(params.paymentChannel).trim() as TreasuryPaymentChannel;
     if (!VALID_TREASURY_PAYMENT_CHANNELS.has(channel)) {
       throw new AppError('Invalid paymentChannel for treasury transaction', 'INVALID_TREASURY_PAYMENT_CHANNEL', 400);
     }
-    paymentChannelField = { payment_channel: channel };
+    paymentChannelField = { payment_channel: channel as TreasuryTransactionTable['payment_channel'] };
   }
 
   let requestKeyField: { request_key: string | null } | Record<string, never> = {};
@@ -245,12 +246,27 @@ async function executeTreasuryInsert(
 export async function recordTreasuryTransaction(
   trx: TreasuryTransactionExecutor,
   params: RecordTreasuryTransactionParams,
+  options: { returningId: true },
+): Promise<{ id: number; amount: number }>;
+export async function recordTreasuryTransaction(
+  trx: TreasuryTransactionExecutor,
+  params: RecordTreasuryTransactionParams,
+  options?: { returningId?: false },
+): Promise<{ id?: undefined; amount: number }>;
+export async function recordTreasuryTransaction(
+  trx: TreasuryTransactionExecutor,
+  params: RecordTreasuryTransactionParams,
+  options?: RecordTreasuryTransactionOptions,
+): Promise<TreasuryTransactionWriteResult>;
+export async function recordTreasuryTransaction(
+  trx: TreasuryTransactionExecutor,
+  params: RecordTreasuryTransactionParams,
   options?: RecordTreasuryTransactionOptions,
 ): Promise<TreasuryTransactionWriteResult> {
   assertExecutor(trx);
   const { row, amount } = validateAndBuildRow(params);
   const res = await executeTreasuryInsert(trx, [row], Boolean(options?.returningId));
-  return options?.returningId ? { id: res.id, amount } : { amount };
+  return options?.returningId ? { id: Number(res.id || 0), amount } : { amount };
 }
 
 export async function recordTreasuryTransactions(
