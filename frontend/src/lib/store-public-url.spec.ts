@@ -40,7 +40,7 @@ describe('store public URL (SF-10)', () => {
 
   it('keeps the reserved list identical to the backend engine', () => {
     const backend = readFileSync(
-      resolve(__dirname, '../../../backend/src/modules/storefront/engines/store-public-url.engine.ts'),
+      resolve(__dirname, '../../../backend/src/common/utils/store-public-url.engine.ts'),
       'utf8',
     );
     const block = backend.slice(backend.indexOf('RESERVED_STORE_SLUGS'), backend.indexOf(']);'));
