@@ -32,5 +32,5 @@
 - **Outbound (2):** `accounting` (13), `ai-copilot` (2)
 - **Inbound (9):** `approvals` (2), `cash-drawer` (3), `delivery-reps` (2), `maritime-freight` (5), `purchases` (2), `returns` (3), `saas-admin` (6), `sales` (4), `storefront` (8)
 
-## Linked Critical Tests (32)
-- `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `auto-backup-ui-honesty.spec.ts`, `backup-mode-boundary-p0a.spec.ts`, `backup-platform-boundary-p0a.spec.ts`, `backup-restore-integrity.spec.ts`, `balance-repair-book-digits.spec.ts`, `d6c-misc-book-digits.spec.ts`, `delete-location-transaction.spec.ts`, `delivery-reps-retail-self-install.spec.ts`, `developer-master-password.spec.ts`, `dto-settings.spec.ts` *(+20 more)*
+## Linked Critical Tests (33)
+- `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `auto-backup-ui-honesty.spec.ts`, `backup-mode-boundary-p0a.spec.ts`, `backup-platform-boundary-p0a.spec.ts`, `backup-restore-integrity.spec.ts`, `balance-repair-book-digits.spec.ts`, `d6c-misc-book-digits.spec.ts`, `delete-location-transaction.spec.ts`, `delivery-reps-retail-self-install.spec.ts`, `desktop-startup-and-log-hardening.spec.ts`, `developer-master-password.spec.ts` *(+21 more)*

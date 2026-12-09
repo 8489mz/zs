@@ -13,7 +13,8 @@ type PgErrorLike = {
   error?: unknown;
 };
 
-type KnownPgCode = '23502' | '23505' | '23503' | '23514' | '42703' | '42P01' | '22001' | '22P02' | '40P01' | '40001';
+type KnownPgCode =
+  '23502' | '23505' | '23503' | '23514' | '42703' | '42P01' | '22001' | '22P02' | '40P01' | '40001' | '58P01';
 
 const MSG_REQUIRED_NATIONAL_ID =
   '\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0642\u0648\u0645\u064a \u0645\u0637\u0644\u0648\u0628.';
@@ -383,6 +384,17 @@ function mapKnownCode(code: KnownPgCode, error: PgErrorLike, message: string, de
     return new AppError('تعذّر إتمام العملية بسبب تعارض مع عملية متزامنة، يرجى إعادة المحاولة.', 'STOCK_CONFLICT', 409);
   if (code === '40001')
     return new AppError('تعذّر إتمام العملية بسبب تعارض في البيانات، يرجى إعادة المحاولة.', 'STOCK_CONFLICT', 409);
+  if (code === '58P01') {
+    const normalized = message.toLowerCase();
+    if (normalized.includes('application control policy') || normalized.includes('could not load library')) {
+      return new AppError(
+        'حظر نظام الحماية في ويندوز (Smart App Control / Antivirus) تحميل مكتبة قاعدة البيانات (plpgsql.dll). يُرجى استثناء مجلد البرنامج من الحماية أو إيقاف Smart App Control ثم إعادة المحاولة.',
+        'DB_LIBRARY_BLOCKED_BY_OS_POLICY',
+        503,
+      );
+    }
+    return new AppError(MSG_OPERATION_FAILED, 'DB_UNDEFINED_FILE', 500);
+  }
   return new AppError(MSG_INVALID_FIELD, 'DB_INVALID_TEXT_REPRESENTATION', 400, { message: message || null });
 }
 
@@ -417,7 +429,7 @@ export function mapPostgresErrorToAppError(error: unknown): AppError | null {
 
   if (
     code &&
-    ['23502', '23505', '23503', '23514', '42703', '42P01', '22001', '22P02', '40P01', '40001'].includes(code)
+    ['23502', '23505', '23503', '23514', '42703', '42P01', '22001', '22P02', '40P01', '40001', '58P01'].includes(code)
   ) {
     return mapKnownCode(code as KnownPgCode, extracted, message, detail);
   }

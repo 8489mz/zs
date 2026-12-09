@@ -269,7 +269,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
         userId: Number(admin.id),
         username: String(admin.username),
         role: 'admin',
-        permissions: ['canManageSettings'],
+        permissions: ['canManageSettings', 'canManageBackups'],
         sessionId: 'system-backup',
         tenantId,
         accountId,
@@ -350,7 +350,8 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
       await fs.writeFile(filePath, encryptBundle(zipBuffer, passphrase), { mode: 0o600, flag: 'wx' });
     } else {
       const state = await this.getBackupConfigState(actor);
-      const result = await this.saveBackupToFolder(state.folderPath, 'demo-data-guard', actor);
+      const effectiveFolder = await this.resolveAutomatedBackupFolder(state.folderPath);
+      const result = await this.saveBackupToFolder(effectiveFolder, 'demo-data-guard', actor);
       filePath = result.filePath;
     }
     await sql`insert into backup_snapshots (label, source, payload_json, tenant_id, account_id) values (${'auto-' + reason + '-' + now.toISOString()}, ${'demo-data-guard'}, ${JSON.stringify({ manifest, filePath })}::jsonb, ${scope.tenantId}, ${scope.accountId})`.execute(this.db);
@@ -380,10 +381,38 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
 
     return `ZERP-${storeSlug}-${userSlug}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}-${now.getMilliseconds().toString().padStart(3, '0')}.zip`;
   }
+  private async isMissingWindowsDriveRoot(folderPath: string): Promise<string | null> {
+    if (process.platform !== 'win32') return null;
+    const match = folderPath.match(/^([A-Za-z]):[\\/]/);
+    if (!match) return null;
+    const driveLetter = match[1].toUpperCase();
+    try {
+      await fs.access(`${driveLetter}:\\`);
+      return null;
+    } catch {
+      return driveLetter;
+    }
+  }
+  private async resolveAutomatedBackupFolder(folderPath: string): Promise<string> {
+    const normalized = this.normalizeFolderPath(folderPath);
+    const missingDrive = await this.isMissingWindowsDriveRoot(normalized);
+    if (missingDrive) {
+      return DEFAULT_BACKUP_FOLDER;
+    }
+    return normalized;
+  }
   private async ensureWritableFolder(folderPath: string): Promise<void> {
     const raw = String(folderPath || '').trim();
     if (!raw || raw === '\\\\?' || raw === '\\?' || /[?*<>"|]/.test(raw)) {
       throw new AppError('مسار المجلد غير صالح أو يحتوي على رموز غير مسموحة', 'INVALID_BACKUP_PATH', 400);
+    }
+    const missingDrive = await this.isMissingWindowsDriveRoot(raw);
+    if (missingDrive) {
+      throw new AppError(
+        `القرص المحدد (${missingDrive}:) غير موجود على هذا الجهاز. يرجى اختيار مجلد على قرص متاح مثل ${DEFAULT_BACKUP_FOLDER}`,
+        'BACKUP_DRIVE_NOT_FOUND',
+        400,
+      );
     }
     try {
       await fs.mkdir(raw, { recursive: true });
@@ -450,7 +479,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
     finally { if (this.backupInFlight === attempt) this.backupInFlight = null; }
   }
 
-  private async performAutoBackupIfDue(actor?: AuthContext | null): Promise<Record<string, unknown>> { if (!actor) return { ok: true, ran: false, reason: 'no-actor' }; this.assertAdmin(actor); try { this.assertDesktopMode(); } catch { return { ok: true, ran: false, reason: 'disabled' }; } const state = await this.getBackupConfigState(actor); if (!state.automation.enabled) return { ok: true, ran: false, reason: 'disabled', config: state }; const now = new Date(); const scheduledAt = this.getLastScheduledDate(now, state.automation); const scheduledIso = scheduledAt.toISOString(); if (String(state.automation.lastScheduledFor || '').trim() === scheduledIso) return { ok: true, ran: false, reason: 'already-attempted', config: state }; const lastSuccessAt = state.automation.lastSuccessAt ? new Date(state.automation.lastSuccessAt) : null; if (lastSuccessAt && lastSuccessAt.getTime() >= scheduledAt.getTime()) { state.automation.lastScheduledFor = scheduledIso; await this.saveBackupConfigState(state, actor); return { ok: true, ran: false, reason: 'already-succeeded', config: state }; } state.automation.lastAttemptAt = now.toISOString(); state.automation.lastScheduledFor = scheduledIso; try { const result = await this.saveBackupToFolder(state.folderPath, 'auto-scheduled', actor); state.automation.lastAttemptStatus = 'success'; state.automation.lastSuccessAt = now.toISOString(); state.automation.lastError = ''; state.automation.lastSavedPath = result.filePath; await this.saveBackupConfigState(state, actor); await this.audit.log('نسخ احتياطي تلقائي', `تم إنشاء نسخة احتياطية تلقائية في ${result.filePath}`, actor).catch(() => undefined); return { ok: true, ran: true, success: true, filePath: result.filePath, config: state }; } catch (error) { state.automation.lastAttemptStatus = 'failed'; state.automation.lastError = error instanceof Error ? error.message : 'تعذر تنفيذ النسخ التلقائي'; state.automation.lastScheduledFor = undefined; await this.saveBackupConfigState(state, actor); return { ok: false, ran: true, success: false, error: state.automation.lastError, config: state }; } }
+  private async performAutoBackupIfDue(actor?: AuthContext | null): Promise<Record<string, unknown>> { if (!actor) return { ok: true, ran: false, reason: 'no-actor' }; this.assertAdmin(actor); try { this.assertDesktopMode(); } catch { return { ok: true, ran: false, reason: 'disabled' }; } const state = await this.getBackupConfigState(actor); if (!state.automation.enabled) return { ok: true, ran: false, reason: 'disabled', config: state }; const now = new Date(); const scheduledAt = this.getLastScheduledDate(now, state.automation); const scheduledIso = scheduledAt.toISOString(); if (String(state.automation.lastScheduledFor || '').trim() === scheduledIso) return { ok: true, ran: false, reason: 'already-attempted', config: state }; const lastSuccessAt = state.automation.lastSuccessAt ? new Date(state.automation.lastSuccessAt) : null; if (lastSuccessAt && lastSuccessAt.getTime() >= scheduledAt.getTime()) { state.automation.lastScheduledFor = scheduledIso; await this.saveBackupConfigState(state, actor); return { ok: true, ran: false, reason: 'already-succeeded', config: state }; } state.automation.lastAttemptAt = now.toISOString(); state.automation.lastScheduledFor = scheduledIso; try { const effectiveFolder = await this.resolveAutomatedBackupFolder(state.folderPath); state.folderPath = effectiveFolder; const result = await this.saveBackupToFolder(effectiveFolder, 'auto-scheduled', actor); state.automation.lastAttemptStatus = 'success'; state.automation.lastSuccessAt = now.toISOString(); state.automation.lastError = ''; state.automation.lastSavedPath = result.filePath; await this.saveBackupConfigState(state, actor); await this.audit.log('نسخ احتياطي تلقائي', `تم إنشاء نسخة احتياطية تلقائية في ${result.filePath}`, actor).catch(() => undefined); return { ok: true, ran: true, success: true, filePath: result.filePath, config: state }; } catch (error) { state.automation.lastAttemptStatus = 'failed'; state.automation.lastError = error instanceof Error ? error.message : 'تعذر تنفيذ النسخ التلقائي'; state.automation.lastScheduledFor = undefined; await this.saveBackupConfigState(state, actor); return { ok: false, ran: true, success: false, error: state.automation.lastError, config: state }; } }
   async getBackupConfig(actor: AuthContext): Promise<Record<string, unknown>> { this.assertCanRestoreBackup(actor); await this.runAutoBackupIfDue(actor); const state = await this.getBackupConfigState(actor); return { ok: true, defaultFolderPath: DEFAULT_BACKUP_FOLDER, folderPath: state.folderPath || DEFAULT_BACKUP_FOLDER, automation: state.automation, scope: this.scope(actor) }; }
   async saveBackupConfig(payload: unknown, actor: AuthContext): Promise<Record<string, unknown>> { this.assertCanRestoreBackup(actor); this.assertDesktopMode(); const input = isObjectRecord(payload) ? payload : {}; const current = await this.getBackupConfigState(actor); const automationInput = isObjectRecord(input.automation) ? input.automation : {}; current.folderPath = this.normalizeFolderPath(input.folderPath ?? current.folderPath ?? DEFAULT_BACKUP_FOLDER); current.automation.enabled = typeof automationInput.enabled === 'boolean' ? automationInput.enabled : typeof input.autoBackupEnabled === 'boolean' ? Boolean(input.autoBackupEnabled) : current.automation.enabled; current.automation.frequency = this.normalizeFrequency(automationInput.frequency ?? input.frequency ?? current.automation.frequency); current.automation.time = this.normalizeTime(automationInput.time ?? input.time ?? current.automation.time); current.automation.weeklyDay = this.normalizeWeeklyDay(automationInput.weeklyDay ?? input.weeklyDay ?? current.automation.weeklyDay); await this.saveBackupConfigState(current, actor); await this.audit.log('تعديل إعدادات النسخ الاحتياطي', `تم تعديل إعدادات النسخ الاحتياطي بواسطة ${actor.username}`, actor).catch(() => undefined); return { ok: true, config: current, message: 'تم حفظ إعدادات النسخ الاحتياطي' }; }
   async testBackupFolder(payload: unknown, actor: AuthContext): Promise<Record<string, unknown>> { this.assertCanRestoreBackup(actor); this.assertDesktopMode(); const input = isObjectRecord(payload) ? payload : {}; const folderPath = this.normalizeFolderPath(input.folderPath); try { await this.ensureWritableFolder(folderPath); return { ok: true, success: true, folderPath, message: `تم اختبار المسار بنجاح: ${folderPath}` }; } catch (error) { return { ok: false, success: false, folderPath, message: error instanceof Error ? error.message : 'تعذر الوصول إلى المجلد المحدد' }; } }

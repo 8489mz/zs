@@ -1,3 +1,4 @@
+import './boot-trace';
 // Enable Node.js 22+ built-in V8 compile cache for accelerated startup
 try {
   if (typeof enableCompileCache === 'function') {
@@ -94,9 +95,15 @@ async function bootstrap(): Promise<void> {
     });
   }
 
+  if (process.env.IS_ELECTRON === 'true') {
+    process.stdout.write(`[Backend] Modules loaded; initializing NestJS container at ${new Date().toISOString()}\n`);
+  }
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
   });
+  if (process.env.IS_ELECTRON === 'true') {
+    process.stdout.write(`[Backend] NestJS container initialized at ${new Date().toISOString()}\n`);
+  }
 
   const logger = app.get(LoggerService);
   app.useLogger(logger);

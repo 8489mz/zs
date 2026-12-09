@@ -186,6 +186,20 @@
       font-weight: 600;
     }
 
+    .status-text.error {
+      color: #dc2626;
+      font-weight: 600;
+    }
+
+    .progress-fill.error {
+      background: linear-gradient(90deg, #dc2626 0%, #ef4444 100%);
+    }
+
+    .version-dot.error {
+      background: #ef4444;
+      animation: none;
+    }
+
     /* Card Footer Partition */
     .card-footer {
       width: 100%;
@@ -361,25 +375,61 @@
 
     const steps = [
       { pct: 25, text: 'جاري تشغيل محرك قواعد البيانات والخدمات المحلية...', delay: 200 },
-      { pct: 55, text: 'التحقق من سلامة البيانات والتراخيص المعتمدة...', delay: 1000 },
-      { pct: 85, text: 'تجهيز واجهات نقطة البيع وتهيئة بيئة العمل...', delay: 1900 },
-      { pct: 100, text: 'اكتمل الإقلاع بنجاح • جاري فتح المنظومة...', delay: 2700, isDone: true },
+      { pct: 50, text: 'التحقق من سلامة البيانات والتراخيص المعتمدة...', delay: 1100 },
+      { pct: 75, text: 'جاري تشغيل السيرفر الداخلي وتهيئة بيئة العمل...', delay: 2200 },
+      { pct: 85, text: 'جاري التحقق من جاهزية السيرفر المحلي وقاعدة البيانات...', delay: 3800 },
+      { pct: 90, text: 'جاري استكمال تهيئة النظام (قد يستغرق وقتاً إضافياً بعد التحديث أو فحص الحماية)...', delay: 12000 },
     ];
-    steps.forEach(s => {
-      setTimeout(() => {
-        if (bar) bar.style.width = s.pct + '%';
-        animatePercentTo(s.pct, 420);
-        if (statusText) {
-          statusText.style.opacity = '0';
-          setTimeout(() => {
-            statusText.textContent = s.text;
-            if (s.isDone) {
-              statusText.classList.add('done');
-            }
-            statusText.style.opacity = '1';
-          }, 120);
+
+    let lockedFinalState = false;
+    let maxAllowedAutoPct = 90;
+    const autoTimers = [];
+
+    function applyBootProgress(pct, text, state) {
+      if (lockedFinalState && state !== 'error' && state !== 'done') return;
+      if (state === 'done' || state === 'error') {
+        lockedFinalState = true;
+        while (autoTimers.length > 0) clearTimeout(autoTimers.pop());
+      }
+      const clampedPct = Math.max(0, Math.min(100, Number(pct) || 0));
+      if (bar) {
+        bar.style.width = clampedPct + '%';
+        bar.classList.toggle('error', state === 'error');
+      }
+      animatePercentTo(clampedPct, state === 'done' || state === 'error' ? 220 : 420);
+      const dot = document.querySelector('.version-dot');
+      if (dot) dot.classList.toggle('error', state === 'error');
+      if (statusText && typeof text === 'string' && text.trim()) {
+        statusText.style.opacity = '0';
+        setTimeout(() => {
+          statusText.textContent = text;
+          statusText.classList.toggle('done', state === 'done');
+          statusText.classList.toggle('error', state === 'error');
+          statusText.style.opacity = '1';
+        }, 100);
+      }
+    }
+
+    // Controlled by Electron main process for real startup milestones (never fake 100%).
+    window.__zsSetBootProgress = function (pct, text, state) {
+      const numericPct = Math.max(0, Math.min(100, Number(pct) || 0));
+      if (state !== 'done' && state !== 'error' && numericPct < currentPct) {
+        if (typeof text === 'string' && text.trim()) {
+          applyBootProgress(currentPct, text, state);
         }
+        return;
+      }
+      applyBootProgress(numericPct, text, state);
+    };
+
+    steps.forEach(s => {
+      const id = setTimeout(() => {
+        if (lockedFinalState) return;
+        const targetPct = Math.min(s.pct, maxAllowedAutoPct);
+        if (targetPct < currentPct) return;
+        applyBootProgress(targetPct, s.text, 'loading');
       }, s.delay);
+      autoTimers.push(id);
     });
   </script>
 </body>

@@ -21,6 +21,7 @@ export function DemoDataSandboxCard() {
   const statusQuery = useQuery({
     queryKey: ['demo-data', 'status'],
     queryFn: () => http<{ isEmpty: boolean; productCount: number; saleCount: number; isSuperAdmin: boolean }>('/api/admin/demo-data/status'),
+    enabled: isSuperAdmin,
     staleTime: 30_000,
   });
 

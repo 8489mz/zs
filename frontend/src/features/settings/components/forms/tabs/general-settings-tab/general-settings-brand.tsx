@@ -115,12 +115,13 @@ export function GeneralSettingsBrand({ t, form, accentColor, logoData, disabled,
                   accept="image/*"
                   disabled={disabled}
                   onChange={async (event) => {
-                    const file = event.target.files?.[0];
+                    const inputEl = event.currentTarget;
+                    const file = inputEl.files?.[0];
                     if (!file) return;
                     try {
                       form.setValue('logoData', await readFileAsDataUrl(file), { shouldDirty: true, shouldValidate: true });
                     } finally {
-                      event.currentTarget.value = '';
+                      inputEl.value = '';
                     }
                   }}
                 />

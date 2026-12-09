@@ -41,8 +41,8 @@ export function ShiftAnalysisChart({ data, height = 300 }: ShiftAnalysisChartPro
   }
 
   return (
-    <div className="reports-chart-draw-in" style={{ width: '100%', height }}>
-      <ResponsiveContainer>
+    <div className="reports-chart-draw-in" style={{ width: '100%', height, minWidth: 0 }}>
+      <ResponsiveContainer width="100%" height={height} minWidth={0} initialDimension={{ width: 640, height }}>
         <BarChart
           key={data.map(d => `${d.shift}-${d.sales}`).join('_')}
           data={data}

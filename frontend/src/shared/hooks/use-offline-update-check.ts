@@ -60,7 +60,7 @@ export function useOfflineUpdateCheck(deploymentMode: string | null | undefined)
       // 1. Try checking via local NestJS backend (which checks GitHub + local releases)
       try {
         const backendRes = await http<UpdateCheckResult>(`/api/updates/check?version=${encodeURIComponent(currentVersion)}`, {
-          timeoutMs: 4000
+          timeoutMs: 6000
         });
         if (backendRes && typeof backendRes.updateAvailable === 'boolean') {
           return backendRes;
@@ -82,7 +82,12 @@ export function useOfflineUpdateCheck(deploymentMode: string | null | undefined)
           signal: AbortSignal.timeout(4000)
         });
         if (rawRes.ok) {
-          const manifest = await rawRes.json();
+          const rawText = (await rawRes.text()).trim();
+          // Captive portals / ISP gateways often return HTTP 200 HTML (<!doctype html>...).
+          if (!rawText.startsWith('{')) {
+            return fallback;
+          }
+          const manifest = JSON.parse(rawText);
           if (manifest && manifest.version) {
             const hasUpdate = isVersionGreater(manifest.version, currentVersion);
             return {
@@ -106,8 +111,8 @@ export function useOfflineUpdateCheck(deploymentMode: string | null | undefined)
             };
           }
         }
-      } catch (err) {
-        console.error('Error checking GitHub updates directly:', err);
+      } catch {
+        // Expected on offline/restricted desktop shops (timeout, DNS failure, captive portal) — fail silently without flooding renderer.log.
       }
 
       return fallback;

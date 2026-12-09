@@ -670,8 +670,8 @@ export function DashboardExecutiveHero({
       </div>
 
       {/* Large Glowing Animated Wave Area Chart with Highlighted Peak Point */}
-      <div style={{ width: '100%', height: 225, position: 'relative', zIndex: 1, paddingBottom: '6px' }}>
-        <ResponsiveContainer width="100%" height="100%">
+      <div style={{ width: '100%', height: 225, minWidth: 0, position: 'relative', zIndex: 1, paddingBottom: '6px' }}>
+        <ResponsiveContainer width="100%" height={219} minWidth={0} initialDimension={{ width: 640, height: 219 }}>
           <AreaChart data={chartData} margin={{ top: 14, right: 12, left: 12, bottom: 12 }}>
             <defs>
               <linearGradient id="chartSalesGrad" x1="0" y1="0" x2="0" y2="1">

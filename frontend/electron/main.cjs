@@ -191,6 +191,14 @@ const createLoadingWindow = () => {
   loadingWindow.loadFile(getLoadingHtmlPath(), { query: { v: packageVersion } });
 };
 
+const updateLoadingProgress = (pct, text, state = 'loading') => {
+  try {
+    if (!loadingWindow || loadingWindow.isDestroyed()) return;
+    const js = `window.__zsSetBootProgress && window.__zsSetBootProgress(${JSON.stringify(pct)}, ${JSON.stringify(text)}, ${JSON.stringify(state)});`;
+    loadingWindow.webContents.executeJavaScript(js).catch(() => {});
+  } catch {}
+};
+
 let isBackendReady = false;
 let isMainWindowRendered = false;
 let hasRevealedApp = false;
@@ -712,10 +720,13 @@ app.whenReady().then(async () => {
   const pgManager = new PostgresManager(app.getAppPath(), app.isPackaged);
   
   if (currentConfig.runtimeMode !== 'lan_client' && currentConfig.runtimeMode !== 'invalid') {
+    updateLoadingProgress(25, 'جاري تشغيل محرك قواعد البيانات المحلية...');
     try {
       await pgManager.setupAndStart();
+      updateLoadingProgress(55, 'تم تشغيل قاعدة البيانات • جاري تشغيل السيرفر الداخلي...');
     } catch (err) {
       console.error('Failed to start Postgres runtime:', err);
+      updateLoadingProgress(100, 'تعذر تشغيل قاعدة البيانات المحلية', 'error');
       dialog.showErrorBox('قاعدة البيانات المحلية لم تبدأ',
         'تعذر تشغيل قاعدة البيانات. لن يتم فتح البرنامج حتى لا يتم تسجيل بيانات بشكل خاطئ.\\n' + String(err.message || err));
       app.quit();
@@ -807,15 +818,25 @@ app.whenReady().then(async () => {
   let backendSignaledReady = false;
   let backendStartupFailed = false;
   let isQuitting = false;
+  let backendStdoutBytes = 0;
+  let backendStderrBytes = 0;
+  let backendExitCode = null;
+  let backendExitSignal = null;
+  let backendLastOutputAt = 0;
 
   const backendLogPath = path.join(dataDir, '../logs', 'backend.log');
   let backendLogStream = null;
+  const writeBackendLog = (line) => {
+    try {
+      if (backendLogStream) backendLogStream.write(line);
+    } catch {}
+  };
   try {
     if (!fsLib.existsSync(path.dirname(backendLogPath))) {
       fsLib.mkdirSync(path.dirname(backendLogPath), { recursive: true });
     }
     backendLogStream = fsLib.createWriteStream(backendLogPath, { flags: 'a' });
-    backendLogStream.write(`\n\n--- Backend Starting at ${new Date().toISOString()} ---\n`);
+    writeBackendLog(`\n\n--- Backend Starting at ${new Date().toISOString()} (mode=${currentConfig.runtimeMode}, port=${currentConfig.port || 3001}, entryExists=${fsLib.existsSync(backendPath)}) ---\n`);
   } catch (err) {
     console.error('Could not create backend log stream', err);
   }
@@ -827,28 +848,41 @@ app.whenReady().then(async () => {
       env: backendEnv,
       stdio: 'pipe'
     });
+    writeBackendLog(`--- Backend Forked (pid=${backendProcess && backendProcess.pid ? backendProcess.pid : 'none'}) ---\n`);
 
     if (backendProcess.stdout) {
       backendProcess.stdout.on('data', (data) => {
         const text = data.toString();
+        backendStdoutBytes += data.length;
+        backendLastOutputAt = Date.now();
         process.stdout.write(text);
-        if (backendLogStream) backendLogStream.write(text);
+        writeBackendLog(text);
+        if (text.includes('Running database migrations')) {
+          updateLoadingProgress(82, 'جاري فحص وتحديث جداول قاعدة البيانات...');
+        } else if (text.includes('Database migrations completed')) {
+          updateLoadingProgress(90, 'اكتمل فحص قاعدة البيانات • جاري تجهيز الواجهة...');
+        }
       });
     }
 
     if (backendProcess.stderr) {
       backendProcess.stderr.on('data', (data) => {
         const text = data.toString();
+        backendStderrBytes += data.length;
+        backendLastOutputAt = Date.now();
         process.stderr.write(text);
-        if (backendLogStream) backendLogStream.write(text);
+        writeBackendLog(text);
         // keep last 500 chars for error dialog
-        lastBackendError = (lastBackendError + text).slice(-500); 
+        lastBackendError = (lastBackendError + text).slice(-500);
       });
     }
 
     backendProcess.on('error', (err) => {
       backendStartupFailed = true;
+      const errText = err && err.stack ? err.stack : String(err);
       console.error('Backend process error:', err);
+      writeBackendLog(`\n--- Backend process error: ${errText} ---\n`);
+      lastBackendError = (lastBackendError + '\n' + String(err && err.message ? err.message : err)).slice(-500);
     });
 
     backendProcess.on('message', (msg) => {
@@ -862,6 +896,8 @@ app.whenReady().then(async () => {
     // a self-update. Close Electron so ApplyAndRestart.ps1 can replace the files
     // and relaunch the EXE.
     backendProcess.on('exit', (code, signal) => {
+      backendExitCode = code;
+      backendExitSignal = signal;
       if (code === 0 && !signal && !isQuitting) {
         console.log('[ELECTRON] Backend exited cleanly — closing Electron for update restart...');
         // The main-window close handler normally shows a confirmation dialog.
@@ -872,9 +908,8 @@ app.whenReady().then(async () => {
       } else if (code !== 0 && !isQuitting) {
         backendStartupFailed = true;
         console.error(`[ELECTRON] Backend crashed with code ${code} and signal ${signal}`);
-        if (backendLogStream) {
-          backendLogStream.write(`\n--- Backend crashed with code ${code} ---\n`);
-        }
+        writeBackendLog(`\n--- Backend crashed with code ${code} (signal=${signal}) ---\n`);
+        updateLoadingProgress(100, 'توقف السيرفر الداخلي بشكل غير متوقع', 'error');
         dialog.showErrorBox(
           'فشل تشغيل السيرفر الداخلي',
           'حدث خطأ أدى إلى توقف السيرفر المحلي، وبالتالي لا يمكن تسجيل فواتير حتى يعود للعمل.\n\n' +
@@ -1187,31 +1222,49 @@ app.whenReady().then(async () => {
     }
 
     return new Promise((resolve) => {
-      let attempts = 0;
+      const waitStartedAt = Date.now();
+      const BASE_TIMEOUT_MS = 90000;
+      const ACTIVE_PROGRESS_MAX_TIMEOUT_MS = 150000;
       const targetPort = Number(currentConfig.port || 3001);
+      let lastPortOpen = false;
       const ping = () => {
         if (backendStartupFailed) return resolve(false);
         if (backendSignaledReady) {
           return resolve(true);
         }
-        attempts++;
-        if (attempts > 600) {
+        const elapsedMs = Date.now() - waitStartedAt;
+        const hasRecentProgress = backendLastOutputAt > 0 && (Date.now() - backendLastOutputAt) < 45000;
+        const effectiveTimeoutMs = hasRecentProgress ? ACTIVE_PROGRESS_MAX_TIMEOUT_MS : BASE_TIMEOUT_MS;
+        if (elapsedMs >= effectiveTimeoutMs) {
+          const alive = Boolean(
+            backendProcess &&
+            backendProcess.pid &&
+            backendExitCode === null &&
+            backendExitSignal === null &&
+            !backendProcess.killed
+          );
+          writeBackendLog(
+            `\n--- Backend Readiness Timeout after ${elapsedMs}ms (pid=${backendProcess && backendProcess.pid ? backendProcess.pid : 'none'}, alive=${alive}, exitCode=${backendExitCode}, signal=${backendExitSignal}, stdoutBytes=${backendStdoutBytes}, stderrBytes=${backendStderrBytes}, portOpen=${lastPortOpen}, signaledReady=${backendSignaledReady}) ---\n`
+          );
           return resolve(false);
         }
         const socket = new net.Socket();
         socket.setTimeout(800);
         socket.once('connect', () => {
+          lastPortOpen = true;
           socket.destroy();
           // Only the forked backend's IPC message confirms migrations completed.
           if (backendSignaledReady) return resolve(true);
           setTimeout(ping, 100);
         });
         socket.once('error', () => {
+          lastPortOpen = false;
           socket.destroy();
           if (backendSignaledReady) return resolve(true);
           setTimeout(ping, 100);
         });
         socket.once('timeout', () => {
+          lastPortOpen = false;
           socket.destroy();
           if (backendSignaledReady) return resolve(true);
           setTimeout(ping, 100);
@@ -1226,6 +1279,7 @@ app.whenReady().then(async () => {
 
   // Never write a successful version marker for a failed backend bootstrap.
   if (backendReady) try {
+    updateLoadingProgress(100, 'اكتمل الإقلاع بنجاح • جاري فتح المنظومة...', 'done');
     if (!fsLib.existsSync(dataDir)) {
       fsLib.mkdirSync(dataDir, { recursive: true });
     }
@@ -1238,8 +1292,19 @@ app.whenReady().then(async () => {
   // Error screens must still be displayed; failed standalone startup must not load the POS.
   isBackendReady = true;
   if (!backendReady && currentConfig.runtimeMode !== 'lan_client' && currentConfig.runtimeMode !== 'invalid') {
-    dialog.showErrorBox('فشل تشغيل السيرفر الداخلي',
-      'لم يتم التأكد من جاهزية السيرفر المحلي وقاعدة البيانات. أعد تشغيل البرنامج وافحص backend.log.');
+    updateLoadingProgress(100, 'فشل تشغيل السيرفر الداخلي', 'error');
+    const detailLines = [
+      'لم يتم التأكد من جاهزية السيرفر المحلي وقاعدة البيانات. أعد تشغيل البرنامج وافحص backend.log.'
+    ];
+    if (lastBackendError.trim()) {
+      detailLines.push('', 'التفاصيل:', lastBackendError.trim());
+    } else if (backendStdoutBytes === 0 && backendStderrBytes === 0) {
+      detailLines.push(
+        '',
+        'ملاحظة تشخيصية: لم تصدر أي استجابة من عملية السيرفر المحلي خلال مهلة الانتظار. يحدث ذلك غالباً عندما يمنع أو يفحص برنامج الحماية (Windows Security / Smart App Control / Antivirus) مجلد البرنامج. يُرجى استثناء مجلد التثبيت من الحماية ثم إعادة التشغيل.'
+      );
+    }
+    dialog.showErrorBox('فشل تشغيل السيرفر الداخلي', detailLines.join('\n'));
     app.quit();
     return;
   }

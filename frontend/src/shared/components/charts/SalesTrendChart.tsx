@@ -31,8 +31,8 @@ export function SalesTrendChart({ data, height = 300 }: SalesTrendChartProps) {
   }
 
   return (
-    <div className="reports-chart-draw-in" style={{ width: '100%', height }}>
-      <ResponsiveContainer>
+    <div className="reports-chart-draw-in" style={{ width: '100%', height, minWidth: 0 }}>
+      <ResponsiveContainer width="100%" height={height} minWidth={0} initialDimension={{ width: 640, height }}>
         <AreaChart
           key={data.map(d => `${d.name}-${d.sales}-${d.purchases || 0}`).join('_')}
           data={data}

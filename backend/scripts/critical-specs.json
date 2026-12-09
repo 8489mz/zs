@@ -490,6 +490,7 @@
     "test/critical/p0-tenant-je-custody-isolation.spec.ts",
     "test/critical/p0-sales-doc-no-and-subscriptions.spec.ts",
     "test/critical/p2-van-returns-audit-and-indexes.spec.ts",
+    "test/critical/desktop-startup-and-log-hardening.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }

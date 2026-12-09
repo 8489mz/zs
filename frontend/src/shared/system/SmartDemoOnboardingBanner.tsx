@@ -48,6 +48,7 @@ export function SmartDemoOnboardingBanner() {
   const statusQuery = useQuery({
     queryKey: ['demo-data', 'status'],
     queryFn: () => http<{ isEmpty: boolean; productCount: number; saleCount: number; isSuperAdmin: boolean }>('/api/admin/demo-data/status'),
+    enabled: isPlatform,
     staleTime: 60_000,
   });
 
