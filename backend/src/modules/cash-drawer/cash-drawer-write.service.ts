@@ -6,6 +6,7 @@ import { prepareShiftCloseSafeSweep } from './helpers/cash-drawer-close-sweep.he
 import { executeCashDrawerMovementReversal } from './helpers/cash-drawer-movement-reversal.helper';
 import { executeDrawerToDrawerTransfer } from './helpers/cash-drawer-transfer.helper';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
+import { approveCashierShiftReview, closeCashierShift, insertCashierShift, reopenCashierShiftFromReview, setCashierShiftDocNo, setCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
 import type { ShiftCustomerCollectionsByChannel } from './helpers/shift-customer-collections.helper';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import type { TenantScope } from '../../core/auth/utils/tenant-boundary';
@@ -234,11 +235,10 @@ export class CashDrawerWriteService {
         ? (note ? `${note} | ${handover.stampText}` : handover.stampText)
         : note;
 
-      let inserted: { rows: Array<{ id?: number }> };
+      let shiftId = 0;
       try {
-        inserted = offlineOpenedAt
-          ? await sql<{ id?: number }>`insert into cashier_shifts (doc_no, branch_id, location_id, opened_by, opening_cash, opening_note, status, expected_cash, tenant_id, account_id, terminal_code, created_at) values (null, ${resolvedBranchId}, ${locationId}, ${auth.userId}, ${openingCash}, ${effectiveOpeningNote}, 'open', ${openingCash}, ${scope.tenantId}, ${scope.accountId}, ${terminalCode}, ${offlineOpenedAt.toISOString()}) returning id`.execute(trx)
-          : await sql<{ id?: number }>`insert into cashier_shifts (doc_no, branch_id, location_id, opened_by, opening_cash, opening_note, status, expected_cash, tenant_id, account_id, terminal_code) values (null, ${resolvedBranchId}, ${locationId}, ${auth.userId}, ${openingCash}, ${effectiveOpeningNote}, 'open', ${openingCash}, ${scope.tenantId}, ${scope.accountId}, ${terminalCode}) returning id`.execute(trx);
+        const opened = await insertCashierShift(trx, { tenantId: scope.tenantId, accountId: scope.accountId, branchId: resolvedBranchId, locationId, openedBy: auth.userId, openingCash, openingNote: effectiveOpeningNote, terminalCode, createdAt: offlineOpenedAt });
+        shiftId = opened.id;
       } catch (err) {
         const code = (err as { code?: unknown })?.code;
         if (code === '23505') {
@@ -279,11 +279,10 @@ export class CashDrawerWriteService {
         }
         throw err;
       }
-      const shiftId = Number(inserted.rows?.[0]?.id || 0);
       if (!shiftId) throw new AppError('Could not open cashier shift', 'SHIFT_OPEN_FAILED', 400);
       const businessTz = await getTenantTimezone(trx, scope.tenantId);
       const docNo = buildCashDrawerShiftDocNo(shiftId, offlineOpenedAt ?? undefined, businessTz);
-      await sql`update cashier_shifts set doc_no = ${docNo} where tenant_id = ${scope.tenantId} and id = ${shiftId}`.execute(trx);
+      await setCashierShiftDocNo(trx, { tenantId: scope.tenantId, shiftId, docNo });
       // F5: one audit row per shift open, in this same transaction —
       // a rolled-back open leaves no audit trace, and a committed
       // open always has one. The function check guards harnesses
@@ -517,7 +516,7 @@ export class CashDrawerWriteService {
         throw err;
       }
       const expectedCash = await this.computeShiftExpectedCashFromShift(lockedShift as ShiftRow, auth, undefined, undefined, trx);
-      await sql`update cashier_shifts set expected_cash = ${expectedCash} where tenant_id = ${scope.tenantId} and id = ${shiftId}`.execute(trx);
+      await setCashierShiftExpectedCash(trx, { tenantId: scope.tenantId, shiftId, expectedCash });
 
       if (movementType === 'cash_in' || movementType === 'cash_out' || movementType === 'safe_drop' || movementType === 'safe_replenishment') {
         const txnId = Number(insertRes.rows?.[0]?.id || 0);
@@ -771,7 +770,7 @@ export class CashDrawerWriteService {
       const stampedNote = [...(note ? [note] : []), ...noteStamps].join('\n\n');
       const closeNoteValue = blindCloseMeta ? this.serializeBlindCloseNote({ ...blindCloseMeta, note: stampedNote }) : stampedNote;
 
-      await sql`update cashier_shifts set status = ${closeStatus}, expected_cash = ${expectedCash}, counted_cash = ${countedCash}, variance = ${variance}, close_note = ${closeNoteValue}, closed_by = ${auth.userId}, closed_at = ${closeNow} where tenant_id = ${scope.tenantId} and id = ${shiftId}`.execute(trx);
+      await closeCashierShift(trx, { tenantId: scope.tenantId, shiftId, status: closeStatus, expectedCash, countedCash, variance, closeNote: closeNoteValue, closedBy: auth.userId, closedAt: closeNow });
       // F5: the close result the caller can show AFTER submitting.
       // Blind close: the closer never sees expected/variance amounts
       // (blind semantics — only the flag travels back); non-blind
@@ -907,7 +906,7 @@ export class CashDrawerWriteService {
           const line = `رفض مراجعة المدير: ${managerNote} — بواسطة ${String(auth.username || '')}`;
           closeNoteValue = rawCloseNote ? `${rawCloseNote}\n\n${line}` : line;
         }
-        await sql`update cashier_shifts set status = 'open', counted_cash = null, variance = null, close_note = ${closeNoteValue}, closed_by = null, closed_at = null, updated_at = ${reviewNow} where tenant_id = ${scope.tenantId} and id = ${shiftId}`.execute(trx);
+        await reopenCashierShiftFromReview(trx, { tenantId: scope.tenantId, shiftId, closeNote: closeNoteValue, updatedAt: reviewNow });
         // F5: the rejection is audited with the figures it rejects.
         if (this.audit && typeof this.audit.logWithExecutor === 'function') {
           await this.audit.logWithExecutor(
@@ -971,7 +970,7 @@ export class CashDrawerWriteService {
         closeNoteValue = rawCloseNote ? `${rawCloseNote}\n\n${linesToAppend}` : linesToAppend;
       }
 
-      await sql`update cashier_shifts set status = 'closed', close_note = ${closeNoteValue}, closed_by = coalesce(closed_by, ${auth.userId}), closed_at = coalesce(closed_at, ${reviewNow}), updated_at = ${reviewNow} where tenant_id = ${scope.tenantId} and id = ${shiftId}`.execute(trx);
+      await approveCashierShiftReview(trx, { tenantId: scope.tenantId, shiftId, closeNote: closeNoteValue, closedBy: auth.userId, closedAt: reviewNow, updatedAt: reviewNow });
       await this.accountingPosting.postCashierShiftVariance(trx, shiftId, auth);
       if (safeSweep.sweepAmount > 0) {
         await this.accountingPosting.postCashierShiftSafeSweep(trx, { shiftId, amount: safeSweep.sweepAmount, targetAccountId: payload.safeSweepAccountId ?? null, entryDate: lockedShift.closed_at ? new Date(lockedShift.closed_at) : reviewNow }, auth);

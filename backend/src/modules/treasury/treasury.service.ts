@@ -19,6 +19,7 @@ import { AppError } from '../../common/errors/app-error';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { checkClientBusinessDay, CLIENT_BUSINESS_DATE_PAST_DAYS } from '../../common/utils/client-date-bounds.util';
 import { canonicalLockIds } from '../../common/utils/canonical-lock-order';
+import { setCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
 import { lockAccountingPeriod } from '../accounting/accounting-period-lock';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import {
@@ -575,11 +576,11 @@ export class TreasuryService {
 
       if (openShiftToRefresh && this.cashDrawerService) {
         const refreshedExpected = await this.cashDrawerService.computeShiftExpectedCash(openShiftToRefresh, auth, trx);
-        await sql`
-          UPDATE cashier_shifts
-          SET expected_cash = ${refreshedExpected}
-          WHERE id = ${openShiftToRefresh} AND tenant_id = ${scope.tenantId}
-        `.execute(trx);
+        await setCashierShiftExpectedCash(trx, {
+          tenantId: scope.tenantId,
+          shiftId: openShiftToRefresh,
+          expectedCash: refreshedExpected,
+        });
       }
 
       return { expenseId, journalEntryId: reversal.journalEntryId, alreadyCancelled: false };

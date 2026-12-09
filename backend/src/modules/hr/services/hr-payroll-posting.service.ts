@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { CashDrawerService } from '../../cash-drawer/cash-drawer.service';
 import { Kysely, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
+import { setCashierShiftExpectedCash } from '../../../common/utils/cashier-shift-writer';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -632,11 +633,12 @@ export class HrPayrollPostingService {
         `.execute(trx);
         const cashierName = cashierUser.rows[0]?.name || 'الكاشير';
 
-        await sql`
-          UPDATE cashier_shifts
-          SET expected_cash = ${drawerCash - totalNetPay}
-          WHERE id = ${shiftId} AND tenant_id = ${auth.tenantId} AND status = 'open'
-        `.execute(trx);
+        await setCashierShiftExpectedCash(trx, {
+          tenantId: String(auth.tenantId || ''),
+          shiftId,
+          expectedCash: drawerCash - totalNetPay,
+          requireOpen: true,
+        });
 
         await sql`
           INSERT INTO treasury_transactions (
@@ -832,11 +834,12 @@ export class HrPayrollPostingService {
         `.execute(trx);
         const cashierName = cashierUser.rows[0]?.name || 'الكاشير';
 
-        await sql`
-          UPDATE cashier_shifts
-          SET expected_cash = ${drawerCash - netPay}
-          WHERE id = ${shiftId} AND tenant_id = ${auth.tenantId} AND status = 'open'
-        `.execute(trx);
+        await setCashierShiftExpectedCash(trx, {
+          tenantId: String(auth.tenantId || ''),
+          shiftId,
+          expectedCash: drawerCash - netPay,
+          requireOpen: true,
+        });
 
         await sql`
           INSERT INTO treasury_transactions (

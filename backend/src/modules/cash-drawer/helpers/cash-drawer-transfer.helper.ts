@@ -6,6 +6,7 @@ import type { TenantScope } from '../../../core/auth/utils/tenant-boundary';
 import type { AuditService } from '../../../core/audit/audit.service';
 import { Database } from '../../../database/database.types';
 import { assertCashDrawerSufficientForPayout } from '../../../common/utils/cash-drawer-payout.util';
+import { setCashierShiftExpectedCash } from '../../../common/utils/cashier-shift-writer';
 import type { ShiftRow } from '../cash-drawer.types';
 
 export async function executeDrawerToDrawerTransfer(params: {
@@ -155,12 +156,18 @@ export async function executeDrawerToDrawerTransfer(params: {
     trx,
     digits,
   );
-  await sql`update cashier_shifts set expected_cash = ${nextSourceExpected} where tenant_id = ${scope.tenantId} and id = ${shiftId}`.execute(
-    trx,
-  );
-  await sql`update cashier_shifts set expected_cash = ${nextTargetExpected} where tenant_id = ${scope.tenantId} and id = ${targetShiftId}`.execute(
-    trx,
-  );
+  await setCashierShiftExpectedCash(trx, {
+    tenantId: scope.tenantId,
+    shiftId,
+    expectedCash: nextSourceExpected,
+    moneyDigits: digits,
+  });
+  await setCashierShiftExpectedCash(trx, {
+    tenantId: scope.tenantId,
+    shiftId: targetShiftId,
+    expectedCash: nextTargetExpected,
+    moneyDigits: digits,
+  });
 
   // Both drawers sit under GL 1110 (Cash in Drawers) so net GL movement is 0;
   // custody change is recorded immutably in paired treasury_transactions + audit_logs.

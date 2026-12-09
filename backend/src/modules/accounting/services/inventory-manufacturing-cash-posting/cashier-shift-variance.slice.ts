@@ -1,5 +1,8 @@
-import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
+import {
+  recordCashierShiftSafeSweep,
+  recordCashierShiftVarianceResolution,
+} from '../../../../common/utils/cashier-shift-writer';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { currencyMoneyDigits, MoneyDigits } from '../../engines/money-minor-units.engine';
@@ -230,18 +233,15 @@ export class CashierShiftVarianceSlice {
         lines,
       });
 
-      await queryable
-        .updateTable('cashier_shifts')
-        .set({
-          variance_resolution: resolution,
-          variance_journal_entry_id: entryId,
-          variance_charged_to_user_id: chargedToUserId,
-          variance_approved_by: auth.userId ?? null,
-          variance_approved_at: sql`NOW()`,
-        })
-        .where('id', '=', shiftId)
-        .where('tenant_id', '=', scope.tenantId)
-        .execute();
+      await recordCashierShiftVarianceResolution(queryable, {
+        tenantId: scope.tenantId,
+        shiftId,
+        varianceResolution: resolution,
+        varianceJournalEntryId: entryId,
+        varianceChargedToUserId: chargedToUserId,
+        varianceApprovedBy: auth.userId ?? null,
+        stampApprovedAt: true,
+      });
 
       return { posted: true, journalEntryId: entryId };
     } catch (e: any) {
@@ -362,16 +362,13 @@ export class CashierShiftVarianceSlice {
       lines,
     });
 
-    await queryable
-      .updateTable('cashier_shifts')
-      .set({
-        variance_resolution: plan.nextResolution,
-        variance_journal_entry_id: entryId,
-        variance_charged_to_user_id: plan.nextChargedToUserId,
-      })
-      .where('id', '=', params.shiftId)
-      .where('tenant_id', '=', scope.tenantId)
-      .execute();
+    await recordCashierShiftVarianceResolution(queryable, {
+      tenantId: scope.tenantId,
+      shiftId: params.shiftId,
+      varianceResolution: plan.nextResolution,
+      varianceJournalEntryId: entryId,
+      varianceChargedToUserId: plan.nextChargedToUserId,
+    });
 
     return { posted: true, journalEntryId: entryId };
   }
@@ -509,16 +506,14 @@ export class CashierShiftVarianceSlice {
       lines,
     });
 
-    await queryable
-      .updateTable('cashier_shifts')
-      .set({
-        close_safe_sweep_amount: moneyAmount,
-        close_safe_sweep_account_id: resolvedTargetAccountId,
-        close_safe_sweep_journal_entry_id: entryId,
-      })
-      .where('id', '=', params.shiftId)
-      .where('tenant_id', '=', scope.tenantId)
-      .execute();
+    await recordCashierShiftSafeSweep(queryable, {
+      tenantId: scope.tenantId,
+      shiftId: params.shiftId,
+      sweepAmount: moneyAmount,
+      targetAccountId: resolvedTargetAccountId,
+      journalEntryId: entryId,
+      moneyDigits: bookDigits,
+    });
 
     return { posted: true, journalEntryId: entryId, targetAccountId: resolvedTargetAccountId };
   }

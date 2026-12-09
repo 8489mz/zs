@@ -15,6 +15,7 @@ import { type ShiftDiscountSummary } from './helpers/shift-discount-summary.help
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { type TenantScope } from '../../core/auth/utils/tenant-boundary';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
+import { applyCashierShiftPostCloseCorrection } from '../../common/utils/cashier-shift-writer';
 import { Database } from '../../database/database.types';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../accounting/engines/money-minor-units.engine';
@@ -795,9 +796,13 @@ export class CashDrawerReadsService {
       byUsername: String(auth.username || ''),
     };
     const closeNote = this.appendPostCloseCorrectionNote((locked as ShiftRow).close_note, correction);
-    await sql`update cashier_shifts set expected_cash = ${correctedExpectedCash}, variance = ${correctedVariance}, close_note = ${closeNote} where tenant_id = ${scope.tenantId} and id = ${shiftId}`.execute(
-      queryable,
-    );
+    await applyCashierShiftPostCloseCorrection(queryable, {
+      tenantId: scope.tenantId,
+      shiftId,
+      expectedCash: correctedExpectedCash,
+      variance: correctedVariance,
+      closeNote,
+    });
     if (
       stamp.kind === 'offline_sync' &&
       String((locked as ShiftRow).status || '') === 'closed' &&

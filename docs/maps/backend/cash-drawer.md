@@ -16,7 +16,7 @@
 - `cash-drawer.controller.ts` (8): `GET /api/cashier-shifts`, `GET /api/cashier-shifts/:id/sold-items`, `GET /api/cashier-shifts/counterpart-accounts`, `POST /api/cashier-shifts/:id/cash-movement`, `POST /api/cashier-shifts/:id/cash-movements/:movementId/reverse`, `POST /api/cashier-shifts/:id/close`, `POST /api/cashier-shifts/:id/review-close`, `POST /api/cashier-shifts/open`
 
 ## Kysely / SQL Table Footprint
-- **Writes (2):** `cashier_shifts`[FIN], `treasury_transactions`[FIN]
+- **Writes (1):** `treasury_transactions`[FIN]
 - **Reads (21):** `cashier_shifts`[FIN], `journal_entries`[FIN], `sales`[FIN], `treasury_transactions`[FIN], `accounting_accounts`, `accounting_settings`, `branches`, `customer_payments`, `delivery_representatives`, `expenses`, `held_sales`, `return_documents`, `sale_items`, `sale_payments`, `services`, `settings`, `stock_locations`, `supplier_payments`, `suppliers`, `user_branches`, `users`
 
 ## Module Neighbors

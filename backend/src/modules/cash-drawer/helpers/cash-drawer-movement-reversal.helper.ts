@@ -2,6 +2,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { assertCashDrawerSufficientForPayout } from '../../../common/utils/cash-drawer-payout.util';
+import { setCashierShiftExpectedCash } from '../../../common/utils/cashier-shift-writer';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { type TenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AuditService } from '../../../core/audit/audit.service';
@@ -254,11 +255,12 @@ export async function executeCashDrawerMovementReversal(params: ExecuteCashDrawe
     trx,
     digits,
   );
-  await sql`
-    UPDATE cashier_shifts
-    SET expected_cash = ${expectedCash}
-    WHERE tenant_id = ${scope.tenantId} AND id = ${shiftId}
-  `.execute(trx);
+  await setCashierShiftExpectedCash(trx, {
+    tenantId: scope.tenantId,
+    shiftId,
+    expectedCash,
+    moneyDigits: digits,
+  });
 
   if (audit && typeof audit.logWithExecutor === 'function') {
     await audit.logWithExecutor(

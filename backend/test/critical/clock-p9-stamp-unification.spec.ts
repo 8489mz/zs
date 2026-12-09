@@ -370,16 +370,26 @@ async function main(): Promise<void> {
   // ── §C. Source pins for the five one-line seams ─────────────────────────
   {
     const drawer = readSource('../../src/modules/cash-drawer/cash-drawer-write.service.ts');
+    const shiftWriter = readSource('../../src/common/utils/cashier-shift-writer.ts');
     assert.ok(drawer.includes('const closeNow = new Date();'), 'close captures one instant');
-    assert.ok(drawer.includes('closed_at = ${closeNow}'), 'close stamps closed_at with the captured instant');
+    assert.ok(drawer.includes('closedAt: closeNow'), 'close passes the captured instant to the canonical shift writer');
+    assert.ok(shiftWriter.includes('closed_at = ${closedAt}'), 'shift writer stamps closed_at with the passed instant');
     assert.ok(!drawer.includes('closed_at = now()'), 'no DB now() left on the close stamp');
+    assert.ok(!shiftWriter.includes('closed_at = now()'), 'no DB now() in shift writer close stamp');
     assert.ok(drawer.includes('const reviewNow = new Date();'), 'review captures one instant');
     assert.ok(drawer.includes('rejectedAt: reviewNow.toISOString()'), 'rejection stamp uses the review instant');
     assert.ok(drawer.includes('reviewedAt: reviewNow.toISOString()'), 'review stamp uses the review instant');
-    assert.ok(drawer.includes('updated_at = ${reviewNow}'), 'review stamps updated_at with the review instant');
     assert.ok(
-      drawer.includes('closed_at = coalesce(closed_at, ${reviewNow})'),
-      'review stamps closed_at with the review instant',
+      drawer.includes('updatedAt: reviewNow'),
+      'review passes the captured review instant to the canonical shift writer',
+    );
+    assert.ok(
+      shiftWriter.includes('updated_at = ${updatedAt}'),
+      'shift writer stamps updated_at with the passed review instant',
+    );
+    assert.ok(
+      shiftWriter.includes('closed_at = coalesce(closed_at, ${closedAt})'),
+      'shift writer stamps closed_at with the passed review instant',
     );
     assert.ok(!drawer.includes('updated_at = now()'), 'no DB now() left on the review stamps');
 

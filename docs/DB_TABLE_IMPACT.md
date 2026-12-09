@@ -12,7 +12,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `customer_ledger` | 1 | 1 (1) | 1 | 6 | 21 (18) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
 | `sales` | 6 | 32 (20) | 6 | 19 | 184 (101) |
-| `cashier_shifts` | 5 | 19 (9) | 4 | 12 | 54 (29) |
+| `cashier_shifts` | 1 | 10 (1) | 4 | 12 | 54 (29) |
 | `journal_entries` | 1 | 16 (6) | 3 | 15 | 189 (73) |
 | `journal_entry_lines` | 1 | 5 (3) | 3 | 7 | 64 (34) |
 
@@ -304,22 +304,14 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 ## `cashier_shifts`
 
-- **Business writer modules (5):** `modules/accounting`, `modules/cash-drawer`, `modules/hr`, `modules/returns`, `modules/treasury`
+- **Business writer modules (1):** `common/utils`
 - **Business reader modules (12):** `modules/accounting`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/hr`, `modules/purchases`, `modules/reports`, `modules/returns`, `modules/sales`, `modules/services`, `modules/settings`, `modules/storefront`, `modules/treasury`
 
 ### Business Writers
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
-| `modules/accounting` | `backend/src/modules/accounting/services/inventory-manufacturing-cash-posting/cashier-shift-variance.slice.ts` | 3 | update |
-| `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-reads.service.ts` | 1 | update |
-| `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-write.service.ts` | 7 | insert, update |
-| `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-movement-reversal.helper.ts` | 1 | update |
-| `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-transfer.helper.ts` | 2 | update |
-| `modules/hr` | `backend/src/modules/hr/services/hr-advances.service.ts` | 1 | update |
-| `modules/hr` | `backend/src/modules/hr/services/hr-payroll-posting.service.ts` | 2 | update |
-| `modules/returns` | `backend/src/modules/returns/returns-write-helpers.service.ts` | 1 | update |
-| `modules/treasury` | `backend/src/modules/treasury/treasury.service.ts` | 1 | update |
+| `common/utils` | `backend/src/common/utils/cashier-shift-writer.ts` | 10 | insert, update |
 
 ### Admin / Demo-Wipe Writers
 

@@ -13,6 +13,7 @@ import { resolveRequireCashierShiftForSales } from '../sales/services/sales-auth
 import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
 import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../common/utils/partner-ledger-writer';
+import { adjustCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
 import { type ReturnDocumentInput } from './returns.types';
 
 /**
@@ -133,8 +134,11 @@ export class ReturnsWriteHelpersService {
       })
       .execute();
     if (currentShift) {
-      await sql`update cashier_shifts set expected_cash = coalesce(expected_cash, 0) + ${amount}, updated_at = now()
-        where id = ${currentShift.id} and tenant_id = ${this.scope(auth).tenantId} and status = 'open'`.execute(trx);
+      await adjustCashierShiftExpectedCash(trx, {
+        tenantId: this.scope(auth).tenantId,
+        shiftId: currentShift.id,
+        delta: amount,
+      });
     }
   }
 

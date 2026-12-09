@@ -9,7 +9,7 @@
  *   - customer_ledger       ( 1 business site  /  1 file  / partner-ledger-writer ONLY)
  *   - supplier_ledger       ( 1 business site  /  1 file  / partner-ledger-writer ONLY)
  *   - sales                 (32 business sites / 20 files /  6 modules)
- *   - cashier_shifts        (19 business sites /  9 files /  5 modules)
+ *   - cashier_shifts        (10 business sites /  1 file  / cashier-shift-writer ONLY)
  *   - journal_entries       (16 business sites /  6 files / accounting ONLY)
  *   - journal_entry_lines   ( 5 business sites /  3 files / accounting ONLY)
  *
@@ -18,7 +18,7 @@
  * Also enforces:
  *   - Fail-First self-tests against the shared scanner (--scan-stdin)
  *   - Strict accounting-only ownership of journal_entries & journal_entry_lines
- *   - Strict canonical-writer-only ownership of customer_ledger & supplier_ledger
+ *   - Strict canonical-writer-only ownership of customer_ledger, supplier_ledger & cashier_shifts
  *   - Tier-2 quarantine (hr, maritime-freight, contracting) against new writes
  *   - Zero drift on docs/DB_TABLE_IMPACT.md (--check)
  */
@@ -131,15 +131,7 @@ const PINNED_BUSINESS_WRITES: Record<TableName, Record<string, number>> = {
     'backend/src/modules/tax-integration/services/zatca/zatca-submission.service.ts': 1,
   },
   cashier_shifts: {
-    'backend/src/modules/accounting/services/inventory-manufacturing-cash-posting/cashier-shift-variance.slice.ts': 3,
-    'backend/src/modules/cash-drawer/cash-drawer-reads.service.ts': 1,
-    'backend/src/modules/cash-drawer/cash-drawer-write.service.ts': 7,
-    'backend/src/modules/cash-drawer/helpers/cash-drawer-movement-reversal.helper.ts': 1,
-    'backend/src/modules/cash-drawer/helpers/cash-drawer-transfer.helper.ts': 2,
-    'backend/src/modules/hr/services/hr-advances.service.ts': 1,
-    'backend/src/modules/hr/services/hr-payroll-posting.service.ts': 2,
-    'backend/src/modules/returns/returns-write-helpers.service.ts': 1,
-    'backend/src/modules/treasury/treasury.service.ts': 1,
+    'backend/src/common/utils/cashier-shift-writer.ts': 10,
   },
   journal_entries: {
     'backend/src/modules/accounting/services/accounting-journals-write.service.ts': 5,
@@ -331,13 +323,18 @@ async function main(): Promise<void> {
     );
   }
 
-  // 2b. Strict canonical-writer-only business ownership for partner sub-ledgers.
-  for (const partnerTable of ['customer_ledger', 'supplier_ledger'] as const) {
-    const writerFiles = live[partnerTable].businessWriters.map((w) => w.file);
+  // 2b. Strict canonical-writer-only business ownership for partner sub-ledgers & cashier shifts.
+  const canonicalSingleWriters: Array<[TableName, string]> = [
+    ['customer_ledger', 'backend/src/common/utils/partner-ledger-writer.ts'],
+    ['supplier_ledger', 'backend/src/common/utils/partner-ledger-writer.ts'],
+    ['cashier_shifts', 'backend/src/common/utils/cashier-shift-writer.ts'],
+  ];
+  for (const [table, canonicalFile] of canonicalSingleWriters) {
+    const writerFiles = live[table].businessWriters.map((w) => w.file);
     assert.deepEqual(
       writerFiles,
-      ['backend/src/common/utils/partner-ledger-writer.ts'],
-      `${partnerTable} business writes must go exclusively through partner-ledger-writer.ts (found ${JSON.stringify(writerFiles)})`,
+      [canonicalFile],
+      `${table} business writes must go exclusively through ${canonicalFile} (found ${JSON.stringify(writerFiles)})`,
     );
   }
 

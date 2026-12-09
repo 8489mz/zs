@@ -3,6 +3,7 @@ import { CashDrawerService } from '../../cash-drawer/cash-drawer.service';
 import { Kysely, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { boundedPage } from '../../../common/utils/bounded-page';
+import { setCashierShiftExpectedCash } from '../../../common/utils/cashier-shift-writer';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -849,11 +850,12 @@ export class HrAdvancesService {
             'cashier_shift', ${shiftId}, ${shift.branch_id}, ${shift.location_id}, ${auth.userId}
           )
         `.execute(trx);
-        await sql`
-          UPDATE cashier_shifts
-          SET expected_cash = ${drawerCash - amount}
-          WHERE id = ${shiftId} AND tenant_id = ${tenantId} AND status = 'open'
-        `.execute(trx);
+        await setCashierShiftExpectedCash(trx, {
+          tenantId,
+          shiftId,
+          expectedCash: drawerCash - amount,
+          requireOpen: true,
+        });
       } else {
         throw new AppError('حدد وردية كاشير مفتوحة أو خزينة لصرف السلفة', 'HR_ADVANCE_CASH_SOURCE_REQUIRED', 400);
       }

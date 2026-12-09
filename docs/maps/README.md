@@ -8,19 +8,19 @@
 
 | Module | Tier | SCC | Files | Routes | Tables W/R | FE Counterparts |
 | --- | --- | --- | ---: | ---: | --- | --- |
-| [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 123 | 94 | 32/80 | accounting |
+| [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 123 | 94 | 31/80 | accounting |
 | [`activation`](backend/activation.md) | Core (Tier 1) | DAG | 8 | 3 | 6/2 | activation |
 | [`addons`](backend/addons.md) | Secondary | DAG | 5 | 10 | 4/5 | pos, products |
 | [`ai-copilot`](backend/ai-copilot.md) | Secondary | DAG | 13 | 13 | 5/17 | ai-copilot |
 | [`approvals`](backend/approvals.md) | Primary (Tier 1) | DAG | 4 | 9 | 4/4 | approvals |
 | [`bosta`](backend/bosta.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
-| [`cash-drawer`](backend/cash-drawer.md) | Primary (Tier 1) | DAG | 21 | 8 | 2/21 | cash-drawer |
+| [`cash-drawer`](backend/cash-drawer.md) | Primary (Tier 1) | DAG | 21 | 8 | 1/21 | cash-drawer |
 | [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 23 | 21 | 8/22 | products |
 | [`contracting`](backend/contracting.md) | Tier-2 Quarantine | DAG | 54 | 148 | 49/51 | contracting |
 | [`crm`](backend/crm.md) | Secondary | DAG | 4 | 9 | 3/4 | crm |
 | [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 149 | 138 | 40/60 | delivery-reps |
 | [`gcc-shipping`](backend/gcc-shipping.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
-| [`hr`](backend/hr.md) | Tier-2 Quarantine | DAG | 50 | 136 | 30/35 | hr |
+| [`hr`](backend/hr.md) | Tier-2 Quarantine | DAG | 50 | 136 | 29/35 | hr |
 | [`import-sales`](backend/import-sales.md) | Primary (Tier 1) | DAG | 43 | 89 | 44/54 | import-sales |
 | [`inventory`](backend/inventory.md) | Core (Tier 1) | DAG | 44 | 57 | 21/37 | inventory, products |
 | [`maintenance`](backend/maintenance.md) | Primary (Tier 1) | DAG | 13 | 9 | 3/9 | maintenance |
@@ -33,7 +33,7 @@
 | [`public`](backend/public.md) | Secondary | DAG | 5 | 2 | 8/2 | public-trial |
 | [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 56 | 47 | 30/41 | purchases |
 | [`reports`](backend/reports.md) | Secondary | DAG | 25 | 26 | 2/35 | dashboard, reports |
-| [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 19 | 6 | 12/27 | returns |
+| [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 19 | 6 | 11/27 | returns |
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 21 | 32 | 13/12 | saas-admin |
 | [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 115 | 111 | 50/75 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 2/6 | services |
@@ -43,7 +43,7 @@
 | [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 21 | 4/11 | tax-integration |
 | [`tenant-subscription`](backend/tenant-subscription.md) | Core (Tier 1) | DAG | 16 | 7 | 4/10 | saas-admin, settings |
 | [`tradein`](backend/tradein.md) | Primary (Tier 1) | DAG | 4 | 4 | 4/6 | tradein |
-| [`treasury`](backend/treasury.md) | Primary (Tier 1) | DAG | 6 | 4 | 4/10 | treasury |
+| [`treasury`](backend/treasury.md) | Primary (Tier 1) | DAG | 6 | 4 | 3/10 | treasury |
 | [`users`](backend/users.md) | Core (Tier 1) | DAG | 13 | 9 | 5/6 | auth |
 
 ## Frontend Features (40)

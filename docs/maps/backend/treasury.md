@@ -16,7 +16,7 @@
 - `treasury.controller.ts` (4): `GET /api/expenses`, `POST /api/expenses`, `POST /api/expenses/:id/cancel`, `POST /api/treasury/transfers`
 
 ## Kysely / SQL Table Footprint
-- **Writes (4):** `cashier_shifts`[FIN], `treasury_transactions`[FIN], `expenses`, `treasury_transfers`
+- **Writes (3):** `treasury_transactions`[FIN], `expenses`, `treasury_transfers`
 - **Reads (10):** `cashier_shifts`[FIN], `journal_entries`[FIN], `journal_entry_lines`[FIN], `accounting_accounts`, `branches`, `cost_centers`, `expenses`, `stock_locations`, `treasury_transfers`, `users`
 
 ## Module Neighbors
