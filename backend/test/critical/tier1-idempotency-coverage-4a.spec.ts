@@ -164,13 +164,17 @@ async function main(): Promise<void> {
 
     const countEntries = async (tenantId?: string): Promise<number> => {
       const res = tenantId
-        ? await sql<{ n: string }>`SELECT COUNT(*)::text AS n FROM spec_financial_entries WHERE tenant_id = ${tenantId}`.execute(db)
+        ? await sql<{
+            n: string;
+          }>`SELECT COUNT(*)::text AS n FROM spec_financial_entries WHERE tenant_id = ${tenantId}`.execute(db)
         : await sql<{ n: string }>`SELECT COUNT(*)::text AS n FROM spec_financial_entries`.execute(db);
       return Number(res.rows[0]?.n || 0);
     };
 
     const countOps = async (key: string): Promise<number> => {
-      const res = await sql<{ n: string }>`SELECT COUNT(*)::text AS n FROM operation_executions WHERE idempotency_key = ${key}`.execute(db);
+      const res = await sql<{
+        n: string;
+      }>`SELECT COUNT(*)::text AS n FROM operation_executions WHERE idempotency_key = ${key}`.execute(db);
       return Number(res.rows[0]?.n || 0);
     };
 
@@ -282,8 +286,14 @@ async function main(): Promise<void> {
         body: { description: 'قيد تسوية', lines: [{ accountId: 1110, debit: 500, credit: 0 }] },
       });
 
-      const resA1 = await callThrough(reqA, makeTenantHandler('tenant-iso-A', () => (callsA += 1)));
-      const resB1 = await callThrough(reqB, makeTenantHandler('tenant-iso-B', () => (callsB += 1)));
+      const resA1 = await callThrough(
+        reqA,
+        makeTenantHandler('tenant-iso-A', () => (callsA += 1)),
+      );
+      const resB1 = await callThrough(
+        reqB,
+        makeTenantHandler('tenant-iso-B', () => (callsB += 1)),
+      );
       assert.equal(resA1.tenantId, 'tenant-iso-A');
       assert.equal(resB1.tenantId, 'tenant-iso-B');
       assert.notEqual(resA1.entryId, resB1.entryId, 'tenants must create separate financial entries');
@@ -292,8 +302,14 @@ async function main(): Promise<void> {
       assert.equal(await countOps(sharedKey), 2, 'each tenant has its own isolated operation_executions row');
 
       // Replaying each tenant replays only its own cached response.
-      const resA2 = await callThrough(reqA, makeTenantHandler('tenant-iso-A', () => (callsA += 1)));
-      const resB2 = await callThrough(reqB, makeTenantHandler('tenant-iso-B', () => (callsB += 1)));
+      const resA2 = await callThrough(
+        reqA,
+        makeTenantHandler('tenant-iso-A', () => (callsA += 1)),
+      );
+      const resB2 = await callThrough(
+        reqB,
+        makeTenantHandler('tenant-iso-B', () => (callsB += 1)),
+      );
       assert.deepEqual(resA2, resA1);
       assert.deepEqual(resB2, resB1);
       assert.equal(callsA, 1);
@@ -422,7 +438,10 @@ async function main(): Promise<void> {
       assertMethodHasInterceptor(repsCtrl, 'delivery-reps', '  settleAllOrders(');
 
       const vanDriverCtrl = readFileSync(join(srcRoot, 'delivery-reps/van-sales.controller.ts'), 'utf8');
-      assert.ok(vanDriverCtrl.includes("@Headers('x-idempotency-key')"), 'van-sales driver settle reads x-idempotency-key');
+      assert.ok(
+        vanDriverCtrl.includes("@Headers('x-idempotency-key')"),
+        'van-sales driver settle reads x-idempotency-key',
+      );
       const vanDriverSettleSlice = readFileSync(
         join(srcRoot, 'delivery-reps/van-sales-driver/van-sales-driver-trips-settle.ts'),
         'utf8',

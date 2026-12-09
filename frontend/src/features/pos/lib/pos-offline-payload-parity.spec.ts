@@ -17,12 +17,14 @@ import type { PosItem } from '@/features/pos/types/pos.types';
 
 function makeItem(overrides: Partial<PosItem> & { productId: string; name: string; price: number; qty: number }): PosItem {
   return {
-    productId: overrides.productId,
-    name: overrides.name,
-    price: overrides.price,
-    qty: overrides.qty,
+    lineKey: overrides.lineKey ?? `${overrides.productId}::${overrides.unitId ?? 'base'}::${overrides.priceType ?? 'retail'}`,
+    unitId: overrides.unitId ?? '1',
     unitName: overrides.unitName ?? 'قطعة',
     unitMultiplier: overrides.unitMultiplier ?? 1,
+    costPrice: overrides.costPrice ?? 0,
+    stockLimit: overrides.stockLimit ?? 100,
+    currentStock: overrides.currentStock ?? 100,
+    minStock: overrides.minStock ?? 0,
     priceType: overrides.priceType ?? 'retail',
     ...overrides,
   };

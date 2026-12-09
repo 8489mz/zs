@@ -236,9 +236,10 @@ describe('Van Offline vs Online Payload & Totals Parity (4B-2)', () => {
       hasActiveTrip: true,
       trip: { id: 90, salesAmount: 0, cashCollected: 0, creditSales: 0 },
       sales: [],
+      recentSales: [],
       inventory: [],
       customers: [{ id: 502, name: 'عميل آجل', balance: 50 }],
-    } as Parameters<typeof vanOfflineDb.saveSnapshot>[0]);
+    } as unknown as Parameters<typeof vanOfflineDb.saveSnapshot>[0]);
 
     // Split sale: 3 x 100 - 30 cashDiscountAmount = 270; paidAmount = 100 -> cashPaid = 100, creditAmount = 170
     const splitRes = await vanOfflineDb.recordOfflineSale({
