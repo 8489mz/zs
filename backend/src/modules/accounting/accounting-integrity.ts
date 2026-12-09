@@ -2,6 +2,7 @@ import type { RawBuilder } from 'kysely';
 import { Kysely, sql } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { currencyMoneyDigits, type MoneyDigits } from './engines/money-minor-units.engine';
+import { runExtendedAccountingIntegrityChecks } from './accounting-integrity-extended';
 
 /**
  * Half a minor unit at the tenant's book precision: the house tolerance
@@ -279,5 +280,6 @@ export async function inspectAccountingIntegrity(
     LEFT JOIN accounting_cheques c ON c.id=j.source_id AND c.tenant_id=j.tenant_id
     WHERE j.tenant_id=${tenantId} AND j.source_type LIKE 'pdc_cheque_%' AND c.id IS NULL`,
   );
+  await runExtendedAccountingIntegrityChecks(db, tenantId, tolerance, check);
   return { tenantId, passed: checks.every((check) => check.count === 0), checks };
 }

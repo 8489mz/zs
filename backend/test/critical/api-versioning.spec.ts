@@ -48,6 +48,10 @@
  * command-center, cash-movements reverse. Unique routes 3130 -> 3162,
  * all dual-served.
  *
+ * RE-PIN (Priority 4B-1): added GET /api/accounting/integrity-check (and
+ * its automatic dual-served twin GET /api/v1/accounting/integrity-check);
+ * additions only, no route removed or renamed.
+ *
  * PRE-EXISTING DUPLICATE ROUTES (recorded, NOT fixed in D11 — first-wins
  * Express semantics, preserved exactly, their v1 twins equally duplicated):
  * GET /api/branches (branches.controller.ts + settings.controller.ts).
@@ -295,7 +299,7 @@ const CONTROLLERS = [
   UsersController,
 ];
 
-const LEGACY_SHA256 = '93e6c9cb629d6337b19efc83ba2c9f4ee37a7fdf44ddd150d63b754e852f8e26';
+const LEGACY_SHA256 = 'effd19157413a83281d4600d3385cd6f127e422687b62f3c7ce245dd37ff2a2e';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

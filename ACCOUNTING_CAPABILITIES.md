@@ -12,6 +12,22 @@
 
 ## التحديثات الحالية
 
+<a id="cap-accounting-self-reconciliation-4b1"></a>
+### توسيع محرك المطابقة المحاسبية الذاتية وإتاحة مسار الفحص الإداري المحمي (09 December 2026)
+* **حالة القدرة:** منفذة ومحققة فعلياً على PGlite عبر `backend/test/critical/accounting-integrity-4b1.spec.ts` و`integrity-check-expansion.spec.ts` و`accounting-commercial-posting.spec.ts` وحراس المعمارية (`module-boundary`, `financial-tables-writes`, `project-maps`, `file-size-cap-guard`, `phase1-final-s9-test-file-wiring`, `rep-product-edit-gate-f12`, `api-versioning`).
+* **السلوك والضوابط:**
+  1. **توسيع `inspectAccountingIntegrity` بأربعة فحوص جديدة داخل نفس لقطة `REPEATABLE READ / READ ONLY` (`accounting-integrity-extended.ts`):**
+     - `STOCK_MOVEMENTS_LEDGER`: مطابقة `products.stock_qty` مع مجموع الحركات الموقّعة `SUM(stock_movements.qty)` مع استبعاد `movement_type = 'stock_assign'` (ربط الرصيد العائم بـ `skipGlobalUpdate = true`) ورصد الحركات اليتيمة لمنتجات غير موجودة (بسماحية `0.0005`).
+     - `TREASURY_GL_RECONCILIATION`: مطابقة ثلاثية الأجزاء تشمل (أ) صافي حركات الخزينة النقدية `treasury_transactions (payment_channel = 'cash')` مقابل حسابات النقدية الديناميكية في الأستاذ العام (`accounting_settings.cash_account_id`, `1110`, `1111`, والحسابات الفرعية `is_cash_bank = true` تحت `111%` مع استبعاد `bank_account_id` وقيود الأستاذ الخالصة المعروفة مثل `manual`/`opening_balance`/`cashier_shift_variance`/`cashier_shift_safe_sweep`/`pdc_cheque_*`/`bank_fee_adjustment`/`forex_revaluation`/`marketplace_settlement`)، (ب) مطابقة `safe_drop`/`safe_replenishment` مع قيودها، و(ج) مطابقة كل صف في `treasury_transfers` مع قيدها المرحّل على `from_account_id` و`to_account_id`.
+     - `CASHIER_SHIFTS_RECONCILIATION`: مطابقة جميع الورديات المغلقة (`status = 'closed'`) ضد نفس معادلة الإغلاق الفعلية في `cash-drawer-compute.service.ts` (`opening_cash + صافي حركات الدرج + مبيعات نقدية + نقدية فواتير ملغاة + خدمات نقدية + تحصيلات عملاء نقدية - مرتجعات نقدية - دفعات موردين نقدية - مصروفات الدرج`) إضافةً إلى التحقق من `variance = counted_cash - expected_cash`.
+     - `DOCUMENT_LINES_TOTAL`: مطابقة الفواتير المرحّلة (`sales.status = 'posted'`) ضد صافي `sale_items.line_total` ومعادلة `computeInvoiceTotals` (خصم رأس الفاتورة، رسم الخدمة، الضريبة حسب `prices_include_tax`، رسوم التوصيل، والإكرامية) بسماحية تقريب مالي `0.02` مع معالجة خاصة سليمة لفواتير الفان (`sale_origin = 'van_sale'`).
+  2. **مسار الفحص الإداري المحمي (`GET /api/accounting/integrity-check` و`GET /api/v1/accounting/integrity-check`):**
+     - مقيد حصراً برتبتَي `admin` و`super_admin` (يرفض `cashier`/`accountant`/`manager`/`viewer` بـ `403 Forbidden` حتى لو امتلكوا صلاحية `accounting`) ومعزول إلزامياً بـ `requireTenantScope(auth).tenantId`.
+     - يعمل داخل معاملة `REPEATABLE READ` + `SET TRANSACTION READ ONLY` + `SET LOCAL statement_timeout = '15000'` لحماية اتصالات PostgreSQL.
+     - محمي بآلية دمج الطلبات المتزامنة لكل مستأجر (`Per-Tenant Single-Flight Coalescing` في `AccountingIntegrityService`) بحيث تشارك طلبات التحديث المتزامنة لنفس المستأجر لقطة فحص واحدة دون فتح استعلامات متوازية مكررة.
+* **القيود المعلنة:** الفحص يقرأ اللقطة الحالية فقط ولا يُعدّل البيانات تلقائياً؛ عند غياب جداول/أعمدة اختيارية في اختبارات PGlite المصغرة القديمة يُسجَّل الفحص بـ `count = 0` دون كسرها، بينما تعمل الفحوص الأربعة بكامل عمقها على المخطط الكامل وبيئة الإنتاج.
+* **مصادر التنفيذ:** `backend/src/modules/accounting/accounting-integrity-extended.ts`، `backend/src/modules/accounting/accounting-integrity.ts`، `backend/src/modules/accounting/services/accounting-integrity.service.ts`، `backend/src/modules/accounting/accounting.controller.ts`، `backend/src/modules/accounting/accounting.module.ts`، `backend/test/critical/accounting-integrity-4b1.spec.ts`.
+
 <a id="cap-shift-close-channels-and-treasury-transfer-ui"></a>
 ### إظهار جميع قنوات الدفع عند إغلاق الوردية وتحويلات الخزائن للإدارة (03 December 2026)
 * **حالة القدرة:** منفذة في الفرونت إند مع ربط مباشر بمسار التحويل القائم `POST /api/treasury/transfers` واختبار واجهة مضاف في `frontend/src/features/cash-drawer/components/CashDrawerFormsPanel.spec.tsx` (التحقق الكامل عبر GitHub Actions CI).

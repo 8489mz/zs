@@ -8,13 +8,13 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 31 (19) |
+| `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 39 (20) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 6 | 21 (18) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 19 | 184 (101) |
-| `cashier_shifts` | 1 | 10 (1) | 4 | 12 | 54 (29) |
-| `journal_entries` | 1 | 16 (6) | 3 | 15 | 189 (73) |
-| `journal_entry_lines` | 1 | 5 (3) | 3 | 7 | 64 (34) |
+| `sales` | 6 | 32 (20) | 6 | 19 | 189 (102) |
+| `cashier_shifts` | 1 | 10 (1) | 4 | 12 | 56 (30) |
+| `journal_entries` | 1 | 16 (6) | 3 | 15 | 193 (74) |
+| `journal_entry_lines` | 1 | 5 (3) | 3 | 7 | 67 (35) |
 
 ## `treasury_transactions`
 
@@ -38,6 +38,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
+| `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 8 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/purchases-treasury-posting/post-trade-in-purchase.ts` | 1 | select |
 | `modules/ai-copilot` | `backend/src/modules/ai-copilot/ai-copilot/ai-copilot-ask.ts` | 1 | raw-sql |
 | `modules/ai-copilot` | `backend/src/modules/ai-copilot/services/ai-agent.service.ts` | 1 | raw-sql |
@@ -171,6 +172,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `common/utils` | `backend/src/common/utils/rep-linked-user.util.ts` | 1 | select |
 | `common/utils` | `backend/src/common/utils/rep-route-gate.ts` | 1 | select |
 | `common/utils` | `backend/src/common/utils/sales-discount-filter.helper.ts` | 1 | raw-sql |
+| `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 5 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity.ts` | 2 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/remediation/sale-edit-remediation-repair.engine.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/remediation/sale-edit-remediation.engine.ts` | 1 | select |
@@ -299,6 +301,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
+| `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 2 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/inventory-manufacturing-cash-posting/cashier-shift-variance.slice.ts` | 3 | select |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-compute.service.ts` | 3 | raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-reads.service.ts` | 4 | select, raw-sql |
@@ -362,6 +365,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
+| `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 4 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity.ts` | 18 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/engines/journal-number.engine.ts` | 2 | select, raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/partner-subledger.ts` | 1 | join |
@@ -460,6 +464,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
+| `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 3 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity.ts` | 7 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/partner-subledger.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/remediation/sale-edit-remediation.engine.ts` | 1 | select |

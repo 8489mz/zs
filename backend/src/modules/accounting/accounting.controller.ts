@@ -78,6 +78,7 @@ import {
 } from './services/cost-center-allocations.service';
 import { ForexRevaluationService, ExecuteForexRevaluationDto } from './services/forex-revaluation.service';
 import { SaleEditRemediationService } from './services/sale-edit-remediation.service';
+import { AccountingIntegrityService } from './services/accounting-integrity.service';
 
 @Controller(['api/accounting', 'api/v1/accounting'])
 // `AccountingAccessGuard` هو البوابة الحقيقية: `accounts` وحدها كانت تكفي، وهي في قالب كل
@@ -102,7 +103,16 @@ export class AccountingController {
     private readonly costCenterAllocations: CostCenterAllocationsService,
     private readonly forexRevaluation: ForexRevaluationService,
     private readonly saleEditRemediation: SaleEditRemediationService,
+    private readonly accountingIntegrity: AccountingIntegrityService,
   ) {}
+
+  // Self-reconciliation health check (Priority 4B-1): read-only snapshot
+  // restricted strictly to tenant admins (`admin` / `super_admin`) with
+  // statement_timeout=15000ms and per-tenant single-flight coalescing.
+  @Get('integrity-check')
+  getIntegrityCheck(@Req() req: RequestWithAuth) {
+    return this.accountingIntegrity.runForAdmin(req.authContext!);
+  }
 
   // Sale-edit remediation (Rank 7d): discovery is a read-only dry run;
   // apply posts reversal journals and requires a reviewed sale list
