@@ -2,6 +2,7 @@ import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
+import { AUDIT_EVENT_CODES, AuditService } from '../../../../core/audit/audit.service';
 import { AccountingPostingService } from '../../../accounting/accounting-posting.service';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import {
@@ -46,6 +47,7 @@ export class ApproveFieldReturnSlice {
     private readonly db: Kysely<Database>,
     private readonly accountingPosting: AccountingPostingService,
     bound: ApproveFieldReturnBoundDeps,
+    private readonly audit?: AuditService,
   ) {
     this.bound = bound;
   }
@@ -625,6 +627,16 @@ export class ApproveFieldReturnSlice {
         },
         auth,
       );
+
+      if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+        await this.audit.logWithExecutor(
+          trx,
+          'اعتماد مرتجع ميداني',
+          `اعتماد المرتجع الميداني ${ret.doc_no || `#${returnId}`} للعميل #${Number(ret.customer_id)} من الرحلة #${Number(ret.trip_id)} بقيمة ${totalAmount} (${refundMethod})`,
+          { userId: approvedByUserId, tenantId, accountId },
+          { eventCode: AUDIT_EVENT_CODES.VAN_FIELD_RETURN_APPROVED },
+        );
+      }
 
       return { ok: true, returnId, status: 'approved' };
     });

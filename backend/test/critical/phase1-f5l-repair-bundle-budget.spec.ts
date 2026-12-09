@@ -283,7 +283,7 @@ async function main(): Promise<void> {
     'module-boundary must still pin the frontend edge table',
   );
   assert.ok(
-    boundarySpec.includes('const FRONTEND_EDGE_FLOOR = 44;'),
+    boundarySpec.includes('const FRONTEND_EDGE_FLOOR = 42;'),
     'module-boundary must still pin the frontend edge floor 44',
   );
   assert.ok(

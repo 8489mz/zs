@@ -7,7 +7,7 @@ import { Button } from '@/shared/ui/button';
 import { useAppToolbar } from '@/stores/toolbar-store';
 import { useImeiMaintenanceQuery, useMaintenanceProfile } from '@/shared/hooks/use-catalog-queries';
 import { productSerialsApi, type ProductSerialItem } from '../api/product-serials.api';
-import { tradeInApi, type TradeInListPageResponse } from '@/features/tradein/api/tradein.api';
+import { tradeInApi, type TradeInListPageResponse } from '@/shared/api/tradein.api';
 import type { MaintenanceTicket } from '@/types/domain-models/maintenance';
 import type { TradeInTransaction } from '@/types/domain-models/tradein';
 

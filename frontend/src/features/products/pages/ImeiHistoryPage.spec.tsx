@@ -36,7 +36,7 @@ vi.mock('@/features/products/api/product-serials.api', () => ({
   },
 }));
 
-vi.mock('@/features/tradein/api/tradein.api', () => ({
+vi.mock('@/shared/api/tradein.api', () => ({
   tradeInApi: {
     list: (...args: Parameters<typeof mockTradeInList>) => mockTradeInList(...args),
   },

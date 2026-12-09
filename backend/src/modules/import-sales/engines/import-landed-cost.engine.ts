@@ -14,7 +14,7 @@
  */
 
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
-import { allocateLandedCosts } from '../../purchases/engines/landed-cost-allocation.engine';
+import { allocateLandedCosts } from '../../../common/utils/landed-cost-allocation.engine';
 
 export interface LandedCostItemInput {
   id: string;

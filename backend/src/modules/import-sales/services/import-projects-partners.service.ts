@@ -11,7 +11,7 @@ import { Kysely, sql, Transaction } from 'kysely';
 import { Database } from '../../../database/database.types';
 import { CreateImportProjectDto, UpdateImportProjectDto } from '../dto/import-sales.dto';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
-import { generateDailySequenceNumber } from '../../delivery-reps/services/van-common.util';
+import { generateDailySequenceNumber } from '../../../common/utils/daily-sequence.util';
 import { resolveSectorPreset } from '../data/sector-presets.data';
 import { resolveImportProjectDisplayStatus } from '../engines/import-project-status.engine';
 

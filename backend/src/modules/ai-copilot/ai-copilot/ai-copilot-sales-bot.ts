@@ -1,6 +1,6 @@
 import type { Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
-import { buildStorePublicBase } from '../../storefront/engines/store-public-url.engine';
+import { buildStorePublicBase } from '../../../common/utils/store-public-url.engine';
 import type { AiProvider } from './ai-copilot-types';
 import type { Logger } from '@nestjs/common';
 

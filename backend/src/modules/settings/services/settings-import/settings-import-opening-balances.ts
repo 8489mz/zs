@@ -2,7 +2,7 @@ import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
-import { stockMovementTotal } from '../../../catalog/engines/stock-movement-total.engine';
+import { stockMovementTotal } from '../../../../common/utils/stock-movement-total.engine';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import type { DbExecutor, TenantScope } from './settings-import-shared';
 

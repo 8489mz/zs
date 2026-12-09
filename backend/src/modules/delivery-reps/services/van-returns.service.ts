@@ -72,17 +72,22 @@ export class VanReturnsService {
 
   private approveFieldReturnInstance?: ApproveFieldReturnSlice;
   private get approveFieldReturnSlice(): ApproveFieldReturnSlice {
-    return (this.approveFieldReturnInstance ??= new ApproveFieldReturnSlice(this.db, this.accountingPosting, {
-      resolveSaleRefundLegs: (q, tenantId, sale, moneyDigits, opts) =>
-        this.refundLegsClusterSlice.resolveSaleRefundLegs(q, tenantId, sale, moneyDigits, opts),
-      assertRefundMethodCoveredByLegs: (legs, refundMethod, totalAmount, moneyDigits) =>
-        this.refundLegsClusterSlice.assertRefundMethodCoveredByLegs(legs, refundMethod, totalAmount, moneyDigits),
-    }));
+    return (this.approveFieldReturnInstance ??= new ApproveFieldReturnSlice(
+      this.db,
+      this.accountingPosting,
+      {
+        resolveSaleRefundLegs: (q, tenantId, sale, moneyDigits, opts) =>
+          this.refundLegsClusterSlice.resolveSaleRefundLegs(q, tenantId, sale, moneyDigits, opts),
+        assertRefundMethodCoveredByLegs: (legs, refundMethod, totalAmount, moneyDigits) =>
+          this.refundLegsClusterSlice.assertRefundMethodCoveredByLegs(legs, refundMethod, totalAmount, moneyDigits),
+      },
+      this.audit,
+    ));
   }
 
   private rejectFieldReturnInstance?: RejectFieldReturnSlice;
   private get rejectFieldReturnSlice(): RejectFieldReturnSlice {
-    return (this.rejectFieldReturnInstance ??= new RejectFieldReturnSlice(this.db));
+    return (this.rejectFieldReturnInstance ??= new RejectFieldReturnSlice(this.db, this.audit));
   }
 
   async computeAlreadyReturnedQtyBySaleItem(tenantId: string, saleIds: number[]): Promise<Map<number, number>> {

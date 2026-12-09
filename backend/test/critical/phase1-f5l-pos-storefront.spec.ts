@@ -675,7 +675,7 @@ async function main(): Promise<void> {
     'module-boundary must pin the frontend edge table after F5l',
   );
   assert.ok(
-    boundary.includes('const FRONTEND_EDGE_FLOOR = 44;'),
+    boundary.includes('const FRONTEND_EDGE_FLOOR = 42;'),
     'module-boundary must re-pin the frontend edge floor to 44 after F5l (the break drops edges below the old floor 45)',
   );
   assert.ok(

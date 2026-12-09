@@ -324,13 +324,17 @@
 import { strict as assert } from 'node:assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import {
+  findStronglyConnectedComponents,
+  findTier2QuarantineViolations,
+  measureIntraSccTraffic,
+} from './helpers/module-boundary-graph.helper';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const BACKEND_MODULES = path.join(REPO_ROOT, 'backend', 'src', 'modules');
 const FRONTEND_FEATURES = path.join(REPO_ROOT, 'frontend', 'src', 'features');
 
 const PINNED_BACKEND_EDGES: Record<string, number> = {
-  'ai-copilot->storefront': 1,
   'approvals->settings': 2,
   // P1 batch (2026-11-27): 12 -> 13 — the shift-close discount-summary
   // helper (cash-drawer) imports roundMoney from the accounting money
@@ -349,8 +353,6 @@ const PINNED_BACKEND_EDGES: Record<string, number> = {
   'hr->accounting': 29,
   'hr->cash-drawer': 4,
   'import-sales->accounting': 58,
-  'import-sales->delivery-reps': 1,
-  'import-sales->purchases': 1,
   'inventory->accounting': 17,
   'inventory->import-sales': 3,
   'maintenance->accounting': 26,
@@ -388,7 +390,6 @@ const PINNED_BACKEND_EDGES: Record<string, number> = {
   'sessions->activation': 2,
   'settings->accounting': 14,
   'settings->ai-copilot': 2,
-  'settings->catalog': 3,
   'storefront->accounting': 25,
   'storefront->sales': 7,
   'storefront->settings': 8,
@@ -426,8 +427,6 @@ const PINNED_FRONTEND_EDGES: Record<string, number> = {
   'pos->products': 5,
   'pos->storefront': 11,
   'products->inventory': 3,
-  'products->settings': 1,
-  'products->tradein': 1,
   'purchases->accounts': 1,
   'purchases->products': 3,
   'reports->purchases': 1,
@@ -453,26 +452,21 @@ const PINNED_FOUNDATION_EXTERNAL = 20;
 const PINNED_BACKEND_TOTAL = 743;
 const PINNED_FRONTEND_TOTAL = 106;
 const BACKEND_TOTAL_FLOOR = 600;
-const FRONTEND_TOTAL_FLOOR = 100;
-const BACKEND_EDGE_FLOOR = 60;
-const FRONTEND_EDGE_FLOOR = 44;
+const FRONTEND_TOTAL_FLOOR = 95;
+const BACKEND_EDGE_FLOOR = 58;
+const FRONTEND_EDGE_FLOOR = 42;
 
-// Phase 1 SCC & Tier-2 Quarantine ratchets (2026-12-09): shrinking-only caps
-// on the 11-module BE SCC and 5-feature FE SCC; Tier-2 (hr/maritime-freight/
-// contracting) quarantined to 0 inbound BE edges and 2 legacy FE statements.
-const PINNED_BACKEND_SCC_MEMBERS = new Set(
-  'ai-copilot approvals cash-drawer catalog delivery-reps import-sales inventory purchases sales settings storefront'.split(
-    ' ',
-  ),
-);
-const PINNED_BACKEND_SCC_MAX_COUNT = 1;
-const PINNED_BACKEND_SCC_MAX_INTRA_EDGES = 23;
-const PINNED_BACKEND_SCC_MAX_INTRA_STMTS = 83;
-const PINNED_FRONTEND_SCC_MEMBERS = new Set(['maintenance', 'pos', 'products', 'settings', 'tradein']);
-const PINNED_FRONTEND_SCC_MAX_COUNT = 1;
-const PINNED_FRONTEND_SCC_MAX_INTRA_EDGES = 7;
-const PINNED_FRONTEND_SCC_MAX_INTRA_STMTS = 15;
-const QUARANTINED_TIER2_MODULES = new Set(['hr', 'maritime-freight', 'contracting']);
+// Priority 2 SCC Zero-Cycle Lock (2026-12-09): all BE & FE dependency cycles
+// eliminated (pure DAG, 0 SCCs); Tier-2 (hr/maritime-freight/contracting)
+// quarantined to 0 inbound BE edges and 2 legacy FE statements.
+const PINNED_BACKEND_SCC_MEMBERS = new Set<string>();
+const PINNED_BACKEND_SCC_MAX_COUNT = 0;
+const PINNED_BACKEND_SCC_MAX_INTRA_EDGES = 0;
+const PINNED_BACKEND_SCC_MAX_INTRA_STMTS = 0;
+const PINNED_FRONTEND_SCC_MEMBERS = new Set<string>();
+const PINNED_FRONTEND_SCC_MAX_COUNT = 0;
+const PINNED_FRONTEND_SCC_MAX_INTRA_EDGES = 0;
+const PINNED_FRONTEND_SCC_MAX_INTRA_STMTS = 0;
 const PINNED_FRONTEND_TIER2_LEGACY_ALLOWLIST: Record<string, number> = {
   'accounts->maritime-freight': 1,
   'settings->hr': 1,
@@ -678,93 +672,6 @@ function bidirectionalPairs(edges: Map<string, number>): string[] {
     if (a < b && edges.has(`${b}->${a}`)) pairs.push(`${a}|${b}`);
   }
   return pairs.sort();
-}
-
-function findStronglyConnectedComponents(edges: Map<string, number>): string[][] {
-  const adj = new Map<string, string[]>();
-  const nodes = new Set<string>();
-  for (const key of edges.keys()) {
-    const [from, to] = key.split('->');
-    nodes.add(from);
-    nodes.add(to);
-    const list = adj.get(from);
-    if (list) list.push(to);
-    else adj.set(from, [to]);
-  }
-  for (const list of adj.values()) list.sort();
-
-  let nextIndex = 0;
-  const stack: string[] = [];
-  const onStack = new Set<string>();
-  const indices = new Map<string, number>();
-  const lowlink = new Map<string, number>();
-  const sccs: string[][] = [];
-
-  const strongConnect = (v: string): void => {
-    indices.set(v, nextIndex);
-    lowlink.set(v, nextIndex);
-    nextIndex += 1;
-    stack.push(v);
-    onStack.add(v);
-
-    for (const w of adj.get(v) ?? []) {
-      if (!indices.has(w)) {
-        strongConnect(w);
-        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
-      } else if (onStack.has(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
-      }
-    }
-
-    if (lowlink.get(v) === indices.get(v)) {
-      const comp: string[] = [];
-      let w = '';
-      do {
-        w = stack.pop()!;
-        onStack.delete(w);
-        comp.push(w);
-      } while (w !== v);
-      if (comp.length >= 2) sccs.push(comp.sort());
-    }
-  };
-
-  for (const node of [...nodes].sort()) {
-    if (!indices.has(node)) strongConnect(node);
-  }
-  return sccs.sort((a, b) => a[0].localeCompare(b[0]));
-}
-
-function measureIntraSccTraffic(
-  edges: Map<string, number>,
-  sccs: string[][],
-): { intraEdges: number; intraStatements: number } {
-  let intraEdges = 0;
-  let intraStatements = 0;
-  for (const comp of sccs) {
-    const members = new Set(comp);
-    for (const [key, count] of edges) {
-      const [from, to] = key.split('->');
-      if (members.has(from) && members.has(to)) {
-        intraEdges += 1;
-        intraStatements += count;
-      }
-    }
-  }
-  return { intraEdges, intraStatements };
-}
-
-function findTier2QuarantineViolations(edges: Map<string, number>, legacyAllowlist: Record<string, number>): string[] {
-  const violations: string[] = [];
-  for (const [key, count] of edges) {
-    const [from, to] = key.split('->');
-    if (QUARANTINED_TIER2_MODULES.has(to) && !QUARANTINED_TIER2_MODULES.has(from)) {
-      const allowed = legacyAllowlist[key] ?? 0;
-      if (count > allowed) {
-        violations.push(`${key} (${count} statements; quarantined Tier-2 cap ${allowed})`);
-      }
-    }
-  }
-  return violations.sort();
 }
 
 async function main(): Promise<void> {

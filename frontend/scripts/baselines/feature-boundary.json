@@ -36,7 +36,6 @@
   "pos/components/pos-workspace/pos-workspace/PosWorkspaceAuxDialogs1.tsx imports @/features/products/components/SerialLookupModal",
   "pos/hooks/pos-workspace-actions/createPosWorkspaceAsyncActions.ts imports @/features/storefront/api/storefront.api",
   "pos/pages/DigitalSignagePage.tsx imports @/features/products/api/products.api",
-  "products/pages/ImeiHistoryPage.tsx imports @/features/tradein/api/tradein.api",
   "purchases/components/PurchaseProductQuickCreateModal.tsx imports @/features/products/components/NewProductForm",
   "sales/components/SalesOrderDetailsModal.tsx imports @/features/manufacturing/api/work-orders.api",
   "settings/components/forms/tabs/ModulesSettingsTab.tsx imports @/features/maintenance/constants/maintenance-profiles",

@@ -156,8 +156,8 @@ async function main(): Promise<void> {
   );
   const picker = fs.readFileSync(PICKER, 'utf8');
   assert.ok(
-    picker.includes("import { settingsApi } from '@/features/settings';"),
-    'BarcodePrinterPicker must keep importing settingsApi from the settings index (the surviving direction)',
+    picker.includes("import { settingsApi } from '@/shared/api/settings.api';"),
+    'BarcodePrinterPicker must import settingsApi from the shared settings api (zero products->settings edge)',
   );
   assert.ok(
     picker.includes('void settingsApi.update(patch)'),
@@ -198,10 +198,7 @@ async function main(): Promise<void> {
     'module-boundary must pin the frontend edge table after F5b',
   );
   assert.ok(!boundary.includes("'settings->products'"), 'the settings->products edge must be gone from the edge table');
-  assert.ok(
-    boundary.includes("'products->settings': 1,"),
-    'the products->settings edge must stay pinned at 1 (the surviving direction)',
-  );
+  assert.ok(!boundary.includes("'products->settings'"), 'the products->settings edge must be gone from the edge table');
   assert.ok(!boundary.includes("'products|settings'"), 'the products|settings pair must be gone from the pair list');
   const featureBaseline = JSON.parse(fs.readFileSync(FEATURE_BOUNDARY_BASELINE, 'utf8')) as string[];
   for (const entry of featureBaseline as string[]) {

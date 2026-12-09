@@ -6,7 +6,7 @@ import { CustomSelect } from '@/shared/ui/custom-select';
 import { AppIcons } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
 import { HardwareBridgeClient } from '@/shared/lib/hardware-bridge-client';
-import { settingsApi } from '@/features/settings';
+import { settingsApi } from '@/shared/api/settings.api';
 import { useAuthStore } from '@/stores/auth-store';
 import {
   resolveBridgePrinter,

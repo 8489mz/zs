@@ -181,7 +181,7 @@ function main(): void {
     'module-boundary must still pin the frontend edge table',
   );
   assert.ok(
-    boundary.includes('const FRONTEND_EDGE_FLOOR = 44;'),
+    boundary.includes('const FRONTEND_EDGE_FLOOR = 42;'),
     'module-boundary must still pin the frontend edge floor 44',
   );
   assert.ok(
