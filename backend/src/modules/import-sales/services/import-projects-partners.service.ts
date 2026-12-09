@@ -96,19 +96,23 @@ export class ImportProjectsPartnersService {
     const equityAccountId = await this.resolveTenantAccount(trx, tenantId, 'equity');
     const cashIsDebit = type === 'DEPOSIT';
 
-    const posted = await recordTreasuryTransaction(trx, {
-      tenantId,
-      accountId: cashAccount.account_id,
-      txnType: cashIsDebit ? 'partner_capital_deposit' : 'partner_capital_withdrawal',
-      amount: cashIsDebit ? amount : -amount,
-      note: `${cashIsDebit ? 'إيداع' : 'سحب'} رأس مال الشريك: ${partnerName}${note ? ' - ' + note : ''} (سجل ${partnerId})`,
-      referenceType: 'partner_capital',
-      referenceId: null,
-      returnDocumentId: null,
-      branchId: null,
-      locationId: null,
-      createdBy: userId,
-    }, { returningId: true });
+    const posted = await recordTreasuryTransaction(
+      trx,
+      {
+        tenantId,
+        accountId: cashAccount.account_id,
+        txnType: cashIsDebit ? 'partner_capital_deposit' : 'partner_capital_withdrawal',
+        amount: cashIsDebit ? amount : -amount,
+        note: `${cashIsDebit ? 'إيداع' : 'سحب'} رأس مال الشريك: ${partnerName}${note ? ' - ' + note : ''} (سجل ${partnerId})`,
+        referenceType: 'partner_capital',
+        referenceId: null,
+        returnDocumentId: null,
+        branchId: null,
+        locationId: null,
+        createdBy: userId,
+      },
+      { returningId: true },
+    );
 
     const postingService =
       this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
@@ -810,16 +814,20 @@ export class ImportProjectsPartnersService {
 
       const equityAccountId = await this.resolveTenantAccount(trx, tenantId, 'equity');
 
-      const postedTreasury = await recordTreasuryTransaction(trx, {
-        tenantId,
-        accountId: scopeAccountId,
-        txnType: 'partner_payout',
-        amount: -cleanAmount,
-        note: `صرف أرباح الشريك: ${partner.name}`,
-        referenceType: 'partner_payout',
-        referenceId: null,
-        createdBy: userId,
-      }, { returningId: true });
+      const postedTreasury = await recordTreasuryTransaction(
+        trx,
+        {
+          tenantId,
+          accountId: scopeAccountId,
+          txnType: 'partner_payout',
+          amount: -cleanAmount,
+          note: `صرف أرباح الشريك: ${partner.name}`,
+          referenceType: 'partner_payout',
+          referenceId: null,
+          createdBy: userId,
+        },
+        { returningId: true },
+      );
 
       await trx
         .insertInto('import_partner_project_payouts')

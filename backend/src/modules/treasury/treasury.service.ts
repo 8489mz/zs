@@ -20,10 +20,7 @@ import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { checkClientBusinessDay, CLIENT_BUSINESS_DATE_PAST_DAYS } from '../../common/utils/client-date-bounds.util';
 import { canonicalLockIds } from '../../common/utils/canonical-lock-order';
 import { setCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
-import {
-  recordTreasuryTransaction,
-  recordTreasuryTransactions,
-} from '../../common/utils/treasury-transaction-writer';
+import { recordTreasuryTransaction, recordTreasuryTransactions } from '../../common/utils/treasury-transaction-writer';
 import { lockAccountingPeriod } from '../accounting/accounting-period-lock';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import {

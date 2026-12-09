@@ -145,7 +145,8 @@ function validateAndBuildRow(params: RecordTreasuryTransactionParams): {
     throw new AppError('Invalid referenceId for treasury transaction', 'INVALID_TREASURY_REFERENCE', 400);
   }
 
-  let paymentChannelField: { payment_channel: TreasuryTransactionTable['payment_channel'] } | Record<string, never> = {};
+  let paymentChannelField: { payment_channel: TreasuryTransactionTable['payment_channel'] } | Record<string, never> =
+    {};
   if (params.paymentChannel !== undefined) {
     const channel = String(params.paymentChannel).trim() as TreasuryPaymentChannel;
     if (!VALID_TREASURY_PAYMENT_CHANNELS.has(channel)) {

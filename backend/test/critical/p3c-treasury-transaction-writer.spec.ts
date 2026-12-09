@@ -150,10 +150,7 @@ async function testFailClosedValidation(db: Kysely<Database>): Promise<void> {
     () => recordTreasuryTransaction(db, { ...valid, createdAt: new Date('not-a-date') }),
     /INVALID_TREASURY_TIMESTAMP|Invalid createdAt/,
   );
-  await assert.rejects(
-    () => recordTreasuryTransactions(db, []),
-    /INVALID_TREASURY_BATCH|at least one entry/,
-  );
+  await assert.rejects(() => recordTreasuryTransactions(db, []), /INVALID_TREASURY_BATCH|at least one entry/);
 
   // Partially invalid batch must fail before writing even the valid first entry.
   await assert.rejects(
