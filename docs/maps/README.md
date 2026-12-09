@@ -63,7 +63,7 @@
 | [`crm`](frontend/crm.md) | DAG | 10 | 1 | 1 | 1 | crm |
 | [`customers`](frontend/customers.md) | DAG | 23 | 2 | 2 | 5 | partners |
 | [`dashboard`](frontend/dashboard.md) | DAG | 27 | 4 | 3 | 2 | reports |
-| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 236 | 18 | 15 | 33 | delivery-reps |
+| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 236 | 18 | 15 | 34 | delivery-reps |
 | [`hr`](frontend/hr.md) | DAG | 148 | 52 | 7 | 8 | hr |
 | [`import-sales`](frontend/import-sales.md) | DAG | 68 | 2 | 12 | 14 | import-sales |
 | [`inventory`](frontend/inventory.md) | DAG | 98 | 12 | 7 | 13 | inventory |
@@ -73,7 +73,7 @@
 | [`not-found`](frontend/not-found.md) | DAG | 2 | 1 | 0 | 0 | — |
 | [`pharmacy`](frontend/pharmacy.md) | DAG | 28 | 6 | 1 | 0 | pharmacy |
 | [`portals-hub`](frontend/portals-hub.md) | DAG | 6 | 1 | 0 | 1 | — |
-| [`pos`](frontend/pos.md) | DAG | 258 | 8 | 8 | 86 | addons, sales |
+| [`pos`](frontend/pos.md) | DAG | 258 | 8 | 8 | 87 | addons, sales |
 | [`pricing-center`](frontend/pricing-center.md) | DAG | 15 | 1 | 1 | 0 | pricing |
 | [`products`](frontend/products.md) | DAG | 97 | 6 | 4 | 15 | addons, catalog, inventory |
 | [`public-trial`](frontend/public-trial.md) | DAG | 5 | 1 | 1 | 0 | public |

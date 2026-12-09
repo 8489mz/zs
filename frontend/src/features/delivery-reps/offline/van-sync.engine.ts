@@ -5,6 +5,7 @@ import {
   isTerminalSyncStatus,
 } from './van-offline-scope';
 import { vanSalesApi } from '../api/van-sales.api';
+import { buildVanExecuteSaleSyncPayload } from '../utils/van-money.utils';
 import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 
 export interface SyncResult {
@@ -77,7 +78,10 @@ export const vanSyncEngine = {
 
         try {
           if (item.type === 'sale') {
-            const res = await vanSalesApi.executeSale(item.payload);
+            const syncPayload = buildVanExecuteSaleSyncPayload(
+              (item.payload || {}) as Record<string, unknown>,
+            ) as Parameters<typeof vanSalesApi.executeSale>[0];
+            const res = await vanSalesApi.executeSale(syncPayload);
             if (res?.ok || res?.saleId) {
               await vanOfflineDb.markSynced(item.clientTxId, res.docNo);
               syncedCount++;

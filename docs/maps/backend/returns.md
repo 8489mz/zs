@@ -23,5 +23,5 @@
 - **Outbound (4):** `accounting` (26), `import-sales` (1), `sales` (5), `settings` (3)
 - **Inbound (0):** none
 
-## Linked Critical Tests (33)
-- `api-versioning.spec.ts`, `audit-log-general-emitter-details.spec.ts`, `business-date-display.spec.ts`, `canonical-rounding.spec.ts`, `cash-return-approval-threshold.spec.ts`, `customer-supplier-statements.spec.ts`, `d6c-misc-book-digits.spec.ts`, `delivery-cod-custody-gl.spec.ts`, `dispatch-state-guards-audit.spec.ts`, `large-cash-refund-approval.spec.ts`, `operational-flows.spec.ts`, `phase1-b7-returns-sales.spec.ts` *(+21 more)*
+## Linked Critical Tests (34)
+- `api-versioning.spec.ts`, `audit-log-general-emitter-details.spec.ts`, `business-date-display.spec.ts`, `canonical-rounding.spec.ts`, `cash-return-approval-threshold.spec.ts`, `customer-supplier-statements.spec.ts`, `d6c-misc-book-digits.spec.ts`, `delivery-cod-custody-gl.spec.ts`, `dispatch-state-guards-audit.spec.ts`, `large-cash-refund-approval.spec.ts`, `multi-channel-parity.spec.ts`, `operational-flows.spec.ts` *(+22 more)*

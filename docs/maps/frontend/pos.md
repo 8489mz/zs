@@ -16,5 +16,5 @@
 - **Outbound (3):** `inventory` (1), `products` (5), `storefront` (11)
 - **Inbound (4):** `activation` (1), `cash-drawer` (2), `sales` (3), `settings` (3)
 
-## Linked Feature Tests (86)
-- `components/PosProductsPanel.card-memo.spec.tsx`, `components/PosProductsPanel.spec.tsx`, `components/PosWorkspace.cold-entry.spec.tsx`, `components/PosWorkspace.keyboard-safety.spec.tsx`, `components/PosWorkspace.memo.spec.tsx`, `components/PosWorkspace.rep-link-loading-fail-closed.spec.tsx`, `components/PosWorkspace.rep-product-edit-gate.spec.tsx`, `components/PosWorkspace.weighted-barcode.spec.tsx`, `components/kds/KdsKpiStrip.spec.tsx`, `components/kiosk/KioskModifierPickerModal.spec.tsx`, `components/pos-cart-panel/PosCartItemsList.spec.tsx`, `components/pos-cart-panel/PosCartMetaForm.spec.tsx` *(+74 more)*
+## Linked Feature Tests (87)
+- `components/PosProductsPanel.card-memo.spec.tsx`, `components/PosProductsPanel.spec.tsx`, `components/PosWorkspace.cold-entry.spec.tsx`, `components/PosWorkspace.keyboard-safety.spec.tsx`, `components/PosWorkspace.memo.spec.tsx`, `components/PosWorkspace.rep-link-loading-fail-closed.spec.tsx`, `components/PosWorkspace.rep-product-edit-gate.spec.tsx`, `components/PosWorkspace.weighted-barcode.spec.tsx`, `components/kds/KdsKpiStrip.spec.tsx`, `components/kiosk/KioskModifierPickerModal.spec.tsx`, `components/pos-cart-panel/PosCartItemsList.spec.tsx`, `components/pos-cart-panel/PosCartMetaForm.spec.tsx` *(+75 more)*

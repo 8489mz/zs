@@ -386,37 +386,72 @@ export function useVanSale({
     return Math.max(0, cartSubtotal - cartTotal);
   }, [cartSubtotal, cartTotal]);
 
+  const recordOfflineSaleFallback = async (payload: Parameters<typeof vanSalesApi.executeSale>[0]) => {
+    const offRes = await vanOfflineDb.recordOfflineSale({
+      tripId: payload.tripId,
+      clientTxId: payload.clientTxId,
+      customerId: payload.customerId,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone,
+      items: payload.items.map((it) => ({ ...it, unitPrice: Number(it.unitPrice ?? 0) })),
+      paymentMethod: payload.paymentMethod,
+      paidAmount: payload.paidAmount,
+      cashDiscountAmount: payload.cashDiscountAmount,
+      systemCashDiscountPercent: Number(data?.cashDiscountPercent || 0),
+      subtotal: payload.subtotal,
+      discount: payload.discount,
+      notes: payload.notes,
+      deliveryGpsLat: payload.deliveryGpsLat,
+      deliveryGpsLng: payload.deliveryGpsLng,
+      gpsMissingReason: payload.gpsMissingReason,
+      deliveryProofPhoto: payload.deliveryProofPhoto,
+      cartonsCount: payload.packagingBreakdown?.cartonsCount,
+      packagingBreakdown: payload.packagingBreakdown,
+      supervisorOverridePin: payload.supervisorOverridePin,
+      supervisorOverrideReason: payload.supervisorOverrideReason,
+      transferReference: payload.transferReference,
+      transferReceiptUrl: payload.transferReceiptUrl,
+      recipientName: payload.recipientName,
+      recipientPhone: payload.recipientPhone,
+      recipientRole: payload.recipientRole,
+      recipientSignature: payload.recipientSignature,
+    });
+    const cashPaid =
+      offRes.cashPaid ??
+      (payload.paymentMethod === 'cash'
+        ? offRes.total
+        : payload.paymentMethod === 'split'
+          ? Number(payload.paidAmount || 0)
+          : 0);
+    const creditOwed =
+      offRes.creditAmount ??
+      (payload.paymentMethod === 'credit'
+        ? offRes.total
+        : payload.paymentMethod === 'split'
+          ? Math.max(0, offRes.total - cashPaid)
+          : 0);
+    return {
+      ok: true,
+      saleId: -Date.now(),
+      docNo: offRes.docNo,
+      total: offRes.total,
+      subtotal: offRes.subtotal,
+      discount: offRes.discount,
+      paymentMethod: payload.paymentMethod,
+      customerName: payload.customerName || 'عميل نقدي',
+      itemsCount: payload.items.length,
+      cashPaid,
+      creditOwed,
+      isOffline: true,
+    };
+  };
+
   const executeSaleMutation = useMutation({
     networkMode: 'always',
     mutationFn: async (payload: any) => {
       const isActuallyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
       if (isActuallyOffline) {
-        const offRes = await vanOfflineDb.recordOfflineSale({
-          tripId: payload.tripId,
-          customerId: payload.customerId,
-          customerName: payload.customerName,
-          items: payload.items,
-          paymentMethod: payload.paymentMethod,
-          paidAmount: payload.paidAmount,
-          notes: payload.notes,
-          gpsLat: payload.deliveryGpsLat,
-          gpsLng: payload.deliveryGpsLng,
-          gpsMissingReason: payload.gpsMissingReason,
-          deliveryProofPhoto: payload.deliveryProofPhoto,
-          cartonsCount: payload.packagingBreakdown?.cartonsCount,
-        });
-        return {
-          ok: true,
-          saleId: -Date.now(),
-          docNo: offRes.docNo,
-          total: offRes.total,
-          paymentMethod: payload.paymentMethod,
-          customerName: payload.customerName || 'عميل نقدي',
-          itemsCount: payload.items.length,
-          cashPaid: payload.paymentMethod === 'cash' ? offRes.total : Number(payload.paidAmount || 0),
-          creditOwed: payload.paymentMethod === 'credit' ? offRes.total : 0,
-          isOffline: true,
-        };
+        return recordOfflineSaleFallback(payload);
       }
 
       try {
@@ -429,32 +464,7 @@ export function useVanSale({
           err?.message?.includes('NetworkError');
 
         if (isNetworkErr) {
-          const offRes = await vanOfflineDb.recordOfflineSale({
-            tripId: payload.tripId,
-            customerId: payload.customerId,
-            customerName: payload.customerName,
-            items: payload.items,
-            paymentMethod: payload.paymentMethod,
-            paidAmount: payload.paidAmount,
-            notes: payload.notes,
-            gpsLat: payload.deliveryGpsLat,
-            gpsLng: payload.deliveryGpsLng,
-            gpsMissingReason: payload.gpsMissingReason,
-            deliveryProofPhoto: payload.deliveryProofPhoto,
-            cartonsCount: payload.packagingBreakdown?.cartonsCount,
-          });
-          return {
-            ok: true,
-            saleId: -Date.now(),
-            docNo: offRes.docNo,
-            total: offRes.total,
-            paymentMethod: payload.paymentMethod,
-            customerName: payload.customerName || 'عميل نقدي',
-            itemsCount: payload.items.length,
-            cashPaid: payload.paymentMethod === 'cash' ? offRes.total : Number(payload.paidAmount || 0),
-            creditOwed: payload.paymentMethod === 'credit' ? offRes.total : 0,
-            isOffline: true,
-          };
+          return recordOfflineSaleFallback(payload);
         }
         throw err;
       }

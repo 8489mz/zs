@@ -25,5 +25,5 @@
 - **Outbound (3):** `accounting` (25), `sales` (7), `settings` (8)
 - **Inbound (3):** `catalog` (9), `saas-admin` (2), `tenant-subscription` (2)
 
-## Linked Critical Tests (48)
-- `api-versioning.spec.ts`, `business-date-display.spec.ts`, `clock-b5-offer-date-bounds.spec.ts`, `clock-b6-pricing-coupons.spec.ts`, `clock-b6-today-buckets.spec.ts`, `comprehensive-offers-audit.spec.ts`, `dto-storefront.spec.ts`, `kiosk-modifier-order.spec.ts`, `marketplace-outbox-relay.spec.ts`, `marketplace-settlement-book-digits.spec.ts`, `marketplace-simulation-stock-atomic.spec.ts`, `marketplace-sync-sim-row.spec.ts` *(+36 more)*
+## Linked Critical Tests (49)
+- `api-versioning.spec.ts`, `business-date-display.spec.ts`, `clock-b5-offer-date-bounds.spec.ts`, `clock-b6-pricing-coupons.spec.ts`, `clock-b6-today-buckets.spec.ts`, `comprehensive-offers-audit.spec.ts`, `dto-storefront.spec.ts`, `kiosk-modifier-order.spec.ts`, `marketplace-outbox-relay.spec.ts`, `marketplace-settlement-book-digits.spec.ts`, `marketplace-simulation-stock-atomic.spec.ts`, `marketplace-sync-sim-row.spec.ts` *(+37 more)*

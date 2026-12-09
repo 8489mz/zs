@@ -1,5 +1,11 @@
 import type { VanActiveTripResponse, VanStockItem, DriverWarehouse, DriverAvailableProduct } from '../api/van-sales.api';
 import type { DriverPortalUser } from '@/shared/api/delivery-reps.api';
+import type { MoneyDigits } from '@/shared/utils/money';
+import {
+  buildVanExecuteSaleSyncPayload,
+  computeVanSaleTotals,
+  type VanOfflinePaymentMethod,
+} from '../utils/van-money.utils';
 import {
   type VanOfflineScope,
   buildVanOfflineScope,
@@ -274,27 +280,68 @@ export const vanOfflineDb = {
    */
   recordOfflineSale: async (params: {
     tripId: number;
+    clientTxId?: string;
     customerId?: number | null;
     customerName?: string;
-    items: Array<{ productId: number; qty: number; unitPrice: number; productName?: string; lineDiscount?: number }>;
-    paymentMethod: 'cash' | 'credit' | 'card' | 'split';
+    customerPhone?: string;
+    items: Array<{
+      productId: number;
+      qty: number;
+      unitPrice: number;
+      originalPrice?: number;
+      unitId?: number;
+      unitName?: string;
+      unitMultiplier?: number;
+      isBonus?: boolean;
+      bonusReason?: string;
+      productName?: string;
+      lineDiscount?: number;
+    }>;
+    paymentMethod: VanOfflinePaymentMethod;
     paidAmount?: number;
+    cashDiscountAmount?: number;
+    systemCashDiscountPercent?: number;
+    subtotal?: number;
+    discount?: number;
+    taxRate?: number;
+    bookDigits?: MoneyDigits;
     notes?: string;
     gpsLat?: number;
     gpsLng?: number;
+    deliveryGpsLat?: number;
+    deliveryGpsLng?: number;
     // INV-VAN-OFFLINE-TIMESTAMPS: why no GPS fix was captured at
     // submit time ('timeout' | 'denied' | 'unavailable'). Travels
     // with the offline record so the synced sale carries it.
     gpsMissingReason?: string;
     deliveryProofPhoto?: string;
     cartonsCount?: number;
-  }): Promise<{ docNo: string; clientTxId: string; total: number }> => {
+    packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };
+    supervisorOverridePin?: string;
+    supervisorOverrideReason?: string;
+    transferReference?: string;
+    transferReceiptUrl?: string;
+    recipientName?: string;
+    recipientPhone?: string;
+    recipientRole?: string;
+    recipientSignature?: string;
+  }): Promise<{
+    docNo: string;
+    clientTxId: string;
+    total: number;
+    subtotal: number;
+    discount: number;
+    taxAmount: number;
+    paidAmount: number;
+    cashPaid: number;
+    creditAmount: number;
+  }> => {
     const scope = requireActiveScope();
     const db = await openDb();
     const tx = db.transaction([STORE_META], 'readonly');
     const metaStore = tx.objectStore(STORE_META);
 
-    const clientTxId = generateClientTxId();
+    const clientTxId = params.clientTxId || generateClientTxId();
     const dateStr = getTodayYYMMDD();
     // INV-VAN-OFFLINE-TIMESTAMPS: ONE instant for the whole record —
     // the outbox createdAt AND the payload's offlineCreatedAt are
@@ -315,13 +362,19 @@ export const vanOfflineDb = {
     const currentSeq = Number(seqReq.result?.value || 0) + 1;
     const docNo = `VAN-${dateStr}-OFF-${String(currentSeq).padStart(4, '0')}`;
 
-    // Calculate total
-    // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the per-line
-    // discount is a TOTAL amount on the line — subtract it, or the
-    // offline receipt total overstates the sale the server books.
-    const total = params.items.reduce((sum, item) => sum + Number(item.qty || 0) * Number(item.unitPrice || 0) - Number(item.lineDiscount || 0), 0);
-    const paidAmount = params.paymentMethod === 'cash' ? total : Number(params.paidAmount || 0);
-    const creditAmount = Math.max(0, total - paidAmount);
+    // Canonical totals at tenant book digits (bonus zeroing, per-line discounts,
+    // invoice-level cashDiscountAmount, system cash discount, optional tax, and
+    // payment-method-specific cash/credit split matching execute-field-sale-internal.ts).
+    const computed = computeVanSaleTotals({
+      items: params.items,
+      paymentMethod: params.paymentMethod,
+      paidAmount: params.paidAmount,
+      cashDiscountAmount: params.cashDiscountAmount,
+      systemCashDiscountPercent: params.systemCashDiscountPercent,
+      taxRate: params.taxRate,
+      bookDigits: params.bookDigits,
+    });
+    const { subtotal, discount, taxAmount, total, paidAmount, cashPaid, creditAmount } = computed;
 
     // Reopen transaction for mutations
     const tx2 = db.transaction([STORE_META, STORE_INVENTORY, STORE_CUSTOMERS, STORE_OUTBOX], 'readwrite');
@@ -332,13 +385,15 @@ export const vanOfflineDb = {
 
     metaStore2.put({ key: seqKey, value: currentSeq });
 
-    // Decrement local inventory
+    // Decrement local inventory (respecting sale unit multiplier for cartons/packs)
     for (const item of params.items) {
+      const mult = Number(item.unitMultiplier || 1);
+      const baseQty = Number(item.qty || 0) * (Number.isFinite(mult) && mult > 0 ? mult : 1);
       const getReq = invStore2.get(item.productId);
       getReq.onsuccess = () => {
         const existing = getReq.result as VanStockItem | undefined;
         if (existing) {
-          const newQty = Math.max(0, Number(existing.qty || 0) - Number(item.qty || 0));
+          const newQty = Math.max(0, Number(existing.qty || 0) - baseQty);
           invStore2.put({ ...existing, qty: newQty });
         }
       };
@@ -356,13 +411,13 @@ export const vanOfflineDb = {
       };
     }
 
-    // Update trip totals in snapshot
+    // Update trip totals in snapshot (card/instapay settle to bank, not rep cashCollected)
     const snapshot = snapReq.result?.value as VanActiveTripResponse | undefined;
     if (snapshot?.trip) {
       const updatedTrip = {
         ...snapshot.trip,
         salesAmount: Number(snapshot.trip.salesAmount || 0) + total,
-        cashCollected: Number(snapshot.trip.cashCollected || 0) + paidAmount,
+        cashCollected: Number(snapshot.trip.cashCollected || 0) + cashPaid,
         creditSales: Number(snapshot.trip.creditSales || 0) + creditAmount,
       };
 
@@ -387,12 +442,21 @@ export const vanOfflineDb = {
       });
     }
 
-    // Queue in Outbox (strictly stamped with active tenant scope)
+    // Queue in Outbox (strictly stamped with active tenant scope and ExecuteSaleDto-whitelisted sync payload)
     const outboxItem: OfflineOutboxItem = {
       clientTxId,
       type: 'sale',
       docNo,
-      payload: { ...params, docNo, clientTxId, total, paidAmount, offlineCreatedAt: createdAt },
+      payload: buildVanExecuteSaleSyncPayload({
+        ...params,
+        ...(computed.invoiceDiscount > 0 ? { cashDiscountAmount: computed.invoiceDiscount } : {}),
+        subtotal,
+        discount,
+        clientTxId,
+        // Cash sales declare pre-tax net due (INV-VAN-CASH-PAID-AMOUNT); server adds tenant tax on sync.
+        paidAmount: params.paymentMethod === 'cash' ? computed.netBeforeTax : paidAmount,
+        offlineCreatedAt: createdAt,
+      }),
       createdAt,
       status: 'pending',
       attempts: 0,
@@ -408,7 +472,7 @@ export const vanOfflineDb = {
       tx2.onerror = () => reject(tx2.error);
     });
 
-    return { docNo, clientTxId, total };
+    return { docNo, clientTxId, total, subtotal, discount, taxAmount, paidAmount, cashPaid, creditAmount };
   },
 
   /**

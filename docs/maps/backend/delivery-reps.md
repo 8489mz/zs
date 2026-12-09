@@ -26,5 +26,5 @@
 - **Outbound (5):** `accounting` (112), `cash-drawer` (6), `reports` (1), `sales` (10), `settings` (2)
 - **Inbound (2):** `partners` (2), `purchases` (1)
 
-## Linked Critical Tests (154)
-- `api-versioning.spec.ts`, `business-date-display.spec.ts`, `business-date-tenant-local.spec.ts`, `cash-variance-unification.spec.ts`, `category-1a-money-dates.spec.ts`, `clock-b5-driver-visits-batch-expiry.spec.ts`, `clock-b5-offer-date-bounds.spec.ts`, `clock-p5-engines-tenant-tz.spec.ts`, `clock-p7-offer-van-day.spec.ts`, `cod-cash-channel-m11.spec.ts`, `customer-rep-balances-unassigned.spec.ts`, `d4-sales-van-book-digits.spec.ts` *(+142 more)*
+## Linked Critical Tests (155)
+- `api-versioning.spec.ts`, `business-date-display.spec.ts`, `business-date-tenant-local.spec.ts`, `cash-variance-unification.spec.ts`, `category-1a-money-dates.spec.ts`, `clock-b5-driver-visits-batch-expiry.spec.ts`, `clock-b5-offer-date-bounds.spec.ts`, `clock-p5-engines-tenant-tz.spec.ts`, `clock-p7-offer-van-day.spec.ts`, `cod-cash-channel-m11.spec.ts`, `customer-rep-balances-unassigned.spec.ts`, `d4-sales-van-book-digits.spec.ts` *(+143 more)*
