@@ -6,6 +6,7 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { recordCustomerLedgerEntry } from '../../../common/utils/partner-ledger-writer';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { formatCreditLimitExceededMessage } from './credit-limit-message';
@@ -23,11 +24,6 @@ export class SalesFinanceService {
   private tenantPredicate(auth: AuthContext) {
     const scope = this.tenantScope(auth);
     return sql<boolean>`tenant_id = ${scope.tenantId}`;
-  }
-
-  private tenantFields(auth: AuthContext) {
-    const scope = this.tenantScope(auth);
-    return { tenant_id: scope.tenantId, account_id: scope.accountId };
   }
 
   async createCustomerLedgerEntry(
@@ -166,20 +162,19 @@ export class SalesFinanceService {
     locationId: number | null,
     cashierShiftId?: number | null,
   ): Promise<void> {
-    await queryable
-      .insertInto('treasury_transactions')
-      .values({
-        txn_type: amount >= 0 ? 'sale' : 'sale_cancel_restore',
-        amount,
-        note,
-        reference_type: cashierShiftId ? 'cashier_shift' : 'sale',
-        reference_id: cashierShiftId || saleId,
-        created_by: auth.userId,
-        branch_id: branchId,
-        location_id: locationId,
-        ...this.tenantFields(auth),
-      })
-      .execute();
+    const scope = this.tenantScope(auth);
+    await recordTreasuryTransaction(queryable, {
+      txnType: amount >= 0 ? 'sale' : 'sale_cancel_restore',
+      amount,
+      note,
+      referenceType: cashierShiftId ? 'cashier_shift' : 'sale',
+      referenceId: cashierShiftId || saleId,
+      createdBy: auth.userId,
+      branchId,
+      locationId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+    });
   }
 
   async addCustomerPaymentLedgerEntry(
@@ -237,20 +232,19 @@ export class SalesFinanceService {
     // receipt as cash.
     paymentChannel?: 'cash' | 'bank' | 'card' | 'wallet' | 'instapay' | null,
   ): Promise<void> {
-    await queryable
-      .insertInto('treasury_transactions')
-      .values({
-        txn_type: txnType,
-        amount,
-        note,
-        payment_channel: paymentChannel || 'cash',
-        reference_type: referenceType,
-        reference_id: referenceId,
-        created_by: auth.userId,
-        branch_id: branchId || null,
-        location_id: locationId || null,
-        ...this.tenantFields(auth),
-      })
-      .execute();
+    const scope = this.tenantScope(auth);
+    await recordTreasuryTransaction(queryable, {
+      txnType,
+      amount,
+      note,
+      paymentChannel: paymentChannel || 'cash',
+      referenceType,
+      referenceId,
+      createdBy: auth.userId,
+      branchId: branchId || null,
+      locationId: locationId || null,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+    });
   }
 }

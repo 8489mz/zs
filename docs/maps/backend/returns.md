@@ -16,7 +16,7 @@
 - `returns.controller.ts` (6): `GET /api/returns`, `GET /api/returns/:id`, `GET /api/returns/invoices/:type/:invoiceId/quantities`, `POST /api/returns`, `POST /api/returns/preview`, `POST /api/returns/sale/:invoiceId/reconcile-legacy`
 
 ## Kysely / SQL Table Footprint
-- **Writes (11):** `treasury_transactions`[FIN], `customer_loyalty_logs`, `customers`, `inventory_batches`, `pharmacy_batches`, `product_serials`, `return_documents`, `return_items`, `sale_items`, `suppliers`, `van_sales_trips`
+- **Writes (10):** `customer_loyalty_logs`, `customers`, `inventory_batches`, `pharmacy_batches`, `product_serials`, `return_documents`, `return_items`, `sale_items`, `suppliers`, `van_sales_trips`
 - **Reads (27):** `cashier_shifts`[FIN], `journal_entries`[FIN], `sales`[FIN], `branches`, `customer_loyalty_logs`, `customers`, `inventory_batches`, `pharmacy_batches`, `pharmacy_drugs`, `product_serials`, `products`, `purchase_items`, `purchases`, `return_documents`, `return_items`, `sale_inventory_batch_allocations`, `sale_items`, `sale_line_stock_allocations`, `sale_payments`, `sale_pharmacy_batch_allocations`, `settings`, `stock_locations`, `supplier_payment_schedules`, `suppliers` *(+3 more)*
 
 ## Module Neighbors

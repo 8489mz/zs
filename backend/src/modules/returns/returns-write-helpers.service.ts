@@ -14,6 +14,7 @@ import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.po
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
 import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../common/utils/partner-ledger-writer';
 import { adjustCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
+import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 import { type ReturnDocumentInput } from './returns.types';
 
 /**
@@ -118,21 +119,20 @@ export class ReturnsWriteHelpersService {
         blindBalance: auth.role === 'cashier',
       });
     }
-    await trx
-      .insertInto('treasury_transactions')
-      .values({
-        txn_type: txnType,
-        amount,
-        note: currentShift ? `${note} - ${currentShift.docNo}` : note,
-        reference_type: currentShift ? 'cashier_shift' : 'return_document',
-        reference_id: currentShift ? currentShift.id : returnDocumentId,
-        return_document_id: returnDocumentId,
-        branch_id: branchId,
-        location_id: locationId,
-        created_by: auth.userId,
-        ...this.tenantFields(auth),
-      })
-      .execute();
+    const scope = this.scope(auth);
+    await recordTreasuryTransaction(trx, {
+      txnType,
+      amount,
+      note: currentShift ? `${note} - ${currentShift.docNo}` : note,
+      referenceType: currentShift ? 'cashier_shift' : 'return_document',
+      referenceId: currentShift ? currentShift.id : returnDocumentId,
+      returnDocumentId,
+      branchId,
+      locationId,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+    });
     if (currentShift) {
       await adjustCashierShiftExpectedCash(trx, {
         tenantId: this.scope(auth).tenantId,

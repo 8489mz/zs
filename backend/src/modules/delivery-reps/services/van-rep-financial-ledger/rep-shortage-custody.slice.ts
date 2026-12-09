@@ -1,4 +1,5 @@
 import { AppError } from '../../../../common/errors/app-error';
+import { recordTreasuryTransaction } from '../../../../common/utils/treasury-transaction-writer';
 import { AccountingPostingService } from '../../../accounting/accounting-posting.service';
 import { type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import type { VanRepFinancialLedgerDeps } from './van-rep-financial-ledger.types';
@@ -175,22 +176,19 @@ export class RepShortageCustodySlice {
       createdBy: number | null;
     },
   ): Promise<void> {
-    await trx
-      .insertInto('treasury_transactions')
-      .values({
-        tenant_id: params.tenantId,
-        account_id: params.accountId,
-        txn_type: 'rep_cash_remittance',
-        amount: params.amount,
-        note: `توريد نقدية مندوب ${params.repName} - تسوية عجز #${params.settlementItemId}`,
-        reference_type: 'cashier_shift',
-        reference_id: Number(params.shift.id),
-        branch_id: params.shift.branch_id ? Number(params.shift.branch_id) : null,
-        location_id: params.shift.location_id ? Number(params.shift.location_id) : null,
-        created_by: params.createdBy,
-        payment_channel: 'cash',
-        request_key: `rep-shortage-cash:${params.settlementItemId}`,
-      })
-      .execute();
+    await recordTreasuryTransaction(trx, {
+      tenantId: params.tenantId,
+      accountId: params.accountId,
+      txnType: 'rep_cash_remittance',
+      amount: params.amount,
+      note: `توريد نقدية مندوب ${params.repName} - تسوية عجز #${params.settlementItemId}`,
+      referenceType: 'cashier_shift',
+      referenceId: Number(params.shift.id),
+      branchId: params.shift.branch_id ? Number(params.shift.branch_id) : null,
+      locationId: params.shift.location_id ? Number(params.shift.location_id) : null,
+      createdBy: params.createdBy,
+      paymentChannel: 'cash',
+      requestKey: `rep-shortage-cash:${params.settlementItemId}`,
+    });
   }
 }

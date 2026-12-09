@@ -7,6 +7,7 @@ import type { AuditService } from '../../../core/audit/audit.service';
 import { Database } from '../../../database/database.types';
 import { assertCashDrawerSufficientForPayout } from '../../../common/utils/cash-drawer-payout.util';
 import { setCashierShiftExpectedCash } from '../../../common/utils/cashier-shift-writer';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import type { ShiftRow } from '../cash-drawer.types';
 
 export async function executeDrawerToDrawerTransfer(params: {
@@ -117,16 +118,33 @@ export async function executeDrawerToDrawerTransfer(params: {
   });
 
   try {
-    await sql<{
-      id: number;
-    }>`insert into treasury_transactions (txn_type, amount, note, reference_type, reference_id, branch_id, location_id, created_by, tenant_id, account_id, request_key) values ('drawer_transfer_out', ${-Math.abs(amount)}, ${expectedOutNote}, 'cashier_shift', ${shiftId}, ${lockedSource.branch_id ? Number(lockedSource.branch_id) : null}, ${lockedSource.location_id ? Number(lockedSource.location_id) : null}, ${auth.userId}, ${scope.tenantId}, ${scope.accountId}, ${requestKey}) returning id`.execute(
-      trx,
-    );
-    await sql<{
-      id: number;
-    }>`insert into treasury_transactions (txn_type, amount, note, reference_type, reference_id, branch_id, location_id, created_by, tenant_id, account_id) values ('drawer_transfer_in', ${Math.abs(amount)}, ${expectedInNote}, 'cashier_shift', ${targetShiftId}, ${lockedTarget.branch_id ? Number(lockedTarget.branch_id) : null}, ${lockedTarget.location_id ? Number(lockedTarget.location_id) : null}, ${auth.userId}, ${scope.tenantId}, ${scope.accountId}) returning id`.execute(
-      trx,
-    );
+    await recordTreasuryTransaction(trx, {
+      txnType: 'drawer_transfer_out',
+      amount: -Math.abs(amount),
+      note: expectedOutNote,
+      referenceType: 'cashier_shift',
+      referenceId: shiftId,
+      branchId: lockedSource.branch_id ? Number(lockedSource.branch_id) : null,
+      locationId: lockedSource.location_id ? Number(lockedSource.location_id) : null,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      requestKey,
+      moneyDigits: digits,
+    });
+    await recordTreasuryTransaction(trx, {
+      txnType: 'drawer_transfer_in',
+      amount: Math.abs(amount),
+      note: expectedInNote,
+      referenceType: 'cashier_shift',
+      referenceId: targetShiftId,
+      branchId: lockedTarget.branch_id ? Number(lockedTarget.branch_id) : null,
+      locationId: lockedTarget.location_id ? Number(lockedTarget.location_id) : null,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      moneyDigits: digits,
+    });
   } catch (err) {
     const code = (err as { code?: unknown })?.code;
     const message = err instanceof Error ? err.message : String(err || '');

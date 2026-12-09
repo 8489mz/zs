@@ -5,7 +5,7 @@
  * Drives the single shared scanner in scripts/generate-db-table-impact.mjs
  * (no duplicated regex logic) to enforce shrinking-only write ceilings on the
  * 7 shared financial tables:
- *   - treasury_transactions (43 business sites / 27 files / 13 modules)
+ *   - treasury_transactions ( 1 canonical writer + 24 remaining legacy sites / 16 files / 8 owners; Core & Tier-1 6 modules locked to 0 external writes)
  *   - customer_ledger       ( 1 business site  /  1 file  / partner-ledger-writer ONLY)
  *   - supplier_ledger       ( 1 business site  /  1 file  / partner-ledger-writer ONLY)
  *   - sales                 (32 business sites / 20 files /  6 modules)
@@ -19,6 +19,7 @@
  *   - Fail-First self-tests against the shared scanner (--scan-stdin)
  *   - Strict accounting-only ownership of journal_entries & journal_entry_lines
  *   - Strict canonical-writer-only ownership of customer_ledger, supplier_ledger & cashier_shifts
+ *   - Canonical treasury-transaction-writer locked with 6 Core/Tier-1 modules at 0 direct writes (Batch 3C-1)
  *   - Tier-2 quarantine (hr, maritime-freight, contracting) against new writes
  *   - Zero drift on docs/DB_TABLE_IMPACT.md (--check)
  */
@@ -74,14 +75,8 @@ const QUARANTINED_TIER2_OWNERS = new Set(['modules/hr', 'modules/maritime-freigh
 
 const PINNED_BUSINESS_WRITES: Record<TableName, Record<string, number>> = {
   treasury_transactions: {
-    'backend/src/modules/cash-drawer/cash-drawer-write.service.ts': 1,
-    'backend/src/modules/cash-drawer/helpers/cash-drawer-movement-reversal.helper.ts': 1,
-    'backend/src/modules/cash-drawer/helpers/cash-drawer-transfer.helper.ts': 2,
+    'backend/src/common/utils/treasury-transaction-writer.ts': 1,
     'backend/src/modules/contracting/services/contracting-posting.service.ts': 1,
-    'backend/src/modules/delivery-reps/delivery-reps-settlements.service.ts': 3,
-    'backend/src/modules/delivery-reps/services/van-rep-financial-ledger/rep-shortage-custody.slice.ts': 1,
-    'backend/src/modules/delivery-reps/services/van-targets.service.ts': 1,
-    'backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts': 2,
     'backend/src/modules/hr/hr-treasury.adapter.ts': 3,
     'backend/src/modules/hr/services/hr-advances.service.ts': 1,
     'backend/src/modules/hr/services/hr-payroll-posting.service.ts': 2,
@@ -94,13 +89,8 @@ const PINNED_BUSINESS_WRITES: Record<TableName, Record<string, number>> = {
     'backend/src/modules/maintenance/maintenance/update-ticket-status.slice.ts': 2,
     'backend/src/modules/pharmacy/pharmacy/clinical.slice.ts': 1,
     'backend/src/modules/pharmacy/pharmacy/prescriptions.slice.ts': 1,
-    'backend/src/modules/purchases/services/purchases-finance.service.ts': 1,
-    'backend/src/modules/returns/returns-write-helpers.service.ts': 1,
-    'backend/src/modules/sales/services/create-sale/finalize-sale.ts': 1,
-    'backend/src/modules/sales/services/sales-finance.service.ts': 2,
     'backend/src/modules/services/services.service.ts': 2,
     'backend/src/modules/tradein/tradein.service.ts': 1,
-    'backend/src/modules/treasury/treasury.service.ts': 3,
   },
   customer_ledger: {
     'backend/src/common/utils/partner-ledger-writer.ts': 1,
@@ -337,6 +327,36 @@ async function main(): Promise<void> {
       `${table} business writes must go exclusively through ${canonicalFile} (found ${JSON.stringify(writerFiles)})`,
     );
   }
+
+  // 2c. Priority 3C Batch 1: canonical treasury-transaction-writer locked & 6 Core/Tier-1 modules at 0 direct writes.
+  const TREASURY_CANONICAL_WRITER = 'backend/src/common/utils/treasury-transaction-writer.ts';
+  const treasuryWriters = live.treasury_transactions.businessWriters;
+  const canonicalTreasuryEntry = treasuryWriters.find((w) => w.file === TREASURY_CANONICAL_WRITER);
+  assert.ok(
+    canonicalTreasuryEntry && canonicalTreasuryEntry.count === 1,
+    `treasury_transactions canonical writer ${TREASURY_CANONICAL_WRITER} must own exactly 1 business insert site`,
+  );
+  const migratedTreasuryModules = new Set([
+    'modules/treasury',
+    'modules/sales',
+    'modules/cash-drawer',
+    'modules/delivery-reps',
+    'modules/purchases',
+    'modules/returns',
+  ]);
+  for (const entry of treasuryWriters) {
+    assert.ok(
+      !migratedTreasuryModules.has(entry.owner),
+      `migrated module ${entry.owner} (${entry.file}) must route treasury_transactions writes through ${TREASURY_CANONICAL_WRITER}`,
+    );
+  }
+  const remainingLegacyTreasurySites = treasuryWriters
+    .filter((w) => w.file !== TREASURY_CANONICAL_WRITER)
+    .reduce((sum, w) => sum + w.count, 0);
+  assert.ok(
+    remainingLegacyTreasurySites <= 24,
+    `remaining legacy treasury_transactions write sites grew to ${remainingLegacyTreasurySites} (cap 24)`,
+  );
 
   // 3. Zero drift on docs/DB_TABLE_IMPACT.md (--check).
   try {

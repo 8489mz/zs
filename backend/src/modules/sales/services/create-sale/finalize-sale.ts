@@ -1,4 +1,5 @@
 import { sql } from '../../../../database/kysely';
+import { recordTreasuryTransaction } from '../../../../common/utils/treasury-transaction-writer';
 import { roundMoney } from '../../../accounting/engines/money-minor-units.engine';
 import { calculateStoreCreditBalance } from '../../helpers/sales-write.helper';
 import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
@@ -231,21 +232,19 @@ export class FinalizeSaleService {
             const payoutBranchId = normalized.branchId || openShift.branch_id;
             const payoutLocationId = normalized.locationId || openShift.location_id;
 
-            await trx
-              .insertInto('treasury_transactions')
-              .values({
-                txn_type: 'cash_out',
-                amount: -Math.abs(normalized.deliveryFee),
-                note: `صرف أجرة توصيل نقداً للمندوب ${repLabel} عن فاتورة #${docNo || id}`,
-                reference_type: 'cashier_shift',
-                reference_id: openShift.id,
-                branch_id: payoutBranchId,
-                location_id: payoutLocationId,
-                created_by: auth.userId,
-                tenant_id: scope.tenantId,
-                account_id: scope.accountId,
-              })
-              .execute();
+            await recordTreasuryTransaction(trx, {
+              txnType: 'cash_out',
+              amount: -Math.abs(normalized.deliveryFee),
+              note: `صرف أجرة توصيل نقداً للمندوب ${repLabel} عن فاتورة #${docNo || id}`,
+              referenceType: 'cashier_shift',
+              referenceId: openShift.id,
+              branchId: payoutBranchId,
+              locationId: payoutLocationId,
+              createdBy: auth.userId,
+              tenantId: scope.tenantId,
+              accountId: scope.accountId,
+              moneyDigits,
+            });
 
             prepaidCourierDrawerPayout = {
               amount: Math.abs(normalized.deliveryFee),

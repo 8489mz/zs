@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
+import { recordTreasuryTransaction } from '../../../../common/utils/treasury-transaction-writer';
 import { bucketTripCashByDay, cashPortionOfSale, type DayBucket } from '../../van-settlement-split.engine';
 import { type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 
@@ -329,42 +330,36 @@ export class SettlementHelpersService {
         .where('request_key', '=', requestKey)
         .executeTakeFirst();
       if (!existingDirect) {
-        await trx
-          .insertInto('treasury_transactions')
-          .values({
-            tenant_id: tenantId,
-            account_id: accountId,
-            txn_type: 'rep_cash_remittance',
-            amount,
-            note,
-            reference_type: 'van_trip',
-            reference_id: tripId,
-            branch_id: branchId,
-            location_id: null,
-            created_by: params.createdBy,
-            payment_channel: 'cash',
-            request_key: requestKey,
-          })
-          .execute();
+        await recordTreasuryTransaction(trx, {
+          tenantId,
+          accountId,
+          txnType: 'rep_cash_remittance',
+          amount,
+          note,
+          referenceType: 'van_trip',
+          referenceId: tripId,
+          branchId,
+          locationId: null,
+          createdBy: params.createdBy,
+          paymentChannel: 'cash',
+          requestKey,
+        });
       }
       return;
     }
-    await trx
-      .insertInto('treasury_transactions')
-      .values({
-        tenant_id: tenantId,
-        account_id: accountId,
-        txn_type: 'rep_cash_remittance',
-        amount,
-        note,
-        reference_type: 'cashier_shift',
-        reference_id: Number(shift.id),
-        branch_id: shift.branch_id ? Number(shift.branch_id) : null,
-        location_id: shift.location_id ? Number(shift.location_id) : null,
-        created_by: params.createdBy,
-        payment_channel: 'cash',
-        request_key: requestKey,
-      })
-      .execute();
+    await recordTreasuryTransaction(trx, {
+      tenantId,
+      accountId,
+      txnType: 'rep_cash_remittance',
+      amount,
+      note,
+      referenceType: 'cashier_shift',
+      referenceId: Number(shift.id),
+      branchId: shift.branch_id ? Number(shift.branch_id) : null,
+      locationId: shift.location_id ? Number(shift.location_id) : null,
+      createdBy: params.createdBy,
+      paymentChannel: 'cash',
+      requestKey,
+    });
   }
 }

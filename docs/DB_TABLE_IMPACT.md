@@ -8,7 +8,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `treasury_transactions` | 13 | 43 (27) | 3 | 10 | 31 (19) |
+| `treasury_transactions` | 8 | 25 (16) | 3 | 10 | 31 (19) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 6 | 21 (18) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
 | `sales` | 6 | 32 (20) | 6 | 19 | 184 (101) |
@@ -18,21 +18,15 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 ## `treasury_transactions`
 
-- **Business writer modules (13):** `modules/cash-drawer`, `modules/contracting`, `modules/delivery-reps`, `modules/hr`, `modules/import-sales`, `modules/maintenance`, `modules/pharmacy`, `modules/purchases`, `modules/returns`, `modules/sales`, `modules/services`, `modules/tradein`, `modules/treasury`
+- **Business writer modules (8):** `common/utils`, `modules/contracting`, `modules/hr`, `modules/import-sales`, `modules/maintenance`, `modules/pharmacy`, `modules/services`, `modules/tradein`
 - **Business reader modules (10):** `modules/accounting`, `modules/ai-copilot`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/import-sales`, `modules/maintenance`, `modules/pharmacy`, `modules/reports`, `modules/services`, `modules/tradein`
 
 ### Business Writers
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
-| `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-write.service.ts` | 1 | insert |
-| `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-movement-reversal.helper.ts` | 1 | insert |
-| `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-transfer.helper.ts` | 2 | insert |
+| `common/utils` | `backend/src/common/utils/treasury-transaction-writer.ts` | 1 | insert |
 | `modules/contracting` | `backend/src/modules/contracting/services/contracting-posting.service.ts` | 1 | insert |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/delivery-reps-settlements.service.ts` | 3 | insert |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-rep-financial-ledger/rep-shortage-custody.slice.ts` | 1 | insert |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-targets.service.ts` | 1 | insert |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 2 | insert |
 | `modules/hr` | `backend/src/modules/hr/hr-treasury.adapter.ts` | 3 | insert |
 | `modules/hr` | `backend/src/modules/hr/services/hr-advances.service.ts` | 1 | insert |
 | `modules/hr` | `backend/src/modules/hr/services/hr-payroll-posting.service.ts` | 2 | insert |
@@ -45,13 +39,8 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/maintenance` | `backend/src/modules/maintenance/maintenance/update-ticket-status.slice.ts` | 2 | insert |
 | `modules/pharmacy` | `backend/src/modules/pharmacy/pharmacy/clinical.slice.ts` | 1 | insert |
 | `modules/pharmacy` | `backend/src/modules/pharmacy/pharmacy/prescriptions.slice.ts` | 1 | insert |
-| `modules/purchases` | `backend/src/modules/purchases/services/purchases-finance.service.ts` | 1 | insert |
-| `modules/returns` | `backend/src/modules/returns/returns-write-helpers.service.ts` | 1 | insert |
-| `modules/sales` | `backend/src/modules/sales/services/create-sale/finalize-sale.ts` | 1 | insert |
-| `modules/sales` | `backend/src/modules/sales/services/sales-finance.service.ts` | 2 | insert |
 | `modules/services` | `backend/src/modules/services/services.service.ts` | 2 | insert |
 | `modules/tradein` | `backend/src/modules/tradein/tradein.service.ts` | 1 | insert |
-| `modules/treasury` | `backend/src/modules/treasury/treasury.service.ts` | 3 | insert |
 
 ### Admin / Demo-Wipe Writers
 

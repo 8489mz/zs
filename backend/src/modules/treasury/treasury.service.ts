@@ -20,6 +20,10 @@ import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { checkClientBusinessDay, CLIENT_BUSINESS_DATE_PAST_DAYS } from '../../common/utils/client-date-bounds.util';
 import { canonicalLockIds } from '../../common/utils/canonical-lock-order';
 import { setCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
+import {
+  recordTreasuryTransaction,
+  recordTreasuryTransactions,
+} from '../../common/utils/treasury-transaction-writer';
 import { lockAccountingPeriod } from '../accounting/accounting-period-lock';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import {
@@ -384,21 +388,18 @@ export class TreasuryService {
       const expenseCashSourceSuffix =
         resolvedCashSource === 'main_treasury' && payload.cashSource === 'main_treasury' ? ' - الخزينة الرئيسية' : '';
 
-      await trx
-        .insertInto('treasury_transactions')
-        .values({
-          txn_type: 'expense',
-          amount: -amount,
-          note: 'مصروف: ' + title + expenseCashSourceSuffix,
-          reference_type: 'expense',
-          reference_id: expenseId,
-          branch_id: effectiveBranchId,
-          location_id: effectiveLocationId,
-          created_by: auth.userId,
-          tenant_id: scope.tenantId,
-          account_id: scope.accountId,
-        })
-        .execute();
+      await recordTreasuryTransaction(trx, {
+        txnType: 'expense',
+        amount: -amount,
+        note: 'مصروف: ' + title + expenseCashSourceSuffix,
+        referenceType: 'expense',
+        referenceId: expenseId,
+        branchId: effectiveBranchId,
+        locationId: effectiveLocationId,
+        createdBy: auth.userId,
+        tenantId: scope.tenantId,
+        accountId: scope.accountId,
+      });
 
       // Source-of-truth accounting post is the expense document itself.
       // Treasury transaction is an operational cash movement side-effect for the same expense.
@@ -552,21 +553,18 @@ export class TreasuryService {
       // its own reference type so no shift query double-counts it --
       // the shift math attributes expenses through the expenses table,
       // which now excludes this cancelled row.
-      await trx
-        .insertInto('treasury_transactions')
-        .values({
-          txn_type: 'expense_reversal',
-          amount,
-          note: 'إلغاء مصروف: ' + title,
-          reference_type: 'expense_reversal',
-          reference_id: expenseId,
-          branch_id: expense.branch_id,
-          location_id: expense.location_id,
-          created_by: auth.userId,
-          tenant_id: scope.tenantId,
-          account_id: scope.accountId,
-        })
-        .execute();
+      await recordTreasuryTransaction(trx, {
+        txnType: 'expense_reversal',
+        amount,
+        note: 'إلغاء مصروف: ' + title,
+        referenceType: 'expense_reversal',
+        referenceId: expenseId,
+        branchId: expense.branch_id,
+        locationId: expense.location_id,
+        createdBy: auth.userId,
+        tenantId: scope.tenantId,
+        accountId: scope.accountId,
+      });
 
       await sql`
         UPDATE expenses
@@ -807,37 +805,34 @@ export class TreasuryService {
         WHERE id = ${transferId} AND tenant_id = ${scope.tenantId}
       `.execute(trx);
 
-      await trx
-        .insertInto('treasury_transactions')
-        .values([
-          {
-            txn_type: 'transfer_out',
-            amount: -amount,
-            note: String(payload.note || '').trim(),
-            reference_type: 'treasury_transfer',
-            reference_id: transferId,
-            return_document_id: null,
-            branch_id: null,
-            location_id: null,
-            created_by: auth.userId,
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-          },
-          {
-            txn_type: 'transfer_in',
-            amount,
-            note: String(payload.note || '').trim(),
-            reference_type: 'treasury_transfer',
-            reference_id: transferId,
-            return_document_id: null,
-            branch_id: null,
-            location_id: null,
-            created_by: auth.userId,
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-          },
-        ])
-        .execute();
+      await recordTreasuryTransactions(trx, [
+        {
+          txnType: 'transfer_out',
+          amount: -amount,
+          note: String(payload.note || '').trim(),
+          referenceType: 'treasury_transfer',
+          referenceId: transferId,
+          returnDocumentId: null,
+          branchId: null,
+          locationId: null,
+          createdBy: auth.userId,
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+        },
+        {
+          txnType: 'transfer_in',
+          amount,
+          note: String(payload.note || '').trim(),
+          referenceType: 'treasury_transfer',
+          referenceId: transferId,
+          returnDocumentId: null,
+          branchId: null,
+          locationId: null,
+          createdBy: auth.userId,
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+        },
+      ]);
 
       return { transferId, journalEntryId, idempotent: false };
     });

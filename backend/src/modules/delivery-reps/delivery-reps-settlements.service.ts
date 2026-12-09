@@ -18,6 +18,7 @@ import { AccountingPostingService } from '../accounting/accounting-posting.servi
 import { SalesFinanceService } from '../sales/services/sales-finance.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../common/errors/app-error';
+import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 import { Database } from '../../database/database.types';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
@@ -241,20 +242,20 @@ export class DeliveryRepsSettlementsService {
               : settlementVariance > 0
                 ? ` (زيادة ${settlementVariance} ج)`
                 : '';
-          await trx
-            .insertInto('treasury_transactions')
-            .values({
-              txn_type: 'cash_in',
-              amount: settledCashAmount,
-              note: `تسوية أوردر دليفري رقم #${saleId} من ${repLabel}${remainingFee > 0 && deliveryFeeMode === 'freelance_courier' ? ` (مخصوماً منها ${remainingFee} ج رسوم المندوب)` : ''}${varianceNote}`,
-              reference_type: 'cashier_shift',
-              reference_id: shiftId,
-              branch_id: branchId,
-              location_id: locationId,
-              created_by: actor.userId,
-              ...this.tenantFields(actor),
-            })
-            .execute();
+          const tenant = this.tenantFields(actor);
+          await recordTreasuryTransaction(trx, {
+            txnType: 'cash_in',
+            amount: settledCashAmount,
+            note: `تسوية أوردر دليفري رقم #${saleId} من ${repLabel}${remainingFee > 0 && deliveryFeeMode === 'freelance_courier' ? ` (مخصوماً منها ${remainingFee} ج رسوم المندوب)` : ''}${varianceNote}`,
+            referenceType: 'cashier_shift',
+            referenceId: shiftId,
+            branchId,
+            locationId,
+            createdBy: actor.userId,
+            tenantId: tenant.tenant_id,
+            accountId: tenant.account_id,
+            moneyDigits: settleDigits,
+          });
         }
 
         // D-SF-02 (INV-SF-COD-CUSTODY-GL): the receivable left the
@@ -449,20 +450,20 @@ export class DeliveryRepsSettlementsService {
             : settlementVariance > 0
               ? ` (زيادة ${settlementVariance} ج)`
               : '';
-        await trx
-          .insertInto('treasury_transactions')
-          .values({
-            txn_type: 'cash_in',
-            amount: settledCashAmount,
-            note: `تسوية جزئية لأوردر دليفري رقم #${saleId} من ${repLabel}${remainingFee > 0 && deliveryFeeMode === 'freelance_courier' ? ` (مخصوماً منها ${remainingFee} ج رسوم المندوب)` : ''}${varianceNote}`,
-            reference_type: 'cashier_shift',
-            reference_id: shiftId,
-            branch_id: branchId,
-            location_id: locationId,
-            created_by: actor.userId,
-            ...this.tenantFields(actor),
-          })
-          .execute();
+        const tenant = this.tenantFields(actor);
+        await recordTreasuryTransaction(trx, {
+          txnType: 'cash_in',
+          amount: settledCashAmount,
+          note: `تسوية جزئية لأوردر دليفري رقم #${saleId} من ${repLabel}${remainingFee > 0 && deliveryFeeMode === 'freelance_courier' ? ` (مخصوماً منها ${remainingFee} ج رسوم المندوب)` : ''}${varianceNote}`,
+          referenceType: 'cashier_shift',
+          referenceId: shiftId,
+          branchId,
+          locationId,
+          createdBy: actor.userId,
+          tenantId: tenant.tenant_id,
+          accountId: tenant.account_id,
+          moneyDigits: settleDigits,
+        });
       }
 
       // D-SF-02 (INV-SF-COD-CUSTODY-GL): same as settleOrder —
@@ -708,20 +709,20 @@ export class DeliveryRepsSettlementsService {
             ? ` (زيادة ${totalVariance} ج)`
             : '';
       if (totalCounted > 0) {
-        await trx
-          .insertInto('treasury_transactions')
-          .values({
-            txn_type: 'cash_in',
-            amount: totalCounted,
-            note: `تسوية أوردرات دليفري (${saleIds.length} أوردر) من ${repLabel}${varianceNote}`,
-            reference_type: 'cashier_shift',
-            reference_id: openShift.id,
-            branch_id: openShift.branchId,
-            location_id: openShift.locationId,
-            created_by: actor.userId,
-            ...this.tenantFields(actor),
-          })
-          .execute();
+        const tenant = this.tenantFields(actor);
+        await recordTreasuryTransaction(trx, {
+          txnType: 'cash_in',
+          amount: totalCounted,
+          note: `تسوية أوردرات دليفري (${saleIds.length} أوردر) من ${repLabel}${varianceNote}`,
+          referenceType: 'cashier_shift',
+          referenceId: openShift.id,
+          branchId: openShift.branchId,
+          locationId: openShift.locationId,
+          createdBy: actor.userId,
+          tenantId: tenant.tenant_id,
+          accountId: tenant.account_id,
+          moneyDigits,
+        });
       }
 
       for (const order of unsettledOrders) {

@@ -7,6 +7,7 @@ import { executeCashDrawerMovementReversal } from './helpers/cash-drawer-movemen
 import { executeDrawerToDrawerTransfer } from './helpers/cash-drawer-transfer.helper';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
 import { approveCashierShiftReview, closeCashierShift, insertCashierShift, reopenCashierShiftFromReview, setCashierShiftDocNo, setCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
+import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 import type { ShiftCustomerCollectionsByChannel } from './helpers/shift-customer-collections.helper';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import type { TenantScope } from '../../core/auth/utils/tenant-boundary';
@@ -504,9 +505,10 @@ export class CashDrawerWriteService {
         });
       }
 
-      let insertRes: { rows: Array<{ id: number }> };
+      let insertedTxnId = 0;
       try {
-        insertRes = await sql<{ id: number }>`insert into treasury_transactions (txn_type, amount, note, reference_type, reference_id, branch_id, location_id, created_by, tenant_id, account_id, request_key) values (${movementType}, ${signedAmount}, ${expectedNote}, 'cashier_shift', ${shiftId}, ${shift.branch_id ? Number(shift.branch_id) : null}, ${shift.location_id ? Number(shift.location_id) : null}, ${auth.userId}, ${scope.tenantId}, ${scope.accountId}, ${requestKey}) returning id`.execute(trx);
+        const res = await recordTreasuryTransaction(trx, { txnType: movementType, amount: signedAmount, note: expectedNote, referenceType: 'cashier_shift', referenceId: shiftId, branchId: shift.branch_id ? Number(shift.branch_id) : null, locationId: shift.location_id ? Number(shift.location_id) : null, createdBy: auth.userId, tenantId: scope.tenantId, accountId: scope.accountId, requestKey }, { returningId: true });
+        insertedTxnId = Number(res.id || 0);
       } catch (err) {
         const code = (err as { code?: unknown })?.code;
         const message = err instanceof Error ? err.message : String(err || '');
@@ -519,11 +521,10 @@ export class CashDrawerWriteService {
       await setCashierShiftExpectedCash(trx, { tenantId: scope.tenantId, shiftId, expectedCash });
 
       if (movementType === 'cash_in' || movementType === 'cash_out' || movementType === 'safe_drop' || movementType === 'safe_replenishment') {
-        const txnId = Number(insertRes.rows?.[0]?.id || 0);
-        if (txnId > 0) {
+        if (insertedTxnId > 0) {
           await this.accountingPosting.postCashDrawerMovement(
             trx,
-            txnId,
+            insertedTxnId,
             movementType,
             amount,
             `وردية ${shift.doc_no || shift.id}: ${note}`,

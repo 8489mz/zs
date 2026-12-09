@@ -3,6 +3,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { calculateRepTargetMetrics, calculateRepCommissionMetrics } from '../rep-target.engine';
 import { getMonthlyOfficialHolidayDates } from './van-common.util';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
@@ -697,21 +698,19 @@ export class VanTargetsService {
 
       const expenseId = Number(insertedExpense.id);
 
-      await trxAny
-        .insertInto('treasury_transactions')
-        .values({
-          tenant_id: tenantId,
-          account_id: accountId,
-          txn_type: 'expense',
-          amount: -effectivePayout,
-          note: `${title} - ${note}`,
-          reference_type: 'expense',
-          reference_id: expenseId,
-          branch_id: branchId,
-          location_id: locationId,
-          created_by: auth.userId ? Number(auth.userId) : null,
-        })
-        .execute();
+      await recordTreasuryTransaction(trxAny, {
+        tenantId,
+        accountId,
+        txnType: 'expense',
+        amount: -effectivePayout,
+        note: `${title} - ${note}`,
+        referenceType: 'expense',
+        referenceId: expenseId,
+        branchId,
+        locationId,
+        createdBy: auth.userId ? Number(auth.userId) : null,
+        moneyDigits,
+      });
 
       if (this.accountingPosting) {
         await this.accountingPosting.postExpense(trx, expenseId, auth);

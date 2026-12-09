@@ -3,6 +3,7 @@ import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { assertCashDrawerSufficientForPayout } from '../../../common/utils/cash-drawer-payout.util';
 import { setCashierShiftExpectedCash } from '../../../common/utils/cashier-shift-writer';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { type TenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AuditService } from '../../../core/audit/audit.service';
@@ -219,33 +220,20 @@ export async function executeCashDrawerMovementReversal(params: ExecuteCashDrawe
   const originalNote = String(movement.note || '').trim();
   const reversalNote = `عكس حركة درج #${movementId}${originalNote ? ` (${originalNote})` : ''}${cleanReason ? ` — ${cleanReason}` : ''}`;
 
-  await sql`
-    INSERT INTO treasury_transactions (
-      txn_type,
-      amount,
-      note,
-      reference_type,
-      reference_id,
-      branch_id,
-      location_id,
-      created_by,
-      tenant_id,
-      account_id,
-      request_key
-    ) VALUES (
-      'movement_reversal',
-      ${compensatingAmount},
-      ${reversalNote},
-      'cashier_shift',
-      ${shiftId},
-      ${movement.branch_id ? Number(movement.branch_id) : null},
-      ${movement.location_id ? Number(movement.location_id) : null},
-      ${auth.userId},
-      ${scope.tenantId},
-      ${scope.accountId},
-      ${reversalRequestKey}
-    )
-  `.execute(trx);
+  await recordTreasuryTransaction(trx, {
+    txnType: 'movement_reversal',
+    amount: compensatingAmount,
+    note: reversalNote,
+    referenceType: 'cashier_shift',
+    referenceId: shiftId,
+    branchId: movement.branch_id ? Number(movement.branch_id) : null,
+    locationId: movement.location_id ? Number(movement.location_id) : null,
+    createdBy: auth.userId,
+    tenantId: scope.tenantId,
+    accountId: scope.accountId,
+    requestKey: reversalRequestKey,
+    moneyDigits: digits,
+  });
 
   const expectedCash = await computeShiftExpectedCashFromShift(
     lockedShift as ShiftRow,

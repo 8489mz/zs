@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../../../common/errors/app-error';
 import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
+import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { Kysely, Transaction, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -50,11 +51,6 @@ export class PurchasesFinanceService {
   private tenantPredicate(actor: AuthContext) {
     const scope = this.tenantScope(actor);
     return sql<boolean>`tenant_id = ${scope.tenantId}`;
-  }
-
-  private tenantFields(actor: AuthContext) {
-    const scope = this.tenantScope(actor);
-    return { tenant_id: scope.tenantId, account_id: scope.accountId };
   }
 
   async addSupplierLedgerEntry(
@@ -142,20 +138,19 @@ export class PurchasesFinanceService {
     locationId: number | null,
     paymentChannel: 'cash' | 'bank' | 'card' | 'wallet' | 'instapay' = 'cash',
   ): Promise<void> {
-    await queryable
-      .insertInto('treasury_transactions')
-      .values({
-        txn_type: txnType,
-        amount,
-        payment_channel: paymentChannel,
-        note,
-        reference_type: referenceType,
-        reference_id: referenceId,
-        branch_id: branchId,
-        location_id: locationId,
-        created_by: actor.userId,
-        ...this.tenantFields(actor),
-      })
-      .execute();
+    const scope = this.tenantScope(actor);
+    await recordTreasuryTransaction(queryable, {
+      txnType,
+      amount,
+      paymentChannel,
+      note,
+      referenceType,
+      referenceId,
+      branchId,
+      locationId,
+      createdBy: actor.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+    });
   }
 }
