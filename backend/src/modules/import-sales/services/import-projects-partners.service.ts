@@ -1075,9 +1075,7 @@ export class ImportProjectsPartnersService {
       const sign = dto.type === 'DEPOSIT' ? '+' : '-';
       await trx
         .updateTable('import_partners')
-        .set((eb) => ({
-          capital_amount: sql`${eb.ref('capital_amount')} ${sql.raw(sign)} ${cleanAmount}`,
-        }))
+        .set((eb) => ({ capital_amount: sql`${eb.ref('capital_amount')} ${sql.raw(sign)} ${cleanAmount}` }))
         .where('id', '=', partnerId)
         .where('tenant_id', '=', tenantId)
         .execute();
