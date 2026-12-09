@@ -25,7 +25,7 @@
 - `whatsapp-gateway.controller.ts` (8): `GET /api/settings/whatsapp`, `GET /api/settings/whatsapp/webhook`, `POST /api/settings/whatsapp`, `POST /api/settings/whatsapp/send-invoice/:saleId`, `POST /api/settings/whatsapp/simulate-bot`, `POST /api/settings/whatsapp/test`, `POST /api/settings/whatsapp/webhook`, `POST /api/settings/whatsapp/webhook/:tenantId`
 
 ## Kysely / SQL Table Footprint
-- **Writes (17):** `customer_ledger`[FIN], `supplier_ledger`[FIN], `branches`, `customers`, `hr_employee_contacts`, `hr_employees`, `offline_releases`, `product_categories`, `product_location_stock`, `product_units`, `products`, `sessions`, `settings`, `stock_locations`, `stock_movements`, `suppliers`, `tenants`
+- **Writes (15):** `branches`, `customers`, `hr_employee_contacts`, `hr_employees`, `offline_releases`, `product_categories`, `product_location_stock`, `product_units`, `products`, `sessions`, `settings`, `stock_locations`, `stock_movements`, `suppliers`, `tenants`
 - **Reads (32):** `cashier_shifts`[FIN], `journal_entries`[FIN], `sales`[FIN], `accounting_accounts`, `audit_logs`, `branches`, `currency_exchange_rates`, `customers`, `delivery_representatives`, `hr_employee_contacts`, `hr_employees`, `offline_releases`, `online_orders`, `plan_features`, `pos_audit_events`, `product_categories`, `product_location_stock`, `product_units`, `products`, `saas_plans`, `sale_items`, `sessions`, `settings`, `stock_locations` *(+8 more)*
 
 ## Module Neighbors

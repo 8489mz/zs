@@ -1,5 +1,6 @@
 import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
+import { recordCustomerLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
 import { evaluateDamagedSwap } from '../../van-trip-reconciliation.engine';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
@@ -265,25 +266,22 @@ export class ApproveDamagedSwapSlice {
             .returning(['balance'])
             .executeTakeFirst();
 
-          await trxAny
-            .insertInto('customer_ledger')
-            .values({
-              customer_id: swap.customer_id,
-              // 'sale_credit' mislabels this row as a credit sale (trip
-              // counters read sale_credit rows as sales); a swap price
-              // adjustment is its own kind, and its GL mirror is the
-              // 1130 leg of the van_damaged_swap journal below.
-              entry_type: 'swap_price_adjustment',
-              amount: priceDiff,
-              balance_after: Number(updatedCust?.balance || 0),
-              note: `فارق سعر استبدال تالف #${swapId}: ${replacementProdName} بدلاً من ${damagedProdName}`,
-              reference_type: 'van_swap',
-              reference_id: swapId,
-              van_trip_id: swap.trip_id,
-              tenant_id: tenantId,
-              account_id: accountId,
-            })
-            .execute();
+          await recordCustomerLedgerEntry(trx, {
+            customerId: Number(swap.customer_id),
+            // 'sale_credit' mislabels this row as a credit sale (trip
+            // counters read sale_credit rows as sales); a swap price
+            // adjustment is its own kind, and its GL mirror is the
+            // 1130 leg of the van_damaged_swap journal below.
+            entryType: 'swap_price_adjustment',
+            amount: priceDiff,
+            balanceAfter: Number(updatedCust?.balance || 0),
+            note: `فارق سعر استبدال تالف #${swapId}: ${replacementProdName} بدلاً من ${damagedProdName}`,
+            referenceType: 'van_swap',
+            referenceId: swapId,
+            vanTripId: swap.trip_id,
+            tenantId,
+            accountId,
+          });
         }
       }
 

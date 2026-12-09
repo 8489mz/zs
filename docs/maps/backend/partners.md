@@ -16,7 +16,7 @@
 - `partners.controller.ts` (25): `DELETE /api/customers/:id`, `DELETE /api/customers/:id/addresses`, `DELETE /api/suppliers/:id`, `GET /api/:partnerType/:partnerId/addresses`, `GET /api/:partnerType/:partnerId/contacts`, `GET /api/customers`, `GET /api/customers/:id/addresses`, `GET /api/customers/:id/delivery-profile`, `GET /api/customers/:id/loyalty/history`, `GET /api/customers/:id/pos-summary` *(+15 more)*
 
 ## Kysely / SQL Table Footprint
-- **Writes (8):** `customer_ledger`[FIN], `supplier_ledger`[FIN], `customer_loyalty_logs`, `customers`, `partner_addresses`, `partner_contacts`, `product_customer_prices`, `suppliers`
+- **Writes (6):** `customer_loyalty_logs`, `customers`, `partner_addresses`, `partner_contacts`, `product_customer_prices`, `suppliers`
 - **Reads (15):** `customer_ledger`[FIN], `sales`[FIN], `supplier_ledger`[FIN], `branches`, `customer_loyalty_logs`, `customer_payments`, `customers`, `partner_addresses`, `partner_contacts`, `price_lists`, `purchases`, `return_documents`, `sale_items`, `supplier_payments`, `suppliers`
 
 ## Module Neighbors

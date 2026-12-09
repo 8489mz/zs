@@ -6,8 +6,8 @@
  * (no duplicated regex logic) to enforce shrinking-only write ceilings on the
  * 7 shared financial tables:
  *   - treasury_transactions (43 business sites / 27 files / 13 modules)
- *   - customer_ledger       (15 business sites / 11 files /  8 modules)
- *   - supplier_ledger       ( 6 business sites /  6 files /  6 modules)
+ *   - customer_ledger       ( 1 business site  /  1 file  / partner-ledger-writer ONLY)
+ *   - supplier_ledger       ( 1 business site  /  1 file  / partner-ledger-writer ONLY)
  *   - sales                 (32 business sites / 20 files /  6 modules)
  *   - cashier_shifts        (19 business sites /  9 files /  5 modules)
  *   - journal_entries       (16 business sites /  6 files / accounting ONLY)
@@ -18,6 +18,7 @@
  * Also enforces:
  *   - Fail-First self-tests against the shared scanner (--scan-stdin)
  *   - Strict accounting-only ownership of journal_entries & journal_entry_lines
+ *   - Strict canonical-writer-only ownership of customer_ledger & supplier_ledger
  *   - Tier-2 quarantine (hr, maritime-freight, contracting) against new writes
  *   - Zero drift on docs/DB_TABLE_IMPACT.md (--check)
  */
@@ -102,25 +103,10 @@ const PINNED_BUSINESS_WRITES: Record<TableName, Record<string, number>> = {
     'backend/src/modules/treasury/treasury.service.ts': 3,
   },
   customer_ledger: {
-    'backend/src/modules/accounting/services/pdc-cheques/sync-sub-ledgers.slice.ts': 1,
-    'backend/src/modules/delivery-reps/services/van-collections-and-swaps/approve-damaged-swap.slice.ts': 1,
-    'backend/src/modules/delivery-reps/services/van-collections-and-swaps/record-field-collection.slice.ts': 1,
-    'backend/src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts': 2,
-    'backend/src/modules/delivery-reps/services/van-returns/approve-field-return.slice.ts': 2,
-    'backend/src/modules/maritime-freight/maritime-freight-invoicing.service.ts': 1,
-    'backend/src/modules/partners/partners/customer-opening-balances.slice.ts': 1,
-    'backend/src/modules/purchases/services/purchases-finance.service.ts': 1,
-    'backend/src/modules/returns/returns-write-helpers.service.ts': 1,
-    'backend/src/modules/sales/services/sales-finance.service.ts': 3,
-    'backend/src/modules/settings/services/settings-import/settings-import-opening-balances.ts': 1,
+    'backend/src/common/utils/partner-ledger-writer.ts': 1,
   },
   supplier_ledger: {
-    'backend/src/modules/accounting/services/pdc-cheques/sync-sub-ledgers.slice.ts': 1,
-    'backend/src/modules/import-sales/services/import-foreign-transfers.service.ts': 1,
-    'backend/src/modules/partners/partners/customer-opening-balances.slice.ts': 1,
-    'backend/src/modules/purchases/services/purchases-finance.service.ts': 1,
-    'backend/src/modules/returns/returns-write-helpers.service.ts': 1,
-    'backend/src/modules/settings/services/settings-import/settings-import-opening-balances.ts': 1,
+    'backend/src/common/utils/partner-ledger-writer.ts': 1,
   },
   sales: {
     'backend/src/modules/accounting/services/payment-allocation.service.ts': 1,
@@ -342,6 +328,16 @@ async function main(): Promise<void> {
       live[glTable].businessWriterModules,
       ['modules/accounting'],
       `${glTable} must only be written by modules/accounting (found ${JSON.stringify(live[glTable].businessWriterModules)})`,
+    );
+  }
+
+  // 2b. Strict canonical-writer-only business ownership for partner sub-ledgers.
+  for (const partnerTable of ['customer_ledger', 'supplier_ledger'] as const) {
+    const writerFiles = live[partnerTable].businessWriters.map((w) => w.file);
+    assert.deepEqual(
+      writerFiles,
+      ['backend/src/common/utils/partner-ledger-writer.ts'],
+      `${partnerTable} business writes must go exclusively through partner-ledger-writer.ts (found ${JSON.stringify(writerFiles)})`,
     );
   }
 

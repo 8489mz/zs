@@ -1,6 +1,7 @@
 import { sql, type Kysely } from '../../../../database/kysely';
 import { AUDIT_EVENT_CODES, type AuditService } from '../../../../core/audit/audit.service';
 import { AppError } from '../../../../common/errors/app-error';
+import { recordCustomerLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
 import { assertBusinessAccountingDate } from '../../../accounting/accounting-boundaries';
 import { evaluateCreditLimitCheck, evaluateFieldCardPayment } from '../../van-trip-reconciliation.engine';
 import { resolveVanMoneyAuditActor } from '../van-common.util';
@@ -1406,21 +1407,18 @@ export class ExecuteFieldSaleInternalSlice {
             .executeTakeFirst();
           const balanceAfter = Number(updatedCust?.balance || 0);
 
-          await trxAny
-            .insertInto('customer_ledger')
-            .values({
-              customer_id: resolvedCustomerId,
-              entry_type: 'sale_credit',
-              amount: totalSale,
-              balance_after: balanceAfter,
-              note: `فاتورة بيع آجل ميدانية من المندوب (#${docNo})`,
-              reference_type: 'sale',
-              reference_id: createdSaleId,
-              van_trip_id: payload.tripId,
-              tenant_id: tenantId,
-              account_id: accountId,
-            })
-            .execute();
+          await recordCustomerLedgerEntry(trx, {
+            customerId: resolvedCustomerId,
+            entryType: 'sale_credit',
+            amount: totalSale,
+            balanceAfter,
+            note: `فاتورة بيع آجل ميدانية من المندوب (#${docNo})`,
+            referenceType: 'sale',
+            referenceId: createdSaleId,
+            vanTripId: payload.tripId,
+            tenantId,
+            accountId,
+          });
         }
       } else if (isSplit) {
         await trxAny
@@ -1445,21 +1443,18 @@ export class ExecuteFieldSaleInternalSlice {
             .executeTakeFirst();
           const balanceAfter = Number(updatedCust?.balance || 0);
 
-          await trxAny
-            .insertInto('customer_ledger')
-            .values({
-              customer_id: resolvedCustomerId,
-              entry_type: 'sale_credit',
-              amount: creditOwed,
-              balance_after: balanceAfter,
-              note: `فاتورة بيع ميدانية مجزأة (#${docNo}) - مسدد نقداً: ${cashPaid.toFixed(2)}، متبقي آجل: ${creditOwed.toFixed(2)}`,
-              reference_type: 'sale',
-              reference_id: createdSaleId,
-              van_trip_id: payload.tripId,
-              tenant_id: tenantId,
-              account_id: accountId,
-            })
-            .execute();
+          await recordCustomerLedgerEntry(trx, {
+            customerId: resolvedCustomerId,
+            entryType: 'sale_credit',
+            amount: creditOwed,
+            balanceAfter,
+            note: `فاتورة بيع ميدانية مجزأة (#${docNo}) - مسدد نقداً: ${cashPaid.toFixed(2)}، متبقي آجل: ${creditOwed.toFixed(2)}`,
+            referenceType: 'sale',
+            referenceId: createdSaleId,
+            vanTripId: payload.tripId,
+            tenantId,
+            accountId,
+          });
         }
       }
 

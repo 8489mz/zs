@@ -1,6 +1,7 @@
 import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
+import { recordCustomerLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { AUDIT_EVENT_CODES, AuditService } from '../../../../core/audit/audit.service';
 import { AccountingPostingService } from '../../../accounting/accounting-posting.service';
@@ -519,22 +520,19 @@ export class ApproveFieldReturnSlice {
           .executeTakeFirst();
         const balanceAfter = Number(updatedCust?.balance || 0);
 
-        await trxAny
-          .insertInto('customer_ledger')
-          .values({
-            customer_id: ret.customer_id,
-            entry_type: 'return',
-            amount: -totalAmount,
-            balance_after: balanceAfter,
-            note: `مرتجع بضاعة ميداني معتمد (#${ret.doc_no}) - خصم من الحساب`,
-            reference_type: 'van_field_return',
-            reference_id: returnId,
-            van_trip_id: ret.trip_id,
-            tenant_id: tenantId,
-            account_id: accountId,
-            created_by: approvedByUserId,
-          })
-          .execute();
+        await recordCustomerLedgerEntry(trx, {
+          customerId: Number(ret.customer_id),
+          entryType: 'return',
+          amount: -totalAmount,
+          balanceAfter,
+          note: `مرتجع بضاعة ميداني معتمد (#${ret.doc_no}) - خصم من الحساب`,
+          referenceType: 'van_field_return',
+          referenceId: returnId,
+          vanTripId: ret.trip_id,
+          tenantId,
+          accountId,
+          createdBy: approvedByUserId,
+        });
       } else {
         // Immediate Cash Refund from Van: deduct from cash_collected and track cash_refunds
         await trxAny
@@ -556,22 +554,19 @@ export class ApproveFieldReturnSlice {
           .executeTakeFirst();
         const balanceAfter = Number(currentCust?.balance || 0);
 
-        await trxAny
-          .insertInto('customer_ledger')
-          .values({
-            customer_id: ret.customer_id,
-            entry_type: 'return',
-            amount: 0,
-            balance_after: balanceAfter,
-            note: `مرتجع بضاعة نقدي فوري مسدد من عهدة المندوب (#${ret.doc_no}) بقيمة ${totalAmount}`,
-            reference_type: 'van_field_return',
-            reference_id: returnId,
-            van_trip_id: ret.trip_id,
-            tenant_id: tenantId,
-            account_id: accountId,
-            created_by: approvedByUserId,
-          })
-          .execute();
+        await recordCustomerLedgerEntry(trx, {
+          customerId: Number(ret.customer_id),
+          entryType: 'return',
+          amount: 0,
+          balanceAfter,
+          note: `مرتجع بضاعة نقدي فوري مسدد من عهدة المندوب (#${ret.doc_no}) بقيمة ${totalAmount}`,
+          referenceType: 'van_field_return',
+          referenceId: returnId,
+          vanTripId: ret.trip_id,
+          tenantId,
+          accountId,
+          createdBy: approvedByUserId,
+        });
       }
 
       await trxAny

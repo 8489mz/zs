@@ -3,6 +3,7 @@ import { AppError } from '../../../../common/errors/app-error';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import { stockMovementTotal } from '../../../../common/utils/stock-movement-total.engine';
+import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import type { DbExecutor, TenantScope } from './settings-import-shared';
 
@@ -69,22 +70,21 @@ export class SettingsImportOpeningBalances {
   ): Promise<void> {
     if (Math.abs(amount) <= 0.0001) return;
     const scope = this.scope(actor);
-    await db
-      .insertInto('customer_ledger')
-      .values({
-        customer_id: customerId,
-        entry_type: 'opening_balance',
-        amount,
-        balance_after: amount,
-        note: 'رصيد أولي من الاستيراد',
-        reference_type: 'customer',
-        reference_id: customerId,
-        created_by: actor.userId,
-        branch_id: null,
-        location_id: null,
-        ...this.tenantFields(actor),
-      })
-      .execute();
+    const tenantScope = this.tenantFields(actor);
+    await recordCustomerLedgerEntry(db, {
+      customerId,
+      entryType: 'opening_balance',
+      amount,
+      balanceAfter: amount,
+      note: 'رصيد أولي من الاستيراد',
+      referenceType: 'customer',
+      referenceId: customerId,
+      createdBy: actor.userId,
+      branchId: null,
+      locationId: null,
+      tenantId: tenantScope.tenant_id,
+      accountId: tenantScope.account_id,
+    });
     await db
       .updateTable('customers')
       .set({ balance: amount, updated_at: sql`NOW()` })
@@ -101,22 +101,21 @@ export class SettingsImportOpeningBalances {
   ): Promise<void> {
     if (Math.abs(amount) <= 0.0001) return;
     const scope = this.scope(actor);
-    await db
-      .insertInto('supplier_ledger')
-      .values({
-        supplier_id: supplierId,
-        entry_type: 'opening_balance',
-        amount,
-        balance_after: amount,
-        note: 'رصيد أولي من الاستيراد',
-        reference_type: 'supplier',
-        reference_id: supplierId,
-        created_by: actor.userId,
-        branch_id: null,
-        location_id: null,
-        ...this.tenantFields(actor),
-      })
-      .execute();
+    const tenantScope = this.tenantFields(actor);
+    await recordSupplierLedgerEntry(db, {
+      supplierId,
+      entryType: 'opening_balance',
+      amount,
+      balanceAfter: amount,
+      note: 'رصيد أولي من الاستيراد',
+      referenceType: 'supplier',
+      referenceId: supplierId,
+      createdBy: actor.userId,
+      branchId: null,
+      locationId: null,
+      tenantId: tenantScope.tenant_id,
+      accountId: tenantScope.account_id,
+    });
     await db
       .updateTable('suppliers')
       .set({ balance: amount, updated_at: sql`NOW()` })

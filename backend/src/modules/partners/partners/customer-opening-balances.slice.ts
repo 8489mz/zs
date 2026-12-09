@@ -5,6 +5,7 @@ import { generatePhoneSearchVariants } from '../../../core/utils/phone-utils';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
+import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
 import type { RawBuilder } from 'kysely';
 
 export interface CustomerOpeningBalancesSliceBoundDeps {
@@ -93,22 +94,22 @@ export class CustomerOpeningBalancesSlice {
     const openingBalance = roundMoney(Number(amount || 0), moneyDigits);
     if (Math.abs(openingBalance) <= 0.0001) return;
 
-    await db
-      .insertInto('customer_ledger')
-      .values({
-        customer_id: customerId,
-        entry_type: 'opening_balance',
-        amount: openingBalance,
-        balance_after: openingBalance,
-        note: 'رصيد افتتاحي',
-        reference_type: 'customer',
-        reference_id: customerId,
-        created_by: actor.userId,
-        branch_id: null,
-        location_id: null,
-        ...this.tenantFields(actor),
-      })
-      .execute();
+    const tenantScope = this.tenantFields(actor);
+    await recordCustomerLedgerEntry(db, {
+      customerId,
+      entryType: 'opening_balance',
+      amount: openingBalance,
+      balanceAfter: openingBalance,
+      note: 'رصيد افتتاحي',
+      referenceType: 'customer',
+      referenceId: customerId,
+      createdBy: actor.userId,
+      branchId: null,
+      locationId: null,
+      tenantId: tenantScope.tenant_id,
+      accountId: tenantScope.account_id,
+      moneyDigits,
+    });
 
     await db
       .updateTable('customers')
@@ -130,22 +131,22 @@ export class CustomerOpeningBalancesSlice {
     const openingBalance = roundMoney(Number(amount || 0), moneyDigits);
     if (Math.abs(openingBalance) <= 0.0001) return;
 
-    await db
-      .insertInto('supplier_ledger')
-      .values({
-        supplier_id: supplierId,
-        entry_type: 'opening_balance',
-        amount: openingBalance,
-        balance_after: openingBalance,
-        note: 'رصيد افتتاحي',
-        reference_type: 'supplier',
-        reference_id: supplierId,
-        created_by: actor.userId,
-        branch_id: null,
-        location_id: null,
-        ...this.tenantFields(actor),
-      })
-      .execute();
+    const tenantScope = this.tenantFields(actor);
+    await recordSupplierLedgerEntry(db, {
+      supplierId,
+      entryType: 'opening_balance',
+      amount: openingBalance,
+      balanceAfter: openingBalance,
+      note: 'رصيد افتتاحي',
+      referenceType: 'supplier',
+      referenceId: supplierId,
+      createdBy: actor.userId,
+      branchId: null,
+      locationId: null,
+      tenantId: tenantScope.tenant_id,
+      accountId: tenantScope.account_id,
+      moneyDigits,
+    });
 
     await db
       .updateTable('suppliers')

@@ -7,6 +7,7 @@ import { RecordForeignTransferDto } from '../dto/import-sales.dto';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { resolveFxRate } from '../../accounting/fx-rate-resolution';
 import { isPaymentMethod, validatePaymentEvidence } from '../engines/import-payment-method.engine';
+import { recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
 
 /**
  * ImportForeignTransfersService — slice S10 of the import-sales split.
@@ -450,26 +451,23 @@ export class ImportForeignTransfersService {
       const currentSupplierBalance = Number(supplier.balance || 0);
       const newSupplierBalance = currentSupplierBalance - contractValue;
 
-      await trx
-        .insertInto('supplier_ledger')
-        .values({
-          tenant_id: tenantId,
-          account_id: supplier.account_id ? String(supplier.account_id) : tenantId,
-          supplier_id: supplier.id,
-          entry_type: 'payment',
-          amount: -contractValue,
-          balance_after: newSupplierBalance,
-          note:
-            `حوالة خارجية FT-${paymentId} (${cleanForeign} ${currency || 'USD'})` +
-            (forexVarianceEgp !== 0 ? ` [فروق صرف: ${forexVarianceEgp.toFixed(2)} ج.م]` : ''),
-          reference_type: 'supplier_payment',
-          reference_id: paymentId,
-          return_document_id: null,
-          branch_id: null,
-          location_id: null,
-          created_by: userId,
-        })
-        .execute();
+      await recordSupplierLedgerEntry(trx, {
+        tenantId,
+        accountId: supplier.account_id ? String(supplier.account_id) : tenantId,
+        supplierId: supplier.id,
+        entryType: 'payment',
+        amount: -contractValue,
+        balanceAfter: newSupplierBalance,
+        note:
+          `حوالة خارجية FT-${paymentId} (${cleanForeign} ${currency || 'USD'})` +
+          (forexVarianceEgp !== 0 ? ` [فروق صرف: ${forexVarianceEgp.toFixed(2)} ج.م]` : ''),
+        referenceType: 'supplier_payment',
+        referenceId: paymentId,
+        returnDocumentId: null,
+        branchId: null,
+        locationId: null,
+        createdBy: userId,
+      });
 
       await trx
         .updateTable('suppliers')

@@ -5,6 +5,7 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import { recordCustomerLedgerEntry } from '../../../common/utils/partner-ledger-writer';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { formatCreditLimitExceededMessage } from './credit-limit-message';
@@ -92,20 +93,20 @@ export class SalesFinanceService {
       );
     }
     const nextBalance = roundMoney(Number(updatedCustomer.balance), moneyDigits);
-    await queryable
-      .insertInto('customer_ledger')
-      .values({
-        customer_id: customerId,
-        entry_type: amount >= 0 ? 'sale_credit' : 'sale_cancel_restore',
-        amount,
-        balance_after: Number(nextBalance),
-        note,
-        reference_type: 'sale',
-        reference_id: referenceId,
-        created_by: auth.userId,
-        ...this.tenantFields(auth),
-      })
-      .execute();
+    const scope = this.tenantScope(auth);
+    await recordCustomerLedgerEntry(queryable, {
+      customerId,
+      entryType: amount >= 0 ? 'sale_credit' : 'sale_cancel_restore',
+      amount,
+      balanceAfter: Number(nextBalance),
+      note,
+      referenceType: 'sale',
+      referenceId,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      moneyDigits,
+    });
   }
 
   /**
@@ -137,24 +138,22 @@ export class SalesFinanceService {
       .where(this.tenantPredicate(auth))
       .returning(['balance'])
       .executeTakeFirstOrThrow();
-    const nextBalance = roundMoney(
-      Number(updatedCustomer.balance),
-      currencyMoneyDigits(await tenantBaseCurrency(queryable, this.tenantScope(auth).tenantId)),
-    );
-    await queryable
-      .insertInto('customer_ledger')
-      .values({
-        customer_id: customerId,
-        entry_type: entryType,
-        amount,
-        balance_after: Number(nextBalance),
-        note,
-        reference_type: referenceType,
-        reference_id: referenceId,
-        created_by: auth.userId,
-        ...this.tenantFields(auth),
-      })
-      .execute();
+    const scope = this.tenantScope(auth);
+    const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
+    const nextBalance = roundMoney(Number(updatedCustomer.balance), moneyDigits);
+    await recordCustomerLedgerEntry(queryable, {
+      customerId,
+      entryType,
+      amount,
+      balanceAfter: Number(nextBalance),
+      note,
+      referenceType,
+      referenceId,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      moneyDigits,
+    });
   }
 
   async addTreasuryTransaction(
@@ -201,26 +200,24 @@ export class SalesFinanceService {
       .where(this.tenantPredicate(auth))
       .returning(['balance'])
       .executeTakeFirstOrThrow();
-    const nextBalance = roundMoney(
-      Number(updatedCustomer.balance),
-      currencyMoneyDigits(await tenantBaseCurrency(queryable, this.tenantScope(auth).tenantId)),
-    );
-    await queryable
-      .insertInto('customer_ledger')
-      .values({
-        customer_id: customerId,
-        entry_type: 'customer_payment',
-        amount,
-        balance_after: Number(nextBalance),
-        note,
-        reference_type: referenceType,
-        reference_id: referenceId,
-        branch_id: branchId || null,
-        location_id: locationId || null,
-        created_by: auth.userId,
-        ...this.tenantFields(auth),
-      })
-      .execute();
+    const scope = this.tenantScope(auth);
+    const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
+    const nextBalance = roundMoney(Number(updatedCustomer.balance), moneyDigits);
+    await recordCustomerLedgerEntry(queryable, {
+      customerId,
+      entryType: 'customer_payment',
+      amount,
+      balanceAfter: Number(nextBalance),
+      note,
+      referenceType,
+      referenceId,
+      branchId: branchId || null,
+      locationId: locationId || null,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      moneyDigits,
+    });
   }
 
   async addTreasuryPaymentTransaction(

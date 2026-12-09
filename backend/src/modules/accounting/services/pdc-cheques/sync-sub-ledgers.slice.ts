@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { sql } from 'kysely';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
+import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
 
 export class SyncSubLedgersSlice {
   constructor() {}
@@ -35,28 +36,25 @@ export class SyncSubLedgersSlice {
       .where('tenant_id', '=', tenantId)
       .where('id', '=', chequeId)
       .executeTakeFirstOrThrow();
-    await trx
-      .insertInto('customer_ledger')
-      .values({
-        customer_id: customerId,
-        entry_type: entryType,
-        amount: amount,
-        // Exact returned balance, never re-rounded: the partner balance
-        // is a SQL increment of book-digit amounts, and balance_after
-        // must equal it (partner-subledger precedent). toFixed(2)
-        // diverged by up to 0.005 on 3-decimal tenants.
-        balance_after: Number(updated.balance),
-        note: note,
-        reference_type: 'pdc_cheque',
-        reference_id: chequeId,
-        created_at: new Date(chequeDate.last_action_date || chequeDate.issue_date),
-        created_by: auth.userId ? Number(auth.userId) : null,
-        branch_id: null,
-        location_id: null,
-        tenant_id: tenantId,
-        account_id: accountId,
-      })
-      .execute();
+    await recordCustomerLedgerEntry(trx, {
+      customerId,
+      entryType,
+      amount,
+      // Exact returned balance, never re-rounded to 2dp: the partner balance
+      // is a SQL increment of book-digit amounts, and balance_after
+      // must equal it (partner-subledger precedent). toFixed(2)
+      // diverged by up to 0.005 on 3-decimal tenants.
+      balanceAfter: Number(updated.balance),
+      note,
+      referenceType: 'pdc_cheque',
+      referenceId: chequeId,
+      createdAt: new Date(chequeDate.last_action_date || chequeDate.issue_date),
+      createdBy: auth.userId ? Number(auth.userId) : null,
+      branchId: null,
+      locationId: null,
+      tenantId,
+      accountId,
+    });
   }
 
   async syncSupplierSubLedger(
@@ -89,25 +87,22 @@ export class SyncSubLedgersSlice {
       .where('tenant_id', '=', tenantId)
       .where('id', '=', chequeId)
       .executeTakeFirstOrThrow();
-    await trx
-      .insertInto('supplier_ledger')
-      .values({
-        supplier_id: supplierId,
-        entry_type: entryType,
-        amount: amount,
-        // Exact returned balance, never re-rounded: see the customer
-        // sync above (partner-subledger precedent).
-        balance_after: Number(updated.balance),
-        note: note,
-        reference_type: 'pdc_cheque',
-        reference_id: chequeId,
-        created_at: new Date(chequeDate.last_action_date || chequeDate.issue_date),
-        created_by: auth.userId ? Number(auth.userId) : null,
-        branch_id: null,
-        location_id: null,
-        tenant_id: tenantId,
-        account_id: accountId,
-      })
-      .execute();
+    await recordSupplierLedgerEntry(trx, {
+      supplierId,
+      entryType,
+      amount,
+      // Exact returned balance, never re-rounded to 2dp: see the customer
+      // sync above (partner-subledger precedent).
+      balanceAfter: Number(updated.balance),
+      note,
+      referenceType: 'pdc_cheque',
+      referenceId: chequeId,
+      createdAt: new Date(chequeDate.last_action_date || chequeDate.issue_date),
+      createdBy: auth.userId ? Number(auth.userId) : null,
+      branchId: null,
+      locationId: null,
+      tenantId,
+      accountId,
+    });
   }
 }

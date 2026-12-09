@@ -12,6 +12,7 @@ import { Database } from '../../database/database.types';
 import { resolveRequireCashierShiftForSales } from '../sales/services/sales-authorization.service';
 import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
+import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../common/utils/partner-ledger-writer';
 import { type ReturnDocumentInput } from './returns.types';
 
 /**
@@ -155,28 +156,25 @@ export class ReturnsWriteHelpersService {
       .where(this.tenantPredicate(auth))
       .forUpdate()
       .executeTakeFirstOrThrow();
-    const balanceAfter = calculateNextLedgerBalance(
-      customer.balance,
+    const scope = this.scope(auth);
+    const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+    const balanceAfter = calculateNextLedgerBalance(customer.balance, amount, moneyDigits);
+    await recordCustomerLedgerEntry(trx, {
+      customerId,
+      entryType,
       amount,
-      currencyMoneyDigits(await tenantBaseCurrency(trx, this.scope(auth).tenantId)),
-    );
-    await trx
-      .insertInto('customer_ledger')
-      .values({
-        customer_id: customerId,
-        entry_type: entryType,
-        amount,
-        balance_after: balanceAfter,
-        note,
-        reference_type: 'return_document',
-        reference_id: returnDocumentId,
-        return_document_id: returnDocumentId,
-        branch_id: branchId,
-        location_id: locationId,
-        created_by: auth.userId,
-        ...this.tenantFields(auth),
-      })
-      .execute();
+      balanceAfter,
+      note,
+      referenceType: 'return_document',
+      referenceId: returnDocumentId,
+      returnDocumentId,
+      branchId,
+      locationId,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      moneyDigits,
+    });
     await trx
       .updateTable('customers')
       .set({ balance: balanceAfter, updated_at: sql`NOW()` })
@@ -204,28 +202,25 @@ export class ReturnsWriteHelpersService {
       .where(this.tenantPredicate(auth))
       .forUpdate()
       .executeTakeFirstOrThrow();
-    const balanceAfter = calculateNextLedgerBalance(
-      supplier.balance,
+    const scope = this.scope(auth);
+    const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+    const balanceAfter = calculateNextLedgerBalance(supplier.balance, amount, moneyDigits);
+    await recordSupplierLedgerEntry(trx, {
+      supplierId,
+      entryType,
       amount,
-      currencyMoneyDigits(await tenantBaseCurrency(trx, this.scope(auth).tenantId)),
-    );
-    await trx
-      .insertInto('supplier_ledger')
-      .values({
-        supplier_id: supplierId,
-        entry_type: entryType,
-        amount,
-        balance_after: balanceAfter,
-        note,
-        reference_type: 'return_document',
-        reference_id: returnDocumentId,
-        return_document_id: returnDocumentId,
-        branch_id: branchId,
-        location_id: locationId,
-        created_by: auth.userId,
-        ...this.tenantFields(auth),
-      })
-      .execute();
+      balanceAfter,
+      note,
+      referenceType: 'return_document',
+      referenceId: returnDocumentId,
+      returnDocumentId,
+      branchId,
+      locationId,
+      createdBy: auth.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      moneyDigits,
+    });
     await trx
       .updateTable('suppliers')
       .set({ balance: balanceAfter, updated_at: sql`NOW()` })

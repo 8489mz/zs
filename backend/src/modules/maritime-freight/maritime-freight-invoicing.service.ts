@@ -9,6 +9,7 @@ import { Database } from '../../database/database.types';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { boundedPage } from '../../common/utils/bounded-page';
+import { recordCustomerLedgerEntry } from '../../common/utils/partner-ledger-writer';
 
 /**
  * MaritimeFreightInvoicingService — slice S14 of the maritime-freight split.
@@ -130,21 +131,19 @@ export class MaritimeFreightInvoicingService {
       throw new BadRequestException('تعذر إصدار فاتورة المبيعات: العميل المرتبط بالشحنة غير موجود.');
     }
     const balanceAfter = roundMoney(Number(updated.balance), digits);
-    await trx
-      .insertInto('customer_ledger')
-      .values({
-        tenant_id: tenantId,
-        account_id: accountId,
-        customer_id: customerId,
-        entry_type: 'sale_credit',
-        amount: baseInvoiceAmount,
-        balance_after: balanceAfter,
-        note: `فاتورة مبيعات ملاحية - العملية #${job.job_number || job.id}`,
-        reference_type: 'maritime_job',
-        reference_id: Number(job.id),
-        created_by: auth.userId ? Number(auth.userId) : null,
-      })
-      .execute();
+    await recordCustomerLedgerEntry(trx, {
+      tenantId,
+      accountId,
+      customerId,
+      entryType: 'sale_credit',
+      amount: baseInvoiceAmount,
+      balanceAfter,
+      note: `فاتورة مبيعات ملاحية - العملية #${job.job_number || job.id}`,
+      referenceType: 'maritime_job',
+      referenceId: Number(job.id),
+      createdBy: auth.userId ? Number(auth.userId) : null,
+      moneyDigits: digits,
+    });
   }
 
   async issueJobSalesInvoice(

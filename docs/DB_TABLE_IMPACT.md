@@ -9,8 +9,8 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `treasury_transactions` | 13 | 43 (27) | 3 | 10 | 31 (19) |
-| `customer_ledger` | 8 | 15 (11) | 1 | 6 | 21 (18) |
-| `supplier_ledger` | 6 | 6 (6) | 1 | 4 | 9 (5) |
+| `customer_ledger` | 1 | 1 (1) | 1 | 6 | 21 (18) |
+| `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
 | `sales` | 6 | 32 (20) | 6 | 19 | 184 (101) |
 | `cashier_shifts` | 5 | 19 (9) | 4 | 12 | 54 (29) |
 | `journal_entries` | 1 | 16 (6) | 3 | 15 | 189 (73) |
@@ -86,24 +86,14 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 ## `customer_ledger`
 
-- **Business writer modules (8):** `modules/accounting`, `modules/delivery-reps`, `modules/maritime-freight`, `modules/partners`, `modules/purchases`, `modules/returns`, `modules/sales`, `modules/settings`
+- **Business writer modules (1):** `common/utils`
 - **Business reader modules (6):** `modules/accounting`, `modules/delivery-reps`, `modules/manager-actions`, `modules/partners`, `modules/reports`, `modules/sales`
 
 ### Business Writers
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
-| `modules/accounting` | `backend/src/modules/accounting/services/pdc-cheques/sync-sub-ledgers.slice.ts` | 1 | insert |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-collections-and-swaps/approve-damaged-swap.slice.ts` | 1 | insert |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-collections-and-swaps/record-field-collection.slice.ts` | 1 | insert |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts` | 2 | insert |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/approve-field-return.slice.ts` | 2 | insert |
-| `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-invoicing.service.ts` | 1 | insert |
-| `modules/partners` | `backend/src/modules/partners/partners/customer-opening-balances.slice.ts` | 1 | insert |
-| `modules/purchases` | `backend/src/modules/purchases/services/purchases-finance.service.ts` | 1 | insert |
-| `modules/returns` | `backend/src/modules/returns/returns-write-helpers.service.ts` | 1 | insert |
-| `modules/sales` | `backend/src/modules/sales/services/sales-finance.service.ts` | 3 | insert |
-| `modules/settings` | `backend/src/modules/settings/services/settings-import/settings-import-opening-balances.ts` | 1 | insert |
+| `common/utils` | `backend/src/common/utils/partner-ledger-writer.ts` | 1 | insert |
 
 ### Admin / Demo-Wipe Writers
 
@@ -136,19 +126,14 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 ## `supplier_ledger`
 
-- **Business writer modules (6):** `modules/accounting`, `modules/import-sales`, `modules/partners`, `modules/purchases`, `modules/returns`, `modules/settings`
+- **Business writer modules (1):** `common/utils`
 - **Business reader modules (4):** `modules/accounting`, `modules/ai-copilot`, `modules/partners`, `modules/reports`
 
 ### Business Writers
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
-| `modules/accounting` | `backend/src/modules/accounting/services/pdc-cheques/sync-sub-ledgers.slice.ts` | 1 | insert |
-| `modules/import-sales` | `backend/src/modules/import-sales/services/import-foreign-transfers.service.ts` | 1 | insert |
-| `modules/partners` | `backend/src/modules/partners/partners/customer-opening-balances.slice.ts` | 1 | insert |
-| `modules/purchases` | `backend/src/modules/purchases/services/purchases-finance.service.ts` | 1 | insert |
-| `modules/returns` | `backend/src/modules/returns/returns-write-helpers.service.ts` | 1 | insert |
-| `modules/settings` | `backend/src/modules/settings/services/settings-import/settings-import-opening-balances.ts` | 1 | insert |
+| `common/utils` | `backend/src/common/utils/partner-ledger-writer.ts` | 1 | insert |
 
 ### Admin / Demo-Wipe Writers
 

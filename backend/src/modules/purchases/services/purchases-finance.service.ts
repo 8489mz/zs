@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../../../common/errors/app-error';
+import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
 import { Kysely, Transaction, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -76,22 +77,21 @@ export class PurchasesFinanceService {
       .returning(['balance'])
       .executeTakeFirstOrThrow();
     const balanceAfter = Number(updatedSupplier.balance);
-    await queryable
-      .insertInto('supplier_ledger')
-      .values({
-        supplier_id: supplierId,
-        entry_type: entryType,
-        amount,
-        balance_after: balanceAfter,
-        note,
-        reference_type: referenceType,
-        reference_id: referenceId,
-        branch_id: branchId,
-        location_id: locationId,
-        created_by: actor.userId,
-        ...this.tenantFields(actor),
-      })
-      .execute();
+    const scope = this.tenantScope(actor);
+    await recordSupplierLedgerEntry(queryable, {
+      supplierId,
+      entryType,
+      amount,
+      balanceAfter,
+      note,
+      referenceType,
+      referenceId,
+      branchId,
+      locationId,
+      createdBy: actor.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+    });
   }
 
   async addCustomerLedgerEntry(
@@ -113,22 +113,21 @@ export class PurchasesFinanceService {
       .returning(['balance'])
       .executeTakeFirstOrThrow();
     const balanceAfter = Number(updatedCustomer.balance);
-    await queryable
-      .insertInto('customer_ledger')
-      .values({
-        customer_id: customerId,
-        entry_type: 'customer_payment',
-        amount,
-        balance_after: balanceAfter,
-        note,
-        reference_type: referenceType,
-        reference_id: referenceId,
-        branch_id: branchId,
-        location_id: locationId,
-        created_by: actor.userId,
-        ...this.tenantFields(actor),
-      })
-      .execute();
+    const scope = this.tenantScope(actor);
+    await recordCustomerLedgerEntry(queryable, {
+      customerId,
+      entryType: 'customer_payment',
+      amount,
+      balanceAfter,
+      note,
+      referenceType,
+      referenceId,
+      branchId,
+      locationId,
+      createdBy: actor.userId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+    });
   }
 
   async addTreasuryTransaction(

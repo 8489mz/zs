@@ -1,6 +1,7 @@
 import { sql } from '../../../../database/kysely';
 import { AUDIT_EVENT_CODES } from '../../../../core/audit/audit.service';
 import { AppError } from '../../../../common/errors/app-error';
+import { recordCustomerLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
 import { evaluateFieldCardPayment } from '../../van-trip-reconciliation.engine';
 import {
   getCustomerRepBalancesMap,
@@ -465,27 +466,24 @@ export class RecordFieldCollectionSlice {
         .where('tenant_id', '=', tenantId)
         .execute();
 
-      await trxAny
-        .insertInto('customer_ledger')
-        .values({
-          customer_id: payload.customerId,
-          // INV-VAN-COLLECTION-LEDGER-CUSTOMER-COLLECTION: a van
-          // collection is money FROM a customer — the generic
-          // 'payment' fell into the mapper's supplier branch and
-          // the customer statement showed it as "سداد للمورد".
-          entry_type: 'customer_collection',
-          amount: -amount,
-          balance_after: finalBalance,
-          note: finalNote,
-          reference_type: 'van_collection',
-          reference_id: payload.tripId,
-          van_trip_id: payload.tripId,
-          gps_lat: payload.gpsLat != null ? Number(payload.gpsLat) : null,
-          gps_lng: payload.gpsLng != null ? Number(payload.gpsLng) : null,
-          tenant_id: tenantId,
-          account_id: accountId,
-        })
-        .execute();
+      await recordCustomerLedgerEntry(trxAny, {
+        customerId: payload.customerId,
+        // INV-VAN-COLLECTION-LEDGER-CUSTOMER-COLLECTION: a van
+        // collection is money FROM a customer — the generic
+        // 'payment' fell into the mapper's supplier branch and
+        // the customer statement showed it as "سداد للمورد".
+        entryType: 'customer_collection',
+        amount: -amount,
+        balanceAfter: finalBalance,
+        note: finalNote,
+        referenceType: 'van_collection',
+        referenceId: payload.tripId,
+        vanTripId: payload.tripId,
+        gpsLat: payload.gpsLat != null ? Number(payload.gpsLat) : null,
+        gpsLng: payload.gpsLng != null ? Number(payload.gpsLng) : null,
+        tenantId,
+        accountId,
+      });
 
       if (isInstapayCollection) {
         await trxAny
