@@ -29,7 +29,7 @@
 # الاسترجاع: deploy/scripts/zsystems-restore.sh — ودليل كامل في docs/DISASTER_RECOVERY.md.
 # تمرين استرجاع آلي أسبوعي: deploy/scripts/zsystems-restore-drill.sh (DEPLOY-8).
 #
-# الوجهتان الخارجيتان مستقلتان: فشل واحدة لا يمنع الأخرى، لكن السكربت يخرج بخطأ في النهاية.
+# الوجهتان الخارجيتان مستقلتان: فشل واحدة لا يمنع الأخرى، لكن السكربت يخرج بخطأ ويرسل تنبيه تليجرام.
 #
 # لو فشل تجميع الحزم لأي سبب، تُرفع نسخة pg_dump مشفرة بدلاً منها؛ لا يُسمح برفع dump خام.
 set -euo pipefail
@@ -43,6 +43,7 @@ esac
 BACKUP_DIR="/var/backups/zsystems"
 PAR_URL_FILE="/etc/zsystems/backup-par-url"
 PASSPHRASE_FILE="/etc/zsystems/backup-passphrase"
+TELEGRAM_FILE="/etc/zsystems/telegram.env"
 APP_BACKEND="/var/www/zsystems/app/backend"
 GDRIVE_REMOTE="gdrive"
 GDRIVE_DIR="zsystems-backups"
@@ -53,11 +54,52 @@ DB_NAME="zsystems_db"
 DB_USER="postgres"
 KEEP_DAYS=14
 HOURLY_KEEP_DAYS=3
+HOST_LABEL="$(hostname)"
+
+DAILY_OK_FILE="$BACKUP_DIR/.last-daily-ok"
+GDRIVE_OK_FILE="$BACKUP_DIR/.last-gdrive-ok"
+DAILY_ERROR_FILE="$BACKUP_DIR/.last-daily-error"
+HOURLY_ERROR_FILE="$BACKUP_DIR/.last-hourly-error"
+if [ "$MODE" = "hourly" ]; then
+  ERROR_STATUS_FILE="$HOURLY_ERROR_FILE"
+else
+  ERROR_STATUS_FILE="$DAILY_ERROR_FILE"
+fi
+
+ts_now() {
+  date -u +"%Y-%m-%dT%H:%M:%SZ"
+}
+
+send_telegram() {
+  local text="$1"
+  if [ -r "$TELEGRAM_FILE" ]; then
+    # Non-blocking / fail-soft inside subshell so Telegram outage never breaks backup exit flow
+    (
+      # shellcheck disable=SC1090
+      source "$TELEGRAM_FILE"
+      if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
+        curl -s -m 15 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+          --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+          --data-urlencode "text=${text}" > /dev/null 2>&1 || true
+      fi
+    ) || true
+  fi
+}
+
+record_error() {
+  local msg="$1"
+  local now
+  now="$(ts_now)"
+  echo "[$now] ERROR: $msg" >&2
+  mkdir -p "$BACKUP_DIR" 2>/dev/null || true
+  printf '[%s] [%s] ERROR: %s\n' "$now" "$MODE" "$msg" > "$ERROR_STATUS_FILE" 2>/dev/null || true
+  send_telegram "تنبيه النسخ الاحتياطي - ${HOST_LABEL} (${MODE}): فشل — ${msg}"
+}
 
 # النسخ الخارجية تحتوي بيانات كل العملاء. لا نبدأ النسخ أصلاً من غير مفتاح تشفير صالح؛
 # رفع dump خام أو bundle غير مشفر أخطر من تأخير النسخة والإبلاغ بالفشل.
 if [ ! -s "$PASSPHRASE_FILE" ]; then
-  echo "[$(date)] ERROR: $PASSPHRASE_FILE is missing or empty; refusing to create or upload an unencrypted backup" >&2
+  record_error "$PASSPHRASE_FILE is missing or empty; refusing to create or upload an unencrypted backup"
   exit 1
 fi
 
@@ -72,16 +114,20 @@ TMP_FILE="$DUMP_FILE.partial"
 FAILED=0
 
 # بدون -t: الطرفية الوهمية تحقن \r في المخرجات فتفسد ملف SQL.
-sudo docker exec "$CONTAINER" pg_dump -U "$DB_USER" "$DB_NAME" | gzip > "$TMP_FILE"
+if ! sudo docker exec "$CONTAINER" pg_dump -U "$DB_USER" "$DB_NAME" | gzip > "$TMP_FILE"; then
+  rm -f "$TMP_FILE"
+  record_error "pg_dump failed for database $DB_NAME"
+  exit 1
+fi
 
 # نسخة سليمة يجب أن تنتهي بسطر إكمال pg_dump.
 if ! gzip -cd "$TMP_FILE" | tail -n 5 | grep -q "PostgreSQL database dump complete"; then
   rm -f "$TMP_FILE"
-  echo "[$(date)] ERROR: pg_dump output incomplete, backup discarded" >&2
+  record_error "pg_dump output incomplete, backup discarded"
   exit 1
 fi
 mv "$TMP_FILE" "$DUMP_FILE"
-echo "[$(date)] [$MODE] Database dump created: $DUMP_FILE ($(du -h "$DUMP_FILE" | cut -f1))"
+echo "[$(ts_now)] [$MODE] Database dump created: $DUMP_FILE ($(du -h "$DUMP_FILE" | cut -f1))"
 
 if [ "$MODE" = "hourly" ]; then
   # نسخة الساعة: تشفير مباشر بلا تجميع حزم العملاء. نفس خوارزمية الملف المجمّع
@@ -93,7 +139,7 @@ if [ "$MODE" = "hourly" ]; then
     UPLOAD_FILE="$ENC_FILE"
   else
     rm -f "$DUMP_FILE" "$ENC_FILE"
-    echo "[$(date)] ERROR: hourly encryption failed - deleting the plain dump and uploading nothing" >&2
+    record_error "hourly encryption failed - deleting the plain dump and uploading nothing"
     exit 1
   fi
 
@@ -104,17 +150,19 @@ if [ "$MODE" = "hourly" ]; then
     # Timeouts are strictly enforced: 15s connect, 180s transfer, 2 retries.
     (
       if rclone copy "$UPLOAD_FILE" "$GDRIVE_REMOTE:$GDRIVE_DIR" --contimeout 15s --timeout 180s --retries 2; then
-        echo "[$(date)] [hourly] Google Drive copy uploaded: $(basename "$UPLOAD_FILE")"
+        echo "[$(ts_now)] [hourly] Google Drive copy uploaded: $(basename "$UPLOAD_FILE")"
+        ts_now > "$GDRIVE_OK_FILE" 2>/dev/null || true
+        rm -f "$HOURLY_ERROR_FILE" 2>/dev/null || true
         rclone delete "$GDRIVE_REMOTE:$GDRIVE_DIR" --min-age "${GDRIVE_HOURLY_KEEP_DAYS}d" \
           --include "zsystems_hourly_*" \
-          || echo "[$(date)] WARNING: Google Drive cleanup of old hourly backups failed" >&2
+          || echo "[$(ts_now)] WARNING: Google Drive cleanup of old hourly backups failed" >&2
       else
-        echo "[$(date)] ERROR: [hourly] Google Drive upload failed" >&2
+        record_error "[hourly] Google Drive upload failed for $(basename "$UPLOAD_FILE") (check rclone/OAuth token)"
       fi
     ) >> "$BACKUP_DIR/backup.log" 2>&1 &
-    echo "[$(date)] [hourly] Local encrypted snapshot ready; Google Drive upload dispatched in background (PID $!)"
+    echo "[$(ts_now)] [hourly] Local encrypted snapshot ready; Google Drive upload dispatched in background (PID $!)"
   else
-    echo "[$(date)] WARNING: rclone remote '$GDRIVE_REMOTE' not configured - hourly copy stays on this server only" >&2
+    record_error "[hourly] Google Drive unavailable: rclone missing or remote '$GDRIVE_REMOTE' not configured/unreachable"
   fi
 
   exit 0
@@ -134,25 +182,28 @@ BUNDLE_STATUS=$?
 set -e
 
 if [ "$BUNDLE_STATUS" -eq 0 ] || [ "$BUNDLE_STATUS" -eq 2 ]; then
-  [ "$BUNDLE_STATUS" -eq 2 ] && FAILED=1   # some tenants could not be packaged; the full dump has them
+  if [ "$BUNDLE_STATUS" -eq 2 ]; then
+    FAILED=1
+    record_error "daily bundle had partial tenant packaging failures (exit 2); full dump preserved"
+  fi
   UPLOAD_FILE="$BUNDLE_FILE"
   rm -f "$DUMP_FILE"                        # the bundle contains it
-  echo "[$(date)] Bundle created: $BUNDLE_FILE ($(du -h "$BUNDLE_FILE" | cut -f1))"
+  echo "[$(ts_now)] Bundle created: $BUNDLE_FILE ($(du -h "$BUNDLE_FILE" | cut -f1))"
 else
   rm -f "$BUNDLE_FILE"
   FAILED=1
   ENC_DUMP_FILE="$DUMP_FILE.enc"
   if ! openssl enc -aes-256-cbc -pbkdf2 -salt -in "$DUMP_FILE" -out "$ENC_DUMP_FILE" -pass "file:$PASSPHRASE_FILE"; then
     rm -f "$DUMP_FILE" "$ENC_DUMP_FILE"
-    echo "[$(date)] ERROR: bundle failed (exit $BUNDLE_STATUS) and encrypted dump fallback failed; nothing uploaded" >&2
+    record_error "bundle failed (exit $BUNDLE_STATUS) and encrypted dump fallback failed; nothing uploaded"
     exit 1
   fi
   rm -f "$DUMP_FILE"
   UPLOAD_FILE="$ENC_DUMP_FILE"
-  echo "[$(date)] ERROR: bundle failed (exit $BUNDLE_STATUS) - uploading encrypted full-database fallback" >&2
+  record_error "bundle failed (exit $BUNDLE_STATUS) - uploading encrypted full-database fallback"
 fi
 
-find "$BACKUP_DIR" -type f \( -name "zsystems_db_*.sql.gz" -o -name "zsystems_backup_*" \) -mtime +"$KEEP_DAYS" -delete
+find "$BACKUP_DIR" -type f \( -name "zsystems_db_*.sql.gz*" -o -name "zsystems_backup_*" \) -mtime +"$KEEP_DAYS" -delete
 
 OBJECT_NAME=$(basename "$UPLOAD_FILE")
 
@@ -161,27 +212,34 @@ if [ -r "$PAR_URL_FILE" ]; then
   HTTP_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 900 -X PUT \
     --data-binary @"$UPLOAD_FILE" "${PAR_URL%/}/$OBJECT_NAME" || echo "000")
   if [ "$HTTP_CODE" = "200" ]; then
-    echo "[$(date)] Oracle Object Storage copy uploaded: $OBJECT_NAME"
+    echo "[$(ts_now)] Oracle Object Storage copy uploaded: $OBJECT_NAME"
   else
-    echo "[$(date)] ERROR: Oracle Object Storage upload failed (HTTP $HTTP_CODE)" >&2
+    record_error "Oracle Object Storage upload failed (HTTP $HTTP_CODE)"
     FAILED=1
   fi
 else
-  echo "[$(date)] WARNING: $PAR_URL_FILE missing - no Oracle Object Storage copy" >&2
+  echo "[$(ts_now)] WARNING: $PAR_URL_FILE missing - no Oracle Object Storage copy" >&2
 fi
 
 if command -v rclone > /dev/null && rclone listremotes --contimeout 10s --timeout 15s 2>/dev/null | grep -qx "$GDRIVE_REMOTE:"; then
   if rclone copy "$UPLOAD_FILE" "$GDRIVE_REMOTE:$GDRIVE_DIR" --contimeout 15s --timeout 300s --retries 2; then
-    echo "[$(date)] Google Drive copy uploaded: $OBJECT_NAME"
+    echo "[$(ts_now)] Google Drive copy uploaded: $OBJECT_NAME"
+    ts_now > "$GDRIVE_OK_FILE" 2>/dev/null || true
     rclone delete "$GDRIVE_REMOTE:$GDRIVE_DIR" --min-age "${GDRIVE_KEEP_DAYS}d" \
-      --include "zsystems_db_*.sql.gz" --include "zsystems_backup_*" \
-      || echo "[$(date)] WARNING: Google Drive cleanup of old backups failed" >&2
+      --include "zsystems_db_*.sql.gz*" --include "zsystems_backup_*" \
+      || echo "[$(ts_now)] WARNING: Google Drive cleanup of old backups failed" >&2
   else
-    echo "[$(date)] ERROR: Google Drive upload failed" >&2
+    record_error "Google Drive upload failed for $OBJECT_NAME (check rclone/OAuth token)"
     FAILED=1
   fi
 else
-  echo "[$(date)] WARNING: rclone remote '$GDRIVE_REMOTE' not configured - no Google Drive copy" >&2
+  record_error "Google Drive unavailable: rclone missing or remote '$GDRIVE_REMOTE' not configured/unreachable"
+  FAILED=1
+fi
+
+if [ "$FAILED" -eq 0 ]; then
+  ts_now > "$DAILY_OK_FILE" 2>/dev/null || true
+  rm -f "$DAILY_ERROR_FILE" 2>/dev/null || true
 fi
 
 exit "$FAILED"

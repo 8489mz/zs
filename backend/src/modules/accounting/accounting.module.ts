@@ -2,6 +2,7 @@ import { InstallmentInterestSchedulerService } from './services/installment-inte
 import { Global, Module } from '@nestjs/common';
 import { DatabaseModule } from '../../database/database.module';
 import { AuthFoundationModule } from '../../core/auth/auth.module';
+import { HealthModule } from '../../core/health/health.module';
 import { TenantAccountingFoundationPort } from '../../common/utils/tenant-accounting-foundation.port';
 import { AccountingController } from './accounting.controller';
 import { AccountingPostingService } from './accounting-posting.service';
@@ -26,7 +27,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
 
 @Global()
 @Module({
-  imports: [DatabaseModule, AuthFoundationModule],
+  imports: [DatabaseModule, AuthFoundationModule, HealthModule],
   controllers: [AccountingController, ArCollectionsController],
   providers: [
     InstallmentInterestSchedulerService,

@@ -9,7 +9,7 @@
 # الفحوص:
 #   - عدد الأنوية والرام أقل من المتوقع (المتوقع يُحفظ أول مرة في /etc/zsystems/expected-shape)
 #   - السيرفر عمل restart (أوراكل بتعمل restart لما تغيّر المواصفات أو للصيانة)
-#   - مفيش نسخة احتياطية جديدة من أكتر من 26 ساعة، أو آخر نسخة كتبت ERROR
+#   - مفيش نسخة احتياطية جديدة من أكتر من 26 ساعة، أو فشل النسخة اليومية/الساعية/رفع Drive خلال آخر 24 ساعة
 #   - القرص أكتر من 85%
 #   - الباك إند أو قاعدة البيانات مش شغالين
 #
@@ -24,6 +24,10 @@ EXPECTED_FILE="/etc/zsystems/expected-shape"
 TELEGRAM_FILE="/etc/zsystems/telegram.env"
 BACKUP_DIR="/var/backups/zsystems"
 BACKUP_LOG="$BACKUP_DIR/backup.log"
+DAILY_OK_FILE="$BACKUP_DIR/.last-daily-ok"
+GDRIVE_OK_FILE="$BACKUP_DIR/.last-gdrive-ok"
+DAILY_ERROR_FILE="$BACKUP_DIR/.last-daily-error"
+HOURLY_ERROR_FILE="$BACKUP_DIR/.last-hourly-error"
 HOST_LABEL="$(hostname) ($(curl -s -m 5 https://ifconfig.me 2>/dev/null || echo '?'))"
 
 CPUS=$(nproc)
@@ -65,12 +69,52 @@ if [ "$MODE" = "reboot" ]; then
   INFO+=("السيرفر عمل restart الساعة $(uptime -s). لو إنت ماعملتوش، يبقى أوراكل (صيانة أو تغيير مواصفات).")
 fi
 
-# 3. Backup freshness
-LATEST=$(find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'zsystems_backup_*' -o -name 'zsystems_db_*.sql.gz' \) -mmin -1560 -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2-)
+# 3. Backup freshness + status-file & 24h error window (immune to hourly log volume)
+LATEST=$(find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'zsystems_backup_*' -o -name 'zsystems_db_*.sql.gz*' \) -mmin -1560 -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)
 if [ -z "$LATEST" ]; then
-  ALERTS+=("مفيش نسخة احتياطية جديدة من أكتر من 26 ساعة. راجع ${BACKUP_LOG}")
-elif [ -r "$BACKUP_LOG" ] && tail -n 15 "$BACKUP_LOG" | grep -q "ERROR"; then
-  ALERTS+=("آخر نسخة احتياطية فيها خطأ: $(tail -n 15 "$BACKUP_LOG" | grep ERROR | tail -1 | cut -c1-200)")
+  ALERTS+=("مفيش نسخة احتياطية يومية جديدة من أكتر من 26 ساعة. راجع ${BACKUP_LOG}")
+fi
+
+BACKUP_ERR_REPORTED=0
+if [ -s "$DAILY_ERROR_FILE" ]; then
+  DAILY_ERR_LINE=$(head -n 1 "$DAILY_ERROR_FILE" | cut -c1-220)
+  ALERTS+=("فشل في آخر نسخة يومية: ${DAILY_ERR_LINE}")
+  BACKUP_ERR_REPORTED=1
+fi
+
+if [ -s "$HOURLY_ERROR_FILE" ]; then
+  HOURLY_ERR_LINE=$(head -n 1 "$HOURLY_ERROR_FILE" | cut -c1-220)
+  ALERTS+=("فشل في آخر نسخة ساعية: ${HOURLY_ERR_LINE}")
+  BACKUP_ERR_REPORTED=1
+fi
+
+if [ -f "$GDRIVE_OK_FILE" ]; then
+  if [ -z "$(find "$GDRIVE_OK_FILE" -mmin -1560 -print -quit 2>/dev/null)" ]; then
+    ALERTS+=("آخر رفع ناجح إلى Google Drive أقدم من 26 ساعة — راجع rclone وتوكن OAuth في ${BACKUP_LOG}")
+  fi
+fi
+
+# Fallback 24h scan of backup.log (ISO-8601 UTC lines) in case backup exited before writing status files.
+if [ "$BACKUP_ERR_REPORTED" -eq 0 ] && [ -r "$BACKUP_LOG" ]; then
+  CUTOFF_ISO=$(date -u -d '24 hours ago' +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || true)
+  DAILY_OK_ISO=""
+  [ -r "$DAILY_OK_FILE" ] && DAILY_OK_ISO=$(tr -d '[:space:]' < "$DAILY_OK_FILE" 2>/dev/null || true)
+  if [ -n "$CUTOFF_ISO" ]; then
+    EFFECTIVE_CUTOFF="$CUTOFF_ISO"
+    if [ -n "$DAILY_OK_ISO" ] && [[ "$DAILY_OK_ISO" > "$EFFECTIVE_CUTOFF" ]]; then
+      EFFECTIVE_CUTOFF="$DAILY_OK_ISO"
+    fi
+    RECENT_ERR=$(awk -v cutoff="$EFFECTIVE_CUTOFF" '
+      /ERROR/ && match($0, /^\[[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\]/) {
+        ts = substr($0, 2, 20)
+        if (ts >= cutoff) last = $0
+      }
+      END { print last }
+    ' "$BACKUP_LOG" 2>/dev/null)
+    if [ -n "$RECENT_ERR" ]; then
+      ALERTS+=("خطأ في سجل النسخ الاحتياطي خلال آخر 24 ساعة: $(printf '%s' "$RECENT_ERR" | cut -c1-220)")
+    fi
+  fi
 fi
 
 # 3-b. Hourly backup freshness (DEPLOY-7). Only checked on a server where hourly backups are

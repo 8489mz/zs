@@ -20,6 +20,7 @@ import { RequestContextInterceptor } from './common/interceptors/request-context
 import { ResponseMetadataInterceptor } from './common/interceptors/response-metadata.interceptor';
 import { requestValidationPipe } from './common/pipes/request-validation.pipe';
 import { buildCorsOriginCallback } from './common/utils/cors-options.util';
+import { TelegramAlertsService } from './core/alerts/telegram-alerts.service';
 import { LoggerService } from './core/logging/logger.service';
 import { isDesktopRuntimeMode } from './config/app-mode';
 import { JSON_BODY_LIMIT } from './config/http-limits';
@@ -146,7 +147,13 @@ async function bootstrap(): Promise<void> {
   app.use(compression({ threshold: 1024 }));
 
   app.useGlobalPipes(requestValidationPipe);
-  app.useGlobalFilters(new GlobalExceptionFilter(logger));
+  let telegramAlerts: TelegramAlertsService | undefined;
+  try {
+    telegramAlerts = app.get(TelegramAlertsService, { strict: false });
+  } catch {
+    telegramAlerts = undefined;
+  }
+  app.useGlobalFilters(new GlobalExceptionFilter(logger, telegramAlerts));
   // PERF-1 (ARCHITECTURE_INVARIANTS.md §2.6): no global ClassSerializerInterceptor. Every response
   // here is a plain Kysely row/object (no @Exclude/@Expose on any response class), so it only deep-
   // copied each payload through class-transformer — measured ~100ms of blocked event loop per

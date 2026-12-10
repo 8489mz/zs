@@ -1,7 +1,9 @@
-import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
+import { escapeHtml } from '../../../common/utils/escape-html';
+import { TelegramAlertsService } from '../../../core/alerts/telegram-alerts.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AccountingPostingService } from '../accounting-posting.service';
 import { AccountingTenantFoundationService } from '../accounting-tenant-foundation.service';
@@ -36,11 +38,17 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
   /** إعادة المحاولة سريعة عمداً: الفترة المحاسبية قد تُقفل، وقيدٌ متأخر لا يُرحَّل في شهره. */
   private static readonly RETRY_INTERVAL_MS = 5 * 60 * 1000;
   private static readonly RETRY_BATCH = 50;
+  static readonly ALERT_ATTEMPT_THRESHOLD = 3;
+  static readonly MAX_AUTO_RETRY_ATTEMPTS = 10;
+  private static readonly MAX_ALERTED_IDS = 5000;
+  private static readonly PERMANENT_ERROR_PREFIX = 'No retry handler for source type';
+  private readonly alertedFailureIds = new Set<number>();
 
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly foundation: AccountingTenantFoundationService,
     private readonly posting: AccountingPostingService,
+    @Optional() private readonly telegramAlerts?: TelegramAlertsService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -111,10 +119,22 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
     if (this.isRetrying) return { attempted: 0, recovered: 0 };
     this.isRetrying = true;
     try {
+      const permanentPattern = `${AccountingRecoveryService.PERMANENT_ERROR_PREFIX}%`;
       const pending = await this.db
         .selectFrom('accounting_posting_failures')
         .select(['id', 'tenant_id', 'account_id', 'source_type', 'source_id', 'attempts'])
         .where('resolved_at', 'is', null)
+        .where('attempts', '<', AccountingRecoveryService.MAX_AUTO_RETRY_ATTEMPTS)
+        .where(sql<boolean>`error_message NOT LIKE ${permanentPattern}`)
+        .where(
+          sql<boolean>`(
+            attempts < ${AccountingRecoveryService.ALERT_ATTEMPT_THRESHOLD}
+            OR (attempts < 6 AND last_attempt_at <= NOW() - INTERVAL '30 minutes')
+            OR (attempts >= 6 AND last_attempt_at <= NOW() - INTERVAL '6 hours')
+          )`,
+        )
+        .orderBy('attempts', 'asc')
+        .orderBy('first_failed_at', 'asc')
         .orderBy('last_attempt_at', 'asc')
         .limit(AccountingRecoveryService.RETRY_BATCH)
         .execute();
@@ -251,13 +271,28 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
             `.execute(trx);
           });
           recovered += 1;
+          this.alertedFailureIds.delete(Number(row.id));
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
+          const nextAttempts = Number(row.attempts || 0) + 1;
+          const isPermanent = this.isPermanentRetryFailure(message);
           await sql`
             UPDATE accounting_posting_failures
             SET attempts = attempts + 1, last_attempt_at = NOW(), error_message = ${message.slice(0, 2000)}
             WHERE id = ${Number(row.id)}
           `.execute(this.db);
+
+          if (isPermanent || nextAttempts >= AccountingRecoveryService.ALERT_ATTEMPT_THRESHOLD) {
+            this.notifyStuckPostingNonBlocking({
+              failureId: Number(row.id),
+              tenantId: String(row.tenant_id),
+              sourceType: String(row.source_type),
+              sourceId: Number(row.source_id),
+              attempts: nextAttempts,
+              isPermanent,
+              errorMessage: message,
+            });
+          }
         }
       }
 
@@ -267,6 +302,63 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
       return { attempted: pending.length, recovered };
     } finally {
       this.isRetrying = false;
+    }
+  }
+
+  private isPermanentRetryFailure(message: string): boolean {
+    return message.startsWith(AccountingRecoveryService.PERMANENT_ERROR_PREFIX);
+  }
+
+  private notifyStuckPostingNonBlocking(params: {
+    failureId: number;
+    tenantId: string;
+    sourceType: string;
+    sourceId: number;
+    attempts: number;
+    isPermanent: boolean;
+    errorMessage: string;
+  }): void {
+    if (!this.telegramAlerts) return;
+    if (this.alertedFailureIds.has(params.failureId)) return;
+
+    try {
+      if (this.alertedFailureIds.size >= AccountingRecoveryService.MAX_ALERTED_IDS) {
+        const oldest = this.alertedFailureIds.values().next().value;
+        if (oldest !== undefined) {
+          this.alertedFailureIds.delete(oldest);
+        }
+      }
+      this.alertedFailureIds.add(params.failureId);
+
+      const cleanReason = params.errorMessage
+        .replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]')
+        .replace(/\b\d{8,10}:[A-Za-z0-9_-]{30,}\b/g, '[REDACTED_TOKEN]')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 260);
+      const kindLabel = params.isPermanent
+        ? 'خطأ دائم (بلا معالج إعادة محاولة)'
+        : `تعثر متكرر (${params.attempts} محاولات)`;
+      const title = `قيد محاسبي عالق (${escapeHtml(params.sourceType)} #${params.sourceId})`;
+      const body = [
+        `المنشأة: <code>${escapeHtml(params.tenantId)}</code>`,
+        `المصدر: <code>${escapeHtml(params.sourceType)}</code> — رقم: <code>${params.sourceId}</code>`,
+        `الحالة: <b>${escapeHtml(kindLabel)}</b>`,
+        `السبب: <code>${escapeHtml(cleanReason)}</code>`,
+        `الصف محفوظ في <code>accounting_posting_failures</code> (معرّف <code>${params.failureId}</code>) للمراجعة ولم يُحذف.`,
+      ].join('\n');
+
+      const pending = this.telegramAlerts.sendIncidentAlert(title, body, params.isPermanent ? 'critical' : 'warning', {
+        failureId: params.failureId,
+        tenantId: escapeHtml(params.tenantId),
+        sourceType: escapeHtml(params.sourceType),
+        sourceId: params.sourceId,
+        attempts: params.attempts,
+        permanent: params.isPermanent,
+      });
+      void Promise.resolve(pending).catch(() => undefined);
+    } catch {
+      // non-blocking
     }
   }
 

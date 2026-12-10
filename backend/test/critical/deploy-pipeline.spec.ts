@@ -494,6 +494,50 @@ function testAutoDeploy(): void {
   assert.equal(invariants.split('INV-AUTO-DEPLOY').length - 1, 1, 'the invariant entry must exist exactly once');
 }
 
+// DEPLOY-13: backup & watch scripts never fail silently on rclone/Drive or log eviction.
+function testBackupAndWatchAlertHardening(): void {
+  assert.ok(
+    !/tail\s+-n\s+15\b/.test(watchScript),
+    'zsystems-watch.sh must not rely on tail -n 15 (hourly log lines evict daily errors)',
+  );
+  for (const required of ['.last-daily-error', '.last-hourly-error', '.last-gdrive-ok', '24 hours ago']) {
+    assert.ok(watchScript.includes(required), `zsystems-watch.sh must check ${required}`);
+  }
+
+  for (const required of [
+    '/etc/zsystems/telegram.env',
+    'send_telegram',
+    'record_error',
+    '.last-daily-ok',
+    '.last-gdrive-ok',
+    '.last-daily-error',
+    '.last-hourly-error',
+  ]) {
+    assert.ok(backupScript.includes(required), `zsystems-backup.sh must include ${required}`);
+  }
+  assert.ok(
+    !/WARNING:\s*rclone\b/i.test(backupScript),
+    'zsystems-backup.sh must escalate rclone/Google Drive failures to ERROR, never silent WARNING',
+  );
+  assert.ok(
+    /record_error[^\n]*Google Drive|record_error[^\n]*rclone/i.test(backupScript),
+    'zsystems-backup.sh must alert via record_error when rclone/Google Drive fails',
+  );
+
+  // Syntax-check both scripts with `bash -n` whenever a real bash binary is available
+  // (always runs on Linux CI runners and locally when Git Bash / bash is on PATH).
+  const bashProbe = spawnSync('bash', ['-n'], { input: 'echo ok\n', encoding: 'utf8' });
+  if (bashProbe.status === 0) {
+    for (const [name, content] of [
+      ['deploy/scripts/zsystems-backup.sh', backupScript],
+      ['deploy/scripts/zsystems-watch.sh', watchScript],
+    ] as const) {
+      const check = spawnSync('bash', ['-n'], { input: content, encoding: 'utf8' });
+      assert.equal(check.status, 0, `${name} failed bash -n syntax check:\n${check.stderr || check.stdout}`);
+    }
+  }
+}
+
 function run(): void {
   testNoBuildOnServer();
   testNoLiveDistDeletion();
@@ -507,7 +551,8 @@ function run(): void {
   testSentryFrontendBuildEnv();
   testTelegramAlertsCheck();
   testAutoDeploy();
-  console.log('deploy-pipeline.spec: all deploy and backup invariants hold (DEPLOY-1..DEPLOY-12)');
+  testBackupAndWatchAlertHardening();
+  console.log('deploy-pipeline.spec: all deploy and backup invariants hold (DEPLOY-1..DEPLOY-13)');
 }
 
 try {
