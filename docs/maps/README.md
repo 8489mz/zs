@@ -56,7 +56,7 @@
 | [`ai-copilot`](frontend/ai-copilot.md) | DAG | 9 | 0 | 0 | 0 | ai-copilot |
 | [`approvals`](frontend/approvals.md) | DAG | 8 | 1 | 1 | 1 | approvals, manager-actions |
 | [`apps-store`](frontend/apps-store.md) | DAG | 9 | 1 | 0 | 5 | settings |
-| [`audit`](frontend/audit.md) | DAG | 17 | 1 | 3 | 0 | — |
+| [`audit`](frontend/audit.md) | DAG | 19 | 1 | 3 | 1 | — |
 | [`auth`](frontend/auth.md) | DAG | 15 | 4 | 2 | 6 | sessions, users |
 | [`cash-drawer`](frontend/cash-drawer.md) | DAG | 25 | 1 | 1 | 5 | cash-drawer |
 | [`contracting`](frontend/contracting.md) | DAG | 148 | 35 | 1 | 2 | contracting |
@@ -83,7 +83,7 @@
 | [`saas-admin`](frontend/saas-admin.md) | DAG | 27 | 3 | 1 | 0 | saas-admin, tenant-subscription |
 | [`sales`](frontend/sales.md) | DAG | 73 | 20 | 9 | 13 | sales |
 | [`services`](frontend/services.md) | DAG | 12 | 1 | 1 | 0 | services |
-| [`settings`](frontend/settings.md) | DAG | 176 | 7 | 5 | 19 | settings, tenant-subscription |
+| [`settings`](frontend/settings.md) | DAG | 176 | 7 | 5 | 20 | settings, tenant-subscription |
 | [`storefront`](frontend/storefront.md) | DAG | 134 | 15 | 4 | 7 | bosta, gcc-shipping, storefront |
 | [`suppliers`](frontend/suppliers.md) | DAG | 22 | 3 | 4 | 4 | partners |
 | [`tax-integration`](frontend/tax-integration.md) | DAG | 3 | 0 | 0 | 0 | tax-integration |

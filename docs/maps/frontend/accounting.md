@@ -6,7 +6,7 @@
 - **BE Counterparts:** [accounting](../backend/accounting.md)
 
 ## Key Files & Public Door
-- **Public `index.ts` (3):** `accountingApi`, `accountingRouteModule`, `isCashBankAccount`
+- **Public `index.ts` (6):** `AccountingIntegrityCheck`, `AccountingIntegrityReport`, `accountingApi`, `accountingRouteModule`, `isCashBankAccount`, `runAccountingIntegrityCheck`
 - **Pages (20):** `pages/AccountingAccountsPage.tsx`, `pages/AccountingCashMovementPage.tsx`, `pages/AccountingCostCentersPage.tsx`, `pages/AccountingFinancialSummaryPage.tsx`, `pages/AccountingFiscalYearsPage.tsx`, `pages/AccountingFixedAssetsPage.tsx`, `pages/AccountingForexRevaluationPage.tsx`, `pages/AccountingInventoryValuePage.tsx`, `pages/AccountingJournalEntriesPage.tsx`, `pages/AccountingReceivablesPayablesPage.tsx` *(+10 more)*
 - **API Clients (5):** `api/accounting.api.ts`, `api/ar-collections.api.ts`, `api/cost-centers.api.ts`, `api/fiscal-years.api.ts`, `api/forex.api.ts`
 - **Top Hooks (1):** `hooks/useTrialBalance.ts`
@@ -14,7 +14,7 @@
 
 ## Feature Neighbors
 - **Outbound (1):** `treasury` (2)
-- **Inbound (3):** `cash-drawer` (1), `import-sales` (4), `suppliers` (2)
+- **Inbound (4):** `audit` (1), `cash-drawer` (1), `import-sales` (4), `suppliers` (2)
 
 ## Linked Feature Tests (6)
 - `components/fiscal-years/FiscalPeriodsModal.spec.tsx`, `pages/accounts-balances-column.spec.tsx`, `pages/accounts-chart-labels.spec.tsx`, `pages/je-list-numeric-sort.spec.tsx`, `pages/je-list-tenant-timezone-date.spec.tsx`, `pages/trial-balance.spec.tsx`

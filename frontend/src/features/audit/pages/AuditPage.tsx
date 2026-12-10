@@ -31,6 +31,7 @@ import { queryKeys } from '@/app/query-keys';
 import { resolveCurrentVertical } from '@/shared/verticals/vertical-scope';
 import { CashierFraudRadarSection } from '../components/CashierFraudRadarSection';
 import { TamperAuditTrailTab } from '../components/TamperAuditTrailTab';
+import { AccountingIntegrityCheckCard } from '../components/AccountingIntegrityCheckCard';
 
 export function AuditPage() {
   const { t, i18n } = useTranslation();
@@ -167,6 +168,8 @@ export function AuditPage() {
         />
 
         {copyFeedback ? <div className={copyFeedback.kind === 'error' ? 'warning-box' : 'success-box'}>{copyFeedback.text}</div> : null}
+
+        <AccountingIntegrityCheckCard />
 
         {/* Workspace Tab Switcher */}
         <div
