@@ -1,13 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createTestQueryClient } from '@/test/test-query-client';
 import type { VanActiveTripResponse } from '@/features/delivery-reps/api/van-sales.api';
 import type { DriverPortalUser } from '@/shared/api/delivery-reps.api';
 import type { OfflineOutboxItem } from '@/features/delivery-reps/offline/van-offline-outbox';
 import { VanFailedOutboxBanner } from '@/features/delivery-reps/components/VanFailedOutboxBanner';
 import { useVanShell } from './useVanShell';
-import { SettleTab, useVanSettle } from './useVanSettle';
+import { SettleTab, useVanSettle, type UseVanSettleDeps } from './useVanSettle';
 
 const {
   mockGetPendingOutbox,
@@ -104,7 +104,7 @@ function makeFailedSaleItem(overrides?: Partial<OfflineOutboxItem>): OfflineOutb
   };
 }
 
-function SettleHarness({ showAlert }: { showAlert: ReturnType<typeof vi.fn> }) {
+function SettleHarness({ showAlert }: { showAlert: Mock<UseVanSettleDeps['showAlert']> }) {
   const queryClient = createTestQueryClient();
   const data = {
     hasActiveTrip: true,
@@ -165,7 +165,7 @@ describe('Van Offline Quarantine Settlement Gate & Banner', () => {
     mockGetPendingOutbox.mockResolvedValue([]);
     mockGetFailedOutbox.mockResolvedValue([makeFailedSaleItem()]);
 
-    const showAlert = vi.fn();
+    const showAlert = vi.fn<UseVanSettleDeps['showAlert']>();
     render(<SettleHarness showAlert={showAlert} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'تصفية الرحلة' }));
@@ -196,7 +196,7 @@ describe('Van Offline Quarantine Settlement Gate & Banner', () => {
       errors: ['409 conflict'],
     });
 
-    const showAlert = vi.fn();
+    const showAlert = vi.fn<UseVanSettleDeps['showAlert']>();
     render(<SettleHarness showAlert={showAlert} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'تصفية الرحلة' }));
