@@ -22,6 +22,7 @@ import { CostCenterAllocationsService } from './services/cost-center-allocations
 import { ForexRevaluationService } from './services/forex-revaluation.service';
 import { SaleEditRemediationService } from './services/sale-edit-remediation.service';
 import { AccountingIntegrityService } from './services/accounting-integrity.service';
+import { AccountingIntegritySchedulerService } from './services/accounting-integrity-scheduler.service';
 import { ArCollectionsController } from './ar-collections.controller';
 import { ArCollectionsService } from './services/ar-collections.service';
 
@@ -49,6 +50,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
     ForexRevaluationService,
     SaleEditRemediationService,
     AccountingIntegrityService,
+    AccountingIntegritySchedulerService,
     ArCollectionsService,
   ],
   exports: [
@@ -70,6 +72,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
     ForexRevaluationService,
     SaleEditRemediationService,
     AccountingIntegrityService,
+    AccountingIntegritySchedulerService,
     ArCollectionsService,
   ],
 })

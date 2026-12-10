@@ -8,7 +8,7 @@
 
 | Module | Tier | SCC | Files | Routes | Tables W/R | FE Counterparts |
 | --- | --- | --- | ---: | ---: | --- | --- |
-| [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 125 | 95 | 31/81 | accounting |
+| [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 126 | 95 | 31/81 | accounting |
 | [`activation`](backend/activation.md) | Core (Tier 1) | DAG | 8 | 3 | 6/2 | activation |
 | [`addons`](backend/addons.md) | Secondary | DAG | 5 | 10 | 4/5 | pos, products |
 | [`ai-copilot`](backend/ai-copilot.md) | Secondary | DAG | 13 | 13 | 5/17 | ai-copilot |

@@ -36,7 +36,7 @@ export class AccountingIntegrityService {
     return this.runForTenant(scope.tenantId);
   }
 
-  runForTenant(tenantId: string): Promise<AccountingIntegrityReport> {
+  runForTenant(tenantId: string, dbHandle?: Kysely<Database>): Promise<AccountingIntegrityReport> {
     const cleanTenantId = String(tenantId || '').trim();
     if (!cleanTenantId) {
       throw new Error('An explicit tenant is required for accounting reconciliation');
@@ -46,7 +46,7 @@ export class AccountingIntegrityService {
       return existing;
     }
 
-    const pending = this.executeReadOnlySnapshot(cleanTenantId).finally(() => {
+    const pending = this.executeReadOnlySnapshot(cleanTenantId, dbHandle).finally(() => {
       if (this.inFlightByTenant.get(cleanTenantId) === pending) {
         this.inFlightByTenant.delete(cleanTenantId);
       }
@@ -55,8 +55,12 @@ export class AccountingIntegrityService {
     return pending;
   }
 
-  protected async executeReadOnlySnapshot(tenantId: string): Promise<AccountingIntegrityReport> {
-    return this.db
+  protected async executeReadOnlySnapshot(
+    tenantId: string,
+    dbHandle?: Kysely<Database>,
+  ): Promise<AccountingIntegrityReport> {
+    const targetDb = dbHandle ?? this.db;
+    return targetDb
       .transaction()
       .setIsolationLevel('repeatable read')
       .execute(async (trx) => {
