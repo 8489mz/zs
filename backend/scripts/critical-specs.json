@@ -497,6 +497,7 @@
     "test/critical/tier1-idempotency-coverage-4a.spec.ts",
     "test/critical/accounting-integrity-4b1.spec.ts",
     "test/critical/multi-channel-parity.spec.ts",
+    "test/critical/van-quarantine-and-telegram-security.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }

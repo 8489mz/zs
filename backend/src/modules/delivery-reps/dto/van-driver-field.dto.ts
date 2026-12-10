@@ -11,6 +11,8 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  Max,
+  MaxLength,
   Min,
   ValidateIf,
   ValidateNested,
@@ -405,4 +407,42 @@ export class RecordBreadcrumbDto {
   @IsOptional()
   @IsNumber()
   batteryLevel?: number;
+}
+
+export class ReportOfflineQuarantineDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  clientTxId!: string;
+
+  @IsString()
+  @IsIn(['sale', 'collection', 'return', 'load_requisition'])
+  operationType!: 'sale' | 'collection' | 'return' | 'load_requisition';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  docNo?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  errorMessage?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(100)
+  @Max(599)
+  httpStatus?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  attempts?: number;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['non_retryable_http', 'max_attempts_exceeded', 'legacy_unscoped'])
+  quarantineReason?: 'non_retryable_http' | 'max_attempts_exceeded' | 'legacy_unscoped';
 }

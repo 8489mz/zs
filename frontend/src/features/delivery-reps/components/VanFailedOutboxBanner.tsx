@@ -1,0 +1,207 @@
+import type { OfflineOutboxItem } from '@/features/delivery-reps/offline/van-offline-outbox';
+import { AlertTriangleIcon, RefreshCwIcon } from '@/shared/components/icons/AppIcons';
+
+const TYPE_LABELS: Record<OfflineOutboxItem['type'], string> = {
+  sale: 'فاتورة بيع',
+  collection: 'تحصيل نقدي',
+  return: 'مرتجع ميداني',
+  load_requisition: 'إذن تحميل',
+};
+
+function formatItemSummary(item: OfflineOutboxItem): string {
+  const payload = (item.payload || {}) as Record<string, unknown>;
+  const parts: string[] = [];
+  if (typeof payload.customerName === 'string' && payload.customerName.trim()) {
+    parts.push(payload.customerName.trim());
+  }
+  const amountCandidate = payload.total ?? payload.amount ?? payload.totalAmount ?? payload.paidAmount;
+  const amountNum = Number(amountCandidate);
+  if (Number.isFinite(amountNum) && amountNum > 0) {
+    parts.push(amountNum.toLocaleString('ar-EG', { maximumFractionDigits: 2 }));
+  }
+  return parts.join(' • ');
+}
+
+export interface VanFailedOutboxBannerProps {
+  items: OfflineOutboxItem[];
+  isOnline: boolean;
+  retryingTxId: string | null;
+  onRetryItem: (clientTxId: string) => void | Promise<void>;
+}
+
+export function VanFailedOutboxBanner({
+  items,
+  isOnline,
+  retryingTxId,
+  onRetryItem,
+}: VanFailedOutboxBannerProps) {
+  if (!items || items.length === 0) return null;
+
+  return (
+    <section
+      dir="rtl"
+      aria-label="عمليات أوفلاين متعثرة تحتاج مراجعة"
+      style={{
+        margin: '8px auto 0',
+        width: 'min(calc(100% - 20px), 1260px)',
+        backgroundColor: '#ffffff',
+        border: '1px solid #fecaca',
+        borderInlineStart: '4px solid #dc2626',
+        borderRadius: '12px',
+        padding: '10px 12px',
+        boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+        boxSizing: 'border-box',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+          marginBottom: '8px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          <span
+            style={{
+              width: '28px',
+              height: '28px',
+              borderRadius: '8px',
+              backgroundColor: '#fee2e2',
+              color: '#dc2626',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <AlertTriangleIcon size={15} color="#dc2626" />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#991b1b', lineHeight: 1.3 }}>
+              {`توجد ${items.length} عملية أوفلاين متعثّرة محجورة قبل التسوية`}
+            </div>
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+              لا يمكن إغلاق أو تصفية الرحلة قبل إعادة محاولة هذه العمليات أو مراجعة الإدارة.
+            </div>
+          </div>
+        </div>
+        <span
+          style={{
+            backgroundColor: '#fee2e2',
+            color: '#991b1b',
+            borderRadius: '999px',
+            padding: '2px 9px',
+            fontSize: '11px',
+            fontWeight: 800,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {`${items.length} متعثّرة`}
+        </span>
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
+          maxHeight: '210px',
+          overflowY: 'auto',
+        }}
+      >
+        {items.map((item) => {
+          const isItemRetrying = retryingTxId === item.clientTxId;
+          const summary = formatItemSummary(item);
+          const errorText = item.lastError || item.errorMessage || 'تعذر ترحيل العملية إلى الخادم';
+          const typeLabel = TYPE_LABELS[item.type] || item.type;
+
+          return (
+            <div
+              key={item.clientTxId}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                padding: '8px 10px',
+                backgroundColor: '#fffafa',
+                border: '1px solid #fee2e2',
+                borderRadius: '8px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ minWidth: 0, flex: '1 1 200px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <span
+                    style={{
+                      backgroundColor: '#fef2f2',
+                      border: '1px solid #fecaca',
+                      color: '#b91c1c',
+                      borderRadius: '6px',
+                      padding: '1px 6px',
+                      fontSize: '10.5px',
+                      fontWeight: 800,
+                    }}
+                  >
+                    {typeLabel}
+                  </span>
+                  <span style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace' }}>
+                    {item.docNo || item.clientTxId}
+                  </span>
+                  {summary && (
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#475569' }}>
+                      {summary}
+                    </span>
+                  )}
+                </div>
+                <div
+                  style={{
+                    fontSize: '11px',
+                    color: '#991b1b',
+                    marginTop: '3px',
+                    lineHeight: 1.4,
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {errorText}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={!isOnline || isItemRetrying}
+                onClick={() => void onRetryItem(item.clientTxId)}
+                style={{
+                  backgroundColor: '#170e5e',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '7px',
+                  padding: '6px 12px',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: !isOnline || isItemRetrying ? 'not-allowed' : 'pointer',
+                  opacity: !isOnline || isItemRetrying ? 0.6 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <RefreshCwIcon
+                  size={12}
+                  color="#ffffff"
+                  style={{ animation: isItemRetrying ? 'vanSpin 0.8s linear infinite' : 'none' }}
+                />
+                <span>{isItemRetrying ? 'جاري المحاولة...' : 'إعادة المحاولة'}</span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

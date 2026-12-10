@@ -23,6 +23,36 @@ function makeRejectedError(message: string, res: unknown): Error & { status?: nu
   return err;
 }
 
+function notifyQuarantinedItemNonBlocking(params: {
+  item: OfflineOutboxItem;
+  errorMessage: string;
+  httpStatus?: number;
+  attempts?: number;
+  quarantineReason: 'non_retryable_http' | 'max_attempts_exceeded';
+}): void {
+  if (isCloudBrowserWanOffline()) return;
+  if (typeof vanSalesApi.reportOfflineQuarantine !== 'function') return;
+  const safeStatus =
+    typeof params.httpStatus === 'number' && params.httpStatus >= 100 && params.httpStatus <= 599
+      ? params.httpStatus
+      : undefined;
+  try {
+    void Promise.resolve(
+      vanSalesApi.reportOfflineQuarantine({
+        clientTxId: params.item.clientTxId,
+        operationType: params.item.type,
+        docNo: params.item.docNo,
+        errorMessage: String(params.errorMessage || '').slice(0, 500),
+        httpStatus: safeStatus,
+        attempts: params.attempts,
+        quarantineReason: params.quarantineReason,
+      }),
+    ).catch(() => undefined);
+  } catch {
+    // Fire-and-forget: never block or fail offline synchronization
+  }
+}
+
 let isSyncInProgress = false;
 
 export const vanSyncEngine = {
@@ -129,23 +159,38 @@ export const vanSyncEngine = {
           }
 
           if (typeof vanOfflineDb.recordSyncFailure === 'function') {
+            const nonRetryable = isTerminalSyncStatus(httpStatus);
             const failure = await vanOfflineDb.recordSyncFailure(item.clientTxId, {
               errorMessage: msg,
               httpStatus,
-              nonRetryable: isTerminalSyncStatus(httpStatus),
+              nonRetryable,
             });
             if (failure?.quarantined) {
               quarantinedCount++;
+              notifyQuarantinedItemNonBlocking({
+                item,
+                errorMessage: msg,
+                httpStatus,
+                attempts: failure.attempts,
+                quarantineReason: nonRetryable ? 'non_retryable_http' : 'max_attempts_exceeded',
+              });
             }
           } else {
             await vanOfflineDb.markSyncFailed(item.clientTxId, msg);
             quarantinedCount++;
+            notifyQuarantinedItemNonBlocking({
+              item,
+              errorMessage: msg,
+              httpStatus,
+              attempts: Number(item.attempts || 0) + 1,
+              quarantineReason: 'non_retryable_http',
+            });
           }
         }
       }
 
-      // Notify window of sync completion to refresh queries
-      if (typeof window !== 'undefined' && syncedCount > 0) {
+      // Notify window of sync completion or newly quarantined items to refresh UI immediately
+      if (typeof window !== 'undefined' && (syncedCount > 0 || quarantinedCount > 0)) {
         window.dispatchEvent(
           new CustomEvent('van-offline-sync-completed', {
             detail: { syncedCount, failedCount, quarantinedCount },

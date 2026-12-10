@@ -356,4 +356,20 @@ export const vanDriverCoreApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  reportOfflineQuarantine: async (payload: {
+    clientTxId: string;
+    operationType: 'sale' | 'collection' | 'return' | 'load_requisition';
+    docNo?: string;
+    errorMessage?: string;
+    httpStatus?: number;
+    attempts?: number;
+    quarantineReason?: 'non_retryable_http' | 'max_attempts_exceeded' | 'legacy_unscoped';
+  }): Promise<{ ok: boolean; notified?: boolean; deduplicated?: boolean }> => {
+    return http('/api/driver-portal/van-sales/offline-quarantine-alert', {
+      method: 'POST',
+      headers: getDriverAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+  },
 };

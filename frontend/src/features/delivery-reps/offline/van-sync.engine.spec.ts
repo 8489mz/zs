@@ -125,6 +125,11 @@ describe('Live Van Sales Offline DB & Sync Engine (P0-2)', () => {
     vi.restoreAllMocks();
     clearAllSessions();
     vanOfflineDb.__resetDbForTests();
+    vi.spyOn(vanSalesApi, 'reportOfflineQuarantine').mockResolvedValue({
+      ok: true,
+      notified: true,
+      deduplicated: false,
+    });
     Object.defineProperty(window, 'indexedDB', {
       configurable: true,
       writable: true,
@@ -360,5 +365,50 @@ describe('Live Van Sales Offline DB & Sync Engine (P0-2)', () => {
     const stillPending = await vanOfflineDb.getPendingOutbox();
     expect(stillPending).toHaveLength(1);
     expect(stillPending[0].attempts).toBe(0);
+  });
+
+  it('dispatches sync event even when syncedCount=0 and fires non-blocking quarantine alert on failure', async () => {
+    setDriverSession('tenant-alpha', 10, 'مندوب اختبار');
+    const created = await vanOfflineDb.recordOfflineSale({
+      tripId: 109,
+      customerId: 7,
+      customerName: 'عميل حجر',
+      items: [{ productId: 2, qty: 1, unitPrice: 80 }],
+      paymentMethod: 'cash',
+    });
+
+    const err409 = new Error('Stock mismatch conflict') as Error & { status: number };
+    err409.status = 409;
+    vi.spyOn(vanSalesApi, 'executeSale').mockRejectedValueOnce(err409);
+
+    // Even if the quarantine alert endpoint rejects, syncAll must complete cleanly
+    const alertSpy = vi
+      .spyOn(vanSalesApi, 'reportOfflineQuarantine')
+      .mockRejectedValueOnce(new Error('Alert endpoint temporarily unavailable'));
+
+    const events: Array<{ syncedCount: number; failedCount: number; quarantinedCount: number }> = [];
+    const listener = (e: Event) => {
+      events.push((e as CustomEvent).detail);
+    };
+    window.addEventListener('van-offline-sync-completed', listener);
+
+    try {
+      const res = await vanSyncEngine.syncAll();
+      expect(res.syncedCount).toBe(0);
+      expect(res.failedCount).toBe(1);
+      expect(res.quarantinedCount).toBe(1);
+      expect(events).toEqual([{ syncedCount: 0, failedCount: 1, quarantinedCount: 1 }]);
+      expect(alertSpy).toHaveBeenCalledTimes(1);
+      expect(alertSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          clientTxId: created.clientTxId,
+          operationType: 'sale',
+          httpStatus: 409,
+          quarantineReason: 'non_retryable_http',
+        }),
+      );
+    } finally {
+      window.removeEventListener('van-offline-sync-completed', listener);
+    }
   });
 });

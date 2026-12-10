@@ -18,6 +18,7 @@ import { VanPreSalesService } from './services/van-pre-sales.service';
 import { VanPromotionsService } from './services/van-promotions.service';
 import { VanRoutesService } from './services/van-routes.service';
 import { VanFieldExecutionService } from './services/van-field-execution.service';
+import { VanOfflineQuarantineAlertService } from './services/van-offline-quarantine-alert.service';
 import { SubmitLoadRequisitionDto } from './dto/submit-load-requisition.dto';
 import { CreatePreSalesOrderDto } from './services/van-pre-sales/van-pre-sales-types';
 import {
@@ -43,6 +44,7 @@ import {
   RecordTripExpenseDto,
   RecordVisitInventoryDto,
   RecordVisitNoSaleDto,
+  ReportOfflineQuarantineDto,
 } from './dto/van-driver-field.dto';
 import { RecordFuelLogDto, RecordOilChangeDto } from './dto/van-fleet.dto';
 import { RejectWithReasonDto } from './dto/van-trips.dto';
@@ -68,6 +70,7 @@ export class VanSalesController {
     private readonly vanRoutesService: VanRoutesService,
     private readonly vanFieldExecutionService: VanFieldExecutionService,
     @Optional() private readonly idempotencyService?: IdempotencyService,
+    @Optional() private readonly quarantineAlertService?: VanOfflineQuarantineAlertService,
   ) {
     this.preSalesSlice = new VanSalesDriverPreSalesSlice(this.vanPreSalesService, this.verifyDriver.bind(this));
     this.tripsSettleSlice = new VanSalesDriverTripsSettleSlice(
@@ -459,5 +462,17 @@ export class VanSalesController {
   @Post('breadcrumbs')
   async recordBreadcrumb(@Headers('authorization') authHeader: string, @Body() body: RecordBreadcrumbDto) {
     return this.driverField.recordBreadcrumb(authHeader, body);
+  }
+
+  @Post('offline-quarantine-alert')
+  async reportOfflineQuarantine(
+    @Headers('authorization') authHeader: string,
+    @Body() body: ReportOfflineQuarantineDto,
+  ) {
+    const driver = await this.verifyDriver(authHeader);
+    if (!this.quarantineAlertService) {
+      return { ok: true, notified: false, deduplicated: false };
+    }
+    return this.quarantineAlertService.reportQuarantine(driver, body);
   }
 }

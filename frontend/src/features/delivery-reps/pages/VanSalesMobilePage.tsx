@@ -19,6 +19,7 @@ import { InventoryTab, RequisitionsTab, TransferModal, DamagedSwapModal, useVanI
 import { CollectionTab, CollectionReceiptModal, useVanCollection } from '@/features/delivery-reps/pages/van-sales-mobile/useVanCollection';
 import { SettleTab, SettlementReceiptModal, TripExpenseModal, TripPackagingModal, useVanSettle } from '@/features/delivery-reps/pages/van-sales-mobile/useVanSettle';
 import { TopNav, BottomNav } from '@/features/delivery-reps/pages/van-sales-mobile/VanMobileNav';
+import { VanFailedOutboxBanner } from '@/features/delivery-reps/components/VanFailedOutboxBanner';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { isVanRepShell } from '@/lib/van-rep-shell';
 
@@ -33,6 +34,9 @@ export default function VanSalesMobilePage() {
     isOnline,
     pendingSyncCount,
     setPendingSyncCount,
+    failedOutboxItems,
+    retryingTxId,
+    handleRetryFailedOutboxItem,
     isSyncing,
     setIsSyncing,
     handleLogout,
@@ -363,6 +367,14 @@ export default function VanSalesMobilePage() {
           )}
         </div>
       )}
+
+      {/* Quarantined / Failed Offline Outbox Banner */}
+      <VanFailedOutboxBanner
+        items={failedOutboxItems}
+        isOnline={isOnline}
+        retryingTxId={retryingTxId}
+        onRetryItem={handleRetryFailedOutboxItem}
+      />
 
       {/* Alert Banner */}
       {alert && (

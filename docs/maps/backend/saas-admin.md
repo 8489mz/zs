@@ -25,5 +25,5 @@
 - **Outbound (2):** `settings` (6), `storefront` (2)
 - **Inbound (1):** `public` (4)
 
-## Linked Critical Tests (14)
-- `api-docs.spec.ts`, `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `delivery-reps-retail-self-install.spec.ts`, `developer-master-password.spec.ts`, `diagnostics-upload-hardening.spec.ts`, `dto-tail-rest.spec.ts`, `pos-plan-sync-module-durability.spec.ts`, `pos-retail-feature-gate.spec.ts`, `saas-admin-impersonation.spec.ts`, `settlement-allocations-delete-order.spec.ts`, `tenant-boundary.spec.ts` *(+2 more)*
+## Linked Critical Tests (15)
+- `api-docs.spec.ts`, `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `delivery-reps-retail-self-install.spec.ts`, `developer-master-password.spec.ts`, `diagnostics-upload-hardening.spec.ts`, `dto-tail-rest.spec.ts`, `pos-plan-sync-module-durability.spec.ts`, `pos-retail-feature-gate.spec.ts`, `saas-admin-impersonation.spec.ts`, `settlement-allocations-delete-order.spec.ts`, `tenant-boundary.spec.ts` *(+3 more)*

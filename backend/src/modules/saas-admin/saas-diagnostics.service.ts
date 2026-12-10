@@ -292,9 +292,9 @@ export class SaasDiagnosticsService {
     errorCount500: number;
     samples: string[];
   }) {
-    // 1. Direct Telegram Bot notification
-    const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '8654604814:AAE4kT0_AlTsmVe_2mu17_-g_lpWy3nqtac';
-    const telegramChatId = process.env.TELEGRAM_CHAT_ID?.trim() || '6553830927';
+    // 1. Direct Telegram Bot notification (env-only; fail-soft no-op when unconfigured)
+    const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
+    const telegramChatId = process.env.TELEGRAM_CHAT_ID?.trim() || '';
 
     if (telegramToken && telegramChatId) {
       try {

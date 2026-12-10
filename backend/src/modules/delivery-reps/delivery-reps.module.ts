@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../../core/audit/audit.module';
+import { HealthModule } from '../../core/health/health.module';
 import { DeliveryRepsController } from './delivery-reps.controller';
 import { DriverPortalController } from './driver-portal.controller';
 import { VanSalesController } from './van-sales.controller';
@@ -16,6 +17,7 @@ import { VanPreSalesService } from './services/van-pre-sales.service';
 import { VanFraudRadarService } from './services/van-fraud-radar.service';
 import { VanPromotionsService } from './services/van-promotions.service';
 import { VanFieldExecutionService } from './services/van-field-execution.service';
+import { VanOfflineQuarantineAlertService } from './services/van-offline-quarantine-alert.service';
 
 import { DatabaseModule } from '../../database/database.module';
 import { AccountingModule } from '../accounting/accounting.module';
@@ -23,7 +25,7 @@ import { SalesModule } from '../sales/sales.module';
 import { SettingsModule } from '../settings/settings.module';
 
 @Module({
-  imports: [AuditModule, DatabaseModule, AccountingModule, SalesModule, SettingsModule],
+  imports: [AuditModule, DatabaseModule, HealthModule, AccountingModule, SalesModule, SettingsModule],
   controllers: [DeliveryRepsController, DriverPortalController, VanSalesController, VanSalesAdminController],
   providers: [
     DeliveryRepsService,
@@ -38,6 +40,7 @@ import { SettingsModule } from '../settings/settings.module';
     VanFraudRadarService,
     VanPromotionsService,
     VanFieldExecutionService,
+    VanOfflineQuarantineAlertService,
   ],
   exports: [
     DeliveryRepsService,
@@ -52,6 +55,7 @@ import { SettingsModule } from '../settings/settings.module';
     VanFraudRadarService,
     VanPromotionsService,
     VanFieldExecutionService,
+    VanOfflineQuarantineAlertService,
   ],
 })
 export class DeliveryRepsModule {}

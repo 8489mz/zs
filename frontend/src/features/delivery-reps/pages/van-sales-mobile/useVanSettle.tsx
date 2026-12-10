@@ -237,18 +237,43 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                     }
 
                     // Security Invariant: Outbox Zero-Debt Settlement Gate
-                    // Block trip settlement if there are unsynced sales or collections in local storage
+                    // Block trip settlement if there are unsynced OR quarantined (failed) sales/collections in local storage
                     try {
-                      const pendingOutbox = await vanOfflineDb.getPendingOutbox();
+                      const readFailedOutbox = async () =>
+                        typeof vanOfflineDb.getFailedOutbox === 'function'
+                          ? await vanOfflineDb.getFailedOutbox()
+                          : [];
+
+                      const [pendingOutbox, initialFailedOutbox] = await Promise.all([
+                        vanOfflineDb.getPendingOutbox(),
+                        readFailedOutbox(),
+                      ]);
+
                       if (pendingOutbox && pendingOutbox.length > 0) {
                         showAlert('warning', `توجد ${pendingOutbox.length} حركة مبيعات أو تحصيل معلقة في ذاكرة الهاتف. جاري محاولة المزامنة مع السيرفر أولاً...`);
                         await vanSyncEngine.syncAll();
-                        const remaining = await vanOfflineDb.getPendingOutbox();
-                        if (remaining && remaining.length > 0) {
-                          showAlert('error', `تعذر إتمام التصفية: توجد ${remaining.length} حركة بيع أو تحصيل معلقة لم يتم ترحيلها للسيرفر بعد. يرجى التأكد من اتصال الإنترنت ثم الضغط على "مزامنة العمليات المعلقة" قبل تسليم العهدة.`);
+                        const [remainingPending, remainingFailed] = await Promise.all([
+                          vanOfflineDb.getPendingOutbox(),
+                          readFailedOutbox(),
+                        ]);
+                        if (remainingFailed && remainingFailed.length > 0) {
+                          showAlert(
+                            'error',
+                            `لا يمكن إغلاق أو تصفية الرحلة: توجد ${remainingFailed.length} عملية متعثّرة لم يتم ترحيلها للسيرفر. يرجى إعادة محاولتها من شريط العمليات المتعثّرة أو التواصل مع الإدارة قبل التسوية.`,
+                          );
+                          return;
+                        }
+                        if (remainingPending && remainingPending.length > 0) {
+                          showAlert('error', `تعذر إتمام التصفية: توجد ${remainingPending.length} حركة بيع أو تحصيل معلقة لم يتم ترحيلها للسيرفر بعد. يرجى التأكد من اتصال الإنترنت ثم الضغط على "مزامنة العمليات المعلقة" قبل تسليم العهدة.`);
                           return;
                         }
                         showAlert('success', __t('delivery_reps.van_sales_mobile_page.s180', __t('delivery_reps.van_sales_mobile_page.s180', "تمت مزامنة العمليات المعلقة بنجاح، جاري استكمال تصفية اليومية...")));
+                      } else if (initialFailedOutbox && initialFailedOutbox.length > 0) {
+                        showAlert(
+                          'error',
+                          `لا يمكن إغلاق أو تصفية الرحلة: توجد ${initialFailedOutbox.length} عملية متعثّرة لم يتم ترحيلها للسيرفر. يرجى إعادة محاولتها من شريط العمليات المتعثّرة أو التواصل مع الإدارة قبل التسوية.`,
+                        );
+                        return;
                       }
                     } catch (err) {
                       console.warn('[SettlementGate] Outbox verification error:', err);
