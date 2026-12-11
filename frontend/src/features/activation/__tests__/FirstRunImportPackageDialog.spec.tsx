@@ -17,30 +17,50 @@ describe('FirstRunImportPackageDialog (Electron First-Run)', () => {
 
   it('previews .zsbak, imports tenant while keeping license intact, and triggers onImportCompleted', async () => {
     vi.mocked(activationApi.previewPackage).mockResolvedValue({
+      ok: true,
       preview: {
+        format: 'ZSBAK2',
+        createdAt: '2026-12-11T12:00:00.000Z',
+        source: 'cloud',
+        targetTenantId: 'default',
+        mode: 'desktop',
         canImport: true,
-        formatVersion: 2,
-        encrypted: false,
         sourceTenant: { id: 'cloud-1', slug: 'cloud-shop', businessName: 'شركة السحابة' },
         rows: 310,
         tables: 24,
         recommendedStrategy: 'preserve',
         collidingTables: [],
         sensitiveConflicts: [],
-        migration: { status: 'exact', packageHead: '2040000000456', targetHead: '2040000000456' },
+        migration: {
+          status: 'exact',
+          packageLatest: '2040000000456',
+          packageCount: 456,
+          targetLatest: '2040000000456',
+          targetCount: 456,
+        },
         warnings: [],
       },
     });
     vi.mocked(activationApi.importPackage).mockResolvedValue({
       ok: true,
       report: {
+        ok: true,
         sourceTenant: { id: 'cloud-1', slug: 'cloud-shop', businessName: 'شركة السحابة' },
-        targetTenantId: 'default',
         tables: 24,
         rows: 310,
-        offlineIdBlock: 1000000000,
+        warnings: [],
         strategyUsed: 'preserve',
-        integrity: { checked: true, passed: true, drifts: 0, checksCount: 25 },
+        integrity: { checked: true, passed: true, drifts: 0, checksCount: 25, failedChecks: [] },
+      },
+      status: {
+        deploymentMode: 'desktop',
+        activationRequired: false,
+        activated: true,
+        setupRequired: false,
+        machineId: 'M-1',
+        customerName: 'شركة السحابة',
+        activatedAt: '2026-12-11T00:00:00.000Z',
+        expiresAt: null,
       },
     });
 

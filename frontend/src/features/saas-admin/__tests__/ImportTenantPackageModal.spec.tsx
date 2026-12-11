@@ -19,30 +19,41 @@ describe('ImportTenantPackageModal (SuperAdmin)', () => {
 
   it('pre-fills slug/businessName from preview and creates a new tenant atomically from Electron .zsbak', async () => {
     vi.mocked(saasAdminApi.previewTenantPackage).mockResolvedValue({
+      ok: true,
       preview: {
+        format: 'ZSBAK2',
+        createdAt: '2026-12-11T12:00:00.000Z',
+        source: 'desktop',
+        targetTenantId: 'new-tenant',
+        mode: 'cloud',
         canImport: true,
-        formatVersion: 2,
-        encrypted: false,
         sourceTenant: { id: 'default', slug: 'default', businessName: 'متجر الريادة', planId: 'plan_ultimate' },
         rows: 740,
         tables: 34,
         recommendedStrategy: 'remap',
         collidingTables: ['sales', 'customers'],
         sensitiveConflicts: [],
-        migration: { status: 'exact', packageHead: '2040000000456', targetHead: '2040000000456' },
+        migration: {
+          status: 'exact',
+          packageLatest: '2040000000456',
+          packageCount: 456,
+          targetLatest: '2040000000456',
+          targetCount: 456,
+        },
         warnings: [],
       },
     });
     vi.mocked(saasAdminApi.importNewTenantPackage).mockResolvedValue({
+      ok: true,
       tenant: { id: 'riyada-cloud', slug: 'shop-migrated', businessName: 'متجر الريادة' },
       report: {
+        ok: true,
         sourceTenant: { id: 'default', slug: 'default', businessName: 'متجر الريادة' },
-        targetTenantId: 'riyada-cloud',
         tables: 34,
         rows: 740,
-        offlineIdBlock: 2000000000,
+        warnings: [],
         strategyUsed: 'remap',
-        integrity: { checked: true, passed: true, drifts: 0, checksCount: 25 },
+        integrity: { checked: true, passed: true, drifts: 0, checksCount: 25, failedChecks: [] },
       },
     });
 
@@ -59,13 +70,18 @@ describe('ImportTenantPackageModal (SuperAdmin)', () => {
           plans={[
             {
               id: 1,
+              code: 'pro_annual',
               name: 'Pro Annual',
               price: 1200,
               currency: 'EGP',
-              billingCycle: 'yearly',
-              durationDays: 365,
-              isActive: true,
-            } as Parameters<typeof ImportTenantPackageModal>[0]['plans'][number],
+              billing_period_months: 12,
+              max_users: null,
+              max_branches: null,
+              feature_plan_id: 'plan_pro',
+              is_active: true,
+              created_at: '2026-01-01T00:00:00.000Z',
+              updated_at: '2026-01-01T00:00:00.000Z',
+            },
           ]}
           featurePlans={[
             { id: 'plan_pro', name_ar: 'احترافية' },

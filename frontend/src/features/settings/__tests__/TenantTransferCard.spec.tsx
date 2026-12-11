@@ -41,7 +41,6 @@ describe('TenantTransferCard', () => {
     vi.clearAllMocks();
     vi.mocked(settingsApi.tenantTransferInfo).mockResolvedValue({
       mode: 'cloud',
-      tenantId: 'shop-1',
     });
   });
 
@@ -52,7 +51,7 @@ describe('TenantTransferCard', () => {
       blob: vi.fn().mockResolvedValue(new Blob(['zsbak-bytes'])),
       text: vi.fn().mockResolvedValue(''),
     });
-    global.fetch = fetchMock as unknown as typeof fetch;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     renderCard();
 
@@ -87,10 +86,14 @@ describe('TenantTransferCard', () => {
 
   it('runs Dry-Run preview on file selection and blocks submit on sensitive unique conflicts', async () => {
     vi.mocked(settingsApi.previewTenantPackage).mockResolvedValue({
+      ok: true,
       preview: {
+        format: 'ZSBAK2',
+        createdAt: '2026-12-11T12:00:00.000Z',
+        source: 'desktop',
+        targetTenantId: 'shop-1',
+        mode: 'cloud',
         canImport: false,
-        formatVersion: 2,
-        encrypted: false,
         sourceTenant: { id: 'el-1', slug: 'electron-shop', businessName: 'محل الأمل' },
         rows: 420,
         tables: 31,
@@ -103,7 +106,13 @@ describe('TenantTransferCard', () => {
             conflictingValues: ['ZATCA-DEV-001'],
           },
         ],
-        migration: { status: 'exact', packageHead: '2040000000456', targetHead: '2040000000456' },
+        migration: {
+          status: 'exact',
+          packageLatest: '2040000000456',
+          packageCount: 456,
+          targetLatest: '2040000000456',
+          targetCount: 456,
+        },
         warnings: ['سيتم إعادة ترقيم المعرفات تلقائياً لوجود تقاطع في الجداول.'],
       },
     });
@@ -135,33 +144,44 @@ describe('TenantTransferCard', () => {
 
   it('executes import when preview passes and renders post-import 0-drifts & tamper-chain banner', async () => {
     vi.mocked(settingsApi.previewTenantPackage).mockResolvedValue({
+      ok: true,
       preview: {
+        format: 'ZSBAK2',
+        createdAt: '2026-12-11T12:00:00.000Z',
+        source: 'desktop',
+        targetTenantId: 'shop-1',
+        mode: 'cloud',
         canImport: true,
-        formatVersion: 2,
-        encrypted: false,
         sourceTenant: { id: 'el-1', slug: 'electron-shop', businessName: 'شركة النور' },
         rows: 512,
         tables: 28,
         recommendedStrategy: 'remap',
         collidingTables: ['sales'],
         sensitiveConflicts: [],
-        migration: { status: 'exact', packageHead: '2040000000456', targetHead: '2040000000456' },
+        migration: {
+          status: 'exact',
+          packageLatest: '2040000000456',
+          packageCount: 456,
+          targetLatest: '2040000000456',
+          targetCount: 456,
+        },
         warnings: [],
       },
     });
     vi.mocked(settingsApi.importTenantPackage).mockResolvedValue({
+      ok: true,
       sourceTenant: { id: 'el-1', slug: 'electron-shop', businessName: 'شركة النور' },
-      targetTenantId: 'shop-1',
       tables: 28,
       rows: 512,
-      offlineIdBlock: 1000000000,
+      warnings: [],
       strategyUsed: 'remap',
       integrity: {
         checked: true,
         passed: true,
         drifts: 0,
         checksCount: 25,
-        tamperChain: { isValid: true, totalRecords: 88 },
+        failedChecks: [],
+        tamperChain: { isValid: true, totalRecords: 88, violationReason: null },
       },
     });
 
