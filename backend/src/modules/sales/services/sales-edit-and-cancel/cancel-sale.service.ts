@@ -5,7 +5,6 @@ import { recordStockMovement } from '../../../../common/utils/stock-movement-wri
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import {
-  calculateRemainingDebt,
   calculateRestoredStockQuantity,
   calculateStoreCreditBalance,
   roundSaleResidual,
@@ -14,7 +13,12 @@ import { assertSaleNotZatcaSigned } from '../../../tax-integration/services/zatc
 import { negateContribution, tripSaleContribution } from '../../../../common/utils/van-trip-counters.engine';
 import { restoreImportLotsFromCancelledSale } from '../../../import-sales/helpers/import-lot-allocation.helper';
 import { type Kysely, sql } from '../../../../database/kysely';
-import { type SalesEditAndCancelDeps, applyTripCounterDelta, lockOpenTripRow } from './sales-edit-and-cancel-types';
+import {
+  type SalesEditAndCancelDeps,
+  applyTripCounterDelta,
+  lockOpenTripRow,
+  resolveSalePriorCustomerDebtAndRepCash,
+} from './sales-edit-and-cancel-types';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
 
 export class CancelSaleService {
@@ -317,7 +321,15 @@ export class CancelSaleService {
       const originalPaid = originalPayments.length
         ? originalPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
         : Number(sale.paid_amount || 0);
-      const remainingDebt = calculateRemainingDebt(collectibleTotal, originalPaid, moneyDigits);
+      const { oldCustomerDebt: remainingDebt } = await resolveSalePriorCustomerDebtAndRepCash(trx, {
+        tenantId: scope.tenantId,
+        saleId,
+        saleOrigin: sale.sale_origin,
+        paymentType: sale.payment_type,
+        collectibleTotal,
+        recordedPaid: originalPaid,
+        moneyDigits,
+      });
       if (sale.customer_id && remainingDebt > 0) {
         await this.finance.createCustomerLedgerEntry(
           trx,

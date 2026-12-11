@@ -16,12 +16,15 @@ import { SalesFinanceService } from '../sales-finance.service';
 import { SalesQueryService } from '../sales-query.service';
 import {
   calculateCollectibleTotal,
-  calculateRemainingDebt,
   paidAmountExceedsRecordedPayments,
   resolvePostedSalePaymentChannel,
 } from '../../helpers/sales-write.helper';
 import { formatCreditLimitExceededMessage } from '../credit-limit-message';
-import { lockOpenTripRow, applyTripCounterDelta } from './sales-edit-and-cancel-types';
+import {
+  lockOpenTripRow,
+  applyTripCounterDelta,
+  resolveSalePriorCustomerDebtAndRepCash,
+} from './sales-edit-and-cancel-types';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
 
 export class AdjustSalePaymentsService {
@@ -254,15 +257,28 @@ export class AdjustSalePaymentsService {
           400,
         );
       }
+      const oldPaid = currentPayments.length
+        ? currentPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+        : Number(sale.paid_amount || 0);
+      const { oldCustomerDebt: oldDebt } = await resolveSalePriorCustomerDebtAndRepCash(trx, {
+        tenantId: scope.tenantId,
+        saleId,
+        saleOrigin: sale.sale_origin,
+        paymentType: sale.payment_type,
+        collectibleTotal,
+        recordedPaid: oldPaid,
+        moneyDigits,
+      });
       if (remainingReceivable > 0 && customer) {
+        const balanceAfterReversal = roundMoney(Math.max(0, Number(customer.balance || 0) - oldDebt), moneyDigits);
         if (
-          Number(customer.balance || 0) + remainingReceivable > Number(customer.credit_limit || 0) + 0.001 &&
+          balanceAfterReversal + remainingReceivable > Number(customer.credit_limit || 0) + 0.001 &&
           Number(customer.credit_limit || 0) > 0
         ) {
           throw new AppError(
             formatCreditLimitExceededMessage({
               creditLimit: Number(customer.credit_limit || 0),
-              currentBalance: Number(customer.balance || 0),
+              currentBalance: balanceAfterReversal,
               requestedAmount: remainingReceivable,
               digits: moneyDigits,
             }),
@@ -276,10 +292,6 @@ export class AdjustSalePaymentsService {
 
       // Reverse the OLD money side, exactly like updateSale: the old
       // receivable (if any) and the old cash treasury legs.
-      const oldPaid = currentPayments.length
-        ? currentPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
-        : Number(sale.paid_amount || 0);
-      const oldDebt = calculateRemainingDebt(collectibleTotal, oldPaid, moneyDigits);
       if (sale.customer_id && oldDebt > 0) {
         await this.finance.createCustomerLedgerEntry(
           trx,

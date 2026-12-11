@@ -95,8 +95,9 @@ export class ExecuteFieldSaleInternalSlice {
     // below, so it is loaded BEFORE the item loop (the in-transaction customer read is after the loop — too late).
     let customerType: string | null = null;
 
+    const trimmedCustomerName = String(payload.customerName || '').trim();
     const isCreditOrSplit = payload.paymentMethod === 'credit' || payload.paymentMethod === 'split';
-    if (isCreditOrSplit && !resolvedCustomerId && !payload.customerName) {
+    if (isCreditOrSplit && !resolvedCustomerId && (!trimmedCustomerName || trimmedCustomerName === 'عميل نقدي ميداني')) {
       throw new AppError('البيع الآجل أو المجزأ يتطلب تحديد أو إدخال اسم العميل / المحل', 'CREDIT_REQUIRES_CUSTOMER', 400);
     }
 

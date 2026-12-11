@@ -869,3 +869,26 @@
   - يلزم فتح التطبيق مرة واحدة مع اتصال بالإنترنت (بداية اليوم) لتسجيل الدخول وتنشيط الـ Service Worker وتخزين نسخة الرحلة والبضاعة والعملاء في IndexedDB، وبعدها يعمل بالكامل أوفلاين.
   - طابعات الملصقات التي لا تدعم بروتوكول ESC/POS (مثل طابعات TSPL/ZPL فقط) أو الطابعات المصغرة المغلقة ببروتوكولات خاصة (مثل Phomemo/PeriPage) خارج نطاق ESC/POS.
   - يتطلب نشر تحديثات الفرونت على `app.zsystemai.com` لظهور لوحة الطابعة الأصلية وقفل المسارات داخل الـ APK.
+
+---
+
+### إصلاح اتساق مديونية العملاء وحساب 1130 عند تعديل/إلغاء فواتير الفان (Van Sale AR Partner Attribution & Post-Edit Subledger Parity — 2026-12-11)
+- **الحالة:** منفّذ في الكود ومثبّت باختبار حرج (`van-sale-credit-edit-subledger.spec.ts` مربوط في `critical-specs.json` و`backend/package.json`).
+- **مراجع التنفيذ:**
+  - `backend/src/modules/sales/services/sales-edit-and-cancel/sales-edit-and-cancel-types.ts` (`resolveSalePriorCustomerDebtAndRepCash`)
+  - `backend/src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts`
+  - `backend/src/modules/sales/services/sales-edit-and-cancel/cancel-sale.service.ts`
+  - `backend/src/modules/sales/services/sales-edit-and-cancel/adjust-sale-payments.service.ts`
+  - `backend/src/modules/accounting/services/sales-returns-posting/post-sale.ts`
+  - `backend/src/modules/accounting/services/sales-returns-posting/post-sale-edit.ts`
+  - `backend/src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts`
+- **السلوك المحمي:**
+  - فصل مديونية العميل الفعلية (`oldCustomerDebt`) عن العهدة النقدية لدى المندوب (`oldRepCash`) قبل عكس `customer_ledger` / `customers.balance` في `updateSale` و`cancelSale` و`adjustSalePayments`، ومنع تحويل فاتورة فان نقدية مسواة إلى آجل كامل (`credit`) عند تعديلها بالزيادة (تتحول إلى `split`/`mixed` بالفرق غير المسدد فقط، مع بقاء عهدة المندوب `1130/none` صفرية).
+  - احتساب صافي `customer_ledger` (`SUM(amount)` على `sale_credit` و`sale_cancel_restore`) في `postSale` و`postSaleEdit` لفواتير الفان المجزأة، ومواءمة سطر الكاش على رحلة الفان (`van_trip_id`) في `postSaleEdit`.
+  - إغلاق فاشل (`CREDIT_REQUIRES_CUSTOMER` / `VAN_CREDIT_CUSTOMER_REQUIRED`) ضد إنشاء أو ترحيل فاتورة فان آجلة أو مجزأة بجزء آجل بدون `customer_id` صالح، لضمان عدم نزول `partner_id = NULL` على سطر مديونية العميل `1130`.
+- **أدلة التحقق (2026-12-11):**
+  - اجتياز `van-sale-credit-edit-subledger.spec.ts` (6 حالات تشمل الآجل `770 -> 1540`، النقدي الميداني المسوّى `770 -> 1540`، المجزأ `300+470 -> 300+1240`، تغيير العميل، إلغاء النقدي وحراس العميل المفقود، والتحصيل الميداني الجزئي والكلي) مع `CUSTOMER_GL_SUBLEDGER: count === 0` و`CUSTOMER_LEDGER_CACHE: count === 0` عبر `AccountingIntegrityService`.
+  - اجتياز `sale-edit-van-trip-open`, `accounting-commercial-posting`, `sales-writer-cancel-edit`, `accounting-integrity-4b1`, `van-field-sale-tax-optional`, `van-field-sale-wholesale-price`, `van-field-sale-unit-multiplier`, `van-sales-claude-audit`, `van-sales-deep-adversarial-all-modes`, وحراس `financial-tables-writes`, `project-maps`, `file-size-cap-guard`, `phase1-final-s9-test-file-wiring`, `rep-product-edit-gate-f12`, `phase1-cleanup-as-any-reduction`, و`tsc --noEmit` + `eslint` + `prettier --check` على الملفات المعدّلة غير المستثناة.
+- **ملاحظات/قيود:**
+  - حارس `module-boundary.spec.ts` يجتاز كامل قسم الباك إند (0 حواف مضافة)، بينما يفشل في قسم الفرونت إند بسبب حافة مسبقة `audit->accounting` في كوميت `025f3c65d` خارج نطاق هذا الإصلاح.
+  - لا يُعدل هذا الإصلاح السجلات التاريخية المفسَدة مسبقاً على الإنتاج قبل نشر الكود (تعالج بتسوية محاسبية/إصلاح بيانات منفصل إن لزم).

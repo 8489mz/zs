@@ -9,7 +9,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 39 (20) |
-| `customer_ledger` | 1 | 1 (1) | 1 | 6 | 21 (18) |
+| `customer_ledger` | 1 | 1 (1) | 1 | 6 | 22 (19) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
 | `sales` | 6 | 32 (20) | 6 | 19 | 189 (102) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 12 | 56 (30) |
@@ -96,6 +96,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/reports` | `backend/src/modules/reports/reports.service.ts` | 3 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/adjust-sale-payments.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/cancel-sale.service.ts` | 1 | select |
+| `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/sales-edit-and-cancel-types.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-query.service.ts` | 1 | select |
 

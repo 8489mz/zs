@@ -500,6 +500,7 @@
     "test/critical/van-quarantine-and-telegram-security.spec.ts",
     "test/critical/observability-silent-failures.spec.ts",
     "test/critical/accounting-integrity-scheduler.spec.ts",
+    "test/critical/van-sale-credit-edit-subledger.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }

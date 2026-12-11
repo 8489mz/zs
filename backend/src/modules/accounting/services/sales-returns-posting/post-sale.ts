@@ -346,8 +346,13 @@ export class PostSaleService {
     }
 
     if (receivableAmount > 0) {
-      const isVanSale = String(sale.sale_origin || '') === 'van_sale';
-      const paymentType = String(sale.payment_type || '');
+      const isVanSale =
+        String(sale.sale_origin || '')
+          .trim()
+          .toLowerCase() === 'van_sale';
+      const paymentType = String(sale.payment_type || '')
+        .trim()
+        .toLowerCase();
       const branchIdVal = sale.branch_id ? Number(sale.branch_id) : null;
       const locationIdVal = sale.location_id ? Number(sale.location_id) : null;
 
@@ -367,10 +372,10 @@ export class PostSaleService {
       } else if (isVanSale && paymentType === 'split') {
         const creditLedgerRow = await queryable
           .selectFrom('customer_ledger')
-          .select(['amount'])
+          .select(sql<number>`COALESCE(SUM(amount), 0)`.as('amount'))
           .where('reference_type', '=', 'sale')
           .where('reference_id', '=', saleId)
-          .where('entry_type', '=', 'sale_credit')
+          .where('entry_type', 'in', ['sale_credit', 'sale_cancel_restore'])
           .where('tenant_id', '=', scope.tenantId)
           .executeTakeFirst();
         const creditPortion = toBookMoney(
@@ -391,18 +396,32 @@ export class PostSaleService {
           });
         }
         if (creditPortion > 0) {
+          if (!customerPartnerId) {
+            throw new AppError(
+              'فاتورة الفان المجزأة ذات الجزء الآجل تتطلب تحديد عميل لترحيل حساب العملاء 1130',
+              'VAN_CREDIT_CUSTOMER_REQUIRED',
+              400,
+            );
+          }
           addBookLine({
             accountId: customerAccountId,
             description: 'مديونية عميل من فاتورة بيع مجزأة',
             debit: creditPortion,
             credit: 0,
-            partnerType: customerPartnerId ? 'customer' : 'none',
+            partnerType: 'customer',
             partnerId: customerPartnerId,
             branchId: branchIdVal,
             locationId: locationIdVal,
           });
         }
       } else {
+        if (isVanSale && paymentType === 'credit' && !customerPartnerId) {
+          throw new AppError(
+            'فاتورة الفان الآجلة تتطلب تحديد عميل لترحيل حساب العملاء 1130',
+            'VAN_CREDIT_CUSTOMER_REQUIRED',
+            400,
+          );
+        }
         addBookLine({
           accountId: customerAccountId,
           description: 'مديونية عميل من فاتورة بيع',

@@ -134,6 +134,7 @@ export class PostSaleEditService {
         'prices_include_tax',
         'sale_origin',
         'payment_type',
+        sql<string | null>`to_jsonb(sales)->>'van_trip_id'`.as('van_trip_id'),
       ])
       .where('id', '=', saleId)
       .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
@@ -229,11 +230,17 @@ export class PostSaleEditService {
     );
 
     if (cashAmount > 0) {
+      // Mirror postSale (INV-POS-VAN-TRIP-NO-DOUBLE-COUNT): cash legs on a van
+      // trip sit in rep custody (1130, partnerType 'none') rather than 1110 so
+      // editing a trip sale never double-debits cash or orphans 1130.
+      const isCashOnVanTrip = Number((sale as unknown as { van_trip_id?: number | null }).van_trip_id || 0) > 0;
       this.addLine(
         lines,
         {
-          accountId: cashAccountId,
-          description: 'تحصيل نقدي من تعديل فاتورة بيع',
+          accountId: isCashOnVanTrip ? customerAccountId : cashAccountId,
+          description: isCashOnVanTrip
+            ? 'عهدة نقدية لدى مندوب التوزيع من تعديل فاتورة بيع نقدي'
+            : 'تحصيل نقدي من تعديل فاتورة بيع',
           debit: cashAmount,
           credit: 0,
           partnerType: 'none',
@@ -263,8 +270,13 @@ export class PostSaleEditService {
     }
 
     if (receivableAmount > 0) {
-      const isVanSale = String(sale.sale_origin || '') === 'van_sale';
-      const paymentType = String(sale.payment_type || '');
+      const isVanSale =
+        String(sale.sale_origin || '')
+          .trim()
+          .toLowerCase() === 'van_sale';
+      const paymentType = String(sale.payment_type || '')
+        .trim()
+        .toLowerCase();
       const branchIdVal = sale.branch_id ? Number(sale.branch_id) : null;
       const locationIdVal = sale.location_id ? Number(sale.location_id) : null;
 
@@ -286,10 +298,10 @@ export class PostSaleEditService {
       } else if (isVanSale && paymentType === 'split') {
         const creditLedgerRow = await queryable
           .selectFrom('customer_ledger')
-          .select(['amount'])
+          .select(sql<number>`COALESCE(SUM(amount), 0)`.as('amount'))
           .where('reference_type', '=', 'sale')
           .where('reference_id', '=', saleId)
-          .where('entry_type', '=', 'sale_credit')
+          .where('entry_type', 'in', ['sale_credit', 'sale_cancel_restore'])
           .where('tenant_id', '=', scope.tenantId)
           .executeTakeFirst();
         const creditPortion = toBookMoney(
@@ -314,6 +326,13 @@ export class PostSaleEditService {
           );
         }
         if (creditPortion > 0) {
+          if (!customerPartnerId) {
+            throw new AppError(
+              'تعديل فاتورة الفان المجزأة ذات الجزء الآجل يتطلب تحديد عميل لترحيل حساب العملاء 1130',
+              'VAN_CREDIT_CUSTOMER_REQUIRED',
+              400,
+            );
+          }
           this.addLine(
             lines,
             {
@@ -321,7 +340,7 @@ export class PostSaleEditService {
               description: 'مديونية عميل من تعديل فاتورة بيع مجزأة',
               debit: creditPortion,
               credit: 0,
-              partnerType: customerPartnerId ? 'customer' : 'none',
+              partnerType: 'customer',
               partnerId: customerPartnerId,
               branchId: branchIdVal,
               locationId: locationIdVal,
@@ -330,6 +349,13 @@ export class PostSaleEditService {
           );
         }
       } else {
+        if (isVanSale && paymentType === 'credit' && !customerPartnerId) {
+          throw new AppError(
+            'تعديل فاتورة الفان الآجلة يتطلب تحديد عميل لترحيل حساب العملاء 1130',
+            'VAN_CREDIT_CUSTOMER_REQUIRED',
+            400,
+          );
+        }
         this.addLine(
           lines,
           {

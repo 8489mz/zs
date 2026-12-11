@@ -12,6 +12,7 @@ import { SalesFinanceService } from '../sales-finance.service';
 import { SalesQueryService } from '../sales-query.service';
 import { PlanFeatureService } from '../../../../core/auth/services/plan-feature.service';
 import { CashDrawerService } from '../../../cash-drawer/cash-drawer.service';
+import { calculateRemainingDebt, roundSaleResidual } from '../../helpers/sales-write.helper';
 
 /*
  * Sale edit + cancel (slice 3 of the sales-write split).
@@ -72,6 +73,68 @@ export async function applyTripCounterDelta(
     .where('id', '=', tripId)
     .where('tenant_id', '=', tenantId)
     .execute();
+}
+
+/**
+ * Splits a prior posted sale's unpaid remainder into:
+ * - `oldCustomerDebt`: the receivable actually posted to `customers.balance` / `customer_ledger`
+ * - `oldRepCash`: field cash held in rep custody (`1130`, `partner_type='none'`) on a van sale
+ *   (`sale_origin='van_sale'`), where `sales.paid_amount` is 0 and `sale_payments` is empty.
+ *
+ * Without this split, editing, cancelling, or payment-adjusting a van cash or split sale with a
+ * named customer falsely reverses rep-collected cash out of `customers.balance` and drifts
+ * `CUSTOMER_GL_SUBLEDGER`.
+ */
+export async function resolveSalePriorCustomerDebtAndRepCash(
+  trx: Kysely<Database> | Transaction<Database>,
+  params: {
+    tenantId: string;
+    saleId: number;
+    saleOrigin: string | null | undefined;
+    paymentType: string | null | undefined;
+    collectibleTotal: number;
+    recordedPaid: number;
+    moneyDigits: 2 | 3;
+  },
+): Promise<{ oldCustomerDebt: number; oldRepCash: number }> {
+  const unpaidRemainder = calculateRemainingDebt(params.collectibleTotal, params.recordedPaid, params.moneyDigits);
+  if (unpaidRemainder <= 0) {
+    return { oldCustomerDebt: 0, oldRepCash: 0 };
+  }
+
+  const isVanSale =
+    String(params.saleOrigin || '')
+      .trim()
+      .toLowerCase() === 'van_sale';
+  if (!isVanSale) {
+    return { oldCustomerDebt: unpaidRemainder, oldRepCash: 0 };
+  }
+
+  const paymentType = String(params.paymentType || '')
+    .trim()
+    .toLowerCase();
+  if (paymentType === 'cash') {
+    return { oldCustomerDebt: 0, oldRepCash: unpaidRemainder };
+  }
+
+  if (paymentType === 'split') {
+    const creditLedgerRow = await trx
+      .selectFrom('customer_ledger')
+      .select(sql<number>`COALESCE(SUM(amount), 0)`.as('amount'))
+      .where('reference_type', '=', 'sale')
+      .where('reference_id', '=', params.saleId)
+      .where('entry_type', 'in', ['sale_credit', 'sale_cancel_restore'])
+      .where('tenant_id', '=', params.tenantId)
+      .executeTakeFirst();
+    const oldCustomerDebt = roundSaleResidual(
+      Math.min(unpaidRemainder, Math.max(0, Number(creditLedgerRow?.amount || 0))),
+      params.moneyDigits,
+    );
+    const oldRepCash = roundSaleResidual(Math.max(0, unpaidRemainder - oldCustomerDebt), params.moneyDigits);
+    return { oldCustomerDebt, oldRepCash };
+  }
+
+  return { oldCustomerDebt: unpaidRemainder, oldRepCash: 0 };
 }
 
 export type SalesEditAndCancelDeps = {

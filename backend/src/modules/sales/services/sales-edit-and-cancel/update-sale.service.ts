@@ -2,7 +2,7 @@ import { AppError } from '../../../../common/errors/app-error';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { UpsertSaleDto } from '../../dto/upsert-sale.dto';
 import { normalizeSalePayload } from '../../helpers/sales-payload.helper';
-import { buildPreparedSaleItem, calculateAllowedSaleUnitPrice, calculateCollectibleTotal, calculateRemainingDebt, calculateStoreCreditBalance, computeSaleAllocationLegs, findBelowFloorSaleItems, paidAmountExceedsRecordedPayments, resolvePostedSalePaymentChannel, restoreFrozenSaleLineCosts, roundSaleInvoiceTotals, roundSaleResidual } from '../../helpers/sales-write.helper';
+import { buildPreparedSaleItem, calculateAllowedSaleUnitPrice, calculateCollectibleTotal, calculateStoreCreditBalance, computeSaleAllocationLegs, findBelowFloorSaleItems, paidAmountExceedsRecordedPayments, resolvePostedSalePaymentChannel, restoreFrozenSaleLineCosts, roundSaleInvoiceTotals, roundSaleResidual } from '../../helpers/sales-write.helper';
 import { assertPosSubmitGates } from '../../engines/pos-submit-gates.engine';
 import { allocateInvoiceDiscount } from '../../engines/invoice-discount.engine';
 import { resolveSaleTaxRate } from '../../engines/sale-tax-rate.engine';
@@ -21,7 +21,7 @@ import { recordStockMovement } from '../../../../common/utils/stock-movement-wri
 import { posSellsFromAllOperationalLocations } from '../../../../common/engines/branch-sellable-locations.engine';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { formatCreditLimitExceededMessage } from '../credit-limit-message';
-import { type SalesEditAndCancelDeps, applyTripCounterDelta, lockOpenTripRow } from './sales-edit-and-cancel-types';
+import { type SalesEditAndCancelDeps, applyTripCounterDelta, lockOpenTripRow, resolveSalePriorCustomerDebtAndRepCash } from './sales-edit-and-cancel-types';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
 
 export class UpdateSaleService {
@@ -499,9 +499,12 @@ export class UpdateSaleService {
       const oldPaid = currentPayments.length
         ? currentPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
         : Number(sale.paid_amount || 0);
-      const oldDebt = calculateRemainingDebt(oldCollectibleTotal, oldPaid, moneyDigits);
-      if (sale.customer_id && oldDebt > 0) {
-        await this.finance.createCustomerLedgerEntry(trx, sale.customer_id, -oldDebt, `عكس تعديل فاتورة بيع S-${saleId}`, saleId, auth);
+      const { oldCustomerDebt, oldRepCash } = await resolveSalePriorCustomerDebtAndRepCash(trx, {
+        tenantId: scope.tenantId, saleId, saleOrigin: sale.sale_origin, paymentType: sale.payment_type,
+        collectibleTotal: oldCollectibleTotal, recordedPaid: oldPaid, moneyDigits,
+      });
+      if (sale.customer_id && oldCustomerDebt > 0) {
+        await this.finance.createCustomerLedgerEntry(trx, sale.customer_id, -oldCustomerDebt, `عكس تعديل فاتورة بيع S-${saleId}`, saleId, auth);
       }
       for (const payment of currentPayments) {
         if (payment.payment_channel !== 'cash') continue;
@@ -818,33 +821,19 @@ export class UpdateSaleService {
       if (normalized.source === 'pos' && !await this.authz.hasOpenCashierShift(trx, auth, normalized.branchId)) {
         throw new AppError('وردية كاشير مفتوحة مطلوبة لتعديل فاتورة نقطة البيع', 'OPEN_SHIFT_REQUIRED', 400);
       }
-      // INV-REST-PAID-GATES-2 (R4-D, I28, D-R4D-1/D-R4D-4): same
-      // POS-gated flip removal as createSale — the edit path had the
-      // same silent reclassification. Today's callers send no source
-      // (dashboard), so the helper returns early for them.
-      const isPartialCredit = normalized.source !== 'pos' && Boolean(normalized.customerId) && paidAmount + 0.0001 < collectibleTotal;
-      // The edit never restates the payment type: a flipped (underpaid,
-      // customer-carried) sale becomes 'credit' with its channel
-      // re-derived from the stored legs below; otherwise the stored
-      // payment_type stays exactly as recorded — including 'split' for
-      // van split sales, which the old code collapsed to 'cash'.
-      const effectivePaymentType = isPartialCredit ? 'credit' : String((sale).payment_type || 'cash');
-      const effectivePaymentChannel = isPartialCredit
-        ? resolvePostedSalePaymentChannel('credit', payments)
-        : String((sale).payment_channel || 'cash');
-      // INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK: an edit that lowers the
-      // total below the recorded payments cannot proceed — the stored
-      // legs would overpay the new total and postSaleEdit's journal
-      // (cash debits from the legs, revenue credits from the new total)
-      // would not balance. Settle it first via the payment-adjustment
-      // endpoint (reduce a leg), then edit. Underpayment is NOT refused:
-      // the receivable absorbs it and the adjustment endpoint settles it.
-      // (This replaces INVALID_PAID_AMOUNT, whose premise — a payload
-      // tender allocation — no longer exists.)
+      const effectivePaidAmount = roundMoney(paidAmount + oldRepCash, moneyDigits);
       const paymentTolerance = 1 / 10 ** moneyDigits;
-      if (paidAmount > collectibleTotal + paymentTolerance) {
+      const newDebt = roundMoney(Math.max(0, collectibleTotal - effectivePaidAmount), moneyDigits);
+      const isPartialCredit = normalized.source !== 'pos' && Boolean(normalized.customerId) && effectivePaidAmount + 0.0001 < collectibleTotal;
+      const effectivePaymentType = oldRepCash > 0
+        ? (newDebt > paymentTolerance ? 'split' : 'cash')
+        : (isPartialCredit ? 'credit' : String((sale).payment_type || 'cash'));
+      const effectivePaymentChannel = oldRepCash > 0
+        ? (newDebt > paymentTolerance ? 'mixed' : 'cash')
+        : (isPartialCredit ? resolvePostedSalePaymentChannel('credit', payments) : String((sale).payment_channel || 'cash'));
+      if (effectivePaidAmount > collectibleTotal + paymentTolerance) {
         throw new AppError(
-          `المبلغ المسدد المسجل (${paidAmount}) يتجاوز إجمالي الفاتورة الجديد (${collectibleTotal}) — خفّض الدفعات من تعديل الدفعات (payment-adjustment) أولاً ثم أعد التعديل`,
+          `المبلغ المسدد المسجل (${effectivePaidAmount}) يتجاوز إجمالي الفاتورة الجديد (${collectibleTotal}) — خفّض الدفعات من تعديل الدفعات (payment-adjustment) أولاً ثم أعد التعديل`,
           'SALE_EDIT_OVERPAID_LEGS',
           422,
         );
@@ -852,7 +841,7 @@ export class UpdateSaleService {
       assertPosSubmitGates({
         source: normalized.source,
         customerId: normalized.customerId,
-        paidAmount,
+        paidAmount: effectivePaidAmount,
         collectibleTotal,
         total,
         orderType: normalized.orderType,
@@ -864,7 +853,6 @@ export class UpdateSaleService {
         discount: normalized.discount,
         subtotal,
       });
-      const newDebt = roundMoney(Math.max(0, collectibleTotal - paidAmount), moneyDigits);
       if (newDebt > 0) {
         if (!customer) throw new AppError('Credit sale requires a customer', 'CUSTOMER_REQUIRED_FOR_CREDIT', 400);
         if (Number(customer.balance || 0) + newDebt > Number(customer.credit_limit || 0) + 0.001
@@ -1277,7 +1265,7 @@ export class UpdateSaleService {
         }).where('id', '=', customer.id).where(sql<boolean>`tenant_id = ${scope.tenantId}`).execute();
       }
 
-      const remainingDebt = roundMoney(Math.max(0, collectibleTotal - paidAmount), moneyDigits);
+      const remainingDebt = newDebt;
       if (customer && remainingDebt > 0) {
         await this.finance.createCustomerLedgerEntry(
           trx,

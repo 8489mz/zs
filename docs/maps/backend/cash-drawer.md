@@ -23,5 +23,5 @@
 - **Outbound (2):** `accounting` (13), `settings` (3)
 - **Inbound (3):** `delivery-reps` (6), `hr` (4), `sales` (5)
 
-## Linked Critical Tests (68)
-- `admin-cash-sale-shift-required.spec.ts`, `admin-close-declared-totals-waiver.spec.ts`, `admin-discount-authority.spec.ts`, `api-versioning.spec.ts`, `blind-close-declared-reconciliation.spec.ts`, `business-date-display.spec.ts`, `cash-drawer-counterpart-accounts.spec.ts`, `cash-drawer-expected-cash-precision.spec.ts`, `cash-drawer-movement-idempotency.spec.ts`, `cash-drawer-movement-types.spec.ts`, `cash-drawer-shift-close-control.spec.ts`, `cash-drawer-variance.spec.ts` *(+56 more)*
+## Linked Critical Tests (69)
+- `admin-cash-sale-shift-required.spec.ts`, `admin-close-declared-totals-waiver.spec.ts`, `admin-discount-authority.spec.ts`, `api-versioning.spec.ts`, `blind-close-declared-reconciliation.spec.ts`, `business-date-display.spec.ts`, `cash-drawer-counterpart-accounts.spec.ts`, `cash-drawer-expected-cash-precision.spec.ts`, `cash-drawer-movement-idempotency.spec.ts`, `cash-drawer-movement-types.spec.ts`, `cash-drawer-shift-close-control.spec.ts`, `cash-drawer-variance.spec.ts` *(+57 more)*
