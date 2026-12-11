@@ -62,7 +62,7 @@ flowchart BT
 | المسار | دوره ومصدر الدخول |
 | --- | --- |
 | `backend/src/main.ts`، `backend/src/app.module.ts` | إقلاع HTTP وتجميع الخدمات والحُرّاس/middleware |
-| `backend/src/core/` | auth، audit، idempotency، health، logging، tenant، tenant-transfer، alerts، utils؛ ليست كل المجلدات NestModules مستقلة |
+| `backend/src/core/` | auth، audit، idempotency، health، logging، tenant، tenant-transfer، alerts، owner-alerts، utils؛ ليست كل المجلدات NestModules مستقلة |
 | `backend/src/common/` | معاملات، أدوات مخزون وقفل، middleware، queue وأدوات مشتركة؛ يجب تضمينه في مراجعة الكور |
 | `backend/src/config/` و`backend/src/database/` | وضع التشغيل والتحقق من البيئة والاتصال والأنواع والهجرات |
 | `backend/src/modules/` | الـ37 مجالاً في القسم التالي |

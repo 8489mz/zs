@@ -37,6 +37,7 @@ import { ComputeTotalsAndGatesService } from './create-sale/compute-totals-and-g
 import { AllocateTendersAndDeliveryService } from './create-sale/allocate-tenders-and-delivery';
 import { InsertSaleAndStockService } from './create-sale/insert-sale-and-stock';
 import { FinalizeSaleService } from './create-sale/finalize-sale';
+import { recordSalePostCommitVelocity, type SaleOwnerAlertVelocityMeta } from '../helpers/sales-owner-alert.helper';
 import { resolvePosTripAttribution, type PosTripAttribution } from './create-sale/resolve-pos-trip-attribution';
 import { assertPosRepRouteForSale } from './create-sale/assert-pos-rep-route';
 
@@ -52,6 +53,7 @@ export class CreateSaleService {
   private readonly planFeatureService: CreateSaleDeps['planFeatureService'];
   private readonly returnsService: CreateSaleDeps['returnsService'];
   private readonly whatsappService: CreateSaleDeps['whatsappService'];
+  private readonly ownerAlerts: CreateSaleDeps['ownerAlerts'];
   private readonly logger: CreateSaleDeps['logger'];
   private readonly transferKdsTicketStateInTrx: CreateSaleDeps['transferKdsTicketStateInTrx'];
   private readonly loadFlatAddonCosts: CreateSaleDeps['loadFlatAddonCosts'];
@@ -93,6 +95,7 @@ export class CreateSaleService {
     this.planFeatureService = deps.planFeatureService;
     this.returnsService = deps.returnsService;
     this.whatsappService = deps.whatsappService;
+    this.ownerAlerts = deps.ownerAlerts;
     this.logger = deps.logger;
     this.transferKdsTicketStateInTrx = deps.transferKdsTicketStateInTrx;
     this.loadFlatAddonCosts = deps.loadFlatAddonCosts;
@@ -153,6 +156,7 @@ export class CreateSaleService {
       this.idempotency,
       this.transferKdsTicketStateInTrx,
       this.refreshClosedShiftsForBackdatedOfflineSale,
+      this.ownerAlerts,
     );
   }
 
@@ -280,6 +284,7 @@ export class CreateSaleService {
     }
 
     const txStartedAt = Date.now();
+    let ownerAlertVelocityMeta: SaleOwnerAlertVelocityMeta | null = null;
     const saleId = await this.tx.runInTransaction(this.db, async (trx) => {
       const ctx = {
         trx,
@@ -301,9 +306,17 @@ export class CreateSaleService {
       await this.allocateTendersAndDelivery(ctx);
       await this.insertSaleAndStock(ctx);
       await this.finalizeSale(ctx);
+      ownerAlertVelocityMeta = ctx.ownerAlertVelocityMeta ?? null;
       return ctx.id;
     });
     const transactionDurationMs = Date.now() - txStartedAt;
+
+    recordSalePostCommitVelocity(this.ownerAlerts, {
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      auth,
+      meta: ownerAlertVelocityMeta,
+    });
 
     const postReadsStartedAt = Date.now();
     // Non-blocking auto WhatsApp invoice notification

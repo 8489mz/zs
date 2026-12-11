@@ -4,6 +4,7 @@ import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.servi
 import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings.util';
 import { authorizeManagerSecret } from '../../../common/utils/manager-approval';
 import { WhatsAppAlertPort } from '../../../common/utils/whatsapp-alert.port';
+import { OwnerAlertPort } from '../../../common/utils/owner-alert.port';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
@@ -42,6 +43,7 @@ export class InventoryAdjustmentService {
     private readonly idempotency: IdempotencyService,
     private readonly accountingPosting: AccountingPostingService,
     @Optional() private readonly whatsappService?: WhatsAppAlertPort,
+    @Optional() private readonly ownerAlerts?: OwnerAlertPort,
   ) {}
 
   async createInventoryAdjustment(
@@ -352,6 +354,30 @@ export class InventoryAdjustmentService {
       if (posting.hasFinancialImpact && !posting.journalEntryId) {
         throw new AppError(`Inventory adjustment ${movementId} has no journal entry`, 'LEDGER_POSTING_MISSING', 500);
       }
+
+      let negativeStockMeta: { qty: number; totalCost: number; moneyDigits: number } | null = null;
+      if (signedDelta < -0.0001) {
+        const negCost = roundMoneyToTwoDecimals(movementQty * unitCost);
+        negativeStockMeta = { qty: movementQty, totalCost: negCost, moneyDigits };
+        if (this.ownerAlerts) {
+          await this.ownerAlerts.enqueueNegativeStock(trx, {
+            tenantId: scope.tenantId,
+            accountId: scope.accountId,
+            sourceKind: 'adjustment',
+            referenceId: movementId,
+            productId: Number(payload.productId),
+            productName: String(product.name || `#${payload.productId}`),
+            locationName: location?.name || 'الرصيد العام',
+            qtyDeducted: movementQty,
+            totalCost: negCost,
+            reason: String(payload.reason || payload.note || 'تسوية سالبة'),
+            actorId: auth.userId,
+            actorName: auth.username,
+            approvedByName: approvedByName || null,
+            moneyDigits,
+          });
+        }
+      }
       // before/after stay the ledger's raw scoped quantities: the
       // movement chain and the frontend cache patch (scopeAfter is
       // written back as the raw location qty) both read them as
@@ -392,6 +418,7 @@ export class InventoryAdjustmentService {
         stockMovements: (await this.countService.listStockMovements({}, auth)).stockMovements,
         auditLogs: [],
         _writeOffAlert: writeOffAlertMeta,
+        _negativeStockMeta: negativeStockMeta,
       };
 
       if (idemCtx && idemCtx.idempotencyKey && idemCtx.operationType) {
@@ -403,7 +430,7 @@ export class InventoryAdjustmentService {
             idempotencyKey: idemCtx.idempotencyKey,
             operationType: idemCtx.operationType,
           },
-          { ...responsePayload, _writeOffAlert: undefined },
+          { ...responsePayload, _writeOffAlert: undefined, _negativeStockMeta: undefined },
         );
       }
 
@@ -420,10 +447,26 @@ export class InventoryAdjustmentService {
         actorName: string;
         approvedByName?: string;
       } | null;
+      _negativeStockMeta?: { qty: number; totalCost: number; moneyDigits: number } | null;
     };
     const alertMeta = responseRecord?._writeOffAlert;
+    const negMeta = responseRecord?._negativeStockMeta;
     if (responseRecord && '_writeOffAlert' in responseRecord) {
       delete responseRecord._writeOffAlert;
+    }
+    if (responseRecord && '_negativeStockMeta' in responseRecord) {
+      delete responseRecord._negativeStockMeta;
+    }
+    if (negMeta && this.ownerAlerts) {
+      this.ownerAlerts.recordPostCommitVelocity({
+        tenantId: scope.tenantId,
+        accountId: scope.accountId,
+        userId: auth.userId,
+        username: auth.username,
+        kind: 'negative_stock',
+        amount: negMeta.totalCost,
+        moneyDigits: negMeta.moneyDigits,
+      });
     }
     if (alertMeta && this.whatsappService) {
       await this.notifyWriteOffWhatsApp(scope.tenantId, alertMeta).catch((err) =>

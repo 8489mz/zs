@@ -68,6 +68,9 @@ const envSchema = z.object({
   SUPPORT_BUNDLE_LOG_TAIL_LINES: z.coerce.number().int().min(100).max(10000).default(2000),
   TELEGRAM_BOT_TOKEN: z.string().default(''),
   TELEGRAM_CHAT_ID: z.string().default(''),
+  OWNER_ALERTS_TELEGRAM_BOT_TOKEN: z.string().default(''),
+  OWNER_ALERTS_TELEGRAM_BOT_USERNAME: z.string().trim().default(''),
+  OWNER_ALERTS_TELEGRAM_WEBHOOK_SECRET: z.string().default(''),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -167,6 +170,9 @@ export function validateEnv(config: Record<string, unknown>): AppEnv {
     SUPPORT_BUNDLE_LOG_TAIL_LINES: config.SUPPORT_BUNDLE_LOG_TAIL_LINES ?? 2000,
     TELEGRAM_BOT_TOKEN: config.TELEGRAM_BOT_TOKEN ?? '',
     TELEGRAM_CHAT_ID: config.TELEGRAM_CHAT_ID ?? '',
+    OWNER_ALERTS_TELEGRAM_BOT_TOKEN: config.OWNER_ALERTS_TELEGRAM_BOT_TOKEN ?? '',
+    OWNER_ALERTS_TELEGRAM_BOT_USERNAME: config.OWNER_ALERTS_TELEGRAM_BOT_USERNAME ?? '',
+    OWNER_ALERTS_TELEGRAM_WEBHOOK_SECRET: config.OWNER_ALERTS_TELEGRAM_WEBHOOK_SECRET ?? '',
   };
 
   const parsed = envSchema.parse(raw);

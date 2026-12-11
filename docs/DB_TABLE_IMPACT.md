@@ -12,7 +12,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `customer_ledger` | 1 | 1 (1) | 1 | 6 | 22 (19) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
 | `sales` | 6 | 32 (20) | 6 | 19 | 189 (102) |
-| `cashier_shifts` | 1 | 10 (1) | 4 | 12 | 56 (30) |
+| `cashier_shifts` | 1 | 10 (1) | 4 | 13 | 57 (31) |
 | `journal_entries` | 1 | 16 (6) | 3 | 15 | 193 (74) |
 | `journal_entry_lines` | 1 | 5 (3) | 3 | 7 | 67 (35) |
 
@@ -282,7 +282,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 ## `cashier_shifts`
 
 - **Business writer modules (1):** `common/utils`
-- **Business reader modules (12):** `modules/accounting`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/hr`, `modules/purchases`, `modules/reports`, `modules/returns`, `modules/sales`, `modules/services`, `modules/settings`, `modules/storefront`, `modules/treasury`
+- **Business reader modules (13):** `core/owner-alerts`, `modules/accounting`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/hr`, `modules/purchases`, `modules/reports`, `modules/returns`, `modules/sales`, `modules/services`, `modules/settings`, `modules/storefront`, `modules/treasury`
 
 ### Business Writers
 
@@ -302,6 +302,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
+| `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-emitter.service.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 2 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/inventory-manufacturing-cash-posting/cashier-shift-variance.slice.ts` | 3 | select |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-compute.service.ts` | 3 | raw-sql |

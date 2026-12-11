@@ -14,7 +14,11 @@ export const PLATFORM_TENANT_TABLES = new Set<string>([
 ]);
 
 // Ephemeral tables skipped in ID-remap mode (old idempotency/webhook caches hold stale IDs or global dedup keys).
-export const REMAP_SKIP_TABLES = new Set<string>(['operation_executions', 'marketplace_webhook_events']);
+export const REMAP_SKIP_TABLES = new Set<string>([
+  'operation_executions',
+  'marketplace_webhook_events',
+  'owner_alert_outbox',
+]);
 
 // Security tables encrypted with environment-local keys (MFA_ENCRYPTION_KEY vs desktop install-secret):
 // never usable across different deployments without re-enrolment; cleared on cross-env import with warning.

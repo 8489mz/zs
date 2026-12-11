@@ -6466,7 +6466,78 @@ export interface ImportReconciliationExceptionTable {
   created_at: Generated<Date>;
 }
 
+export interface OwnerAlertSettingsTable {
+  id: Generated<number>;
+  tenant_id: string;
+  account_id: string;
+  enabled: boolean;
+  silent_monitoring_preset_active: boolean;
+  previous_gates_snapshot: unknown | null;
+  alert_on_sale_cancel: boolean;
+  alert_on_return: boolean;
+  return_alert_threshold: number | string;
+  alert_on_manual_discount: boolean;
+  manual_discount_alert_pct: number | string;
+  alert_on_below_cost: boolean;
+  alert_on_negative_stock: boolean;
+  negative_stock_alert_cost: number | string;
+  alert_on_shift_shortage: boolean;
+  shift_shortage_alert_threshold: number | string;
+  alert_on_shift_close_digest: boolean;
+  alert_on_velocity: boolean;
+  velocity_max_cancels_per_shift: number;
+  velocity_max_returns_per_shift: number;
+  velocity_max_discounts_per_shift: number;
+  velocity_max_price_edits_per_shift: number;
+  updated_by: number | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface OwnerAlertRecipientsTable {
+  id: Generated<number>;
+  tenant_id: string;
+  account_id: string;
+  label: string;
+  status: string;
+  telegram_chat_id: string | null;
+  telegram_username: string | null;
+  telegram_first_name: string | null;
+  link_token_hash: string | null;
+  link_expires_at: Date | null;
+  linked_at: Date | null;
+  created_by: number | null;
+  revoked_by: number | null;
+  revoked_at: Date | null;
+  last_error: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface OwnerAlertOutboxTable {
+  id: Generated<number>;
+  tenant_id: string;
+  account_id: string;
+  recipient_id: number | null;
+  telegram_chat_id: string;
+  event_type: string;
+  severity: string;
+  dedupe_key: string;
+  message_html: string;
+  payload_json: unknown;
+  status: string;
+  attempts: number;
+  max_attempts: number;
+  next_attempt_at: Date;
+  last_error: string | null;
+  sent_at: Date | null;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
+  owner_alert_settings: OwnerAlertSettingsTable;
+  owner_alert_recipients: OwnerAlertRecipientsTable;
+  owner_alert_outbox: OwnerAlertOutboxTable;
   import_shipments: ImportShipmentTable;
   import_shipment_items: ImportShipmentItemTable;
   import_inventory_receipts: ImportInventoryReceiptTable;

@@ -23,6 +23,8 @@ import { IdempotencyService } from '../../../../core/idempotency/idempotency.ser
 import { type IdempotencyContext } from '../../../../core/idempotency/idempotency.context';
 import { SalesQueryService } from '../sales-query.service';
 import { WhatsAppGatewayService } from '../../../settings/services/whatsapp-gateway.service';
+import type { ManualPriceReductionLine, OwnerAlertPort } from '../../../../common/utils/owner-alert.port';
+import type { SaleOwnerAlertVelocityMeta } from '../../helpers/sales-owner-alert.helper';
 import type { SystemApprovedSaleTerms } from '../sales-write.service';
 import type { PosTripAttribution } from './resolve-pos-trip-attribution';
 import type { OfflinePriceDriftItem, OfflineStockShortfallItem } from '../../engines/pos-offline-sale.engine';
@@ -39,6 +41,7 @@ export type CreateSaleDeps = {
   planFeatureService: PlanFeatureService;
   returnsService: ExchangeReturnPort;
   whatsappService: WhatsAppGatewayService | undefined;
+  ownerAlerts?: OwnerAlertPort;
   logger: Logger;
   transferKdsTicketStateInTrx: (
     trx: Transaction<Database>,
@@ -265,6 +268,10 @@ export interface CreateSaleContext {
   serverSyncAt: Date;
   offlineStockShortfalls?: OfflineStockShortfallItem[];
   offlinePriceDrifts?: OfflinePriceDriftItem[];
+  manualPriceReductions?: ManualPriceReductionLine[];
+  manualHeaderDiscount?: number;
+  lineDiscountTotal?: number;
+  ownerAlertVelocityMeta?: SaleOwnerAlertVelocityMeta | null;
   // Phase 5 outputs (insertSaleAndStock).
   id: number;
   docNo: string;

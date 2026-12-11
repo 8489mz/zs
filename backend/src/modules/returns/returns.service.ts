@@ -28,6 +28,7 @@ import { ReturnsCreateService } from './returns-create.service';
 import { ReturnsSaleReturnService } from './returns-sale-return.service';
 import { ReturnsPurchaseReturnService } from './returns-purchase-return.service';
 import { ExchangeReturnPort } from '../../common/utils/exchange-return.port';
+import { OwnerAlertPort } from '../../common/utils/owner-alert.port';
 
 @Injectable()
 export class ReturnsService extends ExchangeReturnPort {
@@ -46,6 +47,7 @@ export class ReturnsService extends ExchangeReturnPort {
     private readonly idempotency: IdempotencyService,
     @Optional() private readonly whatsappService?: WhatsAppGatewayService,
     @Optional() private readonly cashDrawerService?: CashDrawerBalancePort,
+    @Optional() private readonly ownerAlerts?: OwnerAlertPort,
   ) {
     super();
     this.reads = new ReturnsReadsService({
@@ -71,6 +73,7 @@ export class ReturnsService extends ExchangeReturnPort {
       audit: this.audit,
       idempotency: this.idempotency,
       whatsappService: this.whatsappService,
+      ownerAlerts: this.ownerAlerts,
       scope: this.scope.bind(this),
       verifyManagerAuthorization: this.verifyManagerAuthorization.bind(this),
       getLargeCashRefundThreshold: this.getLargeCashRefundThreshold.bind(this),

@@ -49,6 +49,7 @@ export class SalesEditAndCancelService {
       this.preparedWasteAndShiftRefreshService.refreshClosedShiftForPostCloseChange.bind(
         this.preparedWasteAndShiftRefreshService,
       ),
+      deps.ownerAlerts,
     );
     this.adjustSalePaymentsService = new AdjustSalePaymentsService(
       deps.db,
@@ -79,6 +80,7 @@ export class SalesEditAndCancelService {
       this.preparedWasteAndShiftRefreshService.refreshClosedShiftForPostCloseChange.bind(
         this.preparedWasteAndShiftRefreshService,
       ),
+      deps.ownerAlerts,
     );
   }
 

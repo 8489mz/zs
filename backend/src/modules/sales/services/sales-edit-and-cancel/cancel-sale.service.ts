@@ -37,6 +37,7 @@ export class CancelSaleService {
     private readonly lockSaleStockRows: SalesEditAndCancelDeps['lockSaleStockRows'],
     private readonly detectPreparedWasteSale: PreparedWasteAndShiftRefreshService['detectPreparedWasteSale'],
     private readonly refreshClosedShiftForPostCloseChange: PreparedWasteAndShiftRefreshService['refreshClosedShiftForPostCloseChange'],
+    private readonly ownerAlerts?: SalesEditAndCancelDeps['ownerAlerts'],
   ) {}
 
   async cancelSale(
@@ -50,6 +51,7 @@ export class CancelSaleService {
     if (!isAdmin && !managerPin)
       throw new AppError('رمز اعتماد المدير مطلوب لإلغاء الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
     if (!isAdmin || managerPin) await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
+    let cancelAlertMeta: { docNo: string; total: number; branchName: string | null; moneyDigits: number } | null = null;
     await this.tx.runInTransaction(this.db, async (trx) => {
       // Cancel previously had no book-digits resolution: its reversal
       // residuals rounded with toFixed(2). Resolve the tenant's digits
@@ -619,7 +621,53 @@ export class CancelSaleService {
           auth,
         );
       }
+
+      const cancelDocNo = String(sale.doc_no || `S-${saleId}`);
+      const cancelTotal = Number(sale.total || 0);
+      let cancelBranchName: string | null = null;
+      if (this.ownerAlerts) {
+        const branchRow = sale.branch_id
+          ? await trx
+              .selectFrom('branches')
+              .select(['name'])
+              .where('id', '=', Number(sale.branch_id))
+              .where('tenant_id', '=', scope.tenantId)
+              .executeTakeFirst()
+              .catch(() => undefined)
+          : undefined;
+        cancelBranchName = branchRow?.name ? String(branchRow.name) : null;
+        await this.ownerAlerts.enqueueSaleCancelled(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          saleId,
+          docNo: cancelDocNo,
+          total: cancelTotal,
+          reason: String(reason || '').trim(),
+          actorId: auth.userId,
+          actorName: auth.username,
+          branchName: cancelBranchName,
+          postCloseCancel,
+          originalShiftId: postCloseCancelShiftId,
+          moneyDigits,
+        });
+      }
+      cancelAlertMeta = { docNo: cancelDocNo, total: cancelTotal, branchName: cancelBranchName, moneyDigits };
     });
+
+    if (this.ownerAlerts && cancelAlertMeta) {
+      const m: { docNo: string; total: number; branchName: string | null; moneyDigits: number } = cancelAlertMeta;
+      this.ownerAlerts.recordPostCommitVelocity({
+        tenantId: scope.tenantId,
+        accountId: scope.accountId,
+        userId: auth.userId,
+        username: auth.username,
+        kind: 'cancel',
+        amount: m.total,
+        docNo: m.docNo,
+        branchName: m.branchName,
+        moneyDigits: m.moneyDigits,
+      });
+    }
 
     await this.audit.log('إلغاء فاتورة بيع', `تم إلغاء الفاتورة S-${saleId} بواسطة ${auth.username}`, auth);
     return { ok: true, sales: (await this.query.listSales({}, auth)).sales };

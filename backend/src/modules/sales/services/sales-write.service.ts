@@ -38,6 +38,7 @@ import { WhatsAppGatewayService } from '../../settings/services/whatsapp-gateway
 import { CashierFraudRadarService } from './cashier-fraud-radar.service';
 import { PlanFeatureService } from '../../../core/auth/services/plan-feature.service';
 import { ExchangeReturnPort } from '../../../common/utils/exchange-return.port';
+import { OwnerAlertPort } from '../../../common/utils/owner-alert.port';
 import { CashDrawerService } from '../../cash-drawer/cash-drawer.service';
 import { KdsService } from './kds.service';
 import { SalesRestaurantAndSerialsHelper } from './sales-restaurant-and-serials.service';
@@ -114,6 +115,7 @@ export class SalesWriteService {
     // below refuses loudly when it is absent. KdsService is provided and
     // exported by sales.module.ts, so Nest injects it in production.
     @Optional() private readonly kdsService?: KdsService,
+    @Optional() private readonly ownerAlerts?: OwnerAlertPort,
   ) {
     this.restaurantSerials = new SalesRestaurantAndSerialsHelper({
       kdsService: this.kdsService,
@@ -182,6 +184,7 @@ export class SalesWriteService {
         accountingPosting: this.accountingPosting,
         planFeatureService: this.planFeatureService,
         cashDrawerService: this.cashDrawerService,
+        ownerAlerts: this.ownerAlerts,
         logger: this.logger,
         assertDiscountChangeAllowed: this.assertDiscountChangeAllowed.bind(this),
         assertUnitPriceChangeAllowed: this.assertUnitPriceChangeAllowed.bind(this),
@@ -252,6 +255,7 @@ export class SalesWriteService {
         planFeatureService: this.planFeatureService,
         returnsService: this.returnsService,
         whatsappService: this.whatsappService,
+        ownerAlerts: this.ownerAlerts,
         logger: this.logger,
         transferKdsTicketStateInTrx: this.transferKdsTicketStateInTrx.bind(this),
         loadFlatAddonCosts: this.loadFlatAddonCosts.bind(this),

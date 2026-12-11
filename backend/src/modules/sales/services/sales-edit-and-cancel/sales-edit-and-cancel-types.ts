@@ -11,6 +11,7 @@ import { SalesAuthorizationService } from '../sales-authorization.service';
 import { SalesFinanceService } from '../sales-finance.service';
 import { SalesQueryService } from '../sales-query.service';
 import { PlanFeatureService } from '../../../../core/auth/services/plan-feature.service';
+import { OwnerAlertPort } from '../../../../common/utils/owner-alert.port';
 import { CashDrawerService } from '../../../cash-drawer/cash-drawer.service';
 import { calculateRemainingDebt, roundSaleResidual } from '../../helpers/sales-write.helper';
 
@@ -147,6 +148,7 @@ export type SalesEditAndCancelDeps = {
   accountingPosting: AccountingPostingService;
   planFeatureService: PlanFeatureService;
   cashDrawerService?: CashDrawerService;
+  ownerAlerts?: OwnerAlertPort;
   logger: Logger;
   assertDiscountChangeAllowed: (
     trx: Kysely<Database> | Transaction<Database>,

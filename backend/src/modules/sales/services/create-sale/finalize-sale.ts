@@ -2,6 +2,7 @@ import { sql } from '../../../../database/kysely';
 import { recordTreasuryTransaction } from '../../../../common/utils/treasury-transaction-writer';
 import { roundMoney } from '../../../accounting/engines/money-minor-units.engine';
 import { calculateStoreCreditBalance } from '../../helpers/sales-write.helper';
+import { emitSaleOwnerAlertsInTrx } from '../../helpers/sales-owner-alert.helper';
 import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
 
 export class FinalizeSaleService {
@@ -11,6 +12,7 @@ export class FinalizeSaleService {
     private readonly idempotency: CreateSaleDeps['idempotency'],
     private readonly transferKdsTicketStateInTrx: CreateSaleDeps['transferKdsTicketStateInTrx'],
     private readonly refreshClosedShiftsForBackdatedOfflineSale: CreateSaleDeps['refreshClosedShiftsForBackdatedOfflineSale'],
+    private readonly ownerAlerts?: CreateSaleDeps['ownerAlerts'],
   ) {}
 
   /**
@@ -365,5 +367,24 @@ export class FinalizeSaleService {
         scope.tenantId,
       );
     }
+
+    ctx.ownerAlertVelocityMeta = await emitSaleOwnerAlertsInTrx(this.ownerAlerts, trx, {
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      saleId: id,
+      docNo: String(docNo || `S-${id}`),
+      subtotal: ctx.subtotal,
+      total: ctx.total,
+      manualHeaderDiscount: Number(ctx.manualHeaderDiscount || 0),
+      lineDiscountTotal: Number(ctx.lineDiscountTotal || 0),
+      rawItems: normalized.items,
+      preparedItems: ctx.preparedItems,
+      allocationByItem: ctx.allocationByItem,
+      manualPriceReductions: ctx.manualPriceReductions || [],
+      auth,
+      approvedByName: ctx.floorApproval?.authorizedByName || null,
+      branchName: ctx.branch?.name ? String(ctx.branch.name) : null,
+      moneyDigits,
+    });
   }
 }

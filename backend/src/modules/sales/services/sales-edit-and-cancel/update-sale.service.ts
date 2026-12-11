@@ -22,6 +22,8 @@ import { posSellsFromAllOperationalLocations } from '../../../../common/engines/
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { formatCreditLimitExceededMessage } from '../credit-limit-message';
 import { type SalesEditAndCancelDeps, applyTripCounterDelta, lockOpenTripRow, resolveSalePriorCustomerDebtAndRepCash } from './sales-edit-and-cancel-types';
+import { buildManualPriceReductionLine, emitSaleOwnerAlertsInTrx, recordSalePostCommitVelocity, type SaleOwnerAlertVelocityMeta } from '../../helpers/sales-owner-alert.helper';
+import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
 
 export class UpdateSaleService {
@@ -55,6 +57,7 @@ export class UpdateSaleService {
     private readonly getCurrentProductOffers: SalesEditAndCancelDeps['getCurrentProductOffers'],
     private readonly detectPreparedWasteSale: PreparedWasteAndShiftRefreshService['detectPreparedWasteSale'],
     private readonly refreshClosedShiftForPostCloseChange: PreparedWasteAndShiftRefreshService['refreshClosedShiftForPostCloseChange'],
+    private readonly ownerAlerts?: SalesEditAndCancelDeps['ownerAlerts'],
   ) {}
 
   async updateSale(saleId: number, payload: UpsertSaleDto, auth: AuthContext): Promise<Record<string, unknown>> {
@@ -73,6 +76,7 @@ export class UpdateSaleService {
 
     let postCloseEdit = false;
     let postCloseShiftId: number | null = null;
+    let editVelocityMeta: SaleOwnerAlertVelocityMeta | null = null;
     await this.tx.runInTransaction(this.db, async (trx) => {
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
       // P7 (single-server-clock rule): offer windows are evaluated in
@@ -658,6 +662,7 @@ export class UpdateSaleService {
       let subtotal = 0;
       const preparedItems = [];
       const autoProduceItems = [];
+      const manualPriceReductions: ManualPriceReductionLine[] = [];
       for (const item of normalized.items) {
         if (Number(item.price || 0) <= 0) {
           throw new AppError('Sale item price must be greater than zero', 'INVALID_SALE_PRICE', 400);
@@ -683,6 +688,8 @@ export class UpdateSaleService {
           moneyDigits,
         });
         await this.assertUnitPriceChangeAllowed(trx, auth, Number(item.price || 0), allowedUnitPrice, item.productId, normalized.managerPin, saleId);
+        const priceReduction = buildManualPriceReductionLine({ productId: item.productId, productName: product.name, qty: Number(item.qty || 0), allowedUnitPrice, providedUnitPrice: Number(item.price || 0), moneyDigits });
+        if (priceReduction) manualPriceReductions.push(priceReduction);
         
         const availableStockQty = normalized.locationId
           ? await previewConsumableStockQty(trx, { productId: item.productId, branchId: normalized.branchId, locationId: normalized.locationId, tenantId: scope.tenantId, accountId: scope.accountId })
@@ -1307,8 +1314,15 @@ export class UpdateSaleService {
       if (postCloseEdit && postCloseShiftId) {
         await this.refreshClosedShiftForPostCloseChange(trx, postCloseShiftId, saleId, 'edit', editReason, auth);
       }
+      editVelocityMeta = await emitSaleOwnerAlertsInTrx(this.ownerAlerts, trx, {
+        tenantId: scope.tenantId, accountId: scope.accountId, saleId, docNo: String(sale.doc_no || `S-${saleId}`), isEdit: true,
+        subtotal, total, manualHeaderDiscount: normalized.discount, lineDiscountTotal: editLineDiscountTotal,
+        rawItems: normalized.items, preparedItems, allocationByItem, manualPriceReductions,
+        auth, approvedByName: editFloorApproval?.authorizedByName || null, branchName: branch?.name ? String(branch.name) : null, moneyDigits,
+      });
     });
 
+    recordSalePostCommitVelocity(this.ownerAlerts, { tenantId: scope.tenantId, accountId: scope.accountId, auth, meta: editVelocityMeta });
     await this.audit.log('تعديل فاتورة بيع', `تم تعديل الفاتورة S-${saleId} بواسطة ${auth.username} | السبب: ${editReason}${postCloseEdit ? ` | تعديل بعد إغلاق الوردية الأصلية #${postCloseShiftId}` : ''}`, auth);
     const sale = await this.query.getSaleById(saleId, auth);
     return { ok: true, sale: sale.sale };

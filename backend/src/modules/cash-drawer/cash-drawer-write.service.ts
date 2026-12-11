@@ -19,13 +19,10 @@ import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../accounting/engines/money-minor-units.engine';
 import { WhatsAppGatewayService } from '../settings/services/whatsapp-gateway.service';
 import { AUDIT_EVENT_CODES, type AuditService } from '../../core/audit/audit.service';
-import type {
-  ShiftRow,
-  BlindCloseMetadata,
-  ShiftSalesBreakdown,
-  ShiftServiceBreakdown,
-  ShiftSaleReturnTotals,
-} from './cash-drawer.types';
+import type { OwnerAlertPort } from '../../common/utils/owner-alert.port';
+import type { ShiftDiscountSummary } from './helpers/shift-discount-summary.helper';
+import { emitShiftCloseOwnerAlertsInTrx } from './helpers/cash-drawer-owner-alert.helper';
+import type { ShiftRow, BlindCloseMetadata, ShiftSalesBreakdown, ShiftServiceBreakdown, ShiftSaleReturnTotals } from './cash-drawer.types';
 
 /**
  * CashDrawerWriteService — slice S4 of the cash-drawer split.
@@ -46,6 +43,8 @@ export interface CashDrawerWriteDeps {
   // F5: shift open/close/review audit. Optional — specs that build the
   // service without an audit dep keep working; the calls guard it.
   audit?: AuditService;
+  ownerAlerts?: OwnerAlertPort;
+  computeShiftDiscountSummary?: (shift: ShiftRow, auth: AuthContext, queryable?: Kysely<Database>, digits?: MoneyDigits) => Promise<ShiftDiscountSummary>;
   // Bound kernel helpers (stay in the facade; passed bound so the moved
   // bodies stay byte-identical).
   scope: (auth: AuthContext) => TenantScope;
@@ -80,6 +79,8 @@ export class CashDrawerWriteService {
   private readonly accountingPosting: AccountingPostingService;
   private readonly whatsappService?: WhatsAppGatewayService;
   private readonly audit?: AuditService;
+  private readonly ownerAlerts?: OwnerAlertPort;
+  private readonly computeShiftDiscountSummary?: (shift: ShiftRow, auth: AuthContext, queryable?: Kysely<Database>, digits?: MoneyDigits) => Promise<ShiftDiscountSummary>;
   private readonly scope: (auth: AuthContext) => TenantScope;
   private readonly toBookMoney: (value: unknown, digits: MoneyDigits) => number;
   private readonly serializeBlindCloseNote: (meta: BlindCloseMetadata) => string;
@@ -107,6 +108,8 @@ export class CashDrawerWriteService {
     this.accountingPosting = deps.accountingPosting;
     this.whatsappService = deps.whatsappService;
     this.audit = deps.audit;
+    this.ownerAlerts = deps.ownerAlerts;
+    this.computeShiftDiscountSummary = deps.computeShiftDiscountSummary;
     this.scope = deps.scope;
     this.toBookMoney = deps.toBookMoney;
     this.serializeBlindCloseNote = deps.serializeBlindCloseNote;
@@ -804,7 +807,11 @@ export class CashDrawerWriteService {
           await this.accountingPosting.postCashierShiftSafeSweep(trx, { shiftId, amount: safeSweep.sweepAmount, targetAccountId: payload.safeSweepAccountId ?? null, entryDate: closeNow }, postingAuth);
         }
       }
+      if (this.ownerAlerts && this.computeShiftDiscountSummary) {
+        await emitShiftCloseOwnerAlertsInTrx({ ownerAlerts: this.ownerAlerts, toBookMoney: this.toBookMoney, computeShiftDiscountSummary: this.computeShiftDiscountSummary, computeShiftSalesBreakdown: this.computeShiftSalesBreakdown, computeShiftServiceBreakdown: this.computeShiftServiceBreakdown, computeShiftSaleReturnTotals: this.computeShiftSaleReturnTotals, computeShiftCustomerCollectionsByChannel: this.computeShiftCustomerCollectionsByChannel }, trx, { tenantId: scope.tenantId, accountId: scope.accountId, shift: lockedShift as ShiftRow, stage: closeStatus === 'pending_review' ? 'pending_review' : 'closed_direct', auth, expectedCash, countedCash, cashVariance: variance, digits, occurredAt: closeNow, closeNote: note, overrideStamps: noteStamps, blindCloseMeta, precomputedSales: serverSales, precomputedServices: serverServices, precomputedReturns: serverReturns, precomputedCollections: serverCollections });
+      }
     });
+    if (closedShiftResult && this.ownerAlerts && (closedShiftResult as { status: string }).status === 'closed') this.ownerAlerts.consumeShiftVelocitySummary(scope.tenantId, Number(shift.opened_by || auth.userId), shiftId);
 
     if (this.whatsappService) {
       void this.whatsappService.sendShiftCloseNotification(shiftId, scope.tenantId).catch(() => undefined);
@@ -978,15 +985,13 @@ export class CashDrawerWriteService {
       }
       // F5: the approval is audited with the figures it approves.
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
-        await this.audit.logWithExecutor(
-          trx,
-          'مراجعة إغلاق وردية',
-          `اعتمد ${String(auth.username || '')} إغلاق وردية #${shiftId} — المتوقع ${Number((lockedShift as ShiftRow).expected_cash || 0)}، المعدود ${Number((lockedShift as ShiftRow).counted_cash || 0)}، الفرق ${Number((lockedShift as ShiftRow).variance || 0)}${safeSweep.auditSuffix}`,
-          auth,
-          { eventCode: AUDIT_EVENT_CODES.CASHIER_SHIFT_REVIEWED },
-        );
+        await this.audit.logWithExecutor(trx, 'مراجعة إغلاق وردية', `اعتمد ${String(auth.username || '')} إغلاق وردية #${shiftId} — المتوقع ${Number((lockedShift as ShiftRow).expected_cash || 0)}، المعدود ${Number((lockedShift as ShiftRow).counted_cash || 0)}، الفرق ${Number((lockedShift as ShiftRow).variance || 0)}${safeSweep.auditSuffix}`, auth, { eventCode: AUDIT_EVENT_CODES.CASHIER_SHIFT_REVIEWED });
+      }
+      if (this.ownerAlerts && this.computeShiftDiscountSummary) {
+        await emitShiftCloseOwnerAlertsInTrx({ ownerAlerts: this.ownerAlerts, toBookMoney: this.toBookMoney, computeShiftDiscountSummary: this.computeShiftDiscountSummary, computeShiftSalesBreakdown: this.computeShiftSalesBreakdown, computeShiftServiceBreakdown: this.computeShiftServiceBreakdown, computeShiftSaleReturnTotals: this.computeShiftSaleReturnTotals, computeShiftCustomerCollectionsByChannel: this.computeShiftCustomerCollectionsByChannel }, trx, { tenantId: scope.tenantId, accountId: scope.accountId, shift: lockedShift as ShiftRow, stage: 'review_approved', auth, expectedCash: reviewExpectedCash, countedCash: reviewCountedCash, cashVariance: reviewCashVariance, digits: reviewDigits, occurredAt: reviewNow, closeNote: managerNote || parsedBlindClose?.note || '', overrideStamps: sweepReviewStamp ? [sweepReviewStamp] : [], blindCloseMeta: parsedBlindClose, reconciliation });
       }
     });
+    if (decision === 'approve') this.ownerAlerts?.consumeShiftVelocitySummary(scope.tenantId, Number(shift.opened_by || auth.userId), shiftId);
     const listing = await this.listCashierShifts({}, auth);
     return { ok: true, cashierShifts: listing.cashierShifts, pagination: listing.pagination, summary: listing.summary, reconciliation };
   }

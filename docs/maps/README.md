@@ -14,7 +14,7 @@
 | [`ai-copilot`](backend/ai-copilot.md) | Secondary | DAG | 13 | 13 | 5/17 | ai-copilot |
 | [`approvals`](backend/approvals.md) | Primary (Tier 1) | DAG | 4 | 9 | 4/4 | approvals |
 | [`bosta`](backend/bosta.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
-| [`cash-drawer`](backend/cash-drawer.md) | Primary (Tier 1) | DAG | 21 | 8 | 0/21 | cash-drawer |
+| [`cash-drawer`](backend/cash-drawer.md) | Primary (Tier 1) | DAG | 22 | 8 | 0/21 | cash-drawer |
 | [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 23 | 21 | 8/22 | products |
 | [`contracting`](backend/contracting.md) | Tier-2 Quarantine | DAG | 54 | 148 | 48/51 | contracting |
 | [`crm`](backend/crm.md) | Secondary | DAG | 4 | 9 | 3/4 | crm |
@@ -35,7 +35,7 @@
 | [`reports`](backend/reports.md) | Secondary | DAG | 25 | 26 | 2/35 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 19 | 6 | 10/27 | returns |
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 23 | 35 | 13/12 | saas-admin |
-| [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 115 | 111 | 49/75 | pos, sales |
+| [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 116 | 111 | 49/75 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 17 | 4/4 | auth |
 | [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 75 | 79 | 15/32 | apps-store, settings, updates |
@@ -83,7 +83,7 @@
 | [`saas-admin`](frontend/saas-admin.md) | DAG | 28 | 3 | 1 | 1 | saas-admin, tenant-subscription |
 | [`sales`](frontend/sales.md) | DAG | 73 | 20 | 9 | 13 | sales |
 | [`services`](frontend/services.md) | DAG | 12 | 1 | 1 | 0 | services |
-| [`settings`](frontend/settings.md) | DAG | 176 | 7 | 5 | 21 | settings, tenant-subscription |
+| [`settings`](frontend/settings.md) | DAG | 182 | 7 | 6 | 22 | settings, tenant-subscription |
 | [`storefront`](frontend/storefront.md) | DAG | 134 | 15 | 4 | 7 | bosta, gcc-shipping, storefront |
 | [`suppliers`](frontend/suppliers.md) | DAG | 22 | 3 | 4 | 4 | partners |
 | [`tax-integration`](frontend/tax-integration.md) | DAG | 3 | 0 | 0 | 0 | tax-integration |

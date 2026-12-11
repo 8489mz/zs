@@ -18,6 +18,8 @@ import {
   type OfflineStockShortfallItem,
 } from '../../engines/pos-offline-sale.engine';
 import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../common/utils/sale-unit-multiplier.engine';
+import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
+import { buildManualPriceReductionLine } from '../../helpers/sales-owner-alert.helper';
 import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
 
 export class PrepareSaleItemsService {
@@ -160,6 +162,7 @@ export class PrepareSaleItemsService {
     const autoProduceItems = [];
     const offlineStockShortfalls: OfflineStockShortfallItem[] = [];
     const offlinePriceDrifts: OfflinePriceDriftItem[] = [];
+    const manualPriceReductions: ManualPriceReductionLine[] = [];
     const isOfflineSyncSale = Boolean(ctx.isOfflineSyncSale);
     for (const item of normalized.items) {
       if (Number(item.price || 0) <= 0) {
@@ -306,6 +309,15 @@ export class PrepareSaleItemsService {
             offlinePriceDrifts.push(driftDecision.drift);
           }
         }
+        const priceReduction = buildManualPriceReductionLine({
+          productId: item.productId,
+          productName: product.name,
+          qty: Number(item.qty || 0),
+          allowedUnitPrice,
+          providedUnitPrice: Number(item.price || 0),
+          moneyDigits,
+        });
+        if (priceReduction) manualPriceReductions.push(priceReduction);
       }
       const effectiveAllowedUnitPrice =
         isApprovedPrice && approvedUnitPrice !== undefined ? Number(approvedUnitPrice) : allowedUnitPrice;
@@ -408,5 +420,6 @@ export class PrepareSaleItemsService {
     ctx.autoProduceItems = autoProduceItems;
     ctx.offlineStockShortfalls = offlineStockShortfalls;
     ctx.offlinePriceDrifts = offlinePriceDrifts;
+    ctx.manualPriceReductions = manualPriceReductions;
   }
 }

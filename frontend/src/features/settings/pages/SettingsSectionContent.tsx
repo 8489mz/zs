@@ -18,6 +18,7 @@ import { SettingsTelegramAlertsSection } from '@/features/settings/components/wo
 import { SettingsDemoDataWizardSection } from '@/features/settings/components/workspace-sections/SettingsDemoDataWizardSection';
 import { SettingsDailyDigestSection } from '@/features/settings/components/workspace-sections/SettingsDailyDigestSection';
 import { SettingsMarketplacesSection } from '@/features/settings/components/workspace-sections/SettingsMarketplacesSection';
+import { OwnerAlertsSection } from '@/features/settings/components/workspace-sections/owner-alerts/OwnerAlertsSection';
 
 type QueryState = { isLoading: boolean; isError: boolean; error?: unknown; isSuccess?: boolean; data?: unknown };
 
@@ -153,6 +154,9 @@ export function SettingsSectionContent({ section, ...props }: SettingsSectionCon
         {section === 'whatsapp' ? <SettingsWhatsAppGatewaySection /> : <SettingsDailyDigestSection />}
       </div>
     );
+  }
+  if (section === 'owner-alerts') {
+    return <OwnerAlertsSection />;
   }
   if (section === 'reference') return renderReferenceSection(props);
   if (section === 'backup') return renderBackupSection(props);

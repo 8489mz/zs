@@ -503,6 +503,8 @@
     "test/critical/observability-silent-failures.spec.ts",
     "test/critical/accounting-integrity-scheduler.spec.ts",
     "test/critical/van-sale-credit-edit-subledger.spec.ts",
+    "test/critical/owner-alerts-engine.spec.ts",
+    "test/critical/owner-alerts-outbox.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }

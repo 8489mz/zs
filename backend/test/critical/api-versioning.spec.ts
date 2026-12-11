@@ -60,6 +60,15 @@
  * POST /api/activation/preview-package, POST /api/activation/import-package
  * (plus their automatic /api/v1/... twins); additions only, no route removed or renamed.
  *
+ * RE-PIN (Owner Digest & Anti-Fraud Telegram Alerts, 2026-12-11): added 9 dual-served
+ * routes across OwnerAlertsController & OwnerAlertsWebhookController —
+ * GET /api/owner-alerts/overview, PUT /api/owner-alerts/settings,
+ * POST /api/owner-alerts/link-token, DELETE /api/owner-alerts/recipients/:id,
+ * POST /api/owner-alerts/test, GET /api/owner-alerts/silent-preset/preview,
+ * POST /api/owner-alerts/silent-preset/apply, POST /api/owner-alerts/silent-preset/revert,
+ * POST /api/telegram/owner-alerts/webhook (plus their automatic /api/v1/... twins);
+ * additions only, no route removed or renamed.
+ *
  * PRE-EXISTING DUPLICATE ROUTES (recorded, NOT fixed in D11 — first-wins
  * Express semantics, preserved exactly, their v1 twins equally duplicated):
  * GET /api/branches (branches.controller.ts + settings.controller.ts).
@@ -100,6 +109,8 @@ import { HealthController } from '../../src/core/health/health.controller';
 import { RuntimeHealthController } from '../../src/core/health/runtime-health.controller';
 import { IdempotencyController } from '../../src/core/idempotency/idempotency.controller';
 import { LogsController } from '../../src/core/logging/logs.controller';
+import { OwnerAlertsController } from '../../src/core/owner-alerts/controllers/owner-alerts.controller';
+import { OwnerAlertsWebhookController } from '../../src/core/owner-alerts/controllers/owner-alerts-webhook.controller';
 import { AccountingController } from '../../src/modules/accounting/accounting.controller';
 import { ArCollectionsController } from '../../src/modules/accounting/ar-collections.controller';
 import { ActivationController } from '../../src/modules/activation/activation.controller';
@@ -209,6 +220,8 @@ const CONTROLLERS = [
   RuntimeHealthController,
   IdempotencyController,
   LogsController,
+  OwnerAlertsController,
+  OwnerAlertsWebhookController,
   AccountingController,
   ArCollectionsController,
   ActivationController,
@@ -307,7 +320,7 @@ const CONTROLLERS = [
   UsersController,
 ];
 
-const LEGACY_SHA256 = 'c2064f08cbd07b0022d57a8d401518fff39e84925afb3951c4231ceaa841f1ec';
+const LEGACY_SHA256 = 'c53852b660302105bd5046279435e89c2ae01cc29296c914d58e8e1c4cef393e';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

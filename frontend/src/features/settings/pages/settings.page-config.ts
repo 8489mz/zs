@@ -1,4 +1,4 @@
-export type SettingsSectionKey = 'core' | 'demo-data' | 'daily-digest' | 'subscription' | 'storefront' | 'marketplaces' | 'whatsapp' | 'reference' | 'backup' | 'users' | 'system-updates' | 'lan-network' | 'tax-integration' | 'monitoring';
+export type SettingsSectionKey = 'core' | 'demo-data' | 'daily-digest' | 'subscription' | 'storefront' | 'marketplaces' | 'whatsapp' | 'owner-alerts' | 'reference' | 'backup' | 'users' | 'system-updates' | 'lan-network' | 'tax-integration' | 'monitoring';
 
 export interface SettingsSectionDefinition {
   key: SettingsSectionKey;
@@ -42,6 +42,7 @@ const allSections: SettingsSectionDefinition[] = [
     requiredFeature: 'storefront',
   },
   { key: 'whatsapp', label: 'بوابة الواتساب والتقارير الذكية', shortLabel: 'واتساب والتقارير', adminOnly: true },
+  { key: 'owner-alerts', label: 'رادار المالك (تليجرام)', shortLabel: 'رادار المالك', adminOnly: true },
   { key: 'backup', label: 'النسخ والبيانات والصيانة', shortLabel: 'النسخ الاحتياطي', adminOnly: true },
   { key: 'subscription', label: 'الاشتراك والفوترة', shortLabel: 'الاشتراك', adminOnly: true, cloudOnly: true },
   { key: 'demo-data', label: 'بيانات تجريبية حسب النشاط', shortLabel: 'بيانات تجريبية', hiddenInTabs: true, superAdminOnly: true },

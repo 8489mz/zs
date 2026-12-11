@@ -1,0 +1,295 @@
+import { useEffect, useMemo, useState } from 'react';
+import { buildQrSvg } from '@/lib/qrcode';
+import { Button } from '@/shared/ui/button';
+import { StandardDialog } from '@/shared/components/StandardDialog';
+import { systemConfirm, toast } from '@/shared/components/system-alert';
+import {
+  CopyIcon,
+  LinkIcon,
+  PlusCircleIcon,
+  QrCodeIcon,
+  ShieldCheckIcon,
+  Trash2Icon,
+} from '@/shared/components/icons/AppIcons';
+import {
+  ownerAlertsApi,
+  type OwnerAlertLinkTokenResponse,
+  type OwnerAlertRecipientDto,
+} from '@/features/settings/api/owner-alerts.api';
+
+interface OwnerAlertsTelegramLinkCardProps {
+  botConfigured: boolean;
+  botUsername: string;
+  recipients: OwnerAlertRecipientDto[];
+  onChanged: () => void;
+}
+
+const CARD_STYLE = {
+  background: '#ffffff',
+  border: '1px solid #e2e8f0',
+  borderRadius: '14px',
+  padding: '20px',
+  boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
+} as const;
+
+export function OwnerAlertsTelegramLinkCard({
+  botConfigured,
+  botUsername,
+  recipients,
+  onChanged,
+}: OwnerAlertsTelegramLinkCardProps) {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [label, setLabel] = useState('هاتف المالك');
+  const [creating, setCreating] = useState(false);
+  const [revokingId, setRevokingId] = useState<number | null>(null);
+  const [linkData, setLinkData] = useState<OwnerAlertLinkTokenResponse | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+
+  const qrSvg = useMemo(() => {
+    if (!linkData?.deepLinkUrl) return '';
+    return buildQrSvg(linkData.deepLinkUrl, { size: 196, quietZone: 2, color: '#170e5e', bgColor: '#ffffff' });
+  }, [linkData?.deepLinkUrl]);
+
+  useEffect(() => {
+    if (!modalOpen || !linkData?.expiresAt) return;
+    const updateTick = () => {
+      const rem = Math.max(0, Math.floor((new Date(linkData.expiresAt).getTime() - Date.now()) / 1000));
+      setSecondsLeft(rem);
+    };
+    updateTick();
+    const timer = window.setInterval(updateTick, 1000);
+    const poll = window.setInterval(() => onChanged(), 4000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearInterval(poll);
+    };
+  }, [modalOpen, linkData?.expiresAt, onChanged]);
+
+  const handleGenerate = async () => {
+    setCreating(true);
+    try {
+      const res = await ownerAlertsApi.createLinkToken(label.trim() || 'هاتف المالك');
+      setLinkData(res);
+      setSecondsLeft(res.ttlSeconds);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'تعذر إنشاء رابط الربط');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!linkData?.deepLinkUrl) return;
+    try {
+      await navigator.clipboard.writeText(linkData.deepLinkUrl);
+      toast.success('تم نسخ رابط الربط المباشر');
+    } catch {
+      toast.error('تعذر النسخ التلقائي');
+    }
+  };
+
+  const handleRevoke = async (recipient: OwnerAlertRecipientDto) => {
+    const confirmed = await systemConfirm({
+      title: 'إلغاء ربط مستلم تليجرام',
+      message: `سيتم إلغاء ربط «${recipient.label}» فوراً، وسيتم إرسال تنبيه أمان فوري للمستلمين النشطين وللمستلم المحذوف لتوثيق هذا الإجراء.`,
+      confirmText: 'تأكيد إلغاء الربط',
+      cancelText: 'تراجع',
+    });
+    if (!confirmed) return;
+    setRevokingId(recipient.id);
+    try {
+      await ownerAlertsApi.revokeRecipient(recipient.id);
+      toast.success('تم إلغاء ربط المستلم وتوثيق تنبيه الأمان');
+      onChanged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'تعذر إلغاء ربط المستلم');
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const statusBadge = (status: string) => {
+    if (status === 'active') {
+      return { bg: '#ecfdf5', color: '#047857', text: 'نشط ومربوط' };
+    }
+    if (status === 'blocked_by_user') {
+      return { bg: '#fef2f2', color: '#b91c1c', text: 'البوت محظور لدى المستخدم' };
+    }
+    return { bg: '#f1f5f9', color: '#64748b', text: 'ملغي الربط' };
+  };
+
+  return (
+    <div style={CARD_STYLE}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <span style={{ width: '3px', height: '16px', background: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
+          <div>
+            <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, color: '#0f172a' }}>
+              حسابات تليجرام المربوطة (مستلمو التنبيهات)
+            </h3>
+            <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+              {botConfigured
+                ? `البوت المركزي جاهز (@${botUsername}) — اربط هاتف المالك أو الشركاء بمسح رمز QR لمرة واحدة.`
+                : 'لم يتم ضبط متغيرات بوت رادار المالك على السيرفر بعد (OWNER_ALERTS_TELEGRAM_BOT_TOKEN / USERNAME).'}
+            </p>
+          </div>
+        </div>
+        <Button
+          type="button"
+          variant="primary"
+          disabled={!botConfigured}
+          onClick={() => {
+            setLinkData(null);
+            setModalOpen(true);
+          }}
+        >
+          <PlusCircleIcon size={16} />
+          <span>ربط حساب تليجرام</span>
+        </Button>
+      </div>
+
+      {recipients.length === 0 ? (
+        <div style={{ padding: '22px 16px', textAlign: 'center', background: '#f8fafc', borderRadius: '10px', border: '1px dashed #cbd5e1' }}>
+          <QrCodeIcon size={28} color="#64748b" />
+          <div style={{ marginTop: '8px', fontWeight: 700, fontSize: '0.88rem', color: '#1e293b' }}>
+            لا يوجد أي حساب تليجرام مربوط حالياً
+          </div>
+          <div style={{ marginTop: '4px', fontSize: '0.78rem', color: '#64748b' }}>
+            اضغط على «ربط حساب تليجرام» وامسح الرمز من هاتف المالك لبدء استلام تنبيهات كشف التلاعب وملخص إقفال الورديات.
+          </div>
+        </div>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr>
+                <th>التسمية</th>
+                <th>حساب تليجرام</th>
+                <th>الحالة</th>
+                <th>تاريخ الربط</th>
+                <th style={{ width: '110px' }}>إجراء</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recipients.map((r) => {
+                const badge = statusBadge(r.status);
+                return (
+                  <tr key={r.id}>
+                    <td style={{ fontWeight: 700 }}>{r.label}</td>
+                    <td>
+                      {r.telegramUsername ? `@${r.telegramUsername}` : r.telegramFirstName || 'حساب تليجرام'}{' '}
+                      {r.telegramChatIdMasked ? <small style={{ color: '#64748b' }}>({r.telegramChatIdMasked})</small> : null}
+                    </td>
+                    <td>
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '3px 9px',
+                          borderRadius: '999px',
+                          fontSize: '0.74rem',
+                          fontWeight: 700,
+                          background: badge.bg,
+                          color: badge.color,
+                        }}
+                      >
+                        {badge.text}
+                      </span>
+                    </td>
+                    <td style={{ color: '#64748b', fontSize: '0.78rem' }}>
+                      {r.linkedAt ? new Date(r.linkedAt).toLocaleString('ar-EG') : '—'}
+                    </td>
+                    <td>
+                      {r.status !== 'revoked' ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={revokingId === r.id}
+                          onClick={() => handleRevoke(r)}
+                        >
+                          <Trash2Icon size={14} />
+                          <span>إلغاء</span>
+                        </Button>
+                      ) : (
+                        <span style={{ color: '#94a3b8', fontSize: '0.76rem' }}>—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <StandardDialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="ربط حساب تليجرام عبر رمز QR"
+        subtitle="الرابط مؤقت ولمرة واحدة فقط (صالح لمدة 10 دقائق) ومشفّر بـ SHA-256."
+        width="540px"
+        compact
+        footerActions={
+          <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+            إغلاق
+          </Button>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {!linkData ? (
+            <>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                  اسم / صفة المستلم
+                </label>
+                <input
+                  type="text"
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  maxLength={80}
+                  placeholder="مثال: هاتف المالك أو الشريك"
+                  style={{ width: '100%', height: '36px', padding: '0 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+                />
+              </div>
+              <Button type="button" variant="primary" disabled={creating} onClick={handleGenerate}>
+                <QrCodeIcon size={16} />
+                <span>{creating ? 'جاري التوليد...' : 'توليد رمز QR ورابط الربط'}</span>
+              </Button>
+            </>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
+              <div
+                style={{ padding: '12px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px' }}
+                dangerouslySetInnerHTML={{ __html: qrSvg }}
+              />
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: secondsLeft > 0 ? '#170e5e' : '#dc2626' }}>
+                {secondsLeft > 0
+                  ? `صالح لمدة ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')} — امسح الرمز واضغط Start في تليجرام`
+                  : 'انتهت صلاحية الرمز — قم بتوليد رمز جديد'}
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                <Button type="button" variant="secondary" onClick={handleCopy}>
+                  <CopyIcon size={14} />
+                  <span>نسخ الرابط</span>
+                </Button>
+                <a
+                  href={linkData.deepLinkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary"
+                  style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <LinkIcon size={14} />
+                  <span>فتح في تليجرام مباشرة</span>
+                </a>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: '#047857' }}>
+                <ShieldCheckIcon size={14} />
+                <span>يتم التحديث تلقائياً فور ضغط Start داخل تليجرام.</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </StandardDialog>
+    </div>
+  );
+}

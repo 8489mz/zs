@@ -22,6 +22,7 @@ import { AccountingPostingService } from '../accounting/accounting-posting.servi
 import { roundMoney, type MoneyDigits } from '../accounting/engines/money-minor-units.engine';
 import { WhatsAppGatewayService } from '../settings/services/whatsapp-gateway.service';
 import { AuditService } from '../../core/audit/audit.service';
+import { OwnerAlertPort } from '../../common/utils/owner-alert.port';
 import { CashDrawerAuthService } from './cash-drawer-auth.service';
 import { CashDrawerComputeService } from './cash-drawer-compute.service';
 import { CashDrawerReadsService } from './cash-drawer-reads.service';
@@ -46,6 +47,7 @@ export class CashDrawerService {
     // F5: optional so specs that construct the service directly keep
     // working without an audit dep; the write slice guards the call.
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly ownerAlerts?: OwnerAlertPort,
   ) {
     this.auth = new CashDrawerAuthService({
       db: this.db,
@@ -83,6 +85,7 @@ export class CashDrawerService {
       accountingPosting: this.accountingPosting,
       whatsappService: this.whatsappService,
       audit: this.audit,
+      ownerAlerts: this.ownerAlerts,
       scope: this.scope.bind(this),
       toBookMoney: this.toBookMoney.bind(this),
       serializeBlindCloseNote: this.serializeBlindCloseNote.bind(this),
@@ -98,6 +101,7 @@ export class CashDrawerService {
       canReviewPendingShift: this.canReviewPendingShift.bind(this),
       computeShiftExpectedCashFromShift: this.computeShiftExpectedCashFromShift.bind(this),
       computeShiftSalesBreakdown: this.computeShiftSalesBreakdown.bind(this),
+      computeShiftDiscountSummary: this.computeShiftDiscountSummary.bind(this),
       computeShiftServiceBreakdown: this.computeShiftServiceBreakdown.bind(this),
       computeShiftSaleReturnTotals: this.computeShiftSaleReturnTotals.bind(this),
       computeShiftCustomerCollectionsByChannel: this.computeShiftCustomerCollectionsByChannel.bind(this),

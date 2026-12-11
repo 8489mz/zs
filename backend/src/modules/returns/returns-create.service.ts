@@ -14,6 +14,7 @@ import { CreateReturnDto } from './dto/create-return.dto';
 import { IdempotencyService } from '../../core/idempotency/idempotency.service';
 import { idempotencyStorage } from '../../core/idempotency/idempotency.context';
 import { WhatsAppGatewayService } from '../settings/services/whatsapp-gateway.service';
+import type { OwnerAlertPort } from '../../common/utils/owner-alert.port';
 import { allocateRefundTenders, type RefundTender } from './engines/refund-tender.engine';
 import { settlePosExchange } from '../sales/engines/pos-exchange.engine';
 import { type ExchangeReturnContext, type ReturnInputItem } from './returns.types';
@@ -24,6 +25,7 @@ export interface ReturnsCreateDeps {
   audit: AuditService;
   idempotency: IdempotencyService;
   whatsappService?: WhatsAppGatewayService;
+  ownerAlerts?: OwnerAlertPort;
   scope: (auth: AuthContext) => TenantScope;
   verifyManagerAuthorization: (trx: Kysely<Database>, secret: string, auth: AuthContext) => Promise<string>;
   getLargeCashRefundThreshold: (
@@ -67,6 +69,7 @@ export class ReturnsCreateService {
   private readonly audit: AuditService;
   private readonly idempotency: IdempotencyService;
   private readonly whatsappService?: WhatsAppGatewayService;
+  private readonly ownerAlerts?: OwnerAlertPort;
   private readonly scope: (auth: AuthContext) => TenantScope;
   private readonly verifyManagerAuthorization: (
     trx: Kysely<Database>,
@@ -117,6 +120,7 @@ export class ReturnsCreateService {
     this.audit = deps.audit;
     this.idempotency = deps.idempotency;
     this.whatsappService = deps.whatsappService;
+    this.ownerAlerts = deps.ownerAlerts;
     this.scope = deps.scope;
     this.verifyManagerAuthorization = deps.verifyManagerAuthorization;
     this.getLargeCashRefundThreshold = deps.getLargeCashRefundThreshold;
@@ -176,7 +180,7 @@ export class ReturnsCreateService {
       // 35 cash out were wrong, drawer 35 short).
       const createdDoc = await trx
         .selectFrom('return_documents')
-        .select(['total', 'tip_relief', 'courier_relief', 'refund_method', 'refund_allocations'])
+        .select(['doc_no', 'total', 'tip_relief', 'courier_relief', 'refund_method', 'refund_allocations'])
         .where('id', '=', returnIds[0])
         .where('tenant_id', '=', scope.tenantId)
         .executeTakeFirst();
@@ -222,8 +226,39 @@ export class ReturnsCreateService {
         );
       }
 
+      if (payload.type === 'sale' && this.ownerAlerts && returnIds[0]) {
+        await this.ownerAlerts.enqueueSaleReturn(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          returnId: returnIds[0],
+          docNo: String(createdDoc?.doc_no || `RET-${returnIds[0]}`),
+          saleId: Number(payload.invoiceId),
+          refundTotal: res.refundTotal,
+          refundMethod: res.refundMethod,
+          isExchange: false,
+          reason: String(payload.note || ''),
+          actorId: auth.userId,
+          actorName: auth.username,
+          approvedByName: approvedByName || null,
+          moneyDigits,
+        });
+      }
+
       return res;
     });
+
+    if (payload.type === 'sale' && this.ownerAlerts && result.createdIds[0]) {
+      this.ownerAlerts.recordPostCommitVelocity({
+        tenantId: scope.tenantId,
+        accountId: scope.accountId,
+        userId: auth.userId,
+        username: auth.username,
+        kind: 'return',
+        amount: result.refundTotal,
+        docNo: `RET-${result.createdIds[0]}`,
+        moneyDigits,
+      });
+    }
 
     const returnIds = result.createdIds;
     const label = payload.type === 'purchase' ? 'purchase return' : 'sale return';
@@ -374,6 +409,23 @@ export class ReturnsCreateService {
       .where('tenant_id', '=', this.scope(auth).tenantId)
       .where('id', '=', context.returnId)
       .execute();
+    if (this.ownerAlerts && cashRefundOut > 0.0001) {
+      const exScope = this.scope(auth);
+      await this.ownerAlerts.enqueueSaleReturn(trx, {
+        tenantId: exScope.tenantId,
+        accountId: exScope.accountId,
+        returnId: context.returnId,
+        docNo: `EXCH-${context.returnId}`,
+        saleId: context.returnId,
+        refundTotal: cashRefundOut,
+        refundMethod: 'cash',
+        isExchange: true,
+        reason: 'صافي استرداد نقدي من عملية استبدال POS',
+        actorId: auth.userId,
+        actorName: auth.username,
+        moneyDigits: exchangeDigits,
+      });
+    }
     return settlement;
   }
 }

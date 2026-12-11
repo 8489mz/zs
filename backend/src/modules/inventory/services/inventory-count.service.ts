@@ -4,6 +4,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
 import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings.util';
 import { WhatsAppAlertPort } from '../../../common/utils/whatsapp-alert.port';
+import { OwnerAlertPort } from '../../../common/utils/owner-alert.port';
 import {
   assertWriteOffManagerPassword,
   sendDamageWhatsAppAlert,
@@ -65,6 +66,7 @@ export class InventoryCountService {
     private readonly idempotency: IdempotencyService,
     private readonly accountingPosting: AccountingPostingService,
     @Optional() private readonly whatsappService?: WhatsAppAlertPort,
+    @Optional() private readonly ownerAlerts?: OwnerAlertPort,
   ) {}
 
   private isManagerRole(auth: AuthContext): boolean {
@@ -971,6 +973,7 @@ export class InventoryCountService {
 
       const posting = await this.accountingPosting.postDamagedStock(trx, Number(insertedDamage.id), auth);
       if (posting.hasFinancialImpact && !posting.journalEntryId) throw new AppError(`Damaged stock ${insertedDamage.id} has no journal entry`, 'LEDGER_POSTING_MISSING', 500);
+      await this.ownerAlerts?.enqueueNegativeStock(trx, { tenantId: tenantScope.tenantId, accountId: tenantScope.accountId, sourceKind: 'damaged_stock', referenceId: Number(insertedDamage.id), productId: Number(payload.productId), productName: damageProductName, locationName: location.name, qtyDeducted: damageQty, totalCost, reason: effectiveNote, actorId: auth.userId, actorName: auth.username, approvedByName: approvedByName || null, moneyDigits });
       if (idemCtx?.idempotencyKey && idemCtx.operationType) {
         await this.idempotency.commitOperation(trx, {
           tenantId: tenantScope.tenantId, accountId: tenantScope.accountId,
@@ -984,6 +987,7 @@ export class InventoryCountService {
       auth,
       { eventCode: AUDIT_EVENT_CODES.INVENTORY_DAMAGE_RECORDED },
     );
+    this.ownerAlerts?.recordPostCommitVelocity({ tenantId: tenantScope.tenantId, accountId: tenantScope.accountId, userId: auth.userId, username: auth.username, kind: 'negative_stock', amount: damageTotalCost });
     if (damageAlertMeta && this.whatsappService) {
       await sendDamageWhatsAppAlert(this.db, this.whatsappService, tenantScope.tenantId, damageAlertMeta).catch((err) =>
         this.logger.warn(`Damaged stock WhatsApp alert failed: ${err?.message}`),

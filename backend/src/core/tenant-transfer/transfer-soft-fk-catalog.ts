@@ -469,6 +469,14 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
   'maritime_quotations.converted_job_id': { mode: 'remap', targetTable: 'maritime_jobs' },
   'maritime_rfqs.customer_id': { mode: 'remap', targetTable: 'customers' },
   'maritime_rfqs.target_line_ids': { mode: 'remap', targetTable: 'shipping_lines', kind: 'int_array_json' },
+
+  // Owner Alerts (Cloud SaaS Telegram Digest & Anti-Fraud)
+  'owner_alert_recipients.telegram_chat_id': { mode: 'exempt', reason: 'External Telegram Bot API chat identifier' },
+  'owner_alert_recipients.revoked_by': { mode: 'remap', targetTable: 'users' },
+  'owner_alert_outbox.telegram_chat_id': {
+    mode: 'exempt',
+    reason: 'External Telegram Bot API chat identifier snapshot (ephemeral outbox skipped in remap)',
+  },
 };
 
 /**
@@ -571,4 +579,12 @@ export const JSONB_COLUMN_CATALOG: Record<string, JsonbColumnClassification> = {
   'van_trade_marketing_surveys.metadata': { mode: 'exempt', reason: 'Survey custom responses' },
   'warehouse_package_items.serial_numbers': { mode: 'exempt', reason: 'Serial number text strings' },
   'zatca_transmission_logs.validation_results': { mode: 'exempt', reason: 'External ZATCA validation messages' },
+  'owner_alert_settings.previous_gates_snapshot': {
+    mode: 'exempt',
+    reason: 'Previous POS blocking gate values snapshot for silent-monitoring revert',
+  },
+  'owner_alert_outbox.payload_json': {
+    mode: 'exempt',
+    reason: 'Ephemeral Telegram outbox event snapshot payload',
+  },
 };

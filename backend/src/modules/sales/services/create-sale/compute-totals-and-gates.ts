@@ -508,5 +508,10 @@ export class ComputeTotalsAndGatesService {
     ctx.floorApproval = floorApproval;
     ctx.collectibleTotal = collectibleTotal;
     ctx.systemCashDiscountAmount = systemCashDiscountAmount;
+    ctx.manualHeaderDiscount = Math.max(
+      0,
+      roundSaleResidual(normalized.discount - Number(approvedTerms?.approvedDiscount || 0), moneyDigits),
+    );
+    ctx.lineDiscountTotal = lineDiscountTotal;
   }
 }

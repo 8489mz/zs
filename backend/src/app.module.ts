@@ -50,6 +50,7 @@ import { CrmModule } from './modules/crm/crm.module';
 import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { MaritimeFreightModule } from './modules/maritime-freight/maritime-freight.module';
 import { ContractingModule } from './modules/contracting/contracting.module';
+import { OwnerAlertsModule } from './core/owner-alerts/owner-alerts.module';
 
 @Module({
   imports: [
@@ -98,6 +99,7 @@ import { ContractingModule } from './modules/contracting/contracting.module';
     GccShippingModule,
     CrmModule,
     MaritimeFreightModule,
+    OwnerAlertsModule,
   ],
 
   providers: [
