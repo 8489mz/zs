@@ -52,7 +52,7 @@
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | [`accounting`](frontend/accounting.md) | DAG | 71 | 20 | 5 | 6 | accounting |
 | [`accounts`](frontend/accounts.md) | DAG | 35 | 1 | 3 | 5 | partners |
-| [`activation`](frontend/activation.md) | DAG | 21 | 4 | 1 | 1 | activation |
+| [`activation`](frontend/activation.md) | DAG | 22 | 4 | 1 | 2 | activation |
 | [`ai-copilot`](frontend/ai-copilot.md) | DAG | 9 | 0 | 0 | 0 | ai-copilot |
 | [`approvals`](frontend/approvals.md) | DAG | 8 | 1 | 1 | 1 | approvals, manager-actions |
 | [`apps-store`](frontend/apps-store.md) | DAG | 9 | 1 | 0 | 5 | settings |
@@ -80,10 +80,10 @@
 | [`purchases`](frontend/purchases.md) | DAG | 82 | 6 | 7 | 4 | purchases |
 | [`reports`](frontend/reports.md) | DAG | 43 | 3 | 3 | 9 | reports |
 | [`returns`](frontend/returns.md) | DAG | 19 | 1 | 1 | 10 | returns |
-| [`saas-admin`](frontend/saas-admin.md) | DAG | 27 | 3 | 1 | 0 | saas-admin, tenant-subscription |
+| [`saas-admin`](frontend/saas-admin.md) | DAG | 28 | 3 | 1 | 1 | saas-admin, tenant-subscription |
 | [`sales`](frontend/sales.md) | DAG | 73 | 20 | 9 | 13 | sales |
 | [`services`](frontend/services.md) | DAG | 12 | 1 | 1 | 0 | services |
-| [`settings`](frontend/settings.md) | DAG | 176 | 7 | 5 | 20 | settings, tenant-subscription |
+| [`settings`](frontend/settings.md) | DAG | 176 | 7 | 5 | 21 | settings, tenant-subscription |
 | [`storefront`](frontend/storefront.md) | DAG | 134 | 15 | 4 | 7 | bosta, gcc-shipping, storefront |
 | [`suppliers`](frontend/suppliers.md) | DAG | 22 | 3 | 4 | 4 | partners |
 | [`tax-integration`](frontend/tax-integration.md) | DAG | 3 | 0 | 0 | 0 | tax-integration |

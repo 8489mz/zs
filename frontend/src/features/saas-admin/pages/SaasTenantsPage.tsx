@@ -7,6 +7,7 @@ import { SearchToolbar } from '@/shared/components/search-toolbar';
 import { TenantDataTable } from '../components/TenantDataTable';
 import { TenantCredentialsHero } from '../components/TenantCredentialsHero';
 import { TenantModalsManager } from '../components/TenantModalsManager';
+import { UploadIcon } from '@/shared/components/icons/AppIcons';
 import { systemConfirm } from '@/shared/components/system-alert';
 import { useSaasTenants } from '../hooks/useSaasTenants';
 
@@ -24,23 +25,43 @@ export function SaasTenantsPage() {
           description={t('saas_admin.saas_tenants_page.s1', "لوحة التحكم المركزية لإنشاء ومتابعة واشتراكات نسخ العملاء السحابية.")}
           badge={<span className="nav-pill" style={{ background: '#ede9fe', color: '#6d28d9', borderColor: '#c4b5fd' }}>SaaS Admin</span>}
           actions={
-            <button 
-              type="button" 
-              className="button"
-              style={{
-                background: 'linear-gradient(135deg, #170c5c 0%, #312e81 100%)',
-                color: '#ffffff',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 16px',
-                fontWeight: 800,
-              }}
-              onClick={() => vm.setIsCreateOpen(true)}
-            >
-              <span>+</span>
-              <span>{t('saas_admin.saas_tenants_page.s2', "إنشاء نسخة تجريبية")}</span>
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="button"
+                style={{
+                  background: '#ffffff',
+                  color: '#170e5e',
+                  border: '1px solid #170e5e',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 14px',
+                  fontWeight: 700,
+                }}
+                onClick={() => vm.setImportPackageState({ open: true, targetTenant: null })}
+              >
+                <UploadIcon size={15} />
+                <span>استيراد / ترقية منشأة (.zsbak)</span>
+              </button>
+              <button
+                type="button"
+                className="button"
+                style={{
+                  background: 'linear-gradient(135deg, #170c5c 0%, #312e81 100%)',
+                  color: '#ffffff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 16px',
+                  fontWeight: 800,
+                }}
+                onClick={() => vm.setIsCreateOpen(true)}
+              >
+                <span>+</span>
+                <span>{t('saas_admin.saas_tenants_page.s2', "إنشاء نسخة تجريبية")}</span>
+              </button>
+            </div>
           }
         />
 

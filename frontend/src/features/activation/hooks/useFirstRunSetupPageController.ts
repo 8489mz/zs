@@ -67,7 +67,15 @@ export function useFirstRunSetupPageController() {
     }
   }
 
+  function completeExternalSetup() {
+    clearPosWorkspaceStorage();
+    void clearCatalogStorage();
+    setAppGate('login');
+    navigate('/login?setup=imported', { replace: true });
+  }
+
   return {
+    completeExternalSetup,
     error,
     form,
     handleSubmit,

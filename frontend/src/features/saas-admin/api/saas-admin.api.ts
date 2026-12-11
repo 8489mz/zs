@@ -1,4 +1,5 @@
 import { http, resolveRequestUrl } from '@/lib/http';
+import type { TenantImportReport, TenantPackagePreviewReport } from '@/shared/api/settings.api';
 
 // Long-running tenant lifecycle mutations (deleteTenant / wipeTenantData / seedTenantDemo)
 // match the backend transaction-scoped statement_timeout of 180s so large tenants never trip
@@ -211,5 +212,86 @@ export const saasAdminApi = {
       `/api/saas-admin/tenants/${encodeURIComponent(id)}/wipe-data`,
       { method: 'POST', body: JSON.stringify(payload), timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS },
     ),
+
+  // ─── Bidirectional Tenant Transfer (.zsbak) ──────────────────────────────
+  previewTenantPackage: (
+    file: File,
+    options?: { targetTenantId?: string; passphrase?: string; pick?: string; strategy?: 'auto' | 'preserve' | 'remap' },
+  ) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (options?.targetTenantId) formData.append('targetTenantId', options.targetTenantId);
+    if (options?.passphrase) formData.append('passphrase', options.passphrase);
+    if (options?.pick) formData.append('pick', options.pick);
+    if (options?.strategy) formData.append('strategy', options.strategy);
+    return http<{ ok: boolean; preview: TenantPackagePreviewReport }>('/api/saas-admin/tenants/preview-package', {
+      method: 'POST',
+      body: formData,
+      timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS,
+    });
+  },
+  importNewTenantPackage: (
+    file: File,
+    options: {
+      slug: string;
+      businessName?: string;
+      ownerName?: string;
+      ownerPhone?: string;
+      ownerEmail?: string;
+      planId?: string;
+      saasPlanId?: number;
+      status?: 'trial' | 'active';
+      trialDays?: number;
+      durationMonths?: number;
+      confirmation: string;
+      passphrase?: string;
+      pick?: string;
+      strategy?: 'auto' | 'preserve' | 'remap';
+    },
+  ) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('slug', options.slug);
+    formData.append('confirmation', options.confirmation);
+    if (options.businessName) formData.append('businessName', options.businessName);
+    if (options.ownerName) formData.append('ownerName', options.ownerName);
+    if (options.ownerPhone) formData.append('ownerPhone', options.ownerPhone);
+    if (options.ownerEmail) formData.append('ownerEmail', options.ownerEmail);
+    if (options.planId) formData.append('planId', options.planId);
+    if (options.saasPlanId) formData.append('saasPlanId', String(options.saasPlanId));
+    if (options.status) formData.append('status', options.status);
+    if (options.trialDays) formData.append('trialDays', String(options.trialDays));
+    if (options.durationMonths) formData.append('durationMonths', String(options.durationMonths));
+    if (options.passphrase) formData.append('passphrase', options.passphrase);
+    if (options.pick) formData.append('pick', options.pick);
+    if (options.strategy) formData.append('strategy', options.strategy);
+    return http<{ ok: boolean; tenant: Record<string, unknown>; report: TenantImportReport }>(
+      '/api/saas-admin/tenants/import-package',
+      { method: 'POST', body: formData, timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS * 3 },
+    );
+  },
+  importIntoExistingTenantPackage: (
+    tenantId: string,
+    file: File,
+    options: {
+      confirmation: string;
+      passphrase?: string;
+      pick?: string;
+      strategy?: 'auto' | 'preserve' | 'remap';
+      applyManifestPlan?: boolean;
+    },
+  ) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('confirmation', options.confirmation);
+    if (options.passphrase) formData.append('passphrase', options.passphrase);
+    if (options.pick) formData.append('pick', options.pick);
+    if (options.strategy) formData.append('strategy', options.strategy);
+    if (options.applyManifestPlan) formData.append('applyManifestPlan', 'true');
+    return http<{ ok: boolean; tenantId: string; report: TenantImportReport }>(
+      `/api/saas-admin/tenants/${encodeURIComponent(tenantId)}/import-package`,
+      { method: 'POST', body: formData, timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS * 3 },
+    );
+  },
 };
 

@@ -57,6 +57,10 @@ export function useSaasTenants() {
   const [seedDemoTenant, setSeedDemoTenant] = useState<SaasTenantRow | null>(null);
   const [wipeDataTenant, setWipeDataTenant] = useState<SaasTenantRow | null>(null);
   const [deleteTenant, setDeleteTenant] = useState<SaasTenantRow | null>(null);
+  const [importPackageState, setImportPackageState] = useState<{
+    open: boolean;
+    targetTenant: SaasTenantRow | null;
+  }>({ open: false, targetTenant: null });
 
   // Queries
   const plansQuery = useQuery({
@@ -309,5 +313,7 @@ export function useSaasTenants() {
     setWipeDataTenant,
     deleteTenant,
     setDeleteTenant,
+    importPackageState,
+    setImportPackageState,
   };
 }

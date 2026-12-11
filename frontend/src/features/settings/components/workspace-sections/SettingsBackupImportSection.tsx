@@ -225,6 +225,23 @@ export function SettingsBackupImportSection({
             )}
           </div>
 
+          <div
+            style={{
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '8px',
+              padding: '8px 12px',
+              fontSize: '0.76rem',
+              color: '#475569',
+              lineHeight: 1.55,
+            }}
+          >
+            <strong style={{ color: '#170e5e' }}>ملاحظة التمييز:</strong> النسخة التقليدية (<code>.zip</code>) مخصصة
+            للنسخ الاحتياطي السريع والاسترجاع داخل نفس المنشأة فقط؛ أما لنقل المنشأة بالكامل بين نسخة الديسكتوب الأوفلاين
+            والسحابة مع التحقق المحاسبي الشامل (0 انحرافات)، فاستخدم بطاقة <strong>«نقل المنشأة بالكامل (.zsbak)»</strong>{' '}
+            أدناه.
+          </div>
+
           {/* 2-Column Balanced Controls */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '14px' }}>
             {/* Column 1: Automated Backups & Folder Config */}

@@ -1,4 +1,5 @@
 import { Field } from '@/shared/ui/field';
+import { UploadIcon } from '@/shared/components/icons/AppIcons';
 import { useTranslation } from 'react-i18next';
 
 interface Step1Props {
@@ -7,9 +8,10 @@ interface Step1Props {
   extraData: any;
   updateExtra: (key: any, value: string) => void;
   onNext: () => void;
+  onOpenImportPackage?: () => void;
 }
 
-export function Step1Welcome({ form, updateField, extraData, updateExtra, onNext }: Step1Props) {
+export function Step1Welcome({ form, updateField, extraData, updateExtra, onNext, onOpenImportPackage }: Step1Props) {
   const { t } = useTranslation();
   
   const sizes = ['1-10', '11-50', '51-200', '201-500', '500+'];
@@ -22,6 +24,54 @@ export function Step1Welcome({ form, updateField, extraData, updateExtra, onNext
         <h2>{t('firstRun.step1.welcome')}</h2>
         <p>{t('firstRun.step1.desc')}</p>
       </div>
+
+      {onOpenImportPackage && (
+        <div
+          style={{
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            borderInlineStart: '3px solid #170e5e',
+            borderRadius: '10px',
+            padding: '10px 14px',
+            marginBottom: '16px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a' }}>
+              هل لديك منشأة بالفعل على السحابة أو جهاز آخر؟
+            </div>
+            <div style={{ fontSize: '0.73rem', color: '#64748b', marginTop: '2px' }}>
+              استورد حزمة البيانات (.zsbak) مباشرة لتشغيل منشأتك بكامل حساباتها أوفلاين خلال ثوانٍ.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenImportPackage}
+            style={{
+              background: '#ffffff',
+              color: '#170e5e',
+              border: '1px solid #170e5e',
+              borderRadius: '8px',
+              padding: '7px 14px',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              flexShrink: 0,
+            }}
+          >
+            <UploadIcon size={14} />
+            <span>استيراد حزمة (.zsbak)</span>
+          </button>
+        </div>
+      )}
 
       <div className="wizard-form-grid">
 

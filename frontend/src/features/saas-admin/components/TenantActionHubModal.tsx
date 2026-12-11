@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { XIcon } from '@/shared/components/icons/AppIcons';
+import { UploadIcon, XIcon } from '@/shared/components/icons/AppIcons';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import { SaasTenantRow } from '../api/saas-admin.api';
 
@@ -25,6 +25,7 @@ interface TenantActionHubModalProps {
   onDelete: (row: SaasTenantRow) => void;
   onSeedDemo?: (row: SaasTenantRow) => void;
   onWipeData?: (row: SaasTenantRow) => void;
+  onImportPackage?: (row: SaasTenantRow) => void;
 }
 
 export function TenantActionHubModal({
@@ -49,6 +50,7 @@ export function TenantActionHubModal({
   onDelete,
   onSeedDemo,
   onWipeData,
+  onImportPackage,
 }: TenantActionHubModalProps) {
   const { t } = useTranslation();
   const isTrial = tenant.status === 'trial';
@@ -446,6 +448,28 @@ export function TenantActionHubModal({
                 <span className="saas-action-card-sub">{t('saas_admin.tenant_action_hub_modal.s39', "توليد أصناف ومبيعات تجريبية حسب نشاط المشترك")}</span>
               </div>
             </button>
+
+            {/* استيراد حزمة بيانات (.zsbak) */}
+            {!tenant.isPlatform && tenant.slug !== 'zs' && onImportPackage && (
+              <button
+                type="button"
+                className="saas-action-card-btn"
+                onClick={() => {
+                  onClose();
+                  onImportPackage(tenant);
+                }}
+              >
+                <div className="saas-action-card-icon" style={{ background: '#f8fafc', color: '#170e5e', border: '1px solid #e2e8f0' }}>
+                  <UploadIcon size={16} />
+                </div>
+                <div className="saas-action-card-info">
+                  <strong className="saas-action-card-title">استيراد حزمة بيانات (.zsbak)</strong>
+                  <span className="saas-action-card-sub">
+                    استبدال بيانات هذه المنشأة من الديسكتوب أو نسخة أخرى مع فحص 0 انحرافات
+                  </span>
+                </div>
+              </button>
+            )}
 
             {/* تصفير قاعدة بيانات المشترك */}
             <button

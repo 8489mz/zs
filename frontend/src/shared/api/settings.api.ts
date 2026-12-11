@@ -78,12 +78,65 @@ export interface BackupAutomationConfig {
   lastSavedPath?: string;
 }
 
+export interface TenantSensitiveConflict {
+  table: string;
+  column: string;
+  conflictingValues: string[];
+}
+
+export interface TenantPostImportIntegrity {
+  passed: boolean;
+  checked: boolean;
+  checksCount: number;
+  drifts: number;
+  failedChecks: Array<{ code: string; count: number }>;
+  tamperChain?: {
+    isValid: boolean;
+    totalRecords: number;
+    violationReason: string | null;
+  };
+}
+
+export interface TenantPackagePreviewReport {
+  format: string;
+  createdAt: string;
+  source: string;
+  sourceTenant: {
+    id: string;
+    slug: string;
+    businessName: string;
+    ownerName?: string;
+    ownerPhone?: string;
+    ownerEmail?: string;
+    activityType?: string | null;
+    planId?: string | null;
+  };
+  targetTenantId: string;
+  mode: 'desktop' | 'cloud';
+  recommendedStrategy: 'preserve' | 'remap';
+  collidingTables: string[];
+  sensitiveConflicts: TenantSensitiveConflict[];
+  migration: {
+    packageLatest: string;
+    packageCount: number;
+    targetLatest: string;
+    targetCount: number;
+    status: 'exact' | 'package_older';
+  };
+  tables: number;
+  rows: number;
+  warnings: string[];
+  canImport: boolean;
+}
+
 export interface TenantImportReport {
   ok: boolean;
   rows: number;
   tables: number;
+  strategyUsed?: 'preserve' | 'remap';
   warnings: string[];
   sourceTenant: { id: string; slug: string; businessName: string };
+  integrity?: TenantPostImportIntegrity;
 }
 
 export interface TenantPickOption {
@@ -354,12 +407,31 @@ export const settingsApi = {
   backupDownloadUrl: () => resolveRequestUrl('/api/backup'),
   tenantTransferInfo: () => http<{ mode: 'desktop' | 'cloud' }>('/api/tenant-transfer/info'),
   tenantTransferExportUrl: () => resolveRequestUrl('/api/tenant-transfer/export'),
-  importTenantPackage: (file: File, options: { confirmation: string; passphrase?: string; pick?: string }) => {
+  previewTenantPackage: (
+    file: File,
+    options?: { passphrase?: string; pick?: string; strategy?: 'auto' | 'preserve' | 'remap' },
+  ) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (options?.passphrase) formData.append('passphrase', options.passphrase);
+    if (options?.pick) formData.append('pick', options.pick);
+    if (options?.strategy) formData.append('strategy', options.strategy);
+    return http<{ ok: boolean; preview: TenantPackagePreviewReport }>('/api/tenant-transfer/preview', {
+      method: 'POST',
+      body: formData,
+      timeoutMs: BACKUP_RESTORE_TIMEOUT_MS,
+    });
+  },
+  importTenantPackage: (
+    file: File,
+    options: { confirmation: string; passphrase?: string; pick?: string; strategy?: 'auto' | 'preserve' | 'remap' },
+  ) => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('confirmation', options.confirmation);
     if (options.passphrase) formData.append('passphrase', options.passphrase);
     if (options.pick) formData.append('pick', options.pick);
+    if (options.strategy) formData.append('strategy', options.strategy);
     return http<TenantImportReport>('/api/tenant-transfer/import', { method: 'POST', body: formData, timeoutMs: BACKUP_RESTORE_TIMEOUT_MS * 5 });
   },
   supportBundleDownloadUrl: () => resolveRequestUrl('/api/support-bundle/download'),

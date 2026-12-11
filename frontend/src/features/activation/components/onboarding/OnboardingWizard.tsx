@@ -8,11 +8,13 @@ import { Step2Details } from './Step2Details';
 import { Step3Industry } from './Step3Industry';
 import { Step4Loading } from './Step4Loading';
 import { Step5Success } from './Step5Success';
+import { FirstRunImportPackageDialog } from './FirstRunImportPackageDialog';
 
 export function OnboardingWizard() {
   const { t } = useTranslation();
-  const { form, updateField, handleSubmit, error } = useFirstRunSetupPageController();
+  const { form, updateField, handleSubmit, completeExternalSetup, error } = useFirstRunSetupPageController();
   const [step, setStep] = useState(1);
+  const [isImportPackageOpen, setIsImportPackageOpen] = useState(false);
 
   // Extra state for visual steps not in the backend yet
   const [extraData, setExtraData] = useState({
@@ -92,7 +94,8 @@ export function OnboardingWizard() {
               updateField={updateField} 
               extraData={extraData}
               updateExtra={updateExtra}
-              onNext={handleNext} 
+              onNext={handleNext}
+              onOpenImportPackage={() => setIsImportPackageOpen(true)}
             />
           )}
           {step === 2 && (
@@ -115,6 +118,12 @@ export function OnboardingWizard() {
           {step === 5 && <Step5Success />}
         </div>
       </div>
+
+      <FirstRunImportPackageDialog
+        open={isImportPackageOpen}
+        onClose={() => setIsImportPackageOpen(false)}
+        onImportCompleted={completeExternalSetup}
+      />
     </div>
   );
 }

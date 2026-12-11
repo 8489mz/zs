@@ -14,6 +14,7 @@ import { EditTenantSlugModal } from './EditTenantSlugModal';
 import { SeedTenantDemoModal } from './SeedTenantDemoModal';
 import { WipeTenantDataModal } from './WipeTenantDataModal';
 import { DeleteTenantModal } from './DeleteTenantModal';
+import { ImportTenantPackageModal } from './ImportTenantPackageModal';
 import { systemConfirm } from '@/shared/components/system-alert';
 import { useSaasTenants } from '../hooks/useSaasTenants';
 
@@ -275,6 +276,10 @@ export const TenantModalsManager: React.FC<TenantModalsManagerProps> = ({ vm }) 
             vm.setActionHubTenant(null);
             vm.setSeedDemoTenant(r);
           }}
+          onImportPackage={(r) => {
+            vm.setActionHubTenant(null);
+            vm.setImportPackageState({ open: true, targetTenant: r });
+          }}
           onWipeData={(r) => {
             vm.setActionHubTenant(null);
             vm.setWipeDataTenant(r);
@@ -315,6 +320,14 @@ export const TenantModalsManager: React.FC<TenantModalsManagerProps> = ({ vm }) 
           }}
         />
       )}
+      <ImportTenantPackageModal
+        open={vm.importPackageState.open}
+        targetTenant={vm.importPackageState.targetTenant}
+        plans={vm.plans}
+        featurePlans={vm.featurePlans}
+        onClose={() => vm.setImportPackageState({ open: false, targetTenant: null })}
+        onSuccessFeedback={(msg) => vm.setFeedback(msg)}
+      />
       {vm.wipeDataTenant && (
         <WipeTenantDataModal
           tenant={vm.wipeDataTenant}
