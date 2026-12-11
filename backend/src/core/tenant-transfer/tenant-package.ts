@@ -18,7 +18,8 @@ export const RESERVED_OFFLINE_ID_BASE = 1_000_000_000;
 export const OFFLINE_ID_BLOCK_SIZE = 1_000_000;
 const INT4_MAX = 2_147_483_647;
 export const MAX_OFFLINE_ID_BLOCKS = Math.floor((INT4_MAX - RESERVED_OFFLINE_ID_BASE + 1) / OFFLINE_ID_BLOCK_SIZE);
-const EXPORT_CHUNK_ROWS = 2000;
+export const EXPORT_BATCH_ROWS = 200;
+export const EXPORT_MAX_CHUNK_BYTES = 4 * 1024 * 1024;
 const ORIGIN_SETTING_KEY = 'tenant_package_origin';
 
 // Tables that carry tenant_id but belong to the platform or are session state: never exported,
@@ -253,12 +254,93 @@ async function readOrigin(
   }
 }
 
+export class TableChunkPacker {
+  private currentRows: string[] = [];
+  private currentJsonBytes = 2; // '[' + ']'
+  private readonly maxChunkBytes: number;
+
+  constructor(
+    private readonly tableName: string,
+    maxChunkBytes: number = EXPORT_MAX_CHUNK_BYTES,
+    private readonly onLine: (line: string) => void,
+  ) {
+    this.maxChunkBytes = Math.max(2, Math.floor(maxChunkBytes));
+  }
+
+  push(rowJson: string): void {
+    const rowBytes = Buffer.byteLength(rowJson, 'utf8');
+    const separatorBytes = this.currentRows.length > 0 ? 1 : 0;
+    if (this.currentRows.length > 0 && this.currentJsonBytes + separatorBytes + rowBytes > this.maxChunkBytes) {
+      this.flush();
+    }
+    this.currentRows.push(rowJson);
+    this.currentJsonBytes += (this.currentRows.length > 1 ? 1 : 0) + rowBytes;
+    if (this.currentJsonBytes >= this.maxChunkBytes) {
+      this.flush();
+    }
+  }
+
+  flush(): void {
+    if (this.currentRows.length === 0) return;
+    this.onLine(`${this.tableName}\t[${this.currentRows.join(',')}]`);
+    this.currentRows = [];
+    this.currentJsonBytes = 2;
+  }
+}
+
+export function packTableJsonRows(
+  tableName: string,
+  rowJsons: Iterable<string>,
+  maxChunkBytes: number = EXPORT_MAX_CHUNK_BYTES,
+): string[] {
+  const lines: string[] = [];
+  const packer = new TableChunkPacker(tableName, maxChunkBytes, (line) => lines.push(line));
+  for (const rowJson of rowJsons) {
+    packer.push(rowJson);
+  }
+  packer.flush();
+  return lines;
+}
+
+async function gzipLines(lines: string[]): Promise<Buffer> {
+  const gzip = zlib.createGzip();
+  const parts: Buffer[] = [];
+  let streamError: Error | null = null;
+  const done = new Promise<Buffer>((resolve, reject) => {
+    gzip.on('data', (chunk: Buffer) => parts.push(chunk));
+    gzip.on('end', () => resolve(Buffer.concat(parts)));
+    gzip.on('error', (err) => {
+      streamError = err;
+      reject(err);
+    });
+  });
+  for (let i = 0; i < lines.length; i += 1) {
+    if (streamError) break;
+    const payload = i > 0 ? `\n${lines[i]}` : lines[i];
+    if (!gzip.write(payload, 'utf8')) {
+      await new Promise<void>((resolve) => {
+        const onDone = () => {
+          gzip.off('drain', onDone);
+          gzip.off('error', onDone);
+          resolve();
+        };
+        gzip.once('drain', onDone);
+        gzip.once('error', onDone);
+      });
+    }
+  }
+  if (!streamError) gzip.end();
+  return done;
+}
+
 export async function exportTenantPackage(
   db: Kysely<any>,
   tenantId: string,
-  options: { source: string; allocateOfflineBlock: boolean },
+  options: { source: string; allocateOfflineBlock: boolean; maxChunkBytes?: number; batchRows?: number },
 ): Promise<{ buffer: Buffer; manifest: PackageManifest }> {
   const offlineIdBlockFromCloud = options.allocateOfflineBlock ? await allocateOfflineIdBlock(db, tenantId) : null;
+  const batchRows = Math.max(1, Math.floor(options.batchRows ?? EXPORT_BATCH_ROWS));
+  const maxChunkBytes = options.maxChunkBytes ?? EXPORT_MAX_CHUNK_BYTES;
 
   return db
     .transaction()
@@ -296,29 +378,33 @@ export async function exportTenantPackage(
         const order = spec.hasId
           ? sql`order by ${sql.table(spec.name)}.id`
           : sql`order by ${sql.table(spec.name)}.ctid`;
+        const packer = new TableChunkPacker(spec.name, maxChunkBytes, (line) => lines.push(line));
         let offset = 0;
         let total = 0;
         for (;;) {
-          const chunk = await sql<{ j: string; n: number }>`
-          select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb)::text as j, count(*)::int as n
-          from (
-            select ${sql.table(spec.name)}.* from ${sql.table(spec.name)}
-            where ${ownedRows(spec, tenantId)}
-            ${order}
-            limit ${EXPORT_CHUNK_ROWS} offset ${offset}
-          ) x
-        `.execute(trx);
-          const { j, n } = chunk.rows[0];
-          if (n > 0) lines.push(`${spec.name}\t${j}`);
+          const batch = await sql<{ j: string }>`
+            select to_jsonb(x)::text as j
+            from (
+              select ${sql.table(spec.name)}.* from ${sql.table(spec.name)}
+              where ${ownedRows(spec, tenantId)}
+              ${order}
+              limit ${batchRows} offset ${offset}
+            ) x
+          `.execute(trx);
+          for (const row of batch.rows) {
+            packer.push(row.j);
+          }
+          const n = batch.rows.length;
           total += n;
           offset += n;
-          if (n < EXPORT_CHUNK_ROWS) break;
+          if (n < batchRows) break;
         }
+        packer.flush();
         manifest.tables[spec.name] = { rows: total, columns: spec.columns.map((c) => c.name) };
       }
 
-      const body = [`${PACKAGE_FORMAT}\t${JSON.stringify(manifest)}`, ...lines].join('\n');
-      return { buffer: zlib.gzipSync(Buffer.from(body, 'utf8')), manifest };
+      const buffer = await gzipLines([`${PACKAGE_FORMAT}\t${JSON.stringify(manifest)}`, ...lines]);
+      return { buffer, manifest };
     });
 }
 
@@ -368,9 +454,9 @@ export function readPackage(buffer: Buffer): { manifest: PackageManifest; chunks
       throw new TenantPackageError('PACKAGE_INVALID', 'Undeclared package table: ' + chunk.table);
     }
   }
+  const tablesWithChunks = new Set(chunks.map((c) => c.table));
   for (const [table, info] of Object.entries(manifest.tables)) {
-    const found = chunks.filter((c) => c.table === table).length;
-    if (info.rows > 0 && found === 0)
+    if (info.rows > 0 && !tablesWithChunks.has(table))
       throw new TenantPackageError('PACKAGE_INVALID', `Package is missing the rows of ${table}`);
   }
   return { manifest, chunks };

@@ -4,6 +4,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as zlib from 'node:zlib';
+import { PGlite } from '@electric-sql/pglite';
+import { Kysely, sql } from 'kysely';
+import { PGliteDialect } from 'kysely-pglite-dialect';
 import {
   buildBundle,
   decryptBundle,
@@ -14,12 +17,16 @@ import {
   tenantEntryName,
 } from '../../src/core/tenant-transfer/backup-bundle';
 import {
+  EXPORT_MAX_CHUNK_BYTES,
   MAX_OFFLINE_ID_BLOCKS,
   OFFLINE_ID_BLOCK_SIZE,
   PACKAGE_FORMAT,
   PLATFORM_TENANT_TABLES,
   RESERVED_OFFLINE_ID_BASE,
+  exportTenantPackage,
+  importTenantPackage,
   offlineBlockRange,
+  packTableJsonRows,
   readPackage,
   type PackageManifest,
 } from '../../src/core/tenant-transfer/tenant-package';
@@ -71,9 +78,223 @@ function testRowsAreNotParsedByJavascript(): void {
   assert.throws(() => readPackage(Buffer.from('not gzip')), /gzip expected/);
   assert.ok(engine.includes('jsonb_populate_recordset(null::${sql.table(spec.name)}, ${chunk.json}::jsonb)'));
   assert.ok(
-    engine.includes("coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb)::text"),
-    'export uses jsonb text: no raw newlines, exact values',
+    engine.includes('select to_jsonb(x)::text as j'),
+    'export uses per-row jsonb text from Postgres: no raw newlines, exact values',
   );
+  assert.ok(
+    !engine.includes('jsonb_agg('),
+    'export must never aggregate whole batches via jsonb_agg (hits 256 MiB Postgres jsonb limit)',
+  );
+}
+
+// Regression: byte-capped line packing avoids Postgres 256 MiB jsonb limit on both export & import.
+function testByteCappedChunkPacking(): void {
+  assert.equal(EXPORT_MAX_CHUNK_BYTES, 4 * 1024 * 1024, 'default byte cap must be 4 MiB');
+  assert.deepEqual(packTableJsonRows('operation_executions', [], 100), [], 'empty table emits zero lines');
+
+  // UTF-8 multi-byte Arabic characters must be measured in UTF-8 bytes, not UTF-16 code units.
+  const r1 = '{"id":1,"note":"عميل واحد","big":12345678901234567890,"raw":"a\\nb"}';
+  const r2 = '{"id":2,"note":"عميل اثنان"}';
+  const r3 = '{"id":3,"note":"عميل ثلاثة"}';
+  const oversized = `{"id":4,"payload":"${'x'.repeat(180)}"}`;
+  const r5 = '{"id":5,"note":"بعد الصف الضخم"}';
+
+  const cap = 120;
+  const lines = packTableJsonRows('operation_executions', [r1, r2, r3, oversized, r5], cap);
+  assert.ok(lines.length >= 4, `expected at least 4 chunks, got ${lines.length}`);
+
+  const parsedArrays: string[] = [];
+  for (const line of lines) {
+    const tabIdx = line.indexOf('\t');
+    assert.ok(tabIdx > 0, 'each line must be table<TAB>json');
+    assert.equal(line.slice(0, tabIdx), 'operation_executions');
+    const json = line.slice(tabIdx + 1);
+    parsedArrays.push(json);
+    const items = JSON.parse(json) as unknown[];
+    if (items.length > 1) {
+      assert.ok(
+        Buffer.byteLength(json, 'utf8') <= cap,
+        `multi-row chunk exceeded byte cap (${Buffer.byteLength(json, 'utf8')} > ${cap})`,
+      );
+    } else if (Buffer.byteLength(json, 'utf8') > cap) {
+      assert.equal(json, `[${oversized}]`, 'only an oversized single row may exceed maxChunkBytes on its own line');
+    }
+  }
+
+  // Exact verbatim preservation of bigint beyond float precision and escaped newlines (TRANSFER-1).
+  assert.ok(
+    parsedArrays.some((j) => j.includes('12345678901234567890') && j.includes('"a\\nb"')),
+    'packed chunks must preserve Postgres jsonb text verbatim without JS parsing',
+  );
+
+  // readPackage accepts multi-chunk lines for the same table.
+  const multiManifest: PackageManifest = {
+    ...manifest(),
+    tables: {
+      operation_executions: { rows: 5, columns: ['id', 'note', 'payload'] },
+    },
+  };
+  const { chunks } = readPackage(packageBuffer(multiManifest, lines));
+  assert.equal(chunks.length, lines.length);
+  const allIds = chunks.flatMap((c) => (JSON.parse(c.json) as Array<{ id: number }>).map((x) => x.id));
+  assert.deepEqual(allIds, [1, 2, 3, 4, 5], 'round-trip through readPackage must preserve exact row order and count');
+}
+
+async function testExportReadImportRoundTripWithByteCap(): Promise<void> {
+  const pg = new PGlite();
+  const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
+  try {
+    await pg.exec(`
+      CREATE TABLE kysely_migration (name text PRIMARY KEY, timestamp text NOT NULL);
+      INSERT INTO kysely_migration (name, timestamp) VALUES ('2040000000357_operation_executions_operation_type_length', '2026-12-01T00:00:00Z');
+
+      CREATE TABLE tenants (
+        id text PRIMARY KEY,
+        slug text NOT NULL,
+        business_name text NOT NULL DEFAULT '',
+        owner_name text NOT NULL DEFAULT '',
+        owner_phone text NOT NULL DEFAULT '',
+        owner_email text NOT NULL DEFAULT '',
+        activity_type text,
+        status text NOT NULL DEFAULT 'active',
+        trial_starts_at timestamptz,
+        trial_ends_at timestamptz,
+        activated_at timestamptz,
+        created_at timestamptz DEFAULT now(),
+        updated_at timestamptz DEFAULT now()
+      );
+
+      CREATE TABLE sessions (
+        id text PRIMARY KEY,
+        tenant_id text NOT NULL
+      );
+
+      CREATE TABLE settings (
+        key text NOT NULL,
+        value text,
+        tenant_id text NOT NULL,
+        account_id text NOT NULL,
+        PRIMARY KEY (tenant_id, key)
+      );
+
+      CREATE TABLE customers (
+        id integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        tenant_id text NOT NULL,
+        account_id text NOT NULL,
+        name text NOT NULL,
+        balance numeric(18, 6) NOT NULL DEFAULT 0
+      );
+
+      CREATE TABLE customer_notes (
+        id integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        customer_id integer NOT NULL REFERENCES customers(id),
+        note text NOT NULL
+      );
+
+      CREATE TABLE operation_executions (
+        id integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        tenant_id text NOT NULL,
+        account_id text NOT NULL,
+        idempotency_key text NOT NULL,
+        operation_type text NOT NULL,
+        status text NOT NULL,
+        request_hash text NOT NULL,
+        response_payload text,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+
+      INSERT INTO tenants (id, slug, business_name) VALUES
+        ('tenant-a', 'shop-a', 'متجر أ'),
+        ('tenant-b', 'shop-b', 'متجر ب');
+
+      INSERT INTO customers (id, tenant_id, account_id, name, balance) VALUES
+        (10, 'tenant-a', 'acc-a', E'عميل أول\\nسطر ثاني', 123456.789012),
+        (20, 'tenant-b', 'acc-b', 'عميل منشأة أخرى', 999.000000);
+
+      INSERT INTO customer_notes (id, customer_id, note) VALUES
+        (100, 10, 'ملاحظة مربوطة بالعميل 10'),
+        (200, 20, 'ملاحظة للمنشأة ب');
+    `);
+
+    const bigPayload = JSON.stringify({ ok: true, blob: 'A'.repeat(600) });
+    for (let i = 1; i <= 5; i += 1) {
+      const payload = i === 3 ? bigPayload : JSON.stringify({ ok: true, seq: i, label: `عملية رقم ${i}` });
+      await sql`
+        INSERT INTO operation_executions (id, tenant_id, account_id, idempotency_key, operation_type, status, request_hash, response_payload)
+        VALUES (${i}, 'tenant-a', 'acc-a', ${`key-${i}`}, 'POST:/api/stock-transfers', 'committed', 'hash', ${payload})
+      `.execute(db);
+    }
+    await sql`
+      INSERT INTO operation_executions (id, tenant_id, account_id, idempotency_key, operation_type, status, request_hash, response_payload)
+      VALUES (99, 'tenant-b', 'acc-b', 'other-key', 'POST:/api/sales', 'committed', 'hash', '{"ok":true}')
+    `.execute(db);
+
+    const capBytes = 320;
+    const { buffer, manifest: exportedManifest } = await exportTenantPackage(db, 'tenant-a', {
+      source: 'test:pglite',
+      allocateOfflineBlock: false,
+      maxChunkBytes: capBytes,
+      batchRows: 2,
+    });
+
+    // operation_executions stays exported (not in PLATFORM_TENANT_TABLES) and splits safely by byte cap.
+    assert.equal(PLATFORM_TENANT_TABLES.has('operation_executions'), false);
+    assert.equal(exportedManifest.tables.operation_executions?.rows, 5);
+    assert.equal(exportedManifest.tables.customers?.rows, 1);
+    assert.equal(exportedManifest.tables.customer_notes?.rows, 1);
+
+    const parsed = readPackage(buffer);
+    const opChunks = parsed.chunks.filter((c) => c.table === 'operation_executions');
+    assert.ok(opChunks.length >= 3, `expected operation_executions to split into >= 3 chunks, got ${opChunks.length}`);
+
+    let sawOversizedSingleRow = false;
+    for (const chunk of opChunks) {
+      const rows = JSON.parse(chunk.json) as Array<{ id: number }>;
+      const bytes = Buffer.byteLength(chunk.json, 'utf8');
+      if (rows.length > 1) {
+        assert.ok(bytes <= capBytes, `multi-row chunk exceeded byte cap: ${bytes} > ${capBytes}`);
+      } else if (bytes > capBytes) {
+        sawOversizedSingleRow = true;
+        assert.equal(rows[0].id, 3, 'oversized row #3 must be isolated on its own line');
+      }
+    }
+    assert.ok(sawOversizedSingleRow, 'expected oversized row #3 to land cleanly on its own dedicated line');
+
+    // Re-import into tenant-a (cloud mode) and verify exact restoration + tenant-b isolation.
+    const report = await importTenantPackage(db, buffer, {
+      tenantId: 'tenant-a',
+      accountId: 'acc-a',
+      mode: 'cloud',
+    });
+    assert.equal(report.rows, 7, '1 customer + 1 customer_note + 5 operation_executions');
+
+    const restoredOps = await sql<{ id: number; response_payload: string }>`
+      SELECT id, response_payload FROM operation_executions WHERE tenant_id = 'tenant-a' ORDER BY id
+    `.execute(db);
+    assert.deepEqual(
+      restoredOps.rows.map((r) => r.id),
+      [1, 2, 3, 4, 5],
+    );
+    assert.equal(
+      restoredOps.rows[2].response_payload,
+      bigPayload,
+      'oversized payload must round-trip byte-identically',
+    );
+
+    const restoredCustomer = await sql<{ id: number; name: string; balance: string }>`
+      SELECT id, name, balance::text AS balance FROM customers WHERE tenant_id = 'tenant-a'
+    `.execute(db);
+    assert.equal(restoredCustomer.rows[0].id, 10);
+    assert.equal(restoredCustomer.rows[0].name, 'عميل أول\nسطر ثاني');
+    assert.equal(restoredCustomer.rows[0].balance, '123456.789012');
+
+    const otherTenantRows = await sql<{ n: number }>`
+      SELECT count(*)::int AS n FROM operation_executions WHERE tenant_id = 'tenant-b'
+    `.execute(db);
+    assert.equal(otherTenantRows.rows[0].n, 1, 'tenant-b rows must remain untouched');
+  } finally {
+    await db.destroy();
+  }
 }
 
 // TRANSFER-2: ids are never renumbered. Offline rows get a per-tenant block above the reserved
@@ -177,19 +398,20 @@ function testBundle(): void {
   }
 }
 
-function run(): void {
+async function run(): Promise<void> {
   testRowsAreNotParsedByJavascript();
+  testByteCappedChunkPacking();
   testOfflineIdBlocks();
   testPlatformTablesAndTenantMatch();
   testGateBeforeCommit();
   testBundle();
+  await testExportReadImportRoundTripWithByteCap();
   console.log('tenant-transfer.spec: all tenant transfer invariants hold (TRANSFER-1..TRANSFER-5)');
 }
 
-try {
-  run();
-  process.exit(0);
-} catch (error) {
-  console.error(error);
-  process.exit(1);
-}
+run()
+  .then(() => process.exit(0))
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
