@@ -13,7 +13,7 @@
 - **Subdirs:** api/ (3), components/ (10), hooks/ (2), pages/ (1), types/ (1)
 
 ## Feature Neighbors
-- **Outbound (2):** `accounting` (1), `settings` (1)
+- **Outbound (1):** `settings` (1)
 - **Inbound (0):** none
 
 ## Linked Feature Tests (1)

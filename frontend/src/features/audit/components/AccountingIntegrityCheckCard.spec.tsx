@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AccountingIntegrityCheck, AccountingIntegrityReport } from '@/features/accounting';
+import type { AccountingIntegrityCheck, AccountingIntegrityReport } from '@/shared/api/accounting-reports';
 import { AccountingIntegrityCheckCard } from '@/features/audit/components/AccountingIntegrityCheckCard';
 import { ApiError } from '@/lib/http';
 import { useAuthStore } from '@/stores/auth-store';
@@ -11,7 +11,7 @@ const { runAccountingIntegrityCheckMock } = vi.hoisted(() => ({
   runAccountingIntegrityCheckMock: vi.fn<() => Promise<AccountingIntegrityReport>>(),
 }));
 
-vi.mock('@/features/accounting', () => ({
+vi.mock('@/shared/api/accounting-reports', () => ({
   runAccountingIntegrityCheck: runAccountingIntegrityCheckMock,
 }));
 

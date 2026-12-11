@@ -997,9 +997,9 @@ export const paymentAllocationApi = {
     http<any[]>(`/api/accounting/payment-allocations/invoice?invoiceType=${invoiceType}&invoiceId=${invoiceId}`),
 };
 
-export type AccountingIntegrityCheck = { code: string; count: number; samples: Array<Record<string, unknown>> };
-export type AccountingIntegrityReport = { tenantId: string; passed: boolean; checks: AccountingIntegrityCheck[] };
-export function runAccountingIntegrityCheck(): Promise<AccountingIntegrityReport> {
-  return http<AccountingIntegrityReport>('/api/accounting/integrity-check');
-}
+export {
+  runAccountingIntegrityCheck,
+  type AccountingIntegrityCheck,
+  type AccountingIntegrityReport,
+} from '@/shared/api/accounting-reports';
 

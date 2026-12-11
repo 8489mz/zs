@@ -14,7 +14,7 @@
 
 ## Feature Neighbors
 - **Outbound (1):** `treasury` (2)
-- **Inbound (4):** `audit` (1), `cash-drawer` (1), `import-sales` (4), `suppliers` (2)
+- **Inbound (3):** `cash-drawer` (1), `import-sales` (4), `suppliers` (2)
 
 ## Linked Feature Tests (6)
 - `components/fiscal-years/FiscalPeriodsModal.spec.tsx`, `pages/accounts-balances-column.spec.tsx`, `pages/accounts-chart-labels.spec.tsx`, `pages/je-list-numeric-sort.spec.tsx`, `pages/je-list-tenant-timezone-date.spec.tsx`, `pages/trial-balance.spec.tsx`

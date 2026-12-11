@@ -17,7 +17,7 @@ import {
   runAccountingIntegrityCheck,
   type AccountingIntegrityCheck,
   type AccountingIntegrityReport,
-} from '@/features/accounting';
+} from '@/shared/api/accounting-reports';
 import { getIntegrityCheckLabel } from './accounting-integrity-labels';
 
 function resolveErrorStatus(error: unknown): number | undefined {

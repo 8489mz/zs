@@ -135,3 +135,9 @@ export const accountingReportsApi = {
     http<InventoryValueResponse>(`/api/accounting/reports/inventory-value${buildQueryString(query)}`)
   ),
 };
+
+export type AccountingIntegrityCheck = { code: string; count: number; samples: Array<Record<string, unknown>> };
+export type AccountingIntegrityReport = { tenantId: string; passed: boolean; checks: AccountingIntegrityCheck[] };
+export function runAccountingIntegrityCheck(): Promise<AccountingIntegrityReport> {
+  return http<AccountingIntegrityReport>('/api/accounting/integrity-check');
+}
