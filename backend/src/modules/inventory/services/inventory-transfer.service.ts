@@ -5,6 +5,7 @@ import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings
 import { WhatsAppAlertPort } from '../../../common/utils/whatsapp-alert.port';
 import {
   assertTransferMakerChecker,
+  buildStockTransferMutationResponse,
   generateStockTransferDocNo,
   groupTransferItemsByTransfer,
   loadCategoryStockItemsForTwoStep,
@@ -378,7 +379,7 @@ export class InventoryTransferService {
       const destinationName = to ? to.name : (payload.toBranchId ? 'الفرع' : 'غير معروف');
       await this.audit.logWithExecutor(trx, 'إنشاء تحويل مخزون', `تم إنشاء تحويل TR-${id} من ${from.name} إلى ${destinationName}`, auth);
 
-      const responsePayload = { ok: true, transferId: String(id), stockTransfers: (await this.listStockTransfers({}, auth, trx)).stockTransfers };
+      const responsePayload = await buildStockTransferMutationResponse(trx, id, scope.tenantId);
 
       const idemCtx = idempotencyStorage.getStore();
       if (idemCtx && idemCtx.idempotencyKey && idemCtx.operationType) {
@@ -651,15 +652,12 @@ export class InventoryTransferService {
         anyVariance ? { eventCode: AUDIT_EVENT_CODES.INVENTORY_TRANSFER_SHORTAGE } : undefined,
       );
 
-      const responsePayload = {
-        ok: true,
-        stockTransfers: (await this.listStockTransfers({}, auth, trx)).stockTransfers,
-        _shortageAlert: anyVariance ? { docNo: transfer.doc_no || `TR-${transferId}`, carrierName: transfer.carrier_name || '', totalShortfallQty, varianceReason, receiverName: auth.username } : null,
-      };
+      const storedPayload = await buildStockTransferMutationResponse(trx, transferId, scope.tenantId);
+      const responsePayload = { ...storedPayload, _shortageAlert: anyVariance ? { docNo: transfer.doc_no || `TR-${transferId}`, carrierName: transfer.carrier_name || '', totalShortfallQty, varianceReason, receiverName: auth.username } : null };
 
       const idemCtx = idempotencyStorage.getStore();
       if (idemCtx && idemCtx.idempotencyKey && idemCtx.operationType) {
-        await this.idempotency.commitOperation(trx, { tenantId: scope.tenantId, accountId: idemCtx.accountId || scope.accountId, idempotencyKey: idemCtx.idempotencyKey, operationType: idemCtx.operationType }, responsePayload, String(transferId));
+        await this.idempotency.commitOperation(trx, { tenantId: scope.tenantId, accountId: idemCtx.accountId || scope.accountId, idempotencyKey: idemCtx.idempotencyKey, operationType: idemCtx.operationType }, storedPayload, String(transferId));
       }
       return responsePayload;
     });
@@ -742,7 +740,7 @@ export class InventoryTransferService {
 
       await this.audit.logWithExecutor(trx, 'إلغاء تحويل مخزون', `تم إلغاء التحويل TR-${transferId}`, auth);
 
-      const responsePayload = { ok: true, stockTransfers: (await this.listStockTransfers({}, auth, trx)).stockTransfers };
+      const responsePayload = await buildStockTransferMutationResponse(trx, transferId, scope.tenantId);
 
       const idemCtx = idempotencyStorage.getStore();
       if (idemCtx && idemCtx.idempotencyKey && idemCtx.operationType) {
@@ -855,7 +853,7 @@ export class InventoryTransferService {
 
       await this.audit.logWithExecutor(trx, 'عكس صرف نهائي', `تم عكس الصرف النهائي TR-${transferId}`, auth);
 
-      const responsePayload = { ok: true, transferId: String(transferId), reversalJournalIds, stockTransfers: (await this.listStockTransfers({}, auth, trx)).stockTransfers };
+      const responsePayload = await buildStockTransferMutationResponse(trx, transferId, scope.tenantId, { reversalJournalIds });
 
       const idemCtx = idempotencyStorage.getStore();
       if (idemCtx && idemCtx.idempotencyKey && idemCtx.operationType) {

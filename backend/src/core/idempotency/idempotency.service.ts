@@ -29,6 +29,92 @@ export const IDEMPOTENCY_STUCK_PROCESSING_MS = 60000;
 /** Terminal rows are pruned only once they are at least this old (D5 decision). */
 export const IDEMPOTENCY_PRUNE_RETENTION_DAYS = 30;
 
+/** Maximum UTF-8 byte size persisted in operation_executions.response_payload (64 KiB). */
+export const IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES = 64 * 1024;
+
+/**
+ * Serializes a response payload for persistence in `operation_executions.response_payload`,
+ * enforcing a hard UTF-8 byte ceiling (default 64 KiB).
+ *
+ * - Payloads within the cap are stored verbatim.
+ * - Oversized payloads drop large nested arrays/blobs while preserving compact scalar
+ *   metadata (`ok`, `id`, `transferId`, `documentId`, `code`, `message`, small objects)
+ *   and stamping `_idempotencyPayloadTruncated: true` so idempotent retries remain
+ *   contract-safe without bloating PostgreSQL storage or backups.
+ */
+export function serializeBoundedIdempotencyPayload(
+  payload: unknown,
+  options?: { documentId?: string | null; maxBytes?: number },
+): { json: string; truncated: boolean; originalBytes: number } {
+  const maxBytes = Math.max(256, Math.floor(options?.maxBytes ?? IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES));
+  const raw = JSON.stringify(payload ?? null) ?? 'null';
+  const originalBytes = Buffer.byteLength(raw, 'utf8');
+  if (originalBytes <= maxBytes) {
+    return { json: raw, truncated: false, originalBytes };
+  }
+
+  const summary: Record<string, unknown> = {
+    _idempotencyPayloadTruncated: true,
+    _originalPayloadBytes: originalBytes,
+  };
+  if (options?.documentId) {
+    summary.documentId = String(options.documentId).slice(0, 100);
+  }
+
+  const maxNestedValueBytes = Math.min(8192, Math.floor(maxBytes / 4));
+  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
+      if (key.startsWith('_') || value === undefined) continue;
+      let candidate: unknown;
+      let include = false;
+      if (value === null || typeof value === 'boolean' || typeof value === 'number') {
+        candidate = value;
+        include = true;
+      } else if (typeof value === 'string') {
+        const bytes = Buffer.byteLength(value, 'utf8');
+        if (bytes <= 2048) {
+          candidate = value;
+          include = true;
+        } else if (key === 'message' || key === 'error' || key === 'code') {
+          candidate = value.slice(0, 1000);
+          include = true;
+        }
+      } else if (typeof value === 'object') {
+        const serializedVal = JSON.stringify(value);
+        if (serializedVal && Buffer.byteLength(serializedVal, 'utf8') <= maxNestedValueBytes) {
+          candidate = value;
+          include = true;
+        }
+      }
+      if (!include) continue;
+      summary[key] = candidate;
+      if (Buffer.byteLength(JSON.stringify(summary), 'utf8') > maxBytes) {
+        delete summary[key];
+      }
+    }
+  } else if (typeof payload === 'string') {
+    const budget = Math.max(0, Math.min(1000, maxBytes - 160));
+    summary.message = payload.slice(0, budget);
+  }
+
+  let json = JSON.stringify(summary);
+  if (Buffer.byteLength(json, 'utf8') > maxBytes) {
+    const minimal: Record<string, unknown> = {
+      _idempotencyPayloadTruncated: true,
+      _originalPayloadBytes: originalBytes,
+    };
+    if (options?.documentId) minimal.documentId = String(options.documentId).slice(0, 100);
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      const rec = payload as Record<string, unknown>;
+      if (typeof rec.ok === 'boolean') minimal.ok = rec.ok;
+      if (typeof rec.code === 'string') minimal.code = rec.code.slice(0, 100);
+    }
+    json = JSON.stringify(minimal);
+  }
+
+  return { json, truncated: true, originalBytes };
+}
+
 export interface IdempotencyReviewItem {
   idempotencyKey: string;
   operationType: string;
@@ -216,12 +302,22 @@ export class IdempotencyService {
   ): Promise<void> {
     // Prevent overwriting a committed operation (Point #3)
     // Only update if it's currently processing and no document is linked
+    let serializedPayload: string | null = null;
+    if (responsePayload) {
+      const bounded = serializeBoundedIdempotencyPayload(responsePayload);
+      serializedPayload = bounded.json;
+      if (bounded.truncated) {
+        this.logger.warn(
+          `Truncated oversized failure response_payload (${bounded.originalBytes}B > ${IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES}B) for operation=${params.operationType} key=${params.idempotencyKey}`,
+        );
+      }
+    }
     await this.db
       .updateTable('operation_executions')
       .set({
         status: 'failed',
         error_code: errorCode,
-        response_payload: responsePayload ? JSON.stringify(responsePayload) : null,
+        response_payload: serializedPayload,
         updated_at: sql`CURRENT_TIMESTAMP`,
         completed_at: sql`CURRENT_TIMESTAMP`,
       })
@@ -243,11 +339,17 @@ export class IdempotencyService {
     responsePayload: any,
     documentId?: string,
   ): Promise<void> {
+    const bounded = serializeBoundedIdempotencyPayload(responsePayload, { documentId: documentId || null });
+    if (bounded.truncated) {
+      this.logger.warn(
+        `Truncated oversized committed response_payload (${bounded.originalBytes}B > ${IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES}B) for operation=${params.operationType} key=${params.idempotencyKey}`,
+      );
+    }
     await trx
       .updateTable('operation_executions')
       .set({
         status: 'committed',
-        response_payload: JSON.stringify(responsePayload),
+        response_payload: bounded.json,
         document_id: documentId || null,
         updated_at: sql`CURRENT_TIMESTAMP`,
         completed_at: sql`CURRENT_TIMESTAMP`,
@@ -268,11 +370,17 @@ export class IdempotencyService {
     params: Pick<IdempotencyReservation, 'tenantId' | 'accountId' | 'idempotencyKey' | 'operationType'>,
     responsePayload: any,
   ): Promise<void> {
+    const bounded = serializeBoundedIdempotencyPayload(responsePayload ?? null);
+    if (bounded.truncated) {
+      this.logger.warn(
+        `Truncated oversized finalized response_payload (${bounded.originalBytes}B > ${IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES}B) for operation=${params.operationType} key=${params.idempotencyKey}`,
+      );
+    }
     await this.db
       .updateTable('operation_executions')
       .set({
         status: 'committed',
-        response_payload: JSON.stringify(responsePayload ?? null),
+        response_payload: bounded.json,
         updated_at: sql`CURRENT_TIMESTAMP`,
         completed_at: sql`CURRENT_TIMESTAMP`,
       })

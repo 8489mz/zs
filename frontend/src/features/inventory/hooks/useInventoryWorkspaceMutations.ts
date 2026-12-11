@@ -86,7 +86,14 @@ export function useInventoryWorkspaceMutations({
       await refreshInventoryQueries();
       setTransferItems([]);
       setTransferForm({ fromLocationId: '', toLocationId: '', note: '', recipientName: '', productId: '', qty: '1', serials: '', batchAllocations: '' });
-      setCreatedTransfer((data as { stockTransfer: StockTransfer }).stockTransfer || null);
+      const createdRes = data as { transferId?: string; stockTransfer?: StockTransfer; stockTransfers?: StockTransfer[] } | null;
+      const created =
+        createdRes?.stockTransfer ||
+        (Array.isArray(createdRes?.stockTransfers)
+          ? createdRes.stockTransfers.find((t) => String(t.id) === String(createdRes.transferId)) || createdRes.stockTransfers[0]
+          : null) ||
+        null;
+      setCreatedTransfer(created);
     },
   });
 

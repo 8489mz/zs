@@ -12,6 +12,13 @@
 
 ## التحديثات الحالية
 
+<a id="cap-296-compact-stock-transfer-responses"></a>
+### 296. استجابات مدمجة لعمليات تحويل المخزون (`POST /api/stock-transfers` و`:id/receive` و`:id/cancel` و`:id/reverse-final-issue`) — 2026-12-11
+- **السلوك:** استبدال إرجاع قائمة `stock_transfers` الكاملة للمنشأة في ردود إنشاء/استلام/إلغاء/عكس التحويل المخزني بدالة `buildStockTransferMutationResponse` (المبنية على `loadSingleStockTransfer`) التي تجلب وترجع التحويل المتأثر فقط في `stockTransfer` وبمصفوفة عنصر واحد `stockTransfers: [stockTransfer]` متوافقة خلفياً دون كسر العقود، مع تحديث مستهلكي الواجهة لقراءة `stockTransfer` أولاً مع الرجوع الاحتياطي إلى `stockTransfers`. خُفّض حجم الرد و`operation_executions.response_payload` من `~1.64 MB` إلى `~1 KB`.
+- **المصادر:** `backend/src/modules/inventory/helpers/inventory-loss-prevention.helper.ts` · `backend/src/modules/inventory/services/inventory-transfer.service.ts` · `frontend/src/features/inventory/components/issue-order/useNewIssueOrderController.ts` · `frontend/src/features/inventory/hooks/useInventoryWorkspaceMutations.ts`.
+- **الأدلة والاختبارات (2026-12-11):** `transfer-receipt-same-branch.spec.ts`، `transfer-receipt-pinned.spec.ts`، `transfer-receipt-shortage-approval.spec.ts`، `solo-admin-transfer-shortage-override.spec.ts`، `final-issue-paired-movement.spec.ts`، `inventory-count-transfer-sql-pagination.spec.ts`، `inventory-issue-modes.spec.ts`، و`vitest run src/features/inventory` (`13/13` ملفات، `58/58` اختباراً).
+- **مجالات مرتبطة:** [التشغيل والنشر والأداء والنسخ الاحتياطي](RUNTIME_CAPABILITIES.md#runtime-tenant-package-byte-cap-and-idempotency-bounds).
+
 <a id="cap-295"></a>
 ### 295. عزل المخازن بمرحلتين، عهدة الناقل، مراقبة البضاعة بالطريق، الجرد الأعمى، والأصناف الساخنة (Warehouse Loss Prevention, In-Transit Custody, Blind Count & Hot SKUs - 28 November 2026)
 * **حالة القدرة:** منفذة ومثبتة باختبارات المحرك النقي `shrinkage-reconciliation-engine.spec.ts` (2026-11-28؛ بانتظار إغلاق فحص التايب تشيك والحراس).

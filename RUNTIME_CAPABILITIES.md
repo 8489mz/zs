@@ -12,6 +12,12 @@
 
 ## التحديثات الحالية
 
+<a id="runtime-tenant-package-byte-cap-and-idempotency-bounds"></a>
+### تغليف باقات المنشآت بسقف بايت وحماية `operation_executions` من تضخم الحمولة — 2026-12-11
+- **تغليف باقة المنشأة (Commit `97a92348e`):** استبدال `jsonb_agg(to_jsonb(x))` في `backend/src/core/tenant-transfer/tenant-package.ts` بجلب الصفوف عبر `to_jsonb(x)::text` على دفعات (`EXPORT_BATCH_ROWS = 200`) وتجميعها في Node عبر `TableChunkPacker` بسقف `4 MiB` للسطر (`EXPORT_MAX_CHUNK_BYTES`) مع السماح لصف منفرد أكبر من `4 MiB` بالبقاء في سطر مستقل وضغط متدفق عبر `zlib.createGzip()`، مع الإبقاء على `operation_executions` داخل الباقة للحفاظ على اتساق مفاتيح عدم التكرار ومنع `PACKAGE_INCOMPLETE`. التحقق: `tenant-transfer.spec.ts` (مع دورة PGlite كاملة: تصدير/قراءة/استيراد)، `backup-restore-integrity.spec.ts`، `backup-platform-boundary-p0a.spec.ts`، `p0a-tenant-package-completeness.spec.ts`، `platform-superadmin-immunity.spec.ts`.
+- **سقف حمولة الـ Idempotency وتنظيف الصفوف المتضخمة:** فرض سقف `64 KiB` (`IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES`) في `backend/src/core/idempotency/idempotency.service.ts` عبر `serializeBoundedIdempotencyPayload` في مسارات `commitOperation` و`finalizeIfStillProcessing` و`recordFailure` (حذف القوائم الضخمة مع الإبقاء على الحقول التعريفية و`documentId` وتسجيل تحذير)، مع الحفاظ على التنظيف الدوري لصفوف `committed`/`failed` الأقدم من 30 يوماً في `backend/src/core/health/db-maintenance.service.ts` وإضافة خطوة ضغط آلي لـ `response_payload` المتضخم (`> 64 KiB`) في الصفوف الـ `committed` الأقدم من 24 ساعة مع بقاء سجل الحماية من التكرار سليماً. التحقق: `idempotency-retention-review-queue.spec.ts`، `idempotency.spec.ts`، `idempotency-finalize-awaited.spec.ts`، `tier1-idempotency-coverage-4a.spec.ts`، `phase1-final-r3-reset-failed-audit-ownership.spec.ts`.
+- **مجالات مرتبطة:** [المخزون والمستودعات](INVENTORY_CAPABILITIES.md#cap-296-compact-stock-transfer-responses).
+
 <a id="runtime-public-bridge-download-center"></a>
 ### مركز تحميل أدوات الزبائن والجسر الثابت (`/download`) — 2026-11-26
 - **السلوك:** مسار عام بدون تسجيل دخول على `/download` (وإعادة توجيه `/downloads` -> `/download`) يوفّر للعملاء والفنيين:

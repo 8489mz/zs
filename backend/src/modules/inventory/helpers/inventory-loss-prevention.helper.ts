@@ -1,4 +1,4 @@
-import type { Kysely, Transaction } from '../../../database/kysely';
+import { sql, type Kysely, type Transaction } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
@@ -235,4 +235,114 @@ export function groupTransferItemsByTransfer(
     });
   }
   return byTransfer;
+}
+
+export async function loadSingleStockTransfer(
+  executor: DbOrTx,
+  transferId: number,
+  tenantId: string,
+): Promise<Record<string, unknown> | null> {
+  const t = await executor
+    .selectFrom('stock_transfers as t')
+    .leftJoin('stock_locations as fl', (join) =>
+      join.onRef('fl.id', '=', 't.from_location_id').onRef('fl.tenant_id', '=', 't.tenant_id'),
+    )
+    .leftJoin('stock_locations as tl', (join) =>
+      join.onRef('tl.id', '=', 't.to_location_id').onRef('tl.tenant_id', '=', 't.tenant_id'),
+    )
+    .leftJoin('branches as fb', (join) =>
+      join.onRef('fb.id', '=', 't.from_branch_id').onRef('fb.tenant_id', '=', 't.tenant_id'),
+    )
+    .leftJoin('branches as tb', (join) =>
+      join.onRef('tb.id', '=', 't.to_branch_id').onRef('tb.tenant_id', '=', 't.tenant_id'),
+    )
+    .leftJoin('users as cu', (join) =>
+      join.onRef('cu.id', '=', 't.created_by').onRef('cu.tenant_id', '=', 't.tenant_id'),
+    )
+    .leftJoin('users as ru', (join) =>
+      join.onRef('ru.id', '=', 't.received_by').onRef('ru.tenant_id', '=', 't.tenant_id'),
+    )
+    .leftJoin('users as xu', (join) =>
+      join.onRef('xu.id', '=', 't.cancelled_by').onRef('xu.tenant_id', '=', 't.tenant_id'),
+    )
+    .select([
+      't.id',
+      't.doc_no',
+      't.from_location_id',
+      't.to_location_id',
+      't.from_branch_id',
+      't.to_branch_id',
+      't.status',
+      't.note',
+      't.recipient_name',
+      sql<number | null>`NULLIF(to_jsonb(t)->>'carrier_employee_id', '')::integer`.as('carrier_employee_id'),
+      sql<string | null>`to_jsonb(t)->>'carrier_name'`.as('carrier_name'),
+      sql<string | null>`to_jsonb(t)->>'in_transit_alerted_at'`.as('in_transit_alerted_at'),
+      't.received_at',
+      't.cancelled_at',
+      't.created_at',
+      'fl.name as from_location_name',
+      'tl.name as to_location_name',
+      'fb.name as from_branch_name',
+      'tb.name as to_branch_name',
+      'cu.username as created_by_name',
+      'ru.username as received_by_name',
+      'xu.username as cancelled_by_name',
+    ])
+    .where('t.id', '=', transferId)
+    .where('t.tenant_id', '=', tenantId)
+    .executeTakeFirst();
+
+  if (!t) return null;
+
+  const items = await executor
+    .selectFrom('stock_transfer_items')
+    .select(['id', 'transfer_id', 'product_id', 'product_name', 'qty', 'serial_tracking', 'batch_tracking'])
+    .where('transfer_id', '=', transferId)
+    .where('tenant_id', '=', tenantId)
+    .orderBy('id', 'asc')
+    .execute();
+
+  const byTransfer = groupTransferItemsByTransfer(items);
+  return {
+    id: String(t.id),
+    docNo: t.doc_no || `TR-${t.id}`,
+    fromLocationId: String(t.from_location_id),
+    toLocationId: t.to_location_id ? String(t.to_location_id) : '',
+    fromBranchId: t.from_branch_id ? String(t.from_branch_id) : '',
+    toBranchId: t.to_branch_id ? String(t.to_branch_id) : '',
+    fromLocationName: t.from_location_name || '',
+    toLocationName: t.to_location_name || '',
+    fromBranchName: t.from_branch_name || '',
+    toBranchName: t.to_branch_name || '',
+    status: t.status || 'sent',
+    note: t.note || '',
+    recipientName: t.recipient_name || '',
+    carrierEmployeeId: t.carrier_employee_id ? String(t.carrier_employee_id) : '',
+    carrierName: t.carrier_name || '',
+    inTransitAlertedAt: t.in_transit_alerted_at || '',
+    receivedAt: t.received_at || '',
+    cancelledAt: t.cancelled_at || '',
+    createdBy: t.created_by_name || '',
+    receivedBy: t.received_by_name || '',
+    cancelledBy: t.cancelled_by_name || '',
+    date: t.created_at,
+    items: byTransfer.get(String(t.id)) || [],
+  };
+}
+
+export async function buildStockTransferMutationResponse(
+  executor: DbOrTx,
+  transferId: number,
+  tenantId: string,
+  extra?: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const stockTransfer = await loadSingleStockTransfer(executor, transferId, tenantId);
+  return {
+    ok: true,
+    transferId: String(transferId),
+    ...(extra ?? {}),
+    stockTransfer,
+    stockTransfers: stockTransfer ? [stockTransfer] : [],
+  };
 }

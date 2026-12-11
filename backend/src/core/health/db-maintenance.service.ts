@@ -1,7 +1,11 @@
-import { Inject, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
+import {
+  IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES,
+  IDEMPOTENCY_PRUNE_RETENTION_DAYS,
+} from '../idempotency/idempotency.service';
 
 /**
  * Automatic database maintenance service.
@@ -15,11 +19,14 @@ import { Database } from '../../database/database.types';
  * 5. VACUUM ANALYZE on high-churn tables
  */
 @Injectable()
-export class DatabaseMaintenanceService implements OnApplicationBootstrap {
+export class DatabaseMaintenanceService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(DatabaseMaintenanceService.name);
 
   /** How many days to keep completed operation_executions before pruning */
   private readonly executionRetentionDays: number;
+
+  /** Age in hours after which oversized (>64 KiB) committed response_payloads are compacted */
+  private readonly executionPayloadCompactHours: number;
 
   /** How many days to keep audit_logs before pruning */
   private readonly auditRetentionDays: number;
@@ -27,9 +34,19 @@ export class DatabaseMaintenanceService implements OnApplicationBootstrap {
   /** Whether maintenance is enabled (disabled for lan_client mode) */
   private readonly enabled: boolean;
 
+  private startupTimer: NodeJS.Timeout | null = null;
+  private intervalTimer: NodeJS.Timeout | null = null;
+
   constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {
-    this.executionRetentionDays = Number(process.env.OPERATION_EXECUTION_RETENTION_DAYS) || 30;
-    this.auditRetentionDays = Number(process.env.AUDIT_LOG_RETENTION_DAYS) || 365;
+    this.executionRetentionDays = Math.max(
+      1,
+      Math.floor(Number(process.env.OPERATION_EXECUTION_RETENTION_DAYS) || IDEMPOTENCY_PRUNE_RETENTION_DAYS),
+    );
+    this.executionPayloadCompactHours = Math.max(
+      1,
+      Math.floor(Number(process.env.OPERATION_EXECUTION_PAYLOAD_COMPACT_HOURS) || 24),
+    );
+    this.auditRetentionDays = Math.max(1, Math.floor(Number(process.env.AUDIT_LOG_RETENTION_DAYS) || 365));
     this.enabled = process.env.ELECTRON_RUNTIME_MODE !== 'lan_client';
   }
 
@@ -40,14 +57,17 @@ export class DatabaseMaintenanceService implements OnApplicationBootstrap {
     }
 
     // Run quick cleanup in the background without delaying startup
-    setTimeout(() => {
+    this.startupTimer = setTimeout(() => {
       this.runFastCleanup().catch((err) => {
         this.logger.error('Quick database cleanup failed', err);
       });
     }, 5000); // 5s after app is fully up and responsive
+    if (typeof this.startupTimer?.unref === 'function') {
+      this.startupTimer.unref();
+    }
 
     // Run periodic cleanup every 10 minutes in background
-    const intervalTimer = setInterval(
+    this.intervalTimer = setInterval(
       () => {
         this.runFastCleanup().catch((err) => {
           this.logger.error('Periodic database cleanup failed', err);
@@ -55,8 +75,19 @@ export class DatabaseMaintenanceService implements OnApplicationBootstrap {
       },
       10 * 60 * 1000,
     );
-    if (typeof intervalTimer?.unref === 'function') {
-      intervalTimer.unref();
+    if (typeof this.intervalTimer?.unref === 'function') {
+      this.intervalTimer.unref();
+    }
+  }
+
+  onModuleDestroy(): void {
+    if (this.startupTimer) {
+      clearTimeout(this.startupTimer);
+      this.startupTimer = null;
+    }
+    if (this.intervalTimer) {
+      clearInterval(this.intervalTimer);
+      this.intervalTimer = null;
     }
   }
 
@@ -92,6 +123,35 @@ export class DatabaseMaintenanceService implements OnApplicationBootstrap {
       if (count > 0) this.logger.log(`Cleaned ${count} old operation_executions (>${cutoffDays} days).`);
     } catch (err) {
       this.logger.warn('Failed to cleanup old operation_executions', err);
+    }
+
+    // 2b. Compact oversized legacy response_payload (>64 KiB) on committed rows past the 24h replay window.
+    // Preserves idempotency_key, request_hash, status, and document_id for the full retention window.
+    try {
+      const compactHours = this.executionPayloadCompactHours;
+      const res = await sql`
+        UPDATE operation_executions
+        SET response_payload = json_build_object(
+              'ok', true,
+              'documentId', document_id,
+              '_idempotencyPayloadTruncated', true,
+              '_compactedByMaintenance', true
+            )::text,
+            updated_at = NOW()
+        WHERE status = 'committed'
+          AND response_payload IS NOT NULL
+          AND octet_length(response_payload) > ${IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES}
+          AND COALESCE(completed_at, updated_at) < NOW() - MAKE_INTERVAL(hours => ${compactHours})
+      `.execute(this.db);
+      const count = Number(res.numAffectedRows || 0);
+      results.oversizedExecutionPayloadsCompacted = count;
+      if (count > 0) {
+        this.logger.log(
+          `Compacted ${count} oversized operation_executions payloads (>${IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES}B, >${compactHours}h).`,
+        );
+      }
+    } catch (err) {
+      this.logger.warn('Failed to compact oversized operation_executions payloads', err);
     }
 
     // 3. Cleanup stale rate-limit rows

@@ -18,40 +18,45 @@ import { useInventoryWorkspaceMutations } from './useInventoryWorkspaceMutations
 import { createTestQueryClient } from '@/test/test-query-client';
 
 const mocks = vi.hoisted(() => ({
+  createStockTransfer: vi.fn().mockResolvedValue({}),
   receiveStockTransfer: vi.fn().mockResolvedValue({}),
   cancelStockTransfer: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('@/features/inventory/api/inventory.api', () => ({
   inventoryApi: {
+    createStockTransfer: mocks.createStockTransfer,
     receiveStockTransfer: mocks.receiveStockTransfer,
     cancelStockTransfer: mocks.cancelStockTransfer,
   },
 }));
 
-function renderMutations() {
+function renderMutations(setCreatedTransfer = vi.fn()) {
   const queryClient = createTestQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  return renderHook(
-    () =>
-      useInventoryWorkspaceMutations({
-        queryClient,
-        transferForm: {} as never,
-        transferItems: [],
-        countForm: {} as never,
-        countItems: [],
-        setTransferItems: vi.fn(),
-        setTransferForm: vi.fn(),
-        setCountItems: vi.fn(),
-        setCountForm: vi.fn(),
-        setPostingPin: vi.fn(),
-        setSelectedTransferIds: vi.fn(),
-        setSelectedSessionIds: vi.fn(),
-        setCreatedTransfer: vi.fn(),
-      }),
-    { wrapper },
-  );
+  return {
+    setCreatedTransfer,
+    ...renderHook(
+      () =>
+        useInventoryWorkspaceMutations({
+          queryClient,
+          transferForm: { fromLocationId: '1', toLocationId: '2', note: '', recipientName: '', productId: '', qty: '1', serials: '', batchAllocations: '' },
+          transferItems: [{ productId: '10', qty: 2, serials: [], batchAllocations: [] }] as never,
+          countForm: {} as never,
+          countItems: [],
+          setTransferItems: vi.fn(),
+          setTransferForm: vi.fn(),
+          setCountItems: vi.fn(),
+          setCountForm: vi.fn(),
+          setPostingPin: vi.fn(),
+          setSelectedTransferIds: vi.fn(),
+          setSelectedSessionIds: vi.fn(),
+          setCreatedTransfer,
+        }),
+      { wrapper },
+    ),
+  };
 }
 
 describe('transfer action mutation variance reason', () => {
@@ -104,5 +109,34 @@ describe('transfer action mutation variance reason', () => {
       expect.objectContaining({ 'x-idempotency-key': expect.any(String) }),
       { items: [{ itemId: 71, receivedQty: 8 }], varianceReason: 'نقصت وحدتان أثناء النقل', approvalSecret: 'approver-password' },
     );
+  });
+
+  it('extracts the created transfer from compact single-transfer POST response', async () => {
+    const created = { id: '2721', docNo: 'ZTR-261211-2721', status: 'sent' };
+    mocks.createStockTransfer.mockResolvedValueOnce({
+      ok: true,
+      transferId: '2721',
+      stockTransfer: created,
+      stockTransfers: [created],
+    });
+    const { result, setCreatedTransfer } = renderMutations();
+    await act(async () => {
+      await result.current.createTransferMutation.mutateAsync();
+    });
+    expect(setCreatedTransfer).toHaveBeenCalledWith(created);
+  });
+
+  it('falls back to matching stockTransfers entry when stockTransfer is absent', async () => {
+    const created = { id: '2722', docNo: 'ZTR-261211-2722', status: 'sent' };
+    mocks.createStockTransfer.mockResolvedValueOnce({
+      ok: true,
+      transferId: '2722',
+      stockTransfers: [created],
+    });
+    const { result, setCreatedTransfer } = renderMutations();
+    await act(async () => {
+      await result.current.createTransferMutation.mutateAsync();
+    });
+    expect(setCreatedTransfer).toHaveBeenCalledWith(created);
   });
 });

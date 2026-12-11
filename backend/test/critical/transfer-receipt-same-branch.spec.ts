@@ -248,14 +248,40 @@ async function main(): Promise<void> {
     await seedProduct(db, 12, 10, 10);
     const t2 = await makeCrossLocationTransfer(service, 12, 3);
     const t2item = await transferItemId(db, t2, 12);
-    await service.receiveStockTransfer(t2, AUTH, { items: [{ itemId: t2item, receivedQty: 3 }] } as never);
+    const receive2Res = await service.receiveStockTransfer(t2, AUTH, {
+      items: [{ itemId: t2item, receivedQty: 3 }],
+    } as never);
     const received2 = await transferRow(db, t2);
     assert.equal(received2.status, 'received');
     assert.equal(received2.to_location_id, 2);
     assert.equal(await locationQty(db, 12, 2), 3);
     assert.equal(await transitQty(db, 12), 0);
 
-    console.log('transfer receipt same-branch checks passed');
+    // Case 3 (regression): create/receive/cancel responses return ONLY the single affected
+    // transfer (never the full historical stock_transfers table), keeping HTTP + idempotency
+    // payloads compact even as historical transfers accumulate.
+    assert.equal((receive2Res.stockTransfers as unknown[]).length, 1, 'receive returns only the affected transfer');
+    assert.equal((receive2Res.stockTransfer as { id: string; status: string }).id, String(t2));
+    assert.equal((receive2Res.stockTransfer as { id: string; status: string }).status, 'received');
+
+    const create3Res = await service.createStockTransfer(
+      { fromLocationId: 1, toLocationId: 2, items: [{ productId: 12, qty: 2 }] } as never,
+      AUTH,
+    );
+    const t3 = Number(create3Res.transferId);
+    assert.equal(create3Res.ok, true);
+    assert.equal((create3Res.stockTransfers as unknown[]).length, 1, 'create must return only the created transfer');
+    assert.equal((create3Res.stockTransfer as { id: string; status: string }).id, String(t3));
+    assert.equal((create3Res.stockTransfer as { id: string; status: string }).status, 'sent');
+    assert.ok(JSON.stringify(create3Res).length < 4096, 'create response must remain compact');
+
+    const cancel3Res = await service.cancelStockTransfer(t3, AUTH);
+    assert.equal(cancel3Res.ok, true);
+    assert.equal((cancel3Res.stockTransfers as unknown[]).length, 1, 'cancel must return only the cancelled transfer');
+    assert.equal((cancel3Res.stockTransfer as { id: string; status: string }).id, String(t3));
+    assert.equal((cancel3Res.stockTransfer as { id: string; status: string }).status, 'cancelled');
+
+    console.log('transfer receipt same-branch + compact transfer response checks passed');
   } finally {
     await db.destroy();
   }

@@ -34,7 +34,12 @@ import { PGlite } from '@electric-sql/pglite';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
-import { IdempotencyService } from '../../src/core/idempotency/idempotency.service';
+import {
+  IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES,
+  IdempotencyService,
+  serializeBoundedIdempotencyPayload,
+} from '../../src/core/idempotency/idempotency.service';
+import { DatabaseMaintenanceService } from '../../src/core/health/db-maintenance.service';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.now();
@@ -205,7 +210,184 @@ async function main(): Promise<void> {
       .execute();
     assert.equal(otherTenant.length, 1, 'the other tenant row must survive');
 
-    console.log('idempotency retention + review queue checks passed');
+    // 5. Response payload cap guard (64 KiB): pure helper + commit/finalize/failure persistence.
+    assert.equal(IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES, 64 * 1024);
+    const small = serializeBoundedIdempotencyPayload({ ok: true, transferId: '42' });
+    assert.equal(small.truncated, false);
+    assert.equal(small.json, '{"ok":true,"transferId":"42"}');
+
+    const giantList = Array.from({ length: 1200 }, (_, i) => ({
+      id: String(i + 1),
+      docNo: `ZTR-261211-${String(i + 1).padStart(4, '0')}`,
+      note: 'بيان طويل متكرر لتكبير الحمولة'.repeat(3),
+    }));
+    const oversizedPayload = {
+      ok: true,
+      transferId: '2721',
+      stockTransfer: { id: '2721', docNo: 'ZTR-261211-2721', status: 'sent' },
+      stockTransfers: giantList,
+    };
+    const bounded = serializeBoundedIdempotencyPayload(oversizedPayload, { documentId: '2721' });
+    assert.equal(bounded.truncated, true, 'oversized payload must be truncated');
+    assert.ok(bounded.originalBytes > IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES);
+    assert.ok(
+      Buffer.byteLength(bounded.json, 'utf8') <= IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES,
+      'serialized payload must stay within 64 KiB cap',
+    );
+    const parsedBounded = JSON.parse(bounded.json);
+    assert.equal(parsedBounded.ok, true);
+    assert.equal(parsedBounded.transferId, '2721');
+    assert.equal(parsedBounded.documentId, '2721');
+    assert.equal(parsedBounded._idempotencyPayloadTruncated, true);
+    assert.equal(parsedBounded.stockTransfer?.id, '2721', 'compact single transfer object is preserved');
+    assert.equal(parsedBounded.stockTransfers, undefined, 'bloated list array must be stripped');
+
+    // Persist via real IdempotencyService.commitOperation + finalizeIfStillProcessing + recordFailure
+    const hugeHash = service.generateRequestHash({ op: 'bulk' });
+    await seed(db, [
+      {
+        tenant_id: 't1',
+        account_id: 'a1',
+        idempotency_key: 'cap-commit',
+        operation_type: 'POST:/api/stock-transfers',
+        status: 'processing',
+        request_hash: hugeHash,
+      },
+      {
+        tenant_id: 't1',
+        account_id: 'a1',
+        idempotency_key: 'cap-finalize',
+        operation_type: 'POST:/api/stock-count-sessions/:id/post',
+        status: 'processing',
+        request_hash: hugeHash,
+      },
+      {
+        tenant_id: 't1',
+        account_id: 'a1',
+        idempotency_key: 'cap-fail',
+        operation_type: 'POST:/api/stock-transfers',
+        status: 'processing',
+        request_hash: hugeHash,
+      },
+    ]);
+    await service.commitOperation(
+      db,
+      { tenantId: 't1', accountId: 'a1', idempotencyKey: 'cap-commit', operationType: 'POST:/api/stock-transfers' },
+      oversizedPayload,
+      '2721',
+    );
+    await service.finalizeIfStillProcessing(
+      {
+        tenantId: 't1',
+        accountId: 'a1',
+        idempotencyKey: 'cap-finalize',
+        operationType: 'POST:/api/stock-count-sessions/:id/post',
+      },
+      oversizedPayload,
+    );
+    await service.recordFailure(
+      { tenantId: 't1', accountId: 'a1', idempotencyKey: 'cap-fail', operationType: 'POST:/api/stock-transfers' },
+      'HUGE_ERR',
+      { code: 'HUGE_ERR', message: 'E'.repeat(100_000) },
+    );
+
+    const cappedRows = await db
+      .selectFrom('operation_executions')
+      .select(['idempotency_key', 'status', 'response_payload'])
+      .where('idempotency_key', 'in', ['cap-commit', 'cap-finalize', 'cap-fail'])
+      .execute();
+    assert.equal(cappedRows.length, 3);
+    for (const row of cappedRows) {
+      assert.ok(row.response_payload, `${row.idempotency_key} must store compact JSON`);
+      assert.ok(
+        Buffer.byteLength(row.response_payload!, 'utf8') <= IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES,
+        `${row.idempotency_key} exceeded 64 KiB`,
+      );
+    }
+    const replay = await service.reserveOperation({
+      tenantId: 't1',
+      accountId: 'a1',
+      idempotencyKey: 'cap-commit',
+      operationType: 'POST:/api/stock-transfers',
+      requestHash: hugeHash,
+    });
+    assert.equal(replay?.status, 'committed');
+    assert.equal(replay?.responsePayload?.ok, true);
+    assert.equal(replay?.responsePayload?.transferId, '2721');
+
+    // 6. Periodic maintenance cleanup + legacy oversized payload compaction (>24h committed rows).
+    const bloatedRaw = JSON.stringify(oversizedPayload);
+    assert.ok(Buffer.byteLength(bloatedRaw, 'utf8') > IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES);
+    await seed(db, [
+      {
+        tenant_id: 't1',
+        account_id: 'a1',
+        idempotency_key: 'legacy-bloated-old',
+        operation_type: 'POST:/api/stock-transfers',
+        status: 'committed',
+        request_hash: 'h-legacy-old',
+        document_id: '2721',
+        response_payload: bloatedRaw,
+        completed_at: ago(3 * DAY),
+        updated_at: ago(3 * DAY),
+      },
+      {
+        tenant_id: 't1',
+        account_id: 'a1',
+        idempotency_key: 'legacy-bloated-fresh',
+        operation_type: 'POST:/api/stock-transfers',
+        status: 'committed',
+        request_hash: 'h-legacy-fresh',
+        document_id: '2722',
+        response_payload: bloatedRaw,
+        completed_at: ago(2 * 60 * 60 * 1000),
+        updated_at: ago(2 * 60 * 60 * 1000),
+      },
+      {
+        tenant_id: 't1',
+        account_id: 'a1',
+        idempotency_key: 'maint-expired',
+        operation_type: 'POST:/api/stock-transfers',
+        status: 'committed',
+        request_hash: 'h-exp',
+        document_id: '100',
+        response_payload: '{"ok":true}',
+        completed_at: ago(35 * DAY),
+        updated_at: ago(35 * DAY),
+      },
+    ]);
+
+    const maintenance = new DatabaseMaintenanceService(db as never);
+    const maintResult = await maintenance.runFastCleanup();
+    assert.equal(maintResult.oldExecutionsCleaned, 2, 'maint-expired + other-tenant-old (>30d) deleted');
+    assert.equal(
+      maintResult.oversizedExecutionPayloadsCompacted,
+      1,
+      'only >24h oversized committed row must be compacted',
+    );
+
+    const compacted = await db
+      .selectFrom('operation_executions')
+      .select(['status', 'document_id', 'request_hash', 'response_payload'])
+      .where('idempotency_key', '=', 'legacy-bloated-old')
+      .executeTakeFirstOrThrow();
+    assert.equal(compacted.status, 'committed');
+    assert.equal(compacted.document_id, '2721');
+    assert.equal(compacted.request_hash, 'h-legacy-old');
+    assert.ok(Buffer.byteLength(compacted.response_payload!, 'utf8') < 512);
+    const compactedBody = JSON.parse(compacted.response_payload!);
+    assert.equal(compactedBody.ok, true);
+    assert.equal(compactedBody.documentId, '2721');
+    assert.equal(compactedBody._compactedByMaintenance, true);
+
+    const freshBloated = await db
+      .selectFrom('operation_executions')
+      .select(['response_payload'])
+      .where('idempotency_key', '=', 'legacy-bloated-fresh')
+      .executeTakeFirstOrThrow();
+    assert.equal(freshBloated.response_payload, bloatedRaw, 'rows within 24h replay window stay untouched');
+
+    console.log('idempotency retention + review queue + payload cap + maintenance checks passed');
   } finally {
     await db.destroy();
   }

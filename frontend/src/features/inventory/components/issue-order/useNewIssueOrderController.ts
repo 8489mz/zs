@@ -785,8 +785,10 @@ export function useNewIssueOrderController() {
         if (r.status === 'fulfilled') {
           const res = r.value as any;
           if (res && res.ok && res.transferId) {
-            const transfers = res.stockTransfers || [];
-            const transfer = transfers.find((t: any) => String(t.id) === String(res.transferId));
+            const transfers = Array.isArray(res.stockTransfers) ? res.stockTransfers : [];
+            const transfer =
+              res.stockTransfer ||
+              transfers.find((t: any) => String(t.id) === String(res.transferId));
             if (transfer) {
               successfulTransfers.push(transfer);
             } else {
