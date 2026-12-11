@@ -1182,12 +1182,22 @@ async function run(): Promise<void> {
     );
     assert.ok(cloudManifest.offlineIdBlock && cloudManifest.offlineIdBlock.start >= RESERVED_OFFLINE_ID_BASE);
 
-    const report2 = await importTenantPackage(electron2.db, cloudExportForDesktop, {
-      tenantId: 'default',
-      accountId: 'default:main',
-      mode: 'desktop',
-      accountingIntegrity: (trx, tid) => inspectAccountingIntegrity(trx as any, tid),
-    });
+    // The desktop leg runs under the desktop runtime: on a Cloud runner (APP_MODE=CLOUD_SAAS)
+    // the 'default' tenant id is a protected platform tenant, which only applies to Cloud.
+    const prevAppMode = process.env.APP_MODE;
+    process.env.APP_MODE = 'SELF_CONTAINED';
+    let report2: Awaited<ReturnType<typeof importTenantPackage>>;
+    try {
+      report2 = await importTenantPackage(electron2.db, cloudExportForDesktop, {
+        tenantId: 'default',
+        accountId: 'default:main',
+        mode: 'desktop',
+        accountingIntegrity: (trx, tid) => inspectAccountingIntegrity(trx as any, tid),
+      });
+    } finally {
+      if (prevAppMode === undefined) delete process.env.APP_MODE;
+      else process.env.APP_MODE = prevAppMode;
+    }
     assert.equal(report2.strategyUsed, 'preserve', 'Cloud -> fresh Electron must use fast preserve strategy');
     assert.equal(report2.integrity.passed, true);
     assert.equal(report2.integrity.tamperChain.isValid, true);

@@ -52,7 +52,7 @@ export class OwnerAlertVelocityService {
     const shiftKey =
       shiftId && Number.isFinite(shiftId) && shiftId > 0
         ? `shift:${shiftId}`
-        : `day:${fallbackDayKey || new Date().toISOString().slice(0, 10)}`;
+        : `day:${fallbackDayKey || new Date().toISOString().substring(0, 10)}`;
     return {
       mapKey: `${tenantId}:${userId}:${shiftKey}`,
       shiftKey,

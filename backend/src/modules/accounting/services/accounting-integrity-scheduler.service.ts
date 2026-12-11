@@ -124,7 +124,7 @@ export class AccountingIntegritySchedulerService implements OnModuleInit, OnModu
 
   async tick(options?: { now?: Date; force?: boolean }): Promise<IntegrityGuardianTickResult> {
     const now = options?.now ?? new Date();
-    const dateUtc = now.toISOString().slice(0, 10);
+    const dateUtc = now.toISOString().substring(0, 10);
     const targetUtcHour = this.resolveTargetUtcHour();
 
     if (!options?.force && now.getUTCHours() < targetUtcHour) {

@@ -32,7 +32,7 @@ export function formatCameraTimestamp(date: Date, timeZone: string): { dateStr: 
     return { dateStr, cctvTime };
   } catch {
     return {
-      dateStr: safeDate.toISOString().slice(0, 10),
+      dateStr: safeDate.toISOString().substring(0, 10),
       cctvTime: safeDate.toISOString().slice(11, 19),
     };
   }
