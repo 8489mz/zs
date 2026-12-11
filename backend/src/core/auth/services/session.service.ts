@@ -14,6 +14,7 @@ import { verifyTotpCode } from '../utils/totp';
 import { decryptMfaSecret, hashRecoveryCode } from '../utils/mfa-secret-cipher';
 import { resolveTenantContext } from '../utils/tenant-context';
 import { isPlatformTenantId, requireTenantScope } from '../utils/tenant-boundary';
+import { isDesktopRuntimeMode } from '../../../config/app-mode';
 import { SUPER_ADMIN_PERMISSIONS } from '../constants/super-admin-permissions';
 import { generatePhoneSearchVariants } from '../../utils/phone-utils';
 import { AuthCacheService } from './auth-cache.service';
@@ -80,8 +81,6 @@ export function requiresPlatformMfaEnrolment(
     && ['super_admin', 'admin'].includes(role)
     && !enrolled;
 }
-
-
 @Injectable()
 export class SessionService {
   constructor(
@@ -113,8 +112,7 @@ export class SessionService {
     const normalizedTenantId = toNonEmpty(tenantId);
     if (!normalizedTenantId) return;
 
-    const isPlatformTenant = isPlatformTenantId(normalizedTenantId);
-    if (isPlatformTenant) {
+    if (isPlatformTenantId(normalizedTenantId) || isDesktopRuntimeMode(this.configService.get<string>('APP_MODE') || process.env.APP_MODE)) {
       this.authCache.setTenantAllowed(normalizedTenantId, true);
       return;
     }

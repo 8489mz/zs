@@ -9,7 +9,7 @@
 | Module | Tier | SCC | Files | Routes | Tables W/R | FE Counterparts |
 | --- | --- | --- | ---: | ---: | --- | --- |
 | [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 126 | 95 | 31/81 | accounting |
-| [`activation`](backend/activation.md) | Core (Tier 1) | DAG | 8 | 3 | 6/2 | activation |
+| [`activation`](backend/activation.md) | Core (Tier 1) | DAG | 9 | 5 | 6/2 | activation |
 | [`addons`](backend/addons.md) | Secondary | DAG | 5 | 10 | 4/5 | pos, products |
 | [`ai-copilot`](backend/ai-copilot.md) | Secondary | DAG | 13 | 13 | 5/17 | ai-copilot |
 | [`approvals`](backend/approvals.md) | Primary (Tier 1) | DAG | 4 | 9 | 4/4 | approvals |
@@ -34,11 +34,11 @@
 | [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 56 | 47 | 29/41 | purchases |
 | [`reports`](backend/reports.md) | Secondary | DAG | 25 | 26 | 2/35 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 19 | 6 | 10/27 | returns |
-| [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 21 | 32 | 13/12 | saas-admin |
+| [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 23 | 35 | 13/12 | saas-admin |
 | [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 115 | 111 | 49/75 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 17 | 4/4 | auth |
-| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 74 | 77 | 15/32 | apps-store, settings, updates |
+| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 75 | 79 | 15/32 | apps-store, settings, updates |
 | [`storefront`](backend/storefront.md) | Primary (Tier 1) | DAG | 63 | 88 | 14/29 | storefront |
 | [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 21 | 4/11 | tax-integration |
 | [`tenant-subscription`](backend/tenant-subscription.md) | Core (Tier 1) | DAG | 16 | 7 | 4/10 | saas-admin, settings |

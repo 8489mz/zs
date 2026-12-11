@@ -66,6 +66,8 @@
     "test/critical/deploy-pipeline.spec.ts",
     "test/critical/backup-restore-integrity.spec.ts",
     "test/critical/tenant-transfer.spec.ts",
+    "test/critical/tenant-transfer-schema-coverage.spec.ts",
+    "test/critical/tenant-transfer-roundtrip-e2e.spec.ts",
     "test/critical/password-reset.spec.ts",
     "test/critical/totp-mfa.spec.ts",
     "test/critical/fiscal-periods.spec.ts",

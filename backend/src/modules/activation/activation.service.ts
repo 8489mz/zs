@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -20,6 +21,15 @@ import { assertStrongPassword } from '../../core/auth/utils/password-policy';
 import { SUPER_ADMIN_PERMISSIONS } from '../../core/auth/constants/super-admin-permissions';
 import { formatBranchStockLocationName } from '../../common/utils/branch-stock.util';
 import { isPlatformTenantId } from '../../core/auth/utils/tenant-boundary';
+import { AccountingIntegrityPort } from '../../common/utils/accounting-integrity.port';
+import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
+import { isDesktopRuntimeMode } from '../../config/app-mode';
+import { resolveTenantPackage } from '../../core/tenant-transfer/backup-bundle';
+import {
+  importTenantPackage,
+  previewTenantPackage,
+  TenantPackageError,
+} from '../../core/tenant-transfer/tenant-package';
 
 interface LicensePayload {
   machineId: string;
@@ -51,6 +61,8 @@ export class ActivationService {
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly configService: ConfigService,
+    @Optional() private readonly accountingIntegrity?: AccountingIntegrityPort,
+    @Optional() private readonly authCache?: AuthCacheService,
   ) {}
 
   private get deploymentMode(): 'desktop' | 'server' {
@@ -447,6 +459,103 @@ export class ActivationService {
     const status = await this.getStatus();
     if (status.activationRequired && !status.activated) {
       throw new UnauthorizedException('فعل البرنامج اولا قبل تسجيل الدخول.');
+    }
+  }
+
+  private async assertEligibleForFirstRunImport(): Promise<PortableScope> {
+    if (this.isCloudSaasMode || (this.appMode && !isDesktopRuntimeMode(this.appMode))) {
+      throw new ForbiddenException('استيراد حزمة البيانات أثناء التهيئة الأولى متاح فقط في النسخة المكتبية/الأوفلاين.');
+    }
+    const status = await this.getStatus();
+    if (status.activationRequired && !status.activated) {
+      throw new ForbiddenException('فعّل البرنامج أولاً قبل استيراد حزمة البيانات.');
+    }
+    const userCount = await this.getUserCount();
+    if (userCount > 0) {
+      throw new ForbiddenException('تمت التهيئة الأولى مسبقاً؛ استخدم شاشة نقل البيانات من الإعدادات بعد تسجيل الدخول.');
+    }
+    return this.getPortableScope();
+  }
+
+  private unwrapFirstRunPackage(file: Buffer, options: { passphrase?: string; pick?: string }): Buffer {
+    try {
+      return resolveTenantPackage(file, options).packageBuffer;
+    } catch (error: any) {
+      if (Array.isArray(error?.bundleTenants)) {
+        throw new AppError('الملف يحتوي أكثر من منشأة: اختر المنشأة المطلوبة', 'TENANT_PICK_REQUIRED', 409, {
+          tenants: error.bundleTenants.map((t: any) => ({
+            tenantId: t.tenantId,
+            slug: t.slug,
+            businessName: t.businessName,
+            rows: t.rows,
+          })),
+        });
+      }
+      const message = String(error?.message || '');
+      if (/passphrase/i.test(message) || error?.code === 'BACKUP_PASSPHRASE') {
+        throw new AppError(
+          /Wrong/i.test(message) ? 'كلمة سر الحزمة غير صحيحة' : 'الحزمة مشفرة: أدخل كلمة سر فك التشفير',
+          'BACKUP_PASSPHRASE',
+          400,
+        );
+      }
+      throw new AppError('الملف ليس حزمة بيانات (.zsbak) صالحة', 'PACKAGE_INVALID', 400);
+    }
+  }
+
+  async previewFirstRunPackage(file: Buffer, options: { passphrase?: string; pick?: string }) {
+    const scope = await this.assertEligibleForFirstRunImport();
+    const packageBuffer = this.unwrapFirstRunPackage(file, options);
+    try {
+      const preview = await previewTenantPackage(this.db as unknown as Kysely<any>, packageBuffer, {
+        tenantId: scope.tenantId,
+        mode: 'desktop',
+        allowTenantMismatch: true,
+      });
+      return { ok: true, preview };
+    } catch (error) {
+      if (error instanceof TenantPackageError) {
+        throw new AppError(error.message, `TENANT_${error.code}`, 400, {
+          detail: error.message,
+          ...(error.details ?? {}),
+        });
+      }
+      throw error;
+    }
+  }
+
+  async importFirstRunPackage(file: Buffer, options: { confirmation?: string; passphrase?: string; pick?: string }) {
+    const scope = await this.assertEligibleForFirstRunImport();
+    if (String(options.confirmation || '').trim() !== 'IMPORT TENANT') {
+      throw new AppError(
+        'اكتب IMPORT TENANT لتأكيد استيراد حزمة البيانات.',
+        'TENANT_IMPORT_CONFIRMATION_REQUIRED',
+        400,
+      );
+    }
+    const packageBuffer = this.unwrapFirstRunPackage(file, options);
+    try {
+      const report = await importTenantPackage(this.db as unknown as Kysely<any>, packageBuffer, {
+        tenantId: scope.tenantId,
+        accountId: scope.accountId,
+        mode: 'desktop',
+        allowTenantMismatch: true,
+        allowTenantPlanUpdate: true,
+        strategy: 'auto',
+        accountingIntegrity: this.accountingIntegrity
+          ? (trx, tid) => this.accountingIntegrity!.inspectInTransaction(trx, tid)
+          : undefined,
+      });
+      this.authCache?.invalidateTenant(scope.tenantId);
+      return { ok: true, report, status: await this.getStatus() };
+    } catch (error) {
+      if (error instanceof TenantPackageError) {
+        throw new AppError(error.message, `TENANT_${error.code}`, 400, {
+          detail: error.message,
+          ...(error.details ?? {}),
+        });
+      }
+      throw error;
     }
   }
 }

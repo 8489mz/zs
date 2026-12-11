@@ -4,6 +4,7 @@ import { DatabaseModule } from '../../database/database.module';
 import { AuthFoundationModule } from '../../core/auth/auth.module';
 import { HealthModule } from '../../core/health/health.module';
 import { TenantAccountingFoundationPort } from '../../common/utils/tenant-accounting-foundation.port';
+import { AccountingIntegrityPort } from '../../common/utils/accounting-integrity.port';
 import { AccountingController } from './accounting.controller';
 import { AccountingPostingService } from './accounting-posting.service';
 import { AccountingService } from './accounting.service';
@@ -50,6 +51,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
     ForexRevaluationService,
     SaleEditRemediationService,
     AccountingIntegrityService,
+    { provide: AccountingIntegrityPort, useExisting: AccountingIntegrityService },
     AccountingIntegritySchedulerService,
     ArCollectionsService,
   ],
@@ -72,6 +74,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
     ForexRevaluationService,
     SaleEditRemediationService,
     AccountingIntegrityService,
+    AccountingIntegrityPort,
     AccountingIntegritySchedulerService,
     ArCollectionsService,
   ],

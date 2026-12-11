@@ -39,6 +39,10 @@ const engine = readFileSync(
   join(__dirname, '..', '..', 'src', 'core', 'tenant-transfer', 'tenant-package.ts'),
   'utf8',
 ).replace(/\r\n/g, '\n');
+const preflight = readFileSync(
+  join(__dirname, '..', '..', 'src', 'core', 'tenant-transfer', 'transfer-preflight.ts'),
+  'utf8',
+).replace(/\r\n/g, '\n');
 
 function manifest(overrides: Partial<PackageManifest['tenant']> = {}): PackageManifest {
   return {
@@ -297,19 +301,26 @@ async function testExportReadImportRoundTripWithByteCap(): Promise<void> {
   }
 }
 
-// TRANSFER-2: ids are never renumbered. Offline rows get a per-tenant block above the reserved
-// base, inside int4, and the cloud never raises a sequence into that range.
+// TRANSFER-2 (v2 dual strategy):
+// - preserve fast path keeps original ids untouched whenever free;
+// - offline rows get a per-tenant block above the reserved base (covering id + serial_id),
+//   inside int4, and cloud never raises a sequence into that range;
+// - remap deterministic path activates automatically on collision / Electron -> Cloud upgrade.
 function testOfflineIdBlocks(): void {
   assert.equal(RESERVED_OFFLINE_ID_BASE, 1_000_000_000);
   const last = offlineBlockRange(MAX_OFFLINE_ID_BLOCKS - 1);
   assert.ok(last.end <= 2_147_483_647, 'every block must fit in integer id columns');
   assert.equal(offlineBlockRange(3).start, RESERVED_OFFLINE_ID_BASE + 3 * OFFLINE_ID_BLOCK_SIZE);
-  assert.ok(engine.includes('where id < ${RESERVED_OFFLINE_ID_BASE}'), 'cloud sequences stay below the reserved range');
   assert.ok(
-    engine.includes('where id between ${block.start} and ${block.end}'),
-    'desktop sequences continue inside the tenant block',
+    engine.includes('where ${sql.ref(sc.name)} < ${RESERVED_OFFLINE_ID_BASE}'),
+    'cloud sequences stay below the reserved range for both id and serial_id',
   );
-  assert.ok(!/remapForeignKeys|idMap/.test(engine), 'tenant transfer never remaps ids');
+  assert.ok(
+    engine.includes('where ${sql.ref(sc.name)} between ${block.start} and ${block.end}'),
+    'desktop sequences continue inside the tenant block for both id and serial_id',
+  );
+  assert.ok(engine.includes('OFFLINE_BLOCK_OVERFLOW'), 'desktop sequences guard against offline block exhaustion');
+  assert.ok(engine.includes('buildRemapContext('), 'remap strategy uses deterministic pre-allocated nextval context');
 }
 
 // TRANSFER-3: platform/billing tables are never exported or overwritten, and a cloud import only
@@ -321,11 +332,14 @@ function testPlatformTablesAndTenantMatch(): void {
     'trial_signups',
     'sessions',
     'tenant_offline_id_blocks',
+    'tenant_feature_overrides',
+    'password_reset_tokens',
   ]) {
     assert.ok(PLATFORM_TENANT_TABLES.has(t), `${t} must never travel in a tenant package`);
   }
   assert.ok(/TENANT_MISMATCH/.test(engine) && /manifest\.origin\?\.tenantId === target\.tenantId/.test(engine));
-  assert.ok(/PACKAGE_NEWER_THAN_APP/.test(engine), 'a package from a newer schema is refused');
+  assert.ok(/PACKAGE_NEWER_THAN_APP/.test(preflight), 'a package from a newer schema is refused');
+  assert.ok(/PACKAGE_INVALID_MIGRATION/.test(preflight), 'empty migration metadata is refused');
 }
 
 // TRANSFER-4: FK checks are off during import, so the shared gate (missing parents AND parents of

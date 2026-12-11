@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -42,6 +43,13 @@ import { SaasAdminPlanMutations } from './saas-admin/saas-admin-plan-mutations';
 import { SaasAdminDeveloper } from './saas-admin/saas-admin-developer';
 import { SaasAdminSync } from './saas-admin/saas-admin-sync';
 import { SaasAdminSession } from './saas-admin/saas-admin-session';
+import { SaasAdminTransfer } from './saas-admin/saas-admin-transfer';
+import { AccountingIntegrityPort } from '../../common/utils/accounting-integrity.port';
+import type {
+  SaasImportExistingTenantPackageDto,
+  SaasImportNewTenantPackageDto,
+  SaasPreviewPackageDto,
+} from './dto/saas-admin-transfer.dto';
 export { DEVELOPER_MASTER_PASSWORD_HASH_KEY } from './saas-admin/saas-admin-developer';
 
 @Injectable()
@@ -58,6 +66,7 @@ export class SaasAdminService {
     // O39: no default instance. A second, private cache would answer with stale roles and
     // permissions after an invalidation, and the trap only springs when injection changes.
     private readonly authCache: AuthCacheService,
+    @Optional() private readonly accountingIntegrity?: AccountingIntegrityPort,
   ) {}
 
   private readonly CACHE_TTL_MS = 5 * 60 * 1000;
@@ -157,6 +166,25 @@ export class SaasAdminService {
         assertNotPlatformTenantTarget: (targetTenantId) => this.assertNotPlatformTenantTarget(targetTenantId),
         getOwnerUserForTenant: (tenantId) => this.getOwnerUserForTenant(tenantId),
       },
+    ));
+  }
+
+  private transferInstance?: SaasAdminTransfer;
+  private get transfer(): SaasAdminTransfer {
+    return (this.transferInstance ??= new SaasAdminTransfer(
+      this.db,
+      this.audit,
+      this.authCache,
+      {
+        assertPlatformAccess: (auth) => this.assertPlatformAccess(auth),
+        assertNotPlatformTenantTarget: (targetTenantId) => this.assertNotPlatformTenantTarget(targetTenantId),
+        invalidateTenantCaches: (tenantId) => {
+          this.settingsService.invalidateSettingsCache(tenantId);
+          this.settingsService.invalidateBranchesCache(tenantId);
+          this.settingsService.invalidatePlanFeaturesCache(tenantId);
+        },
+      },
+      this.accountingIntegrity,
     ));
   }
 
@@ -425,5 +453,22 @@ export class SaasAdminService {
 
   async wipeTenantData(tenantId: string, superAdminPassword: string, auth: AuthContext) {
     return this.session.wipeTenantData(tenantId, superAdminPassword, auth);
+  }
+
+  async previewTenantPackage(file: Buffer, dto: SaasPreviewPackageDto, auth: AuthContext) {
+    return this.transfer.previewPackage(file, dto, auth);
+  }
+
+  async importNewTenantPackage(file: Buffer, dto: SaasImportNewTenantPackageDto, auth: AuthContext) {
+    return this.transfer.importNewTenantPackage(file, dto, auth);
+  }
+
+  async importIntoExistingTenantPackage(
+    tenantId: string,
+    file: Buffer,
+    dto: SaasImportExistingTenantPackageDto,
+    auth: AuthContext,
+  ) {
+    return this.transfer.importIntoExistingTenantPackage(tenantId, file, dto, auth);
   }
 }

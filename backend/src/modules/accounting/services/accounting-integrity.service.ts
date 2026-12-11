@@ -4,6 +4,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { AccountingIntegrityPort } from '../../../common/utils/accounting-integrity.port';
 import { inspectAccountingIntegrity, type AccountingIntegrityReport } from '../accounting-integrity';
 
 const INTEGRITY_CHECK_STATEMENT_TIMEOUT_MS = '15000';
@@ -22,10 +23,16 @@ const INTEGRITY_CHECK_STATEMENT_TIMEOUT_MS = '15000';
  *   spawning parallel full-ledger scans.
  */
 @Injectable()
-export class AccountingIntegrityService {
+export class AccountingIntegrityService extends AccountingIntegrityPort {
   private readonly inFlightByTenant = new Map<string, Promise<AccountingIntegrityReport>>();
 
-  constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
+  constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {
+    super();
+  }
+
+  async inspectInTransaction(trx: Kysely<any>, tenantId: string): Promise<AccountingIntegrityReport> {
+    return inspectAccountingIntegrity(trx as Kysely<Database>, tenantId);
+  }
 
   async runForAdmin(auth: AuthContext): Promise<AccountingIntegrityReport> {
     const role = String(auth?.role || '').trim();

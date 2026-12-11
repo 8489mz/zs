@@ -6,14 +6,17 @@ import { PACKAGE_FORMAT, readPackage, type PackageManifest } from '../../src/cor
 
 // Partial source-contract coverage. Full transaction/rollback requires PostgreSQL.
 const src = readFileSync(join(__dirname, '../../src/core/tenant-transfer/tenant-package.ts'), 'utf8');
+const preflightSrc = readFileSync(join(__dirname, '../../src/core/tenant-transfer/transfer-preflight.ts'), 'utf8');
 const fn = src.slice(src.indexOf('export async function importTenantPackage('));
-const preflightAt = fn.indexOf('Package omits live tenant table');
-const deleteAt = fn.indexOf('// 3. Clear the target tenant');
+const preflightAt = fn.indexOf('await assertNoOmittedLiveTables(');
+const deleteAt = fn.indexOf('delete from ${sql.table(spec.name)}');
 const countAt = fn.indexOf('insertedRowsByTable.get(table)');
 const orphanAt = fn.indexOf('await findOrphanedReferences(');
+assert.ok(preflightSrc.includes('Package omits live tenant table'), 'preflight enforces live-table completeness');
+assert.ok(preflightSrc.includes('ownedRows(spec, targetTenantId)'), 'preflight checks child tables too');
 assert.ok(preflightAt > 0 && preflightAt < deleteAt, 'preflight missing tables before deletes');
 assert.ok(countAt > deleteAt && countAt < orphanAt, 'count inserted rows before commit');
-assert.ok(fn.includes('ownedRows(spec, target.tenantId)'), 'preflight child tables too');
+assert.ok(fn.includes('ownedRows(spec, target.tenantId)'), 'delete covers child tables too');
 const m: PackageManifest = {
   format: PACKAGE_FORMAT,
   createdAt: '2026-10-25T00:00:00Z',

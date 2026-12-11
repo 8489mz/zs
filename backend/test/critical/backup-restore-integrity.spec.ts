@@ -95,13 +95,13 @@ function testOrphanGateRunsBeforeCommit(): void {
     'orphans must fail the restore, not be skipped',
   );
 
-  const engine = readFileSync(
-    join(__dirname, '..', '..', 'src', 'core', 'tenant-transfer', 'tenant-package.ts'),
+  const gateEngine = readFileSync(
+    join(__dirname, '..', '..', 'src', 'core', 'tenant-transfer', 'transfer-integrity-gate.ts'),
     'utf8',
   );
-  const shared = engine.slice(
-    engine.indexOf('export async function findOrphanedReferences('),
-    engine.indexOf('export async function importTenantPackage('),
+  const shared = gateEngine.slice(
+    gateEngine.indexOf('export async function findOrphanedReferences('),
+    gateEngine.indexOf('export async function reconcilePlatformBillingActorRefs('),
   );
   assert.ok(
     shared.includes('not exists (select 1 from ${sql.table(fk.foreign_table)} as parent where ${matches})'),

@@ -14,9 +14,12 @@ import {
 import {
   exportTenantPackage,
   importTenantPackage,
-  readPackage,
+  previewTenantPackage,
+  streamPackage,
   TenantPackageError,
+  type TransferStrategy,
 } from '../core/tenant-transfer/tenant-package';
+import { inspectAccountingIntegrity } from '../modules/accounting/accounting-integrity';
 
 // Server-side tool for the nightly backup bundle and for moving tenants (docs/DISASTER_RECOVERY.md).
 // Runs from backend/: node --env-file=.env dist/tools/zs-backup-tool.js <command> [--flags]
@@ -24,9 +27,10 @@ import {
 //   bundle         --full <dump.sql.gz> --out <file> [--passphrase-file <f>]
 //   list           --in <file> [--passphrase-file <f>]
 //   extract        --in <file> --entry <name> --out <path|-> [--passphrase-file <f>]
-//   export-tenant  --tenant <id> --out <file.zsbak>
+//   export-tenant  --tenant <id> --out <file.zsbak> [--no-offline-block] [--passphrase-file <f>]
 //   import-tenant  --in <file> --tenant <target id> --account <account id> --mode cloud|desktop
 //                  [--pick <slug|id>] [--passphrase-file <f>] [--allow-tenant-mismatch]
+//                  [--strategy auto|preserve|remap] [--dry-run] [--skip-integrity]
 
 type Flags = Record<string, string | true>;
 
@@ -57,6 +61,12 @@ function passphrase(flags: Flags): string | undefined {
   const value = fs.readFileSync(file, 'utf8').trim();
   if (!value) throw new Error(`Passphrase file ${file} is empty`);
   return value;
+}
+
+function parseStrategy(raw: string | true | undefined): TransferStrategy | undefined {
+  if (raw === 'auto' || raw === 'preserve' || raw === 'remap') return raw;
+  if (raw !== undefined) throw new Error('--strategy must be auto, preserve, or remap');
+  return undefined;
 }
 
 function log(message: string): void {
@@ -116,28 +126,52 @@ async function run(): Promise<void> {
     }
 
     if (command === 'export-tenant') {
+      const pass = passphrase(flags);
       const { buffer, manifest } = await exportTenantPackage(db, need(flags, 'tenant'), {
         source: `cloud:${os.hostname()}`,
         allocateOfflineBlock: flags['no-offline-block'] !== true,
+        passphrase: pass,
       });
       fs.writeFileSync(need(flags, 'out'), buffer);
-      log(`exported ${manifest.tenant.slug}: ${Object.values(manifest.tables).reduce((s, t) => s + t.rows, 0)} rows`);
+      log(
+        `exported ${manifest.tenant.slug}: ${Object.values(manifest.tables).reduce((s, t) => s + t.rows, 0)} rows, encrypted=${Boolean(pass)}`,
+      );
       return;
     }
 
     if (command === 'import-tenant') {
       const mode = need(flags, 'mode');
       if (mode !== 'cloud' && mode !== 'desktop') throw new Error('--mode must be cloud or desktop');
+      const strategy = parseStrategy(flags.strategy);
       const { packageBuffer } = resolveTenantPackage(fs.readFileSync(need(flags, 'in')), {
         passphrase: passphrase(flags),
         pick: typeof flags.pick === 'string' ? flags.pick : undefined,
       });
-      readPackage(packageBuffer);
+      // Streaming checksum validation before opening DB transaction
+      await streamPackage(packageBuffer, {});
+
+      if (flags['dry-run'] === true) {
+        const preview = await previewTenantPackage(db, packageBuffer, {
+          tenantId: need(flags, 'tenant'),
+          mode,
+          allowTenantMismatch: flags['allow-tenant-mismatch'] === true,
+          strategy,
+        });
+        process.stdout.write(`${JSON.stringify(preview, null, 2)}\n`);
+        if (!preview.canImport) process.exitCode = 2;
+        return;
+      }
+
+      const skipIntegrity = flags['skip-integrity'] === true;
       const report = await importTenantPackage(db, packageBuffer, {
         tenantId: need(flags, 'tenant'),
         accountId: need(flags, 'account'),
         mode,
         allowTenantMismatch: flags['allow-tenant-mismatch'] === true,
+        allowTenantPlanUpdate: flags['allow-plan-update'] === true,
+        applyManifestPlan: flags['apply-manifest-plan'] === true,
+        strategy,
+        accountingIntegrity: skipIntegrity ? undefined : (trx, tid) => inspectAccountingIntegrity(trx as any, tid),
       });
       process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
       return;

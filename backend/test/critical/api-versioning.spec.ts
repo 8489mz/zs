@@ -52,6 +52,14 @@
  * its automatic dual-served twin GET /api/v1/accounting/integrity-check);
  * additions only, no route removed or renamed.
  *
+ * RE-PIN (Bidirectional Tenant Transfer v2, 2026-12-11): added 7 dual-served
+ * routes — POST /api/tenant-transfer/export, POST /api/tenant-transfer/preview,
+ * POST /api/saas-admin/tenants/preview-package,
+ * POST /api/saas-admin/tenants/import-package,
+ * POST /api/saas-admin/tenants/:id/import-package,
+ * POST /api/activation/preview-package, POST /api/activation/import-package
+ * (plus their automatic /api/v1/... twins); additions only, no route removed or renamed.
+ *
  * PRE-EXISTING DUPLICATE ROUTES (recorded, NOT fixed in D11 — first-wins
  * Express semantics, preserved exactly, their v1 twins equally duplicated):
  * GET /api/branches (branches.controller.ts + settings.controller.ts).
@@ -299,7 +307,7 @@ const CONTROLLERS = [
   UsersController,
 ];
 
-const LEGACY_SHA256 = 'effd19157413a83281d4600d3385cd6f127e422687b62f3c7ce245dd37ff2a2e';
+const LEGACY_SHA256 = 'c2064f08cbd07b0022d57a8d401518fff39e84925afb3951c4231ceaa841f1ec';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

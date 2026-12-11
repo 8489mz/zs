@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import AdmZip from 'adm-zip';
 import type { PackageManifest } from './tenant-package';
+import { decryptPackageGcm, isGcmEncrypted } from './transfer-package-codec';
 
 // Nightly backup bundle: ONE zip holding the full server dump (for rebuilding a whole server) and a
 // ready tenant package per tenant (for moving one shop to a desktop install, or restoring one shop,
@@ -145,12 +146,17 @@ export function readBundle(buffer: Buffer): { manifest: BundleManifest; entry: (
   };
 }
 
-// Accepts a tenant package, a bundle, or an encrypted bundle, and returns the chosen tenant package.
+// Accepts a tenant package (plain gzip or AES-256-GCM encrypted), a bundle, or an OpenSSL-encrypted bundle,
+// and returns the chosen tenant package.
 export function resolveTenantPackage(
   file: Buffer,
   options: { passphrase?: string; pick?: string },
 ): { packageBuffer: Buffer; bundleTenants: BundleTenantEntry[] | null } {
-  const plain = isEncrypted(file) ? decryptBundle(file, requirePassphrase(options.passphrase)) : file;
+  const plain = isGcmEncrypted(file)
+    ? decryptPackageGcm(file, requirePassphrase(options.passphrase))
+    : isEncrypted(file)
+      ? decryptBundle(file, requirePassphrase(options.passphrase))
+      : file;
   // a tenant package is gzip (1f 8b); a bundle is zip (PK)
   if (plain[0] === 0x1f && plain[1] === 0x8b) return { packageBuffer: plain, bundleTenants: null };
   const bundle = readBundle(plain);

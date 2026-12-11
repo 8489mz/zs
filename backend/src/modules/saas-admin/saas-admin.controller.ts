@@ -1,4 +1,20 @@
-import { Body, Controller, Get, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  MaxFileSizeValidator,
+  Param,
+  ParseFilePipe,
+  Post,
+  Query,
+  Req,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { SuperAdminRoleGuard } from '../../core/auth/guards/super-admin-role.guard';
@@ -24,6 +40,13 @@ import {
   SeedTenantDemoDto,
   WipeTenantDataDto,
 } from './dto/saas-admin-lifecycle-write.dto';
+import {
+  SaasImportExistingTenantPackageDto,
+  SaasImportNewTenantPackageDto,
+  SaasPreviewPackageDto,
+} from './dto/saas-admin-transfer.dto';
+
+const MAX_PACKAGE_BYTES = 500 * 1024 * 1024;
 
 @Controller(['api/saas-admin', 'api/v1/saas-admin'])
 @UseGuards(SessionAuthGuard, SuperAdminRoleGuard)
@@ -83,6 +106,58 @@ export class SaasAdminController {
   @Post('tenants/trial')
   createTrialTenant(@Body() body: CreateTrialTenantDto, @Req() req: RequestWithAuth) {
     return this.service.createTrialTenant(body, req.authContext!);
+  }
+
+  @Post('tenants/preview-package')
+  @UseInterceptors(FileInterceptor('file'))
+  previewTenantPackage(
+    @UploadedFile(
+      new ParseFilePipe({
+        validators: [new MaxFileSizeValidator({ maxSize: MAX_PACKAGE_BYTES })],
+        fileIsRequired: true,
+      }),
+    )
+    file: Express.Multer.File,
+    @Body() body: SaasPreviewPackageDto,
+    @Req() req: RequestWithAuth,
+  ) {
+    if (!file?.buffer?.length) throw new BadRequestException('No file uploaded');
+    return this.service.previewTenantPackage(file.buffer, body, req.authContext!);
+  }
+
+  @Post('tenants/import-package')
+  @UseInterceptors(FileInterceptor('file'))
+  importNewTenantPackage(
+    @UploadedFile(
+      new ParseFilePipe({
+        validators: [new MaxFileSizeValidator({ maxSize: MAX_PACKAGE_BYTES })],
+        fileIsRequired: true,
+      }),
+    )
+    file: Express.Multer.File,
+    @Body() body: SaasImportNewTenantPackageDto,
+    @Req() req: RequestWithAuth,
+  ) {
+    if (!file?.buffer?.length) throw new BadRequestException('No file uploaded');
+    return this.service.importNewTenantPackage(file.buffer, body, req.authContext!);
+  }
+
+  @Post('tenants/:id/import-package')
+  @UseInterceptors(FileInterceptor('file'))
+  importIntoExistingTenantPackage(
+    @Param('id') id: string,
+    @UploadedFile(
+      new ParseFilePipe({
+        validators: [new MaxFileSizeValidator({ maxSize: MAX_PACKAGE_BYTES })],
+        fileIsRequired: true,
+      }),
+    )
+    file: Express.Multer.File,
+    @Body() body: SaasImportExistingTenantPackageDto,
+    @Req() req: RequestWithAuth,
+  ) {
+    if (!file?.buffer?.length) throw new BadRequestException('No file uploaded');
+    return this.service.importIntoExistingTenantPackage(id, file.buffer, body, req.authContext!);
   }
 
   @Post('tenants/:id/activate')
