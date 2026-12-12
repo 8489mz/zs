@@ -446,7 +446,7 @@ async function main(): Promise<void> {
     // interpolated, so the next repin can replace them).
     {
       const NEW_INV = 'INV-DASHBOARD-TOP-SELLERS-MERGED';
-      const GUARD_INV = 'INV-DASHBOARD-TOP-SELLERS-MERGED';
+      const GUARD_INV = 'INV-DASHBOARD-CASHIER-BLINDED-SHAPE';
       const invariants = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
       const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
       assert.equal(invCount, 1, `${NEW_INV} must appear exactly once in ARCHITECTURE_INVARIANTS.md`);

@@ -60,9 +60,7 @@ export function formatCashShiftQuery(data: CashShiftData, ctx: FormatAlertContex
   if (data.openShifts.length === 0) {
     lines.push('<b>حالة الوردية:</b> مغلقة — لا توجد وردية مفتوحة الآن');
     if (data.lastClosed) {
-      const closed = data.lastClosed.closedAt
-        ? formatCameraTimestamp(data.lastClosed.closedAt, ctx.timeZone)
-        : null;
+      const closed = data.lastClosed.closedAt ? formatCameraTimestamp(data.lastClosed.closedAt, ctx.timeZone) : null;
       lines.push(
         `<b>آخر وردية:</b> #${data.lastClosed.shiftId} — ${escapeHtml(data.lastClosed.cashierName)}${
           closed ? ` — أُغلقت <code>${closed.dateStr} ${closed.cctvTime}</code>` : ''

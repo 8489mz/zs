@@ -34,10 +34,7 @@ import {
   type CachedOwnerAlertTenantBundle,
 } from './owner-alert-settings-cache.service';
 import { OwnerAlertVelocityService } from './owner-alert-velocity.service';
-import {
-  selectRecipientsForAlert,
-  type OwnerAlertPrefKey,
-} from '../engines/owner-alert-prefs.engine';
+import { selectRecipientsForAlert, type OwnerAlertPrefKey } from '../engines/owner-alert-prefs.engine';
 
 @Injectable()
 export class OwnerAlertEmitterService extends OwnerAlertPort {
@@ -156,7 +153,9 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
     const cached = this.settingsCache.peekFreshBundle(tenantId);
     if (!cached) return false;
     if (!cached.settings.enabled) return true;
-    return keySets.every((keys) => selectRecipientsForAlert(cached.settings, cached.activeRecipients, keys).length === 0);
+    return keySets.every(
+      (keys) => selectRecipientsForAlert(cached.settings, cached.activeRecipients, keys).length === 0,
+    );
   }
 
   async enqueueSaleCancelled(trx: OwnerAlertDbHandle, input: SaleCancelledAlertInput): Promise<void> {
@@ -413,7 +412,8 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
       }
 
       const hasAnyVariance =
-        Math.abs(Number(input.cashVariance || 0)) > 0.0001 || Math.abs(Number(input.totalCombinedVariance || 0)) > 0.0001;
+        Math.abs(Number(input.cashVariance || 0)) > 0.0001 ||
+        Math.abs(Number(input.totalCombinedVariance || 0)) > 0.0001;
       if (digestRecipients.length > 0 && (!bundle.settings.shiftDigestVarianceOnly || hasAnyVariance)) {
         const html = formatShiftCloseDigestAlert(input, velocitySummary, bundle.settings.manualDiscountAlertPct, ctx);
         await this.fanOutOutboxRows(trx, {

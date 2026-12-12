@@ -77,7 +77,9 @@ export class OwnerAlertTelegramClientService {
       text: htmlText.slice(0, 4096),
       parse_mode: 'HTML',
       disable_web_page_preview: true,
-      ...(options?.replyMarkup && 'inline_keyboard' in options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
+      ...(options?.replyMarkup && 'inline_keyboard' in options.replyMarkup
+        ? { reply_markup: options.replyMarkup }
+        : {}),
     });
   }
 
