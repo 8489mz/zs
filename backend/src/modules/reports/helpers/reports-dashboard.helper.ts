@@ -446,8 +446,14 @@ export function buildDashboardStats({
 }
 
 export function buildBlindedCashierDashboardOverview(range: { from: string; to: string }): Record<string, unknown> {
-  // The blinded view carries no money at all — the today-scoped summary
-  // is the same zero shape, so the payload shape never differs by role.
+  // INV-DASHBOARD-CASHIER-BLINDED-SHAPE: the blinded view carries no
+  // money at all, but it MUST carry the same nested summary shape the
+  // manager overview returns (buildReportSummary in
+  // reports-summary.helper.ts) — DashboardPage reads
+  // summary.treasury.net and todaySummary.expenses.total directly, so
+  // the old flat-only zero summary crashed the cashier home page with
+  // "Cannot read properties of undefined (reading 'net')". The flat
+  // fields stay for any consumer that already reads them.
   const zeroSummary = {
     totalSales: 0,
     totalPurchases: 0,
@@ -460,6 +466,53 @@ export function buildBlindedCashierDashboardOverview(range: { from: string; to: 
     purchasesCount: 0,
     returnsTotal: 0,
     blindedForCashier: true,
+    sales: {
+      count: 0,
+      invoiceCount: 0,
+      servicesCount: 0,
+      total: 0,
+      merchandiseTotal: 0,
+      servicesTotal: 0,
+      netSales: 0,
+    },
+    services: { count: 0, total: 0 },
+    purchases: { count: 0, total: 0, netPurchases: 0 },
+    expenses: {
+      count: 0,
+      total: 0,
+      recordedTotal: 0,
+      operatingMaterialsTotal: 0,
+    },
+    returns: {
+      count: 0,
+      total: 0,
+      salesCount: 0,
+      purchasesCount: 0,
+      salesTotal: 0,
+      discountsTotal: 0,
+      purchasesTotal: 0,
+    },
+    treasury: { cashIn: 0, cashOut: 0, net: 0 },
+    commercial: {
+      cogs: 0,
+      grossProfit: 0,
+      grossMarginPercent: 0,
+      netOperatingProfit: 0,
+      informationalOnlyPurchasesInPeriod: 0,
+    },
+    tax: { salesTaxTotal: 0, salesReturnTaxTotal: 0, returnsNetOfTax: 0 },
+    delivery: {
+      count: 0,
+      total: 0,
+      mode: 'freelance_courier',
+      storeProfit: 0,
+      freelanceCount: 0,
+      freelanceTotal: 0,
+      storeFleetCount: 0,
+      storeFleetTotal: 0,
+      storeFleetCourierShare: 0,
+      commissionRate: 0,
+    },
   };
   return {
     ...buildDashboardOverviewPayload({

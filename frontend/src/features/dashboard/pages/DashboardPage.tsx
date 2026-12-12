@@ -261,7 +261,7 @@ export function DashboardPage() {
           purchasesTrend={overview.data.trends?.purchases}
           todaySalesAmount={Number(stats.todaySalesAmount || 0)}
           todaySalesCount={Number(stats.todaySalesCount || 0)}
-          treasuryNet={Number(summary.treasury.net || 0)}
+          treasuryNet={Number(summary.treasury?.net || 0)}
           totalStockAlerts={totalStockAlerts}
         />
 
@@ -439,11 +439,11 @@ export function DashboardPage() {
                 </div>
                 <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px', padding: '10px 4px', background: '#f8fafc', borderRadius: '8px', textAlign: 'center', border: '1px solid #f1f5f9', boxSizing: 'border-box' }}>
                   <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap' }}>{t('dashboard.today_expenses', 'مصروفات اليوم')}</span>
-                  <strong style={{ fontSize: '0.98rem', color: '#d97706', fontWeight: 800, whiteSpace: 'nowrap' }}>{formatCurrency(Number(todaySummary.expenses.total || 0))}</strong>
+                  <strong style={{ fontSize: '0.98rem', color: '#d97706', fontWeight: 800, whiteSpace: 'nowrap' }}>{formatCurrency(Number(todaySummary.expenses?.total || 0))}</strong>
                 </div>
                 <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px', padding: '10px 4px', background: '#f8fafc', borderRadius: '8px', textAlign: 'center', border: '1px solid #f1f5f9', boxSizing: 'border-box' }}>
                   <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap' }}>{t('dashboard.returns', 'المرتجعات')}</span>
-                  <strong style={{ fontSize: '0.98rem', color: '#0f172a', fontWeight: 800, whiteSpace: 'nowrap' }}>{formatCurrency(Number(todaySummary.returns.total || 0))}</strong>
+                  <strong style={{ fontSize: '0.98rem', color: '#0f172a', fontWeight: 800, whiteSpace: 'nowrap' }}>{formatCurrency(Number(todaySummary.returns?.total || 0))}</strong>
                 </div>
               </div>
             </FormSection>

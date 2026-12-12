@@ -46,7 +46,7 @@ export function exportDashboardSnapshot(payload: DashboardOverviewPayload) {
     ['عدد الأصناف', stats.productsCount],
     ['مبيعات اليوم', Number(stats.todaySalesAmount || 0)],
     ['مشتريات اليوم', Number(stats.todayPurchasesAmount || 0)],
-    ['رصيد الخزينة', Number(summary.treasury.net || 0)],
+    ['رصيد الخزينة', Number(summary.treasury?.net || 0)],
     ['قيمة المخزون بالتكلفة', Number(stats.inventoryCost || 0)],
     ['قيمة المخزون بالبيع', Number(stats.inventorySaleValue || 0)],
     ['ديون العملاء', Number(stats.customerDebt || 0)],
@@ -55,10 +55,10 @@ export function exportDashboardSnapshot(payload: DashboardOverviewPayload) {
     ['العملاء قرب الحد', Number(stats.nearCreditLimit || 0)],
     ['العملاء فوق الحد', Number(stats.aboveCreditLimit || 0)],
     ['الموردون برصيد مرتفع', Number(stats.highSupplierBalances || 0)],
-    ['مصروفات الفترة', Number(summary.expenses.total || 0)],
-    ['المرتجعات', Number(summary.returns.total || 0)],
-    ['الربح الإجمالي', Number(summary.commercial.grossProfit || 0)],
-    ['الربح التشغيلي', Number(summary.commercial.netOperatingProfit || 0)]
+    ['مصروفات الفترة', Number(summary.expenses?.total || 0)],
+    ['المرتجعات', Number(summary.returns?.total || 0)],
+    ['الربح الإجمالي', Number(summary.commercial?.grossProfit || 0)],
+    ['الربح التشغيلي', Number(summary.commercial?.netOperatingProfit || 0)]
   ];
 
   downloadExcelFile('dashboard-snapshot.xlsx', ['المؤشر', 'القيمة'], rows);
@@ -78,7 +78,7 @@ export function printDashboardSnapshot(payload: DashboardOverviewPayload, alerts
     ['عدد الأصناف', stats.productsCount],
     ['مبيعات اليوم', formatCurrency(Number(stats.todaySalesAmount || 0))],
     ['مشتريات اليوم', formatCurrency(Number(stats.todayPurchasesAmount || 0))],
-    ['رصيد الخزينة', formatCurrency(Number(summary.treasury.net || 0))],
+    ['رصيد الخزينة', formatCurrency(Number(summary.treasury?.net || 0))],
     ['قيمة المخزون بالتكلفة', formatCurrency(Number(stats.inventoryCost || 0))],
     ['قيمة المخزون بالبيع', formatCurrency(Number(stats.inventorySaleValue || 0))],
     ['ديون العملاء', formatCurrency(Number(stats.customerDebt || 0))],
@@ -87,8 +87,8 @@ export function printDashboardSnapshot(payload: DashboardOverviewPayload, alerts
     ['قرب الحد', String(Number(stats.nearCreditLimit || 0))],
     ['تجاوز الحد', String(Number(stats.aboveCreditLimit || 0))],
     ['موردون برصيد مرتفع', String(Number(stats.highSupplierBalances || 0))],
-    ['الربح الإجمالي', formatCurrency(Number(summary.commercial.grossProfit || 0))],
-    ['الربح التشغيلي', formatCurrency(Number(summary.commercial.netOperatingProfit || 0))]
+    ['الربح الإجمالي', formatCurrency(Number(summary.commercial?.grossProfit || 0))],
+    ['الربح التشغيلي', formatCurrency(Number(summary.commercial?.netOperatingProfit || 0))]
   ];
 
   printHtmlDocument('ملخص الرئيسية', `

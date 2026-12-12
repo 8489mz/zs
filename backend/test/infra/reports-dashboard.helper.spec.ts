@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import {
+  buildBlindedCashierDashboardOverview,
   buildDashboardComputedState,
   buildDashboardOverviewPayload,
   buildDashboardScope,
@@ -199,4 +200,33 @@ import {
   const todayPurchases = result.trends.purchases.find((r) => r.key === day);
   assert.equal(todaySales?.value, 0.003);
   assert.equal(todayPurchases?.value, 0.001);
+}
+
+// INV-DASHBOARD-CASHIER-BLINDED-SHAPE: the blinded cashier overview must
+// carry the SAME nested summary shape as the manager overview (all zeros),
+// because DashboardPage reads summary.treasury.net / todaySummary.expenses.total
+// unguarded. A flat zero summary crashed the cashier home page with
+// "Cannot read properties of undefined (reading 'net')".
+{
+  const payload = buildBlindedCashierDashboardOverview({
+    from: '2026-12-01T00:00:00.000Z',
+    to: '2026-12-13T23:59:59.999Z',
+  }) as any;
+  for (const summary of [payload.summary, payload.todaySummary]) {
+    assert.equal(summary.blindedForCashier, true);
+    assert.equal(summary.sales.total, 0);
+    assert.equal(summary.services.total, 0);
+    assert.equal(summary.purchases.total, 0);
+    assert.equal(summary.expenses.total, 0);
+    assert.equal(summary.returns.total, 0);
+    assert.equal(summary.treasury.cashIn, 0);
+    assert.equal(summary.treasury.cashOut, 0);
+    assert.equal(summary.treasury.net, 0);
+    assert.equal(summary.commercial.grossProfit, 0);
+    assert.equal(summary.commercial.netOperatingProfit, 0);
+  }
+  assert.equal(payload.summary.lowStockCount, 0);
+  assert.equal(payload.stats.todaySalesAmount, 0);
+  assert.deepEqual(payload.topToday, []);
+  console.log('reports-dashboard.helper.spec blinded cashier shape: ok');
 }
