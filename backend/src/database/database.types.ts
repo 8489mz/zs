@@ -6505,6 +6505,14 @@ export interface OwnerAlertSettingsTable {
   work_hours_end: Generated<string>;
   zero_sale_gap_enabled: Generated<boolean>;
   zero_sale_gap_minutes: Generated<number>;
+  stock_replenish_alert_enabled: Generated<boolean>;
+  stock_purchase_alert_enabled: Generated<boolean>;
+  stock_imminent_alert_enabled: Generated<boolean>;
+  stock_zero_fast_alert_enabled: Generated<boolean>;
+  stock_alert_time_am: Generated<string>;
+  stock_alert_time_pm: string | null;
+  stock_imminent_days_threshold: Generated<number>;
+  stock_target_cover_days: Generated<number>;
   updated_by: number | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
@@ -6516,6 +6524,7 @@ export interface OwnerAlertRecipientsTable {
   account_id: string;
   label: string;
   status: string;
+  recipient_role: Generated<'owner' | 'warehouse_keeper' | 'purchasing_officer'>;
   telegram_chat_id: string | null;
   telegram_username: string | null;
   telegram_first_name: string | null;

@@ -14,6 +14,7 @@ vi.mock('../api/owner-alerts.api', () => ({
     getOverview: vi.fn(),
     updateSettings: vi.fn(),
     updateRecipientPrefs: vi.fn(),
+    updateRecipientRole: vi.fn(),
     createLinkToken: vi.fn(),
     revokeRecipient: vi.fn(),
     sendTestAlert: vi.fn(),
@@ -67,6 +68,14 @@ const MOCK_OVERVIEW: OwnerAlertsOverviewResponse = {
     workHoursEnd: '23:59',
     zeroSaleGapEnabled: false,
     zeroSaleGapMinutes: 150,
+    stockReplenishAlertEnabled: false,
+    stockPurchaseAlertEnabled: false,
+    stockImminentAlertEnabled: false,
+    stockZeroFastAlertEnabled: false,
+    stockAlertTimeAm: '10:00',
+    stockAlertTimePm: '15:00',
+    stockImminentDaysThreshold: 5,
+    stockTargetCoverDays: 4,
   },
   posBlockingGates: {
     posMaxDiscountThresholdEnabled: true,
@@ -79,6 +88,7 @@ const MOCK_OVERVIEW: OwnerAlertsOverviewResponse = {
       id: 1,
       label: 'هاتف المالك',
       status: 'active',
+      recipientRole: 'owner',
       telegramChatIdMasked: '•••1234',
       telegramUsername: 'owner_test',
       telegramFirstName: 'أحمد',
@@ -112,6 +122,12 @@ describe('OwnerAlertsSection', () => {
       ok: true,
       settings: MOCK_OVERVIEW.settings,
       tamperAlertQueued: false,
+    });
+    vi.mocked(ownerAlertsApi.updateRecipientRole).mockResolvedValue({
+      ok: true,
+      recipientId: 1,
+      recipientRole: 'warehouse_keeper',
+      tamperAlertQueued: true,
     });
     vi.mocked(ownerAlertsApi.updateRecipientPrefs).mockResolvedValue({
       ok: true,
@@ -179,6 +195,35 @@ describe('OwnerAlertsSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'حفظ التفضيلات' }));
     await waitFor(() => {
       expect(ownerAlertsApi.updateRecipientPrefs).toHaveBeenCalledWith(1, expect.objectContaining({ sale_cancelled: true }));
+    });
+  });
+
+  it('saves smart stock radar toggles and updates recipient role cleanly', async () => {
+    renderSection();
+    await screen.findByText('رادار المخزون والإمداد الذكي (المحل مقابل المخازن والمشتريات)');
+
+    const replenishCheckbox = screen.getByRole('checkbox', {
+      name: /التزويد الداخلي \(تحويل من المخازن للمحل/,
+    });
+    fireEvent.click(replenishCheckbox);
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ إعدادات المخزون الذكي' }));
+
+    await waitFor(() => {
+      expect(ownerAlertsApi.updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          stockReplenishAlertEnabled: true,
+          stockAlertTimeAm: '10:00',
+          stockAlertTimePm: '15:00',
+          stockTargetCoverDays: 4,
+          stockImminentDaysThreshold: 5,
+        }),
+      );
+    });
+
+    const roleSelect = screen.getByLabelText('دور المستلم هاتف المالك');
+    fireEvent.change(roleSelect, { target: { value: 'warehouse_keeper' } });
+    await waitFor(() => {
+      expect(ownerAlertsApi.updateRecipientRole).toHaveBeenCalledWith(1, 'warehouse_keeper');
     });
   });
 });

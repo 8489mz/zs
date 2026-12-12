@@ -10,12 +10,18 @@ import {
   type SilentPresetPreviousSnapshot,
 } from '../engines/owner-alert-rules.engine';
 import { resolveCurrencySymbol } from '../engines/owner-alert-formatter.engine';
-import { normalizePrefs, type OwnerAlertPrefs } from '../engines/owner-alert-prefs.engine';
+import {
+  normalizePrefs,
+  normalizeRecipientRole,
+  type OwnerAlertPrefs,
+  type OwnerAlertRecipientRole,
+} from '../engines/owner-alert-prefs.engine';
 
 export interface ActiveOwnerRecipient {
   id: number;
   label: string;
   telegramChatId: string;
+  role: OwnerAlertRecipientRole;
   /** Per-recipient overrides of the tenant defaults (null = follow tenant defaults). */
   prefs?: OwnerAlertPrefs | null;
 }
@@ -38,6 +44,14 @@ const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function parseHhmm(value: unknown, fallback: string): string {
   const text = String(value ?? '').trim();
+  return HHMM_RE.test(text) ? text : fallback;
+}
+
+export function parseOptionalHhmm(value: unknown, fallback: string | null): string | null {
+  if (value === null || value === '') return null;
+  if (value === undefined) return fallback;
+  const text = String(value).trim();
+  if (!text) return null;
   return HHMM_RE.test(text) ? text : fallback;
 }
 
@@ -128,6 +142,20 @@ export function parseSettingsRow(row: Record<string, unknown> | undefined): Owne
     workHoursEnd: parseHhmm(row.work_hours_end, DEFAULT_OWNER_ALERT_SETTINGS.workHoursEnd),
     zeroSaleGapEnabled: row.zero_sale_gap_enabled === true,
     zeroSaleGapMinutes: intVal(row.zero_sale_gap_minutes, DEFAULT_OWNER_ALERT_SETTINGS.zeroSaleGapMinutes),
+    stockReplenishAlertEnabled: row.stock_replenish_alert_enabled === true,
+    stockPurchaseAlertEnabled: row.stock_purchase_alert_enabled === true,
+    stockImminentAlertEnabled: row.stock_imminent_alert_enabled === true,
+    stockZeroFastAlertEnabled: row.stock_zero_fast_alert_enabled === true,
+    stockAlertTimeAm: parseHhmm(row.stock_alert_time_am, DEFAULT_OWNER_ALERT_SETTINGS.stockAlertTimeAm),
+    stockAlertTimePm: parseOptionalHhmm(row.stock_alert_time_pm, DEFAULT_OWNER_ALERT_SETTINGS.stockAlertTimePm),
+    stockImminentDaysThreshold: intVal(
+      row.stock_imminent_days_threshold,
+      DEFAULT_OWNER_ALERT_SETTINGS.stockImminentDaysThreshold,
+    ),
+    stockTargetCoverDays: Math.max(
+      2,
+      Math.min(14, intVal(row.stock_target_cover_days, DEFAULT_OWNER_ALERT_SETTINGS.stockTargetCoverDays)),
+    ),
   };
 }
 
@@ -181,7 +209,7 @@ export class OwnerAlertSettingsCacheService {
       executor.selectFrom('owner_alert_settings').selectAll().where('tenant_id', '=', tenantId).executeTakeFirst(),
       executor
         .selectFrom('owner_alert_recipients')
-        .select(['id', 'label', 'telegram_chat_id', 'notification_prefs'])
+        .select(['id', 'label', 'telegram_chat_id', 'recipient_role', 'notification_prefs'])
         .where('tenant_id', '=', tenantId)
         .where('status', '=', 'active')
         .where('telegram_chat_id', 'is not', null)
@@ -222,6 +250,7 @@ export class OwnerAlertSettingsCacheService {
           id: Number(r.id),
           label: String(r.label || 'المالك'),
           telegramChatId: String(r.telegram_chat_id),
+          role: normalizeRecipientRole(r.recipient_role),
           prefs: normalizePrefs(r.notification_prefs),
         })),
       businessName: String(tenantRow?.business_name || tenantRow?.slug || tenantId),

@@ -4,11 +4,7 @@ import { sql, type Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import { tenantDayStartInstant } from '../../../common/utils/tenant-timezone.util';
 import { addDaysToDateKey } from '../engines/owner-alert-schedule.engine';
-import type {
-  DailyDigestData,
-  MorningBriefData,
-  WeeklyPulseData,
-} from '../engines/owner-alert-query.types';
+import type { DailyDigestData, MorningBriefData, WeeklyPulseData } from '../engines/owner-alert-query.types';
 import { num, runBoundedReadOnly, tenderRowsSql } from './owner-alert-sql.util';
 
 type Row = Record<string, unknown>;
@@ -128,6 +124,26 @@ export class OwnerAlertReportQueriesService {
         WHERE tenant_id = ${tenantId} AND status <> 'open' AND closed_at >= ${start} AND closed_at <= ${now}
       `.execute(trx);
 
+      const overdueCutoff = new Date(now.getTime() - 4 * 3_600_000);
+      const hasTransfersRes = await sql<{
+        reg: string | null;
+      }>`SELECT to_regclass('stock_transfers')::text AS reg`.execute(trx);
+      const transfersAgg = hasTransfersRes.rows[0]?.reg
+        ? await sql<Row>`
+            SELECT
+              COUNT(DISTINCT t.id) FILTER (WHERE t.created_at >= ${start} AND t.created_at <= ${now} AND COALESCE(t.status, '') <> 'cancelled') AS today_count,
+              COALESCE(SUM(ti.qty) FILTER (WHERE t.created_at >= ${start} AND t.created_at <= ${now} AND COALESCE(t.status, '') <> 'cancelled'), 0) AS today_qty,
+              COUNT(DISTINCT t.id) FILTER (WHERE t.status = 'sent' AND t.created_at <= ${overdueCutoff}) AS overdue_in_transit
+            FROM stock_transfers t
+            LEFT JOIN stock_transfer_items ti ON ti.transfer_id = t.id AND ti.tenant_id = t.tenant_id
+            WHERE t.tenant_id = ${tenantId}
+              AND (
+                (t.created_at >= ${start} AND t.created_at <= ${now} AND COALESCE(t.status, '') <> 'cancelled')
+                OR (t.status = 'sent' AND t.created_at <= ${overdueCutoff})
+              )
+          `.execute(trx)
+        : { rows: [] as Row[] };
+
       const byChannel = new Map<string, number>();
       for (const row of tender.rows) byChannel.set(String(row.channel), num(row.amount));
       const s = sales.rows[0] || {};
@@ -160,6 +176,9 @@ export class OwnerAlertReportQueriesService {
         shiftVarianceTotal: num(shifts.rows[0]?.variance_total),
         shiftShortageTotal: Math.abs(num(shifts.rows[0]?.shortage)),
         shiftOverageTotal: num(shifts.rows[0]?.overage),
+        transfersTodayCount: num(transfersAgg.rows[0]?.today_count),
+        transfersTodayTotalQty: num(transfersAgg.rows[0]?.today_qty),
+        overdueInTransitCount: num(transfersAgg.rows[0]?.overdue_in_transit),
       };
     });
   }

@@ -20,11 +20,11 @@
 
 ## Kysely / SQL Table Footprint
 - **Writes (29):** `accounting_accounts`, `customer_payments`, `customers`, `goods_receipt_lines`, `goods_receipt_notes`, `inventory_batches`, `maritime_job_milestones`, `maritime_jobs`, `operation_executions`, `pharmacy_batches`, `product_serials`, `products`, `purchase_attachments`, `purchase_items`, `purchase_landed_costs`, `purchase_order_items`, `purchase_orders`, `purchase_rfq_items`, `purchase_rfq_vendor_bids`, `purchase_rfqs` *(+9 more)*
-- **Reads (41):** `cashier_shifts`[FIN], `journal_entries`[FIN], `sales`[FIN], `accounting_accounts`, `accounting_settings`, `branches`, `customers`, `goods_receipt_lines`, `goods_receipt_notes`, `import_projects`, `inventory_batches`, `maritime_jobs`, `pharmacy_batches`, `pharmacy_drugs`, `product_categories`, `product_location_stock`, `product_serials`, `products`, `purchase_attachments`, `purchase_items`, `purchase_landed_costs`, `purchase_order_items`, `purchase_orders`, `purchase_rfq_items` *(+17 more)*
+- **Reads (44):** `cashier_shifts`[FIN], `journal_entries`[FIN], `sales`[FIN], `accounting_accounts`, `accounting_settings`, `branches`, `customers`, `goods_receipt_lines`, `goods_receipt_notes`, `import_projects`, `inventory_batches`, `maritime_jobs`, `pharmacy_batches`, `pharmacy_drugs`, `product_categories`, `product_location_stock`, `product_serials`, `product_units`, `products`, `purchase_attachments`, `purchase_items`, `purchase_landed_costs`, `purchase_order_items`, `purchase_orders` *(+20 more)*
 
 ## Module Neighbors
 - **Outbound (6):** `accounting` (69), `approvals` (2), `delivery-reps` (1), `inventory` (1), `sales` (1), `settings` (2)
 - **Inbound (1):** `pharmacy` (3)
 
-## Linked Critical Tests (52)
-- `accounting-commercial-posting.spec.ts`, `api-versioning.spec.ts`, `business-date-sales-ops.spec.ts`, `canonical-rounding.spec.ts`, `category-1a-money-dates.spec.ts`, `clock-b4-low-date-bounds.spec.ts`, `clock-p6-client-date-bounds.spec.ts`, `customer-payment-job-ownership.spec.ts`, `d6c-misc-book-digits.spec.ts`, `dto-purchases-inventory.spec.ts`, `grn-explicit-location.spec.ts`, `grn-freight-allocation.spec.ts` *(+40 more)*
+## Linked Critical Tests (53)
+- `accounting-commercial-posting.spec.ts`, `api-versioning.spec.ts`, `business-date-sales-ops.spec.ts`, `canonical-rounding.spec.ts`, `category-1a-money-dates.spec.ts`, `clock-b4-low-date-bounds.spec.ts`, `clock-p6-client-date-bounds.spec.ts`, `customer-payment-job-ownership.spec.ts`, `d6c-misc-book-digits.spec.ts`, `dto-purchases-inventory.spec.ts`, `grn-explicit-location.spec.ts`, `grn-freight-allocation.spec.ts` *(+41 more)*

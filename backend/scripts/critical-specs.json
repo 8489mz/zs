@@ -507,6 +507,8 @@
     "test/critical/owner-alerts-outbox.spec.ts",
     "test/critical/owner-alerts-phase2-engine.spec.ts",
     "test/critical/owner-alerts-phase2-integration.spec.ts",
+    "test/critical/smart-replenishment-unified.spec.ts",
+    "test/critical/owner-alerts-smart-stock-integration.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { OwnerAlertSettingsCacheService } from './owner-alert-settings-cache.service';
-import type { OwnerAlertPrefs } from '../engines/owner-alert-prefs.engine';
+import type { OwnerAlertPrefs, OwnerAlertRecipientRole } from '../engines/owner-alert-prefs.engine';
 
 export const OWNER_ALERT_QUERY_TTL_MS = 45_000;
 export const OWNER_ALERT_QUERY_STALE_MAX_MS = 10 * 60_000;
@@ -23,6 +23,7 @@ export interface ChatRecipientContext {
   tenantId: string;
   accountId: string;
   label: string;
+  role: OwnerAlertRecipientRole;
   businessName: string;
   isQueryDefault: boolean;
   prefs: OwnerAlertPrefs | null;
@@ -49,12 +50,17 @@ export class OwnerAlertQueryCacheService {
     settingsCache.onInvalidate((tenantId) => this.invalidateTenant(tenantId));
   }
 
-  private key(tenantId: string, type: OwnerAlertQueryType): string {
-    return `${tenantId}\u0000${type}`;
+  private key(tenantId: string, type: OwnerAlertQueryType, role: OwnerAlertRecipientRole = 'owner'): string {
+    return `${tenantId}\u0000${type}\u0000${role}`;
   }
 
-  getFresh(tenantId: string, type: OwnerAlertQueryType, now = Date.now()): CachedQueryResult | undefined {
-    const k = this.key(tenantId, type);
+  getFresh(
+    tenantId: string,
+    type: OwnerAlertQueryType,
+    now = Date.now(),
+    role: OwnerAlertRecipientRole = 'owner',
+  ): CachedQueryResult | undefined {
+    const k = this.key(tenantId, type, role);
     const hit = this.results.get(k);
     if (!hit) return undefined;
     if (now >= hit.expiresAt) return undefined;
@@ -65,14 +71,25 @@ export class OwnerAlertQueryCacheService {
   }
 
   /** Expired-but-recent copy, served when the per-chat rate limit blocks a fresh query. */
-  getStale(tenantId: string, type: OwnerAlertQueryType, now = Date.now()): CachedQueryResult | undefined {
-    const hit = this.results.get(this.key(tenantId, type));
+  getStale(
+    tenantId: string,
+    type: OwnerAlertQueryType,
+    now = Date.now(),
+    role: OwnerAlertRecipientRole = 'owner',
+  ): CachedQueryResult | undefined {
+    const hit = this.results.get(this.key(tenantId, type, role));
     if (!hit) return undefined;
     return now - hit.generatedAt <= OWNER_ALERT_QUERY_STALE_MAX_MS ? hit : undefined;
   }
 
-  setResult(tenantId: string, type: OwnerAlertQueryType, html: string, now = Date.now()): CachedQueryResult {
-    const k = this.key(tenantId, type);
+  setResult(
+    tenantId: string,
+    type: OwnerAlertQueryType,
+    html: string,
+    now = Date.now(),
+    role: OwnerAlertRecipientRole = 'owner',
+  ): CachedQueryResult {
+    const k = this.key(tenantId, type, role);
     const entry: CachedQueryResult = { html, generatedAt: now, expiresAt: now + OWNER_ALERT_QUERY_TTL_MS };
     this.results.delete(k);
     this.results.set(k, entry);

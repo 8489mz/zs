@@ -1,5 +1,7 @@
 import { http } from '@/lib/http';
 
+export type OwnerAlertRecipientRole = 'owner' | 'warehouse_keeper' | 'purchasing_officer';
+
 export type OwnerAlertPrefKey =
   | 'sale_cancelled'
   | 'sale_edited'
@@ -14,7 +16,10 @@ export type OwnerAlertPrefKey =
   | 'morning_brief'
   | 'weekly_pulse'
   | 'late_shift_open'
-  | 'zero_sale_gap';
+  | 'zero_sale_gap'
+  | 'stock_replenish'
+  | 'stock_purchase_needed'
+  | 'stock_imminent_out';
 
 export type OwnerAlertPrefs = Partial<Record<OwnerAlertPrefKey, boolean>>;
 
@@ -54,6 +59,14 @@ export interface OwnerAlertSettingsDto {
   workHoursEnd: string;
   zeroSaleGapEnabled: boolean;
   zeroSaleGapMinutes: number;
+  stockReplenishAlertEnabled: boolean;
+  stockPurchaseAlertEnabled: boolean;
+  stockImminentAlertEnabled: boolean;
+  stockZeroFastAlertEnabled: boolean;
+  stockAlertTimeAm: string;
+  stockAlertTimePm: string | null;
+  stockImminentDaysThreshold: number;
+  stockTargetCoverDays: number;
 }
 
 export interface PosBlockingGatesDto {
@@ -67,6 +80,7 @@ export interface OwnerAlertRecipientDto {
   id: number;
   label: string;
   status: 'active' | 'blocked_by_user' | 'revoked' | string;
+  recipientRole?: OwnerAlertRecipientRole;
   telegramChatIdMasked: string | null;
   telegramUsername: string | null;
   telegramFirstName: string | null;
@@ -145,10 +159,21 @@ export const ownerAlertsApi = {
       body: JSON.stringify(payload),
     }),
 
-  createLinkToken: (label: string) =>
+  createLinkToken: (label: string, recipientRole: OwnerAlertRecipientRole = 'owner') =>
     http<OwnerAlertLinkTokenResponse>('/api/owner-alerts/link-token', {
       method: 'POST',
-      body: JSON.stringify({ label }),
+      body: JSON.stringify({ label, recipientRole }),
+    }),
+
+  updateRecipientRole: (id: number, recipientRole: OwnerAlertRecipientRole) =>
+    http<{
+      ok: boolean;
+      recipientId: number;
+      recipientRole: OwnerAlertRecipientRole;
+      tamperAlertQueued: boolean;
+    }>(`/api/owner-alerts/recipients/${id}/role`, {
+      method: 'PUT',
+      body: JSON.stringify({ recipientRole }),
     }),
 
   updateRecipientPrefs: (id: number, notificationPrefs: OwnerAlertPrefs) =>

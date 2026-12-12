@@ -113,7 +113,11 @@ function testTelegramUiAndKeyboards(): void {
   const multiBranchKb = buildMainReplyKeyboard(true);
   assert.ok(JSON.stringify(multiBranchKb).includes(TG_BTN_SWITCH_BRANCH));
 
-  const inline = buildPrefsInlineMarkup(42, { ...DEFAULT_OWNER_ALERT_SETTINGS, enabled: true }, { sale_cancelled: false });
+  const inline = buildPrefsInlineMarkup(
+    42,
+    { ...DEFAULT_OWNER_ALERT_SETTINGS, enabled: true },
+    { sale_cancelled: false },
+  );
   const flat = inline.inline_keyboard.flat();
   assert.ok(flat.some((b) => b.callback_data === 'p:t:42:sale_cancelled' && b.text.startsWith('❌')));
   assert.ok(flat.some((b) => b.callback_data === 'p:t:42:below_cost' && b.text.startsWith('✅')));
@@ -322,6 +326,7 @@ function testQueryCacheAndRateLimiter(): void {
         tenantId: 't1',
         accountId: 'a1',
         label: 'المالك',
+        role: 'owner',
         businessName: 'متجر 1',
         isQueryDefault: true,
         prefs: null,

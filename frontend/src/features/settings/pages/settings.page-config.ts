@@ -41,7 +41,7 @@ const allSections: SettingsSectionDefinition[] = [
     adminOnly: true,
     requiredFeature: 'storefront',
   },
-  { key: 'whatsapp', label: 'بوابة الواتساب والتقارير الذكية', shortLabel: 'واتساب والتقارير', adminOnly: true },
+  { key: 'whatsapp', label: 'بوابة الواتساب والرد الآلي للعملاء', shortLabel: 'بوابة الواتساب', adminOnly: true },
   { key: 'owner-alerts', label: 'رادار المالك (تليجرام)', shortLabel: 'رادار المالك', adminOnly: true },
   { key: 'backup', label: 'النسخ والبيانات والصيانة', shortLabel: 'النسخ الاحتياطي', adminOnly: true },
   { key: 'subscription', label: 'الاشتراك والفوترة', shortLabel: 'الاشتراك', adminOnly: true, cloudOnly: true },

@@ -22,7 +22,7 @@
 | [`gcc-shipping`](backend/gcc-shipping.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
 | [`hr`](backend/hr.md) | Tier-2 Quarantine | DAG | 50 | 136 | 28/35 | hr |
 | [`import-sales`](backend/import-sales.md) | Primary (Tier 1) | DAG | 43 | 89 | 43/54 | import-sales |
-| [`inventory`](backend/inventory.md) | Core (Tier 1) | DAG | 44 | 57 | 21/37 | inventory, products |
+| [`inventory`](backend/inventory.md) | Core (Tier 1) | DAG | 44 | 57 | 21/39 | inventory, products |
 | [`maintenance`](backend/maintenance.md) | Primary (Tier 1) | DAG | 13 | 9 | 2/9 | maintenance |
 | [`manager-actions`](backend/manager-actions.md) | Primary (Tier 1) | DAG | 5 | 2 | 0/16 | approvals |
 | [`manufacturing`](backend/manufacturing.md) | Primary (Tier 1) | DAG | 4 | 16 | 7/7 | manufacturing |
@@ -31,7 +31,7 @@
 | [`pharmacy`](backend/pharmacy.md) | Primary (Tier 1) | DAG | 22 | 19 | 5/10 | pharmacy |
 | [`pricing`](backend/pricing.md) | Primary (Tier 1) | DAG | 4 | 8 | 5/8 | pricing-center |
 | [`public`](backend/public.md) | Secondary | DAG | 5 | 2 | 8/2 | public-trial |
-| [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 56 | 47 | 29/41 | purchases |
+| [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 56 | 47 | 29/44 | purchases |
 | [`reports`](backend/reports.md) | Secondary | DAG | 25 | 26 | 2/35 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 19 | 6 | 10/27 | returns |
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 23 | 35 | 13/12 | saas-admin |
@@ -77,13 +77,13 @@
 | [`pricing-center`](frontend/pricing-center.md) | DAG | 15 | 1 | 1 | 0 | pricing |
 | [`products`](frontend/products.md) | DAG | 97 | 6 | 4 | 15 | addons, catalog, inventory |
 | [`public-trial`](frontend/public-trial.md) | DAG | 5 | 1 | 1 | 0 | public |
-| [`purchases`](frontend/purchases.md) | DAG | 82 | 6 | 7 | 4 | purchases |
+| [`purchases`](frontend/purchases.md) | DAG | 83 | 6 | 7 | 5 | purchases |
 | [`reports`](frontend/reports.md) | DAG | 43 | 3 | 3 | 9 | reports |
 | [`returns`](frontend/returns.md) | DAG | 19 | 1 | 1 | 10 | returns |
 | [`saas-admin`](frontend/saas-admin.md) | DAG | 28 | 3 | 1 | 1 | saas-admin, tenant-subscription |
 | [`sales`](frontend/sales.md) | DAG | 73 | 20 | 9 | 13 | sales |
 | [`services`](frontend/services.md) | DAG | 12 | 1 | 1 | 0 | services |
-| [`settings`](frontend/settings.md) | DAG | 184 | 7 | 6 | 22 | settings, tenant-subscription |
+| [`settings`](frontend/settings.md) | DAG | 185 | 7 | 6 | 22 | settings, tenant-subscription |
 | [`storefront`](frontend/storefront.md) | DAG | 134 | 15 | 4 | 7 | bosta, gcc-shipping, storefront |
 | [`suppliers`](frontend/suppliers.md) | DAG | 22 | 3 | 4 | 4 | partners |
 | [`tax-integration`](frontend/tax-integration.md) | DAG | 3 | 0 | 0 | 0 | tax-integration |

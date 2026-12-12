@@ -7,6 +7,7 @@ import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { up as runOwnerAlertsMigration } from '../../src/database/migrations/2040000000358_owner_alerts_foundation';
 import { up as runOwnerAlertsPhase2Migration } from '../../src/database/migrations/2040000000359_owner_alerts_phase2';
+import { up as runOwnerAlertsSmartStockMigration } from '../../src/database/migrations/2040000000360_owner_alerts_smart_stock';
 import { TransactionHelper } from '../../src/database/helpers/transaction.helper';
 import type { AuditService } from '../../src/core/audit/audit.service';
 import type { AuthCacheService } from '../../src/core/auth/services/auth-cache.service';
@@ -67,6 +68,7 @@ async function buildHarness() {
 
   await runOwnerAlertsMigration(db as unknown as Kysely<any>);
   await runOwnerAlertsPhase2Migration(db as unknown as Kysely<any>);
+  await runOwnerAlertsSmartStockMigration(db as unknown as Kysely<any>);
 
   await pg.exec(`
     INSERT INTO tenants (id, slug, business_name, currency_code, timezone)

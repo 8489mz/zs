@@ -9,6 +9,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 export class ReorderingSchedulerService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(ReorderingSchedulerService.name);
   private timer: NodeJS.Timeout | null = null;
+  private startupTimer: NodeJS.Timeout | null = null;
   private isRunning = false;
 
   constructor(
@@ -17,14 +18,18 @@ export class ReorderingSchedulerService implements OnApplicationBootstrap, OnMod
   ) {}
 
   onApplicationBootstrap() {
+    if (process.env.NODE_ENV === 'test' || process.env.DISABLE_SCHEDULERS === 'true') {
+      return;
+    }
     this.logger.log('Starting Automated Reordering & PO Generation Scheduler...');
 
     // Initial evaluation 45 seconds after system startup
-    setTimeout(() => {
+    this.startupTimer = setTimeout(() => {
       this.checkAndRunAutoReordering().catch((err) => {
         this.logger.warn(`Initial auto-reordering check error: ${err?.message}`);
       });
     }, 45000);
+    this.startupTimer.unref?.();
 
     // Periodic evaluation every 6 hours (matches enterprise procurement cycles)
     this.timer = setInterval(
@@ -35,9 +40,14 @@ export class ReorderingSchedulerService implements OnApplicationBootstrap, OnMod
       },
       6 * 60 * 60 * 1000,
     );
+    this.timer.unref?.();
   }
 
   onModuleDestroy() {
+    if (this.startupTimer) {
+      clearTimeout(this.startupTimer);
+      this.startupTimer = null;
+    }
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;

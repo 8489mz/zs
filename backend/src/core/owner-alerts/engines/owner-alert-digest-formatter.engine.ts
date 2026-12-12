@@ -44,6 +44,14 @@ export function formatDailyDigest(data: DailyDigestData, ctx: FormatAlertContext
   } else {
     lines.push('<b>فروق الورديات:</b> لا ورديات مغلقة اليوم');
   }
+  if ((data.transfersTodayCount ?? 0) > 0) {
+    lines.push(
+      `<b>أذون الصرف والتحويلات اليوم:</b> ${data.transfersTodayCount} إذن (${data.transfersTodayTotalQty ?? 0} وحدة)`,
+    );
+  }
+  if ((data.overdueInTransitCount ?? 0) > 0) {
+    lines.push(`<b>⚠️ تحويلات متأخرة بالطريق:</b> ${data.overdueInTransitCount} إذن لم يُستلم بعد`);
+  }
   return lines.join('\n');
 }
 
@@ -57,8 +65,12 @@ export function formatMorningBrief(data: MorningBriefData, ctx: FormatAlertConte
   if (data.suppliersOverdue.count > 0) {
     lines.push(`<b>متأخرات موردين:</b> ${data.suppliersOverdue.count} (${money(data.suppliersOverdue.total, ctx)})`);
   }
-  lines.push(`<b>عملاء الآجل المدينون:</b> ${data.overdueCustomers.count} (${money(data.overdueCustomers.total, ctx)})`);
-  data.overdueCustomers.top.forEach((c, idx) => lines.push(`${idx + 1}. ${escapeHtml(c.name)} — ${money(c.balance, ctx)}`));
+  lines.push(
+    `<b>عملاء الآجل المدينون:</b> ${data.overdueCustomers.count} (${money(data.overdueCustomers.total, ctx)})`,
+  );
+  data.overdueCustomers.top.forEach((c, idx) =>
+    lines.push(`${idx + 1}. ${escapeHtml(c.name)} — ${money(c.balance, ctx)}`),
+  );
   lines.push(`<b>أصناف نفد رصيدها بالأمس:</b> ${data.outOfStockYesterday.totalCount}`);
   data.outOfStockYesterday.names.slice(0, 10).forEach((name, idx) => lines.push(`${idx + 1}. ${escapeHtml(name)}`));
   return lines.join('\n');
@@ -71,9 +83,14 @@ export function formatWeeklyPulse(data: WeeklyPulseData, ctx: FormatAlertContext
     `<b>صافي مبيعات الأسبوع:</b> <b>${money(data.weekTotal, ctx)}</b>`,
     `<b>مقارنة بالأسبوع السابق:</b> ${escapeHtml(formatPctChange(data.weekTotal, data.previousWeekTotal))} (السابق: ${money(data.previousWeekTotal, ctx)})`,
   ];
-  if (data.bestDay) lines.push(`<b>أفضل يوم:</b> <code>${escapeHtml(data.bestDay.dateKey)}</code> — ${money(data.bestDay.total, ctx)}`);
-  if (data.worstDay) lines.push(`<b>أضعف يوم:</b> <code>${escapeHtml(data.worstDay.dateKey)}</code> — ${money(data.worstDay.total, ctx)}`);
-  if (data.topCashier) lines.push(`<b>أعلى كاشير مبيعاً:</b> ${escapeHtml(data.topCashier.name)} — ${money(data.topCashier.total, ctx)}`);
+  if (data.bestDay)
+    lines.push(`<b>أفضل يوم:</b> <code>${escapeHtml(data.bestDay.dateKey)}</code> — ${money(data.bestDay.total, ctx)}`);
+  if (data.worstDay)
+    lines.push(
+      `<b>أضعف يوم:</b> <code>${escapeHtml(data.worstDay.dateKey)}</code> — ${money(data.worstDay.total, ctx)}`,
+    );
+  if (data.topCashier)
+    lines.push(`<b>أعلى كاشير مبيعاً:</b> ${escapeHtml(data.topCashier.name)} — ${money(data.topCashier.total, ctx)}`);
   lines.push(
     `<b>إجمالي الخصومات:</b> ${money(data.discountsTotal, ctx)}`,
     `<b>إجمالي المرتجعات:</b> ${money(data.returnsTotal, ctx)}`,

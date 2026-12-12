@@ -6,19 +6,31 @@ interface SmartReorderFiltersProps {
   setDaysAnalysis: (v: number) => void;
   targetCoverageDays: number;
   setTargetCoverageDays: (v: number) => void;
+  stockTargetCoverDays?: number;
+  setStockTargetCoverDays?: (v: number) => void;
   defaultLeadTimeDays: number;
   setDefaultLeadTimeDays: (v: number) => void;
   urgencyFilter: 'all' | 'needs_reorder' | 'out_of_stock' | 'critical' | 'warning';
   setUrgencyFilter: (v: 'all' | 'needs_reorder' | 'out_of_stock' | 'critical' | 'warning') => void;
   search: string;
   setSearch: (v: string) => void;
+  activeTab?: 'transfers' | 'purchases';
 }
 
 const DAYS_ANALYSIS_OPTIONS = [
-  { value: 14, label: 'آخر 14 يوماً' },
-  { value: 30, label: 'آخر 30 يوماً (موصى به)' },
+  { value: 7, label: 'آخر 7 أيام (سريع)' },
+  { value: 14, label: 'آخر 14 يوماً (موصى به)' },
+  { value: 30, label: 'آخر 30 يوماً' },
   { value: 60, label: 'آخر 60 يوماً' },
   { value: 90, label: 'آخر 90 يوماً' },
+];
+
+const STOCK_COVER_OPTIONS = [
+  { value: 2, label: 'يومان' },
+  { value: 3, label: '3 أيام' },
+  { value: 4, label: '4 أيام (موصى به)' },
+  { value: 7, label: '7 أيام (أسبوع)' },
+  { value: 14, label: '14 يوماً' },
 ];
 
 const TARGET_COVERAGE_OPTIONS = [
@@ -49,12 +61,15 @@ export function SmartReorderFilters({
   setDaysAnalysis,
   targetCoverageDays,
   setTargetCoverageDays,
+  stockTargetCoverDays = 4,
+  setStockTargetCoverDays,
   defaultLeadTimeDays,
   setDefaultLeadTimeDays,
   urgencyFilter,
   setUrgencyFilter,
   search,
   setSearch,
+  activeTab = 'purchases',
 }: SmartReorderFiltersProps) {
   const { t } = useTranslation();
   return (
@@ -72,7 +87,9 @@ export function SmartReorderFilters({
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '160px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>{t('purchases.smart_reorder.smart_reorder_filters.s0', "فترة تحليل المبيعات:")}</label>
+            <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+              {t('purchases.smart_reorder.smart_reorder_filters.s0', 'فترة تحليل المبيعات:')}
+            </label>
             <CustomSelect
               value={daysAnalysis}
               onChange={(val) => setDaysAnalysis(Number(val))}
@@ -81,42 +98,64 @@ export function SmartReorderFilters({
             />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '160px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>{t('purchases.smart_reorder.smart_reorder_filters.s1', "أيام التغطية المستهدفة:")}</label>
-            <CustomSelect
-              value={targetCoverageDays}
-              onChange={(val) => setTargetCoverageDays(Number(val))}
-              options={TARGET_COVERAGE_OPTIONS}
-              searchable={false}
-            />
-          </div>
+          {activeTab === 'transfers' && setStockTargetCoverDays ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '160px' }}>
+              <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>تغطية المحل المستهدفة:</label>
+              <CustomSelect
+                value={stockTargetCoverDays}
+                onChange={(val) => setStockTargetCoverDays(Number(val))}
+                options={STOCK_COVER_OPTIONS}
+                searchable={false}
+              />
+            </div>
+          ) : (
+            <>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '160px' }}>
+                <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+                  {t('purchases.smart_reorder.smart_reorder_filters.s1', 'أيام التغطية المستهدفة:')}
+                </label>
+                <CustomSelect
+                  value={targetCoverageDays}
+                  onChange={(val) => setTargetCoverageDays(Number(val))}
+                  options={TARGET_COVERAGE_OPTIONS}
+                  searchable={false}
+                />
+              </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '150px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>{t('purchases.smart_reorder.smart_reorder_filters.s2', "فترة التوريد الافتراضية:")}</label>
-            <CustomSelect
-              value={defaultLeadTimeDays}
-              onChange={(val) => setDefaultLeadTimeDays(Number(val))}
-              options={LEAD_TIME_OPTIONS}
-              searchable={false}
-            />
-          </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '150px' }}>
+                <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+                  {t('purchases.smart_reorder.smart_reorder_filters.s2', 'فترة التوريد الافتراضية:')}
+                </label>
+                <CustomSelect
+                  value={defaultLeadTimeDays}
+                  onChange={(val) => setDefaultLeadTimeDays(Number(val))}
+                  options={LEAD_TIME_OPTIONS}
+                  searchable={false}
+                />
+              </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '180px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>{t('purchases.smart_reorder.smart_reorder_filters.s3', "مستوى الإلحاح:")}</label>
-            <CustomSelect
-              value={urgencyFilter}
-              onChange={(val) => setUrgencyFilter(val as any)}
-              options={URGENCY_OPTIONS}
-              searchable={false}
-            />
-          </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '180px' }}>
+                <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+                  {t('purchases.smart_reorder.smart_reorder_filters.s3', 'مستوى الإلحاح:')}
+                </label>
+                <CustomSelect
+                  value={urgencyFilter}
+                  onChange={(val) => setUrgencyFilter(val as any)}
+                  options={URGENCY_OPTIONS}
+                  searchable={false}
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '260px' }}>
-          <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>{t('purchases.smart_reorder.smart_reorder_filters.s4', "بحث سريع بالصنف أو الباركود:")}</label>
+          <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+            {t('purchases.smart_reorder.smart_reorder_filters.s4', 'بحث سريع بالصنف أو الباركود:')}
+          </label>
           <input
             type="text"
-            placeholder={t('purchases.smart_reorder.smart_reorder_filters.s5', "ابحث بالاسم أو الباركود...")}
+            placeholder={t('purchases.smart_reorder.smart_reorder_filters.s5', 'ابحث بالاسم أو الباركود...')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={{

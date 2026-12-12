@@ -8,6 +8,7 @@ import { CheckCircleIcon } from '@/shared/components/icons/AppIcons';
 interface CreatedOrder {
   id: number;
   docNo?: string;
+  orderNumber?: string;
   supplierId: number;
   supplierName?: string;
   total: number;
@@ -16,10 +17,15 @@ interface CreatedOrder {
 
 interface SmartReorderSuccessModalProps {
   orders: CreatedOrder[] | null;
+  skippedAlreadyInDraftCount?: number;
   onClose: () => void;
 }
 
-export function SmartReorderSuccessModal({ orders, onClose }: SmartReorderSuccessModalProps) {
+export function SmartReorderSuccessModal({
+  orders,
+  skippedAlreadyInDraftCount = 0,
+  onClose,
+}: SmartReorderSuccessModalProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
@@ -27,15 +33,16 @@ export function SmartReorderSuccessModal({ orders, onClose }: SmartReorderSucces
     <StandardDialog
       open={Boolean(orders)}
       onClose={onClose}
-      title={t('purchases.smart_reorder.smart_reorder_success_modal.s0', "تم توليد مسودات أوامر الشراء بنجاح")}
-      subtitle={t('purchases.smart_reorder.smart_reorder_success_modal.s1', "تم حفظ مسودات أوامر الشراء في النظام بنجاح. يمكنك استعراضها الآن أو الانتقال لسجل فواتير المشتريات.")}
+      title={t('purchases.smart_reorder.smart_reorder_success_modal.s0', 'تم توليد مسودات أوامر الشراء بنجاح')}
+      subtitle={t('purchases.smart_reorder.smart_reorder_success_modal.s1', 'تم حفظ مسودات أوامر الشراء (PO) في سجل أوامر الشراء بنجاح. يمكنك مراجعتها واعتمادها من هناك.')}
       maxWidth="600px"
+      minHeight="auto"
       footerActions={
         <StandardDialogFooter
           onCancel={onClose}
-          cancelLabel={t('purchases.smart_reorder.smart_reorder_success_modal.s2', "البقاء في مقترح الطلب")}
-          onSubmit={() => navigate('/purchases')}
-          submitLabel={t('purchases.smart_reorder.smart_reorder_success_modal.s3', "الانتقال لسجل المشتريات")}
+          cancelLabel={t('purchases.smart_reorder.smart_reorder_success_modal.s2', 'البقاء في مقترح الطلب')}
+          onSubmit={() => navigate('/purchases/orders')}
+          submitLabel={t('purchases.smart_reorder.smart_reorder_success_modal.s3', 'الانتقال لسجل أوامر الشراء (PO)')}
         />
       }
     >
@@ -43,6 +50,23 @@ export function SmartReorderSuccessModal({ orders, onClose }: SmartReorderSucces
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
           <CheckCircleIcon size={48} color="#16a34a" />
         </div>
+
+        {skippedAlreadyInDraftCount > 0 ? (
+          <div
+            style={{
+              padding: '10px 14px',
+              background: '#fffbeb',
+              border: '1px solid #fde68a',
+              borderRadius: '10px',
+              color: '#92400e',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              marginBottom: '12px',
+            }}
+          >
+            تم تخطي {skippedAlreadyInDraftCount} صنف لأنه مدرج بالفعل ضمن مسودة أمر شراء مفتوحة لنفس المخزن (منع التكرار).
+          </div>
+        ) : null}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {(orders || []).map((ord) => (
@@ -59,9 +83,9 @@ export function SmartReorderSuccessModal({ orders, onClose }: SmartReorderSucces
               }}
             >
               <div>
-                <strong>{t('purchases.smart_reorder.smart_reorder_success_modal.s4', "أمر شراء #")}{ord.docNo || ord.id}</strong>
+                <strong>{t('purchases.smart_reorder.smart_reorder_success_modal.s4', 'أمر شراء #')}{ord.orderNumber || ord.docNo || ord.id}</strong>
                 <div style={{ fontSize: '12px', color: '#64748b' }}>
-                  {t('purchases.smart_reorder.smart_reorder_success_modal.s5', "المورد:")} {ord.supplierName || '—'} · {ord.itemsCount} {t('purchases.smart_reorder.smart_reorder_success_modal.s6', "أصناف")}
+                  {t('purchases.smart_reorder.smart_reorder_success_modal.s5', 'المورد:')} {ord.supplierName || '—'} · {ord.itemsCount} {t('purchases.smart_reorder.smart_reorder_success_modal.s6', 'أصناف')}
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -69,9 +93,9 @@ export function SmartReorderSuccessModal({ orders, onClose }: SmartReorderSucces
                 <Button
                   variant="secondary"
                   style={{ fontSize: '12px', padding: '4px 10px' }}
-                  onClick={() => navigate('/purchases')}
+                  onClick={() => navigate('/purchases/orders')}
                 >
-                  {t('purchases.smart_reorder.smart_reorder_success_modal.s7', "معاينة في السجل")}
+                  {t('purchases.smart_reorder.smart_reorder_success_modal.s7', 'معاينة في أوامر الشراء')}
                 </Button>
               </div>
             </div>

@@ -1,34 +1,41 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsInt, IsNumber, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
+import { randomUUID } from 'node:crypto';
 import { Kysely, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
+import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
+import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import {
-  buildReorderAnalysis,
-  ReorderProductInput,
-  ReorderSupplierInput,
+  collectPackagingUnits,
+  pickDefaultPackagingUnit,
+  type PackagingUnit,
+} from '../../../common/utils/packaging-units.util';
+import {
+  buildSmartReplenishmentPlan,
+  groupExternalPurchasesBySupplier,
+  NON_OPERATIONAL_LOCATION_TYPES,
+  type ActiveBranchInput,
+  type ExternalPurchaseItem,
+  type ImminentOutItem,
+  type OperationalLocationInput,
+  type SmartReplenishmentProductInput,
+  type WarehouseTripPlan,
+} from '../../../common/utils/smart-replenishment.engine';
+import type {
   ReorderAnalysisResult,
+  ReorderItemSuggestion,
+  SupplierReorderGroup,
   BuildReorderOptions,
 } from '../helpers/purchases-reorder.helper';
 import { PurchasesWriteService } from './purchases-write.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 
-// INV-DTO-PILOT-PURCHASES-INVENTORY (D2 pilot): the generate-drafts DTOs
-// were interfaces (and the route took `any`) — the global validation pipe
-// never ran on them. They are now classes, every field decorated. The
-// DTO accepts exactly what the real caller (SmartReorderPage) sends: per
-// item qty AND quantity, name AND productName, cost AND costPrice (same
-// values), and per group note AND notes — the service reads only
-// qty/name/cost/notes, so the duplicate fields are accepted and ignored.
-// PRE-EXISTING MISMATCH, NOT fixed here: the caller sends the group
-// batch note as `note` (singular) while the service reads `notes`, so
-// the note is lost today. The DTO accepts both spellings so the caller
-// does not 400; fixing the mapping is a separate behaviour change.
 export class GenerateDraftOrdersItemDto {
   @Type(() => Number)
   @IsInt()
@@ -101,6 +108,66 @@ export class GenerateDraftOrdersDto {
   notes?: string;
 }
 
+export interface UnifiedReorderItemSuggestion extends ReorderItemSuggestion {
+  shopAvailStock: number;
+  reserveAvailStock: number;
+  incomingPoQty: number;
+  forecastedStock: number;
+  coversDays: number | null;
+}
+
+export interface UnifiedReorderAnalysisResult extends ReorderAnalysisResult {
+  warehouseTrips: WarehouseTripPlan[];
+  imminentWatch: ImminentOutItem[];
+  shopLocations: Array<{ id: number; name: string }>;
+  reserveWarehouses: Array<{ id: number; name: string }>;
+  summary: ReorderAnalysisResult['summary'] & {
+    warehouseTripsCount: number;
+    urgentTransferItemsCount: number;
+    coLoadTransferItemsCount: number;
+    totalTransferQty: number;
+    imminentCount: number;
+    targetCoverDays: number;
+  };
+}
+
+const INCOMING_PO_STATUSES = ['pending_approval', 'confirmed', 'partially_received'];
+const REORDER_READ_TIMEOUT_MS = 2_000;
+
+function mapExternalToLegacyItem(item: ExternalPurchaseItem): UnifiedReorderItemSuggestion {
+  return {
+    productId: item.productId,
+    name: item.productName,
+    barcode: item.barcode,
+    categoryName: item.categoryName,
+    currentStock: item.currentOperationalStock,
+    minStock: item.minStock,
+    costPrice: item.unitCost,
+    retailPrice: item.retailPrice,
+    qtySoldPeriod: item.netSoldInWindow,
+    dailyRunRate: item.dailyVelocity,
+    // Keep `null` when zero velocity so UI displays `—` (never `365`).
+    daysRemaining: item.daysRemaining as unknown as number,
+    leadTimeDays: item.leadTimeDays,
+    leadTimeDemand: item.leadTimeDemand,
+    safetyStock: item.safetyStock,
+    reorderPoint: item.reorderPoint,
+    urgency: item.urgency,
+    needsReorder: item.needsReorder,
+    suggestedQty: item.suggestedQty,
+    estimatedTotalCost: item.estimatedTotalCost,
+    supplierId: item.supplierId,
+    supplierName: item.supplierName,
+    supplierPhone: item.supplierPhone,
+    defaultLocationId: item.defaultLocationId,
+    shopAvailStock: item.shopAvailStock,
+    reserveAvailStock: item.reserveAvailStock,
+    incomingPoQty: item.incomingPoQty,
+    forecastedStock: item.forecastedStock,
+    coversDays: item.coversDays,
+  };
+}
+
 @Injectable()
 export class PurchasesReorderService {
   constructor(
@@ -108,269 +175,627 @@ export class PurchasesReorderService {
     private readonly writeService: PurchasesWriteService,
   ) {}
 
-  async getReorderSuggestions(auth: AuthContext, query: Record<string, unknown>): Promise<ReorderAnalysisResult> {
+  async getReorderSuggestions(
+    auth: AuthContext,
+    query: Record<string, unknown>,
+  ): Promise<UnifiedReorderAnalysisResult> {
     const scope = requireTenantScope(auth);
     const tenantId = scope.tenantId;
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
 
-    const daysAnalysis = Math.max(1, Number(query.daysAnalysis || 30));
+    const daysAnalysis = Math.max(1, Number(query.daysAnalysis || 14));
     const targetCoverageDays = Math.max(1, Number(query.targetCoverageDays || 30));
+    const stockTargetCoverDays = Math.max(2, Math.min(14, Number(query.stockTargetCoverDays || 4)));
     const defaultLeadTimeDays = Math.max(1, Number(query.defaultLeadTimeDays || 3));
     const supplierId = query.supplierId ? Number(query.supplierId) : undefined;
+    const shopLocationId = query.shopLocationId ? Number(query.shopLocationId) : undefined;
     const urgencyFilter = (query.urgencyFilter as BuildReorderOptions['urgencyFilter']) || 'needs_reorder';
     const search = typeof query.search === 'string' ? query.search.trim().toLowerCase() : '';
 
-    // 1. Query active products for this tenant
-    let productsQuery = this.db
-      .selectFrom('products as p')
-      .leftJoin('product_categories as pc', 'pc.id', 'p.category_id')
-      .select([
-        'p.id',
-        'p.name',
-        'p.barcode',
-        'p.stock_qty',
-        'p.min_stock_qty',
-        'p.cost_price',
-        'p.retail_price',
-        'p.supplier_id',
-        'p.category_id',
-        'p.default_location_id',
-        'pc.name as category_name',
-      ])
-      .where('p.tenant_id', '=', tenantId)
-      .where('p.is_active', '=', true);
-
-    if (supplierId) {
-      productsQuery = productsQuery.where('p.supplier_id', '=', supplierId);
-    }
-
-    const rawProducts = await productsQuery.execute();
-
-    // 2. Query sales in the analysis window (last N days)
     const now = new Date();
     const startDate = new Date(now.getTime() - daysAnalysis * 24 * 60 * 60 * 1000);
 
-    const recentSales = await this.db
-      .selectFrom('sale_items as si')
-      .innerJoin('sales as s', 's.id', 'si.sale_id')
-      .select(['si.product_id', sql<number>`COALESCE(SUM(si.qty), 0)`.as('qty_sold')])
-      .where('s.tenant_id', '=', tenantId)
-      .where('s.status', '=', 'posted')
-      .where('s.created_at', '>=', startDate)
-      .groupBy('si.product_id')
-      .execute();
+    // Bounded read-only transaction (`SET TRANSACTION READ ONLY` + `statement_timeout = 2000ms`)
+    const data = await this.db.transaction().execute(async (trx) => {
+      await sql`SET TRANSACTION READ ONLY`.execute(trx);
+      await sql.raw(`SET LOCAL statement_timeout = ${REORDER_READ_TIMEOUT_MS}`).execute(trx);
 
-    const salesMap = new Map<number, number>();
-    for (const row of recentSales) {
-      salesMap.set(Number(row.product_id), Number(row.qty_sold || 0));
-    }
+      // Probe optional tables/columns once via pg_catalog so minimal PGlite test harnesses remain compatible
+      const tableSetRes = await sql<{ tablename: string }>`
+        SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+      `.execute(trx);
+      const existingTables = new Set(tableSetRes.rows.map((r) => String(r.tablename)));
 
-    // 3. For products without an assigned supplier_id, look up the most recent purchase supplier
-    const unassignedProductIds = rawProducts.filter((p) => !p.supplier_id).map((p) => Number(p.id));
-    const resolvedSupplierMap = new Map<number, number>();
+      const prodColsRes = await sql<{ column_name: string }>`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'products'
+      `.execute(trx);
+      const prodCols = new Set(prodColsRes.rows.map((r) => String(r.column_name)));
+      const hasItemType = prodCols.has('item_type');
+      const hasReservedQty = prodCols.has('reserved_qty');
 
-    if (unassignedProductIds.length > 0) {
-      const recentPurchases = await this.db
-        .selectFrom('purchase_items as pi')
-        .innerJoin('purchases as p', 'p.id', 'pi.purchase_id')
-        .select(['pi.product_id', 'p.supplier_id', 'p.created_at'])
-        .where('p.tenant_id', '=', tenantId)
-        .where('p.status', '!=', 'cancelled')
-        .where('pi.product_id', 'in', unassignedProductIds)
-        .orderBy('p.created_at', 'desc')
-        .execute();
+      // 1. Active products (strictly physical products when `item_type` exists)
+      const rawProductsRes = await sql<Record<string, unknown>>`
+        SELECT p.id, p.name, p.barcode, p.stock_qty, p.min_stock_qty,
+               p.cost_price, p.retail_price, p.supplier_id, p.category_id, p.default_location_id,
+               ${hasReservedQty ? sql`COALESCE(p.reserved_qty, 0)` : sql`0`} AS reserved_qty,
+               ${hasItemType ? sql`p.item_type` : sql`'product'`} AS item_type,
+               pc.name AS category_name
+        FROM products p
+        LEFT JOIN product_categories pc ON pc.id = p.category_id AND pc.tenant_id = p.tenant_id
+        WHERE p.tenant_id = ${tenantId}
+          AND p.is_active = TRUE
+          ${hasItemType ? sql`AND p.item_type = 'product'` : sql``}
+          ${supplierId ? sql`AND p.supplier_id = ${supplierId}` : sql``}
+        ORDER BY p.id ASC
+      `.execute(trx);
+      const rawProducts = rawProductsRes.rows;
 
-      for (const rp of recentPurchases) {
-        const pid = Number(rp.product_id);
-        if (!resolvedSupplierMap.has(pid) && rp.supplier_id) {
-          resolvedSupplierMap.set(pid, Number(rp.supplier_id));
+      // 2. Locations & branches (when tables exist)
+      const locations: OperationalLocationInput[] = existingTables.has('stock_locations')
+        ? (
+            await sql<Record<string, unknown>>`
+              SELECT id, name, code, branch_id, location_type, is_active
+              FROM stock_locations
+              WHERE tenant_id = ${tenantId} AND is_active = TRUE
+              ORDER BY id ASC
+            `.execute(trx)
+          ).rows.map((r) => ({
+            id: Number(r.id),
+            name: String(r.name || `موقع #${r.id}`),
+            code: r.code ? String(r.code) : null,
+            branchId: r.branch_id != null ? Number(r.branch_id) : null,
+            locationType: String(r.location_type || 'internal_warehouse'),
+            isActive: r.is_active !== false,
+          }))
+        : [];
+
+      const branches: ActiveBranchInput[] = existingTables.has('branches')
+        ? (
+            await sql<Record<string, unknown>>`
+              SELECT id, name, default_stock_location_id, is_active
+              FROM branches
+              WHERE tenant_id = ${tenantId} AND is_active = TRUE
+              ORDER BY id ASC
+            `.execute(trx)
+          ).rows.map((r) => ({
+            id: Number(r.id),
+            name: String(r.name || ''),
+            defaultStockLocationId: r.default_stock_location_id != null ? Number(r.default_stock_location_id) : null,
+            isActive: r.is_active !== false,
+          }))
+        : [];
+
+      // 3. Per-location stock (available = qty - reserved_qty)
+      const locStockByProd = new Map<number, Array<{ locationId: number; qty: number; reservedQty: number }>>();
+      if (existingTables.has('product_location_stock') && rawProducts.length > 0) {
+        const plsRes = await sql<Record<string, unknown>>`
+          SELECT product_id, location_id, qty, COALESCE(reserved_qty, 0) AS reserved_qty
+          FROM product_location_stock
+          WHERE tenant_id = ${tenantId} AND location_id IS NOT NULL
+        `.execute(trx);
+        for (const r of plsRes.rows) {
+          const pid = Number(r.product_id);
+          const list = locStockByProd.get(pid) || [];
+          list.push({
+            locationId: Number(r.location_id),
+            qty: Number(r.qty || 0),
+            reservedQty: Number(r.reserved_qty || 0),
+          });
+          locStockByProd.set(pid, list);
         }
       }
-    }
 
-    // 4. Query suppliers
-    const suppliers = await this.db
-      .selectFrom('suppliers')
-      .select(['id', 'name', 'phone', 'metadata'])
-      .where('tenant_id', '=', tenantId)
-      .where('is_active', '=', true)
-      .execute();
-
-    const suppliersMap = new Map<number, ReorderSupplierInput>();
-    for (const s of suppliers) {
-      let leadTime: number | null = null;
-      if (s.metadata && typeof s.metadata === 'object') {
-        const md = s.metadata as Record<string, unknown>;
-        leadTime = Number(md.leadTimeDays || md.lead_time_days || null);
+      // 4. Posted sales in the analysis window (uses idx_sales_tenant_created_desc)
+      const salesMap = new Map<number, number>();
+      if (existingTables.has('sales') && existingTables.has('sale_items') && rawProducts.length > 0) {
+        const salesRes = await sql<Record<string, unknown>>`
+          SELECT si.product_id, COALESCE(SUM(si.qty), 0) AS qty_sold
+          FROM sales s
+          INNER JOIN sale_items si ON si.sale_id = s.id
+          WHERE s.tenant_id = ${tenantId}
+            AND s.status = 'posted'
+            AND s.created_at >= ${startDate}
+            AND s.created_at <= ${now}
+            AND si.product_id IS NOT NULL
+          GROUP BY si.product_id
+        `.execute(trx);
+        for (const row of salesRes.rows) {
+          salesMap.set(Number(row.product_id), Number(row.qty_sold || 0));
+        }
       }
-      suppliersMap.set(Number(s.id), {
-        id: Number(s.id),
-        name: s.name,
-        phone: s.phone,
-        leadTimeDays: leadTime && leadTime > 0 ? leadTime : null,
+
+      // 5. Sale returns in the same analysis window (subtracted for true net velocity)
+      const returnsMap = new Map<number, number>();
+      if (existingTables.has('return_documents') && existingTables.has('return_items') && rawProducts.length > 0) {
+        const retRes = await sql<Record<string, unknown>>`
+          SELECT ri.product_id, COALESCE(SUM(ri.qty), 0) AS qty_returned
+          FROM return_documents rd
+          INNER JOIN return_items ri ON ri.return_document_id = rd.id AND ri.tenant_id = rd.tenant_id
+          WHERE rd.tenant_id = ${tenantId}
+            AND rd.return_type = 'sale'
+            AND rd.created_at >= ${startDate}
+            AND rd.created_at <= ${now}
+            AND ri.product_id IS NOT NULL
+          GROUP BY ri.product_id
+        `.execute(trx);
+        for (const row of retRes.rows) {
+          returnsMap.set(Number(row.product_id), Number(row.qty_returned || 0));
+        }
+      }
+
+      // 6. Active reordering rules & open incoming purchase orders
+      const ruleMap = new Map<
+        number,
+        { minQty: number; maxQty: number; qtyMultiple: number; warehouseId: number | null }
+      >();
+      if (existingTables.has('reordering_rules') && rawProducts.length > 0) {
+        const rulesRes = await sql<Record<string, unknown>>`
+          SELECT product_id, warehouse_id, min_qty, max_qty, qty_multiple
+          FROM reordering_rules
+          WHERE tenant_id = ${tenantId} AND is_active = TRUE
+          ORDER BY id DESC
+        `.execute(trx);
+        for (const r of rulesRes.rows) {
+          const pid = Number(r.product_id);
+          if (!ruleMap.has(pid)) {
+            ruleMap.set(pid, {
+              minQty: Number(r.min_qty || 0),
+              maxQty: Number(r.max_qty || 0),
+              qtyMultiple: Math.max(1, Number(r.qty_multiple || 1)),
+              warehouseId: r.warehouse_id != null ? Number(r.warehouse_id) : null,
+            });
+          }
+        }
+      }
+
+      const incomingMap = new Map<number, number>();
+      if (
+        existingTables.has('purchase_orders') &&
+        existingTables.has('purchase_order_items') &&
+        rawProducts.length > 0
+      ) {
+        const incomingRes = await sql<Record<string, unknown>>`
+          SELECT poi.product_id,
+                 COALESCE(SUM(GREATEST(0, CAST(poi.quantity AS numeric) - CAST(poi.received_quantity AS numeric))), 0) AS incoming_qty
+          FROM purchase_orders po
+          INNER JOIN purchase_order_items poi ON poi.purchase_order_id = po.id AND poi.tenant_id = po.tenant_id
+          WHERE po.tenant_id = ${tenantId}
+            AND po.status IN (${sql.join(INCOMING_PO_STATUSES.map((s) => sql`${s}`))})
+            AND poi.product_id IS NOT NULL
+          GROUP BY poi.product_id
+        `.execute(trx);
+        for (const r of incomingRes.rows) {
+          incomingMap.set(Number(r.product_id), Number(r.incoming_qty || 0));
+        }
+      }
+
+      // 7. Packaging units (for carton rounding in warehouse pickup plans)
+      const packUnitMap = new Map<number, { name: string; multiplier: number }>();
+      if (existingTables.has('product_units') && rawProducts.length > 0) {
+        const unitsRes = await sql<Record<string, unknown>>`
+          SELECT product_id, name, multiplier, is_sale_unit_default
+          FROM product_units
+          WHERE tenant_id = ${tenantId} AND multiplier > 1
+          ORDER BY multiplier ASC
+        `.execute(trx);
+        const byProd = new Map<number, PackagingUnit[]>();
+        for (const u of unitsRes.rows) {
+          const pid = Number(u.product_id);
+          const list = byProd.get(pid) || [];
+          list.push({
+            name: String(u.name || 'كرتونة'),
+            multiplier: Number(u.multiplier || 1),
+            isSaleUnitDefault: Boolean(u.is_sale_unit_default),
+          });
+          byProd.set(pid, list);
+        }
+        for (const [pid, units] of byProd) {
+          const chosen = pickDefaultPackagingUnit(collectPackagingUnits(units));
+          if (chosen) packUnitMap.set(pid, chosen);
+        }
+      }
+
+      // 8. Indexed DISTINCT ON last supplier & last purchase cost for unassigned products (no unbounded scan!)
+      const unassignedIds = rawProducts.filter((p) => !p.supplier_id).map((p) => Number(p.id));
+      const lastPurchaseMap = new Map<number, { supplierId: number | null; unitCost: number | null }>();
+      if (unassignedIds.length > 0 && existingTables.has('purchase_items') && existingTables.has('purchases')) {
+        const lpRes = await sql<Record<string, unknown>>`
+          SELECT DISTINCT ON (pi.product_id)
+                 pi.product_id, pu.supplier_id, pi.unit_cost
+          FROM purchase_items pi
+          INNER JOIN purchases pu ON pu.id = pi.purchase_id AND pu.tenant_id = pi.tenant_id
+          WHERE pi.tenant_id = ${tenantId}
+            AND pi.product_id IN (${sql.join(unassignedIds.map((id) => sql`${id}`))})
+            AND COALESCE(pu.status, '') <> 'cancelled'
+          ORDER BY pi.product_id, pi.id DESC
+        `.execute(trx);
+        for (const r of lpRes.rows) {
+          lastPurchaseMap.set(Number(r.product_id), {
+            supplierId: r.supplier_id != null ? Number(r.supplier_id) : null,
+            unitCost: r.unit_cost != null ? Number(r.unit_cost) : null,
+          });
+        }
+      }
+
+      // 9. Active suppliers
+      const suppliersMap = new Map<number, { id: number; name: string; phone: string; leadTimeDays: number | null }>();
+      if (existingTables.has('suppliers')) {
+        const supRes = await sql<Record<string, unknown>>`
+          SELECT id, name, phone, metadata
+          FROM suppliers
+          WHERE tenant_id = ${tenantId} AND is_active = TRUE
+        `.execute(trx);
+        for (const s of supRes.rows) {
+          let leadTime: number | null = null;
+          if (s.metadata && typeof s.metadata === 'object') {
+            const md = s.metadata as Record<string, unknown>;
+            const parsed = Number(md.leadTimeDays || md.lead_time_days || 0);
+            if (Number.isFinite(parsed) && parsed > 0) leadTime = parsed;
+          }
+          suppliersMap.set(Number(s.id), {
+            id: Number(s.id),
+            name: String(s.name || ''),
+            phone: String(s.phone || ''),
+            leadTimeDays: leadTime,
+          });
+        }
+      }
+
+      const productInputs: SmartReplenishmentProductInput[] = rawProducts.map((p) => {
+        const pid = Number(p.id);
+        const lastP = lastPurchaseMap.get(pid);
+        const resolvedSupplierId = p.supplier_id ? Number(p.supplier_id) : (lastP?.supplierId ?? null);
+        const supplier = resolvedSupplierId ? suppliersMap.get(resolvedSupplierId) : undefined;
+        return {
+          productId: pid,
+          productName: String(p.name || `صنف #${pid}`),
+          barcode: p.barcode ? String(p.barcode) : null,
+          categoryName: p.category_name ? String(p.category_name) : null,
+          itemType: String(p.item_type || 'product'),
+          isActive: true,
+          globalStockQty: Number(p.stock_qty || 0),
+          globalReservedQty: Number(p.reserved_qty || 0),
+          minStockQty: Number(p.min_stock_qty || 0),
+          costPrice: Number(p.cost_price || 0),
+          lastPurchaseCost: lastP?.unitCost ?? null,
+          retailPrice: Number(p.retail_price || 0),
+          defaultLocationId: p.default_location_id != null ? Number(p.default_location_id) : null,
+          supplierId: resolvedSupplierId,
+          supplierName: supplier?.name ?? null,
+          supplierPhone: supplier?.phone ?? null,
+          supplierLeadTimeDays: supplier?.leadTimeDays ?? null,
+          locationStocks: locStockByProd.get(pid) || [],
+          reorderingRule: ruleMap.get(pid) || null,
+          incomingPoQty: incomingMap.get(pid) || 0,
+          grossSoldInWindow: salesMap.get(pid) || 0,
+          returnedInWindow: returnsMap.get(pid) || 0,
+          packUnit: packUnitMap.get(pid) || null,
+        };
       });
-    }
 
-    // 5. Map products into helper format
-    const products: ReorderProductInput[] = rawProducts.map((p) => {
-      const resolvedSupplierId = p.supplier_id ? Number(p.supplier_id) : resolvedSupplierMap.get(Number(p.id)) || null;
-      return {
-        id: Number(p.id),
-        name: p.name,
-        barcode: p.barcode,
-        stock_qty: p.stock_qty,
-        min_stock_qty: p.min_stock_qty,
-        cost_price: p.cost_price,
-        retail_price: p.retail_price,
-        supplier_id: resolvedSupplierId,
-        category_id: p.category_id ? Number(p.category_id) : null,
-        category_name: p.category_name,
-        default_location_id: p.default_location_id ? Number(p.default_location_id) : null,
-      };
+      return { productInputs, locations, branches };
     });
 
-    const result = buildReorderAnalysis(products, salesMap, suppliersMap, {
-      daysAnalysis,
-      targetCoverageDays,
+    // Run unified Single Source of Truth pure engine
+    const plan = buildSmartReplenishmentPlan(data.productInputs, data.locations, data.branches, {
+      windowDays: daysAnalysis,
+      targetCoverDays: stockTargetCoverDays,
+      purchaseTargetCoverDays: targetCoverageDays,
       defaultLeadTimeDays,
-      urgencyFilter,
       moneyDigits,
+      focusShopLocationId: shopLocationId ?? null,
     });
 
-    // 6. Optional search filter
-    if (search) {
-      const filteredSuggestions = result.allSuggestions.filter(
-        (s) => s.name.toLowerCase().includes(search) || (s.barcode && s.barcode.toLowerCase().includes(search)),
-      );
-
-      // Re-group filtered suggestions by supplier
-      const groupsMap = new Map<number | null, any>();
-      for (const item of filteredSuggestions) {
-        let group = groupsMap.get(item.supplierId);
-        if (!group) {
-          group = {
-            supplierId: item.supplierId,
-            supplierName: item.supplierName,
-            supplierPhone: item.supplierPhone,
-            leadTimeDays: item.leadTimeDays,
-            itemsCount: 0,
-            criticalCount: 0,
-            totalSuggestedQty: 0,
-            totalEstimatedCost: 0,
-            items: [],
-          };
-          groupsMap.set(item.supplierId, group);
-        }
-        group.items.push(item);
-        group.itemsCount += 1;
-        if (item.urgency === 'out_of_stock' || item.urgency === 'critical') {
-          group.criticalCount += 1;
-        }
-        group.totalSuggestedQty += item.suggestedQty;
-        group.totalEstimatedCost = roundMoney(group.totalEstimatedCost + item.estimatedTotalCost, moneyDigits);
-      }
-
-      const filteredGroups = Array.from(groupsMap.values());
-      return {
-        summary: {
-          ...result.summary,
-          suppliersCount: filteredGroups.length,
-        },
-        supplierGroups: filteredGroups,
-        allSuggestions: filteredSuggestions,
-      };
+    // Apply urgency filter on evaluated products for the Purchase Orders tab
+    let filteredPurchaseItems = plan.allEvaluatedProducts;
+    if (urgencyFilter === 'needs_reorder') {
+      filteredPurchaseItems = plan.allEvaluatedProducts.filter((i) => i.needsReorder);
+    } else if (urgencyFilter === 'out_of_stock') {
+      filteredPurchaseItems = plan.allEvaluatedProducts.filter((i) => i.urgency === 'out_of_stock');
+    } else if (urgencyFilter === 'critical') {
+      filteredPurchaseItems = plan.allEvaluatedProducts.filter((i) => i.urgency === 'critical');
+    } else if (urgencyFilter === 'warning') {
+      filteredPurchaseItems = plan.allEvaluatedProducts.filter((i) => i.urgency === 'warning');
     }
 
-    return result;
+    // Apply search filter consistently across both tabs
+    let warehouseTrips = plan.warehouseTrips;
+    if (search) {
+      filteredPurchaseItems = filteredPurchaseItems.filter(
+        (s) => s.productName.toLowerCase().includes(search) || (s.barcode && s.barcode.toLowerCase().includes(search)),
+      );
+      warehouseTrips = warehouseTrips
+        .map((trip) => {
+          const urgentItems = trip.urgentItems.filter(
+            (i) => i.productName.toLowerCase().includes(search) || i.barcode.toLowerCase().includes(search),
+          );
+          const coLoadItems = trip.coLoadItems.filter(
+            (i) => i.productName.toLowerCase().includes(search) || i.barcode.toLowerCase().includes(search),
+          );
+          return {
+            ...trip,
+            urgentItems,
+            coLoadItems,
+            totalItemsCount: urgentItems.length + coLoadItems.length,
+            totalSuggestedQty:
+              urgentItems.reduce((s, i) => s + i.suggestedQty, 0) + coLoadItems.reduce((s, i) => s + i.suggestedQty, 0),
+          };
+        })
+        .filter((trip) => trip.totalItemsCount > 0);
+    }
+
+    const urgencyRank: Record<ExternalPurchaseItem['urgency'], number> = {
+      out_of_stock: 0,
+      critical: 1,
+      warning: 2,
+      healthy: 3,
+      overstocked: 4,
+    };
+    filteredPurchaseItems.sort((a, b) => {
+      if (urgencyRank[a.urgency] !== urgencyRank[b.urgency]) return urgencyRank[a.urgency] - urgencyRank[b.urgency];
+      return (a.daysRemaining ?? 99999) - (b.daysRemaining ?? 99999);
+    });
+
+    const grouped = groupExternalPurchasesBySupplier(filteredPurchaseItems, moneyDigits);
+    const mappedGroups: SupplierReorderGroup[] = grouped.map((g) => ({
+      supplierId: g.supplierId,
+      supplierName: g.supplierName,
+      supplierPhone: g.supplierPhone,
+      leadTimeDays: g.leadTimeDays,
+      itemsCount: g.itemsCount,
+      criticalCount: g.criticalCount,
+      totalSuggestedQty: g.totalSuggestedQty,
+      totalEstimatedCost: g.totalEstimatedCost,
+      items: g.items.map(mapExternalToLegacyItem),
+    }));
+
+    const totalEstimatedProcurementCost = roundMoney(
+      mappedGroups.reduce((sum, g) => sum + g.totalEstimatedCost, 0),
+      moneyDigits,
+    );
+
+    return {
+      summary: {
+        totalMonitoredProducts: plan.summary.totalMonitoredProducts,
+        needsReorderCount: plan.summary.needsReorderCount,
+        outOfStockCount: plan.summary.outOfStockCount,
+        criticalCount: plan.summary.criticalCount,
+        warningCount: plan.summary.warningCount,
+        healthyCount: plan.summary.healthyCount,
+        overstockedCount: plan.summary.overstockedCount,
+        totalEstimatedProcurementCost,
+        suppliersCount: mappedGroups.length,
+        daysAnalysis,
+        targetCoverageDays,
+        warehouseTripsCount: warehouseTrips.length,
+        urgentTransferItemsCount: warehouseTrips.reduce((s, t) => s + t.urgentItems.length, 0),
+        coLoadTransferItemsCount: warehouseTrips.reduce((s, t) => s + t.coLoadItems.length, 0),
+        totalTransferQty: warehouseTrips.reduce((s, t) => s + t.totalSuggestedQty, 0),
+        imminentCount: plan.imminentWatch.length,
+        targetCoverDays: stockTargetCoverDays,
+      },
+      supplierGroups: mappedGroups,
+      allSuggestions: filteredPurchaseItems.map(mapExternalToLegacyItem),
+      warehouseTrips,
+      imminentWatch: plan.imminentWatch,
+      shopLocations: plan.classifiedLocations.shopLocations.map((l) => ({ id: l.id, name: l.name })),
+      reserveWarehouses: plan.classifiedLocations.reserveWarehouses.map((l) => ({ id: l.id, name: l.name })),
+    };
   }
 
+  /**
+   * Generates real Draft Purchase Orders in `purchase_orders` (`PO-YYMMDD-XXXX`) grouped by supplier,
+   * with per-tenant advisory lock + Draft Quench (skipping products already sitting in an open draft PO
+   * at the same warehouse) so `/purchases/reorder` integrates 100% with `/purchases/orders` and
+   * `ReorderingRulesService`.
+   */
   async generateDraftPurchaseOrders(
     auth: AuthContext,
     payload: GenerateDraftOrdersDto,
-  ): Promise<{ ok: boolean; count: number; createdOrders: Array<Record<string, unknown>> }> {
+  ): Promise<{
+    ok: boolean;
+    count: number;
+    skippedAlreadyInDraftCount: number;
+    createdOrders: Array<Record<string, unknown>>;
+    orders: Array<Record<string, unknown>>;
+  }> {
     const scope = requireTenantScope(auth);
     const tenantId = scope.tenantId;
+    const accountId = scope.accountId;
 
     if (!payload?.orders || !Array.isArray(payload.orders) || payload.orders.length === 0) {
       throw new AppError('يجب تحديد مورد واحد على الأقل لإنشاء أمر الشراء', 'ORDERS_REQUIRED', 400);
     }
 
-    // Resolve default receiving location if needed
-    const defaultLocationRow = await this.db
-      .selectFrom('settings')
-      .select('value')
-      .where('key', '=', 'default_receiving_location_id')
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
-    let defaultLocationId = defaultLocationRow?.value ? Number(defaultLocationRow.value) : null;
+    const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
 
-    if (!defaultLocationId) {
-      const activeLocations = await this.db
+    return this.db.transaction().execute(async (trx) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${'reorder-evaluation:' + tenantId}))`.execute(trx);
+
+      // Resolve default receiving location (excluding non-operational locations)
+      const defaultLocSetting = await trx
+        .selectFrom('settings')
+        .select('value')
+        .where('key', '=', 'default_receiving_location_id')
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      let defaultLocationId = defaultLocSetting?.value ? Number(defaultLocSetting.value) : null;
+
+      const activeLocations = await trx
         .selectFrom('stock_locations')
-        .select('id')
+        .select(['id', 'name', 'location_type'])
         .where('tenant_id', '=', tenantId)
         .where('is_active', '=', true)
-        .where((eb) => eb.or([eb('location_type', 'is', null), eb('location_type', '!=', 'in_transit')]))
+        .orderBy('id', 'asc')
         .execute();
-      if (activeLocations.length > 0) {
-        defaultLocationId = Number(activeLocations[0].id);
+
+      const operationalLocations = activeLocations.filter(
+        (l) => !NON_OPERATIONAL_LOCATION_TYPES.has(String(l.location_type || '')),
+      );
+      const locationNameMap = new Map<number, string>();
+      for (const l of operationalLocations) locationNameMap.set(Number(l.id), String(l.name || 'المخزن الرئيسي'));
+
+      if (!defaultLocationId || !locationNameMap.has(defaultLocationId)) {
+        const preferredWh =
+          operationalLocations.find((l) => l.location_type === 'internal_warehouse') ?? operationalLocations[0];
+        defaultLocationId = preferredWh ? Number(preferredWh.id) : null;
       }
-    }
 
-    const createdOrders: Array<Record<string, unknown>> = [];
+      // Draft Quench: existing open draft PO items for this tenant
+      const existingDrafts = await trx
+        .selectFrom('purchase_order_items as poi')
+        .innerJoin('purchase_orders as po', (j) =>
+          j.onRef('po.id', '=', 'poi.purchase_order_id').onRef('po.tenant_id', '=', 'poi.tenant_id'),
+        )
+        .select(['poi.product_id', 'po.warehouse_id'])
+        .where('po.tenant_id', '=', tenantId)
+        .where('po.status', '=', 'draft')
+        .execute();
 
-    for (const group of payload.orders) {
-      if (!group.supplierId || !group.items || !Array.isArray(group.items)) continue;
+      const draftKeys = new Set<string>(
+        existingDrafts.map(
+          (row) => `${Number(row.product_id)}__${row.warehouse_id != null ? Number(row.warehouse_id) : '*'}`,
+        ),
+      );
+      const hasOpenDraft = (productId: number, warehouseId: number | null): boolean =>
+        draftKeys.has(`${productId}__*`) || (warehouseId != null && draftKeys.has(`${productId}__${warehouseId}`));
 
-      const validItems = group.items.filter((i) => Number(i.qty) > 0);
-      if (validItems.length === 0) continue;
+      // Supplier lookup for denormalized PO headers
+      const supplierIds = Array.from(new Set(payload.orders.map((g) => Number(g.supplierId)).filter((id) => id > 0)));
+      const supplierRows =
+        supplierIds.length > 0
+          ? await trx
+              .selectFrom('suppliers')
+              .select(['id', 'name', 'phone'])
+              .where('tenant_id', '=', tenantId)
+              .where('id', 'in', supplierIds)
+              .execute()
+          : [];
+      const supplierMap = new Map<number, { name: string; phone: string | null }>();
+      for (const s of supplierRows) {
+        supplierMap.set(Number(s.id), { name: String(s.name || `مورد #${s.id}`), phone: s.phone || null });
+      }
 
-      const purchaseItems = validItems.map((item) => ({
-        productId: Number(item.productId),
-        qty: Number(item.qty),
-        cost: Number(item.cost || 0),
-        name: item.name,
-        locationId: group.locationId || defaultLocationId || undefined,
-      }));
+      const tenantTz = await getTenantTimezone(trx, tenantId);
+      const createdOrders: Array<Record<string, unknown>> = [];
+      let skippedAlreadyInDraftCount = 0;
 
-      const purchaseDto = {
-        supplierId: Number(group.supplierId),
-        paymentType: 'credit' as const,
-        lifecycleStatus: 'purchase_order',
-        locationId: group.locationId || defaultLocationId || undefined,
-        note: group.notes || payload.notes || 'مسودة أمر شراء ذكية - مقترح إعادة الطلب التلقائي',
-        items: purchaseItems,
-      };
+      for (const group of payload.orders) {
+        if (!group.supplierId || !Array.isArray(group.items)) continue;
+        const warehouseId = group.locationId || defaultLocationId || null;
+        const warehouseName = warehouseId
+          ? locationNameMap.get(warehouseId) || `مخزن #${warehouseId}`
+          : 'المخزن الرئيسي';
 
-      try {
-        const res = await this.writeService.createPurchase(purchaseDto, auth);
-        const purchase = (res as any)?.purchase;
-        if (purchase) {
-          createdOrders.push({
-            id: purchase.id,
-            docNo: purchase.docNo,
-            supplierId: purchase.supplierId,
-            supplierName: purchase.supplierName,
-            total: purchase.total,
-            itemsCount: validItems.length,
-            status: purchase.status,
-            lifecycleStatus: purchase.lifecycleStatus,
+        const validItems: Array<{ productId: number; name: string; qty: number; unitCost: number; total: number }> = [];
+        for (const rawItem of group.items) {
+          const productId = Number(rawItem.productId);
+          const qty = Number(rawItem.qty ?? rawItem.quantity ?? 0);
+          if (productId <= 0 || qty <= 0) continue;
+
+          if (hasOpenDraft(productId, warehouseId)) {
+            skippedAlreadyInDraftCount += 1;
+            continue;
+          }
+
+          const unitCost = Number(rawItem.cost ?? rawItem.costPrice ?? 0);
+          const total = roundMoney(qty * unitCost, moneyDigits);
+          validItems.push({
+            productId,
+            name: String(rawItem.name || rawItem.productName || `صنف #${productId}`),
+            qty,
+            unitCost,
+            total,
           });
+          draftKeys.add(`${productId}__${warehouseId ?? '*'}`);
         }
-      } catch (err: any) {
-        console.error(`Failed to generate purchase order for supplier ${group.supplierId}:`, err);
-        throw new AppError(
-          `فشل إنشاء أمر الشراء للمورد #${group.supplierId}: ${err?.message || 'خطأ غير متوقع'}`,
-          'GENERATE_PURCHASE_ORDER_FAILED',
-          400,
-        );
-      }
-    }
 
-    return {
-      ok: true,
-      count: createdOrders.length,
-      createdOrders,
-    };
+        if (validItems.length === 0) continue;
+
+        const supplierInfo = supplierMap.get(Number(group.supplierId)) ?? {
+          name: `مورد #${group.supplierId}`,
+          phone: null,
+        };
+        const subtotal = roundMoney(
+          validItems.reduce((sum, it) => sum + it.total, 0),
+          moneyDigits,
+        );
+        // Fixed note/notes mismatch: accept both `group.note` (sent by SmartReorderPage) and `group.notes`
+        const resolvedNote =
+          String(group.note || group.notes || payload.notes || '').trim() ||
+          'مسودة أمر شراء ذكية - مقترح إعادة الطلب الذكي';
+
+        const insertedOrder = await trx
+          .insertInto('purchase_orders')
+          .values({
+            tenant_id: tenantId,
+            account_id: accountId,
+            order_number: `PO-TMP-${randomUUID()}`,
+            supplier_id: Number(group.supplierId),
+            supplier_name: supplierInfo.name,
+            supplier_phone: supplierInfo.phone,
+            warehouse_id: warehouseId,
+            warehouse_name: warehouseName,
+            subtotal,
+            tax_amount: 0,
+            discount_amount: 0,
+            total_amount: subtotal,
+            status: 'draft',
+            notes: resolvedNote,
+            created_by: auth.userId ? Number(auth.userId) : null,
+          })
+          .returningAll()
+          .executeTakeFirstOrThrow();
+
+        const orderNumber = formatDailyDocumentNumber('PO', Number(insertedOrder.id), new Date(), 4, tenantTz);
+        await trx
+          .updateTable('purchase_orders')
+          .set({ order_number: orderNumber })
+          .where('id', '=', Number(insertedOrder.id))
+          .where('tenant_id', '=', tenantId)
+          .execute();
+
+        for (const item of validItems) {
+          await trx
+            .insertInto('purchase_order_items')
+            .values({
+              tenant_id: tenantId,
+              account_id: accountId,
+              purchase_order_id: Number(insertedOrder.id),
+              product_id: item.productId,
+              product_name: item.name,
+              quantity: item.qty,
+              received_quantity: 0,
+              unit_cost: item.unitCost,
+              tax_rate: 0,
+              discount: 0,
+              total: item.total,
+              notes: resolvedNote,
+            })
+            .execute();
+        }
+
+        createdOrders.push({
+          id: Number(insertedOrder.id),
+          docNo: orderNumber,
+          orderNumber,
+          supplierId: Number(group.supplierId),
+          supplierName: supplierInfo.name,
+          total: subtotal,
+          itemsCount: validItems.length,
+          status: 'draft',
+          lifecycleStatus: 'purchase_order',
+        });
+      }
+
+      return {
+        ok: true,
+        count: createdOrders.length,
+        skippedAlreadyInDraftCount,
+        createdOrders,
+        orders: createdOrders,
+      };
+    });
   }
 }

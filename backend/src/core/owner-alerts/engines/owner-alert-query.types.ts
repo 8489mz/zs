@@ -91,6 +91,10 @@ export interface DailyDigestData {
   shiftVarianceTotal: number;
   shiftShortageTotal: number;
   shiftOverageTotal: number;
+  /** Aggregated today's stock transfers (0 N+1) + overdue in-transit transfers count. */
+  transfersTodayCount?: number;
+  transfersTodayTotalQty?: number;
+  overdueInTransitCount?: number;
 }
 
 export interface MorningBriefData {

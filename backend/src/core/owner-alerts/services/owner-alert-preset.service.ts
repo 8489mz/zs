@@ -12,6 +12,7 @@ import { invalidateTenantSettingsMapCache } from '../../../common/utils/tenant-s
 import type { ApplySilentMonitoringPresetDto } from '../dto/owner-alerts.dto';
 import type { SilentPresetPreviousSnapshot } from '../engines/owner-alert-rules.engine';
 import { formatPresetChangeAlert } from '../engines/owner-alert-formatter.engine';
+import { filterOwnerRecipients } from '../engines/owner-alert-prefs.engine';
 import { OwnerAlertManagementService } from './owner-alert-management.service';
 import { OwnerAlertSettingsCacheService } from './owner-alert-settings-cache.service';
 import { OwnerAlertEmitterService } from './owner-alert-emitter.service';
@@ -247,16 +248,19 @@ export class OwnerAlertPresetService {
           occurredAt: now,
         },
       );
-      await this.emitter.fanOutOutboxRows(trx, {
-        tenantId: scope.tenantId,
-        accountId: scope.accountId,
-        recipients: bundle.activeRecipients,
-        eventType: 'preset_applied',
-        severity: 'info',
-        baseDedupeKey: `preset:apply:${now.getTime()}`,
-        messageHtml: html,
-        payloadJson: { discountHardCapPct, cashRefundHardCap, manualDiscountAlertPct, returnAlertThreshold },
-      });
+      const ownerRecipients = filterOwnerRecipients(bundle.activeRecipients);
+      if (ownerRecipients.length > 0) {
+        await this.emitter.fanOutOutboxRows(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          recipients: ownerRecipients,
+          eventType: 'preset_applied',
+          severity: 'info',
+          baseDedupeKey: `preset:apply:${now.getTime()}`,
+          messageHtml: html,
+          payloadJson: { discountHardCapPct, cashRefundHardCap, manualDiscountAlertPct, returnAlertThreshold },
+        });
+      }
     });
 
     invalidateTenantSettingsMapCache(scope.tenantId);
@@ -317,7 +321,8 @@ export class OwnerAlertPresetService {
         .where('tenant_id', '=', scope.tenantId)
         .execute();
 
-      if (bundle.activeRecipients.length > 0) {
+      const ownerRecipients = filterOwnerRecipients(bundle.activeRecipients);
+      if (ownerRecipients.length > 0) {
         const html = formatPresetChangeAlert(
           {
             actorName: auth.username,
@@ -338,7 +343,7 @@ export class OwnerAlertPresetService {
         await this.emitter.fanOutOutboxRows(trx, {
           tenantId: scope.tenantId,
           accountId: scope.accountId,
-          recipients: bundle.activeRecipients,
+          recipients: ownerRecipients,
           eventType: 'preset_applied',
           severity: 'info',
           baseDedupeKey: `preset:revert:${now.getTime()}`,

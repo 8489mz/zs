@@ -42,6 +42,14 @@ export interface OwnerAlertSettingsModel {
   workHoursEnd: string;
   zeroSaleGapEnabled: boolean;
   zeroSaleGapMinutes: number;
+  stockReplenishAlertEnabled: boolean;
+  stockPurchaseAlertEnabled: boolean;
+  stockImminentAlertEnabled: boolean;
+  stockZeroFastAlertEnabled: boolean;
+  stockAlertTimeAm: string;
+  stockAlertTimePm: string | null;
+  stockImminentDaysThreshold: number;
+  stockTargetCoverDays: number;
 }
 
 export interface SilentPresetPreviousSnapshot {
@@ -90,6 +98,14 @@ export const DEFAULT_OWNER_ALERT_SETTINGS: OwnerAlertSettingsModel = {
   workHoursEnd: '23:59',
   zeroSaleGapEnabled: false,
   zeroSaleGapMinutes: 150,
+  stockReplenishAlertEnabled: false,
+  stockPurchaseAlertEnabled: false,
+  stockImminentAlertEnabled: false,
+  stockZeroFastAlertEnabled: false,
+  stockAlertTimeAm: '10:00',
+  stockAlertTimePm: '15:00',
+  stockImminentDaysThreshold: 5,
+  stockTargetCoverDays: 4,
 };
 
 export interface ManualDiscountEvaluation {

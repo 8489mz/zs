@@ -65,7 +65,15 @@ export function addDaysToDateKey(dateKey: string, days: number): string {
   return base.toISOString().slice(0, 10);
 }
 
-export type ScheduledItemKind = 'daily_digest' | 'morning_brief' | 'weekly_pulse' | 'late_shift_open' | 'zero_sale_gap';
+export type ScheduledItemKind =
+  | 'daily_digest'
+  | 'morning_brief'
+  | 'weekly_pulse'
+  | 'late_shift_open'
+  | 'zero_sale_gap'
+  | 'stock_radar_am'
+  | 'stock_radar_pm'
+  | 'stock_zero_fast';
 
 export interface DueScheduledItem {
   kind: ScheduledItemKind;
@@ -83,7 +91,9 @@ function reportDue(clock: LocalClock, targetHhmm: string): boolean {
 
 export function isWithinWorkingHours(settings: OwnerAlertSettingsModel, clock: LocalClock): boolean {
   if (!settings.workingDays.includes(clock.dow)) return false;
-  return clock.minutes >= hhmmToMinutes(settings.expectedOpenTime) && clock.minutes <= hhmmToMinutes(settings.workHoursEnd);
+  return (
+    clock.minutes >= hhmmToMinutes(settings.expectedOpenTime) && clock.minutes <= hhmmToMinutes(settings.workHoursEnd)
+  );
 }
 
 /**
@@ -118,6 +128,17 @@ export function computeDueScheduledItems(settings: OwnerAlertSettingsModel, cloc
   if (settings.zeroSaleGapEnabled && isWithinWorkingHours(settings, clock)) {
     due.push({ kind: 'zero_sale_gap', dedupeBase: `zero_sale_gap:${clock.dateKey}` });
   }
+  const anyStockDigestEnabled =
+    settings.stockReplenishAlertEnabled || settings.stockPurchaseAlertEnabled || settings.stockImminentAlertEnabled;
+  if (anyStockDigestEnabled && settings.stockAlertTimeAm && reportDue(clock, settings.stockAlertTimeAm)) {
+    due.push({ kind: 'stock_radar_am', dedupeBase: `stock_radar:${clock.dateKey}:am` });
+  }
+  if (anyStockDigestEnabled && settings.stockAlertTimePm && reportDue(clock, settings.stockAlertTimePm)) {
+    due.push({ kind: 'stock_radar_pm', dedupeBase: `stock_radar:${clock.dateKey}:pm` });
+  }
+  if (settings.stockZeroFastAlertEnabled && isWithinWorkingHours(settings, clock)) {
+    due.push({ kind: 'stock_zero_fast', dedupeBase: `stock_zero_fast:${clock.dateKey}` });
+  }
   return due;
 }
 
@@ -136,7 +157,8 @@ export function evaluateZeroSaleGap(
   thresholdMinutes: number,
   now: Date,
 ): ZeroGapDecision {
-  const anchorAt = shift.lastSaleAt && shift.lastSaleAt.getTime() >= shift.openedAt.getTime() ? shift.lastSaleAt : shift.openedAt;
+  const anchorAt =
+    shift.lastSaleAt && shift.lastSaleAt.getTime() >= shift.openedAt.getTime() ? shift.lastSaleAt : shift.openedAt;
   const gapMinutes = Math.max(0, Math.floor((now.getTime() - anchorAt.getTime()) / 60_000));
   return {
     shouldAlert: gapMinutes >= Math.max(1, thresholdMinutes),
@@ -150,6 +172,7 @@ export function evaluateZeroSaleGap(
 export const SCHEDULER_MIN_DELAY_MS = 30_000;
 export const SCHEDULER_MAX_DELAY_MS = 5 * 60_000;
 const ZERO_GAP_POLL_MS = 60_000;
+export const STOCK_ZERO_FAST_POLL_MS = 30 * 60_000;
 
 /**
  * How long until this tenant needs another look. Keeps the per-tick work tiny: a tenant whose next
@@ -163,14 +186,30 @@ export function computeNextCheckDelayMs(settings: OwnerAlertSettingsModel, clock
   if (settings.zeroSaleGapEnabled && isWithinWorkingHours(settings, clock)) {
     delayMs = Math.min(delayMs, ZERO_GAP_POLL_MS);
   }
+  const anyStockDigestEnabled =
+    settings.stockReplenishAlertEnabled || settings.stockPurchaseAlertEnabled || settings.stockImminentAlertEnabled;
   const targets: Array<{ enabled: boolean; hhmm: string; dayOk: boolean }> = [
     { enabled: settings.dailyDigestEnabled, hhmm: settings.dailyDigestTime, dayOk: true },
     { enabled: settings.morningBriefEnabled, hhmm: settings.morningBriefTime, dayOk: true },
-    { enabled: settings.weeklyPulseEnabled, hhmm: settings.weeklyPulseTime, dayOk: clock.dow === settings.weeklyPulseDay },
+    {
+      enabled: settings.weeklyPulseEnabled,
+      hhmm: settings.weeklyPulseTime,
+      dayOk: clock.dow === settings.weeklyPulseDay,
+    },
     {
       enabled: settings.lateShiftOpenEnabled,
       hhmm: settings.expectedOpenTime,
       dayOk: settings.workingDays.includes(clock.dow),
+    },
+    {
+      enabled: anyStockDigestEnabled && Boolean(settings.stockAlertTimeAm),
+      hhmm: settings.stockAlertTimeAm,
+      dayOk: true,
+    },
+    {
+      enabled: anyStockDigestEnabled && Boolean(settings.stockAlertTimePm),
+      hhmm: settings.stockAlertTimePm || '15:00',
+      dayOk: true,
     },
   ];
   for (const t of targets) {

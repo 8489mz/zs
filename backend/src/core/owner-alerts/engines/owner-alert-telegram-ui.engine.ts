@@ -1,9 +1,11 @@
 import { escapeHtml } from '../../../common/utils/escape-html';
 import {
   OWNER_ALERT_PREF_META,
+  isPrefAllowedForRole,
   isPrefEnabled,
   type OwnerAlertPrefKey,
   type OwnerAlertPrefs,
+  type OwnerAlertRecipientRole,
 } from './owner-alert-prefs.engine';
 import type { OwnerAlertSettingsModel } from './owner-alert-rules.engine';
 import type { OwnerAlertQueryType, ChatRecipientContext } from '../services/owner-alert-query-cache.service';
@@ -13,6 +15,8 @@ export const TG_BTN_SALES_TODAY = '📊 مبيعات اليوم';
 export const TG_BTN_CASH_SHIFT = '💵 الخزنة والوردية';
 export const TG_BTN_RADAR_TODAY = '🚨 رادار اليوم';
 export const TG_BTN_STOCK_LOW = '📦 نواقص المخزن';
+export const TG_BTN_WAREHOUSE_LOAD = '📦 كشف التحميل للمحل';
+export const TG_BTN_PURCHASE_STOCK = '📦 النواقص والمشتريات';
 export const TG_BTN_CREDIT_SUPPLIERS = '💳 الآجل والموردين';
 export const TG_BTN_MY_PREFS = '⚙️ إشعاراتي';
 export const TG_BTN_SWITCH_BRANCH = '🏢 تبديل الفرع';
@@ -22,6 +26,8 @@ const BUTTON_TO_QUERY: Record<string, OwnerAlertQueryType> = {
   [TG_BTN_CASH_SHIFT]: 'cash_shift',
   [TG_BTN_RADAR_TODAY]: 'radar_today',
   [TG_BTN_STOCK_LOW]: 'stock_low',
+  [TG_BTN_WAREHOUSE_LOAD]: 'stock_low',
+  [TG_BTN_PURCHASE_STOCK]: 'stock_low',
   [TG_BTN_CREDIT_SUPPLIERS]: 'credit_suppliers',
 };
 
@@ -35,13 +41,27 @@ export function isValidQueryType(value: string): value is OwnerAlertQueryType {
   return VALID_QUERY_TYPES.has(value);
 }
 
-/** Persistent Reply Keyboard attached on `/start` link success and `/menu`. */
-export function buildMainReplyKeyboard(hasMultipleBranches: boolean): TelegramReplyMarkup {
-  const rows: Array<Array<{ text: string }>> = [
-    [{ text: TG_BTN_SALES_TODAY }, { text: TG_BTN_CASH_SHIFT }],
-    [{ text: TG_BTN_RADAR_TODAY }, { text: TG_BTN_STOCK_LOW }],
-    [{ text: TG_BTN_CREDIT_SUPPLIERS }, { text: TG_BTN_MY_PREFS }],
-  ];
+/** Role-aware persistent Reply Keyboard attached on `/start` link success and `/menu`. */
+export function buildMainReplyKeyboard(
+  hasMultipleBranches: boolean,
+  role: OwnerAlertRecipientRole = 'owner',
+): TelegramReplyMarkup {
+  let rows: Array<Array<{ text: string }>>;
+
+  if (role === 'warehouse_keeper') {
+    // Strictly operational warehouse pickup sheet ONLY — zero financial/sales/prefs buttons
+    rows = [[{ text: TG_BTN_WAREHOUSE_LOAD }]];
+  } else if (role === 'purchasing_officer') {
+    // Strictly purchasing shortages + scoped prefs ONLY — zero sales/cash/radar/credit buttons
+    rows = [[{ text: TG_BTN_PURCHASE_STOCK }, { text: TG_BTN_MY_PREFS }]];
+  } else {
+    rows = [
+      [{ text: TG_BTN_SALES_TODAY }, { text: TG_BTN_CASH_SHIFT }],
+      [{ text: TG_BTN_RADAR_TODAY }, { text: TG_BTN_STOCK_LOW }],
+      [{ text: TG_BTN_CREDIT_SUPPLIERS }, { text: TG_BTN_MY_PREFS }],
+    ];
+  }
+
   if (hasMultipleBranches) {
     rows.push([{ text: TG_BTN_SWITCH_BRANCH }]);
   }
@@ -59,26 +79,29 @@ export function buildQueryRefreshMarkup(queryType: OwnerAlertQueryType): { inlin
   };
 }
 
-/** Inline preferences menu: grouped clearly with ✅/❌ per key + locked security_tamper row. */
+/** Role-filtered inline preferences menu: only exposes switches allowed for this recipient's role. */
 export function buildPrefsInlineMarkup(
   recipientId: number,
   settings: OwnerAlertSettingsModel,
   prefs: OwnerAlertPrefs | null | undefined,
+  role: OwnerAlertRecipientRole = 'owner',
 ): { inline_keyboard: TelegramInlineButton[][] } {
   const rows: TelegramInlineButton[][] = [];
-  const groups: Array<{ id: 'fraud' | 'shift' | 'reports' | 'ops'; header: string }> = [
+  const groups: Array<{ id: 'fraud' | 'shift' | 'reports' | 'ops' | 'stock'; header: string }> = [
     { id: 'fraud', header: '── تنبيهات كشف التلاعب ──' },
     { id: 'shift', header: '── الورديات والخزنة ──' },
     { id: 'reports', header: '── التقارير المجدولة ──' },
     { id: 'ops', header: '── تنبيهات التشغيل الذكية ──' },
+    { id: 'stock', header: '── تنبيهات المخزون والإمداد ──' },
   ];
 
   for (const grp of groups) {
+    const items = OWNER_ALERT_PREF_META.filter((m) => m.group === grp.id && isPrefAllowedForRole(role, m.key));
+    if (items.length === 0) continue;
     rows.push([{ text: grp.header, callback_data: 'p:noop' }]);
-    const items = OWNER_ALERT_PREF_META.filter((m) => m.group === grp.id);
     for (let i = 0; i < items.length; i += 2) {
       const pair = items.slice(i, i + 2).map((item) => {
-        const on = isPrefEnabled(settings, prefs, item.key);
+        const on = isPrefEnabled(settings, prefs, item.key, role);
         return {
           text: `${on ? '✅' : '❌'} ${item.labelAr}`,
           callback_data: `p:t:${recipientId}:${item.key}`,
@@ -88,20 +111,29 @@ export function buildPrefsInlineMarkup(
     }
   }
 
-  // Always show locked tamper-protection notice (non-disableable)
-  rows.push([{ text: '🔒 تنبيه التخريب الصامت (مقفول أمنياً)', callback_data: 'p:locked' }]);
+  // Only show locked tamper-protection notice to owners
+  if (role === 'owner') {
+    rows.push([{ text: '🔒 تنبيه التخريب الصامت (مقفول أمنياً)', callback_data: 'p:locked' }]);
+  }
   return { inline_keyboard: rows };
 }
 
-export function buildPrefsMenuText(businessName: string, recipientLabel: string): string {
-  return [
+export function buildPrefsMenuText(
+  businessName: string,
+  recipientLabel: string,
+  role: OwnerAlertRecipientRole = 'owner',
+): string {
+  const lines = [
     '<b>⚙️ إعدادات إشعاراتي — رادار المالك</b>',
     `<b>المنشأة:</b> ${escapeHtml(businessName)}`,
     `<b>الجهاز:</b> ${escapeHtml(recipientLabel)}`,
     '━━━━━━━━━━━━━━━━━',
     'اضغط على أي تنبيه لتفعيله (✅) أو إيقافه (❌) لهذا الجهاز فقط.',
-    '<i>ملاحظة: تنبيه التخريب الصامت (تعديل قواعد الحماية) مقفول أمنياً ولا يمكن تعطيله أبداً.</i>',
-  ].join('\n');
+  ];
+  if (role === 'owner') {
+    lines.push('<i>ملاحظة: تنبيه التخريب الصامت (تعديل قواعد الحماية) مقفول أمنياً ولا يمكن تعطيله أبداً.</i>');
+  }
+  return lines.join('\n');
 }
 
 export function buildBranchSwitcherMarkup(

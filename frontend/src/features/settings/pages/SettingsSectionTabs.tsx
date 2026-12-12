@@ -64,7 +64,7 @@ export function SettingsSectionTabs({ currentSection, currentUserRole }: { curre
 
   const activeSectionKey =
     currentSection === 'marketplaces' ? 'storefront' :
-    currentSection === 'daily-digest' ? 'whatsapp' :
+    currentSection === 'daily-digest' ? 'owner-alerts' :
     currentSection;
 
   useEffect(() => {

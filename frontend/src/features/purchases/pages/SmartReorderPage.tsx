@@ -10,26 +10,31 @@ import {
   SupplierReorderGroup,
   GenerateDraftOrdersPayload,
 } from '@/features/purchases/api/purchases.api';
-import { CheckCircleIcon } from '@/shared/components/icons/AppIcons';
+import { CheckCircleIcon, TruckIcon, ShoppingCartIcon } from '@/shared/components/icons/AppIcons';
 import { SmartReorderStats } from '../components/smart-reorder/SmartReorderStats';
 import { SmartReorderFilters } from '../components/smart-reorder/SmartReorderFilters';
 import { SmartReorderSupplierGroupCard } from '../components/smart-reorder/SmartReorderSupplierGroupCard';
 import { SmartReorderConfirmModal } from '../components/smart-reorder/SmartReorderConfirmModal';
 import { SmartReorderSuccessModal } from '../components/smart-reorder/SmartReorderSuccessModal';
+import { SmartReorderTransfersTab } from '../components/smart-reorder/SmartReorderTransfersTab';
 import { PurchasesNavTabs } from '../components/PurchasesNavTabs';
 
 export function SmartReorderPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
-  // Filters state
-  const [daysAnalysis, setDaysAnalysis] = useState<number>(30);
+  // Active tab: Internal warehouse pickup plans vs External supplier purchase orders
+  const [activeTab, setActiveTab] = useState<'transfers' | 'purchases'>('transfers');
+
+  // Filters state (aligned with unified engine defaults: 14d velocity, 4d shop cover)
+  const [daysAnalysis, setDaysAnalysis] = useState<number>(14);
   const [targetCoverageDays, setTargetCoverageDays] = useState<number>(30);
+  const [stockTargetCoverDays, setStockTargetCoverDays] = useState<number>(4);
   const [defaultLeadTimeDays, setDefaultLeadTimeDays] = useState<number>(3);
   const [urgencyFilter, setUrgencyFilter] = useState<'all' | 'needs_reorder' | 'out_of_stock' | 'critical' | 'warning'>('needs_reorder');
   const [search, setSearch] = useState<string>('');
 
-  // Overridden quantities & selection states
+  // Overridden quantities & selection states (purchases tab)
   const [customQuantities, setCustomQuantities] = useState<Record<number, number>>({});
   const [selectedProductIds, setSelectedProductIds] = useState<Record<number, boolean>>({});
 
@@ -37,22 +42,36 @@ export function SmartReorderPage() {
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
   const [targetSupplierForOrder, setTargetSupplierForOrder] = useState<SupplierReorderGroup | null>(null);
   const [batchNote, setBatchNote] = useState<string>('مسودة أمر شراء - مقترح إعادة الطلب الذكي');
-  const [createdOrdersResult, setCreatedOrdersResult] = useState<Array<{
-    id: number;
-    docNo?: string;
-    supplierId: number;
-    supplierName?: string;
-    total: number;
-    itemsCount: number;
-  }> | null>(null);
+  const [createdOrdersResult, setCreatedOrdersResult] = useState<{
+    orders: Array<{
+      id: number;
+      docNo?: string;
+      orderNumber?: string;
+      supplierId: number;
+      supplierName?: string;
+      total: number;
+      itemsCount: number;
+    }>;
+    skippedAlreadyInDraftCount: number;
+  } | null>(null);
 
-  // Fetch suggestions
+  // Fetch unified suggestions (internal trips + external supplier POs)
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['purchases', 'reorder-suggestions', daysAnalysis, targetCoverageDays, defaultLeadTimeDays, urgencyFilter, search],
+    queryKey: [
+      'purchases',
+      'reorder-suggestions',
+      daysAnalysis,
+      targetCoverageDays,
+      stockTargetCoverDays,
+      defaultLeadTimeDays,
+      urgencyFilter,
+      search,
+    ],
     queryFn: () =>
       purchasesApi.getReorderSuggestions({
         daysAnalysis,
         targetCoverageDays,
+        stockTargetCoverDays,
         defaultLeadTimeDays,
         urgencyFilter,
         search,
@@ -61,6 +80,8 @@ export function SmartReorderPage() {
 
   const summary = data?.summary;
   const supplierGroups = data?.supplierGroups || [];
+  const warehouseTrips = data?.warehouseTrips || [];
+  const reserveWarehousesCount = data?.reserveWarehouses?.length ?? 0;
 
   const getEffectiveQty = (item: ReorderItemSuggestion): number => {
     if (customQuantities[item.productId] !== undefined) {
@@ -69,7 +90,9 @@ export function SmartReorderPage() {
     return item.suggestedQty;
   };
 
+  // Never silently auto-select items that have no supplier assigned
   const isItemSelected = (item: ReorderItemSuggestion): boolean => {
+    if (!item.supplierId) return false;
     if (selectedProductIds[item.productId] !== undefined) {
       return selectedProductIds[item.productId];
     }
@@ -84,6 +107,7 @@ export function SmartReorderPage() {
   };
 
   const handleToggleSupplier = (group: SupplierReorderGroup, currentAllSelected: boolean) => {
+    if (!group.supplierId) return;
     const nextState = !currentAllSelected;
     setSelectedProductIds((prev) => {
       const updated = { ...prev };
@@ -102,11 +126,14 @@ export function SmartReorderPage() {
     }));
   };
 
-  // Generate mutation
+  // Generate draft POs mutation (writes to `purchase_orders` table with Draft Quench)
   const generateMutation = useMutation({
     mutationFn: (payload: GenerateDraftOrdersPayload) => purchasesApi.generateDraftOrders(payload),
     onSuccess: (result) => {
-      setCreatedOrdersResult(result.orders || result.createdOrders);
+      setCreatedOrdersResult({
+        orders: result.orders || result.createdOrders || [],
+        skippedAlreadyInDraftCount: result.skippedAlreadyInDraftCount ?? 0,
+      });
       setShowConfirmModal(false);
       queryClient.invalidateQueries({ queryKey: ['purchases'] });
     },
@@ -114,18 +141,17 @@ export function SmartReorderPage() {
 
   const selectedOrdersPayload = useMemo<GenerateDraftOrdersPayload>(() => {
     const groupsToProcess = targetSupplierForOrder ? [targetSupplierForOrder] : supplierGroups;
-
     const orders: GenerateDraftOrdersPayload['orders'] = [];
 
     groupsToProcess.forEach((group) => {
       if (!group.supplierId) return;
-
       const selectedItems = group.items.filter((item) => isItemSelected(item));
       if (selectedItems.length === 0) return;
 
       orders.push({
         supplierId: group.supplierId,
         note: batchNote,
+        notes: batchNote,
         items: selectedItems.map((item) => ({
           productId: item.productId,
           qty: getEffectiveQty(item),
@@ -138,19 +164,25 @@ export function SmartReorderPage() {
       });
     });
 
-    return { orders };
+    return { orders, notes: batchNote };
   }, [supplierGroups, targetSupplierForOrder, selectedProductIds, customQuantities, batchNote]);
 
-  const totalSelectedItemsCount = useMemo(() => {
-    return selectedOrdersPayload.orders.reduce((acc, ord) => acc + ord.items.length, 0);
-  }, [selectedOrdersPayload]);
+  const totalSelectedItemsCount = useMemo(
+    () => selectedOrdersPayload.orders.reduce((acc, ord) => acc + ord.items.length, 0),
+    [selectedOrdersPayload],
+  );
 
-  const totalSelectedCost = useMemo(() => {
-    return selectedOrdersPayload.orders.reduce((acc, ord) => {
-      const ordSum = ord.items.reduce((sum, item) => sum + (item.qty || (item as any).quantity || 0) * (item.cost || (item as any).costPrice || 0), 0);
-      return acc + ordSum;
-    }, 0);
-  }, [selectedOrdersPayload]);
+  const totalSelectedCost = useMemo(
+    () =>
+      selectedOrdersPayload.orders.reduce((acc, ord) => {
+        const ordSum = ord.items.reduce(
+          (sum, item) => sum + (item.qty || item.quantity || 0) * (item.cost || item.costPrice || 0),
+          0,
+        );
+        return acc + ordSum;
+      }, 0),
+    [selectedOrdersPayload],
+  );
 
   const handleOpenSupplierConfirm = (group: SupplierReorderGroup) => {
     setTargetSupplierForOrder(group);
@@ -167,13 +199,30 @@ export function SmartReorderPage() {
     generateMutation.mutate(selectedOrdersPayload);
   };
 
+  const tabButtonStyle = (isActive: boolean) => ({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '9px 18px',
+    borderRadius: '10px',
+    border: `1px solid ${isActive ? '#170e5e' : '#e2e8f0'}`,
+    background: isActive ? '#170e5e' : '#f8fafc',
+    color: isActive ? '#ffffff' : '#334155',
+    fontSize: '13px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    boxSizing: 'border-box' as const,
+  });
+
   return (
     <div className="page-stack page-shell purchases-workspace smart-reorder-workspace" dir="rtl">
       <main className="document-prototype-column" style={{ paddingBottom: '32px' }}>
-        {/* 1. Header */}
         <PageHeader
-          title={t('purchases.smart_reorder_page.s0', "مقترح إعادة الطلب والتوريد الذكي")}
-          description={t('purchases.smart_reorder_page.s1', "حساب نقطة إعادة الطلب وتوليد مسودات أوامر شراء مجمعة تلقائياً حسب الموردين استناداً إلى سرعة الاستهلاك وأيام التغطية.")}
+          title={t('purchases.smart_reorder_page.s0', 'مركز الإمداد وإعادة الطلب الذكي')}
+          description={t(
+            'purchases.smart_reorder_page.s1',
+            'توجيه السحب الداخلي من المخازن للمحل (كشوف التحميل + Smart Co-Load) وتوليد مسودات أوامر الشراء للموردين بنفس معادلات رادار المالك.',
+          )}
           badge={
             <span className="nav-pill">
               {summary?.outOfStockCount ? `${summary.outOfStockCount} صنف نافد` : `${summary?.totalMonitoredProducts || 0} صنف مراقب`}
@@ -181,18 +230,20 @@ export function SmartReorderPage() {
           }
           actions={
             <div className="actions compact-actions">
-              <Button
-                variant="primary"
-                onClick={handleOpenAllConfirm}
-                disabled={isLoading || totalSelectedItemsCount === 0 || generateMutation.isPending}
-              >
-                {t('purchases.smart_reorder_page.s2', "توليد أوامر شراء لجميع المحددين (")}{totalSelectedItemsCount})
-              </Button>
+              {activeTab === 'purchases' ? (
+                <Button
+                  variant="primary"
+                  onClick={handleOpenAllConfirm}
+                  disabled={isLoading || totalSelectedItemsCount === 0 || generateMutation.isPending}
+                >
+                  {t('purchases.smart_reorder_page.s2', 'توليد أوامر شراء لجميع المحددين (')}{totalSelectedItemsCount})
+                </Button>
+              ) : null}
               <Button variant="secondary" onClick={() => void refetch()} disabled={isLoading}>
-                {t('purchases.smart_reorder_page.s3', "تحديث التحليل")}
+                {t('purchases.smart_reorder_page.s3', 'تحديث التحليل')}
               </Button>
-              <Link to="/purchases">
-                <Button variant="secondary">{t('purchases.smart_reorder_page.s4', "سجل المشتريات")}</Button>
+              <Link to="/purchases/orders">
+                <Button variant="secondary">سجل أوامر الشراء (PO)</Button>
               </Link>
             </div>
           }
@@ -200,32 +251,92 @@ export function SmartReorderPage() {
 
         <PurchasesNavTabs currentTab="reorder" />
 
-        {/* 2. KPI Summary Cards */}
+        {/* Unified 2-Tab Bar (Zero Tab-Flicker Standard: uniform fontWeight 600, no transitions) */}
+        <div
+          role="tablist"
+          aria-label="أقسام الإمداد وإعادة الطلب"
+          style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '14px', marginBottom: '12px' }}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'transfers'}
+            onClick={() => setActiveTab('transfers')}
+            style={tabButtonStyle(activeTab === 'transfers')}
+          >
+            <TruckIcon size={15} />
+            <span>التزويد الداخلي وكشوف التحميل (المخازن ← المحل)</span>
+            <span
+              style={{
+                padding: '1px 7px',
+                borderRadius: '999px',
+                fontSize: '11.5px',
+                background: activeTab === 'transfers' ? 'rgba(255,255,255,0.2)' : '#e2e8f0',
+                color: activeTab === 'transfers' ? '#ffffff' : '#0f172a',
+              }}
+            >
+              {warehouseTrips.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'purchases'}
+            onClick={() => setActiveTab('purchases')}
+            style={tabButtonStyle(activeTab === 'purchases')}
+          >
+            <ShoppingCartIcon size={15} />
+            <span>طلبات الشراء من الموردين (نقص إجمالي)</span>
+            <span
+              style={{
+                padding: '1px 7px',
+                borderRadius: '999px',
+                fontSize: '11.5px',
+                background: activeTab === 'purchases' ? 'rgba(255,255,255,0.2)' : '#e2e8f0',
+                color: activeTab === 'purchases' ? '#ffffff' : '#0f172a',
+              }}
+            >
+              {summary?.needsReorderCount ?? 0}
+            </span>
+          </button>
+        </div>
+
         <SmartReorderStats summary={summary} />
 
-        {/* 3. Parameter Controls & Search Toolbar */}
         <SmartReorderFilters
           daysAnalysis={daysAnalysis}
           setDaysAnalysis={setDaysAnalysis}
           targetCoverageDays={targetCoverageDays}
           setTargetCoverageDays={setTargetCoverageDays}
+          stockTargetCoverDays={stockTargetCoverDays}
+          setStockTargetCoverDays={setStockTargetCoverDays}
           defaultLeadTimeDays={defaultLeadTimeDays}
           setDefaultLeadTimeDays={setDefaultLeadTimeDays}
           urgencyFilter={urgencyFilter}
           setUrgencyFilter={setUrgencyFilter}
           search={search}
           setSearch={setSearch}
+          activeTab={activeTab}
         />
 
-        {/* 4. Loading / Error / Empty States */}
         {isLoading ? (
           <div style={{ padding: '60px', textAlign: 'center', color: '#64748b' }}>
-            <div style={{ fontSize: '16px', fontWeight: 600 }}>{t('purchases.smart_reorder_page.s5', "جاري تحليل معدلات الاستهلاك وحساب نقاط إعادة الطلب...")}</div>
+            <div style={{ fontSize: '16px', fontWeight: 600 }}>
+              {t('purchases.smart_reorder_page.s5', 'جاري تحليل معدلات الاستهلاك وتوزيع المخازن...')}
+            </div>
           </div>
         ) : isError ? (
           <div style={{ padding: '40px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px', margin: '20px 0', color: '#dc2626' }}>
-            <strong>{t('purchases.smart_reorder_page.s6', "تعذر جلب مقترحات إعادة الطلب:")}</strong> {(error as any)?.message || t('purchases.smart_reorder_page.s7', "خطأ غير معروف")}
+            <strong>{t('purchases.smart_reorder_page.s6', 'تعذر جلب مقترحات إعادة الطلب:')}</strong>{' '}
+            {(error as any)?.message || t('purchases.smart_reorder_page.s7', 'خطأ غير معروف')}
           </div>
+        ) : activeTab === 'transfers' ? (
+          <SmartReorderTransfersTab
+            trips={warehouseTrips}
+            reserveWarehousesCount={reserveWarehousesCount}
+            onTransferExecuted={() => void refetch()}
+          />
         ) : supplierGroups.length === 0 ? (
           <div
             style={{
@@ -237,18 +348,20 @@ export function SmartReorderPage() {
               marginTop: '20px',
             }}
           >
-            <div style={{ display: 'center', justifyContent: 'center', marginBottom: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
               <CheckCircleIcon size={44} color="#16a34a" />
             </div>
             <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#1e293b', marginBottom: '8px' }}>
-              {t('purchases.smart_reorder_page.s8', "المخزون في حالة ممتازة ومستقرة!")}
+              {t('purchases.smart_reorder_page.s8', 'المخزون في حالة ممتازة ومستقرة!')}
             </h3>
             <p style={{ color: '#64748b', fontSize: '14px', maxWidth: '500px', margin: '0 auto' }}>
-              {t('purchases.smart_reorder_page.s9', "لا توجد أصناف توشك على النفاد وفق إعدادات التحليل الحالية. يمكنك تغيير فلتر مستوى الإلحاح إلى \"جميع الأصناف\" إذا أردت معاينة باقي المنتجات.")}
+              {t(
+                'purchases.smart_reorder_page.s9',
+                'لا توجد أصناف توشك على النفاد وفق إعدادات التحليل الحالية. يمكنك تغيير فلتر مستوى الإلحاح إلى "جميع الأصناف" إذا أردت معاينة باقي المنتجات.',
+              )}
             </p>
           </div>
         ) : (
-          /* 5. Supplier Groups List */
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', marginTop: '20px' }}>
             {supplierGroups.map((group) => (
               <SmartReorderSupplierGroupCard
@@ -266,7 +379,6 @@ export function SmartReorderPage() {
           </div>
         )}
 
-        {/* 6. Confirmation Modal */}
         <SmartReorderConfirmModal
           open={showConfirmModal}
           onClose={() => setShowConfirmModal(false)}
@@ -281,9 +393,9 @@ export function SmartReorderPage() {
           onExecute={handleExecuteGenerate}
         />
 
-        {/* 7. Success Modal */}
         <SmartReorderSuccessModal
-          orders={createdOrdersResult}
+          orders={createdOrdersResult ? createdOrdersResult.orders : null}
+          skippedAlreadyInDraftCount={createdOrdersResult?.skippedAlreadyInDraftCount ?? 0}
           onClose={() => setCreatedOrdersResult(null)}
         />
       </main>

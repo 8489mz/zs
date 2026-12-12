@@ -139,6 +139,12 @@ export const purchasesApi = {
       body: JSON.stringify(payload),
     });
   },
+  executeInternalReplenishment: async (payload: ExecuteInternalReplenishmentPayload) => {
+    return http<ExecuteInternalReplenishmentResponse>('/api/inventory/smart-replenishment/execute', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   getLandedCosts: async (purchaseId: string | number) => {
     return http<PurchaseLandedCostDetails>(`/api/purchases/${purchaseId}/landed-costs`);
   },
@@ -198,6 +204,70 @@ export interface ApplyPurchaseLandedCostsInput {
   }>;
 }
 
+export interface WarehouseTripItemDto {
+  productId: number;
+  productName: string;
+  barcode: string;
+  shopLocationId: number;
+  shopLocationName: string;
+  sourceWarehouseId: number;
+  sourceWarehouseName: string;
+  reason: 'urgent' | 'co_load';
+  shopAvailQty: number;
+  shopMinQty: number;
+  sourceAvailQty: number;
+  dailyVelocity: number;
+  shopDaysOfCover: number | null;
+  shopHoursOfCover: number | null;
+  suggestedQty: number;
+  coversDays: number | null;
+  cartonName?: string;
+  cartonMultiplier?: number;
+  cartonsCount?: number;
+  isSplitAcrossWarehouses: boolean;
+  isShopZero: boolean;
+}
+
+export interface WarehouseTripPlanDto {
+  sourceWarehouseId: number;
+  sourceWarehouseName: string;
+  targetShopLocationId: number;
+  targetShopLocationName: string;
+  urgentItems: WarehouseTripItemDto[];
+  coLoadItems: WarehouseTripItemDto[];
+  totalItemsCount: number;
+  totalSuggestedQty: number;
+}
+
+export interface ImminentOutItemDto {
+  productId: number;
+  productName: string;
+  barcode: string;
+  operationalStock: number;
+  shopAvailStock: number;
+  reserveAvailStock: number;
+  dailyVelocity: number;
+  daysRemaining: number;
+  hoursRemaining: number;
+}
+
+export interface ExecuteInternalReplenishmentPayload {
+  fromLocationId: number;
+  toLocationId: number;
+  items: Array<{ productId: number; qty: number }>;
+  note?: string;
+  carrierName?: string;
+}
+
+export interface ExecuteInternalReplenishmentResponse {
+  ok: boolean;
+  transferId: number;
+  docNo: string;
+  status: 'sent' | 'received';
+  itemsCount: number;
+  totalQty: number;
+}
+
 export interface ReorderItemSuggestion {
   productId: number;
   name: string;
@@ -209,7 +279,7 @@ export interface ReorderItemSuggestion {
   retailPrice: number;
   qtySoldPeriod: number;
   dailyRunRate: number;
-  daysRemaining: number;
+  daysRemaining: number | null;
   leadTimeDays: number;
   leadTimeDemand: number;
   safetyStock: number;
@@ -222,6 +292,11 @@ export interface ReorderItemSuggestion {
   supplierName: string;
   supplierPhone: string;
   defaultLocationId: number | null;
+  shopAvailStock?: number;
+  reserveAvailStock?: number;
+  incomingPoQty?: number;
+  forecastedStock?: number;
+  coversDays?: number | null;
 }
 
 export interface SupplierReorderGroup {
@@ -248,19 +323,31 @@ export interface ReorderAnalysisSummary {
   suppliersCount: number;
   daysAnalysis: number;
   targetCoverageDays: number;
+  warehouseTripsCount?: number;
+  urgentTransferItemsCount?: number;
+  coLoadTransferItemsCount?: number;
+  totalTransferQty?: number;
+  imminentCount?: number;
+  targetCoverDays?: number;
 }
 
 export interface ReorderAnalysisResult {
   summary: ReorderAnalysisSummary;
   supplierGroups: SupplierReorderGroup[];
   allSuggestions: ReorderItemSuggestion[];
+  warehouseTrips?: WarehouseTripPlanDto[];
+  imminentWatch?: ImminentOutItemDto[];
+  shopLocations?: Array<{ id: number; name: string }>;
+  reserveWarehouses?: Array<{ id: number; name: string }>;
 }
 
 export interface ReorderSuggestionsParams {
   daysAnalysis?: number;
   targetCoverageDays?: number;
+  stockTargetCoverDays?: number;
   defaultLeadTimeDays?: number;
   supplierId?: number;
+  shopLocationId?: number;
   urgencyFilter?: 'all' | 'needs_reorder' | 'out_of_stock' | 'critical' | 'warning';
   search?: string;
 }
@@ -287,9 +374,11 @@ export interface GenerateDraftOrdersPayload {
 export interface GenerateDraftOrdersResponse {
   ok: boolean;
   count: number;
+  skippedAlreadyInDraftCount?: number;
   orders?: Array<{
     id: number;
     docNo?: string;
+    orderNumber?: string;
     supplierId: number;
     supplierName?: string;
     total: number;
@@ -300,6 +389,7 @@ export interface GenerateDraftOrdersResponse {
   createdOrders: Array<{
     id: number;
     docNo?: string;
+    orderNumber?: string;
     supplierId: number;
     supplierName?: string;
     total: number;

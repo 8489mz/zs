@@ -12,6 +12,10 @@
 
 ## التحديثات الحالية
 
+<a id="cap-297-unified-replenishment-link"></a>
+### 297. توحيد فلاتر الإمداد الداخلي والمواقع التشغيلية وإصلاح `RTL Stepper` و`ReorderingSchedulerService` — 2026-12-13
+- **المرجع المالك للتفاصيل والاختبارات والأدلة:** [توحيد الإمداد الذكي ورادار المخزون وعزل أدوار تليجرام](SETTINGS_CAPABILITIES.md#settings-owner-alerts-smart-stock-unified) (استبعاد المواقع غير التشغيلية والخدمات وطرح `reserved_qty` والمرتجعات في `InventoryReplenishmentService`، إصلاح ترتيب `[+] (الكمية) [-]` في `SmartReplenishmentModal.tsx`، وتحصين `ReorderingSchedulerService` بـ `.unref()`).
+
 <a id="cap-296-compact-stock-transfer-responses"></a>
 ### 296. استجابات مدمجة لعمليات تحويل المخزون (`POST /api/stock-transfers` و`:id/receive` و`:id/cancel` و`:id/reverse-final-issue`) — 2026-12-11
 - **السلوك:** استبدال إرجاع قائمة `stock_transfers` الكاملة للمنشأة في ردود إنشاء/استلام/إلغاء/عكس التحويل المخزني بدالة `buildStockTransferMutationResponse` (المبنية على `loadSingleStockTransfer`) التي تجلب وترجع التحويل المتأثر فقط في `stockTransfer` وبمصفوفة عنصر واحد `stockTransfers: [stockTransfer]` متوافقة خلفياً دون كسر العقود، مع تحديث مستهلكي الواجهة لقراءة `stockTransfer` أولاً مع الرجوع الاحتياطي إلى `stockTransfers`. خُفّض حجم الرد و`operation_executions.response_payload` من `~1.64 MB` إلى `~1 KB`.

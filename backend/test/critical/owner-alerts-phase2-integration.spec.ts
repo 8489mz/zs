@@ -6,6 +6,7 @@ import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { up as runMigration358 } from '../../src/database/migrations/2040000000358_owner_alerts_foundation';
 import { up as runMigration359 } from '../../src/database/migrations/2040000000359_owner_alerts_phase2';
+import { up as runMigration360 } from '../../src/database/migrations/2040000000360_owner_alerts_smart_stock';
 import { TransactionHelper } from '../../src/database/helpers/transaction.helper';
 import type { AuditService } from '../../src/core/audit/audit.service';
 import type { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
@@ -159,6 +160,7 @@ async function buildHarness() {
 
   await runMigration358(db as unknown as Kysely<any>);
   await runMigration359(db as unknown as Kysely<any>);
+  await runMigration360(db as unknown as Kysely<any>);
 
   await pg.exec(`
     INSERT INTO tenants (id, slug, business_name) VALUES
@@ -359,7 +361,8 @@ async function run(): Promise<void> {
 
     // 3) Web updateRecipientPrefs: rejects security_tamper, and queues security_tamper when disabling below_cost
     await assert.rejects(
-      () => h.management.updateRecipientPrefs(partnerT1RecId, { notificationPrefs: { security_tamper: false } }, h.authT1),
+      () =>
+        h.management.updateRecipientPrefs(partnerT1RecId, { notificationPrefs: { security_tamper: false } }, h.authT1),
       AppError,
     );
     const webPrefRes = await h.management.updateRecipientPrefs(

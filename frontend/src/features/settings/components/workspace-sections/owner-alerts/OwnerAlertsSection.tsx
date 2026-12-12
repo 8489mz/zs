@@ -7,6 +7,7 @@ import { ownerAlertsApi } from '@/features/settings/api/owner-alerts.api';
 import { OwnerAlertsTelegramLinkCard } from './OwnerAlertsTelegramLinkCard';
 import { OwnerAlertsThresholdsCard } from './OwnerAlertsThresholdsCard';
 import { OwnerAlertsScheduleCard } from './OwnerAlertsScheduleCard';
+import { OwnerAlertsStockCard } from './OwnerAlertsStockCard';
 import { OwnerAlertsSilentPresetModal } from './OwnerAlertsSilentPresetModal';
 import { OwnerAlertsLogCard } from './OwnerAlertsLogCard';
 
@@ -122,6 +123,12 @@ export function OwnerAlertsSection() {
       />
 
       <OwnerAlertsScheduleCard
+        settings={data.settings}
+        timeZone={data.timeZone}
+        onSaved={refresh}
+      />
+
+      <OwnerAlertsStockCard
         settings={data.settings}
         timeZone={data.timeZone}
         onSaved={refresh}

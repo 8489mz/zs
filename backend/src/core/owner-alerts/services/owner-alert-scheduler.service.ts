@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
@@ -9,9 +9,10 @@ import {
   computeNextCheckDelayMs,
   evaluateZeroSaleGap,
   getLocalClock,
+  STOCK_ZERO_FAST_POLL_MS,
   type ScheduledItemKind,
 } from '../engines/owner-alert-schedule.engine';
-import { selectRecipientsForAlert } from '../engines/owner-alert-prefs.engine';
+import { isPrefEnabled, normalizeRecipientRole, selectRecipientsForAlert } from '../engines/owner-alert-prefs.engine';
 import {
   formatDailyDigest,
   formatLateShiftOpenAlert,
@@ -19,6 +20,7 @@ import {
   formatWeeklyPulse,
   formatZeroSaleGapAlert,
 } from '../engines/owner-alert-digest-formatter.engine';
+import { formatFastZeroStockAlert, formatSmartStockMessages } from '../engines/owner-alert-stock-formatter.engine';
 import type { FormatAlertContext } from '../engines/owner-alert-formatter.engine';
 import { buildOutboxDedupeKey } from '../engines/owner-alert-rules.engine';
 import {
@@ -27,6 +29,7 @@ import {
   type CachedOwnerAlertTenantBundle,
 } from './owner-alert-settings-cache.service';
 import { OwnerAlertReportQueriesService } from './owner-alert-report-queries.service';
+import { OwnerAlertStockQueriesService } from './owner-alert-stock-queries.service';
 import { OwnerAlertEmitterService } from './owner-alert-emitter.service';
 
 export interface SchedulerTickSummary {
@@ -55,19 +58,25 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
   private isRunning = false;
   private cursorTenantId = '';
   private readonly nextCheckAtMs = new Map<string, number>();
+  private readonly lastFastZeroCheckAtMs = new Map<string, number>();
+  private readonly stockQueries: OwnerAlertStockQueriesService;
 
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly settingsCache: OwnerAlertSettingsCacheService,
     private readonly reportQueries: OwnerAlertReportQueriesService,
     private readonly emitter: OwnerAlertEmitterService,
+    @Optional() stockQueries?: OwnerAlertStockQueriesService,
   ) {
+    this.stockQueries = stockQueries ?? new OwnerAlertStockQueriesService(db);
     // Re-evaluate a tenant promptly when its settings are updated
     this.settingsCache.onInvalidate((tenantId) => {
       if (tenantId === null) {
         this.nextCheckAtMs.clear();
+        this.lastFastZeroCheckAtMs.clear();
       } else {
         this.nextCheckAtMs.delete(tenantId);
+        this.lastFastZeroCheckAtMs.delete(tenantId);
       }
     });
   }
@@ -104,6 +113,7 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
   resetCursor(): void {
     this.cursorTenantId = '';
     this.nextCheckAtMs.clear();
+    this.lastFastZeroCheckAtMs.clear();
   }
 
   async runTick(options?: { now?: Date; maxTenants?: number }): Promise<SchedulerTickSummary> {
@@ -155,6 +165,8 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
       enabled = TRUE AND (
         daily_digest_enabled OR morning_brief_enabled OR weekly_pulse_enabled
         OR late_shift_open_enabled OR zero_sale_gap_enabled
+        OR stock_replenish_alert_enabled OR stock_purchase_alert_enabled
+        OR stock_imminent_alert_enabled OR stock_zero_fast_alert_enabled
       )
     `;
 
@@ -204,6 +216,16 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
     };
 
     for (const item of dueItems) {
+      if (item.kind === 'stock_radar_am' || item.kind === 'stock_radar_pm') {
+        queuedTotal += await this.handleStockRadarSlot(tenantId, accountId, bundle, item.dedupeBase, formatCtx, now);
+        continue;
+      }
+
+      if (item.kind === 'stock_zero_fast') {
+        queuedTotal += await this.handleFastZeroStockAlert(tenantId, accountId, bundle, clock.dateKey, formatCtx, now);
+        continue;
+      }
+
       const recipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, [item.kind]);
       if (recipients.length === 0) continue;
 
@@ -259,7 +281,7 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
   }
 
   private async handleScheduledReport(
-    kind: Exclude<ScheduledItemKind, 'late_shift_open' | 'zero_sale_gap'>,
+    kind: 'daily_digest' | 'morning_brief' | 'weekly_pulse',
     dedupeBase: string,
     tenantId: string,
     accountId: string,
@@ -294,6 +316,144 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
       toDateKey: data.toDateKey,
       weekTotal: data.weekTotal,
     });
+  }
+
+  private async handleStockRadarSlot(
+    tenantId: string,
+    accountId: string,
+    bundle: CachedOwnerAlertTenantBundle,
+    dedupeBase: string,
+    formatCtx: FormatAlertContext,
+    now: Date,
+  ): Promise<number> {
+    // Only run the DB query if at least one active recipient wants any stock section AND is not already queued
+    const interested = bundle.activeRecipients.filter((r) => {
+      const role = normalizeRecipientRole(r.role);
+      return (
+        isPrefEnabled(bundle.settings, r.prefs, 'stock_replenish', role) ||
+        isPrefEnabled(bundle.settings, r.prefs, 'stock_purchase_needed', role) ||
+        isPrefEnabled(bundle.settings, r.prefs, 'stock_imminent_out', role)
+      );
+    });
+    if (interested.length === 0) return 0;
+    if (await this.allRecipientsAlreadyQueued(tenantId, dedupeBase, interested)) return 0;
+
+    const plan = await this.stockQueries.computeSmartStockPlan(
+      tenantId,
+      {
+        windowDays: 14,
+        targetCoverDays: bundle.settings.stockTargetCoverDays,
+        imminentDaysThreshold: bundle.settings.stockImminentDaysThreshold,
+        moneyDigits: bundle.moneyDigits,
+      },
+      now,
+    );
+
+    let queued = 0;
+    for (const rec of interested) {
+      const role = normalizeRecipientRole(rec.role);
+      const sections = {
+        includeReplenish: isPrefEnabled(bundle.settings, rec.prefs, 'stock_replenish', role),
+        includePurchase: isPrefEnabled(bundle.settings, rec.prefs, 'stock_purchase_needed', role),
+        includeImminent: isPrefEnabled(bundle.settings, rec.prefs, 'stock_imminent_out', role),
+      };
+      const messages = formatSmartStockMessages(plan, formatCtx, role, sections);
+      for (let i = 0; i < messages.length; i += 1) {
+        const partDedupe = i === 0 ? dedupeBase : `${dedupeBase}:p${i + 1}`;
+        queued += await this.enqueueScheduled(
+          tenantId,
+          accountId,
+          [rec],
+          role === 'warehouse_keeper' ? 'stock_replenish' : 'stock_radar',
+          'info',
+          partDedupe,
+          messages[i],
+          {
+            slot: dedupeBase,
+            role,
+            part: i + 1,
+            totalParts: messages.length,
+            tripsCount: plan.warehouseTrips.length,
+            purchaseCount: role === 'warehouse_keeper' ? 0 : plan.externalPurchases.length,
+          },
+        );
+      }
+    }
+    return queued;
+  }
+
+  private async handleFastZeroStockAlert(
+    tenantId: string,
+    accountId: string,
+    bundle: CachedOwnerAlertTenantBundle,
+    dateKey: string,
+    formatCtx: FormatAlertContext,
+    now: Date,
+  ): Promise<number> {
+    const nowMs = now.getTime();
+    const lastCheck = this.lastFastZeroCheckAtMs.get(tenantId) ?? 0;
+    if (nowMs - lastCheck < STOCK_ZERO_FAST_POLL_MS) return 0;
+    this.lastFastZeroCheckAtMs.set(tenantId, nowMs);
+
+    const recipients = bundle.activeRecipients.filter((r) => {
+      const role = normalizeRecipientRole(r.role);
+      return role === 'owner' || role === 'warehouse_keeper'
+        ? isPrefEnabled(bundle.settings, r.prefs, 'stock_replenish', role) || role === 'owner'
+        : false;
+    });
+    if (recipients.length === 0) return 0;
+
+    const plan = await this.stockQueries.computeSmartStockPlan(
+      tenantId,
+      {
+        windowDays: 14,
+        targetCoverDays: bundle.settings.stockTargetCoverDays,
+        imminentDaysThreshold: bundle.settings.stockImminentDaysThreshold,
+        moneyDigits: bundle.moneyDigits,
+      },
+      now,
+    );
+
+    let queued = 0;
+    for (const trip of plan.warehouseTrips) {
+      const zeroItems = trip.urgentItems.filter((it) => it.isShopZero);
+      if (zeroItems.length === 0) continue;
+
+      const freshZeroItems: typeof zeroItems = [];
+      for (const item of zeroItems) {
+        const itemKey = `stock_zero_replenish:${item.productId}:${item.shopLocationId}:${dateKey}`;
+        if (!(await this.allRecipientsAlreadyQueued(tenantId, itemKey, recipients))) {
+          freshZeroItems.push(item);
+        }
+      }
+      if (freshZeroItems.length === 0) continue;
+
+      const messages = formatFastZeroStockAlert(trip, freshZeroItems, formatCtx);
+      if (messages.length === 0) continue;
+
+      // Primary dedupe anchors on the first freshly-zeroed product at this shop today
+      const primary = freshZeroItems[0];
+      const primaryKey = `stock_zero_replenish:${primary.productId}:${primary.shopLocationId}:${dateKey}`;
+      for (let i = 0; i < messages.length; i += 1) {
+        const partDedupe = i === 0 ? primaryKey : `${primaryKey}:p${i + 1}`;
+        queued += await this.enqueueScheduled(
+          tenantId,
+          accountId,
+          recipients,
+          'stock_zero_replenish',
+          'warning',
+          partDedupe,
+          messages[i],
+          {
+            sourceWarehouseId: trip.sourceWarehouseId,
+            targetShopLocationId: trip.targetShopLocationId,
+            zeroProductIds: freshZeroItems.map((z) => z.productId),
+            coLoadCount: trip.coLoadItems.length,
+          },
+        );
+      }
+    }
+    return queued;
   }
 
   private async handleZeroSaleGap(

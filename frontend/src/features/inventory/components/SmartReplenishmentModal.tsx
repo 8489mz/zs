@@ -695,7 +695,7 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
                               <button
                                 type="button"
-                                onClick={() => handleQtyChange(item.productId, -1)}
+                                onClick={() => handleQtyChange(item.productId, 1)}
                                 style={{
                                   width: '28px',
                                   height: '28px',
@@ -707,7 +707,7 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                                   cursor: 'pointer',
                                 }}
                               >
-                                -
+                                +
                               </button>
                               <input
                                 type="number"
@@ -730,7 +730,7 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                               />
                               <button
                                 type="button"
-                                onClick={() => handleQtyChange(item.productId, 1)}
+                                onClick={() => handleQtyChange(item.productId, -1)}
                                 style={{
                                   width: '28px',
                                   height: '28px',
@@ -742,7 +742,7 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                                   cursor: 'pointer',
                                 }}
                               >
-                                +
+                                -
                               </button>
                             </div>
                           )}

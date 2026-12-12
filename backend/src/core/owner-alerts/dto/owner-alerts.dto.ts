@@ -3,6 +3,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsNumber,
   IsObject,
@@ -12,6 +13,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -180,6 +182,45 @@ export class UpdateOwnerAlertSettingsDto {
   @Min(15)
   @Max(720)
   zeroSaleGapMinutes?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  stockReplenishAlertEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  stockPurchaseAlertEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  stockImminentAlertEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  stockZeroFastAlertEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Matches(HHMM_REGEX)
+  stockAlertTimeAm?: string;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== '')
+  @IsString()
+  @Matches(HHMM_REGEX)
+  stockAlertTimePm?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(30)
+  stockImminentDaysThreshold?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(2)
+  @Max(14)
+  stockTargetCoverDays?: number;
 }
 
 export class UpdateOwnerAlertRecipientPrefsDto {
@@ -187,11 +228,22 @@ export class UpdateOwnerAlertRecipientPrefsDto {
   notificationPrefs!: Record<string, boolean>;
 }
 
+export class UpdateOwnerAlertRecipientRoleDto {
+  @IsString()
+  @IsIn(['owner', 'warehouse_keeper', 'purchasing_officer'])
+  recipientRole!: 'owner' | 'warehouse_keeper' | 'purchasing_officer';
+}
+
 export class CreateOwnerAlertLinkTokenDto {
   @IsOptional()
   @IsString()
   @MaxLength(80)
   label?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['owner', 'warehouse_keeper', 'purchasing_officer'])
+  recipientRole?: 'owner' | 'warehouse_keeper' | 'purchasing_officer';
 }
 
 export class ApplySilentMonitoringPresetDto {

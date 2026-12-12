@@ -10,6 +10,7 @@ import {
   pickDefaultPackagingUnit,
   type PackagingUnit,
 } from '../../../common/utils/packaging-units.util';
+import { NON_OPERATIONAL_LOCATION_TYPES } from '../../../common/utils/smart-replenishment.engine';
 import { InventoryScopeService } from './inventory-scope.service';
 import { InventoryTransferService } from './inventory-transfer.service';
 import {
@@ -50,25 +51,30 @@ export class InventoryReplenishmentService {
       throw new BadRequestException('يجب أن يكون المخزن المصدر مختلفاً عن موقع المحل');
     }
 
-    // 1. Fetch all locations for multi-warehouse awareness
-    const allLocations = await this.db
-      .selectFrom('stock_locations')
-      .select(['id', 'name'])
-      .where('tenant_id', '=', tenantId)
-      .where('is_active', '=', true)
-      .execute();
+    // 1. Fetch all OPERATIONAL locations for multi-warehouse awareness
+    //    (strictly exclude damaged, in_transit, quarantine, van_stock!)
+    const allLocations = (
+      await this.db
+        .selectFrom('stock_locations')
+        .select(['id', 'name', 'location_type'])
+        .where('tenant_id', '=', tenantId)
+        .where('is_active', '=', true)
+        .execute()
+    ).filter((l) => !NON_OPERATIONAL_LOCATION_TYPES.has(String(l.location_type || '')));
 
+    const operationalLocationIds = new Set<number>(allLocations.map((l) => Number(l.id)));
     const locationNameMap = new Map<number, string>();
     for (const l of allLocations) {
       locationNameMap.set(Number(l.id), l.name || `مخزن #${l.id}`);
     }
 
-    // 2. Fetch active products
+    // 2. Fetch active physical products only (`item_type = 'product'`)
     const products = await this.db
       .selectFrom('products')
-      .select(['id', 'name', 'barcode', 'min_stock_qty', 'cost_price', 'retail_price', 'stock_qty'])
+      .select(['id', 'name', 'barcode', 'min_stock_qty', 'cost_price', 'retail_price', 'stock_qty', 'reserved_qty'])
       .where('tenant_id', '=', tenantId)
       .where('is_active', '=', true)
+      .where('item_type', '=', 'product')
       .execute();
 
     if (!products.length) {
@@ -84,22 +90,23 @@ export class InventoryReplenishmentService {
 
     const productIds = products.map((p) => p.id);
 
-    // 3. Fetch stock levels across ALL locations of the enterprise
+    // 3. Fetch available stock levels (`max(0, qty - reserved_qty)`) across OPERATIONAL locations only
     const allStocks = await this.db
       .selectFrom('product_location_stock')
-      .select(['product_id', 'location_id', 'qty'])
+      .select(['product_id', 'location_id', 'qty', 'reserved_qty'])
       .where('tenant_id', '=', tenantId)
       .where('product_id', 'in', productIds)
       .execute();
 
-    // Map: productId -> locationId -> qty
+    // Map: productId -> locationId -> available qty
     const productLocationStockMap = new Map<number, Map<number, number>>();
     const productTotalEnterpriseStockMap = new Map<number, number>();
 
     for (const s of allStocks) {
       const pid = Number(s.product_id);
       const locId = Number(s.location_id);
-      const qty = Number(s.qty || 0);
+      if (!operationalLocationIds.has(locId)) continue;
+      const qty = Math.max(0, Number(s.qty || 0) - Math.max(0, Number(s.reserved_qty || 0)));
 
       if (!productLocationStockMap.has(pid)) {
         productLocationStockMap.set(pid, new Map());
@@ -110,7 +117,7 @@ export class InventoryReplenishmentService {
       productTotalEnterpriseStockMap.set(pid, curTotal + qty);
     }
 
-    // 4. Fetch sales velocity in the destination location over the coverage period
+    // 4. Fetch net sales velocity (posted sales minus sale returns) over the coverage period
     const intervalString = `${coverageHours} hours`;
     const salesVelocityRows = await this.db
       .selectFrom('sale_items as si')
@@ -123,15 +130,36 @@ export class InventoryReplenishmentService {
           toLoc.branchId ? eb('s.branch_id', '=', toLoc.branchId) : eb.val(false),
         ]),
       )
-      .where('s.status', '!=', 'cancelled')
+      .where('s.status', '=', 'posted')
       .where(sql<boolean>`s.created_at >= NOW() - ${intervalString}::interval`)
       .groupBy('si.product_id')
       .execute();
 
+    const returnVelocityRows = await this.db
+      .selectFrom('return_items as ri')
+      .innerJoin('return_documents as rd', (j) =>
+        j.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id'),
+      )
+      .select(['ri.product_id', sql<number>`COALESCE(SUM(ri.qty), 0)`.as('returned_qty')])
+      .where('rd.tenant_id', '=', tenantId)
+      .where('rd.return_type', '=', 'sale')
+      .where(sql<boolean>`rd.created_at >= NOW() - ${intervalString}::interval`)
+      .groupBy('ri.product_id')
+      .execute();
+
+    const returnedMap = new Map<number, number>();
+    for (const row of returnVelocityRows) {
+      if (row.product_id) {
+        returnedMap.set(Number(row.product_id), Number(row.returned_qty || 0));
+      }
+    }
+
     const salesMap = new Map<number, number>();
     for (const row of salesVelocityRows) {
       if (row.product_id) {
-        salesMap.set(Number(row.product_id), Number(row.sold_qty || 0));
+        const pid = Number(row.product_id);
+        const net = Math.max(0, Number(row.sold_qty || 0) - (returnedMap.get(pid) || 0));
+        salesMap.set(pid, net);
       }
     }
 
@@ -179,7 +207,7 @@ export class InventoryReplenishmentService {
       // stale global stock and hide a real enterprise stock-out).
       const totalEnterpriseStock = productTotalEnterpriseStockMap.has(pid)
         ? productTotalEnterpriseStockMap.get(pid)!
-        : Number(product.stock_qty || 0);
+        : Math.max(0, Number(product.stock_qty || 0) - Math.max(0, Number(product.reserved_qty || 0)));
 
       // Alternatives across the other 5+ warehouses
       const alternativeLocations: AlternativeLocationStock[] = [];

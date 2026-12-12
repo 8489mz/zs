@@ -15,6 +15,7 @@ import { OwnerAlertWebhookService } from './services/owner-alert-webhook.service
 import { OwnerAlertQueryCacheService } from './services/owner-alert-query-cache.service';
 import { OwnerAlertQueriesService } from './services/owner-alert-queries.service';
 import { OwnerAlertReportQueriesService } from './services/owner-alert-report-queries.service';
+import { OwnerAlertStockQueriesService } from './services/owner-alert-stock-queries.service';
 import { OwnerAlertSchedulerService } from './services/owner-alert-scheduler.service';
 import { OwnerAlertsController } from './controllers/owner-alerts.controller';
 import { OwnerAlertsWebhookController } from './controllers/owner-alerts-webhook.controller';
@@ -36,6 +37,7 @@ import { OwnerAlertsWebhookController } from './controllers/owner-alerts-webhook
     OwnerAlertQueryCacheService,
     OwnerAlertQueriesService,
     OwnerAlertReportQueriesService,
+    OwnerAlertStockQueriesService,
     OwnerAlertSchedulerService,
     OwnerAlertWebhookService,
     { provide: OwnerAlertPort, useExisting: OwnerAlertEmitterService },
@@ -46,6 +48,7 @@ import { OwnerAlertsWebhookController } from './controllers/owner-alerts-webhook
     OwnerAlertVelocityService,
     OwnerAlertOutboxWorkerService,
     OwnerAlertQueryCacheService,
+    OwnerAlertStockQueriesService,
     OwnerAlertSchedulerService,
   ],
 })

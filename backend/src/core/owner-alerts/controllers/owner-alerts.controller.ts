@@ -7,6 +7,7 @@ import {
   CreateOwnerAlertLinkTokenDto,
   SendOwnerAlertTestDto,
   UpdateOwnerAlertRecipientPrefsDto,
+  UpdateOwnerAlertRecipientRoleDto,
   UpdateOwnerAlertSettingsDto,
 } from '../dto/owner-alerts.dto';
 import { OwnerAlertManagementService } from '../services/owner-alert-management.service';
@@ -48,6 +49,15 @@ export class OwnerAlertsController {
     @Req() req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
     return this.management.updateRecipientPrefs(id, payload, req.authContext!);
+  }
+
+  @Put('recipients/:id/role')
+  updateRecipientRole(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() payload: UpdateOwnerAlertRecipientRoleDto,
+    @Req() req: RequestWithAuth,
+  ): Promise<Record<string, unknown>> {
+    return this.management.updateRecipientRole(id, payload, req.authContext!);
   }
 
   @Delete('recipients/:id')

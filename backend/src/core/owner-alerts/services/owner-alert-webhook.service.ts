@@ -5,15 +5,22 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { escapeHtml } from '../../../common/utils/escape-html';
-import { applyPrefToggle, normalizePrefs, prefMetaFor } from '../engines/owner-alert-prefs.engine';
+import {
+  applyPrefToggle,
+  isQueryAllowedForRole,
+  normalizePrefs,
+  normalizeRecipientRole,
+  prefMetaFor,
+  type OwnerAlertRecipientRole,
+} from '../engines/owner-alert-prefs.engine';
 import type { FormatAlertContext } from '../engines/owner-alert-formatter.engine';
 import {
   formatCashShiftQuery,
   formatCreditSuppliersQuery,
   formatRadarTodayQuery,
   formatSalesTodayQuery,
-  formatStockLowQuery,
 } from '../engines/owner-alert-query-formatter.engine';
+import { formatSmartStockMessages } from '../engines/owner-alert-stock-formatter.engine';
 import {
   TG_BTN_MY_PREFS,
   TG_BTN_SWITCH_BRANCH,
@@ -35,6 +42,7 @@ import {
   type OwnerAlertQueryType,
 } from './owner-alert-query-cache.service';
 import { OwnerAlertQueriesService } from './owner-alert-queries.service';
+import { OwnerAlertStockQueriesService } from './owner-alert-stock-queries.service';
 
 const chatSchema = z
   .object({
@@ -97,6 +105,7 @@ export class OwnerAlertWebhookService {
   private readonly logger = new Logger(OwnerAlertWebhookService.name);
   private readonly queryCache: OwnerAlertQueryCacheService;
   private readonly queries: OwnerAlertQueriesService;
+  private readonly stockQueries: OwnerAlertStockQueriesService;
 
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
@@ -104,9 +113,11 @@ export class OwnerAlertWebhookService {
     private readonly settingsCache: OwnerAlertSettingsCacheService,
     @Optional() queryCache?: OwnerAlertQueryCacheService,
     @Optional() queries?: OwnerAlertQueriesService,
+    @Optional() stockQueries?: OwnerAlertStockQueriesService,
   ) {
     this.queryCache = queryCache ?? new OwnerAlertQueryCacheService(settingsCache);
     this.queries = queries ?? new OwnerAlertQueriesService(db);
+    this.stockQueries = stockQueries ?? new OwnerAlertStockQueriesService(db);
   }
 
   async handleTelegramUpdate(secretHeader: unknown, rawBody: unknown): Promise<{ ok: true; action: string }> {
@@ -145,6 +156,12 @@ export class OwnerAlertWebhookService {
       const recipients = await this.loadChatRecipients(chatId);
       const active = this.pickActiveRecipient(recipients);
       if (!active) return { ok: true, action: 'ignored_unlinked' };
+      if (!isQueryAllowedForRole(active.role, queryType)) {
+        await this.telegramClient
+          .sendHtmlMessage(chatId, 'عذراً، هذا الاستعلام غير متاح لصلاحية حسابك المربوط.')
+          .catch(() => undefined);
+        return { ok: true, action: 'query_forbidden_for_role' };
+      }
       return this.executeQueryForChat(chatId, active, queryType, { mode: 'send' });
     }
 
@@ -172,7 +189,7 @@ export class OwnerAlertWebhookService {
       const outcome = await this.db.transaction().execute(async (trx) => {
         const pending = await trx
           .selectFrom('owner_alert_recipients')
-          .select(['id', 'tenant_id', 'account_id', 'label', 'link_expires_at'])
+          .select(['id', 'tenant_id', 'account_id', 'label', 'recipient_role', 'link_expires_at'])
           .where('link_token_hash', '=', tokenHash)
           .where('status', '=', 'pending_link')
           .forUpdate()
@@ -237,6 +254,7 @@ export class OwnerAlertWebhookService {
           status: 'linked' as const,
           tenantId: pending.tenant_id,
           label: pending.label,
+          role: normalizeRecipientRole(pending.recipient_role),
           businessName: String(tenant?.business_name || tenant?.slug || pending.tenant_id),
           activeTenantsCount: Number(activeCountRes.rows?.[0]?.n || 1),
         };
@@ -245,21 +263,26 @@ export class OwnerAlertWebhookService {
       if (outcome.status === 'linked') {
         this.settingsCache.invalidate(outcome.tenantId);
         this.queryCache.invalidateChat(chatId);
+        const welcomeBody =
+          outcome.role === 'warehouse_keeper'
+            ? `<b>تم ربط حسابك بنجاح كـ أمين مخزن — Z-Systems</b>\n<b>المنشأة:</b> ${escapeHtml(outcome.businessName)}\n<b>التسمية:</b> ${escapeHtml(outcome.label)}\n\nستصلك كشوف التحميل المطلوب سحبها من المخازن للمحل تلقائياً، ويمكنك طلبها فورياً من الزر بالأسفل.`
+            : outcome.role === 'purchasing_officer'
+              ? `<b>تم ربط حسابك بنجاح كـ مسؤول مشتريات — Z-Systems</b>\n<b>المنشأة:</b> ${escapeHtml(outcome.businessName)}\n<b>التسمية:</b> ${escapeHtml(outcome.label)}\n\nستصلك تقارير النواقص وطلبات المشتريات تلقائياً، ويمكنك الاستعلام عنها فورياً من الأسفل.`
+              : `<b>تم ربط حسابك بنجاح برادار المالك — Z-Systems</b>\n<b>المنشأة:</b> ${escapeHtml(outcome.businessName)}\n<b>التسمية:</b> ${escapeHtml(outcome.label)}\n\nستصلك الآن تنبيهات كشف التلاعب اللحظية وملخص إقفال الورديات وتقارير المخزون تلقائياً وبشكل صامت تماماً.\nيمكنك استخدام لوحة الأزرار بالأسفل للاستعلام الفوري والتحكم في إشعاراتك.`;
         void this.telegramClient
-          .sendHtmlMessage(
-            chatId,
-            `<b>تم ربط حسابك بنجاح برادار المالك — Z-Systems</b>\n<b>المنشأة:</b> ${escapeHtml(outcome.businessName)}\n<b>التسمية:</b> ${escapeHtml(outcome.label)}\n\nستصلك الآن تنبيهات كشف التلاعب اللحظية وملخص إقفال الورديات تلقائياً وبشكل صامت تماماً.\nيمكنك استخدام لوحة الأزرار بالأسفل للاستعلام الفوري والتحكم في إشعاراتك.`,
-            { replyMarkup: buildMainReplyKeyboard(outcome.activeTenantsCount > 1) },
-          )
+          .sendHtmlMessage(chatId, welcomeBody, {
+            replyMarkup: buildMainReplyKeyboard(outcome.activeTenantsCount > 1, outcome.role),
+          })
           .catch(() => undefined);
         return { ok: true, action: 'linked' };
       }
 
       if (outcome.status === 'already_linked') {
         const recipients = await this.loadChatRecipients(chatId);
+        const active = this.pickActiveRecipient(recipients);
         void this.telegramClient
           .sendHtmlMessage(chatId, 'حساب تليجرام هذا مربوط بالفعل بهذه المنشأة ونشط لاستقبال التنبيهات.', {
-            replyMarkup: buildMainReplyKeyboard(recipients.length > 1),
+            replyMarkup: buildMainReplyKeyboard(recipients.length > 1, active?.role ?? 'owner'),
           })
           .catch(() => undefined);
         return { ok: true, action: 'already_linked' };
@@ -285,8 +308,8 @@ export class OwnerAlertWebhookService {
       await this.telegramClient
         .sendHtmlMessage(
           chatId,
-          `<b>لوحة التحكم التنفيذية — رادار المالك</b>\n<b>المنشأة النشطة:</b> ${escapeHtml(active.businessName)}\nاختر من الأزرار بالأسفل للاستعلام الفوري أو تخصيص إشعاراتك:`,
-          { replyMarkup: buildMainReplyKeyboard(recipients.length > 1) },
+          `<b>لوحة التحكم — Z-Systems</b>\n<b>المنشأة النشطة:</b> ${escapeHtml(active.businessName)}\nاختر من الأزرار بالأسفل للاستعلام الفوري:`,
+          { replyMarkup: buildMainReplyKeyboard(recipients.length > 1, active.role) },
         )
         .catch(() => undefined);
       return { ok: true, action: 'menu_sent' };
@@ -310,13 +333,20 @@ export class OwnerAlertWebhookService {
     const active = this.pickActiveRecipient(recipients);
     if (!active) return { ok: true, action: 'ignored_unlinked' };
 
+    if (active.role === 'warehouse_keeper') {
+      await this.telegramClient
+        .sendHtmlMessage(chatId, 'عذراً، إعدادات الإشعارات تُدار من قبل المالك لحسابات أمناء المخازن.')
+        .catch(() => undefined);
+      return { ok: true, action: 'prefs_forbidden_for_role' };
+    }
+
     const bundle = await this.settingsCache.getTenantBundle(active.tenantId, this.db);
     const liveRec = bundle.activeRecipients.find((r) => r.id === active.recipientId);
     const prefs = liveRec ? liveRec.prefs : active.prefs;
 
     await this.telegramClient
-      .sendHtmlMessage(chatId, buildPrefsMenuText(active.businessName, active.label), {
-        replyMarkup: buildPrefsInlineMarkup(active.recipientId, bundle.settings, prefs),
+      .sendHtmlMessage(chatId, buildPrefsMenuText(active.businessName, active.label, active.role), {
+        replyMarkup: buildPrefsInlineMarkup(active.recipientId, bundle.settings, prefs, active.role),
       })
       .catch(() => undefined);
     return { ok: true, action: 'prefs_menu_sent' };
@@ -385,6 +415,12 @@ export class OwnerAlertWebhookService {
     }
 
     if (parsed.kind === 'refresh') {
+      if (!isQueryAllowedForRole(active.role, parsed.queryType)) {
+        await this.telegramClient
+          .answerCallbackQuery(cbId, 'هذا الاستعلام غير متاح لصلاحية حسابك.')
+          .catch(() => undefined);
+        return { ok: true, action: 'callback_query_forbidden_for_role' };
+      }
       return this.executeQueryForChat(chatId, active, parsed.queryType, {
         mode: 'edit',
         messageId,
@@ -417,14 +453,20 @@ export class OwnerAlertWebhookService {
       return { ok: true, action: 'callback_unlinked' };
     }
 
-    const toggled = applyPrefToggle(bundle.settings, liveRec.prefs, prefKey);
+    const targetRole = normalizeRecipientRole(liveRec.role);
+    const toggled = applyPrefToggle(bundle.settings, liveRec.prefs, prefKey, undefined, targetRole);
     if (!toggled.ok) {
       const msg =
         toggled.reason === 'locked'
           ? 'تنبيه التخريب الصامت مقفول أمنياً ولا يمكن تعطيله أبداً.'
-          : 'نوع تنبيه غير معروف.';
+          : toggled.reason === 'role_forbidden'
+            ? 'هذا التنبيه غير متاح لصلاحية حسابك المربوط.'
+            : 'نوع تنبيه غير معروف.';
       await this.telegramClient.answerCallbackQuery(cbId, msg).catch(() => undefined);
-      return { ok: true, action: 'callback_pref_rejected' };
+      return {
+        ok: true,
+        action: toggled.reason === 'role_forbidden' ? 'callback_pref_forbidden_for_role' : 'callback_pref_rejected',
+      };
     }
 
     const now = new Date();
@@ -442,7 +484,11 @@ export class OwnerAlertWebhookService {
     const meta = prefMetaFor(prefKey as Parameters<typeof prefMetaFor>[0]);
     if (messageId > 0) {
       await this.telegramClient
-        .editMessageReplyMarkup(chatId, messageId, buildPrefsInlineMarkup(recipientId, bundle.settings, toggled.prefs))
+        .editMessageReplyMarkup(
+          chatId,
+          messageId,
+          buildPrefsInlineMarkup(recipientId, bundle.settings, toggled.prefs, targetRole),
+        )
         .catch(() => undefined);
     }
     await this.telegramClient
@@ -499,8 +545,8 @@ export class OwnerAlertWebhookService {
     const nowMs = Date.now();
     const replyMarkup = buildQueryRefreshMarkup(queryType);
 
-    // 1. Fresh 45s in-memory cache -> 0 DB queries
-    const fresh = this.queryCache.getFresh(active.tenantId, queryType, nowMs);
+    // 1. Fresh 45s in-memory cache (role-scoped!) -> 0 DB queries
+    const fresh = this.queryCache.getFresh(active.tenantId, queryType, nowMs, active.role);
     if (fresh) {
       await this.deliverQueryReply(chatId, fresh.html, replyMarkup, delivery, 'محدّث (من الذاكرة)');
       return { ok: true, action: 'query_cached' };
@@ -508,7 +554,7 @@ export class OwnerAlertWebhookService {
 
     // 2. Per-chat 3s rate limit for uncached DB queries
     if (!this.queryCache.tryAcquireUncachedSlot(chatId, nowMs)) {
-      const stale = this.queryCache.getStale(active.tenantId, queryType, nowMs);
+      const stale = this.queryCache.getStale(active.tenantId, queryType, nowMs, active.role);
       if (stale) {
         await this.deliverQueryReply(chatId, stale.html, replyMarkup, delivery, 'يرجى الانتظار 3 ثوانٍ للتحديث الجديد');
         return { ok: true, action: 'query_rate_limited_stale' };
@@ -528,8 +574,8 @@ export class OwnerAlertWebhookService {
     // 3. Execute bounded read-only query (statement_timeout = 2000ms)
     try {
       const generatedAt = new Date(nowMs);
-      const html = await this.runAndFormatQuery(active.tenantId, queryType, generatedAt);
-      this.queryCache.setResult(active.tenantId, queryType, html, nowMs);
+      const html = await this.runAndFormatQuery(active.tenantId, queryType, generatedAt, active.role);
+      this.queryCache.setResult(active.tenantId, queryType, html, nowMs, active.role);
       await this.deliverQueryReply(chatId, html, replyMarkup, delivery, 'تم التحديث ✓');
       return { ok: true, action: 'query_live' };
     } catch (err) {
@@ -560,7 +606,9 @@ export class OwnerAlertWebhookService {
   ): Promise<void> {
     if (delivery.mode === 'edit') {
       if (delivery.messageId > 0) {
-        await this.telegramClient.editMessageText(chatId, delivery.messageId, html, { replyMarkup }).catch(() => undefined);
+        await this.telegramClient
+          .editMessageText(chatId, delivery.messageId, html, { replyMarkup })
+          .catch(() => undefined);
       }
       await this.telegramClient.answerCallbackQuery(delivery.callbackQueryId, toastText).catch(() => undefined);
       return;
@@ -568,7 +616,12 @@ export class OwnerAlertWebhookService {
     await this.telegramClient.sendHtmlMessage(chatId, html, { replyMarkup }).catch(() => undefined);
   }
 
-  private async runAndFormatQuery(tenantId: string, queryType: OwnerAlertQueryType, now: Date): Promise<string> {
+  private async runAndFormatQuery(
+    tenantId: string,
+    queryType: OwnerAlertQueryType,
+    now: Date,
+    role: OwnerAlertRecipientRole = 'owner',
+  ): Promise<string> {
     const bundle = await this.settingsCache.getTenantBundle(tenantId, this.db);
     const ctx: FormatAlertContext = {
       businessName: bundle.businessName,
@@ -589,8 +642,30 @@ export class OwnerAlertWebhookService {
           ctx,
           now,
         );
-      case 'stock_low':
-        return formatStockLowQuery(await this.queries.stockLow(tenantId), ctx, now);
+      case 'stock_low': {
+        const plan = await this.stockQueries.computeSmartStockPlan(
+          tenantId,
+          {
+            windowDays: 14,
+            targetCoverDays: bundle.settings.stockTargetCoverDays,
+            imminentDaysThreshold: bundle.settings.stockImminentDaysThreshold,
+            moneyDigits: bundle.moneyDigits,
+          },
+          now,
+        );
+        const messages = formatSmartStockMessages(
+          plan,
+          ctx,
+          role,
+          {
+            includeReplenish: role !== 'purchasing_officer',
+            includePurchase: role !== 'warehouse_keeper',
+            includeImminent: role !== 'warehouse_keeper',
+          },
+          { isInstantQuery: true, maxItems: 8 },
+        );
+        return messages[0] || 'لا توجد نواقص حالياً.';
+      }
       case 'credit_suppliers':
         return formatCreditSuppliersQuery(
           await this.queries.creditAndSuppliers(tenantId, bundle.timeZone, now),
@@ -605,7 +680,7 @@ export class OwnerAlertWebhookService {
     if (cached) return cached;
 
     const rows = await sql<Record<string, unknown>>`
-      SELECT r.id, r.tenant_id, r.account_id, r.label, r.notification_prefs, r.is_query_default,
+      SELECT r.id, r.tenant_id, r.account_id, r.label, r.recipient_role, r.notification_prefs, r.is_query_default,
              t.business_name, t.slug
       FROM owner_alert_recipients r
       LEFT JOIN tenants t ON t.id = r.tenant_id
@@ -619,6 +694,7 @@ export class OwnerAlertWebhookService {
       tenantId: String(r.tenant_id),
       accountId: String(r.account_id || r.tenant_id),
       label: String(r.label || 'المالك'),
+      role: normalizeRecipientRole(r.recipient_role),
       businessName: String(r.business_name || r.slug || r.tenant_id),
       isQueryDefault: r.is_query_default === true,
       prefs: normalizePrefs(r.notification_prefs),

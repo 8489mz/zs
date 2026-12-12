@@ -15,8 +15,11 @@ import {
 } from '../engines/owner-alert-rules.engine';
 import {
   detectRecipientPrefTamper,
+  filterOwnerRecipients,
   isLockedAlertType,
   normalizePrefs,
+  normalizeRecipientRole,
+  RECIPIENT_ROLE_LABELS_AR,
   sanitizePrefsPayload,
 } from '../engines/owner-alert-prefs.engine';
 import {
@@ -28,6 +31,7 @@ import type {
   CreateOwnerAlertLinkTokenDto,
   SendOwnerAlertTestDto,
   UpdateOwnerAlertRecipientPrefsDto,
+  UpdateOwnerAlertRecipientRoleDto,
   UpdateOwnerAlertSettingsDto,
 } from '../dto/owner-alerts.dto';
 import { OwnerAlertSettingsCacheService, parseSettingsRow } from './owner-alert-settings-cache.service';
@@ -109,6 +113,7 @@ export class OwnerAlertManagementService {
           'id',
           'label',
           'status',
+          'recipient_role',
           'telegram_chat_id',
           'telegram_username',
           'telegram_first_name',
@@ -157,6 +162,7 @@ export class OwnerAlertManagementService {
         id: Number(r.id),
         label: r.label,
         status: r.status,
+        recipientRole: normalizeRecipientRole(r.recipient_role),
         telegramChatIdMasked: r.telegram_chat_id ? `•••${String(r.telegram_chat_id).slice(-4)}` : null,
         telegramUsername: r.telegram_username,
         telegramFirstName: r.telegram_first_name,
@@ -244,6 +250,26 @@ export class OwnerAlertManagementService {
         ...(payload.workHoursEnd !== undefined ? { workHoursEnd: payload.workHoursEnd } : {}),
         ...(payload.zeroSaleGapEnabled !== undefined ? { zeroSaleGapEnabled: payload.zeroSaleGapEnabled } : {}),
         ...(payload.zeroSaleGapMinutes !== undefined ? { zeroSaleGapMinutes: payload.zeroSaleGapMinutes } : {}),
+        ...(payload.stockReplenishAlertEnabled !== undefined
+          ? { stockReplenishAlertEnabled: payload.stockReplenishAlertEnabled }
+          : {}),
+        ...(payload.stockPurchaseAlertEnabled !== undefined
+          ? { stockPurchaseAlertEnabled: payload.stockPurchaseAlertEnabled }
+          : {}),
+        ...(payload.stockImminentAlertEnabled !== undefined
+          ? { stockImminentAlertEnabled: payload.stockImminentAlertEnabled }
+          : {}),
+        ...(payload.stockZeroFastAlertEnabled !== undefined
+          ? { stockZeroFastAlertEnabled: payload.stockZeroFastAlertEnabled }
+          : {}),
+        ...(payload.stockAlertTimeAm !== undefined ? { stockAlertTimeAm: payload.stockAlertTimeAm } : {}),
+        ...(payload.stockAlertTimePm !== undefined
+          ? { stockAlertTimePm: payload.stockAlertTimePm ? String(payload.stockAlertTimePm).trim() : null }
+          : {}),
+        ...(payload.stockImminentDaysThreshold !== undefined
+          ? { stockImminentDaysThreshold: payload.stockImminentDaysThreshold }
+          : {}),
+        ...(payload.stockTargetCoverDays !== undefined ? { stockTargetCoverDays: payload.stockTargetCoverDays } : {}),
       };
 
       const workingDaysStr = merged.workingDays.join(',');
@@ -265,6 +291,10 @@ export class OwnerAlertManagementService {
           late_shift_open_enabled, expected_open_time, late_open_grace_minutes,
           working_days, work_hours_end,
           zero_sale_gap_enabled, zero_sale_gap_minutes,
+          stock_replenish_alert_enabled, stock_purchase_alert_enabled,
+          stock_imminent_alert_enabled, stock_zero_fast_alert_enabled,
+          stock_alert_time_am, stock_alert_time_pm,
+          stock_imminent_days_threshold, stock_target_cover_days,
           updated_by, updated_at
         )
         VALUES (
@@ -283,6 +313,10 @@ export class OwnerAlertManagementService {
           ${merged.lateShiftOpenEnabled}, ${merged.expectedOpenTime}, ${merged.lateOpenGraceMinutes},
           ${workingDaysStr}, ${merged.workHoursEnd},
           ${merged.zeroSaleGapEnabled}, ${merged.zeroSaleGapMinutes},
+          ${merged.stockReplenishAlertEnabled}, ${merged.stockPurchaseAlertEnabled},
+          ${merged.stockImminentAlertEnabled}, ${merged.stockZeroFastAlertEnabled},
+          ${merged.stockAlertTimeAm}, ${merged.stockAlertTimePm},
+          ${merged.stockImminentDaysThreshold}, ${merged.stockTargetCoverDays},
           ${auth.userId}, ${now}
         )
         ON CONFLICT (tenant_id) DO UPDATE SET
@@ -319,13 +353,22 @@ export class OwnerAlertManagementService {
           work_hours_end = EXCLUDED.work_hours_end,
           zero_sale_gap_enabled = EXCLUDED.zero_sale_gap_enabled,
           zero_sale_gap_minutes = EXCLUDED.zero_sale_gap_minutes,
+          stock_replenish_alert_enabled = EXCLUDED.stock_replenish_alert_enabled,
+          stock_purchase_alert_enabled = EXCLUDED.stock_purchase_alert_enabled,
+          stock_imminent_alert_enabled = EXCLUDED.stock_imminent_alert_enabled,
+          stock_zero_fast_alert_enabled = EXCLUDED.stock_zero_fast_alert_enabled,
+          stock_alert_time_am = EXCLUDED.stock_alert_time_am,
+          stock_alert_time_pm = EXCLUDED.stock_alert_time_pm,
+          stock_imminent_days_threshold = EXCLUDED.stock_imminent_days_threshold,
+          stock_target_cover_days = EXCLUDED.stock_target_cover_days,
           updated_by = EXCLUDED.updated_by,
           updated_at = EXCLUDED.updated_at
       `.execute(trx);
 
       const changes = detectTamperChanges(before, merged);
-      // Fire tamper alert to ALL currently active recipients whenever protections were weakened/disabled
-      if (changes.length > 0 && bundle.activeRecipients.length > 0) {
+      const ownerRecipients = filterOwnerRecipients(bundle.activeRecipients);
+      // Fire tamper alert strictly to active OWNER recipients whenever protections were weakened/disabled
+      if (changes.length > 0 && ownerRecipients.length > 0) {
         const formatCtx: FormatAlertContext = {
           businessName: bundle.businessName,
           currencySymbol: bundle.currencySymbol,
@@ -344,7 +387,7 @@ export class OwnerAlertManagementService {
         await this.emitter.fanOutOutboxRows(trx, {
           tenantId: scope.tenantId,
           accountId: scope.accountId,
-          recipients: bundle.activeRecipients,
+          recipients: ownerRecipients,
           eventType: 'security_tamper',
           severity: 'critical',
           baseDedupeKey: `tamper:settings:${now.getTime()}`,
@@ -386,7 +429,14 @@ export class OwnerAlertManagementService {
       );
     }
 
-    const label = String(payload.label || '').trim() || 'هاتف المالك';
+    const recipientRole = normalizeRecipientRole(payload.recipientRole);
+    const defaultLabel =
+      recipientRole === 'warehouse_keeper'
+        ? 'أمين المخزن'
+        : recipientRole === 'purchasing_officer'
+          ? 'مسؤول المشتريات'
+          : 'هاتف المالك';
+    const label = String(payload.label || '').trim() || defaultLabel;
     const rawToken = crypto.randomBytes(24).toString('base64url');
     const tokenHash = hashOwnerLinkToken(rawToken);
     const expiresAt = new Date(Date.now() + LINK_TOKEN_TTL_MS);
@@ -407,6 +457,7 @@ export class OwnerAlertManagementService {
         account_id: scope.accountId,
         label,
         status: 'pending_link',
+        recipient_role: recipientRole,
         telegram_chat_id: null,
         telegram_username: null,
         telegram_first_name: null,
@@ -418,13 +469,14 @@ export class OwnerAlertManagementService {
         revoked_at: null,
         last_error: null,
       })
-      .returning(['id', 'label', 'link_expires_at'])
+      .returning(['id', 'label', 'recipient_role', 'link_expires_at'])
       .executeTakeFirstOrThrow();
 
     return {
       ok: true,
       recipientId: Number(inserted.id),
       label: inserted.label,
+      recipientRole: normalizeRecipientRole(inserted.recipient_role),
       deepLinkUrl: this.telegramClient.buildDeepLinkUrl(rawToken),
       expiresAt: inserted.link_expires_at,
       ttlSeconds: Math.floor(LINK_TOKEN_TTL_MS / 1000),
@@ -440,7 +492,7 @@ export class OwnerAlertManagementService {
       const bundle = await this.settingsCache.getTenantBundle(scope.tenantId, trx, { bypassCache: true });
       const target = await trx
         .selectFrom('owner_alert_recipients')
-        .select(['id', 'label', 'status', 'telegram_chat_id', 'telegram_username'])
+        .select(['id', 'label', 'status', 'recipient_role', 'telegram_chat_id', 'telegram_username'])
         .where('id', '=', recipientId)
         .where('tenant_id', '=', scope.tenantId)
         .forUpdate()
@@ -467,12 +519,18 @@ export class OwnerAlertManagementService {
         .where('tenant_id', '=', scope.tenantId)
         .execute();
 
-      const notifyList = [...bundle.activeRecipients];
-      if (target.telegram_chat_id && !notifyList.some((r) => r.telegramChatId === String(target.telegram_chat_id))) {
+      const notifyList = [...filterOwnerRecipients(bundle.activeRecipients)];
+      const targetRole = normalizeRecipientRole(target.recipient_role);
+      if (
+        targetRole === 'owner' &&
+        target.telegram_chat_id &&
+        !notifyList.some((r) => r.telegramChatId === String(target.telegram_chat_id))
+      ) {
         notifyList.push({
           id: Number(target.id),
           label: String(target.label || 'مستلم'),
           telegramChatId: String(target.telegram_chat_id),
+          role: 'owner',
         });
       }
 
@@ -561,21 +619,12 @@ export class OwnerAlertManagementService {
     auth: AuthContext,
   ): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
-    const { prefs, rejected } = sanitizePrefsPayload(payload?.notificationPrefs);
-    if (rejected.some((k) => isLockedAlertType(k))) {
-      throw new AppError(
-        'تنبيه التخريب الصامت (security_tamper) مقفول أمنياً ولا يمكن تعطيله أبداً.',
-        'SECURITY_TAMPER_LOCKED',
-        400,
-      );
-    }
-
     const now = new Date();
     const { savedPrefs, tamperChanges, label } = await this.tx.runInTransaction(this.db, async (trx) => {
       const bundle = await this.settingsCache.getTenantBundle(scope.tenantId, trx, { bypassCache: true });
       const target = await trx
         .selectFrom('owner_alert_recipients')
-        .select(['id', 'label', 'status', 'notification_prefs'])
+        .select(['id', 'label', 'status', 'recipient_role', 'notification_prefs'])
         .where('id', '=', recipientId)
         .where('tenant_id', '=', scope.tenantId)
         .forUpdate()
@@ -588,6 +637,16 @@ export class OwnerAlertManagementService {
         throw new AppError('لا يمكن تعديل تفضيلات مستلم ملغي الربط.', 'OWNER_ALERT_RECIPIENT_REVOKED', 400);
       }
 
+      const targetRole = normalizeRecipientRole(target.recipient_role);
+      const { prefs, rejected } = sanitizePrefsPayload(payload?.notificationPrefs, targetRole);
+      if (rejected.some((k) => isLockedAlertType(k))) {
+        throw new AppError(
+          'تنبيه التخريب الصامت (security_tamper) مقفول أمنياً ولا يمكن تعطيله أبداً.',
+          'SECURITY_TAMPER_LOCKED',
+          400,
+        );
+      }
+
       const beforePrefs = normalizePrefs(target.notification_prefs);
       const nextPrefs = Object.keys(prefs).length > 0 ? prefs : null;
       const serialized = nextPrefs ? JSON.stringify(nextPrefs) : null;
@@ -598,8 +657,9 @@ export class OwnerAlertManagementService {
         WHERE id = ${recipientId} AND tenant_id = ${scope.tenantId}
       `.execute(trx);
 
-      const changes = detectRecipientPrefTamper(bundle.settings, beforePrefs, nextPrefs, target.label);
-      if (changes.length > 0 && bundle.activeRecipients.length > 0) {
+      const changes = detectRecipientPrefTamper(bundle.settings, beforePrefs, nextPrefs, target.label, targetRole);
+      const ownerRecipients = filterOwnerRecipients(bundle.activeRecipients);
+      if (changes.length > 0 && ownerRecipients.length > 0) {
         const formatCtx: FormatAlertContext = {
           businessName: bundle.businessName,
           currencySymbol: bundle.currencySymbol,
@@ -618,7 +678,7 @@ export class OwnerAlertManagementService {
         await this.emitter.fanOutOutboxRows(trx, {
           tenantId: scope.tenantId,
           accountId: scope.accountId,
-          recipients: bundle.activeRecipients,
+          recipients: ownerRecipients,
           eventType: 'security_tamper',
           severity: 'critical',
           baseDedupeKey: `tamper:recipient_prefs:${recipientId}:${now.getTime()}`,
@@ -643,6 +703,93 @@ export class OwnerAlertManagementService {
       notificationPrefs: savedPrefs,
       tamperAlertQueued: tamperChanges.length > 0,
     };
+  }
+
+  async updateRecipientRole(
+    recipientId: number,
+    payload: UpdateOwnerAlertRecipientRoleDto,
+    auth: AuthContext,
+  ): Promise<Record<string, unknown>> {
+    const scope = requireTenantScope(auth);
+    const nextRole = normalizeRecipientRole(payload.recipientRole);
+    const now = new Date();
+
+    const { label, beforeRole, tamperQueued } = await this.tx.runInTransaction(this.db, async (trx) => {
+      const bundle = await this.settingsCache.getTenantBundle(scope.tenantId, trx, { bypassCache: true });
+      const target = await trx
+        .selectFrom('owner_alert_recipients')
+        .select(['id', 'label', 'status', 'recipient_role', 'notification_prefs'])
+        .where('id', '=', recipientId)
+        .where('tenant_id', '=', scope.tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+
+      if (!target) {
+        throw new AppError('المستلم غير موجود.', 'OWNER_ALERT_RECIPIENT_NOT_FOUND', 404);
+      }
+      if (target.status === 'revoked') {
+        throw new AppError('لا يمكن تعديل دور مستلم ملغي الربط.', 'OWNER_ALERT_RECIPIENT_REVOKED', 400);
+      }
+
+      const prevRole = normalizeRecipientRole(target.recipient_role);
+      const { prefs: cleanedPrefs } = sanitizePrefsPayload(normalizePrefs(target.notification_prefs), nextRole);
+      const serialized = Object.keys(cleanedPrefs).length > 0 ? JSON.stringify(cleanedPrefs) : null;
+
+      await sql`
+        UPDATE owner_alert_recipients
+        SET recipient_role = ${nextRole}, notification_prefs = ${serialized}::jsonb, updated_at = ${now}
+        WHERE id = ${recipientId} AND tenant_id = ${scope.tenantId}
+      `.execute(trx);
+
+      let queued = false;
+      const ownerRecipients = filterOwnerRecipients(bundle.activeRecipients);
+      if (prevRole === 'owner' && nextRole !== 'owner' && ownerRecipients.length > 0) {
+        const formatCtx: FormatAlertContext = {
+          businessName: bundle.businessName,
+          currencySymbol: bundle.currencySymbol,
+          moneyDigits: bundle.moneyDigits,
+          timeZone: bundle.timeZone,
+          occurredAt: now,
+        };
+        const html = formatSecurityTamperAlert(
+          {
+            actorName: auth.username,
+            actionSummary: `تم تغيير دور المستلم «${target.label}» من مالك إلى دور مقيّد`,
+            changes: [
+              {
+                field: 'recipient_role',
+                labelAr: `دور المستلم (${target.label})`,
+                oldValue: RECIPIENT_ROLE_LABELS_AR[prevRole],
+                newValue: RECIPIENT_ROLE_LABELS_AR[nextRole],
+              },
+            ],
+          },
+          formatCtx,
+        );
+        await this.emitter.fanOutOutboxRows(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          recipients: ownerRecipients,
+          eventType: 'security_tamper',
+          severity: 'critical',
+          baseDedupeKey: `tamper:recipient_role:${recipientId}:${now.getTime()}`,
+          messageHtml: html,
+          payloadJson: { actorName: auth.username, recipientId, prevRole, nextRole },
+        });
+        queued = true;
+      }
+
+      return { label: target.label, beforeRole: prevRole, tamperQueued: queued };
+    });
+
+    this.settingsCache.invalidate(scope.tenantId);
+    await this.audit.log(
+      'تعديل دور مستلم رادار المالك',
+      `تغيير دور المستلم «${label}» (#${recipientId}) من ${beforeRole} إلى ${nextRole} بواسطة ${auth.username}`,
+      auth,
+    );
+
+    return { ok: true, recipientId, recipientRole: nextRole, tamperAlertQueued: tamperQueued };
   }
 
   getDefaults(): OwnerAlertSettingsModel {

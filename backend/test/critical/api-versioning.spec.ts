@@ -73,6 +73,10 @@
  * PUT /api/owner-alerts/recipients/:id/prefs (plus its automatic
  * PUT /api/v1/owner-alerts/recipients/:id/prefs twin); additions only, no route removed or renamed.
  *
+ * RE-PIN (Owner Radar Smart Stock & Multi-Role RBAC, 2026-12-13): added 1 dual-served route —
+ * PUT /api/owner-alerts/recipients/:id/role (plus its automatic
+ * PUT /api/v1/owner-alerts/recipients/:id/role twin); additions only, no route removed or renamed.
+ *
  * PRE-EXISTING DUPLICATE ROUTES (recorded, NOT fixed in D11 — first-wins
  * Express semantics, preserved exactly, their v1 twins equally duplicated):
  * GET /api/branches (branches.controller.ts + settings.controller.ts).
@@ -324,7 +328,7 @@ const CONTROLLERS = [
   UsersController,
 ];
 
-const LEGACY_SHA256 = '063cf9b3194aa56bee37662e2fb50c827d71de894d6b6eb621bb45854c462e60';
+const LEGACY_SHA256 = '76e31d8c6b83c6bd2c582a0407b099f37532d3c67319b22a3e183aca95261f1d';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

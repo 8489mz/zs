@@ -8,6 +8,7 @@ import {
   type OwnerAlertPrefKey,
   type OwnerAlertPrefs,
   type OwnerAlertRecipientDto,
+  type OwnerAlertRecipientRole,
   type OwnerAlertSettingsDto,
 } from '@/features/settings/api/owner-alerts.api';
 
@@ -33,7 +34,17 @@ const PREF_ITEMS: Array<{ key: OwnerAlertPrefKey; label: string; group: 'fraud' 
   { key: 'weekly_pulse', label: 'نبض الأسبوع', group: 'reports' },
   { key: 'late_shift_open', label: 'تأخر فتح الوردية', group: 'reports' },
   { key: 'zero_sale_gap', label: 'سكون الكاشير', group: 'reports' },
+  { key: 'stock_replenish', label: 'تزويد المحل من المخازن (كشف التحميل)', group: 'reports' },
+  { key: 'stock_purchase_needed', label: 'طلبات الشراء من الموردين', group: 'reports' },
+  { key: 'stock_imminent_out', label: 'نواقص وشيكة النفاد', group: 'reports' },
 ];
+
+function isAllowedForRole(role: OwnerAlertRecipientRole, key: OwnerAlertPrefKey): boolean {
+  if (role === 'owner') return true;
+  if (role === 'warehouse_keeper') return key === 'stock_replenish';
+  if (role === 'purchasing_officer') return key === 'stock_purchase_needed' || key === 'stock_imminent_out';
+  return false;
+}
 
 function orgDefault(settings: OwnerAlertSettingsDto, key: OwnerAlertPrefKey): boolean {
   switch (key) {
@@ -65,6 +76,12 @@ function orgDefault(settings: OwnerAlertSettingsDto, key: OwnerAlertPrefKey): bo
       return settings.lateShiftOpenEnabled;
     case 'zero_sale_gap':
       return settings.zeroSaleGapEnabled;
+    case 'stock_replenish':
+      return Boolean(settings.stockReplenishAlertEnabled);
+    case 'stock_purchase_needed':
+      return Boolean(settings.stockPurchaseAlertEnabled);
+    case 'stock_imminent_out':
+      return Boolean(settings.stockImminentAlertEnabled);
   }
 }
 
@@ -77,10 +94,14 @@ export function OwnerAlertsRecipientPrefsModal({
   const [prefs, setPrefs] = useState<OwnerAlertPrefs>({});
   const [saving, setSaving] = useState(false);
 
+  const role: OwnerAlertRecipientRole = recipient?.recipientRole || 'owner';
+  const visibleItems = PREF_ITEMS.filter((item) => isAllowedForRole(role, item.key));
+
   useEffect(() => {
     if (!recipient) return;
     const initial: OwnerAlertPrefs = {};
     for (const item of PREF_ITEMS) {
+      if (!isAllowedForRole(recipient.recipientRole || 'owner', item.key)) continue;
       const own = recipient.notificationPrefs?.[item.key];
       initial[item.key] = typeof own === 'boolean' ? own : orgDefault(settings, item.key);
     }
@@ -108,21 +129,27 @@ export function OwnerAlertsRecipientPrefsModal({
 
   const handleResetToOrgDefaults = () => {
     const reset: OwnerAlertPrefs = {};
-    for (const item of PREF_ITEMS) {
+    for (const item of visibleItems) {
       reset[item.key] = orgDefault(settings, item.key);
     }
     setPrefs(reset);
   };
 
-  const fraudItems = PREF_ITEMS.filter((i) => i.group === 'fraud');
-  const reportItems = PREF_ITEMS.filter((i) => i.group === 'reports');
+  const fraudItems = visibleItems.filter((i) => i.group === 'fraud');
+  const reportItems = visibleItems.filter((i) => i.group === 'reports');
 
   return (
     <StandardDialog
       open={Boolean(recipient)}
       onClose={onClose}
       title={recipient ? `تفضيلات الإشعارات — ${recipient.label}` : 'تفضيلات الإشعارات'}
-      subtitle="تتغلب هذه التفضيلات على الإعدادات الافتراضية للمنشأة لهذا المستلم فقط، ويمكن تعديلها أيضاً من داخل تليجرام."
+      subtitle={
+        role === 'warehouse_keeper'
+          ? 'دور «أمين مخزن» مقيّد أمنياً بكشف التحميل الداخلي فقط بدون أي أرقام مالية أو أسعار.'
+          : role === 'purchasing_officer'
+            ? 'دور «مسؤول مشتريات» مقيّد أمنياً بطلبات الشراء والنواقص الوشيكة فقط.'
+            : 'تتغلب هذه التفضيلات على الإعدادات الافتراضية للمنشأة لهذا المستلم فقط، ويمكن تعديلها أيضاً من داخل تليجرام.'
+      }
       width="760px"
       compact
       footerActions={
@@ -141,40 +168,42 @@ export function OwnerAlertsRecipientPrefsModal({
         </div>
       }
     >
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', marginBottom: '2px' }}>
-            تنبيهات كشف التلاعب والوردية
+      <div style={{ display: 'grid', gridTemplateColumns: fraudItems.length > 0 ? '1fr 1fr' : '1fr', gap: '12px' }}>
+        {fraudItems.length > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', marginBottom: '2px' }}>
+              تنبيهات كشف التلاعب والوردية
+            </div>
+            {fraudItems.map((item) => (
+              <label
+                key={item.key}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '7px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid #e2e8f0',
+                  background: '#f8fafc',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(prefs[item.key])}
+                  onChange={(e) => setPrefs((p) => ({ ...p, [item.key]: e.target.checked }))}
+                />
+                <span>{item.label}</span>
+              </label>
+            ))}
           </div>
-          {fraudItems.map((item) => (
-            <label
-              key={item.key}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '7px 10px',
-                borderRadius: '8px',
-                border: '1px solid #e2e8f0',
-                background: '#f8fafc',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={Boolean(prefs[item.key])}
-                onChange={(e) => setPrefs((p) => ({ ...p, [item.key]: e.target.checked }))}
-              />
-              <span>{item.label}</span>
-            </label>
-          ))}
-        </div>
+        ) : null}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', marginBottom: '2px' }}>
-            التقارير المجدولة وتنبيهات التشغيل
+            {role === 'owner' ? 'التقارير المجدولة وتنبيهات التشغيل والمخزون' : 'التنبيهات المتاحة لهذا الدور'}
           </div>
           {reportItems.map((item) => (
             <label
@@ -201,24 +230,26 @@ export function OwnerAlertsRecipientPrefsModal({
             </label>
           ))}
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '8px 10px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              background: '#eef2ff',
-              color: '#170e5e',
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              marginTop: '4px',
-            }}
-          >
-            <LockIcon size={14} />
-            <span>تنبيه التخريب الصامت مقفول أمنياً ولا يمكن تعطيله أبداً.</span>
-          </div>
+          {role === 'owner' ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 10px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                background: '#eef2ff',
+                color: '#170e5e',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                marginTop: '4px',
+              }}
+            >
+              <LockIcon size={14} />
+              <span>تنبيه التخريب الصامت مقفول أمنياً ولا يمكن تعطيله أبداً.</span>
+            </div>
+          ) : null}
         </div>
       </div>
     </StandardDialog>

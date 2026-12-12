@@ -20,7 +20,12 @@ export type OwnerAlertEventType =
   | 'morning_brief'
   | 'weekly_pulse'
   | 'late_shift_open'
-  | 'zero_sale_gap';
+  | 'zero_sale_gap'
+  | 'stock_replenish'
+  | 'stock_purchase_needed'
+  | 'stock_imminent_out'
+  | 'stock_radar'
+  | 'stock_zero_replenish';
 
 export type OwnerAlertSeverity = 'info' | 'warning' | 'critical';
 
