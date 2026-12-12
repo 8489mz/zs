@@ -1,32 +1,78 @@
 import * as crypto from 'node:crypto';
-import { Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, UnauthorizedException } from '@nestjs/common';
 import { z } from 'zod';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { escapeHtml } from '../../../common/utils/escape-html';
+import { applyPrefToggle, normalizePrefs, prefMetaFor } from '../engines/owner-alert-prefs.engine';
+import type { FormatAlertContext } from '../engines/owner-alert-formatter.engine';
+import {
+  formatCashShiftQuery,
+  formatCreditSuppliersQuery,
+  formatRadarTodayQuery,
+  formatSalesTodayQuery,
+  formatStockLowQuery,
+} from '../engines/owner-alert-query-formatter.engine';
+import {
+  TG_BTN_MY_PREFS,
+  TG_BTN_SWITCH_BRANCH,
+  buildBranchSwitcherMarkup,
+  buildBranchSwitcherText,
+  buildMainReplyKeyboard,
+  buildPrefsInlineMarkup,
+  buildPrefsMenuText,
+  buildQueryRefreshMarkup,
+  parseTelegramCallbackData,
+  resolveQueryTypeFromButton,
+} from '../engines/owner-alert-telegram-ui.engine';
 import { hashOwnerLinkToken } from './owner-alert-management.service';
 import { OwnerAlertSettingsCacheService } from './owner-alert-settings-cache.service';
 import { OwnerAlertTelegramClientService } from './owner-alert-telegram-client.service';
+import {
+  OwnerAlertQueryCacheService,
+  type ChatRecipientContext,
+  type OwnerAlertQueryType,
+} from './owner-alert-query-cache.service';
+import { OwnerAlertQueriesService } from './owner-alert-queries.service';
+
+const chatSchema = z
+  .object({
+    id: z.union([z.number(), z.string()]),
+    username: z.string().optional(),
+    first_name: z.string().optional(),
+  })
+  .passthrough();
+
+const fromSchema = z
+  .object({
+    id: z.union([z.number(), z.string()]).optional(),
+    username: z.string().optional(),
+    first_name: z.string().optional(),
+  })
+  .passthrough();
 
 const telegramUpdateSchema = z
   .object({
     update_id: z.number().optional(),
     message: z
       .object({
+        message_id: z.number().optional(),
         text: z.string().optional(),
-        chat: z
+        chat: chatSchema.optional(),
+        from: fromSchema.optional(),
+      })
+      .passthrough()
+      .optional(),
+    callback_query: z
+      .object({
+        id: z.string(),
+        data: z.string().optional(),
+        from: fromSchema.optional(),
+        message: z
           .object({
-            id: z.union([z.number(), z.string()]),
-            username: z.string().optional(),
-            first_name: z.string().optional(),
-          })
-          .passthrough()
-          .optional(),
-        from: z
-          .object({
-            username: z.string().optional(),
-            first_name: z.string().optional(),
+            message_id: z.number().optional(),
+            chat: chatSchema.optional(),
           })
           .passthrough()
           .optional(),
@@ -49,12 +95,19 @@ export function verifyTelegramWebhookSecret(providedHeader: unknown, expectedSec
 @Injectable()
 export class OwnerAlertWebhookService {
   private readonly logger = new Logger(OwnerAlertWebhookService.name);
+  private readonly queryCache: OwnerAlertQueryCacheService;
+  private readonly queries: OwnerAlertQueriesService;
 
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly telegramClient: OwnerAlertTelegramClientService,
     private readonly settingsCache: OwnerAlertSettingsCacheService,
-  ) {}
+    @Optional() queryCache?: OwnerAlertQueryCacheService,
+    @Optional() queries?: OwnerAlertQueriesService,
+  ) {
+    this.queryCache = queryCache ?? new OwnerAlertQueryCacheService(settingsCache);
+    this.queries = queries ?? new OwnerAlertQueriesService(db);
+  }
 
   async handleTelegramUpdate(secretHeader: unknown, rawBody: unknown): Promise<{ ok: true; action: string }> {
     const expectedSecret = this.telegramClient.getWebhookSecret();
@@ -67,28 +120,50 @@ export class OwnerAlertWebhookService {
       return { ok: true, action: 'ignored_malformed' };
     }
 
+    if (parsed.data.callback_query) {
+      return this.handleCallbackQuery(parsed.data.callback_query);
+    }
+
     const msg = parsed.data.message;
     const text = String(msg?.text || '').trim();
     const chatId = msg?.chat?.id != null ? String(msg.chat.id).trim() : '';
-    if (!chatId || !text) {
+    if (!msg || !chatId || !text) {
       return { ok: true, action: 'ignored_non_text' };
     }
 
-    const match = text.match(/^\/start(?:@\S+)?\s+link_([A-Za-z0-9_-]{12,128})$/i);
-    if (!match) {
-      if (/^\/start(?:@\S+)?(?:\s|$)/i.test(text)) {
-        await this.telegramClient
-          .sendHtmlMessage(
-            chatId,
-            '<b>مرحباً بك في رادار المالك — Z-Systems</b>\nلربط حسابك واستقبال تنبيهات كشف التلاعب وملخص الورديات، افتح نظام Z-Systems السحابي وامسح رمز الـ QR من داخل <b>الإعدادات ← رادار المالك (تليجرام)</b>.',
-          )
-          .catch(() => undefined);
-        return { ok: true, action: 'welcome_sent' };
-      }
-      return { ok: true, action: 'ignored_command' };
+    const linkMatch = text.match(/^\/start(?:@\S+)?\s+link_([A-Za-z0-9_-]{12,128})$/i);
+    if (linkMatch) {
+      return this.handleDeepLinkStart(chatId, linkMatch[1], msg);
     }
 
-    const rawToken = match[1];
+    if (/^\/(start|menu)(?:@\S+)?(?:\s|$)/i.test(text)) {
+      return this.handleStartOrMenu(chatId, /^\/menu/i.test(text));
+    }
+
+    const queryType = resolveQueryTypeFromButton(text);
+    if (queryType) {
+      const recipients = await this.loadChatRecipients(chatId);
+      const active = this.pickActiveRecipient(recipients);
+      if (!active) return { ok: true, action: 'ignored_unlinked' };
+      return this.executeQueryForChat(chatId, active, queryType, { mode: 'send' });
+    }
+
+    if (text === TG_BTN_MY_PREFS) {
+      return this.handleMyPrefsMenu(chatId);
+    }
+
+    if (text === TG_BTN_SWITCH_BRANCH) {
+      return this.handleBranchSwitchMenu(chatId);
+    }
+
+    return { ok: true, action: 'ignored_command' };
+  }
+
+  private async handleDeepLinkStart(
+    chatId: string,
+    rawToken: string,
+    msg: NonNullable<z.infer<typeof telegramUpdateSchema>['message']>,
+  ): Promise<{ ok: true; action: string }> {
     const tokenHash = hashOwnerLinkToken(rawToken);
     const username = msg?.from?.username || msg?.chat?.username || null;
     const firstName = msg?.from?.first_name || msg?.chat?.first_name || null;
@@ -140,7 +215,6 @@ export class OwnerAlertWebhookService {
           .where('status', '=', 'pending_link')
           .execute();
 
-        // Auto-initialize and enable owner_alert_settings on first link (does not overwrite existing settings)
         await sql`
           INSERT INTO owner_alert_settings (tenant_id, account_id, enabled)
           VALUES (${pending.tenant_id}, ${pending.account_id}, TRUE)
@@ -154,28 +228,39 @@ export class OwnerAlertWebhookService {
           .executeTakeFirst()
           .catch(() => undefined);
 
+        const activeCountRes = await sql<{ n: string | number }>`
+          SELECT COUNT(*) AS n FROM owner_alert_recipients
+          WHERE telegram_chat_id = ${chatId} AND status = 'active'
+        `.execute(trx);
+
         return {
           status: 'linked' as const,
           tenantId: pending.tenant_id,
           label: pending.label,
           businessName: String(tenant?.business_name || tenant?.slug || pending.tenant_id),
+          activeTenantsCount: Number(activeCountRes.rows?.[0]?.n || 1),
         };
       });
 
       if (outcome.status === 'linked') {
         this.settingsCache.invalidate(outcome.tenantId);
+        this.queryCache.invalidateChat(chatId);
         void this.telegramClient
           .sendHtmlMessage(
             chatId,
-            `<b>تم ربط حسابك بنجاح برادار المالك — Z-Systems</b>\n<b>المنشأة:</b> ${escapeHtml(outcome.businessName)}\n<b>التسمية:</b> ${escapeHtml(outcome.label)}\n\nستصلك الآن تنبيهات كشف التلاعب اللحظية وملخص إقفال الورديات تلقائياً وبشكل صامت تماماً.`,
+            `<b>تم ربط حسابك بنجاح برادار المالك — Z-Systems</b>\n<b>المنشأة:</b> ${escapeHtml(outcome.businessName)}\n<b>التسمية:</b> ${escapeHtml(outcome.label)}\n\nستصلك الآن تنبيهات كشف التلاعب اللحظية وملخص إقفال الورديات تلقائياً وبشكل صامت تماماً.\nيمكنك استخدام لوحة الأزرار بالأسفل للاستعلام الفوري والتحكم في إشعاراتك.`,
+            { replyMarkup: buildMainReplyKeyboard(outcome.activeTenantsCount > 1) },
           )
           .catch(() => undefined);
         return { ok: true, action: 'linked' };
       }
 
       if (outcome.status === 'already_linked') {
+        const recipients = await this.loadChatRecipients(chatId);
         void this.telegramClient
-          .sendHtmlMessage(chatId, 'حساب تليجرام هذا مربوط بالفعل بهذه المنشأة ونشط لاستقبال التنبيهات.')
+          .sendHtmlMessage(chatId, 'حساب تليجرام هذا مربوط بالفعل بهذه المنشأة ونشط لاستقبال التنبيهات.', {
+            replyMarkup: buildMainReplyKeyboard(recipients.length > 1),
+          })
           .catch(() => undefined);
         return { ok: true, action: 'already_linked' };
       }
@@ -191,5 +276,360 @@ export class OwnerAlertWebhookService {
       this.logger.warn(`Owner alerts webhook link error: ${err instanceof Error ? err.message : String(err)}`);
       return { ok: true, action: 'handled_error' };
     }
+  }
+
+  private async handleStartOrMenu(chatId: string, isMenuCmd: boolean): Promise<{ ok: true; action: string }> {
+    const recipients = await this.loadChatRecipients(chatId);
+    const active = this.pickActiveRecipient(recipients);
+    if (active) {
+      await this.telegramClient
+        .sendHtmlMessage(
+          chatId,
+          `<b>لوحة التحكم التنفيذية — رادار المالك</b>\n<b>المنشأة النشطة:</b> ${escapeHtml(active.businessName)}\nاختر من الأزرار بالأسفل للاستعلام الفوري أو تخصيص إشعاراتك:`,
+          { replyMarkup: buildMainReplyKeyboard(recipients.length > 1) },
+        )
+        .catch(() => undefined);
+      return { ok: true, action: 'menu_sent' };
+    }
+
+    if (isMenuCmd) {
+      return { ok: true, action: 'ignored_unlinked' };
+    }
+
+    await this.telegramClient
+      .sendHtmlMessage(
+        chatId,
+        '<b>مرحباً بك في رادار المالك — Z-Systems</b>\nلربط حسابك واستقبال تنبيهات كشف التلاعب وملخص الورديات، افتح نظام Z-Systems السحابي وامسح رمز الـ QR من داخل <b>الإعدادات ← رادار المالك (تليجرام)</b>.',
+      )
+      .catch(() => undefined);
+    return { ok: true, action: 'welcome_sent' };
+  }
+
+  private async handleMyPrefsMenu(chatId: string): Promise<{ ok: true; action: string }> {
+    const recipients = await this.loadChatRecipients(chatId);
+    const active = this.pickActiveRecipient(recipients);
+    if (!active) return { ok: true, action: 'ignored_unlinked' };
+
+    const bundle = await this.settingsCache.getTenantBundle(active.tenantId, this.db);
+    const liveRec = bundle.activeRecipients.find((r) => r.id === active.recipientId);
+    const prefs = liveRec ? liveRec.prefs : active.prefs;
+
+    await this.telegramClient
+      .sendHtmlMessage(chatId, buildPrefsMenuText(active.businessName, active.label), {
+        replyMarkup: buildPrefsInlineMarkup(active.recipientId, bundle.settings, prefs),
+      })
+      .catch(() => undefined);
+    return { ok: true, action: 'prefs_menu_sent' };
+  }
+
+  private async handleBranchSwitchMenu(chatId: string): Promise<{ ok: true; action: string }> {
+    const recipients = await this.loadChatRecipients(chatId);
+    const active = this.pickActiveRecipient(recipients);
+    if (!active) return { ok: true, action: 'ignored_unlinked' };
+
+    if (recipients.length <= 1) {
+      await this.telegramClient
+        .sendHtmlMessage(chatId, `حسابك مربوط حالياً بمنشأة واحدة فقط: <b>${escapeHtml(active.businessName)}</b>.`)
+        .catch(() => undefined);
+      return { ok: true, action: 'single_branch_only' };
+    }
+
+    await this.telegramClient
+      .sendHtmlMessage(chatId, buildBranchSwitcherText(active.businessName), {
+        replyMarkup: buildBranchSwitcherMarkup(recipients, active.recipientId),
+      })
+      .catch(() => undefined);
+    return { ok: true, action: 'branch_menu_sent' };
+  }
+
+  private async handleCallbackQuery(
+    cb: NonNullable<z.infer<typeof telegramUpdateSchema>['callback_query']>,
+  ): Promise<{ ok: true; action: string }> {
+    const cbId = cb.id;
+    const chatIdRaw = cb.message?.chat?.id ?? cb.from?.id;
+    const chatId = chatIdRaw != null ? String(chatIdRaw).trim() : '';
+    const messageId = cb.message?.message_id ?? 0;
+    if (!chatId) {
+      await this.telegramClient.answerCallbackQuery(cbId).catch(() => undefined);
+      return { ok: true, action: 'callback_ignored' };
+    }
+
+    const recipients = await this.loadChatRecipients(chatId);
+    const active = this.pickActiveRecipient(recipients);
+    if (!active) {
+      await this.telegramClient
+        .answerCallbackQuery(cbId, 'حسابك غير مربوط حالياً أو تم إلغاء ربطه.')
+        .catch(() => undefined);
+      return { ok: true, action: 'callback_unlinked' };
+    }
+
+    const parsed = parseTelegramCallbackData(cb.data);
+    if (parsed.kind === 'noop') {
+      await this.telegramClient.answerCallbackQuery(cbId).catch(() => undefined);
+      return { ok: true, action: 'callback_noop' };
+    }
+
+    if (parsed.kind === 'locked_pref') {
+      await this.telegramClient
+        .answerCallbackQuery(cbId, 'تنبيه التخريب الصامت مقفول أمنياً ولا يمكن تعطيله أبداً.')
+        .catch(() => undefined);
+      return { ok: true, action: 'callback_locked_pref' };
+    }
+
+    if (parsed.kind === 'toggle_pref') {
+      return this.handleTogglePrefCallback(cbId, chatId, messageId, recipients, parsed.recipientId, parsed.prefKey);
+    }
+
+    if (parsed.kind === 'switch_branch') {
+      return this.handleSwitchBranchCallback(cbId, chatId, messageId, recipients, parsed.recipientId);
+    }
+
+    if (parsed.kind === 'refresh') {
+      return this.executeQueryForChat(chatId, active, parsed.queryType, {
+        mode: 'edit',
+        messageId,
+        callbackQueryId: cbId,
+      });
+    }
+
+    await this.telegramClient.answerCallbackQuery(cbId).catch(() => undefined);
+    return { ok: true, action: 'callback_unknown' };
+  }
+
+  private async handleTogglePrefCallback(
+    cbId: string,
+    chatId: string,
+    messageId: number,
+    recipients: ChatRecipientContext[],
+    recipientId: number,
+    prefKey: string,
+  ): Promise<{ ok: true; action: string }> {
+    const target = recipients.find((r) => r.recipientId === recipientId);
+    if (!target) {
+      await this.telegramClient.answerCallbackQuery(cbId, 'هذا الجهاز غير نشط.').catch(() => undefined);
+      return { ok: true, action: 'callback_recipient_mismatch' };
+    }
+
+    const bundle = await this.settingsCache.getTenantBundle(target.tenantId, this.db, { bypassCache: true });
+    const liveRec = bundle.activeRecipients.find((r) => r.id === recipientId);
+    if (!liveRec) {
+      await this.telegramClient.answerCallbackQuery(cbId, 'تم إلغاء ربط هذا الجهاز.').catch(() => undefined);
+      return { ok: true, action: 'callback_unlinked' };
+    }
+
+    const toggled = applyPrefToggle(bundle.settings, liveRec.prefs, prefKey);
+    if (!toggled.ok) {
+      const msg =
+        toggled.reason === 'locked'
+          ? 'تنبيه التخريب الصامت مقفول أمنياً ولا يمكن تعطيله أبداً.'
+          : 'نوع تنبيه غير معروف.';
+      await this.telegramClient.answerCallbackQuery(cbId, msg).catch(() => undefined);
+      return { ok: true, action: 'callback_pref_rejected' };
+    }
+
+    const now = new Date();
+    const prefsJson = JSON.stringify(toggled.prefs);
+    await sql`
+      UPDATE owner_alert_recipients
+      SET notification_prefs = ${prefsJson}::jsonb, updated_at = ${now}
+      WHERE id = ${recipientId} AND tenant_id = ${target.tenantId}
+        AND telegram_chat_id = ${chatId} AND status = 'active'
+    `.execute(this.db);
+
+    this.settingsCache.invalidate(target.tenantId);
+    this.queryCache.invalidateChat(chatId);
+
+    const meta = prefMetaFor(prefKey as Parameters<typeof prefMetaFor>[0]);
+    if (messageId > 0) {
+      await this.telegramClient
+        .editMessageReplyMarkup(chatId, messageId, buildPrefsInlineMarkup(recipientId, bundle.settings, toggled.prefs))
+        .catch(() => undefined);
+    }
+    await this.telegramClient
+      .answerCallbackQuery(cbId, `${meta.labelAr}: ${toggled.value ? 'مفعّل ✅' : 'متوقف ❌'}`)
+      .catch(() => undefined);
+
+    return { ok: true, action: 'pref_toggled' };
+  }
+
+  private async handleSwitchBranchCallback(
+    cbId: string,
+    chatId: string,
+    messageId: number,
+    recipients: ChatRecipientContext[],
+    recipientId: number,
+  ): Promise<{ ok: true; action: string }> {
+    const chosen = recipients.find((r) => r.recipientId === recipientId);
+    if (!chosen) {
+      await this.telegramClient.answerCallbackQuery(cbId, 'المنشأة المختارة غير متاحة.').catch(() => undefined);
+      return { ok: true, action: 'callback_branch_invalid' };
+    }
+
+    const now = new Date();
+    await this.db.transaction().execute(async (trx) => {
+      await sql`
+        UPDATE owner_alert_recipients
+        SET is_query_default = (id = ${recipientId}), updated_at = ${now}
+        WHERE telegram_chat_id = ${chatId} AND status = 'active'
+      `.execute(trx);
+    });
+
+    this.queryCache.invalidateChat(chatId);
+    const updated = recipients.map((r) => ({ ...r, isQueryDefault: r.recipientId === recipientId }));
+
+    if (messageId > 0) {
+      await this.telegramClient
+        .editMessageText(chatId, messageId, buildBranchSwitcherText(chosen.businessName), {
+          replyMarkup: buildBranchSwitcherMarkup(updated, recipientId),
+        })
+        .catch(() => undefined);
+    }
+    await this.telegramClient
+      .answerCallbackQuery(cbId, `تم التبديل إلى: ${chosen.businessName}`)
+      .catch(() => undefined);
+    return { ok: true, action: 'branch_switched' };
+  }
+
+  private async executeQueryForChat(
+    chatId: string,
+    active: ChatRecipientContext,
+    queryType: OwnerAlertQueryType,
+    delivery: { mode: 'send' } | { mode: 'edit'; messageId: number; callbackQueryId: string },
+  ): Promise<{ ok: true; action: string }> {
+    const nowMs = Date.now();
+    const replyMarkup = buildQueryRefreshMarkup(queryType);
+
+    // 1. Fresh 45s in-memory cache -> 0 DB queries
+    const fresh = this.queryCache.getFresh(active.tenantId, queryType, nowMs);
+    if (fresh) {
+      await this.deliverQueryReply(chatId, fresh.html, replyMarkup, delivery, 'محدّث (من الذاكرة)');
+      return { ok: true, action: 'query_cached' };
+    }
+
+    // 2. Per-chat 3s rate limit for uncached DB queries
+    if (!this.queryCache.tryAcquireUncachedSlot(chatId, nowMs)) {
+      const stale = this.queryCache.getStale(active.tenantId, queryType, nowMs);
+      if (stale) {
+        await this.deliverQueryReply(chatId, stale.html, replyMarkup, delivery, 'يرجى الانتظار 3 ثوانٍ للتحديث الجديد');
+        return { ok: true, action: 'query_rate_limited_stale' };
+      }
+      if (delivery.mode === 'edit') {
+        await this.telegramClient
+          .answerCallbackQuery(delivery.callbackQueryId, 'يرجى الانتظار 3 ثوانٍ قبل طلب استعلام جديد.')
+          .catch(() => undefined);
+      } else {
+        await this.telegramClient
+          .sendHtmlMessage(chatId, 'يرجى الانتظار 3 ثوانٍ قبل طلب استعلام جديد.')
+          .catch(() => undefined);
+      }
+      return { ok: true, action: 'query_rate_limited' };
+    }
+
+    // 3. Execute bounded read-only query (statement_timeout = 2000ms)
+    try {
+      const generatedAt = new Date(nowMs);
+      const html = await this.runAndFormatQuery(active.tenantId, queryType, generatedAt);
+      this.queryCache.setResult(active.tenantId, queryType, html, nowMs);
+      await this.deliverQueryReply(chatId, html, replyMarkup, delivery, 'تم التحديث ✓');
+      return { ok: true, action: 'query_live' };
+    } catch (err) {
+      this.logger.warn(
+        `Owner Radar instant query (${queryType}) failed for tenant ${active.tenantId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+      if (delivery.mode === 'edit') {
+        await this.telegramClient
+          .answerCallbackQuery(delivery.callbackQueryId, 'تعذر جلب البيانات حالياً — حاول بعد لحظات.')
+          .catch(() => undefined);
+      } else {
+        await this.telegramClient
+          .sendHtmlMessage(chatId, 'تعذر جلب البيانات في هذه اللحظة. يرجى المحاولة مرة أخرى بعد لحظات.')
+          .catch(() => undefined);
+      }
+      return { ok: true, action: 'query_error' };
+    }
+  }
+
+  private async deliverQueryReply(
+    chatId: string,
+    html: string,
+    replyMarkup: { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> },
+    delivery: { mode: 'send' } | { mode: 'edit'; messageId: number; callbackQueryId: string },
+    toastText: string,
+  ): Promise<void> {
+    if (delivery.mode === 'edit') {
+      if (delivery.messageId > 0) {
+        await this.telegramClient.editMessageText(chatId, delivery.messageId, html, { replyMarkup }).catch(() => undefined);
+      }
+      await this.telegramClient.answerCallbackQuery(delivery.callbackQueryId, toastText).catch(() => undefined);
+      return;
+    }
+    await this.telegramClient.sendHtmlMessage(chatId, html, { replyMarkup }).catch(() => undefined);
+  }
+
+  private async runAndFormatQuery(tenantId: string, queryType: OwnerAlertQueryType, now: Date): Promise<string> {
+    const bundle = await this.settingsCache.getTenantBundle(tenantId, this.db);
+    const ctx: FormatAlertContext = {
+      businessName: bundle.businessName,
+      currencySymbol: bundle.currencySymbol,
+      moneyDigits: bundle.moneyDigits,
+      timeZone: bundle.timeZone,
+      occurredAt: now,
+    };
+
+    switch (queryType) {
+      case 'sales_today':
+        return formatSalesTodayQuery(await this.queries.salesToday(tenantId, bundle.timeZone, now), ctx, now);
+      case 'cash_shift':
+        return formatCashShiftQuery(await this.queries.cashAndShift(tenantId), ctx, now);
+      case 'radar_today':
+        return formatRadarTodayQuery(
+          await this.queries.radarToday(tenantId, bundle.timeZone, bundle.settings.manualDiscountAlertPct, now),
+          ctx,
+          now,
+        );
+      case 'stock_low':
+        return formatStockLowQuery(await this.queries.stockLow(tenantId), ctx, now);
+      case 'credit_suppliers':
+        return formatCreditSuppliersQuery(
+          await this.queries.creditAndSuppliers(tenantId, bundle.timeZone, now),
+          ctx,
+          now,
+        );
+    }
+  }
+
+  private async loadChatRecipients(chatId: string): Promise<ChatRecipientContext[]> {
+    const cached = this.queryCache.getChatContext(chatId);
+    if (cached) return cached;
+
+    const rows = await sql<Record<string, unknown>>`
+      SELECT r.id, r.tenant_id, r.account_id, r.label, r.notification_prefs, r.is_query_default,
+             t.business_name, t.slug
+      FROM owner_alert_recipients r
+      LEFT JOIN tenants t ON t.id = r.tenant_id
+      WHERE r.telegram_chat_id = ${chatId} AND r.status = 'active'
+      ORDER BY r.is_query_default DESC, r.id ASC
+      LIMIT 25
+    `.execute(this.db);
+
+    const list: ChatRecipientContext[] = rows.rows.map((r) => ({
+      recipientId: Number(r.id),
+      tenantId: String(r.tenant_id),
+      accountId: String(r.account_id || r.tenant_id),
+      label: String(r.label || 'المالك'),
+      businessName: String(r.business_name || r.slug || r.tenant_id),
+      isQueryDefault: r.is_query_default === true,
+      prefs: normalizePrefs(r.notification_prefs),
+    }));
+
+    this.queryCache.setChatContext(chatId, list);
+    return list;
+  }
+
+  private pickActiveRecipient(recipients: ChatRecipientContext[]): ChatRecipientContext | null {
+    if (recipients.length === 0) return null;
+    return recipients.find((r) => r.isQueryDefault) ?? recipients[0];
   }
 }

@@ -15,7 +15,12 @@ export type OwnerAlertEventType =
   | 'shift_velocity_spike'
   | 'security_tamper'
   | 'preset_applied'
-  | 'test_alert';
+  | 'test_alert'
+  | 'daily_digest'
+  | 'morning_brief'
+  | 'weekly_pulse'
+  | 'late_shift_open'
+  | 'zero_sale_gap';
 
 export type OwnerAlertSeverity = 'info' | 'warning' | 'critical';
 

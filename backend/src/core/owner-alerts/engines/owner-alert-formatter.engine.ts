@@ -65,7 +65,7 @@ export function resolveCurrencySymbol(currencyCode?: string | null): string {
   return map[code] || code;
 }
 
-function headerLines(title: string, ctx: FormatAlertContext, branchName?: string | null): string[] {
+export function headerLines(title: string, ctx: FormatAlertContext, branchName?: string | null): string[] {
   const { dateStr, cctvTime } = formatCameraTimestamp(ctx.occurredAt || new Date(), ctx.timeZone);
   const lines = [
     `<b>${escapeHtml(title)}</b>`,

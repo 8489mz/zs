@@ -1,10 +1,29 @@
 import { http } from '@/lib/http';
 
+export type OwnerAlertPrefKey =
+  | 'sale_cancelled'
+  | 'sale_edited'
+  | 'manual_discount'
+  | 'below_cost'
+  | 'cash_return'
+  | 'stock_adjustment'
+  | 'shift_digest'
+  | 'shift_shortage'
+  | 'velocity'
+  | 'daily_digest'
+  | 'morning_brief'
+  | 'weekly_pulse'
+  | 'late_shift_open'
+  | 'zero_sale_gap';
+
+export type OwnerAlertPrefs = Partial<Record<OwnerAlertPrefKey, boolean>>;
+
 export interface OwnerAlertSettingsDto {
   enabled: boolean;
   silentMonitoringPresetActive: boolean;
   previousGatesSnapshot: Record<string, unknown> | null;
   alertOnSaleCancel: boolean;
+  alertOnSaleEdit: boolean;
   alertOnReturn: boolean;
   returnAlertThreshold: number;
   alertOnManualDiscount: boolean;
@@ -15,11 +34,26 @@ export interface OwnerAlertSettingsDto {
   alertOnShiftShortage: boolean;
   shiftShortageAlertThreshold: number;
   alertOnShiftCloseDigest: boolean;
+  shiftDigestVarianceOnly: boolean;
   alertOnVelocity: boolean;
   velocityMaxCancelsPerShift: number;
   velocityMaxReturnsPerShift: number;
   velocityMaxDiscountsPerShift: number;
   velocityMaxPriceEditsPerShift: number;
+  dailyDigestEnabled: boolean;
+  dailyDigestTime: string;
+  morningBriefEnabled: boolean;
+  morningBriefTime: string;
+  weeklyPulseEnabled: boolean;
+  weeklyPulseDay: number;
+  weeklyPulseTime: string;
+  lateShiftOpenEnabled: boolean;
+  expectedOpenTime: string;
+  lateOpenGraceMinutes: number;
+  workingDays: number[];
+  workHoursEnd: string;
+  zeroSaleGapEnabled: boolean;
+  zeroSaleGapMinutes: number;
 }
 
 export interface PosBlockingGatesDto {
@@ -39,6 +73,7 @@ export interface OwnerAlertRecipientDto {
   linkedAt: string | null;
   revokedAt: string | null;
   lastError: string | null;
+  notificationPrefs: OwnerAlertPrefs | null;
   createdAt: string;
 }
 
@@ -114,6 +149,17 @@ export const ownerAlertsApi = {
     http<OwnerAlertLinkTokenResponse>('/api/owner-alerts/link-token', {
       method: 'POST',
       body: JSON.stringify({ label }),
+    }),
+
+  updateRecipientPrefs: (id: number, notificationPrefs: OwnerAlertPrefs) =>
+    http<{
+      ok: boolean;
+      recipientId: number;
+      notificationPrefs: OwnerAlertPrefs | null;
+      tamperAlertQueued: boolean;
+    }>(`/api/owner-alerts/recipients/${id}/prefs`, {
+      method: 'PUT',
+      body: JSON.stringify({ notificationPrefs }),
     }),
 
   revokeRecipient: (id: number) =>

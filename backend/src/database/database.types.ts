@@ -6489,6 +6489,22 @@ export interface OwnerAlertSettingsTable {
   velocity_max_returns_per_shift: number;
   velocity_max_discounts_per_shift: number;
   velocity_max_price_edits_per_shift: number;
+  alert_on_sale_edit: Generated<boolean>;
+  shift_digest_variance_only: Generated<boolean>;
+  daily_digest_enabled: Generated<boolean>;
+  daily_digest_time: Generated<string>;
+  morning_brief_enabled: Generated<boolean>;
+  morning_brief_time: Generated<string>;
+  weekly_pulse_enabled: Generated<boolean>;
+  weekly_pulse_day: Generated<number>;
+  weekly_pulse_time: Generated<string>;
+  late_shift_open_enabled: Generated<boolean>;
+  expected_open_time: Generated<string>;
+  late_open_grace_minutes: Generated<number>;
+  working_days: Generated<string>;
+  work_hours_end: Generated<string>;
+  zero_sale_gap_enabled: Generated<boolean>;
+  zero_sale_gap_minutes: Generated<number>;
   updated_by: number | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
@@ -6510,6 +6526,8 @@ export interface OwnerAlertRecipientsTable {
   revoked_by: number | null;
   revoked_at: Date | null;
   last_error: string | null;
+  notification_prefs: unknown | null;
+  is_query_default: Generated<boolean>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }

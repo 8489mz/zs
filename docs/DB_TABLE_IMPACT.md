@@ -11,8 +11,8 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 39 (20) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 6 | 22 (19) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 19 | 189 (102) |
-| `cashier_shifts` | 1 | 10 (1) | 4 | 13 | 57 (31) |
+| `sales` | 6 | 32 (20) | 6 | 20 | 202 (104) |
+| `cashier_shifts` | 1 | 10 (1) | 4 | 13 | 62 (33) |
 | `journal_entries` | 1 | 16 (6) | 3 | 15 | 193 (74) |
 | `journal_entry_lines` | 1 | 5 (3) | 3 | 7 | 67 (35) |
 
@@ -130,7 +130,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 ## `sales`
 
 - **Business writer modules (6):** `modules/accounting`, `modules/delivery-reps`, `modules/import-sales`, `modules/sales`, `modules/storefront`, `modules/tax-integration`
-- **Business reader modules (19):** `common/utils`, `modules/accounting`, `modules/ai-copilot`, `modules/cash-drawer`, `modules/catalog`, `modules/delivery-reps`, `modules/import-sales`, `modules/inventory`, `modules/manager-actions`, `modules/partners`, `modules/purchases`, `modules/reports`, `modules/returns`, `modules/sales`, `modules/settings`, `modules/storefront`, `modules/tax-integration`, `modules/tenant-subscription`, `modules/tradein`
+- **Business reader modules (20):** `common/utils`, `core/owner-alerts`, `modules/accounting`, `modules/ai-copilot`, `modules/cash-drawer`, `modules/catalog`, `modules/delivery-reps`, `modules/import-sales`, `modules/inventory`, `modules/manager-actions`, `modules/partners`, `modules/purchases`, `modules/reports`, `modules/returns`, `modules/sales`, `modules/settings`, `modules/storefront`, `modules/tax-integration`, `modules/tenant-subscription`, `modules/tradein`
 
 ### Business Writers
 
@@ -173,6 +173,8 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `common/utils` | `backend/src/common/utils/rep-linked-user.util.ts` | 1 | select |
 | `common/utils` | `backend/src/common/utils/rep-route-gate.ts` | 1 | select |
 | `common/utils` | `backend/src/common/utils/sales-discount-filter.helper.ts` | 1 | raw-sql |
+| `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-queries.service.ts` | 5 | raw-sql |
+| `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-report-queries.service.ts` | 8 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 5 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity.ts` | 2 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/remediation/sale-edit-remediation-repair.engine.ts` | 1 | select |
@@ -303,6 +305,8 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-emitter.service.ts` | 1 | select |
+| `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-queries.service.ts` | 2 | raw-sql |
+| `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-report-queries.service.ts` | 3 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 2 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/inventory-manufacturing-cash-posting/cashier-shift-variance.slice.ts` | 3 | select |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-compute.service.ts` | 3 | raw-sql |

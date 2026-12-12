@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router-dom';
 import type { SettingsSectionKey } from '@/features/settings/pages/settings.page-config';
@@ -18,7 +19,12 @@ import { SettingsTelegramAlertsSection } from '@/features/settings/components/wo
 import { SettingsDemoDataWizardSection } from '@/features/settings/components/workspace-sections/SettingsDemoDataWizardSection';
 import { SettingsDailyDigestSection } from '@/features/settings/components/workspace-sections/SettingsDailyDigestSection';
 import { SettingsMarketplacesSection } from '@/features/settings/components/workspace-sections/SettingsMarketplacesSection';
-import { OwnerAlertsSection } from '@/features/settings/components/workspace-sections/owner-alerts/OwnerAlertsSection';
+
+const OwnerAlertsSection = lazy(() =>
+  import('@/features/settings/components/workspace-sections/owner-alerts/OwnerAlertsSection').then((m) => ({
+    default: m.OwnerAlertsSection,
+  })),
+);
 
 type QueryState = { isLoading: boolean; isError: boolean; error?: unknown; isSuccess?: boolean; data?: unknown };
 
@@ -156,7 +162,17 @@ export function SettingsSectionContent({ section, ...props }: SettingsSectionCon
     );
   }
   if (section === 'owner-alerts') {
-    return <OwnerAlertsSection />;
+    return (
+      <Suspense
+        fallback={
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '32px', textAlign: 'center', color: '#64748b' }}>
+            جاري تحميل إعدادات رادار المالك...
+          </div>
+        }
+      >
+        <OwnerAlertsSection />
+      </Suspense>
+    );
   }
   if (section === 'reference') return renderReferenceSection(props);
   if (section === 'backup') return renderBackupSection(props);

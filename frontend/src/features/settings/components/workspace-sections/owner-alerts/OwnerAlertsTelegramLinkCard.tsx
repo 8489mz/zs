@@ -9,18 +9,22 @@ import {
   PlusCircleIcon,
   QrCodeIcon,
   ShieldCheckIcon,
+  SlidersIcon,
   Trash2Icon,
 } from '@/shared/components/icons/AppIcons';
 import {
   ownerAlertsApi,
   type OwnerAlertLinkTokenResponse,
   type OwnerAlertRecipientDto,
+  type OwnerAlertSettingsDto,
 } from '@/features/settings/api/owner-alerts.api';
+import { OwnerAlertsRecipientPrefsModal } from './OwnerAlertsRecipientPrefsModal';
 
 interface OwnerAlertsTelegramLinkCardProps {
   botConfigured: boolean;
   botUsername: string;
   recipients: OwnerAlertRecipientDto[];
+  settings: OwnerAlertSettingsDto;
   onChanged: () => void;
 }
 
@@ -36,9 +40,11 @@ export function OwnerAlertsTelegramLinkCard({
   botConfigured,
   botUsername,
   recipients,
+  settings,
   onChanged,
 }: OwnerAlertsTelegramLinkCardProps) {
   const [modalOpen, setModalOpen] = useState(false);
+  const [prefsTarget, setPrefsTarget] = useState<OwnerAlertRecipientDto | null>(null);
   const [label, setLabel] = useState('هاتف المالك');
   const [creating, setCreating] = useState(false);
   const [revokingId, setRevokingId] = useState<number | null>(null);
@@ -167,7 +173,7 @@ export function OwnerAlertsTelegramLinkCard({
                 <th>حساب تليجرام</th>
                 <th>الحالة</th>
                 <th>تاريخ الربط</th>
-                <th style={{ width: '110px' }}>إجراء</th>
+                <th style={{ width: '210px' }}>إجراء</th>
               </tr>
             </thead>
             <tbody>
@@ -200,15 +206,25 @@ export function OwnerAlertsTelegramLinkCard({
                     </td>
                     <td>
                       {r.status !== 'revoked' ? (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          disabled={revokingId === r.id}
-                          onClick={() => handleRevoke(r)}
-                        >
-                          <Trash2Icon size={14} />
-                          <span>إلغاء</span>
-                        </Button>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'nowrap' }}>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setPrefsTarget(r)}
+                          >
+                            <SlidersIcon size={14} />
+                            <span>تفضيلات</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={revokingId === r.id}
+                            onClick={() => handleRevoke(r)}
+                          >
+                            <Trash2Icon size={14} />
+                            <span>إلغاء</span>
+                          </Button>
+                        </div>
                       ) : (
                         <span style={{ color: '#94a3b8', fontSize: '0.76rem' }}>—</span>
                       )}
@@ -290,6 +306,13 @@ export function OwnerAlertsTelegramLinkCard({
           )}
         </div>
       </StandardDialog>
+
+      <OwnerAlertsRecipientPrefsModal
+        recipient={prefsTarget}
+        settings={settings}
+        onClose={() => setPrefsTarget(null)}
+        onSaved={onChanged}
+      />
     </div>
   );
 }

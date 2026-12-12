@@ -10,11 +10,14 @@ import {
   type SilentPresetPreviousSnapshot,
 } from '../engines/owner-alert-rules.engine';
 import { resolveCurrencySymbol } from '../engines/owner-alert-formatter.engine';
+import { normalizePrefs, type OwnerAlertPrefs } from '../engines/owner-alert-prefs.engine';
 
 export interface ActiveOwnerRecipient {
   id: number;
   label: string;
   telegramChatId: string;
+  /** Per-recipient overrides of the tenant defaults (null = follow tenant defaults). */
+  prefs?: OwnerAlertPrefs | null;
 }
 
 export interface CachedOwnerAlertTenantBundle {
@@ -30,6 +33,22 @@ export interface CachedOwnerAlertTenantBundle {
 
 const CACHE_TTL_MS = 60_000;
 const MAX_CACHED_TENANTS = 2_000;
+
+const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function parseHhmm(value: unknown, fallback: string): string {
+  const text = String(value ?? '').trim();
+  return HHMM_RE.test(text) ? text : fallback;
+}
+
+export function parseWorkingDays(value: unknown, fallback: number[]): number[] {
+  const days = String(value ?? '')
+    .split(',')
+    .map((part) => Number(part.trim()))
+    .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+  const unique = Array.from(new Set(days)).sort((a, b) => a - b);
+  return unique.length > 0 ? unique : fallback;
+}
 
 export function parseSettingsRow(row: Record<string, unknown> | undefined): OwnerAlertSettingsModel {
   if (!row) return { ...DEFAULT_OWNER_ALERT_SETTINGS };
@@ -87,21 +106,58 @@ export function parseSettingsRow(row: Record<string, unknown> | undefined): Owne
       row.velocity_max_price_edits_per_shift,
       DEFAULT_OWNER_ALERT_SETTINGS.velocityMaxPriceEditsPerShift,
     ),
+    alertOnSaleEdit: row.alert_on_sale_edit !== false,
+    shiftDigestVarianceOnly: row.shift_digest_variance_only === true,
+    dailyDigestEnabled: row.daily_digest_enabled === true,
+    dailyDigestTime: parseHhmm(row.daily_digest_time, DEFAULT_OWNER_ALERT_SETTINGS.dailyDigestTime),
+    morningBriefEnabled: row.morning_brief_enabled === true,
+    morningBriefTime: parseHhmm(row.morning_brief_time, DEFAULT_OWNER_ALERT_SETTINGS.morningBriefTime),
+    weeklyPulseEnabled: row.weekly_pulse_enabled === true,
+    weeklyPulseDay: (() => {
+      const day = Number(row.weekly_pulse_day);
+      return Number.isInteger(day) && day >= 0 && day <= 6 ? day : DEFAULT_OWNER_ALERT_SETTINGS.weeklyPulseDay;
+    })(),
+    weeklyPulseTime: parseHhmm(row.weekly_pulse_time, DEFAULT_OWNER_ALERT_SETTINGS.weeklyPulseTime),
+    lateShiftOpenEnabled: row.late_shift_open_enabled === true,
+    expectedOpenTime: parseHhmm(row.expected_open_time, DEFAULT_OWNER_ALERT_SETTINGS.expectedOpenTime),
+    lateOpenGraceMinutes: (() => {
+      const grace = Number(row.late_open_grace_minutes);
+      return Number.isInteger(grace) && grace >= 0 ? grace : DEFAULT_OWNER_ALERT_SETTINGS.lateOpenGraceMinutes;
+    })(),
+    workingDays: parseWorkingDays(row.working_days, DEFAULT_OWNER_ALERT_SETTINGS.workingDays),
+    workHoursEnd: parseHhmm(row.work_hours_end, DEFAULT_OWNER_ALERT_SETTINGS.workHoursEnd),
+    zeroSaleGapEnabled: row.zero_sale_gap_enabled === true,
+    zeroSaleGapMinutes: intVal(row.zero_sale_gap_minutes, DEFAULT_OWNER_ALERT_SETTINGS.zeroSaleGapMinutes),
   };
 }
 
 @Injectable()
 export class OwnerAlertSettingsCacheService {
   private readonly cache = new Map<string, CachedOwnerAlertTenantBundle>();
+  private readonly invalidationListeners: Array<(tenantId: string | null) => void> = [];
 
   constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
 
+  /** Lets dependent in-memory caches (Telegram chat context) drop entries the moment settings change. */
+  onInvalidate(listener: (tenantId: string | null) => void): void {
+    this.invalidationListeners.push(listener);
+  }
+
   invalidate(tenantId: string): void {
     this.cache.delete(tenantId);
+    for (const listener of this.invalidationListeners) listener(tenantId);
   }
 
   clearAll(): void {
     this.cache.clear();
+    for (const listener of this.invalidationListeners) listener(null);
+  }
+
+  /** Fresh cached bundle or `undefined` (never touches the database). */
+  peekFreshBundle(tenantId: string): CachedOwnerAlertTenantBundle | undefined {
+    const existing = this.cache.get(tenantId);
+    if (existing && Date.now() - existing.cachedAt < CACHE_TTL_MS) return existing;
+    return undefined;
   }
 
   /**
@@ -125,7 +181,7 @@ export class OwnerAlertSettingsCacheService {
       executor.selectFrom('owner_alert_settings').selectAll().where('tenant_id', '=', tenantId).executeTakeFirst(),
       executor
         .selectFrom('owner_alert_recipients')
-        .select(['id', 'label', 'telegram_chat_id'])
+        .select(['id', 'label', 'telegram_chat_id', 'notification_prefs'])
         .where('tenant_id', '=', tenantId)
         .where('status', '=', 'active')
         .where('telegram_chat_id', 'is not', null)
@@ -166,6 +222,7 @@ export class OwnerAlertSettingsCacheService {
           id: Number(r.id),
           label: String(r.label || 'المالك'),
           telegramChatId: String(r.telegram_chat_id),
+          prefs: normalizePrefs(r.notification_prefs),
         })),
       businessName: String(tenantRow?.business_name || tenantRow?.slug || tenantId),
       currencyCode,

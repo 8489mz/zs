@@ -22,6 +22,11 @@ const EVENT_LABELS: Record<string, string> = {
   security_tamper: 'تنبيه أمان وتعديل إعدادات',
   preset_applied: 'وضع المراقبة الصامتة',
   test_alert: 'تنبيه تجريبي',
+  daily_digest: 'الملخص التنفيذي اليومي',
+  morning_brief: 'موجز السيولة الصباحي',
+  weekly_pulse: 'نبض الأسبوع',
+  late_shift_open: 'تأخر فتح الوردية',
+  zero_sale_gap: 'سكون الكاشير',
 };
 
 const STATUS_STYLE: Record<string, { bg: string; color: string; text: string }> = {

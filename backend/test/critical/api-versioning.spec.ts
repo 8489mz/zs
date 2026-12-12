@@ -69,6 +69,10 @@
  * POST /api/telegram/owner-alerts/webhook (plus their automatic /api/v1/... twins);
  * additions only, no route removed or renamed.
  *
+ * RE-PIN (Owner Radar Phase 2, 2026-12-12): added 1 dual-served route —
+ * PUT /api/owner-alerts/recipients/:id/prefs (plus its automatic
+ * PUT /api/v1/owner-alerts/recipients/:id/prefs twin); additions only, no route removed or renamed.
+ *
  * PRE-EXISTING DUPLICATE ROUTES (recorded, NOT fixed in D11 — first-wins
  * Express semantics, preserved exactly, their v1 twins equally duplicated):
  * GET /api/branches (branches.controller.ts + settings.controller.ts).
@@ -320,7 +324,7 @@ const CONTROLLERS = [
   UsersController,
 ];
 
-const LEGACY_SHA256 = 'c53852b660302105bd5046279435e89c2ae01cc29296c914d58e8e1c4cef393e';
+const LEGACY_SHA256 = '063cf9b3194aa56bee37662e2fb50c827d71de894d6b6eb621bb45854c462e60';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

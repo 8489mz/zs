@@ -1,4 +1,20 @@
-import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+
+const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export class UpdateOwnerAlertSettingsDto {
   @IsOptional()
@@ -84,6 +100,91 @@ export class UpdateOwnerAlertSettingsDto {
   @Min(1)
   @Max(200)
   velocityMaxPriceEditsPerShift?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  alertOnSaleEdit?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  shiftDigestVarianceOnly?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  dailyDigestEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Matches(HHMM_REGEX)
+  dailyDigestTime?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  morningBriefEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Matches(HHMM_REGEX)
+  morningBriefTime?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  weeklyPulseEnabled?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  weeklyPulseDay?: number;
+
+  @IsOptional()
+  @IsString()
+  @Matches(HHMM_REGEX)
+  weeklyPulseTime?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  lateShiftOpenEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Matches(HHMM_REGEX)
+  expectedOpenTime?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(240)
+  lateOpenGraceMinutes?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(7)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(6, { each: true })
+  workingDays?: number[];
+
+  @IsOptional()
+  @IsString()
+  @Matches(HHMM_REGEX)
+  workHoursEnd?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  zeroSaleGapEnabled?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(15)
+  @Max(720)
+  zeroSaleGapMinutes?: number;
+}
+
+export class UpdateOwnerAlertRecipientPrefsDto {
+  @IsObject()
+  notificationPrefs!: Record<string, boolean>;
 }
 
 export class CreateOwnerAlertLinkTokenDto {

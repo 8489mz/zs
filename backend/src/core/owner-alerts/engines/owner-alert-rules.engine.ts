@@ -24,6 +24,24 @@ export interface OwnerAlertSettingsModel {
   velocityMaxReturnsPerShift: number;
   velocityMaxDiscountsPerShift: number;
   velocityMaxPriceEditsPerShift: number;
+  alertOnSaleEdit: boolean;
+  shiftDigestVarianceOnly: boolean;
+  dailyDigestEnabled: boolean;
+  dailyDigestTime: string;
+  morningBriefEnabled: boolean;
+  morningBriefTime: string;
+  weeklyPulseEnabled: boolean;
+  /** 0 = Sunday ... 6 = Saturday (tenant-local). */
+  weeklyPulseDay: number;
+  weeklyPulseTime: string;
+  lateShiftOpenEnabled: boolean;
+  expectedOpenTime: string;
+  lateOpenGraceMinutes: number;
+  /** Working weekdays, 0 = Sunday ... 6 = Saturday. */
+  workingDays: number[];
+  workHoursEnd: string;
+  zeroSaleGapEnabled: boolean;
+  zeroSaleGapMinutes: number;
 }
 
 export interface SilentPresetPreviousSnapshot {
@@ -56,6 +74,22 @@ export const DEFAULT_OWNER_ALERT_SETTINGS: OwnerAlertSettingsModel = {
   velocityMaxReturnsPerShift: 3,
   velocityMaxDiscountsPerShift: 5,
   velocityMaxPriceEditsPerShift: 3,
+  alertOnSaleEdit: true,
+  shiftDigestVarianceOnly: false,
+  dailyDigestEnabled: false,
+  dailyDigestTime: '23:30',
+  morningBriefEnabled: false,
+  morningBriefTime: '09:30',
+  weeklyPulseEnabled: false,
+  weeklyPulseDay: 5,
+  weeklyPulseTime: '22:00',
+  lateShiftOpenEnabled: false,
+  expectedOpenTime: '09:00',
+  lateOpenGraceMinutes: 15,
+  workingDays: [0, 1, 2, 3, 4, 5, 6],
+  workHoursEnd: '23:59',
+  zeroSaleGapEnabled: false,
+  zeroSaleGapMinutes: 150,
 };
 
 export interface ManualDiscountEvaluation {
@@ -204,6 +238,7 @@ export function detectTamperChanges(
   checkBoolOff('enabled', 'تفعيل نظام رادار المالك بالكامل');
   checkBoolOff('alertOnSaleCancel', 'تنبيه إلغاء الفواتير');
   checkBoolOff('alertOnReturn', 'تنبيه المرتجعات');
+  checkBoolOff('alertOnSaleEdit', 'تنبيه تعديل الفواتير');
   checkBoolOff('alertOnManualDiscount', 'تنبيه الخصم اليدوي وتعديل السعر');
   checkBoolOff('alertOnBelowCost', 'تنبيه البيع تحت التكلفة');
   checkBoolOff('alertOnNegativeStock', 'تنبيه تسوية المخزون بالناقص والتالف');

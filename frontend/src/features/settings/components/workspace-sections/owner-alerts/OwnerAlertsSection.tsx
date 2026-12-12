@@ -6,6 +6,7 @@ import { EyeOffIcon, LockIcon, ShieldAlertIcon, ShieldCheckIcon } from '@/shared
 import { ownerAlertsApi } from '@/features/settings/api/owner-alerts.api';
 import { OwnerAlertsTelegramLinkCard } from './OwnerAlertsTelegramLinkCard';
 import { OwnerAlertsThresholdsCard } from './OwnerAlertsThresholdsCard';
+import { OwnerAlertsScheduleCard } from './OwnerAlertsScheduleCard';
 import { OwnerAlertsSilentPresetModal } from './OwnerAlertsSilentPresetModal';
 import { OwnerAlertsLogCard } from './OwnerAlertsLogCard';
 
@@ -109,6 +110,7 @@ export function OwnerAlertsSection() {
         botConfigured={data.botConfigured}
         botUsername={data.botUsername}
         recipients={data.recipients}
+        settings={data.settings}
         onChanged={refresh}
       />
 
@@ -116,6 +118,12 @@ export function OwnerAlertsSection() {
         settings={data.settings}
         posBlockingGates={data.posBlockingGates}
         currencySymbol={data.currencySymbol}
+        onSaved={refresh}
+      />
+
+      <OwnerAlertsScheduleCard
+        settings={data.settings}
+        timeZone={data.timeZone}
         onSaved={refresh}
       />
 

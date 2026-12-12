@@ -34,6 +34,10 @@ import {
   type CachedOwnerAlertTenantBundle,
 } from './owner-alert-settings-cache.service';
 import { OwnerAlertVelocityService } from './owner-alert-velocity.service';
+import {
+  selectRecipientsForAlert,
+  type OwnerAlertPrefKey,
+} from '../engines/owner-alert-prefs.engine';
 
 @Injectable()
 export class OwnerAlertEmitterService extends OwnerAlertPort {
@@ -144,17 +148,36 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
     return bundle;
   }
 
+  /**
+   * Zero-DB fast path: when the tenant bundle is already cached and NO active recipient wants any of
+   * these alert types, the caller skips before opening a SAVEPOINT or touching the outbox.
+   */
+  private nobodyWantsAny(tenantId: string, keySets: ReadonlyArray<readonly OwnerAlertPrefKey[]>): boolean {
+    const cached = this.settingsCache.peekFreshBundle(tenantId);
+    if (!cached) return false;
+    if (!cached.settings.enabled) return true;
+    return keySets.every((keys) => selectRecipientsForAlert(cached.settings, cached.activeRecipients, keys).length === 0);
+  }
+
   async enqueueSaleCancelled(trx: OwnerAlertDbHandle, input: SaleCancelledAlertInput): Promise<void> {
-    if (!isCloudSaasOwnerAlertsRuntime() || !this.settingsCache.mightBeActive(input.tenantId)) return;
+    if (
+      !isCloudSaasOwnerAlertsRuntime() ||
+      !this.settingsCache.mightBeActive(input.tenantId) ||
+      this.nobodyWantsAny(input.tenantId, [['sale_cancelled']])
+    ) {
+      return;
+    }
     await this.runSafelyInTransaction(trx, async () => {
       const bundle = await this.resolveActiveBundle(trx, input.tenantId);
-      if (!bundle || !bundle.settings.alertOnSaleCancel) return;
+      if (!bundle) return;
+      const recipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, ['sale_cancelled']);
+      if (recipients.length === 0) return;
       const ctx = this.buildFormatCtx(bundle, input.moneyDigits, input.occurredAt);
       const html = formatSaleCancelledAlert(input, ctx);
       await this.fanOutOutboxRows(trx, {
         tenantId: input.tenantId,
         accountId: input.accountId,
-        recipients: bundle.activeRecipients,
+        recipients,
         eventType: 'sale_cancelled',
         severity: input.postCloseCancel ? 'critical' : 'warning',
         baseDedupeKey: `sale_cancel:${input.saleId}`,
@@ -171,10 +194,18 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
   }
 
   async enqueueSaleReturn(trx: OwnerAlertDbHandle, input: SaleReturnAlertInput): Promise<void> {
-    if (!isCloudSaasOwnerAlertsRuntime() || !this.settingsCache.mightBeActive(input.tenantId)) return;
+    if (
+      !isCloudSaasOwnerAlertsRuntime() ||
+      !this.settingsCache.mightBeActive(input.tenantId) ||
+      this.nobodyWantsAny(input.tenantId, [['cash_return']])
+    ) {
+      return;
+    }
     await this.runSafelyInTransaction(trx, async () => {
       const bundle = await this.resolveActiveBundle(trx, input.tenantId);
-      if (!bundle || !bundle.settings.alertOnReturn) return;
+      if (!bundle) return;
+      const recipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, ['cash_return']);
+      if (recipients.length === 0) return;
       if (Number(input.refundTotal || 0) + 0.0001 < bundle.settings.returnAlertThreshold) return;
       const ctx = this.buildFormatCtx(bundle, input.moneyDigits, input.occurredAt);
       const html = formatSaleReturnAlert(input, ctx);
@@ -182,7 +213,7 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
       await this.fanOutOutboxRows(trx, {
         tenantId: input.tenantId,
         accountId: input.accountId,
-        recipients: bundle.activeRecipients,
+        recipients,
         eventType: 'return_above_threshold',
         severity: 'warning',
         baseDedupeKey: `${kindKey}:${input.returnId}`,
@@ -200,22 +231,32 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
   }
 
   async enqueueSaleDiscountAndCost(trx: OwnerAlertDbHandle, input: SaleDiscountOrCostAlertInput): Promise<void> {
+    const discountKeys: OwnerAlertPrefKey[] = input.isEdit ? ['sale_edited', 'manual_discount'] : ['manual_discount'];
+    const costKeys: OwnerAlertPrefKey[] = input.isEdit ? ['sale_edited', 'below_cost'] : ['below_cost'];
     const hasPotentialEvent =
       input.manualHeaderDiscount > 0.0001 ||
       input.lineDiscountTotal > 0.0001 ||
       input.manualPriceReductions.length > 0 ||
       input.belowCostLines.length > 0;
-    if (!hasPotentialEvent || !isCloudSaasOwnerAlertsRuntime() || !this.settingsCache.mightBeActive(input.tenantId)) {
+    if (
+      !hasPotentialEvent ||
+      !isCloudSaasOwnerAlertsRuntime() ||
+      !this.settingsCache.mightBeActive(input.tenantId) ||
+      this.nobodyWantsAny(input.tenantId, [discountKeys, costKeys])
+    ) {
       return;
     }
 
     await this.runSafelyInTransaction(trx, async () => {
       const bundle = await this.resolveActiveBundle(trx, input.tenantId);
       if (!bundle) return;
+      const discountRecipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, discountKeys);
+      const costRecipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, costKeys);
+      if (discountRecipients.length === 0 && costRecipients.length === 0) return;
       const ctx = this.buildFormatCtx(bundle, input.moneyDigits, input.occurredAt);
       const stampSuffix = input.isEdit ? `:edit:${(input.occurredAt || new Date()).getTime()}` : '';
 
-      if (bundle.settings.alertOnManualDiscount) {
+      if (discountRecipients.length > 0) {
         const evalResult = evaluateManualDiscountAndPriceEdit(
           input,
           bundle.settings.manualDiscountAlertPct,
@@ -237,7 +278,7 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
           await this.fanOutOutboxRows(trx, {
             tenantId: input.tenantId,
             accountId: input.accountId,
-            recipients: bundle.activeRecipients,
+            recipients: discountRecipients,
             eventType: 'manual_discount_above_pct',
             severity: 'warning',
             baseDedupeKey: `manual_discount:${input.saleId}${stampSuffix}`,
@@ -255,7 +296,7 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
         }
       }
 
-      if (bundle.settings.alertOnBelowCost && input.belowCostLines.length > 0) {
+      if (costRecipients.length > 0 && input.belowCostLines.length > 0) {
         const html = formatBelowCostAlert(
           {
             docNo: input.docNo,
@@ -270,7 +311,7 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
         await this.fanOutOutboxRows(trx, {
           tenantId: input.tenantId,
           accountId: input.accountId,
-          recipients: bundle.activeRecipients,
+          recipients: costRecipients,
           eventType: 'sale_below_cost',
           severity: 'critical',
           baseDedupeKey: `below_cost:${input.saleId}${stampSuffix}`,
@@ -289,17 +330,25 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
   }
 
   async enqueueNegativeStock(trx: OwnerAlertDbHandle, input: NegativeStockAlertInput): Promise<void> {
-    if (!isCloudSaasOwnerAlertsRuntime() || !this.settingsCache.mightBeActive(input.tenantId)) return;
+    if (
+      !isCloudSaasOwnerAlertsRuntime() ||
+      !this.settingsCache.mightBeActive(input.tenantId) ||
+      this.nobodyWantsAny(input.tenantId, [['stock_adjustment']])
+    ) {
+      return;
+    }
     await this.runSafelyInTransaction(trx, async () => {
       const bundle = await this.resolveActiveBundle(trx, input.tenantId);
-      if (!bundle || !bundle.settings.alertOnNegativeStock) return;
+      if (!bundle) return;
+      const recipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, ['stock_adjustment']);
+      if (recipients.length === 0) return;
       if (Number(input.totalCost || 0) + 0.0001 < bundle.settings.negativeStockAlertCost) return;
       const ctx = this.buildFormatCtx(bundle, input.moneyDigits, input.occurredAt);
       const html = formatNegativeStockAlert(input, ctx);
       await this.fanOutOutboxRows(trx, {
         tenantId: input.tenantId,
         accountId: input.accountId,
-        recipients: bundle.activeRecipients,
+        recipients,
         eventType: 'negative_stock_adjustment',
         severity: 'warning',
         baseDedupeKey: `neg_stock:${input.sourceKind}:${input.referenceId}`,
@@ -317,10 +366,19 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
   }
 
   async enqueueShiftCloseAndShortage(trx: OwnerAlertDbHandle, input: ShiftCloseAlertInput): Promise<void> {
-    if (!isCloudSaasOwnerAlertsRuntime() || !this.settingsCache.mightBeActive(input.tenantId)) return;
+    if (
+      !isCloudSaasOwnerAlertsRuntime() ||
+      !this.settingsCache.mightBeActive(input.tenantId) ||
+      this.nobodyWantsAny(input.tenantId, [['shift_shortage'], ['shift_digest']])
+    ) {
+      return;
+    }
     await this.runSafelyInTransaction(trx, async () => {
       const bundle = await this.resolveActiveBundle(trx, input.tenantId);
       if (!bundle) return;
+      const shortageRecipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, ['shift_shortage']);
+      const digestRecipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, ['shift_digest']);
+      if (shortageRecipients.length === 0 && digestRecipients.length === 0) return;
       const ctx = this.buildFormatCtx(bundle, input.moneyDigits, input.occurredAt);
       const stampIso = input.occurredAt.toISOString();
       const velocitySummary = this.velocity.peekShiftSummary(input.tenantId, input.openerUserId, input.shiftId);
@@ -330,7 +388,7 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
         input.totalCombinedVariance < 0 ? Math.abs(input.totalCombinedVariance) : 0,
       );
       if (
-        bundle.settings.alertOnShiftShortage &&
+        shortageRecipients.length > 0 &&
         shortageMagnitude > 0.0001 &&
         shortageMagnitude + 0.0001 >= bundle.settings.shiftShortageAlertThreshold
       ) {
@@ -338,7 +396,7 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
         await this.fanOutOutboxRows(trx, {
           tenantId: input.tenantId,
           accountId: input.accountId,
-          recipients: bundle.activeRecipients,
+          recipients: shortageRecipients,
           eventType: 'shift_shortage',
           severity: 'critical',
           baseDedupeKey: `shift_shortage:${input.shiftId}:${input.stage}:${stampIso}`,
@@ -354,12 +412,14 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
         });
       }
 
-      if (bundle.settings.alertOnShiftCloseDigest) {
+      const hasAnyVariance =
+        Math.abs(Number(input.cashVariance || 0)) > 0.0001 || Math.abs(Number(input.totalCombinedVariance || 0)) > 0.0001;
+      if (digestRecipients.length > 0 && (!bundle.settings.shiftDigestVarianceOnly || hasAnyVariance)) {
         const html = formatShiftCloseDigestAlert(input, velocitySummary, bundle.settings.manualDiscountAlertPct, ctx);
         await this.fanOutOutboxRows(trx, {
           tenantId: input.tenantId,
           accountId: input.accountId,
-          recipients: bundle.activeRecipients,
+          recipients: digestRecipients,
           eventType: 'shift_close_digest',
           severity: 'info',
           baseDedupeKey: `shift_digest:${input.shiftId}:${input.stage}:${stampIso}`,
@@ -386,7 +446,9 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
     void (async () => {
       try {
         const bundle = await this.settingsCache.getTenantBundle(input.tenantId, this.db);
-        if (!bundle.settings.enabled || !bundle.settings.alertOnVelocity || bundle.activeRecipients.length === 0) {
+        if (!bundle.settings.enabled) return;
+        const velocityRecipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, ['velocity']);
+        if (velocityRecipients.length === 0) {
           return;
         }
         const limit =
@@ -433,7 +495,7 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
         await this.fanOutOutboxRows(this.db, {
           tenantId: input.tenantId,
           accountId: input.accountId,
-          recipients: bundle.activeRecipients,
+          recipients: velocityRecipients,
           eventType: 'shift_velocity_spike',
           severity: 'warning',
           baseDedupeKey: `velocity:${input.kind}:${input.userId}:${rec.shiftKey}:${rec.crossedMilestone}`,

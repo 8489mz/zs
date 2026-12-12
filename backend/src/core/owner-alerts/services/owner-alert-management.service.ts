@@ -14,6 +14,12 @@ import {
   type OwnerAlertSettingsModel,
 } from '../engines/owner-alert-rules.engine';
 import {
+  detectRecipientPrefTamper,
+  isLockedAlertType,
+  normalizePrefs,
+  sanitizePrefsPayload,
+} from '../engines/owner-alert-prefs.engine';
+import {
   formatSecurityTamperAlert,
   formatTestAlert,
   type FormatAlertContext,
@@ -21,6 +27,7 @@ import {
 import type {
   CreateOwnerAlertLinkTokenDto,
   SendOwnerAlertTestDto,
+  UpdateOwnerAlertRecipientPrefsDto,
   UpdateOwnerAlertSettingsDto,
 } from '../dto/owner-alerts.dto';
 import { OwnerAlertSettingsCacheService, parseSettingsRow } from './owner-alert-settings-cache.service';
@@ -108,6 +115,7 @@ export class OwnerAlertManagementService {
           'linked_at',
           'revoked_at',
           'last_error',
+          'notification_prefs',
           'created_at',
         ])
         .where('tenant_id', '=', scope.tenantId)
@@ -155,6 +163,7 @@ export class OwnerAlertManagementService {
         linkedAt: r.linked_at,
         revokedAt: r.revoked_at,
         lastError: r.last_error,
+        notificationPrefs: normalizePrefs(r.notification_prefs),
         createdAt: r.created_at,
       })),
       recentDeliveries: recentLogs.map((row) => ({
@@ -215,7 +224,29 @@ export class OwnerAlertManagementService {
         ...(payload.velocityMaxPriceEditsPerShift !== undefined
           ? { velocityMaxPriceEditsPerShift: payload.velocityMaxPriceEditsPerShift }
           : {}),
+        ...(payload.alertOnSaleEdit !== undefined ? { alertOnSaleEdit: payload.alertOnSaleEdit } : {}),
+        ...(payload.shiftDigestVarianceOnly !== undefined
+          ? { shiftDigestVarianceOnly: payload.shiftDigestVarianceOnly }
+          : {}),
+        ...(payload.dailyDigestEnabled !== undefined ? { dailyDigestEnabled: payload.dailyDigestEnabled } : {}),
+        ...(payload.dailyDigestTime !== undefined ? { dailyDigestTime: payload.dailyDigestTime } : {}),
+        ...(payload.morningBriefEnabled !== undefined ? { morningBriefEnabled: payload.morningBriefEnabled } : {}),
+        ...(payload.morningBriefTime !== undefined ? { morningBriefTime: payload.morningBriefTime } : {}),
+        ...(payload.weeklyPulseEnabled !== undefined ? { weeklyPulseEnabled: payload.weeklyPulseEnabled } : {}),
+        ...(payload.weeklyPulseDay !== undefined ? { weeklyPulseDay: payload.weeklyPulseDay } : {}),
+        ...(payload.weeklyPulseTime !== undefined ? { weeklyPulseTime: payload.weeklyPulseTime } : {}),
+        ...(payload.lateShiftOpenEnabled !== undefined ? { lateShiftOpenEnabled: payload.lateShiftOpenEnabled } : {}),
+        ...(payload.expectedOpenTime !== undefined ? { expectedOpenTime: payload.expectedOpenTime } : {}),
+        ...(payload.lateOpenGraceMinutes !== undefined ? { lateOpenGraceMinutes: payload.lateOpenGraceMinutes } : {}),
+        ...(payload.workingDays !== undefined
+          ? { workingDays: Array.from(new Set(payload.workingDays)).sort((a, b) => a - b) }
+          : {}),
+        ...(payload.workHoursEnd !== undefined ? { workHoursEnd: payload.workHoursEnd } : {}),
+        ...(payload.zeroSaleGapEnabled !== undefined ? { zeroSaleGapEnabled: payload.zeroSaleGapEnabled } : {}),
+        ...(payload.zeroSaleGapMinutes !== undefined ? { zeroSaleGapMinutes: payload.zeroSaleGapMinutes } : {}),
       };
+
+      const workingDaysStr = merged.workingDays.join(',');
 
       await sql`
         INSERT INTO owner_alert_settings (
@@ -227,6 +258,13 @@ export class OwnerAlertManagementService {
           alert_on_shift_close_digest, alert_on_velocity,
           velocity_max_cancels_per_shift, velocity_max_returns_per_shift,
           velocity_max_discounts_per_shift, velocity_max_price_edits_per_shift,
+          alert_on_sale_edit, shift_digest_variance_only,
+          daily_digest_enabled, daily_digest_time,
+          morning_brief_enabled, morning_brief_time,
+          weekly_pulse_enabled, weekly_pulse_day, weekly_pulse_time,
+          late_shift_open_enabled, expected_open_time, late_open_grace_minutes,
+          working_days, work_hours_end,
+          zero_sale_gap_enabled, zero_sale_gap_minutes,
           updated_by, updated_at
         )
         VALUES (
@@ -238,6 +276,13 @@ export class OwnerAlertManagementService {
           ${merged.alertOnShiftCloseDigest}, ${merged.alertOnVelocity},
           ${merged.velocityMaxCancelsPerShift}, ${merged.velocityMaxReturnsPerShift},
           ${merged.velocityMaxDiscountsPerShift}, ${merged.velocityMaxPriceEditsPerShift},
+          ${merged.alertOnSaleEdit}, ${merged.shiftDigestVarianceOnly},
+          ${merged.dailyDigestEnabled}, ${merged.dailyDigestTime},
+          ${merged.morningBriefEnabled}, ${merged.morningBriefTime},
+          ${merged.weeklyPulseEnabled}, ${merged.weeklyPulseDay}, ${merged.weeklyPulseTime},
+          ${merged.lateShiftOpenEnabled}, ${merged.expectedOpenTime}, ${merged.lateOpenGraceMinutes},
+          ${workingDaysStr}, ${merged.workHoursEnd},
+          ${merged.zeroSaleGapEnabled}, ${merged.zeroSaleGapMinutes},
           ${auth.userId}, ${now}
         )
         ON CONFLICT (tenant_id) DO UPDATE SET
@@ -258,6 +303,22 @@ export class OwnerAlertManagementService {
           velocity_max_returns_per_shift = EXCLUDED.velocity_max_returns_per_shift,
           velocity_max_discounts_per_shift = EXCLUDED.velocity_max_discounts_per_shift,
           velocity_max_price_edits_per_shift = EXCLUDED.velocity_max_price_edits_per_shift,
+          alert_on_sale_edit = EXCLUDED.alert_on_sale_edit,
+          shift_digest_variance_only = EXCLUDED.shift_digest_variance_only,
+          daily_digest_enabled = EXCLUDED.daily_digest_enabled,
+          daily_digest_time = EXCLUDED.daily_digest_time,
+          morning_brief_enabled = EXCLUDED.morning_brief_enabled,
+          morning_brief_time = EXCLUDED.morning_brief_time,
+          weekly_pulse_enabled = EXCLUDED.weekly_pulse_enabled,
+          weekly_pulse_day = EXCLUDED.weekly_pulse_day,
+          weekly_pulse_time = EXCLUDED.weekly_pulse_time,
+          late_shift_open_enabled = EXCLUDED.late_shift_open_enabled,
+          expected_open_time = EXCLUDED.expected_open_time,
+          late_open_grace_minutes = EXCLUDED.late_open_grace_minutes,
+          working_days = EXCLUDED.working_days,
+          work_hours_end = EXCLUDED.work_hours_end,
+          zero_sale_gap_enabled = EXCLUDED.zero_sale_gap_enabled,
+          zero_sale_gap_minutes = EXCLUDED.zero_sale_gap_minutes,
           updated_by = EXCLUDED.updated_by,
           updated_at = EXCLUDED.updated_at
       `.execute(trx);
@@ -492,6 +553,96 @@ export class OwnerAlertManagementService {
       payloadJson: { actorName: auth.username, note: payload.note || '' },
     });
     return { ok: true, queuedCount: queued };
+  }
+
+  async updateRecipientPrefs(
+    recipientId: number,
+    payload: UpdateOwnerAlertRecipientPrefsDto,
+    auth: AuthContext,
+  ): Promise<Record<string, unknown>> {
+    const scope = requireTenantScope(auth);
+    const { prefs, rejected } = sanitizePrefsPayload(payload?.notificationPrefs);
+    if (rejected.some((k) => isLockedAlertType(k))) {
+      throw new AppError(
+        'تنبيه التخريب الصامت (security_tamper) مقفول أمنياً ولا يمكن تعطيله أبداً.',
+        'SECURITY_TAMPER_LOCKED',
+        400,
+      );
+    }
+
+    const now = new Date();
+    const { savedPrefs, tamperChanges, label } = await this.tx.runInTransaction(this.db, async (trx) => {
+      const bundle = await this.settingsCache.getTenantBundle(scope.tenantId, trx, { bypassCache: true });
+      const target = await trx
+        .selectFrom('owner_alert_recipients')
+        .select(['id', 'label', 'status', 'notification_prefs'])
+        .where('id', '=', recipientId)
+        .where('tenant_id', '=', scope.tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+
+      if (!target) {
+        throw new AppError('المستلم غير موجود.', 'OWNER_ALERT_RECIPIENT_NOT_FOUND', 404);
+      }
+      if (target.status === 'revoked') {
+        throw new AppError('لا يمكن تعديل تفضيلات مستلم ملغي الربط.', 'OWNER_ALERT_RECIPIENT_REVOKED', 400);
+      }
+
+      const beforePrefs = normalizePrefs(target.notification_prefs);
+      const nextPrefs = Object.keys(prefs).length > 0 ? prefs : null;
+      const serialized = nextPrefs ? JSON.stringify(nextPrefs) : null;
+
+      await sql`
+        UPDATE owner_alert_recipients
+        SET notification_prefs = ${serialized}::jsonb, updated_at = ${now}
+        WHERE id = ${recipientId} AND tenant_id = ${scope.tenantId}
+      `.execute(trx);
+
+      const changes = detectRecipientPrefTamper(bundle.settings, beforePrefs, nextPrefs, target.label);
+      if (changes.length > 0 && bundle.activeRecipients.length > 0) {
+        const formatCtx: FormatAlertContext = {
+          businessName: bundle.businessName,
+          currencySymbol: bundle.currencySymbol,
+          moneyDigits: bundle.moneyDigits,
+          timeZone: bundle.timeZone,
+          occurredAt: now,
+        };
+        const html = formatSecurityTamperAlert(
+          {
+            actorName: auth.username,
+            actionSummary: `تم تعطيل تنبيهات كشف التلاعب للمستلم «${target.label}» من شاشة النظام`,
+            changes,
+          },
+          formatCtx,
+        );
+        await this.emitter.fanOutOutboxRows(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          recipients: bundle.activeRecipients,
+          eventType: 'security_tamper',
+          severity: 'critical',
+          baseDedupeKey: `tamper:recipient_prefs:${recipientId}:${now.getTime()}`,
+          messageHtml: html,
+          payloadJson: { actorName: auth.username, recipientId, changes },
+        });
+      }
+
+      return { savedPrefs: nextPrefs, tamperChanges: changes, label: target.label };
+    });
+
+    this.settingsCache.invalidate(scope.tenantId);
+    await this.audit.log(
+      'تعديل تفضيلات مستلم رادار المالك',
+      `تحديث تفضيلات الإشعارات للمستلم «${label}» (#${recipientId}) بواسطة ${auth.username}`,
+      auth,
+    );
+
+    return {
+      ok: true,
+      recipientId,
+      notificationPrefs: savedPrefs,
+      tamperAlertQueued: tamperChanges.length > 0,
+    };
   }
 
   getDefaults(): OwnerAlertSettingsModel {

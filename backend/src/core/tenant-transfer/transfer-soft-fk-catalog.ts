@@ -587,4 +587,8 @@ export const JSONB_COLUMN_CATALOG: Record<string, JsonbColumnClassification> = {
     mode: 'exempt',
     reason: 'Ephemeral Telegram outbox event snapshot payload',
   },
+  'owner_alert_recipients.notification_prefs': {
+    mode: 'exempt',
+    reason: 'Per-recipient notification toggles (string key -> boolean); carries no ids',
+  },
 };
