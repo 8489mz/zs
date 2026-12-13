@@ -9,6 +9,7 @@ import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
+import { resolveLogsDir } from '../../../core/logging/logs-dir';
 
 @Injectable()
 export class SettingsSupportService {
@@ -104,12 +105,14 @@ export class SettingsSupportService {
     }
     zip.addFile('status.json', Buffer.from(JSON.stringify(statusSnapshot, null, 2), 'utf8'));
 
-    // 3. Collect Logs from multiple possible paths (root, runtime, parent)
+    // 3. Collect logs from the one desktop logs folder (runtime/logs).
+    // The legacy candidates stay read-only fallbacks so a support bundle
+    // from an older install still picks up its scattered logs.
     const candidateDirs = [
+      resolveLogsDir(),
       path.join(rootDir, 'logs'),
       path.join(rootDir, '..', 'logs'),
       path.join(rootDir, 'runtime', 'data', 'logs'),
-      path.join(rootDir, 'runtime', 'logs'),
       path.join(rootDir, 'runtime', 'run', 'logs'),
     ];
 

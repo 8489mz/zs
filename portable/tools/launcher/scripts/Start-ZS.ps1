@@ -243,6 +243,7 @@ try {
     New-Item -ItemType Directory -Path $compileCacheDir -Force | Out-Null
   }
   $env:NODE_COMPILE_CACHE = $compileCacheDir
+  $env:ZS_LOGS_DIR = $paths.RuntimeLogsDir
 
   $backendProc = Start-ProcessHiddenTracked `
     -FilePath $nodeExe `

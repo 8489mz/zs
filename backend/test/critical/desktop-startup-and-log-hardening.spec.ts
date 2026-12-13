@@ -7,6 +7,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { AppError } from '../../src/common/errors/app-error';
 import { mapPostgresErrorToAppError } from '../../src/common/errors/postgres-error.mapper';
 import type { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
+import { resolveLogsDir } from '../../src/core/logging/logs-dir';
 import { SettingsBackupService } from '../../src/modules/settings/services/settings-backup.service';
 import { OfflineReleasesGitHub } from '../../src/modules/settings/services/offline-releases/offline-releases-github';
 
@@ -178,11 +179,46 @@ function testElectronLoadingAndMainDiagnostics(): void {
   );
 }
 
+function testAllDesktopLogsShareOneFolder(): void {
+  // INV-DESKTOP-LOGS-ONE-FOLDER: every desktop log lives in the single
+  // runtime/logs folder next to the program. ZS_LOGS_DIR (set by Electron
+  // main, the folder's owner) wins; Electron fallbacks derive the same
+  // folder; only non-desktop runs keep the cwd-relative logs folder.
+  assert.equal(
+    resolveLogsDir({ ZS_LOGS_DIR: 'W:\\Z\\runtime\\logs', APP_MODE: 'SELF_CONTAINED' }, 'W:\\Z\\resources'),
+    'W:\\Z\\runtime\\logs',
+  );
+  assert.equal(
+    resolveLogsDir({ ELECTRON_EXE_PATH: 'W:\\Z\\Z-ERP.exe', APP_MODE: 'SELF_CONTAINED' }, 'W:\\Z\\resources'),
+    'W:\\Z\\runtime\\logs',
+  );
+  assert.equal(
+    resolveLogsDir({ Z_DATA_DIR: 'W:\\Z\\runtime\\data', APP_MODE: 'SELF_CONTAINED' }, 'W:\\Z\\resources'),
+    'W:\\Z\\runtime\\logs',
+  );
+  assert.equal(resolveLogsDir({}, '/srv/zs/backend'), join('/srv/zs', 'logs'));
+  assert.equal(resolveLogsDir({}, '/srv/zs'), join('/srv/zs', 'logs'));
+
+  const mainCjs = readFileSync(join(REPO_ROOT, 'frontend', 'electron', 'main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes('ZS_LOGS_DIR'), 'main.cjs must pass ZS_LOGS_DIR to the backend');
+  assert.ok(mainCjs.includes("'electron.log'"), 'main.cjs must tee its own console into electron.log');
+  const loggerService = readFileSync(join(REPO_ROOT, 'backend', 'src', 'core', 'logging', 'logger.service.ts'), 'utf8');
+  assert.ok(loggerService.includes('resolveLogsDir'), 'logger.service must resolve the one logs folder');
+  const diagnostics = readFileSync(
+    join(REPO_ROOT, 'portable', 'tools', 'launcher', 'scripts', 'Diagnostics-ZS.ps1'),
+    'utf8',
+  );
+  assert.ok(!diagnostics.includes('frontend.log'), 'Diagnostics must not tail the never-written frontend.log');
+  assert.ok(diagnostics.includes('renderer.log'), 'Diagnostics must tail renderer.log');
+  assert.ok(diagnostics.includes('system-errors.log'), 'Diagnostics must tail system-errors.log');
+}
+
 async function run(): Promise<void> {
   await testAutoBackupInternalActorAndMissingDrive();
   testPostgresApplicationControlErrorMapping();
   await testGitHubUpdateCheckIgnoresHtmlCaptivePortal();
   testElectronLoadingAndMainDiagnostics();
+  testAllDesktopLogsShareOneFolder();
   console.log('desktop-startup-and-log-hardening.spec: ok');
 }
 

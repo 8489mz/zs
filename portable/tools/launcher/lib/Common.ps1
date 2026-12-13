@@ -35,8 +35,22 @@ function Get-PortableRoot {
   ) -join [Environment]::NewLine
 
   try {
-    $launcherDir = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-    $fallbackLog = Join-Path $launcherDir 'launcher-root-detection.log'
+    # All logs belong in the one runtime/logs folder. The root was not
+    # found, so walk up for an existing runtime/logs; only when there is
+    # none anywhere does this failure note land beside the launcher.
+    $fallbackLog = $null
+    $cursor = Get-Item -LiteralPath $startDir
+    while ($null -ne $cursor -and $null -eq $fallbackLog) {
+      $candidateLogs = Join-Path $cursor.FullName 'runtime/logs'
+      if (Test-Path -LiteralPath $candidateLogs) {
+        $fallbackLog = Join-Path $candidateLogs 'launcher-root-detection.log'
+      }
+      $cursor = $cursor.Parent
+    }
+    if ($null -eq $fallbackLog) {
+      $launcherDir = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+      $fallbackLog = Join-Path $launcherDir 'launcher-root-detection.log'
+    }
     $line = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), ($details -replace [Environment]::NewLine, ' | ')
     Add-Content -Path $fallbackLog -Value $line
   } catch {

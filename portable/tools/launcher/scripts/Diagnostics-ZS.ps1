@@ -196,7 +196,9 @@ try {
 
   Show-FileTail -Label 'launcher-start.log' -FilePath (Join-Path $paths.RuntimeLogsDir 'launcher-start.log') -Lines 50
   Show-FileTail -Label 'backend.log' -FilePath (Join-Path $paths.RuntimeLogsDir 'backend.log') -Lines 50
-  Show-FileTail -Label 'frontend.log' -FilePath (Join-Path $paths.RuntimeLogsDir 'frontend.log') -Lines 50
+  Show-FileTail -Label 'renderer.log' -FilePath (Join-Path $paths.RuntimeLogsDir 'renderer.log') -Lines 50
+  Show-FileTail -Label 'electron.log' -FilePath (Join-Path $paths.RuntimeLogsDir 'electron.log') -Lines 50
+  Show-FileTail -Label 'system-errors.log' -FilePath (Join-Path $paths.RuntimeLogsDir 'system-errors.log') -Lines 50
   Show-FileTail -Label 'postgresql.log' -FilePath (Join-Path $paths.RuntimeLogsDir 'postgresql.log') -Lines 50
 
   [System.IO.File]::WriteAllLines($reportFile, $reportLines, [System.Text.UTF8Encoding]::new($false))

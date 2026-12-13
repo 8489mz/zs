@@ -2,6 +2,7 @@ import { Injectable, LoggerService as NestLoggerService } from '@nestjs/common';
 import pino, { Logger, LoggerOptions } from 'pino';
 import * as path from 'path';
 import * as fs from 'fs';
+import { resolveLogsDir } from './logs-dir';
 
 @Injectable()
 export class LoggerService implements NestLoggerService {
@@ -13,13 +14,9 @@ export class LoggerService implements NestLoggerService {
       base: undefined,
       timestamp: pino.stdTimeFunctions.isoTime,
     };
-    const isElectron = process.env.APP_MODE === 'SELF_CONTAINED';
-    let baseDir = process.cwd();
-    // If running in development inside the backend folder, point to the parent root 'errors' folder
-    if (baseDir.endsWith('backend') && !isElectron) {
-      baseDir = path.join(baseDir, '..');
-    }
-    const logFilePath = path.join(baseDir, 'logs', 'system-errors.log');
+    // One logs folder for the whole desktop install (runtime/logs);
+    // see resolveLogsDir. system-errors.log sits beside backend.log.
+    const logFilePath = path.join(resolveLogsDir(), 'system-errors.log');
 
     // Clear log file if it exceeds 10MB to prevent startup slowdowns
     try {

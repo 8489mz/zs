@@ -61,21 +61,46 @@ function getAppDisplayVersion() {
 
 const packageVersion = getAppDisplayVersion();
 
+// INV-DESKTOP-LOGS-ONE-FOLDER: this is the single logs folder for the
+// whole desktop install. renderer.log, backend.log, electron.log,
+// postgresql.log, system-errors.log and the launcher/update logs all
+// live here; the backend receives it as ZS_LOGS_DIR.
 function getLogsDir() {
-  const dataDir = app.isPackaged
-    ? path.join(path.dirname(process.execPath), 'runtime', 'data')
-    : path.join(process.cwd(), 'portable_data');
-  return path.resolve(dataDir, '../logs');
+  if (app.isPackaged) {
+    return path.join(path.dirname(process.execPath), 'runtime', 'logs');
+  }
+  const devRuntimeLogs = path.resolve(__dirname, '../../portable/runtime/logs');
+  if (fs.existsSync(path.dirname(devRuntimeLogs))) {
+    return devRuntimeLogs;
+  }
+  return path.resolve(process.cwd(), 'portable_data', '../logs');
 }
 
-function logRenderer(msg) {
+function appendDesktopLog(fileName, msg) {
   try {
     const logsDir = getLogsDir();
     if (!fs.existsSync(logsDir)) {
       fs.mkdirSync(logsDir, { recursive: true });
     }
-    fs.appendFileSync(path.join(logsDir, 'renderer.log'), `[${new Date().toISOString()}] ${msg}\n`, 'utf8');
+    fs.appendFileSync(path.join(logsDir, fileName), `[${new Date().toISOString()}] ${msg}\n`, 'utf8');
   } catch {}
+}
+
+// Tee the main process console into electron.log so startup and crash
+// lines survive after the window closes, in the same folder as the rest.
+for (const level of ['log', 'warn', 'error']) {
+  const original = console[level].bind(console);
+  console[level] = (...args) => {
+    original(...args);
+    appendDesktopLog(
+      'electron.log',
+      args.map((a) => (a instanceof Error ? a.stack || a.message : String(a))).join(' '),
+    );
+  };
+}
+
+function logRenderer(msg) {
+  appendDesktopLog('renderer.log', msg);
 }
 
 function cleanupDesktopLogs() {
@@ -92,7 +117,7 @@ function cleanupDesktopLogs() {
       if (isLog || isSyncedOrUploaded) {
         const filePath = path.join(logsDir, file);
         // Rotate active logs if larger than 25MB
-        if (file === 'backend.log' || file === 'renderer.log') {
+        if (['backend.log', 'renderer.log', 'electron.log', 'system-errors.log'].includes(file)) {
           try {
             const stats = fs.statSync(filePath);
             if (stats.size > 25 * 1024 * 1024) {
@@ -794,6 +819,7 @@ app.whenReady().then(async () => {
     ...process.env,
     ...pgManager.getEnvironmentVariables(),
     Z_DATA_DIR: dataDir,
+    ZS_LOGS_DIR: getLogsDir(),
     PORTABLE_MODE: 'false',
     IS_ELECTRON: 'true',
     TENANT_ID: 'default',
