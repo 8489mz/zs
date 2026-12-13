@@ -234,7 +234,7 @@ async function main(): Promise<void> {
       await seedTenant(db, 't1', 'EGP', false);
       await seedStock(db, 1, 't1', 50, 50);
       const ret = await moveVanStock(db, vanParams({}));
-      assert.deepEqual(ret, { scopeBefore: 50, scopeAfter: 47 }, 'return stays { scopeBefore, scopeAfter }');
+      assert.deepEqual(ret, { scopeBefore: 50, scopeAfter: 47, globalBefore: 50, globalAfter: 47 }, 'return includes scope and global balances');
       const row = await readRow(db);
       assert.equal(Number(row.total_cost), 1, '2dp total must book 1.00, not the 4dp 0.9999');
       assert.equal(Number(row.qty), -3, 'row qty stays the signed delta');
@@ -264,7 +264,7 @@ async function main(): Promise<void> {
         db,
         vanParams({ tenantId: 't2', delta: 3, movementType: 'van_return', note: 'return probe' }),
       );
-      assert.deepEqual(ret, { scopeBefore: 50, scopeAfter: 53 });
+      assert.deepEqual(ret, { scopeBefore: 50, scopeAfter: 53, globalBefore: 50, globalAfter: 53 });
       const row = await readRow(db);
       assert.equal(Number(row.total_cost), 1, '3dp total must book 1.000, not the 4dp 0.9999');
       assert.equal(Number(row.qty), 3);
