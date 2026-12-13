@@ -234,7 +234,11 @@ async function main(): Promise<void> {
       await seedTenant(db, 't1', 'EGP', false);
       await seedStock(db, 1, 't1', 50, 50);
       const ret = await moveVanStock(db, vanParams({}));
-      assert.deepEqual(ret, { scopeBefore: 50, scopeAfter: 47, globalBefore: 50, globalAfter: 47 }, 'return includes scope and global balances');
+      assert.deepEqual(
+        ret,
+        { scopeBefore: 50, scopeAfter: 47, globalBefore: 50, globalAfter: 47 },
+        'return includes scope and global balances',
+      );
       const row = await readRow(db);
       assert.equal(Number(row.total_cost), 1, '2dp total must book 1.00, not the 4dp 0.9999');
       assert.equal(Number(row.qty), -3, 'row qty stays the signed delta');
