@@ -80,7 +80,7 @@ export const OWNER_ALERT_PREF_META: readonly OwnerAlertPrefMeta[] = [
   { key: 'weekly_pulse', labelAr: 'نبض الأسبوع', group: 'reports', tamperSensitive: false },
   { key: 'late_shift_open', labelAr: 'تأخر فتح الوردية', group: 'ops', tamperSensitive: false },
   { key: 'zero_sale_gap', labelAr: 'سكون الكاشير', group: 'ops', tamperSensitive: false },
-  { key: 'stock_replenish', labelAr: 'تزويد المحل من المخازن (كشف التحميل)', group: 'stock', tamperSensitive: false },
+  { key: 'stock_replenish', labelAr: 'تزويد المحل', group: 'stock', tamperSensitive: false },
   { key: 'stock_purchase_needed', labelAr: 'طلبات الشراء من الموردين', group: 'stock', tamperSensitive: false },
   { key: 'stock_imminent_out', labelAr: 'نواقص وشيكة النفاد', group: 'stock', tamperSensitive: false },
 ];

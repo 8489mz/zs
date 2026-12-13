@@ -297,6 +297,8 @@ export interface ReorderItemSuggestion {
   incomingPoQty?: number;
   forecastedStock?: number;
   coversDays?: number | null;
+  isTracked?: boolean;
+  isUntrackedZeroStock?: boolean;
 }
 
 export interface SupplierReorderGroup {
@@ -312,6 +314,8 @@ export interface SupplierReorderGroup {
 }
 
 export interface ReorderAnalysisSummary {
+  untrackedInventoryMode?: boolean;
+  excludedUntrackedZeroCount?: number;
   totalMonitoredProducts: number;
   needsReorderCount: number;
   outOfStockCount: number;
@@ -332,6 +336,8 @@ export interface ReorderAnalysisSummary {
 }
 
 export interface ReorderAnalysisResult {
+  inventoryMode?: 'tracked' | 'untracked_inventory_mode';
+  untrackedInventoryMode?: boolean;
   summary: ReorderAnalysisSummary;
   supplierGroups: SupplierReorderGroup[];
   allSuggestions: ReorderItemSuggestion[];
@@ -350,6 +356,7 @@ export interface ReorderSuggestionsParams {
   shopLocationId?: number;
   urgencyFilter?: 'all' | 'needs_reorder' | 'out_of_stock' | 'critical' | 'warning';
   search?: string;
+  includeUntrackedZeroStock?: boolean;
 }
 
 export interface GenerateDraftOrdersPayload {

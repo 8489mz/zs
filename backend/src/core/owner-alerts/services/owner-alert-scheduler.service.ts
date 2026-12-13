@@ -349,6 +349,13 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
       now,
     );
 
+    if (
+      plan.untrackedInventoryMode ||
+      (plan.warehouseTrips.length === 0 && plan.externalPurchases.length === 0 && plan.imminentWatch.length === 0)
+    ) {
+      return 0;
+    }
+
     let queued = 0;
     for (const rec of interested) {
       const role = normalizeRecipientRole(rec.role);
@@ -413,6 +420,10 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
       },
       now,
     );
+
+    if (plan.untrackedInventoryMode || plan.warehouseTrips.length === 0) {
+      return 0;
+    }
 
     let queued = 0;
     for (const trip of plan.warehouseTrips) {

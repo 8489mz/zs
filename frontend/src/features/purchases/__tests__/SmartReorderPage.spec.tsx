@@ -258,4 +258,42 @@ describe('SmartReorderPage (Unified 2-Tab Hub)', () => {
     // Unassigned supplier checkboxes must be disabled and NOT counted in "توليد أوامر شراء لجميع المحددين (1)"
     expect(screen.getByText(/توليد أوامر شراء لجميع المحددين \(1\)/)).toBeTruthy();
   });
+
+  it('displays Info Banner in untracked_inventory_mode and toggles optional zero/untracked filter', async () => {
+    vi.mocked(purchasesApi.getReorderSuggestions).mockResolvedValue({
+      ...MOCK_RESULT,
+      inventoryMode: 'untracked_inventory_mode',
+      untrackedInventoryMode: true,
+      warehouseTrips: [],
+      supplierGroups: [],
+      allSuggestions: [],
+      reserveWarehouses: [],
+      summary: {
+        ...MOCK_RESULT.summary,
+        untrackedInventoryMode: true,
+        excludedUntrackedZeroCount: 12,
+        needsReorderCount: 0,
+        outOfStockCount: 0,
+        warehouseTripsCount: 0,
+      },
+    });
+
+    renderPage();
+
+    expect(
+      await screen.findByText(/المنشأة تعمل حالياً بدون أرصدة مخزنية مسجلة/),
+    ).toBeTruthy();
+
+    const toggle = screen.getByLabelText(/إظهار الأصناف الصفرية\/غير المجرودة/) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByText('12 مستبعدة افتراضياً')).toBeTruthy();
+
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(purchasesApi.getReorderSuggestions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ includeUntrackedZeroStock: true }),
+      );
+    });
+  });
 });

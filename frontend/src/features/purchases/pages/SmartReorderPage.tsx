@@ -10,7 +10,7 @@ import {
   SupplierReorderGroup,
   GenerateDraftOrdersPayload,
 } from '@/features/purchases/api/purchases.api';
-import { CheckCircleIcon, TruckIcon, ShoppingCartIcon } from '@/shared/components/icons/AppIcons';
+import { CheckCircleIcon, InfoIcon, TruckIcon, ShoppingCartIcon } from '@/shared/components/icons/AppIcons';
 import { SmartReorderStats } from '../components/smart-reorder/SmartReorderStats';
 import { SmartReorderFilters } from '../components/smart-reorder/SmartReorderFilters';
 import { SmartReorderSupplierGroupCard } from '../components/smart-reorder/SmartReorderSupplierGroupCard';
@@ -33,6 +33,7 @@ export function SmartReorderPage() {
   const [defaultLeadTimeDays, setDefaultLeadTimeDays] = useState<number>(3);
   const [urgencyFilter, setUrgencyFilter] = useState<'all' | 'needs_reorder' | 'out_of_stock' | 'critical' | 'warning'>('needs_reorder');
   const [search, setSearch] = useState<string>('');
+  const [includeUntrackedZeroStock, setIncludeUntrackedZeroStock] = useState<boolean>(false);
 
   // Overridden quantities & selection states (purchases tab)
   const [customQuantities, setCustomQuantities] = useState<Record<number, number>>({});
@@ -66,6 +67,7 @@ export function SmartReorderPage() {
       defaultLeadTimeDays,
       urgencyFilter,
       search,
+      includeUntrackedZeroStock,
     ],
     queryFn: () =>
       purchasesApi.getReorderSuggestions({
@@ -75,6 +77,7 @@ export function SmartReorderPage() {
         defaultLeadTimeDays,
         urgencyFilter,
         search,
+        includeUntrackedZeroStock,
       }),
   });
 
@@ -82,6 +85,15 @@ export function SmartReorderPage() {
   const supplierGroups = data?.supplierGroups || [];
   const warehouseTrips = data?.warehouseTrips || [];
   const reserveWarehousesCount = data?.reserveWarehouses?.length ?? 0;
+  const isUntrackedInventoryMode = Boolean(data?.untrackedInventoryMode ?? summary?.untrackedInventoryMode);
+  const excludedUntrackedZeroCount = summary?.excludedUntrackedZeroCount ?? 0;
+
+  const handleToggleIncludeUntracked = (nextValue: boolean) => {
+    setIncludeUntrackedZeroStock(nextValue);
+    if (nextValue && activeTab === 'transfers' && warehouseTrips.length === 0) {
+      setActiveTab('purchases');
+    }
+  };
 
   const getEffectiveQty = (item: ReorderItemSuggestion): number => {
     if (customQuantities[item.productId] !== undefined) {
@@ -251,6 +263,38 @@ export function SmartReorderPage() {
 
         <PurchasesNavTabs currentTab="reorder" />
 
+        {isUntrackedInventoryMode ? (
+          <section
+            role="status"
+            aria-label="وضع الجرد غير المفعل أو البيع بالسالب"
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '12px',
+              background: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              borderRadius: '12px',
+              padding: '14px 18px',
+              marginTop: '14px',
+              color: '#1e3a8a',
+            }}
+          >
+            <div style={{ marginTop: '2px', flexShrink: 0 }}>
+              <InfoIcon size={18} color="#1d4ed8" />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <strong style={{ fontSize: '13.5px', fontWeight: 700, color: '#1e3a8a' }}>
+                المنشأة تعمل حالياً بدون أرصدة مخزنية مسجلة (وضع البيع بالسالب / غير المجرود)
+              </strong>
+              <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.6, color: '#334155' }}>
+                لا توجد أصناف برصيد تشغيلي موجب أو قواعد إعادة طلب أو حدود دنيا نشطة، لذلك تم استبعاد الأصناف الصفرية
+                تلقائياً من النواقص وتنبيهات تليجرام. ستعمل التنبيهات والإمداد الذكي تلقائياً بمجرد إدخال أرصدة أول المدة أو
+                فواتير المشتريات أو حدود الطلب، ويمكنك تفعيل خيار «إظهار الأصناف الصفرية/غير المجرودة» للمراجعة اليدوية.
+              </p>
+            </div>
+          </section>
+        ) : null}
+
         {/* Unified 2-Tab Bar (Zero Tab-Flicker Standard: uniform fontWeight 600, no transitions) */}
         <div
           role="tablist"
@@ -318,6 +362,9 @@ export function SmartReorderPage() {
           search={search}
           setSearch={setSearch}
           activeTab={activeTab}
+          includeUntrackedZeroStock={includeUntrackedZeroStock}
+          setIncludeUntrackedZeroStock={handleToggleIncludeUntracked}
+          excludedUntrackedZeroCount={excludedUntrackedZeroCount}
         />
 
         {isLoading ? (
@@ -352,13 +399,17 @@ export function SmartReorderPage() {
               <CheckCircleIcon size={44} color="#16a34a" />
             </div>
             <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#1e293b', marginBottom: '8px' }}>
-              {t('purchases.smart_reorder_page.s8', 'المخزون في حالة ممتازة ومستقرة!')}
+              {isUntrackedInventoryMode && !includeUntrackedZeroStock
+                ? 'لا توجد نواقص مسجلة في وضع البيع بالسالب'
+                : t('purchases.smart_reorder_page.s8', 'المخزون في حالة ممتازة ومستقرة!')}
             </h3>
             <p style={{ color: '#64748b', fontSize: '14px', maxWidth: '500px', margin: '0 auto' }}>
-              {t(
-                'purchases.smart_reorder_page.s9',
-                'لا توجد أصناف توشك على النفاد وفق إعدادات التحليل الحالية. يمكنك تغيير فلتر مستوى الإلحاح إلى "جميع الأصناف" إذا أردت معاينة باقي المنتجات.',
-              )}
+              {isUntrackedInventoryMode && !includeUntrackedZeroStock
+                ? 'تم إخفاء الأصناف الصفرية وغير المجرودة تلقائياً. يمكنك تفعيل خيار «إظهار الأصناف الصفرية/غير المجرودة» لمراجعتها يدوياً، أو إدخال أرصدة أول المدة وفواتير المشتريات لتفعيل التتبع الآلي.'
+                : t(
+                    'purchases.smart_reorder_page.s9',
+                    'لا توجد أصناف توشك على النفاد وفق إعدادات التحليل الحالية. يمكنك تغيير فلتر مستوى الإلحاح إلى "جميع الأصناف" إذا أردت معاينة باقي المنتجات.',
+                  )}
             </p>
           </div>
         ) : (

@@ -29,6 +29,26 @@ function formatCartonSuffix(item: WarehouseTripItem): string {
   return '';
 }
 
+function formatRemainingItemsAr(remaining: number, kind?: 'urgent' | 'co_load'): string {
+  const n = Math.max(1, Math.trunc(remaining));
+  if (kind === 'urgent') {
+    if (n === 1) return 'صنف عاجل آخر';
+    if (n === 2) return 'صنفان عاجلان آخران';
+    if (n <= 10) return `${n} أصناف عاجلة أخرى`;
+    return `${n} صنفاً آخر (عاجل)`;
+  }
+  if (kind === 'co_load') {
+    if (n === 1) return 'صنف Co-Load آخر';
+    if (n === 2) return 'صنفان Co-Load آخران';
+    if (n <= 10) return `${n} أصناف Co-Load أخرى`;
+    return `${n} صنفاً آخر (Co-Load)`;
+  }
+  if (n === 1) return 'صنف آخر';
+  if (n === 2) return 'صنفان آخران';
+  if (n <= 10) return `${n} أصناف أخرى`;
+  return `${n} صنفاً آخر`;
+}
+
 /**
  * Splits structured HTML blocks cleanly at block boundaries (e.g. per warehouse)
  * so no Telegram message ever exceeds 4096 chars or splits an HTML tag in half.
@@ -97,7 +117,9 @@ function formatWarehouseTripBlock(trip: WarehouseTripPlan, maxItemsPerSection = 
       );
     });
     if (trip.urgentItems.length > maxItemsPerSection) {
-      lines.push(`<i>… وعدد ${trip.urgentItems.length - maxItemsPerSection} أصناف عاجلة أخرى من نفس المخزن</i>`);
+      lines.push(
+        `<i>… و${formatRemainingItemsAr(trip.urgentItems.length - maxItemsPerSection, 'urgent')} من نفس المخزن</i>`,
+      );
     }
   }
 
@@ -111,7 +133,7 @@ function formatWarehouseTripBlock(trip: WarehouseTripPlan, maxItemsPerSection = 
       );
     });
     if (trip.coLoadItems.length > maxItemsPerSection) {
-      lines.push(`<i>… وعدد ${trip.coLoadItems.length - maxItemsPerSection} أصناف Co-Load أخرى</i>`);
+      lines.push(`<i>… و${formatRemainingItemsAr(trip.coLoadItems.length - maxItemsPerSection, 'co_load')}</i>`);
     }
   }
 
@@ -134,7 +156,7 @@ function formatPurchaseSectionBlock(
     );
   });
   if (items.length > limit) {
-    lines.push(`<i>… وعدد ${items.length - limit} أصناف أخرى بصفحة إعادة الطلب (/purchases/reorder)</i>`);
+    lines.push(`<i>… و${formatRemainingItemsAr(items.length - limit)} بصفحة إعادة الطلب (/purchases/reorder)</i>`);
   }
   return lines.join('\n');
 }
@@ -148,7 +170,7 @@ function formatImminentSectionBlock(items: readonly ImminentOutItem[], limit = 1
     );
   });
   if (items.length > limit) {
-    lines.push(`<i>… وعدد ${items.length - limit} أصناف أخرى</i>`);
+    lines.push(`<i>… و${formatRemainingItemsAr(items.length - limit)}</i>`);
   }
   return lines.join('\n');
 }
@@ -200,6 +222,18 @@ export function formatSmartStockMessages(
         ? '🛒 تقرير النواقص وطلبات المشتريات'
         : '📦 رادار المخزون والإمداد الذكي';
   const header = headerLines(title, ctx).join('\n');
+
+  if (plan.untrackedInventoryMode) {
+    if (!options?.isInstantQuery) return [];
+    return [
+      [
+        header,
+        '',
+        'ℹ️ <b>المنشأة تعمل حالياً بدون أرصدة مخزنية مسجلة (أو بنظام البيع بالسالب).</b>',
+        'ستعمل تنبيهات النواقص والإمداد الذكي تلقائياً بمجرد إدخال أرصدة أول المدة أو فواتير المشتريات أو حدود الطلب للأصناف.',
+      ].join('\n'),
+    ];
+  }
 
   if (blocks.length === 0) {
     if (!options?.isInstantQuery) return [];

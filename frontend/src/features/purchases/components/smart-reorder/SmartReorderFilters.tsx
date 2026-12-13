@@ -15,6 +15,9 @@ interface SmartReorderFiltersProps {
   search: string;
   setSearch: (v: string) => void;
   activeTab?: 'transfers' | 'purchases';
+  includeUntrackedZeroStock?: boolean;
+  setIncludeUntrackedZeroStock?: (v: boolean) => void;
+  excludedUntrackedZeroCount?: number;
 }
 
 const DAYS_ANALYSIS_OPTIONS = [
@@ -70,6 +73,9 @@ export function SmartReorderFilters({
   search,
   setSearch,
   activeTab = 'purchases',
+  includeUntrackedZeroStock = false,
+  setIncludeUntrackedZeroStock,
+  excludedUntrackedZeroCount = 0,
 }: SmartReorderFiltersProps) {
   const { t } = useTranslation();
   return (
@@ -169,6 +175,57 @@ export function SmartReorderFilters({
           />
         </div>
       </div>
+
+      {setIncludeUntrackedZeroStock ? (
+        <div
+          style={{
+            marginTop: '14px',
+            paddingTop: '12px',
+            borderTop: '1px solid #f1f5f9',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+          }}
+        >
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '13px',
+              fontWeight: 600,
+              color: '#334155',
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={includeUntrackedZeroStock}
+              onChange={(e) => setIncludeUntrackedZeroStock(e.target.checked)}
+              style={{ width: '16px', height: '16px', accentColor: '#170e5e', cursor: 'pointer' }}
+            />
+            <span>إظهار الأصناف الصفرية/غير المجرودة</span>
+            {excludedUntrackedZeroCount > 0 && !includeUntrackedZeroStock ? (
+              <span
+                style={{
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                  color: '#475569',
+                  background: '#f1f5f9',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '999px',
+                  padding: '2px 8px',
+                }}
+              >
+                {excludedUntrackedZeroCount} مستبعدة افتراضياً
+              </span>
+            ) : null}
+          </label>
+        </div>
+      ) : null}
     </section>
   );
 }

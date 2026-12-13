@@ -4,6 +4,8 @@ import { sql, type Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import {
   buildSmartReplenishmentPlan,
+  classifyOperationalLocations,
+  INBOUND_SUPPLY_MOVEMENT_TYPES,
   type ActiveBranchInput,
   type OperationalLocationInput,
   type SmartReplenishmentOptions,
@@ -227,6 +229,54 @@ export class OwnerAlertStockQueriesService {
         }
       }
 
+      // Single indexed query to detect zero-stock products that previously had genuine inbound stock
+      // (skipped entirely for untracked/negative-stock tenants or when no zero-stock product has min=0).
+      const priorSupplyIds = new Set<number>();
+      const opLocIds = classifyOperationalLocations(locations, branches).operationalLocationIds;
+      let hasAnyPositiveOrTracked = ruleMap.size > 0;
+      let hasZeroStockWithoutMin = false;
+      for (const p of prodRes.rows) {
+        const pid = num(p.id);
+        const locRows = locStockByProd.get(pid);
+        let opAvail = 0;
+        if (locRows && locRows.length > 0) {
+          for (const lr of locRows) {
+            if (opLocIds.has(lr.locationId)) opAvail += Math.max(0, lr.qty - Math.max(0, lr.reservedQty));
+          }
+        } else {
+          opAvail = Math.max(0, num(p.stock_qty) - Math.max(0, num(p.reserved_qty)));
+        }
+        const effMin =
+          (ruleMap.get(pid)?.minQty ?? 0) > 0 ? Number(ruleMap.get(pid)?.minQty) : Math.max(0, num(p.min_stock_qty));
+        if (opAvail > 0 || effMin > 0) hasAnyPositiveOrTracked = true;
+        if (opAvail <= 0 && effMin <= 0) hasZeroStockWithoutMin = true;
+      }
+      if (hasAnyPositiveOrTracked && hasZeroStockWithoutMin) {
+        if (tables.has('stock_movements')) {
+          // Uses idx_stock_mov_tenant_type_created (tenant_id, movement_type, created_at DESC)
+          const supplyRes = await sql<Row>`
+            SELECT DISTINCT product_id
+            FROM stock_movements
+            WHERE tenant_id = ${tenantId}
+              AND movement_type IN (${sql.join(INBOUND_SUPPLY_MOVEMENT_TYPES.map((t) => sql`${t}`))})
+              AND qty > 0
+              AND product_id IS NOT NULL
+          `.execute(trx);
+          for (const r of supplyRes.rows) priorSupplyIds.add(num(r.product_id));
+        } else if (tables.has('purchase_items') && tables.has('purchases')) {
+          // Fallback for minimal test harnesses without stock_movements (uses idx_purchase_items_tenant_product_desc)
+          const supplyRes = await sql<Row>`
+            SELECT DISTINCT pi.product_id
+            FROM purchase_items pi
+            INNER JOIN purchases pu ON pu.id = pi.purchase_id AND pu.tenant_id = pi.tenant_id
+            WHERE pi.tenant_id = ${tenantId}
+              AND pi.product_id IS NOT NULL
+              AND COALESCE(pu.status, '') <> 'cancelled'
+          `.execute(trx);
+          for (const r of supplyRes.rows) priorSupplyIds.add(num(r.product_id));
+        }
+      }
+
       const productInputs: SmartReplenishmentProductInput[] = prodRes.rows.map((p) => {
         const pid = num(p.id);
         let leadTime: number | null = null;
@@ -261,12 +311,14 @@ export class OwnerAlertStockQueriesService {
           grossSoldInWindow: soldMap.get(pid) || 0,
           returnedInWindow: retMap.get(pid) || 0,
           packUnit: chosenPack,
+          hasPriorSupply: priorSupplyIds.has(pid),
         };
       });
 
       const plan = buildSmartReplenishmentPlan(productInputs, locations, branches, {
         ...options,
         windowDays,
+        hasAnyActiveReorderingRule: ruleMap.size > 0,
       });
 
       // Bounded post-ranking enrichment: DISTINCT ON last supplier & cost ONLY for top 10 purchase items

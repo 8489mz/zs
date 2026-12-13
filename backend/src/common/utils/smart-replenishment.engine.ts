@@ -7,225 +7,25 @@
  * numbers with ZERO new edges in `module-boundary.spec.ts`.
  */
 
-export const NON_OPERATIONAL_LOCATION_TYPES = new Set<string>(['damaged', 'in_transit', 'quarantine', 'van_stock']);
+import {
+  NON_OPERATIONAL_LOCATION_TYPES,
+  RESERVE_WAREHOUSE_LOCATION_TYPES,
+  type ActiveBranchInput,
+  type ClassifiedLocations,
+  type ExternalPurchaseItem,
+  type ImminentOutItem,
+  type OperationalLocationInput,
+  type PackagingUnitInfo,
+  type SmartReplenishmentOptions,
+  type SmartReplenishmentPlanResult,
+  type SmartReplenishmentProductInput,
+  type SupplierPurchaseGroup,
+  type VelocityMetrics,
+  type WarehouseTripItem,
+  type WarehouseTripPlan,
+} from './smart-replenishment.types';
 
-export const RESERVE_WAREHOUSE_LOCATION_TYPES = new Set<string>(['internal_warehouse', 'external_warehouse']);
-
-export interface OperationalLocationInput {
-  id: number;
-  name: string;
-  code?: string | null;
-  branchId: number | null;
-  locationType: string;
-  isActive: boolean;
-}
-
-export interface ActiveBranchInput {
-  id: number;
-  name: string;
-  defaultStockLocationId: number | null;
-  isActive: boolean;
-}
-
-export interface ClassifiedLocations {
-  shopLocations: OperationalLocationInput[];
-  reserveWarehouses: OperationalLocationInput[];
-  operationalLocationIds: Set<number>;
-  shopLocationIds: Set<number>;
-  reserveWarehouseIds: Set<number>;
-}
-
-export interface PackagingUnitInfo {
-  name: string;
-  multiplier: number;
-}
-
-export interface SmartReplenishmentProductInput {
-  productId: number;
-  productName: string;
-  barcode?: string | null;
-  categoryName?: string | null;
-  itemType?: string | null;
-  isActive?: boolean;
-  /** Global product stock column — used ONLY when the product has no location stock rows. */
-  globalStockQty: number;
-  globalReservedQty?: number;
-  minStockQty: number;
-  costPrice: number;
-  retailPrice?: number;
-  defaultLocationId?: number | null;
-  supplierId?: number | null;
-  supplierName?: string | null;
-  supplierPhone?: string | null;
-  supplierLeadTimeDays?: number | null;
-  lastPurchaseCost?: number | null;
-  /** Available qty per operational location (already `max(0, qty - reserved)` or raw passed with reserved). */
-  locationStocks: Array<{ locationId: number; qty: number; reservedQty?: number }>;
-  /** Optional active reordering rule overrides (min/max/multiple). */
-  reorderingRule?: {
-    minQty: number;
-    maxQty: number;
-    qtyMultiple?: number;
-    warehouseId?: number | null;
-  } | null;
-  /** Open incoming PO quantity (confirmed / pending_approval / partially_received). */
-  incomingPoQty?: number;
-  /** Gross units sold in the analysis window (posted sales). */
-  grossSoldInWindow: number;
-  /** Units returned in the analysis window (sale returns). */
-  returnedInWindow?: number;
-  /** Optional carton / largest packaging unit for rounding. */
-  packUnit?: PackagingUnitInfo | null;
-}
-
-export interface SmartReplenishmentOptions {
-  /** Velocity lookback window in days (default: 14). */
-  windowDays?: number;
-  /** Shop runway <= this triggers urgent internal replenishment (default: 1.5 days). */
-  urgentDaysThreshold?: number;
-  /** Shop runway > urgent and <= this is eligible for Smart Co-Load in already-opened warehouses (default: 3 days). */
-  coLoadDaysThreshold?: number;
-  /** Target days of shop cover when pulling from reserve warehouses (default: 4 days). */
-  targetCoverDays?: number;
-  /** Target days of enterprise cover when generating external supplier POs (default: 30 days). */
-  purchaseTargetCoverDays?: number;
-  /** Default supplier lead time in days when supplier has no custom lead time (default: 3 days). */
-  defaultLeadTimeDays?: number;
-  /** Enterprise runway <= this triggers imminent out-of-stock watch (default: 5 days). */
-  imminentDaysThreshold?: number;
-  /** Book decimal digits for currency rounding (2 or 3, default: 2). */
-  moneyDigits?: 2 | 3;
-  /** Optional explicit shop location ID filter (when inspecting a specific shop/branch). */
-  focusShopLocationId?: number | null;
-}
-
-export interface VelocityMetrics {
-  netSold: number;
-  dailyVelocity: number;
-  /** `null` when dailyVelocity === 0 and stock > 0 (display as `—`, never `365`). */
-  daysOfCover: number | null;
-  hoursOfCover: number | null;
-}
-
-export interface WarehouseTripItem {
-  productId: number;
-  productName: string;
-  barcode: string;
-  shopLocationId: number;
-  shopLocationName: string;
-  sourceWarehouseId: number;
-  sourceWarehouseName: string;
-  reason: 'urgent' | 'co_load';
-  shopAvailQty: number;
-  shopMinQty: number;
-  sourceAvailQty: number;
-  dailyVelocity: number;
-  shopDaysOfCover: number | null;
-  shopHoursOfCover: number | null;
-  suggestedQty: number;
-  coversDays: number | null;
-  cartonName?: string;
-  cartonMultiplier?: number;
-  cartonsCount?: number;
-  isSplitAcrossWarehouses: boolean;
-  /** True when the shop shelf is literally at 0 (for optional fast alert). */
-  isShopZero: boolean;
-}
-
-export interface WarehouseTripPlan {
-  sourceWarehouseId: number;
-  sourceWarehouseName: string;
-  targetShopLocationId: number;
-  targetShopLocationName: string;
-  urgentItems: WarehouseTripItem[];
-  coLoadItems: WarehouseTripItem[];
-  totalItemsCount: number;
-  totalSuggestedQty: number;
-}
-
-export interface ExternalPurchaseItem {
-  productId: number;
-  productName: string;
-  barcode: string;
-  categoryName: string;
-  currentOperationalStock: number;
-  shopAvailStock: number;
-  reserveAvailStock: number;
-  incomingPoQty: number;
-  forecastedStock: number;
-  minStock: number;
-  reorderPoint: number;
-  safetyStock: number;
-  leadTimeDays: number;
-  leadTimeDemand: number;
-  netSoldInWindow: number;
-  dailyVelocity: number;
-  /** `null` when zero velocity and stock > 0 (display `—`, never `365`). */
-  daysRemaining: number | null;
-  urgency: 'out_of_stock' | 'critical' | 'warning' | 'healthy' | 'overstocked';
-  needsReorder: boolean;
-  suggestedQty: number;
-  coversDays: number | null;
-  unitCost: number;
-  retailPrice: number;
-  estimatedTotalCost: number;
-  supplierId: number | null;
-  supplierName: string;
-  supplierPhone: string;
-  defaultLocationId: number | null;
-}
-
-export interface SupplierPurchaseGroup {
-  supplierId: number | null;
-  supplierName: string;
-  supplierPhone: string;
-  leadTimeDays: number;
-  itemsCount: number;
-  criticalCount: number;
-  totalSuggestedQty: number;
-  totalEstimatedCost: number;
-  items: ExternalPurchaseItem[];
-}
-
-export interface ImminentOutItem {
-  productId: number;
-  productName: string;
-  barcode: string;
-  operationalStock: number;
-  shopAvailStock: number;
-  reserveAvailStock: number;
-  dailyVelocity: number;
-  daysRemaining: number;
-  hoursRemaining: number;
-}
-
-export interface SmartReplenishmentPlanResult {
-  classifiedLocations: ClassifiedLocations;
-  warehouseTrips: WarehouseTripPlan[];
-  externalPurchases: ExternalPurchaseItem[];
-  supplierGroups: SupplierPurchaseGroup[];
-  allEvaluatedProducts: ExternalPurchaseItem[];
-  imminentWatch: ImminentOutItem[];
-  summary: {
-    totalMonitoredProducts: number;
-    warehouseTripsCount: number;
-    urgentTransferItemsCount: number;
-    coLoadTransferItemsCount: number;
-    totalTransferQty: number;
-    needsReorderCount: number;
-    outOfStockCount: number;
-    criticalCount: number;
-    warningCount: number;
-    healthyCount: number;
-    overstockedCount: number;
-    imminentCount: number;
-    totalEstimatedProcurementCost: number;
-    suppliersCount: number;
-    windowDays: number;
-    targetCoverDays: number;
-    purchaseTargetCoverDays: number;
-  };
-}
+export * from './smart-replenishment.types';
 
 function roundTo(value: number, decimals: number): number {
   const factor = Math.pow(10, decimals);
@@ -383,6 +183,23 @@ interface InternalNeedCandidate {
   isShopZero: boolean;
 }
 
+function minStockDeficitRatio(item: ExternalPurchaseItem): number {
+  return item.minStock > 0 ? Math.max(0, item.minStock - item.currentOperationalStock) / item.minStock : 0;
+}
+
+/** Commercial priority order: fastest-selling (`dailyVelocity DESC`), then deficit ratio vs `effective_min_qty` DESC. */
+export function compareExternalPurchasePriority(a: ExternalPurchaseItem, b: ExternalPurchaseItem): number {
+  if (b.dailyVelocity !== a.dailyVelocity) return b.dailyVelocity - a.dailyVelocity;
+  const ratioDiff = minStockDeficitRatio(b) - minStockDeficitRatio(a);
+  if (Math.abs(ratioDiff) > 1e-9) return ratioDiff;
+  const absDiff =
+    Math.max(0, b.minStock - b.currentOperationalStock) - Math.max(0, a.minStock - a.currentOperationalStock);
+  if (absDiff !== 0) return absDiff;
+  const da = a.daysRemaining ?? 99999;
+  const db = b.daysRemaining ?? 99999;
+  return da !== db ? da - db : a.productId - b.productId;
+}
+
 /**
  * Unified evaluator producing:
  * 1) Multi-warehouse internal pickup trip plans (grouped by source warehouse, with Smart Co-Load).
@@ -415,20 +232,13 @@ export function buildSmartReplenishmentPlan(
   const activePhysicalProducts = products.filter(
     (p) => p.isActive !== false && (!p.itemType || p.itemType === 'product'),
   );
+  const includeUntrackedZeroStock = Boolean(options.includeUntrackedZeroStock);
 
-  // Remaining mutable availability per reserve warehouse (so multi-shop allocation never over-promises)
-  const reserveAvailByProduct = new Map<number, Map<number, number>>();
-  const urgentCandidates: InternalNeedCandidate[] = [];
-  const coLoadCandidates: InternalNeedCandidate[] = [];
-  const allEvaluatedProducts: ExternalPurchaseItem[] = [];
-  const imminentWatch: ImminentOutItem[] = [];
-
-  for (const product of activePhysicalProducts) {
-    const pid = Number(product.productId);
+  // Pre-compute per-product operational stock & tenant-level untracked_inventory_mode
+  const prepared = activePhysicalProducts.map((product) => {
     const hasLocRows = Array.isArray(product.locationStocks) && product.locationStocks.length > 0;
     const availByLoc = new Map<number, number>();
     const hasRowAtLoc = new Set<number>();
-
     for (const row of product.locationStocks || []) {
       const locId = Number(row.locationId);
       if (!classified.operationalLocationIds.has(locId)) continue;
@@ -436,12 +246,8 @@ export function buildSmartReplenishmentPlan(
       const avail = Math.max(0, Number(row.qty || 0) - safeNonNegative(row.reservedQty));
       availByLoc.set(locId, (availByLoc.get(locId) || 0) + avail);
     }
-
     let shopTotalAvail = 0;
-    for (const shop of classified.shopLocations) {
-      shopTotalAvail += availByLoc.get(Number(shop.id)) || 0;
-    }
-
+    for (const shop of classified.shopLocations) shopTotalAvail += availByLoc.get(Number(shop.id)) || 0;
     let reserveTotalAvail = 0;
     const whMap = new Map<number, number>();
     for (const wh of classified.reserveWarehouses) {
@@ -452,17 +258,52 @@ export function buildSmartReplenishmentPlan(
         reserveTotalAvail += qty;
       }
     }
-    reserveAvailByProduct.set(pid, whMap);
-
-    // INVARIANT: only fall back to global stock column when product has NO location stock rows at all.
     const operationalTotalAvail = hasLocRows
       ? roundTo(shopTotalAvail + reserveTotalAvail, 3)
       : roundTo(Math.max(0, Number(product.globalStockQty || 0) - safeNonNegative(product.globalReservedQty)), 3);
-
     const effectiveMin =
       product.reorderingRule && product.reorderingRule.minQty > 0
         ? Number(product.reorderingRule.minQty)
         : safeNonNegative(product.minStockQty);
+    return {
+      product,
+      availByLoc,
+      hasRowAtLoc,
+      shopTotalAvail,
+      reserveTotalAvail,
+      whMap,
+      operationalTotalAvail,
+      effectiveMin,
+    };
+  });
+
+  const hasAnyPositiveStock = prepared.some((e) => e.operationalTotalAvail > 0);
+  const hasAnyActiveRule =
+    Boolean(options.hasAnyActiveReorderingRule) || prepared.some((e) => e.product.reorderingRule != null);
+  const hasAnyMinStock = prepared.some((e) => safeNonNegative(e.product.minStockQty) > 0 || e.effectiveMin > 0);
+  const untrackedInventoryMode = !hasAnyPositiveStock && !hasAnyActiveRule && !hasAnyMinStock;
+
+  // Remaining mutable availability per reserve warehouse (so multi-shop allocation never over-promises)
+  const reserveAvailByProduct = new Map<number, Map<number, number>>();
+  const urgentCandidates: InternalNeedCandidate[] = [];
+  const coLoadCandidates: InternalNeedCandidate[] = [];
+  const allEvaluatedProducts: ExternalPurchaseItem[] = [];
+  const imminentWatch: ImminentOutItem[] = [];
+  let excludedUntrackedZeroCount = 0;
+
+  for (const entry of prepared) {
+    const {
+      product,
+      availByLoc,
+      hasRowAtLoc,
+      shopTotalAvail,
+      reserveTotalAvail,
+      whMap,
+      operationalTotalAvail,
+      effectiveMin,
+    } = entry;
+    const pid = Number(product.productId);
+    reserveAvailByProduct.set(pid, whMap);
     const ruleMax =
       product.reorderingRule && product.reorderingRule.maxQty > 0 ? Number(product.reorderingRule.maxQty) : 0;
 
@@ -539,29 +380,36 @@ export function buildSmartReplenishmentPlan(
           ? Math.ceil(enterpriseVel.dailyVelocity * 3)
           : 0;
     const reorderPoint = Math.ceil(leadTimeDemand + safetyStock);
+    const isTracked = operationalTotalAvail > 0 || effectiveMin > 0 || Boolean(product.hasPriorSupply);
+    const isUntrackedZeroStock = operationalTotalAvail <= 0 && (untrackedInventoryMode || !isTracked);
+    const suppressAsUntracked = isUntrackedZeroStock && !includeUntrackedZeroStock;
+    if (suppressAsUntracked) excludedUntrackedZeroCount += 1;
 
     let urgency: ExternalPurchaseItem['urgency'] = 'healthy';
-    if (operationalTotalAvail <= 0 && incomingPoQty <= 0) {
-      urgency = 'out_of_stock';
-    } else if (
-      (enterpriseVel.daysOfCover !== null &&
-        enterpriseVel.daysOfCover <= leadTimeDays &&
-        forecastedStock <= reorderPoint) ||
-      (effectiveMin > 0 && forecastedStock <= effectiveMin)
-    ) {
-      urgency = 'critical';
-    } else if (
-      (enterpriseVel.daysOfCover !== null &&
-        enterpriseVel.daysOfCover <= leadTimeDays + 7 &&
-        forecastedStock <= reorderPoint) ||
-      (reorderPoint > 0 && forecastedStock <= reorderPoint)
-    ) {
-      urgency = 'warning';
-    } else if (enterpriseVel.daysOfCover !== null && enterpriseVel.daysOfCover > 60 && operationalTotalAvail > 50) {
-      urgency = 'overstocked';
+    if (!suppressAsUntracked) {
+      if (operationalTotalAvail <= 0 && incomingPoQty <= 0) {
+        urgency = 'out_of_stock';
+      } else if (
+        (enterpriseVel.daysOfCover !== null &&
+          enterpriseVel.daysOfCover <= leadTimeDays &&
+          forecastedStock <= reorderPoint) ||
+        (effectiveMin > 0 && forecastedStock <= effectiveMin)
+      ) {
+        urgency = 'critical';
+      } else if (
+        (enterpriseVel.daysOfCover !== null &&
+          enterpriseVel.daysOfCover <= leadTimeDays + 7 &&
+          forecastedStock <= reorderPoint) ||
+        (reorderPoint > 0 && forecastedStock <= reorderPoint)
+      ) {
+        urgency = 'warning';
+      } else if (enterpriseVel.daysOfCover !== null && enterpriseVel.daysOfCover > 60 && operationalTotalAvail > 50) {
+        urgency = 'overstocked';
+      }
     }
 
-    const needsReorder = urgency === 'out_of_stock' || urgency === 'critical' || urgency === 'warning';
+    const needsReorder =
+      !suppressAsUntracked && (urgency === 'out_of_stock' || urgency === 'critical' || urgency === 'warning');
 
     let suggestedQty = 0;
     if (needsReorder) {
@@ -628,6 +476,8 @@ export function buildSmartReplenishmentPlan(
       supplierName: product.supplierName || 'مورد غير محدد',
       supplierPhone: product.supplierPhone || '',
       defaultLocationId: product.defaultLocationId ? Number(product.defaultLocationId) : null,
+      isTracked,
+      isUntrackedZeroStock,
     };
     allEvaluatedProducts.push(evaluatedItem);
 
@@ -661,19 +511,9 @@ export function buildSmartReplenishmentPlan(
     warehouseNameById,
   );
 
-  // 5. Group External Purchases by Supplier
+  // 5. Group External Purchases by Supplier (commercial priority: dailyVelocity DESC, then min-stock deficit ratio)
   const externalPurchases = allEvaluatedProducts.filter((i) => i.needsReorder);
-  const urgencyRank: Record<ExternalPurchaseItem['urgency'], number> = {
-    out_of_stock: 0,
-    critical: 1,
-    warning: 2,
-    healthy: 3,
-    overstocked: 4,
-  };
-  externalPurchases.sort((a, b) => {
-    if (urgencyRank[a.urgency] !== urgencyRank[b.urgency]) return urgencyRank[a.urgency] - urgencyRank[b.urgency];
-    return (a.daysRemaining ?? 99999) - (b.daysRemaining ?? 99999);
-  });
+  externalPurchases.sort(compareExternalPurchasePriority);
   imminentWatch.sort((a, b) => a.daysRemaining - b.daysRemaining || b.dailyVelocity - a.dailyVelocity);
 
   const supplierGroups = groupExternalPurchasesBySupplier(externalPurchases, moneyDigits);
@@ -707,6 +547,8 @@ export function buildSmartReplenishmentPlan(
   );
 
   return {
+    inventoryMode: untrackedInventoryMode ? 'untracked_inventory_mode' : 'tracked',
+    untrackedInventoryMode,
     classifiedLocations: classified,
     warehouseTrips,
     externalPurchases,
@@ -714,6 +556,8 @@ export function buildSmartReplenishmentPlan(
     allEvaluatedProducts,
     imminentWatch,
     summary: {
+      untrackedInventoryMode,
+      excludedUntrackedZeroCount,
       totalMonitoredProducts: allEvaluatedProducts.length,
       warehouseTripsCount: warehouseTrips.length,
       urgentTransferItemsCount,

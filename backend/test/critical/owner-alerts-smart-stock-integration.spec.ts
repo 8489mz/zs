@@ -26,6 +26,7 @@ import { OwnerAlertWebhookService } from '../../src/core/owner-alerts/services/o
 import { OwnerAlertSchedulerService } from '../../src/core/owner-alerts/services/owner-alert-scheduler.service';
 import {
   TG_BTN_SALES_TODAY,
+  TG_BTN_STOCK_LOW,
   TG_BTN_WAREHOUSE_LOAD,
 } from '../../src/core/owner-alerts/engines/owner-alert-telegram-ui.engine';
 import { PurchasesReorderService } from '../../src/modules/purchases/services/purchases-reorder.service';
@@ -170,6 +171,13 @@ async function buildHarness() {
       id bigserial PRIMARY KEY, tenant_id text NOT NULL, transfer_id bigint NOT NULL,
       product_id bigint NOT NULL, qty numeric(14,3) NOT NULL DEFAULT 0
     );
+    CREATE TABLE stock_movements (
+      id bigserial PRIMARY KEY, tenant_id text NOT NULL, account_id text NOT NULL,
+      product_id bigint NULL, movement_type text NOT NULL,
+      qty numeric(14,3) NOT NULL DEFAULT 0, before_qty numeric(14,3) NOT NULL DEFAULT 0,
+      after_qty numeric(14,3) NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX idx_stock_mov_tenant_type_created ON stock_movements (tenant_id, movement_type, created_at DESC);
   `);
 
   // Verify migration 0360 up -> down -> up idempotency
@@ -438,6 +446,150 @@ async function main() {
     assert.equal(digest.transfersTodayCount, 1);
     assert.equal(digest.transfersTodayTotalQty, 24);
     assert.equal(digest.overdueInTransitCount, 1);
+
+    // 6. Untracked / Negative-Stock Tenant (`t_neg`):
+    //    - Scheduler injects ZERO rows in owner_alert_outbox at 10:00, 15:00, and fast zero alert!
+    //    - Manual Telegram button `📦 نواقص المخزن` returns clean explanatory Arabic message!
+    await h.pg.exec(`
+      INSERT INTO tenants (id, slug, business_name) VALUES ('t_neg', 'neg', 'بقالة البيع بالسالب');
+      INSERT INTO settings (tenant_id, account_id, key, value) VALUES
+        ('t_neg', 'a_neg', 'currency', '"EGP"'),
+        ('t_neg', 'a_neg', 'timezone', '"Africa/Cairo"'),
+        ('t_neg', 'a_neg', 'allowNegativeStockSales', 'true');
+      INSERT INTO users (id, tenant_id, account_id, username, role) VALUES (20, 't_neg', 'a_neg', 'neg_owner', 'admin');
+      INSERT INTO branches (id, tenant_id, account_id, name, default_stock_location_id) VALUES (20, 't_neg', 'a_neg', 'الفرع', 210);
+      INSERT INTO stock_locations (id, tenant_id, account_id, name, branch_id, location_type) VALUES
+        (210, 't_neg', 'a_neg', 'المحل', 20, 'branch_stock');
+      INSERT INTO products (id, tenant_id, account_id, name, barcode, item_type, stock_qty, min_stock_qty, cost_price, retail_price) VALUES
+        (201, 't_neg', 'a_neg', 'صنف بيع بالسالب 1', 'NEG1', 'product', -15, 0, 20, 30),
+        (202, 't_neg', 'a_neg', 'صنف صفر غير مجرود 2', 'NEG2', 'product', 0, 0, 10, 15);
+      INSERT INTO product_location_stock (tenant_id, account_id, product_id, branch_id, location_id, qty, reserved_qty) VALUES
+        ('t_neg', 'a_neg', 201, 20, 210, -15, 0),
+        ('t_neg', 'a_neg', 202, 20, 210, 0, 0);
+      INSERT INTO sales (id, tenant_id, account_id, status, total, paid_amount, created_at) VALUES
+        (201, 't_neg', 'a_neg', 'posted', 900, 900, NOW() - INTERVAL '1 day');
+      INSERT INTO sale_items (tenant_id, sale_id, product_id, product_name, qty, line_total) VALUES
+        ('t_neg', 201, 201, 'صنف بيع بالسالب 1', 30, 900);
+      INSERT INTO stock_movements (tenant_id, account_id, product_id, movement_type, qty, before_qty, after_qty) VALUES
+        ('t_neg', 'a_neg', 201, 'sale', -15, 0, -15);
+    `);
+
+    await h.db
+      .insertInto('owner_alert_recipients')
+      .values({
+        tenant_id: 't_neg',
+        account_id: 'a_neg',
+        label: 'مالك البيع بالسالب',
+        status: 'active',
+        recipient_role: 'owner',
+        telegram_chat_id: '9001',
+        linked_at: new Date(),
+      })
+      .execute();
+
+    const AUTH_NEG: AuthContext = {
+      ...AUTH_OWNER,
+      userId: 20,
+      username: 'neg_owner',
+      tenantId: 't_neg',
+      accountId: 'a_neg',
+    };
+
+    await h.management.updateSettings(
+      {
+        enabled: true,
+        stockReplenishAlertEnabled: true,
+        stockPurchaseAlertEnabled: true,
+        stockImminentAlertEnabled: true,
+        stockZeroFastAlertEnabled: true,
+        stockAlertTimeAm: '10:00',
+        stockAlertTimePm: '15:00',
+        stockTargetCoverDays: 4,
+        stockImminentDaysThreshold: 5,
+      },
+      AUTH_NEG,
+    );
+
+    h.scheduler.resetCursor();
+    await h.scheduler.runTick({ now: new Date('2026-12-13T08:05:00.000Z') }); // 10:05 Cairo (AM slot + fast zero)
+    h.scheduler.resetCursor();
+    await h.scheduler.runTick({ now: new Date('2026-12-13T13:05:00.000Z') }); // 15:05 Cairo (PM slot + fast zero)
+
+    const negOutboxRows = await h.db
+      .selectFrom('owner_alert_outbox')
+      .select(['id', 'event_type'])
+      .where('tenant_id', '=', 't_neg')
+      .execute();
+    assert.equal(
+      negOutboxRows.length,
+      0,
+      'OwnerAlertSchedulerService MUST NOT enqueue ANY outbox message for untracked_inventory_mode tenant',
+    );
+
+    // Manual Telegram press on `📦 نواقص المخزن` sends clean explanatory message
+    h.telegramCalls.length = 0;
+    const negManualRes = await h.webhook.handleTelegramUpdate('secret-360', {
+      message: { chat: { id: '9001' }, text: TG_BTN_STOCK_LOW },
+    });
+    assert.equal(negManualRes.action, 'query_live');
+    const negManualHtml = String(h.telegramCalls[0]?.body?.text || '');
+    assert.ok(negManualHtml.includes('بدون أرصدة مخزنية مسجلة'), 'manual stock query explains untracked mode');
+    assert.ok(negManualHtml.includes('البيع بالسالب'), 'manual stock query explains negative-stock sales');
+
+    // Web `/purchases/reorder` returns untrackedInventoryMode=true + 0 default suggestions + opt-in reveals all
+    const webNegDefault = await h.purchasesReorder.getReorderSuggestions(AUTH_NEG, { daysAnalysis: 14 });
+    assert.equal(webNegDefault.untrackedInventoryMode, true);
+    assert.equal(webNegDefault.allSuggestions.length, 0);
+    assert.equal(webNegDefault.summary.excludedUntrackedZeroCount, 2);
+
+    const webNegOptIn = await h.purchasesReorder.getReorderSuggestions(AUTH_NEG, {
+      daysAnalysis: 14,
+      includeUntrackedZeroStock: 'true',
+    });
+    assert.equal(webNegOptIn.untrackedInventoryMode, true);
+    assert.equal(webNegOptIn.allSuggestions.length, 2);
+
+    // 7. Partial inventory tenant (`t_partial`) with real indexed `stock_movements` query
+    await h.pg.exec(`
+      INSERT INTO tenants (id, slug, business_name) VALUES ('t_partial', 'partial', 'متجر جرد جزئي');
+      INSERT INTO settings (tenant_id, account_id, key, value) VALUES ('t_partial', 'a_p', 'currency', '"EGP"');
+      INSERT INTO branches (id, tenant_id, account_id, name, default_stock_location_id) VALUES (30, 't_partial', 'a_p', 'الفرع', 310);
+      INSERT INTO stock_locations (id, tenant_id, account_id, name, branch_id, location_type) VALUES (310, 't_partial', 'a_p', 'المحل', 30, 'branch_stock');
+      INSERT INTO products (id, tenant_id, account_id, name, barcode, item_type, stock_qty, min_stock_qty, cost_price, retail_price) VALUES
+        (301, 't_partial', 'a_p', 'صنف مجرود متوفر', 'P301', 'product', 40, 5, 10, 15),
+        (302, 't_partial', 'a_p', 'صنف مجرود نفد بعد شراء', 'P302', 'product', 0, 0, 20, 30),
+        (303, 't_partial', 'a_p', 'صنف بيع بالسالب غير مجرود', 'P303', 'product', -8, 0, 15, 25);
+      INSERT INTO product_location_stock (tenant_id, account_id, product_id, branch_id, location_id, qty, reserved_qty) VALUES
+        ('t_partial', 'a_p', 301, 30, 310, 40, 0),
+        ('t_partial', 'a_p', 302, 30, 310, 0, 0),
+        ('t_partial', 'a_p', 303, 30, 310, -8, 0);
+      INSERT INTO stock_movements (tenant_id, account_id, product_id, movement_type, qty, before_qty, after_qty) VALUES
+        ('t_partial', 'a_p', 301, 'opening_balance', 40, 0, 40),
+        ('t_partial', 'a_p', 302, 'purchase', 20, 0, 20),
+        ('t_partial', 'a_p', 302, 'sale', -20, 20, 0),
+        ('t_partial', 'a_p', 303, 'sale', -8, 0, -8);
+      INSERT INTO sales (id, tenant_id, account_id, status, total, paid_amount, created_at) VALUES
+        (301, 't_partial', 'a_p', 'posted', 1000, 1000, NOW() - INTERVAL '1 day');
+      INSERT INTO sale_items (tenant_id, sale_id, product_id, product_name, qty, line_total) VALUES
+        ('t_partial', 301, 302, 'صنف مجرود نفد بعد شراء', 20, 600),
+        ('t_partial', 301, 303, 'صنف بيع بالسالب غير مجرود', 50, 400);
+    `);
+
+    const AUTH_PARTIAL: AuthContext = { ...AUTH_OWNER, tenantId: 't_partial', accountId: 'a_p' };
+    const partialTgPlan = await h.stockQueries.computeSmartStockPlan('t_partial', { windowDays: 14 });
+    const partialWebPlan = await h.purchasesReorder.getReorderSuggestions(AUTH_PARTIAL, { daysAnalysis: 14 });
+
+    assert.equal(partialTgPlan.untrackedInventoryMode, false);
+    assert.deepEqual(
+      partialTgPlan.externalPurchases.map((i) => i.productId),
+      [302],
+      'Telegram partial-inventory plan includes prior-supply depleted item 302 and excludes negative-sale 303',
+    );
+    assert.deepEqual(
+      partialWebPlan.allSuggestions.map((i) => i.productId),
+      [302],
+      'Web partial-inventory plan matches Telegram 100%',
+    );
 
     console.log('owner-alerts-smart-stock-integration.spec: ALL PGlite integration tests passed!');
   } finally {

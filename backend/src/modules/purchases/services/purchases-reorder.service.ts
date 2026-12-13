@@ -17,7 +17,10 @@ import {
 } from '../../../common/utils/packaging-units.util';
 import {
   buildSmartReplenishmentPlan,
+  classifyOperationalLocations,
+  compareExternalPurchasePriority,
   groupExternalPurchasesBySupplier,
+  INBOUND_SUPPLY_MOVEMENT_TYPES,
   NON_OPERATIONAL_LOCATION_TYPES,
   type ActiveBranchInput,
   type ExternalPurchaseItem,
@@ -114,14 +117,20 @@ export interface UnifiedReorderItemSuggestion extends ReorderItemSuggestion {
   incomingPoQty: number;
   forecastedStock: number;
   coversDays: number | null;
+  isTracked: boolean;
+  isUntrackedZeroStock: boolean;
 }
 
 export interface UnifiedReorderAnalysisResult extends ReorderAnalysisResult {
+  inventoryMode: 'tracked' | 'untracked_inventory_mode';
+  untrackedInventoryMode: boolean;
   warehouseTrips: WarehouseTripPlan[];
   imminentWatch: ImminentOutItem[];
   shopLocations: Array<{ id: number; name: string }>;
   reserveWarehouses: Array<{ id: number; name: string }>;
   summary: ReorderAnalysisResult['summary'] & {
+    untrackedInventoryMode: boolean;
+    excludedUntrackedZeroCount: number;
     warehouseTripsCount: number;
     urgentTransferItemsCount: number;
     coLoadTransferItemsCount: number;
@@ -165,6 +174,8 @@ function mapExternalToLegacyItem(item: ExternalPurchaseItem): UnifiedReorderItem
     incomingPoQty: item.incomingPoQty,
     forecastedStock: item.forecastedStock,
     coversDays: item.coversDays,
+    isTracked: item.isTracked,
+    isUntrackedZeroStock: item.isUntrackedZeroStock,
   };
 }
 
@@ -191,6 +202,10 @@ export class PurchasesReorderService {
     const shopLocationId = query.shopLocationId ? Number(query.shopLocationId) : undefined;
     const urgencyFilter = (query.urgencyFilter as BuildReorderOptions['urgencyFilter']) || 'needs_reorder';
     const search = typeof query.search === 'string' ? query.search.trim().toLowerCase() : '';
+    const includeUntrackedZeroStock =
+      query.includeUntrackedZeroStock === true ||
+      query.includeUntrackedZeroStock === 'true' ||
+      query.includeUntrackedZeroStock === '1';
 
     const now = new Date();
     const startDate = new Date(now.getTime() - daysAnalysis * 24 * 60 * 60 * 1000);
@@ -442,6 +457,53 @@ export class PurchasesReorderService {
         }
       }
 
+      // 10. Single indexed prior-supply lookup for zero-stock products with min=0 (uses idx_stock_mov_tenant_type_created)
+      const priorSupplyIds = new Set<number>();
+      const opLocIds = classifyOperationalLocations(locations, branches).operationalLocationIds;
+      let hasAnyPositiveOrTracked = ruleMap.size > 0;
+      let hasZeroStockWithoutMin = false;
+      for (const p of rawProducts) {
+        const pid = Number(p.id);
+        const locRows = locStockByProd.get(pid);
+        let opAvail = 0;
+        if (locRows && locRows.length > 0) {
+          for (const lr of locRows) {
+            if (opLocIds.has(lr.locationId)) opAvail += Math.max(0, lr.qty - Math.max(0, lr.reservedQty));
+          }
+        } else {
+          opAvail = Math.max(0, Number(p.stock_qty || 0) - Math.max(0, Number(p.reserved_qty || 0)));
+        }
+        const effMin =
+          (ruleMap.get(pid)?.minQty ?? 0) > 0
+            ? Number(ruleMap.get(pid)?.minQty)
+            : Math.max(0, Number(p.min_stock_qty || 0));
+        if (opAvail > 0 || effMin > 0) hasAnyPositiveOrTracked = true;
+        if (opAvail <= 0 && effMin <= 0) hasZeroStockWithoutMin = true;
+      }
+      if (hasAnyPositiveOrTracked && hasZeroStockWithoutMin) {
+        if (existingTables.has('stock_movements')) {
+          const supplyRes = await sql<Record<string, unknown>>`
+            SELECT DISTINCT product_id
+            FROM stock_movements
+            WHERE tenant_id = ${tenantId}
+              AND movement_type IN (${sql.join(INBOUND_SUPPLY_MOVEMENT_TYPES.map((t) => sql`${t}`))})
+              AND qty > 0
+              AND product_id IS NOT NULL
+          `.execute(trx);
+          for (const r of supplyRes.rows) priorSupplyIds.add(Number(r.product_id));
+        } else if (existingTables.has('purchase_items') && existingTables.has('purchases')) {
+          const supplyRes = await sql<Record<string, unknown>>`
+            SELECT DISTINCT pi.product_id
+            FROM purchase_items pi
+            INNER JOIN purchases pu ON pu.id = pi.purchase_id AND pu.tenant_id = pi.tenant_id
+            WHERE pi.tenant_id = ${tenantId}
+              AND pi.product_id IS NOT NULL
+              AND COALESCE(pu.status, '') <> 'cancelled'
+          `.execute(trx);
+          for (const r of supplyRes.rows) priorSupplyIds.add(Number(r.product_id));
+        }
+      }
+
       const productInputs: SmartReplenishmentProductInput[] = rawProducts.map((p) => {
         const pid = Number(p.id);
         const lastP = lastPurchaseMap.get(pid);
@@ -471,10 +533,11 @@ export class PurchasesReorderService {
           grossSoldInWindow: salesMap.get(pid) || 0,
           returnedInWindow: returnsMap.get(pid) || 0,
           packUnit: packUnitMap.get(pid) || null,
+          hasPriorSupply: priorSupplyIds.has(pid),
         };
       });
 
-      return { productInputs, locations, branches };
+      return { productInputs, locations, branches, hasAnyActiveReorderingRule: ruleMap.size > 0 };
     });
 
     // Run unified Single Source of Truth pure engine
@@ -485,18 +548,23 @@ export class PurchasesReorderService {
       defaultLeadTimeDays,
       moneyDigits,
       focusShopLocationId: shopLocationId ?? null,
+      includeUntrackedZeroStock,
+      hasAnyActiveReorderingRule: data.hasAnyActiveReorderingRule,
     });
 
     // Apply urgency filter on evaluated products for the Purchase Orders tab
     let filteredPurchaseItems = plan.allEvaluatedProducts;
+    if (!includeUntrackedZeroStock) {
+      filteredPurchaseItems = filteredPurchaseItems.filter((i) => !i.isUntrackedZeroStock);
+    }
     if (urgencyFilter === 'needs_reorder') {
-      filteredPurchaseItems = plan.allEvaluatedProducts.filter((i) => i.needsReorder);
+      filteredPurchaseItems = filteredPurchaseItems.filter((i) => i.needsReorder);
     } else if (urgencyFilter === 'out_of_stock') {
-      filteredPurchaseItems = plan.allEvaluatedProducts.filter((i) => i.urgency === 'out_of_stock');
+      filteredPurchaseItems = filteredPurchaseItems.filter((i) => i.urgency === 'out_of_stock');
     } else if (urgencyFilter === 'critical') {
-      filteredPurchaseItems = plan.allEvaluatedProducts.filter((i) => i.urgency === 'critical');
+      filteredPurchaseItems = filteredPurchaseItems.filter((i) => i.urgency === 'critical');
     } else if (urgencyFilter === 'warning') {
-      filteredPurchaseItems = plan.allEvaluatedProducts.filter((i) => i.urgency === 'warning');
+      filteredPurchaseItems = filteredPurchaseItems.filter((i) => i.urgency === 'warning');
     }
 
     // Apply search filter consistently across both tabs
@@ -525,16 +593,9 @@ export class PurchasesReorderService {
         .filter((trip) => trip.totalItemsCount > 0);
     }
 
-    const urgencyRank: Record<ExternalPurchaseItem['urgency'], number> = {
-      out_of_stock: 0,
-      critical: 1,
-      warning: 2,
-      healthy: 3,
-      overstocked: 4,
-    };
     filteredPurchaseItems.sort((a, b) => {
-      if (urgencyRank[a.urgency] !== urgencyRank[b.urgency]) return urgencyRank[a.urgency] - urgencyRank[b.urgency];
-      return (a.daysRemaining ?? 99999) - (b.daysRemaining ?? 99999);
+      if (a.needsReorder !== b.needsReorder) return a.needsReorder ? -1 : 1;
+      return compareExternalPurchasePriority(a, b);
     });
 
     const grouped = groupExternalPurchasesBySupplier(filteredPurchaseItems, moneyDigits);
@@ -556,7 +617,11 @@ export class PurchasesReorderService {
     );
 
     return {
+      inventoryMode: plan.inventoryMode,
+      untrackedInventoryMode: plan.untrackedInventoryMode,
       summary: {
+        untrackedInventoryMode: plan.summary.untrackedInventoryMode,
+        excludedUntrackedZeroCount: plan.summary.excludedUntrackedZeroCount,
         totalMonitoredProducts: plan.summary.totalMonitoredProducts,
         needsReorderCount: plan.summary.needsReorderCount,
         outOfStockCount: plan.summary.outOfStockCount,
