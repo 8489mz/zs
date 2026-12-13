@@ -62,7 +62,10 @@ export function addDaysToDateKey(dateKey: string, days: number): string {
   const [y, m, d] = dateKey.split('-').map(Number);
   const base = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
   base.setUTCDate(base.getUTCDate() + days);
-  return base.toISOString().slice(0, 10);
+  const yy = String(base.getUTCFullYear()).padStart(4, '0');
+  const mm = String(base.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(base.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
 }
 
 export type ScheduledItemKind =
