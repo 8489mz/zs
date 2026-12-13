@@ -5,6 +5,7 @@ import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings
 import { WhatsAppAlertPort } from '../../../common/utils/whatsapp-alert.port';
 import {
   assertTransferMakerChecker,
+  assertTransferPeriodOpen,
   buildStockTransferMutationResponse,
   generateStockTransferDocNo,
   groupTransferItemsByTransfer,
@@ -222,10 +223,8 @@ export class InventoryTransferService {
     }
 
     const transferId = await this.tx.runInTransaction(this.db, async (trx) => {
-      // INV-TRANSFER-RECEIPT-PINNED: the dispatch cost is frozen on the
-      // transfer_send movement at the tenant's book digits, so a later
-      // receipt values any shrinkage at this cost, never at the
-      // receive-time cost_price.
+      await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId);
+      // INV-TRANSFER-RECEIPT-PINNED: freeze dispatch cost at book digits on transfer_send.
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
       const { effectiveIssueMode, carrierEmployeeId, carrierName } = await resolveTransferAntiTheftContext(trx, scope.tenantId, payload, Boolean(to), issueMode, auth);
       const initialStatus = effectiveIssueMode === 'final_issue' ? 'received' : 'sent';
@@ -403,6 +402,7 @@ export class InventoryTransferService {
       const transfer = await trx.selectFrom('stock_transfers').selectAll().where('id', '=', transferId).where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
       if (!transfer) throw new AppError('Transfer not found', 'TRANSFER_NOT_FOUND', 404);
       if ((transfer.status || 'sent') !== 'sent') throw new AppError('Only sent transfers can be received', 'TRANSFER_STATUS_INVALID', 400);
+      await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId);
       await assertTransferMakerChecker(trx, scope.tenantId, transfer.created_by, auth);
       const items = await trx.selectFrom('stock_transfer_items').select(['id', 'product_id', 'qty', 'dispatched_qty', 'serial_tracking', 'batch_tracking']).where('transfer_id', '=', transferId).where(this.tenantPredicate(auth)).orderBy('product_id', 'asc').execute();
       await lockStockProducts(trx, { ...scope, productIds: items.map((item) => Number(item.product_id)) });
@@ -678,6 +678,7 @@ export class InventoryTransferService {
       const transfer = await trx.selectFrom('stock_transfers').selectAll().where('id', '=', transferId).where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
       if (!transfer) throw new AppError('Transfer not found', 'TRANSFER_NOT_FOUND', 404);
       if (!['sent'].includes(transfer.status || 'sent')) throw new AppError('Only sent transfers can be cancelled', 'TRANSFER_STATUS_INVALID', 400);
+      await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId, { originalEntryDate: transfer.created_at, docLabel: `إذن التحويل ${transfer.doc_no || `TR-${transferId}`}` });
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
       await this.scope.assertLocationScope(Number(transfer.from_location_id), auth, true, 'write', trx);
       const items = await trx.selectFrom('stock_transfer_items').select(['product_id', 'qty', 'serial_tracking', 'batch_tracking']).where('transfer_id', '=', transferId).where(this.tenantPredicate(auth)).orderBy('product_id', 'asc').execute();
@@ -756,19 +757,14 @@ export class InventoryTransferService {
     return result as Record<string, unknown>;
   }
 
-  // F19: reverse a RECEIVED final issue prospectively (correction path for
-  // e.g. ZTR-261121-2620): credit the source back at the frozen OUT cost and
-  // post a correcting journal flipping the original lines (Dr 1140 / Cr 6900,
-  // reversal_of_entry_id). Original rows are never edited. Transfer closes as
-  // 'cancelled'; second reversal refused. NOTE: serial/batch ledgers are NOT
-  // restored (follow-up); quantity + GL are restored exactly.
+  // F19: prospectively reverse a RECEIVED final issue (Dr 1140 / Cr 6900); original rows stay immutable.
   async reverseFinalIssue(transferId: number, auth: AuthContext): Promise<Record<string, unknown>> {
     const scope = this.tenantScope(auth);
     const result = await this.tx.runInTransaction(this.db, async (trx) => {
       const transfer = await trx.selectFrom('stock_transfers').selectAll().where('id', '=', transferId).where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
       if (!transfer) throw new AppError('Transfer not found', 'TRANSFER_NOT_FOUND', 404);
-      // 'cancelled' is let through so a second reversal hits the already-reversed check, not the status gate.
       if (!['received', 'cancelled'].includes(transfer.status || 'sent')) throw new AppError('Only a received final issue can be reversed', 'FINAL_ISSUE_REVERSAL_STATUS_INVALID', 400);
+      await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId, { originalEntryDate: transfer.received_at ?? transfer.created_at, docLabel: `إذن الصرف النهائي ${transfer.doc_no || `TR-${transferId}`}` });
       const outMovements = await trx.selectFrom('stock_movements')
         .select(['id', 'product_id', 'qty', 'unit_cost', 'total_cost'])
         .where('reference_type', '=', 'transfer').where('reference_id', '=', transferId)
@@ -880,6 +876,7 @@ export class InventoryTransferService {
     const to = await this.scope.assertLocationScope(payload.toLocationId, auth, false, 'write');
 
     await this.tx.runInTransaction(this.db, async (trx) => {
+      await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId);
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
       // Find all products in this category that have stock > 0 in the fromLocation
       const stocks = await trx.selectFrom('product_location_stock as pls')
@@ -986,6 +983,7 @@ export class InventoryTransferService {
     const to = await this.scope.assertLocationScope(payload.toLocationId, auth, false, 'write');
 
     const result = await this.tx.runInTransaction(this.db, async (trx) => {
+      await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId);
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
       let transferId: number | null = null;
 
@@ -1102,6 +1100,7 @@ export class InventoryTransferService {
     const to = await this.scope.assertLocationScope(payload.toLocationId, auth, false, 'write');
 
     const result = await this.tx.runInTransaction(this.db, async (trx) => {
+      await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId);
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
       // Find all products in this category that have stock > 0 in the fromLocation
       const stocks = await trx.selectFrom('product_location_stock as pls')

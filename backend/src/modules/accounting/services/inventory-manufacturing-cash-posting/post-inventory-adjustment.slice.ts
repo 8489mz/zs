@@ -1,5 +1,6 @@
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
+import { assertAutomatedJournalPeriodOpen } from '../../accounting-period-lock';
 import { tenantBaseCurrency } from '../../accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../../engines/money-minor-units.engine';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
@@ -113,6 +114,12 @@ export class PostInventoryAdjustmentSlice {
         : this.toMoney(Math.abs(delta) * unitCost, moneyDigits);
 
     if (amount <= 0) {
+      await assertAutomatedJournalPeriodOpen(
+        queryable,
+        scope.tenantId,
+        movement.created_at ? new Date(movement.created_at) : new Date(),
+        [],
+      );
       return { posted: false, journalEntryId: null, hasFinancialImpact: false };
     }
 

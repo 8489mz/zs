@@ -132,4 +132,20 @@ export class CatalogProductPostingService {
       ],
     });
   }
+
+  public async postCostRevaluation(
+    trx: ProductWriteExecutor,
+    params: {
+      productId: number;
+      productName?: string | null;
+      stockQty: number;
+      oldCost: number;
+      newCost: number;
+      locationId?: number | null;
+    },
+    actor: AuthContext,
+  ): Promise<void> {
+    if (!this.accountingPosting) return;
+    await this.accountingPosting.postInventoryCostRevaluation(trx, params, actor);
+  }
 }

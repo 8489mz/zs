@@ -402,8 +402,12 @@ async function main(): Promise<void> {
       assert.equal(await locationQty(db, 900), 58, 'van stock gains 12 pieces, not 1');
       const movement = await returnMovement(db, 1);
       assert.equal(movement.qty, 12, 'movement qty is pieces (1 carton x 12)');
-      assert.equal(movement.unitCost, 12, 'movement unit cost is the per-piece price (144 / 12)');
-      assert.equal(movement.totalCost, 144, 'movement value is unchanged (12 x 12)');
+      assert.equal(
+        movement.unitCost,
+        8,
+        'movement unit cost is the per-piece frozen COST (96 / 12), not selling price',
+      );
+      assert.equal(movement.totalCost, 96, 'movement value is actual cost (12 x 8 = 96, matching GL 1140)');
       const ret = await journalByCode(db, 'van_field_return', 1);
       assert.equal(ret.get('1140')?.debit, 96, 'COGS mirror reverses 12 pieces x 8 — not 12x');
       assert.equal(ret.get('5100')?.credit, 96);
@@ -476,8 +480,8 @@ async function main(): Promise<void> {
       assert.equal(await locationQty(db, 900), 37, 'piece return gains exactly 3 pieces');
       const movement = await returnMovement(db, 1);
       assert.equal(movement.qty, 3);
-      assert.equal(movement.unitCost, 12);
-      assert.equal(movement.totalCost, 36);
+      assert.equal(movement.unitCost, 8);
+      assert.equal(movement.totalCost, 24);
     } finally {
       await db.destroy();
     }

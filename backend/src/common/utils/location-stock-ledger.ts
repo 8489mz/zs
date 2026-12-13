@@ -367,24 +367,7 @@ async function updateGlobalQty(
     .execute();
 }
 
-/**
- * INV-DIRECT-MUTATION-ALLOWLIST-LEDGER-ONLY: the single bulk zero
- * for a tenant-wide stock reset. This is the ONLY bulk direct
- * products.stock_qty write outside applyStockDelta, and it lives
- * here — in the ledger module — so the guard's
- * directMutationAllowList holds exactly this file.
- *
- * Why not per-product applyStockDelta deltas: the caller is
- * SettingsDemoDataService.resetStockBalances, a tenant wipe that
- * first DELETES the movement trail (and every other transactional
- * table) after an auto-backup, behind admin + password. Routing
- * one delta per product through applyStockDelta would write
- * movement rows the wipe immediately deletes — ceremony with no
- * trail to keep — and applyStockDelta does not touch
- * reserved_qty, which a reset must also zero. So the wipe zeroes
- * both columns in one tenant-scoped statement, owned by the
- * ledger. Returns the number of products zeroed.
- */
+/** INV-DIRECT-MUTATION-ALLOWLIST-LEDGER-ONLY: bulk zero for tenant wipe (deletes trail & reserved_qty). */
 export async function resetTenantStockToZero(db: Kysely<Database>, tenantId: string): Promise<number> {
   const result = await db
     .updateTable('products')
@@ -392,6 +375,96 @@ export async function resetTenantStockToZero(db: Kysely<Database>, tenantId: str
     .where('tenant_id', '=', tenantId)
     .executeTakeFirst();
   return Number((result as unknown as { numUpdatedRows?: bigint | number }).numUpdatedRows ?? 0);
+}
+
+/**
+ * Clears zero-sum offsetting location drift rows after archive zeroing has brought
+ * products.stock_qty and SUM(product_location_stock.qty) to 0 with zero reservations.
+ */
+export async function clearZeroSumLocationDrift(
+  db: Kysely<Database>,
+  params: TenantStockScope & { productId: number },
+): Promise<void> {
+  const state = await loadLockedState(db, params);
+  const sumQty = roundStockQty(state.balances.reduce((sum, row) => sum + Number(row.qty || 0), 0));
+  const hasReserved =
+    Math.abs(Number(state.product.reserved_qty || 0)) > 0.0001 ||
+    state.balances.some((row) => Math.abs(Number(row.reserved_qty || 0)) > 0.0001);
+  if (Math.abs(state.globalQty) > 0.0001 || Math.abs(sumQty) > 0.0001 || hasReserved) {
+    throw new AppError(
+      'لا يمكن تصفية فروقات مواقع الصنف طالما الرصيد الإجمالي أو المحجوز غير صفري',
+      'STOCK_DRIFT_CLEAR_FORBIDDEN',
+      409,
+    );
+  }
+  await db
+    .updateTable('product_location_stock')
+    .set({ qty: 0, updated_at: sql`NOW()` })
+    .where('product_id', '=', state.product.id)
+    .where('tenant_id', '=', state.scope.tenantId)
+    .where('account_id', '=', state.scope.accountId)
+    .execute();
+}
+
+export async function deleteEmptyLocationStockRow(
+  db: Kysely<Database>,
+  params: TenantStockScope & { productId: number; locationId: number },
+): Promise<void> {
+  const scope = requireStockTenantScope(params);
+  await lockStockProducts(db, { ...scope, productIds: [params.productId] });
+  const stock = await db
+    .selectFrom('product_location_stock')
+    .select(['qty', 'reserved_qty'])
+    .where('location_id', '=', params.locationId)
+    .where('product_id', '=', params.productId)
+    .where('tenant_id', '=', scope.tenantId)
+    .where('account_id', '=', scope.accountId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!stock) throw new AppError('Stock not found in this location', 'NOT_FOUND', 404);
+  if (Math.abs(Number(stock.qty || 0)) > 0.0001 || Math.abs(Number(stock.reserved_qty || 0)) > 0.0001) {
+    throw new AppError(
+      'لا يمكن إزالة الصنف من المخزن طالما يوجد به رصيد فعلي أو سالب أو محجوز. يجب تسوية الرصيد أولاً',
+      'BAD_REQUEST',
+      400,
+    );
+  }
+  await db
+    .deleteFrom('product_location_stock')
+    .where('location_id', '=', params.locationId)
+    .where('product_id', '=', params.productId)
+    .where('tenant_id', '=', scope.tenantId)
+    .where('account_id', '=', scope.accountId)
+    .execute();
+}
+
+export async function deleteEmptyLocationStockByLocation(
+  db: Kysely<Database>,
+  params: TenantStockScope & { locationId: number },
+): Promise<void> {
+  const scope = requireStockTenantScope(params);
+  const nonZero = await db
+    .selectFrom('product_location_stock')
+    .select('id')
+    .where('location_id', '=', params.locationId)
+    .where('tenant_id', '=', scope.tenantId)
+    .where('account_id', '=', scope.accountId)
+    .where(sql<boolean>`(abs(coalesce(qty, 0)) > 0.0001 or abs(coalesce(reserved_qty, 0)) > 0.0001)`)
+    .limit(1)
+    .executeTakeFirst();
+  if (nonZero) {
+    throw new AppError(
+      'لا يمكن حذف المخزن طالما يوجد به رصيد فعلي أو سالب أو محجوز. يجب تسوية الرصيد أولاً',
+      'LOCATION_HAS_STOCK',
+      400,
+    );
+  }
+  await db
+    .deleteFrom('product_location_stock')
+    .where('location_id', '=', params.locationId)
+    .where('tenant_id', '=', scope.tenantId)
+    .where('account_id', '=', scope.accountId)
+    .execute();
 }
 
 export async function previewConsumableStockQty(db: Kysely<Database>, params: StockScopeParams): Promise<number> {
@@ -419,18 +492,7 @@ export async function previewAssignedLocationStockQty(db: Kysely<Database>, para
   return Math.min(locationAvail, globalAvailable);
 }
 
-// INV-STOCK-COUNT-ADJUSTMENT: the physical count basis. A stock count
-// counts what is physically on the shelf, reservations included: a
-// unit reserved for a store order is still on hand until it leaves.
-// previewAssignedLocationStockQty nets reservations off by design
-// (it answers "how much may I sell or consume"), so freezing a count
-// on it shows a reserved unit as a phantom surplus -- the session
-// displays a variance and a financial effect while the posting
-// (setScopedStockQty, INV-STOCK-COUNT-ACTUAL-DELTA) moves nothing
-// and books no journal. The count basis is the raw scoped quantity
-// capped by the raw global counter: the same basis the stock write
-// uses, so the displayed book quantity, the frozen variance and the
-// posted delta can never disagree again.
+// INV-STOCK-COUNT-ADJUSTMENT / INV-STOCK-COUNT-ACTUAL-DELTA: physical on-hand count basis (reservations included).
 export async function previewAssignedLocationOnHandQty(
   db: Kysely<Database>,
   params: StockScopeParams,
@@ -682,28 +744,7 @@ export async function restoreLocationTransfer(
   db: Kysely<Database>,
   params: StockTransitParams,
 ): Promise<StockTransferResult> {
-  const qty = roundStockQty(params.qty);
-  const state = await loadLockedState(db, params);
-  const errorCode = params.errorCode || 'TRANSFER_TRANSIT_STOCK_INVALID';
-  const errorMessage =
-    params.errorMessage || `Transfer stock is not available for ${state.product.name || `#${params.productId}`}`;
-  const moved = await moveUnassignedToLocation(
-    db,
-    state,
-    qty,
-    params.locationId,
-    params.branchId ?? null,
-    errorCode,
-    errorMessage,
-  );
-  return {
-    globalBefore: state.globalQty,
-    globalAfter: state.globalQty,
-    sourceBefore: moved.unassignedBefore,
-    sourceAfter: moved.unassignedAfter,
-    targetBefore: moved.locationBefore,
-    targetAfter: moved.locationAfter,
-  };
+  return receiveLocationTransfer(db, params);
 }
 
 export async function relocateStockBetweenLocations(
@@ -740,18 +781,7 @@ export async function relocateStockBetweenLocations(
   };
 }
 
-/**
- * INV-SALES-ORDER-WAREHOUSE-SELECTION: the ONE availability arithmetic
- * shared by reserveLocationStock and the display read
- * (getLocationAvailability). The available quantity at a location is
- * the location balance minus its reservations PLUS the unassigned
- * balance minus its reservations — unassigned stock is sellable from
- * any location, which is exactly what reserveLocationStock has always
- * enforced. Any change here must change both paths together, or the
- * line display and the approval check will disagree about the same
- * warehouse again (trial SO-261108-0008 showed "10 متاح" while
- * approval failed with 0 in the default warehouse).
- */
+/** INV-SALES-ORDER-WAREHOUSE-SELECTION: shared availability arithmetic for reserveLocationStock & getLocationAvailability. */
 export function computeLocationAvailability(args: {
   locationQty: number | string | null | undefined;
   locationReserved: number | string | null | undefined;
@@ -769,22 +799,7 @@ export function computeLocationAvailability(args: {
   };
 }
 
-/**
- * INV-VAN-LOAD-AVAILABLE-QTY (F10): the ONE available quantity for a
- * van load out of a location. applyStockDelta allows a negative
- * location move only when BOTH legs pass — the location leg
- * (availableAtLocation: location qty minus its reservations, plus
- * sellable unassigned stock) AND the global leg (globalAvailable:
- * stock_qty minus reserved_qty) — and reserveLocationStock enforces
- * exactly the same two numbers before reserving. So the loadable
- * quantity is the MINIMUM of the two, never either one alone. The
- * load form, both trip-open pre-checks and the admin review list all
- * read this function, so the three can never disagree again (trial:
- * 19 pcs at exactly the on-hand qty failed at the gate while the
- * form showed 19 — part of it was reserved). This function only
- * combines the two legs; the legs themselves stay defined exactly
- * once, in computeLocationAvailability.
- */
+/** INV-VAN-LOAD-AVAILABLE-QTY (F10): loadable qty is min(availableAtLocation, globalAvailable). */
 export function computeVanLoadAvailableQty(availability: {
   availableAtLocation: number;
   globalAvailable: number;
@@ -806,15 +821,7 @@ export type LocationAvailability = {
   globalAvailable: number;
 };
 
-/**
- * Read-only availability of one product at one location — the display
- * side of computeLocationAvailability. It mirrors the row resolution
- * of reserveLocationStock (ensureLocationBalance matching, plus the
- * unassigned discrepancy seeding of ensureUnassignedBalance) WITHOUT
- * writing anything: no balance row is created and no quantity is
- * seeded, so a display read can never mutate stock. Throws
- * PRODUCT_NOT_FOUND for an unknown product, exactly like reserve.
- */
+/** Read-only availability mirroring reserveLocationStock without mutating stock. */
 export async function getLocationAvailability(
   db: Kysely<Database>,
   params: TenantStockScope & { productId: number; locationId?: number | null; branchId?: number | null },
@@ -962,21 +969,14 @@ export async function reserveLocationStock(
 
     await db
       .updateTable('product_location_stock')
-      .set({
-        reserved_qty: nextLocationReserved,
-        updated_at: sql`NOW()`,
-      })
+      .set({ reserved_qty: nextLocationReserved, updated_at: sql`NOW()` })
       .where('id', '=', location.id)
       .where('tenant_id', '=', scope.tenantId)
       .where('account_id', '=', scope.accountId)
       .execute();
-
     await db
       .updateTable('products')
-      .set({
-        reserved_qty: nextGlobalReserved,
-        updated_at: sql`NOW()`,
-      })
+      .set({ reserved_qty: nextGlobalReserved, updated_at: sql`NOW()` })
       .where('id', '=', state.product.id)
       .where('tenant_id', '=', scope.tenantId)
       .where('account_id', '=', scope.accountId)
@@ -1033,21 +1033,14 @@ export async function releaseLocationStock(
 
     await db
       .updateTable('product_location_stock')
-      .set({
-        reserved_qty: nextLocationReserved,
-        updated_at: sql`NOW()`,
-      })
+      .set({ reserved_qty: nextLocationReserved, updated_at: sql`NOW()` })
       .where('id', '=', location.id)
       .where('tenant_id', '=', scope.tenantId)
       .where('account_id', '=', scope.accountId)
       .execute();
-
     await db
       .updateTable('products')
-      .set({
-        reserved_qty: nextGlobalReserved,
-        updated_at: sql`NOW()`,
-      })
+      .set({ reserved_qty: nextGlobalReserved, updated_at: sql`NOW()` })
       .where('id', '=', state.product.id)
       .where('tenant_id', '=', scope.tenantId)
       .where('account_id', '=', scope.accountId)

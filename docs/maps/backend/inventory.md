@@ -20,12 +20,12 @@
 - `warehouse-packages.controller.ts` (5): `GET /api/inventory/packages`, `GET /api/inventory/packages/:identifier`, `PATCH /api/inventory/packages/:id/status`, `POST /api/inventory/packages`, `POST /api/inventory/packages/:id/unpack`
 
 ## Kysely / SQL Table Footprint
-- **Writes (21):** `damaged_stock_records`, `inventory_batches`, `pharmacy_batches`, `product_bin_allocations`, `product_location_stock`, `product_serials`, `products`, `purchase_order_items`, `purchase_orders`, `quality_control_points`, `quality_inspections`, `quality_non_conformance_reports`, `reordering_rules`, `stock_count_items`, `stock_count_sessions`, `stock_locations`, `stock_transfer_items`, `stock_transfers`, `warehouse_bins`, `warehouse_package_items` *(+1 more)*
+- **Writes (20):** `damaged_stock_records`, `inventory_batches`, `pharmacy_batches`, `product_bin_allocations`, `product_serials`, `products`, `purchase_order_items`, `purchase_orders`, `quality_control_points`, `quality_inspections`, `quality_non_conformance_reports`, `reordering_rules`, `stock_count_items`, `stock_count_sessions`, `stock_locations`, `stock_transfer_items`, `stock_transfers`, `warehouse_bins`, `warehouse_package_items`, `warehouse_packages`
 - **Reads (39):** `journal_entries`[FIN], `journal_entry_lines`[FIN], `sales`[FIN], `branches`, `damaged_stock_records`, `goods_receipt_lines`, `goods_receipt_notes`, `inventory_batches`, `pharmacy_batches`, `pharmacy_drugs`, `product_bin_allocations`, `product_categories`, `product_location_stock`, `product_serials`, `product_units`, `products`, `purchase_order_items`, `purchase_orders`, `quality_control_points`, `quality_inspections`, `quality_non_conformance_reports`, `reordering_rules`, `return_documents`, `return_items` *(+15 more)*
 
 ## Module Neighbors
 - **Outbound (2):** `accounting` (17), `import-sales` (3)
 - **Inbound (3):** `catalog` (7), `manufacturing` (1), `purchases` (1)
 
-## Linked Critical Tests (39)
-- `api-versioning.spec.ts`, `audit-log-general-stock-count-names.spec.ts`, `clock-b5-driver-visits-batch-expiry.spec.ts`, `core-integrity-audit.spec.ts`, `drawer-disbursement-gate-boundary.spec.ts`, `dto-purchases-inventory.spec.ts`, `fashion-rows-ledger-return.spec.ts`, `final-issue-paired-movement.spec.ts`, `grn-quarantine.spec.ts`, `inventory-adjustment-single-basis.spec.ts`, `inventory-count-transfer-sql-pagination.spec.ts`, `inventory-issue-modes.spec.ts` *(+27 more)*
+## Linked Critical Tests (40)
+- `api-versioning.spec.ts`, `audit-log-general-stock-count-names.spec.ts`, `clock-b5-driver-visits-batch-expiry.spec.ts`, `core-integrity-audit.spec.ts`, `drawer-disbursement-gate-boundary.spec.ts`, `dto-purchases-inventory.spec.ts`, `fashion-rows-ledger-return.spec.ts`, `final-issue-paired-movement.spec.ts`, `grn-quarantine.spec.ts`, `inventory-adjustment-single-basis.spec.ts`, `inventory-count-transfer-sql-pagination.spec.ts`, `inventory-issue-modes.spec.ts` *(+28 more)*

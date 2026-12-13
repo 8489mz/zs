@@ -16,7 +16,7 @@ import { assertActorIsNotLinkedRep } from '../../../common/utils/rep-linked-user
 import { assertWriteOffAllowedForNonAdmin } from '../../../common/utils/anti-theft-settings.util';
 import { InventoryScopeService } from '../../inventory/services/inventory-scope.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
-import { applyStockDelta } from '../../../common/utils/location-stock-ledger';
+import { applyStockDelta, clearZeroSumLocationDrift } from '../../../common/utils/location-stock-ledger';
 import { recordStockMovement, recordStockMovementRow } from '../../../common/utils/stock-movement-writer';
 import { assertFashionRemovedStockSafe } from '../engines/fashion-stock-safety.engine';
 import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
@@ -220,7 +220,16 @@ export class CatalogProductArchiveService {
             );
           }
 
-          if (Number(product.reserved_qty || 0) > 0) {
+          const locReservedOrNonZero = await trx
+            .selectFrom('product_location_stock')
+            .select(['qty', 'reserved_qty'])
+            .where('product_id', '=', product.id)
+            .where(this.tenantPredicate(actor))
+            .execute();
+          const hasLocationReservations = locReservedOrNonZero.some(
+            (r) => Math.abs(Number(r.reserved_qty || 0)) > 0.0001,
+          );
+          if (Math.abs(Number(product.reserved_qty || 0)) > 0.0001 || hasLocationReservations) {
             throw new AppError(
               targetProducts.length > 1
                 ? `لا يمكن أرشفة الصنف (${product.name}) لوجود كميات محجوزة في طلبيات معلقة. أتمم الطلبيات أولاً.`
@@ -230,7 +239,18 @@ export class CatalogProductArchiveService {
             );
           }
 
-          if (options?.zeroStock && Math.abs(Number(product.stock_qty || 0)) > 0.0001) {
+          const hasAnyStockBalance =
+            Math.abs(Number(product.stock_qty || 0)) > 0.0001 ||
+            locReservedOrNonZero.some((r) => Math.abs(Number(r.qty || 0)) > 0.0001);
+          if (!options?.zeroStock && hasAnyStockBalance) {
+            throw new AppError(
+              `لا يمكن أرشفة الصنف (${product.name}) لوجود رصيد مخزني غير صفري (${Number(product.stock_qty || 0)}). يرجى تصفير الرصيد عبر خيار التصفير عند الأرشفة أو تسوية مخزنية معتمدة أولاً.`,
+              'PRODUCT_HAS_STOCK',
+              409,
+            );
+          }
+
+          if (options?.zeroStock && hasAnyStockBalance) {
             if (!this.hasPermission(actor, 'canAdjustInventory')) {
               throw new AppError(
                 'Stock zeroing requires canAdjustInventory permission',
@@ -239,11 +259,14 @@ export class CatalogProductArchiveService {
               );
             }
             await assertWriteOffAllowedForNonAdmin(trx, this.tenantId(actor), actor);
+            if (typeof this.accountingPosting?.assertPeriodOpen === 'function') {
+              await this.accountingPosting.assertPeriodOpen(trx, this.tenantId(actor), new Date(), []);
+            }
             const locStocks = await trx
               .selectFrom('product_location_stock')
               .selectAll()
               .where('product_id', '=', product.id)
-              .where('qty', '>', 0)
+              .where(sql<boolean>`abs(coalesce(qty, 0)) > 0.0001`)
               .where(this.tenantPredicate(actor))
               .execute();
             assertFashionRemovedStockSafe(product, locStocks, undefined, { allowMismatchForZeroing: true });
@@ -257,28 +280,21 @@ export class CatalogProductArchiveService {
 
             if (locStocks.length > 0) {
               for (const ls of locStocks) {
-                const qtyToDeduct = Number(ls.qty || 0);
-                if (qtyToDeduct <= 0) continue;
+                const qtyToZero = Number(ls.qty || 0);
+                if (Math.abs(qtyToZero) <= 0.0001) continue;
 
                 const rawLocId = ls.location_id != null && Number(ls.location_id) > 0 ? Number(ls.location_id) : null;
-
-                // Phase 1 A9 (INV-PHASE1-A9-REMAINING-WRITER): the deduct
-                // goes through the row-writer, so the row stamps the
-                // ledger's location balances (scopeBefore/scopeAfter) and
-                // the ledger call's rawLocId — the location the balance
-                // actually moved in — instead of the effectiveLocId guess
-                // (A3 precedent: the old row claimed a fallback location
-                // while the balance moved in the unassigned pool).
+                // Phase 1 A9 (INV-PHASE1-A9-REMAINING-WRITER): deduct/add through unified row-writer.
                 const movement = await recordStockMovement(trx, {
                   productId: Number(product.id),
                   locationId: rawLocId,
                   branchId: ls.branch_id ? Number(ls.branch_id) : undefined,
-                  delta: -qtyToDeduct,
+                  delta: -qtyToZero,
                   tenantId: this.tenantId(actor),
                   accountId: actor.accountId,
                   disableAutoDrain: true,
                   allowNegative: true,
-                  movementType: 'deduct',
+                  movementType: qtyToZero > 0 ? 'deduct' : 'add',
                   referenceType: 'inventory_adjustment',
                   referenceId: product.id,
                   reason: 'archive_stock_zeroing',
@@ -298,15 +314,7 @@ export class CatalogProductArchiveService {
                 ? Number(product.default_location_id)
                 : fallbackLocationId;
 
-              // Phase 1 A9: the ledger call stays, and the row goes
-              // through the row-writer in row-only mode. The row's
-              // before/after are the GLOBAL basis (globalQty → 0): this
-              // branch runs when no location row exists, so the ledger's
-              // location scope starts at 0 and goes to -globalQty, while
-              // the pinned row describes the global stock being
-              // eliminated (the residual spec pins before_qty =
-              // globalQty, after_qty = 0). recordStockMovement would
-              // stamp the location scope (0 → -globalQty) and break it.
+              // Phase 1 A9: global-basis zeroing row (before_qty = globalQty, after_qty = 0).
               await applyStockDelta(trx, {
                 productId: Number(product.id),
                 locationId: effectiveLocId || null,
@@ -324,7 +332,7 @@ export class CatalogProductArchiveService {
                 afterQty: 0,
                 tenantId: this.tenantId(actor),
                 accountId: this.tenantFields(actor).account_id,
-                movementType: 'deduct',
+                movementType: globalQty > 0 ? 'deduct' : 'add',
                 referenceType: 'inventory_adjustment',
                 referenceId: product.id,
                 reason: 'archive_stock_zeroing',
@@ -340,17 +348,10 @@ export class CatalogProductArchiveService {
             }
 
             if (locStocks.length > 0) {
-              const sumDeducted = locStocks.reduce((sum, ls) => sum + Math.max(0, Number(ls.qty || 0)), 0);
-              const remainingGlobal = Number(product.stock_qty || 0) - sumDeducted;
+              const sumAdjusted = locStocks.reduce((sum, ls) => sum + Number(ls.qty || 0), 0);
+              const remainingGlobal = Number(product.stock_qty || 0) - sumAdjusted;
               if (Math.abs(remainingGlobal) > 0.0001) {
-                // Phase 1 A9: the ledger call stays, and the row goes
-                // through the row-writer in row-only mode. The row's
-                // before/after are the GLOBAL basis (remainingGlobal → 0):
-                // the residual eliminates historical drift between the
-                // global counter and the location sum, so the ledger's
-                // fallback-location scope (0 → -remainingGlobal) is not
-                // what the pinned row describes (the residual spec pins
-                // before_qty = remainingGlobal, after_qty = 0).
+                // Phase 1 A9: residual global-basis row (before_qty = remainingGlobal, after_qty = 0).
                 await applyStockDelta(trx, {
                   productId: Number(product.id),
                   locationId: fallbackLocationId || null,
@@ -369,7 +370,7 @@ export class CatalogProductArchiveService {
                   afterQty: 0,
                   tenantId: this.tenantId(actor),
                   accountId: this.tenantFields(actor).account_id,
-                  movementType: 'deduct',
+                  movementType: remainingGlobal > 0 ? 'deduct' : 'add',
                   referenceType: 'inventory_adjustment',
                   referenceId: product.id,
                   reason: 'archive_stock_zeroing',
@@ -392,12 +393,11 @@ export class CatalogProductArchiveService {
               .where(this.tenantPredicate(actor))
               .execute();
 
-            await trx
-              .updateTable('product_location_stock')
-              .set({ qty: 0, updated_at: sql`NOW()` })
-              .where('product_id', '=', product.id)
-              .where(this.tenantPredicate(actor))
-              .execute();
+            await clearZeroSumLocationDrift(trx, {
+              tenantId: this.tenantId(actor),
+              accountId: actor.accountId,
+              productId: Number(product.id),
+            });
           }
         }
       } else {

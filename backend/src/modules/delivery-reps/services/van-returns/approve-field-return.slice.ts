@@ -431,20 +431,47 @@ export class ApproveFieldReturnSlice {
       const sortedReturnItems: any[] = sortItemsByProductId(
         (items || []).map((i: any) => ({ ...i, productId: Number(i.productId) })),
       );
+      // Mirror postVanFieldReturn.vanFieldReturnCogsAmount eligibility:
+      // non-damaged return whose EVERY item resolves unambiguously to a single
+      // sale line with a finite non-negative frozen cost_price. Damaged or
+      // ambiguous returns fall back to current product cost on GL 1140, so
+      // WAC must NOT be re-blended with a different cost there.
+      const resolvedLineByItem = new Map<any, any>();
+      let allItemsEligibleForFrozenCost = !isDamaged && linkedSaleLines.length > 0;
+      for (const item of sortedReturnItems) {
+        const qty = Number(item.qty || 0);
+        if (!(qty > 0)) continue;
+        const pid = Number(item.productId);
+        let matched: any | undefined;
+        if (item.saleItemId != null) {
+          matched = linkedSaleLines.find(
+            (sl: any) => Number(sl.id) === Number(item.saleItemId) && Number(sl.product_id) === pid,
+          );
+        } else {
+          const candidates = linkedSaleLines.filter((sl: any) => Number(sl.product_id) === pid);
+          if (candidates.length === 1) matched = candidates[0];
+        }
+        if (
+          !matched ||
+          matched.cost_price == null ||
+          !Number.isFinite(Number(matched.cost_price)) ||
+          Number(matched.cost_price) < 0
+        ) {
+          allItemsEligibleForFrozenCost = false;
+        } else {
+          resolvedLineByItem.set(item, matched);
+        }
+      }
       for (const item of sortedReturnItems) {
         const pid = Number(item.productId);
         const qty = Number(item.qty || 0);
-        const price = Number(item.unitPrice || 0);
         if (qty <= 0) continue;
 
         // INV-VAN-FIELD-RETURN-CARTON-QTY: qty is in SALE units
         // (cartons); van stock is in PIECES. Convert with the matched
-        // DB sale line's own multiplier — never the client value
-        // (the provenance re-check above already matched this line).
-        // Approval requires a linked sale, so every approved return
-        // has a matched line; the multiplier-1 fallback below is
-        // defensive only. unitCost becomes the per-piece price,
-        // so the movement value is unchanged (12 x 12 = 1 x 144).
+        // DB sale line's own multiplier — never the client value.
+        // Movement unit_cost records actual per-piece COST (frozen sale
+        // cost when eligible, else current product WAC), never selling price.
         const linkedLine =
           item.saleItemId != null
             ? linkedSaleLines.find((sl: any) => Number(sl.id) === Number(item.saleItemId))
@@ -452,7 +479,6 @@ export class ApproveFieldReturnSlice {
         const rawMultiplier = linkedLine ? Number(linkedLine.unit_multiplier ?? 1) : 1;
         const unitMultiplier = Number.isFinite(rawMultiplier) && rawMultiplier > 0 ? rawMultiplier : 1;
         const pieceQty = qty * unitMultiplier;
-        const pieceUnitCost = price / unitMultiplier;
 
         // CANONICAL LOCK ORDER: Lock products first!
         const prod = await trxAny
@@ -462,8 +488,14 @@ export class ApproveFieldReturnSlice {
           .where('tenant_id', '=', tenantId)
           .forUpdate()
           .executeTakeFirst();
+        const currentProductCost = Number(prod?.cost_price || 0);
 
-        await moveVanStock(trx, {
+        const eligibleFrozenLine = allItemsEligibleForFrozenCost ? resolvedLineByItem.get(item) : undefined;
+        const frozenBaseUnitCost = eligibleFrozenLine
+          ? Number((Number(eligibleFrozenLine.cost_price) / unitMultiplier).toFixed(6))
+          : currentProductCost;
+
+        const moveResult = await moveVanStock(trx, {
           productId: pid,
           delta: pieceQty,
           locationId: targetLocationId,
@@ -475,8 +507,28 @@ export class ApproveFieldReturnSlice {
           referenceType: 'van_field_return',
           referenceId: returnId,
           skipGlobalUpdate: false,
-          unitCost: pieceUnitCost,
+          unitCost: frozenBaseUnitCost,
         });
+
+        // Re-blend WAC ONLY when GL 1140 will be debited at the frozen sale
+        // cost (!isDamaged && allItemsEligibleForFrozenCost) with non-zero
+        // frozen cost (postVanFieldReturn skips zero frozen cost on 1140).
+        if (
+          !isDamaged &&
+          allItemsEligibleForFrozenCost &&
+          eligibleFrozenLine &&
+          Number(eligibleFrozenLine.cost_price) > 0 &&
+          typeof this.accountingPosting?.revalueStockReceipt === 'function'
+        ) {
+          await this.accountingPosting.revalueStockReceipt(
+            trx,
+            tenantId,
+            pid,
+            moveResult.globalAfter,
+            pieceQty,
+            roundMoney(pieceQty * frozenBaseUnitCost, moneyDigits),
+          );
+        }
 
         // INV-VAN-GENERIC-FEFO: restore the generic batches the original
         // sale consumed, newest allocation first. Approval requires a
@@ -504,7 +556,7 @@ export class ApproveFieldReturnSlice {
         itemsWithCost.push({
           productId: pid,
           qty,
-          costPrice: Number(prod?.cost_price || 0),
+          costPrice: currentProductCost,
           saleItemId: item.saleItemId != null ? Number(item.saleItemId) : null,
           unitMultiplier,
         });

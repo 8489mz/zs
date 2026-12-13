@@ -4,6 +4,7 @@ import type { Database } from '../../../../database/database.types';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../../common/errors/app-error';
+import { assertOriginalDocumentPeriodOpenForReversal } from '../../accounting-period-lock';
 import { cogsResidualAmount } from '../../engines/cogs-residual.engine';
 import { currencyMoneyDigits } from '../../engines/money-minor-units.engine';
 import { tenantBaseCurrency } from '../../accounting-currency';
@@ -520,6 +521,15 @@ export class PostSaleEditService {
       if (!returnLinesCollected || returnPosting.posted || returnPosting.journalEntryId != null) {
         throw new AppError('مرتجع الاستبدال مرتبط بقيد مستقل؛ يلزم تسوية يدوية', 'EXCHANGE_LEDGER_CONFLICT', 422);
       }
+    }
+
+    if (activePostings <= 0 && sale.created_at) {
+      await assertOriginalDocumentPeriodOpenForReversal(queryable, {
+        tenantId: scope.tenantId,
+        originalEntryDate: sale.created_at,
+        accountIds: Array.from(new Set(normalizedLines.map((line) => Number(line.accountId)))).filter((id) => id > 0),
+        docLabel: `فاتورة البيع ${sale.doc_no || `Z-${saleId}`}`,
+      });
     }
 
     const entryId = await this.insertPostedJournal(queryable, {

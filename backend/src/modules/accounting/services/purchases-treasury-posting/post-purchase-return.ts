@@ -4,6 +4,7 @@ import type { Database } from '../../../../database/database.types';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../../common/errors/app-error';
+import { assertOriginalDocumentPeriodOpenForReversal } from '../../accounting-period-lock';
 import { currencyMoneyDigits } from '../../engines/money-minor-units.engine';
 import { tenantBaseCurrency } from '../../accounting-currency';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
@@ -315,25 +316,33 @@ export class PostPurchaseReturnService {
 
     const sourceJournal = await queryable
       .selectFrom('journal_entries')
-      .select(['id', 'branch_id', 'location_id', 'created_by'])
+      .select(['id', 'entry_date', 'branch_id', 'location_id', 'created_by'])
       .where('source_type', '=', 'purchase')
       .where('source_id', '=', purchaseId)
       .where('status', '=', 'posted')
       .where('tenant_id', '=', scope.tenantId)
       .orderBy('id', 'desc')
       .executeTakeFirst();
-    if (!sourceJournal) {
-      this.logger.warn(`No posted purchase journal found for purchase ${purchaseId}; skipping accounting reversal`);
-      return { reversed: false, journalEntryId: null };
-    }
-
     const purchase = await queryable
       .selectFrom('purchases')
-      .select(['doc_no'])
+      .select(['doc_no', 'created_at'])
       .where('id', '=', purchaseId)
       .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
       .executeTakeFirst();
     const docNo = purchase?.doc_no || `ZP-${purchaseId}`;
+
+    if (!sourceJournal) {
+      if (purchase?.created_at) {
+        await assertOriginalDocumentPeriodOpenForReversal(queryable, {
+          tenantId: scope.tenantId,
+          originalEntryDate: purchase.created_at,
+          accountIds: [],
+          docLabel: `فاتورة الشراء ${docNo}`,
+        });
+      }
+      this.logger.warn(`No posted purchase journal found for purchase ${purchaseId}; skipping accounting reversal`);
+      return { reversed: false, journalEntryId: null };
+    }
 
     const sourceLines = await queryable
       .selectFrom('journal_entry_lines')
@@ -374,6 +383,13 @@ export class PostPurchaseReturnService {
         `Unbalanced purchase reversal journal for purchase ${purchaseId}: debit=${totalDebit} credit=${totalCredit}`,
       );
     }
+
+    await assertOriginalDocumentPeriodOpenForReversal(queryable, {
+      tenantId: scope.tenantId,
+      originalEntryDate: sourceJournal.entry_date ?? purchase?.created_at ?? new Date(),
+      accountIds: Array.from(new Set(sourceLines.map((line) => Number(line.account_id)))).filter((id) => id > 0),
+      docLabel: `فاتورة الشراء ${docNo}`,
+    });
 
     const entryId = await this.insertPostedJournal(queryable, {
       sourceType: 'purchase_reversal',

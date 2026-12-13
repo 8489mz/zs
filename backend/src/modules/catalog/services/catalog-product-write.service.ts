@@ -110,6 +110,18 @@ export interface CatalogProductWriteDeps {
     locationId: number | null,
     actor: AuthContext,
   ) => Promise<void>;
+  postCostRevaluation?: (
+    trx: ProductWriteExecutor,
+    params: {
+      productId: number;
+      productName?: string | null;
+      stockQty: number;
+      oldCost: number;
+      newCost: number;
+      locationId?: number | null;
+    },
+    actor: AuthContext,
+  ) => Promise<void>;
   getProductOfferColumnCapabilities: () => Promise<ProductOfferColumnCapabilities>;
   ensureAdvancedOffersSupported: (payload: NormalizedUpsertProduct, capabilities: ProductOfferColumnCapabilities) => void;
   coerceNewStyleCode: (rawValue: string) => string;
@@ -145,6 +157,7 @@ export class CatalogProductWriteService {
     locationId: number | null,
     actor: AuthContext,
   ) => Promise<void>;
+  private readonly postCostRevaluation?: CatalogProductWriteDeps['postCostRevaluation'];
   private readonly getProductOfferColumnCapabilities: () => Promise<ProductOfferColumnCapabilities>;
   private readonly ensureAdvancedOffersSupported: (payload: NormalizedUpsertProduct, capabilities: ProductOfferColumnCapabilities) => void;
   private readonly coerceNewStyleCode: (rawValue: string) => string;
@@ -171,6 +184,7 @@ export class CatalogProductWriteService {
     this.bookDigits = deps.bookDigits;
     this.ensureOpeningStockAccounts = deps.ensureOpeningStockAccounts;
     this.postOpeningStock = deps.postOpeningStock;
+    this.postCostRevaluation = deps.postCostRevaluation;
     this.getProductOfferColumnCapabilities = deps.getProductOfferColumnCapabilities;
     this.ensureAdvancedOffersSupported = deps.ensureAdvancedOffersSupported;
     this.coerceNewStyleCode = deps.coerceNewStyleCode;
@@ -829,13 +843,25 @@ export class CatalogProductWriteService {
     const hasMeta = Object.keys(metaObj).length > 0;
 
     await this.db.transaction().execute(async (trx) => {
+      const lockedProduct = await trx
+        .selectFrom('products')
+        .select(['id', 'name', 'item_type', 'stock_qty', 'cost_price', 'default_location_id'])
+        .where('id', '=', id)
+        .where(this.tenantPredicate(actor))
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      const effectiveItemType =
+        normalized.itemType === 'service' ? 'service' : normalized.itemType === 'raw_material' ? 'raw_material' : 'product';
+      const lockedStockQty = Number(lockedProduct.stock_qty || 0);
+      const oldCost = Number(lockedProduct.cost_price || 0);
+      const newCost = Number(normalized.costPrice || 0);
 
       await trx.updateTable('products').set({
         name: normalized.name,
         name_en: normalized.nameEn !== undefined ? (normalized.nameEn || null) : (existing).name_en,
         barcode: normalized.barcode || null,
         sku: payload.sku === undefined ? (existing.sku || null) : (normalized.sku || null),
-        item_type: normalized.itemType === 'service' ? 'service' : normalized.itemType === 'raw_material' ? 'raw_material' : 'product',
+        item_type: effectiveItemType,
         item_kind: normalized.itemKind,
         style_code: normalized.styleCode || null,
         color: normalized.color || null,
@@ -868,6 +894,26 @@ export class CatalogProductWriteService {
         updated_at: sql`NOW()`,
       }).where('id', '=', id).where(this.tenantPredicate(actor)).execute();
       await this.replaceProductRelations(trx, id, normalized, actor);
+
+      if (
+        effectiveItemType !== 'service' &&
+        Math.abs(lockedStockQty) > 0.00001 &&
+        Math.abs(newCost - oldCost) > 0.0001 &&
+        this.postCostRevaluation
+      ) {
+        await this.postCostRevaluation(
+          trx,
+          {
+            productId: id,
+            productName: normalized.name || lockedProduct.name,
+            stockQty: lockedStockQty,
+            oldCost,
+            newCost,
+            locationId: normalized.warehouseId || (lockedProduct.default_location_id ? Number(lockedProduct.default_location_id) : null),
+          },
+          actor,
+        );
+      }
     });
 
     (await import('../../storefront/storefront.service')).StorefrontService.invalidateGlobalCatalogCache();

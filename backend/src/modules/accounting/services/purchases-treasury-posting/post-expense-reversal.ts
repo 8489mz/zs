@@ -2,6 +2,7 @@ import { sql } from '../../../../database/kysely';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../../common/errors/app-error';
+import { assertOriginalDocumentPeriodOpenForReversal } from '../../accounting-period-lock';
 import { tenantBaseCurrency } from '../../accounting-currency';
 import { currencyMoneyDigits } from '../../engines/money-minor-units.engine';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
@@ -48,6 +49,7 @@ export class PostExpenseReversalService {
       .selectFrom('journal_entries')
       .select([
         'id',
+        'entry_date',
         'source_id',
         'source_type',
         'status',
@@ -84,7 +86,7 @@ export class PostExpenseReversalService {
 
     const expense = await queryable
       .selectFrom('expenses')
-      .select(['title'])
+      .select(['title', 'expense_date', 'created_at'])
       .where('id', '=', expenseId)
       .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
       .executeTakeFirst();
@@ -129,6 +131,13 @@ export class PostExpenseReversalService {
         `Unbalanced expense reversal journal for expense ${expenseId}: debit=${totalDebit} credit=${totalCredit}`,
       );
     }
+
+    await assertOriginalDocumentPeriodOpenForReversal(queryable, {
+      tenantId: scope.tenantId,
+      originalEntryDate: sourceJournal.entry_date ?? expense?.expense_date ?? expense?.created_at ?? new Date(),
+      accountIds: Array.from(new Set(sourceLines.map((line) => Number(line.account_id)))).filter((id) => id > 0),
+      docLabel: `المصروف ${expenseLabel}`,
+    });
 
     const entryId = await this.insertPostedJournal(queryable, {
       sourceType: 'expense_reversal',

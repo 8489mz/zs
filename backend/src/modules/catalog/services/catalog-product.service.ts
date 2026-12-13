@@ -122,6 +122,7 @@ export class CatalogProductService {
       bookDigits: this.postingService.bookDigits.bind(this.postingService),
       ensureOpeningStockAccounts: this.postingService.ensureOpeningStockAccounts.bind(this.postingService),
       postOpeningStock: this.postingService.postOpeningStock.bind(this.postingService),
+      postCostRevaluation: this.postingService.postCostRevaluation.bind(this.postingService),
       getProductOfferColumnCapabilities: this.offersService.getProductOfferColumnCapabilities.bind(this.offersService),
       ensureAdvancedOffersSupported: this.offersService.ensureAdvancedOffersSupported.bind(this.offersService),
       coerceNewStyleCode: this.styleCodeService.coerceNewStyleCode.bind(this.styleCodeService),

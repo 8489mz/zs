@@ -4,7 +4,11 @@ import { Kysely, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
-import { applyStockDelta, lockStockProducts } from '../../../common/utils/location-stock-ledger';
+import {
+  applyStockDelta,
+  deleteEmptyLocationStockRow,
+  lockStockProducts,
+} from '../../../common/utils/location-stock-ledger';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 
@@ -512,29 +516,7 @@ export class InventoryScopeService {
     await this.assertLocationScope(locationId, auth, false, 'write');
     await this.db.transaction().execute(async (trx) => {
       const { tenantId, accountId } = requireTenantScope(auth);
-      await lockStockProducts(trx, { tenantId, accountId, productIds: [productId] });
-      // Find the stock
-      const stock = await trx
-        .selectFrom('product_location_stock')
-        .select(['qty', 'reserved_qty'])
-        .where('location_id', '=', locationId)
-        .where('product_id', '=', productId)
-        .where('tenant_id', '=', tenantId)
-        .where('account_id', '=', accountId)
-        .forUpdate()
-        .executeTakeFirst();
-
-      if (!stock) throw new AppError('Stock not found in this location', 'NOT_FOUND', 404);
-      if (Number(stock.qty) > 0 || Number(stock.reserved_qty || 0) > 0)
-        throw new AppError('لا يمكن حذف المخزن طالما يوجد به رصيد. يجب تحويل الرصيد أولاً', 'BAD_REQUEST', 400);
-
-      await trx
-        .deleteFrom('product_location_stock')
-        .where('location_id', '=', locationId)
-        .where('product_id', '=', productId)
-        .where('tenant_id', '=', tenantId)
-        .where('account_id', '=', accountId)
-        .execute();
+      await deleteEmptyLocationStockRow(trx, { tenantId, accountId, productId, locationId });
     });
 
     return { success: true };

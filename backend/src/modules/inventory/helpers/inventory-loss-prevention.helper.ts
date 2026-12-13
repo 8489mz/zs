@@ -346,3 +346,31 @@ export async function buildStockTransferMutationResponse(
     stockTransfers: stockTransfer ? [stockTransfer] : [],
   };
 }
+
+export async function assertTransferPeriodOpen(
+  accountingPosting:
+    | {
+        assertPeriodOpen?: (trx: DbOrTx, tenantId: string, date: Date | string, accountIds?: number[]) => Promise<void>;
+        assertOriginalDocumentPeriodOpen?: (
+          trx: DbOrTx,
+          params: { tenantId: string; originalEntryDate: Date | string; accountIds?: number[]; docLabel: string },
+        ) => Promise<void>;
+      }
+    | null
+    | undefined,
+  trx: DbOrTx,
+  tenantId: string,
+  opts?: { originalEntryDate?: Date | string | null; docLabel?: string },
+): Promise<void> {
+  if (opts?.originalEntryDate && typeof accountingPosting?.assertOriginalDocumentPeriodOpen === 'function') {
+    await accountingPosting.assertOriginalDocumentPeriodOpen(trx, {
+      tenantId,
+      originalEntryDate: opts.originalEntryDate,
+      accountIds: [],
+      docLabel: opts.docLabel || 'إذن التحويل المخزني',
+    });
+  }
+  if (typeof accountingPosting?.assertPeriodOpen === 'function') {
+    await accountingPosting.assertPeriodOpen(trx, tenantId, new Date(), []);
+  }
+}

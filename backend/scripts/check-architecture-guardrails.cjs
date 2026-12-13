@@ -288,6 +288,32 @@ assert(
   `Direct products.stock_qty mutations found outside the ledger utility: ${offenders.join(', ')}`,
 );
 
+// Direct mutations to product_location_stock are restricted strictly to the
+// stock ledger utility (and explicit demo-data wipe/seed paths).
+const forbiddenLocationStockMutationPattern =
+  /(?:insertInto|updateTable|deleteFrom)\(\s*(['"])product_location_stock\1\s*\)/m;
+const locationStockMutationAllowList = new Set([
+  'src/common/utils/location-stock-ledger.ts',
+  'src/modules/settings/services/settings-demo-data-wipe-tables.ts',
+  'src/modules/settings/services/demo-data/settings-demo-data-clear.ts',
+  'src/modules/settings/services/demo-data/settings-demo-data-seed.ts',
+  'src/modules/settings/services/demo-data/settings-demo-data-wipe.ts',
+]);
+const locationStockOffenders = [];
+for (const relPath of tsFiles) {
+  if (relPath.startsWith('database/migrations/') || relPath.startsWith('database/legacy-migration/')) continue;
+  const normalized = `src/${relPath.replace(/\\/g, '/')}`;
+  if (locationStockMutationAllowList.has(normalized)) continue;
+  const content = read(normalized);
+  if (forbiddenLocationStockMutationPattern.test(content)) {
+    locationStockOffenders.push(normalized);
+  }
+}
+assert(
+  !locationStockOffenders.length,
+  `Direct product_location_stock mutations found outside location-stock-ledger.ts: ${locationStockOffenders.join(', ')}`,
+);
+
 // File-size cap (INV-FILE-SIZE-CAP-RATCHET, proposed at merge): no production
 // source file under src may exceed 1000 lines, except files recorded in the
 // ratchet baseline (scripts/baselines/file-size.json) at their recorded line

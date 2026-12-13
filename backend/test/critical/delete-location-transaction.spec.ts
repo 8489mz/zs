@@ -213,16 +213,15 @@ async function locationRow(db: Kysely<Database>, id: number): Promise<{ is_activ
 }
 
 async function main(): Promise<void> {
-  // 1. Happy path: hard delete removes the location, its movements and the
+  // 1. Happy path (zero movements): hard delete removes the location and the
   //    empty stock row; another location's movements are untouched; one audit row.
   {
     const { db, admin } = await makeDb();
     try {
-      await seedLocation(db, 5, { movements: 2, otherLocationMovements: 1 });
+      await seedLocation(db, 5, { movements: 0, otherLocationMovements: 1 });
       const result = await admin.deleteLocation(5, ACTOR);
       assert.equal(result.ok, true);
       assert.equal(await locationRow(db, 5), undefined, 'location row must be gone');
-      assert.equal(await countMovements(db, 5), 0, 'its movements must be gone');
       assert.equal(await countMovements(db, 99), 1, 'another location’s movements survive');
       assert.equal(await countStockRows(db, 5), 0, 'the empty stock row must be gone');
       assert.deepEqual(await auditActions(db), ['حذف مخزن نهائي']);
@@ -230,26 +229,46 @@ async function main(): Promise<void> {
         (result.locations as Array<{ id: number }>).some((l) => Number(l.id) === 5),
         false,
       );
-      console.log('  happy path hard delete: passed');
+      console.log('  happy path hard delete (no movements): passed');
     } finally {
       await db.destroy();
     }
   }
 
-  // 2. Rollback: a stock_transfers row blocks the hard delete (23503) — the
-  //    movement history and the empty stock row SURVIVE (attempt 1 rolled back),
-  //    the location survives soft-deleted, exactly one 'أرشفة مخزن' audit row.
+  // 1b. Immutable stock_movements: location with movement history is NEVER hard-deleted
+  //     and its stock_movements are preserved 100%; location is archived (is_active = false).
   {
     const { db, admin } = await makeDb();
     try {
-      await seedLocation(db, 6, { movements: 2 });
+      await seedLocation(db, 55, { movements: 2, otherLocationMovements: 1 });
+      const result = await admin.deleteLocation(55, ACTOR);
+      assert.equal(result.ok, true);
+      assert.equal(result.archived, true);
+      const loc = await locationRow(db, 55);
+      assert.ok(loc, 'location with movement history must survive');
+      assert.equal(loc!.is_active, false, 'location with movement history must be archived');
+      assert.equal(await countMovements(db, 55), 2, 'stock_movements must NEVER be deleted');
+      assert.equal(await countMovements(db, 99), 1, 'another location’s movements survive');
+      assert.deepEqual(await auditActions(db), ['أرشفة مخزن']);
+      console.log('  movement history archives without deleting stock_movements: passed');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // 2. Rollback: a stock_transfers row blocks hard delete (23503) even with 0 movements —
+  //    the empty stock row SURVIVES (attempt 1 rolled back), the location survives
+  //    soft-deleted, exactly one 'أرشفة مخزن' audit row.
+  {
+    const { db, admin } = await makeDb();
+    try {
+      await seedLocation(db, 6, { movements: 0 });
       await db
         .insertInto('stock_transfers' as never)
         .values({ from_location_id: 6, to_location_id: 6 } as never)
         .execute();
       const result = await admin.deleteLocation(6, ACTOR);
       assert.equal(result.ok, true, 'the fallback still returns ok');
-      assert.equal(await countMovements(db, 6), 2, 'rolled back: movements must survive');
       assert.equal(await countStockRows(db, 6), 1, 'rolled back: empty stock row must survive');
       const loc = await locationRow(db, 6);
       assert.ok(loc, 'location must survive');
@@ -261,7 +280,7 @@ async function main(): Promise<void> {
     }
   }
 
-  // 3. Guard LOCATION_HAS_STOCK: throws before any write — nothing deleted, no audit.
+  // 3. Guard LOCATION_HAS_STOCK (both positive AND negative stock): throws before any write.
   {
     const { db, admin } = await makeDb();
     try {
@@ -270,11 +289,17 @@ async function main(): Promise<void> {
         admin.deleteLocation(7, ACTOR),
         (error: unknown) => (error as { code?: string }).code === 'LOCATION_HAS_STOCK',
       );
+      await seedLocation(db, 77, { stockQty: -3, movements: 0 });
+      await assert.rejects(
+        admin.deleteLocation(77, ACTOR),
+        (error: unknown) => (error as { code?: string }).code === 'LOCATION_HAS_STOCK',
+      );
       assert.equal(await countMovements(db, 7), 1, 'guard: movements untouched');
       assert.equal(await countStockRows(db, 7), 1, 'guard: stock row untouched');
       assert.ok(await locationRow(db, 7), 'guard: location untouched');
+      assert.ok(await locationRow(db, 77), 'guard: negative-stock location untouched');
       assert.deepEqual(await auditActions(db), [], 'guard: no audit row');
-      console.log('  LOCATION_HAS_STOCK guard: passed');
+      console.log('  LOCATION_HAS_STOCK guard (positive & negative): passed');
     } finally {
       await db.destroy();
     }
@@ -299,25 +324,21 @@ async function main(): Promise<void> {
     }
   }
 
-  // 5. Source pins: exactly one stock_movements delete in the service file,
-  //    running on trx (no pool delete remains); the docs row lists the write
-  //    at its scanned line with the in-transaction flag 'yes'.
+  // 5. Source pins: ZERO deleteFrom('stock_movements') in settings-locations-admin.ts,
+  //    and zero direct product_location_stock deletes (routed through location-stock-ledger.ts).
   {
     const src = readFileSync(
       resolve(__dirname, '../../src/modules/settings/settings/settings-locations-admin.ts'),
       'utf8',
     );
     const deleteLines = src.split('\n').filter((line) => line.includes("deleteFrom('stock_movements')"));
-    assert.equal(deleteLines.length, 1, 'exactly one stock_movements delete site');
-    assert.ok(!src.includes("this.db.deleteFrom('stock_movements')"), 'the delete must run on trx, not on the pool');
+    assert.equal(deleteLines.length, 0, 'settings-locations-admin.ts must never delete stock_movements');
+    assert.ok(!src.includes("deleteFrom('product_location_stock')"), 'must use location-stock-ledger helper');
     assert.ok(src.includes('transaction().execute'), 'deleteLocation must run inside a transaction');
-    const deleteLine = src.split('\n').findIndex((line) => line.includes("deleteFrom('stock_movements')")) + 1;
     const doc = readFileSync(resolve(__dirname, '../../../docs/STOCK_MOVEMENTS_WRITES.md'), 'utf8');
     assert.ok(
-      doc.includes(
-        `backend/src/modules/settings/settings/settings-locations-admin.ts:${deleteLine} | delete | (delete) | yes`,
-      ),
-      'the docs row must list the write at its new line with flag yes',
+      !doc.includes('settings-locations-admin.ts:'),
+      'docs/STOCK_MOVEMENTS_WRITES.md must no longer list a stock_movements delete in settings-locations-admin.ts',
     );
     console.log('  source pins: passed');
   }

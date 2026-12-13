@@ -25,6 +25,7 @@ import { type SalesEditAndCancelDeps, applyTripCounterDelta, lockOpenTripRow, re
 import { buildManualPriceReductionLine, emitSaleOwnerAlertsInTrx, recordSalePostCommitVelocity, type SaleOwnerAlertVelocityMeta } from '../../helpers/sales-owner-alert.helper';
 import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
+import { applyEditedSaleWacReblend, parseSaleLineFrozenCosts, recordWacMovementAccumulation, type WacProductAccumulator } from '../../helpers/sale-edit-wac.helper';
 
 export class UpdateSaleService {
   constructor(
@@ -383,8 +384,10 @@ export class UpdateSaleService {
           }
         }
       }
+      const restoredWacByProduct: WacProductAccumulator = new Map();
       for (const item of [...currentItems].sort((a, b) => Number(a.product_id || 0) - Number(b.product_id || 0))) {
         if (!item.product_id) continue;
+        const oldFrozenCosts = parseSaleLineFrozenCosts(item);
         const restoreQty = Number((Number(item.qty || 0) * Number(item.unit_multiplier || 1)).toFixed(3));
 
         const allocations = await trx.selectFrom('sale_line_stock_allocations')
@@ -423,7 +426,7 @@ export class UpdateSaleService {
              if (!locData) throw new AppError('مخزن سطر الفاتورة الأصلي غير موجود؛ يجب تسوية المخزون قبل التعديل', 'SALE_EDIT_LOCATION_RECONCILIATION_REQUIRED', 409);
              const branchId = locData.branch_id ?? sale.branch_id;
 
-             await recordStockMovement(trx, {
+             const restoreMove = await recordStockMovement(trx, {
                productId: Number(alloc.product_id),
                delta: qtyToRestore,
                branchId: branchId,
@@ -438,6 +441,10 @@ export class UpdateSaleService {
                createdBy: auth.userId,
                moneyDigits,
              });
+             if (oldFrozenCosts.hasValidCost) {
+               const allocCost = isParentProduct ? oldFrozenCosts.parentBaseUnitCost : oldFrozenCosts.modifierBaseUnitCosts.get(Number(alloc.product_id));
+               if (allocCost !== undefined) recordWacMovementAccumulation(restoredWacByProduct, Number(alloc.product_id), qtyToRestore, allocCost, restoreMove.globalAfter);
+             }
            }
            // Prepared waste: the un-restored remainder is consumed food,
            // not a reconciliation gap, so the completeness throw is
@@ -453,7 +460,7 @@ export class UpdateSaleService {
              ? Math.min(restoreQty, Math.max(0, Number((Number(wasteConsumptionByProduct.get(Number(item.product_id)) || 0) - Number(wasteRestoredByProduct.get(Number(item.product_id)) || 0)).toFixed(3))))
              : restoreQty;
            if (fallbackRestoreQty > 0) {
-             await recordStockMovement(trx, {
+             const fallbackMove = await recordStockMovement(trx, {
                productId: Number(item.product_id),
                delta: fallbackRestoreQty,
                branchId: sale.branch_id,
@@ -468,6 +475,7 @@ export class UpdateSaleService {
                createdBy: auth.userId,
                moneyDigits,
              });
+             if (oldFrozenCosts.hasValidCost) recordWacMovementAccumulation(restoredWacByProduct, Number(item.product_id), fallbackRestoreQty, oldFrozenCosts.parentBaseUnitCost, fallbackMove.globalAfter);
              if (isPreparedWaste) {
                wasteRestoredByProduct.set(Number(item.product_id), Number((Number(wasteRestoredByProduct.get(Number(item.product_id)) || 0) + fallbackRestoreQty).toFixed(3)));
                restoredBaseBySaleItemId.set(Number(item.id), Number((Number(restoredBaseBySaleItemId.get(Number(item.id)) || 0) + fallbackRestoreQty).toFixed(3)));
@@ -993,8 +1001,10 @@ export class UpdateSaleService {
       // the deduction loop below must skip them entirely (see createSale).
       const flatAddonCosts = await this.loadFlatAddonCosts(trx, scope.tenantId, preparedItems);
       const stockOrderedItems = [...preparedItems].sort((a, b) => Number(a.productId || 0) - Number(b.productId || 0));
+      const deductedWacByProduct: WacProductAccumulator = new Map();
 
       for (const item of stockOrderedItems) {
+        const newFrozenCosts = parseSaleLineFrozenCosts(item);
         const itemSerials = Array.isArray(item.serials) ? item.serials : [];
         const insertedLine = await trx.insertInto('sale_items').values({
           sale_id: saleId,
@@ -1107,7 +1117,7 @@ export class UpdateSaleService {
         }
 
         for (const alloc of allocations) {
-          await recordStockMovement(trx, {
+          const deductMove = await recordStockMovement(trx, {
             productId: item.productId,
             delta: -alloc.qty,
             branchId: alloc.branchId,
@@ -1125,6 +1135,7 @@ export class UpdateSaleService {
             createdBy: auth.userId,
             moneyDigits,
           });
+          if (newFrozenCosts.hasValidCost) recordWacMovementAccumulation(deductedWacByProduct, Number(item.productId), alloc.qty, newFrozenCosts.parentBaseUnitCost, deductMove.globalAfter);
 
           await trx.insertInto('sale_line_stock_allocations').values({
              tenant_id: scope.tenantId,
@@ -1230,7 +1241,7 @@ export class UpdateSaleService {
               }
 
               for (const alloc of modAllocations) {
-                await recordStockMovement(trx, {
+                const modMove = await recordStockMovement(trx, {
                   productId: Number(mod.productId),
                   delta: -alloc.qty,
                   branchId: alloc.branchId,
@@ -1248,6 +1259,8 @@ export class UpdateSaleService {
                   createdBy: auth.userId,
                   moneyDigits,
                 });
+                const modUnitCost = newFrozenCosts.modifierBaseUnitCosts.get(Number(mod.productId));
+                if (modUnitCost !== undefined) recordWacMovementAccumulation(deductedWacByProduct, Number(mod.productId), alloc.qty, modUnitCost, modMove.globalAfter);
 
                 await trx.insertInto('sale_line_stock_allocations').values({
                    tenant_id: scope.tenantId,
@@ -1309,6 +1322,7 @@ export class UpdateSaleService {
         }).execute();
       }
 
+      await applyEditedSaleWacReblend(trx, this.accountingPosting, { tenantId: scope.tenantId, roundBookMoney: (v) => roundMoney(v, moneyDigits), restoredByProduct: restoredWacByProduct, deductedByProduct: deductedWacByProduct });
       await this.accountingPosting.postSaleEdit(trx, saleId, auth, editReason, preparedWasteEdit ? { preparedWaste: preparedWasteEdit } : undefined);
 
       if (postCloseEdit && postCloseShiftId) {

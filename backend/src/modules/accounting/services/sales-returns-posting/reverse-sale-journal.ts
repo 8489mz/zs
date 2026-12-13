@@ -7,6 +7,7 @@ import { sql } from '../../../../database/kysely';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../../common/errors/app-error';
+import { assertOriginalDocumentPeriodOpenForReversal } from '../../accounting-period-lock';
 import { currencyMoneyDigits } from '../../engines/money-minor-units.engine';
 import { tenantBaseCurrency } from '../../accounting-currency';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
@@ -53,7 +54,7 @@ export class ReverseSaleJournalService {
       activePostings > 0
         ? await queryable
             .selectFrom('journal_entries')
-            .select(['id', 'branch_id', 'location_id', 'created_by'])
+            .select(['id', 'entry_date', 'branch_id', 'location_id', 'created_by'])
             .where('source_type', 'in', ['sale', 'sale_edit'])
             .where('source_id', '=', saleId)
             .where('status', '=', 'posted')
@@ -62,6 +63,14 @@ export class ReverseSaleJournalService {
             .orderBy('id', 'desc')
             .executeTakeFirst()
         : undefined;
+    const sale = await queryable
+      .selectFrom('sales')
+      .select(['doc_no', 'created_at'])
+      .where('id', '=', saleId)
+      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+      .executeTakeFirst();
+    const docNo = sale?.doc_no || `Z-${saleId}`;
+
     if (!sourceJournal) {
       const existingReversal = await this.getExistingSaleReversalJournal(queryable, saleId, scope.tenantId);
       if (existingReversal) {
@@ -70,17 +79,17 @@ export class ReverseSaleJournalService {
         );
         return { reversed: false, journalEntryId: Number(existingReversal.id) };
       }
+      if (sale?.created_at) {
+        await assertOriginalDocumentPeriodOpenForReversal(queryable, {
+          tenantId: scope.tenantId,
+          originalEntryDate: sale.created_at,
+          accountIds: [],
+          docLabel: `فاتورة البيع ${docNo}`,
+        });
+      }
       this.logger.warn(`No posted sale journal found for sale ${saleId}; skipping accounting reversal`);
       return { reversed: false, journalEntryId: null };
     }
-
-    const sale = await queryable
-      .selectFrom('sales')
-      .select(['doc_no'])
-      .where('id', '=', saleId)
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-      .executeTakeFirst();
-    const docNo = sale?.doc_no || `Z-${saleId}`;
 
     const sourceLines = await queryable
       .selectFrom('journal_entry_lines')
@@ -280,6 +289,19 @@ export class ReverseSaleJournalService {
     if (Math.abs(totalDebit - totalCredit) > this.maxAllowedDifference(bookDigits)) {
       throw new Error(`Unbalanced sale reversal journal for sale ${saleId}: debit=${totalDebit} credit=${totalCredit}`);
     }
+
+    const originalAccountIds = Array.from(
+      new Set([
+        ...sourceLines.map((line) => Number(line.account_id)),
+        ...reversalLines.map((line) => Number(line.accountId)),
+      ]),
+    ).filter((id) => id > 0);
+    await assertOriginalDocumentPeriodOpenForReversal(queryable, {
+      tenantId: scope.tenantId,
+      originalEntryDate: sourceJournal.entry_date ?? sale?.created_at ?? new Date(),
+      accountIds: originalAccountIds,
+      docLabel: `فاتورة البيع ${docNo}`,
+    });
 
     const entryId = await this.insertPostedJournal(queryable, {
       sourceType: 'sale_reversal',

@@ -16,12 +16,12 @@
 - `catalog.controller.ts` (21): `GET /api/catalog/pos-products`, `GET /api/catalog/pos-products/version`, `GET /api/catalog/serials/lookup`, `GET /api/categories`, `GET /api/products`, `GET /api/products/:id`, `GET /api/products/:id/serials`, `GET /api/products/next-style-code`, `POST /api/categories`, `POST /api/categories/:id/transfer` *(+11 more)*
 
 ## Kysely / SQL Table Footprint
-- **Writes (8):** `product_categories`, `product_customer_prices`, `product_location_stock`, `product_offers`, `product_serials`, `product_units`, `products`, `style_code_counters`
+- **Writes (7):** `product_categories`, `product_customer_prices`, `product_offers`, `product_serials`, `product_units`, `products`, `style_code_counters`
 - **Reads (22):** `sales`[FIN], `accounting_accounts`, `branches`, `customers`, `import_shipment_items`, `manufacturing_bom_lines`, `manufacturing_boms`, `product_categories`, `product_customer_prices`, `product_location_stock`, `product_offers`, `product_serials`, `product_units`, `products`, `purchase_items`, `purchases`, `sale_items`, `settings`, `stock_locations`, `stock_movements`, `style_code_counters`, `suppliers`
 
 ## Module Neighbors
 - **Outbound (3):** `accounting` (14), `inventory` (7), `storefront` (9)
 - **Inbound (0):** none
 
-## Linked Critical Tests (24)
-- `api-versioning.spec.ts`, `catalog-product-save.spec.ts`, `catalog-stock-totals-book-digits.spec.ts`, `dto-tail-core.spec.ts`, `fashion-rows-ledger-return.spec.ts`, `fashion-stock-safety.spec.ts`, `imei-lookup-serial.spec.ts`, `list-products-sql-pagination.spec.ts`, `opening-balances-ledger.spec.ts`, `performance-hot-paths.spec.ts`, `phase1-a9-services-writer.spec.ts`, `phase1-d-d10a-serials-payload.spec.ts` *(+12 more)*
+## Linked Critical Tests (25)
+- `api-versioning.spec.ts`, `catalog-product-save.spec.ts`, `catalog-stock-totals-book-digits.spec.ts`, `dto-tail-core.spec.ts`, `fashion-rows-ledger-return.spec.ts`, `fashion-stock-safety.spec.ts`, `imei-lookup-serial.spec.ts`, `list-products-sql-pagination.spec.ts`, `opening-balances-ledger.spec.ts`, `p0-financial-period-wac-stock-hardening.spec.ts`, `performance-hot-paths.spec.ts`, `phase1-a9-services-writer.spec.ts` *(+13 more)*

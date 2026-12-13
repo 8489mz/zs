@@ -82,7 +82,7 @@ export interface MoveVanStockParams {
 export async function moveVanStock(
   trx: Kysely<Database>,
   params: MoveVanStockParams,
-): Promise<{ scopeBefore: number; scopeAfter: number }> {
+): Promise<{ scopeBefore: number; scopeAfter: number; globalBefore: number; globalAfter: number }> {
   const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, params.tenantId));
   const change = await recordStockMovement(trx, {
     productId: params.productId,
@@ -104,7 +104,12 @@ export async function moveVanStock(
     moneyDigits,
   });
 
-  return { scopeBefore: change.scopeBefore, scopeAfter: change.scopeAfter };
+  return {
+    scopeBefore: change.scopeBefore,
+    scopeAfter: change.scopeAfter,
+    globalBefore: change.globalBefore,
+    globalAfter: change.globalAfter,
+  };
 }
 
 /**

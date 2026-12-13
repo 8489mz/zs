@@ -51,3 +51,36 @@ export async function assertAutomatedJournalPeriodOpen(
     throw new AppError(`الفترة المحاسبية الشهرية [${closedPeriod.name}] مقفلة.`, 'ACCOUNTING_PERIOD_LOCKED', 422);
   }
 }
+
+const LOCKED_PERIOD_ERROR_CODES = new Set([
+  'ACCOUNTING_PERIOD_LOCKED',
+  'ACCOUNTING_PERIOD_LOCKED_OPERATIONAL',
+  'ACCOUNTING_TAX_PERIOD_LOCKED',
+]);
+
+/**
+ * Enforces fiscal & tax period locks against the ORIGINAL document's posting/business date
+ * before an operational cancel, edit, or reversal mutates historical records.
+ */
+export async function assertOriginalDocumentPeriodOpenForReversal(
+  queryable: Kysely<Database>,
+  params: {
+    tenantId: string;
+    originalEntryDate: Date | string;
+    accountIds: number[];
+    docLabel: string;
+  },
+): Promise<void> {
+  try {
+    await assertAutomatedJournalPeriodOpen(queryable, params.tenantId, params.originalEntryDate, params.accountIds);
+  } catch (error) {
+    if (error instanceof AppError && LOCKED_PERIOD_ERROR_CODES.has(error.code)) {
+      throw new AppError(
+        `لا يمكن تعديل أو إلغاء ${params.docLabel} لأن تاريخ المستند الأصلي يقع ضمن فترة محاسبية أو ضريبية مقفلة؛ يرجى إنشاء مرتجع/إشعار دائن أو قيد تسوية في الفترة المفتوحة.`,
+        error.code,
+        422,
+      );
+    }
+    throw error;
+  }
+}

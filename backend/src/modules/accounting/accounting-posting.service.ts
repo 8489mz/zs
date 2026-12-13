@@ -8,7 +8,12 @@ import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AccountingTenantFoundationService } from './accounting-tenant-foundation.service';
 import { AppError } from '../../common/errors/app-error';
 import { type CogsResidualGroup } from './engines/cogs-residual.engine';
-import { lockAccountingPeriod } from './accounting-period-lock';
+import {
+  assertAutomatedJournalPeriodOpen,
+  assertOriginalDocumentPeriodOpenForReversal,
+  lockAccountingPeriod,
+} from './accounting-period-lock';
+import { revalueStockReturn, valueStockReceipt } from './inventory-valuation';
 import { tenantBaseCurrency } from './accounting-currency';
 import { resolveBusinessDateKey } from './engines/accounting-date.engine';
 import { currencyMoneyDigits, roundMoney, toMinorUnits, fromMinorUnits, MoneyDigits } from './engines/money-minor-units.engine';
@@ -928,6 +933,30 @@ export class AccountingPostingService {
   /** Ensures the tenant's standard chart of accounts & settings mapping exist before posting/reading accounts. */
   async ensureTenantFoundationForScope(queryable: DbOrTx, scope: { tenantId: string; accountId: string }): Promise<void> {
     await this.accountingTenantFoundation.ensureForScope(queryable, scope);
+  }
+
+  /** Enforce accounting & tax period locks without adding cross-module imports. */
+  async assertPeriodOpen(queryable: DbOrTx, tenantId: string, entryDate: Date | string, accountIds: number[] = []): Promise<void> {
+    await assertAutomatedJournalPeriodOpen(queryable as Kysely<Database>, tenantId, entryDate, accountIds);
+  }
+  async assertOriginalDocumentPeriodOpen(
+    queryable: DbOrTx,
+    params: { tenantId: string; originalEntryDate: Date | string; accountIds?: number[]; docLabel: string },
+  ): Promise<void> {
+    await assertOriginalDocumentPeriodOpenForReversal(queryable as Kysely<Database>, { ...params, accountIds: params.accountIds ?? [] });
+  }
+  async revalueStockReceipt(queryable: DbOrTx, tenantId: string, productId: number, afterQty: number, qty: number, value: number): Promise<void> {
+    await valueStockReceipt(queryable as Kysely<Database>, tenantId, productId, afterQty, qty, value);
+  }
+  async revalueStockReturn(queryable: DbOrTx, tenantId: string, productId: number, globalAfter: number, returnedQty: number, returnedValue: number): Promise<void> {
+    await revalueStockReturn(queryable as Kysely<Database>, tenantId, productId, globalAfter, returnedQty, returnedValue);
+  }
+  async postInventoryCostRevaluation(
+    queryable: DbOrTx,
+    params: { productId: number; productName?: string | null; stockQty: number; oldCost: number; newCost: number; branchId?: number | null; locationId?: number | null; entryDate?: Date },
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null; delta: number }> {
+    return this.inventoryManufacturingCashPosting.postInventoryCostRevaluation(queryable, params, auth);
   }
 
 }

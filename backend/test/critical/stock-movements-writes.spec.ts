@@ -174,6 +174,47 @@ async function main(): Promise<void> {
     );
   }
 
+  // 4. Immutable stock_movements ledger: deleteFrom('stock_movements') is
+  //    strictly banned outside explicit demo-data wipe / tenant reset paths.
+  const ALLOWED_STOCK_MOVEMENT_DELETES = new Set([
+    'backend/src/modules/settings/services/demo-data/settings-demo-data-wipe.ts',
+    'backend/src/modules/settings/services/settings-demo-data-wipe-tables.ts',
+  ]);
+  for (const site of sites) {
+    if (site.kind === 'WRITE-delete') {
+      assert.ok(
+        ALLOWED_STOCK_MOVEMENT_DELETES.has(site.file),
+        `Forbidden deleteFrom('stock_movements') outside tenant wipe/demo reset: ${site.file}:${site.line}`,
+      );
+    }
+  }
+
+  // 5. Direct writes to product_location_stock are strictly banned outside
+  //    location-stock-ledger.ts and explicit demo-data wipe/seed paths.
+  const ALLOWED_LOCATION_STOCK_WRITES = new Set([
+    'backend/src/common/utils/location-stock-ledger.ts',
+    'backend/src/modules/settings/services/settings-demo-data-wipe-tables.ts',
+    'backend/src/modules/settings/services/demo-data/settings-demo-data-clear.ts',
+    'backend/src/modules/settings/services/demo-data/settings-demo-data-seed.ts',
+    'backend/src/modules/settings/services/demo-data/settings-demo-data-wipe.ts',
+  ]);
+  const locStockWriteRe = /(?:insertInto|updateTable|deleteFrom)\(\s*['"]product_location_stock['"]\s*\)/;
+  for (const file of walkTsFiles(BACKEND_SRC)) {
+    const rel = path.relative(REPO_ROOT, file).split(path.sep).join('/');
+    if (
+      rel.startsWith('backend/src/database/migrations/') ||
+      rel.startsWith('backend/src/database/legacy-migration/') ||
+      ALLOWED_LOCATION_STOCK_WRITES.has(rel)
+    ) {
+      continue;
+    }
+    const content = fs.readFileSync(file, 'utf8');
+    assert.ok(
+      !locStockWriteRe.test(content),
+      `Forbidden direct product_location_stock mutation outside location-stock-ledger.ts: ${rel}`,
+    );
+  }
+
   console.log(
     `stock movements writes checks passed (${sites.length} direct writes, all listed in docs/STOCK_MOVEMENTS_WRITES.md)`,
   );

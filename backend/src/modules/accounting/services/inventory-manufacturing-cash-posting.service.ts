@@ -13,6 +13,10 @@ import type { DbOrTx } from '../accounting-posting.service';
 import type { InventoryManufacturingCashPostingDeps } from './inventory-manufacturing-cash-posting/inventory-manufacturing-cash-posting.types';
 import { CashierShiftVarianceSlice } from './inventory-manufacturing-cash-posting/cashier-shift-variance.slice';
 import { PostInventoryAdjustmentSlice } from './inventory-manufacturing-cash-posting/post-inventory-adjustment.slice';
+import {
+  PostInventoryCostRevaluationSlice,
+  type PostInventoryCostRevaluationParams,
+} from './inventory-manufacturing-cash-posting/post-inventory-cost-revaluation.slice';
 import { DamagedStockFoodWasteSlice } from './inventory-manufacturing-cash-posting/damaged-stock-food-waste.slice';
 import { PostStockCountSlice } from './inventory-manufacturing-cash-posting/post-stock-count.slice';
 import { ServicePostingSlice } from './inventory-manufacturing-cash-posting/service-posting.slice';
@@ -63,6 +67,19 @@ export class InventoryManufacturingCashPostingService {
   private postInventoryAdjustmentSliceInstance?: PostInventoryAdjustmentSlice;
   private get postInventoryAdjustmentSlice(): PostInventoryAdjustmentSlice {
     return (this.postInventoryAdjustmentSliceInstance ??= new PostInventoryAdjustmentSlice({
+      ensureTenantFoundation: (queryable, auth) => this.ensureTenantFoundation(queryable, auth),
+      getTenantAccountingSettings: (queryable, tenantId) => this.getTenantAccountingSettings(queryable, tenantId),
+      toMoney: (value, digits) => this.toMoney(value, digits),
+      addLine: (lines, next, digits) => this.addLine(lines, next, digits),
+      insertPostedJournal: (queryable, params) => this.insertPostedJournal(queryable, params),
+      resolveSystemAccountByCode: (queryable, tenantId, code) =>
+        this.resolveSystemAccountByCode(queryable, tenantId, code),
+    }));
+  }
+
+  private postInventoryCostRevaluationSliceInstance?: PostInventoryCostRevaluationSlice;
+  private get postInventoryCostRevaluationSlice(): PostInventoryCostRevaluationSlice {
+    return (this.postInventoryCostRevaluationSliceInstance ??= new PostInventoryCostRevaluationSlice({
       ensureTenantFoundation: (queryable, auth) => this.ensureTenantFoundation(queryable, auth),
       getTenantAccountingSettings: (queryable, tenantId) => this.getTenantAccountingSettings(queryable, tenantId),
       toMoney: (value, digits) => this.toMoney(value, digits),
@@ -326,5 +343,13 @@ export class InventoryManufacturingCashPostingService {
     createdBy: number | null = null,
   ): Promise<void> {
     return this.installmentInterestSlice.recognizeInstallmentInterest(queryable, tenantId, throughDate, createdBy);
+  }
+
+  async postInventoryCostRevaluation(
+    queryable: DbOrTx,
+    params: PostInventoryCostRevaluationParams,
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null; delta: number }> {
+    return this.postInventoryCostRevaluationSlice.postInventoryCostRevaluation(queryable, params, auth);
   }
 }

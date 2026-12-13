@@ -1,5 +1,11 @@
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
-import { currencyMoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
+import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/money-minor-units.engine';
+import {
+  applyCancelledSaleWacReblend,
+  parseSaleLineFrozenCosts,
+  recordWacMovementAccumulation,
+  type WacProductAccumulator,
+} from '../../helpers/sale-edit-wac.helper';
 import { AppError } from '../../../../common/errors/app-error';
 import { recordStockMovement } from '../../../../common/utils/stock-movement-writer';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
@@ -226,8 +232,10 @@ export class CancelSaleService {
       await this.restoreSalePharmacyBatches(trx, saleId, items, scope, false);
       await this.restoreSaleInventoryBatches(trx, saleId, items, scope, false);
       await restoreImportLotsFromCancelledSale(trx, { tenantId: scope.tenantId, saleId });
+      const restoredWacByProduct: WacProductAccumulator = new Map();
       for (const item of [...items].sort((a, b) => Number(a.product_id || 0) - Number(b.product_id || 0))) {
         if (!item.product_id) continue;
+        const frozenCosts = parseSaleLineFrozenCosts(item);
         const product = await trx
           .selectFrom('products')
           .select(['stock_qty'])
@@ -272,7 +280,7 @@ export class CancelSaleService {
               );
             const branchId = locData.branch_id ?? sale.branch_id;
 
-            await recordStockMovement(trx, {
+            const move = await recordStockMovement(trx, {
               productId: alloc.product_id,
               delta: qtyToRestore,
               branchId: branchId,
@@ -288,13 +296,23 @@ export class CancelSaleService {
               createdBy: auth.userId,
               moneyDigits,
             });
+            if (frozenCosts.hasValidCost) {
+              const allocPid = Number(alloc.product_id);
+              const unitCost =
+                allocPid === Number(item.product_id)
+                  ? frozenCosts.parentBaseUnitCost
+                  : frozenCosts.modifierBaseUnitCosts.get(allocPid);
+              if (unitCost !== undefined) {
+                recordWacMovementAccumulation(restoredWacByProduct, allocPid, qtyToRestore, unitCost, move.globalAfter);
+              }
+            }
           }
         } else {
           // Fallback for legacy sales without allocations
           if (isPreparedWaste) {
             continue;
           }
-          await recordStockMovement(trx, {
+          const move = await recordStockMovement(trx, {
             productId: Number(item.product_id),
             delta: restoreQty,
             branchId: sale.branch_id,
@@ -309,8 +327,22 @@ export class CancelSaleService {
             createdBy: auth.userId,
             moneyDigits,
           });
+          if (frozenCosts.hasValidCost) {
+            recordWacMovementAccumulation(
+              restoredWacByProduct,
+              Number(item.product_id),
+              restoreQty,
+              frozenCosts.parentBaseUnitCost,
+              move.globalAfter,
+            );
+          }
         }
       }
+      await applyCancelledSaleWacReblend(trx, this.accountingPosting, {
+        tenantId: scope.tenantId,
+        roundBookMoney: (value) => roundMoney(value, moneyDigits),
+        restoredByProduct: restoredWacByProduct,
+      });
 
       await this.releaseSaleSerials(trx, saleId, scope.tenantId);
       const collectibleTotal = Math.max(0, Number(sale.total || 0) - Number(sale.store_credit_used || 0));

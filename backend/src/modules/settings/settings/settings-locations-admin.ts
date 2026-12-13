@@ -1,10 +1,11 @@
-import type { Kysely } from '../../../database/kysely';
+import { sql, type Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import type { AuditService } from '../../../core/audit/audit.service';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import type { TenantScope } from '../../../core/auth/utils/tenant-boundary';
 import type { RawBuilder } from 'kysely';
 import { AppError } from '../../../common/errors/app-error';
+import { deleteEmptyLocationStockByLocation } from '../../../common/utils/location-stock-ledger';
 import { listSupportedIndustryProfiles, type IndustryProfile } from '../../../core/tenant/industry-profiles';
 
 export class SettingsLocationsAdmin {
@@ -150,38 +151,71 @@ export class SettingsLocationsAdmin {
         400,
       );
 
-    const stocks = await this.db
+    const nonZeroStock = await this.db
       .selectFrom('product_location_stock')
-      .select((eb) => eb.fn.sum<number>('qty').as('total_qty'))
+      .select('id')
+      .where('location_id', '=', id)
+      .where(sql<boolean>`(abs(coalesce(qty, 0)) > 0.0001 or abs(coalesce(reserved_qty, 0)) > 0.0001)`)
+      .where(this.tenantPredicate(actor))
+      .limit(1)
+      .executeTakeFirst();
+    if (nonZeroStock)
+      throw new AppError(
+        'لا يمكن حذف المخزن طالما يوجد به رصيد. يجب تحويل الرصيد أو تسويته أولاً',
+        'LOCATION_HAS_STOCK',
+        400,
+      );
+
+    // Stock movements are an immutable audit ledger: never hard-delete them.
+    // Any location with movement history is archived (is_active = false) instead.
+    const existingMovement = await this.db
+      .selectFrom('stock_movements')
+      .select('id')
       .where('location_id', '=', id)
       .where(this.tenantPredicate(actor))
+      .limit(1)
       .executeTakeFirst();
-    if (Number(stocks?.total_qty || 0) > 0)
-      throw new AppError('لا يمكن حذف المخزن طالما يوجد به رصيد. يجب تحويل الرصيد أولاً', 'LOCATION_HAS_STOCK', 400);
+    if (existingMovement) {
+      if (location.is_active) {
+        await this.db.transaction().execute(async (trx) => {
+          await trx
+            .updateTable('stock_locations')
+            .set({ is_active: false })
+            .where('id', '=', id)
+            .where(this.tenantPredicate(actor))
+            .execute();
+          await this.audit.logWithExecutor(
+            trx,
+            'أرشفة مخزن',
+            `تم أرشفة المخزن #${id} لوجود حركات مخزنية سابقة (حفظاً لسجل الحركات) بواسطة ${actor.username}`,
+            actor,
+          );
+        });
+        this.invalidateLocationsCache(scope.tenantId);
+      }
+      return { ok: true, archived: true, locationId: String(id), ...(await this.listLocations(actor)) };
+    }
 
-    // Clean up empty stock records first, then the movement history and the
-    // location itself — all in ONE transaction (INV-PHASE1-A1-DELETE-LOCATION-TXN):
-    // the pre-fix pool deletes committed the history cleanup before the hard
-    // delete could fail with 23503, losing the audit trail while the location
-    // survived. A 23503 aborts a Postgres transaction, so the soft-delete
-    // fallback below runs as its own second transaction.
     try {
       await this.db.transaction().execute(async (trx) => {
-        await trx
-          .deleteFrom('product_location_stock')
-          .where('location_id', '=', id)
-          .where('qty', '<=', 0)
-          .where(this.tenantPredicate(actor))
-          .execute();
-
-        // Clear movement history for this location to allow hard deletion
-        await trx
-          .deleteFrom('stock_movements')
+        const movementInTrx = await trx
+          .selectFrom('stock_movements')
+          .select('id')
           .where('location_id', '=', id)
           .where(this.tenantPredicate(actor))
-          .execute();
+          .limit(1)
+          .executeTakeFirst();
+        if (movementInTrx) {
+          throw Object.assign(new Error('Location has stock movements'), { code: '23503' });
+        }
 
-        // Try to hard delete
+        await deleteEmptyLocationStockByLocation(trx, {
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          locationId: id,
+        });
+
+        // Hard delete only when location has zero stock and zero movement history
         await trx.deleteFrom('stock_locations').where('id', '=', id).where(this.tenantPredicate(actor)).execute();
         await this.audit.logWithExecutor(
           trx,
@@ -192,7 +226,7 @@ export class SettingsLocationsAdmin {
       });
       this.invalidateLocationsCache(scope.tenantId);
     } catch (error: any) {
-      // If foreign key constraint fails (e.g. stock_movements), fallback to soft delete
+      // If foreign key constraint fails (e.g. stock_transfers / concurrent movements), fallback to soft delete
       if (error.code === '23503') {
         if (location.is_active) {
           await this.db.transaction().execute(async (trx) => {
