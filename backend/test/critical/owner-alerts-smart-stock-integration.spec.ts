@@ -216,10 +216,10 @@ async function buildHarness() {
       ('t1', '1', 2, 'قهوة عميد', 140, 2000),
       ('t1', '1', 3, 'حليب جهينة', 70, 2000);
 
-    -- Today's transfer + overdue in-transit transfer for daily_digest test
+    -- Today's transfer + overdue in-transit transfer for daily_digest test (fixed UTC timestamps for Cairo day 2026-12-13)
     INSERT INTO stock_transfers (id, tenant_id, doc_no, status, created_at) VALUES
-      (1, 't1', 'TR-TODAY-1', 'received', NOW()),
-      (2, 't1', 'TR-LATE-2', 'sent', NOW() - INTERVAL '6 hours');
+      (1, 't1', 'TR-TODAY-1', 'received', '2026-12-13T09:00:00.000Z'),
+      (2, 't1', 'TR-LATE-2', 'sent', '2026-12-12T20:00:00.000Z');
     INSERT INTO stock_transfer_items (tenant_id, transfer_id, product_id, qty) VALUES
       ('t1', 1, 1, 24);
   `);
@@ -429,7 +429,12 @@ async function main() {
     assert.equal(tick2.queuedRows, 0, 'dedupe must prevent duplicate stock_radar and stock_zero_replenish rows');
 
     // 5. Daily digest includes aggregated transfers & overdue in-transit count (0 N+1)
-    const digest = await h.reportQueries.dailyDigest('t1', 'Africa/Cairo', '2026-12-13', new Date());
+    const digest = await h.reportQueries.dailyDigest(
+      't1',
+      'Africa/Cairo',
+      '2026-12-13',
+      new Date('2026-12-13T10:00:00.000Z'),
+    );
     assert.equal(digest.transfersTodayCount, 1);
     assert.equal(digest.transfersTodayTotalQty, 24);
     assert.equal(digest.overdueInTransitCount, 1);
