@@ -42,3 +42,11 @@ export type PurchaseRepricingInsights = {
     recommendedWholesaleDelta: number;
   }>;
 };
+
+export type PurchaseNegativeStockVarianceItem = {
+  productId: number;
+  productName?: string | null;
+  cogsVariance: number;
+  branchId?: number | null;
+  locationId?: number | null;
+};

@@ -14,6 +14,11 @@ import {
   lockAccountingPeriod,
 } from './accounting-period-lock';
 import { revalueStockReturn, valueStockReceipt } from './inventory-valuation';
+import type { WeightedReceiptValuation } from './engines/inventory-valuation.engine';
+import type {
+  NegativeStockVarianceActor,
+  PostNegativeStockCogsVarianceParams,
+} from './services/inventory-manufacturing-cash-posting/post-negative-stock-cogs-variance.slice';
 import { tenantBaseCurrency } from './accounting-currency';
 import { resolveBusinessDateKey } from './engines/accounting-date.engine';
 import { currencyMoneyDigits, roundMoney, toMinorUnits, fromMinorUnits, MoneyDigits } from './engines/money-minor-units.engine';
@@ -945,8 +950,8 @@ export class AccountingPostingService {
   ): Promise<void> {
     await assertOriginalDocumentPeriodOpenForReversal(queryable as Kysely<Database>, { ...params, accountIds: params.accountIds ?? [] });
   }
-  async revalueStockReceipt(queryable: DbOrTx, tenantId: string, productId: number, afterQty: number, qty: number, value: number): Promise<void> {
-    await valueStockReceipt(queryable as Kysely<Database>, tenantId, productId, afterQty, qty, value);
+  async revalueStockReceipt(queryable: DbOrTx, tenantId: string, productId: number, afterQty: number, qty: number, value: number): Promise<WeightedReceiptValuation> {
+    return valueStockReceipt(queryable as Kysely<Database>, tenantId, productId, afterQty, qty, value);
   }
   async revalueStockReturn(queryable: DbOrTx, tenantId: string, productId: number, globalAfter: number, returnedQty: number, returnedValue: number): Promise<void> {
     await revalueStockReturn(queryable as Kysely<Database>, tenantId, productId, globalAfter, returnedQty, returnedValue);
@@ -957,6 +962,13 @@ export class AccountingPostingService {
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null; delta: number }> {
     return this.inventoryManufacturingCashPosting.postInventoryCostRevaluation(queryable, params, auth);
+  }
+  async postNegativeStockCogsVariance(
+    queryable: DbOrTx,
+    params: PostNegativeStockCogsVarianceParams,
+    actor: NegativeStockVarianceActor,
+  ): Promise<{ posted: boolean; journalEntryId: number | null; totalVariance: number }> {
+    return this.inventoryManufacturingCashPosting.postNegativeStockCogsVariance(queryable, params, actor);
   }
 
 }

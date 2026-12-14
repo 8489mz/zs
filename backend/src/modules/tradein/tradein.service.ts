@@ -363,6 +363,7 @@ export class TradeInService {
           targetProductId = Number(insertedProd.id);
         }
       }
+      let tradeInCogsVariance = 0;
       if (targetProductId) {
         // A serial currently active in inventory cannot be acquired again while in stock.
         // If it was previously sold, re-purchasing the used device is permitted.
@@ -414,7 +415,15 @@ export class TradeInService {
           moneyDigits,
           createdBy: auth.userId ? Number(auth.userId) : null,
         });
-        await valueStockReceipt(trx, scope.tenantId, Number(targetProductId), movement.globalAfter, 1, agreed);
+        const valuation = await valueStockReceipt(
+          trx,
+          scope.tenantId,
+          Number(targetProductId),
+          movement.globalAfter,
+          1,
+          agreed,
+        );
+        tradeInCogsVariance = valuation.cogsVariance;
         await trx
           .updateTable('trade_in_transactions')
           .set({ created_product_id: Number(targetProductId) })
@@ -480,6 +489,27 @@ export class TradeInService {
       // before any journal is posted.
       if (!isExchange) {
         await this.accountingPosting.postTradeInCashPurchase(trx, txnId, auth);
+        if (tradeInCogsVariance !== 0 && targetProductId) {
+          await this.accountingPosting.postNegativeStockCogsVariance(
+            trx,
+            {
+              sourceType: 'trade_in',
+              sourceId: txnId,
+              docLabel: docNo,
+              items: [
+                {
+                  productId: Number(targetProductId),
+                  cogsVariance: tradeInCogsVariance,
+                  branchId: payload.branchId ?? null,
+                  locationId: payload.locationId ?? null,
+                },
+              ],
+              branchId: payload.branchId ?? null,
+              locationId: payload.locationId ?? null,
+            },
+            auth,
+          );
+        }
       }
       return { id: String(txnId), docNo };
     });

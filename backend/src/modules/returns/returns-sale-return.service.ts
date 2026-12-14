@@ -315,6 +315,7 @@ export class ReturnsSaleReturnService {
       legacyPricedLineIds = new Set(saleItems.filter((line) => line.net_line_total == null).map((line) => Number(line.id)));
     }
 
+    const negativeStockVariances: Array<{ productId: number; productName?: string | null; cogsVariance: number; branchId?: number | null; locationId?: number | null }> = [];
     for (const requestItem of [...items].sort((a, b) => a.productId - b.productId)) {
       const matchingLines = saleItems.filter((entry) => Number(entry.product_id) === requestItem.productId);
       if (!requestItem.saleItemId && matchingLines.length > 1) {
@@ -469,15 +470,9 @@ export class ReturnsSaleReturnService {
                 }
                 const branchId = locData.branch_id ?? sale.branch_id;
 
-               // Phase 1 A9 (INV-PHASE1-A9-REMAINING-WRITER): the alloc
-               // leg goes through the row-writer first, then
-               // valueStockReceipt uses the returned globalAfter — same
-               // transaction, so a throw still rolls the row back. The
-               // writer's total is roundMoney(returnedUnitCost *
-               // returnToThis, moneyDigits), the same roundBookMoney
-               // expression (an alias for roundMoney) the old row used.
                const movement = await recordStockMovement(trx, { productId: requestItem.productId, delta: returnToThis, branchId: branchId, locationId: alloc.location_id, tenantId: scope.tenantId, accountId: scope.accountId, allowNegative: true, disableAutoDrain: true, movementType: 'sale_return', referenceType: 'sale_return', referenceId: Number(payload.invoiceId), reason: 'sale_return', note: `مرتجع بيع S-${sale.id}`, unitCost: returnedUnitCost, moneyDigits, createdBy: auth.userId });
-               await valueStockReceipt(trx, scope.tenantId, requestItem.productId, movement.globalAfter, returnToThis, returnedUnitCost * returnToThis);
+               const v1 = await valueStockReceipt(trx, scope.tenantId, requestItem.productId, movement.globalAfter, returnToThis, returnedUnitCost * returnToThis);
+               if (v1.cogsVariance !== 0) negativeStockVariances.push({ productId: requestItem.productId, productName: preparedLine.productName, cogsVariance: v1.cogsVariance, branchId, locationId: alloc.location_id });
             }
          }
 
@@ -488,11 +483,9 @@ export class ReturnsSaleReturnService {
            throw new AppError('توزيع مخزون البيع الأصلي غير مكتمل؛ يلزم تسوية المخزن قبل المرتجع', 'SALE_RETURN_STOCK_ALLOCATION_RECONCILIATION_REQUIRED', 409);
          }
       } else {
-         // Phase 1 A9: same writer routing as the alloc leg above
-         // (writer first, then valueStockReceipt on the returned
-         // globalAfter).
          const movement = await recordStockMovement(trx, { productId: requestItem.productId, delta: preparedLine.stockDelta, branchId: sale.branch_id, locationId: sale.location_id, tenantId: scope.tenantId, accountId: scope.accountId, allowNegative: true, disableAutoDrain: true, movementType: 'sale_return', referenceType: 'sale_return', referenceId: Number(payload.invoiceId), reason: 'sale_return', note: `مرتجع بيع S-${sale.id}`, unitCost: returnedUnitCost, moneyDigits, createdBy: auth.userId });
-         await valueStockReceipt(trx, scope.tenantId, requestItem.productId, movement.globalAfter, preparedLine.stockDelta, returnedUnitCost * preparedLine.stockDelta);
+         const v2 = await valueStockReceipt(trx, scope.tenantId, requestItem.productId, movement.globalAfter, preparedLine.stockDelta, returnedUnitCost * preparedLine.stockDelta);
+         if (v2.cogsVariance !== 0) negativeStockVariances.push({ productId: requestItem.productId, productName: preparedLine.productName, cogsVariance: v2.cogsVariance, branchId: sale.branch_id, locationId: sale.location_id });
       }
 
       } // End restock path. Prepared meals remain consumed and must never create stock.
@@ -858,6 +851,7 @@ export class ReturnsSaleReturnService {
     }
 
     if (exchangePrepared) {
+      if (negativeStockVariances.length > 0) await this.accountingPosting.postNegativeStockCogsVariance(trx, { sourceType: 'sales_return', sourceId: returnDocumentId, docLabel: `ZR-${returnDocumentId}`, items: negativeStockVariances, branchId: sale.branch_id, locationId: sale.location_id }, auth);
       exchangePrepared({ returnId: returnDocumentId, total, customerId: Number(sale.customer_id),
         branchId: sale.branch_id, locationId: sale.location_id,
         settledVanTrip: linkedVanTripStatus === 'settled',
@@ -868,6 +862,7 @@ export class ReturnsSaleReturnService {
     try {
       const posting = await this.accountingPosting.postSalesReturn(trx, returnDocumentId, auth);
       if (!posting.journalEntryId) throw new Error(`Sales return ${returnDocumentId} has no journal entry`);
+      if (negativeStockVariances.length > 0) await this.accountingPosting.postNegativeStockCogsVariance(trx, { sourceType: 'sales_return', sourceId: returnDocumentId, docLabel: `ZR-${returnDocumentId}`, items: negativeStockVariances, branchId: sale.branch_id, locationId: sale.location_id }, auth);
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError(

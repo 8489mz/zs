@@ -1,8 +1,10 @@
 import { Kysely } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import {
+  computeWeightedReceiptValuation,
   recoverWacBeforeQty,
   revalueStockPool,
+  type WeightedReceiptValuation,
   weightedReceiptCost,
   weightedReturnCost,
 } from './engines/inventory-valuation.engine';
@@ -15,7 +17,7 @@ export async function valueStockReceipt(
   afterQty: number,
   qty: number,
   value: number,
-): Promise<void> {
+): Promise<WeightedReceiptValuation> {
   const product = await db
     .selectFrom('products')
     .select('cost_price')
@@ -25,13 +27,16 @@ export async function valueStockReceipt(
   // applyStockDelta can reconcile a stale cached total. Its corrected globalAfter
   // is authoritative; subtract this receipt to recover the true prior quantity.
   const beforeQty = recoverWacBeforeQty(afterQty, qty);
-  const cost = weightedReceiptCost(beforeQty, Number(product.cost_price), qty, value);
+  const beforeCost = Number(product.cost_price);
+  const valuation = computeWeightedReceiptValuation(beforeQty, beforeCost, qty, value);
+  const cost = weightedReceiptCost(beforeQty, beforeCost, qty, value);
   await db
     .updateTable('products')
     .set({ cost_price: cost })
     .where('tenant_id', '=', tenantId)
     .where('id', '=', productId)
     .execute();
+  return valuation;
 }
 
 /**

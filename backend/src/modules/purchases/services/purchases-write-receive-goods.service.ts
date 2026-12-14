@@ -155,6 +155,13 @@ export class PurchasesWriteReceiveGoodsService {
         productIds: receivedItems.map((rec) => Number(itemsMap.get(rec.itemId)?.product_id)),
       });
 
+      const negativeStockVariances: Array<{
+        productId: number;
+        productName?: string | null;
+        cogsVariance: number;
+        branchId?: number | null;
+        locationId?: number | null;
+      }> = [];
       for (const rec of [...receivedItems].sort(
         (a, b) => Number(itemsMap.get(a.itemId)?.product_id || 0) - Number(itemsMap.get(b.itemId)?.product_id || 0),
       )) {
@@ -248,7 +255,7 @@ export class PurchasesWriteReceiveGoodsService {
         // the stored cost is unchanged. The product row is locked by
         // the stock delta above, so the writer's read cannot miss it.
         if (increasedQty > 0) {
-          await valueStockReceipt(
+          const valuation = await valueStockReceipt(
             trx,
             scope.tenantId,
             item.product_id,
@@ -256,6 +263,15 @@ export class PurchasesWriteReceiveGoodsService {
             increasedQty,
             increasedQty * effectiveUnitCost,
           );
+          if (valuation.cogsVariance !== 0) {
+            negativeStockVariances.push({
+              productId: Number(item.product_id),
+              productName: item.product_name,
+              cogsVariance: valuation.cogsVariance,
+              branchId: branchId ? Number(branchId) : null,
+              locationId: itemLocationId ? Number(itemLocationId) : null,
+            });
+          }
         }
       }
 
@@ -350,6 +366,21 @@ export class PurchasesWriteReceiveGoodsService {
         }
 
         await this.accountingPosting.postPurchase(trx, purchaseId, auth);
+      }
+
+      if (negativeStockVariances.length > 0) {
+        await this.accountingPosting.postNegativeStockCogsVariance(
+          trx,
+          {
+            sourceType: 'purchase_receipt',
+            sourceId: purchaseId,
+            docLabel: purchase.doc_no || `PUR-${purchaseId}`,
+            items: negativeStockVariances,
+            branchId: purchase.branch_id ? Number(purchase.branch_id) : null,
+            locationId: purchase.location_id ? Number(purchase.location_id) : null,
+          },
+          auth,
+        );
       }
 
       return { purchaseId, lifecycleStatus, matchedStatus };

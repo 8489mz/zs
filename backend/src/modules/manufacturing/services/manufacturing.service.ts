@@ -632,7 +632,7 @@ export class ManufacturingService {
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .execute();
 
-      await valueStockReceipt(
+      const fgValuation = await valueStockReceipt(
         trx,
         scope.tenantId,
         Number(wo.finished_product_id),
@@ -642,6 +642,25 @@ export class ManufacturingService {
       );
 
       await this.accountingPosting.postManufacturingWorkOrder(trx, id, auth);
+      if (fgValuation.cogsVariance !== 0) {
+        await this.accountingPosting.postNegativeStockCogsVariance(
+          trx,
+          {
+            sourceType: 'manufacturing_work_order',
+            sourceId: id,
+            docLabel: `WO-${id}`,
+            items: [
+              {
+                productId: Number(wo.finished_product_id),
+                cogsVariance: fgValuation.cogsVariance,
+                locationId: destinationLocation,
+              },
+            ],
+            locationId: destinationLocation,
+          },
+          auth,
+        );
+      }
     });
 
     await this.audit.log('إنهاء أمر إنتاج', `تم إنهاء أمر إنتاج #${id}`, auth);

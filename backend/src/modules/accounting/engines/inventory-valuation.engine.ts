@@ -2,28 +2,22 @@
  * Weighted-average receipt cost. Inputs and result are per base stock unit, never per carton
  * or selected sales unit.
  *
- * Negative-stock policy (INV-NEGATIVE-STOCK-WAC): beforeQty may be negative. Overselling is a
- * supported setting (allowNegativeStockSales), so a receipt that follows overselling — a sale
- * return, a manufacturing completion, a trade-in, a maintenance return, a purchase receipt — is
- * legitimate, not an error. The previous strict throw blocked exactly those receipts. Sales and
- * consumptions expense at the then-current cost_price, so the algebraic blend
- * (beforeQty * beforeCost + receivedValue) / (beforeQty + receivedQty) preserves the book value
- * exactly through negative pools, for as long as the result stays non-negative.
+ * Negative-stock policy (INV-NEGATIVE-STOCK-COGS-VARIANCE): beforeQty may be negative when
+ * allowNegativeStockSales is enabled. Receiving stock into a negative pool splits the incoming
+ * quantity into two layers so neither unit cost nor GL 1140 is distorted:
+ * - coveredShortfall = min(receivedQty, |beforeQty|): settles the previously oversold units.
+ *   Its cost difference against the previously booked cost_price is returned as
+ *   cogsVariance = coveredShortfall * (incomingUnitCost - beforeCost) and posted by the
+ *   caller in the same transaction (Dr 5190 / Cr 1140 when positive; Dr 1140 / Cr 5190 when
+ *   negative).
+ * - positiveQty = receivedQty - coveredShortfall: remains on hand as real inventory.
  *
- * Two degenerate cases cannot be represented in a single-scalar WAC, so the function falls back
- * instead of ever storing a negative unit cost (which would corrupt every downstream COGS
- * computation):
- * - the receipt exactly empties the pool (|beforeQty + receivedQty| below 0.00001, the same
- *   dust threshold the purchase paths used; quantities live at 3dp, so anything below it is
- *   float noise): keep beforeCost. The stored cost is irrelevant to future blends
- *   (0 * cost == 0) and stays the last booked cost for any immediate short-sale. The residual
- *   between booked shortfall value and replacement value is not routed to a variance account
- *   here — same loss profile as the previous clamp / fallback behavior, strictly fewer cases;
- *   see the invariant for the follow-up.
- * - the algebraic result would be negative (replacement value cannot cover the booked shortfall
- *   value on a recovered pool, or exceeds it while still short — a price collapse or spike
- *   during a deep shortfall): fall back to the incoming unit cost on a recovered pool, and to
- *   beforeCost while still short.
+ * Resulting unit cost (preserving GL 1140 == afterQty * newCost in all three regimes):
+ * - Recovered to positive (afterQty > 0): newCost = incomingUnitCost.
+ * - Exact zeroing (|afterQty| < 0.00001): newCost = incomingUnitCost (so future sales do not
+ *   inherit a stale zero cost, while 0 * incomingUnitCost == 0 == GL 1140).
+ * - Partial recovery still negative (afterQty < 0): newCost = beforeCost (remaining negative
+ *   units stay booked at beforeCost in GL 1140 until replenished).
  */
 /**
  * One WAC quantity source (INV-WAC-QUANTITY-SOURCE): recover the true prior
@@ -77,12 +71,25 @@ export function revalueStockPool(beforeQty: number, beforeCost: number, addition
   return result;
 }
 
-export function weightedReceiptCost(
+export interface WeightedReceiptValuation {
+  beforeQty: number;
+  beforeCost: number;
+  receivedQty: number;
+  receivedValue: number;
+  incomingUnitCost: number;
+  afterQty: number;
+  coveredShortfall: number;
+  positiveQty: number;
+  newCost: number;
+  cogsVariance: number;
+}
+
+export function computeWeightedReceiptValuation(
   beforeQty: number,
   beforeCost: number,
   receivedQty: number,
   receivedValue: number,
-): number {
+): WeightedReceiptValuation {
   if (
     ![beforeQty, beforeCost, receivedQty, receivedValue].every(Number.isFinite) ||
     beforeCost < 0 ||
@@ -91,15 +98,60 @@ export function weightedReceiptCost(
   ) {
     throw new Error('Invalid inventory valuation inputs');
   }
-  const afterQty = beforeQty + receivedQty;
-  if (Math.abs(afterQty) < 0.00001) {
-    return Number(beforeCost.toFixed(6));
+  const rawIncomingUnitCost = receivedValue / receivedQty;
+  const incomingUnitCost = Number(rawIncomingUnitCost.toFixed(6));
+  const rawAfterQty = beforeQty + receivedQty;
+  const afterQty = Math.abs(rawAfterQty) < 0.00001 ? 0 : Number(rawAfterQty.toFixed(6));
+
+  if (beforeQty < -0.00001) {
+    const shortfall = Math.abs(beforeQty);
+    const coveredShortfall = Number(Math.min(receivedQty, shortfall).toFixed(6));
+    const positiveQty = Number(Math.max(0, receivedQty - coveredShortfall).toFixed(6));
+    const isZeroed = Math.abs(rawAfterQty) < 0.00001;
+    const isStillNegative = !isZeroed && rawAfterQty < 0;
+    const newCost = isStillNegative ? Number(beforeCost.toFixed(6)) : incomingUnitCost;
+    const rawVariance =
+      isZeroed || isStillNegative
+        ? receivedValue - coveredShortfall * beforeCost
+        : coveredShortfall * (rawIncomingUnitCost - beforeCost);
+    const roundedVariance = Number(rawVariance.toFixed(6));
+    const cogsVariance = Math.abs(roundedVariance) < 1e-9 ? 0 : roundedVariance;
+    return {
+      beforeQty,
+      beforeCost,
+      receivedQty,
+      receivedValue,
+      incomingUnitCost,
+      afterQty,
+      coveredShortfall,
+      positiveQty,
+      newCost,
+      cogsVariance,
+    };
   }
-  const algebraic = Number(((beforeQty * beforeCost + receivedValue) / afterQty).toFixed(6));
-  if (algebraic >= 0) {
-    return algebraic;
-  }
-  return afterQty > 0 ? Number((receivedValue / receivedQty).toFixed(6)) : Number(beforeCost.toFixed(6));
+
+  const newCost = Number(((beforeQty * beforeCost + receivedValue) / rawAfterQty).toFixed(6));
+  return {
+    beforeQty,
+    beforeCost,
+    receivedQty,
+    receivedValue,
+    incomingUnitCost,
+    afterQty,
+    coveredShortfall: 0,
+    positiveQty: receivedQty,
+    newCost,
+    cogsVariance: 0,
+  };
+}
+
+export function weightedReceiptCost(
+  beforeQty: number,
+  beforeCost: number,
+  receivedQty: number,
+  receivedValue: number,
+): number {
+  return computeWeightedReceiptValuation(beforeQty, beforeCost, receivedQty, receivedValue).newCost;
 }
 
 /**

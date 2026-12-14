@@ -1,5 +1,6 @@
 import { Kysely } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
+import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 
 export type SaleWacPostingPort = {
   revalueStockReceipt?: (
@@ -9,7 +10,7 @@ export type SaleWacPostingPort = {
     afterQty: number,
     qty: number,
     value: number,
-  ) => Promise<void>;
+  ) => Promise<{ cogsVariance: number } | void>;
   revalueStockReturn?: (
     queryable: Kysely<Database>,
     tenantId: string,
@@ -18,6 +19,18 @@ export type SaleWacPostingPort = {
     returnedQty: number,
     returnedValue: number,
   ) => Promise<void>;
+  postNegativeStockCogsVariance?: (
+    queryable: Kysely<Database>,
+    params: {
+      sourceType: string;
+      sourceId: number;
+      docLabel?: string | null;
+      items: Array<{ productId: number; cogsVariance: number; branchId?: number | null; locationId?: number | null }>;
+      branchId?: number | null;
+      locationId?: number | null;
+    },
+    actor: AuthContext,
+  ) => Promise<{ posted: boolean; journalEntryId: number | null; totalVariance: number }>;
 };
 
 type SaleModifierCostEntry = {
@@ -113,15 +126,60 @@ export async function applyCancelledSaleWacReblend(
     tenantId: string;
     roundBookMoney: (value: number) => number;
     restoredByProduct: WacProductAccumulator;
+    saleId?: number;
+    docLabel?: string | null;
+    branchId?: number | null;
+    locationId?: number | null;
+    auth?: AuthContext;
   },
 ): Promise<void> {
   if (typeof accountingPosting?.revalueStockReceipt !== 'function') return;
   const productIds = [...params.restoredByProduct.keys()].sort((a, b) => a - b);
+  const variances: Array<{
+    productId: number;
+    cogsVariance: number;
+    branchId?: number | null;
+    locationId?: number | null;
+  }> = [];
   for (const productId of productIds) {
     const entry = params.restoredByProduct.get(productId)!;
     if (!(entry.qty > 0.0001)) continue;
     const value = params.roundBookMoney(Math.max(0, entry.value));
-    await accountingPosting.revalueStockReceipt(trx, params.tenantId, productId, entry.globalAfter, entry.qty, value);
+    const valuation = await accountingPosting.revalueStockReceipt(
+      trx,
+      params.tenantId,
+      productId,
+      entry.globalAfter,
+      entry.qty,
+      value,
+    );
+    if (valuation && valuation.cogsVariance !== 0) {
+      variances.push({
+        productId,
+        cogsVariance: valuation.cogsVariance,
+        branchId: params.branchId ?? null,
+        locationId: params.locationId ?? null,
+      });
+    }
+  }
+  if (
+    variances.length > 0 &&
+    params.auth &&
+    params.saleId &&
+    typeof accountingPosting.postNegativeStockCogsVariance === 'function'
+  ) {
+    await accountingPosting.postNegativeStockCogsVariance(
+      trx,
+      {
+        sourceType: 'sale_cancel',
+        sourceId: params.saleId,
+        docLabel: params.docLabel || `S-${params.saleId}`,
+        items: variances,
+        branchId: params.branchId ?? null,
+        locationId: params.locationId ?? null,
+      },
+      params.auth,
+    );
   }
 }
 
@@ -133,6 +191,11 @@ export async function applyEditedSaleWacReblend(
     roundBookMoney: (value: number) => number;
     restoredByProduct: WacProductAccumulator;
     deductedByProduct: WacProductAccumulator;
+    saleId?: number;
+    docLabel?: string | null;
+    branchId?: number | null;
+    locationId?: number | null;
+    auth?: AuthContext;
   },
 ): Promise<void> {
   if (
@@ -144,6 +207,12 @@ export async function applyEditedSaleWacReblend(
   const productIds = Array.from(new Set([...params.restoredByProduct.keys(), ...params.deductedByProduct.keys()])).sort(
     (a, b) => a - b,
   );
+  const variances: Array<{
+    productId: number;
+    cogsVariance: number;
+    branchId?: number | null;
+    locationId?: number | null;
+  }> = [];
   for (const productId of productIds) {
     const restored = params.restoredByProduct.get(productId);
     const deducted = params.deductedByProduct.get(productId);
@@ -163,7 +232,22 @@ export async function applyEditedSaleWacReblend(
     const finalGlobalQty = Number(currentProduct.stock_qty || 0);
 
     if (netQty > 0 && netValue >= 0) {
-      await accountingPosting.revalueStockReceipt(trx, params.tenantId, productId, finalGlobalQty, netQty, netValue);
+      const valuation = await accountingPosting.revalueStockReceipt(
+        trx,
+        params.tenantId,
+        productId,
+        finalGlobalQty,
+        netQty,
+        netValue,
+      );
+      if (valuation && valuation.cogsVariance !== 0) {
+        variances.push({
+          productId,
+          cogsVariance: valuation.cogsVariance,
+          branchId: params.branchId ?? null,
+          locationId: params.locationId ?? null,
+        });
+      }
     } else if (netQty < 0 && netValue <= 0) {
       await accountingPosting.revalueStockReturn(
         trx,
@@ -174,5 +258,24 @@ export async function applyEditedSaleWacReblend(
         Math.abs(netValue),
       );
     }
+  }
+  if (
+    variances.length > 0 &&
+    params.auth &&
+    params.saleId &&
+    typeof accountingPosting.postNegativeStockCogsVariance === 'function'
+  ) {
+    await accountingPosting.postNegativeStockCogsVariance(
+      trx,
+      {
+        sourceType: 'sale_edit',
+        sourceId: params.saleId,
+        docLabel: params.docLabel || `S-${params.saleId}`,
+        items: variances,
+        branchId: params.branchId ?? null,
+        locationId: params.locationId ?? null,
+      },
+      params.auth,
+    );
   }
 }

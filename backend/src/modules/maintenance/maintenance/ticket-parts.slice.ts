@@ -294,7 +294,7 @@ export class TicketPartsSlice {
       });
       // A return restores inventory at its historical consumed cost, not the
       // current price of any later purchases; refresh WAC under product lock.
-      await valueStockReceipt(
+      const valuation = await valueStockReceipt(
         trx,
         scope.tenantId,
         Number(part.product_id),
@@ -317,6 +317,28 @@ export class TicketPartsSlice {
             { code: '5100', credit: stockValue, description: 'Reverse maintenance part cost' },
           ],
         );
+        if (valuation.cogsVariance !== 0) {
+          await this.accountingPosting.postNegativeStockCogsVariance(
+            trx,
+            {
+              sourceType: 'maintenance_part_return',
+              sourceId: movement.movementId,
+              docLabel: `MT-${ticketId}`,
+              items: [
+                {
+                  productId: Number(part.product_id),
+                  productName: part.product_name,
+                  cogsVariance: valuation.cogsVariance,
+                  branchId: targetBranchId,
+                  locationId: targetLocationId,
+                },
+              ],
+              branchId: targetBranchId,
+              locationId: targetLocationId,
+            },
+            auth,
+          );
+        }
       }
     });
 

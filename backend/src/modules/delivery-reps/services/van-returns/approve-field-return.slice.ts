@@ -462,6 +462,12 @@ export class ApproveFieldReturnSlice {
           resolvedLineByItem.set(item, matched);
         }
       }
+      const negativeStockVariances: Array<{
+        productId: number;
+        cogsVariance: number;
+        branchId?: number | null;
+        locationId?: number | null;
+      }> = [];
       for (const item of sortedReturnItems) {
         const pid = Number(item.productId);
         const qty = Number(item.qty || 0);
@@ -520,7 +526,7 @@ export class ApproveFieldReturnSlice {
           Number(eligibleFrozenLine.cost_price) > 0 &&
           typeof this.accountingPosting?.revalueStockReceipt === 'function'
         ) {
-          await this.accountingPosting.revalueStockReceipt(
+          const valuation = await this.accountingPosting.revalueStockReceipt(
             trx,
             tenantId,
             pid,
@@ -528,6 +534,14 @@ export class ApproveFieldReturnSlice {
             pieceQty,
             roundMoney(pieceQty * frozenBaseUnitCost, moneyDigits),
           );
+          if (valuation && valuation.cogsVariance !== 0) {
+            negativeStockVariances.push({
+              productId: pid,
+              cogsVariance: valuation.cogsVariance,
+              branchId,
+              locationId: targetLocationId,
+            });
+          }
         }
 
         // INV-VAN-GENERIC-FEFO: restore the generic batches the original
@@ -674,6 +688,23 @@ export class ApproveFieldReturnSlice {
         },
         auth,
       );
+      if (
+        negativeStockVariances.length > 0 &&
+        typeof this.accountingPosting?.postNegativeStockCogsVariance === 'function'
+      ) {
+        await this.accountingPosting.postNegativeStockCogsVariance(
+          trx,
+          {
+            sourceType: 'van_field_return',
+            sourceId: returnId,
+            docLabel: ret.doc_no || `VFR-${returnId}`,
+            items: negativeStockVariances,
+            branchId,
+            locationId: targetLocationId,
+          },
+          auth,
+        );
+      }
 
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
         await this.audit.logWithExecutor(

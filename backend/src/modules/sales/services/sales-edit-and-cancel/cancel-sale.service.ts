@@ -342,6 +342,11 @@ export class CancelSaleService {
         tenantId: scope.tenantId,
         roundBookMoney: (value) => roundMoney(value, moneyDigits),
         restoredByProduct: restoredWacByProduct,
+        saleId,
+        docLabel: sale.doc_no || `S-${saleId}`,
+        branchId: sale.branch_id ? Number(sale.branch_id) : null,
+        locationId: sale.location_id ? Number(sale.location_id) : null,
+        auth,
       });
 
       await this.releaseSaleSerials(trx, saleId, scope.tenantId);

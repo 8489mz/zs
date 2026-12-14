@@ -1,15 +1,4 @@
-/**
- * PurchasesWriteCreateService — slice S3 of the purchases-write split.
- * Pure move of the create group from PurchasesWriteService (createPurchase
- * plus the in-slice helpers validateAtReceiptLandedCosts,
- * allocateAtReceiptLandedCosts and generatePurchaseDocNo). No behavior
- * change: the bodies are byte-identical; the facade keeps one thin delegate
- * for createPurchase with the same name and signature. The three private
- * helpers stay private in the slice — their only caller is createPurchase.
- * Deps are db, tx, audit, financeService, accountingPosting, idempotency
- * plus the bound cross-slice methods from the repricing and shared-helpers
- * slices, reached through the facade own bound methods. No logger.
- */
+/** PurchasesWriteCreateService — slice S3 of the purchases-write split (createPurchase + at-receipt helpers). */
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -57,6 +46,7 @@ import { PurchasesFinanceService } from './purchases-finance.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
 import type {
+  PurchaseNegativeStockVarianceItem,
   PurchaseRepricingCandidate,
   PurchaseRepricingProduct,
   PurchaseRepricingInsights,
@@ -95,22 +85,10 @@ export class PurchasesWriteCreateService {
   private readonly financeService: PurchasesFinanceService;
   private readonly accountingPosting: AccountingPostingService;
   private readonly idempotency: IdempotencyService;
-  private readonly buildPurchaseRepricingCandidate: (
-    product: PurchaseRepricingProduct,
-    newCost: number,
-  ) => PurchaseRepricingCandidate;
-  private readonly buildPurchaseRepricingInsights: (
-    purchaseId: number,
-    supplier: { id: number; name: string },
-    candidates: PurchaseRepricingCandidate[],
-    moneyDigits?: 2 | 3,
-  ) => PurchaseRepricingInsights | null;
-  private readonly hasPermission: (auth: AuthContext, permission: string) => boolean;
-  private readonly buildPurchaseMutationResponse: (
-    purchaseId: number,
-    auth: AuthContext,
-    extras?: Record<string, unknown>,
-  ) => Promise<Record<string, unknown>>;
+  private readonly buildPurchaseRepricingCandidate: PurchasesWriteCreateDeps['buildPurchaseRepricingCandidate'];
+  private readonly buildPurchaseRepricingInsights: PurchasesWriteCreateDeps['buildPurchaseRepricingInsights'];
+  private readonly hasPermission: PurchasesWriteCreateDeps['hasPermission'];
+  private readonly buildPurchaseMutationResponse: PurchasesWriteCreateDeps['buildPurchaseMutationResponse'];
 
   constructor(deps: PurchasesWriteCreateDeps) {
     this.db = deps.db;
@@ -593,6 +571,7 @@ export class PurchasesWriteCreateService {
         const landedBySortedIndex = atReceiptLanded
           ? this.allocateAtReceiptLandedCosts(sortedAllocatedItems, atReceiptLanded, moneyDigits)
           : new Map<number, number>();
+        const negativeStockVariances: PurchaseNegativeStockVarianceItem[] = [];
         for (const [sortedIndex, item] of sortedAllocatedItems.entries()) {
           const itemSerials = Array.isArray(item.serials) ? item.serials : [];
           // Recoverable input VAT is a separate asset, not inventory/COGS cost.
@@ -706,12 +685,8 @@ export class PurchasesWriteCreateService {
               createdBy: auth.userId,
             });
 
-            // INV-WAC-SINGLE-WRITER: every receipt blends through the one
-            // writer (quantity recovery + algebraic blend + write). A
-            // zero-quantity line writes nothing: no receipt to blend and
-            // the stored cost is unchanged.
             if (increasedQty > 0) {
-              await valueStockReceipt(
+              const valuation = await valueStockReceipt(
                 trx,
                 scope.tenantId,
                 item.productId,
@@ -719,6 +694,14 @@ export class PurchasesWriteCreateService {
                 increasedQty,
                 increasedQty * landedBaseUnitCost,
               );
+              if (valuation.cogsVariance !== 0)
+                negativeStockVariances.push({
+                  productId: item.productId,
+                  productName: item.name,
+                  cogsVariance: valuation.cogsVariance,
+                  branchId,
+                  locationId: itemLocationId,
+                });
             }
             const batchNo = item.batchNumber ? String(item.batchNumber).trim() : '';
             const expiryDate = item.expiryDate ? String(item.expiryDate).trim() : '';
@@ -895,6 +878,20 @@ export class PurchasesWriteCreateService {
           }
 
           await this.accountingPosting.postPurchase(trx, id, auth);
+          if (negativeStockVariances.length > 0) {
+            await this.accountingPosting.postNegativeStockCogsVariance(
+              trx,
+              {
+                sourceType: 'purchase',
+                sourceId: id,
+                docLabel: docNo,
+                items: negativeStockVariances,
+                branchId,
+                locationId,
+              },
+              auth,
+            );
+          }
         }
 
         const repricingInsights = this.buildPurchaseRepricingInsights(

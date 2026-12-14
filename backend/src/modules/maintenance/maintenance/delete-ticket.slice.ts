@@ -117,8 +117,9 @@ export class DeleteTicketSlice {
           moneyDigits,
           createdBy: auth.userId ? Number(auth.userId) : null,
         });
+        let partCogsVariance = 0;
         if (stockValue > 0) {
-          await valueStockReceipt(
+          const valuation = await valueStockReceipt(
             trx,
             scope.tenantId,
             Number(part.product_id),
@@ -126,6 +127,7 @@ export class DeleteTicketSlice {
             returnQty,
             stockValue,
           );
+          partCogsVariance = valuation.cogsVariance;
         }
 
         if (stockValue > 0) {
@@ -147,6 +149,28 @@ export class DeleteTicketSlice {
               { code: '5100', credit: stockValue, description: 'Reverse maintenance part cost on ticket deletion' },
             ],
           );
+          if (partCogsVariance !== 0) {
+            await this.accountingPosting.postNegativeStockCogsVariance(
+              trx,
+              {
+                sourceType: 'maintenance_part_return',
+                sourceId: movement.movementId,
+                docLabel: `MT-${id}`,
+                items: [
+                  {
+                    productId: Number(part.product_id),
+                    productName: part.product_name,
+                    cogsVariance: partCogsVariance,
+                    branchId: targetBranchId,
+                    locationId: targetLocationId,
+                  },
+                ],
+                branchId: targetBranchId,
+                locationId: targetLocationId,
+              },
+              auth,
+            );
+          }
         }
       }
 

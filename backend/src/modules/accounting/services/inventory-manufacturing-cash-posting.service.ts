@@ -17,6 +17,11 @@ import {
   PostInventoryCostRevaluationSlice,
   type PostInventoryCostRevaluationParams,
 } from './inventory-manufacturing-cash-posting/post-inventory-cost-revaluation.slice';
+import {
+  PostNegativeStockCogsVarianceSlice,
+  type NegativeStockVarianceActor,
+  type PostNegativeStockCogsVarianceParams,
+} from './inventory-manufacturing-cash-posting/post-negative-stock-cogs-variance.slice';
 import { DamagedStockFoodWasteSlice } from './inventory-manufacturing-cash-posting/damaged-stock-food-waste.slice';
 import { PostStockCountSlice } from './inventory-manufacturing-cash-posting/post-stock-count.slice';
 import { ServicePostingSlice } from './inventory-manufacturing-cash-posting/service-posting.slice';
@@ -81,6 +86,20 @@ export class InventoryManufacturingCashPostingService {
   private get postInventoryCostRevaluationSlice(): PostInventoryCostRevaluationSlice {
     return (this.postInventoryCostRevaluationSliceInstance ??= new PostInventoryCostRevaluationSlice({
       ensureTenantFoundation: (queryable, auth) => this.ensureTenantFoundation(queryable, auth),
+      getTenantAccountingSettings: (queryable, tenantId) => this.getTenantAccountingSettings(queryable, tenantId),
+      toMoney: (value, digits) => this.toMoney(value, digits),
+      addLine: (lines, next, digits) => this.addLine(lines, next, digits),
+      insertPostedJournal: (queryable, params) => this.insertPostedJournal(queryable, params),
+      resolveSystemAccountByCode: (queryable, tenantId, code) =>
+        this.resolveSystemAccountByCode(queryable, tenantId, code),
+    }));
+  }
+
+  private postNegativeStockCogsVarianceSliceInstance?: PostNegativeStockCogsVarianceSlice;
+  private get postNegativeStockCogsVarianceSlice(): PostNegativeStockCogsVarianceSlice {
+    return (this.postNegativeStockCogsVarianceSliceInstance ??= new PostNegativeStockCogsVarianceSlice({
+      ensureTenantFoundationForScope: (queryable, scope) =>
+        this.accountingTenantFoundation.ensureForScope(queryable, scope),
       getTenantAccountingSettings: (queryable, tenantId) => this.getTenantAccountingSettings(queryable, tenantId),
       toMoney: (value, digits) => this.toMoney(value, digits),
       addLine: (lines, next, digits) => this.addLine(lines, next, digits),
@@ -351,5 +370,13 @@ export class InventoryManufacturingCashPostingService {
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null; delta: number }> {
     return this.postInventoryCostRevaluationSlice.postInventoryCostRevaluation(queryable, params, auth);
+  }
+
+  async postNegativeStockCogsVariance(
+    queryable: DbOrTx,
+    params: PostNegativeStockCogsVarianceParams,
+    actor: NegativeStockVarianceActor,
+  ): Promise<{ posted: boolean; journalEntryId: number | null; totalVariance: number }> {
+    return this.postNegativeStockCogsVarianceSlice.postNegativeStockCogsVariance(queryable, params, actor);
   }
 }

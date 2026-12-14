@@ -76,12 +76,13 @@ async function main(): Promise<void> {
     assert.equal(await storedCost(), 5.5);
     assert.equal(await storedStamp(), stamp.toISOString());
 
-    // Negative pool: -10 @ 5, receive 20 @ 6 -> 7 (algebraic, no clamp).
+    // Negative pool: -10 @ 5, receive 20 @ 6 -> 6 (shortfall settles via cogsVariance +10).
     await setCost(5);
-    await valueStockReceipt(db as any, 't1', 1, 10, 20, 120);
-    assert.equal(await storedCost(), 7);
+    const negVal = await valueStockReceipt(db as any, 't1', 1, 10, 20, 120);
+    assert.equal(await storedCost(), 6);
+    assert.equal(negVal.cogsVariance, 10);
 
-    // Pool-emptying receipt keeps the last booked cost.
+    // Pool-emptying receipt updates cost_price to incoming unit cost (5).
     await setCost(5);
     await valueStockReceipt(db as any, 't1', 1, 0, 10, 50);
     assert.equal(await storedCost(), 5);

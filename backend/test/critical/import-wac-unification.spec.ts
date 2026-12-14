@@ -34,13 +34,13 @@ import {
 } from '../../src/modules/accounting/engines/inventory-valuation.engine';
 
 async function main(): Promise<void> {
-  // The policy change, worked once: -10 @ 5 + 20 @ 6 blends to 7.
-  assert.equal(importWeightedAverageCost(-10, 5, 20, 120), 7);
-  // Still short after the receipt: falls back to the old cost.
-  assert.equal(importWeightedAverageCost(-10, 5, 6, 36), 3.5);
-  // Receipt exactly empties the pool: keeps the old cost.
-  assert.equal(importWeightedAverageCost(-10, 5, 10, 60), 5);
-  // Negative algebraic result on a recovered pool: incoming cost.
+  // Negative-stock COGS variance policy: -10 @ 5 + 20 @ 6 -> surviving pool holds incoming cost 6.
+  assert.equal(importWeightedAverageCost(-10, 5, 20, 120), 6);
+  // Still short after the receipt: keeps the old cost 5.
+  assert.equal(importWeightedAverageCost(-10, 5, 6, 36), 5);
+  // Receipt exactly empties the pool: adopts incoming cost 6.
+  assert.equal(importWeightedAverageCost(-10, 5, 10, 60), 6);
+  // Price drop on a recovered pool: incoming cost 2.
   assert.equal(importWeightedAverageCost(-10, 5, 20, 40), 2);
   // Positive and zero pools are unchanged by the unification.
   assert.equal(importWeightedAverageCost(100, 5, 20, 120), 5.166667);

@@ -1322,7 +1322,7 @@ export class UpdateSaleService {
         }).execute();
       }
 
-      await applyEditedSaleWacReblend(trx, this.accountingPosting, { tenantId: scope.tenantId, roundBookMoney: (v) => roundMoney(v, moneyDigits), restoredByProduct: restoredWacByProduct, deductedByProduct: deductedWacByProduct });
+      await applyEditedSaleWacReblend(trx, this.accountingPosting, { tenantId: scope.tenantId, roundBookMoney: (v) => roundMoney(v, moneyDigits), restoredByProduct: restoredWacByProduct, deductedByProduct: deductedWacByProduct, saleId, docLabel: sale.doc_no || `S-${saleId}`, branchId: sale.branch_id ? Number(sale.branch_id) : null, locationId: sale.location_id ? Number(sale.location_id) : null, auth });
       await this.accountingPosting.postSaleEdit(trx, saleId, auth, editReason, preparedWasteEdit ? { preparedWaste: preparedWasteEdit } : undefined);
 
       if (postCloseEdit && postCloseShiftId) {

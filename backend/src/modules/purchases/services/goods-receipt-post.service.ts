@@ -209,6 +209,13 @@ export class GoodsReceiptPostService {
       }
 
       // 2. Update physical inventory for accepted quantities & write audit movements
+      const negativeStockVariances: Array<{
+        productId: number;
+        productName?: string | null;
+        cogsVariance: number;
+        branchId?: number | null;
+        locationId?: number | null;
+      }> = [];
       for (const line of [...grn.lines].sort((a, b) => Number(a.productId) - Number(b.productId))) {
         const accepted = Number(line.acceptedQty || 0);
         if (accepted > 0) {
@@ -288,7 +295,7 @@ export class GoodsReceiptPostService {
           // blends into the receipt value, so the WAC reflects the true
           // landed cost instead of the bare item cost — the same blend
           // the direct invoice performs at its own receipt.
-          await valueStockReceipt(
+          const valuation = await valueStockReceipt(
             trx,
             scope.tenantId,
             Number(line.productId),
@@ -296,6 +303,15 @@ export class GoodsReceiptPostService {
             accepted,
             accepted * landedUnitCost,
           );
+          if (valuation.cogsVariance !== 0) {
+            negativeStockVariances.push({
+              productId: Number(line.productId),
+              productName: (line as any).productName ?? null,
+              cogsVariance: valuation.cogsVariance,
+              branchId: targetBranchId,
+              locationId: targetLocationId,
+            });
+          }
 
           // INV-SHIPPING-ALLOCATION: the landed line total is the proof
           // the freight reached this line; unit_cost stays the net item
@@ -557,6 +573,21 @@ export class GoodsReceiptPostService {
             },
           ],
         });
+        if (negativeStockVariances.length > 0) {
+          await this.accountingPosting.postNegativeStockCogsVariance(
+            trx,
+            {
+              sourceType: 'goods_receipt',
+              sourceId: grn.id,
+              docLabel: grn.docNo,
+              items: negativeStockVariances,
+              branchId: grnBranchId,
+              locationId: grn.locationId,
+              entryDate,
+            },
+            auth,
+          );
+        }
       }
 
       await trx

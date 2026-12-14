@@ -60,7 +60,6 @@ export function allocateReceiptCostByStockFlow(input: {
   const ordered = [...input.movements].sort((a, b) => a.id - b.id);
   if (
     !Number.isFinite(input.currentStock) ||
-    input.currentStock < -0.0001 ||
     input.receipts.some(
       (r) =>
         !Number.isFinite(r.receivedQty) ||
@@ -73,8 +72,6 @@ export function allocateReceiptCostByStockFlow(input: {
   }
   const remaining = new Map(input.receipts.map((r) => [r.key, 0]));
   let pool = input.currentStock - ordered.reduce((sum, movement) => sum + movement.globalDelta, 0);
-  if (pool < -0.0001) throw new Error('Stock flow cannot be reconciled to current balance');
-  pool = Math.max(0, pool);
   const receiptsByMovement = new Map<number, typeof input.receipts>();
   for (const receipt of input.receipts) {
     const group = receiptsByMovement.get(receipt.movementId) || [];
@@ -83,19 +80,30 @@ export function allocateReceiptCostByStockFlow(input: {
   }
   for (const movement of ordered) {
     if (!Number.isFinite(movement.globalDelta)) throw new Error('Invalid stock movement');
+    const poolBefore = pool;
     if (movement.globalDelta < -0.0001) {
       const consumed = -movement.globalDelta;
-      if (consumed > pool + 0.001) throw new Error('Stock outflow exceeds the weighted-average pool');
-      const survival = pool > 0 ? Math.max(0, 1 - consumed / pool) : 0;
-      for (const [key, qty] of remaining) remaining.set(key, qty * survival);
+      if (poolBefore >= -0.0001) {
+        if (consumed > poolBefore + 0.001) throw new Error('Stock outflow exceeds the weighted-average pool');
+        const survival = poolBefore > 0 ? Math.max(0, 1 - consumed / poolBefore) : 0;
+        for (const [key, qty] of remaining) remaining.set(key, qty * survival);
+      } else {
+        // Pool was already negative before this outflow; no surviving positive layer exists to shrink.
+        for (const [key] of remaining) remaining.set(key, 0);
+      }
     }
     pool += movement.globalDelta;
-    if (pool < -0.001) throw new Error('Weighted-average stock became negative');
+    if (poolBefore >= -0.0001 && pool < -0.001) throw new Error('Weighted-average stock became negative');
+    let remainingShortfall = Math.max(0, -poolBefore);
     for (const receipt of receiptsByMovement.get(movement.id) || []) {
       if (movement.globalDelta <= 0 || receipt.receivedQty > movement.globalDelta + 0.001) {
         throw new Error('Receipt does not match its stock movement');
       }
-      remaining.set(receipt.key, receipt.receivedQty);
+      // Units of this receipt that covered pre-existing negative stock were already sold;
+      // only the positive surviving layer remains in inventory to absorb landed cost.
+      const coveredShortfall = Math.min(receipt.receivedQty, remainingShortfall);
+      remainingShortfall = Math.max(0, remainingShortfall - coveredShortfall);
+      remaining.set(receipt.key, Math.max(0, receipt.receivedQty - coveredShortfall));
     }
   }
   if ([...receiptsByMovement.keys()].some((id) => !ordered.some((movement) => movement.id === id))) {

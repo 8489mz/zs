@@ -639,7 +639,14 @@ export class SalesRestaurantAndSerialsHelper {
         moneyDigits,
       });
 
-      await valueStockReceipt(trx, scope.tenantId, item.productId, fgStockChange.globalAfter, baseShortfall, totalCost);
+      const fgValuation = await valueStockReceipt(
+        trx,
+        scope.tenantId,
+        item.productId,
+        fgStockChange.globalAfter,
+        baseShortfall,
+        totalCost,
+      );
       await trx
         .updateTable('manufacturing_work_orders')
         .set({ completed_at: new Date(), total_cost: totalCost })
@@ -653,6 +660,20 @@ export class SalesRestaurantAndSerialsHelper {
       // journal is a ledger failure.
       if (!posting.journalEntryId && totalCost > 0)
         throw new AppError(`Manufacturing work order ${woId} has no journal entry`, 'LEDGER_POSTING_MISSING', 500);
+      if (fgValuation.cogsVariance !== 0) {
+        await this.accountingPosting.postNegativeStockCogsVariance(
+          trx,
+          {
+            sourceType: 'manufacturing_work_order',
+            sourceId: woId,
+            docLabel: `WO-${woId}`,
+            items: [{ productId: item.productId, cogsVariance: fgValuation.cogsVariance, branchId, locationId }],
+            branchId,
+            locationId,
+          },
+          auth,
+        );
+      }
     }
   }
 

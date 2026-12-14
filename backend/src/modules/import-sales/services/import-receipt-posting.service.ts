@@ -321,6 +321,7 @@ export class ImportReceiptPostingService {
       tenant_id: tenantId, shipment_id: shipmentId, state: 'posted', review_reason: null,
       posted_at: new Date(), created_by: userId,
     }).returning('id').executeTakeFirstOrThrow();
+    const negativeStockVariances: Array<{ productId: number; cogsVariance: number; branchId?: number | null; locationId?: number | null }> = [];
     for (const group of groups) {
       const accountId = accountByProduct.get(group.productId);
       if (!accountId) throw new BadRequestException('حساب الصنف غير صالح');
@@ -353,14 +354,9 @@ export class ImportReceiptPostingService {
           createdBy: userId,
           branchId: null,
         });
-        // globalBefore is a cached product counter. globalAfter is reconciled by the ledger
-        // from locked location balances (including its legacy unassigned-stock policy).
-        // INV-WAC-SINGLE-WRITER: the one writer blends the receipt
-        // through the canonical engine. The product row is locked by
-        // lockStockProducts above, so the writer's read cannot miss
-        // it; id is the global primary key, so the old account_id
-        // predicate on the write was vestigial.
-        await valueStockReceipt(trx, tenantId, group.productId, stock.globalAfter, group.quantity, group.value);
+        // INV-WAC-SINGLE-WRITER: blend via canonical writer on locked product row.
+        const valuation = await valueStockReceipt(trx, tenantId, group.productId, stock.globalAfter, group.quantity, group.value);
+        if (valuation.cogsVariance !== 0) negativeStockVariances.push({ productId: group.productId, cogsVariance: valuation.cogsVariance, branchId: receiptBranchId, locationId: Number(receiptLocationId) });
       }
       if (group.shortageExpense > 0) {
         await trx.insertInto('expenses').values({
@@ -523,11 +519,10 @@ export class ImportReceiptPostingService {
         lines: journalLines,
       });
 
-      await trx.updateTable('import_inventory_receipts')
-        .set({ journal_entry_id: journalEntryId })
-        .where('tenant_id', '=', tenantId)
-        .where('id', '=', receipt.id)
-        .execute();
+      await trx.updateTable('import_inventory_receipts').set({ journal_entry_id: journalEntryId }).where('tenant_id', '=', tenantId).where('id', '=', receipt.id).execute();
+      if (negativeStockVariances.length > 0) {
+        await postingService.postNegativeStockCogsVariance(trx, { sourceType: 'import_inventory_receipt', sourceId: Number(receipt.id), docLabel: `IMP-${shipment.container_number || shipmentId}`, items: negativeStockVariances, branchId: receiptBranchId, locationId: Number(receiptLocationId) }, { tenantId, accountId: tenantId, userId });
+      }
     }
 
     // Consume the folded capitalisations: the receipt journal

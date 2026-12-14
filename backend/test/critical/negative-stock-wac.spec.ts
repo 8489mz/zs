@@ -28,7 +28,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
-import { weightedReceiptCost } from '../../src/modules/accounting/engines/inventory-valuation.engine';
+import {
+  computeWeightedReceiptValuation,
+  weightedReceiptCost,
+} from '../../src/modules/accounting/engines/inventory-valuation.engine';
 import { valueStockReceipt } from '../../src/modules/accounting/inventory-valuation';
 
 async function main() {
@@ -36,20 +39,21 @@ async function main() {
   assert.equal(weightedReceiptCost(100, 5, 20, 120), 5.166667);
   assert.equal(weightedReceiptCost(0, 5, 20, 120), 6);
 
-  // Negative pool, recovered: the economics example above.
-  assert.equal(weightedReceiptCost(-10, 5, 20, 120), 7);
-  // Negative pool, still short, sane price: book value preserved exactly
-  // (-10 * 5 + 36 = -14 for -4 units -> 3.5), so the next recovery blends exactly.
-  assert.equal(weightedReceiptCost(-10, 5, 6, 36), 3.5);
-  // Receipt exactly empties the pool: keep the last booked cost (stored cost is
-  // irrelevant to future blends: 0 * cost == 0).
-  assert.equal(weightedReceiptCost(-10, 5, 10, 60), 5);
-  // Pathological price collapse on a recovered pool: algebraic would be -1, so fall
-  // back to the incoming unit cost instead of storing a negative unit cost.
+  // Negative pool, recovered to positive: shortfall settles via cogsVariance (+10), surviving pool holds incoming cost 6.
+  assert.equal(weightedReceiptCost(-10, 5, 20, 120), 6);
+  assert.equal(computeWeightedReceiptValuation(-10, 5, 20, 120).cogsVariance, 10);
+  // Negative pool, still short: keep beforeCost (5) so GL 1140 == afterQty * beforeCost, settle delivered shortfall (+6).
+  assert.equal(weightedReceiptCost(-10, 5, 6, 36), 5);
+  assert.equal(computeWeightedReceiptValuation(-10, 5, 6, 36).cogsVariance, 6);
+  // Receipt exactly empties the pool: update cost_price to incomingUnitCost (6) and settle full shortfall (+10).
+  assert.equal(weightedReceiptCost(-10, 5, 10, 60), 6);
+  assert.equal(computeWeightedReceiptValuation(-10, 5, 10, 60).cogsVariance, 10);
+  // Price drop on a recovered pool: surviving pool holds incoming cost 2, favorable variance (-30).
   assert.equal(weightedReceiptCost(-10, 5, 20, 40), 2);
-  // Pathological price spike while still short: algebraic would be -17.5, so keep
-  // the last booked cost instead of storing a negative unit cost.
+  assert.equal(computeWeightedReceiptValuation(-10, 5, 20, 40).cogsVariance, -30);
+  // Price spike while still short: keep beforeCost (5), settle delivered shortfall (+90).
   assert.equal(weightedReceiptCost(-10, 5, 6, 120), 5);
+  assert.equal(computeWeightedReceiptValuation(-10, 5, 6, 120).cogsVariance, 90);
 
   // Remaining guards are unchanged: non-finite, negative unit cost, non-positive
   // receipt quantity, negative receipt value all still throw.
@@ -58,7 +62,7 @@ async function main() {
   assert.throws(() => weightedReceiptCost(100, -1, 10, 50), /Invalid inventory valuation inputs/);
   assert.throws(() => weightedReceiptCost(NaN, 5, 10, 50), /Invalid inventory valuation inputs/);
 
-  // PGlite gate: valueStockReceipt after overselling no longer throws.
+  // PGlite gate: valueStockReceipt after overselling updates cost_price and returns cogsVariance.
   const pg = new PGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
@@ -66,25 +70,26 @@ async function main() {
       CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, cost_price numeric);
       INSERT INTO products VALUES (1, 't1', 5), (2, 't1', 5);
     `);
-    // Stock -5 at WAC 5, return 8 units at original cost 6: beforeQty -5, new WAC
-    // (-25 + 48) / 3 = 7.666667. Before this package this call threw.
-    await valueStockReceipt(db, 't1', 1, 3, 8, 48);
+    // Stock -5 at WAC 5, receipt 8 units at 6 (value 48): afterQty +3, newCost 6, cogsVariance +5.
+    const val1 = await valueStockReceipt(db, 't1', 1, 3, 8, 48);
     const afterReturn = await db
       .selectFrom('products')
       .select('cost_price')
       .where('id', '=', 1)
       .where('tenant_id', '=', 't1')
       .executeTakeFirstOrThrow();
-    assert.equal(Number(afterReturn.cost_price), 7.666667);
-    // Exact-empty pool through the integrated path: stock -8, receipt 8, keep 5.
-    await valueStockReceipt(db, 't1', 2, 0, 8, 48);
+    assert.equal(Number(afterReturn.cost_price), 6);
+    assert.equal(val1.cogsVariance, 5);
+    // Exact-empty pool through the integrated path: stock -8 @ 5, receipt 8 @ 6 -> newCost 6, cogsVariance +8.
+    const val2 = await valueStockReceipt(db, 't1', 2, 0, 8, 48);
     const afterEmpty = await db
       .selectFrom('products')
       .select('cost_price')
       .where('id', '=', 2)
       .where('tenant_id', '=', 't1')
       .executeTakeFirstOrThrow();
-    assert.equal(Number(afterEmpty.cost_price), 5);
+    assert.equal(Number(afterEmpty.cost_price), 6);
+    assert.equal(val2.cogsVariance, 8);
   } finally {
     await db.destroy();
   }
