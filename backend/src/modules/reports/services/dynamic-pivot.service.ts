@@ -32,6 +32,36 @@ export class DynamicPivotService {
     let records: Array<Record<string, any>> = [];
 
     if (dto.dataset === 'sales') {
+      const schemaFlags = (
+        await sql<{ has_vfr: boolean; has_sp: boolean }>`
+          SELECT
+            (to_regclass('public.van_field_returns') IS NOT NULL) AS has_vfr,
+            (to_regclass('public.sale_payments') IS NOT NULL) AS has_sp
+        `.execute(this.db)
+      ).rows[0];
+      const hasVanFieldReturns = Boolean(schemaFlags?.has_vfr);
+      const hasSalePayments = Boolean(schemaFlags?.has_sp);
+
+      const paymentTypeExpr = hasSalePayments
+        ? sql<string>`coalesce((
+            select case
+              when count(distinct sp.payment_channel) > 1 then 'mixed'
+              when count(distinct sp.payment_channel) = 1 and coalesce(sum(sp.amount), 0) < greatest(0, s.total - coalesce(s.store_credit_used, 0)) then 'mixed'
+              when count(distinct sp.payment_channel) = 1 then max(sp.payment_channel)
+              else null
+            end
+            from sale_payments sp
+            where sp.tenant_id = s.tenant_id and sp.sale_id = s.id
+          ), s.payment_type)`
+        : sql<string>`s.payment_type`;
+
+      const paidAmountExpr = hasSalePayments
+        ? sql<number>`coalesce((
+            select sum(sp.amount) from sale_payments sp
+            where sp.tenant_id = s.tenant_id and sp.sale_id = s.id
+          ), s.paid_amount, 0)`
+        : sql<number>`COALESCE(s.paid_amount, 0)`;
+
       const needsItemLevel =
         dto.rowDimension === 'category' ||
         dto.colDimension === 'category' ||
@@ -39,6 +69,74 @@ export class DynamicPivotService {
         dto.colDimension === 'product';
 
       if (needsItemLevel) {
+        const vanItemReturnAmountExpr = hasVanFieldReturns
+          ? sql<number>`coalesce((
+              select sum(
+                coalesce(nullif(it->>'qty', '')::numeric, 0)
+                * coalesce(
+                    nullif(it->>'unitPrice', '')::numeric,
+                    case when si.qty > 0 then coalesce(si.net_line_total, si.line_total) / si.qty else 0 end
+                  )
+                * case when coalesce(s.total, 0) > 0 then greatest(0, 1 - coalesce(s.tax_amount, 0) / s.total) else 1 end
+              )
+              from van_field_returns vfr
+              cross join lateral jsonb_array_elements(
+                case when jsonb_typeof(vfr.items_json) = 'array' then vfr.items_json else '[]'::jsonb end
+              ) as it
+              where vfr.tenant_id = si.tenant_id
+                and vfr.status = 'approved'
+                and vfr.sale_id = s.id
+                and (
+                  nullif(it->>'saleItemId', '')::bigint = si.id
+                  or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id)
+                )
+            ), 0)`
+          : sql<number>`0`;
+
+        const vanItemReturnProfitExpr = hasVanFieldReturns
+          ? sql<number>`coalesce((
+              select sum(
+                coalesce(nullif(it->>'qty', '')::numeric, 0)
+                * (
+                    coalesce(
+                      nullif(it->>'unitPrice', '')::numeric,
+                      case when si.qty > 0 then coalesce(si.net_line_total, si.line_total) / si.qty else 0 end
+                    )
+                    * case when coalesce(s.total, 0) > 0 then greatest(0, 1 - coalesce(s.tax_amount, 0) / s.total) else 1 end
+                    - coalesce(nullif(it->>'costPrice', '')::numeric, si.cost_price, 0)
+                  )
+              )
+              from van_field_returns vfr
+              cross join lateral jsonb_array_elements(
+                case when jsonb_typeof(vfr.items_json) = 'array' then vfr.items_json else '[]'::jsonb end
+              ) as it
+              where vfr.tenant_id = si.tenant_id
+                and vfr.status = 'approved'
+                and vfr.sale_id = s.id
+                and (
+                  nullif(it->>'saleItemId', '')::bigint = si.id
+                  or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id)
+                )
+            ), 0)`
+          : sql<number>`0`;
+
+        const vanItemReturnQtyExpr = hasVanFieldReturns
+          ? sql<number>`coalesce((
+              select sum(coalesce(nullif(it->>'qty', '')::numeric, 0))
+              from van_field_returns vfr
+              cross join lateral jsonb_array_elements(
+                case when jsonb_typeof(vfr.items_json) = 'array' then vfr.items_json else '[]'::jsonb end
+              ) as it
+              where vfr.tenant_id = si.tenant_id
+                and vfr.status = 'approved'
+                and vfr.sale_id = s.id
+                and (
+                  nullif(it->>'saleItemId', '')::bigint = si.id
+                  or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id)
+                )
+            ), 0)`
+          : sql<number>`0`;
+
         // Query at sale item level
         let query = (this.db as any)
           .selectFrom('sale_items as si')
@@ -48,7 +146,7 @@ export class DynamicPivotService {
           .leftJoin('products as p', (j: any) =>
             j.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'),
           )
-          .leftJoin('categories as cat', (j: any) =>
+          .leftJoin('product_categories as cat', (j: any) =>
             j.onRef('cat.id', '=', 'p.category_id').onRef('cat.tenant_id', '=', 'p.tenant_id'),
           )
           .leftJoin('branches as b', (j: any) =>
@@ -76,7 +174,7 @@ export class DynamicPivotService {
             'u.display_name as rep',
             's.delivery_rep_id as delivery_rep',
             'dr.name as delivery_rep_name',
-            's.payment_type as payment_type',
+            paymentTypeExpr.as('payment_type'),
             'p.name as product',
             'cat.name as category',
             sql<number>`(coalesce(si.net_line_total, si.line_total) - coalesce((
@@ -84,19 +182,23 @@ export class DynamicPivotService {
               from return_items ri join return_documents rd
                 on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id
               where ri.tenant_id = si.tenant_id and ri.sale_item_id = si.id
-                and rd.return_type = 'sale' and rd.invoice_id = s.id), 0))`.as('total_amount'),
+                and rd.return_type = 'sale' and rd.invoice_id = s.id), 0) - ${vanItemReturnAmountExpr})`.as(
+              'total_amount',
+            ),
             sql<number>`(coalesce(si.net_line_total, si.line_total) - coalesce(si.cost_price, 0) * si.qty
               - coalesce((select sum(ri.line_total - coalesce(ri.allocated_tax, 0) -
                 ri.qty * coalesce(ri.cost_price, si.cost_price, 0))
                 from return_items ri join return_documents rd
                   on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id
                 where ri.tenant_id = si.tenant_id and ri.sale_item_id = si.id
-                  and rd.return_type = 'sale' and rd.invoice_id = s.id), 0))`.as('net_profit'),
+                  and rd.return_type = 'sale' and rd.invoice_id = s.id), 0) - ${vanItemReturnProfitExpr})`.as(
+              'net_profit',
+            ),
             sql<number>`(si.qty - coalesce((select sum(ri.qty)
               from return_items ri join return_documents rd
                 on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id
               where ri.tenant_id = si.tenant_id and ri.sale_item_id = si.id
-                and rd.return_type = 'sale' and rd.invoice_id = s.id), 0))`.as('quantity'),
+                and rd.return_type = 'sale' and rd.invoice_id = s.id), 0) - ${vanItemReturnQtyExpr})`.as('quantity'),
           ])
           .where('s.tenant_id', '=', tenantId)
           .where('si.tenant_id', '=', tenantId)
@@ -116,6 +218,35 @@ export class DynamicPivotService {
             'التقرير يحتوي على أكثر من 10,000 سجل؛ يرجى تضييق الفترة حتى لا تظهر نتائج جزئية.',
           );
       } else {
+        const vanHeaderReturnTotalExpr = hasVanFieldReturns
+          ? sql<number>`coalesce((select sum(vfr.total_amount) from van_field_returns vfr where vfr.tenant_id = s.tenant_id and vfr.status = 'approved' and vfr.sale_id = s.id), 0)`
+          : sql<number>`0`;
+        const vanHeaderReturnNetExpr = hasVanFieldReturns
+          ? sql<number>`coalesce((
+              select sum(
+                vfr.total_amount - case when coalesce(s.total, 0) > 0 then least(vfr.total_amount, vfr.total_amount * coalesce(s.tax_amount, 0) / s.total) else 0 end
+              )
+              from van_field_returns vfr
+              where vfr.tenant_id = s.tenant_id and vfr.status = 'approved' and vfr.sale_id = s.id
+            ), 0)`
+          : sql<number>`0`;
+        const vanHeaderReturnCogsExpr = hasVanFieldReturns
+          ? sql<number>`coalesce((
+              select sum(
+                coalesce(nullif(it->>'qty', '')::numeric, 0)
+                * coalesce(nullif(it->>'unitMultiplier', '')::numeric, 1)
+                * coalesce(nullif(it->>'costPrice', '')::numeric, si2.cost_price, p2.cost_price, 0)
+              )
+              from van_field_returns vfr
+              cross join lateral jsonb_array_elements(
+                case when jsonb_typeof(vfr.items_json) = 'array' then vfr.items_json else '[]'::jsonb end
+              ) as it
+              left join sale_items si2 on si2.id = nullif(it->>'saleItemId', '')::bigint and si2.tenant_id = vfr.tenant_id
+              left join products p2 on p2.id = nullif(it->>'productId', '')::bigint and p2.tenant_id = vfr.tenant_id
+              where vfr.tenant_id = s.tenant_id and vfr.status = 'approved' and vfr.sale_id = s.id
+            ), 0)`
+          : sql<number>`0`;
+
         // Query at sale header level
         let query = this.db
           .selectFrom('sales as s')
@@ -141,23 +272,22 @@ export class DynamicPivotService {
             'u.display_name as rep',
             's.delivery_rep_id as delivery_rep',
             'dr.name as delivery_rep_name',
-            's.payment_type as payment_type',
+            paymentTypeExpr.as('payment_type'),
             's.order_type as order_type',
             's.status as status',
-            sql<number>`(s.total - coalesce((select sum(rd.total) from return_documents rd where rd.tenant_id = s.tenant_id and rd.return_type = 'sale' and rd.invoice_id = s.id), 0))`.as(
+            sql<number>`(s.total - coalesce((select sum(rd.total) from return_documents rd where rd.tenant_id = s.tenant_id and rd.return_type = 'sale' and rd.invoice_id = s.id), 0) - ${vanHeaderReturnTotalExpr})`.as(
               'total_amount',
             ),
-            sql<number>`COALESCE(s.paid_amount, 0)`.as('paid_amount'),
-            sql<number>`(s.total - coalesce(s.tax_amount, 0) - coalesce(s.delivery_fee, 0) - coalesce(s.tip_amount, 0)
+            paidAmountExpr.as('paid_amount'),
+            sql<number>`(s.total - coalesce(s.tax_amount, 0) - case when s.delivery_fee_mode = 'store_fleet' then 0 else coalesce(s.delivery_fee, 0) end - coalesce(s.tip_amount, 0)
               - coalesce((select sum(si.qty * coalesce(si.cost_price, 0))
                  from sale_items si where si.tenant_id = s.tenant_id and si.sale_id = s.id), 0)
               - coalesce((select sum(ri.line_total - coalesce(ri.allocated_tax, 0) -
                 ri.qty * coalesce(ri.cost_price, 0))
                 from return_documents rd join return_items ri
                   on ri.return_document_id = rd.id and ri.tenant_id = rd.tenant_id
-                where rd.tenant_id = s.tenant_id and rd.return_type = 'sale' and rd.invoice_id = s.id), 0))`.as(
-              'net_profit',
-            ),
+                where rd.tenant_id = s.tenant_id and rd.return_type = 'sale' and rd.invoice_id = s.id), 0)
+              - (${vanHeaderReturnNetExpr} - ${vanHeaderReturnCogsExpr}))`.as('net_profit'),
             sql<number>`1`.as('quantity'),
           ])
           .where('s.tenant_id', '=', tenantId)
@@ -217,7 +347,7 @@ export class DynamicPivotService {
         .innerJoin('products as p', (j: any) =>
           j.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
         )
-        .leftJoin('categories as cat', (j: any) =>
+        .leftJoin('product_categories as cat', (j: any) =>
           j.onRef('cat.id', '=', 'p.category_id').onRef('cat.tenant_id', '=', 'p.tenant_id'),
         )
         .leftJoin('stock_locations as loc', (j: any) =>
@@ -253,7 +383,8 @@ export class DynamicPivotService {
           sql<number>`0`.as('net_profit'),
           sql<number>`1`.as('quantity'),
         ])
-        .where('e.tenant_id', '=', tenantId);
+        .where('e.tenant_id', '=', tenantId)
+        .where(sql<boolean>`NULLIF(to_jsonb(e)->>'cancelled_at', '') IS NULL`);
 
       if (dto.dateFrom) query = query.where('e.expense_date', '>=', new Date(dto.dateFrom));
       if (dto.dateTo) {

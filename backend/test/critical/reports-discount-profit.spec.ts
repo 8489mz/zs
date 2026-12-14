@@ -510,10 +510,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // 6. Rep targets VERIFY-ONLY (problem 18): the month actuals sum posted
-  // sales by delivery_rep_id — the POS sale stamped with the rep by the F7
-  // attribution fix (S2 180 + S3 90) counts; the rep-NULL sales do not.
-  // Target 1000 -> actual 270 -> achievement 27.
+  // 6. Rep targets: the month actuals sum posted sales by delivery_rep_id
+  // (S2 180 + S3 90 = 270) NET of sales returns on those invoices (R1 = 45
+  // on S2) -> actual 225 -> achievement 22.5%. Rep-NULL sales do not count.
   {
     const { pg, db } = await makeDb();
     try {
@@ -523,8 +522,8 @@ async function main(): Promise<void> {
       const rep1 = (rows as Array<Record<string, unknown>>).find((r) => r.repId === 1);
       assert.ok(rep1, 'rep 1 row present');
       assert.equal(rep1.targetAmount, 1000);
-      assert.equal(rep1.actualSales, 270);
-      assert.equal(rep1.achievementRate, 27);
+      assert.equal(rep1.actualSales, 225);
+      assert.equal(rep1.achievementRate, 22.5);
       const rep2 = (rows as Array<Record<string, unknown>>).find((r) => r.repId === 2);
       assert.ok(rep2, 'rep 2 row present');
       assert.equal(rep2.actualSales, 0);

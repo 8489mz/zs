@@ -60,6 +60,7 @@ export type SummaryTotals = {
   storeFleetTotal?: number;
   storeFleetCourierShare?: number;
   storeFleetCommissionRate?: number;
+  tipsTotal?: number;
 };
 
 type TopProductAccumulatorRow = {
@@ -80,13 +81,13 @@ type SummaryReturnRow = {
 
 type SummaryMoneyRow = {
   total?: string | number | null;
-  // Invoice-level discount granted on a posted sale (sales.discount).
-  // Only sales rows carry it; summed into salesDiscountsTotal.
   discount?: string | number | null;
+  tip_amount?: string | number | null;
 };
 
 type SummaryExpenseRow = {
   amount?: string | number | null;
+  cancelled_at?: string | Date | null;
 };
 
 type SummaryOperatingMaterialsRow = {
@@ -155,9 +156,12 @@ export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTot
   const merchandiseSalesTotal = toMoney(totals.salesTotal);
   const servicesTotal = toMoney(totals.servicesTotal);
   const revenueTotal = toMoney(merchandiseSalesTotal + servicesTotal);
-  // Recognise revenue net of output VAT and the net (excluding VAT) returned sales.
-  // The merchandise sales/return totals remain gross for invoice reconciliation.
-  const salesNetOfTax = toMoney(revenueTotal - Number(totals.salesTaxTotal || 0));
+  // Recognise revenue net of output VAT, pass-through liabilities (2115 freelance
+  // courier delivery & 2147 employee tips), and net returned sales (post-sale.ts parity).
+  const freelanceDeliveryLiability = toMoney(totals.freelanceTotal || 0);
+  const tipsLiability = toMoney(totals.tipsTotal || 0);
+  const passThroughLiabilities = toMoney(freelanceDeliveryLiability + tipsLiability);
+  const salesNetOfTax = toMoney(revenueTotal - Number(totals.salesTaxTotal || 0) - passThroughLiabilities);
   const returnedNetOfTax = toMoney(totals.salesReturnsTotal - Number(totals.salesReturnTaxTotal || 0));
   const netSales = toMoney(salesNetOfTax - returnedNetOfTax);
   const netPurchases = toMoney(totals.purchasesTotal - totals.purchaseReturnsTotal);
@@ -243,6 +247,7 @@ export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTot
       storeFleetCourierShare: totals.storeFleetCourierShare ?? 0,
       commissionRate: totals.storeFleetCommissionRate ?? 0,
     },
+    tips: { total: tipsLiability },
   };
 }
 
@@ -282,6 +287,9 @@ export function buildNetProfitLines(summary: Record<string, any>): {
   const tax = summary.tax ?? {};
   const revenue = Number(sales.total ?? 0) + Number(sales.servicesTotal ?? 0);
   const salesTaxTotal = Number(tax.salesTaxTotal ?? 0);
+  const passThroughLiabilities = toMoney(
+    Number(summary.delivery?.freelanceTotal ?? 0) + Number(summary.tips?.total ?? 0),
+  );
   const returnsNetOfTax = Number(tax.returnsNetOfTax ?? 0);
   // Informational only — already netted inside revenue.
   const discountsTotal = Number(returns.discountsTotal ?? 0);
@@ -310,7 +318,9 @@ export function buildNetProfitLines(summary: Record<string, any>): {
     // The chain the spec pins: every line above reconciles to the
     // final figure; discounts are excluded by design (see above).
     reconciliation: {
-      expectedNetOperatingProfit: revenue - salesTaxTotal - returnsNetOfTax - cogs - expensesTotal,
+      expectedNetOperatingProfit: toMoney(
+        revenue - salesTaxTotal - passThroughLiabilities - returnsNetOfTax - cogs - expensesTotal,
+      ),
       netOperatingProfit,
       recordedExpensesTotal,
       operatingMaterialsTotal,
@@ -385,10 +395,11 @@ export function buildReportSummaryPayload(args: {
     totalsOverride?.operatingMaterialsTotal != null
       ? toMoney(totalsOverride.operatingMaterialsTotal)
       : sumMoney(operatingMaterialsRows, (row) => row.total_cost);
+  const activeExpensesRows = expensesRows.filter((row) => !row.cancelled_at);
   const expensesTotal =
     totalsOverride?.expensesTotal != null
       ? toMoney(totalsOverride.expensesTotal)
-      : toMoney(sumMoney(expensesRows, (row) => row.amount) + operatingMaterialsTotal);
+      : toMoney(sumMoney(activeExpensesRows, (row) => row.amount) + operatingMaterialsTotal);
   const salesReturnsTotal =
     totalsOverride?.salesReturnsTotal != null
       ? toMoney(totalsOverride.salesReturnsTotal)
@@ -475,6 +486,10 @@ export function buildReportSummaryPayload(args: {
 
   const deliveryTotal = toMoney(freelanceTotal + storeFleetTotal);
   const deliveryCount = freelanceCount + storeFleetCount;
+  const tipsTotal =
+    totalsOverride?.tipsTotal != null
+      ? toMoney(totalsOverride.tipsTotal)
+      : sumMoney(salesRows, (row) => row.tip_amount);
 
   return {
     ...buildCommercialSummary(
@@ -482,7 +497,7 @@ export function buildReportSummaryPayload(args: {
         salesCount: countsOverride?.salesCount ?? salesRows.length,
         servicesCount: countsOverride?.servicesCount ?? servicesRows.length,
         purchasesCount: countsOverride?.purchasesCount ?? purchasesRows.length,
-        expensesCount: countsOverride?.expensesCount ?? expensesRows.length,
+        expensesCount: countsOverride?.expensesCount ?? activeExpensesRows.length,
         returnsCount: countsOverride?.returnsCount ?? returnsRows.length,
         salesReturnCount: countsOverride?.salesReturnCount ?? splitReturns.sales.length,
         purchaseReturnCount: countsOverride?.purchaseReturnCount ?? splitReturns.purchases.length,
@@ -511,6 +526,7 @@ export function buildReportSummaryPayload(args: {
         storeFleetTotal,
         storeFleetCourierShare,
         storeFleetCommissionRate: commissionRate,
+        tipsTotal,
       },
     ),
     topProducts: topProductsOverride != null ? topProductsOverride : buildTopProducts(saleItemsRows, topProductsLimit),
@@ -587,6 +603,9 @@ export async function buildReportSummaryAggregates(args: {
             sql<number>`coalesce(sum(delivery_fee) filter (where ${freelanceCondition}), 0)`.as('freelance_total'),
             sql<number>`count(*) filter (where ${storeFleetCondition})`.as('store_fleet_count'),
             sql<number>`coalesce(sum(delivery_fee) filter (where ${storeFleetCondition}), 0)`.as('store_fleet_total'),
+            sql<number>`coalesce(sum(coalesce(nullif(to_jsonb(sales)->>'tip_amount', '')::numeric, 0)), 0)`.as(
+              'tips_total',
+            ),
           ])
           .where('status', '=', 'posted')
           .where('created_at', '>=', fromDate)
@@ -625,6 +644,7 @@ export async function buildReportSummaryAggregates(args: {
     db
       .selectFrom('expenses')
       .select([sql<number>`count(*)`.as('expenses_count'), sql<number>`coalesce(sum(amount), 0)`.as('expenses_total')])
+      .where(sql<boolean>`nullif(to_jsonb(expenses)->>'cancelled_at', '') is null`)
       .where('expense_date', '>=', fromDate)
       .where('expense_date', '<=', toDate)
       .where(buildTenantPredicate(tenantId)),
@@ -884,6 +904,7 @@ export async function buildReportSummaryAggregates(args: {
     freelanceTotal: Number(salesAggRow?.freelance_total || 0),
     storeFleetCount: Number(salesAggRow?.store_fleet_count || 0),
     storeFleetTotal: Number(salesAggRow?.store_fleet_total || 0),
+    tipsTotal: Number(salesAggRow?.tips_total || 0),
   };
 
   return { countsOverride, totalsOverride, cogsOverride, topProductsOverride };

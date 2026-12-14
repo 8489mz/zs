@@ -132,10 +132,10 @@ export class ReportsService {
     if (typeof (this.db.selectFrom('sales')).groupBy !== 'function') {
       // INV-VAN-PROFIT-REP-REPORTING: rep filter on the sales query (row path mirrors the aggregate path).
       // F13: the discounted-only filter mirrors it on the same queries.
-      const salesQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(this.db.selectFrom('sales').select(['id', 'total', 'tax_amount', 'discount', 'delivery_fee', 'delivery_fee_mode', 'delivery_rep_id', 'branch_id', 'location_id', 'created_by', 'created_at']).where('status', '=', 'posted').where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query), query), query);
+      const salesQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(this.db.selectFrom('sales').select(['id', 'total', 'tax_amount', 'discount', 'delivery_fee', 'delivery_fee_mode', 'tip_amount', 'delivery_rep_id', 'branch_id', 'location_id', 'created_by', 'created_at']).where('status', '=', 'posted').where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query), query), query);
       const purchasesQuery = applyReportScopeFilter(this.db.selectFrom('purchases').select(['id', 'total', 'branch_id', 'location_id', 'created_by', 'created_at']).where('status', '=', 'posted').where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query);
       const servicesQuery = applyReportScopeFilter((this.db as any).selectFrom('services').select(['id', 'amount as total', 'branch_id', 'location_id', 'created_by', 'service_date as created_at']).where('is_active', '=', true).where('service_date', '>=', fromDate!).where('service_date', '<=', toDate!).where(this.tenantPredicate(auth)), query);
-      const expensesQuery = applyReportScopeFilter(this.db.selectFrom('expenses').select(['id', 'amount', 'branch_id', 'location_id', 'created_by', 'expense_date']).where('expense_date', '>=', fromDate).where('expense_date', '<=', toDate).where(this.tenantPredicate(auth)), query);
+      const expensesQuery = applyReportScopeFilter(this.db.selectFrom('expenses').select(['id', 'amount', 'branch_id', 'location_id', 'created_by', 'expense_date']).where(sql<boolean>`nullif(to_jsonb(expenses)->>'cancelled_at', '') is null`).where('expense_date', '>=', fromDate).where('expense_date', '<=', toDate).where(this.tenantPredicate(auth)), query);
       const returnsQuery = applyDiscountedOnlyReturnsFilter(applyDeliveryRepReturnsFilter(applyReportScopeFilter(this.db.selectFrom('return_documents').select(['id', 'return_type', 'total', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query), query), query);
       const treasuryQuery = applyReportScopeFilter(this.db.selectFrom('treasury_transactions').select(['amount', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query);
       const saleItemsQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(this.db.selectFrom('sale_items as si').innerJoin('sales as s', (join) => join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id')).select(['si.product_id', 'si.product_name', 'si.qty', 'si.line_total', 'si.cost_price', 'si.unit_multiplier', 's.branch_id', 's.location_id', 's.created_by', 's.created_at']).where('s.status', '=', 'posted').where('s.created_at', '>=', fromDate).where('s.created_at', '<=', toDate).where(this.tenantPredicate(auth, 's')).where(this.tenantPredicate(auth, 'si')), query, 's'), query, 's'), query, 's');
@@ -190,7 +190,7 @@ export class ReportsService {
           purchasesRows: purchasesRows,
           returnsRows: returnsRows,
           returnedSaleItemsRows: returnedSaleItemsRows,
-          timezone,
+          timezone, deliveryFeeMode,
         }),
         netSalesTotal: rowPayload.sales.netSales,
         netPurchasesTotal: rowPayload.purchases.netPurchases,
@@ -222,12 +222,7 @@ export class ReportsService {
     // card totals. (timezone is the tenant zone resolved at the top
     // of this method.)
     const dayComponents = await buildSalesPurchasesSeriesComponents({
-      db: this.db,
-      query,
-      fromDate,
-      toDate,
-      tenantId: this.scope(auth).tenantId,
-      timezone,
+      db: this.db, query, fromDate, toDate, tenantId: this.scope(auth).tenantId, timezone, deliveryFeeMode,
     });
     const payload = buildReportSummaryPayload({
       countsOverride: aggregates.countsOverride,

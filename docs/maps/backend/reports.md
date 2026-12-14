@@ -17,11 +17,11 @@
 
 ## Kysely / SQL Table Footprint
 - **Writes (2):** `custom_bi_pivot_reports`, `daily_commercial_rollups`
-- **Reads (35):** `cashier_shifts`[FIN], `customer_ledger`[FIN], `sales`[FIN], `supplier_ledger`[FIN], `treasury_transactions`[FIN], `audit_logs`, `branches`, `categories`, `custom_bi_pivot_reports`, `customers`, `daily_commercial_rollups`, `delivery_representatives`, `expenses`, `manufacturing_bom_lines`, `manufacturing_boms`, `pos_modifier_options`, `product_categories`, `product_location_stock`, `product_offers`, `products`, `purchases`, `restaurant_food_waste_logs`, `return_documents`, `return_items` *(+11 more)*
+- **Reads (34):** `cashier_shifts`[FIN], `customer_ledger`[FIN], `sales`[FIN], `supplier_ledger`[FIN], `treasury_transactions`[FIN], `audit_logs`, `branches`, `custom_bi_pivot_reports`, `customers`, `daily_commercial_rollups`, `delivery_representatives`, `expenses`, `manufacturing_bom_lines`, `manufacturing_boms`, `pos_modifier_options`, `product_categories`, `product_location_stock`, `product_offers`, `products`, `purchases`, `restaurant_food_waste_logs`, `return_documents`, `return_items`, `sale_items` *(+10 more)*
 
 ## Module Neighbors
 - **Outbound (1):** `accounting` (18)
 - **Inbound (2):** `delivery-reps` (1), `sales` (1)
 
-## Linked Critical Tests (27)
-- `api-versioning.spec.ts`, `audit-search-arabic-normalization.spec.ts`, `category-1a-money-dates.spec.ts`, `customer-supplier-statements.spec.ts`, `dashboard-payment-breakdown.spec.ts`, `manager-dashboard-services-profit.spec.ts`, `operational-flows.spec.ts`, `operational-rounders-book-digits.spec.ts`, `reports-audit-logs-pagination.spec.ts`, `reports-business-timezone.spec.ts`, `reports-customer-balances.spec.ts`, `reports-dashboard-trends.spec.ts` *(+15 more)*
+## Linked Critical Tests (28)
+- `api-versioning.spec.ts`, `audit-search-arabic-normalization.spec.ts`, `category-1a-money-dates.spec.ts`, `customer-supplier-statements.spec.ts`, `dashboard-payment-breakdown.spec.ts`, `manager-dashboard-services-profit.spec.ts`, `operational-flows.spec.ts`, `operational-rounders-book-digits.spec.ts`, `reporting-gl-parity-pack3.spec.ts`, `reports-audit-logs-pagination.spec.ts`, `reports-business-timezone.spec.ts`, `reports-customer-balances.spec.ts` *(+16 more)*

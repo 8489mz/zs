@@ -116,6 +116,52 @@ export class VatDeclarationService {
     return result.rows[0] || { total: 0, tax: 0, missing: 0 };
   }
 
+  private async vanFieldReturnTaxTotals(
+    auth: AuthContext,
+    from: Date,
+    to: Date,
+    bookDigits: MoneyDigits,
+  ): Promise<{ total: number; tax: number }> {
+    const tenantId = requireTenantScope(auth).tenantId;
+    const reg = await sql<{ tbl: string | null }>`
+      select to_regclass('public.van_field_returns')::text as tbl
+    `.execute(this.db);
+    if (!reg.rows[0]?.tbl) return { total: 0, tax: 0 };
+
+    // Approved van_field_returns never write into return_documents (zero overlap)
+    // and post GL output-VAT reversal in postVanFieldReturn as:
+    //   returnTax = roundMoney(min(amount, amount * (sale.tax_amount / sale.total)), bookDigits)
+    const rows = (
+      await sql<{
+        total_amount: number | string;
+        sale_total: number | string | null;
+        sale_tax_amount: number | string | null;
+      }>`
+        select vfr.total_amount, s.total as sale_total, s.tax_amount as sale_tax_amount
+        from van_field_returns vfr
+        left join sales s on s.id = vfr.sale_id and s.tenant_id = vfr.tenant_id
+        where vfr.tenant_id = ${tenantId}
+          and vfr.status = 'approved'
+          and coalesce(vfr.approved_at, vfr.created_at) >= ${from}
+          and coalesce(vfr.approved_at, vfr.created_at) < ${to}
+      `.execute(this.db)
+    ).rows;
+
+    let total = 0;
+    let tax = 0;
+    for (const row of rows) {
+      const amt = this.roundCurrency(Number(row.total_amount || 0), bookDigits);
+      if (!(amt > 0)) continue;
+      const saleTotal = Number(row.sale_total || 0);
+      const saleTax = Number(row.sale_tax_amount || 0);
+      const rowTax =
+        saleTax > 0 && saleTotal > 0 ? this.roundCurrency(Math.min(amt, amt * (saleTax / saleTotal)), bookDigits) : 0;
+      total = this.roundCurrency(total + amt, bookDigits);
+      tax = this.roundCurrency(tax + rowTax, bookDigits);
+    }
+    return { total, tax };
+  }
+
   async getDeclaration(query: VatDeclarationQueryDto, auth: AuthContext) {
     const scope = this.tenantScope(auth);
     const now = new Date();
@@ -168,6 +214,7 @@ export class VatDeclarationService {
       .executeTakeFirst();
 
     const salesReturns = await this.returnTaxTotals(auth, 'sale', fromDate, toDate);
+    const vanFieldReturns = await this.vanFieldReturnTaxTotals(auth, fromDate, toDate, bookDigits);
 
     // 3. Purchases query
     const purchaseStats = await this.db
@@ -196,8 +243,9 @@ export class VatDeclarationService {
       .executeTakeFirst();
 
     const purchaseReturns = await this.returnTaxTotals(auth, 'purchase', fromDate, toDate);
-    const salesReturnsTax = this.roundCurrency(Number(salesReturns.tax), bookDigits);
-    const salesReturnsBase = this.roundCurrency(Number(salesReturns.total) - salesReturnsTax, bookDigits);
+    const salesReturnsGross = this.roundCurrency(Number(salesReturns.total) + vanFieldReturns.total, bookDigits);
+    const salesReturnsTax = this.roundCurrency(Number(salesReturns.tax) + vanFieldReturns.tax, bookDigits);
+    const salesReturnsBase = this.roundCurrency(salesReturnsGross - salesReturnsTax, bookDigits);
     const purchaseReturnsTax = this.roundCurrency(Number(purchaseReturns.tax), bookDigits);
     const purchaseReturnsBase = this.roundCurrency(Number(purchaseReturns.total) - purchaseReturnsTax, bookDigits);
 

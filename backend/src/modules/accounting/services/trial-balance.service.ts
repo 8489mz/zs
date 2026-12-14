@@ -4,6 +4,7 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { getTenantTimezone, tenantDayEndInstant, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 import { tenantBaseCurrency } from '../accounting-currency';
 import { currencyMoneyDigits } from '../engines/money-minor-units.engine';
 import { buildTrialBalance, TrialBalanceReportData } from '../engines/trial-balance.engine';
@@ -30,9 +31,15 @@ export class TrialBalanceService {
     // engine — without this the engine's digits = 2 default applies and
     // the live page stays 2dp on a 3dp book. Fail-closed on a base
     // currency / settings mismatch, like the other D1 read paths.
-    const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
-    const targetDate = params.asOfDate ? new Date(params.asOfDate) : new Date();
-    targetDate.setHours(23, 59, 59, 999);
+    const [baseCurrency, timeZone] = await Promise.all([
+      tenantBaseCurrency(this.db, tenantId),
+      getTenantTimezone(this.db, tenantId),
+    ]);
+    const digits = currencyMoneyDigits(baseCurrency);
+    const asOfDay = params.asOfDate
+      ? String(params.asOfDate).trim().slice(0, 10)
+      : todayTenantDate(timeZone, new Date());
+    const targetExclusive = new Date(tenantDayEndInstant(asOfDay, timeZone).getTime() + 1);
 
     // 1. Every account of the tenant, including inactive ones that may carry
     // historical posted balances and zero-balance accounts (the engine
@@ -56,7 +63,7 @@ export class TrialBalanceService {
       .where('je.tenant_id', '=', tenantId)
       .where('jel.tenant_id', '=', tenantId)
       .where('je.status', '=', 'posted')
-      .where('je.entry_date', '<=', targetDate)
+      .where('je.entry_date', '<', targetExclusive)
       .groupBy('jel.account_id');
 
     if (params.branchId) {
@@ -80,7 +87,7 @@ export class TrialBalanceService {
         .where('je.tenant_id', '=', tenantId)
         .where('jel.tenant_id', '=', tenantId)
         .where('je.status', '=', 'posted')
-        .where('je.entry_date', '<=', targetDate)
+        .where('je.entry_date', '<', targetExclusive)
         .where('jel.account_id', '=', Number(receivableAccount.id))
         .where('jel.partner_type', '=', 'customer');
       if (params.branchId) {
@@ -93,11 +100,8 @@ export class TrialBalanceService {
       };
     }
 
-    const y = targetDate.getFullYear();
-    const m = String(targetDate.getMonth() + 1).padStart(2, '0');
-    const d = String(targetDate.getDate()).padStart(2, '0');
     return buildTrialBalance(
-      `${y}-${m}-${d}`,
+      asOfDay,
       accounts.map((acc) => ({
         id: Number(acc.id),
         code: String(acc.code),

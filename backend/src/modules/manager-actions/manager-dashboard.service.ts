@@ -101,7 +101,16 @@ export class ManagerDashboardService {
     // the sales report and 701.51 on the dashboard. Services carry no
     // COGS, so the same amount flows into gross and net profit.
     const servicesTotal = m(n(servicesLast30?.total));
-    const netSales = m(salesTotal + servicesTotal - salesTax - salesReturnsTotal + returnedTax);
+    const isStoreFleetDefault = String(settingsMap.deliveryFeeMode || '').trim() === 'store_fleet';
+    // Exclude pass-through liabilities (2115 freelance courier delivery & 2147 employee tips)
+    // from netSales and profit so ManagerDashboardService matches post-sale.ts & reportSummary.
+    const freelanceDelivery = m(
+      n(salesLast30?.delivery_freelance) + (isStoreFleetDefault ? 0 : n(salesLast30?.delivery_null)),
+    );
+    const tipsTotal = m(n(salesLast30?.tips));
+    const netSales = m(
+      salesTotal + servicesTotal - salesTax - freelanceDelivery - tipsTotal - salesReturnsTotal + returnedTax,
+    );
     const cogs = m(profitRows.reduce((total, row) => total + n(row.cost), 0));
     const grossProfit = m(netSales - cogs);
     const expenses = m(n(expensesLast30?.total) + n(issuedMaterialsLast30?.total));
@@ -167,6 +176,13 @@ export class ManagerDashboardService {
         sql<number>`count(*)`.as('count'),
         sql<number>`coalesce(sum(total), 0)`.as('total'),
         sql<number>`coalesce(sum(tax_amount), 0)`.as('tax'),
+        sql<number>`coalesce(sum(case when coalesce(nullif(to_jsonb(sales)->>'delivery_fee', '')::numeric, 0) > 0 and nullif(to_jsonb(sales)->>'delivery_fee_mode', '') = 'freelance_courier' then coalesce(nullif(to_jsonb(sales)->>'delivery_fee', '')::numeric, 0) else 0 end), 0)`.as(
+          'delivery_freelance',
+        ),
+        sql<number>`coalesce(sum(case when coalesce(nullif(to_jsonb(sales)->>'delivery_fee', '')::numeric, 0) > 0 and nullif(to_jsonb(sales)->>'delivery_fee_mode', '') is null then coalesce(nullif(to_jsonb(sales)->>'delivery_fee', '')::numeric, 0) else 0 end), 0)`.as(
+          'delivery_null',
+        ),
+        sql<number>`coalesce(sum(coalesce(nullif(to_jsonb(sales)->>'tip_amount', '')::numeric, 0)), 0)`.as('tips'),
       ])
       .where('status', '=', 'posted')
       .where('created_at', '>=', from)
@@ -188,6 +204,7 @@ export class ManagerDashboardService {
     return this.db
       .selectFrom('expenses')
       .select(sql<number>`coalesce(sum(amount), 0)`.as('total'))
+      .where(sql<boolean>`NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL`)
       .where('expense_date', '>=', from)
       .where('expense_date', '<', to)
       .where(this.tenantClause(tenantId))

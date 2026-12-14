@@ -64,6 +64,35 @@ export class SalesQueryService {
     // summary totals follow the filter by construction.
     const dateRange = resolveTenantDayRange(query?.from ?? query?.dateFrom, query?.to ?? query?.dateTo, tenantTz);
 
+    const hasSalePaymentsTable = Boolean(
+      (await sql<{ tbl: string | null }>`SELECT to_regclass('public.sale_payments')::text AS tbl`.execute(this.db))
+        .rows[0]?.tbl,
+    );
+
+    const postedCashExpr = hasSalePaymentsTable
+      ? sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' THEN CASE WHEN sp_agg.sale_id IS NOT NULL THEN COALESCE(sp_agg.cash_amount, 0) WHEN s.payment_type = 'cash' OR s.payment_channel = 'cash' THEN s.total ELSE 0 END ELSE 0 END) OVER(), 0)`
+      : sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' AND (s.payment_type = 'cash' OR s.payment_channel = 'cash') THEN s.total ELSE 0 END) OVER(), 0)`;
+    const postedCreditExpr = hasSalePaymentsTable
+      ? sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' THEN CASE WHEN sp_agg.sale_id IS NOT NULL THEN GREATEST(0, s.total - COALESCE(s.store_credit_used, 0) - COALESCE(sp_agg.paid_total, 0)) WHEN s.payment_type = 'credit' OR s.payment_channel = 'credit' THEN GREATEST(0, s.total - COALESCE(s.paid_amount, 0) - COALESCE(s.store_credit_used, 0)) ELSE 0 END ELSE 0 END) OVER(), 0)`
+      : sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' AND (s.payment_type = 'credit' OR s.payment_channel = 'credit') THEN GREATEST(0, s.total - COALESCE(s.paid_amount, 0) - COALESCE(s.store_credit_used, 0)) ELSE 0 END) OVER(), 0)`;
+    const postedInstapayExpr = hasSalePaymentsTable
+      ? sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' THEN CASE WHEN sp_agg.sale_id IS NOT NULL THEN COALESCE(sp_agg.instapay_amount, 0) WHEN s.payment_channel IN ('instapay', 'bank_transfer') OR s.payment_type = 'instapay' THEN s.total ELSE 0 END ELSE 0 END) OVER(), 0)`
+      : sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' AND (s.payment_channel IN ('instapay', 'bank_transfer') OR s.payment_type = 'instapay') THEN s.total ELSE 0 END) OVER(), 0)`;
+
+    const spAggSubquery = this.db
+      .selectFrom('sale_payments')
+      .select([
+        'sale_id',
+        sql<number>`COALESCE(SUM(amount), 0)`.as('paid_total'),
+        sql<number>`COALESCE(SUM(CASE WHEN payment_channel = 'cash' THEN amount ELSE 0 END), 0)`.as('cash_amount'),
+        sql<number>`COALESCE(SUM(CASE WHEN payment_channel IN ('instapay', 'bank_transfer') THEN amount ELSE 0 END), 0)`.as(
+          'instapay_amount',
+        ),
+      ])
+      .where('tenant_id', '=', tenantId)
+      .groupBy('sale_id')
+      .as('sp_agg');
+
     let qb = this.db
       .selectFrom('sales as s')
       .leftJoin('customers as c', (j) => j.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'))
@@ -75,6 +104,7 @@ export class SalesQueryService {
       .leftJoin('delivery_representatives as dr', (j) =>
         j.onRef('dr.id', '=', 's.delivery_rep_id').onRef('dr.tenant_id', '=', 's.tenant_id'),
       )
+      .$if(hasSalePaymentsTable, (q) => q.leftJoin(spAggSubquery, (j) => j.onRef('sp_agg.sale_id', '=', 's.id')))
       .select([
         's.id',
         's.doc_no',
@@ -121,23 +151,19 @@ export class SalesQueryService {
         's.delivery_status',
         's.delivery_fee_mode',
         sql<number>`COUNT(*) OVER()`.as('total_count'),
-        sql<number>`COALESCE(SUM(s.total) OVER(), 0)`.as('agg_total_sales'),
-        sql<number>`COALESCE(SUM(CASE WHEN s.payment_type = 'cash' OR s.payment_channel = 'cash' THEN s.total ELSE 0 END) OVER(), 0)`.as(
-          'agg_cash_total',
+        sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' THEN s.total ELSE 0 END) OVER(), 0)`.as(
+          'agg_total_sales',
         ),
-        sql<number>`COALESCE(SUM(CASE WHEN s.payment_type = 'credit' OR s.payment_channel = 'credit' THEN s.total ELSE 0 END) OVER(), 0)`.as(
-          'agg_credit_total',
-        ),
-        sql<number>`COALESCE(SUM(CASE WHEN s.payment_channel IN ('instapay', 'bank_transfer') OR s.payment_type = 'instapay' THEN s.total ELSE 0 END) OVER(), 0)`.as(
-          'agg_instapay_total',
-        ),
+        postedCashExpr.as('agg_cash_total'),
+        postedCreditExpr.as('agg_credit_total'),
+        postedInstapayExpr.as('agg_instapay_total'),
         sql<number>`COALESCE(SUM(CASE WHEN s.status = 'cancelled' THEN 1 ELSE 0 END) OVER(), 0)`.as(
           'agg_cancelled_count',
         ),
-        sql<number>`COALESCE(SUM(CASE WHEN DATE(s.created_at AT TIME ZONE ${tenantTz}) = ${todayKey} THEN 1 ELSE 0 END) OVER(), 0)`.as(
+        sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' AND DATE(s.created_at AT TIME ZONE ${tenantTz}) = ${todayKey} THEN 1 ELSE 0 END) OVER(), 0)`.as(
           'agg_today_sales_count',
         ),
-        sql<number>`COALESCE(SUM(CASE WHEN DATE(s.created_at AT TIME ZONE ${tenantTz}) = ${todayKey} THEN s.total ELSE 0 END) OVER(), 0)`.as(
+        sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' AND DATE(s.created_at AT TIME ZONE ${tenantTz}) = ${todayKey} THEN s.total ELSE 0 END) OVER(), 0)`.as(
           'agg_today_sales_total',
         ),
       ])

@@ -23,5 +23,5 @@
 - **Outbound (0):** none
 - **Inbound (1):** `settings` (2)
 
-## Linked Critical Tests (6)
-- `ai-knowledge-agent.spec.ts`, `api-versioning.spec.ts`, `copilot-live-answers.spec.ts`, `copilot-top-seller.spec.ts`, `dto-tail-core.spec.ts`, `p0a-mfa-ai-settings-boundaries.spec.ts`
+## Linked Critical Tests (7)
+- `ai-knowledge-agent.spec.ts`, `api-versioning.spec.ts`, `copilot-live-answers.spec.ts`, `copilot-top-seller.spec.ts`, `dto-tail-core.spec.ts`, `p0a-mfa-ai-settings-boundaries.spec.ts`, `reporting-gl-parity-pack3.spec.ts`

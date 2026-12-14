@@ -11,7 +11,11 @@ import {
   InventoryValueQueryDto,
   ReceivablesPayablesQueryDto,
 } from '../dto/accounting.dto';
-import { nextAccountingDay } from '../engines/accounting-date.engine';
+import {
+  getTenantTimezone,
+  tenantDayEndInstant,
+  tenantDayStartInstant,
+} from '../../../common/utils/tenant-timezone.util';
 
 /**
  * AccountingReportsService — slice S6 of the accounting split.
@@ -63,12 +67,34 @@ export class AccountingReportsService {
     this.toMoney = deps.toMoney;
   }
 
+  private resolveStartBound(raw: string | undefined, timeZone: string): Date | null {
+    if (!raw) return null;
+    const trimmed = String(raw).trim();
+    if (!trimmed) return null;
+    return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? tenantDayStartInstant(trimmed, timeZone) : new Date(trimmed);
+  }
+
+  private resolveExclusiveEndBound(raw: string | undefined, timeZone: string): Date | null {
+    if (!raw) return null;
+    const trimmed = String(raw).trim();
+    if (!trimmed) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      return new Date(tenantDayEndInstant(trimmed, timeZone).getTime() + 1);
+    }
+    return new Date(new Date(trimmed).getTime() + 1);
+  }
+
   async getFinancialSummary(filters: FinancialSummaryQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     this.assertAccountingAccess(auth);
-    const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, String(auth.tenantId || '')));
+    const tenantId = String(auth.tenantId || '');
+    const [baseCurrency, timeZone] = await Promise.all([
+      tenantBaseCurrency(this.db, tenantId),
+      getTenantTimezone(this.db, tenantId),
+    ]);
+    const digits = currencyMoneyDigits(baseCurrency);
 
-    const dateFrom = filters.date_from ? new Date(filters.date_from) : null;
-    const dateTo = filters.date_to ? new Date(filters.date_to) : null;
+    const dateFrom = this.resolveStartBound(filters.date_from, timeZone);
+    const dateToExclusive = this.resolveExclusiveEndBound(filters.date_to, timeZone);
     const branchId = Number(filters.branch_id || 0) > 0 ? Number(filters.branch_id) : null;
     const locationId = Number(filters.location_id || 0) > 0 ? Number(filters.location_id) : null;
 
@@ -85,6 +111,7 @@ export class AccountingReportsService {
         'a.name_ar as account_name_ar',
         'a.account_type as account_type',
         'a.account_group as account_group',
+        sql<boolean>`COALESCE((to_jsonb(a)->>'is_cash_bank')::boolean, false)`.as('is_cash_bank'),
         'je.source_type as source_type',
         sql<number>`COALESCE(SUM(l.debit), 0)`.as('debit'),
         sql<number>`COALESCE(SUM(l.credit), 0)`.as('credit'),
@@ -97,8 +124,8 @@ export class AccountingReportsService {
     if (dateFrom) {
       query = query.where('je.entry_date', '>=', dateFrom);
     }
-    if (dateTo) {
-      query = query.where('je.entry_date', '<', nextAccountingDay(dateTo));
+    if (dateToExclusive) {
+      query = query.where('je.entry_date', '<', dateToExclusive);
     }
     if (branchId) {
       query = query.where('je.branch_id', '=', branchId);
@@ -108,7 +135,14 @@ export class AccountingReportsService {
     }
 
     const rows = await query
-      .groupBy(['a.code', 'a.name_ar', 'a.account_type', 'a.account_group', 'je.source_type'])
+      .groupBy([
+        'a.code',
+        'a.name_ar',
+        'a.account_type',
+        'a.account_group',
+        sql`COALESCE((to_jsonb(a)->>'is_cash_bank')::boolean, false)`,
+        'je.source_type',
+      ])
       .execute();
 
     const REVENUE_CODES = ['4100', '4200'];
@@ -176,7 +210,7 @@ export class AccountingReportsService {
         expenseBreakdown.set(code, current);
       }
 
-      if (this.inCodes(code, CASH_BANK_CODES) || accountGroup === 'cash_bank') {
+      if (Boolean(row.is_cash_bank) || this.inCodes(code, CASH_BANK_CODES) || accountGroup === 'cash_bank') {
         cashDebits = this.toMoney(cashDebits + Math.max(0, debit), digits);
         cashCredits = this.toMoney(cashCredits + Math.max(0, credit), digits);
         const movement = this.toMoney(debit - credit, digits);
@@ -237,8 +271,13 @@ export class AccountingReportsService {
     auth: AuthContext,
   ): Promise<Record<string, unknown>> {
     this.assertAccountingAccess(auth);
-    const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, String(auth.tenantId || '')));
-    const dateTo = filters.date_to ? new Date(filters.date_to) : null;
+    const tenantId = String(auth.tenantId || '');
+    const [baseCurrency, timeZone] = await Promise.all([
+      tenantBaseCurrency(this.db, tenantId),
+      getTenantTimezone(this.db, tenantId),
+    ]);
+    const digits = currencyMoneyDigits(baseCurrency);
+    const dateToExclusive = this.resolveExclusiveEndBound(filters.date_to, timeZone);
     const branchId = Number(filters.branch_id || 0) > 0 ? Number(filters.branch_id) : null;
     const locationId = Number(filters.location_id || 0) > 0 ? Number(filters.location_id) : null;
     const showZero =
@@ -246,7 +285,7 @@ export class AccountingReportsService {
         .trim()
         .toLowerCase() === 'true';
 
-    if (!dateTo && !branchId && !locationId) {
+    if (!dateToExclusive && !branchId && !locationId) {
       const [customers, suppliers, customerLastRows, supplierLastRows] = await Promise.all([
         this.db
           .selectFrom('customers')
@@ -347,9 +386,9 @@ export class AccountingReportsService {
       ])
       .where(this.tenantPredicate(auth));
 
-    if (dateTo) {
-      customerLedgerQuery = customerLedgerQuery.where('created_at', '<', nextAccountingDay(dateTo));
-      supplierLedgerQuery = supplierLedgerQuery.where('created_at', '<', nextAccountingDay(dateTo));
+    if (dateToExclusive) {
+      customerLedgerQuery = customerLedgerQuery.where('created_at', '<', dateToExclusive);
+      supplierLedgerQuery = supplierLedgerQuery.where('created_at', '<', dateToExclusive);
     }
     if (branchId) {
       customerLedgerQuery = customerLedgerQuery.where('branch_id', '=', branchId);
@@ -432,9 +471,14 @@ export class AccountingReportsService {
 
   async getCashMovement(filters: CashMovementQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     this.assertAccountingAccess(auth);
-    const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, String(auth.tenantId || '')));
-    const dateFrom = filters.date_from ? new Date(filters.date_from) : null;
-    const dateTo = filters.date_to ? new Date(filters.date_to) : null;
+    const tenantId = String(auth.tenantId || '');
+    const [baseCurrency, timeZone] = await Promise.all([
+      tenantBaseCurrency(this.db, tenantId),
+      getTenantTimezone(this.db, tenantId),
+    ]);
+    const digits = currencyMoneyDigits(baseCurrency);
+    const dateFrom = this.resolveStartBound(filters.date_from, timeZone);
+    const dateToExclusive = this.resolveExclusiveEndBound(filters.date_to, timeZone);
     const branchId = Number(filters.branch_id || 0) > 0 ? Number(filters.branch_id) : null;
     const locationId = Number(filters.location_id || 0) > 0 ? Number(filters.location_id) : null;
 
@@ -456,10 +500,12 @@ export class AccountingReportsService {
       .where('je.status', '=', 'posted')
       .where(this.tenantPredicate(auth, 'je'))
       .where(this.tenantPredicate(auth, 'l'))
-      .where('a.code', 'in', ['1110', '1120']);
+      .where(
+        sql<boolean>`CASE WHEN to_jsonb(a) ? 'is_cash_bank' THEN COALESCE((to_jsonb(a)->>'is_cash_bank')::boolean, false) ELSE a.code IN ('1110', '1120') END`,
+      );
 
     if (dateFrom) query = query.where('je.entry_date', '>=', dateFrom);
-    if (dateTo) query = query.where('je.entry_date', '<', nextAccountingDay(dateTo));
+    if (dateToExclusive) query = query.where('je.entry_date', '<', dateToExclusive);
     if (branchId) query = query.where('je.branch_id', '=', branchId);
     if (locationId) query = query.where('je.location_id', '=', locationId);
 
@@ -680,11 +726,14 @@ export class AccountingReportsService {
       .where('e.status', '=', 'posted')
       .where('l.cost_center_id', '=', costCenterId);
 
-    if (filters?.fromDate) {
-      query = query.where('e.entry_date', '>=', new Date(filters.fromDate));
+    const timeZone = await getTenantTimezone(this.db, scope.tenantId);
+    const fromBound = this.resolveStartBound(filters?.fromDate, timeZone);
+    const toExclusive = this.resolveExclusiveEndBound(filters?.toDate, timeZone);
+    if (fromBound) {
+      query = query.where('e.entry_date', '>=', fromBound);
     }
-    if (filters?.toDate) {
-      query = query.where('e.entry_date', '<', nextAccountingDay(filters.toDate));
+    if (toExclusive) {
+      query = query.where('e.entry_date', '<', toExclusive);
     }
 
     const lines = await query.orderBy('e.entry_date', 'desc').execute();

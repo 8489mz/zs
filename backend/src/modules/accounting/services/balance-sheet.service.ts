@@ -3,8 +3,8 @@ import { Kysely, sql } from 'kysely';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import { getTenantTimezone, tenantDayEndInstant, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 import { tenantBaseCurrency } from '../accounting-currency';
-import { resolveBusinessDateKey } from '../engines/accounting-date.engine';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../engines/money-minor-units.engine';
 
 export interface BalanceSheetAccountRow {
@@ -76,23 +76,20 @@ export class BalanceSheetService {
     const tenantId = auth.tenantId;
     // Book digits resolved on the caller's handle (P2 pattern): every
     // amount below is rounded at the tenant's minor-unit precision.
-    const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, String(tenantId)));
+    const [baseCurrency, timeZone] = await Promise.all([
+      tenantBaseCurrency(this.db, String(tenantId)),
+      getTenantTimezone(this.db, String(tenantId)),
+    ]);
+    const digits = currencyMoneyDigits(baseCurrency);
     const unit = 10 ** -digits;
-    // The as-of day is the caller's day, or the tenant-local business day when
-    // no date is given -- never the UTC day. The query bound below still ends
-    // the day at host-local 23:59:59, as before; only the day key changes.
-    const asOfDay = params.asOfDate
-      ? String(params.asOfDate).slice(0, 10)
-      : await resolveBusinessDateKey(this.db, String(tenantId), new Date());
-    const targetDate = new Date(`${asOfDay}T00:00:00.000Z`);
-    targetDate.setHours(23, 59, 59, 999);
+    // Resolve both as-of and compare cutoffs in the tenant's business timezone
+    // so balance-sheet day boundaries match reportSummary and GL financial summary.
+    const asOfDay = params.asOfDate ? String(params.asOfDate).slice(0, 10) : todayTenantDate(timeZone, new Date());
+    const targetExclusive = new Date(tenantDayEndInstant(asOfDay, timeZone).getTime() + 1);
 
     const hasCompare = !!params.compareDate;
-    let compareDate: Date | null = null;
-    if (hasCompare) {
-      compareDate = new Date(params.compareDate!);
-      compareDate.setHours(23, 59, 59, 999);
-    }
+    const compareDay = hasCompare ? String(params.compareDate).slice(0, 10) : null;
+    const compareExclusive = compareDay ? new Date(tenantDayEndInstant(compareDay, timeZone).getTime() + 1) : null;
 
     // 1. Fetch all accounting accounts (including inactive ones that may carry historical posted balances)
     const accounts = await (this.db as any)
@@ -114,7 +111,7 @@ export class BalanceSheetService {
       .where('je.tenant_id', '=', tenantId)
       .where('jel.tenant_id', '=', tenantId)
       .where('je.status', '=', 'posted')
-      .where('je.entry_date', '<=', targetDate)
+      .where('je.entry_date', '<', targetExclusive)
       .groupBy('jel.account_id');
 
     if (params.branchId) {
@@ -132,7 +129,7 @@ export class BalanceSheetService {
 
     // 3. Fetch comparative sums if requested
     const compareBalanceByAccountId = new Map<number, { debit: number; credit: number }>();
-    if (hasCompare && compareDate) {
+    if (hasCompare && compareExclusive) {
       let compQuery = (this.db as any)
         .selectFrom('journal_entry_lines as jel')
         .innerJoin('journal_entries as je', 'je.id', 'jel.journal_entry_id')
@@ -144,7 +141,7 @@ export class BalanceSheetService {
         .where('je.tenant_id', '=', tenantId)
         .where('jel.tenant_id', '=', tenantId)
         .where('je.status', '=', 'posted')
-        .where('je.entry_date', '<=', compareDate)
+        .where('je.entry_date', '<', compareExclusive)
         .groupBy('jel.account_id');
 
       if (params.branchId) {

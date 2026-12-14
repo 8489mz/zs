@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 39 (20) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 6 | 22 (19) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 20 | 203 (105) |
+| `sales` | 6 | 32 (20) | 6 | 20 | 206 (105) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 13 | 62 (33) |
 | `journal_entries` | 1 | 16 (6) | 3 | 15 | 193 (74) |
 | `journal_entry_lines` | 1 | 5 (3) | 3 | 7 | 67 (35) |
@@ -216,7 +216,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/submit-field-return.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-routes/van-routes-supervisor.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-routes/van-routes-visits.slice.ts` | 5 | select, join |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-targets.service.ts` | 2 | select |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-targets.service.ts` | 4 | select, join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/get-active-trip.service.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 1 | select |
@@ -270,7 +270,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-serializer/eta-serializer.service.ts` | 1 | select |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-submission/eta-signature-bridge.service.ts` | 1 | select |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-submission/eta-submission.service.ts` | 1 | select |
-| `modules/tax-integration` | `backend/src/modules/tax-integration/services/vat-declaration/vat-declaration.service.ts` | 1 | select |
+| `modules/tax-integration` | `backend/src/modules/tax-integration/services/vat-declaration/vat-declaration.service.ts` | 2 | select, raw-sql |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-phase2.service.ts` | 1 | select |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-submission.service.ts` | 2 | select |
 | `modules/tenant-subscription` | `backend/src/modules/tenant-subscription/tenant-subscription.service.ts` | 1 | select |

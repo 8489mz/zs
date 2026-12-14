@@ -166,11 +166,12 @@ export class DailyCommercialRollupService {
       returnedCogsQuery = returnedCogsQuery.where('rd.branch_id', '=', branchId);
     }
 
-    // 4. Expenses Aggregate
+    // 4. Expenses Aggregate (exclude cancelled expenses so operational rollup matches GL)
     let expensesQuery = this.db
       .selectFrom('expenses')
       .select(sql<number>`COALESCE(SUM(amount), 0)`.as('expenses_total'))
       .where('tenant_id', '=', tenantId)
+      .where(sql<boolean>`NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL`)
       .where('expense_date', '>=', startOfDay)
       .where('expense_date', '<=', endOfDay);
 

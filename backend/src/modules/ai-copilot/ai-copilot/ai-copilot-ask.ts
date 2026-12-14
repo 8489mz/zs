@@ -197,11 +197,12 @@ export class AiCopilotAsk {
     }
 
     try {
-      // Expenses today & month
+      // Expenses today & month (exclude cancelled expenses so copilot matches GL)
       const expToday = await sql<{ total: number }>`
         SELECT COALESCE(SUM(amount), 0) as total
         FROM expenses
         WHERE tenant_id = ${tenantId}
+          AND NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL
           AND expense_date >= ${startOfToday}
           AND expense_date <= ${endOfToday}
       `.execute(this.db);
@@ -211,6 +212,7 @@ export class AiCopilotAsk {
         SELECT COALESCE(SUM(amount), 0) as total
         FROM expenses
         WHERE tenant_id = ${tenantId}
+          AND NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL
           AND expense_date >= ${thirtyDaysAgo}
       `.execute(this.db);
       monthExpenses = Number(expMonth.rows[0]?.total || 0);
@@ -219,6 +221,7 @@ export class AiCopilotAsk {
         SELECT title, amount
         FROM expenses
         WHERE tenant_id = ${tenantId}
+          AND NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL
         ORDER BY id DESC
         LIMIT 3
       `.execute(this.db);

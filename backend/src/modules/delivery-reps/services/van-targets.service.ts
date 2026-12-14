@@ -175,6 +175,7 @@ export class VanTargetsService {
       .selectFrom('expenses')
       .select(['amount', 'note'])
       .where('tenant_id', '=', tenantId)
+      .where(sql<boolean>`NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL`)
       .where('note', 'like', `%[REP_COMM:%:${month}]%`)
       .execute();
 
@@ -280,6 +281,74 @@ export class VanTargetsService {
     return this.getRepTarget(tenantId, repId, periodMonth);
   }
 
+  private async getRepSalesReturnsMap(
+    tenantId: string,
+    startOfMonth: Date,
+    endOfMonth: Date,
+    repId?: number,
+  ): Promise<Map<number, number>> {
+    const returnsMap = new Map<number, number>();
+    const flags = (
+      await sql<{ has_rd: boolean; has_vfr: boolean }>`
+        SELECT
+          (to_regclass('public.return_documents') IS NOT NULL) AS has_rd,
+          (to_regclass('public.van_field_returns') IS NOT NULL) AS has_vfr
+      `.execute(this.db)
+    ).rows[0];
+
+    if (flags?.has_rd) {
+      let rdQuery = this.anyDb
+        .selectFrom('return_documents as rd')
+        .innerJoin('sales as s', (j: any) =>
+          j.onRef('s.id', '=', 'rd.invoice_id').onRef('s.tenant_id', '=', 'rd.tenant_id'),
+        )
+        .select([
+          's.delivery_rep_id as rep_id',
+          sql<number>`coalesce(sum(cast(rd.total as numeric)), 0)`.as('returns_total'),
+        ])
+        .where('rd.tenant_id', '=', tenantId)
+        .where('rd.return_type', '=', 'sale')
+        .where('rd.created_at', '>=', startOfMonth)
+        .where('rd.created_at', '<=', endOfMonth)
+        .where(sql<boolean>`s.delivery_rep_id is not null`);
+      if (repId != null) {
+        rdQuery = rdQuery.where('s.delivery_rep_id', '=', repId);
+      }
+      const rdRows = await rdQuery.groupBy('s.delivery_rep_id').execute();
+      for (const row of rdRows || []) {
+        const id = Number(row.rep_id || 0);
+        if (id > 0) returnsMap.set(id, (returnsMap.get(id) || 0) + Number(row.returns_total || 0));
+      }
+    }
+
+    if (flags?.has_vfr) {
+      let vfrQuery = this.anyDb
+        .selectFrom('van_field_returns as vfr')
+        .leftJoin('sales as s', (j: any) =>
+          j.onRef('s.id', '=', 'vfr.sale_id').onRef('s.tenant_id', '=', 'vfr.tenant_id'),
+        )
+        .select([
+          sql<number>`coalesce(vfr.rep_id, s.delivery_rep_id)`.as('rep_id'),
+          sql<number>`coalesce(sum(cast(vfr.total_amount as numeric)), 0)`.as('returns_total'),
+        ])
+        .where('vfr.tenant_id', '=', tenantId)
+        .where('vfr.status', '=', 'approved')
+        .where(sql<boolean>`coalesce(vfr.approved_at, vfr.created_at) >= ${startOfMonth}`)
+        .where(sql<boolean>`coalesce(vfr.approved_at, vfr.created_at) <= ${endOfMonth}`)
+        .where(sql<boolean>`coalesce(vfr.rep_id, s.delivery_rep_id) is not null`);
+      if (repId != null) {
+        vfrQuery = vfrQuery.where(sql<boolean>`coalesce(vfr.rep_id, s.delivery_rep_id) = ${repId}`);
+      }
+      const vfrRows = await vfrQuery.groupBy(sql`coalesce(vfr.rep_id, s.delivery_rep_id)`).execute();
+      for (const row of vfrRows || []) {
+        const id = Number(row.rep_id || 0);
+        if (id > 0) returnsMap.set(id, (returnsMap.get(id) || 0) + Number(row.returns_total || 0));
+      }
+    }
+
+    return returnsMap;
+  }
+
   /**
    * Gets computed target & commission metrics for a representative.
    */
@@ -315,16 +384,19 @@ export class VanTargetsService {
         ? Number(targetRow.visits_target)
         : null;
 
-    const salesMtdRow = await this.anyDb
-      .selectFrom('sales')
-      .select([sql<number>`coalesce(sum(cast(total as numeric)), 0)`.as('total_mtd')])
-      .where('delivery_rep_id', '=', repId)
-      .where('tenant_id', '=', tenantId)
-      .where('status', '=', 'posted')
-      .where('created_at', '>=', startOfMonth)
-      .where('created_at', '<=', endOfMonth)
-      .executeTakeFirst();
-    const actualSalesMtd = Number(salesMtdRow?.total_mtd || 0);
+    const [salesMtdRow, repReturnsMap] = await Promise.all([
+      this.anyDb
+        .selectFrom('sales')
+        .select([sql<number>`coalesce(sum(cast(total as numeric)), 0)`.as('total_mtd')])
+        .where('delivery_rep_id', '=', repId)
+        .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'posted')
+        .where('created_at', '>=', startOfMonth)
+        .where('created_at', '<=', endOfMonth)
+        .executeTakeFirst(),
+      this.getRepSalesReturnsMap(tenantId, startOfMonth, endOfMonth, repId),
+    ]);
+    const actualSalesMtd = Math.max(0, Number(salesMtdRow?.total_mtd || 0) - (repReturnsMap.get(repId) || 0));
 
     const collectionsMtdRow = await this.anyDb
       .selectFrom('van_sales_trips')
@@ -458,16 +530,19 @@ export class VanTargetsService {
       });
     }
 
-    const salesMtd = await this.anyDb
-      .selectFrom('sales')
-      .select(['delivery_rep_id', sql<number>`coalesce(sum(cast(total as numeric)), 0)`.as('total_mtd')])
-      .where('tenant_id', '=', tenantId)
-      .where('status', '=', 'posted')
-      .where('created_at', '>=', startOfMonth)
-      .where('created_at', '<=', endOfMonth)
-      .where(sql<boolean>`delivery_rep_id is not null`)
-      .groupBy('delivery_rep_id')
-      .execute();
+    const [salesMtd, returnsMap] = await Promise.all([
+      this.anyDb
+        .selectFrom('sales')
+        .select(['delivery_rep_id', sql<number>`coalesce(sum(cast(total as numeric)), 0)`.as('total_mtd')])
+        .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'posted')
+        .where('created_at', '>=', startOfMonth)
+        .where('created_at', '<=', endOfMonth)
+        .where(sql<boolean>`delivery_rep_id is not null`)
+        .groupBy('delivery_rep_id')
+        .execute(),
+      this.getRepSalesReturnsMap(tenantId, startOfMonth, endOfMonth),
+    ]);
     const salesMap = new Map<number, number>();
     for (const s of salesMtd) salesMap.set(Number(s.delivery_rep_id), Number(s.total_mtd || 0));
 
@@ -526,7 +601,7 @@ export class VanTargetsService {
       const targetAmount = repTargetInfo?.targetAmount || 0;
       const collectionTarget = repTargetInfo?.collectionTarget ?? null;
       const visitsTarget = repTargetInfo?.visitsTarget ?? null;
-      const actualSales = salesMap.get(repId) || 0;
+      const actualSales = Math.max(0, (salesMap.get(repId) || 0) - (returnsMap.get(repId) || 0));
       const actualCollections = collectionsMap.get(repId) || 0;
       const actualVisits = visitsMap.get(repId) || 0;
 

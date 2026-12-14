@@ -512,6 +512,7 @@
     "test/critical/owner-alerts-smart-stock-integration.spec.ts",
     "test/critical/p0-financial-period-wac-stock-hardening.spec.ts",
     "test/critical/negative-stock-cogs-variance.spec.ts",
+    "test/critical/reporting-gl-parity-pack3.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts"
   ]
 }

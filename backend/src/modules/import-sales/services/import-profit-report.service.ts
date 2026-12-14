@@ -624,6 +624,7 @@ export class ImportProfitReportService {
         .selectFrom('expenses')
         .select([sql<number>`coalesce(sum(amount), 0)`.as('total_expenses')])
         .where('tenant_id', '=', tenantId)
+        .where(sql<boolean>`NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL`)
         .where('expense_date', '>=', start)
         .where('expense_date', '<=', end)
         .where((eb) =>

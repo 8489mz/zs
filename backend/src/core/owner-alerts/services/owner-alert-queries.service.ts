@@ -121,6 +121,7 @@ export class OwnerAlertQueriesService {
           SELECT COALESCE(SUM(amount), 0) AS total
           FROM expenses
           WHERE tenant_id = ${tenantId} AND created_by = ${openerId} AND created_at >= ${openedAt}
+            AND NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL
             AND COALESCE(cash_source, 'cash_drawer') <> 'main_treasury'
         `.execute(trx);
 

@@ -197,6 +197,9 @@ export function buildSalesPurchasesSeries(args: {
 type SeriesRow = {
   total?: string | number | null;
   tax_amount?: string | number | null;
+  delivery_fee?: string | number | null;
+  delivery_fee_mode?: string | null;
+  tip_amount?: string | number | null;
   return_type?: string | null;
   allocated_tax?: string | number | null;
   created_at?: Date | string | null;
@@ -211,6 +214,7 @@ export function buildSeriesDayComponentsFromRows(args: {
   returnsRows?: SeriesRow[];
   returnedSaleItemsRows?: SeriesRow[];
   timezone: string;
+  deliveryFeeMode?: string;
 }): SeriesDayComponents[] {
   const {
     salesRows = [],
@@ -219,6 +223,7 @@ export function buildSeriesDayComponentsFromRows(args: {
     returnsRows = [],
     returnedSaleItemsRows = [],
     timezone,
+    deliveryFeeMode = 'freelance_courier',
   } = args;
   const byBucket = new Map<string, SeriesDayComponents>();
   const at = (value: Date | string | null | undefined): SeriesDayComponents | null => {
@@ -231,7 +236,13 @@ export function buildSeriesDayComponentsFromRows(args: {
   for (const row of salesRows) {
     const target = at(row.created_at);
     if (!target) continue;
-    target.salesTotal += Number(row.total || 0);
+    const deliveryFee = Number(row.delivery_fee || 0);
+    const isFreelance =
+      deliveryFee > 0 &&
+      (row.delivery_fee_mode === 'freelance_courier' ||
+        (!row.delivery_fee_mode && deliveryFeeMode === 'freelance_courier'));
+    const passThrough = (isFreelance ? deliveryFee : 0) + Number(row.tip_amount || 0);
+    target.salesTotal += Number(row.total || 0) - passThrough;
     target.salesTax += Number(row.tax_amount || 0);
   }
   for (const row of servicesRows) {
@@ -270,15 +281,22 @@ export async function buildSalesPurchasesSeriesComponents(args: {
   toDate: Date;
   tenantId: string;
   timezone: string;
+  deliveryFeeMode?: string;
 }): Promise<SeriesDayComponents[]> {
-  const { db, query, fromDate, toDate, tenantId, timezone } = args;
+  const { db, query, fromDate, toDate, tenantId, timezone, deliveryFeeMode = 'freelance_courier' } = args;
   const dayBucket = (column: string) => sql<string>`to_char(${sql.ref(column)} AT TIME ZONE ${timezone}, 'YYYY-MM-DD')`;
+  const isStoreFleetDefault = deliveryFeeMode === 'store_fleet';
+  const freelanceCondition = isStoreFleetDefault
+    ? sql<boolean>`delivery_fee > 0 and delivery_fee_mode = 'freelance_courier'`
+    : sql<boolean>`delivery_fee > 0 and (delivery_fee_mode = 'freelance_courier' or delivery_fee_mode is null)`;
   const salesQuery = applyReportScopeFilter(
     db
       .selectFrom('sales')
       .select([
         dayBucket('created_at').as('bucket'),
-        sql<number>`coalesce(sum(total), 0)`.as('sales_total'),
+        sql<number>`coalesce(sum(total - case when ${freelanceCondition} then delivery_fee else 0 end - coalesce(nullif(to_jsonb(sales)->>'tip_amount', '')::numeric, 0)), 0)`.as(
+          'sales_total',
+        ),
         sql<number>`coalesce(sum(tax_amount), 0)`.as('sales_tax'),
       ])
       .where('status', '=', 'posted')

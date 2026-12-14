@@ -23,5 +23,5 @@
 - **Outbound (0):** none
 - **Inbound (0):** none
 
-## Linked Critical Tests (3)
-- `api-versioning.spec.ts`, `manager-dashboard-services-profit.spec.ts`, `van-admin-permission-split.spec.ts`
+## Linked Critical Tests (4)
+- `api-versioning.spec.ts`, `manager-dashboard-services-profit.spec.ts`, `reporting-gl-parity-pack3.spec.ts`, `van-admin-permission-split.spec.ts`

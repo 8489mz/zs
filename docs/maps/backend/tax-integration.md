@@ -20,11 +20,11 @@
 
 ## Kysely / SQL Table Footprint
 - **Writes (4):** `sales`[FIN], `tenant_tax_settings`, `zatca_egs_units`, `zatca_transmission_logs`
-- **Reads (11):** `sales`[FIN], `customers`, `purchases`, `return_documents`, `return_items`, `sale_items`, `settings`, `tenant_tax_settings`, `tenants`, `zatca_egs_units`, `zatca_transmission_logs`
+- **Reads (12):** `sales`[FIN], `customers`, `purchases`, `return_documents`, `return_items`, `sale_items`, `settings`, `tenant_tax_settings`, `tenants`, `van_field_returns`, `zatca_egs_units`, `zatca_transmission_logs`
 
 ## Module Neighbors
 - **Outbound (1):** `accounting` (5)
 - **Inbound (1):** `sales` (3)
 
-## Linked Critical Tests (16)
-- `api-versioning.spec.ts`, `clock-p4-utc-day-keys.spec.ts`, `configured-tax-id-unification.spec.ts`, `dto-tax-approvals.spec.ts`, `eta-document-tax.spec.ts`, `eta-empty-response-never-submits.spec.ts`, `operational-rounders-book-digits.spec.ts`, `phase1-final-s5-business-date-r3.spec.ts`, `tax-engine-unification.spec.ts`, `vat-declaration-tenant-jurisdiction.spec.ts`, `zatca-document-tax.spec.ts`, `zatca-network-failure-never-clears.spec.ts` *(+4 more)*
+## Linked Critical Tests (17)
+- `api-versioning.spec.ts`, `clock-p4-utc-day-keys.spec.ts`, `configured-tax-id-unification.spec.ts`, `dto-tax-approvals.spec.ts`, `eta-document-tax.spec.ts`, `eta-empty-response-never-submits.spec.ts`, `operational-rounders-book-digits.spec.ts`, `phase1-final-s5-business-date-r3.spec.ts`, `reporting-gl-parity-pack3.spec.ts`, `tax-engine-unification.spec.ts`, `vat-declaration-tenant-jurisdiction.spec.ts`, `zatca-document-tax.spec.ts` *(+5 more)*

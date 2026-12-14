@@ -23,5 +23,5 @@
 - **Outbound (1):** `accounting` (56)
 - **Inbound (3):** `inventory` (3), `returns` (1), `sales` (4)
 
-## Linked Critical Tests (81)
-- `api-versioning.spec.ts`, `clock-b4-low-date-bounds.spec.ts`, `d6c-misc-book-digits.spec.ts`, `dto-tail-rest.spec.ts`, `feasibility-contract-rate-required.spec.ts`, `import-aci-compliance-linkage.spec.ts`, `import-apply-prices-no-wac-overwrite.spec.ts`, `import-arrival-rate-fail-closed.spec.ts`, `import-autopsy-estimate-duty-vat.spec.ts`, `import-autopsy-status-breakdown.spec.ts`, `import-broker-advance-account.spec.ts`, `import-broker-capitalisation.spec.ts` *(+69 more)*
+## Linked Critical Tests (82)
+- `api-versioning.spec.ts`, `clock-b4-low-date-bounds.spec.ts`, `d6c-misc-book-digits.spec.ts`, `dto-tail-rest.spec.ts`, `feasibility-contract-rate-required.spec.ts`, `import-aci-compliance-linkage.spec.ts`, `import-apply-prices-no-wac-overwrite.spec.ts`, `import-arrival-rate-fail-closed.spec.ts`, `import-autopsy-estimate-duty-vat.spec.ts`, `import-autopsy-status-breakdown.spec.ts`, `import-broker-advance-account.spec.ts`, `import-broker-capitalisation.spec.ts` *(+70 more)*
