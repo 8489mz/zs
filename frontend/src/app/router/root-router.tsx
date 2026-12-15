@@ -12,7 +12,7 @@ import { canAccessPath, findWorkspaceFallbackRoute } from '@/app/router/access';
 import { getPostLoginRoute } from '@/features/auth/lib/post-login-route';
 import { AppCloseGuard } from '@/shared/layout/AppCloseGuard';
 import { getStoreHostSlug } from '@/lib/store-public-url';
-import { driverPortalApi } from '@/shared/api/delivery-reps.api';
+import { getStoredDriverSession } from '@/shared/api/driver-session-storage';
 import { isVanRepShell } from '@/lib/van-rep-shell';
 
 const ActivationPage = lazy(() => import('@/features/activation/pages/ActivationPage').then(m => ({ default: m.ActivationPage })));
@@ -250,7 +250,7 @@ function LoginRoute() {
   if (typeof localStorage !== 'undefined') {
     const isForcedAdmin = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('portal') === 'admin';
     if (!isForcedAdmin) {
-      const driverSession = driverPortalApi.getStoredSession();
+      const driverSession = getStoredDriverSession();
       if (driverSession?.rep) {
         if (driverSession.rep.isVanRep) {
           return <Navigate to="/van-sales" replace />;

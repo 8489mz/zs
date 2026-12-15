@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getMaintenanceProfile } from '@/features/maintenance/constants/maintenance-profiles';
+import { getMaintenanceSidebarLabels } from '@/features/maintenance/constants/maintenance-sidebar-labels';
 import { resolveCurrentVertical } from '@/shared/verticals/vertical-scope';
 import { isPlatformAdmin } from '@/app/router/access';
 import type { AuthTenant, AuthUser } from '@/types/auth';
@@ -17,7 +17,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
   const { t } = useTranslation();
   return useMemo<SidebarGroupDefinition[]>(() => {
     const isPlatformAdminUser = isPlatformAdmin(user);
-    const maintenanceProfile = getMaintenanceProfile(settings?.maintenanceProfile);
+    const maintenanceProfile = getMaintenanceSidebarLabels(settings?.maintenanceProfile);
 
     const currentVertical = resolveCurrentVertical(tenant, settings);
     const isDedicatedContractingOnly = currentVertical === 'contracting';

@@ -93,12 +93,10 @@ function getTenantNowEpoch(nowDate: Date, timezone: string): number {
 export function QuickAttendanceShortcut({ open, onClose }: QuickAttendanceShortcutProps) {
   const { t } = useTranslation();
   const mutations = useHrMutations();
-  const [shortcutOpen, setShortcutOpen] = useState(false);
+  const [shortcutOpen, setShortcutOpen] = useState(open);
 
   useEffect(() => {
-    if (open) {
-      setShortcutOpen(true);
-    }
+    setShortcutOpen(open);
   }, [open]);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
@@ -119,17 +117,7 @@ export function QuickAttendanceShortcut({ open, onClose }: QuickAttendanceShortc
     return () => clearInterval(timer);
   }, [shortcutOpen]);
 
-  useEffect(() => {
-    const handleShortcut = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey) return;
-      if (event.code !== 'KeyH' && event.key.toLowerCase() !== 'h' && event.key !== 'ا') return;
-      event.preventDefault();
-      setShortcutOpen((prev) => !prev);
-    };
-
-    window.addEventListener('keydown', handleShortcut);
-    return () => window.removeEventListener('keydown', handleShortcut);
-  }, []);
+  // Ctrl + Alt + H is handled globally by AppShell so this modal can stay lazy until opened.
 
   function handleClose() {
     setShortcutOpen(false);

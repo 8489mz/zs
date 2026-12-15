@@ -9,7 +9,7 @@ import { resetAuthenticatedClient } from '@/lib/query-client-session';
 import { DEFAULT_STORE_NAME, useAuthStore } from '@/stores/auth-store';
 import { canAccessPath, matchesNavigationSearch, isPlatformAdmin } from '@/app/router/access';
 import { userHasAnyPermission } from '@/shared/hooks/use-permission';
-import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useSettingsQuery } from '@/shared/hooks/use-settings-query';
 import { useOfflineUpdateCheck } from '@/features/updates/hooks/useOfflineUpdateCheck';
 import {
   POS_SHELL_VISIBILITY_KEY,
@@ -596,6 +596,13 @@ export function AppShell({ children }: PropsWithChildren) {
         if (!isPosRoute && (event.code === 'KeyN' || lowerKey === 'n' || event.key === 'ى') && canAccessPath(user, '/products/new')) {
           event.preventDefault();
           navigate('/products/new');
+          return;
+        }
+
+        // Ctrl + Alt + H: Quick Attendance modal (mirrors quick-attendance-shortcut.tsx so the modal stays lazy until opened)
+        if ((event.code === 'KeyH' || lowerKey === 'h' || event.key === 'ا') && canAccessPath(user, '/hr/attendance')) {
+          event.preventDefault();
+          setQuickAttendanceOpen((prev) => !prev);
           return;
         }
       }

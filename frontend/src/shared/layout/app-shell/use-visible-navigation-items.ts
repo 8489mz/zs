@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { navigationItems } from '@/app/router/registry';
 import { canAccessNavigationItem, getHrHomePath, getRoutePermissionRequirement, hasAnyPermission, isDesktopOfflineApp, isPlatformAdmin, tenantHasFeature } from '@/app/router/access';
-import { getMaintenanceProfile } from '@/features/maintenance/constants/maintenance-profiles';
+import { getMaintenanceSidebarLabels } from '@/features/maintenance/constants/maintenance-sidebar-labels';
 import { resolveCurrentVertical } from '@/shared/verticals/vertical-scope';
 import type { AuthTenant, AuthUser } from '@/types/auth';
 import type { AppSettings } from '@/types/domain';
@@ -56,7 +56,7 @@ export function useVisibleNavigationItems({
       ? warehousingOrder
       : standardOrder;
 
-    const maintenanceProfile = getMaintenanceProfile(settings?.maintenanceProfile);
+    const maintenanceProfile = getMaintenanceSidebarLabels(settings?.maintenanceProfile);
     const labelOverrides: Record<string, string> = {
       dashboard: t('sidebar.dashboard', 'الرئيسية'),
       'cash-drawer': t('sidebar.cash-drawer', 'الوردية والدرج النقدي'),

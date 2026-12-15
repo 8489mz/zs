@@ -10,7 +10,7 @@ import { LocaleProvider } from '@/shared/locale/LocaleProvider';
 import { SystemAlertProvider } from '@/shared/components/system-alert';
 
 import { useAuthStore } from '@/stores/auth-store';
-import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useSettingsQuery } from '@/shared/hooks/use-settings-query';
 import {
   applyAccentColorToDocument,
   applyDisplaySurfaceThemeToDocument,

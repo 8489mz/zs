@@ -1,4 +1,4 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect, Fragment, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AppAccountMenu } from '@/shared/layout/app-account-menu';
 import { useToolbarStore } from '@/stores/toolbar-store';
@@ -6,14 +6,20 @@ import { ManagerNotificationsBell } from '@/features/dashboard/components/Manage
 import { useOfflineUpdateCheck } from '@/shared/hooks/use-offline-update-check';
 import { resolveAutoBreadcrumbs } from '@/shared/layout/breadcrumbs.helper';
 import { FullScreenToggleButton } from '@/shared/components/FullScreenToggleButton';
-import { AiBusinessCopilotModal } from '@/features/ai-copilot/components/AiBusinessCopilotModal';
 import { AiRobotIcon } from '@/shared/ui/AiRobotIcon';
 import { useTranslation } from 'react-i18next';
 import { ArrowRightIcon, KeyboardIcon } from '@/shared/components/icons/AppIcons';
 import { LanguageSwitcherMenu } from '@/shared/layout/LanguageSwitcherMenu';
 import { useTabsStore } from '@/stores/tabs-store';
-import { AppBrowserTabBar, resolveRouteMetadata } from '@/shared/layout/AppBrowserTabBar';
+import { resolveRouteMetadata } from '@/shared/layout/tab-route-metadata';
 import { translateUiText } from '@/lib/auto-translator';
+
+const AiBusinessCopilotModal = lazy(() =>
+  import('@/features/ai-copilot/components/AiBusinessCopilotModal').then((m) => ({ default: m.AiBusinessCopilotModal })),
+);
+const AppBrowserTabBar = lazy(() =>
+  import('@/shared/layout/AppBrowserTabBar').then((m) => ({ default: m.AppBrowserTabBar })),
+);
 
 export function isRootLandingRoute(pathname: string): boolean {
   const clean = pathname.replace(/\/+$/, '') || '/';
@@ -56,7 +62,14 @@ export function GlobalAppToolbar() {
   const { t, i18n } = useTranslation();
   const isLtr = i18n.dir() === 'ltr';
   const [isAiCopilotOpen, setIsAiCopilotOpen] = useState(false);
+  const [hasOpenedAiCopilot, setHasOpenedAiCopilot] = useState(false);
   const { breadcrumbs, toggleMobileSidebar, setGlobalSearchOpen, setShortcutsHelpOpen } = useToolbarStore();
+
+  useEffect(() => {
+    if (isAiCopilotOpen) {
+      setHasOpenedAiCopilot(true);
+    }
+  }, [isAiCopilotOpen]);
 
   useEffect(() => {
     const handleAiShortcut = (event: KeyboardEvent) => {
@@ -213,7 +226,9 @@ export function GlobalAppToolbar() {
         )}
 
         {showTabs ? (
-          <AppBrowserTabBar />
+          <Suspense fallback={null}>
+            <AppBrowserTabBar />
+          </Suspense>
         ) : (
           <div 
             className="purchase-prototype-breadcrumb"
@@ -387,7 +402,11 @@ export function GlobalAppToolbar() {
           <AppAccountMenu />
         </div>
       </div>
-      <AiBusinessCopilotModal open={isAiCopilotOpen} onClose={() => setIsAiCopilotOpen(false)} />
+      {isAiCopilotOpen || hasOpenedAiCopilot ? (
+        <Suspense fallback={null}>
+          <AiBusinessCopilotModal open={isAiCopilotOpen} onClose={() => setIsAiCopilotOpen(false)} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

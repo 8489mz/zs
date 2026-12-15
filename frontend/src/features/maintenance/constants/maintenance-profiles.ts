@@ -1,13 +1,5 @@
-export type MaintenanceProfileKey = 
-  | 'mobile'
-  | 'computer'
-  | 'console'
-  | 'printer'
-  | 'screens'
-  | 'appliances'
-  | 'cooling'
-  | 'scooters'
-  | 'general';
+import { MAINTENANCE_PROFILE_SIDEBAR_LABELS, type MaintenanceProfileKey } from './maintenance-sidebar-labels';
+export type { MaintenanceProfileKey };
 
 export interface MaintenanceProfileInfo {
   key: MaintenanceProfileKey;
@@ -40,8 +32,7 @@ export const MAINTENANCE_PROFILES: Record<MaintenanceProfileKey, MaintenanceProf
     subtitle: 'تتبع السيريال/IMEI، نمط القفل، فحص الشاشة، البطارية، وقطع غيار الهواتف',
     iconType: 'mobile',
     badgeColor: '#3b82f6',
-    sidebarTitle: 'قسم الموبايل والتابلت',
-    sidebarSerialLabel: 'سجل وتتبع IMEI والأجهزة',
+    ...MAINTENANCE_PROFILE_SIDEBAR_LABELS.mobile,
     serialLabel: 'السيريال / IMEI 1',
     serialPlaceholder: 'أدخل رقم الـ IMEI أو السيريال...',
     secondarySerialLabel: 'IMEI 2 (شريحة 2 - اختياري)',
@@ -62,8 +53,7 @@ export const MAINTENANCE_PROFILES: Record<MaintenanceProfileKey, MaintenanceProf
     subtitle: 'تتبع السيريال والـ Service Tag، فحص الهارد والرام، شواحن، وباسورد الويندوز/الماك',
     iconType: 'computer',
     badgeColor: '#6366f1',
-    sidebarTitle: 'قسم الكمبيوتر واللابتوب',
-    sidebarSerialLabel: 'سجل وسيريالات الأجهزة',
+    ...MAINTENANCE_PROFILE_SIDEBAR_LABELS.computer,
     serialLabel: 'السيريال / Service Tag',
     serialPlaceholder: 'أدخل السيريال أو Service Tag الموجود أسفل الجهاز...',
     secondarySerialLabel: 'سيريال الشاحن / القطعة (اختياري)',
@@ -84,8 +74,7 @@ export const MAINTENANCE_PROFILES: Record<MaintenanceProfileKey, MaintenanceProf
     subtitle: 'تتبع أجهزة PS4/PS5 وXbox، دراعات التحكم، كابلات، ومشاكل HDMI والحرارة',
     iconType: 'console',
     badgeColor: '#8b5cf6',
-    sidebarTitle: 'قسم أجهزة البلايستيشن',
-    sidebarSerialLabel: 'سجل وسيريالات الكونسول',
+    ...MAINTENANCE_PROFILE_SIDEBAR_LABELS.console,
     serialLabel: 'سيريال الكونسول (Serial No)',
     serialPlaceholder: 'أدخل السيريال المطبوع خلف الجهاز...',
     secondarySerialLabel: 'سيريال دراع التحكم (اختياري)',
@@ -106,8 +95,7 @@ export const MAINTENANCE_PROFILES: Record<MaintenanceProfileKey, MaintenanceProf
     subtitle: 'تتبع موديلات الطابعات الليزر والإنكجيت، فحص الدرام ورأس الطباعة وتعبئة الأحبار',
     iconType: 'printer',
     badgeColor: '#0ea5e9',
-    sidebarTitle: 'قسم صيانة الطابعات',
-    sidebarSerialLabel: 'سجل وسيريالات الطابعات',
+    ...MAINTENANCE_PROFILE_SIDEBAR_LABELS.printer,
     serialLabel: 'سيريال الطابعة (Serial Number)',
     serialPlaceholder: 'أدخل السيريال المطبوع على الطابعة...',
     secondarySerialLabel: 'سيريال الحبارة / الرأس (اختياري)',
@@ -128,8 +116,7 @@ export const MAINTENANCE_PROFILES: Record<MaintenanceProfileKey, MaintenanceProf
     subtitle: 'تتبع مقاسات الشاشات، موديل البانل، صيانة الليدات، كروت الباور، والريموت',
     iconType: 'screens',
     badgeColor: '#f59e0b',
-    sidebarTitle: 'قسم صيانة الشاشات',
-    sidebarSerialLabel: 'سجل وسيريالات الشاشات',
+    ...MAINTENANCE_PROFILE_SIDEBAR_LABELS.screens,
     serialLabel: 'سيريال وموديل الشاشة (S/N)',
     serialPlaceholder: 'أدخل موديل الشاشة المطبوع في الخلف...',
     secondarySerialLabel: 'كود البانل (اختياري)',
@@ -150,8 +137,7 @@ export const MAINTENANCE_PROFILES: Record<MaintenanceProfileKey, MaintenanceProf
     subtitle: 'صيانة ماكينات الإسبريسو المنزلية والتجارية، أجهزة المطبخ، البمب، والسخانات',
     iconType: 'appliances',
     badgeColor: '#d97706',
-    sidebarTitle: 'قسم الأجهزة المنزلية',
-    sidebarSerialLabel: 'سجل وسيريالات الأجهزة',
+    ...MAINTENANCE_PROFILE_SIDEBAR_LABELS.appliances,
     serialLabel: 'سيريال / موديل الجهاز',
     serialPlaceholder: 'أدخل الموديل أو السيريال...',
     secondarySerialLabel: 'كود الملحق (اختياري)',
@@ -172,8 +158,7 @@ export const MAINTENANCE_PROFILES: Record<MaintenanceProfileKey, MaintenanceProf
     subtitle: 'صيانة وحدات التكييف الاسبليت والمركزي، الثلاجات، الغسالات، وشحن الفريون',
     iconType: 'cooling',
     badgeColor: '#06b6d4',
-    sidebarTitle: 'قسم التكييفات والتبريد',
-    sidebarSerialLabel: 'سجل وسيريالات التكييف',
+    ...MAINTENANCE_PROFILE_SIDEBAR_LABELS.cooling,
     serialLabel: 'سيريال الوحدة / الموديل',
     serialPlaceholder: 'أدخل السيريال أو قدرة الوحدة...',
     secondarySerialLabel: 'الوحدة الخارجية (اختياري)',
@@ -194,8 +179,7 @@ export const MAINTENANCE_PROFILES: Record<MaintenanceProfileKey, MaintenanceProf
     subtitle: 'فحص بطاريات الليثيوم، الكنترولر، الموتور، فرامل الإشعال، وكروت البلوتوث',
     iconType: 'scooters',
     badgeColor: '#10b981',
-    sidebarTitle: 'قسم السكوتر والدراجات',
-    sidebarSerialLabel: 'سجل وشاسيه السكوتر',
+    ...MAINTENANCE_PROFILE_SIDEBAR_LABELS.scooters,
     serialLabel: 'رقم الشاسيه / السيريال',
     serialPlaceholder: 'أدخل رقم الشاسيه المطبوع أسفل السكوتر...',
     secondarySerialLabel: 'سيريال البطارية (اختياري)',
@@ -216,8 +200,7 @@ export const MAINTENANCE_PROFILES: Record<MaintenanceProfileKey, MaintenanceProf
     subtitle: 'نموذج شامل ومرن يتيح استقبال وصيانة كافة أنواع الأجهزة الإلكترونية والمعدات',
     iconType: 'general',
     badgeColor: '#4f46e5',
-    sidebarTitle: 'مركز الصيانة المعتمد',
-    sidebarSerialLabel: 'سجل وسيريالات الأجهزة',
+    ...MAINTENANCE_PROFILE_SIDEBAR_LABELS.general,
     serialLabel: 'السيريال / كود الجهاز',
     serialPlaceholder: 'أدخل رقم السيريال أو كود الجهاز المرجعي...',
     secondarySerialLabel: 'السيريال الثانوي (اختياري)',

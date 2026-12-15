@@ -1,5 +1,6 @@
 import { http } from '@/lib/http';
 import { buildIdempotencyHeaders } from '@/lib/idempotency';
+import { getStoredDriverSession } from '@/shared/api/driver-session-storage';
 
 export interface DeliveryRep {
   id: number;
@@ -386,14 +387,7 @@ export const driverPortalApi = {
   },
 
   getStoredSession: (): { token: string; rep: DriverPortalUser } | null => {
-    try {
-      const token = localStorage.getItem('zs_driver_portal_token');
-      const rep = localStorage.getItem('zs_driver_portal_rep');
-      if (token && rep) return { token, rep: JSON.parse(rep) };
-      return null;
-    } catch {
-      return null;
-    }
+    return getStoredDriverSession() as { token: string; rep: DriverPortalUser } | null;
   },
 
   // INV-VAN-REP-PERMISSIONS-RELOAD: the stored rep snapshot (token +

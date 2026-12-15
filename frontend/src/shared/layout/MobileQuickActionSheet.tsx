@@ -1,17 +1,22 @@
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DialogShell } from '@/shared/components/dialog-shell';
-import { QuickProductModal } from '@/shared/components/QuickProductModal';
-import { PriceStockCheckerModal } from '@/shared/components/PriceStockCheckerModal';
 import { triggerHaptic } from '@/shared/utils/haptics';
 import { useAuthStore } from '@/stores/auth-store';
-import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useSettingsQuery } from '@/shared/hooks/use-settings-query';
 import {
   resolveCurrentVertical,
-  getMobileQuickActionsConfig,
   type MobileQuickActionItem,
 } from '@/shared/verticals/vertical-scope';
+import { getMobileQuickActionsConfig } from '@/shared/verticals/vertical-scope/get-mobile-quick-actions-config';
+
+const QuickProductModal = lazy(() =>
+  import('@/shared/components/QuickProductModal').then((m) => ({ default: m.QuickProductModal })),
+);
+const PriceStockCheckerModal = lazy(() =>
+  import('@/shared/components/PriceStockCheckerModal').then((m) => ({ default: m.PriceStockCheckerModal })),
+);
 
 interface MobileQuickActionSheetProps {
   isOpen: boolean;
@@ -277,23 +282,27 @@ export function MobileQuickActionSheet({ isOpen, onClose }: MobileQuickActionShe
         </div>
       </DialogShell>
 
-      {quickProductOpen && (
-        <QuickProductModal
-          isOpen={quickProductOpen}
-          onClose={() => setQuickProductOpen(false)}
-          itemType="product"
-          onSuccess={() => {
-            setQuickProductOpen(false);
-          }}
-        />
-      )}
+      {quickProductOpen ? (
+        <Suspense fallback={null}>
+          <QuickProductModal
+            isOpen={quickProductOpen}
+            onClose={() => setQuickProductOpen(false)}
+            itemType="product"
+            onSuccess={() => {
+              setQuickProductOpen(false);
+            }}
+          />
+        </Suspense>
+      ) : null}
 
-      {priceCheckerOpen && (
-        <PriceStockCheckerModal
-          isOpen={priceCheckerOpen}
-          onClose={() => setPriceCheckerOpen(false)}
-        />
-      )}
+      {priceCheckerOpen ? (
+        <Suspense fallback={null}>
+          <PriceStockCheckerModal
+            isOpen={priceCheckerOpen}
+            onClose={() => setPriceCheckerOpen(false)}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

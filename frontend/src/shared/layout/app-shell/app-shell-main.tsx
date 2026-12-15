@@ -1,15 +1,9 @@
-import {lazy, Suspense, type Dispatch, type ReactNode, type SetStateAction} from 'react';
+import { lazy, Suspense, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { GlobalAppToolbar } from '@/shared/layout/GlobalAppToolbar';
-import { MobileBottomNav } from '@/shared/layout/MobileBottomNav';
-import { PasswordRotationGate } from '@/shared/system/password-rotation-gate';
-import { PwaInstallBanner } from '@/shared/components/PwaInstallBanner';
-import { QuickAttendanceShortcut } from '@/shared/layout/quick-attendance-shortcut';
 import { DialogShell } from '@/shared/components/dialog-shell';
-import { SidebarContextMenu } from '@/shared/layout/SidebarContextMenu';
 import type { SidebarContextMenuState } from '@/shared/layout/app-shell/app-shell-sidebar';
-import { ImpersonationBanner } from '@/shared/system/impersonation-banner';
 import { BootstrapAdminBanner } from '@/shared/system/bootstrap-admin-banner';
 import { TrialStatusBanner } from '@/shared/system/trial-status-banner';
 import { SystemStatusBanner } from '@/shared/system/system-status-banner';
@@ -17,12 +11,18 @@ import { CheckCircleIcon } from '@/shared/components/icons/AppIcons';
 import { Button } from '@/shared/ui/button';
 import { canAccessPath } from '@/app/router/access';
 import { isStandalonePosTerminal } from '@/features/pos/lib/pos-shell';
-import { openExternalWindow } from '@/shared/layout/AppBrowserTabBar';
+import { openExternalWindow } from '@/shared/layout/tab-route-metadata';
 import { useTabsStore } from '@/stores/tabs-store';
 import { useToolbarStore } from '@/stores/toolbar-store';
 import { toast } from '@/shared/components/system-alert';
 import type { AuthUser } from '@/types/auth';
 
+const MobileBottomNav = lazy(() => import('@/shared/layout/MobileBottomNav').then((m) => ({ default: m.MobileBottomNav })));
+const PasswordRotationGate = lazy(() => import('@/shared/system/password-rotation-gate').then((m) => ({ default: m.PasswordRotationGate })));
+const PwaInstallBanner = lazy(() => import('@/shared/components/PwaInstallBanner').then((m) => ({ default: m.PwaInstallBanner })));
+const QuickAttendanceShortcut = lazy(() => import('@/shared/layout/quick-attendance-shortcut').then((m) => ({ default: m.QuickAttendanceShortcut })));
+const SidebarContextMenu = lazy(() => import('@/shared/layout/SidebarContextMenu').then((m) => ({ default: m.SidebarContextMenu })));
+const ImpersonationBanner = lazy(() => import('@/shared/system/impersonation-banner').then((m) => ({ default: m.ImpersonationBanner })));
 const GlobalSearchModal = lazy(() => import('@/shared/components/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal })));
 const DeveloperActivationPanel = lazy(() => import('@/shared/system/DeveloperActivationPanel').then((m) => ({ default: m.DeveloperActivationPanel })));
 const LiveOrderNotificationBanner = lazy(() => import('@/features/storefront/components/LiveOrderNotificationBanner').then((m) => ({ default: m.LiveOrderNotificationBanner })));
@@ -73,6 +73,16 @@ export function AppShellMain({
   const tabsStore = useTabsStore();
   const isShortcutsHelpOpen = useToolbarStore((state) => state.isShortcutsHelpOpen);
   const setShortcutsHelpOpen = useToolbarStore((state) => state.setShortcutsHelpOpen);
+  const [mountPasswordRotationGate, setMountPasswordRotationGate] = useState(() => user?.mustChangePassword === true);
+
+  useEffect(() => {
+    if (user?.mustChangePassword === true) {
+      setMountPasswordRotationGate(true);
+    }
+  }, [user?.mustChangePassword]);
+
+  const hasImpersonationSession =
+    typeof window !== 'undefined' && Boolean(window.localStorage.getItem('zs.impersonationOriginalSession'));
 
   return (
     <>
@@ -81,7 +91,11 @@ export function AppShellMain({
         <div className={`content-wrap ${isPosRoute ? 'content-wrap-pos' : ''} ${isPosRoute && isPosChromeHidden ? 'content-wrap-pos-focus' : ''}`.trim()}>
           {!isPosRoute && (
             <div className="stack gap-12" style={{ padding: '12px 16px 0' }}>
-              <ImpersonationBanner />
+              {hasImpersonationSession ? (
+                <Suspense fallback={null}>
+                  <ImpersonationBanner />
+                </Suspense>
+              ) : null}
               <BootstrapAdminBanner />
               <TrialStatusBanner />
               <SystemStatusBanner />
@@ -90,10 +104,24 @@ export function AppShellMain({
           <main className={`page-stack ${isPosRoute ? 'page-stack-pos' : ''} ${isPosRoute && isPosChromeHidden ? 'page-stack-pos-focus' : ''}`.trim()}>{children}</main>
         </div>
       </div>
-      {!isPosRoute && !isStandalonePosTerminal() && (isMobileScreen || !isPosChromeHidden) && <MobileBottomNav />}
-      <PasswordRotationGate />
-      <PwaInstallBanner />
-      {canAccessPath(user, '/hr/attendance') && <QuickAttendanceShortcut open={quickAttendanceOpen} onClose={() => setQuickAttendanceOpen(false)} />}
+      {!isPosRoute && !isStandalonePosTerminal() && isMobileScreen ? (
+        <Suspense fallback={null}>
+          <MobileBottomNav />
+        </Suspense>
+      ) : null}
+      {mountPasswordRotationGate ? (
+        <Suspense fallback={null}>
+          <PasswordRotationGate />
+        </Suspense>
+      ) : null}
+      <Suspense fallback={null}>
+        <PwaInstallBanner />
+      </Suspense>
+      {canAccessPath(user, '/hr/attendance') && quickAttendanceOpen ? (
+        <Suspense fallback={null}>
+          <QuickAttendanceShortcut open={quickAttendanceOpen} onClose={() => setQuickAttendanceOpen(false)} />
+        </Suspense>
+      ) : null}
       <Suspense fallback={null}>
         {user ? <PosGlobalOfflineSyncHost /> : null}
         {canQueryOnlineOrders && (isStorefrontEntitled || pendingOrdersCount > 0) ? <LiveOrderNotificationBanner /> : null}
@@ -228,39 +256,43 @@ export function AppShellMain({
           </div>
         </DialogShell>
       )}
-      <SidebarContextMenu
-        isOpen={sidebarContextMenu.isOpen}
-        position={sidebarContextMenu.position}
-        target={sidebarContextMenu.target}
-        mode="sidebar"
-        onClose={() => setSidebarContextMenu({ isOpen: false, position: { x: 0, y: 0 }, target: null })}
-        onOpenInNewTab={(target) => {
-          const { id } = tabsStore.openTab({
-            path: target.path,
-            title: target.label,
-            iconKey: target.iconKey,
-            makeActive: true,
-          });
-          tabsStore.setActiveTabId(id);
-          navigate(target.path);
-        }}
-        onOpenInNewWindow={(target) => {
-          openExternalWindow(target.path);
-          toast.info(__t('shared.layout.app_shell.s18', "تم فتح الصفحة في نافذة مستقلة"));
-        }}
-        onCopyLink={(target) => {
-          try {
-            const isElectron = typeof window !== 'undefined' && (Boolean((window as any).electronAPI) || window.navigator.userAgent.toLowerCase().includes('electron'));
-            const fullUrl = isElectron 
-              ? `${window.location.origin}${window.location.pathname}#${target.path.replace(/^#?\/?/, '/')}`
-              : `${window.location.origin}${target.path}`;
-            navigator.clipboard.writeText(fullUrl);
-            toast.success(__t('shared.layout.app_shell.s19', "تم نسخ رابط الصفحة إلى الحافظة"));
-          } catch (_) {
-            toast.error(__t('shared.layout.app_shell.s20', "تعذر نسخ الرابط"));
-          }
-        }}
-      />
+      {sidebarContextMenu.isOpen ? (
+        <Suspense fallback={null}>
+          <SidebarContextMenu
+            isOpen={sidebarContextMenu.isOpen}
+            position={sidebarContextMenu.position}
+            target={sidebarContextMenu.target}
+            mode="sidebar"
+            onClose={() => setSidebarContextMenu({ isOpen: false, position: { x: 0, y: 0 }, target: null })}
+            onOpenInNewTab={(target) => {
+              const { id } = tabsStore.openTab({
+                path: target.path,
+                title: target.label,
+                iconKey: target.iconKey,
+                makeActive: true,
+              });
+              tabsStore.setActiveTabId(id);
+              navigate(target.path);
+            }}
+            onOpenInNewWindow={(target) => {
+              openExternalWindow(target.path);
+              toast.info(__t('shared.layout.app_shell.s18', "تم فتح الصفحة في نافذة مستقلة"));
+            }}
+            onCopyLink={(target) => {
+              try {
+                const isElectron = typeof window !== 'undefined' && (Boolean((window as any).electronAPI) || window.navigator.userAgent.toLowerCase().includes('electron'));
+                const fullUrl = isElectron 
+                  ? `${window.location.origin}${window.location.pathname}#${target.path.replace(/^#?\/?/, '/')}`
+                  : `${window.location.origin}${target.path}`;
+                navigator.clipboard.writeText(fullUrl);
+                toast.success(__t('shared.layout.app_shell.s19', "تم نسخ رابط الصفحة إلى الحافظة"));
+              } catch (_) {
+                toast.error(__t('shared.layout.app_shell.s20', "تعذر نسخ الرابط"));
+              }
+            }}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

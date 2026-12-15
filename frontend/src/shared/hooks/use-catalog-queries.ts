@@ -6,7 +6,7 @@ import { purchasesApi } from '@/features/purchases/api/purchases.api';
 import { customersApi } from '@/features/customers/api/customers.api';
 import { suppliersApi } from '@/features/suppliers/api/suppliers.api';
 import { settingsApi } from '@/features/settings/api/settings.api';
-import { getCachedAppSettingsSync } from '@/shared/api/settings.api';
+import { useSettingsQuery } from '@/shared/hooks/use-settings-query';
 import { maintenanceApi, type MaintenanceListPageResponse } from '@/features/maintenance/api/maintenance.api';
 import { getMaintenanceProfile } from '@/features/maintenance/constants/maintenance-profiles';
 import { costCentersApi } from '@/features/accounting/api/cost-centers.api';
@@ -83,24 +83,7 @@ export function useCategoriesQuery() {
   return useQuery({ queryKey: queryKeys.productsCategories, queryFn: productsApi.categories, staleTime: referenceStaleTime });
 }
 
-export function useSettingsQuery(options?: { enabled?: boolean }) {
-  const isExcludedRoute = typeof window !== 'undefined' && (
-    window.location.pathname.startsWith('/van-sales') ||
-    window.location.pathname.startsWith('/driver') ||
-    window.location.pathname.startsWith('/login') ||
-    window.location.pathname.startsWith('/track') ||
-    window.location.pathname.startsWith('/portal')
-  );
-  const isExplicitlyEnabled = options?.enabled ?? true;
-  return useQuery({
-    queryKey: queryKeys.settings,
-    queryFn: settingsApi.settings,
-    placeholderData: (prev) => prev ?? getCachedAppSettingsSync(),
-    staleTime: referenceStaleTime,
-    enabled: isExplicitlyEnabled && !isExcludedRoute,
-    retry: false,
-  });
-}
+export { useSettingsQuery };
 
 export function useBranchesQuery() {
   return useQuery({ queryKey: queryKeys.branches, queryFn: settingsApi.branches, staleTime: referenceStaleTime });

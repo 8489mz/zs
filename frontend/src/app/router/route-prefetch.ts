@@ -1,10 +1,5 @@
 import { queryClient } from '@/app/providers';
 import { queryKeys } from '@/app/query-keys';
-import { salesApi } from '@/features/sales/api/sales.api';
-import { productsApi } from '@/features/products/api/products.api';
-import { purchasesApi } from '@/features/purchases/api/purchases.api';
-import { reportsApi } from '@/features/reports/api/reports.api';
-import { accountsApi } from '@/features/accounts/api/accounts.api';
 import { todayLocalDateKey } from '@/lib/format';
 
 const prefetchedPaths = new Set<string>();
@@ -45,7 +40,7 @@ export function prefetchRouteData(to: string) {
           const salesParams = { page: 1, pageSize: 30, search: '', filter: 'all' as const, cashier: 'all' };
           void queryClient.prefetchQuery({
             queryKey: queryKeys.salesPage(JSON.stringify(salesParams)),
-            queryFn: () => salesApi.listPage(salesParams),
+            queryFn: async () => (await import('@/features/sales/api/sales.api')).salesApi.listPage(salesParams),
             staleTime: 60_000,
           });
           break;
@@ -55,7 +50,7 @@ export function prefetchRouteData(to: string) {
           const productParams = { page: 1, pageSize: 20 };
           void queryClient.prefetchQuery({
             queryKey: queryKeys.productsPage('page=1&pageSize=20'),
-            queryFn: () => productsApi.listPage(productParams),
+            queryFn: async () => (await import('@/features/products/api/products.api')).productsApi.listPage(productParams),
             staleTime: 60_000,
           });
           break;
@@ -65,7 +60,7 @@ export function prefetchRouteData(to: string) {
           const purchasesParams = { page: 1, pageSize: 25, search: '', filter: 'all' as const };
           void queryClient.prefetchQuery({
             queryKey: queryKeys.purchasesPage(JSON.stringify(purchasesParams)),
-            queryFn: () => purchasesApi.listPage(purchasesParams),
+            queryFn: async () => (await import('@/features/purchases/api/purchases.api')).purchasesApi.listPage(purchasesParams),
             staleTime: 60_000,
           });
           break;
@@ -74,7 +69,7 @@ export function prefetchRouteData(to: string) {
           void import('@/features/inventory/pages/InventoryPage');
           void queryClient.prefetchQuery({
             queryKey: queryKeys.inventoryReport,
-            queryFn: () => reportsApi.inventory(),
+            queryFn: async () => (await import('@/features/reports/api/reports.api')).reportsApi.inventory(),
             staleTime: 60_000,
           });
           break;
@@ -83,7 +78,7 @@ export function prefetchRouteData(to: string) {
         case 'suppliers':
           void queryClient.prefetchQuery({
             queryKey: queryKeys.customerBalances,
-            queryFn: () => accountsApi.listCustomersWithDebt(),
+            queryFn: async () => (await import('@/features/accounts/api/accounts.api')).accountsApi.listCustomersWithDebt(),
             staleTime: 60_000,
           });
           break;
@@ -92,7 +87,7 @@ export function prefetchRouteData(to: string) {
           const today = todayLocalDateKey();
           void queryClient.prefetchQuery({
             queryKey: ['reports-summary', today, today],
-            queryFn: () => reportsApi.summary(today, today),
+            queryFn: async () => (await import('@/features/reports/api/reports.api')).reportsApi.summary(today, today),
             staleTime: 60_000,
           });
           break;

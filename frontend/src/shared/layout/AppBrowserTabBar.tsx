@@ -1,83 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { useTabsStore, normalizeAppPath, type AppBrowserTab } from '@/stores/tabs-store';
-import { navigationItems } from '@/app/router/registry';
-import { resolveAutoBreadcrumbs } from '@/shared/layout/breadcrumbs.helper';
+import { useTabsStore, type AppBrowserTab } from '@/stores/tabs-store';
 import { AppNavIcon } from '@/shared/layout/nav-icons';
 import { PlusIcon, XIcon } from '@/shared/components/icons/AppIcons';
-import { SidebarContextMenu, type ContextMenuTarget } from '@/shared/layout/SidebarContextMenu';
+import type { ContextMenuTarget } from '@/shared/layout/SidebarContextMenu';
 import { toast } from '@/shared/components/system-alert';
 import { useTranslation } from 'react-i18next';
+import { openExternalWindow, resolveRouteMetadata } from '@/shared/layout/tab-route-metadata';
 
-export function resolveRouteMetadata(pathname: string): { title: string; iconKey: string } {
-  const cleanPath = normalizeAppPath(pathname);
+export { openExternalWindow, resolveRouteMetadata };
 
-  // If dashboard / root
-  if (cleanPath === '/dashboard') {
-    return {
-      title: 'الرئيسية',
-      iconKey: 'dashboard',
-    };
-  }
-
-  // 1. Direct match in registry navigation items (exact match takes precedence over activePaths fallback)
-  const exactMatch = navigationItems.find((item) => {
-    const itemNorm = normalizeAppPath(item.to);
-    return itemNorm === cleanPath || itemNorm.split('?')[0] === cleanPath.split('?')[0];
-  });
-  const directMatch = exactMatch || navigationItems.find((item) => {
-    return item.activePaths?.some((p) => normalizeAppPath(p) === cleanPath);
-  });
-
-  if (directMatch) {
-    return {
-      title: directMatch.label,
-      iconKey: directMatch.key,
-    };
-  }
-
-  // 2. Resolve via automated breadcrumbs
-  const crumbs = resolveAutoBreadcrumbs(pathname, []);
-  if (crumbs && crumbs.length > 0) {
-    const lastCrumb = crumbs[crumbs.length - 1];
-    const rootSegment = cleanPath.replace(/^\//, '').split('/')[0] || 'dashboard';
-    return {
-      title: lastCrumb.label || 'صفحة',
-      iconKey: rootSegment,
-    };
-  }
-
-  return {
-    title: 'الرئيسية',
-    iconKey: 'dashboard',
-  };
-}
-
-export function openExternalWindow(routePath: string) {
-  try {
-    const electronRuntime = (window as any).electronRuntime;
-    const electronAPI = (window as any).electronAPI;
-
-    if (electronRuntime?.openNewWindow) {
-      electronRuntime.openNewWindow(routePath);
-      return;
-    }
-    if (electronAPI?.openNewWindow) {
-      electronAPI.openNewWindow(routePath);
-      return;
-    }
-
-    const isElectron = Boolean(electronAPI) || window.navigator.userAgent.toLowerCase().includes('electron');
-    const targetUrl = isElectron
-      ? `${window.location.origin}${window.location.pathname}#${routePath.replace(/^#?\/?/, '/')}`
-      : routePath;
-
-    window.open(targetUrl, '_blank', 'width=1280,height=800,menubar=no,toolbar=no');
-  } catch (e) {
-    window.open(routePath, '_blank');
-  }
-}
+const SidebarContextMenu = lazy(() =>
+  import('@/shared/layout/SidebarContextMenu').then((m) => ({ default: m.SidebarContextMenu })),
+);
 
 export function AppBrowserTabBar() {
   const navigate = useNavigate();
@@ -362,23 +298,27 @@ export function AppBrowserTabBar() {
         </div>
       </div>
 
-      <SidebarContextMenu
-        isOpen={contextMenu.isOpen}
-        position={contextMenu.position}
-        target={contextMenu.target}
-        mode="tab"
-        onClose={() => setContextMenu({ isOpen: false, position: { x: 0, y: 0 }, target: null })}
-        onOpenInNewWindow={handleOpenInNewWindow}
-        onCopyLink={handleCopyLink}
-        onReloadTab={handleReloadTab}
-        onCloseTab={(tabId) => {
-          const nextPath = closeTab(tabId);
-          if (nextPath) navigate(nextPath);
-        }}
-        onCloseOtherTabs={(tabId) => {
-          closeOtherTabs(tabId);
-        }}
-      />
+      {contextMenu.isOpen ? (
+        <Suspense fallback={null}>
+          <SidebarContextMenu
+            isOpen={contextMenu.isOpen}
+            position={contextMenu.position}
+            target={contextMenu.target}
+            mode="tab"
+            onClose={() => setContextMenu({ isOpen: false, position: { x: 0, y: 0 }, target: null })}
+            onOpenInNewWindow={handleOpenInNewWindow}
+            onCopyLink={handleCopyLink}
+            onReloadTab={handleReloadTab}
+            onCloseTab={(tabId) => {
+              const nextPath = closeTab(tabId);
+              if (nextPath) navigate(nextPath);
+            }}
+            onCloseOtherTabs={(tabId) => {
+              closeOtherTabs(tabId);
+            }}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

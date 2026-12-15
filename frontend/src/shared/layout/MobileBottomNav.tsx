@@ -1,15 +1,18 @@
 import { useTranslation } from 'react-i18next';
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useToolbarStore } from '@/stores/toolbar-store';
 import { useAuthStore } from '@/stores/auth-store';
-import { MobileQuickActionSheet } from '@/shared/layout/MobileQuickActionSheet';
-import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useSettingsQuery } from '@/shared/hooks/use-settings-query';
 import {
   resolveCurrentVertical,
-  getMobileBottomNavConfig,
   type MobileNavItemConfig,
 } from '@/shared/verticals/vertical-scope';
+import { getMobileBottomNavConfig } from '@/shared/verticals/vertical-scope/get-mobile-bottom-nav-config';
+
+const MobileQuickActionSheet = lazy(() =>
+  import('@/shared/layout/MobileQuickActionSheet').then((m) => ({ default: m.MobileQuickActionSheet })),
+);
 
 function renderBottomNavIcon(iconType: MobileNavItemConfig['iconType']) {
   switch (iconType) {
@@ -128,6 +131,7 @@ export function MobileBottomNav() {
   const tenant = useAuthStore((state) => state.tenant);
   const { data: settings } = useSettingsQuery();
   const [quickActionOpen, setQuickActionOpen] = useState(false);
+  const [hasOpenedQuickAction, setHasOpenedQuickAction] = useState(false);
   const [isHidden, setIsHidden] = useState(false);
   const lastScrollY = useRef(0);
 
@@ -304,7 +308,10 @@ export function MobileBottomNav() {
         <button
           type="button"
           className="mobile-bottom-nav-action-btn"
-          onClick={() => setQuickActionOpen(true)}
+          onClick={() => {
+            setHasOpenedQuickAction(true);
+            setQuickActionOpen(true);
+          }}
           aria-label={navConfig.centerActionLabel}
         >
           <div className="mobile-bottom-nav-action-icon">
@@ -344,10 +351,14 @@ export function MobileBottomNav() {
         </button>
       </nav>
 
-      <MobileQuickActionSheet
-        isOpen={quickActionOpen}
-        onClose={() => setQuickActionOpen(false)}
-      />
+      {quickActionOpen || hasOpenedQuickAction ? (
+        <Suspense fallback={null}>
+          <MobileQuickActionSheet
+            isOpen={quickActionOpen}
+            onClose={() => setQuickActionOpen(false)}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

@@ -62,12 +62,12 @@
 | [`contracting`](frontend/contracting.md) | DAG | 148 | 35 | 1 | 2 | contracting |
 | [`crm`](frontend/crm.md) | DAG | 10 | 1 | 1 | 1 | crm |
 | [`customers`](frontend/customers.md) | DAG | 23 | 2 | 2 | 5 | partners |
-| [`dashboard`](frontend/dashboard.md) | DAG | 27 | 4 | 3 | 2 | reports |
+| [`dashboard`](frontend/dashboard.md) | DAG | 28 | 4 | 3 | 2 | reports |
 | [`delivery-reps`](frontend/delivery-reps.md) | DAG | 237 | 18 | 15 | 35 | delivery-reps |
 | [`hr`](frontend/hr.md) | DAG | 148 | 52 | 7 | 8 | hr |
 | [`import-sales`](frontend/import-sales.md) | DAG | 68 | 2 | 12 | 14 | import-sales |
 | [`inventory`](frontend/inventory.md) | DAG | 98 | 12 | 7 | 13 | inventory |
-| [`maintenance`](frontend/maintenance.md) | DAG | 16 | 1 | 1 | 6 | maintenance |
+| [`maintenance`](frontend/maintenance.md) | DAG | 17 | 1 | 1 | 6 | maintenance |
 | [`manufacturing`](frontend/manufacturing.md) | DAG | 26 | 8 | 4 | 0 | manufacturing |
 | [`maritime-freight`](frontend/maritime-freight.md) | DAG | 117 | 24 | 5 | 0 | maritime-freight |
 | [`not-found`](frontend/not-found.md) | DAG | 2 | 1 | 0 | 0 | — |
