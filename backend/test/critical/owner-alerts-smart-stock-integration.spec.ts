@@ -409,6 +409,18 @@ async function main() {
     assert.ok(!whHtml.includes('ج.م'), 'prices redacted for warehouse_keeper');
 
     // 4. Scheduler fires `stock_radar:am` + `stock_zero_replenish` with deduplication
+    // Velocity anchor for the pinned tick: sale 1 is seeded at NOW()-2d for
+    // the real-now plans above, so once the real clock passes 2026-12-15 it
+    // falls AFTER this tick and outside its 14-day window. Sale 11 repeats
+    // the same basket at a fixed instant inside the tick window.
+    await h.pg.exec(`
+      INSERT INTO sales (id, tenant_id, account_id, status, total, paid_amount, created_at) VALUES
+        (11, 't1', 'a1', 'posted', 5000, 5000, '2026-12-11T10:00:00.000Z');
+      INSERT INTO sale_items (tenant_id, sale_id, product_id, product_name, qty, line_total) VALUES
+        ('t1', '11', 1, 'شاي ليبتون', 140, 1000),
+        ('t1', '11', 2, 'قهوة عميد', 140, 2000),
+        ('t1', '11', 3, 'حليب جهينة', 70, 2000);
+    `);
     const tickAt1005Cairo = new Date('2026-12-13T08:05:00.000Z'); // 10:05 Africa/Cairo (UTC+2)
     const tick1 = await h.scheduler.runTick({ now: tickAt1005Cairo });
     assert.ok(tick1.queuedRows >= 3, 'queues stock_radar (owner + wh) and stock_zero_replenish');

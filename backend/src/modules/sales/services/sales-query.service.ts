@@ -64,6 +64,9 @@ export class SalesQueryService {
     // summary totals follow the filter by construction.
     const dateRange = resolveTenantDayRange(query?.from ?? query?.dateFrom, query?.to ?? query?.dateTo, tenantTz);
 
+    const aggTodaySalesCountExpr = sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' AND DATE(s.created_at AT TIME ZONE ${tenantTz}) = ${todayKey} THEN 1 ELSE 0 END) OVER(), 0)`;
+    const aggTodaySalesTotalExpr = sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' AND DATE(s.created_at AT TIME ZONE ${tenantTz}) = ${todayKey} THEN s.total ELSE 0 END) OVER(), 0)`;
+
     const hasSalePaymentsTable = Boolean(
       (await sql<{ tbl: string | null }>`SELECT to_regclass('public.sale_payments')::text AS tbl`.execute(this.db))
         .rows[0]?.tbl,
@@ -160,12 +163,8 @@ export class SalesQueryService {
         sql<number>`COALESCE(SUM(CASE WHEN s.status = 'cancelled' THEN 1 ELSE 0 END) OVER(), 0)`.as(
           'agg_cancelled_count',
         ),
-        sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' AND DATE(s.created_at AT TIME ZONE ${tenantTz}) = ${todayKey} THEN 1 ELSE 0 END) OVER(), 0)`.as(
-          'agg_today_sales_count',
-        ),
-        sql<number>`COALESCE(SUM(CASE WHEN s.status = 'posted' AND DATE(s.created_at AT TIME ZONE ${tenantTz}) = ${todayKey} THEN s.total ELSE 0 END) OVER(), 0)`.as(
-          'agg_today_sales_total',
-        ),
+        aggTodaySalesCountExpr.as('agg_today_sales_count'),
+        aggTodaySalesTotalExpr.as('agg_today_sales_total'),
       ])
       .where(this.tenantPredicate(auth, 's'));
 
