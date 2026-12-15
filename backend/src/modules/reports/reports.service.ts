@@ -9,7 +9,7 @@ import { currencyMoneyDigits } from '../accounting/engines/money-minor-units.eng
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { ReportRangeQueryDto } from './dto/report-query.dto';
-import { buildPagination, filterScope, parseRange, resolveTenantDayRange } from './helpers/reports-range.helper';
+import { filterScope, parseRange, resolveTenantDayRange } from './helpers/reports-range.helper';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { buildCustomerRfmPayload, buildNetProfitLines, buildReportSummaryAggregates, buildReportSummaryPayload, resolveSummaryProductsLimit, selectOperatingMaterialsRows } from './helpers/reports-summary.helper';
 import {
@@ -20,7 +20,8 @@ import {
 import { buildBlindedCashierDashboardOverview, buildDashboardComputedState, buildDashboardOverviewPayload, buildDashboardScope, buildInventorySnapshot, buildPartnerExposureSnapshot, fetchEarliestOpenShiftOpenedAt, fetchTodayWindowTotals, resolveOpenShiftTodayWindow, type TodayWindowTotals } from './helpers/reports-dashboard.helper';
 import { buildCustomerBalancesPayload, buildCustomerLedgerPayload, buildSupplierBalancesPayload, buildSupplierLedgerPayload, LedgerSummaryRow, PartnerLedgerEntryRow } from './helpers/reports-ledger.helper';
 import { buildCustomerLedgerTotals, buildSupplierLedgerTotals } from './helpers/reports-partner-ledger.helper';
-import { buildInventoryReportItems, buildInventorySummary, InventoryLocationBreakdownRow, InventoryReportProductRow } from './helpers/reports-inventory.helper';
+import { executeInventoryReport } from './helpers/reports-inventory.helper';
+import { runReadOnlyReport } from '../../common/utils/read-only-report-tx';
 import { applyDeliveryRepReturnsFilter, applyDeliveryRepSalesFilter, applyDiscountedOnlyReturnsFilter, applyDiscountedOnlySalesFilter, applyReportScopeFilter, buildReportListState, buildTenantPredicate } from './helpers/reports-query.helper';
 import { applyPartnerLedgerSearch, applySignedAmountFilter } from './helpers/reports-query-pipeline.helper';
 import { buildFoodCostVarianceReport } from './helpers/reports-food-waste.helper';
@@ -65,8 +66,8 @@ export class ReportsService {
   // fallback env BUSINESS_TIMEZONE, then Africa/Cairo; 5-min cached).
   // Resolved once per method and threaded into every day derivation, so
   // two tenants never share one global "today".
-  private tenantTimezone(auth: AuthContext): Promise<string> {
-    return getTenantTimezone(this.db, this.scope(auth).tenantId);
+  private tenantTimezone(auth: AuthContext, db: Kysely<Database> = this.db): Promise<string> {
+    return getTenantTimezone(db, this.scope(auth).tenantId);
   }
 
   private scope(auth: AuthContext) {
@@ -85,20 +86,21 @@ export class ReportsService {
     };
   }
 
-  async reportSummary(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    const timezone = await this.tenantTimezone(auth);
+  async reportSummary(query: ReportRangeQueryDto, auth: AuthContext, dbHandle: Kysely<Database> = this.db): Promise<Record<string, unknown>> {
+    return runReadOnlyReport(dbHandle, async (db) => {
+    const timezone = await this.tenantTimezone(auth, db);
     const range = parseRange(query, timezone);
     const fromDate = new Date(range.from);
     const toDate = new Date(range.to);
 
     const [deliverySettingRow, commissionSettingRow] = await Promise.all([
-      this.db
+      db
         .selectFrom('settings')
         .select(['value'])
         .where('key', '=', 'deliveryFeeMode')
         .where(this.tenantPredicate(auth))
         .executeTakeFirst(),
-      this.db
+      db
         .selectFrom('settings')
         .select(['value'])
         .where('key', '=', 'storeFleetCommissionRate')
@@ -129,22 +131,22 @@ export class ReportsService {
 
     // PERF-FIX: In production PostgreSQL, all 8 queries are pure SQL aggregates (0 raw rows pulled into Node).
     // For unit-test query builder mocks (e.g. FakeDb in reports-financial-summary.spec.ts), fallback to row evaluation.
-    if (typeof (this.db.selectFrom('sales')).groupBy !== 'function') {
+    if (typeof (db.selectFrom('sales')).groupBy !== 'function') {
       // INV-VAN-PROFIT-REP-REPORTING: rep filter on the sales query (row path mirrors the aggregate path).
       // F13: the discounted-only filter mirrors it on the same queries.
-      const salesQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(this.db.selectFrom('sales').select(['id', 'total', 'tax_amount', 'discount', 'delivery_fee', 'delivery_fee_mode', 'tip_amount', 'delivery_rep_id', 'branch_id', 'location_id', 'created_by', 'created_at']).where('status', '=', 'posted').where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query), query), query);
-      const purchasesQuery = applyReportScopeFilter(this.db.selectFrom('purchases').select(['id', 'total', 'branch_id', 'location_id', 'created_by', 'created_at']).where('status', '=', 'posted').where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query);
-      const servicesQuery = applyReportScopeFilter((this.db as any).selectFrom('services').select(['id', 'amount as total', 'branch_id', 'location_id', 'created_by', 'service_date as created_at']).where('is_active', '=', true).where('service_date', '>=', fromDate!).where('service_date', '<=', toDate!).where(this.tenantPredicate(auth)), query);
-      const expensesQuery = applyReportScopeFilter(this.db.selectFrom('expenses').select(['id', 'amount', 'branch_id', 'location_id', 'created_by', 'expense_date']).where(sql<boolean>`nullif(to_jsonb(expenses)->>'cancelled_at', '') is null`).where('expense_date', '>=', fromDate).where('expense_date', '<=', toDate).where(this.tenantPredicate(auth)), query);
-      const returnsQuery = applyDiscountedOnlyReturnsFilter(applyDeliveryRepReturnsFilter(applyReportScopeFilter(this.db.selectFrom('return_documents').select(['id', 'return_type', 'total', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query), query), query);
-      const treasuryQuery = applyReportScopeFilter(this.db.selectFrom('treasury_transactions').select(['amount', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query);
-      const saleItemsQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(this.db.selectFrom('sale_items as si').innerJoin('sales as s', (join) => join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id')).select(['si.product_id', 'si.product_name', 'si.qty', 'si.line_total', 'si.cost_price', 'si.unit_multiplier', 's.branch_id', 's.location_id', 's.created_by', 's.created_at']).where('s.status', '=', 'posted').where('s.created_at', '>=', fromDate).where('s.created_at', '<=', toDate).where(this.tenantPredicate(auth, 's')).where(this.tenantPredicate(auth, 'si')), query, 's'), query, 's'), query, 's');
-      const returnedSaleItemsQuery = applyDiscountedOnlyReturnsFilter(applyDeliveryRepReturnsFilter(applyReportScopeFilter(this.db.selectFrom('return_items as ri').innerJoin('return_documents as rd', (join) => join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id')).leftJoin('sale_items as si', (join) => join.onRef('si.id', '=', 'ri.sale_item_id').onRef('si.tenant_id', '=', 'ri.tenant_id')).leftJoin('products as p', (join) => join.onRef('p.id', '=', 'ri.product_id').onRef('p.tenant_id', '=', 'ri.tenant_id')).select(['ri.qty', 'ri.allocated_tax', (eb) => eb.fn.coalesce('ri.cost_price', 'si.cost_price', 'p.cost_price').as('cost_price'), 'rd.branch_id', 'rd.location_id', 'rd.created_by', 'rd.created_at']).where('rd.return_type', '=', 'sale').where('rd.created_at', '>=', fromDate!).where('rd.created_at', '<=', toDate!).where(this.tenantPredicate(auth, 'rd')).where(this.tenantPredicate(auth, 'ri')), query, 'rd'), query, 'rd'), query, 'rd');
+      const salesQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(db.selectFrom('sales').select(['id', 'total', 'tax_amount', 'discount', 'delivery_fee', 'delivery_fee_mode', 'tip_amount', 'delivery_rep_id', 'branch_id', 'location_id', 'created_by', 'created_at']).where('status', '=', 'posted').where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query), query), query);
+      const purchasesQuery = applyReportScopeFilter(db.selectFrom('purchases').select(['id', 'total', 'branch_id', 'location_id', 'created_by', 'created_at']).where('status', '=', 'posted').where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query);
+      const servicesQuery = applyReportScopeFilter((db as any).selectFrom('services').select(['id', 'amount as total', 'branch_id', 'location_id', 'created_by', 'service_date as created_at']).where('is_active', '=', true).where('service_date', '>=', fromDate!).where('service_date', '<=', toDate!).where(this.tenantPredicate(auth)), query);
+      const expensesQuery = applyReportScopeFilter(db.selectFrom('expenses').select(['id', 'amount', 'branch_id', 'location_id', 'created_by', 'expense_date']).where(sql<boolean>`nullif(to_jsonb(expenses)->>'cancelled_at', '') is null`).where('expense_date', '>=', fromDate).where('expense_date', '<=', toDate).where(this.tenantPredicate(auth)), query);
+      const returnsQuery = applyDiscountedOnlyReturnsFilter(applyDeliveryRepReturnsFilter(applyReportScopeFilter(db.selectFrom('return_documents').select(['id', 'return_type', 'total', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query), query), query);
+      const treasuryQuery = applyReportScopeFilter(db.selectFrom('treasury_transactions').select(['amount', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query);
+      const saleItemsQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(db.selectFrom('sale_items as si').innerJoin('sales as s', (join) => join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id')).select(['si.product_id', 'si.product_name', 'si.qty', 'si.line_total', 'si.cost_price', 'si.unit_multiplier', 's.branch_id', 's.location_id', 's.created_by', 's.created_at']).where('s.status', '=', 'posted').where('s.created_at', '>=', fromDate).where('s.created_at', '<=', toDate).where(this.tenantPredicate(auth, 's')).where(this.tenantPredicate(auth, 'si')), query, 's'), query, 's'), query, 's');
+      const returnedSaleItemsQuery = applyDiscountedOnlyReturnsFilter(applyDeliveryRepReturnsFilter(applyReportScopeFilter(db.selectFrom('return_items as ri').innerJoin('return_documents as rd', (join) => join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id')).leftJoin('sale_items as si', (join) => join.onRef('si.id', '=', 'ri.sale_item_id').onRef('si.tenant_id', '=', 'ri.tenant_id')).leftJoin('products as p', (join) => join.onRef('p.id', '=', 'ri.product_id').onRef('p.tenant_id', '=', 'ri.tenant_id')).select(['ri.qty', 'ri.allocated_tax', (eb) => eb.fn.coalesce('ri.cost_price', 'si.cost_price', 'p.cost_price').as('cost_price'), 'rd.branch_id', 'rd.location_id', 'rd.created_by', 'rd.created_at']).where('rd.return_type', '=', 'sale').where('rd.created_at', '>=', fromDate!).where('rd.created_at', '<=', toDate!).where(this.tenantPredicate(auth, 'rd')).where(this.tenantPredicate(auth, 'ri')), query, 'rd'), query, 'rd'), query, 'rd');
       // INV-REPORTS-OPERATING-MATERIALS-6900: row-path twin of the
       // aggregate operating-materials query — without it this path
       // dropped the final-issue 6900 amount from expenses entirely.
       const operatingMaterialsQuery = selectOperatingMaterialsRows({
-        db: this.db,
+        db,
         query,
         fromDate: fromDate!,
         toDate: toDate!,
@@ -208,7 +210,7 @@ export class ReportsService {
     // service stays under the 1000-line guardrail. Behavior is
     // identical: the same eleven queries, the same overrides.
     const aggregates = await buildReportSummaryAggregates({
-      db: this.db,
+      db,
       query,
       fromDate,
       toDate,
@@ -222,7 +224,7 @@ export class ReportsService {
     // card totals. (timezone is the tenant zone resolved at the top
     // of this method.)
     const dayComponents = await buildSalesPurchasesSeriesComponents({
-      db: this.db, query, fromDate, toDate, tenantId: this.scope(auth).tenantId, timezone, deliveryFeeMode,
+      db, query, fromDate, toDate, tenantId: this.scope(auth).tenantId, timezone, deliveryFeeMode,
     });
     const payload = buildReportSummaryPayload({
       countsOverride: aggregates.countsOverride,
@@ -247,6 +249,7 @@ export class ReportsService {
       ...payload,
       salesPurchasesSeries: series,
     }, auth);
+    });
   }
 
   /**
@@ -282,14 +285,15 @@ export class ReportsService {
   // purchases appear as a null-id row, so the group totals reconcile
   // with the range totals instead of silently dropping rows.
   async repSupplierSummary(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    const timezone = await this.tenantTimezone(auth);
+    return runReadOnlyReport(this.db, async (db) => {
+    const timezone = await this.tenantTimezone(auth, db);
     const defaultRange = parseRange(query, timezone);
     const explicit = resolveTenantDayRange(query.from, query.to, timezone);
     const fromDate = explicit.from ?? new Date(defaultRange.from);
     const toDate = explicit.to ?? new Date(defaultRange.to);
 
     const salesRows = await applyReportScopeFilter(
-      (this.db)
+      db
         .selectFrom('sales as s')
         .leftJoin('delivery_representatives as dr', (j: any) =>
           j.onRef('dr.id', '=', 's.delivery_rep_id').onRef('dr.tenant_id', '=', 's.tenant_id'),
@@ -311,7 +315,7 @@ export class ReportsService {
     ).execute();
 
     const purchasesRows = await applyReportScopeFilter(
-      (this.db)
+      db
         .selectFrom('purchases as p')
         .leftJoin('suppliers as sup', (j: any) =>
           j.onRef('sup.id', '=', 'p.supplier_id').onRef('sup.tenant_id', '=', 'p.tenant_id'),
@@ -356,21 +360,23 @@ export class ReportsService {
         purchasesTotal: purchasesBySupplier.reduce((sum, row) => sum + row.totalAmount, 0),
       },
     };
+    });
   }
 
   async dashboardOverview(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     const { tenantId } = this.scope(auth);
-    const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
-    const businessTimezone = await this.tenantTimezone(auth);
+    const { result, cacheKey, nowMs } = await runReadOnlyReport(this.db, async (db) => {
+    const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(db, tenantId));
+    const businessTimezone = await this.tenantTimezone(auth, db);
     const range = parseRange(query, businessTimezone);
     if (auth.role === 'cashier') {
-      return this.withScope(buildBlindedCashierDashboardOverview(range), auth);
+      return { result: this.withScope(buildBlindedCashierDashboardOverview(range), auth), cacheKey: '', nowMs: 0 };
     }
     const cacheKey = `${tenantId}:${businessTimezone}:${moneyDigits}:${range.from}:${range.to}:${query.branchId || ''}:${query.locationId || ''}`;
     const nowMs = Date.now();
     const cached = this.overviewCache.get(cacheKey);
     if (cached && nowMs < cached.expiresAt) {
-      return cached.data;
+      return { result: cached.data, cacheKey: '', nowMs: 0 };
     }
     const scope = buildDashboardScope(new Date(), businessTimezone);
     const today = scope.today;
@@ -384,7 +390,7 @@ export class ReportsService {
     const todayWindow = resolveOpenShiftTodayWindow(
       today,
       await fetchEarliestOpenShiftOpenedAt({
-        db: this.db,
+        db,
         tenantId,
         branchId: query.branchId,
         locationId: query.locationId,
@@ -418,7 +424,7 @@ export class ReportsService {
       activeOffersRows,
       rawTopTodayRows,
     ] = await Promise.all([
-      this.reportSummary(query, auth),
+      this.reportSummary(query, auth, db),
       // INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the dashboard's "today"
       // section (DashboardPage "حركة اليوم المالية") rendered
       // summary.expenses.total under the "مصروفات اليوم" label, but
@@ -434,8 +440,9 @@ export class ReportsService {
       this.reportSummary(
         { ...query, from: todayWindow.start.toISOString(), to: todayWindow.end.toISOString() },
         auth,
+        db,
       ),
-      this.db
+      db
         .selectFrom('products')
         .select([
           sql<number>`count(*)`.as('products_count'),
@@ -447,7 +454,7 @@ export class ReportsService {
         .where('is_active', '=', true)
         .where(this.tenantPredicate(auth))
         .executeTakeFirstOrThrow(),
-      this.db
+      db
         .selectFrom('products')
         .select(['id', 'name', 'retail_price', 'stock_qty', 'min_stock_qty', 'cost_price'])
         .where('is_active', '=', true)
@@ -458,13 +465,13 @@ export class ReportsService {
         .orderBy('id', 'asc')
         .limit(8)
         .execute(),
-      this.db.selectFrom('customers').select(sql<number>`count(*)`.as('n')).where('is_active', '=', true).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
-      this.db.selectFrom('suppliers').select(sql<number>`count(*)`.as('n')).where('is_active', '=', true).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
+      db.selectFrom('customers').select(sql<number>`count(*)`.as('n')).where('is_active', '=', true).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
+      db.selectFrom('suppliers').select(sql<number>`count(*)`.as('n')).where('is_active', '=', true).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
       // customerDebt/supplierDebt: sum of ALL ledger rows for the tenant (matches the old code, which
       // summed every customer/supplier that had any ledger row, not only the active ones).
-      this.db.selectFrom('customer_ledger').select(sql<number>`coalesce(sum(amount), 0)`.as('total')).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
-      this.db.selectFrom('supplier_ledger').select(sql<number>`coalesce(sum(amount), 0)`.as('total')).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
-      this.db
+      db.selectFrom('customer_ledger').select(sql<number>`coalesce(sum(amount), 0)`.as('total')).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
+      db.selectFrom('supplier_ledger').select(sql<number>`coalesce(sum(amount), 0)`.as('total')).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
+      db
         .selectFrom('customers as c')
         .leftJoin(
           (eb) => eb.selectFrom('customer_ledger').select(['customer_id', sql<number>`coalesce(sum(amount), 0)`.as('bal')]).where(this.tenantPredicate(auth)).groupBy('customer_id').as('l'),
@@ -478,7 +485,7 @@ export class ReportsService {
         .where(this.tenantPredicate(auth, 'c'))
         .where('c.credit_limit', '>', 0)
         .executeTakeFirstOrThrow(),
-      this.db
+      db
         .selectFrom('suppliers as s')
         .leftJoin(
           (eb) => eb.selectFrom('supplier_ledger').select(['supplier_id', sql<number>`coalesce(sum(amount), 0)`.as('bal')]).where(this.tenantPredicate(auth)).groupBy('supplier_id').as('l'),
@@ -488,7 +495,7 @@ export class ReportsService {
         .where('s.is_active', '=', true)
         .where(this.tenantPredicate(auth, 's'))
         .executeTakeFirstOrThrow(),
-      this.db
+      db
         .selectFrom('customers as c')
         .innerJoin(
           (eb) => eb.selectFrom('customer_ledger').select(['customer_id', sql<number>`coalesce(sum(amount), 0)`.as('bal')]).where(this.tenantPredicate(auth)).groupBy('customer_id').as('l'),
@@ -501,7 +508,7 @@ export class ReportsService {
         .orderBy('l.bal', 'desc')
         .limit(5)
         .execute(),
-      this.db
+      db
         .selectFrom('suppliers as s')
         .innerJoin(
           (eb) => eb.selectFrom('supplier_ledger').select(['supplier_id', sql<number>`coalesce(sum(amount), 0)`.as('bal')]).where(this.tenantPredicate(auth)).groupBy('supplier_id').as('l'),
@@ -519,7 +526,7 @@ export class ReportsService {
       // invoice_count carries per-day count so today's invoice count stays accurate.
       // GROUP BY 1 = group by the first SELECT column (day string) — avoids Kysely
       // double-parameterizing businessTimezone in both SELECT and GROUP BY expressions.
-      this.db
+      db
         .selectFrom('sales')
         .select([
           sql<string>`to_char(created_at AT TIME ZONE ${businessTimezone}, 'YYYY-MM-DD')`.as('created_at'),
@@ -534,7 +541,7 @@ export class ReportsService {
         .$if(query.locationId != null, (qb) => qb.where('location_id', '=', Number(query.locationId)))
         .groupBy(sql`1`)
         .execute(),
-      this.db
+      db
         .selectFrom('purchases')
         .select([
           sql<string>`to_char(created_at AT TIME ZONE ${businessTimezone}, 'YYYY-MM-DD')`.as('created_at'),
@@ -549,14 +556,14 @@ export class ReportsService {
         .$if(query.locationId != null, (qb) => qb.where('location_id', '=', Number(query.locationId)))
         .groupBy(sql`1`)
         .execute(),
-      this.db
+      db
         .selectFrom('product_offers')
         .select(['id'])
         .where('is_active', '=', true)
         .where(this.tenantPredicate(auth))
         .where(sql<boolean>`(start_date is null or start_date <= ${todayIso}) and (end_date is null or end_date >= ${todayIso})`)
         .execute(),
-      this.db
+      db
         .selectFrom('sale_items as si')
         .innerJoin('sales as s', (join) => join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'))
         .select([
@@ -592,7 +599,7 @@ export class ReportsService {
     let todayWindowTotals: TodayWindowTotals | undefined;
     if (todayWindow.extended) {
       todayWindowTotals = await fetchTodayWindowTotals({
-        db: this.db,
+        db,
         tenantId,
         branchId: query.branchId,
         locationId: query.locationId,
@@ -696,7 +703,7 @@ export class ReportsService {
       from scoped_sales s
       left join tenders t on t.sale_id = s.id
       left join return_liability r on r.invoice_id = s.id
-    `.execute(this.db);
+    `.execute(db);
     const breakdown = breakdownResult.rows[0];
     const paymentBreakdown = {
       cash: Number(breakdown?.cash || 0),
@@ -720,226 +727,44 @@ export class ReportsService {
       activeOffers,
     }), paymentBreakdown }, auth);
 
-    this.overviewCache.delete(cacheKey);
-    this.overviewCache.set(cacheKey, { expiresAt: nowMs + this.OVERVIEW_CACHE_TTL_MS, data: result });
-    for (const [key, value] of this.overviewCache) {
-      if (value.expiresAt <= nowMs) this.overviewCache.delete(key);
-    }
-    while (this.overviewCache.size > 256) {
-      const oldest = this.overviewCache.keys().next().value;
-      if (oldest === undefined) break;
-      this.overviewCache.delete(oldest);
+    return { result, cacheKey, nowMs };
+    });
+
+    if (cacheKey) {
+      this.overviewCache.delete(cacheKey);
+      this.overviewCache.set(cacheKey, { expiresAt: nowMs + this.OVERVIEW_CACHE_TTL_MS, data: result });
+      for (const [key, value] of this.overviewCache) {
+        if (value.expiresAt <= nowMs) this.overviewCache.delete(key);
+      }
+      while (this.overviewCache.size > 256) {
+        const oldest = this.overviewCache.keys().next().value;
+        if (oldest === undefined) break;
+        this.overviewCache.delete(oldest);
+      }
     }
 
     return result;
   }
 
   async inventoryReport(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    const { search, searchPattern, filter, page, pageSize } = buildReportListState(query, 20, { includeRange: false });
-
-    let countQuery: any = this.db
-      .selectFrom('products as p')
-      .leftJoin('product_categories as c', (join) => join.onRef('c.id', '=', 'p.category_id').onRef('c.tenant_id', '=', 'p.tenant_id'))
-      .leftJoin('suppliers as s', (join) => join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'))
-      .where('p.is_active', '=', true)
-      .where(this.tenantPredicate(auth, 'p'));
-
-    let rowsQuery: any = this.db
-      .selectFrom('products as p')
-      .leftJoin('product_categories as c', (join) => join.onRef('c.id', '=', 'p.category_id').onRef('c.tenant_id', '=', 'p.tenant_id'))
-      .leftJoin('suppliers as s', (join) => join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'))
-      .select(['p.id', 'p.name', query.locationId ? sql<number>`coalesce(pls.qty, 0)`.as('stock_qty') : 'p.stock_qty', 'p.min_stock_qty', 'p.retail_price', 'p.cost_price', 'c.name as category_name', 's.name as supplier_name'])
-      .where('p.is_active', '=', true)
-      .where(this.tenantPredicate(auth, 'p'));
-
-    if (query.locationId) {
-      countQuery = countQuery.leftJoin('product_location_stock as pls', (join: any) => join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'))
-        .where('pls.location_id', '=', query.locationId);
-      rowsQuery = rowsQuery.leftJoin('product_location_stock as pls', (join: any) => join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'))
-        .where('pls.location_id', '=', query.locationId);
-    }
-
-    if (search) {
-      countQuery = countQuery.where((eb: any) => eb.or([
-        eb(sql`lower(p.name)`, 'like', searchPattern!),
-        eb(sql`lower(coalesce(c.name, ''))`, 'like', searchPattern!),
-        eb(sql`lower(coalesce(s.name, ''))`, 'like', searchPattern!),
-      ]));
-      rowsQuery = rowsQuery.where((eb: any) => eb.or([
-        eb(sql`lower(p.name)`, 'like', searchPattern!),
-        eb(sql`lower(coalesce(c.name, ''))`, 'like', searchPattern!),
-        eb(sql`lower(coalesce(s.name, ''))`, 'like', searchPattern!),
-      ]));
-    }
-
-    if (filter === 'attention') {
+    return executeInventoryReport(this.db, query, auth, async (db, productIds) => {
+      let locationBreakdownQuery = db
+        .selectFrom('product_location_stock as pls')
+        .leftJoin('stock_locations as l', (join) => join.onRef('l.id', '=', 'pls.location_id').onRef('l.tenant_id', '=', 'pls.tenant_id'))
+        .leftJoin('branches', (join) => join.onRef('branches.id', '=', 'pls.branch_id').onRef('branches.tenant_id', '=', 'pls.tenant_id'))
+        .select([
+          'pls.product_id', 'pls.location_id', 'pls.branch_id', 'pls.qty', 'l.name as location_name',
+          sql<string | null>`NULLIF(to_jsonb(l)->>'location_type', '')`.as('location_type'),
+          sql<boolean | null>`CASE WHEN l.id IS NULL THEN TRUE ELSE COALESCE((to_jsonb(l)->>'is_active')::boolean, TRUE) END`.as('is_active'),
+          'branches.name as branch_name',
+        ])
+        .where('pls.product_id', 'in', productIds)
+        .where(this.tenantPredicate(auth, 'pls'));
       if (query.locationId) {
-        countQuery = countQuery.whereRef('pls.qty', '<=', 'p.min_stock_qty');
-        rowsQuery = rowsQuery.whereRef('pls.qty', '<=', 'p.min_stock_qty');
-      } else {
-        countQuery = countQuery.whereRef('p.stock_qty', '<=', 'p.min_stock_qty');
-        rowsQuery = rowsQuery.whereRef('p.stock_qty', '<=', 'p.min_stock_qty');
+        locationBreakdownQuery = locationBreakdownQuery.where('pls.location_id', '=', query.locationId);
       }
-    }
-    if (filter === 'out') {
-      if (query.locationId) {
-        countQuery = countQuery.where('pls.qty', '<=', 0);
-        rowsQuery = rowsQuery.where('pls.qty', '<=', 0);
-      } else {
-        countQuery = countQuery.where('p.stock_qty', '<=', 0);
-        rowsQuery = rowsQuery.where('p.stock_qty', '<=', 0);
-      }
-    }
-    if (filter === 'low') {
-      if (query.locationId) {
-        countQuery = countQuery.where('pls.qty', '>', 0).whereRef('pls.qty', '<=', 'p.min_stock_qty');
-        rowsQuery = rowsQuery.where('pls.qty', '>', 0).whereRef('pls.qty', '<=', 'p.min_stock_qty');
-      } else {
-        countQuery = countQuery.where('p.stock_qty', '>', 0).whereRef('p.stock_qty', '<=', 'p.min_stock_qty');
-        rowsQuery = rowsQuery.where('p.stock_qty', '>', 0).whereRef('p.stock_qty', '<=', 'p.min_stock_qty');
-      }
-    }
-    if (filter === 'dead') {
-      const scope = this.scope(auth);
-      const days = Math.max(7, Math.min(365, Number(query.days || 60)));
-      const cutoffDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-      const deadCondition = sql<boolean>`NOT EXISTS (
-        SELECT 1 FROM sale_items si
-        INNER JOIN sales sa ON sa.id = si.sale_id
-        WHERE si.product_id = p.id
-          AND sa.status = 'posted'
-          AND sa.created_at >= ${cutoffDate}
-          AND sa.tenant_id = ${scope.tenantId}
-      )`;
-      if (query.locationId) {
-        countQuery = countQuery.where('pls.qty', '>', 0).where(deadCondition);
-        rowsQuery = rowsQuery.where('pls.qty', '>', 0).where(deadCondition);
-      } else {
-        countQuery = countQuery.where('p.stock_qty', '>', 0).where(deadCondition);
-        rowsQuery = rowsQuery.where('p.stock_qty', '>', 0).where(deadCondition);
-      }
-    }
-
-    const totalRow = await countQuery.select(sql<number>`count(*)`.as('count')).executeTakeFirst();
-    const totalItems = Number((totalRow as { count?: number | string | null } | undefined)?.count || 0);
-    const pagination = buildPagination(page, pageSize, totalItems);
-    const rows = await rowsQuery
-      .orderBy(query.locationId ? 'pls.qty' : 'p.stock_qty', 'asc')
-      .orderBy('p.id', 'asc')
-      .limit(pageSize)
-      .offset((pagination.page - 1) * pageSize)
-      .execute();
-
-    const productIds = rows.map((row: any) => Number(row.id || 0)).filter((value: number) => value > 0);
-
-    let locationBreakdownQuery = this.db
-      .selectFrom('product_location_stock as pls')
-      .leftJoin('stock_locations as l', (join) => join.onRef('l.id', '=', 'pls.location_id').onRef('l.tenant_id', '=', 'pls.tenant_id'))
-      .leftJoin('branches', (join) => join.onRef('branches.id', '=', 'pls.branch_id').onRef('branches.tenant_id', '=', 'pls.tenant_id'))
-      .select(['pls.product_id', 'pls.location_id', 'pls.branch_id', 'pls.qty', 'l.name as location_name', 'branches.name as branch_name'])
-      .where('pls.product_id', 'in', productIds)
-      .where(this.tenantPredicate(auth, 'pls'));
-
-    if (query.locationId) {
-      locationBreakdownQuery = locationBreakdownQuery.where('pls.location_id', '=', query.locationId);
-    }
-
-    const locationBreakdownRows = productIds.length
-      ? await locationBreakdownQuery
-          .orderBy('pls.product_id', 'asc')
-          .orderBy('pls.qty', 'desc')
-          .execute()
-      : [];
-
-    const tenantId = this.scope(auth).tenantId;
-    const locationCondition = query.locationId ? sql`and pls.location_id = ${query.locationId}` : sql``;
-    const locationHighlightsResult = await sql<{
-      location_id: number; location_name: string | null; branch_id: number | null; branch_name: string | null;
-      total_qty: number; tracked_products: number; attention_items: number;
-      low_stock_items: number; out_of_stock_items: number; tracked_locations: number;
-    }>`
-      select pls.location_id, l.name as location_name, pls.branch_id, b.name as branch_name,
-             sum(pls.qty) as total_qty, count(*)::int as tracked_products,
-             count(*) filter (where pls.qty <= p.min_stock_qty)::int as attention_items,
-             count(*) filter (where pls.qty > 0 and pls.qty <= p.min_stock_qty)::int as low_stock_items,
-             count(*) filter (where pls.qty <= 0)::int as out_of_stock_items,
-             count(*) over()::int as tracked_locations
-      from product_location_stock pls
-      join products p on p.id = pls.product_id and p.tenant_id = pls.tenant_id
-      left join stock_locations l on l.id = pls.location_id and l.tenant_id = pls.tenant_id
-      left join branches b on b.id = pls.branch_id and b.tenant_id = pls.tenant_id
-      where pls.tenant_id = ${tenantId} and pls.location_id is not null and p.is_active = true
-      ${locationCondition}
-      group by pls.location_id, l.name, pls.branch_id, b.name
-      order by attention_items desc, total_qty desc, location_name asc
-      limit 5
-    `.execute(this.db);
-
-    const items = buildInventoryReportItems(rows as InventoryReportProductRow[], locationBreakdownRows as InventoryLocationBreakdownRow[]);
-
-    let outOfStockQuery: any = this.db
-      .selectFrom('products as p')
-      .select(sql<number>`count(*)`.as('count'))
-      .where('p.is_active', '=', true)
-      .where(this.tenantPredicate(auth, 'p'));
-
-    if (query.locationId) {
-      outOfStockQuery = outOfStockQuery.leftJoin('product_location_stock as pls', (join: any) => join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'))
-        .where('pls.location_id', '=', query.locationId)
-        .where((eb: any) => eb.or([eb('pls.qty', '<=', 0), eb('pls.qty', 'is', null)]));
-    } else {
-      outOfStockQuery = outOfStockQuery.where('p.stock_qty', '<=', 0);
-    }
-    const outOfStockRow = await outOfStockQuery.executeTakeFirst();
-
-    let lowStockQuery: any = this.db
-      .selectFrom('products as p')
-      .select(sql<number>`count(*)`.as('count'))
-      .where('p.is_active', '=', true)
-      .where(this.tenantPredicate(auth, 'p'));
-
-    if (query.locationId) {
-      lowStockQuery = lowStockQuery.innerJoin('product_location_stock as pls', (join: any) => join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'))
-        .where('pls.location_id', '=', query.locationId)
-        .where('pls.qty', '>', 0)
-        .whereRef('pls.qty', '<=', 'p.min_stock_qty');
-    } else {
-      lowStockQuery = lowStockQuery.where('p.stock_qty', '>', 0).whereRef('p.stock_qty', '<=', 'p.min_stock_qty');
-    }
-    const lowStockRow = await lowStockQuery.executeTakeFirst();
-
-    let totalActiveQuery: any = this.db
-      .selectFrom('products as p')
-      .select(sql<number>`count(*)`.as('count'))
-      .where('p.is_active', '=', true)
-      .where(this.tenantPredicate(auth, 'p'));
-
-    if (query.locationId) {
-      totalActiveQuery = totalActiveQuery
-        .innerJoin('product_location_stock as pls', (join: any) => join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'))
-        .where('pls.location_id', '=', query.locationId);
-    }
-    const totalActiveRow = await totalActiveQuery.executeTakeFirst();
-
-    const trackedLocations = Number(locationHighlightsResult.rows[0]?.tracked_locations || 0);
-    const locationHighlights = locationHighlightsResult.rows.map((row) => ({
-      locationId: String(row.location_id), locationName: row.location_name || `الموقع #${row.location_id}`,
-      branchId: row.branch_id ? String(row.branch_id) : '', branchName: row.branch_name || '',
-      totalQty: Number(row.total_qty || 0), trackedProducts: Number(row.tracked_products || 0),
-      attentionItems: Number(row.attention_items || 0), lowStockItems: Number(row.low_stock_items || 0),
-      outOfStockItems: Number(row.out_of_stock_items || 0),
-    }));
-
-    const outOfStock = Number((outOfStockRow as { count?: number | string | null } | undefined)?.count || 0);
-    const lowStock = Number((lowStockRow as { count?: number | string | null } | undefined)?.count || 0);
-    const totalActive = Number((totalActiveRow as { count?: number | string | null } | undefined)?.count || 0);
-
-    return this.withScope({
-      items,
-      pagination,
-      summary: buildInventorySummary(totalItems, outOfStock, lowStock, totalActive, trackedLocations),
-      locationHighlights,
-    }, auth);
+      return locationBreakdownQuery.orderBy('pls.product_id', 'asc').orderBy('pls.qty', 'desc').execute();
+    });
   }
 
   async deadStockReport(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
@@ -985,11 +810,21 @@ export class ReportsService {
   }
 
   async foodCostVarianceReport(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.withScope(await buildFoodCostVarianceReport(this.db, query, auth, await this.tenantTimezone(auth)), auth);
+    return runReadOnlyReport(this.db, async (db) =>
+      this.withScope(await buildFoodCostVarianceReport(db, query, auth, await this.tenantTimezone(auth, db)), auth),
+    );
   }
 
   async menuEngineeringReport(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.withScope(await buildMenuEngineeringReport(this.db, query, auth, await this.tenantTimezone(auth)) as unknown as Record<string, unknown>, auth);
+    return runReadOnlyReport(this.db, async (db) =>
+      this.withScope(
+        (await buildMenuEngineeringReport(db, query, auth, await this.tenantTimezone(auth, db))) as unknown as Record<
+          string,
+          unknown
+        >,
+        auth,
+      ),
+    );
   }
 }
 

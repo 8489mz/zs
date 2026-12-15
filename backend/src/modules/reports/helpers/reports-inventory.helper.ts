@@ -1,3 +1,6 @@
+import { isSellableLocationType } from '../../../common/engines/branch-sellable-locations.engine';
+import type { OperationalSellableStockSnapshot } from '../../../common/utils/operational-sellable-stock';
+
 export interface InventoryReportProductRow {
   id?: number | string | null;
   name?: string | null;
@@ -15,6 +18,8 @@ export interface InventoryLocationBreakdownRow {
   branch_id?: number | string | null;
   qty?: number | string | null;
   location_name?: string | null;
+  location_type?: string | null;
+  is_active?: boolean | null;
   branch_name?: string | null;
 }
 
@@ -31,6 +36,8 @@ export interface InventoryLocationHighlightRow {
 export interface InventoryLocationSnapshot {
   locationId: string;
   locationName: string;
+  locationType?: string;
+  isSellable?: boolean;
   branchId: string;
   branchName: string;
   qty: number;
@@ -41,6 +48,10 @@ export interface InventoryReportItem {
   name: string;
   stock: number;
   stockQty: number;
+  operationalSellableQty: number;
+  operationalOnHandQty: number;
+  nonSellableQty: number;
+  reservedQty: number;
   minStock: number;
   retailPrice: number;
   costPrice: number;
@@ -90,10 +101,16 @@ export function groupInventoryLocationBreakdown(
     const qty = toPositiveNumber(row.qty);
     if (qty <= 0) continue;
 
+    const locationType = row.location_type ? String(row.location_type) : undefined;
+    const isSellable =
+      row.location_id == null ? true : row.is_active !== false && isSellableLocationType(row.location_type);
+
     const current = breakdownByProduct.get(productId) || [];
     current.push({
       locationId: row.location_id ? String(row.location_id) : '',
       locationName: row.location_name || 'مخزون غير مخصص',
+      ...(locationType ? { locationType } : {}),
+      isSellable,
       branchId: row.branch_id ? String(row.branch_id) : '',
       branchName: row.branch_name || '',
       qty,
@@ -107,6 +124,7 @@ export function groupInventoryLocationBreakdown(
 export function buildInventoryReportItems(
   rows: InventoryReportProductRow[],
   locationBreakdownRows: InventoryLocationBreakdownRow[],
+  operationalStockMap?: Map<number, OperationalSellableStockSnapshot>,
 ): InventoryReportItem[] {
   const breakdownByProduct = groupInventoryLocationBreakdown(locationBreakdownRows);
 
@@ -120,10 +138,22 @@ export function buildInventoryReportItems(
     const assignedQty = breakdown.reduce((sum, item) => sum + (item.locationId ? item.qty : 0), 0);
     const unassignedQty = Math.max(0, stockQty - assignedQty);
     const stockLocationExcessQty = Math.max(0, Number((assignedQty - stockQty).toFixed(3)));
+    const snapshot = operationalStockMap?.get(Number(row.id));
+    const fallbackNonSellableQty = breakdown.reduce(
+      (sum, item) => sum + (item.locationId && item.isSellable === false ? item.qty : 0),
+      0,
+    );
+    const nonSellableQty = snapshot ? snapshot.nonSellableQty : fallbackNonSellableQty;
+    const operationalOnHandQty = snapshot
+      ? snapshot.operationalOnHandQty
+      : Math.max(0, Number((stockQty - nonSellableQty).toFixed(3)));
+    const reservedQty = snapshot ? snapshot.operationalReservedQty : 0;
+    const operationalSellableQty = snapshot ? snapshot.operationalSellableQty : operationalOnHandQty;
     // Show the complete reconciliation state, not only the first three
     // positive stock locations. Unassigned inventory is financially material.
     const labels = breakdown.slice(0, 3).map(formatLocationLabel);
     if (unassignedQty > 0.001) labels.push(`مخزون غير مخصص: ${unassignedQty}`);
+    if (nonSellableQty > 0.001) labels.push(`غير صالح للبيع: ${nonSellableQty}`);
     if (stockLocationExcessQty > 0.001) {
       labels.push(`فرق مخزون يحتاج مصالحة: المواقع تزيد عن الإجمالي بـ ${stockLocationExcessQty}`);
     }
@@ -134,6 +164,10 @@ export function buildInventoryReportItems(
       name: row.name || '',
       stock: stockQty,
       stockQty,
+      operationalSellableQty,
+      operationalOnHandQty,
+      nonSellableQty,
+      reservedQty,
       minStock,
       retailPrice: toPositiveNumber(row.retail_price),
       costPrice: toPositiveNumber(row.cost_price),
@@ -215,3 +249,5 @@ export function buildInventorySummary(
     trackedLocations,
   };
 }
+
+export { executeInventoryReport } from './reports-inventory-query.helper';

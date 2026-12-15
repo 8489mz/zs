@@ -134,6 +134,7 @@ export class RestaurantFnbUpsellLayoutsSlice {
               updated_at: new Date(),
             })
             .where('id', '=', existing.id)
+            .where('tenant_id', '=', scope.tenantId)
             .returningAll()
             .execute();
           saved.push(updated);

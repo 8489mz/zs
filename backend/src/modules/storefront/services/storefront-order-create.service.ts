@@ -18,6 +18,10 @@ import {
   buildOrderTrackingUrl,
 } from '../engines/online-order-access.engine';
 import { reserveLocationStock } from '../../../common/utils/location-stock-ledger';
+import {
+  assertLocationIsSellable,
+  loadOperationalSellableStockMap,
+} from '../../../common/utils/operational-sellable-stock';
 import { pickLocationCoveringOrder } from '../../../common/engines/branch-sellable-locations.engine';
 import { resolveBestStorefrontOffer, RawStorefrontOffer } from '../engines/storefront-offers.engine';
 import { roundMoney } from '../../accounting/engines/money-minor-units.engine';
@@ -341,6 +345,20 @@ export class StorefrontOrderCreateService {
 
     const allowOutOfStock = isOutOfStockOrderingAllowed(settings, tenant.slug, tenant.activity_type);
 
+    const preloadedOperational = new Map<number, { stock_qty: unknown; reserved_qty?: unknown }>();
+    for (const p of dbProducts) {
+      const numId = Number(p.id);
+      if (Number.isFinite(numId) && numId > 0) {
+        preloadedOperational.set(numId, { stock_qty: p.stock_qty, reserved_qty: p.reserved_qty });
+      }
+    }
+    const operationalStockMap = await loadOperationalSellableStockMap(
+      this.db,
+      tenant.id,
+      Array.from(preloadedOperational.keys()),
+      preloadedOperational,
+    );
+
     const orderCurrency = String(settings.get('currency') || (tenant as any).currency || 'EGP')
       .trim()
       .toUpperCase();
@@ -377,7 +395,10 @@ export class StorefrontOrderCreateService {
         );
       }
       seenProductIds.add(Number(prod.id));
-      const availableStock = Math.max(0, Number(prod.stock_qty ?? 0) - Number(prod.reserved_qty ?? 0));
+      const operationalSnapshot = operationalStockMap.get(Number(prod.id));
+      const availableStock =
+        operationalSnapshot?.operationalSellableQty ??
+        Math.max(0, Number(prod.stock_qty ?? 0) - Number(prod.reserved_qty ?? 0));
       assertOnlineStockAvailable(prod.name, availableStock, Math.max(1, Number(item.quantity || 1)), allowOutOfStock);
       // SF-4 / O54: the chosen variant is priced here, from the product's own metadata.
       const priced = resolveOrderLinePrice(
@@ -637,6 +658,9 @@ export class StorefrontOrderCreateService {
 
       let stockReserved = false;
       if (!allowOutOfStock) {
+        if (targetLocationId) {
+          await assertLocationIsSellable(trx, tenant.id, targetLocationId);
+        }
         try {
           await reserveLocationStock(trx, {
             branchId: targetBranchId,

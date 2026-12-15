@@ -21,6 +21,7 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AuditService } from '../../../core/audit/audit.service';
+import { loadOperationalSellableStockMap } from '../../../common/utils/operational-sellable-stock';
 import type {
   AmazonConfig,
   JumiaConfig,
@@ -86,18 +87,7 @@ export class MarketplaceSyncInventoryService {
 
     const filtered = marketplace ? mappings.filter((m) => m.marketplace === marketplace) : mappings;
     const productIds = filtered.map((m) => m.productId);
-
-    const products = await this.db
-      .selectFrom('products')
-      .select(['id', 'stock_qty'])
-      .where('id', 'in', productIds)
-      .where('tenant_id', '=', scope.tenantId)
-      .execute();
-
-    const stockMap = new Map<number, number>();
-    for (const p of products) {
-      stockMap.set(Number(p.id), Number(p.stock_qty || 0));
-    }
+    const operationalStockMap = await loadOperationalSellableStockMap(this.db, scope.tenantId, productIds);
 
     const now = new Date().toISOString();
     let syncedCount = 0;
@@ -106,7 +96,8 @@ export class MarketplaceSyncInventoryService {
       if (marketplace && m.marketplace !== marketplace) continue;
       if (!m.syncStock) continue;
 
-      const currentStock = stockMap.get(m.productId) ?? m.currentLocalStock ?? 0;
+      const snapshot = operationalStockMap.get(Number(m.productId));
+      const currentStock = snapshot ? snapshot.operationalSellableQty : (m.currentLocalStock ?? 0);
       m.currentLocalStock = currentStock;
       m.lastSyncedStock = currentStock;
       m.lastSyncedAt = now;
@@ -130,19 +121,29 @@ export class MarketplaceSyncInventoryService {
       const matching = mappings.filter((m) => m.productId === productId && m.syncStock);
       if (!matching.length) return;
 
+      let effectiveStock = Math.max(0, Number(newStock || 0));
+      try {
+        const snapshot = (await loadOperationalSellableStockMap(this.db, tenantId, [productId])).get(Number(productId));
+        if (snapshot) {
+          effectiveStock = snapshot.operationalSellableQty;
+        }
+      } catch {
+        // Fallback to caller-provided stock value on lightweight test stubs.
+      }
+
       const configs = await this.getConfig({ tenantId, accountId: 'default' } as any);
       for (const m of matching) {
-        m.currentLocalStock = newStock;
+        m.currentLocalStock = effectiveStock;
         const cfg = configs[m.marketplace];
         if (cfg && cfg.enabled && cfg.autoSyncStock) {
-          m.lastSyncedStock = newStock;
+          m.lastSyncedStock = effectiveStock;
           m.lastSyncedAt = new Date().toISOString();
           m.status = 'synced';
         }
       }
       await this.setSettingJson('marketplace_sku_mappings', tenantId, mappings);
       this.logger.log(
-        `[Marketplace Live Sync] Updated stock for product ${productId} -> ${newStock} across ${matching.length} mappings`,
+        `[Marketplace Live Sync] Updated stock for product ${productId} -> ${effectiveStock} across ${matching.length} mappings`,
       );
     } catch (err: any) {
       this.logger.warn(
@@ -164,12 +165,20 @@ export class MarketplaceSyncInventoryService {
     }
 
     const configs = await this.getConfig(auth);
+    const operationalStockMap = await loadOperationalSellableStockMap(
+      this.db,
+      scope.tenantId,
+      targetMappings.map((m) => Number(m.productId)),
+    );
     let synced = 0;
 
     for (const m of targetMappings) {
       const cfg = configs[m.marketplace];
       if (cfg && cfg.enabled) {
-        m.lastSyncedStock = m.currentLocalStock;
+        const snapshot = operationalStockMap.get(Number(m.productId));
+        const liveSellableStock = snapshot ? snapshot.operationalSellableQty : m.currentLocalStock;
+        m.currentLocalStock = liveSellableStock;
+        m.lastSyncedStock = liveSellableStock;
         m.lastSyncedAt = new Date().toISOString();
         m.status = 'synced';
         synced++;

@@ -168,6 +168,7 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
                 UPDATE accounting_posting_failures
                 SET resolved_at = NOW(), last_attempt_at = NOW()
                 WHERE id = ${Number(row.id)}
+                  AND tenant_id = ${String(row.tenant_id)}
               `.execute(trx);
               return;
             }
@@ -268,6 +269,7 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
               UPDATE accounting_posting_failures
               SET resolved_at = NOW(), last_attempt_at = NOW()
               WHERE id = ${Number(row.id)}
+                AND tenant_id = ${String(row.tenant_id)}
             `.execute(trx);
           });
           recovered += 1;
@@ -280,6 +282,7 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
             UPDATE accounting_posting_failures
             SET attempts = attempts + 1, last_attempt_at = NOW(), error_message = ${message.slice(0, 2000)}
             WHERE id = ${Number(row.id)}
+              AND tenant_id = ${String(row.tenant_id)}
           `.execute(this.db);
 
           if (isPermanent || nextAttempts >= AccountingRecoveryService.ALERT_ATTEMPT_THRESHOLD) {

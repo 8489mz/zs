@@ -45,6 +45,7 @@ export class RestaurantFnbConfirmZonesSlice {
         updated_at: new Date(),
       })
       .where('id', '=', poolId)
+      .where('tenant_id', '=', scope.tenantId)
       .execute();
 
     return {

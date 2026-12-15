@@ -4,6 +4,10 @@ import { AppError } from '../../../../common/errors/app-error';
 import { formatDailyDocumentNumber } from '../../../../common/utils/document-number.util';
 import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { reserveLocationStock } from '../../../../common/utils/location-stock-ledger';
+import {
+  assertLocationIsSellable,
+  loadOperationalSellableStockMap,
+} from '../../../../common/utils/operational-sellable-stock';
 import { sortItemsByProductId } from '../van-common.util';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import {
@@ -122,6 +126,9 @@ export class CreatePreSalesOrderSlice {
       // Book digits resolved once on THIS transaction handle (D4):
       // every derived pre-sale price/total below rounds at book digits.
       const moneyDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
+      if (warehouseLocId > 0) {
+        await assertLocationIsSellable(trx, tenantId, warehouseLocId);
+      }
       const sortedItems = sortItemsByProductId(payload.items);
       const productIds = sortedItems.map((it) => Number(it.productId));
 
@@ -190,7 +197,17 @@ export class CreatePreSalesOrderSlice {
         const rawMultiplier = item.unitMultiplier ?? (item as any).multiplier ?? 1;
         const multiplier = Number(rawMultiplier) > 0 ? Number(rawMultiplier) : 1;
         const totalBaseQty = Number((qty * multiplier).toFixed(3));
-        const availableStock = Math.max(0, Number(prod.stock_qty || 0) - Number(prod.reserved_qty || 0));
+        const operationalSnapshot = (
+          await loadOperationalSellableStockMap(
+            trx,
+            tenantId,
+            [pid],
+            new Map([[pid, { stock_qty: prod.stock_qty, reserved_qty: prod.reserved_qty }]]),
+          )
+        ).get(pid);
+        const availableStock =
+          operationalSnapshot?.operationalSellableQty ??
+          Math.max(0, Number(prod.stock_qty || 0) - Number(prod.reserved_qty || 0));
 
         if (availableStock < totalBaseQty) {
           throw new AppError(

@@ -9,6 +9,7 @@ import { AuditService } from '../../../core/audit/audit.service';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { normalizeArabicSearch } from '../../../common/utils/arabic-search.util';
+import { loadOperationalSellableStockMap } from '../../../common/utils/operational-sellable-stock';
 import {
   evaluateReorderingRule,
   groupReorderItemsBySupplier,
@@ -146,6 +147,24 @@ export class ReorderingRulesService {
       incomingMap.set(key, Number(row.incoming_qty || 0));
     }
 
+    // Fetch operational sellable stock (excluding damaged, in_transit, quarantine, van_stock)
+    const preloadedProducts = new Map<number, { stock_qty: unknown; reserved_qty?: unknown }>();
+    for (const r of rows) {
+      const pid = Number(r.product_id);
+      if (Number.isFinite(pid) && pid > 0 && !preloadedProducts.has(pid)) {
+        preloadedProducts.set(pid, {
+          stock_qty: r.product_global_stock,
+          reserved_qty: r.product_global_reserved,
+        });
+      }
+    }
+    const operationalStockMap = await loadOperationalSellableStockMap(
+      executor,
+      scope.tenantId,
+      Array.from(preloadedProducts.keys()),
+      preloadedProducts,
+    );
+
     // Fetch specific warehouse stocks and reserved allocations
     const locationStocks: any[] = await executor
       .selectFrom('product_location_stock')
@@ -169,8 +188,9 @@ export class ReorderingRulesService {
       if (r.is_active) activeRulesCount++;
       if (r.last_generated_po_id) generatedOrdersCount++;
 
-      let onHand = Number(r.product_global_stock || 0);
-      let reservedQty = Number(r.product_global_reserved || 0);
+      const opSnap = operationalStockMap.get(Number(r.product_id));
+      let onHand = opSnap ? opSnap.operationalOnHandQty : Number(r.product_global_stock || 0);
+      let reservedQty = opSnap ? opSnap.operationalReservedQty : Number(r.product_global_reserved || 0);
 
       if (r.warehouse_id) {
         const specificStock = locationStockMap.get(`${r.product_id}__${r.warehouse_id}`);

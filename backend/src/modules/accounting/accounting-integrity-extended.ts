@@ -6,6 +6,9 @@ export type IntegrityCheckRunner = (code: string, query: RawBuilder<unknown>) =>
 
 interface ExtendedSchemaCapabilities {
   hasStockMovements: boolean;
+  hasProductLocationStock: boolean;
+  hasProductReservedQty: boolean;
+  hasLocationReservedQty: boolean;
   hasTreasuryTransactions: boolean;
   hasTreasuryTransfers: boolean;
   hasCashierShifts: boolean;
@@ -27,6 +30,9 @@ const DOCUMENT_LINES_TOTAL_TOLERANCE = 0.02;
 async function probeExtendedSchema(db: Kysely<Database>): Promise<ExtendedSchemaCapabilities> {
   const result = await sql<{
     has_stock_movements: boolean;
+    has_product_location_stock: boolean;
+    has_product_reserved_qty: boolean;
+    has_location_reserved_qty: boolean;
     has_treasury_transactions: boolean;
     has_treasury_transfers: boolean;
     has_cashier_shifts: boolean;
@@ -41,6 +47,21 @@ async function probeExtendedSchema(db: Kysely<Database>): Promise<ExtendedSchema
   }>`
     SELECT
       to_regclass('stock_movements') IS NOT NULL AS has_stock_movements,
+      to_regclass('product_location_stock') IS NOT NULL AS has_product_location_stock,
+      EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'products'
+          AND column_name = 'reserved_qty'
+      ) AS has_product_reserved_qty,
+      EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'product_location_stock'
+          AND column_name = 'reserved_qty'
+      ) AS has_location_reserved_qty,
       to_regclass('treasury_transactions') IS NOT NULL AS has_treasury_transactions,
       to_regclass('treasury_transfers') IS NOT NULL AS has_treasury_transfers,
       to_regclass('cashier_shifts') IS NOT NULL AS has_cashier_shifts,
@@ -69,6 +90,9 @@ async function probeExtendedSchema(db: Kysely<Database>): Promise<ExtendedSchema
   const row = result.rows[0];
   return {
     hasStockMovements: Boolean(row?.has_stock_movements),
+    hasProductLocationStock: Boolean(row?.has_product_location_stock),
+    hasProductReservedQty: Boolean(row?.has_product_reserved_qty),
+    hasLocationReservedQty: Boolean(row?.has_location_reserved_qty),
     hasTreasuryTransactions: Boolean(row?.has_treasury_transactions),
     hasTreasuryTransfers: Boolean(row?.has_treasury_transfers),
     hasCashierShifts: Boolean(row?.has_cashier_shifts),
@@ -649,6 +673,141 @@ function buildDocumentLinesTotalQuery(tenantId: string): RawBuilder<unknown> {
   `;
 }
 
+function buildStockLocationMovementsLedgerQuery(tenantId: string): RawBuilder<unknown> {
+  // Per-warehouse stock reconciliation catches opposing drift (+10 / -10 across
+  // two locations) that cancels out in global STOCK_MOVEMENTS_LEDGER and
+  // STOCK_LOCATION_QUANTITIES.
+  // Products with pre-multi-location history (movements with location_id IS NULL,
+  // floating 'stock_assign' links, or non-zero unassigned location rows) are
+  // excluded here because auto-drain moves legacy floating stock without
+  // writing a matching location_id=NULL negative movement; their total remains
+  // reconciled by STOCK_MOVEMENTS_LEDGER + STOCK_LOCATION_QUANTITIES.
+  return sql`
+    WITH legacy_unlocated_products AS (
+      SELECT DISTINCT m.product_id
+      FROM stock_movements m
+      WHERE m.tenant_id = ${tenantId}
+        AND m.product_id IS NOT NULL
+        AND (m.location_id IS NULL OR COALESCE(m.movement_type, '') = 'stock_assign')
+      UNION
+      SELECT DISTINCT pls.product_id
+      FROM product_location_stock pls
+      WHERE pls.tenant_id = ${tenantId}
+        AND pls.product_id IS NOT NULL
+        AND pls.location_id IS NULL
+        AND ABS(COALESCE(pls.qty, 0)) > 0.0005
+    ),
+    loc_stock AS (
+      SELECT
+        pls.product_id,
+        pls.location_id,
+        COALESCE(SUM(pls.qty), 0)::numeric AS location_qty
+      FROM product_location_stock pls
+      WHERE pls.tenant_id = ${tenantId}
+        AND pls.product_id IS NOT NULL
+        AND pls.location_id IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM legacy_unlocated_products lup WHERE lup.product_id = pls.product_id
+        )
+      GROUP BY pls.product_id, pls.location_id
+    ),
+    loc_ledger AS (
+      SELECT
+        m.product_id,
+        m.location_id,
+        COALESCE(SUM(m.qty), 0)::numeric AS ledger_qty
+      FROM stock_movements m
+      WHERE m.tenant_id = ${tenantId}
+        AND m.product_id IS NOT NULL
+        AND m.location_id IS NOT NULL
+        AND COALESCE(m.movement_type, '') <> 'stock_assign'
+        AND NOT EXISTS (
+          SELECT 1 FROM legacy_unlocated_products lup WHERE lup.product_id = m.product_id
+        )
+      GROUP BY m.product_id, m.location_id
+    )
+    SELECT
+      COALESCE(s.product_id, l.product_id) AS product_id,
+      COALESCE(s.location_id, l.location_id) AS location_id,
+      COALESCE(s.location_qty, 0)::numeric AS location_qty,
+      COALESCE(l.ledger_qty, 0)::numeric AS ledger_qty,
+      (COALESCE(s.location_qty, 0) - COALESCE(l.ledger_qty, 0))::numeric AS drift
+    FROM loc_stock s
+    FULL OUTER JOIN loc_ledger l
+      ON l.product_id = s.product_id
+     AND l.location_id = s.location_id
+    WHERE ABS(COALESCE(s.location_qty, 0) - COALESCE(l.ledger_qty, 0)) > 0.0005
+  `;
+}
+
+function buildStockReservedQtyIntegrityQuery(tenantId: string, caps: ExtendedSchemaCapabilities): RawBuilder<unknown> {
+  // Active stock reservations are held across three independent source tables
+  // (sales_order_items, online_orders, and warehouse_packages) rather than a
+  // single table. All writers funnel through reserveLocationStock/releaseLocationStock,
+  // which guarantees: (1) products.reserved_qty >= 0, (2) product_location_stock.reserved_qty >= 0,
+  // and (3) products.reserved_qty = SUM(product_location_stock.reserved_qty) per product.
+  const branches: RawBuilder<unknown>[] = [];
+
+  if (caps.hasProductReservedQty) {
+    branches.push(sql`
+      SELECT
+        'negative_product_reserved'::text AS issue_type,
+        p.id AS product_id,
+        NULL::bigint AS location_id,
+        COALESCE(p.reserved_qty, 0)::numeric AS product_reserved_qty,
+        0::numeric AS location_reserved_qty,
+        COALESCE(p.reserved_qty, 0)::numeric AS drift
+      FROM products p
+      WHERE p.tenant_id = ${tenantId}
+        AND COALESCE(p.reserved_qty, 0) < -0.0005
+    `);
+  }
+
+  if (caps.hasLocationReservedQty) {
+    branches.push(sql`
+      SELECT
+        'negative_location_reserved'::text AS issue_type,
+        pls.product_id AS product_id,
+        pls.location_id AS location_id,
+        0::numeric AS product_reserved_qty,
+        COALESCE(pls.reserved_qty, 0)::numeric AS location_reserved_qty,
+        COALESCE(pls.reserved_qty, 0)::numeric AS drift
+      FROM product_location_stock pls
+      WHERE pls.tenant_id = ${tenantId}
+        AND COALESCE(pls.reserved_qty, 0) < -0.0005
+    `);
+  }
+
+  if (caps.hasProductReservedQty && caps.hasLocationReservedQty) {
+    branches.push(sql`
+      SELECT
+        'reserved_global_vs_location_drift'::text AS issue_type,
+        p.id AS product_id,
+        NULL::bigint AS location_id,
+        COALESCE(p.reserved_qty, 0)::numeric AS product_reserved_qty,
+        COALESCE(loc_res.location_reserved_qty, 0)::numeric AS location_reserved_qty,
+        (COALESCE(p.reserved_qty, 0) - COALESCE(loc_res.location_reserved_qty, 0))::numeric AS drift
+      FROM products p
+      LEFT JOIN (
+        SELECT
+          pls.product_id,
+          COALESCE(SUM(pls.reserved_qty), 0)::numeric AS location_reserved_qty
+        FROM product_location_stock pls
+        WHERE pls.tenant_id = ${tenantId}
+        GROUP BY pls.product_id
+      ) loc_res ON loc_res.product_id = p.id
+      WHERE p.tenant_id = ${tenantId}
+        AND ABS(COALESCE(p.reserved_qty, 0) - COALESCE(loc_res.location_reserved_qty, 0)) > 0.0005
+    `);
+  }
+
+  if (branches.length === 0) {
+    return EMPTY_CHECK_QUERY;
+  }
+
+  return sql.join(branches, sql` UNION ALL `);
+}
+
 /**
  * Priority 4B-1 — Extended self-reconciliation integrity checks.
  * Runs inside the same REPEATABLE READ / READ ONLY snapshot as inspectAccountingIntegrity.
@@ -664,6 +823,20 @@ export async function runExtendedAccountingIntegrityChecks(
   await check(
     'STOCK_MOVEMENTS_LEDGER',
     caps.hasStockMovements ? buildStockMovementsLedgerQuery(tenantId) : EMPTY_CHECK_QUERY,
+  );
+
+  await check(
+    'STOCK_LOCATION_MOVEMENTS_LEDGER',
+    caps.hasStockMovements && caps.hasProductLocationStock
+      ? buildStockLocationMovementsLedgerQuery(tenantId)
+      : EMPTY_CHECK_QUERY,
+  );
+
+  await check(
+    'STOCK_RESERVED_QTY_INTEGRITY',
+    caps.hasProductReservedQty || caps.hasLocationReservedQty
+      ? buildStockReservedQtyIntegrityQuery(tenantId, caps)
+      : EMPTY_CHECK_QUERY,
   );
 
   await check(

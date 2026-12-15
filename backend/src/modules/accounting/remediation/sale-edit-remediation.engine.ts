@@ -271,9 +271,13 @@ export async function discoverSaleEditDiscrepancies(
     for (const journalRow of journalRows) {
       const journalId = Number(journalRow.id);
       const lineRows = await db
-        .selectFrom('journal_entry_lines')
-        .select(['account_id', 'debit', 'credit'])
-        .where('journal_entry_id', '=', journalId)
+        .selectFrom('journal_entry_lines as l')
+        .innerJoin('journal_entries as je', (join) =>
+          join.onRef('je.id', '=', 'l.journal_entry_id').on('je.tenant_id', '=', tenantId),
+        )
+        .select(['l.account_id', 'l.debit', 'l.credit'])
+        .where('l.journal_entry_id', '=', journalId)
+        .where(sql<boolean>`(NULLIF(to_jsonb(l)->>'tenant_id', '') IS NULL OR to_jsonb(l)->>'tenant_id' = ${tenantId})`)
         .execute();
 
       const totals = zeroTotals();

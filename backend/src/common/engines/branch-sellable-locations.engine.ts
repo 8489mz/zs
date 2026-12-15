@@ -35,7 +35,13 @@ export type SellableLocation = { id: number; branchId: number | null };
 /** المخازن التي لا يُباع منها بحال: التالف وما هو في الطريق والمحجوز صحياً — ومخزن السيارة
  * (van_stock): بضاعة محمّلة عهدة المندوب تُباع عبر البيع الميداني فقط وتُسوَّى عند إغلاق الرحلة،
  * فلا يجوز لنقطة البيع (ولا للمتجر) أن تسحب منها. */
-const NEVER_SELLABLE_TYPES = new Set(['damaged', 'in_transit', 'quarantine', 'van_stock']);
+export const NEVER_SELLABLE_LOCATION_TYPES = ['damaged', 'in_transit', 'quarantine', 'van_stock'] as const;
+export const NEVER_SELLABLE_TYPES: ReadonlySet<string> = new Set(NEVER_SELLABLE_LOCATION_TYPES);
+
+export function isSellableLocationType(locationType: string | null | undefined): boolean {
+  const normalized = String(locationType || '').trim();
+  return !NEVER_SELLABLE_TYPES.has(normalized);
+}
 
 export const ALL_OPERATIONAL_LOCATIONS = 'all_operational_locations';
 

@@ -16,6 +16,7 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AuditService } from '../../../core/audit/audit.service';
+import { loadOperationalSellableStockMap } from '../../../common/utils/operational-sellable-stock';
 import type {
   BulkMappingImportResult,
   BulkMappingImportRow,
@@ -62,20 +63,33 @@ export class MarketplaceSyncMappingsService {
     const productIds = mappings.map((m) => m.productId);
     const products = await this.db
       .selectFrom('products')
-      .select(['id', 'name', 'barcode', 'stock_qty', 'cost_price', 'retail_price'])
+      .select(['id', 'name', 'barcode', 'stock_qty', 'reserved_qty', 'cost_price', 'retail_price'])
       .where('id', 'in', productIds)
       .where('tenant_id', '=', scope.tenantId)
       .execute();
+
+    const preloadedProducts = new Map<number, { stock_qty: unknown; reserved_qty?: unknown }>();
+    for (const p of products) {
+      preloadedProducts.set(Number(p.id), { stock_qty: p.stock_qty, reserved_qty: p.reserved_qty });
+    }
+    const operationalStockMap = await loadOperationalSellableStockMap(
+      this.db,
+      scope.tenantId,
+      productIds,
+      preloadedProducts,
+    );
 
     const productMap = new Map<
       number,
       { name: string; barcode: string; stock_qty: number; cost_price: number; retail_price: number }
     >();
     for (const p of products) {
-      productMap.set(Number(p.id), {
+      const pid = Number(p.id);
+      const sellableQty = operationalStockMap.get(pid)?.operationalSellableQty ?? Number(p.stock_qty || 0);
+      productMap.set(pid, {
         name: p.name,
         barcode: p.barcode || '',
-        stock_qty: Number(p.stock_qty || 0),
+        stock_qty: sellableQty,
         cost_price: Number(p.cost_price || 0),
         retail_price: Number(p.retail_price || 0),
       });
@@ -115,7 +129,7 @@ export class MarketplaceSyncMappingsService {
     // Verify product exists in tenant
     const product = await this.db
       .selectFrom('products')
-      .select(['id', 'name', 'barcode', 'stock_qty', 'cost_price', 'retail_price'])
+      .select(['id', 'name', 'barcode', 'stock_qty', 'reserved_qty', 'cost_price', 'retail_price'])
       .where('id', '=', payload.productId)
       .where('tenant_id', '=', scope.tenantId)
       .executeTakeFirst();
@@ -123,6 +137,16 @@ export class MarketplaceSyncMappingsService {
     if (!product) {
       throw new NotFoundException('الصنف المحدد غير موجود في قاعدة بيانات المنظومة');
     }
+
+    const operationalStock = (
+      await loadOperationalSellableStockMap(
+        this.db,
+        scope.tenantId,
+        [Number(product.id)],
+        new Map([[Number(product.id), { stock_qty: product.stock_qty, reserved_qty: product.reserved_qty }]]),
+      )
+    ).get(Number(product.id));
+    const sellableQty = operationalStock?.operationalSellableQty ?? Number(product.stock_qty || 0);
 
     const mappingId = payload.id || `map_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const myEffectivePrice = payload.customPrice ?? Number(product.retail_price || 0);
@@ -150,8 +174,8 @@ export class MarketplaceSyncMappingsService {
       marketplaceTitle: payload.marketplaceTitle || product.name,
       customPrice: payload.customPrice ? Number(payload.customPrice) : undefined,
       syncStock: payload.syncStock ?? true,
-      currentLocalStock: Number(product.stock_qty || 0),
-      lastSyncedStock: Number(product.stock_qty || 0),
+      currentLocalStock: sellableQty,
+      lastSyncedStock: sellableQty,
       lastSyncedAt: new Date().toISOString(),
       status: 'synced',
       competitorPrice: payload.competitorPrice ? Number(payload.competitorPrice) : undefined,
@@ -208,10 +232,21 @@ export class MarketplaceSyncMappingsService {
 
     const products = await this.db
       .selectFrom('products')
-      .select(['id', 'name', 'barcode', 'style_code', 'cost_price', 'retail_price', 'stock_qty'])
+      .select(['id', 'name', 'barcode', 'style_code', 'cost_price', 'retail_price', 'stock_qty', 'reserved_qty'])
       .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
       .where('is_active', '=', true)
       .execute();
+
+    const importPreloaded = new Map<number, { stock_qty: unknown; reserved_qty?: unknown }>();
+    for (const p of products) {
+      importPreloaded.set(Number(p.id), { stock_qty: p.stock_qty, reserved_qty: p.reserved_qty });
+    }
+    const importSellableMap = await loadOperationalSellableStockMap(
+      this.db,
+      scope.tenantId,
+      products.map((p) => Number(p.id)),
+      importPreloaded,
+    );
 
     const productByBarcode = new Map<string, (typeof products)[0]>();
     const productByStyle = new Map<string, (typeof products)[0]>();
@@ -286,7 +321,9 @@ export class MarketplaceSyncMappingsService {
         existing.barcode = matchedProduct.barcode || undefined;
         existing.costPrice = Number(matchedProduct.cost_price || 0);
         existing.retailPrice = Number(matchedProduct.retail_price || 0);
-        existing.currentLocalStock = Number(matchedProduct.stock_qty || 0);
+        existing.currentLocalStock =
+          importSellableMap.get(Number(matchedProduct.id))?.operationalSellableQty ??
+          Number(matchedProduct.stock_qty || 0);
         if (customPrice != null) existing.customPrice = customPrice;
         if (competitorPrice != null) {
           existing.competitorPrice = competitorPrice;
@@ -325,7 +362,9 @@ export class MarketplaceSyncMappingsService {
           marketplaceTitle: row.marketplaceTitle || matchedProduct.name,
           customPrice,
           syncStock,
-          currentLocalStock: Number(matchedProduct.stock_qty || 0),
+          currentLocalStock:
+            importSellableMap.get(Number(matchedProduct.id))?.operationalSellableQty ??
+            Number(matchedProduct.stock_qty || 0),
           status: 'pending',
           competitorPrice,
           buyBoxPrice: competitorPrice,

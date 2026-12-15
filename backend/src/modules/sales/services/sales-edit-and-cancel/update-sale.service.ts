@@ -676,7 +676,7 @@ export class UpdateSaleService {
           throw new AppError('Sale item price must be greater than zero', 'INVALID_SALE_PRICE', 400);
         }
         const product = await trx.selectFrom('products as p')
-          .leftJoin('manufacturing_boms as b', (join) => join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true))
+          .leftJoin('manufacturing_boms as b', (join) => join.onRef('b.product_id', '=', 'p.id').onRef('b.tenant_id', '=', 'p.tenant_id').on('b.is_active', '=', true))
           .select(['p.id', 'p.name', 'p.stock_qty', 'p.retail_price', 'p.wholesale_price', 'p.cost_price', 'p.min_selling_price', 'p.item_type', 'b.id as bom_id'])
           .where('p.id', '=', item.productId)
           .where(sql<boolean>`p.tenant_id = ${scope.tenantId}`)
@@ -708,7 +708,8 @@ export class UpdateSaleService {
 
         if (hasBOM) {
           const bomLines = await trx.selectFrom('manufacturing_bom_lines as l')
-            .innerJoin('products as p', 'p.id', 'l.component_product_id')
+            .innerJoin('manufacturing_boms as b', (join) => join.onRef('b.id', '=', 'l.bom_id').on('b.tenant_id', '=', scope.tenantId))
+            .innerJoin('products as p', (join) => join.onRef('p.id', '=', 'l.component_product_id').on('p.tenant_id', '=', scope.tenantId))
             .select('p.name')
             .where('l.bom_id', '=', Number(product.bom_id))
             .execute();

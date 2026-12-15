@@ -12,6 +12,27 @@
 
 ## التحديثات الحالية
 
+<a id="cap-core-hardening-package4"></a>
+### الحزمة 4 لتحصين القلب المحاسبي والمخزني: عزل المنشآت، حماية التقارير، الرصيد التشغيلي، ومطابقة كل مخزن (15 December 2026)
+* **حالة القدرة:** منفذة ومحققة فعلياً على PGlite عبر `backend/test/critical/core-hardening-package4.spec.ts` و`accounting-integrity-4b1.spec.ts` و`sale-edit-remediation.spec.ts` و`sale-edit-remediation-wiring.spec.ts` و`branch-sellable-locations.spec.ts` و`van-pre-sales-customer-attribution.spec.ts` و`storefront-order-entitlement.spec.ts` و`storefront-stock-reaper.spec.ts` وحراس المعمارية (`module-boundary`, `file-size-cap-guard`, `financial-tables-writes`, `project-maps`, `phase1-final-s9-test-file-wiring`).
+* **السلوك والضوابط:**
+  1. **إغلاق فجوات عزل المنشآت (`tenant_id`):**
+     - `accounting-recovery.service.ts`: تقييد كافة عمليات `UPDATE accounting_posting_failures` (المسارات الثلاثة) بشرط `AND tenant_id = ...`.
+     - `sale-edit-remediation.engine.ts`: ربط قراءة `journal_entry_lines` بـ `INNER JOIN journal_entries` مع `je.tenant_id = tenantId` والتحقق الآمن من `l.tenant_id` لمنع أي قراءة عابرة للمنشآت دون كسر مخططات الاختبار المصغرة.
+     - `restaurant-fnb-stamps-costing.ts`، `restaurant-fnb-confirm-zones.ts`، `restaurant-fnb-prep.ts`، `restaurant-fnb-upsell-layouts.ts`: تقييد `UPDATE` و`JOIN products comp` بـ `tenant_id`.
+     - `update-sale.service.ts`، `sales-held.service.ts`، `sales-stock-and-pricing.helper.ts`: تقييد `manufacturing_boms` و`manufacturing_bom_lines` (`JOIN manufacturing_boms b` + `JOIN products p`) و`stock_locations` بـ `tenant_id`.
+  2. **حماية قاعدة البيانات في التقارير الثقيلة (`READ ONLY` + `statement_timeout`):**
+     - أداة موحدة `runReadOnlyReport` في `backend/src/common/utils/read-only-report-tx.ts` تفرض `SET TRANSACTION READ ONLY` و`SET LOCAL statement_timeout = '8000'`، مع إعادة استخدام المعاملة المتداخلة (`isTransaction`) لمنع deadlocks وتوافق كامل مع بدائل اختبارات الوحدة (`FakeDb`).
+     - ربطها بنقاط القراءة الثقيلة في `reports.service.ts`، `reports-admin.service.ts`، و`dynamic-pivot.service.ts` (`executePivot` فقط مع بقاء `saveTemplate`/`deleteTemplate` للكتابة).
+  3. **وحدة الرصيد التشغيلي الصالح للبيع (`operationalSellableQty`):**
+     - محرك قراءة موحد (`backend/src/common/utils/operational-sellable-stock.ts` مستنداً إلى `NEVER_SELLABLE_TYPES` في `branch-sellable-locations.engine.ts`) يستبعد `damaged`, `in_transit`, `quarantine`, `van_stock` والمواقع غير النشطة ويخصم `reserved_qty` مع الحفاظ على الرصيد التاريخي العام `products.stock_qty` وتطابق `getInventoryValue` مع الأستاذ العام `GL 1140`.
+     - ربطها بـ `marketplace-sync-inventory.service.ts`، `marketplace-sync-mappings.service.ts`، `create-pre-sales-order.ts` (مع `assertLocationIsSellable`)، `storefront-order-create.service.ts`، `reordering-rules.service.ts`، وإثراء `/api/reports/inventory` (`reports-inventory-query.helper.ts` و`reports-inventory.helper.ts`) بحقول `operationalSellableQty` و`operationalOnHandQty` و`nonSellableQty` و`reservedQty` وملخصات `operationalOutOfStock`/`operationalLowStock`/`totalNonSellableQty` مع حفظ التوافق الخلفي الكامل.
+  4. **توسيع فحص المطابقة المخزنية (`accounting-integrity-extended.ts`):**
+     - `STOCK_LOCATION_MOVEMENTS_LEDGER`: مطابقة `product_location_stock.qty` مقابل `SUM(stock_movements.qty)` على مستوى كل `(product_id, location_id)` لاكتشاف الانحرافات المتعاكسة (`+10 / -10`) التي تلغي بعضها إجمالياً، مع استبعاد آمن للأصناف ذات الحركات التاريخية ما قبل تعدد المخازن (`location_id IS NULL` أو `stock_assign`) لمنع الإنذارات الكاذبة.
+     - `STOCK_RESERVED_QTY_INTEGRITY`: فحص `reserved_qty >= 0` على `products` و`product_location_stock` وتطابق إجمالي المحجوز العالمي مع مجموع المحجوز بالمواقع (مع مراعاة أن الحجوزات النشطة موزعة على 3 جداول مستقلة: `sales_order_items` و`online_orders` و`warehouse_packages`).
+* **القيود المعلنة:** `getInventoryValue` يحتفظ بقيمة `p.stock_qty * p.cost_price` عمداً لضمان التطابق المحاسبي مع حساب المخزون `1140` (حيث تظل البضاعة المنقولة لموقع `damaged`/`quarantine` مقيدة بالأصل حتى يتم إعدامها بقيد `postDamagedStock`).
+* **مجالات مرتبطة:** [المخزون والمستودعات](INVENTORY_CAPABILITIES.md) · [التقارير والتحليلات](REPORTS_CAPABILITIES.md) · [المتجر الإلكتروني والمدفوعات والمنصات](STOREFRONT_CAPABILITIES.md) · [المبيعات ونقاط البيع](SALES_CAPABILITIES.md) · [التوزيع الميداني والفان](VANS_CAPABILITIES.md)
+
 <a id="cap-accounting-self-reconciliation-4b1"></a>
 ### توسيع محرك المطابقة المحاسبية الذاتية وإتاحة مسار الفحص الإداري المحمي (09 December 2026)
 * **حالة القدرة:** منفذة ومحققة فعلياً على PGlite عبر `backend/test/critical/accounting-integrity-4b1.spec.ts` و`integrity-check-expansion.spec.ts` و`accounting-commercial-posting.spec.ts` وحراس المعمارية (`module-boundary`, `financial-tables-writes`, `project-maps`, `file-size-cap-guard`, `phase1-final-s9-test-file-wiring`, `rep-product-edit-gate-f12`, `api-versioning`).

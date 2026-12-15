@@ -136,7 +136,10 @@ export class HeldSalesService {
         const product = await trx
           .selectFrom('products as p')
           .leftJoin('manufacturing_boms as b', (join) =>
-            join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true),
+            join
+              .onRef('b.product_id', '=', 'p.id')
+              .onRef('b.tenant_id', '=', 'p.tenant_id')
+              .on('b.is_active', '=', true),
           )
           .select(['p.id', 'p.retail_price', 'p.wholesale_price', 'b.id as bom_id'])
           .where('p.id', '=', item.productId)
@@ -149,7 +152,12 @@ export class HeldSalesService {
         if (product.bom_id) {
           const bomLines = await trx
             .selectFrom('manufacturing_bom_lines as l')
-            .innerJoin('products as p', 'p.id', 'l.component_product_id')
+            .innerJoin('manufacturing_boms as b', (join) =>
+              join.onRef('b.id', '=', 'l.bom_id').on('b.tenant_id', '=', scope.tenantId),
+            )
+            .innerJoin('products as p', (join) =>
+              join.onRef('p.id', '=', 'l.component_product_id').on('p.tenant_id', '=', scope.tenantId),
+            )
             .select('p.name')
             .where('l.bom_id', '=', Number(product.bom_id))
             .execute();

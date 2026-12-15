@@ -11,9 +11,9 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 39 (20) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 6 | 22 (19) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 20 | 206 (105) |
+| `sales` | 6 | 32 (20) | 6 | 20 | 206 (106) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 13 | 62 (33) |
-| `journal_entries` | 1 | 16 (6) | 3 | 15 | 193 (74) |
+| `journal_entries` | 1 | 16 (6) | 3 | 15 | 194 (74) |
 | `journal_entry_lines` | 1 | 5 (3) | 3 | 7 | 67 (35) |
 
 ## `treasury_transactions`
@@ -234,12 +234,13 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/partners` | `backend/src/modules/partners/partners/partner-contacts-loyalty.slice.ts` | 1 | join |
 | `modules/purchases` | `backend/src/modules/purchases/services/purchases-reorder.service.ts` | 1 | raw-sql |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-food-waste.helper.ts` | 1 | join |
+| `modules/reports` | `backend/src/modules/reports/helpers/reports-inventory-query.helper.ts` | 1 | raw-sql |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-menu-engineering.helper.ts` | 1 | join |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-query.helper.ts` | 1 | raw-sql |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-series.helper.ts` | 1 | select |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-summary.helper.ts` | 3 | select, join |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-van-returns.helper.ts` | 1 | join |
-| `modules/reports` | `backend/src/modules/reports/reports.service.ts` | 8 | select, join, raw-sql |
+| `modules/reports` | `backend/src/modules/reports/reports.service.ts` | 7 | select, join, raw-sql |
 | `modules/reports` | `backend/src/modules/reports/services/daily-commercial-rollup.service.ts` | 3 | select, join |
 | `modules/reports` | `backend/src/modules/reports/services/dynamic-pivot.service.ts` | 2 | select, join |
 | `modules/reports` | `backend/src/modules/reports/services/reports-admin.service.ts` | 5 | raw-sql |
@@ -377,7 +378,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/engines/journal-number.engine.ts` | 2 | select, raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/partner-subledger.ts` | 1 | join |
 | `modules/accounting` | `backend/src/modules/accounting/remediation/sale-edit-remediation-repair.engine.ts` | 8 | select |
-| `modules/accounting` | `backend/src/modules/accounting/remediation/sale-edit-remediation.engine.ts` | 2 | select |
+| `modules/accounting` | `backend/src/modules/accounting/remediation/sale-edit-remediation.engine.ts` | 3 | select, join |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-accounts.service.ts` | 1 | join |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-bank-statements.service.ts` | 3 | select, join |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-fixed-assets.service.ts` | 1 | join |

@@ -124,6 +124,7 @@ export class RestaurantFnbPrepSlice {
         updated_at: new Date(),
       })
       .where('id', '=', itemId)
+      .where('tenant_id', '=', scope.tenantId)
       .execute();
 
     return {
