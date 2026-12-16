@@ -24,6 +24,7 @@ const ciFast = read('.github/workflows/ci.yml');
 const deployDoc = read('docs/DEPLOYMENT_PIPELINE.md');
 const invariants = read('ARCHITECTURE_INVARIANTS.md');
 const backupScript = read('deploy/scripts/zsystems-backup.sh');
+const restoreScript = read('deploy/scripts/zsystems-restore.sh');
 const drillScript = read('deploy/scripts/zsystems-restore-drill.sh');
 const watchScript = read('deploy/scripts/zsystems-watch.sh');
 
@@ -237,8 +238,8 @@ function testHourlyBackupMode(): void {
     'the hourly copy needs its own filename prefix so retention can target it',
   );
   assert.ok(
-    /openssl enc -aes-256-cbc -pbkdf2[^\n]*-pass "file:\$PASSPHRASE_FILE"/.test(backupScript),
-    'the hourly copy must be encrypted with the same scheme as the bundle before it is uploaded',
+    /openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -md sha256[^\n]*-pass "file:\$PASSPHRASE_FILE"/.test(backupScript),
+    'the hourly copy must be encrypted with the unified PBKDF2 200000 sha256 scheme before it is uploaded',
   );
   assert.ok(
     /name "zsystems_hourly_\*" -mtime \+"\$HOURLY_KEEP_DAYS" -delete/.test(backupScript),
@@ -524,12 +525,40 @@ function testBackupAndWatchAlertHardening(): void {
     'zsystems-backup.sh must alert via record_error when rclone/Google Drive fails',
   );
 
-  // Syntax-check both scripts with `bash -n` whenever a real bash binary is available
+  // Ensure all deploy/scripts/*.sh stay LF-only (no CRLF breaking bash on Ubuntu).
+  for (const rel of [
+    'deploy/scripts/zsystems-backup.sh',
+    'deploy/scripts/zsystems-restore.sh',
+    'deploy/scripts/zsystems-restore-drill.sh',
+    'deploy/scripts/zsystems-watch.sh',
+  ] as const) {
+    const rawBytes = readFileSync(join(ROOT, rel));
+    assert.ok(!rawBytes.includes(0x0d), `${rel} must use LF line endings (no CR / CRLF bytes)`);
+  }
+
+  // Restore script hardening: never swallow errors, validate gzip + dump footer, support hourly.
+  assert.ok(
+    !/grep ERROR \|\| true/.test(restoreScript),
+    'zsystems-restore.sh must not hide psql/extract errors with "| grep ERROR || true"',
+  );
+  assert.ok(/gzip -t/.test(restoreScript), 'zsystems-restore.sh must verify gzip -t before restoring');
+  assert.ok(
+    /PostgreSQL database dump complete/.test(restoreScript),
+    'zsystems-restore.sh must verify the pg_dump completion footer before restoring',
+  );
+  assert.ok(
+    /\*\.sql\.gz\.enc\)/.test(restoreScript),
+    'zsystems-restore.sh must support restoring encrypted hourly backups (*.sql.gz.enc)',
+  );
+
+  // Syntax-check all deploy scripts with `bash -n` whenever a real bash binary is available
   // (always runs on Linux CI runners and locally when Git Bash / bash is on PATH).
   const bashProbe = spawnSync('bash', ['-n'], { input: 'echo ok\n', encoding: 'utf8' });
   if (bashProbe.status === 0) {
     for (const [name, content] of [
       ['deploy/scripts/zsystems-backup.sh', backupScript],
+      ['deploy/scripts/zsystems-restore.sh', restoreScript],
+      ['deploy/scripts/zsystems-restore-drill.sh', drillScript],
       ['deploy/scripts/zsystems-watch.sh', watchScript],
     ] as const) {
       const check = spawnSync('bash', ['-n'], { input: content, encoding: 'utf8' });

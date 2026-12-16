@@ -13,6 +13,7 @@ import { decryptPackageGcm, isGcmEncrypted } from './transfer-package-codec';
 
 export const BUNDLE_FORMAT = 'ZSBUNDLE1';
 export const FULL_DUMP_ENTRY = 'full/zsystems_db.sql.gz';
+export const UPLOADS_ARCHIVE_ENTRY = 'uploads/purchases.tar.gz';
 const OPENSSL_MAGIC = Buffer.from('Salted__', 'ascii');
 const PBKDF2_ITERATIONS = 200_000;
 
@@ -31,6 +32,7 @@ export interface BundleManifest {
   createdAt: string;
   migration: { latest: string; count: number };
   full: { entry: string; bytes: number; sha256: string } | null;
+  uploads?: { entry: string; bytes: number; sha256: string } | null;
   tenants: BundleTenantEntry[];
   failedTenants: { tenantId: string; error: string }[];
 }
@@ -45,6 +47,7 @@ export function tenantEntryName(manifest: PackageManifest): string {
 
 export function buildBundle(input: {
   fullDump: Buffer | null;
+  uploadsArchive?: Buffer | null;
   packages: { manifest: PackageManifest; buffer: Buffer }[];
   failedTenants?: { tenantId: string; error: string }[];
   migration: { latest: string; count: number };
@@ -61,6 +64,14 @@ export function buildBundle(input: {
   if (input.fullDump) {
     zip.addFile(FULL_DUMP_ENTRY, input.fullDump);
     manifest.full = { entry: FULL_DUMP_ENTRY, bytes: input.fullDump.length, sha256: sha256(input.fullDump) };
+  }
+  if (input.uploadsArchive && input.uploadsArchive.length > 0) {
+    zip.addFile(UPLOADS_ARCHIVE_ENTRY, input.uploadsArchive);
+    manifest.uploads = {
+      entry: UPLOADS_ARCHIVE_ENTRY,
+      bytes: input.uploadsArchive.length,
+      sha256: sha256(input.uploadsArchive),
+    };
   }
   for (const pkg of input.packages) {
     const entry = tenantEntryName(pkg.manifest);
@@ -131,6 +142,7 @@ export function readBundle(buffer: Buffer): { manifest: BundleManifest; entry: (
 
   const expected = new Map<string, string>();
   if (manifest.full) expected.set(manifest.full.entry, manifest.full.sha256);
+  if (manifest.uploads) expected.set(manifest.uploads.entry, manifest.uploads.sha256);
   for (const t of manifest.tenants) expected.set(t.entry, t.sha256);
 
   return {

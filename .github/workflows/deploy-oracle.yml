@@ -281,7 +281,8 @@ jobs:
             sql_gz="$work_dir/dump.sql.gz"
             restore_log="$work_dir/restore.log"
             echo "Restoring the database from hourly backup $(basename "$HOURLY_BACKUP") - data written after the backup is lost"
-            if ! openssl enc -d -aes-256-cbc -pbkdf2 -in "$HOURLY_BACKUP" -out "$sql_gz" -pass "file:/etc/zsystems/backup-passphrase"; then
+            if ! { openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -in "$HOURLY_BACKUP" -out "$sql_gz" -pass "file:/etc/zsystems/backup-passphrase" 2>/dev/null && gzip -t "$sql_gz" 2>/dev/null; } \
+              && ! { openssl enc -d -aes-256-cbc -pbkdf2 -in "$HOURLY_BACKUP" -out "$sql_gz" -pass "file:/etc/zsystems/backup-passphrase" 2>/dev/null && gzip -t "$sql_gz" 2>/dev/null; }; then
               echo "Failed to decrypt the hourly backup - manual recovery needed (docs/DISASTER_RECOVERY.md)"
               rm -rf "$work_dir"
               return 1

@@ -12,6 +12,7 @@
 # الناتج ملف واحد مجمّع (bundle) فيه:
 #   full/zsystems_db.sql.gz   نسخة السيرفر كله (pg_dump) لإعادة بناء سيرفر كامل
 #   tenants/<slug>__<id>.zsbak حزمة جاهزة لكل عميل، لنقله لنسخة الديسكتوب أو استرجاعه وحده
+#   uploads/purchases.tar.gz  مرفقات فواتير المشتريات (تُضمَّن تلقائياً إن كان المجلد غير فارغ)
 #   manifest.json             القائمة وبصمة كل ملف
 # الوجهات: محلياً في /var/backups/zsystems (14 يوماً)، وOracle Object Storage عبر رابط PAR في
 # /etc/zsystems/backup-par-url، وGoogle Drive عبر rclone remote اسمه gdrive (90 يوماً).
@@ -25,7 +26,7 @@
 # على النسخة اليومية، والساعية تحمي من الأعطال والحذف الخاطئ وفساد القاعدة.
 #
 # يُرفض التشغيل إذا غاب /etc/zsystems/backup-passphrase؛ كل نسخة تغادر السيرفر مشفرة
-# (متوافق مع openssl enc -aes-256-cbc -pbkdf2).
+# (متوافق مع openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -md sha256).
 # الاسترجاع: deploy/scripts/zsystems-restore.sh — ودليل كامل في docs/DISASTER_RECOVERY.md.
 # تمرين استرجاع آلي أسبوعي: deploy/scripts/zsystems-restore-drill.sh (DEPLOY-8).
 #
@@ -134,7 +135,7 @@ if [ "$MODE" = "hourly" ]; then
   # حتى يفكّها نفس الأمر المذكور في دليل الاسترجاع.
   UPLOAD_FILE="$DUMP_FILE"
   ENC_FILE="$DUMP_FILE.enc"
-  if openssl enc -aes-256-cbc -pbkdf2 -salt -in "$DUMP_FILE" -out "$ENC_FILE" -pass "file:$PASSPHRASE_FILE"; then
+  if openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -salt -in "$DUMP_FILE" -out "$ENC_FILE" -pass "file:$PASSPHRASE_FILE"; then
     rm -f "$DUMP_FILE"
     UPLOAD_FILE="$ENC_FILE"
   else
@@ -175,11 +176,29 @@ PASS_ARGS=()
 BUNDLE_FILE="$BUNDLE_FILE.enc"
 PASS_ARGS=(--passphrase-file "$PASSPHRASE_FILE")
 
+# إدراج مرفقات فواتير المشتريات (./uploads/purchases) داخل الحزمة اليومية إن كانت موجودة وغير فارغة.
+PURCHASES_UPLOADS_DIR="$APP_BACKEND/uploads/purchases"
+UPLOADS_ARCHIVE=""
+UPLOADS_ARGS=()
+if [ -d "$PURCHASES_UPLOADS_DIR" ] && [ -n "$(find "$PURCHASES_UPLOADS_DIR" -mindepth 1 -type f -print -quit 2>/dev/null)" ]; then
+  UPLOADS_ARCHIVE="$BACKUP_DIR/.uploads_purchases_$TIMESTAMP.tar.gz"
+  if tar -czf "$UPLOADS_ARCHIVE" -C "$APP_BACKEND" uploads/purchases; then
+    UPLOADS_ARGS=(--uploads "$UPLOADS_ARCHIVE")
+    echo "[$(ts_now)] Purchase attachments archived: $UPLOADS_ARCHIVE ($(du -h "$UPLOADS_ARCHIVE" | cut -f1))"
+  else
+    rm -f "$UPLOADS_ARCHIVE"
+    UPLOADS_ARCHIVE=""
+    FAILED=1
+    record_error "failed to archive purchase attachments from $PURCHASES_UPLOADS_DIR"
+  fi
+fi
+
 set +e
 (cd "$APP_BACKEND" && /usr/bin/node --env-file=.env dist/tools/zs-backup-tool.js bundle \
-  --full "$DUMP_FILE" --out "$BUNDLE_FILE" "${PASS_ARGS[@]}")
+  --full "$DUMP_FILE" --out "$BUNDLE_FILE" "${UPLOADS_ARGS[@]}" "${PASS_ARGS[@]}")
 BUNDLE_STATUS=$?
 set -e
+[ -n "$UPLOADS_ARCHIVE" ] && rm -f "$UPLOADS_ARCHIVE"
 
 if [ "$BUNDLE_STATUS" -eq 0 ] || [ "$BUNDLE_STATUS" -eq 2 ]; then
   if [ "$BUNDLE_STATUS" -eq 2 ]; then
@@ -193,7 +212,7 @@ else
   rm -f "$BUNDLE_FILE"
   FAILED=1
   ENC_DUMP_FILE="$DUMP_FILE.enc"
-  if ! openssl enc -aes-256-cbc -pbkdf2 -salt -in "$DUMP_FILE" -out "$ENC_DUMP_FILE" -pass "file:$PASSPHRASE_FILE"; then
+  if ! openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -salt -in "$DUMP_FILE" -out "$ENC_DUMP_FILE" -pass "file:$PASSPHRASE_FILE"; then
     rm -f "$DUMP_FILE" "$ENC_DUMP_FILE"
     record_error "bundle failed (exit $BUNDLE_STATUS) and encrypted dump fallback failed; nothing uploaded"
     exit 1

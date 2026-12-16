@@ -24,7 +24,7 @@ import { inspectAccountingIntegrity } from '../modules/accounting/accounting-int
 // Server-side tool for the nightly backup bundle and for moving tenants (docs/DISASTER_RECOVERY.md).
 // Runs from backend/: node --env-file=.env dist/tools/zs-backup-tool.js <command> [--flags]
 //
-//   bundle         --full <dump.sql.gz> --out <file> [--passphrase-file <f>]
+//   bundle         --full <dump.sql.gz> --out <file> [--uploads <tar.gz>] [--passphrase-file <f>]
 //   list           --in <file> [--passphrase-file <f>]
 //   extract        --in <file> --entry <name> --out <path|-> [--passphrase-file <f>]
 //   export-tenant  --tenant <id> --out <file.zsbak> [--no-offline-block] [--passphrase-file <f>]
@@ -98,6 +98,8 @@ async function run(): Promise<void> {
   try {
     if (command === 'bundle') {
       const full = fs.readFileSync(need(flags, 'full'));
+      const uploadsPath = typeof flags.uploads === 'string' ? flags.uploads : undefined;
+      const uploadsArchive = uploadsPath ? fs.readFileSync(uploadsPath) : null;
       const tenants = await sql<{ id: string }>`select id from tenants order by created_at, id`.execute(db);
       const packages = [];
       const failedTenants = [];
@@ -115,11 +117,17 @@ async function run(): Promise<void> {
       const migration = await sql<{ latest: string; count: number }>`
         select max(name) as latest, count(*)::int as count from kysely_migration
       `.execute(db);
-      const { zip, manifest } = buildBundle({ fullDump: full, packages, failedTenants, migration: migration.rows[0] });
+      const { zip, manifest } = buildBundle({
+        fullDump: full,
+        uploadsArchive,
+        packages,
+        failedTenants,
+        migration: migration.rows[0],
+      });
       const pass = passphrase(flags);
       fs.writeFileSync(need(flags, 'out'), pass ? encryptBundle(zip, pass) : zip);
       log(
-        `bundle written: ${manifest.tenants.length} tenant packages, ${failedTenants.length} failed, encrypted=${Boolean(pass)}`,
+        `bundle written: ${manifest.tenants.length} tenant packages, ${failedTenants.length} failed, uploads=${Boolean(manifest.uploads)}, encrypted=${Boolean(pass)}`,
       );
       if (failedTenants.length) process.exitCode = 2;
       return;

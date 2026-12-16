@@ -79,8 +79,10 @@ sudo docker exec zsystems-postgres pg_dump -U postgres zsystems_db | gzip > /var
 gzip -cd /var/backups/zsystems/pre-restore-*.sql.gz | tail -n 5 | grep -q "PostgreSQL database dump complete" || echo "SAFETY DUMP INCOMPLETE - STOP"
 
 # 3. فكّ التشفير إلى ملف SQL (كلمة السر من /etc/zsystems/backup-passphrase)
-#    من نسخة ساعية:
-openssl enc -d -aes-256-cbc -pbkdf2 -in /var/backups/zsystems/zsystems_hourly_<التاريخ>.sql.gz.enc -out /tmp/restore.sql.gz -pass file:/etc/zsystems/backup-passphrase
+#    من نسخة ساعية (تشفير موحّد منذ 16 ديسمبر 2026؛ للنسخ الأقدم احذف -iter 200000 -md sha256):
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -in /var/backups/zsystems/zsystems_hourly_<التاريخ>.sql.gz.enc -out /tmp/restore.sql.gz -pass file:/etc/zsystems/backup-passphrase
+#    تحقق قبل الضخ:
+gzip -t /tmp/restore.sql.gz && gzip -cd /tmp/restore.sql.gz | tail -n 5 | grep -q "PostgreSQL database dump complete"
 #    من ملف مجمّع يومي (من مجلد backend):
 (cd /var/www/zsystems/app/backend && /usr/bin/node --env-file=.env dist/tools/zs-backup-tool.js extract --in /var/backups/zsystems/zsystems_backup_<التاريخ>.zip.enc --entry full/zsystems_db.sql.gz --out - --passphrase-file /etc/zsystems/backup-passphrase) > /tmp/restore.sql.gz
 

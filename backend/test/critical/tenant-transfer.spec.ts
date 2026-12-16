@@ -358,11 +358,14 @@ function testGateBeforeCommit(): void {
 function testBundle(): void {
   const pkg = packageBuffer(manifest(), [`customers\t[{"id":1,"name":"a","tenant_id":"x"}]`]);
   const full = zlib.gzipSync(Buffer.from('-- PostgreSQL database dump complete\n'));
+  const uploadsTar = zlib.gzipSync(Buffer.from('mock-purchases-tar-archive'));
   const { zip, manifest: bm } = buildBundle({
     fullDump: full,
+    uploadsArchive: uploadsTar,
     packages: [{ manifest: manifest(), buffer: pkg }],
     migration: manifest().migration,
   });
+  assert.equal(bm.uploads?.entry, 'uploads/purchases.tar.gz');
   assert.equal(bm.tenants[0].entry, tenantEntryName(manifest()));
   assert.equal(
     tenantEntryName(manifest({ slug: '../../etc', id: 'a/b' })),
@@ -374,7 +377,9 @@ function testBundle(): void {
   assert.ok(isEncrypted(enc));
   assert.throws(() => decryptBundle(enc, 'wrong'), /Wrong backup passphrase/);
   const plain = decryptBundle(enc, 'pass-123');
-  assert.ok(readBundle(plain).entry(bm.full!.entry).equals(full));
+  const opened = readBundle(plain);
+  assert.ok(opened.entry(bm.full!.entry).equals(full));
+  assert.ok(opened.entry(bm.uploads!.entry).equals(uploadsTar));
 
   const picked = resolveTenantPackage(enc, { passphrase: 'pass-123', pick: 'shop' });
   assert.ok(picked.packageBuffer.equals(pkg));

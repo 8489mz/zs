@@ -86,7 +86,13 @@ case "$LATEST" in
     fi
     ;;
   *.sql.gz.enc)
-    if ! openssl enc -d -aes-256-cbc -pbkdf2 -in "$LATEST" -out "$SQL_GZ" -pass "file:$PASSPHRASE_FILE"; then
+    if openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -in "$LATEST" -out "$SQL_GZ" -pass "file:$PASSPHRASE_FILE" 2>/dev/null \
+      && gzip -t "$SQL_GZ" 2>/dev/null; then
+      :
+    elif openssl enc -d -aes-256-cbc -pbkdf2 -in "$LATEST" -out "$SQL_GZ" -pass "file:$PASSPHRASE_FILE" 2>/dev/null \
+      && gzip -t "$SQL_GZ" 2>/dev/null; then
+      NOTES+=("فُكّ التشفير بالتوافق الخلفي للنسخة الساعية القديمة (PBKDF2 default 10,000 iter)")
+    else
       send "تمرين الاسترجاع - ${HOST_LABEL}: فشل فك تشفير $(basename "$LATEST"). راجع ${PASSPHRASE_FILE}."
       exit 1
     fi
@@ -99,6 +105,11 @@ case "$LATEST" in
     exit 1
     ;;
 esac
+
+if ! gzip -t "$SQL_GZ"; then
+  send "تمرين الاسترجاع - ${HOST_LABEL}: الملف $(basename "$LATEST") تالف — فشل فحص gzip -t."
+  exit 1
+fi
 
 if ! gzip -cd "$SQL_GZ" | tail -n 5 | grep -q "PostgreSQL database dump complete"; then
   send "تمرين الاسترجاع - ${HOST_LABEL}: الملف $(basename "$LATEST") ناقص — مش منتهي بسطر إكمال pg_dump."
