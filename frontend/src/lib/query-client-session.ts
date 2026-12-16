@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { clearDashboardOverviewCache } from './dashboard-overview-cache';
 
 export async function clearQueryClientData(queryClient: QueryClient) {
   try {
@@ -11,5 +12,10 @@ export async function clearQueryClientData(queryClient: QueryClient) {
 
 export async function resetAuthenticatedClient(queryClient: QueryClient, clearSession: () => void) {
   await clearQueryClientData(queryClient);
+  // Drop the identity-bound dashboard placeholder on every auth switch
+  // (login, logout, impersonation) so money figures never cross users.
+  // NOTE: the local session fallback is deliberately NOT cleared here —
+  // impersonation writes the new session id before calling this reset.
+  clearDashboardOverviewCache();
   clearSession();
 }

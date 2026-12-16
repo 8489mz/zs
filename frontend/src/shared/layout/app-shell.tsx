@@ -3,7 +3,7 @@ import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { normalizeArabicSearchKey } from '@/lib/arabic-normalization';
-import { http } from '@/lib/http';
+import { clearLocalSessionFallback, http } from '@/lib/http';
 import { authApi } from '@/shared/api/auth';
 import { resetAuthenticatedClient } from '@/lib/query-client-session';
 import { DEFAULT_STORE_NAME, useAuthStore } from '@/stores/auth-store';
@@ -661,6 +661,10 @@ export function AppShell({ children }: PropsWithChildren) {
     } catch {
       // Allow offline sign-out without uncaught network error
     } finally {
+      // Real logout only: drop the local session fallback here, never
+      // inside resetAuthenticatedClient (impersonation writes the new
+      // session id before calling that reset).
+      clearLocalSessionFallback();
       await resetAuthenticatedClient(queryClient, clearSession);
       navigate('/login?reason=signed-out', { replace: true });
     }

@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { APP_NETWORK_STATE_EVENT, APP_UNAUTHORIZED_EVENT, resetUnauthorizedRecoverySignal } from '@/lib/http';
 import { resetAuthenticatedClient } from '@/lib/query-client-session';
+import { clearLocalSessionFallback } from '@/lib/http';
 import { useAuthStore } from '@/stores/auth-store';
 
 function normalizeReason(search: string) {
@@ -53,6 +54,7 @@ export function SystemStatusBanner() {
     function handleUnauthorized() {
       if (recoveryInProgressRef.current) return;
       recoveryInProgressRef.current = true;
+      clearLocalSessionFallback();
       void resetAuthenticatedClient(queryClient, clearSession);
       navigate('/login?reason=session-updated', { replace: true });
     }

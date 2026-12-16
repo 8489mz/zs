@@ -13,6 +13,8 @@ import { getPostLoginRoute } from '@/features/auth/lib/post-login-route';
 import { AppCloseGuard } from '@/shared/layout/AppCloseGuard';
 import { getStoreHostSlug } from '@/lib/store-public-url';
 import { getStoredDriverSession } from '@/shared/api/driver-session-storage';
+import { clearLocalSessionFallback } from '@/lib/http';
+import { clearDashboardOverviewCache } from '@/lib/dashboard-overview-cache';
 import { isVanRepShell } from '@/lib/van-rep-shell';
 
 const ActivationPage = lazy(() => import('@/features/activation/pages/ActivationPage').then(m => ({ default: m.ActivationPage })));
@@ -87,6 +89,8 @@ function NoWorkspaceAccess() {
   const navigate = useNavigate();
 
   function handleExit() {
+    clearLocalSessionFallback();
+    clearDashboardOverviewCache();
     clearSession();
     navigate('/login?reason=signed-out', { replace: true });
   }
@@ -217,7 +221,12 @@ function ProtectedLayout() {
 
   return (
     <AppShell>
-      <Outlet />
+      {/* Page crashes render inside the shell and log through the error
+          boundary instead of unmounting navigation/logout. Keyed by path
+          so navigating away resets a tripped boundary. */}
+      <AppErrorBoundary key={location.pathname}>
+        <Outlet />
+      </AppErrorBoundary>
       <Suspense fallback={null}>
         <SupplierQuickPaymentDialog />
         <QuickCashAdvanceModal />

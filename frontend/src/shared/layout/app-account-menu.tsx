@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '@/shared/api/auth';
 import { resetAuthenticatedClient } from '@/lib/query-client-session';
+import { clearLocalSessionFallback } from '@/lib/http';
 import { useAuthStore } from '@/stores/auth-store';
 
 function UserIcon() {
@@ -162,6 +163,7 @@ export function AppAccountMenu() {
     try {
       await authApi.logout();
     } finally {
+      clearLocalSessionFallback();
       await resetAuthenticatedClient(queryClient, clearSession);
       setIsOpen(false);
       navigate('/login?reason=signed-out', { replace: true });

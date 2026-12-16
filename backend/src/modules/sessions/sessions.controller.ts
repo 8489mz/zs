@@ -299,9 +299,17 @@ export class SessionsController {
       ?.slice(sessionCookieName.length + 1)
       .trim();
     const sessionFromHeader = typeof req.headers['x-session-id'] === 'string' ? req.headers['x-session-id'].trim() : '';
-    const sessionId = String(req.authContext?.sessionId || sessionFromCookie || sessionFromHeader || '').trim();
-
-    if (sessionId) {
+    // Revoke every session id presented: the guard reads the header before
+    // the cookie, so when they differ, revoking only one leaves the other
+    // session valid after logout.
+    const sessionIds = [
+      ...new Set(
+        [req.authContext?.sessionId, sessionFromCookie, sessionFromHeader]
+          .map((value) => String(value || '').trim())
+          .filter(Boolean),
+      ),
+    ];
+    for (const sessionId of sessionIds) {
       await this.sessionService.logout(sessionId, req.authContext);
     }
 

@@ -46,9 +46,10 @@ function MetricTile({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ProductList({ rows, type }: { rows: DashboardStagnantItem[] | DashboardBuyingItem[]; type: 'stagnant' | 'buying' }) {
+function ProductList({ rows: rowsProp, type }: { rows: DashboardStagnantItem[] | DashboardBuyingItem[]; type: 'stagnant' | 'buying' }) {
   const { t, i18n } = useTranslation();
   const numLocale = i18n.language === 'ar' ? 'ar-EG' : 'en-US';
+  const rows = Array.isArray(rowsProp) ? rowsProp : [];
 
   if (!rows.length) {
     return (
@@ -94,9 +95,10 @@ function ProductList({ rows, type }: { rows: DashboardStagnantItem[] | Dashboard
   );
 }
 
-function ProfitList({ rows, emptyLabel, valueType }: { rows: DashboardProfitItem[]; emptyLabel: string; valueType: 'profit' | 'margin' }) {
+function ProfitList({ rows: rowsProp, emptyLabel, valueType }: { rows: DashboardProfitItem[]; emptyLabel: string; valueType: 'profit' | 'margin' }) {
   const { t, i18n } = useTranslation();
   const numLocale = i18n.language === 'ar' ? 'ar-EG' : 'en-US';
+  const rows = Array.isArray(rowsProp) ? rowsProp : [];
 
   if (!rows.length) {
     return (
@@ -125,8 +127,9 @@ function ProfitList({ rows, emptyLabel, valueType }: { rows: DashboardProfitItem
   );
 }
 
-function CustomerList({ rows }: { rows: DashboardCollectionItem[] }) {
+function CustomerList({ rows: rowsProp }: { rows: DashboardCollectionItem[] }) {
   const { t } = useTranslation();
+  const rows = Array.isArray(rowsProp) ? rowsProp : [];
 
   if (!rows.length) {
     return (
@@ -155,8 +158,9 @@ function CustomerList({ rows }: { rows: DashboardCollectionItem[] }) {
   );
 }
 
-function SupplierList({ rows }: { rows: DashboardPartnerItem[] }) {
+function SupplierList({ rows: rowsProp }: { rows: DashboardPartnerItem[] }) {
   const { t } = useTranslation();
+  const rows = Array.isArray(rowsProp) ? rowsProp : [];
 
   if (!rows.length) {
     return (
@@ -207,6 +211,42 @@ export function DashboardDailyDecisionGrid({
     return <EmptyState title={t('dashboard.empty_decisions', 'لا توجد بيانات كافية لقرارات اليوم')} hint={t('feedback.empty_hint', 'ستظهر هذه البطاقات بعد تسجيل مبيعات وأصناف وعملاء.')} />;
   }
 
+  // Partial manager-overview payloads degrade to zeros/empty lists,
+  // never crash the home page.
+  const buying = {
+    outOfStockTotal: 0,
+    lowStockTotal: 0,
+    priorityTotal: 0,
+    ...(data.buying ?? {}),
+    priority: Array.isArray(data.buying?.priority) ? data.buying.priority : [],
+  };
+  const stagnant = {
+    days30: 0,
+    days90: 0,
+    inventoryValue: 0,
+    ...(data.stagnant ?? {}),
+    items: Array.isArray(data.stagnant?.items) ? data.stagnant.items : [],
+  };
+  const collection = {
+    topDebtsTotal: 0,
+    ...(data.collection ?? {}),
+    topDebts: Array.isArray(data.collection?.topDebts) ? data.collection.topDebts : [],
+    aboveCreditLimit: Array.isArray(data.collection?.aboveCreditLimit)
+      ? data.collection.aboveCreditLimit
+      : [],
+    nearCreditLimit: Array.isArray(data.collection?.nearCreditLimit)
+      ? data.collection.nearCreditLimit
+      : [],
+  };
+  const profitSources = {
+    topProducts: Array.isArray(data.profitSources?.topProducts)
+      ? data.profitSources.topProducts
+      : [],
+    weakMarginHighSales: Array.isArray(data.profitSources?.weakMarginHighSales)
+      ? data.profitSources.weakMarginHighSales
+      : [],
+  };
+
   return (
     <section className="document-prototype-section dashboard-premium-card">
       <div className="section-header-compact-row">
@@ -233,8 +273,8 @@ export function DashboardDailyDecisionGrid({
             onClick={() => setActiveTab('buying')}
           >
             <span>{t('dashboard.tab_buying', 'نواقص الشراء')}</span>
-            {data.buying.priorityTotal > 0 && (
-              <span className="decision-tab-badge badge-danger">{data.buying.priorityTotal}</span>
+            {buying.priorityTotal > 0 && (
+              <span className="decision-tab-badge badge-danger">{buying.priorityTotal}</span>
             )}
           </button>
           <button
@@ -243,8 +283,8 @@ export function DashboardDailyDecisionGrid({
             onClick={() => setActiveTab('stagnant')}
           >
             <span>{t('dashboard.tab_stagnant', 'الأصناف الراكدة')}</span>
-            {(data.stagnant.daysConfigured ?? data.stagnant.days30) > 0 && (
-              <span className="decision-tab-badge badge-warning">{data.stagnant.daysConfigured ?? data.stagnant.days30}</span>
+            {(stagnant.daysConfigured ?? stagnant.days30) > 0 && (
+              <span className="decision-tab-badge badge-warning">{stagnant.daysConfigured ?? stagnant.days30}</span>
             )}
           </button>
           <button
@@ -260,8 +300,8 @@ export function DashboardDailyDecisionGrid({
             onClick={() => setActiveTab('collection')}
           >
             <span>{t('dashboard.tab_collection', 'تحصيل العملاء')}</span>
-            {data.collection.topDebtsTotal > 0 && (
-              <span className="decision-tab-badge badge-info">{data.collection.topDebtsTotal}</span>
+            {collection.topDebtsTotal > 0 && (
+              <span className="decision-tab-badge badge-info">{collection.topDebtsTotal}</span>
             )}
           </button>
           <button
@@ -281,40 +321,40 @@ export function DashboardDailyDecisionGrid({
       {activeTab === 'buying' && (
         <div key="tab-buying" className="page-stack decision-grid-tab-content" style={{ gap: '12px' }}>
           <div className="manager-overview-mini-metrics">
-            <MetricTile label={t('dashboard.out_of_stock_total', 'أصناف نفدت تماماً')} value={formatNumber(data.buying.outOfStockTotal, numLocale)} />
-            <MetricTile label={t('dashboard.low_stock_total', 'أصناف وصلت للحد الأدنى')} value={formatNumber(data.buying.lowStockTotal, numLocale)} />
-            <MetricTile label={t('dashboard.buying_priority_total', 'أصناف ذات أولوية شراء')} value={formatNumber(data.buying.priorityTotal, numLocale)} />
+            <MetricTile label={t('dashboard.out_of_stock_total', 'أصناف نفدت تماماً')} value={formatNumber(buying.outOfStockTotal, numLocale)} />
+            <MetricTile label={t('dashboard.low_stock_total', 'أصناف وصلت للحد الأدنى')} value={formatNumber(buying.lowStockTotal, numLocale)} />
+            <MetricTile label={t('dashboard.buying_priority_total', 'أصناف ذات أولوية شراء')} value={formatNumber(buying.priorityTotal, numLocale)} />
           </div>
-          <ProductList rows={data.buying.priority} type="buying" />
+          <ProductList rows={buying.priority} type="buying" />
         </div>
       )}
 
       {activeTab === 'stagnant' && (
         <div key="tab-stagnant" className="page-stack decision-grid-tab-content" style={{ gap: '12px' }}>
           <div className="manager-overview-mini-metrics">
-            <MetricTile label={t('dashboard.stagnant_threshold', 'راكد (حد المتجر: {{days}} يوم)', { days: data.stagnant.thresholdDays || 30 })} value={formatNumber(data.stagnant.daysConfigured ?? data.stagnant.days30, numLocale)} />
-            <MetricTile label={t('dashboard.stagnant_over_90d', 'راكد أكثر من 90 يوم')} value={formatNumber(data.stagnant.days90, numLocale)} />
-            <MetricTile label={t('dashboard.stagnant_inventory_value', 'قيمة المخزون الراكد')} value={formatCurrency(data.stagnant.inventoryValue)} />
+            <MetricTile label={t('dashboard.stagnant_threshold', 'راكد (حد المتجر: {{days}} يوم)', { days: stagnant.thresholdDays || 30 })} value={formatNumber(stagnant.daysConfigured ?? stagnant.days30, numLocale)} />
+            <MetricTile label={t('dashboard.stagnant_over_90d', 'راكد أكثر من 90 يوم')} value={formatNumber(stagnant.days90, numLocale)} />
+            <MetricTile label={t('dashboard.stagnant_inventory_value', 'قيمة المخزون الراكد')} value={formatCurrency(stagnant.inventoryValue)} />
           </div>
-          <ProductList rows={data.stagnant.items} type="stagnant" />
+          <ProductList rows={stagnant.items} type="stagnant" />
         </div>
       )}
 
       {activeTab === 'profit' && (
         <div key="tab-profit" className="page-stack decision-grid-tab-content" style={{ gap: '12px' }}>
           <div className="manager-overview-mini-metrics">
-            <MetricTile label={t('dashboard.top_profit_achieved', 'أعلى ربح محقق')} value={data.profitSources.topProducts[0] ? formatCurrency(data.profitSources.topProducts[0].grossProfit) : t('dashboard.not_available', 'غير متاح')} />
-            <MetricTile label={t('dashboard.top_margin_percent', 'هامش أعلى صنف')} value={data.profitSources.topProducts[0] ? formatPercent(data.profitSources.topProducts[0].marginPercent, numLocale) : t('dashboard.not_available', 'غير متاح')} />
-            <MetricTile label={t('dashboard.weak_margin_items', 'أصناف بهامش ضعيف')} value={formatNumber(data.profitSources.weakMarginHighSales.length, numLocale)} />
+            <MetricTile label={t('dashboard.top_profit_achieved', 'أعلى ربح محقق')} value={profitSources.topProducts[0] ? formatCurrency(profitSources.topProducts[0].grossProfit) : t('dashboard.not_available', 'غير متاح')} />
+            <MetricTile label={t('dashboard.top_margin_percent', 'هامش أعلى صنف')} value={profitSources.topProducts[0] ? formatPercent(profitSources.topProducts[0].marginPercent, numLocale) : t('dashboard.not_available', 'غير متاح')} />
+            <MetricTile label={t('dashboard.weak_margin_items', 'أصناف بهامش ضعيف')} value={formatNumber(profitSources.weakMarginHighSales.length, numLocale)} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px' }}>
             <div>
               <div className="muted small" style={{ marginBottom: '6px', fontWeight: 600 }}>{t('dashboard.top_profitable_products', 'أعلى الأصناف تحقيقاً للربح')}</div>
-              <ProfitList rows={data.profitSources.topProducts} emptyLabel={t('dashboard.no_profit_items', 'لا توجد أرباح أصناف كافية الآن')} valueType="profit" />
+              <ProfitList rows={profitSources.topProducts} emptyLabel={t('dashboard.no_profit_items', 'لا توجد أرباح أصناف كافية الآن')} valueType="profit" />
             </div>
             <div>
               <div className="muted small" style={{ marginBottom: '6px', fontWeight: 600 }}>{t('dashboard.high_sales_weak_margin', 'مبيعات عالية بهامش ضعيف')}</div>
-              <ProfitList rows={data.profitSources.weakMarginHighSales} emptyLabel={t('dashboard.no_weak_margin_items', 'لا توجد أصناف بهامش ضعيف تحتاج متابعة الآن')} valueType="margin" />
+              <ProfitList rows={profitSources.weakMarginHighSales} emptyLabel={t('dashboard.no_weak_margin_items', 'لا توجد أصناف بهامش ضعيف تحتاج متابعة الآن')} valueType="margin" />
             </div>
           </div>
         </div>
@@ -323,11 +363,11 @@ export function DashboardDailyDecisionGrid({
       {activeTab === 'collection' && (
         <div key="tab-collection" className="page-stack decision-grid-tab-content" style={{ gap: '12px' }}>
           <div className="manager-overview-mini-metrics">
-            <MetricTile label={t('dashboard.top_debts_count', 'أعلى أرصدة مستحقة')} value={formatNumber(data.collection.topDebts.length, numLocale)} />
-            <MetricTile label={t('dashboard.exceeded_credit_limit', 'عملاء تجاوزوا الحد')} value={formatNumber(data.collection.aboveCreditLimit.length, numLocale)} />
-            <MetricTile label={t('dashboard.near_credit_limit', 'عملاء قاربوا الحد')} value={formatNumber(data.collection.nearCreditLimit.length, numLocale)} />
+            <MetricTile label={t('dashboard.top_debts_count', 'أعلى أرصدة مستحقة')} value={formatNumber(collection.topDebts.length, numLocale)} />
+            <MetricTile label={t('dashboard.exceeded_credit_limit', 'عملاء تجاوزوا الحد')} value={formatNumber(collection.aboveCreditLimit.length, numLocale)} />
+            <MetricTile label={t('dashboard.near_credit_limit', 'عملاء قاربوا الحد')} value={formatNumber(collection.nearCreditLimit.length, numLocale)} />
           </div>
-          <CustomerList rows={data.collection.topDebts} />
+          <CustomerList rows={collection.topDebts} />
         </div>
       )}
 

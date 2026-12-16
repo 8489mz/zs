@@ -41,7 +41,8 @@ export function buildDashboardAlerts(payload?: DashboardOverviewPayload | null):
 }
 
 export function exportDashboardSnapshot(payload: DashboardOverviewPayload) {
-  const { summary, stats } = payload;
+  const summary = payload?.summary ?? ({} as DashboardOverviewPayload['summary']);
+  const stats = payload?.stats ?? ({} as DashboardOverviewPayload['stats']);
   const rows = [
     ['عدد الأصناف', stats.productsCount],
     ['مبيعات اليوم', Number(stats.todaySalesAmount || 0)],
@@ -65,15 +66,17 @@ export function exportDashboardSnapshot(payload: DashboardOverviewPayload) {
 }
 
 function buildTopTodayRows(topToday: DashboardTopItem[]) {
-  return topToday.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${row.qty}</td><td>${escapeHtml(formatCurrency(row.total))}</td></tr>`).join('') || '<tr><td colspan="3">لا توجد حركة بيع اليوم</td></tr>';
+  return (Array.isArray(topToday) ? topToday : []).map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${row.qty}</td><td>${escapeHtml(formatCurrency(row.total))}</td></tr>`).join('') || '<tr><td colspan="3">لا توجد حركة بيع اليوم</td></tr>';
 }
 
 function buildAlertRows(alerts: DashboardAlert[]) {
-  return alerts.map((alert) => `<tr><td>${escapeHtml(alert.title)}</td><td>${escapeHtml(alert.text)}</td></tr>`).join('') || '<tr><td colspan="2">لا توجد تنبيهات حالية</td></tr>';
+  return (Array.isArray(alerts) ? alerts : []).map((alert) => `<tr><td>${escapeHtml(alert.title)}</td><td>${escapeHtml(alert.text)}</td></tr>`).join('') || '<tr><td colspan="2">لا توجد تنبيهات حالية</td></tr>';
 }
 
 export function printDashboardSnapshot(payload: DashboardOverviewPayload, alerts: DashboardAlert[]) {
-  const { summary, stats, topToday } = payload;
+  const summary = payload?.summary ?? ({} as DashboardOverviewPayload['summary']);
+  const stats = payload?.stats ?? ({} as DashboardOverviewPayload['stats']);
+  const topToday = Array.isArray(payload?.topToday) ? payload.topToday : [];
   const sections = [
     ['عدد الأصناف', stats.productsCount],
     ['مبيعات اليوم', formatCurrency(Number(stats.todaySalesAmount || 0))],

@@ -2,6 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/stores/auth-store';
+import { clearLocalSessionFallback } from '@/lib/http';
+import { clearDashboardOverviewCache } from '@/lib/dashboard-overview-cache';
 import { canAccessPath } from '@/app/router/access';
 import { mobileBridge } from '@/shared/native/mobile-bridge';
 import {
@@ -180,6 +182,8 @@ export function MobileHubPage() {
 
           <button
             onClick={() => {
+              clearLocalSessionFallback();
+              clearDashboardOverviewCache();
               clearSession();
               window.location.href = '/login';
             }}

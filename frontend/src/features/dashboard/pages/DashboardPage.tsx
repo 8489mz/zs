@@ -209,11 +209,22 @@ export function DashboardPage() {
     );
   }
 
-  if (!overview.data || typeof overview.data !== 'object' || !('summary' in overview.data)) {
+  if (
+    !overview.data ||
+    typeof overview.data !== 'object' ||
+    !overview.data.summary ||
+    typeof overview.data.summary !== 'object'
+  ) {
     return <DashboardSkeleton />;
   }
 
-  const { summary, stats, topToday } = overview.data;
+  // Partial/stale payloads must degrade to zeros, never crash the page.
+  const summary = overview.data.summary;
+  const stats =
+    overview.data.stats && typeof overview.data.stats === 'object'
+      ? overview.data.stats
+      : ({} as typeof overview.data.stats);
+  const topToday = Array.isArray(overview.data.topToday) ? overview.data.topToday : [];
   // INV-DASHBOARD-TODAY-EXPENSES-WINDOW: the "حركة اليوم المالية" strip
   // below is today-labeled, so its money figures read the today-scoped
   // summary — never the 30-day range summary. Every other consumer on
@@ -221,9 +232,12 @@ export function DashboardPage() {
   // `summary`: the hero "صافي الخزينة" and the BI "صافي الربح" cards carry
   // no "اليوم" label (the BI net profit is the 30-day operating figure
   // from the manager endpoint), and the export labels say "الفترة".
-  const todaySummary = overview.data.todaySummary ?? summary;
+  const todaySummary =
+    overview.data.todaySummary && typeof overview.data.todaySummary === 'object'
+      ? overview.data.todaySummary
+      : summary;
   const smartAlerts = buildDashboardAlerts(overview.data);
-  const totalStockAlerts = Number(overview.data.summary.lowStockCount || 0) + Number(overview.data.summary.outOfStockCount || 0);
+  const totalStockAlerts = Number(summary.lowStockCount || 0) + Number(summary.outOfStockCount || 0);
 
   return (
     <div className="page-stack page-shell dashboard-premium-shell">
