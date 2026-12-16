@@ -14,6 +14,12 @@ const requiredReleaseFiles = [
   'runtime/postgres/bin/pg_ctl.exe',
   'runtime/postgres/bin/initdb.exe',
   'runtime/postgres/bin/psql.exe',
+  'runtime/postgres/bin/pg_dump.exe',
+  'runtime/postgres/bin/pg_restore.exe',
+  'zmt.bat',
+  'scripts/zmt.cjs',
+  'scripts/zmt-core.cjs',
+  'scripts/zmt.ps1',
 ];
 
 const forbiddenReleasePaths = [

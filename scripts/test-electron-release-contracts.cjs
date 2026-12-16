@@ -106,7 +106,12 @@ test('All Electron bootstrap, printing, maintenance, and packaging assets exist 
     'portable/tools/launcher/scripts/ApplyAndRestart.ps1',
     'zmt.bat',
     'scripts/zmt.cjs',
+    'scripts/zmt-core.cjs',
     'scripts/zmt.ps1',
+    'portable/zmt.bat',
+    'portable/scripts/zmt.cjs',
+    'portable/scripts/zmt-core.cjs',
+    'portable/scripts/zmt.ps1',
     'scripts/sync-electron-backend.cjs',
     'scripts/build-electron-release.cjs',
   ];
@@ -149,7 +154,7 @@ test('Electron build config and Vite desktop mode preserve relative paths and un
     /orientation === 'landscape'[\s\S]*landscape:\s*true/.test(main),
     'main.cjs print-html-silent must support landscape orientation',
   );
-  assert.ok(/printWin\.destroy\(\)/.test(main), 'main.cjs print-html-silent must destroy hidden print window on finish');
+  assert.ok(/sharedChromiumPrintWin\.destroy\(\)/.test(main), 'main.cjs print-html-silent must destroy hidden print window on finish');
 });
 
 if (process.env.ZS_VERIFY_ELECTRON_RUNTIME === '1') {

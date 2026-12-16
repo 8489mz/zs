@@ -80,11 +80,10 @@ async function main() {
     const zmtScriptsDir = path.join(rootDir, 'scripts');
     const zmtTargetScripts = path.join(stagingDir, 'scripts');
     fs.mkdirSync(zmtTargetScripts, { recursive: true });
-    for (const file of ['zmt.cjs', 'zmt.ps1']) {
+    for (const file of ['zmt.cjs', 'zmt-core.cjs', 'zmt.ps1']) {
       const srcFile = path.join(zmtScriptsDir, file);
-      if (fs.existsSync(srcFile)) {
-        fs.copyFileSync(srcFile, path.join(zmtTargetScripts, file));
-      }
+      if (!fs.existsSync(srcFile)) throw new Error('ZMT script missing from release source: ' + srcFile);
+      fs.copyFileSync(srcFile, path.join(zmtTargetScripts, file));
     }
 
     // OTA patches also carry the latest updater. It is installed only after the

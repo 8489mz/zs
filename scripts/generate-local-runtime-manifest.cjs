@@ -19,6 +19,7 @@ const REQUIRED_RUNTIME_PATHS = [
   'postgres/bin/initdb.exe',
   'postgres/bin/psql.exe',
   'postgres/bin/pg_dump.exe',
+  'postgres/bin/pg_restore.exe',
   'postgres/bin/pg_isready.exe',
   'postgres/bin/createdb.exe',
   'postgres/lib',

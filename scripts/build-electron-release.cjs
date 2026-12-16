@@ -30,7 +30,7 @@ async function main() {
     const requiredRuntime = [
       'postgres/bin/postgres.exe', 'postgres/bin/pg_ctl.exe',
       'postgres/bin/initdb.exe', 'postgres/bin/psql.exe',
-      'postgres/bin/pg_dump.exe', 'postgres/bin/pg_isready.exe',
+      'postgres/bin/pg_dump.exe', 'postgres/bin/pg_restore.exe', 'postgres/bin/pg_isready.exe',
       'postgres/bin/createdb.exe', 'node/node.exe', 'node/npm.cmd',
       'node/node_modules/npm/bin/npm-cli.js', 'postgres/lib', 'postgres/share',
       'runtime-manifest.sha256'
@@ -79,6 +79,7 @@ async function main() {
       'runtime/postgres/bin/initdb.exe',
       'runtime/postgres/bin/psql.exe',
       'runtime/postgres/bin/pg_dump.exe',
+      'runtime/postgres/bin/pg_restore.exe',
       'runtime/postgres/bin/createdb.exe',
       'runtime/postgres/bin/pg_isready.exe',
       'runtime/postgres/lib',
@@ -90,6 +91,10 @@ async function main() {
       'resources/app.asar.unpacked/electron/backend/dist/main.js',
       'resources/app.asar.unpacked/dist/index.html',
       'tools/launcher/scripts/ApplyAndRestart.ps1',
+      'zmt.bat',
+      'scripts/zmt.cjs',
+      'scripts/zmt-core.cjs',
+      'scripts/zmt.ps1',
     ];
     const missingOutput = requiredOutput.filter((p) => !fs.existsSync(path.join(targetDir, p)));
     if (missingOutput.length) {

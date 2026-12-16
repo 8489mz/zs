@@ -145,6 +145,10 @@
         "to": "scripts/zmt.cjs"
       },
       {
+        "from": "../scripts/zmt-core.cjs",
+        "to": "scripts/zmt-core.cjs"
+      },
+      {
         "from": "../scripts/zmt.ps1",
         "to": "scripts/zmt.ps1"
       }

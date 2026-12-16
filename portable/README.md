@@ -71,6 +71,7 @@ portable/tools/launcher/Diagnostics-ZS.bat
 - `createdb.exe`
 - `psql.exe`
 - `pg_dump.exe`
+- `pg_restore.exe`
 
 ### Node portable runtime (إلزامي)
 داخل `portable/runtime/node` يجب وجود:

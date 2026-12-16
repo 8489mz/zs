@@ -41,6 +41,10 @@ async function run() {
     'resources/app.asar.unpacked/electron/backend/dist/main.js',
     'resources/app.asar.unpacked/dist/index.html',
     'tools/launcher/scripts/ApplyAndRestart.ps1',
+    'zmt.bat',
+    'scripts/zmt.cjs',
+    'scripts/zmt-core.cjs',
+    'scripts/zmt.ps1',
   ]) assert.ok(fs.existsSync(path.join(release, relative)), 'Packaged file missing: ' + relative);
   const manifestFile = path.join(runtime, 'runtime-manifest.sha256');
   const manifest = fs.readFileSync(manifestFile, 'utf8').trim().split(/\r?\n/);
