@@ -2,7 +2,6 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DashboardOverviewPayload } from '@/features/dashboard/api/dashboard.types';
 import {
   buildDashboardAlerts,
   exportDashboardSnapshot,
@@ -143,7 +142,7 @@ describe('Dashboard partial-payload resilience', () => {
       stats: null,
       lowStock: null,
       topToday: null,
-    } as unknown as DashboardOverviewPayload;
+    } as unknown as NonNullable<Parameters<typeof buildDashboardAlerts>[0]>;
 
     expect(buildDashboardAlerts(partial)).toEqual([]);
 
