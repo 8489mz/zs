@@ -243,14 +243,19 @@ async function main(): Promise<void> {
 
   // 2. The entry graph (the property the CI budget step measures):
   // NONE of the 14 delta files may be reachable from src/main.tsx.
-  // The walk is asserted non-vacuous: the catalog queries ARE reachable
-  // (providers.tsx imports useSettingsQuery at startup) — the fix is
-  // about the edge, not the file.
+  // The walk is asserted non-vacuous: the settings hook IS reachable
+  // (providers.tsx imports useSettingsQuery at startup from its own
+  // module since the entry-chunk slimming split) — and the catalog
+  // queries module itself must now stay OUT of the entry graph.
   const visited = walkEntryGraph();
   assert.ok(visited.size > 100, 'the entry-graph walk must reach the real startup graph (non-vacuous)');
   assert.ok(
-    visited.has(path.join('shared', 'hooks', 'use-catalog-queries.ts')),
-    'use-catalog-queries must still be reachable from the entry (providers.tsx imports it at startup)',
+    visited.has(path.join('shared', 'hooks', 'use-settings-query.ts')),
+    'use-settings-query must still be reachable from the entry (providers.tsx imports it at startup)',
+  );
+  assert.ok(
+    !visited.has(path.join('shared', 'hooks', 'use-catalog-queries.ts')),
+    'use-catalog-queries must NOT be reachable from the entry (entry-chunk slimming split)',
   );
   for (const file of ENTRY_DELTA_FILES) {
     assert.ok(

@@ -346,7 +346,7 @@ function sourceExportsNamed(src: string, name: string): boolean {
   ) {
     return true;
   }
-  const blocks = src.match(/export\s*\{[\s\S]*?\}/g) ?? [];
+  const blocks = src.match(/export\s+(?:type\s+)?\{[\s\S]*?\}/g) ?? [];
   return blocks.some((block) => new RegExp(`\\b${name}\\b`).test(block));
 }
 
