@@ -215,23 +215,23 @@ export function DashboardDailyDecisionGrid({
   }
 
   // Partial manager-overview payloads degrade to zeros/empty lists,
-  // never crash the home page.
+  // never crash the home page. Defaults live in variables so the
+  // spread-override pattern does not trip TS2783.
+  const buyingDefaults = { outOfStockTotal: 0, lowStockTotal: 0, priorityTotal: 0 };
   const buying = {
-    outOfStockTotal: 0,
-    lowStockTotal: 0,
-    priorityTotal: 0,
+    ...buyingDefaults,
     ...(data.buying ?? {}),
     priority: Array.isArray(data.buying?.priority) ? data.buying.priority : [],
   };
+  const stagnantDefaults = { days30: 0, days90: 0, inventoryValue: 0 };
   const stagnant = {
-    days30: 0,
-    days90: 0,
-    inventoryValue: 0,
+    ...stagnantDefaults,
     ...(data.stagnant ?? {}),
     items: Array.isArray(data.stagnant?.items) ? data.stagnant.items : [],
   };
+  const collectionDefaults = { topDebtsTotal: 0 };
   const collection = {
-    topDebtsTotal: 0,
+    ...collectionDefaults,
     ...(data.collection ?? {}),
     topDebts: Array.isArray(data.collection?.topDebts) ? data.collection.topDebts : [],
     aboveCreditLimit: Array.isArray(data.collection?.aboveCreditLimit)
