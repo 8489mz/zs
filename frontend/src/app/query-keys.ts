@@ -1,5 +1,6 @@
 export const queryKeys = {
-  dashboardOverview: (from: string, to: string) => ['dashboard-overview', from, to] as const,
+  dashboardOverview: (from: string, to: string, identityKey = '') =>
+    ['dashboard-overview', identityKey, from, to] as const,
   dashboardManagerOverview: ['dashboard-manager-overview'] as const,
   managerActions: (limit: number) => ['manager-actions', String(limit)] as const,
   products: ['products'] as const,

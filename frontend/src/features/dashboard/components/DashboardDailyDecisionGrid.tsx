@@ -195,6 +195,9 @@ export function DashboardDailyDecisionGrid({
   isError,
   error,
 }: DashboardDailyDecisionGridProps) {
+  // Default parameter only covers undefined; a null list from a partial
+  // payload must degrade to empty too.
+  const safeTopSuppliers = Array.isArray(topSuppliers) ? topSuppliers : [];
   const { t, i18n } = useTranslation();
   const numLocale = i18n.language === 'ar' ? 'ar-EG' : 'en-US';
   const [activeTab, setActiveTab] = useState<'buying' | 'stagnant' | 'profit' | 'collection' | 'payables'>('buying');
@@ -310,8 +313,8 @@ export function DashboardDailyDecisionGrid({
             onClick={() => setActiveTab('payables')}
           >
             <span>{t('dashboard.tab_payables', 'مستحقات الموردين')}</span>
-            {topSuppliers.length > 0 && (
-              <span className="decision-tab-badge badge-neutral">{topSuppliers.length}</span>
+            {safeTopSuppliers.length > 0 && (
+              <span className="decision-tab-badge badge-neutral">{safeTopSuppliers.length}</span>
             )}
           </button>
         </div>
@@ -375,10 +378,10 @@ export function DashboardDailyDecisionGrid({
         <div key="tab-payables" className="page-stack decision-grid-tab-content" style={{ gap: '12px' }}>
           <div className="manager-overview-mini-metrics">
             <MetricTile label={t('dashboard.total_supplier_debt', 'إجمالي ديون الموردين')} value={formatCurrency(totalSupplierDebt)} />
-            <MetricTile label={t('dashboard.top_supplier_due', 'أعلى مورد مستحق')} value={topSuppliers[0] ? formatCurrency(topSuppliers[0].total) : formatCurrencyWithSymbol(0)} />
-            <MetricTile label={t('dashboard.creditor_suppliers_count', 'عدد الموردين الدائنين')} value={formatNumber(topSuppliers.length, numLocale)} />
+            <MetricTile label={t('dashboard.top_supplier_due', 'أعلى مورد مستحق')} value={safeTopSuppliers[0] ? formatCurrency(safeTopSuppliers[0].total) : formatCurrencyWithSymbol(0)} />
+            <MetricTile label={t('dashboard.creditor_suppliers_count', 'عدد الموردين الدائنين')} value={formatNumber(safeTopSuppliers.length, numLocale)} />
           </div>
-          <SupplierList rows={topSuppliers} />
+          <SupplierList rows={safeTopSuppliers} />
         </div>
       )}
     </section>

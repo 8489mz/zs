@@ -41,6 +41,14 @@ export class AppErrorBoundary extends Component<Props, State> {
   }
 
   handleReset = () => {
+    // Electron runs the hash router on file://, where assign('/') resolves
+    // to the drive root and the navigation guard blocks it, leaving the
+    // crashed page to re-render. Route through the hash there instead.
+    if (window.location.protocol === 'file:' || window.location.hash.startsWith('#/')) {
+      window.location.hash = '#/';
+      this.setState({ hasError: false, message: '' });
+      return;
+    }
     this.setState({ hasError: false, message: '' });
     window.location.assign('/');
   };

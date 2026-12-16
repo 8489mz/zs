@@ -44,7 +44,7 @@ export function exportDashboardSnapshot(payload: DashboardOverviewPayload) {
   const summary = payload?.summary ?? ({} as DashboardOverviewPayload['summary']);
   const stats = payload?.stats ?? ({} as DashboardOverviewPayload['stats']);
   const rows = [
-    ['عدد الأصناف', stats.productsCount],
+    ['عدد الأصناف', Number(stats.productsCount || 0)],
     ['مبيعات اليوم', Number(stats.todaySalesAmount || 0)],
     ['مشتريات اليوم', Number(stats.todayPurchasesAmount || 0)],
     ['رصيد الخزينة', Number(summary.treasury?.net || 0)],
@@ -78,7 +78,7 @@ export function printDashboardSnapshot(payload: DashboardOverviewPayload, alerts
   const stats = payload?.stats ?? ({} as DashboardOverviewPayload['stats']);
   const topToday = Array.isArray(payload?.topToday) ? payload.topToday : [];
   const sections = [
-    ['عدد الأصناف', stats.productsCount],
+    ['عدد الأصناف', Number(stats.productsCount || 0)],
     ['مبيعات اليوم', formatCurrency(Number(stats.todaySalesAmount || 0))],
     ['مشتريات اليوم', formatCurrency(Number(stats.todayPurchasesAmount || 0))],
     ['رصيد الخزينة', formatCurrency(Number(summary.treasury?.net || 0))],

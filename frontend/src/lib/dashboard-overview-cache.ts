@@ -37,7 +37,7 @@ export function dashboardOverviewCacheIdentity(
   return { tenantId, userId, role };
 }
 
-function sameIdentity(
+export function dashboardOverviewIdentityMatches(
   a: DashboardOverviewCacheIdentity | null | undefined,
   b: DashboardOverviewCacheIdentity | null | undefined,
 ): boolean {
@@ -71,7 +71,7 @@ export function readDashboardOverviewCache<T>(
       typeof parsed._timestamp === 'number' &&
       now - parsed._timestamp < CACHE_MAX_AGE_MS &&
       parsed.data &&
-      sameIdentity(parsed.identity, identity)
+      dashboardOverviewIdentityMatches(parsed.identity, identity)
     ) {
       return parsed.data as T;
     }
@@ -93,4 +93,10 @@ export function writeDashboardOverviewCache<T>(
   } catch {
     // ignore
   }
+}
+
+export function dashboardOverviewIdentityKey(
+  identity: DashboardOverviewCacheIdentity | null,
+): string {
+  return identity ? `${identity.tenantId}:${identity.userId}:${identity.role}` : '';
 }

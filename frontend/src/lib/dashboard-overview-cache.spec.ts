@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   clearDashboardOverviewCache,
   dashboardOverviewCacheIdentity,
+  dashboardOverviewIdentityKey,
+  dashboardOverviewIdentityMatches,
   readDashboardOverviewCache,
   writeDashboardOverviewCache,
 } from './dashboard-overview-cache';
+import { clearQueryClientData } from './query-client-session';
 
 function fakeStorage() {
   const map = new Map<string, string>();
@@ -63,5 +66,28 @@ describe('dashboard overview cache identity binding', () => {
     });
     expect(dashboardOverviewCacheIdentity(null, { id: 't9' })).toBeNull();
     expect(dashboardOverviewCacheIdentity({ id: 'u1', role: 'admin' }, null)).toBeNull();
+  });
+
+  it('identity key and matcher separate users for the query key and in-flight guard', () => {
+    expect(dashboardOverviewIdentityKey(manager)).toBe('t1:u-manager:admin');
+    expect(dashboardOverviewIdentityKey(cashier)).not.toBe(dashboardOverviewIdentityKey(manager));
+    expect(dashboardOverviewIdentityKey(null)).toBe('');
+    expect(dashboardOverviewIdentityMatches(manager, { ...manager })).toBe(true);
+    expect(dashboardOverviewIdentityMatches(manager, cashier)).toBe(false);
+    expect(dashboardOverviewIdentityMatches(manager, null)).toBe(false);
+  });
+
+  it('clearQueryClientData drops the stored overview on auth switch', async () => {
+    writeDashboardOverviewCache(manager, { summary: { treasury: { net: 500 } } });
+    expect(readDashboardOverviewCache(manager)).toBeDefined();
+
+    const fakeClient = {
+      cancelQueries: async () => undefined,
+      clear: () => undefined,
+    };
+    await clearQueryClientData(fakeClient as never);
+
+    expect(readDashboardOverviewCache(manager)).toBeUndefined();
+    expect(window.sessionStorage.getItem('zs_dashboard_overview_cache_v2')).toBeNull();
   });
 });

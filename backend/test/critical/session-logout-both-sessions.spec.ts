@@ -6,8 +6,14 @@ import { SessionsController } from '../../src/modules/sessions/sessions.controll
 // old cookie-first logout deleted one session and left the other valid.
 async function run(): Promise<void> {
   const revoked: string[] = [];
+  const revokedWithAuth: Array<[string, unknown]> = [];
   const controller = new SessionsController(
-    { logout: async (sessionId: string) => void revoked.push(sessionId) } as never,
+    {
+      logout: async (sessionId: string, auth?: unknown) => {
+        revoked.push(sessionId);
+        revokedWithAuth.push([sessionId, auth]);
+      },
+    } as never,
     { log: async () => undefined } as never,
     { get: () => undefined } as never,
     {} as never,
@@ -35,6 +41,42 @@ async function run(): Promise<void> {
     res,
   );
   assert.deepEqual(revoked, ['same-session'], 'identical cookie/header session is revoked once');
+
+  // Missing cookie: header session alone is revoked.
+  revoked.length = 0;
+  await controller.logout({ headers: { 'x-session-id': 'header-only' } } as never, res);
+  assert.deepEqual(revoked, ['header-only'], 'missing cookie still revokes the header session');
+
+  // Missing header: cookie session alone is revoked (URI-decoded like the guard).
+  revoked.length = 0;
+  await controller.logout({ headers: { cookie: 'session_id=cookie%2Donly' } } as never, res);
+  assert.deepEqual(revoked, ['cookie-only'], 'missing header still revokes the decoded cookie session');
+
+  // Neither presented: no revocation, no error.
+  revoked.length = 0;
+  const empty = await controller.logout({ headers: {} } as never, res);
+  assert.deepEqual(revoked, [], 'no presented session revokes nothing');
+  assert.deepEqual(empty, { ok: true });
+
+  // Bearer session is revoked too, matching guard priority.
+  revoked.length = 0;
+  await controller.logout({ headers: { authorization: 'Bearer bearer-session' } } as never, res);
+  assert.deepEqual(revoked, ['bearer-session'], 'bearer session is revoked');
+
+  // authContext is passed only for its own session, so a second session
+  // is deleted without the first session's tenant scope/audit.
+  revoked.length = 0;
+  revokedWithAuth.length = 0;
+  await controller.logout(
+    {
+      headers: { cookie: 'session_id=other-session', 'x-session-id': 'own-session' },
+      authContext: { sessionId: 'own-session', username: 'admin', tenantId: 't1' },
+    } as never,
+    res,
+  );
+  const byId = new Map(revokedWithAuth);
+  assert.ok(byId.get('own-session'), 'own session keeps its auth context');
+  assert.equal(byId.get('other-session'), undefined, 'other session revoked without foreign auth context');
 
   console.log('session-logout-both-sessions.spec: ok');
 }

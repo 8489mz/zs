@@ -292,25 +292,41 @@ export class SessionsController {
   ): Promise<Record<string, unknown>> {
     const cookieHeader = typeof req.headers.cookie === 'string' ? req.headers.cookie : '';
     const sessionCookieName = this.getSessionCookieName();
-    const sessionFromCookie = cookieHeader
+    const rawCookieSession = cookieHeader
       .split(';')
       .map((entry) => entry.trim())
       .find((entry) => entry.startsWith(`${sessionCookieName}=`))
       ?.slice(sessionCookieName.length + 1)
       .trim();
+    // Mirror the guard's parsing (Bearer first, then x-session-id, then a
+    // URI-decoded cookie) so logout revokes every id the guard accepts.
+    let sessionFromCookie = '';
+    try {
+      sessionFromCookie = rawCookieSession ? decodeURIComponent(rawCookieSession) : '';
+    } catch {
+      sessionFromCookie = '';
+    }
     const sessionFromHeader = typeof req.headers['x-session-id'] === 'string' ? req.headers['x-session-id'].trim() : '';
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+    const sessionFromBearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
     // Revoke every session id presented: the guard reads the header before
     // the cookie, so when they differ, revoking only one leaves the other
     // session valid after logout.
     const sessionIds = [
       ...new Set(
-        [req.authContext?.sessionId, sessionFromCookie, sessionFromHeader]
+        [req.authContext?.sessionId, sessionFromBearer, sessionFromHeader, sessionFromCookie]
           .map((value) => String(value || '').trim())
           .filter(Boolean),
       ),
     ];
     for (const sessionId of sessionIds) {
-      await this.sessionService.logout(sessionId, req.authContext);
+      // Pass the auth context only for its own session: the service scopes
+      // deletion and audit by it, which would miss a second session from
+      // another tenant and duplicate the logout audit entry.
+      await this.sessionService.logout(
+        sessionId,
+        sessionId === req.authContext?.sessionId ? req.authContext : undefined,
+      );
     }
 
     this.clearAuthCookies(res, req);

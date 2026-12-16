@@ -5,6 +5,8 @@ import { dayRangeLast30 } from '@/lib/format';
 import {
   clearDashboardOverviewCache,
   dashboardOverviewCacheIdentity,
+  dashboardOverviewIdentityKey,
+  dashboardOverviewIdentityMatches,
   readDashboardOverviewCache,
   writeDashboardOverviewCache,
 } from '@/lib/dashboard-overview-cache';
@@ -27,10 +29,19 @@ export function useDashboardOverview(enabled = true) {
   }, []);
 
   return useQuery({
-    queryKey: queryKeys.dashboardOverview(range.from, range.to),
+    // Identity in the key: a bootstrap session swap must never paint the
+    // previous user's overview from the React Query cache.
+    queryKey: queryKeys.dashboardOverview(range.from, range.to, dashboardOverviewIdentityKey(identity)),
     queryFn: async () => {
       const data = await dashboardApi.overview(range.from, range.to);
-      writeDashboardOverviewCache(identity, data);
+      // In-flight race: if the session changed while this request was in
+      // the air (logout/login), do not rewrite the placeholder cache with
+      // the previous user's figures after it was cleared.
+      const current = useAuthStore.getState();
+      const currentIdentity = dashboardOverviewCacheIdentity(current.user, current.tenant);
+      if (dashboardOverviewIdentityMatches(identity, currentIdentity)) {
+        writeDashboardOverviewCache(identity, data);
+      }
       return data;
     },
     enabled,

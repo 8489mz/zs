@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DEFAULT_STORE_NAME, DEFAULT_THEME } from '@/config/app-defaults';
-import { ApiError, ensureAuthStateVersion } from '@/lib/http';
+import { ApiError, clearLocalSessionFallback, ensureAuthStateVersion } from '@/lib/http';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
 import {
   isCloudBrowserWanOffline,
@@ -33,6 +33,11 @@ export function useBootstrapAuth() {
     }
 
     const resetTo = async (gate: 'activation' | 'setup' | 'login', status?: Awaited<ReturnType<typeof activationApi.status>>) => {
+      // Real sign-out/reset path (401/403, activation, setup gates): drop
+      // the local session fallback too. 401 already clears it in http.ts;
+      // 403 and the gates did not. Never clear it in clearSession itself
+      // (impersonation writes the new session before resetting).
+      clearLocalSessionFallback();
       await clearQueryClientData(queryClient);
       clearSession();
       setAppGate(gate, status);

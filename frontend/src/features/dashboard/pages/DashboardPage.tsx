@@ -271,8 +271,8 @@ export function DashboardPage() {
 
         {/* 1. البانر التنفيذي والترحيب الذكي */}
         <DashboardExecutiveHero
-          salesTrend={overview.data.trends?.sales}
-          purchasesTrend={overview.data.trends?.purchases}
+          salesTrend={Array.isArray(overview.data.trends?.sales) ? overview.data.trends.sales : undefined}
+          purchasesTrend={Array.isArray(overview.data.trends?.purchases) ? overview.data.trends.purchases : undefined}
           todaySalesAmount={Number(stats.todaySalesAmount || 0)}
           todaySalesCount={Number(stats.todaySalesCount || 0)}
           treasuryNet={Number(summary.treasury?.net || 0)}
