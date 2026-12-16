@@ -39,6 +39,12 @@ function createValidReleaseTree(root: string): void {
   writeFile(root, 'runtime/postgres/bin/pg_ctl.exe');
   writeFile(root, 'runtime/postgres/bin/initdb.exe');
   writeFile(root, 'runtime/postgres/bin/psql.exe');
+  writeFile(root, 'runtime/postgres/bin/pg_dump.exe');
+  writeFile(root, 'runtime/postgres/bin/pg_restore.exe');
+  writeFile(root, 'zmt.bat');
+  writeFile(root, 'scripts/zmt.cjs');
+  writeFile(root, 'scripts/zmt-core.cjs');
+  writeFile(root, 'scripts/zmt.ps1');
 }
 
 async function run(): Promise<void> {
