@@ -13,12 +13,26 @@ interface State {
 
 export class AppErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false, message: '' };
+  private hashResetTimer: number | null = null;
+  private isMountedBoundary = true;
 
   static getDerivedStateFromError(error: Error): State {
     return {
       hasError: true,
       message: error?.message || (i18n.language === 'en' ? 'An unexpected UI error occurred' : 'حدث خطأ غير متوقع في الواجهة')
     };
+  }
+
+  componentDidMount() {
+    this.isMountedBoundary = true;
+  }
+
+  componentWillUnmount() {
+    this.isMountedBoundary = false;
+    if (this.hashResetTimer !== null) {
+      window.clearTimeout(this.hashResetTimer);
+      this.hashResetTimer = null;
+    }
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -45,8 +59,25 @@ export class AppErrorBoundary extends Component<Props, State> {
     // to the drive root and the navigation guard blocks it, leaving the
     // crashed page to re-render. Route through the hash there instead.
     if (window.location.protocol === 'file:' || window.location.hash.startsWith('#/')) {
+      const currentHash = window.location.hash;
+      const alreadyHome = currentHash === '#/' || currentHash === '#' || currentHash === '';
       window.location.hash = '#/';
-      this.setState({ hasError: false, message: '' });
+      if (alreadyHome) {
+        this.setState({ hasError: false, message: '' });
+      } else {
+        // Defer fallback reset until after hashchange lets the keyed route
+        // boundary unmount cleanly — avoiding a synchronous double-crash on
+        // the broken route while still recovering an unkeyed root boundary.
+        if (this.hashResetTimer !== null) {
+          window.clearTimeout(this.hashResetTimer);
+        }
+        this.hashResetTimer = window.setTimeout(() => {
+          this.hashResetTimer = null;
+          if (this.isMountedBoundary && this.state.hasError) {
+            this.setState({ hasError: false, message: '' });
+          }
+        }, 50);
+      }
       return;
     }
     this.setState({ hasError: false, message: '' });

@@ -22,6 +22,7 @@ export function useDashboardOverview(enabled = true) {
   const user = useAuthStore((state) => state.user);
   const tenant = useAuthStore((state) => state.tenant);
   const identity = dashboardOverviewCacheIdentity(user, tenant);
+  const identityKey = dashboardOverviewIdentityKey(identity);
   const range = useMemo(() => {
     const reference = new Date();
     reference.setHours(23, 59, 59, 999);
@@ -31,7 +32,7 @@ export function useDashboardOverview(enabled = true) {
   return useQuery({
     // Identity in the key: a bootstrap session swap must never paint the
     // previous user's overview from the React Query cache.
-    queryKey: queryKeys.dashboardOverview(range.from, range.to, dashboardOverviewIdentityKey(identity)),
+    queryKey: queryKeys.dashboardOverview(range.from, range.to, identityKey),
     queryFn: async () => {
       const data = await dashboardApi.overview(range.from, range.to);
       // In-flight race: if the session changed while this request was in
@@ -46,10 +47,12 @@ export function useDashboardOverview(enabled = true) {
     },
     enabled,
     // Instant zero-delay initial paint from cache, while automatically
-    // validating fresh data in background. The cache is bound to the
-    // signed-in tenant+user+role, so another user's figures never paint.
-    placeholderData: (previousData) =>
-      previousData ?? readDashboardOverviewCache<DashboardOverviewPayload>(identity),
+    // validating fresh data in background. Never carry previousData across
+    // a different signed-in identity (e.g. bootstrap session swap).
+    placeholderData: (previousData, previousQuery) =>
+      (Boolean(identityKey) && previousQuery?.queryKey?.[1] === identityKey
+        ? previousData
+        : undefined) ?? readDashboardOverviewCache<DashboardOverviewPayload>(identity),
     staleTime: 30_000,
     refetchOnMount: true,
     refetchOnWindowFocus: false,

@@ -45,12 +45,19 @@ describe('dashboard overview cache identity binding', () => {
     writeDashboardOverviewCache(manager, { ok: true }, storage, 1_000);
     expect(readDashboardOverviewCache(manager, storage, 1_000 + 3 * 60 * 1000)).toBeUndefined();
 
+    // Legacy v1 entry without v2 must be ignored even within the 3-minute window.
+    const legacyOnlyStorage = fakeStorage();
+    legacyOnlyStorage.setItem(
+      'zs_dashboard_overview_cache_v1',
+      JSON.stringify({ _timestamp: 1_000, data: { ok: true } }),
+    );
+    expect(readDashboardOverviewCache(manager, legacyOnlyStorage, 2_000)).toBeUndefined();
+
+    // Clearing removes both v2 and legacy v1 keys.
     storage.setItem(
       'zs_dashboard_overview_cache_v1',
       JSON.stringify({ _timestamp: 1_000, data: { ok: true } }),
     );
-    expect(readDashboardOverviewCache(manager, storage, 2_000)).toBeUndefined();
-
     clearDashboardOverviewCache(storage);
     expect(storage.map.size).toBe(0);
   });
