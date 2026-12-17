@@ -573,7 +573,6 @@ async function main(): Promise<void> {
         customerId: 1,
         amount: 200,
         paymentMethod: 'cash',
-        paidAmount: 100,
         clientTxId: 'p2-col-1',
         offlineCreatedAt: offline3d,
       });
