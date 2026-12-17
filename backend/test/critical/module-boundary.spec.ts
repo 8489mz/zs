@@ -300,6 +300,12 @@
  * 743 = the two edge deltas; the pin had one headroom at WC1).
  * No new edge, no new pair.
  *
+ * Van pack2 (BOGO entitlement gate): delivery-reps->sales 10 -> 11:
+ * the bonus-entitlement gate imports isOfferActive from the sales
+ * write helper so van bonus entitlement uses the same offer-activity
+ * rule as POS. Backend total pin 743 -> 744 (= the edge delta).
+ * No new edge, no new pair.
+ *
  * Round 10 A12 (POS out-of-stock smart shelf): new frontend edge
  * pos->inventory 1: PosProductsPanel lazy-imports the inventory
  * SmartReplenishmentModal so an out-of-stock POS search can open the
@@ -348,7 +354,7 @@ const PINNED_BACKEND_EDGES: Record<string, number> = {
   'delivery-reps->accounting': 112,
   'delivery-reps->cash-drawer': 6,
   'delivery-reps->reports': 1,
-  'delivery-reps->sales': 10,
+  'delivery-reps->sales': 11,
   'delivery-reps->settings': 2,
   'hr->accounting': 29,
   'hr->cash-drawer': 4,
@@ -449,7 +455,7 @@ const PINNED_BACKEND_BIDIRECTIONAL_PAIRS: string[] = [];
 const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
 const PINNED_POSTING_EXTERNAL = 97;
 const PINNED_FOUNDATION_EXTERNAL = 20;
-const PINNED_BACKEND_TOTAL = 743;
+const PINNED_BACKEND_TOTAL = 744;
 const PINNED_FRONTEND_TOTAL = 106;
 const BACKEND_TOTAL_FLOOR = 600;
 const FRONTEND_TOTAL_FLOOR = 95;

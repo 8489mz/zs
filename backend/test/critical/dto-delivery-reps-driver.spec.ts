@@ -329,6 +329,7 @@ async function main(): Promise<void> {
   {
     const transformed = await pipeOk(ExecuteDamagedSwapDto, {
       customerId: 5,
+      saleId: 7,
       damagedProductId: 10,
       damagedQty: 2,
       damageReason: 'broken',

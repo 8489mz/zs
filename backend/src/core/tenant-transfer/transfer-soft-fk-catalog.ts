@@ -350,6 +350,8 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
   // Van Sales & Field Delivery
   'delivery_representatives.national_id': { mode: 'exempt', reason: 'External national identity number' },
   'van_damaged_swaps.rep_id': { mode: 'remap', targetTable: 'delivery_representatives' },
+  'van_damaged_swaps.sale_id': { mode: 'remap', targetTable: 'sales' },
+  'van_rep_commission_claims.rep_id': { mode: 'remap', targetTable: 'delivery_representatives' },
   'van_damaged_swaps.approved_by_user_id': { mode: 'remap', targetTable: 'users' },
   'van_rep_financial_settlements.payroll_run_id': { mode: 'remap', targetTable: 'hr_payroll_runs' },
   'van_rep_live_breadcrumbs.trip_id': { mode: 'remap', targetTable: 'van_sales_trips' },
