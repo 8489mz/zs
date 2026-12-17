@@ -157,10 +157,42 @@ async function makeWorld(): Promise<{
   await anyDb
     .insertInto('stock_locations')
     .values([
-      { id: VAN_LOC, tenant_id: TENANT, account_id: ACCOUNT, branch_id: 1, name: 'Van', location_type: 'van_stock', is_active: true },
-      { id: DAMAGED_INACTIVE, tenant_id: TENANT, account_id: ACCOUNT, branch_id: 1, name: 'Damaged inactive', location_type: 'damaged', is_active: false },
-      { id: DAMAGED_CENTRAL, tenant_id: TENANT, account_id: ACCOUNT, branch_id: null, name: 'Damaged central', location_type: 'damaged', is_active: true },
-      { id: DAMAGED_BRANCH, tenant_id: TENANT, account_id: ACCOUNT, branch_id: 1, name: 'Damaged branch', location_type: 'damaged', is_active: true },
+      {
+        id: VAN_LOC,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        branch_id: 1,
+        name: 'Van',
+        location_type: 'van_stock',
+        is_active: true,
+      },
+      {
+        id: DAMAGED_INACTIVE,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        branch_id: 1,
+        name: 'Damaged inactive',
+        location_type: 'damaged',
+        is_active: false,
+      },
+      {
+        id: DAMAGED_CENTRAL,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        branch_id: null,
+        name: 'Damaged central',
+        location_type: 'damaged',
+        is_active: true,
+      },
+      {
+        id: DAMAGED_BRANCH,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        branch_id: 1,
+        name: 'Damaged branch',
+        location_type: 'damaged',
+        is_active: true,
+      },
     ])
     .execute();
   await anyDb
@@ -223,7 +255,14 @@ async function seedProduct(
   if ((opts.vanStock || 0) > 0 && tenantId === TENANT) {
     await anyDb
       .insertInto('product_location_stock')
-      .values({ tenant_id: TENANT, account_id: ACCOUNT, product_id: id, branch_id: 1, location_id: VAN_LOC, qty: opts.vanStock })
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        product_id: id,
+        branch_id: 1,
+        location_id: VAN_LOC,
+        qty: opts.vanStock,
+      })
       .execute();
   }
 }
@@ -349,64 +388,127 @@ async function main(): Promise<void> {
     await seedProduct(anyDb, 101, { cost: 6, retail: 20, vanStock: 3 });
     await seedProduct(anyDb, 102, { cost: 5, retail: 10, vanStock: 3 });
     await seedSale(anyDb, {
-      id: 1, paymentType: 'credit', total: 100,
+      id: 1,
+      paymentType: 'credit',
+      total: 100,
       lines: [{ id: 1001, productId: 101, qty: 5, unitPrice: 20, cost: 6 }],
     });
     // Same line twice: 3 + 3 > sold 5 (each copy alone would pass).
-    await expectCode('duplicate lines aggregate at submit', () =>
-      returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-        tripId: TRIP, customerId: CUST, saleId: 1, returnReason: 'customer_request', refundMethod: 'credit',
-        items: [
-          { productId: 101, qty: 3, unitPrice: 20, saleItemId: 1001 },
-          { productId: 101, qty: 3, unitPrice: 20, saleItemId: 1001 },
-        ],
-      }), 'RETURN_QTY_EXCEEDS_SOLD', 400);
+    await expectCode(
+      'duplicate lines aggregate at submit',
+      () =>
+        returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
+          tripId: TRIP,
+          customerId: CUST,
+          saleId: 1,
+          returnReason: 'customer_request',
+          refundMethod: 'credit',
+          items: [
+            { productId: 101, qty: 3, unitPrice: 20, saleItemId: 1001 },
+            { productId: 101, qty: 3, unitPrice: 20, saleItemId: 1001 },
+          ],
+        }),
+      'RETURN_QTY_EXCEEDS_SOLD',
+      400,
+    );
     ok('P0-04 duplicate saleItemId lines aggregate and reject at submit');
 
     // Product mismatch against the named line.
-    await expectCode('product mismatch at submit', () =>
-      returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-        tripId: TRIP, customerId: CUST, saleId: 1, returnReason: 'customer_request', refundMethod: 'credit',
-        items: [{ productId: 102, qty: 1, unitPrice: 10, saleItemId: 1001 }],
-      }), 'RETURN_ITEM_PRODUCT_MISMATCH', 400);
+    await expectCode(
+      'product mismatch at submit',
+      () =>
+        returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
+          tripId: TRIP,
+          customerId: CUST,
+          saleId: 1,
+          returnReason: 'customer_request',
+          refundMethod: 'credit',
+          items: [{ productId: 102, qty: 1, unitPrice: 10, saleItemId: 1001 }],
+        }),
+      'RETURN_ITEM_PRODUCT_MISMATCH',
+      400,
+    );
     ok('P0-05 productId must equal the sale line product at submit');
 
     // Approve-side: a pending row recorded with duplicates / mismatch
     // (legacy or tampered) cannot approve past the same guards.
-    const [dup] = await anyDb.insertInto('van_field_returns').values({
-      tenant_id: TENANT, account_id: ACCOUNT, doc_no: 'VRET-DUP', trip_id: TRIP, rep_id: REP,
-      customer_id: CUST, sale_id: 1, status: 'pending_approval', return_reason: 'customer_request',
-      refund_method: 'credit', total_amount: 120,
-      items_json: JSON.stringify([
-        { productId: 101, qty: 3, unitPrice: 20, saleItemId: 1001 },
-        { productId: 101, qty: 3, unitPrice: 20, saleItemId: 1001 },
-      ]),
-    }).returning(['id']).execute();
-    await expectCode('duplicate lines aggregate at approve', () =>
-      returns.approveFieldReturn(TENANT, ACCOUNT, Number(dup.id), 1), 'RETURN_QTY_EXCEEDS_SOLD', 400);
-    const [mismatch] = await anyDb.insertInto('van_field_returns').values({
-      tenant_id: TENANT, account_id: ACCOUNT, doc_no: 'VRET-MIS', trip_id: TRIP, rep_id: REP,
-      customer_id: CUST, sale_id: 1, status: 'pending_approval', return_reason: 'customer_request',
-      refund_method: 'credit', total_amount: 10,
-      items_json: JSON.stringify([{ productId: 102, qty: 1, unitPrice: 10, saleItemId: 1001 }]),
-    }).returning(['id']).execute();
-    await expectCode('product mismatch at approve', () =>
-      returns.approveFieldReturn(TENANT, ACCOUNT, Number(mismatch.id), 1), 'RETURN_ITEM_PRODUCT_MISMATCH', 400);
+    const [dup] = await anyDb
+      .insertInto('van_field_returns')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        doc_no: 'VRET-DUP',
+        trip_id: TRIP,
+        rep_id: REP,
+        customer_id: CUST,
+        sale_id: 1,
+        status: 'pending_approval',
+        return_reason: 'customer_request',
+        refund_method: 'credit',
+        total_amount: 120,
+        items_json: JSON.stringify([
+          { productId: 101, qty: 3, unitPrice: 20, saleItemId: 1001 },
+          { productId: 101, qty: 3, unitPrice: 20, saleItemId: 1001 },
+        ]),
+      })
+      .returning(['id'])
+      .execute();
+    await expectCode(
+      'duplicate lines aggregate at approve',
+      () => returns.approveFieldReturn(TENANT, ACCOUNT, Number(dup.id), 1),
+      'RETURN_QTY_EXCEEDS_SOLD',
+      400,
+    );
+    const [mismatch] = await anyDb
+      .insertInto('van_field_returns')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        doc_no: 'VRET-MIS',
+        trip_id: TRIP,
+        rep_id: REP,
+        customer_id: CUST,
+        sale_id: 1,
+        status: 'pending_approval',
+        return_reason: 'customer_request',
+        refund_method: 'credit',
+        total_amount: 10,
+        items_json: JSON.stringify([{ productId: 102, qty: 1, unitPrice: 10, saleItemId: 1001 }]),
+      })
+      .returning(['id'])
+      .execute();
+    await expectCode(
+      'product mismatch at approve',
+      () => returns.approveFieldReturn(TENANT, ACCOUNT, Number(mismatch.id), 1),
+      'RETURN_ITEM_PRODUCT_MISMATCH',
+      400,
+    );
     ok('P0-04/P0-05 aggregate + match re-validated at approve');
 
     // Repeated product on two lines without saleItemId is ambiguous.
     await seedSale(anyDb, {
-      id: 2, paymentType: 'credit', total: 100,
+      id: 2,
+      paymentType: 'credit',
+      total: 100,
       lines: [
         { id: 2001, productId: 101, qty: 3, unitPrice: 20, cost: 6 },
         { id: 2002, productId: 101, qty: 2, unitPrice: 20, cost: 6 },
       ],
     });
-    await expectCode('ambiguous product requires saleItemId', () =>
-      returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-        tripId: TRIP, customerId: CUST, saleId: 2, returnReason: 'customer_request', refundMethod: 'credit',
-        items: [{ productId: 101, qty: 1, unitPrice: 20 }],
-      }), 'SALE_ITEM_ID_REQUIRED', 400);
+    await expectCode(
+      'ambiguous product requires saleItemId',
+      () =>
+        returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
+          tripId: TRIP,
+          customerId: CUST,
+          saleId: 2,
+          returnReason: 'customer_request',
+          refundMethod: 'credit',
+          items: [{ productId: 101, qty: 1, unitPrice: 20 }],
+        }),
+      'SALE_ITEM_ID_REQUIRED',
+      400,
+    );
     ok('P0-04 no saleItemId + repeated product requires the line id');
   }
 
@@ -416,11 +518,17 @@ async function main(): Promise<void> {
     // Current cost 9 moved since the sale froze cost 6.
     await seedProduct(anyDb, 101, { cost: 9, retail: 20, vanStock: 3 });
     await seedSale(anyDb, {
-      id: 1, paymentType: 'credit', total: 100,
+      id: 1,
+      paymentType: 'credit',
+      total: 100,
       lines: [{ id: 1001, productId: 101, qty: 5, unitPrice: 20, cost: 6 }],
     });
     const submitted = await returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-      tripId: TRIP, customerId: CUST, saleId: 1, returnReason: 'manufacturing_defect', refundMethod: 'credit',
+      tripId: TRIP,
+      customerId: CUST,
+      saleId: 1,
+      returnReason: 'manufacturing_defect',
+      refundMethod: 'credit',
       items: [{ productId: 101, qty: 2, unitPrice: 20, saleItemId: 1001 }],
     });
     await returns.approveFieldReturn(TENANT, ACCOUNT, submitted.returnId, 1);
@@ -440,7 +548,11 @@ async function main(): Promise<void> {
     // Central fallback when the branch damaged location is gone.
     await anyDb.updateTable('stock_locations').set({ is_active: false }).where('id', '=', DAMAGED_BRANCH).execute();
     const second = await returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-      tripId: TRIP, customerId: CUST, saleId: 1, returnReason: 'expired', refundMethod: 'credit',
+      tripId: TRIP,
+      customerId: CUST,
+      saleId: 1,
+      returnReason: 'expired',
+      refundMethod: 'credit',
       items: [{ productId: 101, qty: 1, unitPrice: 20, saleItemId: 1001 }],
     });
     await returns.approveFieldReturn(TENANT, ACCOUNT, second.returnId, 1);
@@ -449,20 +561,49 @@ async function main(): Promise<void> {
     ok('P0-06 central damaged location is the fallback');
 
     // No active damaged location at all: submit AND approve refuse.
-    await anyDb.updateTable('stock_locations').set({ is_active: false }).where('location_type', '=', 'damaged').execute();
-    await expectCode('damaged submit with no damaged location', () =>
-      returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-        tripId: TRIP, customerId: CUST, saleId: 1, returnReason: 'damaged', refundMethod: 'credit',
-        items: [{ productId: 101, qty: 1, unitPrice: 20, saleItemId: 1001 }],
-      }), 'DAMAGED_LOCATION_REQUIRED', 400);
-    const [pending] = await anyDb.insertInto('van_field_returns').values({
-      tenant_id: TENANT, account_id: ACCOUNT, doc_no: 'VRET-NOLOC', trip_id: TRIP, rep_id: REP,
-      customer_id: CUST, sale_id: 1, status: 'pending_approval', return_reason: 'damaged',
-      refund_method: 'credit', total_amount: 20,
-      items_json: JSON.stringify([{ productId: 101, qty: 1, unitPrice: 20, saleItemId: 1001 }]),
-    }).returning(['id']).execute();
-    await expectCode('damaged approve with no damaged location', () =>
-      returns.approveFieldReturn(TENANT, ACCOUNT, Number(pending.id), 1), 'DAMAGED_LOCATION_REQUIRED', 400);
+    await anyDb
+      .updateTable('stock_locations')
+      .set({ is_active: false })
+      .where('location_type', '=', 'damaged')
+      .execute();
+    await expectCode(
+      'damaged submit with no damaged location',
+      () =>
+        returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
+          tripId: TRIP,
+          customerId: CUST,
+          saleId: 1,
+          returnReason: 'damaged',
+          refundMethod: 'credit',
+          items: [{ productId: 101, qty: 1, unitPrice: 20, saleItemId: 1001 }],
+        }),
+      'DAMAGED_LOCATION_REQUIRED',
+      400,
+    );
+    const [pending] = await anyDb
+      .insertInto('van_field_returns')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        doc_no: 'VRET-NOLOC',
+        trip_id: TRIP,
+        rep_id: REP,
+        customer_id: CUST,
+        sale_id: 1,
+        status: 'pending_approval',
+        return_reason: 'damaged',
+        refund_method: 'credit',
+        total_amount: 20,
+        items_json: JSON.stringify([{ productId: 101, qty: 1, unitPrice: 20, saleItemId: 1001 }]),
+      })
+      .returning(['id'])
+      .execute();
+    await expectCode(
+      'damaged approve with no damaged location',
+      () => returns.approveFieldReturn(TENANT, ACCOUNT, Number(pending.id), 1),
+      'DAMAGED_LOCATION_REQUIRED',
+      400,
+    );
     assert.equal(await locationQty(anyDb, 101, VAN_LOC), 3, 'refused damaged return never lands in sellable');
     ok('P0-06 no damaged location rejects at submit and approve, no sellable fallback');
   }
@@ -473,17 +614,33 @@ async function main(): Promise<void> {
     await seedProduct(anyDb, 101, { cost: 6, retail: 10, vanStock: 0 });
     // Cash sale 100, only 60 actually paid in cash.
     await seedSale(anyDb, {
-      id: 1, paymentType: 'cash', total: 100, paid: 60,
+      id: 1,
+      paymentType: 'cash',
+      total: 100,
+      paid: 60,
       lines: [{ id: 1001, productId: 101, qty: 10, unitPrice: 10, cost: 6 }],
       payments: [{ channel: 'cash', amount: 60 }],
     });
-    await expectCode('cash refund above net cash paid', () =>
-      returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-        tripId: TRIP, customerId: CUST, saleId: 1, returnReason: 'customer_request', refundMethod: 'cash',
-        items: [{ productId: 101, qty: 7, unitPrice: 10, saleItemId: 1001 }],
-      }), 'REFUND_METHOD_MISMATCH', 400);
+    await expectCode(
+      'cash refund above net cash paid',
+      () =>
+        returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
+          tripId: TRIP,
+          customerId: CUST,
+          saleId: 1,
+          returnReason: 'customer_request',
+          refundMethod: 'cash',
+          items: [{ productId: 101, qty: 7, unitPrice: 10, saleItemId: 1001 }],
+        }),
+      'REFUND_METHOD_MISMATCH',
+      400,
+    );
     const withinPaid = await returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-      tripId: TRIP, customerId: CUST, saleId: 1, returnReason: 'customer_request', refundMethod: 'cash',
+      tripId: TRIP,
+      customerId: CUST,
+      saleId: 1,
+      returnReason: 'customer_request',
+      refundMethod: 'cash',
       items: [{ productId: 101, qty: 6, unitPrice: 10, saleItemId: 1001 }],
     });
     assert.equal(withinPaid.status, 'pending_approval');
@@ -493,26 +650,50 @@ async function main(): Promise<void> {
     // fully cash-paid 100 sale. Cash leg left is 70, invoice cap
     // left is 50 — a 60 cash field return must refuse on the cap.
     await seedSale(anyDb, {
-      id: 2, paymentType: 'cash', total: 100, paid: 100,
+      id: 2,
+      paymentType: 'cash',
+      total: 100,
+      paid: 100,
       lines: [{ id: 2001, productId: 101, qty: 10, unitPrice: 10, cost: 6 }],
       payments: [{ channel: 'cash', amount: 100 }],
     });
-    await anyDb.insertInto('return_documents').values({
-      tenant_id: TENANT, account_id: ACCOUNT, doc_no: 'RET-MIX', return_type: 'sale', invoice_id: 2,
-      settlement_mode: 'refund', refund_method: 'mixed',
-      refund_allocations: JSON.stringify([
-        { tender: 'cash', amount: 30 },
-        { tender: 'store_credit', amount: 20 },
-      ]),
-      total: 50,
-    }).execute();
-    await expectCode('field refund above invoice cap after mixed prior', () =>
-      returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-        tripId: TRIP, customerId: CUST, saleId: 2, returnReason: 'customer_request', refundMethod: 'cash',
-        items: [{ productId: 101, qty: 6, unitPrice: 10, saleItemId: 2001 }],
-      }), 'REFUND_EXCEEDS_INVOICE_NET', 400);
+    await anyDb
+      .insertInto('return_documents')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        doc_no: 'RET-MIX',
+        return_type: 'sale',
+        invoice_id: 2,
+        settlement_mode: 'refund',
+        refund_method: 'mixed',
+        refund_allocations: JSON.stringify([
+          { tender: 'cash', amount: 30 },
+          { tender: 'store_credit', amount: 20 },
+        ]),
+        total: 50,
+      })
+      .execute();
+    await expectCode(
+      'field refund above invoice cap after mixed prior',
+      () =>
+        returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
+          tripId: TRIP,
+          customerId: CUST,
+          saleId: 2,
+          returnReason: 'customer_request',
+          refundMethod: 'cash',
+          items: [{ productId: 101, qty: 6, unitPrice: 10, saleItemId: 2001 }],
+        }),
+      'REFUND_EXCEEDS_INVOICE_NET',
+      400,
+    );
     const atCap = await returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-      tripId: TRIP, customerId: CUST, saleId: 2, returnReason: 'customer_request', refundMethod: 'cash',
+      tripId: TRIP,
+      customerId: CUST,
+      saleId: 2,
+      returnReason: 'customer_request',
+      refundMethod: 'cash',
       items: [{ productId: 101, qty: 5, unitPrice: 10, saleItemId: 2001 }],
     });
     assert.equal(atCap.status, 'pending_approval');
@@ -524,25 +705,51 @@ async function main(): Promise<void> {
     const { anyDb, returns } = await makeWorld();
     await seedProduct(anyDb, 101, { cost: 50, retail: 100, vanStock: 0 });
     await seedSale(anyDb, {
-      id: 1, paymentType: 'cash', total: 2000, paid: 2000,
+      id: 1,
+      paymentType: 'cash',
+      total: 2000,
+      paid: 2000,
       lines: [{ id: 1001, productId: 101, qty: 20, unitPrice: 100, cost: 50 }],
       payments: [{ channel: 'cash', amount: 2000 }],
     });
     // Collected 1000 is already net of 200 approved refunds;
     // expenses 100 => available 900 (not 1000, not 700).
-    await anyDb.updateTable('van_sales_trips')
-      .set({ cash_collected: 1000, cash_refunds: 200 }).where('id', '=', TRIP).execute();
-    await anyDb.insertInto('van_trip_expenses').values({
-      tenant_id: TENANT, account_id: ACCOUNT, trip_id: TRIP, amount: 100, expense_type: 'fuel',
-    }).execute();
-    const err = await expectCode('cash refund above net custody at submit', () =>
-      returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-        tripId: TRIP, customerId: CUST, saleId: 1, returnReason: 'customer_request', refundMethod: 'cash',
-        items: [{ productId: 101, qty: 10, unitPrice: 100, saleItemId: 1001 }],
-      }), 'INSUFFICIENT_REP_CASH_FOR_REFUND', 400);
+    await anyDb
+      .updateTable('van_sales_trips')
+      .set({ cash_collected: 1000, cash_refunds: 200 })
+      .where('id', '=', TRIP)
+      .execute();
+    await anyDb
+      .insertInto('van_trip_expenses')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        trip_id: TRIP,
+        amount: 100,
+        expense_type: 'fuel',
+      })
+      .execute();
+    const err = await expectCode(
+      'cash refund above net custody at submit',
+      () =>
+        returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
+          tripId: TRIP,
+          customerId: CUST,
+          saleId: 1,
+          returnReason: 'customer_request',
+          refundMethod: 'cash',
+          items: [{ productId: 101, qty: 10, unitPrice: 100, saleItemId: 1001 }],
+        }),
+      'INSUFFICIENT_REP_CASH_FOR_REFUND',
+      400,
+    );
     assert.match(String(err.message), /900/, 'refusal names the available net custody');
     const atAvailable = await returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-      tripId: TRIP, customerId: CUST, saleId: 1, returnReason: 'customer_request', refundMethod: 'cash',
+      tripId: TRIP,
+      customerId: CUST,
+      saleId: 1,
+      returnReason: 'customer_request',
+      refundMethod: 'cash',
       items: [{ productId: 101, qty: 9, unitPrice: 100, saleItemId: 1001 }],
     });
     assert.equal(atAvailable.status, 'pending_approval');
@@ -550,19 +757,34 @@ async function main(): Promise<void> {
 
     // Approve-side: a pending 950 cash return cannot approve
     // against 900 available; the 900 one can, and collected drops.
-    const [pending950] = await anyDb.insertInto('van_field_returns').values({
-      tenant_id: TENANT, account_id: ACCOUNT, doc_no: 'VRET-950', trip_id: TRIP, rep_id: REP,
-      customer_id: CUST, sale_id: 1, status: 'pending_approval', return_reason: 'customer_request',
-      refund_method: 'cash', total_amount: 950,
-      items_json: JSON.stringify([{ productId: 101, qty: 9.5, unitPrice: 100, saleItemId: 1001 }]),
-    }).returning(['id']).execute();
+    const [pending950] = await anyDb
+      .insertInto('van_field_returns')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        doc_no: 'VRET-950',
+        trip_id: TRIP,
+        rep_id: REP,
+        customer_id: CUST,
+        sale_id: 1,
+        status: 'pending_approval',
+        return_reason: 'customer_request',
+        refund_method: 'cash',
+        total_amount: 950,
+        items_json: JSON.stringify([{ productId: 101, qty: 9.5, unitPrice: 100, saleItemId: 1001 }]),
+      })
+      .returning(['id'])
+      .execute();
     // The pending 900 above already reserves quantity, not custody;
     // reject it first so the 950 quantity basis is clean, then the
     // custody guard is what refuses.
     await returns.rejectFieldReturn(TENANT, atAvailable.returnId, 'test', 1);
-    await expectCode('cash refund above net custody at approve', () =>
-      returns.approveFieldReturn(TENANT, ACCOUNT, Number(pending950.id), 1),
-      'INSUFFICIENT_REP_CASH_FOR_REFUND', 400);
+    await expectCode(
+      'cash refund above net custody at approve',
+      () => returns.approveFieldReturn(TENANT, ACCOUNT, Number(pending950.id), 1),
+      'INSUFFICIENT_REP_CASH_FOR_REFUND',
+      400,
+    );
     ok('P1-01/P1-37 approve custody guard uses the same net formula');
   }
 
@@ -573,49 +795,91 @@ async function main(): Promise<void> {
     await seedProduct(anyDb, 102, { cost: 10, retail: 25, vanStock: 10 }); // replacement B
     await seedProduct(anyDb, 103, { cost: 5, retail: 10, vanStock: 10 }); // not on sale
     await seedSale(anyDb, {
-      id: 1, paymentType: 'cash', total: 100, paid: 100,
+      id: 1,
+      paymentType: 'cash',
+      total: 100,
+      paid: 100,
       lines: [{ id: 1001, productId: 101, qty: 5, unitPrice: 20, cost: 6 }],
     });
     await seedSale(anyDb, {
-      id: 2, customerId: CUST2, paymentType: 'cash', total: 100, paid: 100,
+      id: 2,
+      customerId: CUST2,
+      paymentType: 'cash',
+      total: 100,
+      paid: 100,
       lines: [{ id: 2001, productId: 101, qty: 5, unitPrice: 20, cost: 6 }],
     });
     const base = {
-      tripId: TRIP, customerId: CUST, saleId: 1,
-      damagedProductId: 101, damagedQty: 2, replacementProductId: 102, replacementQty: 2,
+      tripId: TRIP,
+      customerId: CUST,
+      saleId: 1,
+      damagedProductId: 101,
+      damagedQty: 2,
+      replacementProductId: 102,
+      replacementQty: 2,
     };
-    await expectCode('swap without saleId', () =>
-      van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, saleId: undefined } as any),
-      'SWAP_REQUIRES_CUSTOMER_AND_SALE', 400);
-    await expectCode('swap sale belongs to another customer', () =>
-      van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, saleId: 2 }),
-      'SWAP_SALE_CUSTOMER_MISMATCH', 400);
-    await expectCode('swap damaged product not on sale', () =>
-      van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, damagedProductId: 103 }),
-      'SWAP_PRODUCT_NOT_ON_SALE', 400);
-    await expectCode('swap qty above sold', () =>
-      van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, damagedQty: 6 }),
-      'SWAP_QTY_EXCEEDS_SOLD', 400);
+    await expectCode(
+      'swap without saleId',
+      () => van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, saleId: undefined } as any),
+      'SWAP_REQUIRES_CUSTOMER_AND_SALE',
+      400,
+    );
+    await expectCode(
+      'swap sale belongs to another customer',
+      () => van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, saleId: 2 }),
+      'SWAP_SALE_CUSTOMER_MISMATCH',
+      400,
+    );
+    await expectCode(
+      'swap damaged product not on sale',
+      () => van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, damagedProductId: 103 }),
+      'SWAP_PRODUCT_NOT_ON_SALE',
+      400,
+    );
+    await expectCode(
+      'swap qty above sold',
+      () => van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, damagedQty: 6 }),
+      'SWAP_QTY_EXCEEDS_SOLD',
+      400,
+    );
     // Cross-tenant customer/sale ids do not exist in this tenant.
-    await anyDb.insertInto('customers').values({ id: 901, tenant_id: 't2', account_id: ACCOUNT, name: 'Other', balance: 0 }).execute();
+    await anyDb
+      .insertInto('customers')
+      .values({ id: 901, tenant_id: 't2', account_id: ACCOUNT, name: 'Other', balance: 0 })
+      .execute();
     await seedSale(anyDb, {
-      id: 90, customerId: 901, paymentType: 'cash', total: 100, paid: 100, tenantId: 't2',
+      id: 90,
+      customerId: 901,
+      paymentType: 'cash',
+      total: 100,
+      paid: 100,
+      tenantId: 't2',
       lines: [{ id: 9001, productId: 101, qty: 5, unitPrice: 20, cost: 6 }],
     });
-    await expectCode('swap cross-tenant customer', () =>
-      van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, customerId: 901, saleId: 90 }),
-      'CUSTOMER_NOT_FOUND', 404);
+    await expectCode(
+      'swap cross-tenant customer',
+      () => van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, customerId: 901, saleId: 90 }),
+      'CUSTOMER_NOT_FOUND',
+      404,
+    );
     ok('P1-02 swap linkage validations (required/customer/product/qty/tenant)');
 
     const submitted = await van.submitDamagedSwap(REP, TENANT, ACCOUNT, base);
     assert.equal(submitted.status, 'pending_approval');
-    const swapRow = await anyDb.selectFrom('van_damaged_swaps').selectAll().where('id', '=', submitted.swapId).executeTakeFirst();
+    const swapRow = await anyDb
+      .selectFrom('van_damaged_swaps')
+      .selectAll()
+      .where('id', '=', submitted.swapId)
+      .executeTakeFirst();
     assert.equal(Number(swapRow.sale_id), 1, 'sale_id persisted on the swap');
     assert.equal(Number(swapRow.customer_id), CUST);
     // Prior pending swap consumes sold qty: 5 sold - 2 pending = 3.
-    await expectCode('swap qty above sold minus prior pending', () =>
-      van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, damagedQty: 4 }),
-      'SWAP_QTY_EXCEEDS_SOLD', 400);
+    await expectCode(
+      'swap qty above sold minus prior pending',
+      () => van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, damagedQty: 4 }),
+      'SWAP_QTY_EXCEEDS_SOLD',
+      400,
+    );
     ok('P1-02 sale_id persisted; prior pending swaps consume sold qty');
 
     await van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, 1);
@@ -639,12 +903,20 @@ async function main(): Promise<void> {
     // cost equals frozen to prove the zero-expense shape.
     await seedProduct(anyDb, 104, { cost: 6, retail: 20, vanStock: 5 });
     await seedSale(anyDb, {
-      id: 3, paymentType: 'cash', total: 60, paid: 60,
+      id: 3,
+      paymentType: 'cash',
+      total: 60,
+      paid: 60,
       lines: [{ id: 3001, productId: 104, qty: 3, unitPrice: 20, cost: 6 }],
     });
     const sameSwap = await van.submitDamagedSwap(REP, TENANT, ACCOUNT, {
-      tripId: TRIP, customerId: CUST, saleId: 3,
-      damagedProductId: 104, damagedQty: 1, replacementProductId: 104, replacementQty: 1,
+      tripId: TRIP,
+      customerId: CUST,
+      saleId: 3,
+      damagedProductId: 104,
+      damagedQty: 1,
+      replacementProductId: 104,
+      replacementQty: 1,
     });
     await van.approveDamagedSwap(TENANT, ACCOUNT, sameSwap.swapId, 1);
     const sameLegs = await journalLegs(anyDb, 'van_damaged_swap', sameSwap.swapId);
@@ -655,16 +927,32 @@ async function main(): Promise<void> {
     ok('P1-03 same-product 1:1 swap: inventory net zero, no expense');
 
     // P1-07: second decisions refuse with 409.
-    await expectCode('double approve swap', () =>
-      van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, 1), 'SWAP_ALREADY_PROCESSED', 409);
-    await expectCode('reject approved swap', () =>
-      van.rejectDamagedSwap(TENANT, submitted.swapId, 'late', 1), 'SWAP_ALREADY_PROCESSED', 409);
+    await expectCode(
+      'double approve swap',
+      () => van.approveDamagedSwap(TENANT, ACCOUNT, submitted.swapId, 1),
+      'SWAP_ALREADY_PROCESSED',
+      409,
+    );
+    await expectCode(
+      'reject approved swap',
+      () => van.rejectDamagedSwap(TENANT, submitted.swapId, 'late', 1),
+      'SWAP_ALREADY_PROCESSED',
+      409,
+    );
     const toReject = await van.submitDamagedSwap(REP, TENANT, ACCOUNT, { ...base, damagedQty: 1, replacementQty: 1 });
     await van.rejectDamagedSwap(TENANT, toReject.swapId, 'no', 1);
-    await expectCode('double reject swap', () =>
-      van.rejectDamagedSwap(TENANT, toReject.swapId, 'again', 1), 'SWAP_ALREADY_PROCESSED', 409);
-    await expectCode('approve rejected swap', () =>
-      van.approveDamagedSwap(TENANT, ACCOUNT, toReject.swapId, 1), 'SWAP_ALREADY_PROCESSED', 409);
+    await expectCode(
+      'double reject swap',
+      () => van.rejectDamagedSwap(TENANT, toReject.swapId, 'again', 1),
+      'SWAP_ALREADY_PROCESSED',
+      409,
+    );
+    await expectCode(
+      'approve rejected swap',
+      () => van.approveDamagedSwap(TENANT, ACCOUNT, toReject.swapId, 1),
+      'SWAP_ALREADY_PROCESSED',
+      409,
+    );
     ok('P1-07 swap approve/reject conditional flip, second decision 409');
   }
 
@@ -673,18 +961,32 @@ async function main(): Promise<void> {
     const { anyDb, returns } = await makeWorld();
     await seedProduct(anyDb, 101, { cost: 6, retail: 20, vanStock: 3 });
     await seedSale(anyDb, {
-      id: 1, paymentType: 'credit', total: 100,
+      id: 1,
+      paymentType: 'credit',
+      total: 100,
       lines: [{ id: 1001, productId: 101, qty: 5, unitPrice: 20, cost: 6 }],
     });
     const submitted = await returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
-      tripId: TRIP, customerId: CUST, saleId: 1, returnReason: 'damaged', refundMethod: 'credit',
+      tripId: TRIP,
+      customerId: CUST,
+      saleId: 1,
+      returnReason: 'damaged',
+      refundMethod: 'credit',
       items: [{ productId: 101, qty: 1, unitPrice: 20, saleItemId: 1001 }],
     });
     await returns.approveFieldReturn(TENANT, ACCOUNT, submitted.returnId, 1);
-    await expectCode('double approve field return', () =>
-      returns.approveFieldReturn(TENANT, ACCOUNT, submitted.returnId, 1), 'RETURN_ALREADY_PROCESSED', 409);
-    await expectCode('reject approved field return', () =>
-      returns.rejectFieldReturn(TENANT, submitted.returnId, 'late', 1), 'RETURN_ALREADY_PROCESSED', 409);
+    await expectCode(
+      'double approve field return',
+      () => returns.approveFieldReturn(TENANT, ACCOUNT, submitted.returnId, 1),
+      'RETURN_ALREADY_PROCESSED',
+      409,
+    );
+    await expectCode(
+      'reject approved field return',
+      () => returns.rejectFieldReturn(TENANT, submitted.returnId, 'late', 1),
+      'RETURN_ALREADY_PROCESSED',
+      409,
+    );
     ok('P1-07 field return approve/reject conditional flip, second decision 409');
   }
 

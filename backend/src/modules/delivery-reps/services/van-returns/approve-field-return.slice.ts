@@ -194,7 +194,13 @@ export class ApproveFieldReturnSlice {
         // net of approved refunds) minus recorded trip expenses —
         // never gross collected, and cash_refunds is not subtracted
         // a second time.
-        const custody = await tripAvailableCash(trxAny, tenantId, Number(ret.trip_id), trip.cash_collected, moneyDigits);
+        const custody = await tripAvailableCash(
+          trxAny,
+          tenantId,
+          Number(ret.trip_id),
+          trip.cash_collected,
+          moneyDigits,
+        );
         const repCash = custody.available;
         if (totalAmount > repCash + tolerance) {
           throw new AppError(

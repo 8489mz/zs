@@ -190,7 +190,9 @@ export async function tripAvailableCash(
 ): Promise<{ available: number; expenses: number }> {
   let expenses = 0;
   try {
-    const reg = await sql<{ tbl: string | null }>`select to_regclass('public.van_trip_expenses')::text as tbl`.execute(q);
+    const reg = await sql<{ tbl: string | null }>`select to_regclass('public.van_trip_expenses')::text as tbl`.execute(
+      q,
+    );
     if (reg.rows?.[0]?.tbl) {
       const row = await q
         .selectFrom('van_trip_expenses')
@@ -458,7 +460,8 @@ export class RefundLegsClusterSlice {
             if (String(sr.settlement_mode || '').trim() === 'store_credit' || rm === 'store_credit') {
               priorCredit = roundMoney(priorCredit + docTotal, moneyDigits);
             } else if (rm === 'cash') priorCash = roundMoney(priorCash + docTotal, moneyDigits);
-            else if (rm === 'receivable' || rm === 'credit') priorCredit = roundMoney(priorCredit + docTotal, moneyDigits);
+            else if (rm === 'receivable' || rm === 'credit')
+              priorCredit = roundMoney(priorCredit + docTotal, moneyDigits);
             else {
               // 'mixed' with no readable allocation split (or an
               // unknown method): fail closed against BOTH legs.
