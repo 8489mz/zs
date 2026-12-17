@@ -12,7 +12,13 @@ import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.
 import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../../core/audit/audit.service';
-import { computeEffectiveSaleLineNetUnit } from './refund-legs-cluster.slice';
+import {
+  aggregateFieldReturnLines,
+  computeEffectiveSaleLineNetUnit,
+  isDamagedReturnReason,
+  requireDamagedLocationId,
+  tripAvailableCash,
+} from './refund-legs-cluster.slice';
 import { findFieldReturnByClientTxId } from '../van-client-tx-idempotency.helper';
 
 export type SubmitFieldReturnBoundDeps = {
@@ -33,9 +39,9 @@ export type SubmitFieldReturnBoundDeps = {
       excludeReturnId?: number | null;
       priorReturns?: Array<{ id?: unknown; refund_method?: string | null; total_amount?: unknown }> | null;
     },
-  ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number }>;
+  ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining: number }>;
   assertRefundMethodCoveredByLegs(
-    legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number },
+    legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
     refundMethod: 'credit' | 'cash',
     totalAmount: number,
     moneyDigits: MoneyDigits,
@@ -78,12 +84,12 @@ export class SubmitFieldReturnSlice {
       excludeReturnId?: number | null;
       priorReturns?: Array<{ id?: unknown; refund_method?: string | null; total_amount?: unknown }> | null;
     } = {},
-  ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number }> {
+  ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining: number }> {
     return this.bound.resolveSaleRefundLegs(q, tenantId, sale, moneyDigits, opts);
   }
 
   private assertRefundMethodCoveredByLegs(
-    legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number },
+    legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
     refundMethod: 'credit' | 'cash',
     totalAmount: number,
     moneyDigits: MoneyDigits,
@@ -279,11 +285,16 @@ export class SubmitFieldReturnSlice {
       Number(payload.saleId),
     ]);
 
-    for (const item of payload.items) {
-      const line = item.saleItemId
-        ? saleLines.find((sl: any) => Number(sl.id) === Number(item.saleItemId))
-        : saleLines.find((sl: any) => Number(sl.product_id) === Number(item.productId));
-      if (!line) {
+    // P0-04/P0-05: resolve + aggregate FIRST. Every item must match
+    // its sale line's product, and duplicate lines inside one
+    // request sum together before the remaining-quantity check —
+    // validating each copy independently let the same line be
+    // returned twice over in a single submission.
+    let aggregated: ReturnType<typeof aggregateFieldReturnLines>;
+    try {
+      aggregated = aggregateFieldReturnLines(payload.items, saleLines);
+    } catch (err: any) {
+      if (err?.code === 'ITEM_NOT_IN_SALE' || err?.code === 'RETURN_ITEM_PRODUCT_MISMATCH') {
         await this.fraudRadar?.recordSuspicionEvent({
           tenantId,
           accountId,
@@ -293,15 +304,17 @@ export class SubmitFieldReturnSlice {
           customerName: cust.name,
           eventCode: 'VAN_SUSPICION_FRAUDULENT_RETURN',
           severity: 'high',
-          titleAr: 'محاولة رد صنف غير مدرج في الفاتورة الأصلية',
-          detailsAr: `حاول المندوب رد الصنف #${item.productId} على الفاتورة #${sale.doc_no || sale.id} وهو غير موجود بها.`,
+          titleAr: 'محاولة رد صنف غير مطابق لسطر الفاتورة الأصلية',
+          detailsAr: `حاول المندوب رد صنف على الفاتورة #${sale.doc_no || sale.id} لا يطابق سطرها الأصلي: ${err.message}`,
           attemptedAmount: totalAmount,
           referenceType: 'sale',
           referenceId: Number(payload.saleId),
         });
-        throw new AppError(`الصنف #${item.productId} لم يتم العثور عليه في الفاتورة الأصلية`, 'ITEM_NOT_IN_SALE', 400);
       }
-      const soldQty = Number(line.qty || 0);
+      throw err;
+    }
+    for (const item of payload.items) {
+      const line = aggregated.lineByItem.get(item);
       const netUnit = computeEffectiveSaleLineNetUnit(line, sale, saleLines, moneyDigits);
       if (Number(item.unitPrice) > netUnit + 0.05) {
         await this.fraudRadar?.recordSuspicionEvent({
@@ -325,10 +338,13 @@ export class SubmitFieldReturnSlice {
           400,
         );
       }
-
-      const alreadyReturned = alreadyReturnedBySaleItem.get(Number(line.id)) || 0;
+    }
+    for (const [saleItemId, requestedQty] of aggregated.qtyBySaleItemId) {
+      const line = saleLines.find((sl: any) => Number(sl.id) === saleItemId);
+      const soldQty = Number(line.qty || 0);
+      const alreadyReturned = alreadyReturnedBySaleItem.get(saleItemId) || 0;
       const remainingReturnableQty = Number((soldQty - alreadyReturned).toFixed(3));
-      if (Number(item.qty) > remainingReturnableQty + 0.001) {
+      if (requestedQty > remainingReturnableQty + 0.001) {
         await this.fraudRadar?.recordSuspicionEvent({
           tenantId,
           accountId,
@@ -339,22 +355,48 @@ export class SubmitFieldReturnSlice {
           eventCode: 'VAN_SUSPICION_FRAUDULENT_RETURN',
           severity: 'high',
           titleAr: 'محاولة رد كمية تتجاوز المباع في الفاتورة',
-          detailsAr: `حاول المندوب رد كمية (${item.qty}) من الصنف "${line.product_name || item.productId}" بينما المتبقي القابل للرد (${Math.max(0, remainingReturnableQty)}).`,
+          detailsAr: `حاول المندوب رد كمية مجمعة (${requestedQty}) من الصنف "${line.product_name || line.product_id}" بينما المتبقي القابل للرد (${Math.max(0, remainingReturnableQty)}).`,
           attemptedAmount: totalAmount,
           referenceType: 'sale',
           referenceId: Number(payload.saleId),
         });
         throw new AppError(
-          `الكمية المطلوب ردها (${item.qty}) تتجاوز المتبقي القابل للرد من الفاتورة الأصلية (${Math.max(0, remainingReturnableQty)}) — بيع ${soldQty}، مرتجع سابقاً ${alreadyReturned}`,
+          `الكمية المطلوب ردها (${requestedQty}) تتجاوز المتبقي القابل للرد من الفاتورة الأصلية (${Math.max(0, remainingReturnableQty)}) — بيع ${soldQty}، مرتجع سابقاً ${alreadyReturned}`,
           'RETURN_QTY_EXCEEDS_SOLD',
           400,
         );
       }
     }
 
+    // P0-06: a damaged / expired / manufacturing-defect return must
+    // have somewhere quarantined to go BEFORE it is recorded — fail
+    // fast here (approval re-resolves and fails closed again) so a
+    // pending request never exists whose only restock target would
+    // be sellable van stock.
+    if (isDamagedReturnReason(payload.returnReason)) {
+      const vanLoc = await this.anyDb
+        .selectFrom('stock_locations')
+        .select(['branch_id'])
+        .where('id', '=', trip.van_location_id)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      await requireDamagedLocationId(
+        this.anyDb,
+        tenantId,
+        vanLoc?.branch_id ? Number(vanLoc.branch_id) : null,
+        Number(trip.van_location_id),
+      );
+    }
+
     if ((payload.refundMethod || 'credit') === 'cash') {
-      const currentTripCash = Number(trip.cash_collected || 0);
-      if (totalAmount > currentTripCash + 0.01) {
+      // P1-01/P1-37: custody availability is the NET cash the rep
+      // actually holds — cash_collected (already net of approved
+      // refunds) minus recorded trip expenses, the same basis
+      // settlement expects. Gross collected overstates the drawer
+      // by every expense already paid out of it.
+      const custody = await tripAvailableCash(this.anyDb, tenantId, payload.tripId, trip.cash_collected, moneyDigits);
+      const currentTripCash = custody.available;
+      if (totalAmount > currentTripCash + 1 / 10 ** moneyDigits) {
         await this.fraudRadar?.recordSuspicionEvent({
           tenantId,
           accountId,
@@ -365,11 +407,11 @@ export class SubmitFieldReturnSlice {
           eventCode: 'VAN_SUSPICION_FRAUDULENT_RETURN',
           severity: 'high',
           titleAr: 'محاولة صرف مرتجع نقدي يتجاوز النقدية المحصلة بالرحلة',
-          detailsAr: `حاول المندوب تسجيل مرتجع نقدي بقيمة (${totalAmount} ج.م) بينما إجمالي النقدية بعهدته في الرحلة (${currentTripCash} ج.م).`,
+          detailsAr: `حاول المندوب تسجيل مرتجع نقدي بقيمة (${totalAmount} ج.م) بينما الصافي المتاح بعهدته في الرحلة بعد المصروفات (${currentTripCash} ج.م).`,
           attemptedAmount: totalAmount,
         });
         throw new AppError(
-          `رصيد النقدية المحصلة بعهدة المندوب بالرحلة (${currentTripCash} ج.م) لا يكفي لصرف مرتجع نقدي فوري بقيمة (${totalAmount} ج.م)`,
+          `الصافي المتاح بعهدة المندوب بالرحلة بعد خصم مصروفات الرحلة (${currentTripCash} ج.م) لا يكفي لصرف مرتجع نقدي فوري بقيمة (${totalAmount} ج.م)`,
           'INSUFFICIENT_REP_CASH_FOR_REFUND',
           400,
         );
@@ -402,14 +444,21 @@ export class SubmitFieldReturnSlice {
       // (tenant_id, client_tx_id) unique index is the cross-trip
       // backstop: a cross-trip race rolls back whole and the
       // client's next retry replays via the early check above.
+      // P1-01/P1-37: the trip row is locked for EVERY submission
+      // (not only offline retries) so the custody re-check below
+      // reads cash_collected + expenses serialised against
+      // approvals and settlement on the same trip. The idempotent
+      // replay still wins over the status/custody re-checks: a
+      // retry of an already-recorded return confirms the original
+      // even if the trip has since closed.
+      const lockedTripRow = await trxAny
+        .selectFrom('van_sales_trips')
+        .select(['id', 'status', 'cash_collected'])
+        .where('id', '=', payload.tripId)
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
       if (payload.clientTxId) {
-        await trxAny
-          .selectFrom('van_sales_trips')
-          .select(['id'])
-          .where('id', '=', payload.tripId)
-          .where('tenant_id', '=', tenantId)
-          .forUpdate()
-          .executeTakeFirst();
         const existingReturn = await findFieldReturnByClientTxId(trxAny, tenantId, payload.clientTxId);
         if (existingReturn) {
           return {
@@ -418,6 +467,25 @@ export class SubmitFieldReturnSlice {
             status: existingReturn.status,
             totalAmount: Number(existingReturn.total_amount),
           };
+        }
+      }
+      if (!lockedTripRow || lockedTripRow.status !== 'open') {
+        throw new AppError('رحلة التوزيع المحددة مغلقة أو غير صالحة', 'INVALID_TRIP', 400);
+      }
+      if ((payload.refundMethod || 'credit') === 'cash') {
+        const custody = await tripAvailableCash(
+          trxAny,
+          tenantId,
+          payload.tripId,
+          lockedTripRow.cash_collected,
+          moneyDigits,
+        );
+        if (totalAmount > custody.available + 1 / 10 ** moneyDigits) {
+          throw new AppError(
+            `الصافي المتاح بعهدة المندوب بالرحلة بعد خصم مصروفات الرحلة (${custody.available} ج.م) لا يكفي لصرف مرتجع نقدي فوري بقيمة (${totalAmount} ج.م)`,
+            'INSUFFICIENT_REP_CASH_FOR_REFUND',
+            400,
+          );
         }
       }
       const tempDocNo = `TMP-VRET-${Date.now()}`;

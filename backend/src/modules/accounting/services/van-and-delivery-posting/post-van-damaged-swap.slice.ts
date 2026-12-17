@@ -62,30 +62,39 @@ export class PostVanDamagedSwapSlice {
   /**
    * INV-VAN-DAMAGED-SWAP-JOURNAL-QUARANTINE: the ONE balanced journal
    * for a field damaged-goods swap, posted in the same transaction as
-   * the stock moves by executeDamagedSwap. A swap is not a plain
-   * damage write-off (postDamagedStock covers only Dr 5300 / Cr 1140
-   * for the damaged item) — the replacement also leaves the van and
-   * the price difference moves the customer's balance — so the legs
-   * are, all at tenant book digits:
-   *   Dr 5300 damagedCost — the damaged item is written off at cost
-   *     (it sits quarantined in the damaged location at zero GL value).
-   *   Dr 5100 replacementCost — cost of the replacement given out.
-   *   Cr 1140 damagedCost + replacementCost — inventory out of the van
-   *     (replacement) and out of the damaged location (write-off).
+   * the stock moves by approveDamagedSwap.
+   *
+   * P1-03 SINGLE-COST MODEL (consistent with the P1-04/P1-05
+   * quarantine-at-frozen-cost model for damaged field returns):
+   * the damaged unit is RECEIVED into the damaged location at its
+   * frozen sale-line cost and the replacement LEAVES van stock at
+   * its current cost, so the stock ledger value changes by exactly
+   * (damagedCost - replacementCost). The journal mirrors that and
+   * nothing else:
+   *   Dr 1140 damagedCost — damaged unit quarantined (location-
+   *     tagged damaged, excluded from sellable stock by type).
+   *   Cr 1140 replacementCost — replacement out of the van.
+   *   Expense leg = replacementCost - damagedCost on 5300 (damaged
+   *     expense): Dr when positive (the swap cost the business the
+   *     difference), Cr when negative. A same-product 1:1 swap at
+   *     equal cost therefore posts Dr 1140 / Cr 1140 with NO
+   *     expense and zero net inventory change.
+   * The old model (Dr 5300 damagedCost + Dr 5100 replacementCost /
+   * Cr 1140 both) wrote the damaged unit off while it physically
+   * entered stock, leaving GL 1140 two damaged-costs below the
+   * stock ledger. The write-off to 5300 now stays at disposal via
+   * postDamagedStock, exactly like a damaged field return.
    *   priceDiff > 0 with a customer: Dr 1130 / Cr 4100 — the customer
    *     owes the extra value; priceDiff < 0: Dr 4100 / Cr 1130 — the
    *     customer is owed it. The 1130 leg is the GL mirror of the
    *     customer_ledger 'swap_price_adjustment' row, so subledger and
-   *     GL agree. With no customer there is no receivable and no
-   *     revenue leg: the cost legs already carry the economics and the
-   *     retail-value difference has no money movement to record.
+   *     GL agree.
    * Idempotent: source ('van_damaged_swap', swapId) is unique per
    * swap — the pre-insert SELECT plus the extended
    * idx_journal_entries_van_sales_uniq (migration 0315) mean a
    * retried swap can never double-post, even if the caller retries
-   * the whole swap. Zero-amount legs are skipped individually so a
-   * free replacement or a zero-cost damaged item still posts the
-   * remaining legs; all-zero posts nothing.
+   * the whole swap. Zero-amount legs are skipped individually;
+   * all-zero posts nothing.
    */
   async postVanDamagedSwap(
     queryable: DbOrTx,
@@ -135,10 +144,6 @@ export class PostVanDamagedSwapSlice {
     if (!(inventoryAccountId > 0)) {
       inventoryAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1140');
     }
-    let cogsAccountId = Number(settings?.cogs_account_id || 0);
-    if (!(cogsAccountId > 0)) {
-      cogsAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '5100');
-    }
     let revenueAccountId = Number(settings?.sales_revenue_account_id || 0);
     if (!(revenueAccountId > 0)) {
       revenueAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '4100');
@@ -157,24 +162,10 @@ export class PostVanDamagedSwapSlice {
       this.addLine(
         lines,
         {
-          accountId: damagedExpenseAccountId,
-          description: `مصروف بضاعة تالفة - استبدال ميداني #${swapId}`,
+          accountId: inventoryAccountId,
+          description: `استلام بضاعة تالفة بموقع التالف - استبدال ميداني #${swapId}`,
           debit: damagedCost,
           credit: 0,
-          partnerType: 'none',
-          partnerId: null,
-          branchId,
-          locationId: damagedLocationId,
-        },
-        moneyDigits,
-      );
-      this.addLine(
-        lines,
-        {
-          accountId: inventoryAccountId,
-          description: `نقص مخزون بسبب تلف - استبدال ميداني #${swapId}`,
-          debit: 0,
-          credit: damagedCost,
           partnerType: 'none',
           partnerId: null,
           branchId,
@@ -187,20 +178,6 @@ export class PostVanDamagedSwapSlice {
       this.addLine(
         lines,
         {
-          accountId: cogsAccountId,
-          description: `تكلفة البضاعة البديلة - استبدال ميداني #${swapId}`,
-          debit: replacementCost,
-          credit: 0,
-          partnerType: 'none',
-          partnerId: null,
-          branchId,
-          locationId: vanLocationId,
-        },
-        moneyDigits,
-      );
-      this.addLine(
-        lines,
-        {
           accountId: inventoryAccountId,
           description: `صرف بضاعة بديلة من السيارة - استبدال ميداني #${swapId}`,
           debit: 0,
@@ -209,6 +186,41 @@ export class PostVanDamagedSwapSlice {
           partnerId: null,
           branchId,
           locationId: vanLocationId,
+        },
+        moneyDigits,
+      );
+    }
+    // P1-03 expense leg: only the DIFFERENCE between what left and
+    // what was quarantined is expensed (once), so GL 1140 net
+    // (damagedCost - replacementCost) equals the stock value change.
+    const swapCostDifference = this.toMoney(replacementCost - damagedCost, moneyDigits);
+    if (swapCostDifference > 0) {
+      this.addLine(
+        lines,
+        {
+          accountId: damagedExpenseAccountId,
+          description: `مصروف استبدال تالف (فرق تكلفة البديل عن التالف) - استبدال ميداني #${swapId}`,
+          debit: swapCostDifference,
+          credit: 0,
+          partnerType: 'none',
+          partnerId: null,
+          branchId,
+          locationId: damagedLocationId,
+        },
+        moneyDigits,
+      );
+    } else if (swapCostDifference < 0) {
+      this.addLine(
+        lines,
+        {
+          accountId: damagedExpenseAccountId,
+          description: `عكس مصروف استبدال تالف (التالف أعلى تكلفة من البديل) - استبدال ميداني #${swapId}`,
+          debit: 0,
+          credit: Math.abs(swapCostDifference),
+          partnerType: 'none',
+          partnerId: null,
+          branchId,
+          locationId: damagedLocationId,
         },
         moneyDigits,
       );

@@ -8,9 +8,11 @@
  * stock and journal (a 770 invoice edited to 1,540 on the live
  * trial). The rule: an edit of a sale whose trip is still open is
  * refused with 422 before any stock, journal or counter work, and
- * correction is by return only. A settled trip's counters are
- * history, so a settled-trip edit still succeeds with the counters
- * untouched. The POS other-cashier open-shift block is unchanged.
+ * correction is by return only. P0-09 (Package 2) supersedes the
+ * earlier settled-edit-allowed decision: a settled trip's invoice
+ * is immutable too, because settlement already closed the rep's
+ * custody on those figures — case 2 below now asserts refusal.
+ * The POS other-cashier open-shift block is unchanged.
  *
  * HOW THIS IS DRIVEN: the real SalesWriteService.updateSale on
  * PGlite, reusing the post-close harness (schema + service
@@ -514,7 +516,7 @@ async function main(): Promise<void> {
     // C26 re-pin this spec's guard assertion to the newest tail INV; the
     // invariants-file assertion above still pins C26 (its line stays in
     // ARCHITECTURE_INVARIANTS.md exactly once).
-    const GUARD_INV = 'INV-REP-COST-NOT-EXPOSED';
+    const GUARD_INV = 'INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY';
     const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
     console.log('  INV pin exactly-once passed');
@@ -574,8 +576,14 @@ async function main(): Promise<void> {
     console.log('  open-trip van edit refused with 422 and no mutation passed');
   }
 
-  // 2. Settled-trip van edit still succeeds, with the trip counters
-  // untouched: the counters are history once the trip is settled.
+  // 2. P0-09: settled-trip van edit is REFUSED (this rewrites the
+  // earlier settled-edit-succeeds case — the ordered behaviour
+  // reversal, not a weakening: settlement closed the rep's custody
+  // on these figures, so correction is by return only, in both trip
+  // states). Nothing mutates: total, lines, counters, stock, legs,
+  // and no sale_edit journal. The seeded sale carries no
+  // delivery_status='settled' stamp, proving the lock reads the
+  // trip row itself, not the prospective stamp.
   {
     const { pg, db } = await makeDb();
     try {
@@ -583,38 +591,51 @@ async function main(): Promise<void> {
       await seedVanTrip(db, 'settled');
       const saleId = await seedVanSale(db);
       const { sales } = buildServices(db);
-      const edited: any = await sales.updateSale(saleId, dashboardEditPayload(8), adminAuth);
-      assert.equal(edited.ok, true, 'settled-trip edit must succeed');
+      await expectCodeAndStatus(
+        sales.updateSale(saleId, dashboardEditPayload(8), adminAuth),
+        'VAN_TRIP_SETTLED_INVOICE_LOCKED',
+        409,
+      );
       const sale = await readSale(db, saleId);
-      assert.equal(Number(sale.total), 800, 'settled-trip edit must apply the new total');
+      assert.equal(Number(sale.total), 700, 'settled-trip edit must not change the total');
+      assert.equal(sale.delivery_status ?? null, null, 'seeded sale is unstamped (historical shape)');
       const items: any[] = await (db as any)
         .selectFrom('sale_items')
         .selectAll()
         .where('sale_id', '=', saleId)
         .execute();
-      assert.equal(items.length, 1, 'settled-trip edit rebuilds exactly one line');
-      assert.equal(Number(items[0].qty), 8, 'settled-trip edit must apply the new qty');
+      assert.equal(items.length, 1, 'settled-trip edit must not rebuild the lines');
+      assert.equal(Number(items[0].qty), 7, 'settled-trip edit must not change the line qty');
       const trip = await readTrip(db);
       assert.equal(String(trip.status), 'settled', 'trip must stay settled');
       assert.equal(Number(trip.sales_amount), 700, 'settled-trip counters must not move');
       assert.equal(Number(trip.cash_collected), 700, 'settled-trip cash counter must not move');
       assert.equal(Number(trip.credit_sales), 0, 'settled-trip credit counter must not move');
-      const locStocks: any[] = await (db as any)
+      const product: any = await (db as any)
+        .selectFrom('products')
+        .selectAll()
+        .where('id', '=', 101)
+        .executeTakeFirst();
+      assert.equal(Number(product.stock_qty), 100, 'settled-trip edit must not move product stock');
+      const locStock: any = await (db as any)
         .selectFrom('product_location_stock')
         .selectAll()
         .where('product_id', '=', 101)
+        .executeTakeFirst();
+      assert.equal(Number(locStock.qty), 100, 'settled-trip edit must not move location stock');
+      assert.equal(await countRows(db, 'journal_entries'), 0, 'settled-trip edit must post no journal');
+      assert.equal(await countRows(db, 'stock_movements'), 0, 'settled-trip edit must write no stock movement');
+      const legs: any[] = await (db as any)
+        .selectFrom('sale_payments')
+        .selectAll()
+        .where('sale_id', '=', saleId)
         .execute();
-      // The writer also keeps a global (branch/location null) row;
-      // the sale's own branch/location row is the asserted one.
-      const locStock: any =
-        locStocks.find((r: any) => Number(r.location_id) === 10 && Number(r.branch_id) === 1) || locStocks[0];
-      assert.equal(Number(locStock.qty), 99, 'settled-trip edit restores 7 then deducts 8');
-      const editJournals = await countRows(db, 'journal_entries', (eb: any) => eb('source_type', '=', 'sale_edit'));
-      assert.equal(editJournals, 1, 'settled-trip edit posts exactly one sale_edit journal');
+      assert.equal(legs.length, 1, 'settled-trip edit must not touch the payment legs');
+      assert.equal(Number(legs[0].amount), 700, 'settled-trip edit must not change the payment leg');
     } finally {
       await db.destroy();
     }
-    console.log('  settled-trip van edit succeeds with counters untouched passed');
+    console.log('  settled-trip van edit refused with 409 and no mutation passed');
   }
 
   // 3. Regression: a POS sale on another cashier's open shift is

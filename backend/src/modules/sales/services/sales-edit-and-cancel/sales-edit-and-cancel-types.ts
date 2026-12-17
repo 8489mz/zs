@@ -44,7 +44,28 @@ import { calculateRemainingDebt, roundSaleResidual } from '../../helpers/sales-w
  * is applied once the replacement rows exist. A settled trip's
  * counters are history: they are never moved, in either method.
  */
-export async function lockOpenTripRow(trx: any, tenantId: string, tripId: number): Promise<boolean> {
+export type VanTripLockState = {
+  exists: boolean;
+  status: string | null;
+  /** Trip exists and is not settled: its counters may still move. */
+  open: boolean;
+  /** Trip exists and is settled: its invoices are locked (P0-09). */
+  settled: boolean;
+};
+
+/**
+ * P0-09/P1-12: lock the trip row FOR UPDATE inside the caller's
+ * transaction and report its state, distinguishing a MISSING trip
+ * (historical/foreign id: no lock, no refusal) from a SETTLED one
+ * (invoice immutable: edit/cancel/payment-adjustment refused with
+ * VAN_TRIP_SETTLED_INVOICE_LOCKED, regardless of the prospective
+ * sales.delivery_status='settled' stamp, which historical settled
+ * sales may not carry). Holding the row lock serialises against a
+ * concurrent settleTrip: either the settle commits first and this
+ * read sees 'settled', or this transaction commits first and the
+ * settle then sees the corrected counters.
+ */
+export async function lockVanTripRow(trx: any, tenantId: string, tripId: number): Promise<VanTripLockState> {
   const trip = await trx
     .selectFrom('van_sales_trips')
     .select(['id', 'status'])
@@ -52,7 +73,24 @@ export async function lockOpenTripRow(trx: any, tenantId: string, tripId: number
     .where('tenant_id', '=', tenantId)
     .forUpdate()
     .executeTakeFirst();
-  return Boolean(trip) && trip.status !== 'settled';
+  if (!trip) return { exists: false, status: null, open: false, settled: false };
+  const status = String(trip.status || '');
+  return { exists: true, status, open: status !== 'settled', settled: status === 'settled' };
+}
+
+export async function lockOpenTripRow(trx: any, tenantId: string, tripId: number): Promise<boolean> {
+  return (await lockVanTripRow(trx, tenantId, tripId)).open;
+}
+
+/** P0-09: the one refusal for mutating a settled-trip van invoice. */
+export function assertVanTripNotSettled(state: VanTripLockState | null): void {
+  if (state?.settled) {
+    throw new AppError(
+      'لا يمكن تعديل أو إلغاء فاتورة رحلة فان تمت تصفيتها؛ استخدم مرتجعاً أو تسوية محاسبية',
+      'VAN_TRIP_SETTLED_INVOICE_LOCKED',
+      409,
+    );
+  }
 }
 
 export async function applyTripCounterDelta(

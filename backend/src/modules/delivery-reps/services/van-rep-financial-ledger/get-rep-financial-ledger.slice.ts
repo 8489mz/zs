@@ -164,12 +164,22 @@ export class GetRepFinancialLedgerSlice {
     //   as totalOverages / per-rep overages and NEVER folded into the
     //   net balance. Display-only: no journal, no status flip, no
     //   migration.
+    // - P1-33 expense_reimbursement_due (born 'pending' at
+    //   settleTrip when trip expenses exceeded collected cash, Cr
+    //   1160) is money owed TO the rep, the mirror of a shortage: it
+    //   ADDS to the net balance while non-waived (pending + settled,
+    //   the same gross-position rule as commissions/shortages), and
+    //   the pending part is surfaced as
+    //   totalExpenseReimbursementsDue so the amount still to pay him
+    //   is visible without reading the net.
     let totalPendingShortages = 0;
     let totalSettledShortages = 0;
     let totalWaivedShortages = 0;
     let totalPushedToPayroll = 0;
     let totalCommissions = 0;
     let totalOverages = 0;
+    let totalExpenseReimbursementsDue = 0;
+    let totalExpenseReimbursements = 0;
 
     const repMap = new Map<
       number,
@@ -185,6 +195,8 @@ export class GetRepFinancialLedgerSlice {
         pushedToPayroll: number;
         commissions: number;
         overages: number;
+        expenseReimbursementsDue: number;
+        expenseReimbursements: number;
         netBalance: number;
         itemsCount: number;
       }
@@ -195,6 +207,7 @@ export class GetRepFinancialLedgerSlice {
       const isShortage = ['cash_shortage', 'stock_shortage'].includes(it.entryType);
       const isBonus = ['commission', 'bonus'].includes(it.entryType);
       const isOverage = ['cash_overage', 'stock_overage'].includes(it.entryType);
+      const isReimbursementDue = it.entryType === 'expense_reimbursement_due';
       const isWaived = it.status === 'waived';
 
       if (isShortage) {
@@ -210,6 +223,11 @@ export class GetRepFinancialLedgerSlice {
         // INV-REP-LEDGER-SUMMARY-BALANCE: overages are shown, never
         // netted (company gain, Cr 7100 — not rep money).
         if (!isWaived) totalOverages += amt;
+      } else if (isReimbursementDue) {
+        // P1-33: owed TO the rep; pending is still to pay, settled
+        // was paid out — both stay in the gross net position.
+        if (!isWaived) totalExpenseReimbursements += amt;
+        if (it.status === 'pending') totalExpenseReimbursementsDue += amt;
       }
 
       if (!repMap.has(it.repId)) {
@@ -225,6 +243,8 @@ export class GetRepFinancialLedgerSlice {
           pushedToPayroll: 0,
           commissions: 0,
           overages: 0,
+          expenseReimbursementsDue: 0,
+          expenseReimbursements: 0,
           netBalance: 0,
           itemsCount: 0,
         });
@@ -241,12 +261,19 @@ export class GetRepFinancialLedgerSlice {
         if (!isWaived) repEntry.commissions += amt;
       } else if (isOverage) {
         if (!isWaived) repEntry.overages += amt;
+      } else if (isReimbursementDue) {
+        if (!isWaived) repEntry.expenseReimbursements += amt;
+        if (it.status === 'pending') repEntry.expenseReimbursementsDue += amt;
       }
       // INV-REP-LEDGER-SUMMARY-BALANCE: commissions due (non-waived)
-      // minus shortages owed (pending + settled + pushed_to_payroll);
-      // waived leaves both sides, overages never enter the net.
+      // plus expense reimbursements owed to the rep (P1-33,
+      // non-waived) minus shortages owed (pending + settled +
+      // pushed_to_payroll); waived leaves both sides, overages never
+      // enter the net.
       repEntry.netBalance = roundMoney(
-        repEntry.commissions - (repEntry.pendingShortages + repEntry.settledShortages + repEntry.pushedToPayroll),
+        repEntry.commissions +
+          repEntry.expenseReimbursements -
+          (repEntry.pendingShortages + repEntry.settledShortages + repEntry.pushedToPayroll),
         moneyDigits,
       );
     }
@@ -260,8 +287,11 @@ export class GetRepFinancialLedgerSlice {
         totalPushedToPayroll: roundMoney(totalPushedToPayroll, moneyDigits),
         totalCommissions: roundMoney(totalCommissions, moneyDigits),
         totalOverages: roundMoney(totalOverages, moneyDigits),
+        totalExpenseReimbursementsDue: roundMoney(totalExpenseReimbursementsDue, moneyDigits),
         netRepBalance: roundMoney(
-          totalCommissions - (totalPendingShortages + totalSettledShortages + totalPushedToPayroll),
+          totalCommissions +
+            totalExpenseReimbursements -
+            (totalPendingShortages + totalSettledShortages + totalPushedToPayroll),
           moneyDigits,
         ),
         repsBreakdown: Array.from(repMap.values()),

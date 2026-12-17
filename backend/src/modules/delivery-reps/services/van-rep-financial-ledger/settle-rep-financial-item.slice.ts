@@ -51,6 +51,26 @@ export type SettleRepFinancialItemBoundDeps = {
       createdBy: number | null;
     },
   ): Promise<void>;
+  repShortageCustodyStanding(trx: any, tenantId: string, item: { trip_id?: number | null }): Promise<number>;
+  assertRepExpenseReimbursementCreditLeg(
+    trx: any,
+    tenantId: string,
+    item: { trip_id?: number | null },
+    amount: number,
+    bookDigits: MoneyDigits,
+  ): Promise<void>;
+  insertRepReimbursementCashRow(
+    trx: any,
+    params: {
+      tenantId: string;
+      accountId: string;
+      settlementItemId: number;
+      repName: string;
+      amount: number;
+      shift: { id: number; branch_id: number | null; location_id: number | null };
+      createdBy: number | null;
+    },
+  ): Promise<void>;
 };
 
 export class SettleRepFinancialItemSlice {
@@ -99,6 +119,39 @@ export class SettleRepFinancialItemSlice {
     return this.bound.resolveRepShortageReceivingShift(trx, params);
   }
 
+  private async repShortageCustodyStanding(
+    trx: any,
+    tenantId: string,
+    item: { trip_id?: number | null },
+  ): Promise<number> {
+    return this.bound.repShortageCustodyStanding(trx, tenantId, item);
+  }
+
+  private async assertRepExpenseReimbursementCreditLeg(
+    trx: any,
+    tenantId: string,
+    item: { trip_id?: number | null },
+    amount: number,
+    bookDigits: MoneyDigits,
+  ): Promise<void> {
+    return this.bound.assertRepExpenseReimbursementCreditLeg(trx, tenantId, item, amount, bookDigits);
+  }
+
+  private async insertRepReimbursementCashRow(
+    trx: any,
+    params: {
+      tenantId: string;
+      accountId: string;
+      settlementItemId: number;
+      repName: string;
+      amount: number;
+      shift: { id: number; branch_id: number | null; location_id: number | null };
+      createdBy: number | null;
+    },
+  ): Promise<void> {
+    return this.bound.insertRepReimbursementCashRow(trx, params);
+  }
+
   private async insertRepShortageCashRow(
     trx: any,
     params: {
@@ -122,14 +175,18 @@ export class SettleRepFinancialItemSlice {
    * ONE transaction. The item is re-read under lock inside the transaction
    * and the status flip carries a status predicate, so a concurrent second
    * settle waits, then fails closed instead of collecting the same cash
-   * twice. Cash is available only for shortage items: bonuses and
-   * commissions leave through payroll, never through this cash receipt.
-   * A waiver of a cash shortage (or a bonus/commission item) stays
-   * record-only, exactly as before. A waiver of a pending stock
-   * shortage charged to the rep reverses the trip-settlement custody
-   * debit (INV-VAN-REP-SHORTAGE-WAIVER-REVERSAL: Dr 7200 / Cr 1160)
-   * in the same transaction, before the status flip, so a posting
-   * failure leaves the row pending instead of stranding Dr 1160.
+   * twice. Cash is available for shortage items (collection) and
+   * expense_reimbursement_due items (P1-33 payout, Dr 1160 /
+   * Cr 1110 behind the credit-leg guard): bonuses and commissions
+   * leave through payroll, never through this cash receipt.
+   * A waiver of a pending shortage charged to the rep — stock or
+   * cash (P1-34) — reverses the trip-settlement custody debit
+   * (INV-VAN-REP-SHORTAGE-WAIVER-REVERSAL: Dr 7200 / Cr 1160) in
+   * the same transaction, before the status flip, so a posting
+   * failure leaves the row pending instead of stranding Dr 1160; a
+   * cash shortage with no custody leg standing (historical item)
+   * stays record-only with an explicit marker, and a
+   * bonus/commission waiver posts nothing.
    * M4 (INV-REP-SHORTAGE-CUSTODY-GUARD): both branches first verify
    * that a Dr 1160 custody leg actually stands for this item's trip
    * (see assertRepStockShortageCustodyLeg). Migration 0225 backfilled
@@ -221,63 +278,95 @@ export class SettleRepFinancialItemSlice {
             (waiverGate.soloOverrideUsed
               ? ` — اعتماد منفرد بقرار إداري — سوّى ${authContext.username} الرحلة واعتمد إعفاء عجز ${waiverGate.waiverAmount} بنفسه`
               : '');
-          // INV-VAN-REP-SHORTAGE-WAIVER-REVERSAL: a pending stock
-          // shortage was charged to the rep at trip settlement
-          // (Dr 1160 / Cr 1140). Waiving it must reverse that custody
-          // debit (Dr 7200 / Cr 1160) in this same transaction, BEFORE
-          // the status flip, so a posting throw leaves the row
-          // pending. Cash-shortage waivers still post no reversal here
-          // (the Dr 1160 custody debit stands — converting a waived
-          // cash shortage to expense is an open follow-up, not part
-          // of the custody-leg change) and bonus/commission waivers
-          // post nothing.
-          // A zero (or negative) stock shortage has nothing to reverse.
+          // INV-VAN-REP-SHORTAGE-WAIVER-REVERSAL + P1-34: a pending
+          // shortage charged to the rep at trip settlement (stock:
+          // Dr 1160 / Cr 1140; cash: Dr 1160 against the receivable)
+          // must reverse its custody debit on waiver (Dr 7200 /
+          // Cr 1160) in this same transaction, BEFORE the status
+          // flip, so a posting throw leaves the row pending and the
+          // 1160 debit never strands. The stock path keeps the M4
+          // fail-closed guard (a backfilled row with no Dr 1160 leg
+          // is refused). The cash path proves the pooled custody
+          // standing first: covered posts the reversal; uncovered —
+          // a historical item whose trip booked no custody leg —
+          // stays record-only with an explicit marker on the notes,
+          // never an invented leg. Waiving an
+          // expense_reimbursement_due (P1-33) reverses the other
+          // way (Dr 1160 / Cr 6400) behind its credit-leg guard.
+          // Bonus/commission waivers post nothing.
+          // A zero (or negative) amount has nothing to reverse.
           let journalEntryId: number | null = null;
+          let waiverRecordOnlyMarker = '';
           const waiverEntryType = String(item.entry_type || '');
-          if (waiverEntryType === 'stock_shortage') {
+          if (
+            waiverEntryType === 'stock_shortage' ||
+            waiverEntryType === 'cash_shortage' ||
+            waiverEntryType === 'expense_reimbursement_due'
+          ) {
             const waiverBookDigits = currencyMoneyDigits(await tenantBaseCurrency(trxAny, tenantId));
             const waiverAmount = roundMoney(Number(item.amount || 0), waiverBookDigits);
             if (waiverAmount > 0) {
-              // M4 (INV-REP-SHORTAGE-CUSTODY-GUARD): only a shortage
-              // trip settlement actually charged to the rep (Dr 1160)
-              // may be waived into Dr 7200 / Cr 1160. A backfilled
-              // row with no Dr 1160 leg fails closed here, before any
-              // journal is posted or status flipped.
-              await this.assertRepStockShortageCustodyLeg(trxAny, tenantId, item, waiverAmount, waiverBookDigits);
-              // Branch/location mirror settleTrip: the trip's van
-              // location, branch from that location's row; null when
-              // the trip or the location row is missing.
-              let waiverLocationId: number | null = null;
-              let waiverBranchId: number | null = null;
-              if (item.trip_id) {
-                const waiverTrip = await trxAny
-                  .selectFrom('van_sales_trips')
-                  .select(['van_location_id'])
-                  .where('id', '=', Number(item.trip_id))
-                  .where('tenant_id', '=', tenantId)
-                  .executeTakeFirst();
-                waiverLocationId = waiverTrip?.van_location_id ? Number(waiverTrip.van_location_id) : null;
-                if (waiverLocationId) {
-                  const waiverVanLocRow = await trxAny
-                    .selectFrom('stock_locations')
-                    .select(['branch_id'])
-                    .where('id', '=', waiverLocationId)
+              let custodyCovered = true;
+              if (waiverEntryType === 'stock_shortage') {
+                // M4 (INV-REP-SHORTAGE-CUSTODY-GUARD): only a shortage
+                // trip settlement actually charged to the rep (Dr 1160)
+                // may be waived into Dr 7200 / Cr 1160. A backfilled
+                // row with no Dr 1160 leg fails closed here, before any
+                // journal is posted or status flipped.
+                await this.assertRepStockShortageCustodyLeg(trxAny, tenantId, item, waiverAmount, waiverBookDigits);
+              } else if (waiverEntryType === 'cash_shortage') {
+                const standing = await this.repShortageCustodyStanding(trxAny, tenantId, item);
+                custodyCovered = standing + 10 ** -waiverBookDigits >= waiverAmount;
+                if (!custodyCovered) {
+                  waiverRecordOnlyMarker =
+                    ' — إعفاء بلا قيد محاسبي: لا يوجد قيد مدين 1160 قائم لهذا البند (بند تاريخي قبل تحميل العهدة)';
+                }
+              } else {
+                await this.assertRepExpenseReimbursementCreditLeg(
+                  trxAny,
+                  tenantId,
+                  item,
+                  waiverAmount,
+                  waiverBookDigits,
+                );
+              }
+              if (custodyCovered) {
+                // Branch/location mirror settleTrip: the trip's van
+                // location, branch from that location's row; null when
+                // the trip or the location row is missing.
+                let waiverLocationId: number | null = null;
+                let waiverBranchId: number | null = null;
+                if (item.trip_id) {
+                  const waiverTrip = await trxAny
+                    .selectFrom('van_sales_trips')
+                    .select(['van_location_id'])
+                    .where('id', '=', Number(item.trip_id))
                     .where('tenant_id', '=', tenantId)
                     .executeTakeFirst();
-                  waiverBranchId = waiverVanLocRow?.branch_id ? Number(waiverVanLocRow.branch_id) : null;
+                  waiverLocationId = waiverTrip?.van_location_id ? Number(waiverTrip.van_location_id) : null;
+                  if (waiverLocationId) {
+                    const waiverVanLocRow = await trxAny
+                      .selectFrom('stock_locations')
+                      .select(['branch_id'])
+                      .where('id', '=', waiverLocationId)
+                      .where('tenant_id', '=', tenantId)
+                      .executeTakeFirst();
+                    waiverBranchId = waiverVanLocRow?.branch_id ? Number(waiverVanLocRow.branch_id) : null;
+                  }
                 }
+                journalEntryId = await this.accountingPosting.postRepShortageWaiver(
+                  trx,
+                  id,
+                  {
+                    amount: waiverAmount,
+                    entryType: waiverEntryType,
+                    branchId: waiverBranchId,
+                    locationId: waiverLocationId,
+                    repId: item.rep_id ? Number(item.rep_id) : null,
+                  },
+                  authContext,
+                );
               }
-              journalEntryId = await this.accountingPosting.postRepShortageWaiver(
-                trx,
-                id,
-                {
-                  amount: waiverAmount,
-                  branchId: waiverBranchId,
-                  locationId: waiverLocationId,
-                  repId: item.rep_id ? Number(item.rep_id) : null,
-                },
-                authContext,
-              );
             }
           }
           const waived = await trxAny
@@ -288,7 +377,7 @@ export class SettleRepFinancialItemSlice {
               settled_at: sql`NOW()`,
               settled_by: actorUserId,
               receipt_voucher_no: null,
-              notes: waiverNotes,
+              notes: waiverNotes + waiverRecordOnlyMarker,
               updated_at: sql`NOW()`,
             })
             .where('id', '=', id)
@@ -321,13 +410,18 @@ export class SettleRepFinancialItemSlice {
         }
 
         const entryType = String(item.entry_type || '');
-        if (entryType !== 'cash_shortage' && entryType !== 'stock_shortage') {
+        if (
+          entryType !== 'cash_shortage' &&
+          entryType !== 'stock_shortage' &&
+          entryType !== 'expense_reimbursement_due'
+        ) {
           throw new AppError(
-            'السداد النقدي متاح لبنود العجز فقط؛ المكافآت والعمولات تُرحَّل للرواتب أو تُعفى إدارياً',
+            'السداد النقدي متاح لبنود العجز ومستحقات مصروفات المندوب فقط؛ المكافآت والعمولات تُرحَّل للرواتب أو تُعفى إدارياً',
             'SETTLEMENT_CASH_UNSUPPORTED',
             422,
           );
         }
+        const isReimbursementPayout = entryType === 'expense_reimbursement_due';
 
         const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(trxAny, tenantId));
         const amount = roundMoney(Number(item.amount || 0), bookDigits);
@@ -348,6 +442,12 @@ export class SettleRepFinancialItemSlice {
         if (entryType === 'stock_shortage') {
           await this.assertRepStockShortageCustodyLeg(trxAny, tenantId, item, amount, bookDigits);
         }
+        // P1-33: a reimbursement payout debits 1160 against the
+        // credit trip settlement booked; prove that leg still stands
+        // before any cash moves.
+        if (isReimbursementPayout) {
+          await this.assertRepExpenseReimbursementCreditLeg(trxAny, tenantId, item, amount, bookDigits);
+        }
 
         const shift = await this.resolveRepShortageReceivingShift(trxAny, {
           tenantId,
@@ -355,18 +455,30 @@ export class SettleRepFinancialItemSlice {
           tripId: item.trip_id ? Number(item.trip_id) : null,
         });
 
-        const journalEntryId = await this.accountingPosting.postRepShortageCashCollection(
-          trx,
-          id,
-          {
-            amount,
-            entryType,
-            branchId: shift.branch_id ? Number(shift.branch_id) : null,
-            locationId: shift.location_id ? Number(shift.location_id) : null,
-            repId: item.rep_id ? Number(item.rep_id) : null,
-          },
-          authContext,
-        );
+        const journalEntryId = isReimbursementPayout
+          ? await this.accountingPosting.postRepExpenseReimbursementPayout(
+              trx,
+              id,
+              {
+                amount,
+                branchId: shift.branch_id ? Number(shift.branch_id) : null,
+                locationId: shift.location_id ? Number(shift.location_id) : null,
+                repId: item.rep_id ? Number(item.rep_id) : null,
+              },
+              authContext,
+            )
+          : await this.accountingPosting.postRepShortageCashCollection(
+              trx,
+              id,
+              {
+                amount,
+                entryType,
+                branchId: shift.branch_id ? Number(shift.branch_id) : null,
+                locationId: shift.location_id ? Number(shift.location_id) : null,
+                repId: item.rep_id ? Number(item.rep_id) : null,
+              },
+              authContext,
+            );
 
         const rep = item.rep_id
           ? await trxAny
@@ -376,7 +488,7 @@ export class SettleRepFinancialItemSlice {
               .where('tenant_id', '=', tenantId)
               .executeTakeFirst()
           : null;
-        await this.insertRepShortageCashRow(trxAny, {
+        const cashRowParams = {
           tenantId,
           accountId,
           settlementItemId: id,
@@ -384,7 +496,12 @@ export class SettleRepFinancialItemSlice {
           amount,
           shift,
           createdBy: actorUserId,
-        });
+        };
+        if (isReimbursementPayout) {
+          await this.insertRepReimbursementCashRow(trxAny, cashRowParams);
+        } else {
+          await this.insertRepShortageCashRow(trxAny, cashRowParams);
+        }
 
         // Deterministic voucher: the settlement item id is the sequence, so a
         // retried settle can never mint a second voucher number for one item.

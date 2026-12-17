@@ -29,6 +29,11 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { type RecordVanSuspicionParams } from './van-fraud-radar.service';
 import { resolveCashVanSalePaidDisplay } from '../../../common/utils/cash-van-sale-paid.util';
+import {
+  getCustomerPackagingBalance,
+  getTripPackagingMovements,
+  type VanPackagingReadsDeps,
+} from './van-packaging-reads.helper';
 
 export type VanExpensesPackagingCustomersDeps = {
   db: Kysely<Database>;
@@ -104,61 +109,127 @@ export class VanExpensesPackagingCustomersService {
       throw new AppError('مبلغ المصروف يجب أن يكون أكبر من الصفر', 'INVALID_EXPENSE_AMOUNT', 400);
     }
 
-    const trip = await this.anyDb
-      .selectFrom('van_sales_trips')
-      .select(['id', 'status'])
-      .where('id', '=', payload.tripId)
-      .where('tenant_id', '=', tenantId)
-      .where('rep_id', '=', repId)
-      .executeTakeFirst();
+    // P1-36: the expense insert is atomic against trip settlement.
+    // The trip row is locked FOR UPDATE (scoped tenant + rep) inside
+    // the transaction and its status re-checked on the locked row
+    // before the insert, so a settleTrip racing this call either
+    // commits first (this read then sees 'settled' and refuses) or
+    // waits for this expense and settles including it. Before this,
+    // the status check and the insert were separate pool statements
+    // and an expense could land on a just-settled trip, changing the
+    // expected cash after custody was closed. Every read below runs
+    // on the transaction handle (a pool read inside the open
+    // transaction deadlocks on PGlite's single connection). The
+    // governance rejection and the audit row are written AFTER the
+    // transaction: the suspicion event must survive the refusal, and
+    // the audit log writes on its own handle.
+    type ExpenseOutcome =
+      | { kind: 'recorded'; expenseId: number; totalTripExpenses: number; approvedSupervisorName?: string }
+      | {
+          kind: 'governance_rejected';
+          governance: ReturnType<typeof evaluateTripExpenseGovernance>;
+          existingTripExpenses: number;
+        };
+    const outcome: ExpenseOutcome = await this.db.transaction().execute(async (trx): Promise<ExpenseOutcome> => {
+      const trxAny = trx as any;
+      const trip = await trxAny
+        .selectFrom('van_sales_trips')
+        .select(['id', 'status'])
+        .where('id', '=', payload.tripId)
+        .where('tenant_id', '=', tenantId)
+        .where('rep_id', '=', repId)
+        .forUpdate()
+        .executeTakeFirst();
 
-    if (!trip || trip.status !== 'open') {
-      throw new AppError('لا يمكن تسجيل مصروفات على رحلة مغلقة أو غير موجودة', 'INVALID_TRIP', 400);
-    }
+      if (!trip || trip.status !== 'open') {
+        throw new AppError('لا يمكن تسجيل مصروفات على رحلة مغلقة أو غير موجودة', 'INVALID_TRIP', 400);
+      }
 
-    const existingSumRow = await this.anyDb
-      .selectFrom('van_trip_expenses')
-      .select(sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('totalExpenses'))
-      .where('trip_id', '=', payload.tripId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
-    const existingTripExpenses = Number(existingSumRow?.totalExpenses || 0);
+      const existingSumRow = await trxAny
+        .selectFrom('van_trip_expenses')
+        .select(sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('totalExpenses'))
+        .where('trip_id', '=', payload.tripId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      const existingTripExpenses = Number(existingSumRow?.totalExpenses || 0);
 
-    let supervisorApproved = false;
-    let approvedSupervisorId: number | undefined = undefined;
-    let approvedSupervisorName: string | undefined = undefined;
+      let supervisorApproved = false;
+      let approvedSupervisorId: number | undefined = undefined;
+      let approvedSupervisorName: string | undefined = undefined;
 
-    if (payload.supervisorOverridePin) {
-      const pinCheck = await this.verifySupervisorPin(
-        tenantId,
-        payload.supervisorOverridePin,
-        repId,
-        undefined,
-        accountId,
-      );
-      supervisorApproved = pinCheck.approved;
-      approvedSupervisorId = pinCheck.supervisorId;
-      approvedSupervisorName = pinCheck.supervisorName;
-    }
+      if (payload.supervisorOverridePin) {
+        const pinCheck = await this.verifySupervisorPin(
+          tenantId,
+          payload.supervisorOverridePin,
+          repId,
+          trxAny,
+          accountId,
+        );
+        supervisorApproved = pinCheck.approved;
+        approvedSupervisorId = pinCheck.supervisorId;
+        approvedSupervisorName = pinCheck.supervisorName;
+      }
 
-    // Book digits resolved once (D4) and passed to the governance engine.
-    const expenseDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
-    const governance = evaluateTripExpenseGovernance({
-      moneyDigits: expenseDigits,
-      expenseType: payload.expenseType || 'other',
-      amount: Number(payload.amount),
-      notes: payload.notes,
-      existingTripExpenses,
-      supervisorOverride: supervisorApproved
-        ? {
-            approved: true,
-            supervisorId: approvedSupervisorId,
-            supervisorName: approvedSupervisorName,
-          }
-        : undefined,
+      // Book digits resolved once (D4) and passed to the governance engine.
+      const expenseDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trxAny, tenantId));
+      const governance = evaluateTripExpenseGovernance({
+        moneyDigits: expenseDigits,
+        expenseType: payload.expenseType || 'other',
+        amount: Number(payload.amount),
+        notes: payload.notes,
+        existingTripExpenses,
+        supervisorOverride: supervisorApproved
+          ? {
+              approved: true,
+              supervisorId: approvedSupervisorId,
+              supervisorName: approvedSupervisorName,
+            }
+          : undefined,
+      });
+
+      if (!governance.allowed) {
+        // No writes in this transaction; the caller records the
+        // suspicion event after commit so it survives the refusal.
+        return { kind: 'governance_rejected', governance, existingTripExpenses };
+      }
+
+      const createdByUserId = approvedSupervisorId ?? (authContext?.userId ? Number(authContext.userId) : null);
+      const finalNotes = approvedSupervisorName
+        ? `${String(payload.notes || '').trim()} [اعتماد مشرف: ${approvedSupervisorName}]`
+        : String(payload.notes || '').trim() || null;
+
+      const [inserted] = await trxAny
+        .insertInto('van_trip_expenses')
+        .values({
+          tenant_id: tenantId,
+          account_id: accountId,
+          trip_id: payload.tripId,
+          expense_type: payload.expenseType || 'other',
+          amount: Number(payload.amount),
+          notes: finalNotes,
+          receipt_photo_url: payload.receiptPhotoUrl || null,
+          created_by_user_id: createdByUserId,
+        })
+        .returning(['id'])
+        .execute();
+
+      const sumRow = await trxAny
+        .selectFrom('van_trip_expenses')
+        .select(sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('totalExpenses'))
+        .where('trip_id', '=', payload.tripId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+
+      return {
+        kind: 'recorded',
+        expenseId: Number(inserted.id),
+        totalTripExpenses: Number(sumRow?.totalExpenses || 0),
+        approvedSupervisorName,
+      };
     });
 
-    if (!governance.allowed) {
+    if (outcome.kind === 'governance_rejected') {
+      const { governance, existingTripExpenses } = outcome;
       await this.recordSuspicionEvent({
         tenantId,
         accountId,
@@ -192,33 +263,6 @@ export class VanExpensesPackagingCustomersService {
       );
     }
 
-    const createdByUserId = approvedSupervisorId ?? (authContext?.userId ? Number(authContext.userId) : null);
-    const finalNotes = approvedSupervisorName
-      ? `${String(payload.notes || '').trim()} [اعتماد مشرف: ${approvedSupervisorName}]`
-      : String(payload.notes || '').trim() || null;
-
-    const [inserted] = await this.anyDb
-      .insertInto('van_trip_expenses')
-      .values({
-        tenant_id: tenantId,
-        account_id: accountId,
-        trip_id: payload.tripId,
-        expense_type: payload.expenseType || 'other',
-        amount: Number(payload.amount),
-        notes: finalNotes,
-        receipt_photo_url: payload.receiptPhotoUrl || null,
-        created_by_user_id: createdByUserId,
-      })
-      .returning(['id'])
-      .execute();
-
-    const sumRow = await this.anyDb
-      .selectFrom('van_trip_expenses')
-      .select(sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('totalExpenses'))
-      .where('trip_id', '=', payload.tripId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
-
     // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): one audit row per
     // trip expense, naming the rep who recorded it (his linked login;
     // a named session caller wins when one exists). A supervisor-PIN
@@ -234,7 +278,7 @@ export class VanExpensesPackagingCustomersService {
       );
       await this.audit.log(
         'مصروف رحلة توزيع',
-        `سجّل المندوب ${auditActor.repName} (#${Number(repId)}) مصروف ${payload.expenseType} بقيمة ${Number(payload.amount)} على الرحلة #${Number(payload.tripId)} (إجمالي مصروفات الرحلة ${Number(sumRow?.totalExpenses || 0)})${approvedSupervisorName ? ` — باعتماد المشرف ${approvedSupervisorName}` : ''}`,
+        `سجّل المندوب ${auditActor.repName} (#${Number(repId)}) مصروف ${payload.expenseType} بقيمة ${Number(payload.amount)} على الرحلة #${Number(payload.tripId)} (إجمالي مصروفات الرحلة ${outcome.totalTripExpenses})${outcome.approvedSupervisorName ? ` — باعتماد المشرف ${outcome.approvedSupervisorName}` : ''}`,
         { userId: auditActor.userId, tenantId, accountId },
         { eventCode: AUDIT_EVENT_CODES.VAN_TRIP_EXPENSE },
       );
@@ -242,8 +286,8 @@ export class VanExpensesPackagingCustomersService {
 
     return {
       ok: true,
-      expenseId: Number(inserted.id),
-      totalTripExpenses: Number(sumRow?.totalExpenses || 0),
+      expenseId: outcome.expenseId,
+      totalTripExpenses: outcome.totalTripExpenses,
     };
   }
 
@@ -351,73 +395,20 @@ export class VanExpensesPackagingCustomersService {
     };
   }
 
-  /**
-   * Retrieves packaging movements for a van trip.
-   */
   async getTripPackagingMovements(tripId: number, tenantId: string, repId?: number) {
-    if (repId != null) {
-      await this.assertTripOwnedByRep(tenantId, tripId, repId);
-    }
-    const rows = await this.anyDb
-      .selectFrom('van_trip_packaging_movements as pm')
-      .leftJoin('customers as c', 'c.id', 'pm.customer_id')
-      .select([
-        'pm.id',
-        'pm.package_type as packageType',
-        'pm.delivered_qty as deliveredQty',
-        'pm.returned_qty as returnedQty',
-        'pm.notes',
-        'pm.created_at as createdAt',
-        'c.id as customerId',
-        'c.name as customerName',
-      ])
-      .where('pm.trip_id', '=', tripId)
-      .where('pm.tenant_id', '=', tenantId)
-      .orderBy('pm.created_at', 'desc')
-      .execute();
-
-    return rows.map((r: any) => ({
-      id: Number(r.id),
-      packageType: r.packageType,
-      deliveredQty: Number(r.deliveredQty || 0),
-      returnedQty: Number(r.returnedQty || 0),
-      netBalance: Number(r.deliveredQty || 0) - Number(r.returnedQty || 0),
-      notes: r.notes || '',
-      createdAt: r.createdAt,
-      customerId: r.customerId ? Number(r.customerId) : null,
-      customerName: r.customerName || null,
-    }));
+    return getTripPackagingMovements(this.packagingReadsDeps(), tripId, tenantId, repId);
   }
 
-  /**
-   * Retrieves customer returnable packaging balance summary across all trips.
-   *
-   * INV-DRIVER-PORTAL-REP-SCOPED-READS-FOLLOWUP: the driver-portal read is
-   * scoped through the same assertRepServedCustomer predicate C1 used for
-   * the other customer reads. Staff callers pass no repId and skip the check.
-   */
   async getCustomerPackagingBalance(customerId: number, tenantId: string, repId?: number) {
-    if (repId != null) {
-      await this.assertRepServedCustomer(tenantId, repId, customerId);
-    }
-    const rows = await this.anyDb
-      .selectFrom('van_trip_packaging_movements')
-      .select([
-        'package_type as packageType',
-        sql<number>`cast(coalesce(sum(delivered_qty), 0) as numeric)`.as('totalDelivered'),
-        sql<number>`cast(coalesce(sum(returned_qty), 0) as numeric)`.as('totalReturned'),
-      ])
-      .where('customer_id', '=', customerId)
-      .where('tenant_id', '=', tenantId)
-      .groupBy('package_type')
-      .execute();
+    return getCustomerPackagingBalance(this.packagingReadsDeps(), customerId, tenantId, repId);
+  }
 
-    return rows.map((r: any) => ({
-      packageType: r.packageType,
-      totalDelivered: Number(r.totalDelivered || 0),
-      totalReturned: Number(r.totalReturned || 0),
-      netOwedToCompany: Number(r.totalDelivered || 0) - Number(r.totalReturned || 0),
-    }));
+  private packagingReadsDeps(): VanPackagingReadsDeps {
+    return {
+      db: this.anyDb,
+      assertTripOwnedByRep: this.assertTripOwnedByRep,
+      assertRepServedCustomer: this.assertRepServedCustomer,
+    };
   }
 
   /**

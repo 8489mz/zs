@@ -29,6 +29,7 @@ import { computeCashDrawerVariance } from '../../../cash-drawer/helpers/cash-dra
 import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import type { VanTripLifecycleDeps } from './van-trip-types';
 import { resolveSettlementBranchId, type SettlementHelpersService } from './settlement-helpers.service';
+import { finishActiveVisitOnSettlement, updateSettledVehicleOdometer } from './settle-trip-side-effects.helper';
 
 @Injectable()
 export class SettleTripService {
@@ -107,6 +108,7 @@ export class SettleTripService {
     dailySplit?: Array<{ businessDay: string; due: number; countedCash: number; remittedCash: number }>;
     tripExpenses?: number;
     variance: number;
+    expenseReimbursementDue?: number;
     stockVarianceAmount: number;
     stockOverageAmount?: number;
     unloadedItemsCount: number;
@@ -298,6 +300,13 @@ export class SettleTripService {
     let grossCashCollected = 0;
     let expectedCash = 0;
     let cashVariance = 0;
+    // P1-33: the three-way split of the cash difference. When trip
+    // expenses exceed collected cash, expectedCash is negative and
+    // the shortfall is owed TO the rep — it is neither a shortage
+    // charged to him nor an overage gain for the company.
+    let expenseReimbursementDue = 0;
+    let cashShortageAmount = 0;
+    let cashOverageAmount = 0;
     let bookDigits: MoneyDigits = 2;
     let lockedTripTotals: any = null;
     const countedCash = Number(payload.countedCash || 0);
@@ -377,6 +386,9 @@ export class SettleTripService {
       lockedTripTotals = lockedTrip;
       expectedCash = roundMoney(grossCashCollected - totalTripExpenses, bookDigits);
       cashVariance = computeCashDrawerVariance(countedCash, expectedCash, bookDigits);
+      expenseReimbursementDue = roundMoney(Math.max(0, -expectedCash), bookDigits);
+      cashShortageAmount = roundMoney(Math.max(0, Math.max(expectedCash, 0) - countedCash), bookDigits);
+      cashOverageAmount = roundMoney(Math.max(0, countedCash - Math.max(expectedCash, 0)), bookDigits);
 
       // INV-VAN-DAILY-SPLIT-SETTLEMENT: per-day buckets, computed
       // inside the transaction from locked rows (F3) — never from an
@@ -662,18 +674,7 @@ export class SettleTripService {
         }
       }
 
-      // 5. Update vehicle current odometer if vehicle was tracked
-      if (lockedTrip.vehicle_id && effectiveEndOdometer !== undefined) {
-        await trxAny
-          .updateTable('fleet_vehicles')
-          .set({
-            current_odometer: effectiveEndOdometer,
-            updated_at: sql`NOW()`,
-          })
-          .where('id', '=', Number(lockedTrip.vehicle_id))
-          .where('tenant_id', '=', tenantId)
-          .execute();
-      }
+      await updateSettledVehicleOdometer(trxAny, tenantId, lockedTrip.vehicle_id, effectiveEndOdometer);
 
       // 6. Update trip status to settled
       // INV-VAN-DAILY-SPLIT-SETTLEMENT: stamp a legacy trip's day
@@ -747,7 +748,15 @@ export class SettleTripService {
       // the old fixed 0.01 gate dropped real fils variances on
       // 3-decimal tenants. The 0.5 suspicion gate below is a currency
       // materiality policy and is deliberately unchanged.
-      if (cashVariance < 0) {
+      // P1-33: ledger rows follow the same three-way split as the
+      // journal. The old sign-of-variance branch recorded a
+      // negative-expected trip (expenses > collected, counted 0) as
+      // a settled cash_overage — company gain — when the money was
+      // the rep's own. Now: shortage (pending, charged to the rep),
+      // genuine overage above a non-negative expectation (settled,
+      // company gain), and expense reimbursement due (pending, owed
+      // TO the rep, Cr 1160 in the settlement journal).
+      if (cashShortageAmount > 0) {
         await trxAny
           .insertInto('van_rep_financial_settlements')
           .values({
@@ -756,14 +765,15 @@ export class SettleTripService {
             rep_id: repId,
             trip_id: payload.tripId,
             entry_type: 'cash_shortage',
-            amount: Math.abs(cashVariance),
+            amount: cashShortageAmount,
             status: 'pending',
             notes: `عجز كاش تصفية رحلة #${payload.tripId} (متوقع ${expectedCash} - مسلّم ${countedCash})`,
             created_at: sql`NOW()`,
             updated_at: sql`NOW()`,
           })
           .execute();
-      } else if (cashVariance > 0) {
+      }
+      if (cashOverageAmount > 0) {
         await trxAny
           .insertInto('van_rep_financial_settlements')
           .values({
@@ -772,12 +782,29 @@ export class SettleTripService {
             rep_id: repId,
             trip_id: payload.tripId,
             entry_type: 'cash_overage',
-            amount: cashVariance,
+            amount: cashOverageAmount,
             status: 'settled',
             settled_at: sql`NOW()`,
             settled_by: actorUserId || null,
             settlement_method: 'cash',
             notes: `فائض كاش تصفية رحلة #${payload.tripId} (متوقع ${expectedCash} - مسلّم ${countedCash})`,
+            created_at: sql`NOW()`,
+            updated_at: sql`NOW()`,
+          })
+          .execute();
+      }
+      if (expenseReimbursementDue > 0) {
+        await trxAny
+          .insertInto('van_rep_financial_settlements')
+          .values({
+            tenant_id: tenantId,
+            account_id: accountId,
+            rep_id: repId,
+            trip_id: payload.tripId,
+            entry_type: 'expense_reimbursement_due',
+            amount: expenseReimbursementDue,
+            status: 'pending',
+            notes: `مستحق للمندوب: مصروفات رحلة #${payload.tripId} تجاوزت المحصّل (محصّل ${grossCashCollected} - مصروفات ${totalTripExpenses})`,
             created_at: sql`NOW()`,
             updated_at: sql`NOW()`,
           })
@@ -833,46 +860,13 @@ export class SettleTripService {
           .execute();
       }
 
-      // Auto-record / finish any ongoing active customer visit upon settlement
-      if (payload.activeVisitCustomerId) {
-        const custId = Number(payload.activeVisitCustomerId);
-        if (custId > 0) {
-          const existingVisit = await trxAny
-            .selectFrom('van_field_visits')
-            .select(['id'])
-            .where('trip_id', '=', payload.tripId)
-            .where('customer_id', '=', custId)
-            .where('tenant_id', '=', tenantId)
-            .executeTakeFirst();
-
-          if (!existingVisit) {
-            const custSale = await trxAny
-              .selectFrom('sales')
-              .select(['id'])
-              .where('van_trip_id', '=', payload.tripId)
-              .where('customer_id', '=', custId)
-              .where('tenant_id', '=', tenantId)
-              .executeTakeFirst();
-
-            await trxAny
-              .insertInto('van_field_visits')
-              .values({
-                tenant_id: tenantId,
-                account_id: accountId,
-                trip_id: payload.tripId,
-                rep_id: repId,
-                customer_id: custId,
-                visit_type: custSale?.id ? 'positive' : 'negative',
-                sale_id: custSale?.id ? Number(custSale.id) : null,
-                negative_reason: custSale?.id ? null : 'other',
-                notes: 'تم إنهاء وتوثيق الزيارة تلقائياً عند تصفية وإغلاق اليومية',
-                visited_at: sql`NOW()`,
-                created_at: sql`NOW()`,
-              })
-              .execute();
-          }
-        }
-      }
+      await finishActiveVisitOnSettlement(trxAny, {
+        tenantId,
+        accountId,
+        repId,
+        tripId: payload.tripId,
+        activeVisitCustomerId: payload.activeVisitCustomerId,
+      });
 
       // 7. General Ledger Double-Entry Postings
       const branchId = await resolveSettlementBranchId(
@@ -1035,8 +1029,7 @@ export class SettleTripService {
       }
     });
 
-    if (cashVariance < -0.5 || totalStockVarianceCost > 0.5) {
-      const cashShortageAmount = cashVariance < 0 ? Math.abs(cashVariance) : 0;
+    if (cashShortageAmount > 0.5 || totalStockVarianceCost > 0.5) {
       const totalShortage = roundMoney(cashShortageAmount + totalStockVarianceCost, bookDigits);
       await this.recordSuspicionEvent({
         tenantId,
@@ -1080,6 +1073,7 @@ export class SettleTripService {
       dailySplit: settleDailySplit,
       tripExpenses: totalTripExpenses,
       variance: cashVariance,
+      expenseReimbursementDue,
       stockVarianceAmount: totalStockVarianceCost,
       stockOverageAmount: totalStockOverageCost,
       unloadedItemsCount,

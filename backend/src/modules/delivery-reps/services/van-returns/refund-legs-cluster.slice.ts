@@ -58,6 +58,266 @@ export function computeEffectiveSaleLineNetUnit(
   return roundMoney(Math.max(0, effectiveLineTotal) / soldQty, moneyDigits);
 }
 
+/**
+ * Package 2 slice A shared guards (P0-04/P0-05/P0-06/P1-01/P1-37):
+ * the field-return submit/approve slices and the damaged-swap
+ * submit/approve slices all resolve lines, damaged locations, and
+ * trip custody through these helpers so the rules cannot drift
+ * between entry points.
+ */
+export const DAMAGED_RETURN_REASONS = ['damaged', 'expired', 'manufacturing_defect'] as const;
+
+export function isDamagedReturnReason(reason: unknown): boolean {
+  return (DAMAGED_RETURN_REASONS as readonly string[]).includes(String(reason || ''));
+}
+
+/**
+ * P0-06: a damaged / expired / manufacturing-defect unit must NEVER
+ * land back in sellable van stock. Resolution order: an ACTIVE
+ * damaged location on the van location's branch first, then any
+ * active damaged location (central/warehouse) by id. Returns null
+ * when the tenant has no active damaged location at all — callers
+ * fail closed with a clear 400 instead of falling back to sellable.
+ */
+export async function resolveDamagedLocationId(
+  q: any,
+  tenantId: string,
+  vanBranchId: number | null,
+  excludeLocationId?: number | null,
+): Promise<number | null> {
+  let query = q
+    .selectFrom('stock_locations')
+    .select(['id', 'branch_id'])
+    .where('tenant_id', '=', tenantId)
+    .where('location_type', '=', 'damaged')
+    .where(sql<boolean>`coalesce(is_active, true) = true`);
+  if (excludeLocationId != null && Number(excludeLocationId) > 0) {
+    query = query.where('id', '!=', Number(excludeLocationId));
+  }
+  const rows = await query.orderBy('id', 'asc').execute();
+  if (!rows.length) return null;
+  if (vanBranchId != null) {
+    const branchMatch = rows.find((row: any) => Number(row.branch_id || 0) === Number(vanBranchId));
+    if (branchMatch) return Number(branchMatch.id);
+  }
+  return Number(rows[0].id);
+}
+
+export async function requireDamagedLocationId(
+  q: any,
+  tenantId: string,
+  vanBranchId: number | null,
+  excludeLocationId?: number | null,
+): Promise<number> {
+  const locationId = await resolveDamagedLocationId(q, tenantId, vanBranchId, excludeLocationId);
+  if (locationId == null) {
+    throw new AppError(
+      'لا يوجد موقع تالف مفعّل لهذا النشاط — سجّل موقع مخزون تالف (على فرع الفان أو مركزياً) قبل إتمام العملية حتى لا يعود التالف مخزوناً قابلاً للبيع',
+      'DAMAGED_LOCATION_REQUIRED',
+      400,
+    );
+  }
+  return locationId;
+}
+
+/**
+ * P0-04/P0-05: resolve every requested return item to its original
+ * sale line and AGGREGATE the requested quantity per sale line
+ * before any remaining-quantity check, so repeating the same line
+ * inside one request cannot exceed the sold quantity. A supplied
+ * saleItemId must exist on the sale AND its product_id must equal
+ * the requested productId (400 on mismatch — restock/COGS always
+ * use the line's own product). Without saleItemId the product must
+ * appear on exactly one sale line, mirroring the ordinary
+ * /returns rule (SALE_ITEM_ID_REQUIRED when ambiguous).
+ */
+export function aggregateFieldReturnLines(
+  items: Array<{ productId: number; qty: number; saleItemId?: number | null }>,
+  saleLines: any[],
+): { lineByItem: Map<any, any>; qtyBySaleItemId: Map<number, number> } {
+  const lineByItem = new Map<any, any>();
+  const qtyBySaleItemId = new Map<number, number>();
+  for (const item of items) {
+    const productId = Number(item.productId);
+    let line: any;
+    if (item.saleItemId != null && Number(item.saleItemId) > 0) {
+      line = saleLines.find((sl: any) => Number(sl.id) === Number(item.saleItemId));
+      if (!line) {
+        throw new AppError(
+          `سطر الفاتورة #${Number(item.saleItemId)} غير موجود في الفاتورة الأصلية`,
+          'ITEM_NOT_IN_SALE',
+          400,
+        );
+      }
+      if (Number(line.product_id) !== productId) {
+        throw new AppError(
+          `الصنف المرسل (#${productId}) لا يطابق صنف سطر الفاتورة #${Number(line.id)} (الصنف الفعلي #${Number(line.product_id)}) — لا يمكن رد صنف مختلف على سطر فاتورة`,
+          'RETURN_ITEM_PRODUCT_MISMATCH',
+          400,
+        );
+      }
+    } else {
+      const candidates = saleLines.filter((sl: any) => Number(sl.product_id) === productId);
+      if (!candidates.length) {
+        throw new AppError(`الصنف #${productId} لم يتم العثور عليه في الفاتورة الأصلية`, 'ITEM_NOT_IN_SALE', 400);
+      }
+      if (candidates.length > 1) {
+        throw new AppError('حدد سطر الفاتورة الأصلي للصنف المتكرر', 'SALE_ITEM_ID_REQUIRED', 400);
+      }
+      line = candidates[0];
+    }
+    lineByItem.set(item, line);
+    qtyBySaleItemId.set(Number(line.id), (qtyBySaleItemId.get(Number(line.id)) || 0) + Number(item.qty || 0));
+  }
+  return { lineByItem, qtyBySaleItemId };
+}
+
+/**
+ * P1-01/P1-37: the cash actually available in the rep's trip
+ * custody. trip.cash_collected is ALREADY net of approved cash
+ * refunds (approval decrements it while cash_refunds increments),
+ * so availability subtracts only the recorded trip expenses —
+ * cash_refunds must NOT be subtracted a second time. This is the
+ * same expected-cash basis settlement uses
+ * (cash_collected - expenses).
+ */
+export async function tripAvailableCash(
+  q: any,
+  tenantId: string,
+  tripId: number,
+  cashCollected: unknown,
+  moneyDigits: MoneyDigits,
+): Promise<{ available: number; expenses: number }> {
+  let expenses = 0;
+  try {
+    const reg = await sql<{ tbl: string | null }>`select to_regclass('public.van_trip_expenses')::text as tbl`.execute(q);
+    if (reg.rows?.[0]?.tbl) {
+      const row = await q
+        .selectFrom('van_trip_expenses')
+        .select(sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('total'))
+        .where('trip_id', '=', Number(tripId))
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      expenses = roundMoney(Number(row?.total || 0), moneyDigits);
+    }
+  } catch {
+    expenses = 0;
+  }
+  return {
+    available: roundMoney(Number(cashCollected || 0) - expenses, moneyDigits),
+    expenses,
+  };
+}
+
+/**
+ * P1-02 damaged-swap linkage: a swap must name its customer AND
+ * the original sale. Validates, inside the caller's transaction:
+ * the customer exists in this tenant, the sale exists in this
+ * tenant and belongs to that customer and is posted, the damaged
+ * product actually appears on the sale lines, and the damaged
+ * quantity (pieces) does not exceed the sold pieces minus prior
+ * pending/approved swaps against the same sale + product.
+ * Returns the frozen per-piece cost of the damaged unit from the
+ * sale lines (cost_price is per sale unit; divided by each line's
+ * unit_multiplier, value-weighted across lines) — the basis the
+ * quarantine journal books (P1-03).
+ */
+export async function validateDamagedSwapLinkage(
+  q: any,
+  tenantId: string,
+  params: {
+    customerId: number;
+    saleId: number;
+    damagedProductId: number;
+    damagedQty: number;
+    excludeSwapId?: number | null;
+  },
+): Promise<{ soldPieces: number; priorSwapQty: number; frozenUnitCostPerPiece: number }> {
+  const customer = await q
+    .selectFrom('customers')
+    .select(['id'])
+    .where('id', '=', Number(params.customerId))
+    .where('tenant_id', '=', tenantId)
+    .executeTakeFirst();
+  if (!customer) throw new AppError('العميل غير موجود', 'CUSTOMER_NOT_FOUND', 404);
+
+  const sale = await q
+    .selectFrom('sales')
+    .select(['id', 'customer_id', 'status'])
+    .where('id', '=', Number(params.saleId))
+    .where('tenant_id', '=', tenantId)
+    .executeTakeFirst();
+  if (!sale) throw new AppError('الفاتورة الأصلية غير موجودة', 'SALE_NOT_FOUND', 404);
+  if (Number(sale.customer_id) !== Number(params.customerId)) {
+    throw new AppError('الفاتورة المحددة لا تخص هذا العميل', 'SWAP_SALE_CUSTOMER_MISMATCH', 400);
+  }
+  if (sale.status !== 'posted') {
+    throw new AppError('الفاتورة الأصلية غير مرحّلة أو تم إلغاؤها', 'SWAP_SALE_NOT_POSTED', 400);
+  }
+
+  const lines = await q
+    .selectFrom('sale_items')
+    .select(['id', 'product_id', 'qty', 'unit_multiplier', 'cost_price'])
+    .where('sale_id', '=', Number(params.saleId))
+    .where('tenant_id', '=', tenantId)
+    .where('product_id', '=', Number(params.damagedProductId))
+    .execute();
+  if (!lines.length) {
+    throw new AppError(
+      `الصنف التالف #${Number(params.damagedProductId)} لم يتم العثور عليه في الفاتورة الأصلية`,
+      'SWAP_PRODUCT_NOT_ON_SALE',
+      400,
+    );
+  }
+  let soldPieces = 0;
+  let frozenValue = 0;
+  for (const line of lines) {
+    const rawMultiplier = Number(line.unit_multiplier ?? 1);
+    const multiplier = Number.isFinite(rawMultiplier) && rawMultiplier > 0 ? rawMultiplier : 1;
+    const pieces = Number(line.qty || 0) * multiplier;
+    if (line.cost_price == null || !Number.isFinite(Number(line.cost_price)) || Number(line.cost_price) < 0) {
+      throw new AppError(
+        'تكلفة الصنف التالف المجمّدة في الفاتورة الأصلية غير صالحة — لا يمكن تسجيل الاستبدال بدون تكلفة موثقة',
+        'SWAP_FROZEN_COST_INVALID',
+        400,
+      );
+    }
+    soldPieces += pieces;
+    frozenValue += Number(line.qty || 0) * Number(line.cost_price);
+  }
+  soldPieces = Number(soldPieces.toFixed(3));
+
+  const priorRows = await q
+    .selectFrom('van_damaged_swaps')
+    .select(['id', 'damaged_qty'])
+    .where('sale_id', '=', Number(params.saleId))
+    .where('tenant_id', '=', tenantId)
+    .where('damaged_product_id', '=', Number(params.damagedProductId))
+    .where(sql<boolean>`status in ('approved', 'pending_approval')`)
+    .execute();
+  let priorSwapQty = 0;
+  for (const row of priorRows) {
+    if (params.excludeSwapId != null && Number(row.id) === Number(params.excludeSwapId)) continue;
+    priorSwapQty += Number(row.damaged_qty || 0);
+  }
+  priorSwapQty = Number(priorSwapQty.toFixed(3));
+
+  const remaining = Number((soldPieces - priorSwapQty).toFixed(3));
+  if (Number(params.damagedQty) > remaining + 0.001) {
+    throw new AppError(
+      `كمية التالف المطلوب استبدالها (${params.damagedQty}) تتجاوز المتبقي من الفاتورة الأصلية (${Math.max(0, remaining)}) — بيع ${soldPieces}، مستبدل سابقاً ${priorSwapQty}`,
+      'SWAP_QTY_EXCEEDS_SOLD',
+      400,
+    );
+  }
+
+  return {
+    soldPieces,
+    priorSwapQty,
+    frozenUnitCostPerPiece: soldPieces > 0 ? Number((frozenValue / soldPieces).toFixed(6)) : 0,
+  };
+}
+
 export class RefundLegsClusterSlice {
   constructor() {}
 
@@ -94,7 +354,7 @@ export class RefundLegsClusterSlice {
       excludeReturnId?: number | null;
       priorReturns?: Array<{ id?: unknown; refund_method?: string | null; total_amount?: unknown }> | null;
     } = {},
-  ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number }> {
+  ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining: number }> {
     const paymentMethod = String(sale.payment_type || '').trim();
     const knownMethods = ['cash', 'credit', 'card', 'split', 'instapay', 'vodafone_cash'];
     if (!knownMethods.includes(paymentMethod)) {
@@ -123,9 +383,15 @@ export class RefundLegsClusterSlice {
     }
     let priorCash = 0;
     let priorCredit = 0;
+    // P0-07: every prior refund also consumes the invoice's total
+    // refundable cap (net invoice total minus all prior refunds),
+    // whatever tender it used — a store-credit or card refund must
+    // shrink what a later field return may pay out in cash.
+    let priorTotalAll = 0;
     for (const row of prior || []) {
       if (opts.excludeReturnId != null && Number(row.id) === Number(opts.excludeReturnId)) continue;
       const amount = roundMoney(Number(row.total_amount || 0), moneyDigits);
+      priorTotalAll += amount;
       const method = String(row.refund_method || '').trim();
       if (method === 'cash') priorCash += amount;
       else if (method === 'credit') priorCredit += amount;
@@ -144,6 +410,11 @@ export class RefundLegsClusterSlice {
 
     // Also subtract prior standard /returns documents on this same sale so a customer
     // cannot refund the same leg through both /returns and van field returns.
+    // P0-07: consumption reads the document's refund_allocations
+    // tender split when present (mixed cash/card/store_credit/
+    // receivable), exactly the way the ordinary sale return reads
+    // its own history — a 'mixed' document previously consumed
+    // NEITHER leg here, so its cash share could be refunded twice.
     try {
       const rdReg = await sql<{
         tbl: string | null;
@@ -151,21 +422,56 @@ export class RefundLegsClusterSlice {
       if (rdReg.rows?.[0]?.tbl) {
         const priorStdReturns = await q
           .selectFrom('return_documents')
-          .select(['refund_method', 'total'])
+          .selectAll()
           .where('return_type', '=', 'sale')
           .where('invoice_id', '=', Number(sale.id))
           .where('tenant_id', '=', tenantId)
           .execute();
         for (const sr of priorStdReturns || []) {
-          const amt = roundMoney(Number(sr.total || 0), moneyDigits);
-          const rm = String(sr.refund_method || '').trim();
-          if (rm === 'cash') priorCash = roundMoney(priorCash + amt, moneyDigits);
-          else if (rm === 'receivable' || rm === 'credit') priorCredit = roundMoney(priorCredit + amt, moneyDigits);
+          const docTotal = roundMoney(Number(sr.total || 0), moneyDigits);
+          let allocations: Array<{ tender: string; amount: number }> | null = null;
+          if (sr.refund_allocations != null) {
+            const parsed: unknown =
+              typeof sr.refund_allocations === 'string' ? JSON.parse(sr.refund_allocations) : sr.refund_allocations;
+            if (Array.isArray(parsed)) {
+              allocations = parsed
+                .filter((entry: any) => entry && Number.isFinite(Number(entry.amount)))
+                .map((entry: any) => ({ tender: String(entry.tender || '').trim(), amount: Number(entry.amount) }));
+            }
+          }
+          if (allocations && allocations.length) {
+            let allocatedSum = 0;
+            for (const entry of allocations) {
+              const amt = roundMoney(entry.amount, moneyDigits);
+              allocatedSum += amt;
+              if (entry.tender === 'cash') priorCash = roundMoney(priorCash + amt, moneyDigits);
+              else if (entry.tender === 'receivable' || entry.tender === 'store_credit') {
+                priorCredit = roundMoney(priorCredit + amt, moneyDigits);
+              }
+              // 'card' consumes only the total cap below: the money
+              // settled to the bank and no field leg may re-pay it.
+            }
+            priorTotalAll += Math.max(docTotal, roundMoney(allocatedSum, moneyDigits));
+          } else {
+            priorTotalAll += docTotal;
+            const rm = String(sr.refund_method || '').trim();
+            if (String(sr.settlement_mode || '').trim() === 'store_credit' || rm === 'store_credit') {
+              priorCredit = roundMoney(priorCredit + docTotal, moneyDigits);
+            } else if (rm === 'cash') priorCash = roundMoney(priorCash + docTotal, moneyDigits);
+            else if (rm === 'receivable' || rm === 'credit') priorCredit = roundMoney(priorCredit + docTotal, moneyDigits);
+            else {
+              // 'mixed' with no readable allocation split (or an
+              // unknown method): fail closed against BOTH legs.
+              priorCash = roundMoney(priorCash + docTotal, moneyDigits);
+              priorCredit = roundMoney(priorCredit + docTotal, moneyDigits);
+            }
+          }
         }
       }
     } catch {
       // Minimal test schema without return_documents — skip cross-return check
     }
+    priorTotalAll = roundMoney(priorTotalAll, moneyDigits);
 
     let cashLeg = 0;
     let creditLeg = 0;
@@ -200,7 +506,13 @@ export class RefundLegsClusterSlice {
         }
         const netSaleTotal = Math.max(0, roundMoney(saleTotal - storeCreditUsed, moneyDigits));
         if (cashPaidFromRows !== null) {
-          cashLeg = Math.min(netSaleTotal, roundMoney(cashPaidFromRows + receivable, moneyDigits));
+          // P0-07: the cash leg is the cash ACTUALLY paid, nothing
+          // more. The old `cashPaidFromRows + receivable` added the
+          // unpaid remainder back in, so a partially-paid cash sale
+          // could refund cash that was never collected — the same
+          // cap the ordinary /returns path applies (net paid minus
+          // prior cash refunds).
+          cashLeg = Math.min(netSaleTotal, cashPaidFromRows);
         } else {
           const rawChannel = String(
             (sale as unknown as { payment_channel?: string | null }).payment_channel || '',
@@ -209,6 +521,11 @@ export class RefundLegsClusterSlice {
           cashLeg = isElectronicChannel ? 0 : netSaleTotal;
         }
       } else {
+        // Historical van cash sale with paid_amount = 0: the cash
+        // sits in the rep's custody by construction, so the whole
+        // receivable-shaped remainder is the cash leg. The total
+        // cap below still bounds the refund at the invoice net
+        // total minus every prior refund.
         cashLeg = receivable;
       }
     } else if (paymentMethod === 'credit') {
@@ -242,6 +559,10 @@ export class RefundLegsClusterSlice {
       paymentMethod,
       cashRemaining: Math.max(0, roundMoney(cashLeg - priorCash, moneyDigits)),
       creditRemaining: Math.max(0, roundMoney(creditLeg - priorCredit, moneyDigits)),
+      // P0-07 unified cap: no refund of any method may exceed the
+      // invoice net total minus ALL prior refunds (field + ordinary,
+      // every tender).
+      totalRemaining: Math.max(0, roundMoney(saleTotal - priorTotalAll, moneyDigits)),
     };
   }
 
@@ -253,7 +574,7 @@ export class RefundLegsClusterSlice {
    * sale's payment method and both remaining legs.
    */
   assertRefundMethodCoveredByLegs(
-    legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number },
+    legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
     refundMethod: 'credit' | 'cash',
     totalAmount: number,
     moneyDigits: MoneyDigits,
@@ -290,6 +611,17 @@ export class RefundLegsClusterSlice {
       throw new AppError(
         `المرتجع كائتمان بقيمة (${amount}) يتجاوز المديونية المتبقية من الفاتورة الأصلية (${saleLabel}): المتبقي الآجل (${creditRemaining}) والنقدي (${cashRemaining}) — لا يمكن خصم كائتمان من بيع نقدي`,
         'REFUND_METHOD_MISMATCH',
+        400,
+      );
+    }
+    // P0-07: the unified invoice cap — even a leg-covered refund
+    // may not push total refunds past the invoice net total. This
+    // is what stops a prior store-credit/card ordinary return from
+    // being paid out a second time through a field return.
+    if (legs.totalRemaining != null && amount > roundMoney(legs.totalRemaining, moneyDigits) + tolerance) {
+      throw new AppError(
+        `قيمة المرتجع (${amount}) تتجاوز المتبقي القابل للرد من إجمالي الفاتورة الأصلية بعد خصم المرتجعات السابقة (${roundMoney(legs.totalRemaining, moneyDigits)})`,
+        'REFUND_EXCEEDS_INVOICE_NET',
         400,
       );
     }

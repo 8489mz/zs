@@ -15,6 +15,7 @@ import { PostVanDamagedSwapSlice } from './van-and-delivery-posting/post-van-dam
 import { PostDeliveryRepSettlementSlice } from './van-and-delivery-posting/post-delivery-rep-settlement.slice';
 import { PostRepShortageCashCollectionSlice } from './van-and-delivery-posting/post-rep-shortage-cash-collection.slice';
 import { PostRepShortageWaiverSlice } from './van-and-delivery-posting/post-rep-shortage-waiver.slice';
+import { PostRepExpenseReimbursementSlice } from './van-and-delivery-posting/post-rep-expense-reimbursement.slice';
 import { PostVanTripSettlementSlice } from './van-and-delivery-posting/post-van-trip-settlement.slice';
 import { PostVanStockTransferSlice } from './van-and-delivery-posting/post-van-stock-transfer.slice';
 import { PostVanFieldCollectionSlice } from './van-and-delivery-posting/post-van-field-collection.slice';
@@ -109,6 +110,18 @@ export class VanAndDeliveryPostingService {
       resolveSystemAccountByCode: (queryable, tenantId, code) =>
         this.resolveSystemAccountByCode(queryable, tenantId, code),
       postDomainJournal: (queryable, params) => this.postDomainJournal(queryable, params),
+    }));
+  }
+
+  private postRepExpenseReimbursementSliceInstance?: PostRepExpenseReimbursementSlice;
+  private get postRepExpenseReimbursementSlice(): PostRepExpenseReimbursementSlice {
+    return (this.postRepExpenseReimbursementSliceInstance ??= new PostRepExpenseReimbursementSlice({
+      ensureTenantFoundation: (queryable, auth) => this.ensureTenantFoundation(queryable, auth),
+      resolveSystemAccountByCode: (queryable, tenantId, code) =>
+        this.resolveSystemAccountByCode(queryable, tenantId, code),
+      toMoney: (value, digits) => this.toMoney(value, digits),
+      postDomainJournal: (queryable, params) => this.postDomainJournal(queryable, params),
+      getTenantAccountingSettings: (queryable, tenantId) => this.getTenantAccountingSettings(queryable, tenantId),
     }));
   }
 
@@ -237,6 +250,7 @@ export class VanAndDeliveryPostingService {
     settlementItemId: number,
     params: {
       amount: number;
+      entryType?: 'cash_shortage' | 'stock_shortage' | 'expense_reimbursement_due';
       branchId: number | null;
       locationId: number | null;
       repId?: number | null;
@@ -246,6 +260,27 @@ export class VanAndDeliveryPostingService {
     auth: AuthContext,
   ): Promise<number> {
     return this.postRepShortageWaiverSlice.postRepShortageWaiver(queryable, settlementItemId, params, auth);
+  }
+
+  async postRepExpenseReimbursementPayout(
+    queryable: DbOrTx,
+    settlementItemId: number,
+    params: {
+      amount: number;
+      branchId: number | null;
+      locationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
+    },
+    auth: AuthContext,
+  ): Promise<number> {
+    return this.postRepExpenseReimbursementSlice.postRepExpenseReimbursementPayout(
+      queryable,
+      settlementItemId,
+      params,
+      auth,
+    );
   }
 
   async postVanTripSettlement(

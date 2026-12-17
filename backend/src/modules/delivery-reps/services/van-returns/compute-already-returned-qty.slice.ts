@@ -25,12 +25,44 @@ export class ComputeAlreadyReturnedQtyBySaleItemSlice {
       .where(sql<boolean>`status in ('approved', 'pending_approval')`)
       .execute();
 
+    // P0-04: a prior return recorded without saleItemId still
+    // consumed quantity. Attribute it to the sale line when the
+    // product appears on exactly one line of that sale (the only
+    // unambiguous case — new submissions require saleItemId for a
+    // repeated product); an ambiguous legacy row cannot be
+    // attributed and the aggregate check at submit/approve plus
+    // the refund-leg caps remain the backstop.
+    let uniqueLineBySaleProduct = new Map<string, number>();
+    try {
+      const saleLines = await this.anyDb
+        .selectFrom('sale_items')
+        .select(['id', 'sale_id', 'product_id'])
+        .where('sale_id', 'in', saleIds)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      const countBySaleProduct = new Map<string, number>();
+      for (const line of saleLines) {
+        const key = `${Number(line.sale_id)}:${Number(line.product_id)}`;
+        countBySaleProduct.set(key, (countBySaleProduct.get(key) || 0) + 1);
+        uniqueLineBySaleProduct.set(key, Number(line.id));
+      }
+      for (const [key, count] of countBySaleProduct) {
+        if (count !== 1) uniqueLineBySaleProduct.delete(key);
+      }
+    } catch {
+      uniqueLineBySaleProduct = new Map();
+    }
     for (const ret of existingReturns) {
       const parsedItems = typeof ret.items_json === 'string' ? JSON.parse(ret.items_json) : ret.items_json || [];
       for (const it of parsedItems) {
         if (it.saleItemId) {
           const sid = Number(it.saleItemId);
           returnedQtyBySaleItem.set(sid, (returnedQtyBySaleItem.get(sid) || 0) + Number(it.qty || 0));
+        } else if (it.productId) {
+          const sid = uniqueLineBySaleProduct.get(`${Number(ret.sale_id)}:${Number(it.productId)}`);
+          if (sid) {
+            returnedQtyBySaleItem.set(sid, (returnedQtyBySaleItem.get(sid) || 0) + Number(it.qty || 0));
+          }
         }
       }
     }

@@ -11,6 +11,9 @@ export type PayrollAccrualInput = {
   netPay: number;
   loanDeductions: number;
   assetRecoveryDeductions: number;
+  // P1-35: van shortage recovery (Cr 1160 rep custody). Optional
+  // for legacy callers; absent = 0.
+  vanShortageDeductions?: number;
   operationalDeductions: number;
   employeeInsurance: number;
   employerInsurance: number;
@@ -31,13 +34,14 @@ export function allocatePayrollAccrual(input: PayrollAccrualInput, minorUnits: M
   const net = toMinor(input.netPay);
   const loan = toMinor(input.loanDeductions);
   const assets = toMinor(input.assetRecoveryDeductions);
+  const vanShortage = toMinor(input.vanShortageDeductions ?? 0);
   const deductions = toMinor(input.operationalDeductions);
   const insurance = toMinor(input.employeeInsurance);
   const employer = toMinor(input.employerInsurance);
   const tax = toMinor(input.incomeTax);
   // Stored operationalDeductions includes insurance + tax; both must be
   // reconciled with the actual employee payroll lines, not inferred as a plug.
-  if (gross !== net + loan + assets + deductions) {
+  if (gross !== net + loan + assets + vanShortage + deductions) {
     throw new RangeError('Payroll persisted gross, net and deductions do not reconcile');
   }
   const wageReduction = deductions - insurance - tax;
@@ -47,7 +51,7 @@ export function allocatePayrollAccrual(input: PayrollAccrualInput, minorUnits: M
   // Attendance, leave and operational wage deductions reduce wage expense;
   // asset recoveries are separately classified as recoveries, not attendance income.
   const salaryExpense = gross - wageReduction;
-  const explicitCredits = net + loan + assets + insurance + tax;
+  const explicitCredits = net + loan + assets + vanShortage + insurance + tax;
   if (salaryExpense + employer !== explicitCredits + employer) throw new RangeError('Payroll journal unbalanced');
   const money = (n: number) => fromMinorUnits(n, minorUnits);
   return {
@@ -56,6 +60,7 @@ export function allocatePayrollAccrual(input: PayrollAccrualInput, minorUnits: M
     netPayable: money(net),
     loanCredit: money(loan),
     assetRecoveryCredit: money(assets),
+    vanShortageCredit: money(vanShortage),
     employeeInsurancePayable: money(insurance),
     employerInsuranceExpense: money(employer),
     incomeTaxPayable: money(tax),

@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { toast } from '@/shared/components/system-alert';
 import { Button } from '@/shared/ui/button';
-import { vanSalesApi, VanStockItem } from '../api/van-sales.api';
+import { vanSalesApi, VanStockItem, CustomerEligibleSale } from '../api/van-sales.api';
 import { roundMoney } from '../utils/van-money.utils';
 import {
   CheckCircleIcon,
@@ -64,6 +64,34 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
   const [notes, setNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  // P1-02: the swap must link to the customer's original invoice.
+  // Eligible sales load when a customer is chosen; the invoice
+  // select is required before submitting.
+  const [saleId, setSaleId] = useState<number | undefined>(undefined);
+  const [eligibleSales, setEligibleSales] = useState<CustomerEligibleSale[]>([]);
+  const [isLoadingSales, setIsLoadingSales] = useState<boolean>(false);
+
+  useEffect(() => {
+    setSaleId(undefined);
+    setEligibleSales([]);
+    if (!open || !customerId) return;
+    let cancelled = false;
+    setIsLoadingSales(true);
+    vanSalesApi
+      .getCustomerEligibleSales(customerId)
+      .then((sales) => {
+        if (!cancelled) setEligibleSales(sales || []);
+      })
+      .catch(() => {
+        if (!cancelled) setEligibleSales([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingSales(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, customerId]);
 
   const damagedProduct = useMemo(
     () => inventory.find((p) => p.productId === damagedProductId),
@@ -92,6 +120,14 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
   // is pending_approval and the rep sees the pending confirmation.
   const handleSubmitSwap = async () => {
     setErrorMsg('');
+    if (!customerId) {
+      setErrorMsg('يرجى تحديد العميل صاحب البضاعة التالفة');
+      return;
+    }
+    if (!saleId) {
+      setErrorMsg('يرجى تحديد فاتورة العميل الأصلية التي اشترى منها الصنف التالف');
+      return;
+    }
     if (!damagedProductId) {
       setErrorMsg('يرجى تحديد الصنف التالف أو المعيب');
       return;
@@ -113,6 +149,7 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
       setIsSubmitting(true);
       const res = await vanSalesApi.submitDamagedSwap(tripId, {
         customerId,
+        saleId,
         damagedProductId,
         damagedQty,
         damageReason,
@@ -210,7 +247,7 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
         {/* Customer Select */}
         <div>
           <label style={{ fontSize: '11px', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
-            {t('delivery_reps.van_damaged_swap_modal.s6', "العميل / المحل (اختياري لتسجيل الفارق السعري على كشف حسابه):")}
+            {t('delivery_reps.van_damaged_swap_modal.s6', "العميل / المحل (إلزامي — الاستبدال يُربط بفاتورته الأصلية):")}
           </label>
           <select
             value={customerId || ''}
@@ -226,10 +263,47 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
               boxSizing: 'border-box',
             }}
           >
-            <option value="">{t('delivery_reps.van_damaged_swap_modal.s7', "عميل نقدي عام / في الشارع (بدون حساب)")}</option>
+            <option value="">{t('delivery_reps.van_damaged_swap_modal.s7', "اختر العميل...")}</option>
             {customers.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} {c.phone ? `(${c.phone})` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Original invoice (P1-02 linkage) */}
+        <div>
+          <label style={{ fontSize: '11px', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
+            الفاتورة الأصلية للعميل (إلزامية):
+          </label>
+          <select
+            value={saleId || ''}
+            onChange={(e) => setSaleId(e.target.value ? Number(e.target.value) : undefined)}
+            disabled={!customerId || isLoadingSales}
+            style={{
+              width: '100%',
+              height: '34px',
+              padding: '0 8px',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              fontSize: '12px',
+              backgroundColor: '#ffffff',
+              boxSizing: 'border-box',
+            }}
+          >
+            <option value="">
+              {!customerId
+                ? 'اختر العميل أولاً لعرض فواتيره'
+                : isLoadingSales
+                  ? 'جاري تحميل فواتير العميل...'
+                  : eligibleSales.length
+                    ? 'اختر الفاتورة التي اشترى منها الصنف التالف...'
+                    : 'لا توجد فواتير مؤهلة لهذا العميل'}
+            </option>
+            {eligibleSales.map((sale) => (
+              <option key={sale.id} value={sale.id}>
+                {sale.docNo} — {Number(sale.total || 0).toFixed(2)} ج.م
               </option>
             ))}
           </select>

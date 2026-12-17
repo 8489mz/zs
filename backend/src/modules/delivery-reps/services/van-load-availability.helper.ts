@@ -11,7 +11,10 @@
  */
 
 import { AppError } from '../../../common/errors/app-error';
-import { computeVanLoadAvailableQty, getLocationAvailability } from '../../../common/utils/location-stock-ledger';
+import {
+  computeVanLoadAvailableQty,
+  getLocationAvailability,
+} from '../../../common/utils/location-stock-ledger';
 
 /**
  * INV-VAN-LOAD-QTY-AVAILABILITY-GATE: every load line is checked

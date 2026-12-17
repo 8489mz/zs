@@ -669,9 +669,11 @@ async function main(): Promise<void> {
       resolve(here, '../../src/modules/accounting/services/van-and-delivery-posting/post-van-trip-settlement.slice.ts'),
       'utf8',
     );
-    const varianceStart = sliceSource.indexOf('if (variance < -this.maxAllowedDifference');
+    // P1-33 split the raw variance into shortage / owed-to-rep /
+    // overage legs; the shortage block is now keyed on cashShortage.
+    const varianceStart = sliceSource.indexOf('if (cashShortage > this.maxAllowedDifference');
     assert.ok(varianceStart >= 0, 'the cash-variance block exists');
-    const varianceBlock = sliceSource.slice(varianceStart, sliceSource.indexOf('} else if (variance >', varianceStart));
+    const varianceBlock = sliceSource.slice(varianceStart, sliceSource.indexOf('if (owedToRep >', varianceStart));
     assert.ok(varianceBlock.includes("'1160'"), 'the cash-shortage leg resolves rep custody 1160');
     assert.ok(!varianceBlock.includes("'7200'"), 'the cash-shortage leg never resolves the expense account');
     const collectionSource = readFileSync(

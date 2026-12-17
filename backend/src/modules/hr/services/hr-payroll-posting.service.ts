@@ -485,11 +485,20 @@ export class HrPayrollPostingService {
       // row lock, and reject if a salary, contract, attendance, loan or
       // adjustment has changed since the review. A thrown error rolls back
       // all temporary recalculation changes including adjustment status.
+      const vanShortageColumn = await sql<{ exists: boolean }>`
+        SELECT EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'hr_payroll_run_items'
+            AND column_name = 'van_shortage_deduction_amount'
+        ) AS exists
+      `.execute(trx);
       const reviewSnapshot = async () => {
         const snapshot = await sql<Record<string, unknown>>`
           SELECT employee_id, status, contract_id, base_salary, allowance_amount,
                  deduction_amount, loan_deduction_amount,
-                 asset_recovery_deduction_amount, employee_social_insurance,
+                 asset_recovery_deduction_amount,
+                 ${vanShortageColumn.rows[0]?.exists === true ? sql`van_shortage_deduction_amount,` : sql``}
+                 employee_social_insurance,
                  employer_social_insurance, income_tax, penalty_deduction,
                  carried_forward_deduction, gross_pay, net_pay
           FROM hr_payroll_run_items

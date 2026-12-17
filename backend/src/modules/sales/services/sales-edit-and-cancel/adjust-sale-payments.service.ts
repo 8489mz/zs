@@ -21,7 +21,8 @@ import {
 } from '../../helpers/sales-write.helper';
 import { formatCreditLimitExceededMessage } from '../credit-limit-message';
 import {
-  lockOpenTripRow,
+  assertVanTripNotSettled,
+  lockVanTripRow,
   applyTripCounterDelta,
   resolveSalePriorCustomerDebtAndRepCash,
 } from './sales-edit-and-cancel-types';
@@ -114,6 +115,16 @@ export class AdjustSalePaymentsService {
       if (sale.status !== 'posted')
         throw new AppError('لا يمكن تعديل دفعات فاتورة غير مرحّلة أو ملغاة.', 'SALE_EDIT_STATUS_FORBIDDEN', 400);
       assertSaleNotZatcaSigned(sale.zatca_status);
+      // P0-09/P1-12: lock the van trip row now (sale -> trip, the
+      // order updateSale/cancelSale use) and refuse a settled trip's
+      // invoice outright: its payment legs are figures the settlement
+      // already closed the rep's custody on. Checked on the locked
+      // row regardless of the prospective delivery_status='settled'
+      // stamp, which historical settled sales may not carry.
+      const tripId = Number(sale.van_trip_id || 0) || null;
+      const tripState = tripId ? await lockVanTripRow(trx, scope.tenantId, tripId) : null;
+      const tripOpen = Boolean(tripState?.open);
+      assertVanTripNotSettled(tripState);
       if (String(sale.delivery_status || '') === 'settled') {
         throw new AppError('لا يمكن تعديل دفعات فاتورة توصيل تم تسويتها مع المندوب', 'SALE_DELIVERY_SETTLED', 400);
       }
@@ -218,9 +229,6 @@ export class AdjustSalePaymentsService {
           422,
         );
       }
-
-      const tripId = Number(sale.van_trip_id || 0) || null;
-      const tripOpen = tripId ? await lockOpenTripRow(trx, scope.tenantId, tripId) : false;
 
       const collectibleTotal = calculateCollectibleTotal(
         Number(sale.total || 0),

@@ -190,6 +190,33 @@ export class VanTargetsService {
         }
       }
     }
+
+    // P0-18: the claim row (migration 0362) is the serialised paid
+    // record; the expense tag stays as the human-readable voucher
+    // trail and the pre-migration fallback. A rep with a claim reads
+    // the claim's paid_amount (never claim + tags — the settle writes
+    // both for the same payout, so summing would double-count); a rep
+    // without one keeps the legacy tag total. max() guards the case
+    // where a tagged expense exists outside the settle path: paid is
+    // never reported below what the vouchers prove.
+    const claimsTable = await sql<{ exists: boolean }>`
+      SELECT (to_regclass('public.van_rep_commission_claims') IS NOT NULL) AS exists
+    `.execute(this.db);
+    if (claimsTable.rows[0]?.exists === true) {
+      const claimRows = await this.anyDb
+        .selectFrom('van_rep_commission_claims')
+        .select(['rep_id', 'paid_amount'])
+        .where('tenant_id', '=', tenantId)
+        .where('commission_month', '=', month)
+        .execute();
+      for (const row of claimRows || []) {
+        const rId = Number(row.rep_id || 0);
+        const paid = roundMoney(Number(row.paid_amount || 0), moneyDigits);
+        if (rId > 0) {
+          map.set(rId, Math.max(map.get(rId) || 0, paid));
+        }
+      }
+    }
     return map;
   }
 
@@ -680,6 +707,30 @@ export class VanTargetsService {
   /**
    * Settles and disburses a rep's earned monthly commission as an official expense & treasury voucher
    * with full double-entry accounting journal posting.
+   *
+   * P0-18: the REQUESTED month is the commission month. The admin
+   * caller sends `month` (the DTO requires it); the old code read
+   * only `periodMonth`, so the chosen month was lost, the payout was
+   * tagged with the current month, and the requested month stayed
+   * payable forever. Earned is computed for the requested month and
+   * the payout is recorded against it on the claim row
+   * (van_rep_commission_claims, migration 0362) and the expense tag.
+   * Inside ONE transaction the claim row is upserted and locked, its
+   * paid_amount is first raised to any legacy tagged total the claim
+   * does not yet reflect, then conditionally incremented only while
+   * paid + amount <= earned for the requested month — zero updated
+   * rows means the month is already paid up to earned and the settle
+   * rejects 409 instead of paying twice. Partial payouts remain
+   * legal up to earned; concurrent settles serialise on the claim
+   * row lock. The expense row, treasury voucher and postExpense
+   * journal commit or roll back with the claim increment.
+   *
+   * Period lock: the expense is dated today (tenant business date)
+   * and the journal posts in today's period — attribution to the
+   * earned month lives on commission_month + the expense tag, never
+   * on a backdated journal. If today's period is locked the posting
+   * rejects 422 (strict period lock, no shifting) and the whole
+   * transaction, claim included, rolls back.
    */
   async settleRepCommission(
     tenantId: string,
@@ -687,9 +738,10 @@ export class VanTargetsService {
     auth: AuthContext,
     payload: {
       repId: number;
-      // The admin caller sends `month`, not periodMonth; the month
-      // resolves to the current month when this is absent
-      // (getRepTarget defaults it), so it is optional here.
+      // The admin caller sends `month`; `periodMonth` is the older
+      // service spelling. Either names the REQUESTED commission
+      // month; absent both, the current tenant business month.
+      month?: string;
       periodMonth?: string;
       amount?: number;
       notes?: string;
@@ -699,6 +751,8 @@ export class VanTargetsService {
     expenseId: number;
     paidAmount: number;
     remainingPayableCommission: number;
+    commissionMonth: string;
+    earnedAmount: number;
   }> {
     // Book digits resolved once, before the transaction below opens
     // (D4): the requested payout and remaining payable below round at
@@ -709,10 +763,19 @@ export class VanTargetsService {
       throw new AppError('يرجى تحديد المندوب لصرف العمولة', 'REP_REQUIRED', 400);
     }
 
-    const repSummary = await this.getRepTarget(tenantId, repId, payload.periodMonth);
-    const maxPayable = Number(repSummary.remainingPayableCommission || 0);
+    const requestedMonth =
+      payload.month ??
+      payload.periodMonth ??
+      (await resolveBusinessDateKey(this.anyDb, tenantId, new Date())).slice(0, 7);
+    if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)) {
+      throw new AppError('شهر العمولة غير صالح — الصيغة المطلوبة YYYY-MM', 'COMMISSION_MONTH_INVALID', 400);
+    }
 
-    if (maxPayable <= 0.009) {
+    const repSummary = await this.getRepTarget(tenantId, repId, requestedMonth);
+    const earnedAmount = roundMoney(Number(repSummary.totalEarnedCommission || 0), moneyDigits);
+    const maxPayable = roundMoney(Number(repSummary.remainingPayableCommission || 0), moneyDigits);
+
+    if (maxPayable <= 0) {
       throw new AppError('لا توجد عمولات مستحقة غير مصروفة لهذا المندوب عن هذا الشهر', 'NO_PAYABLE_COMMISSION', 400);
     }
 
@@ -725,11 +788,78 @@ export class VanTargetsService {
       throw new AppError('مبلغ الصرف يجب أن يكون أكبر من الصفر', 'INVALID_COMMISSION_AMOUNT', 400);
     }
 
-    // Rule 13 Invariant Ceiling: Never allow disbursing more than the remaining earned commission
+    // Rule 13 Invariant Ceiling: never disburse more than the
+    // remaining earned commission for the requested month. The cap
+    // is re-proven atomically on the claim row inside the
+    // transaction, so a concurrent settle that consumed the
+    // remainder after the summary above read it fails closed there.
     const effectivePayout = Math.min(requestedAmount, maxPayable);
 
     return await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx;
+      const trxAny = trx as any;
+
+      // P0-18 claim gate: upsert the (tenant, rep, month) claim,
+      // lock it, sync paid_amount up to any legacy tagged total,
+      // then conditionally increment. The conditional UPDATE is the
+      // double-pay backstop; the row lock serialises contenders.
+      await sql`
+        INSERT INTO van_rep_commission_claims
+          (tenant_id, account_id, rep_id, commission_month, earned_amount, paid_amount)
+        VALUES (${tenantId}, ${accountId}, ${repId}, ${requestedMonth}, ${earnedAmount}, 0)
+        ON CONFLICT (tenant_id, rep_id, commission_month) DO NOTHING
+      `.execute(trx);
+      const claim = await trxAny
+        .selectFrom('van_rep_commission_claims')
+        .select(['id', 'paid_amount'])
+        .where('tenant_id', '=', tenantId)
+        .where('rep_id', '=', repId)
+        .where('commission_month', '=', requestedMonth)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!claim) {
+        throw new AppError('تعذر قفل سجل عمولة المندوب لهذا الشهر', 'COMMISSION_CLAIM_MISSING', 409);
+      }
+      const legacyRows = await trxAny
+        .selectFrom('expenses')
+        .select(['amount', 'note'])
+        .where('tenant_id', '=', tenantId)
+        .where(sql<boolean>`NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL`)
+        .where('note', 'like', `%[REP_COMM:${repId}:${requestedMonth}]%`)
+        .execute();
+      let legacyPaid = 0;
+      for (const row of legacyRows || []) {
+        const m = String(row.note || '').match(/\[REP_COMM:(\d+):([0-9]{4}-[0-9]{2})\]/);
+        if (m && Number(m[1]) === repId && m[2] === requestedMonth && Number(row.amount || 0) > 0) {
+          legacyPaid = roundMoney(legacyPaid + Number(row.amount || 0), moneyDigits);
+        }
+      }
+      if (legacyPaid > Number(claim.paid_amount || 0)) {
+        await trxAny
+          .updateTable('van_rep_commission_claims')
+          .set({ paid_amount: legacyPaid, updated_at: sql`NOW()` })
+          .where('id', '=', claim.id)
+          .where('tenant_id', '=', tenantId)
+          .execute();
+      }
+      const claimed = await sql<{ id: number; paid_amount: string }>`
+        UPDATE van_rep_commission_claims
+        SET paid_amount = paid_amount + ${effectivePayout},
+            earned_amount = ${earnedAmount},
+            account_id = COALESCE(account_id, ${accountId}),
+            updated_at = NOW()
+        WHERE id = ${Number(claim.id)}
+          AND tenant_id = ${tenantId}
+          AND paid_amount + ${effectivePayout} <= ${earnedAmount} + 0.001
+        RETURNING id, paid_amount::text AS paid_amount
+      `.execute(trx);
+      if (claimed.rows.length !== 1) {
+        throw new AppError(
+          'عمولة هذا الشهر مصروفة بالكامل أو أن المبلغ يتجاوز المتبقي المستحق',
+          'COMMISSION_ALREADY_PAID',
+          409,
+        );
+      }
+      const paidAfter = roundMoney(Number(claimed.rows[0].paid_amount || 0), moneyDigits);
 
       const primaryBranch = await trxAny
         .selectFrom('branches')
@@ -742,9 +872,9 @@ export class VanTargetsService {
         ? Number(primaryBranch.default_stock_location_id)
         : null;
 
-      const title = `عمولات وحوافز مندوب توزيع - ${repSummary.repName} (${repSummary.metrics.periodMonth})`;
+      const title = `عمولات وحوافز مندوب توزيع - ${repSummary.repName} (${requestedMonth})`;
       const note = [
-        `[REP_COMM:${repId}:${repSummary.metrics.periodMonth}]`,
+        `[REP_COMM:${repId}:${requestedMonth}]`,
         `عمولة مبيعات (${repSummary.salesCommissionRatePercent}%): ${repSummary.salesCommissionAmount}`,
         `عمولة تحصيل (${repSummary.collectionCommissionRatePercent}%): ${repSummary.collectionCommissionAmount}`,
         repSummary.targetBonusAmount > 0
@@ -791,12 +921,14 @@ export class VanTargetsService {
         await this.accountingPosting.postExpense(trx, expenseId, auth);
       }
 
-      const remainingAfter = roundMoney(Math.max(0, maxPayable - effectivePayout), moneyDigits);
+      const remainingAfter = roundMoney(Math.max(0, earnedAmount - paidAfter), moneyDigits);
       return {
         ok: true,
         expenseId,
         paidAmount: effectivePayout,
         remainingPayableCommission: remainingAfter,
+        commissionMonth: requestedMonth,
+        earnedAmount,
       };
     });
   }

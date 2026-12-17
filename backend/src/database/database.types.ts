@@ -2301,6 +2301,9 @@ export interface HrPayrollRunItemTable {
   deduction_amount: number;
   loan_deduction_amount: number;
   asset_recovery_deduction_amount: number;
+  // Migration 0362 (P1-35): van shortage recovery bucket, accrual
+  // Cr 1160. Optional in the type for pre-migration harnesses.
+  van_shortage_deduction_amount?: number;
   gross_pay: number;
   net_pay: number;
   status: 'draft' | 'reviewed' | 'approved' | 'excluded' | 'paid';
@@ -5989,6 +5992,9 @@ export interface VanDamagedSwapTable {
   trip_id: number;
   rep_id: ColumnType<number | null, number | null | undefined, number | null>;
   customer_id: ColumnType<number | null, number | null | undefined, number | null>;
+  // Migration 0362: invoice the swap replaces goods from (plain
+  // nullable column + index, no FK — legacy rows hold NULL).
+  sale_id: ColumnType<number | null, number | null | undefined, number | null>;
   damaged_product_id: number;
   damaged_qty: number;
   damage_reason: string;

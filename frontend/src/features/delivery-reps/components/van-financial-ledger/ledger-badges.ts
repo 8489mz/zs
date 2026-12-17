@@ -8,6 +8,8 @@ export const getEntryTypeBadge = (type: string) => {
       return { label: 'عجز بضاعة ومخزون', bg: '#f8fafc', color: '#9a3412', border: '#fed7aa' };
     case 'cash_overage':
       return { label: 'فائض نقدي', bg: '#f8fafc', color: '#1e40af', border: '#bfdbfe' };
+    case 'expense_reimbursement_due':
+      return { label: 'مستحق مصروفات للمندوب', bg: '#f8fafc', color: '#166534', border: '#bbf7d0' };
     case 'commission':
       return { label: 'عمولة مبيعات', bg: '#f8fafc', color: '#065f46', border: '#a7f3d0' };
     case 'bonus':

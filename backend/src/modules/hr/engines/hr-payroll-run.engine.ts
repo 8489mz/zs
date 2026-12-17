@@ -40,6 +40,7 @@ export function calculateHrPayrollRunLine(input: HrPayrollRunLineInput) {
   // amounts. Refunds must be entered as explicit positive allowances.
   nonnegative(line.otherDeductions, 'otherDeductions', minorUnits);
   nonnegative(line.assetRecoveryDeduction, 'assetRecoveryDeduction', minorUnits);
+  nonnegative(line.vanShortageDeduction ?? 0, 'vanShortageDeduction', minorUnits);
   nonnegative(line.scheduledLoanDeduction, 'scheduledLoanDeduction', minorUnits);
   const ceiling = line.maxDeductionPct ?? 1;
   if (!Number.isFinite(ceiling) || ceiling < 0 || ceiling > 1) {

@@ -104,11 +104,24 @@ export class PostVanFieldReturnSlice {
    * stranded the divergence this mirror closes. Eligibility is
    * deliberately narrow: a linked sale whose every returned item
    * resolves to exactly one sale line (by saleItemId, or by a unique
-   * product line), and a non-damaged restock. Anything else — no
-   * linked sale, a damaged-location restock, an unresolvable or
-   * ambiguous line (including several sale lines at differing frozen
-   * costs with no saleItemId to disambiguate), or a missing sale —
-   * keeps the legacy plain qty x caller cost computation. A resolved
+   * product line). Anything else — no linked sale, an unresolvable
+   * or ambiguous line (including several sale lines at differing
+   * frozen costs with no saleItemId to disambiguate), or a missing
+   * sale — keeps the legacy plain qty x caller cost computation.
+   *
+   * P1-04/P1-05 DAMAGED ACCOUNTING MODEL — quarantine at FROZEN
+   * cost: a damaged / expired / manufacturing-defect return uses
+   * this same residual-mirror basis (Dr 1140 / Cr 5100 at the
+   * original sale line's frozen cost), with the unit location-
+   * tagged in the damaged location and excluded from sellable
+   * stock by location type. There is no damaged-inventory account
+   * in the COA (1140 inventory, 5100 COGS, 5300 damaged expense),
+   * so quarantining inside 1140 keeps GL 1140 exactly equal to the
+   * stock ledger; the write-off Dr 5300 / Cr 1140 stays at
+   * disposal time via the existing postDamagedStock. The old
+   * current-cost legacy basis for damaged returns inflated or
+   * deflated 1140 whenever the product cost had moved since the
+   * sale, and is removed whenever the sale line is known. A resolved
    * line whose frozen cost is missing or invalid fails closed with
    * VAN_FIELD_RETURN_FROZEN_COST_INVALID instead of silently
    * falling back to the current product cost. A zero frozen cost
@@ -136,7 +149,7 @@ export class PostVanFieldReturnSlice {
       0,
     );
     const saleId = params.saleId ? Number(params.saleId) : 0;
-    if (!(saleId > 0) || params.isDamaged) return legacy;
+    if (!(saleId > 0)) return legacy;
     // The residual grouping reads stock on a transaction handle; the
     // only caller passes the approval transaction, which also carries
     // the restock, so the read and the journal commit or roll back

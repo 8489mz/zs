@@ -25,11 +25,14 @@ export class RejectFieldReturnSlice {
 
       if (!ret) throw new AppError('طلب المرتجع غير موجود', 'RETURN_NOT_FOUND', 404);
       if (ret.status !== 'pending_approval') {
-        throw new AppError(`طلب المرتجع تمت معالجته بالفعل بحالة (${ret.status})`, 'RETURN_ALREADY_PROCESSED', 400);
+        throw new AppError(`طلب المرتجع تمت معالجته بالفعل بحالة (${ret.status})`, 'RETURN_ALREADY_PROCESSED', 409);
       }
 
       const reason = rejectionReason || 'تم الرفض بواسطة الإدارة';
-      await trx
+      // P1-07 hardening: conditional flip inside the transaction —
+      // only a still-pending row may be rejected; zero rows means
+      // another decision already landed.
+      const flipped = await trx
         .updateTable('van_field_returns')
         .set({
           status: 'rejected',
@@ -40,7 +43,12 @@ export class RejectFieldReturnSlice {
         })
         .where('id', '=', returnId)
         .where('tenant_id', '=', tenantId)
-        .execute();
+        .where('status', '=', 'pending_approval')
+        .returning(['id'])
+        .executeTakeFirst();
+      if (!flipped) {
+        throw new AppError('طلب المرتجع تمت معالجته بالفعل', 'RETURN_ALREADY_PROCESSED', 409);
+      }
 
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
         await this.audit.logWithExecutor(

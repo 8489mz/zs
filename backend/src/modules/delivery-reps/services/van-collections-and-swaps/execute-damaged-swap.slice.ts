@@ -4,6 +4,7 @@ import { evaluateDamagedSwap } from '../../van-trip-reconciliation.engine';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import type { VanCollectionsAndSwapsDeps } from './van-collections-and-swaps.types';
+import { requireDamagedLocationId, validateDamagedSwapLinkage } from '../van-returns/refund-legs-cluster.slice';
 
 // NOTE (INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL): this file now holds
 // the SUBMIT step only. It used to execute the swap immediately —
@@ -36,7 +37,11 @@ export class SubmitDamagedSwapSlice {
     accountId: string,
     payload: {
       tripId: number;
-      customerId?: number;
+      // P1-02: customer + original sale are REQUIRED — a swap with
+      // no proven sale behind it dispenses sound stock against an
+      // unverifiable damaged claim.
+      customerId: number;
+      saleId: number;
       damagedProductId: number;
       damagedQty: number;
       damageReason?: string;
@@ -62,6 +67,14 @@ export class SubmitDamagedSwapSlice {
     if (payload.clientTxId) {
       const prior = await this.findSwapByClientTxId(this.anyDb, tenantId, payload.tripId, payload.clientTxId);
       if (prior) return this.buildDamagedSwapResult(this.anyDb, tenantId, prior);
+    }
+
+    if (!(Number(payload.customerId) > 0) || !(Number(payload.saleId) > 0)) {
+      throw new AppError(
+        'استبدال التالف يتطلب تحديد العميل والفاتورة الأصلية — اختر العميل ثم فاتورته التي اشترى منها الصنف التالف',
+        'SWAP_REQUIRES_CUSTOMER_AND_SALE',
+        400,
+      );
     }
 
     const trip = await this.anyDb
@@ -151,6 +164,17 @@ export class SubmitDamagedSwapSlice {
       damagedProdName = damagedProd.name || `صنف #${damagedPid}`;
       replacementProdName = replacementProd.name || `صنف #${replacementPid}`;
 
+      // P1-02 linkage, inside the transaction under the trip lock
+      // so two concurrent submits cannot both claim the same sold
+      // quantity: customer/sale/product/quantity all proven against
+      // the original invoice in this tenant.
+      await validateDamagedSwapLinkage(trxAny, tenantId, {
+        customerId: Number(payload.customerId),
+        saleId: Number(payload.saleId),
+        damagedProductId: damagedPid,
+        damagedQty,
+      });
+
       // Check current van stock for replacement product (submit-time
       // availability: an early refusal for a typo, not the authority
       // — approval re-checks it under lock, stock may move meanwhile).
@@ -197,30 +221,33 @@ export class SubmitDamagedSwapSlice {
       // which routes damaged items to the tenant's damaged location.
       // Checked here so a request with nowhere to quarantine fails
       // fast; approval checks it again before executing.
-      const damagedLoc = await trxAny
+      // P0-06 shared resolution: active damaged location on the
+      // van's branch first, then any active central one, else
+      // fail closed — never sellable van stock.
+      const vanLocRow = await trxAny
         .selectFrom('stock_locations')
-        .select(['id'])
+        .select(['branch_id'])
+        .where('id', '=', vanLocationId)
         .where('tenant_id', '=', tenantId)
-        .where('location_type', '=', 'damaged')
-        .where('id', '!=', vanLocationId)
-        .orderBy('id', 'asc')
         .executeTakeFirst();
-      if (!damagedLoc?.id) {
-        throw new AppError(
-          'لا يوجد موقع تالف مسجّل لهذا النشاط — سجّل موقع مخزون تالف قبل تنفيذ الاستبدال حتى لا يعود التالف مخزوناً قابلاً للبيع',
-          'SWAP_REJECTED',
-          400,
-        );
-      }
+      await requireDamagedLocationId(
+        trxAny,
+        tenantId,
+        vanLocRow?.branch_id ? Number(vanLocRow.branch_id) : null,
+        vanLocationId,
+      );
 
       // Record the pending swap row FIRST and ONLY: no stock move, no
       // journal, no ledger row until a supervisor approves it.
-      const inserted = await trxAny
+      const inserted = await (trxAny as any)
         .insertInto('van_damaged_swaps')
         .values({
           trip_id: payload.tripId,
           rep_id: repId,
-          customer_id: payload.customerId || null,
+          customer_id: Number(payload.customerId),
+          // P1-02: persisted linkage (migration 0362 adds the
+          // nullable column + index; historical rows keep NULL).
+          sale_id: Number(payload.saleId),
           damaged_product_id: damagedPid,
           damaged_qty: damagedQty,
           damage_reason: payload.damageReason || 'تالف / كسر أثناء التوزيع',

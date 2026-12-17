@@ -411,6 +411,10 @@ export class TripAdminReadsService {
       },
       totalExpenses,
       expectedCash,
+      // P1-33: a negative expectation means the rep funded trip
+      // expenses beyond the collected cash; surface the amount owed
+      // TO him beside the signed expectation the settle modal uses.
+      expenseReimbursementDue: roundMoney(Math.max(0, -expectedCash), bookDigits),
       dayBuckets,
       pagination: {
         page,

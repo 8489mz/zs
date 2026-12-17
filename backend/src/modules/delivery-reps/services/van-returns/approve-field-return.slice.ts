@@ -13,7 +13,13 @@ import {
 } from '../../../accounting/engines/money-minor-units.engine';
 import { moveVanStock, sortItemsByProductId } from '../van-common.util';
 import { restoreReturnedInventoryBatches } from '../van-inventory-batches.helper';
-import { computeEffectiveSaleLineNetUnit } from './refund-legs-cluster.slice';
+import {
+  aggregateFieldReturnLines,
+  computeEffectiveSaleLineNetUnit,
+  isDamagedReturnReason,
+  requireDamagedLocationId,
+  tripAvailableCash,
+} from './refund-legs-cluster.slice';
 
 export type ApproveFieldReturnBoundDeps = {
   resolveSaleRefundLegs(
@@ -32,9 +38,9 @@ export type ApproveFieldReturnBoundDeps = {
       excludeReturnId?: number | null;
       priorReturns?: Array<{ id?: unknown; refund_method?: string | null; total_amount?: unknown }> | null;
     },
-  ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number }>;
+  ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining: number }>;
   assertRefundMethodCoveredByLegs(
-    legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number },
+    legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
     refundMethod: 'credit' | 'cash',
     totalAmount: number,
     moneyDigits: MoneyDigits,
@@ -69,12 +75,12 @@ export class ApproveFieldReturnSlice {
       excludeReturnId?: number | null;
       priorReturns?: Array<{ id?: unknown; refund_method?: string | null; total_amount?: unknown }> | null;
     } = {},
-  ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number }> {
+  ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining: number }> {
     return this.bound.resolveSaleRefundLegs(q, tenantId, sale, moneyDigits, opts);
   }
 
   private assertRefundMethodCoveredByLegs(
-    legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number },
+    legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
     refundMethod: 'credit' | 'cash',
     totalAmount: number,
     moneyDigits: MoneyDigits,
@@ -98,7 +104,7 @@ export class ApproveFieldReturnSlice {
 
       if (!ret) throw new AppError('طلب المرتجع غير موجود', 'RETURN_NOT_FOUND', 404);
       if (ret.status !== 'pending_approval') {
-        throw new AppError(`طلب المرتجع تمت معالجته بالفعل بحالة (${ret.status})`, 'RETURN_ALREADY_PROCESSED', 400);
+        throw new AppError(`طلب المرتجع تمت معالجته بالفعل بحالة (${ret.status})`, 'RETURN_ALREADY_PROCESSED', 409);
       }
 
       // Lock the trip row first: approval-time provenance re-validation
@@ -150,7 +156,10 @@ export class ApproveFieldReturnSlice {
 
       const items = typeof ret.items_json === 'string' ? JSON.parse(ret.items_json) : ret.items_json || [];
       const totalAmount = Number(ret.total_amount || 0);
-      const isDamaged = ret.return_reason === 'damaged' || ret.return_reason === 'expired';
+      // P0-06: manufacturing_defect is quarantined exactly like
+      // damaged/expired — it was previously excluded here and fell
+      // back into sellable van stock.
+      const isDamaged = isDamagedReturnReason(ret.return_reason);
       const branchId = trip.vanBranchId ? Number(trip.vanBranchId) : null;
       const refundMethod: 'credit' | 'cash' = ret.refund_method === 'cash' ? 'cash' : 'credit';
 
@@ -181,10 +190,15 @@ export class ApproveFieldReturnSlice {
         // units on a 3-decimal tenant and let a refund overdraw the
         // rep's custody by up to that much, even sequentially.
         const tolerance = 1 / 10 ** moneyDigits;
-        const repCash = Number(trip.cash_collected || 0);
+        // P1-01/P1-37: available custody = cash_collected (already
+        // net of approved refunds) minus recorded trip expenses —
+        // never gross collected, and cash_refunds is not subtracted
+        // a second time.
+        const custody = await tripAvailableCash(trxAny, tenantId, Number(ret.trip_id), trip.cash_collected, moneyDigits);
+        const repCash = custody.available;
         if (totalAmount > repCash + tolerance) {
           throw new AppError(
-            `رصيد النقدية المحصلة بعهدة المندوب بالرحلة (${repCash} ج.م) لا يكفي لاعتماد مرتجع نقدي بقيمة (${totalAmount} ج.م)`,
+            `الصافي المتاح بعهدة المندوب بالرحلة بعد خصم مصروفات الرحلة (${repCash} ج.م) لا يكفي لاعتماد مرتجع نقدي بقيمة (${totalAmount} ج.م)`,
             'INSUFFICIENT_REP_CASH_FOR_REFUND',
             400,
           );
@@ -269,6 +283,14 @@ export class ApproveFieldReturnSlice {
             if (it.saleItemId) {
               const sid = Number(it.saleItemId);
               alreadyReturnedBySaleItem.set(sid, (alreadyReturnedBySaleItem.get(sid) || 0) + Number(it.qty || 0));
+            } else if (it.productId) {
+              // P0-04: attribute a product-only legacy item to its
+              // line when the product is unique on this sale.
+              const candidates = linkedSaleLines.filter((sl: any) => Number(sl.product_id) === Number(it.productId));
+              if (candidates.length === 1) {
+                const sid = Number(candidates[0].id);
+                alreadyReturnedBySaleItem.set(sid, (alreadyReturnedBySaleItem.get(sid) || 0) + Number(it.qty || 0));
+              }
             }
           }
         }
@@ -301,18 +323,14 @@ export class ApproveFieldReturnSlice {
         } catch {
           // Minimal schema without return_documents/return_items
         }
+        // P0-04/P0-05 at approval too: aggregate duplicate lines
+        // and require productId == the sale line's product before
+        // any quantity is trusted — a request recorded before these
+        // guards (or tampered after submit) cannot approve past
+        // the sold quantity or restock a different product.
+        const aggregated = aggregateFieldReturnLines(returnItems, linkedSaleLines);
         for (const item of returnItems) {
-          const line = item.saleItemId
-            ? linkedSaleLines.find((sl: any) => Number(sl.id) === Number(item.saleItemId))
-            : linkedSaleLines.find((sl: any) => Number(sl.product_id) === Number(item.productId));
-          if (!line) {
-            throw new AppError(
-              `الصنف #${item.productId} لم يتم العثور عليه في الفاتورة الأصلية`,
-              'ITEM_NOT_IN_SALE',
-              400,
-            );
-          }
-          const soldQty = Number(line.qty || 0);
+          const line = aggregated.lineByItem.get(item);
           const netUnit = computeEffectiveSaleLineNetUnit(line, sale, linkedSaleLines, moneyDigits);
           if (Number(item.unitPrice) > netUnit + 0.05) {
             throw new AppError(
@@ -321,11 +339,15 @@ export class ApproveFieldReturnSlice {
               400,
             );
           }
-          const alreadyReturned = alreadyReturnedBySaleItem.get(Number(line.id)) || 0;
+        }
+        for (const [saleItemId, requestedQty] of aggregated.qtyBySaleItemId) {
+          const line = linkedSaleLines.find((sl: any) => Number(sl.id) === saleItemId);
+          const soldQty = Number(line.qty || 0);
+          const alreadyReturned = alreadyReturnedBySaleItem.get(saleItemId) || 0;
           const remainingReturnableQty = Number((soldQty - alreadyReturned).toFixed(3));
-          if (Number(item.qty) > remainingReturnableQty + 0.001) {
+          if (requestedQty > remainingReturnableQty + 0.001) {
             throw new AppError(
-              `الكمية المطلوب ردها (${item.qty}) تتجاوز المتبقي القابل للرد من الفاتورة الأصلية (${Math.max(0, remainingReturnableQty)}) — بيع ${soldQty}، مرتجع سابقاً ${alreadyReturned}`,
+              `الكمية المطلوب ردها (${requestedQty}) تتجاوز المتبقي القابل للرد من الفاتورة الأصلية (${Math.max(0, remainingReturnableQty)}) — بيع ${soldQty}، مرتجع سابقاً ${alreadyReturned}`,
               'RETURN_QTY_EXCEEDS_SOLD',
               400,
             );
@@ -388,13 +410,11 @@ export class ApproveFieldReturnSlice {
 
       let targetLocationId = Number(trip.van_location_id);
       if (isDamaged) {
-        const damagedLoc = await trxAny
-          .selectFrom('stock_locations')
-          .select(['id'])
-          .where('tenant_id', '=', tenantId)
-          .where('location_type', '=', 'damaged')
-          .executeTakeFirst();
-        if (damagedLoc?.id) targetLocationId = Number(damagedLoc.id);
+        // P0-06 fail-closed: branch damaged location first, then
+        // any active central damaged location, else refuse — the
+        // old code silently fell back to the sellable van location
+        // when no damaged location existed.
+        targetLocationId = await requireDamagedLocationId(trxAny, tenantId, branchId, Number(trip.van_location_id));
       }
 
       const itemsWithCost: {
@@ -432,12 +452,16 @@ export class ApproveFieldReturnSlice {
         (items || []).map((i: any) => ({ ...i, productId: Number(i.productId) })),
       );
       // Mirror postVanFieldReturn.vanFieldReturnCogsAmount eligibility:
-      // non-damaged return whose EVERY item resolves unambiguously to a single
-      // sale line with a finite non-negative frozen cost_price. Damaged or
-      // ambiguous returns fall back to current product cost on GL 1140, so
-      // WAC must NOT be re-blended with a different cost there.
+      // a return whose EVERY item resolves unambiguously to a single
+      // sale line with a finite non-negative frozen cost_price.
+      // P1-04/P1-05: damaged/expired/manufacturing-defect returns are
+      // eligible on the SAME frozen basis — the unit is quarantined
+      // in the damaged location at its frozen sale-line cost
+      // (Dr 1140 / Cr 5100), so GL 1140 equals the stock ledger and
+      // the write-off to 5300 happens later at disposal. Only an
+      // ambiguous/unresolvable line falls back to current cost.
       const resolvedLineByItem = new Map<any, any>();
-      let allItemsEligibleForFrozenCost = !isDamaged && linkedSaleLines.length > 0;
+      let allItemsEligibleForFrozenCost = linkedSaleLines.length > 0;
       for (const item of sortedReturnItems) {
         const qty = Number(item.qty || 0);
         if (!(qty > 0)) continue;
@@ -469,9 +493,16 @@ export class ApproveFieldReturnSlice {
         locationId?: number | null;
       }> = [];
       for (const item of sortedReturnItems) {
-        const pid = Number(item.productId);
         const qty = Number(item.qty || 0);
         if (qty <= 0) continue;
+        // P0-05: restock/COGS use the sale line's own product —
+        // validation above already required item.productId to equal
+        // it, and this keeps the line authoritative regardless.
+        const pidLine =
+          item.saleItemId != null
+            ? linkedSaleLines.find((sl: any) => Number(sl.id) === Number(item.saleItemId))
+            : linkedSaleLines.find((sl: any) => Number(sl.product_id) === Number(item.productId));
+        const pid = pidLine ? Number(pidLine.product_id) : Number(item.productId);
 
         // INV-VAN-FIELD-RETURN-CARTON-QTY: qty is in SALE units
         // (cartons); van stock is in PIECES. Convert with the matched
@@ -517,10 +548,10 @@ export class ApproveFieldReturnSlice {
         });
 
         // Re-blend WAC ONLY when GL 1140 will be debited at the frozen sale
-        // cost (!isDamaged && allItemsEligibleForFrozenCost) with non-zero
+        // cost (allItemsEligibleForFrozenCost — damaged quarantine
+        // included, P1-04/P1-05) with non-zero
         // frozen cost (postVanFieldReturn skips zero frozen cost on 1140).
         if (
-          !isDamaged &&
           allItemsEligibleForFrozenCost &&
           eligibleFrozenLine &&
           Number(eligibleFrozenLine.cost_price) > 0 &&
@@ -645,7 +676,10 @@ export class ApproveFieldReturnSlice {
         .where('tenant_id', '=', tenantId)
         .execute();
 
-      await trxAny
+      // P1-07 hardening: conditional flip — only a still-pending
+      // row may become approved; zero rows means another decision
+      // already landed and this whole transaction rolls back.
+      const flipped = await trxAny
         .updateTable('van_field_returns')
         .set({
           status: 'approved',
@@ -655,7 +689,12 @@ export class ApproveFieldReturnSlice {
         })
         .where('id', '=', returnId)
         .where('tenant_id', '=', tenantId)
-        .execute();
+        .where('status', '=', 'pending_approval')
+        .returning(['id'])
+        .executeTakeFirst();
+      if (!flipped) {
+        throw new AppError('طلب المرتجع تمت معالجته بالفعل', 'RETURN_ALREADY_PROCESSED', 409);
+      }
 
       const auth: AuthContext = {
         userId: approvedByUserId,

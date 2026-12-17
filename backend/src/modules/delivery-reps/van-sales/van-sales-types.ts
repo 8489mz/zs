@@ -250,7 +250,9 @@ export type RecordFieldCollectionInternalPayload = {
 
 export type ExecuteDamagedSwapPayload = {
   tripId: number;
-  customerId?: number;
+  // P1-02: required linkage to the customer + original sale.
+  customerId: number;
+  saleId: number;
   damagedProductId: number;
   damagedQty: number;
   damageReason?: string;
@@ -292,6 +294,9 @@ export type SubmitTripSettlementResult = {
   ok: boolean;
   tripId: number;
   expectedCash: number;
+  // P1-33: max(0, -expectedCash) — expenses beyond collected cash,
+  // owed to the rep at settlement.
+  expenseReimbursementDue?: number;
   countedCash: number;
   perDayCash?: { businessDay: string; countedCash: number }[];
   variance: number;
@@ -342,6 +347,10 @@ export type SettleTripResult = {
   dailySplit?: Array<{ businessDay: string; due: number; countedCash: number; remittedCash: number }>;
   tripExpenses?: number;
   variance: number;
+  // P1-33: trip expenses exceeded collected cash — this amount is
+  // owed TO the rep (Cr 1160, pending expense_reimbursement_due
+  // ledger row), never other income.
+  expenseReimbursementDue?: number;
   stockVarianceAmount: number;
   stockOverageAmount?: number;
   unloadedItemsCount: number;
@@ -482,9 +491,10 @@ export type SaveCommissionConfigPayload = {
 
 export type SettleRepCommissionPayload = {
   repId: number;
-  // The admin caller sends `month`, not periodMonth; the service
-  // defaults an absent value to the current month (getRepTarget), so
-  // it is optional here.
+  // P0-18: `month` is the REQUESTED commission month the admin
+  // caller sends and the service honours; `periodMonth` is the older
+  // alias. Absent both, the current tenant business month.
+  month?: string;
   periodMonth?: string;
   amount?: number;
   notes?: string;

@@ -125,7 +125,8 @@ export class VanSalesDriverSalesSlice {
     authHeader: string,
     tripId: number,
     body: {
-      customerId?: number;
+      customerId: number;
+      saleId: number;
       damagedProductId: number;
       damagedQty: number;
       damageReason?: string;

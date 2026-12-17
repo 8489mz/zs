@@ -21,7 +21,7 @@ import { recordStockMovement } from '../../../../common/utils/stock-movement-wri
 import { posSellsFromAllOperationalLocations } from '../../../../common/engines/branch-sellable-locations.engine';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { formatCreditLimitExceededMessage } from '../credit-limit-message';
-import { type SalesEditAndCancelDeps, applyTripCounterDelta, lockOpenTripRow, resolveSalePriorCustomerDebtAndRepCash } from './sales-edit-and-cancel-types';
+import { type SalesEditAndCancelDeps, applyTripCounterDelta, assertVanTripNotSettled, lockVanTripRow, resolveSalePriorCustomerDebtAndRepCash } from './sales-edit-and-cancel-types';
 import { buildManualPriceReductionLine, emitSaleOwnerAlertsInTrx, recordSalePostCommitVelocity, type SaleOwnerAlertVelocityMeta } from '../../helpers/sales-owner-alert.helper';
 import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
@@ -112,9 +112,17 @@ export class UpdateSaleService {
       // must move with the edit. Lock the trip row now (before any
       // stock work, the order settleTrip uses); the delta itself is
       // applied below, once the replacement rows exist. A settled
-      // trip's counters are history and stay untouched.
+      // trip's invoice is refused outright below (P0-09).
       const tripId = Number((sale).van_trip_id || 0) || null;
-      const tripOpen = tripId ? await lockOpenTripRow(trx, scope.tenantId, tripId) : false;
+      const tripState = tripId ? await lockVanTripRow(trx, scope.tenantId, tripId) : null;
+      const tripOpen = Boolean(tripState?.open);
+      // P0-09/P1-12: a settled trip's invoice is immutable too (this
+      // supersedes the earlier settled-edit-allowed decision): the
+      // settlement already closed the rep's custody on these figures,
+      // so correction is by return/settlement document only. Checked
+      // on the locked trip row, regardless of any delivery_status
+      // stamp the historical sale may or may not carry.
+      assertVanTripNotSettled(tripState);
 
       // INV-VAN-SALE-EDIT-OPEN-TRIP: a field sale belongs to no
       // cashier shift — its creator is the rep's linked login, which
@@ -124,8 +132,7 @@ export class UpdateSaleService {
       // dashboard source. Without this guard the edit applied its
       // delta to the open trip counters, stock and journal. Refuse
       // while the trip is open, before any stock/journal work;
-      // correction is by return only. A settled trip's counters are
-      // history and stay untouched.
+      // correction is by return only, in both trip states.
       if (tripId && tripOpen) {
         throw new AppError(
           'لا يمكن تعديل فاتورة تخص وردية مقفولة أو وردية كاشير آخر؛ استخدم مستند مرتجع أو تسوية',

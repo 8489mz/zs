@@ -222,6 +222,24 @@ export class PushRepShortagesToPayrollSlice {
           continue;
         }
 
+        // P1-33: an expense_reimbursement_due is money the company
+        // owes the rep, already expensed at trip settlement (Dr 6400
+        // / Cr 1160). Pushing it as a payroll allowance would expense
+        // it a second time through salary expense 6200 and strand the
+        // Cr 1160 leg, so the push is refused and the row stays
+        // pending for the cash payout path (Dr 1160 / Cr 1110).
+        if (item.entryType === 'expense_reimbursement_due') {
+          results.push({
+            id: Number(item.id),
+            repName: item.repName,
+            amount: Number(item.amount),
+            success: false,
+            message:
+              'لم يتم الترحيل: مستحق مصروفات المندوب يُصرف نقداً من تسوية البند (تصفية ذمة 1160)، لا كبدل في الرواتب حتى لا تُحتسب المصروفات مرتين',
+          });
+          continue;
+        }
+
         // Try to resolve HR employee if not already linked
         let resolvedEmployeeId = item.employeeId ? Number(item.employeeId) : null;
         if (!resolvedEmployeeId) {
@@ -351,6 +369,17 @@ export class PushRepShortagesToPayrollSlice {
         const adjReason = isShortage
           ? `استقطاع عجز سيارة فان (حركة #${item.id} - ${item.notes || 'عجز مبيعات'})`
           : `صرف بونص/عمولة سيارة فان (حركة #${item.id} - ${item.notes || 'حافز مبيعات'})`;
+        // P1-35: a pushed shortage already stands as Dr 1160 rep
+        // custody from trip settlement. Tagging the adjustment
+        // 'van_shortage_recovery' routes it in the payroll rebuild
+        // to the van-shortage bucket whose accrual credits 1160 —
+        // closing the custody debit — instead of a generic deduction
+        // that merely reduced salary expense 6200 and left 1160
+        // stranded. No journal at push time: the single closing
+        // entry is the payroll accrual, so nothing double-posts.
+        // Bonus/commission allowances keep no category (salary
+        // expense is their correct home).
+        const accountingCategory = isShortage ? 'van_shortage_recovery' : null;
 
         await trxAny
           .insertInto('hr_employee_adjustments')
@@ -367,6 +396,7 @@ export class PushRepShortagesToPayrollSlice {
             // targeted month's run.
             date: effectiveDate,
             reason: adjReason,
+            accounting_category: accountingCategory,
             status: 'pending',
             source_type: 'van_sales_settlement',
             source_id: String(item.id),

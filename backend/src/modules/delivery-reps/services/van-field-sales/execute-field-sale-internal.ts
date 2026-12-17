@@ -26,6 +26,7 @@ import type { AccountingPostingService } from '../../../accounting/accounting-po
 import type { VanFraudRadarService } from '../van-fraud-radar.service';
 import type { VanFieldSalesDeps } from '../van-field-sales.service';
 import type { ExecuteFieldSaleInternalPayload } from './van-field-sales-types';
+import { VanBonusEntitlementGate } from './van-bonus-entitlement-gate.helper';
 
 export class ExecuteFieldSaleInternalSlice {
   private readonly db: Kysely<Database>;
@@ -340,6 +341,8 @@ export class ExecuteFieldSaleInternalSlice {
       // single connection. Per line only the list-item read runs.
       const priceListContext = await resolvePriceListContext(trxAny, tenantId, resolvedCustomerId);
 
+      const bonusGate = new VanBonusEntitlementGate(toBookMoney);
+
       for (const item of sortedItems) {
         const pid = Number(item.productId);
         const inputQty = Number(item.qty || 0);
@@ -409,36 +412,7 @@ export class ExecuteFieldSaleInternalSlice {
         const listApplies = listPrice.appliedRule !== 'none';
         const effectiveBasePrice = listApplies ? listPrice.effectivePrice : defaultBasePrice;
 
-        // Security Invariant: Gated Bonus Items
-        // Free bonus items cannot be arbitrarily flipped by the driver unless an active promotion allows it or supervisor PIN is provided
-        if (isBonus) {
-          // INV-OFFER-SELECTION-SHARED-POS-VAN: the BOGO that
-          // authorises a bonus must be active under the shared rule
-          // (date range AND happy-hour/days-of-week windows at the
-          // sale instant), not merely date-filtered as before.
-          const hasActiveBogoOffer = activeOffers.some((o: any) => o.offer_type === 'bogo' && isOfferActive(o, offerTodayIso, saleNow, businessTimezone));
-          if (!hasActiveBogoOffer && !supervisorOverrideApproved) {
-            const attemptedVal = toBookMoney(effectiveBasePrice * multiplier * inputQty);
-            await this.vanFraudRadarService.recordSuspicionEvent({
-              tenantId,
-              accountId,
-              repId,
-              tripId: payload.tripId,
-              customerId: resolvedCustomerId,
-              customerName,
-              eventCode: 'VAN_SUSPICION_UNAUTHORIZED_BONUS',
-              severity: 'high',
-              titleAr: 'محاولة صرف بونص عيني مجاني بدون عرض ترويجي أو اعتماد مشرف',
-              detailsAr: `حاول المندوب صرف ${inputQty} (${unitName || 'قطعة'}) من الصنف "${prod.name || pid}" كبونص مجاني بقيمة ${attemptedVal} ج.م دون وجود عرض BOGO نشط أو PIN مشرف.`,
-              attemptedAmount: attemptedVal,
-            });
-            throw new AppError(
-              `صرف الصنف "${prod.name || pid}" كبونص عيني مجاني يتطلب عرضاً ترويجياً نشطاً أو اعتماد المشرف برمز PIN`,
-              'BONUS_REQUIRES_SUPERVISOR_PIN',
-              403,
-            );
-          }
-        }
+        bonusGate.recordLine(pid, prod.name || `صنف #${pid}`, isBonus, baseQty, effectiveBasePrice * multiplier * inputQty);
 
         const vanStock = await trxAny
           .selectFrom('product_location_stock')
@@ -542,6 +516,7 @@ export class ExecuteFieldSaleInternalSlice {
                 const fullCycles = Math.floor(inputQty / cycle);
                 const rem = inputQty % cycle;
                 const freeUnits = (fullCycles * getQ) + Math.max(0, rem - buyQ);
+                bonusGate.recordFreeInside(pid, prod.name || `صنف #${pid}`, freeUnits, multiplier);
                 const discAmt = freeUnits * effectiveBasePrice * (discPct / 100);
                 const netTot = Math.max(0, (inputQty * effectiveBasePrice) - discAmt);
                 systemAuthorizedPrice = toBookMoney((netTot / inputQty) * multiplier);
@@ -711,6 +686,21 @@ export class ExecuteFieldSaleInternalSlice {
           bonus_reason: bonusReason,
         });
       }
+
+      await bonusGate.assertEntitlement({
+        supervisorOverrideApproved,
+        offersByProduct,
+        offerTodayIso,
+        saleNow,
+        businessTimezone,
+        recordSuspicionEvent: (params) => this.vanFraudRadarService.recordSuspicionEvent(params),
+        tenantId,
+        accountId,
+        repId,
+        tripId: payload.tripId,
+        customerId: resolvedCustomerId,
+        customerName,
+      });
 
       if (subtotalSale < totalSale) subtotalSale = totalSale;
       discountSale = toBookMoney(Math.max(0, subtotalSale - totalSale));

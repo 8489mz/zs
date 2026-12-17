@@ -22,7 +22,8 @@ import { type Kysely, sql } from '../../../../database/kysely';
 import {
   type SalesEditAndCancelDeps,
   applyTripCounterDelta,
-  lockOpenTripRow,
+  assertVanTripNotSettled,
+  lockVanTripRow,
   resolveSalePriorCustomerDebtAndRepCash,
 } from './sales-edit-and-cancel-types';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
@@ -106,9 +107,16 @@ export class CancelSaleService {
       // must be reversed with the cancellation. Lock the trip row now
       // (before any stock work, the order settleTrip uses); the
       // reversal itself runs below, after the cancellation guards. A
-      // settled trip's counters are history and stay untouched.
+      // settled trip's invoice is refused outright below (P0-09).
       const tripId = Number(sale.van_trip_id || 0) || null;
-      const tripOpen = tripId ? await lockOpenTripRow(trx, scope.tenantId, tripId) : false;
+      const tripState = tripId ? await lockVanTripRow(trx, scope.tenantId, tripId) : null;
+      const tripOpen = Boolean(tripState?.open);
+      // P0-09/P1-12: cancelling a settled-trip invoice would reverse
+      // figures the settlement already closed the rep's custody on.
+      // Refused on the locked trip row, regardless of the prospective
+      // delivery_status='settled' stamp (historical settled sales may
+      // not carry it); correction is by return only.
+      assertVanTripNotSettled(tripState);
       const existingReturn = await trx
         .selectFrom('return_documents')
         .select('id')

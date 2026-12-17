@@ -123,8 +123,13 @@ export function evaluateFmcgCartPromotions(params: {
   const { cartItems, activePromotions } = params;
   const moneyDigits: MoneyDigits = params.moneyDigits ?? 2;
 
-  // Filter out any existing system-added promo bonuses from condition checking
-  const nonBonusItems = cartItems.filter((i) => !i.isBonus && i.qty > 0);
+  // Filter out any existing system-added promo bonuses from condition
+  // checking. P0-08: a zero-price line IS a bonus line whether or not
+  // the client set the isBonus flag — trusting the flag alone let an
+  // unflagged 0-price line count as PAID quantity and earn bonus on
+  // bonus. Paid quantity is therefore qty on lines that are neither
+  // flagged bonus nor priced at zero.
+  const nonBonusItems = cartItems.filter((i) => !i.isBonus && Number(i.unitPrice) !== 0 && i.qty > 0);
 
   // Group quantities by product ID (in base units)
   const qtyByProduct = new Map<number, { totalQty: number; name: string; unitPrice: number }>();

@@ -59,16 +59,15 @@ async function main(): Promise<void> {
   const anyDb = db as any;
   try {
     await pg.exec(`
-      CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, movement_type text, qty numeric, before_qty numeric, after_qty numeric, reason text, note text, reference_type text, reference_id bigint, created_by bigint, branch_id bigint, location_id bigint, unit_cost numeric, total_cost numeric, created_at timestamptz DEFAULT NOW());
       CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, full_name text, name text, phone text, van_location_id bigint, vehicle_plate text, is_active boolean DEFAULT true);
       CREATE TABLE stock_locations (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, location_type text, is_active boolean DEFAULT true);
       CREATE TABLE fleet_vehicles (id bigserial PRIMARY KEY, tenant_id text, account_id text, plate_number text, model_name text, vehicle_type text, current_odometer numeric DEFAULT 0, fuel_type text, license_expires_at timestamptz, status text, assigned_rep_id bigint, van_location_id bigint);
-      CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, barcode text, metadata text, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0, half_wholesale_price numeric DEFAULT 0, credit_price numeric DEFAULT 0, consumer_price numeric DEFAULT 0);
+      CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, barcode text, metadata text, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0);
       CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, product_id bigint, location_id bigint, tenant_id text, qty numeric DEFAULT 0);
       CREATE TABLE product_units (id bigserial PRIMARY KEY, product_id bigint, name text, multiplier numeric DEFAULT 1, is_base_unit boolean DEFAULT false);
       CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, batch_number text, expiry_date date, quantity numeric DEFAULT 0);
       CREATE TABLE product_offers (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, offer_type text, value numeric DEFAULT 0, start_date date, end_date date, min_qty numeric, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, is_active boolean DEFAULT true);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true, metadata text, customer_type text, price_list_id bigint, is_credit_blocked boolean DEFAULT false);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true, metadata text);
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, display_name text, username text, is_active boolean DEFAULT true);
       CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, customer_address text, rep_id bigint, warehouse_location_id bigint, order_source text, payment_terms text, subtotal numeric DEFAULT 0, discount_amount numeric DEFAULT 0, total_amount numeric DEFAULT 0, status text, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, notes text, delivery_date date, created_at timestamptz DEFAULT NOW());
       CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, van_location_id bigint, source_warehouse_id bigint, vehicle_id bigint, status text, settlement_status text, opened_at timestamptz, closed_at timestamptz, submitted_at timestamptz, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, cash_refunds numeric DEFAULT 0, variance numeric DEFAULT 0, distance_km numeric DEFAULT 0, stock_variance_amount numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, night_stock_approved boolean DEFAULT false, notes text, start_odometer numeric DEFAULT 0, end_odometer numeric DEFAULT 0);
@@ -396,8 +395,6 @@ async function main(): Promise<void> {
     // the rep's own trip is allowed (the owned trip is the scope).
     const checkInAssigned = await fieldExecution.checkInVisit(TENANT, 1, REP_OWN, { customerId: 100 });
     assert.equal(checkInAssigned.ok, true);
-    // One open visit at a time: close it before checking in elsewhere.
-    await fieldExecution.checkOutVisit(TENANT, checkInAssigned.visitId, {}, REP_OWN);
     const checkInOwnTrip = await fieldExecution.checkInVisit(TENANT, 1, REP_OWN, { tripId: 1, customerId: 300 });
     assert.equal(checkInOwnTrip.ok, true);
 

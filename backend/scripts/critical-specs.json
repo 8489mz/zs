@@ -517,6 +517,9 @@
     "test/critical/session-logout-both-sessions.spec.ts",
     "test/critical/rep-product-edit-gate-f12.spec.ts",
     "test/critical/van-offline-payload-parity.spec.ts",
+    "test/critical/van-pack2-returns-damaged-swap.spec.ts",
+    "test/critical/van-pack2-bogo-settled-lock.spec.ts",
+    "test/critical/van-pack2-commission-settlement.spec.ts",
     "test/critical/van-active-trip-rep-data-hygiene.spec.ts"
   ]
 }

@@ -69,6 +69,12 @@ export class VanRepFinancialLedgerService {
       resolveRepShortageReceivingShift: (trx, params) =>
         this.shortageCustodySlice.resolveRepShortageReceivingShift(trx, params),
       insertRepShortageCashRow: (trx, params) => this.shortageCustodySlice.insertRepShortageCashRow(trx, params),
+      repShortageCustodyStanding: (trx, tenantId, item) =>
+        this.shortageCustodySlice.repShortageCustodyStanding(trx, tenantId, item),
+      assertRepExpenseReimbursementCreditLeg: (trx, tenantId, item, amount, bookDigits) =>
+        this.shortageCustodySlice.assertRepExpenseReimbursementCreditLeg(trx, tenantId, item, amount, bookDigits),
+      insertRepReimbursementCashRow: (trx, params) =>
+        this.shortageCustodySlice.insertRepReimbursementCashRow(trx, params),
     }));
   }
 

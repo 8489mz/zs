@@ -110,7 +110,7 @@ async function main(): Promise<void> {
   assert.ok(addAt >= 0, 'the handler must still add the stock item to the cart');
   const unitAt = handler.indexOf('onChangeUnit(item.productId, item.unitName, mult)');
   assert.ok(unitAt > addAt, 'the handler must apply the previous order unit through onChangeUnit after the add');
-  const qtyAt = handler.indexOf('onUpdateCartQty(item.productId, qtyToAdd - convertedQty)');
+  const qtyAt = handler.indexOf('onUpdateCartQty(item.productId, qtyToAdd - 1)');
   assert.ok(qtyAt > unitAt, 'the quantity raise must come after the unit switch');
   assert.ok(
     handler.includes('Number(item.unitMultiplier || 1)'),

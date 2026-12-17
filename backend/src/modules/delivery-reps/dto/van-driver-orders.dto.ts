@@ -388,10 +388,16 @@ export class RecordCollectionDto {
 }
 
 export class ExecuteDamagedSwapDto {
-  @IsOptional()
+  // P1-02: the customer and the original sale are REQUIRED — the
+  // swap is proven against that invoice before any sound stock is
+  // dispensed (service re-validates the linkage in-tenant).
   @IsInt()
   @Min(1)
-  customerId?: number;
+  customerId!: number;
+
+  @IsInt()
+  @Min(1)
+  saleId!: number;
 
   @IsInt()
   @Min(1)

@@ -27,9 +27,9 @@ import {
  *   names (defaultSalesRate / defaultCollectionRate /
  *   defaultTargetBonusRate / salesRate / collectionRate /
  *   targetBonusRate), so the call is a no-op today.
- * - SettleRepCommissionDto: the caller sends `month` and `amount`;
- *   the slice reads `periodMonth` and falls back to the current month
- *   when it is absent, so the caller's chosen month is lost today.
+ * - SettleRepCommissionDto: the caller sends `month` and `amount`
+ *   and the service now honours `month` as the requested commission
+ *   month (P0-18; `periodMonth` remains an accepted alias).
  *   `month` is required (the caller always sends it); `periodMonth`
  *   is optional (the service name); `amount` is required (the caller
  *   always sends it) with no Min — the service falls back to

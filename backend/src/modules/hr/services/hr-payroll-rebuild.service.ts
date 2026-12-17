@@ -414,6 +414,19 @@ export class HrPayrollRebuildService {
     );
     const policies = await this.getPayrollPolicies(db, tenantId);
     const maxDeductionPct = policies.maxDeductionPct !== undefined ? Number(policies.maxDeductionPct) : 1.0;
+    // P1-35: migration 0362 adds the van-shortage bucket column.
+    // Harnesses modelling hr_payroll_run_items without it keep
+    // rebuilding (the payroll_run_id precedent) — but a van-shortage
+    // adjustment with nowhere to land fails loud below instead of
+    // silently dropping custody money.
+    const vanShortageColumn = await sql<{ exists: boolean }>`
+      SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'hr_payroll_run_items'
+          AND column_name = 'van_shortage_deduction_amount'
+      ) AS exists
+    `.execute(db);
+    const hasVanShortageColumn = vanShortageColumn.rows[0]?.exists === true;
 
     for (const employee of employees.rows) {
       const employeeId = Number(employee.employee_id || 0);
@@ -462,6 +475,7 @@ export class HrPayrollRebuildService {
       let empAdjAllowance = 0;
       let empAdjDeduction = 0;
       let empAdjAssetRecoveryDeduction = 0;
+      let empAdjVanShortageDeduction = 0;
       const appliedAdjIds: number[] = [];
       const vanSettlementIds: number[] = [];
 
@@ -492,6 +506,12 @@ export class HrPayrollRebuildService {
         } else if (clean(adj.adjustment_type) === 'deduction') {
           if (clean(adj.accounting_category) === 'asset_recovery') {
             empAdjAssetRecoveryDeduction += val;
+          } else if (clean(adj.accounting_category) === 'van_shortage_recovery') {
+            // P1-35: a van shortage pushed to payroll closes the
+            // Dr 1160 rep-custody leg booked at trip settlement; it
+            // routes to its own bucket (accrual Cr 1160), never the
+            // generic deduction that only reduces salary expense.
+            empAdjVanShortageDeduction += val;
           } else {
             empAdjDeduction += val;
           }
@@ -580,6 +600,7 @@ export class HrPayrollRebuildService {
             attendanceDeduction,
             leaveDeduction,
             assetRecoveryDeduction: roundMoney(empAdjAssetRecoveryDeduction, bookDigits),
+            vanShortageDeduction: roundMoney(empAdjVanShortageDeduction, bookDigits),
             otherDeductions: roundMoney(compensationDeduction + adjustments.deduction + empAdjDeduction, bookDigits),
             scheduledLoanDeduction: Number(loanDeduction.amount || 0),
             maxDeductionPct,
@@ -593,13 +614,23 @@ export class HrPayrollRebuildService {
         );
       }
 
+      if (!hasVanShortageColumn && lineOutput.vanShortageDeduction > 0) {
+        throw new AppError(
+          'عمود استقطاع عجز المندوب غير موجود في بنود المسير — طبّق هجرة 0362 قبل إعادة بناء مسير فيه عجز فان مرحل',
+          'HR_PAYROLL_VAN_SHORTAGE_COLUMN_MISSING',
+          409,
+        );
+      }
       const totalAllowance = roundMoney(
         lineOutput.allowanceAmount + lineOutput.overtimeAmount + lineOutput.commissionAmount,
         bookDigits,
       );
       const penaltyDeduction = roundMoney(lineOutput.attendanceDeduction + lineOutput.leaveDeduction, bookDigits);
       const operationalDeduction = roundMoney(
-        lineOutput.totalDeductions - lineOutput.appliedLoanDeduction - lineOutput.assetRecoveryDeduction,
+        lineOutput.totalDeductions -
+          lineOutput.appliedLoanDeduction -
+          lineOutput.assetRecoveryDeduction -
+          lineOutput.vanShortageDeduction,
         bookDigits,
       );
 
@@ -642,6 +673,7 @@ export class HrPayrollRebuildService {
               deduction_amount = ${operationalDeduction},
               loan_deduction_amount = ${lineOutput.appliedLoanDeduction},
               asset_recovery_deduction_amount = ${lineOutput.assetRecoveryDeduction},
+              ${hasVanShortageColumn ? sql`van_shortage_deduction_amount = ${lineOutput.vanShortageDeduction},` : sql``}
               employee_social_insurance = ${lineOutput.employeeSocialInsurance},
               employer_social_insurance = ${lineOutput.employerSocialInsurance},
               income_tax = ${lineOutput.incomeTax},
@@ -658,7 +690,7 @@ export class HrPayrollRebuildService {
         await sql`
           INSERT INTO hr_payroll_run_items (
             run_id, employee_id, contract_id, base_salary, allowance_amount, deduction_amount,
-            loan_deduction_amount, asset_recovery_deduction_amount,
+            loan_deduction_amount, asset_recovery_deduction_amount,${hasVanShortageColumn ? sql` van_shortage_deduction_amount,` : sql``}
             employee_social_insurance, employer_social_insurance, income_tax,
             penalty_deduction, carried_forward_deduction,
             gross_pay, net_pay, status, notes, tenant_id, account_id
@@ -666,7 +698,7 @@ export class HrPayrollRebuildService {
           VALUES (
             ${runId}, ${employeeId}, ${toId(employee.contract_id)}, ${lineOutput.baseSalary},
             ${totalAllowance}, ${operationalDeduction},
-            ${lineOutput.appliedLoanDeduction}, ${lineOutput.assetRecoveryDeduction},
+            ${lineOutput.appliedLoanDeduction}, ${lineOutput.assetRecoveryDeduction},${hasVanShortageColumn ? sql` ${lineOutput.vanShortageDeduction},` : sql``}
             ${lineOutput.employeeSocialInsurance}, ${lineOutput.employerSocialInsurance},
             ${lineOutput.incomeTax}, ${penaltyDeduction}, ${lineOutput.carriedForwardDeduction},
             ${lineOutput.grossPay}, ${lineOutput.netPay}, ${itemStatus}, ${notes}, ${tenantId}, ${accountId}

@@ -684,6 +684,7 @@ export class AccountingPostingService {
     settlementItemId: number,
     params: {
       amount: number;
+      entryType?: 'cash_shortage' | 'stock_shortage' | 'expense_reimbursement_due';
       branchId: number | null;
       locationId: number | null;
       repId?: number | null;
@@ -693,6 +694,22 @@ export class AccountingPostingService {
     auth: AuthContext,
   ): Promise<number> {
     return this.vanAndDeliveryPosting.postRepShortageWaiver(queryable, settlementItemId, params, auth);
+  }
+
+  async postRepExpenseReimbursementPayout(
+    queryable: DbOrTx,
+    settlementItemId: number,
+    params: {
+      amount: number;
+      branchId: number | null;
+      locationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
+    },
+    auth: AuthContext,
+  ): Promise<number> {
+    return this.vanAndDeliveryPosting.postRepExpenseReimbursementPayout(queryable, settlementItemId, params, auth);
   }
 
   async postVanTripSettlement(

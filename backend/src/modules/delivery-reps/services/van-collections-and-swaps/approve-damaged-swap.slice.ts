@@ -5,6 +5,7 @@ import { evaluateDamagedSwap } from '../../van-trip-reconciliation.engine';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import type { VanCollectionsAndSwapsDeps } from './van-collections-and-swaps.types';
+import { requireDamagedLocationId, validateDamagedSwapLinkage } from '../van-returns/refund-legs-cluster.slice';
 
 // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: the execution half of the
 // damaged swap. The driver endpoint only submits a pending request
@@ -85,7 +86,7 @@ export class ApproveDamagedSwapSlice {
 
       if (!swap) throw new AppError('طلب الاستبدال غير موجود', 'SWAP_NOT_FOUND', 404);
       if (swap.status !== 'pending_approval') {
-        throw new AppError(`طلب الاستبدال تمت معالجته بالفعل بحالة (${swap.status})`, 'SWAP_ALREADY_PROCESSED', 400);
+        throw new AppError(`طلب الاستبدال تمت معالجته بالفعل بحالة (${swap.status})`, 'SWAP_ALREADY_PROCESSED', 409);
       }
 
       // Lock the trip row first: approval-time re-validation below
@@ -145,6 +146,29 @@ export class ApproveDamagedSwapSlice {
       const damagedProdName = damagedProd.name || `صنف #${damagedPid}`;
       const replacementProdName = replacementProd.name || `صنف #${replacementPid}`;
 
+      // P1-02 approval-time linkage re-validation: the basis a
+      // submit verified can evaporate (sale cancelled, another
+      // swap approved first). A legacy unlinked request fails
+      // closed here — it stays pending for a supervisor to reject
+      // and can never dispense sound stock.
+      if (!(Number(swap.customer_id) > 0) || !(Number((swap as any).sale_id) > 0)) {
+        throw new AppError(
+          'طلب الاستبدال غير مربوط بعميل وفاتورة أصلية — لا يمكن اعتماده، ارفضه وأعد تقديمه مربوطاً بالفاتورة',
+          'SWAP_REQUIRES_CUSTOMER_AND_SALE',
+          400,
+        );
+      }
+      const linkage = await validateDamagedSwapLinkage(trxAny, tenantId, {
+        customerId: Number(swap.customer_id),
+        saleId: Number((swap as any).sale_id),
+        damagedProductId: damagedPid,
+        damagedQty,
+        excludeSwapId: swapId,
+      });
+      // P1-03: the damaged unit quarantines at its FROZEN sale-line
+      // cost; the replacement leaves van stock at current cost.
+      const damagedUnitCost = linkage.frozenUnitCostPerPiece;
+
       // Approval-time availability re-validation: the submit-time
       // check runs outside any transaction, so the stock it verified
       // can evaporate before approval (sold, swapped, settled).
@@ -187,22 +211,6 @@ export class ApproveDamagedSwapSlice {
       // INV-VAN-DAMAGED-SWAP-JOURNAL-QUARANTINE: the damaged qty must
       // NOT return to sellable van stock — it goes to the tenant's
       // damaged location. Fail closed when the tenant has none.
-      const damagedLoc = await trxAny
-        .selectFrom('stock_locations')
-        .select(['id'])
-        .where('tenant_id', '=', tenantId)
-        .where('location_type', '=', 'damaged')
-        .where('id', '!=', vanLocationId)
-        .orderBy('id', 'asc')
-        .executeTakeFirst();
-      if (!damagedLoc?.id) {
-        throw new AppError(
-          'لا يوجد موقع تالف مسجّل لهذا النشاط — سجّل موقع مخزون تالف قبل تنفيذ الاستبدال حتى لا يعود التالف مخزوناً قابلاً للبيع',
-          'SWAP_REJECTED',
-          400,
-        );
-      }
-      const damagedLocationId = Number(damagedLoc.id);
       const vanLocRow = await trxAny
         .selectFrom('stock_locations')
         .select(['branch_id'])
@@ -210,6 +218,32 @@ export class ApproveDamagedSwapSlice {
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
       const branchId = vanLocRow?.branch_id ? Number(vanLocRow.branch_id) : null;
+      // P0-06 shared resolution: active damaged location on the
+      // van's branch first, then any active central one, else
+      // fail closed — never sellable van stock.
+      const damagedLocationId = await requireDamagedLocationId(trxAny, tenantId, branchId, vanLocationId);
+
+      // P1-07: conditional status flip BEFORE any stock moves —
+      // only a still-pending row may be approved, atomically in
+      // this transaction. Zero rows means another decision already
+      // landed (409) and everything here rolls back.
+      const flipped = await trxAny
+        .updateTable('van_damaged_swaps')
+        .set({
+          status: 'approved',
+          price_difference: priceDiff,
+          approved_by_user_id: approvedByUserId,
+          approved_at: sql`NOW()`,
+          updated_at: sql`NOW()`,
+        })
+        .where('id', '=', swapId)
+        .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'pending_approval')
+        .returning(['id'])
+        .executeTakeFirst();
+      if (!flipped) {
+        throw new AppError('طلب الاستبدال تمت معالجته بالفعل', 'SWAP_ALREADY_PROCESSED', 409);
+      }
 
       // Deduct replacement stock from van
       await this.deps.moveVanStock(trx, {
@@ -241,7 +275,7 @@ export class ApproveDamagedSwapSlice {
         referenceType: 'van_sales_trip',
         referenceId: Number(swap.trip_id),
         skipGlobalUpdate: false,
-        unitCost: Number(damagedProd.cost_price || 0),
+        unitCost: damagedUnitCost,
       });
 
       // If price difference exists and customer is specified, record difference in customer ledger
@@ -285,21 +319,6 @@ export class ApproveDamagedSwapSlice {
         }
       }
 
-      // Mark the swap approved with the APPROVED price difference
-      // (recomputed above — prices may have moved since submit).
-      await trxAny
-        .updateTable('van_damaged_swaps')
-        .set({
-          status: 'approved',
-          price_difference: priceDiff,
-          approved_by_user_id: approvedByUserId,
-          approved_at: sql`NOW()`,
-          updated_at: sql`NOW()`,
-        })
-        .where('id', '=', swapId)
-        .where('tenant_id', '=', tenantId)
-        .execute();
-
       // The balanced GL journal for the whole swap — same transaction
       // as the stock moves, so a failure anywhere rolls everything
       // back together. The journal's 1130 leg mirrors the ledger row
@@ -309,7 +328,7 @@ export class ApproveDamagedSwapSlice {
         swapId,
         {
           damagedQty,
-          damagedUnitCost: Number(damagedProd.cost_price || 0),
+          damagedUnitCost,
           replacementQty,
           replacementUnitCost: Number(replacementProd.cost_price || 0),
           priceDifference: priceDiff,
@@ -354,32 +373,44 @@ export class ApproveDamagedSwapSlice {
     rejectionReason: string,
     rejectedByUserId: number,
   ): Promise<{ ok: boolean; swapId: number; status: 'rejected' }> {
-    const swap = await this.anyDb
-      .selectFrom('van_damaged_swaps')
-      .select(['id', 'status'])
-      .where('id', '=', swapId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
+    // P1-07: rejection runs in a transaction with a row lock and a
+    // conditional flip, exactly like approval — a request decided
+    // by someone else in between can never be re-decided here.
+    return this.deps.db.transaction().execute(async (trx) => {
+      const trxAny = trx;
+      const swap = await trxAny
+        .selectFrom('van_damaged_swaps')
+        .select(['id', 'status'])
+        .where('id', '=', swapId)
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
 
-    if (!swap) throw new AppError('طلب الاستبدال غير موجود', 'SWAP_NOT_FOUND', 404);
-    if (swap.status !== 'pending_approval') {
-      throw new AppError(`طلب الاستبدال تمت معالجته بالفعل بحالة (${swap.status})`, 'SWAP_ALREADY_PROCESSED', 400);
-    }
+      if (!swap) throw new AppError('طلب الاستبدال غير موجود', 'SWAP_NOT_FOUND', 404);
+      if (swap.status !== 'pending_approval') {
+        throw new AppError(`طلب الاستبدال تمت معالجته بالفعل بحالة (${swap.status})`, 'SWAP_ALREADY_PROCESSED', 409);
+      }
 
-    await this.anyDb
-      .updateTable('van_damaged_swaps')
-      .set({
-        status: 'rejected',
-        rejected_reason: rejectionReason || 'تم الرفض بواسطة الإدارة',
-        approved_by_user_id: rejectedByUserId,
-        approved_at: sql`NOW()`,
-        updated_at: sql`NOW()`,
-      })
-      .where('id', '=', swapId)
-      .where('tenant_id', '=', tenantId)
-      .execute();
+      const flipped = await trxAny
+        .updateTable('van_damaged_swaps')
+        .set({
+          status: 'rejected',
+          rejected_reason: rejectionReason || 'تم الرفض بواسطة الإدارة',
+          approved_by_user_id: rejectedByUserId,
+          approved_at: sql`NOW()`,
+          updated_at: sql`NOW()`,
+        })
+        .where('id', '=', swapId)
+        .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'pending_approval')
+        .returning(['id'])
+        .executeTakeFirst();
+      if (!flipped) {
+        throw new AppError('طلب الاستبدال تمت معالجته بالفعل', 'SWAP_ALREADY_PROCESSED', 409);
+      }
 
-    return { ok: true, swapId, status: 'rejected' };
+      return { ok: true, swapId, status: 'rejected' as const };
+    });
   }
 
   private damagedSwapMessageAr(

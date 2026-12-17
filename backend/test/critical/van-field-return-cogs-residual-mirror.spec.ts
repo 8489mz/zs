@@ -39,10 +39,15 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
  * post-sale remaining quantity reconstructed from the post-restock
  * stock read, exactly as the sales-return mirror does. Sequential
  * field returns telescope to the posted COGS, and a full return nets
- * COGS to zero. The legacy plain computation stays for: damaged-
- * location restock and unresolvable or ambiguous lines (including
- * several sale lines at differing frozen costs with no saleItemId
- * to disambiguate). An unlinked return — no sale_id — is refused at
+ * COGS to zero. Package 2 (P1-04/P1-05) extends the same frozen-cost
+ * mirror to damaged / expired / manufacturing-defect returns: the
+ * unit is quarantined at the original frozen cost (Dr 1140 / Cr 5100,
+ * location-tagged in the damaged location, excluded from sellable
+ * stock by location type; write-off to 5300 stays at disposal), so
+ * GL inventory equals the stock ledger and sellable stock is never
+ * inflated. An ambiguous line (several sale lines of one product
+ * with no saleItemId to disambiguate) is refused at approval with
+ * SALE_ITEM_ID_REQUIRED (P0-04/P0-05), so it never reaches posting. An unlinked return — no sale_id — is refused at
  * approval with RETURN_REQUIRES_SALE_ID since
  * INV-VAN-RETURN-UNLINKED-UI-REMOVED, and a missing sale row fails
  * closed with SALE_NOT_FOUND; neither ever approves with the plain
@@ -67,8 +72,11 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
  * - Sequential partial returns telescope to the posted COGS.
  * - A full return nets COGS to zero.
  * - An unlinked return is refused at approval with RETURN_REQUIRES_SALE_ID (no stock, no journal, stays pending).
- * - A damaged-location return keeps the plain computation.
- * - An ambiguous differing-cost line keeps the plain computation.
+ * - A damaged-location return quarantines at the frozen residual-mirror
+ *   cost (not the moved current cost) and restocks damaged, never sellable.
+ * - An ambiguous differing-cost line with no saleItemId is refused
+ *   (Package 2, P0-04/P0-05: repeated product lines must name the
+ *   original sale line), never silently resolved to the first line.
  * - A moved current cost does not move the reversal: the frozen
  *   cost wins.
  * - A zero frozen cost reverses nothing.
@@ -542,7 +550,17 @@ async function main(): Promise<void> {
     }
   }
 
-  // Case 5: a damaged-location return keeps the plain computation and restocks damaged.
+  // Case 5: a damaged-location return quarantines at the FROZEN
+  // residual-mirror cost and restocks damaged, never sellable
+  // (Package 2, P1-04/P1-05). Derivation from the seeded frozen cost
+  // 15.3125 (current cost has moved to 16): the sale of 10 posted COGS
+  // 153.12 on the residual basis (16 units = 245.00, remaining 6 x
+  // 15.3125 = 91.875 -> 91.88, COGS = 245.00 - 91.88); returning 6
+  // leaves net sold 4 with COGS 61.25 (remaining 12 x 15.3125 =
+  // 183.75, 245.00 - 183.75), so the reversal is 153.12 - 61.25 =
+  // 91.87. The old plain current-cost computation reversed 6 x 16 =
+  // 96 and the plain frozen product would reverse 91.88; both are
+  // wrong under the quarantine-at-frozen-cost model.
   {
     const { pg, db } = await makeDb();
     try {
@@ -562,8 +580,15 @@ async function main(): Promise<void> {
       });
       await returns.approveFieldReturn('t1', 'a1', 1, 1);
       const ret = await journalByCode(db, 'van_field_return', 1);
-      assert.equal(ret.get('1140')?.debit, 96);
-      assert.equal(ret.get('5100')?.credit, 96);
+      // Neither the moved current cost (6 x 16 = 96) nor the plain
+      // frozen product (6 x 15.3125 = 91.88): the frozen residual
+      // mirror gives 91.87 (derivation in the case header above).
+      assert.equal(roundMoney(6 * 16, 2), 96);
+      assert.equal(roundMoney(6 * 15.3125, 2), 91.88);
+      assert.equal(ret.get('1140')?.debit, 91.87);
+      assert.equal(ret.get('5100')?.credit, 91.87);
+      // Quarantine: sellable van stock unchanged, damaged location
+      // holds the returned units.
       assert.equal(await locationQty(db, 900), 6);
       assert.equal(await locationQty(db, 901), 6);
     } finally {
@@ -572,7 +597,10 @@ async function main(): Promise<void> {
   }
 
   // Case 6: an ambiguous differing-cost line (no saleItemId, two frozen
-  // costs) keeps the plain computation.
+  // costs) is refused at approval (Package 2, P0-04/P0-05): a repeated
+  // product must name its original sale line, so approval never guesses
+  // the first line's frozen cost. It stays pending, moves no stock and
+  // posts no journal.
   {
     const { pg, db } = await makeDb();
     try {
@@ -593,10 +621,24 @@ async function main(): Promise<void> {
         totalAmount: 40,
         items: [{ productId: 100, qty: 2, unitPrice: 20 }],
       });
-      await returns.approveFieldReturn('t1', 'a1', 1, 1);
-      const ret = await journalByCode(db, 'van_field_return', 1);
-      assert.equal(ret.get('1140')?.debit, 30.63);
-      assert.equal(ret.get('5100')?.credit, 30.63);
+      await assert.rejects(
+        () => returns.approveFieldReturn('t1', 'a1', 1, 1),
+        (err: any) => err.code === 'SALE_ITEM_ID_REQUIRED',
+        'an ambiguous repeated-product line must fail closed, never resolve to the first line',
+      );
+      const pending = await (db as any)
+        .selectFrom('van_field_returns')
+        .select(['status'])
+        .where('id', '=', 1)
+        .executeTakeFirst();
+      assert.equal(pending.status, 'pending_approval');
+      assert.equal(await locationQty(db, 900), 6);
+      const entries = await (db as any)
+        .selectFrom('journal_entries')
+        .select(['id'])
+        .where('source_type', '=', 'van_field_return')
+        .execute();
+      assert.equal(entries.length, 0);
     } finally {
       await db.destroy();
     }

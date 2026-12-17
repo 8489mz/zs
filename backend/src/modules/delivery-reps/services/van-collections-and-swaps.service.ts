@@ -112,7 +112,8 @@ export class VanCollectionsAndSwapsService {
     accountId: string,
     payload: {
       tripId: number;
-      customerId?: number;
+      customerId: number;
+      saleId: number;
       damagedProductId: number;
       damagedQty: number;
       damageReason?: string;

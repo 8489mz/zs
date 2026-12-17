@@ -71,6 +71,19 @@ export class PostVanTripSettlementSlice {
    * that pooled receivable by the amount the rep actually hands over, and reconciles the difference
    * against rep custody for a cash shortage (Dr 1160, matching a charged stock shortage) or an
    * overage gain (Cr 7100) rather than silently adjusting cash by whatever was collected.
+   *
+   * P1-33: when trip expenses exceed the cash collected, expectedCash
+   * is negative — the rep funded the difference from his own pocket.
+   * That amount is owed TO the rep (Cr 1160 rep custody, the same
+   * account his shortages debit), never other income: the old
+   * variance leg credited the whole counted-minus-expected gap to
+   * 7100, booking the rep's own money as company income. The split:
+   *   owedToRep = max(0, -expected)                 -> Cr 1160
+   *   overage   = max(0, counted - max(expected,0)) -> Cr 7100
+   *   shortage  = max(0, max(expected,0) - counted) -> Dr 1160
+   * Only counted cash above a non-negative expectation is a genuine
+   * overage. Every sign combination balances against the receivable
+   * clearing (expected + expenses = collected) and the expense debit.
    */
   async postVanTripSettlement(
     queryable: DbOrTx,
@@ -117,7 +130,13 @@ export class PostVanTripSettlementSlice {
 
     if (expected <= 0 && counted <= 0 && tripExpenses <= 0 && stockShortage <= 0 && stockOverage <= 0)
       return { posted: false, journalEntryId: null };
-    const variance = toBookMoney(counted - expected);
+    // P1-33 split (see header): owed-to-rep, genuine overage and
+    // shortage are three different monies; the raw variance
+    // (counted - expected) conflates the first two whenever
+    // expected is negative.
+    const owedToRep = toBookMoney(Math.max(0, -expected));
+    const cashOverage = toBookMoney(Math.max(0, counted - Math.max(expected, 0)));
+    const cashShortage = toBookMoney(Math.max(0, Math.max(expected, 0) - counted));
 
     const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);
     if (!settings) throw new Error(`Accounting settings missing while posting van trip settlement ${tripId}`);
@@ -160,7 +179,7 @@ export class PostVanTripSettlementSlice {
       });
     }
 
-    if (variance < -this.maxAllowedDifference(bookDigits)) {
+    if (cashShortage > this.maxAllowedDifference(bookDigits)) {
       // INV-VAN-SETTLE-CASH-SHORTAGE-CUSTODY: a cash shortage is rep
       // custody (Dr 1160), never an expense — the same account a
       // charged stock shortage books below, so the settle screen and
@@ -171,20 +190,41 @@ export class PostVanTripSettlementSlice {
       addBookLine({
         accountId: shortageAccountId,
         description: `عجز تصفية رحلة توزيع #${tripId}`,
-        debit: Math.abs(variance),
+        debit: cashShortage,
         credit: 0,
         partnerType: 'none',
         partnerId: null,
         branchId,
         locationId,
       });
-    } else if (variance > this.maxAllowedDifference(bookDigits)) {
+    }
+    if (owedToRep > this.maxAllowedDifference(bookDigits)) {
+      // P1-33: expenses beyond collected cash were funded by the
+      // rep; the company owes him that amount. Credit rep custody
+      // 1160 (partnerType 'none', rep named by the attribution stamp
+      // below) — the pending expense_reimbursement_due ledger row
+      // settleTrip writes is settled against exactly this leg, by
+      // cash payout (Dr 1160 / Cr 1110) or waiver (Dr 1160 / Cr
+      // 6400). Never 7100: his own money is not company income.
+      const custodyAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1160');
+      addBookLine({
+        accountId: custodyAccountId,
+        description: `مستحق للمندوب عن مصروفات رحلة تجاوزت المحصّل - رحلة #${tripId}`,
+        debit: 0,
+        credit: owedToRep,
+        partnerType: 'none',
+        partnerId: null,
+        branchId,
+        locationId,
+      });
+    }
+    if (cashOverage > this.maxAllowedDifference(bookDigits)) {
       const overageAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '7100');
       addBookLine({
         accountId: overageAccountId,
         description: `زيادة تصفية رحلة توزيع #${tripId}`,
         debit: 0,
-        credit: variance,
+        credit: cashOverage,
         partnerType: 'none',
         partnerId: null,
         branchId,

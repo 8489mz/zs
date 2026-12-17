@@ -6,32 +6,37 @@
  * services (`VanSalesService`, `SalesWriteService`, `AccountingPostingService`, and
  * `AccountingIntegrityService`) on PGlite:
  *
- * 1. Credit van sale (770 -> 1540):
+ * Package 2 P0-09/P1-12 superseded the settled-trip edit these cases
+ * originally exercised: a settled trip's invoice is now immutable
+ * (409 VAN_TRIP_SETTLED_INVOICE_LOCKED; correction by return or
+ * settlement document only), and an open trip's invoice was already
+ * edit-refused, so there is no van-trip edit left to carry the old
+ * sale_edit subledger-parity assertions. Cases 1-4 therefore keep
+ * every creation/settlement subledger assertion and now prove the
+ * attempted post-settlement edit is refused with NO mutation to the
+ * sale, the customer balance, rep custody, or the journals.
+ *
+ * 1. Credit van sale (770, edit to 1540 attempted after settlement):
  *    - Creation posts Dr 1130 with partner_type='customer' and partner_id=3070,
  *      customers.balance === 770, and CUSTOMER_GL_SUBLEDGER count === 0.
- *    - After trip settlement, editing to 1540 updates customers.balance === 1540,
- *      reverses the original sale journal, posts sale_edit Dr 1130 (partner_id=3070) 1540,
- *      and passes AccountingIntegrityService with CUSTOMER_GL_SUBLEDGER: count === 0.
+ *    - After trip settlement the edit is refused 409; total stays 770,
+ *      balance stays 770, no sale_edit journal exists, integrity clean.
  *
- * 2. Cash van sale (770 -> 1540, exact production VAN-261205-0001 root cause):
- *    - Creation leaves paid_amount=0, sale_payments=[], customers.balance=0, and posts
- *      Dr 1130 rep custody (partner_type='none', partner_id=null) = 770.
+ * 2. Cash van sale (770, exact production VAN-261205-0001 shape):
+ *    - Creation posts Dr 1130 rep custody (partner_type='none', partner_id=null) = 770
+ *      and leaves customers.balance=0.
  *    - Trip settlement clears rep custody (Dr 1110 770 / Cr 1130 none 770).
- *    - Editing to 1540 MUST NOT falsely deduct -770 from customers.balance or silently flip
- *      the invoice to pure 'credit'. Instead, it preserves the settled 770 rep-cash leg as a
- *      'split' invoice (770 rep cash + 770 customer receivable), sets customers.balance === 770,
- *      posts sale_edit with Dr 1130 (none) 770 + Dr 1130 (customer 3070) 770, keeps rep custody
- *      at 0, and passes AccountingIntegrityService with CUSTOMER_GL_SUBLEDGER: count === 0.
+ *    - The post-settlement edit to 1540 is refused 409; total, balance (0),
+ *      rep custody (0) and journals are unchanged, integrity clean.
  *
- * 3. Split van sale (300 cash + 470 credit = 770 -> 1540):
- *    - Editing reverses ONLY the 470 customer credit (not 770), books 1240 new credit,
- *      updates customers.balance === 1240, and postSaleEdit aggregates net customer_ledger
- *      so Dr 1130 (none) = 300 and Dr 1130 (customer 3070) = 1240, passing
- *      CUSTOMER_GL_SUBLEDGER: count === 0.
+ * 3. Split van sale (300 cash + 470 credit = 770):
+ *    - Balance is the 470 credit leg; settlement clears the 300 custody.
+ *    - The post-settlement edit is refused 409; balance stays 470,
+ *      rep custody stays 0, no sale_edit journal, integrity clean.
  *
- * 4. Credit van sale customer reassignment on edit (customer 3070 -> 3071, 770 -> 1540):
- *    - Old customer balance returns to 0, new customer balance becomes 1540,
- *      CUSTOMER_GL_SUBLEDGER: count === 0.
+ * 4. Credit van sale customer reassignment attempted after settlement
+ *    (customer 3070 -> 3071, 770 -> 1540): refused 409; the sale keeps
+ *    customer 3070 and total 770, balances unchanged, integrity clean.
  *
  * 5. Van cash sale cancel + fail-closed missing-customer guards:
  *    - Cancelling a van cash sale with a named customer leaves customers.balance === 0.
@@ -427,8 +432,21 @@ function buildEditPayload(qty: number, customerId: number, paymentType: 'cash' |
   };
 }
 
+/**
+ * Package 2 P0-09: editing a settled trip's invoice must refuse
+ * 409 VAN_TRIP_SETTLED_INVOICE_LOCKED before any stock/journal work.
+ */
+async function assertSettledEditRefused(sales: any, saleId: number, payload: unknown): Promise<void> {
+  await assert.rejects(
+    () => sales.updateSale(saleId, payload as never, adminAuth),
+    (err: { code?: string; statusCode?: number }) =>
+      err?.code === 'VAN_TRIP_SETTLED_INVOICE_LOCKED' && err?.statusCode === 409,
+    'settled-trip edit must refuse 409 VAN_TRIP_SETTLED_INVOICE_LOCKED',
+  );
+}
+
 async function main(): Promise<void> {
-  // 1. Credit van sale (770) -> edit to (1540): partner_id=3070 on 1130 + balance 770 -> 1540 + integrity clean.
+  // 1. Credit van sale (770): partner_id=3070 on 1130 + balance 770; post-settlement edit refused, nothing moves.
   {
     const { db, vanSales, sales, posting, integrity } = await createHarness();
     try {
@@ -457,34 +475,31 @@ async function main(): Promise<void> {
       await assertIntegrityClean(integrity, 'case1-after-create');
 
       await settleTripStatus(db, posting, 0);
-      await sales.updateSale(created.saleId, buildEditPayload(14, CUSTOMER_ID, 'credit') as never, adminAuth);
+      await assertSettledEditRefused(sales, created.saleId, buildEditPayload(14, CUSTOMER_ID, 'credit'));
 
-      const updatedSale = await db
+      const saleAfter = await db
         .selectFrom('sales')
         .select(['total', 'payment_type', 'customer_id'])
         .where('id', '=', created.saleId)
         .executeTakeFirstOrThrow();
-      assert.equal(Number(updatedSale.total), 1540);
-      assert.equal(updatedSale.payment_type, 'credit');
+      assert.equal(Number(saleAfter.total), 770, 'refused settled-trip edit must not change the total');
+      assert.equal(saleAfter.payment_type, 'credit');
+      assert.equal(Number(saleAfter.customer_id), CUSTOMER_ID);
       assert.equal(
         await getCustomerBalance(db, CUSTOMER_ID),
-        1540,
-        'edited credit van sale must update balance to 1540',
+        770,
+        'refused settled-trip edit must not move the customer balance',
       );
-
       const editArLines = await getJournalArLines(db, 'sale_edit', created.saleId);
-      assert.equal(editArLines.length, 1);
-      assert.equal(Number(editArLines[0].debit), 1540);
-      assert.equal(editArLines[0].partner_type, 'customer');
-      assert.equal(Number(editArLines[0].partner_id), CUSTOMER_ID);
-      await assertIntegrityClean(integrity, 'case1-after-edit');
-      console.log('  1. Credit van sale 770 -> 1540 partner_id + balance + integrity passed');
+      assert.equal(editArLines.length, 0, 'refused settled-trip edit must post no sale_edit journal');
+      await assertIntegrityClean(integrity, 'case1-after-refused-edit');
+      console.log('  1. Credit van sale 770 partner_id + balance; settled edit refused 409, no mutation passed');
     } finally {
       await db.destroy();
     }
   }
 
-  // 2. Exact production VAN-261205-0001 root cause: van CASH sale (770) settled, then edited to (1540).
+  // 2. Exact production VAN-261205-0001 shape: van CASH sale (770) settled; edit to (1540) now refused.
   {
     const { db, vanSales, sales, posting, integrity } = await createHarness();
     try {
@@ -508,49 +523,32 @@ async function main(): Promise<void> {
       assert.equal(await getNetRepCustody1130(db), 0, 'trip settlement must clear rep custody to 0');
       await assertIntegrityClean(integrity, 'case2-after-settle');
 
-      // Double the invoice from 770 to 1540: rep already collected 770 cash; only 770 unpaid delta is customer AR.
-      await sales.updateSale(created.saleId, buildEditPayload(14, CUSTOMER_ID, 'cash') as never, adminAuth);
+      // Doubling the settled invoice from 770 to 1540 is refused outright
+      // (P0-09): the settlement already closed rep custody on 770.
+      await assertSettledEditRefused(sales, created.saleId, buildEditPayload(14, CUSTOMER_ID, 'cash'));
 
-      const updatedSale = await db
+      const saleAfter = await db
         .selectFrom('sales')
         .select(['total', 'payment_type', 'payment_channel', 'paid_amount'])
         .where('id', '=', created.saleId)
         .executeTakeFirstOrThrow();
-      assert.equal(Number(updatedSale.total), 1540);
-      assert.equal(
-        updatedSale.payment_type,
-        'split',
-        'edited van cash sale with unpaid delta must become split, not credit',
-      );
-      assert.equal(updatedSale.payment_channel, 'mixed');
+      assert.equal(Number(saleAfter.total), 770, 'refused settled-trip edit must not change the total');
       assert.equal(
         await getCustomerBalance(db, CUSTOMER_ID),
-        770,
-        'customer balance must equal ONLY the 770 unpaid increase',
+        0,
+        'refused settled-trip edit must not invent customer AR',
       );
-
       const editArLines = await getJournalArLines(db, 'sale_edit', created.saleId);
-      const repLeg = editArLines.find((l) => l.partner_type === 'none');
-      const custLeg = editArLines.find((l) => l.partner_type === 'customer');
-      assert.ok(
-        repLeg && Number(repLeg.debit) === 770 && repLeg.partner_id === null,
-        'sale_edit must preserve 770 rep custody leg',
-      );
-      assert.ok(
-        custLeg && Number(custLeg.debit) === 770 && Number(custLeg.partner_id) === CUSTOMER_ID,
-        'sale_edit must post 770 customer AR leg',
-      );
-      assert.equal(await getNetRepCustody1130(db), 0, 'net rep custody 1130 (none) must stay 0 after edit');
-      await assertIntegrityClean(integrity, 'case2-after-edit');
-      console.log(
-        '  2. Van cash sale 770 -> 1540 (production root cause) preserved rep cash & synced subledger passed',
-      );
+      assert.equal(editArLines.length, 0, 'refused settled-trip edit must post no sale_edit journal');
+      assert.equal(await getNetRepCustody1130(db), 0, 'net rep custody 1130 (none) must stay 0');
+      await assertIntegrityClean(integrity, 'case2-after-refused-edit');
+      console.log('  2. Van cash sale 770 settled; edit refused 409, custody/balance/subledger unchanged passed');
     } finally {
       await db.destroy();
     }
   }
 
-  // 3. Van SPLIT sale (300 cash + 470 credit = 770) settled, then edited to (1540 = 300 cash + 1240 credit).
+  // 3. Van SPLIT sale (300 cash + 470 credit = 770) settled; edit to 1540 now refused.
   {
     const { db, vanSales, sales, posting, integrity } = await createHarness();
     try {
@@ -565,30 +563,30 @@ async function main(): Promise<void> {
       await settleTripStatus(db, posting, 300);
       await assertIntegrityClean(integrity, 'case3-after-settle');
 
-      await sales.updateSale(created.saleId, buildEditPayload(14, CUSTOMER_ID, 'credit') as never, adminAuth);
+      await assertSettledEditRefused(sales, created.saleId, buildEditPayload(14, CUSTOMER_ID, 'credit'));
 
+      const saleAfter = await db
+        .selectFrom('sales')
+        .select(['total'])
+        .where('id', '=', created.saleId)
+        .executeTakeFirstOrThrow();
+      assert.equal(Number(saleAfter.total), 770, 'refused settled-trip edit must not change the total');
       assert.equal(
         await getCustomerBalance(db, CUSTOMER_ID),
-        1240,
-        'split edit must reverse 470 and book 1240 (1540 - 300)',
+        470,
+        'refused settled-trip edit must keep the 470 credit-leg balance',
       );
       const editArLines = await getJournalArLines(db, 'sale_edit', created.saleId);
-      const repLeg = editArLines.find((l) => l.partner_type === 'none');
-      const custLeg = editArLines.find((l) => l.partner_type === 'customer');
-      assert.ok(repLeg && Number(repLeg.debit) === 300, 'split edit must preserve 300 rep cash leg');
-      assert.ok(
-        custLeg && Number(custLeg.debit) === 1240 && Number(custLeg.partner_id) === CUSTOMER_ID,
-        'split edit must book 1240 customer AR leg',
-      );
-      assert.equal(await getNetRepCustody1130(db), 0, 'net rep custody must stay 0 after split edit');
-      await assertIntegrityClean(integrity, 'case3-after-edit');
-      console.log('  3. Van split sale 770 (300+470) -> 1540 (300+1240) subledger & GL parity passed');
+      assert.equal(editArLines.length, 0, 'refused settled-trip edit must post no sale_edit journal');
+      assert.equal(await getNetRepCustody1130(db), 0, 'net rep custody must stay 0');
+      await assertIntegrityClean(integrity, 'case3-after-refused-edit');
+      console.log('  3. Van split sale 770 (300+470) settled; edit refused 409, subledger & GL unchanged passed');
     } finally {
       await db.destroy();
     }
   }
 
-  // 4. Credit van sale edited with customer reassignment (3070 -> 3071) and doubled total (770 -> 1540).
+  // 4. Credit van sale: customer reassignment (3070 -> 3071) + doubled total attempted after settlement, refused.
   {
     const { db, vanSales, sales, posting, integrity } = await createHarness();
     try {
@@ -599,12 +597,21 @@ async function main(): Promise<void> {
         items: [{ productId: PRODUCT_ID, qty: 7, unitPrice: 110 }],
       });
       await settleTripStatus(db, posting, 0);
-      await sales.updateSale(created.saleId, buildEditPayload(14, CUSTOMER_2_ID, 'credit') as never, adminAuth);
+      await assertSettledEditRefused(sales, created.saleId, buildEditPayload(14, CUSTOMER_2_ID, 'credit'));
 
-      assert.equal(await getCustomerBalance(db, CUSTOMER_ID), 0, 'old customer 3070 balance must drop to 0');
-      assert.equal(await getCustomerBalance(db, CUSTOMER_2_ID), 1540, 'new customer 3071 balance must rise to 1540');
-      await assertIntegrityClean(integrity, 'case4-customer-switch');
-      console.log('  4. Credit van sale customer switch 3070 -> 3071 passed');
+      const saleAfter = await db
+        .selectFrom('sales')
+        .select(['total', 'customer_id'])
+        .where('id', '=', created.saleId)
+        .executeTakeFirstOrThrow();
+      assert.equal(Number(saleAfter.total), 770, 'refused settled-trip edit must not change the total');
+      assert.equal(Number(saleAfter.customer_id), CUSTOMER_ID, 'refused edit must not reassign the customer');
+      assert.equal(await getCustomerBalance(db, CUSTOMER_ID), 770, 'customer 3070 balance must stay 770');
+      assert.equal(await getCustomerBalance(db, CUSTOMER_2_ID), 0, 'customer 3071 balance must stay 0');
+      const editArLines = await getJournalArLines(db, 'sale_edit', created.saleId);
+      assert.equal(editArLines.length, 0, 'refused settled-trip edit must post no sale_edit journal');
+      await assertIntegrityClean(integrity, 'case4-refused-customer-switch');
+      console.log('  4. Credit van sale customer switch after settlement refused 409, balances unchanged passed');
     } finally {
       await db.destroy();
     }

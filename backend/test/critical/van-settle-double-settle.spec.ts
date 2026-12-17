@@ -62,12 +62,7 @@ function buildService(opts: { preCheckTrip: any; inTxTrip: any; counters: any })
         return chainable({ execute: async () => [{ currency_code: 'EGP', exchange_rate: 1 }] });
       }
       if (table === 'van_trip_expenses') {
-        return chainable({ executeTakeFirst: async () => ({ totalExpenses: 0 }), execute: async () => [] });
-      }
-      // Daily-split buckets read the trip's money rows in-transaction
-      // before the stock read; empty rows keep the guard assertions.
-      if (table === 'sales' || table === 'customer_payments' || table === 'van_field_returns') {
-        return chainable({ execute: async () => [] });
+        return chainable({ executeTakeFirst: async () => ({ totalExpenses: 0 }) });
       }
       throw new Error(`unexpected in-transaction query on table ${table}: the double-settle guard must fire first`);
     },

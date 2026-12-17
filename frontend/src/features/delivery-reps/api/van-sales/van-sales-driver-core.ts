@@ -157,7 +157,9 @@ export const vanDriverCoreApi = {
   submitDamagedSwap: async (
     tripId: number,
     payload: {
-      customerId?: number;
+      // P1-02: customer + original sale are required linkage.
+      customerId: number;
+      saleId: number;
       damagedProductId: number;
       damagedQty: number;
       damageReason?: string;

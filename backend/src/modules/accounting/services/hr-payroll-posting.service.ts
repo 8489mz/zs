@@ -102,6 +102,20 @@ export class HrPayrollPostingService {
       );
     }
 
+    // P1-35: migration 0362 adds the van-shortage bucket column;
+    // a database without it reads the bucket as 0 (no van shortage
+    // can have been rebuilt into a run there — the rebuild fails
+    // loud in that state), never as a missing-column crash.
+    const vanShortageColumn = await sql<{ exists: boolean }>`
+      SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'hr_payroll_run_items'
+          AND column_name = 'van_shortage_deduction_amount'
+      ) AS exists
+    `.execute(queryable);
+    const vanShortageExpr =
+      vanShortageColumn.rows[0]?.exists === true ? sql`COALESCE(van_shortage_deduction_amount, 0)` : sql`0`;
+
     // Aggregate totals alone can hide offsetting corrupt payslips. Reject any
     // individual employee whose persisted wages/deductions do not reconcile.
     const invalidLine = await sql<{ employee_id: number }>`
@@ -112,9 +126,11 @@ export class HrPayrollPostingService {
           gross_pay <> net_pay + COALESCE(deduction_amount, 0)
             + COALESCE(loan_deduction_amount, 0)
             + COALESCE(asset_recovery_deduction_amount, 0)
+            + ${vanShortageExpr}
           OR deduction_amount < COALESCE(employee_social_insurance, 0) + COALESCE(income_tax, 0)
           OR net_pay < 0 OR gross_pay < 0 OR deduction_amount < 0
           OR loan_deduction_amount < 0 OR asset_recovery_deduction_amount < 0
+          OR ${vanShortageExpr} < 0
         )
       LIMIT 1
     `.execute(queryable);
@@ -133,6 +149,7 @@ export class HrPayrollPostingService {
         sql<number>`COALESCE(SUM(net_pay), 0)`.as('net_pay'),
         sql<number>`COALESCE(SUM(loan_deduction_amount), 0)`.as('loan_deductions'),
         sql<number>`COALESCE(SUM(asset_recovery_deduction_amount), 0)`.as('asset_recovery_deductions'),
+        sql<number>`COALESCE(SUM(${vanShortageExpr}), 0)`.as('van_shortage_deductions'),
         sql<number>`COALESCE(SUM(deduction_amount), 0)`.as('operational_deductions'),
         sql<number>`COALESCE(SUM(employee_social_insurance), 0)`.as('employee_social_insurance'),
         sql<number>`COALESCE(SUM(employer_social_insurance), 0)`.as('employer_social_insurance'),
@@ -147,12 +164,19 @@ export class HrPayrollPostingService {
     const netPay = toBookMoney(totals?.net_pay || 0);
     const loanDeductions = toBookMoney(totals?.loan_deductions || 0);
     const assetRecoveryDeductions = toBookMoney(totals?.asset_recovery_deductions || 0);
+    const vanShortageDeductions = toBookMoney((totals as any)?.van_shortage_deductions || 0);
     const operationalDeductions = toBookMoney(totals?.operational_deductions || 0);
     const employeeInsurance = toBookMoney(totals?.employee_social_insurance || 0);
     const employerInsurance = toBookMoney(totals?.employer_social_insurance || 0);
     const incomeTax = toBookMoney(totals?.income_tax || 0);
 
-    if (grossPay <= 0 && netPay <= 0 && loanDeductions <= 0 && assetRecoveryDeductions <= 0) {
+    if (
+      grossPay <= 0 &&
+      netPay <= 0 &&
+      loanDeductions <= 0 &&
+      assetRecoveryDeductions <= 0 &&
+      vanShortageDeductions <= 0
+    ) {
       throw new AppError('Cannot accrue payroll with zero financial value', 'HR_PAYROLL_ZERO_VALUE', 400);
     }
     let allocation: ReturnType<typeof allocatePayrollAccrual>;
@@ -163,6 +187,7 @@ export class HrPayrollPostingService {
           netPay,
           loanDeductions,
           assetRecoveryDeductions,
+          vanShortageDeductions,
           operationalDeductions,
           employeeInsurance,
           employerInsurance,
@@ -268,6 +293,23 @@ export class HrPayrollPostingService {
         description: `استقطاع سلف موظفين لمسير #${runId}`,
         debit: 0,
         credit: loanDeductions,
+        partnerType: 'none',
+        partnerId: null,
+        branchId: null,
+        locationId: null,
+      });
+    }
+
+    // 6b. Credit: rep custody 1160 for van shortages pushed to
+    // payroll (P1-35) — closes the Dr 1160 booked at trip
+    // settlement. Salary expense above is NOT reduced by it: the
+    // shortage was never wages, it was custody money.
+    if (vanShortageDeductions > 0) {
+      addBookLine({
+        accountId: advancesAccountId,
+        description: `استقطاع عجز مندوب توزيع وتصفية عهدته لمسير #${runId}`,
+        debit: 0,
+        credit: allocation.vanShortageCredit,
         partnerType: 'none',
         partnerId: null,
         branchId: null,

@@ -197,6 +197,21 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
     .insertInto('stock_locations')
     .values({ id: 20, tenant_id: TENANT, account_id: ACCOUNT, name: 'Van', location_type: 'van', is_active: true })
     .execute();
+  // Package 2 P0-06: a damaged field return is refused at submit
+  // when the tenant has no active damaged location (it must never
+  // fall back to sellable van stock), so the parity harness seeds
+  // one for its damaged-reason return case.
+  await anyDb
+    .insertInto('stock_locations')
+    .values({
+      id: 30,
+      tenant_id: TENANT,
+      account_id: ACCOUNT,
+      name: 'Damaged quarantine',
+      location_type: 'damaged',
+      is_active: true,
+    })
+    .execute();
   await anyDb
     .insertInto('delivery_representatives')
     .values({

@@ -49,6 +49,7 @@ export class SubmitSettlementService {
     ok: boolean;
     tripId: number;
     expectedCash: number;
+    expenseReimbursementDue?: number;
     countedCash: number;
     perDayCash?: PerDayCashInput[];
     variance: number;
@@ -213,6 +214,9 @@ export class SubmitSettlementService {
       ok: true,
       tripId: payload.tripId,
       expectedCash,
+      // P1-33: expenses beyond collected cash are owed to the rep at
+      // settlement, not a negative amount he must hand over.
+      expenseReimbursementDue: roundMoney(Math.max(0, -expectedCash), bookDigits),
       countedCash,
       perDayCash: normalizedPerDayCash ?? undefined,
       variance,

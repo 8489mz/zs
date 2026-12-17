@@ -78,6 +78,10 @@ export interface PayrollLineItemInput {
   attendanceDeduction: number;
   leaveDeduction: number;
   assetRecoveryDeduction: number;
+  // P1-35: van shortage pushed to payroll. Optional for legacy
+  // callers (absent = 0); when present it is a custody recovery
+  // (Cr 1160 at accrual), never a wage reduction.
+  vanShortageDeduction?: number;
   otherDeductions: number;
   employeeSocialInsurance: number;
   employerSocialInsurance: number;
@@ -99,6 +103,7 @@ export interface PayrollLineItemOutput {
   attendanceDeduction: number;
   leaveDeduction: number;
   assetRecoveryDeduction: number;
+  vanShortageDeduction: number;
   otherDeductions: number;
   appliedLoanDeduction: number;
   deferredLoanDeduction: number;
@@ -116,6 +121,7 @@ export interface PayrollJournalTotals {
   socialInsurancePayable: number; // Cr 2145 (employee + employer)
   incomeTaxPayable: number; // Cr 2146
   loanAdvancesCredit: number; // Cr 1160
+  vanShortageCredit: number; // Cr 1160 (rep custody recovery, P1-35)
   otherIncomePenaltiesCredit: number; // Cr 7100
   totalDebit: number;
   totalCredit: number;
@@ -342,6 +348,18 @@ export function calculateEmployeePayrollLine(input: PayrollLineItemInput): Payro
   pool = toMoney(pool - appliedAsset);
   const deferredAsset = toMoney(reqAsset - appliedAsset);
 
+  // P1-35: van shortage recovery ranks with asset recovery (both
+  // are custody recoveries against a standing receivable, not wage
+  // reductions) and ahead of generic other deductions and the loan
+  // installment. Whatever the pool cannot absorb is carried
+  // forward explicitly, never silently dropped — the Dr 1160
+  // custody leg it must close stays visible until a later run or a
+  // cash collection clears it.
+  const reqVanShortage = toMoney(input.vanShortageDeduction ?? 0);
+  const appliedVanShortage = Math.min(reqVanShortage, pool);
+  pool = toMoney(pool - appliedVanShortage);
+  const deferredVanShortage = toMoney(reqVanShortage - appliedVanShortage);
+
   const reqOther = toMoney(input.otherDeductions);
   const appliedOther = Math.min(reqOther, pool);
   pool = toMoney(pool - appliedOther);
@@ -357,13 +375,15 @@ export function calculateEmployeePayrollLine(input: PayrollLineItemInput): Payro
     notes.push(`تم تأجيل ${deferredLoan} من قسط السلفة لعدم كفاية الراتب أو بلوغ سقف الاستقطاع`);
   }
 
-  const carriedForwardDeduction = toMoney(deferredAttendance + deferredLeave + deferredAsset + deferredOther);
+  const carriedForwardDeduction = toMoney(
+    deferredAttendance + deferredLeave + deferredAsset + deferredVanShortage + deferredOther,
+  );
   if (carriedForwardDeduction > 0) {
     notes.push(`استقطاع مؤجل بقيمة ${carriedForwardDeduction} يحتاج تسوية موثقة قبل اعتماد المسير؛ لم يُرحّل تلقائيًا`);
   }
 
   const totalDeductions = toMoney(
-    statutoryTotal + appliedAttendance + appliedLeave + appliedAsset + appliedOther + appliedLoan,
+    statutoryTotal + appliedAttendance + appliedLeave + appliedAsset + appliedVanShortage + appliedOther + appliedLoan,
   );
 
   const netPay = toMoney(Math.max(0, grossPay - totalDeductions));
@@ -382,6 +402,7 @@ export function calculateEmployeePayrollLine(input: PayrollLineItemInput): Payro
     attendanceDeduction: appliedAttendance,
     leaveDeduction: appliedLeave,
     assetRecoveryDeduction: appliedAsset,
+    vanShortageDeduction: appliedVanShortage,
     otherDeductions: appliedOther,
     appliedLoanDeduction: appliedLoan,
     deferredLoanDeduction: deferredLoan,
@@ -405,6 +426,7 @@ export function calculateEmployeePayrollLine(input: PayrollLineItemInput): Payro
  *   - Account 2145 (Social Insurance Authority Payable) = Σ (Employee GOSI + Employer GOSI)
  *   - Account 2146 (Income Tax Payable) = Σ Income Tax
  *   - Account 1160 (Employee Advances / Loans) = Σ Applied Loan Deductions
+ *   - Account 1160 (Rep Custody) = Σ Van Shortage Deductions (P1-35)
  *   - Account 7100 = Σ Asset Recovery Deductions only (NOT attendance penalties)
  *
  * Assert: Total Debit == Total Credit (down to 0.01 precision).
@@ -420,6 +442,7 @@ export function reconcilePayrollRunJournalTotals(
   let employeeInsuranceTotal = 0;
   let incomeTaxPayable = 0;
   let loanAdvancesCredit = 0;
+  let vanShortageCredit = 0;
   let otherIncomePenaltiesCredit = 0;
 
   for (const item of items) {
@@ -431,6 +454,7 @@ export function reconcilePayrollRunJournalTotals(
     employeeInsuranceTotal = toMoney(employeeInsuranceTotal + item.employeeSocialInsurance);
     incomeTaxPayable = toMoney(incomeTaxPayable + item.incomeTax);
     loanAdvancesCredit = toMoney(loanAdvancesCredit + item.appliedLoanDeduction);
+    vanShortageCredit = toMoney(vanShortageCredit + (item.vanShortageDeduction ?? 0));
 
     // Recoveries remain separate; attendance/leave wage reductions offset salary expense.
     otherIncomePenaltiesCredit = toMoney(otherIncomePenaltiesCredit + item.assetRecoveryDeduction);
@@ -440,7 +464,12 @@ export function reconcilePayrollRunJournalTotals(
 
   const totalDebit = toMoney(grossSalariesExpense + employerInsuranceExpense);
   const totalCredit = toMoney(
-    netPayable + socialInsurancePayable + incomeTaxPayable + loanAdvancesCredit + otherIncomePenaltiesCredit,
+    netPayable +
+      socialInsurancePayable +
+      incomeTaxPayable +
+      loanAdvancesCredit +
+      vanShortageCredit +
+      otherIncomePenaltiesCredit,
   );
 
   const discrepancy = toMoney(Math.abs(totalDebit - totalCredit));
@@ -453,6 +482,7 @@ export function reconcilePayrollRunJournalTotals(
     socialInsurancePayable,
     incomeTaxPayable,
     loanAdvancesCredit,
+    vanShortageCredit,
     otherIncomePenaltiesCredit,
     totalDebit,
     totalCredit,

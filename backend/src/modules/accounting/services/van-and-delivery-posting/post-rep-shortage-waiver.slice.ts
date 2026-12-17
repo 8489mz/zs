@@ -34,15 +34,20 @@ export class PostRepShortageWaiverSlice {
   }
 
   /**
-   * INV-VAN-REP-SHORTAGE-WAIVER-REVERSAL: waiving a pending stock
-   * shortage charged to the rep must reverse what trip settlement
-   * booked — Dr 7200 / Cr 1160 — or the rep custody debit 1160
-   * stands stranded forever. A cash shortage posts no reversal here
-   * (its Dr 1160 custody debit stands at trip settlement — converting
-   * a waived cash shortage to expense is an open follow-up), so this
-   * method is called only for stock_shortage waivers. The caller serializes
-   * on the settlement row (FOR UPDATE) and flips the status in the
-   * same transaction; this method additionally pre-checks for an
+   * INV-VAN-REP-SHORTAGE-WAIVER-REVERSAL: waiving a pending shortage
+   * charged to the rep must reverse what trip settlement booked —
+   * Dr 7200 / Cr 1160 — or the rep custody debit 1160 stands
+   * stranded forever. P1-34 extends the same reversal to a waived
+   * CASH shortage (its Dr 1160 custody debit is identical); the
+   * caller first proves a custody leg stands (rep-shortage-custody
+   * guard) and keeps the waiver record-only when none does, so this
+   * method never invents a leg. Waiving an
+   * expense_reimbursement_due (P1-33, the rep forgives what the
+   * company owes him for trip expenses) reverses the other way —
+   * Dr 1160 / Cr 6400, undoing the expense the company booked for
+   * money it will now never repay. The caller serializes on the
+   * settlement row (FOR UPDATE) and flips the status in the same
+   * transaction; this method additionally pre-checks for an
    * existing posted journal for the item as a defensive dedup (no
    * unique index covers this source type).
    */
@@ -51,6 +56,7 @@ export class PostRepShortageWaiverSlice {
     settlementItemId: number,
     params: {
       amount: number;
+      entryType?: 'cash_shortage' | 'stock_shortage' | 'expense_reimbursement_due';
       branchId: number | null;
       locationId: number | null;
       repId?: number | null;
@@ -66,7 +72,13 @@ export class PostRepShortageWaiverSlice {
     if (!(amount > 0)) {
       throw new AppError('مبلغ إعفاء العجز يجب أن يكون أكبر من صفر', 'SETTLEMENT_AMOUNT_INVALID', 400);
     }
-    const expenseAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '7200');
+    const entryType = params.entryType ?? 'stock_shortage';
+    const isReimbursement = entryType === 'expense_reimbursement_due';
+    const expenseAccountId = await this.resolveSystemAccountByCode(
+      queryable,
+      scope.tenantId,
+      isReimbursement ? '6400' : '7200',
+    );
     const custodyAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1160');
     const existing = await queryable
       .selectFrom('journal_entries')
@@ -79,37 +91,62 @@ export class PostRepShortageWaiverSlice {
     if (existing) return Number(existing.id);
     const repName = await resolveRepAttributionName(queryable, scope.tenantId, params);
     const repSuffix = repAttributionSuffix(params, repName);
+    const kindLabel =
+      entryType === 'cash_shortage' ? 'عجز كاش' : entryType === 'stock_shortage' ? 'عجز مخزني' : 'مستحق مصروفات';
     return this.postDomainJournal(queryable, {
       sourceType: 'rep_shortage_waiver',
       sourceId: settlementItemId,
       tenantId: scope.tenantId,
       accountId: scope.accountId,
       entryDate: new Date(),
-      description: `إعفاء إداري لعجز مخزني محمل على المندوب - بند تسوية #${settlementItemId}${repSuffix}`,
+      description: isReimbursement
+        ? `إعفاء إداري لمستحق مصروفات مندوب - بند تسوية #${settlementItemId}${repSuffix}`
+        : `إعفاء إداري ل${kindLabel} محمل على المندوب - بند تسوية #${settlementItemId}${repSuffix}`,
       branchId: params.branchId,
       locationId: params.locationId,
       createdBy: auth.userId,
       postedBy: auth.userId,
-      lines: [
-        {
-          accountId: expenseAccountId,
-          description: `إعفاء عجز مخزني محمل على المندوب - تحويل العهدة إلى مصروف${repSuffix}`,
-          debit: amount,
-          credit: 0,
-          partnerType: 'none',
-          partnerId: null,
-          costCenterId: params.costCenterId ?? null,
-        },
-        {
-          accountId: custodyAccountId,
-          description: `تصفية عهدة المندوب من عجز مخزني معفى${repSuffix}`,
-          debit: 0,
-          credit: amount,
-          partnerType: 'none',
-          partnerId: null,
-          costCenterId: params.costCenterId ?? null,
-        },
-      ],
+      lines: isReimbursement
+        ? [
+            {
+              accountId: custodyAccountId,
+              description: `تصفية مستحق مصروفات المندوب المعفى من ذمة العهد${repSuffix}`,
+              debit: amount,
+              credit: 0,
+              partnerType: 'none',
+              partnerId: null,
+              costCenterId: params.costCenterId ?? null,
+            },
+            {
+              accountId: expenseAccountId,
+              description: `عكس مصروفات رحلة تنازل المندوب عن مستحقها${repSuffix}`,
+              debit: 0,
+              credit: amount,
+              partnerType: 'none',
+              partnerId: null,
+              costCenterId: params.costCenterId ?? null,
+            },
+          ]
+        : [
+            {
+              accountId: expenseAccountId,
+              description: `إعفاء ${kindLabel} محمل على المندوب - تحويل العهدة إلى مصروف${repSuffix}`,
+              debit: amount,
+              credit: 0,
+              partnerType: 'none',
+              partnerId: null,
+              costCenterId: params.costCenterId ?? null,
+            },
+            {
+              accountId: custodyAccountId,
+              description: `تصفية عهدة المندوب من ${kindLabel} معفى${repSuffix}`,
+              debit: 0,
+              credit: amount,
+              partnerType: 'none',
+              partnerId: null,
+              costCenterId: params.costCenterId ?? null,
+            },
+          ],
     });
   }
 }

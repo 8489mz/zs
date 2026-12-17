@@ -48,46 +48,120 @@ export class RepShortageCustodySlice {
     amount: number,
     bookDigits: MoneyDigits,
   ): Promise<void> {
+    const standingCustody = await this.repShortageCustodyStanding(trx, tenantId, item);
     const tolerance = 10 ** -bookDigits;
-    let standingCustody = 0;
+    if (standingCustody + tolerance < amount) {
+      throw new AppError(
+        'العجز المخزني غير محمّل على عهدة المندوب — لا يوجد قيد مدين 1160 قائم لهذا البند، راجع تصفية الرحلة قبل التسوية',
+        'REP_SHORTAGE_NO_CUSTODY_LEG',
+        422,
+      );
+    }
+  }
+
+  /**
+   * P1-34: the standing Dr 1160 custody for a trip, pooled across
+   * cash and stock shortages. Trip settlement books both kinds to
+   * the same custody account (cash shortage Dr 1160, charged stock
+   * shortage Dr 1160), and every reversal — waiver or cash
+   * collection, either kind — credits it, so the pool is: Dr 1160
+   * legs of the trip's posted settlement journal(s) minus Cr 1160
+   * legs of prior waiver / cash-collection journals for shortage
+   * items of the same trip. The stock-shortage guard above fails
+   * closed on an uncovered amount; the cash-shortage waiver uses
+   * this standing directly — covered means the waiver posts its
+   * Dr 7200 / Cr 1160 reversal, uncovered (a historical item whose
+   * trip never booked a custody leg) means the waiver stays
+   * record-only and never invents a leg.
+   */
+  async repShortageCustodyStanding(trx: any, tenantId: string, item: { trip_id?: number | null }): Promise<number> {
+    const tripId = item.trip_id ? Number(item.trip_id) : null;
+    if (!tripId) return 0;
+    const custodyAccountId = await this.accountingPosting.resolveSystemAccountByCode(trx, tenantId, '1160');
+    const chargedRows = await trx
+      .selectFrom('journal_entry_lines as l')
+      .innerJoin('journal_entries as je', 'je.id', 'l.journal_entry_id')
+      .select('l.debit as debit')
+      .where('je.tenant_id', '=', tenantId)
+      .where('je.source_type', '=', 'van_trip_settlement')
+      .where('je.source_id', '=', tripId)
+      .where('je.status', '=', 'posted')
+      .where('l.account_id', '=', custodyAccountId)
+      .execute();
+    const charged = chargedRows.reduce((sum: number, row: any) => sum + Number(row?.debit || 0), 0);
+    // Prior reversals for shortage items of the same trip (each
+    // reversal journal's source_id is its settlement item, so the
+    // join back to the item recovers the trip): a second pending row
+    // for the same trip must not reverse custody that an earlier
+    // settle already cleared — whichever shortage kind cleared it.
+    const reversedRows = await trx
+      .selectFrom('journal_entry_lines as l')
+      .innerJoin('journal_entries as je', 'je.id', 'l.journal_entry_id')
+      .innerJoin('van_rep_financial_settlements as s', 's.id', 'je.source_id')
+      .select('l.credit as credit')
+      .where('je.tenant_id', '=', tenantId)
+      .where('je.source_type', 'in', ['rep_shortage_waiver', 'rep_shortage_cash_collection'])
+      .where('je.status', '=', 'posted')
+      .where('s.trip_id', '=', tripId)
+      .where('s.entry_type', 'in', ['cash_shortage', 'stock_shortage'])
+      .where('l.account_id', '=', custodyAccountId)
+      .execute();
+    const reversed = reversedRows.reduce((sum: number, row: any) => sum + Number(row?.credit || 0), 0);
+    return charged - reversed;
+  }
+
+  /**
+   * P1-33 mirror guard: an expense_reimbursement_due payout (or its
+   * waiver) debits 1160 against the Cr 1160 leg trip settlement
+   * booked when expenses exceeded collected cash. Verify that
+   * credit still stands — Cr 1160 legs of the trip's settlement
+   * journal(s) minus Dr 1160 legs of prior reimbursement payout /
+   * waiver journals for items of the same trip — or fail closed
+   * with REP_REIMBURSEMENT_NO_CUSTODY_LEG: paying out against no
+   * booked leg would invent a custody debit.
+   */
+  async assertRepExpenseReimbursementCreditLeg(
+    trx: any,
+    tenantId: string,
+    item: { trip_id?: number | null },
+    amount: number,
+    bookDigits: MoneyDigits,
+  ): Promise<void> {
+    const tolerance = 10 ** -bookDigits;
+    let standingCredit = 0;
     const tripId = item.trip_id ? Number(item.trip_id) : null;
     if (tripId) {
       const custodyAccountId = await this.accountingPosting.resolveSystemAccountByCode(trx, tenantId, '1160');
-      const chargedRows = await trx
+      const creditedRows = await trx
         .selectFrom('journal_entry_lines as l')
         .innerJoin('journal_entries as je', 'je.id', 'l.journal_entry_id')
-        .select('l.debit as debit')
+        .select('l.credit as credit')
         .where('je.tenant_id', '=', tenantId)
         .where('je.source_type', '=', 'van_trip_settlement')
         .where('je.source_id', '=', tripId)
         .where('je.status', '=', 'posted')
         .where('l.account_id', '=', custodyAccountId)
         .execute();
-      const charged = chargedRows.reduce((sum: number, row: any) => sum + Number(row?.debit || 0), 0);
-      // Prior reversals for stock_shortage items of the same trip
-      // (each reversal journal's source_id is its settlement item,
-      // so the join back to the item recovers the trip): a second
-      // pending row for the same trip must not reverse custody that
-      // an earlier settle already cleared.
+      const credited = creditedRows.reduce((sum: number, row: any) => sum + Number(row?.credit || 0), 0);
       const reversedRows = await trx
         .selectFrom('journal_entry_lines as l')
         .innerJoin('journal_entries as je', 'je.id', 'l.journal_entry_id')
         .innerJoin('van_rep_financial_settlements as s', 's.id', 'je.source_id')
-        .select('l.credit as credit')
+        .select('l.debit as debit')
         .where('je.tenant_id', '=', tenantId)
-        .where('je.source_type', 'in', ['rep_shortage_waiver', 'rep_shortage_cash_collection'])
+        .where('je.source_type', 'in', ['rep_expense_reimbursement_payout', 'rep_shortage_waiver'])
         .where('je.status', '=', 'posted')
         .where('s.trip_id', '=', tripId)
-        .where('s.entry_type', '=', 'stock_shortage')
+        .where('s.entry_type', '=', 'expense_reimbursement_due')
         .where('l.account_id', '=', custodyAccountId)
         .execute();
-      const reversed = reversedRows.reduce((sum: number, row: any) => sum + Number(row?.credit || 0), 0);
-      standingCustody = charged - reversed;
+      const reversed = reversedRows.reduce((sum: number, row: any) => sum + Number(row?.debit || 0), 0);
+      standingCredit = credited - reversed;
     }
-    if (standingCustody + tolerance < amount) {
+    if (standingCredit + tolerance < amount) {
       throw new AppError(
-        'العجز المخزني غير محمّل على عهدة المندوب — لا يوجد قيد مدين 1160 قائم لهذا البند، راجع تصفية الرحلة قبل التسوية',
-        'REP_SHORTAGE_NO_CUSTODY_LEG',
+        'لا يوجد قيد دائن 1160 قائم لمستحق مصروفات المندوب — راجع تصفية الرحلة قبل الصرف',
+        'REP_REIMBURSEMENT_NO_CUSTODY_LEG',
         422,
       );
     }
@@ -164,6 +238,41 @@ export class RepShortageCustodySlice {
    * index, so a retried collection collides instead of doubling the
    * shift's expected cash.
    */
+  /**
+   * The drawer row for an expense-reimbursement payout: cash leaves
+   * the receiving shift's drawer to the rep, so the row is a signed
+   * negative rep_cash_remittance with its own deterministic request
+   * key — drawer expected cash drops by exactly the payout, and a
+   * retried payout collides instead of paying twice.
+   */
+  async insertRepReimbursementCashRow(
+    trx: any,
+    params: {
+      tenantId: string;
+      accountId: string;
+      settlementItemId: number;
+      repName: string;
+      amount: number;
+      shift: { id: number; branch_id: number | null; location_id: number | null };
+      createdBy: number | null;
+    },
+  ): Promise<void> {
+    await recordTreasuryTransaction(trx, {
+      tenantId: params.tenantId,
+      accountId: params.accountId,
+      txnType: 'rep_cash_remittance',
+      amount: -params.amount,
+      note: `صرف مستحق مصروفات مندوب ${params.repName} - تسوية #${params.settlementItemId}`,
+      referenceType: 'cashier_shift',
+      referenceId: Number(params.shift.id),
+      branchId: params.shift.branch_id ? Number(params.shift.branch_id) : null,
+      locationId: params.shift.location_id ? Number(params.shift.location_id) : null,
+      createdBy: params.createdBy,
+      paymentChannel: 'cash',
+      requestKey: `rep-expense-reimbursement:${params.settlementItemId}`,
+    });
+  }
+
   async insertRepShortageCashRow(
     trx: any,
     params: {

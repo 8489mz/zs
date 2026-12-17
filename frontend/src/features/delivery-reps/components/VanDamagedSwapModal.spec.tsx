@@ -26,9 +26,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { VanDamagedSwapModal } from './VanDamagedSwapModal';
 
-const { mockSubmitSwap, mockToastSuccess } = vi.hoisted(() => ({
+const { mockSubmitSwap, mockToastSuccess, mockEligibleSales } = vi.hoisted(() => ({
   mockSubmitSwap: vi.fn(),
   mockToastSuccess: vi.fn(),
+  mockEligibleSales: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -45,6 +46,7 @@ vi.mock('../api/van-sales.api', async (importOriginal) => {
     vanSalesApi: {
       ...actual.vanSalesApi,
       submitDamagedSwap: mockSubmitSwap,
+      getCustomerEligibleSales: mockEligibleSales,
     },
   };
 });
@@ -73,7 +75,31 @@ const pendingResult = {
   messageAr: 'تم إرسال طلب الاستبدال (1 من صنف تالف أ مقابل 1 من صنف بديل ب) للاعتماد — بانتظار موافقة المشرف قبل صرف البديل',
 };
 
+const eligibleSales = [
+  {
+    id: 301,
+    docNo: 'INV-301',
+    createdAt: '2026-12-01T00:00:00.000Z',
+    total: 20,
+    discount: 0,
+    paymentType: 'cash',
+    items: [
+      {
+        saleItemId: 401,
+        productId: 101,
+        productName: 'صنف تالف أ',
+        soldQty: 2,
+        alreadyReturnedQty: 0,
+        remainingReturnableQty: 2,
+        unitPrice: 10,
+        netUnitPrice: 10,
+      },
+    ],
+  },
+];
+
 function renderModal(props: Record<string, unknown> = {}) {
+  mockEligibleSales.mockResolvedValue(eligibleSales);
   const onSwapSuccess = vi.fn();
   render(
     <VanDamagedSwapModal
@@ -82,6 +108,7 @@ function renderModal(props: Record<string, unknown> = {}) {
       tripId={10}
       inventory={inventory}
       customers={customers}
+      defaultCustomerId={201}
       onSwapSuccess={onSwapSuccess}
       {...props}
     />,
@@ -102,12 +129,19 @@ describe('VanDamagedSwapModal — submit for approval (WC1)', () => {
     // Pick the stocked replacement first: the default replacement is
     // the first inventory item (qty 0 in the van), which disables
     // submit until a stocked item is chosen.
+    // P1-02: the original invoice must be picked from the
+    // customer's eligible sales before submitting.
+    await waitFor(() => expect(screen.getByRole('option', { name: /INV-301/ })).toBeTruthy());
     const selects = screen.getAllByRole('combobox');
-    fireEvent.change(selects[2], { target: { value: '102' } });
+    // selects: customer, original invoice, damaged product, replacement product.
+    fireEvent.change(selects[1], { target: { value: '301' } });
+    fireEvent.change(selects[3], { target: { value: '102' } });
     fireEvent.click(screen.getByRole('button', { name: 'إرسال طلب الاستبدال للاعتماد' }));
     await waitFor(() => expect(mockSubmitSwap).toHaveBeenCalledWith(
       10,
       expect.objectContaining({
+        customerId: 201,
+        saleId: 301,
         damagedProductId: 101,
         damagedQty: 1,
         replacementProductId: 102,
@@ -124,8 +158,8 @@ describe('VanDamagedSwapModal — submit for approval (WC1)', () => {
     // (qty 0 in the van); pick the stocked item first, then raise the
     // qty above what the van holds.
     const selects = screen.getAllByRole('combobox');
-    // selects: customer, damaged product, replacement product.
-    fireEvent.change(selects[2], { target: { value: '102' } });
+    // selects: customer, original invoice, damaged product, replacement product.
+    fireEvent.change(selects[3], { target: { value: '102' } });
     const qtyInputs = screen.getAllByRole('spinbutton');
     // qty inputs: damaged qty, replacement qty.
     fireEvent.change(qtyInputs[1], { target: { value: '11' } });
