@@ -170,7 +170,10 @@ function buildCancelService(opts: { sale: any; tripStatus: string; captured: any
   const trx: any = {
     selectFrom: (table: string) => {
       if (table === 'sales') return chainable({ executeTakeFirst: async () => opts.sale });
-      if (table === 'return_documents' || table === 'payment_allocations') {
+      if (table === 'currency_exchange_rates')
+        return chainable({ executeTakeFirst: async () => null, execute: async () => [] });
+      if (table === 'settings') return chainable({ executeTakeFirst: async () => ({ value: '"EGP"' }) });
+      if (table === 'return_documents' || table === 'payment_allocations' || table === 'cashier_shifts') {
         return chainable({ executeTakeFirst: async () => null });
       }
       if (table === 'sale_payments') {
@@ -211,6 +214,7 @@ function buildCancelService(opts: { sale: any; tripStatus: string; captured: any
   service.db = db;
   service.tx = { runInTransaction: async (_db: any, cb: any) => cb(trx) };
   service.authz = { authorizeDiscountOverride: async () => undefined };
+  service.planFeatureService = { hasFeature: () => false };
   return service;
 }
 
@@ -255,6 +259,8 @@ function buildUpdateService(opts: { sale: any; counters: any }) {
   const trx: any = {
     selectFrom: (table: string) => {
       if (table === 'sales') return chainable({ executeTakeFirst: async () => opts.sale });
+      if (table === 'currency_exchange_rates')
+        return chainable({ executeTakeFirst: async () => null, execute: async () => [] });
       if (table === 'settings') return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }) });
       if (table === 'currency_exchange_rates') {
         return chainable({ execute: async () => [{ currency_code: 'EGP', exchange_rate: 1 }] });
@@ -277,6 +283,7 @@ function buildUpdateService(opts: { sale: any; counters: any }) {
   service.db = db;
   service.tx = { runInTransaction: async (_db: any, cb: any) => cb(trx) };
   service.authz = { authorizeDiscountOverride: async () => undefined };
+  service.planFeatureService = { hasFeature: () => false };
   return service;
 }
 

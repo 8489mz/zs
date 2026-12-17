@@ -95,7 +95,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number varchar(100) NOT NULL, expiry_date varchar(30) NOT NULL, quantity numeric(14,3) DEFAULT 0 NOT NULL, unit_cost numeric(14,3) DEFAULT 0 NOT NULL, location_id integer, supplier_name varchar(150), status varchar(50) DEFAULT 'active' NOT NULL, notes text, created_at timestamptz DEFAULT NOW() NOT NULL, updated_at timestamptz DEFAULT NOW() NOT NULL);
       CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, shift_name text, start_odometer numeric, end_odometer numeric, distance_km numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, cash_refunds numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, variance numeric, stock_variance_amount numeric, stock_variance_details jsonb, night_stock_approved boolean, notes text, night_stock_approved_by bigint, night_stock_notes text, business_day date, submitted_per_day_cash jsonb, opened_at timestamptz, submitted_at timestamptz, settled_by bigint, supervisor_id bigint, closed_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
       CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric DEFAULT 0, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, service_charge numeric DEFAULT 0, tip_amount numeric DEFAULT 0, paid_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, status text, payment_type text, payment_channel text, collection_status text, customer_id bigint, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, van_trip_id bigint, sale_origin text, exchange_return_id bigint, is_credit_overridden boolean DEFAULT false, credit_override_by_user_id bigint, credit_override_reason text, transfer_reference text, transfer_receipt_url text, recipient_name text, recipient_phone text, recipient_role text, recipient_signature text, note text, delivery_gps_lat numeric, delivery_gps_lng numeric, gps_missing_reason text, delivery_proof_photo text, packaging_breakdown text, system_cash_discount_amount numeric, created_at timestamptz DEFAULT NOW(), received_at timestamptz);
-      CREATE TABLE sale_items (id bigserial PRIMARY KEY, sale_id bigint, product_id bigint, product_name text, qty numeric, unit_price numeric, line_total numeric, line_discount numeric DEFAULT 0, cost_price numeric, consumer_price numeric, pricing_tier_type text, unit_offer_savings numeric, unit_name text, unit_multiplier numeric, is_bonus boolean DEFAULT false, bonus_reason text, tenant_id text, account_id text, modifiers jsonb);
+      CREATE TABLE sale_items (id bigserial PRIMARY KEY, sale_id bigint, product_id bigint, product_name text, qty numeric, unit_price numeric, line_total numeric, line_discount numeric DEFAULT 0, cost_price numeric, consumer_price numeric, pricing_tier_type text, unit_offer_savings numeric, unit_name text, unit_multiplier numeric, is_bonus boolean DEFAULT false, bonus_reason text, tenant_id text, account_id text, modifiers jsonb, net_unit_price numeric, net_line_total numeric, allocated_discount numeric DEFAULT 0, allocated_tax numeric DEFAULT 0);
       CREATE TABLE sale_pharmacy_batch_allocations (id bigserial PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, sale_item_id bigint, product_id bigint, pharmacy_batch_id bigint, quantity numeric);
       CREATE TABLE sale_payments (id bigserial PRIMARY KEY, sale_id bigint, payment_channel text, amount numeric, applied_amount numeric, tendered_amount numeric, change_amount numeric, card_rrn text, tenant_id text, account_id text);
       CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, visit_type text, sale_id bigint, gps_lat numeric, gps_lng numeric, notes text, visited_at timestamptz, created_at timestamptz DEFAULT NOW());
@@ -116,7 +116,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       CREATE TABLE delivery_rep_targets (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, period_month text, target_amount numeric DEFAULT 0, collection_target numeric, visits_target numeric);
       CREATE TABLE van_damaged_swaps (id bigserial PRIMARY KEY, tenant_id text, trip_id bigint, customer_id bigint, damaged_product_id bigint, damaged_qty numeric, damage_reason text, replacement_product_id bigint, replacement_qty numeric, price_difference numeric, notes text, created_at timestamptz DEFAULT NOW());
       CREATE TABLE hr_holidays (id bigserial PRIMARY KEY, tenant_id text, start_date date, end_date date);
-      CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text, multiplier numeric);
+      CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text, multiplier numeric, is_base_unit boolean DEFAULT false);
       CREATE TABLE audit_logs (id bigserial PRIMARY KEY, tenant_id text, account_id text, action text, event_code text, idempotency_key text, details text, target_tenant_id text, created_by bigint, impersonated_by bigint, created_at timestamptz DEFAULT NOW());
     `);
   return { pg, db };
@@ -540,6 +540,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 960,
         items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
       });
       assert.equal(res.total, 960);
@@ -569,6 +570,7 @@ async function main(): Promise<void> {
         await service.executeFieldSale(1, TENANT, ACCOUNT, {
           tripId: 1,
           paymentMethod: 'cash',
+          paidAmount: 940,
           items: [{ productId: 101, qty: 10, lineDiscount: 60 }],
         });
       } catch (e) {
@@ -599,6 +601,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 940,
         items: [{ productId: 101, qty: 10, lineDiscount: 60 }],
         supervisorOverridePin: '1234',
       });
@@ -623,6 +626,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 940,
         items: [{ productId: 101, qty: 10, lineDiscount: 60 }],
       });
       assert.equal(res.total, 940);
@@ -655,6 +659,7 @@ async function main(): Promise<void> {
         await service.executeFieldSale(1, TENANT, ACCOUNT, {
           tripId: 1,
           paymentMethod: 'cash',
+          paidAmount: 940,
           items: [{ productId: 101, qty: 10, lineDiscount: 60 }],
           supervisorOverridePin: '9999',
         });
@@ -684,6 +689,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 960,
         items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
         offlineCreatedAt: offline3d,
       });
@@ -711,6 +717,7 @@ async function main(): Promise<void> {
         await service.executeFieldSale(1, TENANT, ACCOUNT, {
           tripId: 1,
           paymentMethod: 'cash',
+          paidAmount: 940,
           items: [{ productId: 101, qty: 10 }],
           cashDiscountAmount: 60,
         });
@@ -724,6 +731,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 940,
         items: [{ productId: 101, qty: 10 }],
         cashDiscountAmount: 60,
       });
@@ -760,6 +768,7 @@ async function main(): Promise<void> {
       const ok2 = await service.executeFieldSale(2, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 960,
         items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
       });
       assert.equal(ok2.total, 960);
@@ -768,6 +777,7 @@ async function main(): Promise<void> {
         await service.executeFieldSale(2, TENANT, ACCOUNT, {
           tripId: 4,
           paymentMethod: 'cash',
+          paidAmount: 940,
           items: [{ productId: 101, qty: 10, lineDiscount: 60 }],
         });
       } catch (e) {
@@ -778,6 +788,7 @@ async function main(): Promise<void> {
       const ok4 = await service.executeFieldSale(4, TENANT, ACCOUNT, {
         tripId: 2,
         paymentMethod: 'cash',
+        paidAmount: 960,
         items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
       });
       assert.equal(ok4.total, 960);
@@ -786,6 +797,7 @@ async function main(): Promise<void> {
         await service.executeFieldSale(4, TENANT, ACCOUNT, {
           tripId: 5,
           paymentMethod: 'cash',
+          paidAmount: 940,
           items: [{ productId: 101, qty: 10, lineDiscount: 60 }],
         });
       } catch (e) {
@@ -798,6 +810,7 @@ async function main(): Promise<void> {
         await service.executeFieldSale(3, TENANT, ACCOUNT, {
           tripId: 3,
           paymentMethod: 'cash',
+          paidAmount: 960,
           items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
         });
       } catch (e) {
@@ -826,6 +839,7 @@ async function main(): Promise<void> {
         await service.executeFieldSale(1, TENANT, ACCOUNT, {
           tripId: 1,
           paymentMethod: 'cash',
+          paidAmount: 990,
           items: [{ productId: 101, qty: 10, lineDiscount: 10 }],
         });
       } catch (e) {
@@ -836,6 +850,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 1000,
         items: [{ productId: 101, qty: 10 }],
       });
       assert.equal(res.total, 1000);
@@ -866,6 +881,7 @@ async function main(): Promise<void> {
         await service.executeFieldSale(1, TENANT, ACCOUNT, {
           tripId: 1,
           paymentMethod: 'cash',
+          paidAmount: 920,
           items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
           cashDiscountAmount: 40,
         });
@@ -878,6 +894,7 @@ async function main(): Promise<void> {
       const withPin = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 920,
         items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
         cashDiscountAmount: 40,
         supervisorOverridePin: '1234',
@@ -886,6 +903,7 @@ async function main(): Promise<void> {
       const boundary = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 2,
         paymentMethod: 'cash',
+        paidAmount: 950,
         items: [{ productId: 101, qty: 10, lineDiscount: 30 }],
         cashDiscountAmount: 20,
       });
@@ -911,6 +929,7 @@ async function main(): Promise<void> {
         await service.executeFieldSale(2, TENANT, ACCOUNT, {
           tripId: 1,
           paymentMethod: 'cash',
+          paidAmount: 980,
           items: [{ productId: 101, qty: 10 }],
           cashDiscountAmount: 20,
         });
@@ -944,6 +963,7 @@ async function main(): Promise<void> {
       const ok = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 951.6,
         items: [{ productId: 101, qty: 10, unitPrice: 99.96, lineDiscount: 48 }],
       });
       assert.equal(ok.total, 951.6);
@@ -952,6 +972,7 @@ async function main(): Promise<void> {
         await service.executeFieldSale(1, TENANT, ACCOUNT, {
           tripId: 2,
           paymentMethod: 'cash',
+          paidAmount: 947.6,
           items: [{ productId: 101, qty: 10, unitPrice: 99.96, lineDiscount: 52 }],
         });
       } catch (e) {

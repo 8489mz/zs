@@ -235,7 +235,7 @@ async function createParityDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       delivery_gps_lat numeric, delivery_gps_lng numeric, delivery_proof_photo text,
       packaging_breakdown text, gps_missing_reason text, is_credit_overridden boolean DEFAULT false,
       credit_override_by_user_id bigint, credit_override_reason text, terminal_id text,
-      terminal_auth_code text, terminal_rrn text, card_scheme text, card_last_four text
+      terminal_auth_code text, terminal_rrn text, card_scheme text, card_last_four text, client_tx_id text
     );
     CREATE TABLE sale_items (
       id bigserial PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, product_id bigint,

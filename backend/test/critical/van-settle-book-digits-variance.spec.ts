@@ -70,10 +70,22 @@ function makeDb(ctx: Ctx): Record<string, any> {
       // refunds — the trip cash comes from the trip aggregates — so
       // those tables answer empty (execute() maps a null row to []).
       if (key === 'sales' || key === 'customer_payments' || key === 'van_field_returns') return null;
+      if (key === 'stock_movements' || key === 'products') return null;
       throw new Error(`unexpected selectFrom table ${key}`);
     };
     const builder: Record<string, any> = {};
-    for (const name of ['select', 'selectAll', 'where', 'innerJoin', 'orderBy', 'limit', 'forUpdate']) {
+    for (const name of [
+      'select',
+      'selectAll',
+      'where',
+      'innerJoin',
+      'leftJoin',
+      'orderBy',
+      'limit',
+      'forUpdate',
+      'groupBy',
+      'having',
+    ]) {
       builder[name] = () => builder;
     }
     builder.executeTakeFirst = async () => rowFor();
