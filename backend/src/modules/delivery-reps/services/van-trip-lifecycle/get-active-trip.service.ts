@@ -653,18 +653,19 @@ export class GetActiveTripService {
       for (const pid of prodIds) {
         const catId = productExtrasById.get(pid)?.categoryId ?? null;
         const prodRules = listItems.filter((it) => it.productId === pid);
-        const catRules =
-          catId != null ? listItems.filter((it) => it.productId == null && it.categoryId === catId) : [];
+        const catRules = catId != null ? listItems.filter((it) => it.productId == null && it.categoryId === catId) : [];
         const breakpoints = Array.from(
-          new Set([1, ...prodRules.map((it) => Math.max(1, it.minQuantity)), ...catRules.map((it) => Math.max(1, it.minQuantity))]),
+          new Set([
+            1,
+            ...prodRules.map((it) => Math.max(1, it.minQuantity)),
+            ...catRules.map((it) => Math.max(1, it.minQuantity)),
+          ]),
         ).sort((a, b) => a - b);
         const cost = costByProductId.get(pid) || 0;
         let lastKey = '';
         for (const qty of breakpoints) {
           const pick = (rules: RepPriceListItem[]) =>
-            rules
-              .filter((it) => it.minQuantity <= qty)
-              .sort((a, b) => b.minQuantity - a.minQuantity)[0];
+            rules.filter((it) => it.minQuantity <= qty).sort((a, b) => b.minQuantity - a.minQuantity)[0];
           const matched = pick(prodRules) || pick(catRules);
           let fixedPrice: number | null = null;
           let discountPercent: number | null = null;

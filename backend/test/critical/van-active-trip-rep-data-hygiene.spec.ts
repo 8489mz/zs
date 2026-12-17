@@ -98,7 +98,10 @@ async function main(): Promise<void> {
       `INSERT INTO stock_locations (id, tenant_id, name, location_type) VALUES (10, $1, 'Main warehouse', 'internal_warehouse'), (20, $1, 'Van 4', 'van_stock')`,
       [TENANT],
     );
-    await pg.query(`INSERT INTO delivery_representatives (id, tenant_id, name) VALUES (4, $1, 'Rep 4'), (9, $1, 'Rep 9')`, [TENANT]);
+    await pg.query(
+      `INSERT INTO delivery_representatives (id, tenant_id, name) VALUES (4, $1, 'Rep 4'), (9, $1, 'Rep 9')`,
+      [TENANT],
+    );
     await pg.query(
       `INSERT INTO van_sales_trips (id, tenant_id, rep_id, van_location_id, source_warehouse_id, status, settlement_status, opened_at) VALUES (10, $1, 4, 20, 10, 'open', 'open', NOW())`,
       [TENANT],
@@ -172,11 +175,7 @@ async function main(): Promise<void> {
       assert.equal(productA.wholesalePrice, 90, `${label}: wholesale selling price survives`);
 
       // 2. Customers and lists are rep-scoped.
-      assert.deepEqual(
-        result.customers.map((c) => c.id).sort(),
-        [101, 102],
-        `${label}: only the rep's customers`,
-      );
+      assert.deepEqual(result.customers.map((c) => c.id).sort(), [101, 102], `${label}: only the rep's customers`);
       assert.deepEqual(
         result.priceLists.map((pl) => pl.id).sort(),
         [201, 202],
@@ -223,7 +222,9 @@ async function main(): Promise<void> {
     const withTrip = await service.getActiveTrip(REP_ID, TENANT, ACCOUNT);
     assert.equal(withTrip.hasActiveTrip, true);
     assertHygiene(withTrip, 'active trip');
-    console.log('1-4. active-trip response: no cost/margin keys, rep-scoped lists, markup resolved to fixed prices, passed');
+    console.log(
+      '1-4. active-trip response: no cost/margin keys, rep-scoped lists, markup resolved to fixed prices, passed',
+    );
 
     // 5. Same hygiene with no open trip.
     await pg.query(`UPDATE van_sales_trips SET status = 'settled', settlement_status = 'settled' WHERE id = 10`);

@@ -57,11 +57,7 @@ export async function findSaleByClientTxId(db: any, tenantId: string, clientTxId
   return byNote ?? null;
 }
 
-export async function findFieldReturnByClientTxId(
-  db: any,
-  tenantId: string,
-  clientTxId: string,
-): Promise<any | null> {
+export async function findFieldReturnByClientTxId(db: any, tenantId: string, clientTxId: string): Promise<any | null> {
   const row = await db
     .selectFrom('van_field_returns')
     .select(['id', 'doc_no', 'status', 'total_amount'])

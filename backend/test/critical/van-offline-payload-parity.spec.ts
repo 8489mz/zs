@@ -550,8 +550,7 @@ async function main(): Promise<void> {
       assert.equal(indexes.rows.length, 4, 'all four partial unique indexes must exist');
       for (const row of indexes.rows) {
         assert.ok(
-          row.indexdef.includes('(tenant_id, client_tx_id)') &&
-            row.indexdef.includes('client_tx_id IS NOT NULL'),
+          row.indexdef.includes('(tenant_id, client_tx_id)') && row.indexdef.includes('client_tx_id IS NOT NULL'),
           `${row.indexname} must be (tenant_id, client_tx_id) partial: ${row.indexdef}`,
         );
       }
@@ -569,10 +568,7 @@ async function main(): Promise<void> {
   // Source pins: the DB column is the authority on every path.
   {
     const root = resolve(__dirname, '../../..');
-    const fieldSale = readFileSync(
-      resolve(root, 'backend/src/modules/delivery-reps/van-sales/field-sale.ts'),
-      'utf8',
-    );
+    const fieldSale = readFileSync(resolve(root, 'backend/src/modules/delivery-reps/van-sales/field-sale.ts'), 'utf8');
     assert.ok(fieldSale.includes('findSaleByClientTxId('), 'sale dedup must read the persisted column');
     const saleWriter = readFileSync(
       resolve(root, 'backend/src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts'),
@@ -580,10 +576,7 @@ async function main(): Promise<void> {
     );
     assert.ok(saleWriter.includes('client_tx_id: payload.clientTxId'), 'sale insert must persist client_tx_id');
     const returnWriter = readFileSync(
-      resolve(
-        root,
-        'backend/src/modules/delivery-reps/services/van-returns/submit-field-return.slice.ts',
-      ),
+      resolve(root, 'backend/src/modules/delivery-reps/services/van-returns/submit-field-return.slice.ts'),
       'utf8',
     );
     assert.ok(

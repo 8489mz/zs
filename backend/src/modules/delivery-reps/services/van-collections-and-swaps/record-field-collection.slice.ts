@@ -222,11 +222,7 @@ export class RecordFieldCollectionSlice {
       // 2040000000361) backstops the same scope in the database,
       // including a retry landing on a different trip.
       if (payload.clientTxId) {
-        const existingPayment = await findFieldCollectionByClientTxId(
-          trxAny,
-          tenantId,
-          payload.clientTxId,
-        );
+        const existingPayment = await findFieldCollectionByClientTxId(trxAny, tenantId, payload.clientTxId);
         if (existingPayment) {
           const custRow = await trxAny
             .selectFrom('customers')
