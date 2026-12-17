@@ -10,6 +10,7 @@ import {
   getLocationAvailability,
 } from '../../../common/utils/location-stock-ledger';
 import {
+  assertVanLoadItemsWithinAvailable,
   groupPendingHoldsByProduct,
   queryReservedHoldsGrouped,
   reservedHoldsFor,
@@ -33,20 +34,7 @@ export class VanRequisitionsService {
     return this.db;
   }
 
-  /**
-   * INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the early-fail guard for load
-   * quantities. A request for 999,999 cartons against stock 26 used
-   * to be saved as a pending permit (submit checked nothing, review
-   * stored whatever it was given) and only dispatch refused it. Every
-   * line is now checked BEFORE the save, against the same canonical
-   * available the dispatch pre-check enforces (on-hand minus
-   * reserved, capped by the global leg): qty <= 0 fails with
-   * INVALID_LOAD_QTY, qty above the available number fails with
-   * INSUFFICIENT_SOURCE_STOCK naming both numbers. The dispatch gate
-   * stays the authority under lock — a concurrent move landing after
-   * this read still fails closed there — so this check never replaces
-   * it, it only stops an impossible permit from being saved.
-   */
+  // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: see van-load-availability.helper.
   private async assertLoadItemsWithinAvailable(
     dbHandle: any,
     tenantId: string,
@@ -54,32 +42,7 @@ export class VanRequisitionsService {
     items: { productId: number; qty: number; sourceWarehouseId?: number }[],
     resolveWarehouseId: (item: { productId: number; qty: number; sourceWarehouseId?: number }) => number,
   ): Promise<void> {
-    for (const item of items) {
-      const pid = Number(item.productId);
-      const qty = Number(item.qty);
-      if (!Number.isFinite(qty) || qty <= 0) {
-        throw new AppError(`الكمية المطلوبة للصنف #${pid} يجب أن تكون أكبر من صفر`, 'INVALID_LOAD_QTY', 400);
-      }
-      const warehouseId = resolveWarehouseId(item);
-      // Read-only availability on the caller's handle: no balance row
-      // is created and no quantity is seeded, so the check itself
-      // never mutates stock. An unknown product fails closed here
-      // with PRODUCT_NOT_FOUND instead of reaching the save.
-      const availability = await getLocationAvailability(dbHandle, {
-        tenantId,
-        accountId,
-        productId: pid,
-        locationId: warehouseId,
-      });
-      const avail = computeVanLoadAvailableQty(availability);
-      if (avail < qty) {
-        throw new AppError(
-          `رصيد المستودع المصدر لا يكفي للصنف #${pid}. المتوفر للتحميل: ${avail}، المطلوب: ${qty}`,
-          'INSUFFICIENT_SOURCE_STOCK',
-          400,
-        );
-      }
-    }
+    return assertVanLoadItemsWithinAvailable(dbHandle, tenantId, accountId, items, resolveWarehouseId);
   }
 
   async submitLoadRequisition(

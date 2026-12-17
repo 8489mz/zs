@@ -10,6 +10,47 @@
  * (trip-open-load.service.ts) so the two can never drift apart.
  */
 
+import { AppError } from '../../../common/errors/app-error';
+import { computeVanLoadAvailableQty, getLocationAvailability } from '../../../common/utils/location-stock-ledger';
+
+/**
+ * INV-VAN-LOAD-QTY-AVAILABILITY-GATE: every load line is checked
+ * BEFORE the save against the canonical available (on-hand minus
+ * reserved): qty <= 0 fails INVALID_LOAD_QTY, qty above available
+ * fails INSUFFICIENT_SOURCE_STOCK naming both numbers. The dispatch
+ * gate stays the authority under lock; this only stops an impossible
+ * permit from being saved. Read-only on the caller's handle.
+ */
+export async function assertVanLoadItemsWithinAvailable(
+  dbHandle: any,
+  tenantId: string,
+  accountId: string,
+  items: { productId: number; qty: number; sourceWarehouseId?: number }[],
+  resolveWarehouseId: (item: { productId: number; qty: number; sourceWarehouseId?: number }) => number,
+): Promise<void> {
+  for (const item of items) {
+    const pid = Number(item.productId);
+    const qty = Number(item.qty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new AppError(`الكمية المطلوبة للصنف #${pid} يجب أن تكون أكبر من صفر`, 'INVALID_LOAD_QTY', 400);
+    }
+    const availability = await getLocationAvailability(dbHandle, {
+      tenantId,
+      accountId,
+      productId: pid,
+      locationId: resolveWarehouseId(item),
+    });
+    const avail = computeVanLoadAvailableQty(availability);
+    if (avail < qty) {
+      throw new AppError(
+        `رصيد المستودع المصدر لا يكفي للصنف #${pid}. المتوفر للتحميل: ${avail}، المطلوب: ${qty}`,
+        'INSUFFICIENT_SOURCE_STOCK',
+        400,
+      );
+    }
+  }
+}
+
 /** A pending load permit that will draw stock from a warehouse. */
 export interface VanLoadPendingHold {
   docNo: string;
