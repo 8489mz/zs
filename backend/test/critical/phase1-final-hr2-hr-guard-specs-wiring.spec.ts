@@ -325,7 +325,7 @@ function main(): void {
     // only moves guard.match lines that name the INV literally —
     // the RegExp form is invisible to it and breaks on the next
     // package's tail move (it broke R1's §3 in R2).
-    const guardCount = (guard.match(/INV-ZMT-EMERGENCY-RECOVERY-SAFETY/g) || []).length;
+    const guardCount = (guard.match(/INV-REP-COST-NOT-EXPOSED/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
   console.log('  §3 passed');
@@ -347,8 +347,8 @@ function main(): void {
       .filter((part) => part.endsWith('.spec.ts'));
     assert.equal(specs.length, chain.length);
     assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
-    assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
-    assert.equal(chain[chain.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts');
+    assert.equal(chain[chain.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts');
     for (const [label, specPath] of EARLIER_WIRING) {
       const src = fs.readFileSync(specPath, 'utf8');
       const norm = src.replace(/\s+/g, ' ');
@@ -357,7 +357,7 @@ function main(): void {
         `${label} spec wiring must derive the wiring count`,
       );
       assert.ok(
-        norm.includes("specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts'"),
+        norm.includes("specs[specs.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts'"),
         `${label} spec last-entry must re-pin to the new spec`,
       );
     }
@@ -414,7 +414,7 @@ function main(): void {
     for (const [label, specPath] of EARLIER_GUARD) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-ZMT-EMERGENCY-RECOVERY-SAFETY/g)'),
+        src.includes('guard.match(/INV-REP-COST-NOT-EXPOSED/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }

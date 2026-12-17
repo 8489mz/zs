@@ -437,6 +437,7 @@ export type SubmitLoadRequisitionPayload = {
   items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
   notes?: string;
   allowMultiplePending?: boolean;
+  clientTxId?: string;
 };
 
 export type CreateLoadRequisitionByAdminPayload = {
@@ -460,6 +461,7 @@ export type SubmitFieldReturnPayload = {
     saleItemId?: number;
   }[];
   notes?: string;
+  clientTxId?: string;
   // INV-VAN-OFFLINE-TIMESTAMPS: the instant the return was made
   // offline (outbox createdAt, ISO with offset).
   offlineCreatedAt?: string;

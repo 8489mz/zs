@@ -44,12 +44,14 @@ function buildService(opts: { recentSale: any; recentItems: any[]; internalCalls
   const db: any = {
     selectFrom: (table: string) => {
       if (table === 'sales') {
-        // Distinguish the two sales reads: the clientTxId check uses a
-        // LIKE on the note (no match in these fixtures), the rapid-fire
+        // Distinguish the two sales reads: the clientTxId check reads
+        // the persisted client_tx_id column first, then the legacy
+        // LIKE on the note (no match in these fixtures); the rapid-fire
         // check uses created_at >= (returns the recent sale).
         const wheres: any[][] = [];
         const builder = chainable({
-          executeTakeFirst: async () => (wheres.some((w) => w[1] === 'like') ? null : opts.recentSale),
+          executeTakeFirst: async () =>
+            wheres.some((w) => w[0] === 'client_tx_id' || w[1] === 'like') ? null : opts.recentSale,
         });
         const originalWhere = builder.where;
         builder.where = (...args: any[]) => {

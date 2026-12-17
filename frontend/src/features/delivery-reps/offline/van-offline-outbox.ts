@@ -8,6 +8,13 @@ import {
   isUnscopedLegacyItem,
   resolveActiveVanOfflineScope,
 } from './van-offline-scope';
+import { sortVanOutboxByCreatedAt } from './van-offline-serializers';
+
+export type VanQuarantineReason =
+  | 'non_retryable_http'
+  | 'max_attempts_exceeded'
+  | 'legacy_unscoped'
+  | 'unknown_operation_type';
 
 export const VAN_OFFLINE_DB_NAME = 'zsystems_van_sales_offline_db';
 export const VAN_OFFLINE_DB_VERSION = 1;
@@ -41,6 +48,7 @@ export interface RecordSyncFailureOptions {
   httpStatus?: number;
   nonRetryable?: boolean;
   maxAttempts?: number;
+  quarantineReason?: VanQuarantineReason;
 }
 
 export interface RecordSyncFailureResult {
@@ -180,7 +188,10 @@ export async function getScopedPendingOutbox(
       }
     }
 
-    return items.filter((item) => item.status === 'pending' && belongsToVanOfflineScope(item, scope));
+    // P1-49: replay in creation order — a collection never precedes its sale.
+    return sortVanOutboxByCreatedAt(
+      items.filter((item) => item.status === 'pending' && belongsToVanOfflineScope(item, scope)),
+    );
   } catch {
     return [];
   }
@@ -200,7 +211,9 @@ export async function getScopedFailedOutbox(
       tx.onerror = () => reject(tx.error);
     });
     const items = (req.result || []) as OfflineOutboxItem[];
-    return items.filter((item) => item.status === 'failed' && belongsToVanOfflineScope(item, scope));
+    return sortVanOutboxByCreatedAt(
+      items.filter((item) => item.status === 'failed' && belongsToVanOfflineScope(item, scope)),
+    );
   } catch {
     return [];
   }
@@ -276,9 +289,8 @@ export async function recordOutboxSyncFailure(
         httpStatus: options.httpStatus ?? item.httpStatus,
         status: nextStatus,
         quarantineReason: quarantined
-          ? nonRetryable
-            ? 'non_retryable_http'
-            : 'max_attempts_exceeded'
+          ? options.quarantineReason ??
+            (nonRetryable ? 'non_retryable_http' : 'max_attempts_exceeded')
           : undefined,
       });
     };

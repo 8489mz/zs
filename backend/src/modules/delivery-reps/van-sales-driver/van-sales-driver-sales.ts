@@ -171,6 +171,7 @@ export class VanSalesDriverSalesSlice {
         unitName?: string;
       }[];
       notes?: string;
+      clientTxId?: string;
       // INV-VAN-OFFLINE-TIMESTAMPS: the instant the return was made
       // offline (outbox createdAt, ISO with offset).
       offlineCreatedAt?: string;

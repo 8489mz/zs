@@ -175,8 +175,10 @@ export function useRequisitionCart({
         sourceWhName = warehouses[0].name;
         availStock = 0;
       } else {
-        sourceWhId = 1;
-        sourceWhName = 'المستودع الرئيسي';
+        // No real warehouse loaded: never invent warehouse #1.
+        // 0 = no source; submit/offline queueing blocks on it.
+        sourceWhId = 0;
+        sourceWhName = 'لا يوجد مخزن مصدر';
         availStock = 0;
       }
     }

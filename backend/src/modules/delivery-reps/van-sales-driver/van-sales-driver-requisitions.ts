@@ -41,6 +41,7 @@ export class VanSalesDriverRequisitionsSlice {
       sourceWarehouseId: body.sourceWarehouseId,
       items: body.items,
       notes: body.notes,
+      clientTxId: body.clientTxId,
       allowMultiplePending: false,
     });
   }

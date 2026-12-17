@@ -323,7 +323,7 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-B3-SALES-STOREFRONT-DECOUPLED/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the B3 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-ZMT-EMERGENCY-RECOVERY-SAFETY/g) || []).length;
+  const guardCount = (guard.match(/INV-REP-COST-NOT-EXPOSED/g) || []).length;
   assert.equal(
     guardCount,
     1,
@@ -356,16 +356,16 @@ async function main(): Promise<void> {
     .filter((part) => part.endsWith('.spec.ts'));
   assert.equal(specs.length, chain.length);
   assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
-  assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
-  assert.equal(chain[chain.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
+  assert.equal(specs[specs.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts');
+  assert.equal(chain[chain.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts');
   assert.ok(b1.includes('assert.equal(specs.length, chain.length);'), 'B1 spec wiring must derive the wiring count');
   assert.ok(
-    b1.includes("specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts'"),
+    b1.includes("specs[specs.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts'"),
     'B1 spec last-entry must re-pin to the B7 spec',
   );
   assert.ok(b2.includes('assert.equal(specs.length, chain.length);'), 'B2 spec wiring must derive the wiring count');
   assert.ok(
-    b2.includes("specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts'"),
+    b2.includes("specs[specs.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts'"),
     'B2 spec last-entry must re-pin to the B7 spec',
   );
 

@@ -2,6 +2,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { Kysely } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { VanFieldSalesService } from '../services/van-field-sales.service';
+import { findSaleByClientTxId, isUniqueViolation } from '../services/van-client-tx-idempotency.helper';
 import type {
   ExecuteFieldSaleInternalPayload,
   ExecuteFieldSalePayload,
@@ -74,15 +75,17 @@ export class FieldSaleService {
 
     // Register promise IMMEDIATELY (synchronously) before any await call
     const salePromise = (async () => {
-      // 3. Database Idempotency Check via [tx:clientTxId]
+      // 3. Database Idempotency Check via sales.client_tx_id
+      // (INV-VAN-OFFLINE-PAYLOAD-PARITY): the persisted column,
+      // unique per tenant (migration 2040000000361), is the
+      // authority — not the in-memory cache above and not the
+      // [tx:clientTxId] note tag, which survives only as the
+      // legacy fallback inside the helper for rows the backfill
+      // could not parse. Scoped by tenant alone: the same offline
+      // sale identity retried on a later trip is still the same
+      // sale, never a second invoice.
       if (payload.clientTxId) {
-        const existingSale = await this.anyDb
-          .selectFrom('sales')
-          .select(['id', 'doc_no', 'total', 'payment_type'])
-          .where('tenant_id', '=', tenantId)
-          .where('van_trip_id', '=', payload.tripId)
-          .where('note', 'like', `%[tx:${payload.clientTxId}]%`)
-          .executeTakeFirst();
+        const existingSale = await findSaleByClientTxId(this.anyDb, tenantId, payload.clientTxId);
 
         if (existingSale) {
           return {
@@ -151,7 +154,35 @@ export class FieldSaleService {
 
       // 5. Execute internal sale — through the facade method (see ctor):
       // a spec mock on the facade instance must intercept this call.
-      return await this.getExecuteFieldSaleInternal()(repId, tenantId, accountId, payload);
+      try {
+        return await this.getExecuteFieldSaleInternal()(repId, tenantId, accountId, payload);
+      } catch (err) {
+        // INV-VAN-OFFLINE-PAYLOAD-PARITY: a concurrent retry in
+        // ANOTHER process passed step 3 before the first sale
+        // committed, then hit the (tenant_id, client_tx_id) unique
+        // index inside the sale transaction — that transaction
+        // rolled back whole (no second invoice/stock/journal), so
+        // replay the original sale instead of surfacing a raw
+        // 23505. Any other unique violation (e.g. doc_no) finds no
+        // sale under this clientTxId and is rethrown untouched.
+        if (payload.clientTxId && isUniqueViolation(err)) {
+          const existingSale = await findSaleByClientTxId(this.anyDb, tenantId, payload.clientTxId);
+          if (existingSale) {
+            return {
+              ok: true,
+              saleId: Number(existingSale.id),
+              docNo: existingSale.doc_no,
+              total: Number(existingSale.total),
+              paymentMethod: existingSale.payment_type || payload.paymentMethod,
+              customerName: payload.customerName || 'عميل نقدي ميداني',
+              itemsCount: payload.items.length,
+              cashPaid: 0,
+              creditOwed: 0,
+            };
+          }
+        }
+        throw err;
+      }
     })();
 
     if (txKey) this.inFlightSalePromises.set(txKey, salePromise);

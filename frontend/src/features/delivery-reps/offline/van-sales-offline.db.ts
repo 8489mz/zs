@@ -29,6 +29,15 @@ import {
   resetVanOfflineDbHandle,
   retryScopedFailedOutboxItem,
 } from './van-offline-outbox';
+import {
+  aggregateVanSaleBaseQty,
+  buildVanCollectionSyncPayload,
+  buildVanFieldReturnSyncPayload,
+  buildVanLoadRequisitionSyncPayload,
+  findVanOfflineOversell,
+  generateVanClientTxId as generateClientTxId,
+  vanOfflineTodayYYMMDD as getTodayYYMMDD,
+} from './van-offline-serializers';
 
 export type { OfflineOutboxItem, RecordSyncFailureOptions, RecordSyncFailureResult };
 
@@ -38,21 +47,6 @@ function requireActiveScope(explicit?: Partial<VanOfflineScope> | null): VanOffl
     throw new Error('Cannot access van offline storage without an active tenant session');
   }
   return scope;
-}
-
-function generateClientTxId(): string {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return crypto.randomUUID();
-  }
-  return 'tx_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
-}
-
-function getTodayYYMMDD(): string {
-  const d = new Date();
-  const yy = String(d.getFullYear()).slice(-2);
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yy}${mm}${dd}`;
 }
 
 export const vanOfflineDb = {
@@ -335,11 +329,13 @@ export const vanOfflineDb = {
     paidAmount: number;
     cashPaid: number;
     creditAmount: number;
+    stockWarning?: string;
   }> => {
     const scope = requireActiveScope();
     const db = await openDb();
-    const tx = db.transaction([STORE_META], 'readonly');
+    const tx = db.transaction([STORE_META, STORE_INVENTORY], 'readonly');
     const metaStore = tx.objectStore(STORE_META);
+    const invReq = tx.objectStore(STORE_INVENTORY).getAll();
 
     const clientTxId = params.clientTxId || generateClientTxId();
     const dateStr = getTodayYYMMDD();
@@ -358,6 +354,34 @@ export const vanOfflineDb = {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
+
+    // P1-55 + owner decision 2026-12-17: duplicate lines aggregate
+    // per product. If this trip's stock snapshot was loaded on the
+    // device, a product absent from it has stock 0 and overselling
+    // is blocked, never silently clamped. Only when the snapshot
+    // itself was never loaded is the sale allowed, with a warning
+    // that the server verifies the balance on sync.
+    const loadedSnapshot = snapReq.result?.value as VanActiveTripResponse | undefined;
+    const snapshotLoaded = Boolean(
+      loadedSnapshot &&
+        Array.isArray(loadedSnapshot.inventory) &&
+        (loadedSnapshot.trip?.id == null || Number(loadedSnapshot.trip.id) === Number(params.tripId)),
+    );
+    const stockWarning = snapshotLoaded
+      ? undefined
+      : 'لم تُحمَّل لقطة مخزون السيارة على الجهاز — تم تسجيل البيع دون التحقق من الرصيد، وسيتم التحقق على السيرفر عند المزامنة';
+    const stockByProductId = new Map<number, number>(
+      ((invReq.result || []) as VanStockItem[]).map((row) => [
+        Number(row.productId),
+        Number(row.qty || 0),
+      ]),
+    );
+    const oversell = findVanOfflineOversell(params.items, stockByProductId, snapshotLoaded);
+    if (oversell) {
+      throw new Error(
+        `الكمية المطلوبة من الصنف ${oversell.productId} (${oversell.requested}) أكبر من المتاح في السيارة (${oversell.available}) — لا يمكن إتمام البيع دون اتصال`,
+      );
+    }
 
     const currentSeq = Number(seqReq.result?.value || 0) + 1;
     const docNo = `VAN-${dateStr}-OFF-${String(currentSeq).padStart(4, '0')}`;
@@ -385,11 +409,10 @@ export const vanOfflineDb = {
 
     metaStore2.put({ key: seqKey, value: currentSeq });
 
-    // Decrement local inventory (respecting sale unit multiplier for cartons/packs)
-    for (const item of params.items) {
-      const mult = Number(item.unitMultiplier || 1);
-      const baseQty = Number(item.qty || 0) * (Number.isFinite(mult) && mult > 0 ? mult : 1);
-      const getReq = invStore2.get(item.productId);
+    // Decrement local inventory once per product, duplicate lines aggregated
+    // (respecting sale unit multiplier for cartons/packs; oversell blocked above)
+    for (const [productId, baseQty] of aggregateVanSaleBaseQty(params.items)) {
+      const getReq = invStore2.get(productId);
       getReq.onsuccess = () => {
         const existing = getReq.result as VanStockItem | undefined;
         if (existing) {
@@ -472,7 +495,7 @@ export const vanOfflineDb = {
       tx2.onerror = () => reject(tx2.error);
     });
 
-    return { docNo, clientTxId, total, subtotal, discount, taxAmount, paidAmount, cashPaid, creditAmount };
+    return { docNo, clientTxId, total, subtotal, discount, taxAmount, paidAmount, cashPaid, creditAmount, stockWarning };
   },
 
   /**
@@ -484,6 +507,11 @@ export const vanOfflineDb = {
     customerName: string;
     amount: number;
     note?: string;
+    notes?: string;
+    paymentMethod?: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+    transferReference?: string;
+    transferReceiptUrl?: string;
+    supervisorOverridePin?: string;
     gpsLat?: number;
     gpsLng?: number;
   }): Promise<{ docNo: string; clientTxId: string }> => {
@@ -559,7 +587,12 @@ export const vanOfflineDb = {
       clientTxId,
       type: 'collection',
       docNo,
-      payload: { ...params, docNo, clientTxId, offlineCreatedAt: createdAt },
+      // P0-01: DTO allowlist only (no customerName/docNo/note); clientTxId
+      // is generated once here and persisted for every retry.
+      payload: buildVanCollectionSyncPayload(
+        { ...params, offlineCreatedAt: createdAt },
+        clientTxId,
+      ),
       createdAt,
       status: 'pending',
       attempts: 0,
@@ -592,7 +625,14 @@ export const vanOfflineDb = {
     saleId: number;
     returnReason: string;
     refundMethod?: 'credit' | 'cash';
-    items: Array<{ productId: number; qty: number; unitPrice: number; saleItemId?: number }>;
+    items: Array<{
+      productId: number;
+      qty: number;
+      unitPrice: number;
+      saleItemId?: number;
+      unitMultiplier?: number;
+      unitName?: string;
+    }>;
     notes?: string;
   }): Promise<{ docNo: string; clientTxId: string; totalAmount: number }> => {
     const scope = requireActiveScope();
@@ -662,7 +702,12 @@ export const vanOfflineDb = {
       clientTxId,
       type: 'return',
       docNo,
-      payload: { ...params, returnDocNo: docNo, clientTxId, totalAmount, offlineCreatedAt: createdAt },
+      // P0-02: DTO allowlist only (no returnDocNo/totalAmount); clientTxId
+      // is generated once here and persisted for every retry.
+      payload: buildVanFieldReturnSyncPayload(
+        { ...params, offlineCreatedAt: createdAt },
+        clientTxId,
+      ),
       createdAt,
       status: 'pending',
       attempts: 0,
@@ -715,19 +760,55 @@ export const vanOfflineDb = {
   },
 
   /**
-   * Save warehouses and available products for load requisitions offline.
+   * P1-49: honest queue status — never fully synced while pending or
+   * quarantined (failed/unknown-type) items remain for the active scope.
    */
-  saveRequisitionCatalog: async (warehouses: DriverWarehouse[], products: DriverAvailableProduct[]): Promise<void> => {
+  getQueueStatus: async (
+    explicitScope?: Partial<VanOfflineScope> | null,
+  ): Promise<{ pendingCount: number; quarantinedCount: number; fullySynced: boolean }> => {
+    const [pending, failed] = await Promise.all([
+      getScopedPendingOutbox(explicitScope),
+      getScopedFailedOutbox(explicitScope),
+    ]);
+    return {
+      pendingCount: pending.length,
+      quarantinedCount: failed.length,
+      fullySynced: pending.length === 0 && failed.length === 0,
+    };
+  },
+
+  /**
+   * Save warehouses and available products for load requisitions offline.
+   * P1-50: bound to tenantId+repId scope; an empty catalog overwrites any
+   * stale one and stays empty (no invented warehouse #1).
+   */
+  saveRequisitionCatalog: async (
+    warehouses: DriverWarehouse[],
+    products: DriverAvailableProduct[],
+    explicitScope?: Partial<VanOfflineScope> | null,
+  ): Promise<void> => {
     try {
+      const scope = resolveActiveVanOfflineScope(explicitScope);
+      if (!scope) return;
       const db = await openDb();
       const tx = db.transaction([STORE_META], 'readwrite');
       const metaStore = tx.objectStore(STORE_META);
-      if (Array.isArray(warehouses) && warehouses.length > 0) {
-        metaStore.put({ key: 'requisition_warehouses', value: warehouses, updatedAt: new Date().toISOString() });
-      }
-      if (Array.isArray(products) && products.length > 0) {
-        metaStore.put({ key: 'requisition_products', value: products, updatedAt: new Date().toISOString() });
-      }
+      const stamp = {
+        tenantId: scope.tenantId,
+        repId: scope.repId,
+        scopeKey: scope.scopeKey,
+        updatedAt: new Date().toISOString(),
+      };
+      metaStore.put({
+        key: scopedMetaKey('requisition_warehouses', scope),
+        value: Array.isArray(warehouses) ? warehouses : [],
+        ...stamp,
+      });
+      metaStore.put({
+        key: scopedMetaKey('requisition_products', scope),
+        value: Array.isArray(products) ? products : [],
+        ...stamp,
+      });
       await new Promise<void>((resolve, reject) => {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
@@ -738,40 +819,52 @@ export const vanOfflineDb = {
   },
 
   /**
-   * Retrieve warehouses and available products for load requisitions when offline.
+   * Retrieve the requisition catalog ONLY for the active tenantId+repId.
+   * A stale catalog from another tenant/rep (or a legacy unscoped one) is
+   * never used; an empty catalog stays empty.
    */
-  getRequisitionCatalog: async (): Promise<{ warehouses: DriverWarehouse[]; products: DriverAvailableProduct[] }> => {
+  getRequisitionCatalog: async (
+    explicitScope?: Partial<VanOfflineScope> | null,
+  ): Promise<{ warehouses: DriverWarehouse[]; products: DriverAvailableProduct[] }> => {
     try {
+      const scope = resolveActiveVanOfflineScope(explicitScope);
+      if (!scope) return { warehouses: [], products: [] };
       const db = await openDb();
       const tx = db.transaction([STORE_META, STORE_INVENTORY], 'readonly');
       const metaStore = tx.objectStore(STORE_META);
       const invStore = tx.objectStore(STORE_INVENTORY);
 
-      const getReq = (key: string) =>
+      const getRow = (key: string) =>
         new Promise<any>((resolve) => {
           const r = metaStore.get(key);
-          r.onsuccess = () => resolve(r.result?.value);
+          r.onsuccess = () => resolve(r.result || null);
           r.onerror = () => resolve(null);
         });
+      const ownedValue = (row: any): any[] =>
+        row &&
+        row.tenantId === scope.tenantId &&
+        (row.repId == null || scope.repId == null || Number(row.repId) === scope.repId) &&
+        Array.isArray(row.value)
+          ? row.value
+          : [];
 
-      let warehouses: DriverWarehouse[] = (await getReq('requisition_warehouses')) || [];
-      let products: DriverAvailableProduct[] = (await getReq('requisition_products')) || [];
+      const warehouses: DriverWarehouse[] = ownedValue(
+        await getRow(scopedMetaKey('requisition_warehouses', scope)),
+      );
+      let products: DriverAvailableProduct[] = ownedValue(
+        await getRow(scopedMetaKey('requisition_products', scope)),
+      );
 
-      // Default fallback warehouses if none saved yet
-      if (!warehouses.length) {
-        warehouses = [
-          { id: 1, name: 'الفرع الرئيسي', code: 'WH-MAIN', locationType: 'main' }
-        ];
-      }
-
-      // Fallback: If requisition products not yet fetched, synthesize from van inventory
-      if (!products.length) {
-        const allInv: VanStockItem[] = await new Promise((resolve) => {
-          const r = invStore.getAll();
-          r.onsuccess = () => resolve(r.result || []);
-          r.onerror = () => resolve([]);
-        });
-        if (allInv.length) {
+      // Products fallback from van inventory ONLY against a real saved
+      // warehouse and only when the shared inventory belongs to this scope.
+      if (!products.length && warehouses.length) {
+        const lastScope = (await getRow('last_active_scope_key'))?.value;
+        if (lastScope === scope.scopeKey) {
+          const allInv: VanStockItem[] = await new Promise((resolve) => {
+            const r = invStore.getAll();
+            r.onsuccess = () => resolve(r.result || []);
+            r.onerror = () => resolve([]);
+          });
           products = allInv.map((item) => ({
             id: item.productId,
             name: item.productName,
@@ -781,8 +874,8 @@ export const vanOfflineDb = {
             unit: item.unitName || 'قطعة',
             totalStock: item.qty || 0,
             warehouseStocks: [
-              { warehouseId: warehouses[0]?.id || 1, warehouseName: warehouses[0]?.name || 'الفرع الرئيسي', qty: item.qty || 0 }
-            ]
+              { warehouseId: warehouses[0].id, warehouseName: warehouses[0].name, qty: item.qty || 0 },
+            ],
           }));
         }
       }
@@ -802,10 +895,49 @@ export const vanOfflineDb = {
     repName?: string;
     vehiclePlate?: string;
     sourceWarehouseId?: number;
-    items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
+    items: Array<{
+      productId: number;
+      qty: number;
+      sourceWarehouseId?: number;
+      sourceWarehouseName?: string;
+      unitName?: string;
+      isWeight?: boolean;
+      packingText?: string;
+      cartons?: number;
+      pieces?: number;
+      cartonMultiplier?: number;
+      packagingUnitName?: string;
+    }>;
     notes?: string;
   }): Promise<{ ok: boolean; docNo: string; requisitionId: number; isOffline: boolean }> => {
     const scope = requireActiveScope();
+    // P1-50: no real source warehouse, no offline requisition — the old
+    // invented warehouse #1 must never receive a load request.
+    const topWarehouseId = Number(payload.sourceWarehouseId || 0);
+    const itemWarehouseIds = (payload.items || []).map((it) => Number(it.sourceWarehouseId || 0));
+    const hasSource =
+      topWarehouseId >= 1 ||
+      (itemWarehouseIds.length > 0 && itemWarehouseIds.every((id) => id >= 1));
+    if (!hasSource) {
+      throw new Error(
+        'لا يوجد مخزن مصدر حقيقي لطلب التحميل — اتصل بالإنترنت أولاً لتحميل المخازن ثم حاول مرة أخرى',
+      );
+    }
+    const catalog = await vanOfflineDb.getRequisitionCatalog();
+    if (catalog.warehouses.length === 0) {
+      // Empty catalog = no verified source on this device. An id
+      // carried in UI state (e.g. a stale/invented #1) is not proof.
+      throw new Error(
+        'لا يوجد مخزن مصدر حقيقي لطلب التحميل — اتصل بالإنترنت أولاً لتحميل المخازن ثم حاول مرة أخرى',
+      );
+    }
+    const known = new Set(catalog.warehouses.map((w) => Number(w.id)));
+    const usedIds = [topWarehouseId, ...itemWarehouseIds].filter((id) => id >= 1);
+    if (usedIds.some((id) => !known.has(id))) {
+      throw new Error(
+        'مخزن المصدر المختار غير موجود في كتالوج هذا المندوب — حدّث البيانات بالاتصال بالإنترنت ثم حاول مرة أخرى',
+      );
+    }
     const db = await openDb();
     const tx = db.transaction([STORE_OUTBOX], 'readwrite');
     const outboxStore = tx.objectStore(STORE_OUTBOX);
@@ -822,7 +954,9 @@ export const vanOfflineDb = {
       clientTxId,
       type: 'load_requisition',
       docNo,
-      payload,
+      // P0-03: DTO allowlist only (no repId/repName/vehiclePlate);
+      // clientTxId generated once here and persisted for every retry.
+      payload: buildVanLoadRequisitionSyncPayload(payload, clientTxId),
       createdAt: now.toISOString(),
       status: 'pending',
       attempts: 0,

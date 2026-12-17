@@ -104,4 +104,14 @@ export class SubmitLoadRequisitionDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  // INV-VAN-OFFLINE-PAYLOAD-PARITY: the offline outbox identity of
+  // this load request, same shape as ExecuteSaleDto clientTxId.
+  // Persisted on van_load_requisitions.client_tx_id (migration
+  // 2040000000361); a retry with the same id returns the original
+  // requisition instead of hitting PENDING_REQUISITION_EXISTS or
+  // recording a second permit. Still NO allowMultiplePending here.
+  @IsOptional()
+  @IsString()
+  clientTxId?: string;
 }

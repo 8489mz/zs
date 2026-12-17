@@ -443,6 +443,7 @@ export function useVanSale({
       cashPaid,
       creditOwed,
       isOffline: true,
+      stockWarning: offRes.stockWarning,
     };
   };
 
@@ -490,6 +491,7 @@ export function useVanSale({
       const isOff = res?.isOffline;
       if (isOff) {
         toast.success(`تم حفظ الفاتورة أوفلاين #${res.docNo} بمبلغ ${res.total} ${getGlobalCurrencySymbol()} وسيتم ترحيلها آلياً عند عودة الشبكة.`);
+        if (res?.stockWarning) toast.warning(res.stockWarning);
       } else {
         showAlert('success', `تم إصدار الفاتورة #${res.docNo} بمبلغ ${res.total} ${getGlobalCurrencySymbol()} بنجاح!`);
       }

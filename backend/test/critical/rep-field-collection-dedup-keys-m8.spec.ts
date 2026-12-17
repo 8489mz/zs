@@ -19,12 +19,12 @@
  *   newBalance = current balance, previousBalance = current + the
  *   stored payment amount — the same figure the receipt screen
  *   derives as newBalance + amount.
- * - B8: the client_tx_id dedup lookup matched tenant + customer +
- *   client_tx_id only — NO van_trip_id. A customer key reused on a
- *   different trip returned the first trip's payment as if it were
- *   this trip's, and the new collection was never written. The fix
- *   scopes the lookup (column AND legacy note-tag fallback) by
- *   van_trip_id as well.
+ * - B8 (superseded 2026-12-17 by owner decision): the collection
+ *   identity is now (tenant_id, client_tx_id), unified with
+ *   sale/return/load, because the client generates a real UUID
+ *   per operation. The same key on a different trip replays the
+ *   one original collection; it never writes a second payment.
+ *   The legacy note-tag fallback is scoped the same way.
  *
  * HARNESS: the real VanSalesService + the real
  * AccountingPostingService on ONE shared PGlite database, same stubs
@@ -97,7 +97,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       CREATE TABLE product_offers (id bigserial PRIMARY KEY, product_id bigint, offer_type text, value numeric, min_qty numeric, start_date text, end_date text, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, happy_hour_start text, happy_hour_end text, days_of_week text, tenant_id text, is_active boolean DEFAULT true);
       CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_credit_blocked boolean DEFAULT false, credit_block_reason text, customer_type text, location_url text, metadata text, is_active boolean DEFAULT true, updated_at timestamptz);
       CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, gps_lat numeric, gps_lng numeric, tenant_id text, account_id text);
-      CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, note text, transfer_reference text, transfer_receipt_url text, payment_channel text, van_trip_id bigint, rep_id bigint, client_tx_id text, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, note text, transfer_reference text, transfer_receipt_url text, payment_channel text, van_trip_id bigint, rep_id bigint, client_tx_id text, created_at timestamptz DEFAULT NOW(), gps_lat numeric, gps_lng numeric);
       CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
     `);
   return { pg, db };
@@ -292,8 +292,8 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
   // A pre-0268 payment row sits on this customer: note tag only, no
   // client_tx_id column, no van_trip_id — exactly the row the legacy
   // fallback exists for. Its 100 is NOT reflected in the balance:
-  // the case asserts only that a new collection with the same key on
-  // trip 6 posts as new, never that the legacy row's money moved.
+  // the case asserts that the same key on trip 6 replays the legacy
+  // row (tenant scope) and writes nothing new.
   await anyDb
     .insertInto('customers')
     .values({
@@ -553,11 +553,10 @@ async function main(): Promise<void> {
       console.log('  (S4) B7: twin replay returns the real balances passed');
     }
 
-    // S5 (B8). The same clientTxId reused on a DIFFERENT trip is a
-    // NEW collection for that trip: a second receipt, a second payment
-    // row scoped to trip 5, and the balance drops again. Before the
-    // fix the trip-unscoped lookup returned the trip-4 payment and
-    // the trip-5 collection was never written.
+    // S5 (owner decision 2026-12-17). The same clientTxId on a
+    // DIFFERENT trip replays the one original collection: same
+    // receipt, no second payment row, balance unchanged. The key
+    // is a real UUID per operation, so tenant scope is the identity.
     {
       clearCollectionCaches();
       const first = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
@@ -579,21 +578,22 @@ async function main(): Promise<void> {
         clientTxId: 'm8-shared-key',
       });
       assert.equal(second.ok, true);
-      assert.notEqual(second.receiptNo, first.receiptNo, 'the second trip has its own receipt');
-      assert.equal(second.previousBalance, 200, 'second trip: previous balance is the 200 left after trip 4');
-      assert.equal(second.newBalance, 100, 'second trip: new balance is 100');
-      assert.equal(await customerBalance(db, 34), 100, 'both trips collected 100 off the 300 debt');
+      assert.equal(second.receiptNo, first.receiptNo, 'the cross-trip retry replays the original receipt');
+      assert.equal(second.previousBalance, 300, 'replay: previous balance is the real 300 before the original');
+      assert.equal(second.newBalance, 200, 'replay: new balance is the real 200 after the original');
+      assert.equal(await customerBalance(db, 34), 200, 'only the original 100 was collected off the 300 debt');
       const payments = await customerPayments(db, 34);
-      assert.equal(payments.length, 2, 'two payment rows were written');
-      assert.deepEqual(payments.map((p: any) => Number(p.van_trip_id)).sort(), [4, 5], 'one payment row per trip');
-      console.log('  (S5) B8: clientTxId reused on a different trip posts as new passed');
+      assert.equal(payments.length, 1, 'exactly one payment row for the one key');
+      assert.equal(Number(payments[0].van_trip_id), 4, 'the one payment row stays on trip 4');
+      console.log('  (S5) tenant scope: clientTxId on a different trip replays the original passed');
     }
 
-    // S6 (B8, legacy tag fallback). A pre-0268 row carries the key
-    // only as a [tx:...] note tag, with no client_tx_id column and no
-    // van_trip_id. A new collection with that key on trip 6 must post
-    // as new: the unscoped fallback would have matched the legacy row
-    // and swallowed it. (The legacy row itself is untouched history.)
+    // S6 (legacy tag fallback, tenant scope). A pre-0268 row carries
+    // the key only as a [tx:...] note tag, with no client_tx_id
+    // column and no van_trip_id. The same key on trip 6 replays that
+    // legacy row and writes nothing new. (The legacy row itself is
+    // untouched history; its 100 is not in the seeded balance, so
+    // previousBalance reads current 300 + stored 100.)
     {
       clearCollectionCaches();
       const res = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
@@ -604,38 +604,46 @@ async function main(): Promise<void> {
         clientTxId: 'm8-legacy-key',
       });
       assert.equal(res.ok, true);
-      assert.equal(res.previousBalance, 300, 'legacy-key collection: previous balance is the 300 debt');
-      assert.equal(res.newBalance, 200, 'legacy-key collection: new balance is 200');
-      assert.equal(await customerBalance(db, 35), 200, 'the legacy-key collection moved the money');
+      assert.equal(res.receiptNo, 'COL-LEGACY', 'the legacy row receipt is replayed');
+      assert.equal(res.previousBalance, 400, 'replay: current 300 plus the stored legacy 100');
+      assert.equal(res.newBalance, 300, 'replay: new balance is the real current 300');
+      assert.equal(await customerBalance(db, 35), 300, 'the replay moved no money');
       const payments = await customerPayments(db, 35);
-      assert.equal(payments.length, 2, 'legacy row plus the new collection row');
-      const fresh = payments.find((p: any) => p.client_tx_id === 'm8-legacy-key');
-      assert.ok(fresh, 'the new row carries the client_tx_id column');
-      assert.equal(Number(fresh.van_trip_id), 6, 'the new row is scoped to trip 6');
-      console.log('  (S6) B8: legacy note-tag fallback is trip-scoped passed');
+      assert.equal(payments.length, 1, 'only the legacy row exists, nothing new written');
+      assert.equal(payments[0].client_tx_id, null, 'the legacy row is untouched history');
+      console.log('  (S6) legacy note-tag fallback replays under tenant scope passed');
     }
 
     // Source pins: the fingerprint carries the channel, the
-    // client_tx_id lookup is trip-scoped, no replay returns 0/0,
+    // client_tx_id lookup is tenant-scoped, no replay returns 0/0,
     // and the driver controller forwards the verified driver to the
     // service (it resolves the driver from a portal token, not from
     // req.authContext, and carries no balance logic).
     {
       const here = __dirname;
-      const vanSource = readFileSync(resolve(here, '../../src/modules/delivery-reps/van-sales.service.ts'), 'utf8');
-      assert.ok(vanSource.includes('INV-REP-FIELD-COLLECTION-DEDUP-KEYS'), 'van-sales names the invariant');
+      const vanSource = readFileSync(
+        resolve(here, '../../src/modules/delivery-reps/van-sales/field-collection.ts'),
+        'utf8',
+      );
+      assert.ok(vanSource.includes('INV-REP-FIELD-COLLECTION-DEDUP-KEYS'), 'field-collection names the invariant');
       const fnAt = vanSource.indexOf('async recordFieldCollection(');
       assert.ok(fnAt > 0, 'recordFieldCollection exists');
-      const fnSlice = vanSource.slice(fnAt, vanSource.indexOf('private async recordFieldCollectionInternal'));
+      const fnSlice = vanSource.slice(fnAt, vanSource.indexOf('async recordFieldCollectionInternal'));
       assert.ok(
         fnSlice.includes(':${resolveFieldCollectionChannel(payload.paymentMethod)}'),
         'the fingerprint key includes the resolved channel',
       );
       const lookupAt = fnSlice.indexOf('existingByColumn');
       assert.ok(lookupAt > 0, 'the client_tx_id column lookup exists');
+      const lookupSlice = fnSlice.slice(lookupAt, lookupAt + 700);
       assert.ok(
-        fnSlice.slice(lookupAt, lookupAt + 700).includes("where('van_trip_id', '=', payload.tripId)"),
-        'the client_tx_id lookup is scoped by van_trip_id',
+        lookupSlice.includes("where('tenant_id', '=', tenantId)") &&
+          lookupSlice.includes("where('client_tx_id', '=', payload.clientTxId)"),
+        'the client_tx_id lookup is scoped by tenant_id + client_tx_id',
+      );
+      assert.ok(
+        !lookupSlice.includes("where('van_trip_id'"),
+        'the client_tx_id lookup carries no trip scope (tenant identity)',
       );
       assert.ok(!fnSlice.includes('previousBalance: 0'), 'no replay branch returns previousBalance 0');
       assert.ok(!fnSlice.includes('newBalance: 0'), 'no replay branch returns newBalance 0');

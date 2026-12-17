@@ -358,10 +358,19 @@ export class GetActiveTripService {
         .orderBy('is_default', 'desc')
         .execute()
         .catch(() => []),
+      // P1-42: product rules are read only for products actually in
+      // the van (the rep's sellable scope); category rules
+      // (product_id null) are filtered to van categories when the
+      // response lists are assembled below.
       this.anyDb
         .selectFrom('price_list_items')
         .select(['price_list_id', 'product_id', 'category_id', 'min_quantity', 'fixed_price', 'discount_percent'])
         .where('tenant_id', '=', tenantId)
+        .where((eb: any) =>
+          prodIds.length > 0
+            ? eb.or([eb('product_id', 'is', null), eb('product_id', 'in', prodIds)])
+            : eb('product_id', 'is', null),
+        )
         .orderBy('min_quantity', 'desc')
         .execute()
         .catch(() => []),
@@ -401,14 +410,10 @@ export class GetActiveTripService {
         discountPercent: item.discount_percent != null ? Number(item.discount_percent) : null,
       });
     }
-    const priceLists = (priceListRows || []).map((pl: any) => ({
-      id: Number(pl.id),
-      name: String(pl.name || ''),
-      type: String(pl.type || 'percentage'),
-      defaultDiscountPercent: Number(pl.default_discount_percent || 0),
-      isDefault: Boolean(pl.is_default),
-      items: priceListItemsByListId.get(Number(pl.id)) || [],
-    }));
+    // P1-42: the response price lists are assembled AFTER the rep's
+    // scoped customers are known (below) — only the lists those
+    // customers use plus the tenant default list leave the server,
+    // never every active tenant list.
 
     const nowRef = new Date();
     // INV-VAN-SETTLE-COUNT-CEILING: the physical ceiling per item
@@ -488,11 +493,15 @@ export class GetActiveTripService {
         qty: Number(r.qty || 0),
         ceilingQty: physicalCountCeiling(Number(r.qty || 0), countCeilings.get(pid)).ceilingQty,
         mainWarehouseQty: mainStockMap.get(pid) || 0,
-        costPrice: Number(r.costPrice || 0),
+        // P1-42: no costPrice (or any cost/margin field) in the
+        // rep-facing response. The cost read above stays server-side
+        // only, where it resolves markup_cost price lists into ready
+        // fixed prices below — the rep sees the selling price, never
+        // the cost behind it.
         retailPrice: effectiveRetail,
-        // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: raw wholesale price for
-        // the rep cart (same exposure as the already-exposed costPrice);
-        // the writer re-derives the authoritative price server-side.
+        // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: raw wholesale selling
+        // price for the rep cart; the writer re-derives the
+        // authoritative price server-side.
         wholesalePrice: Number(r.wholesalePrice || 0),
         creditPrice: productExtrasById.get(pid)?.creditPrice ?? null,
         categoryId: productExtrasById.get(pid)?.categoryId ?? null,
@@ -605,6 +614,106 @@ export class GetActiveTripService {
           (meta.gps_lat && meta.gps_lng ? `https://maps.google.com/?q=${meta.gps_lat},${meta.gps_lng}` : ''),
       };
     });
+
+    // P1-42: rep-scoped price lists. Only the lists assigned to this
+    // rep's scoped customers plus the tenant default list (the
+    // fallback the sale writer resolves to) are returned, and their
+    // items only cover van products / van categories. A markup_cost
+    // list is resolved HERE, server-side, into per-product fixed
+    // prices at each quantity breakpoint (same precedence as the
+    // sale writer: product rule, then category rule, then list
+    // default), so the rep's price preview stays exact without the
+    // cost ever leaving the server. The one case that cannot be a
+    // fixed price — markup with zero cost, where the writer falls
+    // back to a discount off the selling base — stays a
+    // discountPercent rule, which the preview applies off the base
+    // exactly like the writer.
+    const repPriceListIds = new Set<number>();
+    for (const c of customers) {
+      if (c.priceListId != null) repPriceListIds.add(Number(c.priceListId));
+    }
+    const vanCategoryIds = new Set<number>();
+    for (const pid of prodIds) {
+      const catId = productExtrasById.get(pid)?.categoryId;
+      if (catId != null) vanCategoryIds.add(catId);
+    }
+    const costByProductId = new Map<number, number>();
+    for (const r of invRows) {
+      costByProductId.set(Number(r.productId), Math.max(0, Number(r.costPrice || 0)));
+    }
+    type RepPriceListItem = {
+      productId: number | null;
+      categoryId: number | null;
+      minQuantity: number;
+      fixedPrice: number | null;
+      discountPercent: number | null;
+    };
+    const resolveMarkupItems = (listItems: RepPriceListItem[], defaultPct: number): RepPriceListItem[] => {
+      const resolved: RepPriceListItem[] = [];
+      for (const pid of prodIds) {
+        const catId = productExtrasById.get(pid)?.categoryId ?? null;
+        const prodRules = listItems.filter((it) => it.productId === pid);
+        const catRules =
+          catId != null ? listItems.filter((it) => it.productId == null && it.categoryId === catId) : [];
+        const breakpoints = Array.from(
+          new Set([1, ...prodRules.map((it) => Math.max(1, it.minQuantity)), ...catRules.map((it) => Math.max(1, it.minQuantity))]),
+        ).sort((a, b) => a - b);
+        const cost = costByProductId.get(pid) || 0;
+        let lastKey = '';
+        for (const qty of breakpoints) {
+          const pick = (rules: RepPriceListItem[]) =>
+            rules
+              .filter((it) => it.minQuantity <= qty)
+              .sort((a, b) => b.minQuantity - a.minQuantity)[0];
+          const matched = pick(prodRules) || pick(catRules);
+          let fixedPrice: number | null = null;
+          let discountPercent: number | null = null;
+          if (matched && matched.fixedPrice != null && matched.fixedPrice >= 0) {
+            fixedPrice = matched.fixedPrice;
+          } else {
+            const pct =
+              matched && matched.discountPercent != null && matched.discountPercent > 0
+                ? matched.discountPercent
+                : defaultPct > 0
+                  ? defaultPct
+                  : 0;
+            if (pct > 0) {
+              if (cost > 0) fixedPrice = roundMoney(cost * (1 + pct / 100), moneyDigits);
+              else discountPercent = pct;
+            }
+          }
+          if (fixedPrice == null && discountPercent == null) continue;
+          const key = `${fixedPrice}|${discountPercent}`;
+          if (key === lastKey) continue;
+          lastKey = key;
+          resolved.push({ productId: pid, categoryId: null, minQuantity: qty, fixedPrice, discountPercent });
+        }
+      }
+      return resolved;
+    };
+    const priceLists = (priceListRows || [])
+      .filter((pl: any) => Boolean(pl.is_default) || repPriceListIds.has(Number(pl.id)))
+      .map((pl: any) => {
+        const listType = String(pl.type || 'percentage');
+        const defaultPct = Number(pl.default_discount_percent || 0);
+        const scopedItems = (priceListItemsByListId.get(Number(pl.id)) || []).filter(
+          (it) =>
+            (it.productId != null && prodIds.includes(it.productId)) ||
+            (it.productId == null && it.categoryId != null && vanCategoryIds.has(it.categoryId)),
+        );
+        const isMarkupCost = listType === 'markup_cost';
+        return {
+          id: Number(pl.id),
+          name: String(pl.name || ''),
+          type: listType,
+          // Markup defaults are already baked into the resolved
+          // per-product items; sending the percent too would let the
+          // preview apply it a second time off the selling base.
+          defaultDiscountPercent: isMarkupCost ? 0 : defaultPct,
+          isDefault: Boolean(pl.is_default),
+          items: isMarkupCost ? resolveMarkupItems(scopedItems, defaultPct) : scopedItems,
+        };
+      });
 
     // Fetch sales, collections and returns on this trip
     let recentSales: any[] = [];

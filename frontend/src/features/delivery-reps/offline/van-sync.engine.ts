@@ -4,6 +4,13 @@ import {
   extractHttpErrorStatus,
   isTerminalSyncStatus,
 } from './van-offline-scope';
+import {
+  buildVanCollectionSyncPayload,
+  buildVanFieldReturnSyncPayload,
+  buildVanLoadRequisitionSyncPayload,
+  isKnownVanOfflineOpType,
+  sortVanOutboxByCreatedAt,
+} from './van-offline-serializers';
 import { vanSalesApi } from '../api/van-sales.api';
 import { buildVanExecuteSaleSyncPayload } from '../utils/van-money.utils';
 import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
@@ -14,6 +21,13 @@ export interface SyncResult {
   quarantinedCount: number;
   totalPending: number;
   errors: string[];
+  /** Quarantined items still sitting in the outbox after this pass. */
+  remainingQuarantinedCount: number;
+  /**
+   * P1-49: true ONLY when nothing is pending, failed, or quarantined
+   * (including unknown operation types) for the active scope.
+   */
+  fullySynced: boolean;
 }
 
 function makeRejectedError(message: string, res: unknown): Error & { status?: number } {
@@ -28,7 +42,7 @@ function notifyQuarantinedItemNonBlocking(params: {
   errorMessage: string;
   httpStatus?: number;
   attempts?: number;
-  quarantineReason: 'non_retryable_http' | 'max_attempts_exceeded';
+  quarantineReason: 'non_retryable_http' | 'max_attempts_exceeded' | 'unknown_operation_type';
 }): void {
   if (isCloudBrowserWanOffline()) return;
   if (typeof vanSalesApi.reportOfflineQuarantine !== 'function') return;
@@ -46,7 +60,7 @@ function notifyQuarantinedItemNonBlocking(params: {
         httpStatus: safeStatus,
         attempts: params.attempts,
         quarantineReason: params.quarantineReason,
-      }),
+      } as Parameters<typeof vanSalesApi.reportOfflineQuarantine>[0]),
     ).catch(() => undefined);
   } catch {
     // Fire-and-forget: never block or fail offline synchronization
@@ -76,6 +90,8 @@ export const vanSyncEngine = {
         quarantinedCount: 0,
         totalPending: 0,
         errors: ['Sync already in progress'],
+        remainingQuarantinedCount: 0,
+        fullySynced: false,
       };
     }
 
@@ -86,6 +102,8 @@ export const vanSyncEngine = {
         quarantinedCount: 0,
         totalPending: 0,
         errors: ['Device is offline'],
+        remainingQuarantinedCount: 0,
+        fullySynced: false,
       };
     }
 
@@ -96,11 +114,24 @@ export const vanSyncEngine = {
     let quarantinedCount = 0;
 
     try {
-      const pendingItems = await vanOfflineDb.getPendingOutbox(explicitScope);
+      // P1-49: creation order, so a collection never precedes its sale.
+      const pendingItems = sortVanOutboxByCreatedAt(
+        await vanOfflineDb.getPendingOutbox(explicitScope),
+      );
       const totalPending = pendingItems.length;
 
       if (totalPending === 0) {
-        return { syncedCount: 0, failedCount: 0, quarantinedCount: 0, totalPending: 0, errors: [] };
+        const remainingQuarantinedCount = (await vanOfflineDb.getFailedOutbox(explicitScope))
+          .length;
+        return {
+          syncedCount: 0,
+          failedCount: 0,
+          quarantinedCount: 0,
+          totalPending: 0,
+          errors: [],
+          remainingQuarantinedCount,
+          fullySynced: remainingQuarantinedCount === 0,
+        };
       }
 
       for (let i = 0; i < pendingItems.length; i++) {
@@ -119,7 +150,12 @@ export const vanSyncEngine = {
               throw makeRejectedError('Sale execution rejected by server', res);
             }
           } else if (item.type === 'collection') {
-            const res = await vanSalesApi.recordCollection(item.payload);
+            // P0-01: DTO allowlist only; stable clientTxId from the outbox record.
+            const res = await vanSalesApi.recordCollection(
+              buildVanCollectionSyncPayload(item.payload, item.clientTxId) as Parameters<
+                typeof vanSalesApi.recordCollection
+              >[0],
+            );
             if (res?.ok || res?.receiptNo) {
               await vanOfflineDb.markSynced(item.clientTxId, res.receiptNo);
               syncedCount++;
@@ -127,7 +163,12 @@ export const vanSyncEngine = {
               throw makeRejectedError('Collection rejected by server', res);
             }
           } else if (item.type === 'return') {
-            const res = await vanSalesApi.submitFieldReturn(item.payload);
+            // P0-02: DTO allowlist only; stable clientTxId from the outbox record.
+            const res = await vanSalesApi.submitFieldReturn(
+              buildVanFieldReturnSyncPayload(item.payload, item.clientTxId) as Parameters<
+                typeof vanSalesApi.submitFieldReturn
+              >[0],
+            );
             if (res?.ok || res?.returnDocNo) {
               await vanOfflineDb.markSynced(item.clientTxId, res.returnDocNo);
               syncedCount++;
@@ -135,13 +176,27 @@ export const vanSyncEngine = {
               throw makeRejectedError('Return rejected by server', res);
             }
           } else if (item.type === 'load_requisition') {
-            const res = await vanSalesApi.submitLoadRequisition(item.payload);
+            // P0-03: DTO allowlist only; stable clientTxId from the outbox record.
+            const res = await vanSalesApi.submitLoadRequisition(
+              buildVanLoadRequisitionSyncPayload(item.payload, item.clientTxId) as Parameters<
+                typeof vanSalesApi.submitLoadRequisition
+              >[0],
+            );
             if (res?.ok || res?.requisitionId || res?.docNo) {
               await vanOfflineDb.markSynced(item.clientTxId, res.docNo);
               syncedCount++;
             } else {
               throw makeRejectedError('Load requisition rejected by server', res);
             }
+          } else if (!isKnownVanOfflineOpType(item.type)) {
+            // P1-49: never silently skip an unknown op — quarantine it with a
+            // clear reason so the queue can never report fully synced.
+            throw Object.assign(
+              new Error(
+                `Unknown offline operation type "${String(item.type)}" — quarantined, needs manual review`,
+              ),
+              { unknownOperationType: true },
+            );
           }
 
           if (onProgress) {
@@ -159,11 +214,13 @@ export const vanSyncEngine = {
           }
 
           if (typeof vanOfflineDb.recordSyncFailure === 'function') {
-            const nonRetryable = isTerminalSyncStatus(httpStatus);
+            const unknownType = Boolean(itemErr?.unknownOperationType);
+            const nonRetryable = unknownType || isTerminalSyncStatus(httpStatus);
             const failure = await vanOfflineDb.recordSyncFailure(item.clientTxId, {
               errorMessage: msg,
               httpStatus,
               nonRetryable,
+              quarantineReason: unknownType ? 'unknown_operation_type' : undefined,
             });
             if (failure?.quarantined) {
               quarantinedCount++;
@@ -172,7 +229,11 @@ export const vanSyncEngine = {
                 errorMessage: msg,
                 httpStatus,
                 attempts: failure.attempts,
-                quarantineReason: nonRetryable ? 'non_retryable_http' : 'max_attempts_exceeded',
+                quarantineReason: unknownType
+                  ? 'unknown_operation_type'
+                  : nonRetryable
+                    ? 'non_retryable_http'
+                    : 'max_attempts_exceeded',
               });
             }
           } else {
@@ -198,12 +259,16 @@ export const vanSyncEngine = {
         );
       }
 
+      const remainingPendingCount = (await vanOfflineDb.getPendingOutbox(explicitScope)).length;
+      const remainingQuarantinedCount = (await vanOfflineDb.getFailedOutbox(explicitScope)).length;
       return {
         syncedCount,
         failedCount,
         quarantinedCount,
         totalPending,
         errors,
+        remainingQuarantinedCount,
+        fullySynced: remainingPendingCount === 0 && remainingQuarantinedCount === 0,
       };
     } finally {
       isSyncInProgress = false;

@@ -515,6 +515,8 @@
     "test/critical/reporting-gl-parity-pack3.spec.ts",
     "test/critical/core-hardening-package4.spec.ts",
     "test/critical/session-logout-both-sessions.spec.ts",
-    "test/critical/rep-product-edit-gate-f12.spec.ts"
+    "test/critical/rep-product-edit-gate-f12.spec.ts",
+    "test/critical/van-offline-payload-parity.spec.ts",
+    "test/critical/van-active-trip-rep-data-hygiene.spec.ts"
   ]
 }

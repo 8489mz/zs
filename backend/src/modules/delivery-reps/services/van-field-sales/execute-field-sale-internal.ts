@@ -1229,6 +1229,13 @@ export class ExecuteFieldSaleInternalSlice {
           note: payload.clientTxId
             ? `${payload.notes || 'فاتورة بيع ميداني من سيارة المندوب'} [tx:${payload.clientTxId}]`
             : payload.notes || `فاتورة بيع ميداني من سيارة المندوب`,
+          // INV-VAN-OFFLINE-PAYLOAD-PARITY: persist the offline
+          // identity in its own column inside this same sale
+          // transaction (unique per tenant, migration
+          // 2040000000361) — the note tag above is display/legacy
+          // only. Spread only when sent, so a keyless sale insert
+          // is unchanged.
+          ...(payload.clientTxId ? { client_tx_id: payload.clientTxId } : {}),
           delivery_gps_lat: payload.deliveryGpsLat != null ? Number(payload.deliveryGpsLat) : null,
           delivery_gps_lng: payload.deliveryGpsLng != null ? Number(payload.deliveryGpsLng) : null,
           // INV-VAN-OFFLINE-TIMESTAMPS: an offline sale keeps its

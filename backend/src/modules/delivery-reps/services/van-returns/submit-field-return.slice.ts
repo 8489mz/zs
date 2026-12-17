@@ -13,6 +13,7 @@ import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper
 import { VanFraudRadarService } from '../van-fraud-radar.service';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../../core/audit/audit.service';
 import { computeEffectiveSaleLineNetUnit } from './refund-legs-cluster.slice';
+import { findFieldReturnByClientTxId } from '../van-client-tx-idempotency.helper';
 
 export type SubmitFieldReturnBoundDeps = {
   computeAlreadyReturnedQtyBySaleItem(tenantId: string, saleIds: number[]): Promise<Map<number, number>>;
@@ -116,12 +117,36 @@ export class SubmitFieldReturnSlice {
         unitName?: string;
       }[];
       notes?: string;
+      // INV-VAN-OFFLINE-PAYLOAD-PARITY: the offline outbox identity
+      // of this return; persisted on van_field_returns.client_tx_id.
+      clientTxId?: string;
       // INV-VAN-OFFLINE-TIMESTAMPS: the instant the return was made
       // offline (outbox createdAt, ISO with offset). Absent on the
       // online path.
       offlineCreatedAt?: string;
     },
   ) {
+    // INV-VAN-OFFLINE-PAYLOAD-PARITY: a retry of an already-recorded
+    // return replays the original BEFORE every gate below — after
+    // the first submission the returnable quantity is consumed and
+    // the offline stamp may be stale, so re-validating a true retry
+    // would refuse it instead of confirming it (the sale path
+    // dedups before its internal gates the same way). The database
+    // column is the authority; the in-transaction recheck under
+    // the trip lock below covers the concurrent case.
+    if (payload.clientTxId) {
+      const existingReturn = await findFieldReturnByClientTxId(this.anyDb, tenantId, payload.clientTxId);
+      if (existingReturn) {
+        return {
+          ok: true,
+          returnDocNo: existingReturn.doc_no,
+          returnId: Number(existingReturn.id),
+          status: existingReturn.status,
+          totalAmount: Number(existingReturn.total_amount),
+        };
+      }
+    }
+
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any
     // read — a tampered or stale offline stamp fails fast.
     const offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
@@ -369,6 +394,32 @@ export class SubmitFieldReturnSlice {
     // reads above stay outside; only the numbering unit is atomic.
     const created = await this.db.transaction().execute(async (trx) => {
       const trxAny = trx;
+      // INV-VAN-OFFLINE-PAYLOAD-PARITY: lock the trip row first,
+      // then recheck the clientTxId on this transaction handle —
+      // two concurrent submissions of the same offline return on
+      // the same trip serialise on the lock, and the second one
+      // replays the first instead of inserting a duplicate. The
+      // (tenant_id, client_tx_id) unique index is the cross-trip
+      // backstop: a cross-trip race rolls back whole and the
+      // client's next retry replays via the early check above.
+      if (payload.clientTxId) {
+        await trxAny
+          .selectFrom('van_sales_trips')
+          .select(['id'])
+          .where('id', '=', payload.tripId)
+          .where('tenant_id', '=', tenantId)
+          .forUpdate()
+          .executeTakeFirst();
+        const existingReturn = await findFieldReturnByClientTxId(trxAny, tenantId, payload.clientTxId);
+        if (existingReturn) {
+          return {
+            returnId: Number(existingReturn.id),
+            docNo: existingReturn.doc_no,
+            status: existingReturn.status,
+            totalAmount: Number(existingReturn.total_amount),
+          };
+        }
+      }
       const tempDocNo = `TMP-VRET-${Date.now()}`;
       const [inserted] = await trxAny
         .insertInto('van_field_returns')
@@ -386,6 +437,14 @@ export class SubmitFieldReturnSlice {
           total_amount: totalAmount,
           items_json: JSON.stringify(payload.items),
           notes: payload.notes || null,
+          // INV-VAN-OFFLINE-PAYLOAD-PARITY: persist the offline
+          // identity in its own column inside this same return
+          // transaction (unique per tenant, migration
+          // 2040000000361) — the replay checks above read this
+          // column, so without it a retry inserts a second
+          // return. Spread only when sent, so a keyless return
+          // insert is unchanged.
+          ...(payload.clientTxId ? { client_tx_id: payload.clientTxId } : {}),
           // INV-VAN-OFFLINE-TIMESTAMPS: an offline return keeps its
           // original instant as created_at and carries the server
           // receipt instant as received_at. Online: the spread is
@@ -430,15 +489,15 @@ export class SubmitFieldReturnSlice {
         );
       }
 
-      return { returnId, docNo };
+      return { returnId, docNo, status: 'pending_approval', totalAmount };
     });
 
     return {
       ok: true,
       returnDocNo: created.docNo,
       returnId: created.returnId,
-      status: 'pending_approval',
-      totalAmount,
+      status: created.status,
+      totalAmount: created.totalAmount,
     };
   }
 }

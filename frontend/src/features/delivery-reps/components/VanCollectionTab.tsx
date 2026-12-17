@@ -144,8 +144,18 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
     }
   };
 
-  // Fetch eligible past sales for the selected return customer
-  const { data: eligibleSales = [], isLoading: isLoadingSales } = useQuery<CustomerEligibleSale[]>({
+  // Fetch eligible past sales for the selected return customer.
+  // P1-54: keep the query error separate from an empty result — a
+  // network/offline failure must never render as "no invoices for
+  // this customer". The form shows an explicit unavailable-offline
+  // notice with a retry instead (no on-device cache of eligible
+  // invoices exists to fall back to).
+  const {
+    data: eligibleSales = [],
+    isLoading: isLoadingSales,
+    isError: isEligibleSalesError,
+    refetch: refetchEligibleSales,
+  } = useQuery<CustomerEligibleSale[]>({
     queryKey: ['van-return-eligible-sales', returnCustomerId],
     queryFn: () => vanSalesApi.getCustomerEligibleSales(Number(returnCustomerId)),
     enabled: Boolean(returnCustomerId && subMode === 'return'),
@@ -443,6 +453,10 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
               handleSubmitReturn={handleSubmitReturn}
               handleUpdateReturnQty={handleUpdateReturnQty}
               isLoadingSales={isLoadingSales}
+              eligibleSalesError={isEligibleSalesError}
+              onRetryEligibleSales={() => {
+                void refetchEligibleSales();
+              }}
               isSubmittingReturn={isSubmittingReturn}
               refundMethod={refundMethod}
               returnCart={returnCart}

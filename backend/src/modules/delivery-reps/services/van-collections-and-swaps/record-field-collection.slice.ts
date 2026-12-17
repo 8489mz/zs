@@ -24,6 +24,7 @@ import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/mon
 import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
 import type { VanCollectionsAndSwapsDeps } from './van-collections-and-swaps.types';
+import { findFieldCollectionByClientTxId } from '../van-client-tx-idempotency.helper';
 
 export class RecordFieldCollectionSlice {
   constructor(private readonly deps: VanCollectionsAndSwapsDeps) {}
@@ -163,6 +164,14 @@ export class RecordFieldCollectionSlice {
     const systemAuth = await this.deps.resolveSystemAuthContext(tenantId, accountId, repId);
     const auditActor = await resolveVanMoneyAuditActor(this.anyDb, tenantId, repId);
 
+    let replayResult: {
+      ok: boolean;
+      receiptNo: string;
+      amount: number;
+      customerName: string;
+      previousBalance: number;
+      newBalance: number;
+    } | null = null;
     await this.deps.db.transaction().execute(async (trx) => {
       const trxAny = trx as any;
 
@@ -198,6 +207,46 @@ export class RecordFieldCollectionSlice {
         : null;
       const lockedBranchId = lockedVanLocRow?.branch_id ? Number(lockedVanLocRow.branch_id) : null;
       branchId = lockedBranchId;
+
+      // INV-VAN-OFFLINE-PAYLOAD-PARITY: under the trip row lock,
+      // recheck the persisted client_tx_id on this transaction
+      // handle before any balance moves. The pre-transaction dedup
+      // in field-collection.ts is the fast path; THIS check is the
+      // authority — two concurrent retries serialise on the trip
+      // lock and the second replays the original payment (real
+      // balances, same shape as the fast-path replay) instead of
+      // collecting twice. Scope is (tenant_id, client_tx_id),
+      // unified with sale/return/load (owner decision 2026-12-17,
+      // superseding the B8 trip scope; the client key is a real
+      // UUID per operation); the partial unique index (migration
+      // 2040000000361) backstops the same scope in the database,
+      // including a retry landing on a different trip.
+      if (payload.clientTxId) {
+        const existingPayment = await findFieldCollectionByClientTxId(
+          trxAny,
+          tenantId,
+          payload.clientTxId,
+        );
+        if (existingPayment) {
+          const custRow = await trxAny
+            .selectFrom('customers')
+            .select(['name', 'balance'])
+            .where('id', '=', existingPayment.customer_id ?? payload.customerId)
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirst();
+          const currentBalance = Number(custRow?.balance || 0);
+          const paidAmount = Number(existingPayment.amount);
+          replayResult = {
+            ok: true,
+            receiptNo: existingPayment.note?.match(/#([A-Z0-9-]+)/)?.[1] || 'COL-SYNCED',
+            amount: paidAmount,
+            customerName: custRow?.name || cust.name,
+            previousBalance: currentBalance + paidAmount,
+            newBalance: currentBalance,
+          };
+          return;
+        }
+      }
 
       // INV-VAN-FIELD-NONCASH-EVIDENCE-GATE: a non-cash field
       // collection (instapay / vodafone_cash / bank_transfer) is
@@ -545,6 +594,8 @@ export class RecordFieldCollectionSlice {
         );
       }
     });
+
+    if (replayResult) return replayResult;
 
     return {
       ok: true,

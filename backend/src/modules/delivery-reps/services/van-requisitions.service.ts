@@ -18,6 +18,7 @@ import {
   type VanLoadPendingHold,
 } from './van-load-availability.helper';
 import { evaluateBatchExpiryStatus } from '../rep-target.engine';
+import { findLoadRequisitionByClientTxId } from './van-client-tx-idempotency.helper';
 import {
   collectPackagingUnits,
   pickDefaultPackagingUnit,
@@ -90,10 +91,25 @@ export class VanRequisitionsService {
       items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
       notes?: string;
       allowMultiplePending?: boolean;
+      clientTxId?: string;
     },
   ) {
     if (!payload.items || !payload.items.length) {
       throw new AppError('يجب تحديد صنف واحد على الأقل لطلب التحميل', 'EMPTY_LOAD_ITEMS', 400);
+    }
+
+    // INV-VAN-OFFLINE-PAYLOAD-PARITY: a retry replays the original
+    // permit BEFORE the single-pending check below — the original
+    // is itself the pending permit, so re-validating a true retry
+    // would refuse it instead of confirming it. The database
+    // column is the authority (unique per tenant, migration
+    // 2040000000361); a concurrent race rolls back on that index
+    // and the next retry replays here.
+    if (payload.clientTxId) {
+      const existingReq = await findLoadRequisitionByClientTxId(this.anyDb, tenantId, payload.clientTxId);
+      if (existingReq) {
+        return { ok: true, docNo: existingReq.doc_no, requisitionId: Number(existingReq.id) };
+      }
     }
 
     // Single Pending Requisition Invariant: prevent driver from spamming pending requests
@@ -158,6 +174,7 @@ export class VanRequisitionsService {
             requested_items: JSON.stringify(payload.items.map((it) => ({ ...it, sourceWarehouseId }))),
             approved_items: JSON.stringify(payload.items.map((it) => ({ ...it, sourceWarehouseId }))),
             notes: payload.notes || null,
+            ...(payload.clientTxId ? { client_tx_id: payload.clientTxId } : {}),
           })
           .returning(['id'])
           .execute();
@@ -191,6 +208,11 @@ export class VanRequisitionsService {
       itemsByWarehouse.set(whId, list);
     }
 
+    // INV-VAN-OFFLINE-PAYLOAD-PARITY: only the FIRST permit of a
+    // multi-warehouse split carries the client_tx_id (the rest
+    // store NULL), so the per-tenant unique index holds and a
+    // retry replays that first permit.
+    let clientTxIdPending = payload.clientTxId;
     const createdDocNos: string[] = [];
     let firstRequisitionId = 0;
     const allRequisitionIds: number[] = [];
@@ -213,6 +235,7 @@ export class VanRequisitionsService {
             requested_items: JSON.stringify(groupItems),
             approved_items: JSON.stringify(groupItems),
             notes: payload.notes || null,
+            ...(clientTxIdPending ? { client_tx_id: clientTxIdPending } : {}),
           })
           .returning(['id'])
           .execute();
@@ -236,6 +259,7 @@ export class VanRequisitionsService {
         return { requisitionId, docNo };
       });
 
+      clientTxIdPending = undefined;
       if (!firstRequisitionId) firstRequisitionId = created.requisitionId;
       allRequisitionIds.push(created.requisitionId);
       createdDocNos.push(created.docNo);

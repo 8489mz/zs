@@ -117,6 +117,7 @@ export class VanReturnsService {
         unitName?: string;
       }[];
       notes?: string;
+      clientTxId?: string;
       offlineCreatedAt?: string;
     },
   ) {

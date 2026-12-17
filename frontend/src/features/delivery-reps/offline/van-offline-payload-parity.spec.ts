@@ -237,7 +237,12 @@ describe('Van Offline vs Online Payload & Totals Parity (4B-2)', () => {
       trip: { id: 90, salesAmount: 0, cashCollected: 0, creditSales: 0 },
       sales: [],
       recentSales: [],
-      inventory: [],
+      // Loaded snapshot: products absent from it have stock 0 and the
+      // offline sale is blocked, so the sold products are seeded.
+      inventory: [
+        { productId: 102, productName: 'صنف', qty: 10, retailPrice: 100 },
+        { productId: 103, productName: 'صنف', qty: 10, retailPrice: 100 },
+      ],
       customers: [{ id: 502, name: 'عميل آجل', balance: 50 }],
     } as unknown as Parameters<typeof vanOfflineDb.saveSnapshot>[0]);
 

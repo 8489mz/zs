@@ -585,7 +585,7 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-B8-DELIVERY-REPS-SALES-DECOUPLED/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the B8 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-ZMT-EMERGENCY-RECOVERY-SAFETY/g) || []).length;
+  const guardCount = (guard.match(/INV-REP-COST-NOT-EXPOSED/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the B8 INV exactly once');
 
   // 10. The B1/B2/B3/B4/B5/B6/B7 specs re-pin their boundary assertions to the B8 numbers.
@@ -621,8 +621,8 @@ async function main(): Promise<void> {
     .filter((part) => part.endsWith('.spec.ts'));
   assert.equal(specs.length, chain.length);
   assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
-  assert.equal(specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
-  assert.equal(chain[chain.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts');
+  assert.equal(specs[specs.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts');
+  assert.equal(chain[chain.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts');
   for (const [label, specPath] of [
     ['B1', B1_SPEC],
     ['B2', B2_SPEC],
@@ -638,7 +638,7 @@ async function main(): Promise<void> {
       `${label} spec wiring must derive the wiring count`,
     );
     assert.ok(
-      src.includes("specs[specs.length - 1], 'test/critical/rep-product-edit-gate-f12.spec.ts'"),
+      src.includes("specs[specs.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts'"),
       `${label} spec last-entry must re-pin to the B8 spec`,
     );
   }
@@ -678,7 +678,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-ZMT-EMERGENCY-RECOVERY-SAFETY/g)'),
+      src.includes('guard.match(/INV-REP-COST-NOT-EXPOSED/g)'),
       `${label} spec guard assertion must re-pin to the B8 INV`,
     );
   }

@@ -154,7 +154,8 @@ export function useRequisitionSubmit({
             isWeight: Boolean(item.isWeight ?? prod?.isWeight),
             cartons,
             pieces,
-            sourceWarehouseId: item.sourceWarehouseId ? Number(item.sourceWarehouseId) : (res.sourceWarehouseId || 1),
+            // Never invent warehouse #1: 0 = no source, submit blocks.
+            sourceWarehouseId: item.sourceWarehouseId ? Number(item.sourceWarehouseId) : (res.sourceWarehouseId || 0),
             sourceWarehouseName: item.sourceWarehouseName || prod?.warehouseStocks?.[0]?.warehouseName || 'المستودع',
             availableInWarehouse: prod?.availableQty ?? prod?.totalStock ?? 0,
             warehouseStocks: prod?.warehouseStocks || [],
@@ -185,6 +186,10 @@ export function useRequisitionSubmit({
     }
 
     for (const line of validLines) {
+      if (!line.sourceWarehouseId || Number(line.sourceWarehouseId) < 1) {
+        toast.error('لا يوجد مخزن مصدر حقيقي لطلب التحميل — اتصل بالإنترنت أولاً لتحميل المخازن ثم حاول مرة أخرى');
+        return;
+      }
       if (line.availableInWarehouse <= 0) {
         toast.error(`الصنف "${line.productName}" رصيده نافد في مستودع "${line.sourceWarehouseName}"`);
         return;

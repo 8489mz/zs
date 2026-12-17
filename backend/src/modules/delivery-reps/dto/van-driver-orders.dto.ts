@@ -479,6 +479,15 @@ export class SubmitFieldReturnDto {
   @IsString()
   notes?: string;
 
+  // INV-VAN-OFFLINE-PAYLOAD-PARITY: the offline outbox identity of
+  // this return, same shape as ExecuteSaleDto/RecordCollectionDto
+  // clientTxId. Persisted on van_field_returns.client_tx_id
+  // (migration 2040000000361); a retry with the same id returns
+  // the original return instead of recording a second one.
+  @IsOptional()
+  @IsString()
+  clientTxId?: string;
+
   @IsOptional()
   @IsString()
   offlineCreatedAt?: string;

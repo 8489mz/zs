@@ -14,6 +14,10 @@ export interface CollectionReturnFormProps {
   handleSubmitReturn: () => Promise<void>;
   handleUpdateReturnQty: (index: number, delta: number) => void;
   isLoadingSales: boolean;
+  // P1-54: the eligible-invoices fetch failed (network/offline) —
+  // distinct from a successful fetch with no invoices.
+  eligibleSalesError?: boolean;
+  onRetryEligibleSales?: () => void;
   isSubmittingReturn: boolean;
   refundMethod: 'credit' | 'cash' | '';
   returnCart: Array<{
@@ -56,6 +60,8 @@ export function CollectionReturnForm({
   handleSubmitReturn,
   handleUpdateReturnQty,
   isLoadingSales,
+  eligibleSalesError,
+  onRetryEligibleSales,
   isSubmittingReturn,
   refundMethod,
   returnCart,
@@ -116,6 +122,28 @@ export function CollectionReturnForm({
           </label>
           {isLoadingSales ? (
             <div style={{ fontSize: '12px', color: '#94a3b8' }}>{t('delivery_reps.van_collection_tab.s53', "جاري جلب فواتير العميل السابقة...")}</div>
+          ) : eligibleSalesError && eligibleSales.length === 0 ? (
+            // P1-54: fetch failed (offline/network) — say so plainly
+            // instead of claiming the customer has no invoices. The
+            // return cannot be built until the invoices load, so the
+            // only action offered is retrying the fetch.
+            <div style={{ fontSize: '12px', color: '#991b1b', backgroundColor: '#fef2f2', border: '1px solid #fecaca', padding: '8px 12px', borderRadius: '8px', lineHeight: 1.6 }}>
+              <span style={{ display: 'block', fontWeight: 700 }}>
+                تعذر جلب فواتير العميل السابقة — يبدو أن الاتصال بالإنترنت غير متاح أو حدث خطأ في الشبكة.
+              </span>
+              <span style={{ display: 'block' }}>
+                لا يمكن تسجيل مرتجع لهذا العميل الآن؛ تأكد من الاتصال ثم أعد المحاولة.
+              </span>
+              {onRetryEligibleSales && (
+                <button
+                  type="button"
+                  onClick={onRetryEligibleSales}
+                  style={{ marginTop: '8px', backgroundColor: '#dc2626', color: '#ffffff', border: 'none', borderRadius: '6px', padding: '6px 14px', fontSize: '12px', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  إعادة المحاولة
+                </button>
+              )}
+            </div>
           ) : eligibleSales.length === 0 ? (
             <div style={{ fontSize: '12px', color: '#64748b', backgroundColor: '#f8fafc', padding: '8px 12px', borderRadius: '8px' }}>
               {t('delivery_reps.van_collection_tab.s54', "لا توجد فواتير مرحلة سابقة لهذا العميل.")}

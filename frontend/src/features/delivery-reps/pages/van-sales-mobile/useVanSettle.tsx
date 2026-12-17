@@ -276,7 +276,18 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                         return;
                       }
                     } catch (err) {
+                      // P1-48: the offline queue could not be read or
+                      // checked (storage error, sync failure), so the
+                      // gate cannot prove there are no unsynced sales
+                      // or collections. Fail closed: stop the
+                      // settlement here and let the rep retry — never
+                      // settle on an unverified outbox.
                       console.warn('[SettlementGate] Outbox verification error:', err);
+                      showAlert(
+                        'error',
+                        'تعذر التحقق من العمليات المعلقة على الهاتف، فلم يتم إتمام التسوية. يرجى الضغط على تصفية الرحلة مرة أخرى للمحاولة، وإذا استمرت المشكلة تواصل مع الإدارة قبل تسليم العهدة.',
+                      );
+                      return;
                     }
 
                     const activeCustId = activeVisit?.customerId;

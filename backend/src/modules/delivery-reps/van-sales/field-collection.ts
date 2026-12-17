@@ -59,7 +59,10 @@ export class FieldCollectionService {
     const amount = Number(payload.amount || 0);
     if (amount <= 0) throw new AppError('المبلغ المحصل يجب أن يكون أكبر من صفر', 'INVALID_AMOUNT', 400);
 
-    const txKey = payload.clientTxId ? `${tenantId}:${payload.tripId}:${payload.clientTxId}` : null;
+    // Owner decision 2026-12-17: collection identity is
+    // (tenant_id, client_tx_id) like sale/return/load — the key is
+    // a real UUID per operation, so no trip segment in the key.
+    const txKey = payload.clientTxId ? `${tenantId}:${payload.clientTxId}` : null;
     // INV-REP-FIELD-COLLECTION-DEDUP-KEYS (B3): the fingerprint must
     // include the payment channel — a cash collection then an
     // instapay collection of the same amount within 5s are two
@@ -119,28 +122,25 @@ export class FieldCollectionService {
       // the legacy [tx:clientTxId] note tag for rows written before
       // migration 2040000000268 (whose backfill could not parse a tag).
       if (payload.clientTxId) {
-        // INV-REP-FIELD-COLLECTION-DEDUP-KEYS (B8): the client_tx_id
-        // lookup is scoped by van_trip_id as well — a customer key
-        // reused on a different trip is a NEW collection for that
-        // trip, not a replay of the first trip's payment. The legacy
-        // note-tag fallback is scoped the same way: an unscoped tag
-        // match would leave the same hole open through the fallback.
+        // INV-REP-FIELD-COLLECTION-DEDUP-KEYS: the client_tx_id
+        // lookup is scoped by (tenant_id, client_tx_id) only,
+        // unified with sale/return/load (owner decision 2026-12-17,
+        // superseding the B8 trip scope; the client key is a real
+        // UUID per operation, so a retry on any trip replays the
+        // one original collection). The legacy note-tag fallback
+        // is scoped the same way.
         const existingByColumn = await this.anyDb
           .selectFrom('customer_payments')
-          .select(['id', 'amount', 'note'])
+          .select(['id', 'amount', 'note', 'customer_id', 'van_trip_id'])
           .where('tenant_id', '=', tenantId)
-          .where('customer_id', '=', payload.customerId)
-          .where('van_trip_id', '=', payload.tripId)
           .where('client_tx_id', '=', payload.clientTxId)
           .executeTakeFirst();
         const existingPayment =
           existingByColumn ??
           (await this.anyDb
             .selectFrom('customer_payments')
-            .select(['id', 'amount', 'note'])
+            .select(['id', 'amount', 'note', 'customer_id', 'van_trip_id'])
             .where('tenant_id', '=', tenantId)
-            .where('customer_id', '=', payload.customerId)
-            .where('van_trip_id', '=', payload.tripId)
             .where('note', 'like', `%[tx:${payload.clientTxId}]%`)
             .executeTakeFirst());
 
@@ -157,7 +157,7 @@ export class FieldCollectionService {
           const cust = await this.anyDb
             .selectFrom('customers')
             .select(['name', 'balance'])
-            .where('id', '=', payload.customerId)
+            .where('id', '=', existingPayment.customer_id ?? payload.customerId)
             .where('tenant_id', '=', tenantId)
             .executeTakeFirst();
           const currentBalance = Number(cust?.balance || 0);
