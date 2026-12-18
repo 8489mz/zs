@@ -98,6 +98,7 @@ const { mockPushToPayroll, mockToastSuccess, mockToastError } = vi.hoisted(() =>
 // count lives in the SECOND-argument options object (i18next form),
 // with the third-argument form kept as a fallback.
 vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
   useTranslation: () => ({
     t: (key: string, fallback?: string | { defaultValue?: string; count?: number }, opts?: { count?: number }) => {
       const raw = typeof fallback === 'string' ? fallback : fallback?.defaultValue ?? key;

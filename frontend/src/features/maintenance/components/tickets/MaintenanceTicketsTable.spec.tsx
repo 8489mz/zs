@@ -14,6 +14,7 @@ import { MaintenanceTicketsTable } from '@/features/maintenance/components/ticke
 import type { MaintenanceTicket } from '@/types/domain-models/maintenance';
 
 vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
   useTranslation: () => ({ t: (_key: string, fallback?: string) => fallback ?? _key }),
 }));
 

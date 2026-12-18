@@ -101,6 +101,7 @@ const { mockGetEligibleSales, mockSubmitReturn, mockSubmitCollection } = vi.hois
 // instead of being masked by the fallback. The over-debt warning used
 // to share the customers-to-collect key and rendered that string.
 vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
   useTranslation: () => ({
     t: (
       key: string,

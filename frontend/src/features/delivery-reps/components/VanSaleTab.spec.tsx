@@ -37,6 +37,7 @@ const { mockEvaluateCartPromotions, mockGetCustomerLastSoldPrices } = vi.hoisted
 // key reused for a different string renders the wrong Arabic here too
 // instead of being masked by the fallback.
 vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
   useTranslation: () => ({
     t: (
       key: string,

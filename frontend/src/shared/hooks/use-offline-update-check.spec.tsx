@@ -31,6 +31,7 @@ vi.mock('@/shared/hooks/use-catalog-queries', () => ({
 }));
 
 vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
   useTranslation: () => ({ t: (_k: string, fallback?: string) => fallback || _k }),
 }));
 
