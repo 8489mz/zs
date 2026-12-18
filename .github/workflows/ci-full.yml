@@ -22,8 +22,10 @@ name: ci-full
 # backend run IN PARALLEL (both need only [changes]). This supersedes the
 # 2026-11-07 sequential fail-fast (INV-CI-SEQUENTIAL-FAIL-FAST).
 #
-# v4 sharding (2026-12-18, ci-speedup): each side splits into a gates job
-# (build/typecheck/lint/format or bundle/guards/bundle-budget, run ONCE),
+# v4 sharding (2026-12-18, ci-speedup): frontend keeps a slim gates job
+# (bundle + bundle-budget only; typecheck/lint/guards are ci-fast's),
+# backend has NO gates job (build/typecheck/release/lint/format are
+# ci-fast backend-fast's, bound by the deploy gate),
 # a 4-shard matrix for the spec suite, and — backend only — the unchanged
 # e2e job. The jobs named exactly `backend` and `frontend` are the
 # SUMMARY jobs: they need every shard/gates/e2e job, run with always()
@@ -116,20 +118,8 @@ jobs:
         continue-on-error: true
         run: npm run repair:permissions && node ./node_modules/vite/bin/vite.js build
         working-directory: frontend
-      - name: Frontend architecture and contract guards
-        id: fe_guards
-        continue-on-error: true
-        run: |
-          rc=0
-          for cmd in qa:functional qa:api qa:contracts qa:routes qa:composition qa:architecture; do
-            echo "=== Running npm run $cmd ==="
-            if ! npm run "$cmd"; then
-              echo "FAILED: npm run $cmd"
-              rc=1
-            fi
-          done
-          exit $rc
-        working-directory: frontend
+      # No architecture/contract guards here: ci-fast's frontend-fast
+      # job owns them on the same SHA (deploy gate binds both).
       # PERF-5..PERF-8 can only be measured on a real build: this is the check that catches a heavy
       # library sneaking into the startup bundle (jsPDF, pdfjs, the camera scanner, Sentry). It used
       # to depend on someone remembering to run it by hand after a build, so in practice it never ran
@@ -149,14 +139,11 @@ jobs:
             echo "| Step | Outcome |"
             echo "| --- | --- |"
             echo "| fe_build | ${{ steps.fe_build.outcome }} |"
-            echo "| fe_guards | ${{ steps.fe_guards.outcome }} |"
             echo "| fe_perf | ${{ steps.fe_perf.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "fe_build=${{ steps.fe_build.outcome }}"
-          echo "fe_guards=${{ steps.fe_guards.outcome }}"
           echo "fe_perf=${{ steps.fe_perf.outcome }}"
           if [ "${{ steps.fe_build.outcome }}" = "failure" ] || \
-             [ "${{ steps.fe_guards.outcome }}" = "failure" ] || \
              [ "${{ steps.fe_perf.outcome }}" = "failure" ]; then
             exit 1
           fi
@@ -252,134 +239,6 @@ jobs:
             --min-vitest-suites 365 --min-vitest-tests 2523 \
             shard-results/*.json | tee -a "$GITHUB_STEP_SUMMARY" || rc=1
           exit $rc
-
-  backend-gates:
-    needs: [changes]
-    if: ${{ needs.changes.outputs.backend == 'true' || github.event_name != 'push' }}
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: zsdb
-          POSTGRES_USER: zs
-          POSTGRES_PASSWORD: zs
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U zs -d zsdb"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    env:
-      NODE_ENV: test
-      APP_MODE: CLOUD_SAAS
-      PLATFORM_TENANT_ID: default
-      TENANT_ID: default
-      ACCOUNT_ID: default
-      APP_HOST: 127.0.0.1
-      APP_PORT: 3001
-      LOG_LEVEL: warn
-      DATABASE_HOST: 127.0.0.1
-      DATABASE_PORT: 5432
-      DATABASE_NAME: zsdb
-      DATABASE_USER: zs
-      DATABASE_PASSWORD: zs
-      DATABASE_SCHEMA: public
-      DATABASE_SSL: 'false'
-      DATABASE_LOGGING: 'false'
-      ENABLE_BOOTSTRAP_ADMIN: 'true'
-      ALLOW_BOOTSTRAP_ADMIN_IN_PRODUCTION: 'false'
-      DEFAULT_ADMIN_USERNAME: owner
-      DEFAULT_ADMIN_PASSWORD: OwnerBootstrap2026!
-      SESSION_COOKIE_NAME: 'zs_cloud_session'
-      SESSION_CSRF_COOKIE_NAME: 'zs_cloud_csrf_token'
-      SESSION_COOKIE_SECURE: 'false'
-      SESSION_COOKIE_SAME_SITE: lax
-      SESSION_CSRF_SECRET: ci-csrf-secret-0123456789
-      ALLOW_SESSION_ID_HEADER: 'false'
-      LOGIN_MAX_ATTEMPTS: 5
-      LOGIN_LOCKOUT_MINUTES: 15
-      CORS_ORIGINS: http://127.0.0.1:5173
-      LOGIN_RATE_LIMIT_MAX: 100
-      LOGIN_RATE_LIMIT_WINDOW_SECONDS: 600
-      AUTH_BURST_RATE_LIMIT_MAX: 60
-      AUTH_BURST_RATE_LIMIT_WINDOW_SECONDS: 60
-      BUSINESS_TIMEZONE: UTC
-      E2E_BASE_URL: http://127.0.0.1:3001
-      E2E_USERNAME: owner
-      E2E_PASSWORD: OwnerBootstrap2026!
-      MAIL_DELIVERY_MODE: console
-      PUBLIC_TRIAL_DEBUG_CREDENTIALS: 'false'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/package-lock.json
-      - name: Install backend
-        run: npm ci
-        working-directory: backend
-      - name: Backend build
-        id: be_build
-        continue-on-error: true
-        run: npm run build
-        working-directory: backend
-      - name: Backend typecheck and release gate
-        id: be_gate
-        continue-on-error: true
-        run: |
-          rc=0
-          for cmd in typecheck check:readiness check:permissions check:env-safety; do
-            echo "=== Running npm run $cmd ==="
-            if ! npm run "$cmd"; then
-              echo "FAILED: npm run $cmd"
-              rc=1
-            fi
-          done
-          exit $rc
-        working-directory: backend
-      - name: Backend lint and format check
-        id: be_lint_format
-        continue-on-error: true
-        run: |
-          rc=0
-          for cmd in lint format:check; do
-            echo "=== Running npm run $cmd ==="
-            if ! npm run "$cmd"; then
-              echo "FAILED: npm run $cmd"
-              rc=1
-            fi
-          done
-          exit $rc
-        working-directory: backend
-      - name: Backend gates summary gate
-        if: ${{ always() }}
-        run: |
-          {
-            echo "## Backend ci-full gates step outcomes"
-            echo
-            echo "| Step | Outcome |"
-            echo "| --- | --- |"
-            echo "| be_build | ${{ steps.be_build.outcome }} |"
-            echo "| be_gate | ${{ steps.be_gate.outcome }} |"
-            echo "| be_lint_format | ${{ steps.be_lint_format.outcome }} |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "be_build=${{ steps.be_build.outcome }}"
-          echo "be_gate=${{ steps.be_gate.outcome }}"
-          echo "be_lint_format=${{ steps.be_lint_format.outcome }}"
-          for outcome in \
-            "${{ steps.be_build.outcome }}" \
-            "${{ steps.be_gate.outcome }}" \
-            "${{ steps.be_lint_format.outcome }}"; do
-            if [ "$outcome" = "failure" ]; then
-              echo "One or more backend ci-full gates steps failed. See summary above."
-              exit 1
-            fi
-          done
 
   backend-specs:
     name: backend-specs shard ${{ matrix.shard }}/4
@@ -563,7 +422,7 @@ jobs:
         run: npm ci
         working-directory: backend
       # The e2e job builds its own dist (separate runner from
-      # backend-gates, which proves the build/typecheck/lint gates).
+      # ci-fast backend-fast, which proves the build/typecheck/lint gates).
       - name: Backend build
         id: be_build
         continue-on-error: true
@@ -705,7 +564,7 @@ jobs:
 
   # Summary job — the name `backend` is load-bearing (see `frontend`).
   backend:
-    needs: [changes, backend-gates, backend-specs, backend-e2e]
+    needs: [changes, backend-specs, backend-e2e]
     if: ${{ always() && needs.changes.result == 'success' && (needs.changes.outputs.backend == 'true' || github.event_name != 'push') }}
     runs-on: ubuntu-latest
     steps:
@@ -722,7 +581,6 @@ jobs:
           merge-multiple: true
       - name: Backend full-suite summary gate
         env:
-          BE_GATES_RESULT: ${{ needs.backend-gates.result }}
           BE_SPECS_RESULT: ${{ needs.backend-specs.result }}
           BE_E2E_RESULT: ${{ needs.backend-e2e.result }}
         run: |
@@ -733,14 +591,12 @@ jobs:
             echo
             echo "| Job | Result |"
             echo "| --- | --- |"
-            echo "| backend-gates | $BE_GATES_RESULT |"
             echo "| backend-specs (4 shards) | $BE_SPECS_RESULT |"
             echo "| backend-e2e | $BE_E2E_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "backend-gates=$BE_GATES_RESULT"
           echo "backend-specs=$BE_SPECS_RESULT"
           echo "backend-e2e=$BE_E2E_RESULT"
-          if [ "$BE_GATES_RESULT" != "success" ] || [ "$BE_SPECS_RESULT" != "success" ] || [ "$BE_E2E_RESULT" != "success" ]; then
+          if [ "$BE_SPECS_RESULT" != "success" ] || [ "$BE_E2E_RESULT" != "success" ]; then
             echo "One or more backend ci-full jobs did not succeed. See summary above."
             rc=1
           fi

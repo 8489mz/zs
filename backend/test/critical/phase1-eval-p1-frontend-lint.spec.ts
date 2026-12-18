@@ -184,6 +184,21 @@ function main(): void {
   // verifying ci.yml on the exact SHA.
   const ciFull = fs.readFileSync(CI_FULL, 'utf8');
   assert.ok(!ciFull.includes(LINT_STEP), 'ci-full.yml must not duplicate the Frontend lint step (ci-fast owns it)');
+  // Fast/full dedup (same leg): ci-full carries no backend-gates job
+  // (ci-fast backend-fast owns build/typecheck/release/lint/format) and
+  // no frontend architecture/contract guards step (ci-fast owns them);
+  // ci-fast does not re-run the architecture-guard spec the ci-full
+  // backend shards already run. Deploy gate binding asserted below is
+  // what makes each removal safe.
+  assert.ok(!ciFull.includes('  backend-gates:'), 'ci-full.yml must not duplicate backend gates (ci-fast owns them)');
+  assert.ok(
+    !ciFull.includes('- name: Frontend architecture and contract guards'),
+    'ci-full.yml must not duplicate frontend guards (ci-fast owns them)',
+  );
+  assert.ok(
+    !ciFast.includes('test/critical/architecture-guard.spec.ts'),
+    'ci.yml must not re-run architecture-guard.spec.ts (ci-full shards run it)',
+  );
   const deploy = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'deploy-oracle.yml'), 'utf8');
   assert.ok(
     deploy.includes('workflow_state ci.yml'),

@@ -1,10 +1,13 @@
 name: ci-fast
 
-# FAST STAGE (INV-CI-COST-CUT): guards + typecheck only, on every push.
-# The full test suite lives in ci-full.yml and runs on every push to main
-# (in parallel with this stage, path-filtered), on workflow_dispatch, or on
-# pull requests. Deploy to Oracle watches ci-full, never this workflow, so a
-# fast-green push deploys only once its full run is green too.
+# FAST STAGE (INV-CI-COST-CUT): types + lint + build only, on every push
+# (backend: build, typecheck, release checks, lint, format; frontend:
+# typecheck, lint, architecture/contract guards). The full test suites
+# live in ci-full.yml; the full suite runs on every push to main (in parallel with
+# this stage, path-filtered), on workflow_dispatch, or on pull requests.
+# ci-full does NOT duplicate anything this stage guarantees; the deploy
+# gate verifies ci-fast AND ci-full AND Documentation integrity all
+# succeeded on the exact SHA, so a fast failure still blocks deploy.
 # Path filtering is per-side LAST-GREEN (scripts/ci-changes.mjs): each side
 # diffs against the last commit where that side's job in this workflow
 # actually succeeded (a skipped job is not success), found via the GitHub
@@ -139,9 +142,9 @@ jobs:
           npm run lint
           npm run format:check
         working-directory: backend
-      - name: Architecture guard (invariants tail)
-        run: npx ts-node test/critical/architecture-guard.spec.ts
-        working-directory: backend
+      # No architecture-guard spec here: it runs in ci-full's backend
+      # spec shards (critical-specs.json), so running it in the fast
+      # stage too was pure duplication.
 
   frontend-fast:
     needs: changes

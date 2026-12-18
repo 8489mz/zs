@@ -287,7 +287,7 @@ for (const ciName of ciWorkflowNames) {
   const ciContent = fs.readFileSync(ciFile, 'utf8');
   let ciEnv = {};
   let ciJob = '';
-  for (const candidate of ['backend', 'backend-fast', 'backend-gates', 'backend-e2e']) {
+  for (const candidate of ['backend', 'backend-fast', 'backend-e2e', 'backend-specs']) {
     ciEnv = parseGithubJobEnv(ciContent, candidate);
     if (Object.keys(ciEnv).length > 0) {
       ciJob = candidate;
