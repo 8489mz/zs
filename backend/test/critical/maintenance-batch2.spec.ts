@@ -96,6 +96,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import { Test } from '@nestjs/testing';
@@ -188,7 +189,7 @@ function testDtos(): void {
 }
 
 async function testReadSide(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`

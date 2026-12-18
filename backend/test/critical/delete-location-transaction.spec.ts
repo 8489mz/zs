@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -62,7 +63,7 @@ async function makeDb(): Promise<{
   admin: SettingsLocationsAdmin;
   invalidated: string[];
 }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE branches (id bigint PRIMARY KEY, default_stock_location_id bigint, is_active boolean, tenant_id text, account_id text);

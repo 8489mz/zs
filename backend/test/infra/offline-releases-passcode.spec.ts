@@ -16,7 +16,7 @@ import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -35,7 +35,7 @@ async function main() {
   const exitOrig = process.exit;
   (process as any).exit = () => undefined;
 
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const service = new OfflineReleasesService(db as any);
   const auth = { tenantId: 't1', accountId: 'a1', role: 'super_admin', userId: 1, permissions: [] } as any;

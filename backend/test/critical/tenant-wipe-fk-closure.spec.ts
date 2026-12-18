@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { executeWipeTables } from '../../src/modules/settings/services/settings-demo-data-wipe-tables';
@@ -225,7 +226,7 @@ const PLAIN_ADDED = [
 ];
 
 async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<any> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
   const ddl: string[] = [
     `CREATE TABLE users (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT, created_at TIMESTAMPTZ, username TEXT)`,

@@ -47,6 +47,7 @@ createCarrierInvoice on PGlite and the REAL calculateFreightAudit:
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -55,7 +56,7 @@ import { calculateFreightAudit } from '../../src/modules/maritime-freight/engine
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 async function main(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const authT1 = {
     tenantId: 't1',

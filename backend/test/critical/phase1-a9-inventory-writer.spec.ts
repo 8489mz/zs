@@ -47,6 +47,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -188,7 +189,7 @@ function makePosting(): AccountingPostingService {
 // ---- Group A: inventory adjustment ---------------------------------------
 
 async function makeAdjustmentDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY);
@@ -280,7 +281,7 @@ async function expectCode(promise: Promise<unknown>, code: string): Promise<void
 // ---- Group B: stock count (:638 gain/loss) + damaged stock (:817) ----
 
 async function makeCountDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY);
@@ -368,7 +369,7 @@ async function seedCountSession(
 // ---- Group C: QA quarantine release (:348/:360) ---------------------------
 
 async function makeQaDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY);
@@ -400,7 +401,7 @@ async function makeQaDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely
 // ---- Group D: opening-stock import (:225) --------------------------------
 
 async function makeSuppliersDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY);

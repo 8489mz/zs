@@ -27,6 +27,7 @@
 
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { migration as m0045 } from '../../src/database/migrations/2040000000045_van_sales_and_mobile_stock';
@@ -41,7 +42,7 @@ async function columnType(db: Kysely<any>): Promise<string | null> {
 }
 
 async function main(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
   try {
     // Minimal tables 0045 up() needs: delivery_representatives

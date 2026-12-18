@@ -29,6 +29,12 @@
  * - Streams each worker's output to a per-spec log file
  *   (backend/test-runner-logs/, *.log is gitignored) and prints one
  *   progress line per spec, a final table, and the tails of failures.
+ * - Writes a machine-readable results.json (per-spec pass/fail, duration,
+ *   exit, reason, and the failure tail for non-passing specs) so CI can
+ *   render failing names + reasons into $GITHUB_STEP_SUMMARY via
+ *   scripts/ci-summary.mjs. Default path: <log-dir>/results.json;
+ *   override with --results <path> (CI passes one path per list so the
+ *   infra and critical runs do not overwrite each other).
  * - Runs ALL specs even after failures (strictly more signal than the
  *   old `&&` chain, which aborted at the first failure) and exits
  *   non-zero iff any spec failed.
@@ -49,6 +55,15 @@
  * Usage:
  *   node scripts/run-critical.mjs [--list scripts/infra-specs.json]
  *                                  [--workers N] [--log-dir <dir>]
+ *                                  [--results <path>] [--shard i/n]
+ *
+ * --shard i/n (CI matrix sharding): run only the specs whose index in
+ * the list satisfies index % n == i-1 — deterministic round-robin by
+ * list order, so the n shards partition the list exactly (no spec in
+ * two shards, none dropped) as long as every shard reads the same
+ * list. The serial-chain drift check still runs against the FULL
+ * list before sharding. The summary job re-asserts the partition by
+ * summing every shard's results.json against the list length.
  */
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -68,15 +83,23 @@ const TS_NODE_BIN = path.join(BACKEND_ROOT, 'node_modules', 'ts-node', 'dist', '
 
 function usage() {
   console.log(
-    'Usage: node scripts/run-critical.mjs [--list <specs.json>] [--workers N] [--log-dir <dir>]\n' +
+    'Usage: node scripts/run-critical.mjs [--list <specs.json>] [--workers N] [--log-dir <dir>] [--results <path>] [--shard i/n]\n' +
       '  --list    spec list JSON ({ "specs": ["test/critical/....spec.ts", ...] }), default scripts/critical-specs.json\n' +
       '  --workers worker cap; default min(4, cpus), clamped by memory (workers * 4.5 GB < 80% of RAM)\n' +
-      '  --log-dir per-spec log directory, default backend/test-runner-logs',
+      '  --log-dir per-spec log directory, default backend/test-runner-logs\n' +
+      '  --results results.json path, default <log-dir>/results.json\n' +
+      '  --shard   i/n: run only specs with list index % n == i-1 (deterministic round-robin partition)',
   );
 }
 
 function parseArgs(argv) {
-  const args = { list: DEFAULT_LIST, workers: undefined, logDir: DEFAULT_LOG_DIR };
+  const args = {
+    list: DEFAULT_LIST,
+    workers: undefined,
+    logDir: DEFAULT_LOG_DIR,
+    results: undefined,
+    shard: undefined,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') {
@@ -91,6 +114,18 @@ function parseArgs(argv) {
       }
     } else if (a === '--log-dir') {
       args.logDir = path.resolve(BACKEND_ROOT, argv[++i] ?? '');
+    } else if (a === '--results') {
+      args.results = path.resolve(BACKEND_ROOT, argv[++i] ?? '');
+    } else if (a === '--shard' || a.startsWith('--shard=')) {
+      const value = a === '--shard' ? argv[++i] : a.slice('--shard='.length);
+      const match = /^(\d+)\/(\d+)$/.exec(value ?? '');
+      if (!match) throw new Error(`--shard must be i/n (got ${value})`);
+      const index = Number(match[1]);
+      const count = Number(match[2]);
+      if (count < 1 || index < 1 || index > count) {
+        throw new Error(`--shard must satisfy 1 <= i <= n (got ${value})`);
+      }
+      args.shard = { index, count };
     } else {
       throw new Error(`unknown argument: ${a} (see --help)`);
     }
@@ -157,6 +192,56 @@ function logFileName(spec) {
 function tailLines(text, n) {
   const lines = text.split('\n');
   return lines.slice(Math.max(0, lines.length - n)).join('\n');
+}
+
+const RESULTS_TAIL_LINES = 30;
+const RESULTS_TAIL_CHARS = 4000;
+
+/** Machine-readable per-spec results for scripts/ci-summary.mjs (CI step
+ *  summary: failing names + reasons). Failure tails only for non-passing
+ *  specs, ANSI-stripped and capped. A write failure warns but never changes
+ *  the run's exit code — the specs' verdict stands on its own. */
+function writeResults(resultsPath, listPath, ordered, wallSeconds, shard) {
+  const payload = {
+    kind: 'run-critical',
+    list: path.relative(BACKEND_ROOT, listPath),
+    shard: shard ? `${shard.index}/${shard.count}` : null,
+    generatedAt: new Date().toISOString(),
+    total: ordered.length,
+    passed: ordered.filter((r) => r.status === 'pass').length,
+    failed: ordered.filter((r) => r.status !== 'pass').length,
+    wallSeconds: Number(wallSeconds.toFixed(2)),
+    specs: ordered.map((r) => {
+      const entry = {
+        spec: r.spec,
+        status: r.status,
+        exit: r.exit,
+        durationSeconds: Number(r.seconds.toFixed(2)),
+        reason: r.reason || '',
+      };
+      if (r.status !== 'pass') {
+        let tail = '';
+        try {
+          // eslint-disable-next-line no-control-regex
+          tail = tailLines(fs.readFileSync(r.logFile, 'utf8').replace(/\u001b\[[0-9;]*m/g, ''), RESULTS_TAIL_LINES);
+        } catch {
+          tail = '(log file unreadable)';
+        }
+        entry.failureTail =
+          tail.length > RESULTS_TAIL_CHARS ? `…${tail.slice(tail.length - RESULTS_TAIL_CHARS)}` : tail;
+      }
+      return entry;
+    }),
+  };
+  try {
+    fs.mkdirSync(path.dirname(resultsPath), { recursive: true });
+    const tmp = `${resultsPath}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`);
+    fs.renameSync(tmp, resultsPath);
+    console.log(`run-critical: results written to ${path.relative(BACKEND_ROOT, resultsPath)}`);
+  } catch (err) {
+    console.error(`run-critical: WARNING could not write results to ${resultsPath}: ${err.message}`);
+  }
 }
 
 function runOne(spec, logDir) {
@@ -231,8 +316,14 @@ async function main() {
   let specs;
   let sizing;
   try {
-    specs = loadList(args.list);
-    verifyAgainstSerialChain(specs, args.list);
+    const fullList = loadList(args.list);
+    // Drift check against the FULL list first: a shard must never hide
+    // a list/chain divergence by simply not containing the drifted spec.
+    verifyAgainstSerialChain(fullList, args.list);
+    specs = args.shard ? fullList.filter((_, i) => i % args.shard.count === args.shard.index - 1) : fullList;
+    if (specs.length === 0) {
+      throw new Error(`--shard ${args.shard.index}/${args.shard.count} selects no specs from ${fullList.length}`);
+    }
     sizing = resolveWorkers(args.workers);
   } catch (err) {
     console.error(`run-critical: ${err.message}`);
@@ -246,7 +337,7 @@ async function main() {
       ? ` (requested ${want}, clamped to ${workers} by memory: ${cap} max on ${totalGb.toFixed(1)} GB RAM)`
       : '';
   console.log(
-    `run-critical: ${specs.length} specs, ${workers} workers${clampNote} [cpus ${cpus}, RAM ${totalGb.toFixed(1)} GB], ` +
+    `run-critical: ${specs.length} specs${args.shard ? ` (shard ${args.shard.index}/${args.shard.count})` : ''}, ${workers} workers${clampNote} [cpus ${cpus}, RAM ${totalGb.toFixed(1)} GB], ` +
       `list ${path.relative(BACKEND_ROOT, args.list)}, logs ${path.relative(BACKEND_ROOT, args.logDir)}`,
   );
 
@@ -300,6 +391,7 @@ async function main() {
     `\nrun-critical: ${passed}/${specs.length} passed, ${failed.length} failed, wall ${wall.toFixed(1)}s, ` +
       `${workers} workers, logs in ${path.relative(BACKEND_ROOT, args.logDir)}`,
   );
+  writeResults(args.results ?? path.join(args.logDir, 'results.json'), args.list, ordered, wall, args.shard);
   process.exitCode = failed.length > 0 ? 1 : 0;
 }
 

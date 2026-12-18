@@ -39,6 +39,7 @@ separate frontend follow-up, not silently widened into this package.
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -111,7 +112,7 @@ const DDL = `
 `;
 
 async function main(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const foundation = {
     ensureForAuth: async () => {},
@@ -179,7 +180,7 @@ async function main(): Promise<void> {
   }
 
   // Case 5: the real migration on a pre-migration schema.
-  const pg2 = new PGlite();
+  const pg2 = await freshPGlite();
   const db2 = new Kysely<Database>({ dialect: new PGliteDialect(pg2) });
   try {
     await pg2.exec(`
@@ -293,7 +294,7 @@ const CANCEL_DDL = `
 `;
 
 async function mainCancel(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const foundation = {
     ensureForAuth: async () => {},
@@ -469,7 +470,7 @@ async function mainCancel(): Promise<void> {
   }
 
   // The real 0322 migration on a pre-migration expenses table.
-  const pg2 = new PGlite();
+  const pg2 = await freshPGlite();
   const db2 = new Kysely<Database>({ dialect: new PGliteDialect(pg2) });
   try {
     await pg2.exec(`

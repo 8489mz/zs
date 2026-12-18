@@ -1,28 +1,44 @@
 name: ci-full
 
 # FULL SUITE (INV-CI-COST-CUT): the complete backend + frontend test runs
-# from the old ci.yml, unchanged step-for-step. Runs on every push to main
-# (path-filtered, in parallel with ci-fast), on workflow_dispatch, or on
-# pull requests. Deploy to Oracle watches this workflow, so a green full
-# run on the exact pushed SHA deploys it automatically — no manual dispatch.
-# Cost, accepted: a head that fails the fast stage still spends a full run
-# (~12m), because the two stages run in parallel with no gate between them.
-# Chaining this workflow on ci-fast completion (workflow_run) was rejected:
-# a workflow_run event carries no `before` SHA, so the changes job below
-# would fail closed to both sides on every push — including docs-only
-# pushes — and the path filter (the deliberate cost decision) would be lost.
-# The `changes` job below is the same plain-git path filter as ci-fast:
-# a backend-only head runs only the backend job and vice versa; on dispatch
-# both sides run (fail-closed).
+# from the old ci.yml. Runs on every push to main (per-side last-green
+# path filter, in parallel with ci-fast), on workflow_dispatch, or on
+# pull requests. Deploy to Oracle is triggered by this workflow completing
+# green, but its gate ALSO verifies ci-fast and Documentation integrity
+# succeeded on the exact same SHA before deploying — so this workflow no
+# longer duplicates frontend typecheck+lint (ci-fast owns them; the gate
+# binds both). Cost, accepted: a head that fails the fast stage still
+# spends a full run, because the two stages run in parallel with no gate
+# between them.
+# The `changes` job below is the same per-side last-green filter as
+# ci-fast (scripts/ci-changes.mjs): each side diffs against the last
+# commit where that side's job here actually succeeded (skipped !=
+# success), so cancelling a superseded main run never drops its changes
+# from testing. Docs-only skips both; shared/config/workflow/root runs
+# both; API failure or unknown base runs both (fail-closed); on dispatch
+# and PRs both sides run.
 #
 # v3 (2026-11-15, user decision, INV-CI-FULL-PARALLEL-JOBS): frontend and
-# backend run IN PARALLEL (both need only [changes]). A failure in either
-# job is visible in ~12m instead of ~21m, and a green run finishes in ~12m;
-# both failures surface in the same run, so both get fixed at once. Cost,
-# accepted: when the frontend fails, the backend still runs its minutes on
-# a doomed run — the failing side no longer waits behind the passing side.
-# This supersedes the 2026-11-07 sequential fail-fast
-# (INV-CI-SEQUENTIAL-FAIL-FAST).
+# backend run IN PARALLEL (both need only [changes]). This supersedes the
+# 2026-11-07 sequential fail-fast (INV-CI-SEQUENTIAL-FAIL-FAST).
+#
+# v4 sharding (2026-12-18, ci-speedup): each side splits into a gates job
+# (build/typecheck/lint/format or bundle/guards/bundle-budget, run ONCE),
+# a 4-shard matrix for the spec suite, and — backend only — the unchanged
+# e2e job. The jobs named exactly `backend` and `frontend` are the
+# SUMMARY jobs: they need every shard/gates/e2e job, run with always()
+# so a red shard still gets its failures rendered, download the shard
+# results artifacts, and re-assert the partition (backend: shard results
+# union == critical-specs.json + infra-specs.json exactly, no missing or
+# duplicated spec; frontend: summed vitest suites/tests reach the floors
+# and no file ran in two shards — scripts/ci-summary.mjs --verify). The
+# summary job fails if any needed job failed OR the counts do not add
+# up, so `backend`/`frontend` success still means "the whole side
+# passed" — which is exactly what the per-side last-green lookup in
+# scripts/ci-changes.mjs keys on (exact job-name match), unchanged.
+# A side path-skipped by `changes` skips its summary too (skipped !=
+# success), so its last-green base does not advance. ci-full success =
+# every non-skipped job green, shards included, via needs.
 
 on:
   push:
@@ -34,14 +50,22 @@ on:
       - main
 
 concurrency:
-  # Only superseded development-branch push runs may be cancelled.
-  # Main pushes, PR checks and Oracle production deploys are never cancelled here.
+  # Superseded runs are cancelled, INCLUDING on main: only the newest head
+  # is worth proving, and only it can deploy. Safe because change detection
+  # diffs each side against its last GREEN commit, so a cancelled commit's
+  # changes are re-tested by the next run instead of being silently
+  # dropped. (Deploy is separate: deploy-oracle.yml keeps
+  # cancel-in-progress: false.)
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   changes:
     runs-on: ubuntu-latest
+    # actions: read is for the last-green lookup in scripts/ci-changes.mjs.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
@@ -49,29 +73,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Per-side last-green diff base (see scripts/ci-changes.mjs header):
+      # backend diffs from the last commit where the `backend` summary job
+      # succeeded, frontend from the last where `frontend` succeeded
+      # (skipped != success). API failure / unknown base / shared change
+      # => both sides.
       - id: filter
-        run: |
-          set -euo pipefail
-          base='${{ github.event.before }}'
-          if [ -z "$base" ] || [ "$base" = '0000000000000000000000000000000000000000' ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo 'base commit unknown (first or force push) - running both sides'
-            echo 'backend=true' >> "$GITHUB_OUTPUT"
-            echo 'frontend=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files=$(git diff --name-only "$base" '${{ github.sha }}')
-          backend='false'
-          frontend='false'
-          if printf '%s\n' "$files" | grep -Eq '^(backend/|ARCHITECTURE_INVARIANTS\.md$|docs/ENGINE_MAP\.md$|package\.json$|\.github/workflows/ci(-full)?\.yml$)'; then
-            backend='true'
-          fi
-          if printf '%s\n' "$files" | grep -Eq '^(frontend/|releases/|package\.json$|\.github/workflows/ci(-full)?\.yml$)'; then
-            frontend='true'
-          fi
-          echo "backend=$backend" >> "$GITHUB_OUTPUT"
-          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-changes.mjs --workflow ci-full.yml --backend-job backend --frontend-job frontend
 
-  frontend:
+  frontend-gates:
     needs: changes
     if: ${{ needs.changes.outputs.frontend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
@@ -92,21 +104,17 @@ jobs:
       - name: Install frontend
         run: npm ci
         working-directory: frontend
-      # Fail-fast: the type-check + bundle runs FIRST, before the guards
-      # and specs. A type error (e.g. the TS1117 duplicate key that failed
-      # run #2813) used to surface only after ~8m of guards and tests;
-      # now it fails the job in ~1-2m and the backend never starts.
-      - name: Build frontend (type-check + bundle)
+      # Bundle only — NO typecheck, NO lint here. ci-fast owns frontend
+      # typecheck + lint on the same SHA, and the deploy gate verifies
+      # ci-fast AND ci-full AND Documentation integrity all succeeded on
+      # the exact SHA before deploying, so duplicating them here only
+      # burned minutes. (`npm run build` would re-run `tsc -b`; calling
+      # vite directly is the bundle half. repair:permissions is the cheap
+      # binary-permission fix the build script runs first.)
+      - name: Build frontend (bundle only; typecheck+lint in ci-fast)
         id: fe_build
         continue-on-error: true
-        run: npm run build
-        working-directory: frontend
-      # Phase 1 eval P1 (INV-PHASE1-EVAL-P1-FRONTEND-LINT): frontend lint
-      # runs here too, mirroring the backend lint step in this same file
-      # (L8) — the fast-stage step in ci.yml catches it in minutes, this
-      # one keeps the full run honest when the fast job is skipped.
-      - name: Frontend lint
-        run: npm run lint
+        run: npm run repair:permissions && node ./node_modules/vite/bin/vite.js build
         working-directory: frontend
       - name: Frontend architecture and contract guards
         id: fe_guards
@@ -122,12 +130,6 @@ jobs:
           done
           exit $rc
         working-directory: frontend
-      - name: Frontend regression guards (component and route specs)
-        id: fe_tests
-        continue-on-error: true
-        run: npm run test:run
-        working-directory: frontend
-
       # PERF-5..PERF-8 can only be measured on a real build: this is the check that catches a heavy
       # library sneaking into the startup bundle (jsPDF, pdfjs, the camera scanner, Sentry). It used
       # to depend on someone remembering to run it by hand after a build, so in practice it never ran
@@ -138,28 +140,120 @@ jobs:
         if: ${{ !cancelled() && steps.fe_build.outcome == 'success' }}
         run: npm run qa:perf:dist
         working-directory: frontend
-      - name: Frontend full-suite summary gate
-        if: ${{ !cancelled() }}
+      - name: Frontend gates summary gate
+        if: ${{ always() }}
         run: |
+          {
+            echo "## Frontend ci-full gates step outcomes"
+            echo
+            echo "| Step | Outcome |"
+            echo "| --- | --- |"
+            echo "| fe_build | ${{ steps.fe_build.outcome }} |"
+            echo "| fe_guards | ${{ steps.fe_guards.outcome }} |"
+            echo "| fe_perf | ${{ steps.fe_perf.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
           echo "fe_build=${{ steps.fe_build.outcome }}"
           echo "fe_guards=${{ steps.fe_guards.outcome }}"
-          echo "fe_tests=${{ steps.fe_tests.outcome }}"
           echo "fe_perf=${{ steps.fe_perf.outcome }}"
           if [ "${{ steps.fe_build.outcome }}" = "failure" ] || \
              [ "${{ steps.fe_guards.outcome }}" = "failure" ] || \
-             [ "${{ steps.fe_tests.outcome }}" = "failure" ] || \
              [ "${{ steps.fe_perf.outcome }}" = "failure" ]; then
             exit 1
           fi
 
-  backend:
-    # Parallel (2026-11-15, INV-CI-FULL-PARALLEL-JOBS): the backend runs
-    # alongside the frontend (both need only [changes]) instead of waiting
-    # for it. The path filter still applies: a frontend-only head skips
-    # this job (changes.outputs.backend == 'false'), a backend-only head
-    # skips the frontend job, and on dispatch both run. The failing side
-    # no longer waits behind the passing side, so both failures surface
-    # in one run and both get fixed at once.
+  frontend-tests:
+    name: frontend-tests shard ${{ matrix.shard }}/4
+    needs: changes
+    if: ${{ needs.changes.outputs.frontend == 'true' || github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    strategy:
+      # Every shard reports even when a sibling fails: both failures
+      # surface in the same run, and the summary job needs all 4 results
+      # files to prove the partition.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      NODE_OPTIONS: '--max-old-space-size=4096'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend
+        run: npm ci
+        working-directory: frontend
+      # Vitest native sharding partitions the collected files across the
+      # 4 matrix jobs. JSON reporter alongside the default one: the
+      # per-shard results file feeds the `frontend` summary job
+      # (scripts/ci-summary.mjs --verify: summed suites/tests floors,
+      # no file in two shards, failing names + reasons rendered).
+      - name: Frontend regression guards shard ${{ matrix.shard }}/4 (component and route specs)
+        run: node ./node_modules/vitest/vitest.mjs run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=json --outputFile.json=vitest-results-shard-${{ matrix.shard }}.json
+        working-directory: frontend
+      - name: Upload vitest shard results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-vitest-results-${{ matrix.shard }}
+          path: frontend/vitest-results-shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Summary job — the name `frontend` is load-bearing: the per-side
+  # last-green lookup (scripts/ci-changes.mjs) matches this exact job
+  # name, and its success must mean gates + all 4 test shards passed
+  # with counts that add up.
+  frontend:
+    needs: [changes, frontend-gates, frontend-tests]
+    if: ${{ always() && needs.changes.result == 'success' && (needs.changes.outputs.frontend == 'true' || github.event_name != 'push') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download vitest shard results
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: frontend-vitest-results-*
+          path: shard-results
+          merge-multiple: true
+      - name: Frontend full-suite summary gate
+        env:
+          FE_GATES_RESULT: ${{ needs.frontend-gates.result }}
+          FE_TESTS_RESULT: ${{ needs.frontend-tests.result }}
+        run: |
+          set -o pipefail
+          rc=0
+          {
+            echo "## Frontend ci-full job outcomes"
+            echo
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| frontend-gates | $FE_GATES_RESULT |"
+            echo "| frontend-tests (4 shards) | $FE_TESTS_RESULT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "frontend-gates=$FE_GATES_RESULT"
+          echo "frontend-tests=$FE_TESTS_RESULT"
+          if [ "$FE_GATES_RESULT" != "success" ] || [ "$FE_TESTS_RESULT" != "success" ]; then
+            echo "One or more frontend ci-full jobs did not succeed. See summary above."
+            rc=1
+          fi
+          # Floors are the measured full-suite size (365 suites / 2523
+          # tests): a missing shard or silently dropped files/tests
+          # fails here even if every shard job that ran was green.
+          # Raise the floors when the suite grows past them by a wide
+          # margin; never lower them to green a run.
+          node scripts/ci-summary.mjs --verify --title "Frontend failing tests" \
+            --min-vitest-suites 365 --min-vitest-tests 2523 \
+            shard-results/*.json | tee -a "$GITHUB_STEP_SUMMARY" || rc=1
+          exit $rc
+
+  backend-gates:
     needs: [changes]
     if: ${{ needs.changes.outputs.backend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
@@ -262,21 +356,222 @@ jobs:
           done
           exit $rc
         working-directory: backend
-      - name: Backend regression guards (invariants + security specs)
-        id: be_infra
-        continue-on-error: true
+      - name: Backend gates summary gate
+        if: ${{ always() }}
+        run: |
+          {
+            echo "## Backend ci-full gates step outcomes"
+            echo
+            echo "| Step | Outcome |"
+            echo "| --- | --- |"
+            echo "| be_build | ${{ steps.be_build.outcome }} |"
+            echo "| be_gate | ${{ steps.be_gate.outcome }} |"
+            echo "| be_lint_format | ${{ steps.be_lint_format.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "be_build=${{ steps.be_build.outcome }}"
+          echo "be_gate=${{ steps.be_gate.outcome }}"
+          echo "be_lint_format=${{ steps.be_lint_format.outcome }}"
+          for outcome in \
+            "${{ steps.be_build.outcome }}" \
+            "${{ steps.be_gate.outcome }}" \
+            "${{ steps.be_lint_format.outcome }}"; do
+            if [ "$outcome" = "failure" ]; then
+              echo "One or more backend ci-full gates steps failed. See summary above."
+              exit 1
+            fi
+          done
+
+  backend-specs:
+    name: backend-specs shard ${{ matrix.shard }}/4
+    needs: [changes]
+    if: ${{ needs.changes.outputs.backend == 'true' || github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    strategy:
+      # Every shard reports even when a sibling fails (see frontend-tests).
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: zsdb
+          POSTGRES_USER: zs
+          POSTGRES_PASSWORD: zs
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zs -d zsdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      NODE_ENV: test
+      APP_MODE: CLOUD_SAAS
+      PLATFORM_TENANT_ID: default
+      TENANT_ID: default
+      ACCOUNT_ID: default
+      APP_HOST: 127.0.0.1
+      APP_PORT: 3001
+      LOG_LEVEL: warn
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_PORT: 5432
+      DATABASE_NAME: zsdb
+      DATABASE_USER: zs
+      DATABASE_PASSWORD: zs
+      DATABASE_SCHEMA: public
+      DATABASE_SSL: 'false'
+      DATABASE_LOGGING: 'false'
+      ENABLE_BOOTSTRAP_ADMIN: 'true'
+      ALLOW_BOOTSTRAP_ADMIN_IN_PRODUCTION: 'false'
+      DEFAULT_ADMIN_USERNAME: owner
+      DEFAULT_ADMIN_PASSWORD: OwnerBootstrap2026!
+      SESSION_COOKIE_NAME: 'zs_cloud_session'
+      SESSION_CSRF_COOKIE_NAME: 'zs_cloud_csrf_token'
+      SESSION_COOKIE_SECURE: 'false'
+      SESSION_COOKIE_SAME_SITE: lax
+      SESSION_CSRF_SECRET: ci-csrf-secret-0123456789
+      ALLOW_SESSION_ID_HEADER: 'false'
+      LOGIN_MAX_ATTEMPTS: 5
+      LOGIN_LOCKOUT_MINUTES: 15
+      CORS_ORIGINS: http://127.0.0.1:5173
+      LOGIN_RATE_LIMIT_MAX: 100
+      LOGIN_RATE_LIMIT_WINDOW_SECONDS: 600
+      AUTH_BURST_RATE_LIMIT_MAX: 60
+      AUTH_BURST_RATE_LIMIT_WINDOW_SECONDS: 60
+      BUSINESS_TIMEZONE: UTC
+      E2E_BASE_URL: http://127.0.0.1:3001
+      E2E_USERNAME: owner
+      E2E_PASSWORD: OwnerBootstrap2026!
+      MAIL_DELIVERY_MODE: console
+      PUBLIC_TRIAL_DEBUG_CREDENTIALS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Install backend
+        run: npm ci
+        working-directory: backend
+      # Deterministic round-robin partition by list order
+      # (run-critical --shard i/4: list index % 4 == i-1) for BOTH lists,
+      # so the 4 shards together run every infra + critical spec exactly
+      # once. The `backend` summary job re-asserts that partition from
+      # the uploaded results JSON; a missing/duplicated spec fails it.
+      - name: Backend regression guards shard ${{ matrix.shard }}/4 (invariants + security specs)
         run: |
           rc=0
-          if ! node scripts/run-critical.mjs --list scripts/infra-specs.json --workers 4; then
-            echo "FAILED: infra-specs"
+          if ! node scripts/run-critical.mjs --list scripts/infra-specs.json --workers 4 --shard ${{ matrix.shard }}/4 --results test-runner-logs/results-infra-shard-${{ matrix.shard }}.json; then
+            echo "FAILED: infra-specs shard ${{ matrix.shard }}/4"
             rc=1
           fi
-          if ! npm run test:critical; then
-            echo "FAILED: test:critical"
+          if ! node scripts/run-critical.mjs --workers 4 --shard ${{ matrix.shard }}/4 --results test-runner-logs/results-critical-shard-${{ matrix.shard }}.json; then
+            echo "FAILED: critical-specs shard ${{ matrix.shard }}/4"
             rc=1
           fi
           exit $rc
         working-directory: backend
+      - name: Upload backend shard results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-spec-results-${{ matrix.shard }}
+          path: backend/test-runner-logs/results-*-shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload backend shard test-runner logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-runner-logs-shard-${{ matrix.shard }}
+          path: backend/test-runner-logs
+          if-no-files-found: ignore
+          retention-days: 7
+
+  backend-e2e:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.backend == 'true' || github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: zsdb
+          POSTGRES_USER: zs
+          POSTGRES_PASSWORD: zs
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zs -d zsdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      NODE_ENV: test
+      APP_MODE: CLOUD_SAAS
+      PLATFORM_TENANT_ID: default
+      TENANT_ID: default
+      ACCOUNT_ID: default
+      APP_HOST: 127.0.0.1
+      APP_PORT: 3001
+      LOG_LEVEL: warn
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_PORT: 5432
+      DATABASE_NAME: zsdb
+      DATABASE_USER: zs
+      DATABASE_PASSWORD: zs
+      DATABASE_SCHEMA: public
+      DATABASE_SSL: 'false'
+      DATABASE_LOGGING: 'false'
+      ENABLE_BOOTSTRAP_ADMIN: 'true'
+      ALLOW_BOOTSTRAP_ADMIN_IN_PRODUCTION: 'false'
+      DEFAULT_ADMIN_USERNAME: owner
+      DEFAULT_ADMIN_PASSWORD: OwnerBootstrap2026!
+      SESSION_COOKIE_NAME: 'zs_cloud_session'
+      SESSION_CSRF_COOKIE_NAME: 'zs_cloud_csrf_token'
+      SESSION_COOKIE_SECURE: 'false'
+      SESSION_COOKIE_SAME_SITE: lax
+      SESSION_CSRF_SECRET: ci-csrf-secret-0123456789
+      ALLOW_SESSION_ID_HEADER: 'false'
+      LOGIN_MAX_ATTEMPTS: 5
+      LOGIN_LOCKOUT_MINUTES: 15
+      CORS_ORIGINS: http://127.0.0.1:5173
+      LOGIN_RATE_LIMIT_MAX: 100
+      LOGIN_RATE_LIMIT_WINDOW_SECONDS: 600
+      AUTH_BURST_RATE_LIMIT_MAX: 60
+      AUTH_BURST_RATE_LIMIT_WINDOW_SECONDS: 60
+      BUSINESS_TIMEZONE: UTC
+      E2E_BASE_URL: http://127.0.0.1:3001
+      E2E_USERNAME: owner
+      E2E_PASSWORD: OwnerBootstrap2026!
+      MAIL_DELIVERY_MODE: console
+      PUBLIC_TRIAL_DEBUG_CREDENTIALS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Install backend
+        run: npm ci
+        working-directory: backend
+      # The e2e job builds its own dist (separate runner from
+      # backend-gates, which proves the build/typecheck/lint gates).
+      - name: Backend build
+        id: be_build
+        continue-on-error: true
+        run: npm run build
+        working-directory: backend
+      # The four spec steps below are not in critical-specs.json; they
+      # keep their exact commands and run here, beside the live-server
+      # steps, instead of in one arbitrary matrix shard.
       - name: Sales return cost regression
         id: be_returns_cost
         continue-on-error: true
@@ -354,18 +649,15 @@ jobs:
         if: ${{ !cancelled() && steps.be_start.outcome == 'success' }}
         run: npm run test:e2e:saas-lifecycle
         working-directory: backend
-      - name: Backend full-suite summary gate
-        if: ${{ !cancelled() }}
+      - name: Backend e2e summary gate
+        if: ${{ always() }}
         run: |
           {
-            echo "## Backend ci-full step outcomes"
+            echo "## Backend ci-full e2e step outcomes"
             echo
             echo "| Step | Outcome |"
             echo "| --- | --- |"
             echo "| be_build | ${{ steps.be_build.outcome }} |"
-            echo "| be_gate | ${{ steps.be_gate.outcome }} |"
-            echo "| be_lint_format | ${{ steps.be_lint_format.outcome }} |"
-            echo "| be_infra | ${{ steps.be_infra.outcome }} |"
             echo "| be_returns_cost | ${{ steps.be_returns_cost.outcome }} |"
             echo "| be_po_conv | ${{ steps.be_po_conv.outcome }} |"
             echo "| be_zatca | ${{ steps.be_zatca.outcome }} |"
@@ -377,9 +669,6 @@ jobs:
             echo "| be_saas | ${{ steps.be_saas.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "be_build=${{ steps.be_build.outcome }}"
-          echo "be_gate=${{ steps.be_gate.outcome }}"
-          echo "be_lint_format=${{ steps.be_lint_format.outcome }}"
-          echo "be_infra=${{ steps.be_infra.outcome }}"
           echo "be_returns_cost=${{ steps.be_returns_cost.outcome }}"
           echo "be_po_conv=${{ steps.be_po_conv.outcome }}"
           echo "be_zatca=${{ steps.be_zatca.outcome }}"
@@ -391,9 +680,6 @@ jobs:
           echo "be_saas=${{ steps.be_saas.outcome }}"
           for outcome in \
             "${{ steps.be_build.outcome }}" \
-            "${{ steps.be_gate.outcome }}" \
-            "${{ steps.be_lint_format.outcome }}" \
-            "${{ steps.be_infra.outcome }}" \
             "${{ steps.be_returns_cost.outcome }}" \
             "${{ steps.be_po_conv.outcome }}" \
             "${{ steps.be_zatca.outcome }}" \
@@ -404,7 +690,7 @@ jobs:
             "${{ steps.be_approvals.outcome }}" \
             "${{ steps.be_saas.outcome }}"; do
             if [ "$outcome" = "failure" ]; then
-              echo "One or more backend ci-full steps failed. See summary above."
+              echo "One or more backend ci-full e2e steps failed. See summary above."
               exit 1
             fi
           done
@@ -415,10 +701,56 @@ jobs:
           name: backend-log
           path: /tmp/backend.log
           if-no-files-found: ignore
-      - name: Upload backend test-runner logs on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
+          retention-days: 7
+
+  # Summary job — the name `backend` is load-bearing (see `frontend`).
+  backend:
+    needs: [changes, backend-gates, backend-specs, backend-e2e]
+    if: ${{ always() && needs.changes.result == 'success' && (needs.changes.outputs.backend == 'true' || github.event_name != 'push') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          name: backend-test-runner-logs
-          path: backend/test-runner-logs
-          if-no-files-found: ignore
+          node-version: 22
+      - name: Download backend shard results
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: backend-spec-results-*
+          path: shard-results
+          merge-multiple: true
+      - name: Backend full-suite summary gate
+        env:
+          BE_GATES_RESULT: ${{ needs.backend-gates.result }}
+          BE_SPECS_RESULT: ${{ needs.backend-specs.result }}
+          BE_E2E_RESULT: ${{ needs.backend-e2e.result }}
+        run: |
+          set -o pipefail
+          rc=0
+          {
+            echo "## Backend ci-full job outcomes"
+            echo
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| backend-gates | $BE_GATES_RESULT |"
+            echo "| backend-specs (4 shards) | $BE_SPECS_RESULT |"
+            echo "| backend-e2e | $BE_E2E_RESULT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "backend-gates=$BE_GATES_RESULT"
+          echo "backend-specs=$BE_SPECS_RESULT"
+          echo "backend-e2e=$BE_E2E_RESULT"
+          if [ "$BE_GATES_RESULT" != "success" ] || [ "$BE_SPECS_RESULT" != "success" ] || [ "$BE_E2E_RESULT" != "success" ]; then
+            echo "One or more backend ci-full jobs did not succeed. See summary above."
+            rc=1
+          fi
+          # The partition assertion: the 4 shards' results must union to
+          # critical-specs.json and infra-specs.json EXACTLY (total ==
+          # list length, no missing, no duplicate, no extra, none
+          # failed). A shard that never ran or silently dropped specs
+          # fails here even if the shards that ran were green.
+          node scripts/ci-summary.mjs --verify --title "Backend failing specs" \
+            --expect-list backend/scripts/critical-specs.json \
+            --expect-list backend/scripts/infra-specs.json \
+            shard-results/*.json | tee -a "$GITHUB_STEP_SUMMARY" || rc=1
+          exit $rc

@@ -1,7 +1,14 @@
 import { strict as assert } from 'node:assert';
+import {
+  GUARD_TAIL_INV,
+  PINNED_BACKEND_TOTAL,
+  PINNED_FRONTEND_BIDIRECTIONAL_PAIRS,
+  PINNED_FRONTEND_TOTAL,
+} from '../pins';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
@@ -169,7 +176,7 @@ const NEW_INV = 'INV-IMPORT-FX-PAYOUT-IDEMPOTENCY';
 const NEW_SPEC_NAME = 'phase1-final-s6-import-fx-payout-idempotency.spec.ts';
 
 async function makeDb(): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
@@ -328,7 +335,7 @@ function methodSlice(src: string, methodName: string): string {
 }
 
 async function makeMigrationDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE import_fx_acquisitions (id text PRIMARY KEY, serial_id bigserial, tenant_id text, currency text, foreign_amount numeric, egp_cost numeric, effective_exchange_rate numeric, acquisition_date text, source text, bank_account_id bigint, notes text, journal_entry_id bigint, supplier_payment_id bigint, created_at timestamptz DEFAULT NOW());
@@ -733,7 +740,8 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g) || []).length;
+    const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+    assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -886,7 +894,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g)'),
+        src.includes("invariants.match(new RegExp(GUARD_TAIL_INV, 'g'))"),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }
@@ -902,7 +910,7 @@ async function main(): Promise<void> {
   {
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 749;'),
+      boundary.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
@@ -910,7 +918,7 @@ async function main(): Promise<void> {
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(
-      boundary.includes('const PINNED_FRONTEND_TOTAL = 106;'),
+      boundary.includes('PINNED_FRONTEND_TOTAL,') && PINNED_FRONTEND_TOTAL > 0,
       'module-boundary must still pin the frontend total 106',
     );
     assert.ok(
@@ -930,7 +938,7 @@ async function main(): Promise<void> {
       'module-boundary must still pin the frontend edge floor 44',
     );
     assert.ok(
-      boundary.includes('const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];'),
+      boundary.includes('PINNED_FRONTEND_BIDIRECTIONAL_PAIRS,') && PINNED_FRONTEND_BIDIRECTIONAL_PAIRS.length === 0,
       'the frontend bidirectional pair list must stay empty',
     );
     const featureBaseline = JSON.parse(fs.readFileSync(FEATURE_BOUNDARY_BASELINE, 'utf8')) as string[];

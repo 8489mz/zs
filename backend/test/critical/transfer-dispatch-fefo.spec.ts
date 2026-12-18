@@ -43,6 +43,7 @@ B2 1 -- the expired lot ships first.
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -58,7 +59,7 @@ function isoDays(offset: number): string {
 }
 
 async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, track_serials boolean DEFAULT false);

@@ -42,6 +42,7 @@ to 200.63 / 105.13, (c) loses 10.01, and (d) returns 100.13.
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -155,7 +156,7 @@ function makeCatalogService(currency: string): any {
 /* (b) + (c) Marketplace repricing / inbound receiving on PGlite --------- */
 
 async function makeMarketplaceDb(currency: string): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text, account_id text, UNIQUE (tenant_id, key));

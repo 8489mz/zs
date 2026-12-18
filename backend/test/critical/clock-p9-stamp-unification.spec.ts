@@ -74,6 +74,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -170,7 +171,7 @@ async function main(): Promise<void> {
 
   // ── §A. Migration 0328: naive TIMESTAMP → timestamptz, instants kept ───
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       // Non-UTC session zone: the conversion must reinterpret wall times
@@ -308,7 +309,7 @@ async function main(): Promise<void> {
 
   // ── §B. Migration 0328: the 22 CURRENT_DATE defaults are gone ───────────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       // One table per entry — group columns so a table with two dated

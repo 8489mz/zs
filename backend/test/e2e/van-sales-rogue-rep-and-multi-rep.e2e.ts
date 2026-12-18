@@ -3,7 +3,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import type { AuditService } from '../../src/core/audit/audit.service';
@@ -774,8 +774,8 @@ async function main(): Promise<void> {
           }),
         }),
       })
-    : (() => {
-        const rawDb = new Kysely<Database>({ dialect: new PGliteDialect(new PGlite()) });
+    : await (async () => {
+        const rawDb = new Kysely<Database>({ dialect: new PGliteDialect(await freshPGlite()) });
         let inTx = 0;
         let spCounter = 0;
         Object.defineProperty(rawDb, 'isTransaction', {

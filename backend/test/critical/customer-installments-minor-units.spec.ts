@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -128,7 +129,7 @@ async function main(): Promise<void> {
   // Service level on PGlite: real createPlan for a KWD tenant and an
   // EGP tenant, with the interest/down-payment posting legs skipped
   // (both amounts are zero, so no foundation or ledger call runs).
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`

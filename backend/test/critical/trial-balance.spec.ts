@@ -8,7 +8,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -17,7 +17,7 @@ import { buildTrialBalance } from '../../src/modules/accounting/engines/trial-ba
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 async function main() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const service = new TrialBalanceService(db);
   const auth = { tenantId: 't1', accountId: 'a1', role: 'admin', userId: 1, permissions: [] } as unknown as AuthContext;

@@ -28,6 +28,7 @@
 import assert from 'node:assert/strict';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { VanFleetService } from '../../src/modules/delivery-reps/services/van-fleet.service';
 import { VanPromotionsService } from '../../src/modules/delivery-reps/services/van-promotions.service';
@@ -50,7 +51,7 @@ const ACTOR: any = {
 const ACTOR_EGP: any = { ...ACTOR, tenantId: EGP };
 
 async function setup() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
 
   await sql`CREATE TABLE settings (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL DEFAULT '')`.execute(

@@ -20,6 +20,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
@@ -59,7 +60,7 @@ function makeAuth(tenantId: string, role: AuthContext['role'] = 'admin'): AuthCo
 // 1. TENANT ISOLATION (tenant_id)
 // =========================================================================
 async function testTenantIsolation(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`
@@ -279,7 +280,7 @@ async function testTenantIsolation(): Promise<void> {
 // 2. HEAVY REPORTS READ ONLY + statement_timeout PROTECTION
 // =========================================================================
 async function testReadOnlyReportsGuard(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`
@@ -374,7 +375,7 @@ async function testReadOnlyReportsGuard(): Promise<void> {
 // 3. OPERATIONAL SELLABLE STOCK (EXCLUDING damaged, in_transit, quarantine, van_stock)
 // =========================================================================
 async function testOperationalSellableStock(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`
@@ -647,7 +648,7 @@ async function testOperationalSellableStock(): Promise<void> {
 // 4. EXTENDED ACCOUNTING INTEGRITY (PER-LOCATION DRIFT + RESERVED_QTY)
 // =========================================================================
 async function testExtendedIntegrityChecks(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`

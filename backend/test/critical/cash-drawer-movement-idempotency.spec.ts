@@ -45,6 +45,7 @@ backstop, proven in part 6).
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -76,7 +77,7 @@ async function countMovements(db: Kysely<Database>, shiftId: number): Promise<nu
 }
 
 async function main() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`
@@ -172,7 +173,7 @@ async function main() {
   }
 
   // 6. Migration proof on a fresh pre-migration table.
-  const pg2 = new PGlite();
+  const pg2 = await freshPGlite();
   const db2 = new Kysely<Database>({ dialect: new PGliteDialect(pg2) });
   try {
     await pg2.exec(`

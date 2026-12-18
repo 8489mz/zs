@@ -47,6 +47,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -59,7 +60,7 @@ const ENTRY_DATE = new Date('2026-10-01T12:00:00Z');
 const num = (entryNo: string): number => Number(entryNo.replace('JE-', ''));
 
 async function main() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const foundation = {
     ensureForAuth: async () => {},

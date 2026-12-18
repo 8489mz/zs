@@ -43,6 +43,7 @@ import * as path from 'node:path';
 import { ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { AuditService } from '../../src/core/audit/audit.service';
@@ -127,7 +128,7 @@ function guardContext(auth: AuthContext, methodName: keyof DeliveryRepsControlle
 }
 
 async function setupDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (

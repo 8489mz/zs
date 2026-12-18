@@ -30,6 +30,7 @@
  */
 
 import { strict as assert } from 'node:assert';
+import { GUARD_TAIL_INV } from '../pins';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -1061,7 +1062,7 @@ async function main(): Promise<void> {
   assert.equal(new Set(invariantIds).size, invariantIds.length, 'invariant ids must be unique: no duplicated entry');
   assert.equal(
     invariantIds[invariantIds.length - 1],
-    'INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4',
+    GUARD_TAIL_INV,
     'the newest invariant entry must be the last INV- line',
   );
 

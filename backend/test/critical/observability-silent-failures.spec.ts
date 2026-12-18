@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { ArgumentsHost, BadRequestException, NotFoundException } from '@nestjs/common';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { GlobalExceptionFilter } from '../../src/common/filters/global-exception.filter';
@@ -183,7 +183,7 @@ async function setupAccountingDb(telegramAlerts?: TelegramAlertsService): Promis
   db: Kysely<Database>;
   recovery: AccountingRecoveryService;
 }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text,

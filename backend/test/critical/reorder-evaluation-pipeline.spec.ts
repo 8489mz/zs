@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -103,7 +104,7 @@ const auth = {
 } as unknown as AuthContext;
 
 async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE reordering_rules (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, warehouse_id bigint, branch_id bigint, min_qty numeric, max_qty numeric, qty_multiple numeric, preferred_supplier_id bigint, action_mode text, is_active boolean, last_run_at timestamptz, last_trigger_status text, last_generated_po_id bigint, notes text, created_by bigint, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());

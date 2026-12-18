@@ -15,7 +15,7 @@
  */
 import assert from 'node:assert';
 import { Kysely, sql } from 'kysely';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { AiAgentService } from '../../src/modules/ai-copilot/services/ai-agent.service';
 
@@ -31,7 +31,7 @@ const ACTOR: any = {
 };
 
 async function main() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
 
   await sql`CREATE TABLE settings (tenant_id VARCHAR(50) PRIMARY KEY, currency VARCHAR(10) NOT NULL DEFAULT 'EGP', business_timezone TEXT NOT NULL DEFAULT 'Africa/Cairo')`.execute(

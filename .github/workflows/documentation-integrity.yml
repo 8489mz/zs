@@ -14,23 +14,19 @@ on:
       - 'scripts/report-system-map-drift.mjs'
       - 'backend/src/modules/**'
       - 'frontend/src/features/**'
+  # Every push to main, NO path filter: the deploy gate verifies a
+  # successful Documentation integrity run on the exact SHA being
+  # deployed, so every main SHA must have one — a path-filtered skip
+  # would block deployment of code-only pushes forever. This job is
+  # cheap (checkout + two node scripts), so running it on every main
+  # push costs ~1 minute.
   push:
-    paths:
-      - 'SYSTEM_BLUEPRINT.md'
-      - 'SYSTEM_CAPABILITIES.md'
-      - 'SYSTEM_MODES_AND_TIERS_MATRIX.md'
-      - '*_CAPABILITIES.md'
-      - 'docs/capabilities/**'
-      - 'docs/reviews/**'
-      - 'docs/**'
-      - 'scripts/validate-capabilities-docs.mjs'
-      - 'scripts/report-system-map-drift.mjs'
-      - 'backend/src/modules/**'
-      - 'frontend/src/features/**'
+    branches:
+      - main
 
 concurrency:
-  # Only superseded development-branch push runs may be cancelled.
-  # Main pushes, PR checks and Oracle production deploys are never cancelled here.
+  # Superseded runs are cancelled, including on main (same policy as
+  # ci.yml / ci-full.yml; deploy-oracle.yml itself never cancels).
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 

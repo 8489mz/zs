@@ -8,6 +8,7 @@
 import assert from 'node:assert';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { SettingsBackupService } from '../../src/modules/settings/services/settings-backup.service';
 
@@ -38,7 +39,7 @@ function createService(db: Kysely<any>): SettingsBackupService {
 }
 
 async function main() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
   try {
     await sql`CREATE TABLE settings (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT, key TEXT NOT NULL, value TEXT)`.execute(

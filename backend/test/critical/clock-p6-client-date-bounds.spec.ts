@@ -51,6 +51,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -181,7 +182,7 @@ async function main(): Promise<void> {
 
   // ── §A. Expense — real TreasuryService.createExpense on PGlite ──────────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`
@@ -329,7 +330,7 @@ async function main(): Promise<void> {
 
   // ── §B (service). Real HrService bulk paths on PGlite ────────────────────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     // The audit row is pinned by audit-log-general-attendance-idempotency,
     // not here: stub the audit collaborator (its real insert needs an
@@ -431,7 +432,7 @@ async function main(): Promise<void> {
 
   // ── §C. Goods receipt — real GoodsReceiptService.createGoodsReceipt ──────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`
@@ -504,7 +505,7 @@ async function main(): Promise<void> {
 
   // ── §D. Sales order — real SalesOrdersService.createOrder (draft) ────────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`
@@ -590,7 +591,7 @@ async function main(): Promise<void> {
 
   // ── §E. Installments — real CustomerInstallmentsService.createPlan ───────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`
@@ -666,7 +667,7 @@ async function main(): Promise<void> {
 
   // ── §F. AR collections — real ArCollectionsService on PGlite ─────────────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`

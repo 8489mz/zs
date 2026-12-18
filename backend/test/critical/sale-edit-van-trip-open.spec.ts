@@ -22,10 +22,12 @@
  */
 
 import 'reflect-metadata';
+import { GUARD_TAIL_INV } from '../pins';
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -69,7 +71,7 @@ const cashierAAuth: AuthContext = {
 } as unknown as AuthContext;
 
 async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   SalesWriteService.invalidateSettingsCache(TENANT);
   await pg.exec(`
@@ -516,8 +518,8 @@ async function main(): Promise<void> {
     // C26 re-pin this spec's guard assertion to the newest tail INV; the
     // invariants-file assertion above still pins C26 (its line stays in
     // ARCHITECTURE_INVARIANTS.md exactly once).
-    const GUARD_INV = 'INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4';
-    const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
+    const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+    assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
     console.log('  INV pin exactly-once passed');
   }

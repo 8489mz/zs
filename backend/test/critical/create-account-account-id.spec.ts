@@ -29,6 +29,7 @@ the constraint is present, so the case cannot pass vacuously):
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -45,7 +46,7 @@ const AUTH = {
 } as unknown as AuthContext;
 
 async function createDb(): Promise<Kysely<Database>> {
-  const pglite = new PGlite();
+  const pglite = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pglite) });
   // Production DDL: 20260529000100_accounting_foundation.ts (foundation
   // columns) + 20260531000200 scopeTable (tenant_id / account_id TEXT

@@ -28,6 +28,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { types as pgTypes } from 'pg';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -58,7 +59,7 @@ function installFixedDate(iso: string): () => void {
 const TENANT = 't-egp';
 
 async function setup() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
 
   await sql`CREATE TABLE settings (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL DEFAULT '')`.execute(

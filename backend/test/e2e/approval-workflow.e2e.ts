@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { resolveDatabaseConfigFromEnv } from '../../src/database/migration-runner';
 import { resolvePgSslConfig } from '../../src/database/ssl.util';
@@ -15,7 +15,7 @@ import { migration as approvalsMigration } from '../../src/database/migrations/2
 async function main(): Promise<void> {
   const embedded = process.argv.includes('--embedded') || process.env.TEST_USE_PGLITE === '1';
   const db = embedded
-    ? new Kysely<Database>({ dialect: new PGliteDialect(new PGlite()) })
+    ? new Kysely<Database>({ dialect: new PGliteDialect(await freshPGlite()) })
     : (() => {
         const config = resolveDatabaseConfigFromEnv();
         const pool = new Pool({

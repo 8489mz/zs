@@ -60,6 +60,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -76,7 +77,7 @@ const daysAgo = (n: number): string => {
 };
 
 async function main(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const freightService = new MaritimeFreightService(db, {} as never, {} as never, {} as never);
   const scheduler = new MaritimeAutomationSchedulerService(

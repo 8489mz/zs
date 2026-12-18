@@ -65,13 +65,14 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { ImportSalesService } from '../../src/modules/import-sales/import-sales.service';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
 
 async function makeDb(opts: { withSecondShipment?: boolean } = {}): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const second = opts.withSecondShipment !== false;
   await pg.exec(`

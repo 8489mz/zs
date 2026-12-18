@@ -68,10 +68,12 @@
  */
 
 import 'reflect-metadata';
+import { GUARD_TAIL_INV } from '../pins';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -137,7 +139,7 @@ const BASE_DDL = `
 `;
 
 async function main(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const hr = new HrService(
     db,
@@ -278,8 +280,8 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'the new INV must appear exactly once in ARCHITECTURE_INVARIANTS.md');
     const guard = readFileSync(GUARD_SPEC, 'utf8');
-    const GUARD_INV = 'INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4';
-    const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
+    const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+    assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
 
     console.log('HR rep PIN status resolution tests passed.');
@@ -290,7 +292,7 @@ async function main(): Promise<void> {
   // 12. Fault tolerance — a database predating the van tables (no
   // delivery_representatives, no users.phone): the HR list still
   // returns and hasPinCode falls back to the HR PIN alone.
-  const pg2 = new PGlite();
+  const pg2 = await freshPGlite();
   const db2 = new Kysely<Database>({ dialect: new PGliteDialect(pg2) });
   const hr2 = new HrService(
     db2,

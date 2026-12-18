@@ -14,7 +14,7 @@
 
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -101,7 +101,7 @@ async function main(): Promise<void> {
 
   // --- Migration 0266: the settlement columns survive Postgres at 3dp ---
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await sql`

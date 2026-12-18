@@ -39,6 +39,7 @@
  *   node test/critical/requisition-dispatched-line.spec.ts
  */
 import assert from 'node:assert/strict';
+import { GUARD_TAIL_INV } from '../pins.ts';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +51,6 @@ const NEW_INV = 'INV-VAN-LOAD-REQUISITION-DISPATCHED-LINE';
 const NEW_SPEC = 'requisition-dispatched-line.spec.ts';
 // The guard tail moved on with later packages; this const tracks the
 // newest tail id (re-pinned by each tail move).
-const GUARD_INV = 'INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4';
 
 async function main(): Promise<void> {
   // 1) The modal gates the s62 line on dispatched only.
@@ -92,7 +92,8 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
   assert.equal(invCount, 1, `${NEW_INV} must appear exactly once in ARCHITECTURE_INVARIANTS.md`);
   const guard = read('../../../backend/test/critical/architecture-guard.spec.ts');
-  const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
+  const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+  assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
 
   // 4) Wiring: this spec is present in both critical lists (presence

@@ -13,6 +13,7 @@
 import assert from 'node:assert';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { CatalogProductService } from '../../src/modules/catalog/services/catalog-product.service';
 import { AppError } from '../../src/common/errors/app-error';
@@ -29,7 +30,7 @@ const ACTOR: any = {
 };
 
 async function main() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
 
   await sql`CREATE TABLE products (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT, name TEXT NOT NULL DEFAULT '', name_en TEXT, barcode TEXT, sku TEXT, item_type TEXT NOT NULL DEFAULT 'product', item_kind TEXT NOT NULL DEFAULT 'standard', style_code TEXT, color TEXT, size TEXT, bin_location TEXT, track_serials BOOLEAN NOT NULL DEFAULT false, category_id INTEGER, supplier_id INTEGER, cost_price NUMERIC(14,2) NOT NULL DEFAULT 0, retail_price NUMERIC(14,2) NOT NULL DEFAULT 0, wholesale_price NUMERIC(14,2) NOT NULL DEFAULT 0, credit_price NUMERIC(14,2), consumer_price NUMERIC(14,2), min_selling_price NUMERIC(14,2), stock_qty NUMERIC(14,3) NOT NULL DEFAULT 0, min_stock_qty NUMERIC(14,3) NOT NULL DEFAULT 0, default_location_id INTEGER, notes TEXT, metadata JSONB, calories NUMERIC(14,2), allergens JSONB, is_spicy BOOLEAN NOT NULL DEFAULT false, is_vegetarian BOOLEAN NOT NULL DEFAULT false, is_gluten_free BOOLEAN NOT NULL DEFAULT false, is_active BOOLEAN NOT NULL DEFAULT true, catalog_updated_at TIMESTAMPTZ, updated_at TIMESTAMPTZ)`.execute(

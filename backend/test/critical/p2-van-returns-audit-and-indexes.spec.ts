@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
@@ -25,7 +26,7 @@ import {
  */
 
 async function makeVanReturnsDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
@@ -205,7 +206,7 @@ async function testHotCompositeIndexesMigration(): Promise<void> {
   );
   assert.equal(HOT_COMPOSITE_INDEXES.length, 9);
 
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<unknown>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`

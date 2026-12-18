@@ -26,6 +26,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { Logger } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -77,7 +78,7 @@ function makeAccountingReportsService(db: Kysely<Database>): AccountingReportsSe
 }
 
 async function testCancelledExpensesExclusion(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     const now = new Date();
@@ -306,7 +307,7 @@ async function testCancelledExpensesExclusion(): Promise<void> {
 }
 
 async function testSalesListTotalsAndPayments(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     const nowIso = new Date().toISOString();
@@ -414,7 +415,7 @@ async function testSalesListTotalsAndPayments(): Promise<void> {
 }
 
 async function testEmployeeSummaryAndDynamicPivot(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`
@@ -581,7 +582,7 @@ async function testEmployeeSummaryAndDynamicPivot(): Promise<void> {
 }
 
 async function testVatDeclarationAndVanTargets(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`
@@ -720,7 +721,7 @@ async function testVatDeclarationAndVanTargets(): Promise<void> {
 }
 
 async function testCashMovementSubAccountsAndTimezoneAlignment(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const cairoTenant = 't-pack3-cairo';
   const cairoAuth: AuthContext = { ...AUTH, tenantId: cairoTenant };
@@ -856,7 +857,7 @@ async function testCashMovementSubAccountsAndTimezoneAlignment(): Promise<void> 
 }
 
 async function testPassThroughLiabilitiesExcludedFromRevenueAndProfit(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     const now = new Date();

@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, Migrator, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { FileMigrationProvider } from '../../src/database/migration-provider';
@@ -72,7 +73,7 @@ async function bootFullMigratedPGlite(): Promise<{ pg: PGlite; db: Kysely<any> }
     import('@electric-sql/pglite/contrib/uuid_ossp' as string),
   ]);
 
-  const pg = new PGlite({
+  const pg = await freshPGlite({
     extensions: { pg_trgm, btree_gist, pgcrypto, uuid_ossp },
   });
   // Allow multi-statement raw SQL migrations in PGlite (matches Postgres query execution).

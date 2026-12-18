@@ -352,6 +352,14 @@
  */
 
 import { strict as assert } from 'node:assert';
+import {
+  PINNED_BACKEND_BIDIRECTIONAL_PAIRS,
+  PINNED_BACKEND_TOTAL,
+  PINNED_FOUNDATION_EXTERNAL,
+  PINNED_FRONTEND_BIDIRECTIONAL_PAIRS,
+  PINNED_FRONTEND_TOTAL,
+  PINNED_POSTING_EXTERNAL,
+} from '../pins';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -475,12 +483,6 @@ const PINNED_FRONTEND_EDGES: Record<string, number> = {
   'updates->settings': 1,
 };
 
-const PINNED_BACKEND_BIDIRECTIONAL_PAIRS: string[] = [];
-const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
-const PINNED_POSTING_EXTERNAL = 98;
-const PINNED_FOUNDATION_EXTERNAL = 21;
-const PINNED_BACKEND_TOTAL = 749;
-const PINNED_FRONTEND_TOTAL = 106;
 const BACKEND_TOTAL_FLOOR = 600;
 const FRONTEND_TOTAL_FLOOR = 95;
 const BACKEND_EDGE_FLOOR = 58;

@@ -22,7 +22,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -127,7 +127,7 @@ async function main(): Promise<void> {
   // whenever it runs — on pristine the service always used Cairo.
   {
     const TENANT = 't-p7-route';
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       const anyDb = db as any;
@@ -213,7 +213,7 @@ async function main(): Promise<void> {
   // query finds nothing and the 04-08 query finds everything.
   {
     const TENANT = 't-p7-visit';
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       const anyDb = db as any;
@@ -332,7 +332,7 @@ async function main(): Promise<void> {
     );
 
     const TENANT = 't-p7-checkout';
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`

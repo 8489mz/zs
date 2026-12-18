@@ -38,6 +38,7 @@ approveQuotation uses it.
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -55,10 +56,10 @@ function appErrorCode(err: unknown): string | undefined {
 
 async function main(): Promise<void> {
   process.env.SESSION_SECRET = 'spec-portal-secret-0123456789';
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const anyDb = db as any;
-  const pg2 = new PGlite();
+  const pg2 = await freshPGlite();
   const db2 = new Kysely<Database>({ dialect: new PGliteDialect(pg2) });
   try {
     await pg.exec(`

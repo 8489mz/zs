@@ -34,6 +34,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -92,7 +93,7 @@ async function createBaseDb(): Promise<{
   posting: AccountingPostingService;
   foundation: AccountingTenantFoundationService;
 }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY, name text, business_name text, owner_phone text);

@@ -40,6 +40,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { ImportSalesService } from '../../src/modules/import-sales/import-sales.service';
@@ -47,7 +48,7 @@ import { AccountingPostingService } from '../../src/modules/accounting/accountin
 import { up as migrate0282Up } from '../../src/database/migrations/2040000000282_partner_ledger_idempotency_key';
 
 async function makeDb(): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY, name text);
@@ -289,7 +290,7 @@ async function main(): Promise<void> {
 
   // Case 5: migration 0282 itself adds the column + partial index.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`

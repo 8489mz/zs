@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { GUARD_TAIL_INV, PINNED_BACKEND_TOTAL } from '../pins';
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -313,7 +314,7 @@ async function main(): Promise<void> {
     'module-boundary must no longer list the accounting|purchases pair',
   );
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 749;'),
+    boundary.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
     'module-boundary backend total is now 746 (B5 pinned 752; B6 re-pins 752 -> 750; B7 re-pins 750 -> 746; B8 re-pins 746 -> 738)',
   );
   assert.ok(
@@ -351,7 +352,8 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-B6-ACCOUNTING-PURCHASES-DECOUPLED/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the B6 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g) || []).length;
+  const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+  assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the B7 INV exactly once');
 
   // 9. The B1/B2/B3/B4/B5 specs re-pin their boundary assertions to the B6 numbers.
@@ -364,7 +366,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('const PINNED_BACKEND_TOTAL = 749;'),
+      src.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
       `${label} spec must re-pin the backend total 746 -> 738`,
     );
     assert.ok(
@@ -440,7 +442,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g)'),
+      src.includes("invariants.match(new RegExp(GUARD_TAIL_INV, 'g'))"),
       `${label} spec guard assertion must re-pin to the B7 INV`,
     );
   }

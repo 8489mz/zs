@@ -46,6 +46,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -75,7 +76,7 @@ async function driveItinerary(
   zone: string,
   visits: Array<{ customerId: number; visitedAt: string }>,
 ): Promise<any[]> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec("SET TIME ZONE 'UTC'");

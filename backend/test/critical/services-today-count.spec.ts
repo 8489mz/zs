@@ -30,6 +30,7 @@ so the real tenant-timezone lookup path is exercised):
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -51,7 +52,7 @@ function cairoDay(date: Date): string {
 }
 
 async function createDb(): Promise<Kysely<Database>> {
-  const pglite = new PGlite();
+  const pglite = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pglite) });
   // Production DDL: phase2 foundation columns for services/branches/
   // stock_locations/users/settings plus the tenant_id / branch_id /

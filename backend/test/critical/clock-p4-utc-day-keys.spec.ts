@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import * as crypto from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -100,7 +101,7 @@ async function main(): Promise<void> {
   assert.equal(todayTenantDate('Asia/Kuwait', new Date('2026-10-31T21:30:00Z')), '2026-11-01');
   assert.equal(todayTenantDate('Africa/Cairo', new Date('2026-11-13T22:30:00Z')), '2026-11-14');
 
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(`

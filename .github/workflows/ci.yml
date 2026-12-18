@@ -5,14 +5,18 @@ name: ci-fast
 # (in parallel with this stage, path-filtered), on workflow_dispatch, or on
 # pull requests. Deploy to Oracle watches ci-full, never this workflow, so a
 # fast-green push deploys only once its full run is green too.
-# Path filtering: a backend-only change skips the frontend job and vice
-# versa; docs-only changes skip both code jobs. The API-contracts check
-# (qa:contracts) lives in the frontend job, so it still runs on every
-# frontend-only change even though the backend job is skipped. If the
-# changed-file detection cannot determine a base (first push, force-push),
-# both jobs run (fail-closed). No third-party filter action is used: the
-# `changes` job below is plain git, so there is no new supply-chain
-# dependency to review.
+# Path filtering is per-side LAST-GREEN (scripts/ci-changes.mjs): each side
+# diffs against the last commit where that side's job in this workflow
+# actually succeeded (a skipped job is not success), found via the GitHub
+# API. A backend-only change since the frontend's last green skips the
+# frontend job and vice versa; docs-only changes (docs/**, *.md except
+# ARCHITECTURE_INVARIANTS.md) skip both code jobs; a shared/config/
+# workflow/root change runs both. The API-contracts check (qa:contracts)
+# lives in the frontend job, so it still runs on every frontend change
+# even though the backend job is skipped. FAIL-CLOSED: API failure,
+# unknown/non-ancestor base, or no last-green in the scanned runs runs
+# both jobs. No third-party filter action is used, so there is no new
+# supply-chain dependency to review.
 # v2 (2026-11-08, base 0f7f82b): regenerated against the sequential ci.yml
 # (0531150). The sequential fail-fast lives in ci-full, not here: both fast
 # jobs are cheap (~4m) and run in parallel for the fastest signal. The
@@ -35,14 +39,21 @@ on:
       - main
 
 concurrency:
-  # Only superseded development-branch push runs may be cancelled.
-  # Main pushes, PR checks and Oracle production deploys are never cancelled here.
+  # Superseded runs are cancelled, INCLUDING on main: only the newest head
+  # is worth proving. Safe because change detection diffs each side against
+  # its last GREEN commit, so a cancelled commit's changes are re-tested by
+  # the next run instead of being silently dropped. (Deploy is separate:
+  # deploy-oracle.yml keeps cancel-in-progress: false.)
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   changes:
     runs-on: ubuntu-latest
+    # actions: read is for the last-green lookup in scripts/ci-changes.mjs.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
@@ -50,27 +61,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Per-side last-green diff base (see scripts/ci-changes.mjs header):
+      # backend diffs from the last commit where backend-fast succeeded,
+      # frontend from the last where frontend-fast succeeded (skipped !=
+      # success). API failure / unknown base / shared change => both sides.
       - id: filter
-        run: |
-          set -euo pipefail
-          base='${{ github.event.before }}'
-          if [ -z "$base" ] || [ "$base" = '0000000000000000000000000000000000000000' ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo 'base commit unknown (first or force push) - running both sides'
-            echo 'backend=true' >> "$GITHUB_OUTPUT"
-            echo 'frontend=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files=$(git diff --name-only "$base" '${{ github.sha }}')
-          backend='false'
-          frontend='false'
-          if printf '%s\n' "$files" | grep -Eq '^(backend/|ARCHITECTURE_INVARIANTS\.md$|docs/ENGINE_MAP\.md$|package\.json$|\.github/workflows/ci(-full)?\.yml$)'; then
-            backend='true'
-          fi
-          if printf '%s\n' "$files" | grep -Eq '^(frontend/|releases/|package\.json$|\.github/workflows/ci(-full)?\.yml$)'; then
-            frontend='true'
-          fi
-          echo "backend=$backend" >> "$GITHUB_OUTPUT"
-          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-changes.mjs --workflow ci.yml --backend-job backend-fast --frontend-job frontend-fast
 
   backend-fast:
     needs: changes

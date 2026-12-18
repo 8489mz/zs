@@ -49,6 +49,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -68,7 +69,7 @@ const NEW_INV = 'INV-VAN-LOAD-QTY-AVAILABILITY-GATE';
 const INVARIANTS = resolve(__dirname, '../../..', 'ARCHITECTURE_INVARIANTS.md');
 
 async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   // Each PGlite instance holds WASM memory until closed — Kysely's
   // destroy alone does not free it, so close the instance with the

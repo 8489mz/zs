@@ -37,6 +37,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -123,7 +124,7 @@ function assertRowFields(
 // ---- Fashion zeroing ------------------------------------------------------
 
 async function makeFashionDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
@@ -319,7 +320,7 @@ async function fashionBalances(
 // ---- Preorder conversion --------------------------------------------------
 
 async function makePreorderDb(): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);

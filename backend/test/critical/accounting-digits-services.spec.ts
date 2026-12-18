@@ -42,6 +42,7 @@ is a separate package.
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -79,7 +80,7 @@ async function main() {
   // On the base code each takes one argument and ignores the digits,
   // so every 3-digit assertion below fails there.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = makeDb(pg);
     const postingStub = {} as never;
     const cashFlow = new CashFlowService(db);
@@ -108,7 +109,7 @@ async function main() {
 
   // Phase 2: cash-flow statement over posted 3dp journal legs.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = makeDb(pg);
     const service = new CashFlowService(db);
     try {
@@ -136,7 +137,7 @@ async function main() {
   // Phase 3: PDC list + stats. The KWD cheque and its fee are book
   // amounts; the USD cheque face follows the cheque's own currency.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = makeDb(pg);
     const service = new PdcChequesService(db, {} as never);
     try {
@@ -166,7 +167,7 @@ async function main() {
 
   // Phase 4: AR collections overview + case rows at book digits.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = makeDb(pg);
     const service = new ArCollectionsService(db);
     try {
@@ -197,7 +198,7 @@ async function main() {
 
   // Phase 5: withholding-tax Form 41 report over stored 3dp amounts.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = makeDb(pg);
     const service = new WithholdingTaxService(db, {} as never);
     try {
@@ -226,7 +227,7 @@ async function main() {
   // (SQL round at book digits, not 2dp), and the 0.005 balance is
   // aged instead of dropped by the dust filter.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = makeDb(pg);
     const service = new AgedDebtsService(db);
     try {

@@ -25,12 +25,13 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { Kysely } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { ImportSalesService } from '../../src/modules/import-sales/import-sales.service';
 
 async function makeDb(): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, name text, account_id text);

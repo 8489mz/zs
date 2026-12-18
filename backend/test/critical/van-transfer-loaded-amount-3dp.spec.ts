@@ -65,6 +65,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { VanTransfersService } from '../../src/modules/delivery-reps/services/van-transfers.service';
@@ -114,7 +115,7 @@ const ACCEPT_SCHEMA = `
 
 async function makeAcceptDb(opts: { tenant: string; currency: 'KWD' | 'EGP' }): Promise<Kysely<Database>> {
   const { tenant, currency } = opts;
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(ACCEPT_SCHEMA);
   // Package 3 journal fixture: accept posts Dr/Cr 1140 through the
@@ -195,7 +196,7 @@ async function columnScale(db: Kysely<any>): Promise<{ precision: number; scale:
 async function main(): Promise<void> {
   // Case 1: migration half — old schema, up(), idempotence, down().
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
     try {
       // Old schema exactly as born: 0045, NUMERIC(15,2).

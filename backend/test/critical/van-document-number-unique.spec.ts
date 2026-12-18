@@ -58,6 +58,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { migration } from '../../src/database/migrations/2040000000297_document_number_unique_indexes';
@@ -69,7 +70,7 @@ const INDEX_NAMES = [
 ];
 
 async function makeDb(): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text NOT NULL, account_id text NOT NULL, doc_no text NOT NULL);

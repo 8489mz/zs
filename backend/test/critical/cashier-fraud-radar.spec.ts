@@ -16,6 +16,7 @@
 import assert from 'node:assert';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { CashierFraudRadarService } from '../../src/modules/sales/services/cashier-fraud-radar.service';
 
@@ -35,7 +36,7 @@ const DRAFT = 'POS_DRAFT_SALE_CANCELLED';
 const RETURN = 'POS_SALE_RETURN';
 
 async function setup() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
 
   await sql`CREATE TABLE users (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, username TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'cashier', is_active BOOLEAN NOT NULL DEFAULT true)`.execute(

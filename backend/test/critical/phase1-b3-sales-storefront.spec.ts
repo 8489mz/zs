@@ -1,8 +1,10 @@
 import 'reflect-metadata';
+import { GUARD_TAIL_INV, PINNED_BACKEND_TOTAL } from '../pins';
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -147,7 +149,7 @@ function resolvesUnderModule(spec: string, fromFile: string, module: string): bo
 }
 
 async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY, slug text, custom_domain text);
@@ -299,7 +301,7 @@ async function main(): Promise<void> {
     'module-boundary frontend table must keep its own sales->storefront edge at 1 (untouched)',
   );
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 749;'),
+    boundary.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
     'module-boundary must re-pin the backend total 746 -> 738',
   );
   assert.ok(
@@ -323,7 +325,8 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-B3-SALES-STOREFRONT-DECOUPLED/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the B3 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g) || []).length;
+  const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+  assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
   assert.equal(
     guardCount,
     1,
@@ -332,13 +335,19 @@ async function main(): Promise<void> {
 
   // 8. The B1/B2 specs re-pin their boundary assertions to the B3 numbers.
   const b1 = fs.readFileSync(B1_SPEC, 'utf8');
-  assert.ok(b1.includes('const PINNED_BACKEND_TOTAL = 749;'), 'B1 spec must re-pin the backend total 746 -> 738');
+  assert.ok(
+    b1.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
+    'B1 spec must re-pin the backend total 746 -> 738',
+  );
   assert.ok(
     b1.includes('assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());'),
     'B1 spec must re-pin the backend edge table',
   );
   const b2 = fs.readFileSync(B2_SPEC, 'utf8');
-  assert.ok(b2.includes('const PINNED_BACKEND_TOTAL = 749;'), 'B2 spec must re-pin the backend total 746 -> 738');
+  assert.ok(
+    b2.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
+    'B2 spec must re-pin the backend total 746 -> 738',
+  );
   assert.ok(
     b2.includes('assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());'),
     'B2 spec must re-pin the backend edge table',

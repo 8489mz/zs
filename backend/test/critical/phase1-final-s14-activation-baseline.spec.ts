@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { createSign, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
@@ -69,7 +70,7 @@ function signLicense(payload: Record<string, unknown>, privateKey: KeyObject): s
 }
 
 async function main(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const prevTenantId = process.env.TENANT_ID;
   const prevAccountId = process.env.ACCOUNT_ID;

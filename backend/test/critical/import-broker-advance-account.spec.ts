@@ -46,6 +46,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { ImportSalesService } from '../../src/modules/import-sales/import-sales.service';
@@ -57,7 +58,7 @@ const BANK_ACCOUNT_ID = 24;
 const INVENTORY_ACCOUNT_ID = 21;
 
 async function makeDb(withBrokerAccount = true): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const brokerRow = withBrokerAccount
     ? `      (25, 't1', 't1', '1181', 'عهد المخلصين الجمركيين', 'Broker advances', 'asset', 'assets', true, false, false, false, false, false),\n`

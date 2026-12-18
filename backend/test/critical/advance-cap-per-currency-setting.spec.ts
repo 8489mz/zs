@@ -20,7 +20,7 @@
 
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import {
@@ -149,7 +149,7 @@ const DDL = [
 async function runServiceCase(
   policiesJson: string | null,
 ): Promise<{ maxDirectAdvance: number; directAdvanceCashCap: number; currencyLabel: string; calculationText: string }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
   try {
     for (const statement of DDL) await sql.raw(statement).execute(db);

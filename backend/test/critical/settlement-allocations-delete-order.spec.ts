@@ -42,6 +42,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ConfigService } from '@nestjs/config';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { AuditService } from '../../src/core/audit/audit.service';
@@ -60,7 +61,7 @@ const REPO_ROOT = path.resolve(__dirname, '../../..');
 const PASS = 'TestPass#2026!';
 
 async function createDb() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   // Create `sales` and `customer_payments` BEFORE `settlement_allocations` so PGlite
   // information_schema returns parents earlier unless deleteTenant explicitly orders children first.

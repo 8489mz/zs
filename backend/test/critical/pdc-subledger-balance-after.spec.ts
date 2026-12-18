@@ -27,6 +27,7 @@ only and never feeds a stored balance.
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -34,7 +35,7 @@ import { PdcChequesService } from '../../src/modules/accounting/services/pdc-che
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 async function main() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const postingStub = {} as never;
   const service = new PdcChequesService(db, postingStub);

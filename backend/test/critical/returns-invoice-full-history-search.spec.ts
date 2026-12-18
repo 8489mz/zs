@@ -13,6 +13,7 @@
 import assert from 'node:assert';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { SalesQueryService } from '../../src/modules/sales/services/sales-query.service';
 import { SalesAuthorizationService } from '../../src/modules/sales/services/sales-authorization.service';
@@ -30,7 +31,7 @@ const ACTOR: any = {
 };
 
 async function main() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
   try {
     await sql`CREATE TABLE sales (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, doc_no TEXT, customer_id INTEGER, customer_name TEXT, customer_phone TEXT, customer_address TEXT, payment_type TEXT, payment_channel TEXT, subtotal NUMERIC(14,2) NOT NULL DEFAULT 0, discount NUMERIC(14,2) NOT NULL DEFAULT 0, tax_rate NUMERIC(14,2) NOT NULL DEFAULT 0, tax_amount NUMERIC(14,2) NOT NULL DEFAULT 0, prices_include_tax BOOLEAN NOT NULL DEFAULT false, total NUMERIC(14,2) NOT NULL DEFAULT 0, paid_amount NUMERIC(14,2) NOT NULL DEFAULT 0, tendered_amount NUMERIC(14,2) NOT NULL DEFAULT 0, change_amount NUMERIC(14,2) NOT NULL DEFAULT 0, store_credit_used NUMERIC(14,2) NOT NULL DEFAULT 0, delivery_fee NUMERIC(14,2) NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'posted', note TEXT, table_number TEXT, order_type TEXT, branch_id INTEGER, location_id INTEGER, created_by INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), delivery_rep_id INTEGER, van_trip_id INTEGER, collection_status TEXT, delivery_status TEXT, delivery_fee_mode TEXT)`.execute(

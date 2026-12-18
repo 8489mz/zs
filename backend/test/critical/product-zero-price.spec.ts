@@ -70,6 +70,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -106,7 +107,7 @@ function isCode(code: string, status?: number): (err: any) => boolean {
 // ---------------------------------------------------------------------------
 
 async function makeCatalogDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE products (
@@ -203,7 +204,7 @@ async function catalogProductRow(db: Kysely<Database>, id: number): Promise<any>
 // ---------------------------------------------------------------------------
 
 async function makeVanDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const anyDb = db as any;
   await pg.exec(`

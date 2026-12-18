@@ -58,6 +58,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { up, down } from '../../src/database/migrations/2040000000337_import_container_deposit_amount_3dp';
 
@@ -85,7 +86,7 @@ const COLUMNS: Array<[string, string]> = [
 ];
 
 async function makeDb(): Promise<{ pg: PGlite; db: Kysely<any> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
   // Old schema exactly as born: 0238 deposits, 0241 refund events,
   // NUMERIC(15,2) on all five money columns. Only the columns the

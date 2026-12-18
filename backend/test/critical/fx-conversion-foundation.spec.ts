@@ -29,6 +29,7 @@ WHAT THIS PINS:
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -60,7 +61,7 @@ assert.throws(() => calculateForexDifference(Number.NaN, 10, 40, 2));
 assert.throws(() => calculateForexDifference(150, 10, 0, 2));
 
 async function main(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const auth = { tenantId: 't1', accountId: 'a1', role: 'admin', userId: 1, permissions: [] } as unknown as AuthContext;
   const service = new ForexRevaluationService(db, {} as never);

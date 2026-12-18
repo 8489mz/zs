@@ -55,6 +55,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -204,7 +205,7 @@ console.log(out.join('\\n'));
   // The todayKey is derived from the real clock, so this runs green
   // on the fixed tree at any hour; on pristine the stored start is
   // UTC midnight and both assertions fail.
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(
@@ -302,7 +303,7 @@ console.log(out.join('\\n'));
   }
 
   // ---- §E: PGlite pin -- the REAL pricing preview end to end ----
-  const pg2 = new PGlite();
+  const pg2 = await freshPGlite();
   const db2 = new Kysely<Database>({ dialect: new PGliteDialect(pg2) });
   try {
     await pg2.exec(

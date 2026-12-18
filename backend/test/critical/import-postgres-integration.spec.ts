@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { Kysely } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { ImportSalesService } from '../../src/modules/import-sales/import-sales.service';
@@ -74,7 +75,7 @@ class MultiStatementPGliteDialect extends PGliteDialect {
  */
 
 async function setupDatabase(): Promise<{ db: Kysely<Database>; accounts: Record<string, number> }> {
-  const pglite = new PGlite();
+  const pglite = await freshPGlite();
   const db = new Kysely<Database>({
     dialect: new MultiStatementPGliteDialect(pglite),
   });

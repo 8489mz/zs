@@ -59,6 +59,7 @@ import * as path from 'node:path';
 import { ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -288,7 +289,7 @@ async function main(): Promise<void> {
     const { migration: deliveryRepsAdminBackfill } = await import(
       '../../src/database/migrations/' + '2040000000340_delivery_reps_admin_backfill'
     );
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     const anyDb = db as any;
     try {
@@ -336,7 +337,7 @@ async function main(): Promise<void> {
 
   // 7. The rep's OWN trip read still works through the rep-scoped portal path.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     const anyDb = db as any;
     try {

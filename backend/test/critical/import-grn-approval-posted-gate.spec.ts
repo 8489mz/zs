@@ -40,13 +40,14 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { Kysely } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { ImportSalesService } from '../../src/modules/import-sales/import-sales.service';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
 
 async function makeDb(): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE import_qc_inspections (id text PRIMARY KEY DEFAULT ('qc-' || md5(random()::text)), tenant_id text, project_id text, shipment_id text, stage text, inspection_date date, inspector_name text, sample_size int, passed_quantity int, failed_quantity int, defect_notes text, status text, report_file_url text, created_at timestamptz DEFAULT NOW());

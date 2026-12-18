@@ -31,6 +31,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -75,7 +76,7 @@ function expectThrowCode(fn: () => any, code: string): void {
 
 /** Pre-0363 schema: every table the migration guards, no released column. */
 async function makeMigrationDb(): Promise<{ pg: PGlite; db: Kysely<any> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text,
@@ -105,7 +106,7 @@ async function makeMigrationDb(): Promise<{ pg: PGlite; db: Kysely<any> }> {
 
 /** Service schema: QA quarantine + pre-sales + requisitions in one fixture. */
 async function makeServiceDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);

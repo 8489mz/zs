@@ -40,6 +40,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -78,7 +79,7 @@ function assertServerClock(res: Record<string, unknown>, label: string) {
 async function main() {
   // ── §A. JE list carries the server clock ──────────────────────────────────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = makeDb(pg);
     const foundation = {
       ensureForAuth: async () => {},
@@ -117,7 +118,7 @@ async function main() {
 
   // ── §B. PDC list carries the server clock ────────────────────────────────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = makeDb(pg);
     const service = new PdcChequesService(db, {} as never);
     try {
@@ -140,7 +141,7 @@ async function main() {
 
   // ── §C. Payroll runs list carries the server clock ───────────────────────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = makeDb(pg);
     const auditStub = { log: async () => ({}) } as never;
     const service = new HrService(db, new TransactionHelper(), auditStub, {} as never, {} as never, undefined);
@@ -164,7 +165,7 @@ async function main() {
 
   // ── §D. Attendance list (day branch) still carries the server clock ─────
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = makeDb(pg);
     const auditStub = { log: async () => ({}) } as never;
     const service = new HrService(db, new TransactionHelper(), auditStub, {} as never, {} as never, undefined);

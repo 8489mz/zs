@@ -39,6 +39,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -99,7 +100,7 @@ async function expectCode(promise: Promise<unknown>, code: string): Promise<void
 // opened BY the cashier, and the cashier's own password seeded.
 
 async function makeDrawerDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   SalesWriteService.invalidateSettingsCache(TENANT);
   await pg.exec(`
@@ -329,7 +330,7 @@ async function journalTotals(db: Kysely<Database>): Promise<number> {
 // downstream SALE_NOT_FOUND.
 
 async function makeEditGateDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
@@ -429,7 +430,7 @@ const ADMIN2 = {
 } as unknown as AuthContext;
 
 async function makeCountDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY);

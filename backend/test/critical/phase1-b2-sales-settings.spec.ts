@@ -37,6 +37,7 @@
  */
 
 import { strict as assert } from 'node:assert';
+import { PINNED_BACKEND_TOTAL } from '../pins';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { SettingsCache } from '../../src/modules/settings/settings/settings-cache';
@@ -206,7 +207,7 @@ async function main(): Promise<void> {
     'module-boundary must keep sales->settings pinned at 4 (the staying leg)',
   );
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 749;'),
+    boundary.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
     'module-boundary must re-pin the backend total 746 -> 738',
   );
   assert.ok(

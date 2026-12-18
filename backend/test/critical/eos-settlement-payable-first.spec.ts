@@ -12,7 +12,7 @@
  */
 
 import { strict as assert } from 'node:assert';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
@@ -37,7 +37,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 async function main(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db: Kysely<any> = new Kysely({ dialect: new PGliteDialect(pg) });
   try {
     const statements = [

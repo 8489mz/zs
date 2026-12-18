@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -85,7 +86,7 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
 const auth = { tenantId: 't1', accountId: 'a1', role: 'admin', userId: 1, permissions: [] } as unknown as AuthContext;
 
 async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
@@ -390,7 +391,7 @@ async function main(): Promise<void> {
     assert.throws(() => weightedReturnCost(10, 15, 1, -5), /Invalid inventory return valuation inputs/);
     assert.throws(() => weightedReturnCost(10, 15, NaN, 10), /Invalid inventory return valuation inputs/);
     // The writer itself, on a bare products table, via the corrected globalAfter.
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, cost_price numeric);

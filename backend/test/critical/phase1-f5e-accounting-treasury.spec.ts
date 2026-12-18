@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { GUARD_TAIL_INV, PINNED_BACKEND_TOTAL, PINNED_FRONTEND_TOTAL } from '../pins';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -225,11 +226,11 @@ async function main(): Promise<void> {
   // string is gone); the import-layer baseline stays 152.
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 749;'),
+    boundary.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
     'module-boundary must still pin the backend total 738',
   );
   assert.ok(
-    boundary.includes('const PINNED_FRONTEND_TOTAL = 106;'),
+    boundary.includes('PINNED_FRONTEND_TOTAL,') && PINNED_FRONTEND_TOTAL > 0,
     'module-boundary must pin the frontend total 106 after F5e',
   );
   assert.ok(
@@ -294,7 +295,8 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-F5E-ACCOUNTING-TREASURY-DECOUPLED/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the F5e INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g) || []).length;
+  const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+  assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the F5e INV exactly once');
 
   // 4. Wiring: both critical lists carry the same specs in identical order, this spec last.
@@ -382,7 +384,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g)'),
+      src.includes("invariants.match(new RegExp(GUARD_TAIL_INV, 'g'))"),
       `${label} spec guard assertion must re-pin to the F5e INV`,
     );
   }

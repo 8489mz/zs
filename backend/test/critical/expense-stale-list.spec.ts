@@ -6,6 +6,7 @@
 import assert from 'node:assert';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { TreasuryService } from '../../src/modules/treasury/treasury.service';
 
@@ -21,7 +22,7 @@ const ACTOR: any = {
 };
 
 async function main() {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
   try {
     await sql`CREATE TABLE expenses (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, title TEXT, amount NUMERIC(14,2) NOT NULL DEFAULT 0, expense_date DATE, note TEXT, branch_id INTEGER, location_id INTEGER, created_by INTEGER, cancelled_at TIMESTAMPTZ NULL, cancelled_by BIGINT NULL, cancel_reason TEXT NULL)`.execute(

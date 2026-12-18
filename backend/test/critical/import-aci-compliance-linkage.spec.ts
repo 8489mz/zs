@@ -29,6 +29,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { Kysely } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { ImportSalesService } from '../../src/modules/import-sales/import-sales.service';
@@ -39,7 +40,7 @@ const PROJECT_ID = '22222222-2222-4222-8222-222222222222';
 const FOREIGN_SHIP_ID = '33333333-3333-4333-8333-333333333333';
 
 async function makeDb(): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE import_projects (

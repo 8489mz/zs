@@ -58,10 +58,12 @@
  */
 
 import 'reflect-metadata';
+import { GUARD_TAIL_INV } from '../pins';
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -115,7 +117,7 @@ async function overview(db: Kysely<Database>, query: Record<string, unknown>): P
 }
 
 async function main(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
 
   try {
@@ -446,12 +448,12 @@ async function main(): Promise<void> {
     // interpolated, so the next repin can replace them).
     {
       const NEW_INV = 'INV-DASHBOARD-TOP-SELLERS-MERGED';
-      const GUARD_INV = 'INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4';
       const invariants = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
       const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
       assert.equal(invCount, 1, `${NEW_INV} must appear exactly once in ARCHITECTURE_INVARIANTS.md`);
       const guard = fs.readFileSync(path.join(__dirname, 'architecture-guard.spec.ts'), 'utf8');
-      const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
+      const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+      assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
       assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
       console.log('11. invariant entry and guard tail pin the new INV exactly once, passed');
     }

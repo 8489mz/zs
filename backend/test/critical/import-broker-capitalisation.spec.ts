@@ -60,6 +60,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { ImportSalesService } from '../../src/modules/import-sales/import-sales.service';
@@ -67,7 +68,7 @@ import { AccountingPostingService } from '../../src/modules/accounting/accountin
 import { resolveBrokerCapitalizationBucket } from '../../src/modules/import-sales/engines/import-broker-capitalization.engine';
 
 async function makeDb(): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, role text, is_active boolean DEFAULT true);

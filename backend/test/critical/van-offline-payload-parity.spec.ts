@@ -54,6 +54,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BadRequestException } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -99,7 +100,7 @@ async function assertPipeRejects(payload: Record<string, unknown>, metatype: any
 }
 
 async function makeSaleDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
@@ -517,7 +518,7 @@ async function main(): Promise<void> {
 
   // (e) Migration 2040000000361 on the pre-migration shape.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`

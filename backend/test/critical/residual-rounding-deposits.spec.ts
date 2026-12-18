@@ -56,6 +56,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Kysely, sql } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { ImportSalesService } from '../../src/modules/import-sales/import-sales.service';
@@ -65,7 +66,7 @@ const REPO_ROOT = path.resolve(__dirname, '../../..');
 
 async function makeDb(opts: { tenant: string; currency: 'KWD' | 'EGP' }): Promise<Kysely<Database>> {
   const { tenant, currency } = opts;
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);

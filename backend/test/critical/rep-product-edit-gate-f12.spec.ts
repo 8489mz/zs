@@ -1,9 +1,17 @@
 import 'reflect-metadata';
+import {
+  GUARD_TAIL_INV,
+  PINNED_BACKEND_TOTAL,
+  PINNED_FRONTEND_BIDIRECTIONAL_PAIRS,
+  PINNED_FRONTEND_TOTAL,
+  PINNED_POSTING_EXTERNAL,
+} from '../pins';
 import { strict as assert } from 'node:assert';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -105,7 +113,6 @@ const NEW_INV = 'INV-REP-PRODUCT-EDIT-GATE-F12';
 // packages stacked after F12 re-pin this spec's guard assertion
 // to the newest tail INV; the invariants-file assertion still pins
 // F12 (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
-const GUARD_INV = 'INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4';
 const NEW_SPEC = 'van-active-trip-rep-data-hygiene.spec.ts';
 
 // Earlier chain specs (wiring loop §4): the R1 list plus the R1–R4,
@@ -286,7 +293,7 @@ const otherTenantAuth = {
 } as unknown as AuthContext;
 
 async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE users (
@@ -653,7 +660,7 @@ async function main(): Promise<void> {
   }
 
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`
@@ -908,14 +915,15 @@ async function main(): Promise<void> {
   console.log('  source pins passed');
 
   // §3: Invariant pin — the new INV once in ARCHITECTURE_INVARIANTS.md;
-  // the guard assertion pins the newest tail id (GUARD_INV, re-pinned
+  // the guard assertion pins the newest tail id (GUARD_TAIL_INV, re-pinned
   // by the invoice-parity packages stacked after F12).
   {
     const invariants = readFileSync(INVARIANTS, 'utf8');
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'the new INV must appear exactly once in ARCHITECTURE_INVARIANTS.md');
     const guard = readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
+    const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+    assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
   }
   console.log('  invariant pin passed');
@@ -987,7 +995,7 @@ async function main(): Promise<void> {
     for (const [label, specPath] of EARLIER_GUARD) {
       const src = readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes(`guard.match(/${GUARD_INV}/g)`),
+        src.includes("invariants.match(new RegExp(GUARD_TAIL_INV, 'g'))"),
         `${label} spec guard assertion must re-pin to the newest INV`,
       );
     }
@@ -1005,7 +1013,7 @@ async function main(): Promise<void> {
   {
     const boundary = readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('const PINNED_POSTING_EXTERNAL = 98;'),
+      boundary.includes('PINNED_POSTING_EXTERNAL,') && PINNED_POSTING_EXTERNAL > 0,
       'module-boundary must pin the posting count 97',
     );
     assert.ok(
@@ -1013,7 +1021,7 @@ async function main(): Promise<void> {
       'module-boundary must still pin the settings->accounting table 14',
     );
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 749;'),
+      boundary.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
@@ -1021,7 +1029,7 @@ async function main(): Promise<void> {
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(
-      boundary.includes('const PINNED_FRONTEND_TOTAL = 106;'),
+      boundary.includes('PINNED_FRONTEND_TOTAL,') && PINNED_FRONTEND_TOTAL > 0,
       'module-boundary must still pin the frontend total 106',
     );
     assert.ok(
@@ -1041,7 +1049,7 @@ async function main(): Promise<void> {
       'module-boundary must still pin the frontend edge floor 44',
     );
     assert.ok(
-      boundary.includes('const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];'),
+      boundary.includes('PINNED_FRONTEND_BIDIRECTIONAL_PAIRS,') && PINNED_FRONTEND_BIDIRECTIONAL_PAIRS.length === 0,
       'the frontend bidirectional pair list must stay empty',
     );
     const featureBaseline = JSON.parse(readFileSync(FEATURE_BOUNDARY_BASELINE, 'utf8')) as string[];

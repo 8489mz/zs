@@ -33,12 +33,14 @@
  *   ts-node test/critical/import-duplicate-unit-warning.spec.ts
  */
 import 'reflect-metadata';
+import { GUARD_TAIL_INV } from '../pins';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import AdmZip from 'adm-zip';
 import { Kysely } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { SettingsImportService } from '../../src/modules/settings/services/settings-import.service';
@@ -250,7 +252,7 @@ const actor: AuthContext = {
 };
 
 async function makeDb(): Promise<Kysely<Database>> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE product_categories (
@@ -487,9 +489,9 @@ async function run(): Promise<void> {
     // 5) The guard tail holds the newest id exactly once. This spec's
     // own INV stays in the invariants file (step 4); the tail moved on
     // with later packages, so the guard pin uses the newest tail id.
-    const GUARD_INV = 'INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4';
     const guard = read('backend/test/critical/architecture-guard.spec.ts');
-    const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
+    const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+    assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
 
     // 6) Wiring: this spec is present in both critical lists (presence

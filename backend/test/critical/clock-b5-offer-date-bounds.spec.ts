@@ -52,6 +52,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -223,7 +224,7 @@ console.log(out.join('\\n'));
   // ---- §E: holiday iteration -- driven on PGlite (pin: PGlite
   // returns DATE as UTC-midnight, so the old code also passes here;
   // the Cairo-child mechanism in §0 is the proof) + source pin ----
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(

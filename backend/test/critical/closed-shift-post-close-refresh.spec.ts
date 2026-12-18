@@ -44,6 +44,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -194,7 +195,7 @@ async function seedClosedShiftA(db: Kysely<Database>, closeNote: string): Promis
 async function runPartA(): Promise<void> {
   // A1: a money edit moves expected + variance and stamps the original values.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(PRECISION_DDL);
@@ -241,7 +242,7 @@ async function runPartA(): Promise<void> {
 
   // A3: an open shift is never touched.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(PRECISION_DDL);
@@ -270,7 +271,7 @@ async function runPartA(): Promise<void> {
 
   // A4: blind-close JSON notes stay parseable; the correction lives inside the JSON.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(PRECISION_DDL);
@@ -325,7 +326,7 @@ async function runPartA(): Promise<void> {
   // A5: cancelling the sale nets to no change (breakdown drops, cancelled
   // receipt restores, refund falls back elsewhere) — nothing is written.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(PRECISION_DDL);
@@ -355,7 +356,7 @@ async function runPartA(): Promise<void> {
 // closed_by, updated_at, opening_note).
 
 async function makeFullDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   SalesWriteService.invalidateSettingsCache(TENANT);
   await pg.exec(`

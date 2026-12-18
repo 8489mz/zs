@@ -1,8 +1,15 @@
 import 'reflect-metadata';
+import {
+  GUARD_TAIL_INV,
+  PINNED_BACKEND_TOTAL,
+  PINNED_FRONTEND_BIDIRECTIONAL_PAIRS,
+  PINNED_FRONTEND_TOTAL,
+} from '../pins';
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -118,7 +125,7 @@ const A9_SPEC = path.join(BACKEND, 'test', 'critical', 'phase1-a9-routing.spec.t
 const A10_SPEC = path.join(BACKEND, 'test', 'critical', 'phase1-a10-rounding.spec.ts');
 
 async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE products (id bigint PRIMARY KEY, name text, stock_qty numeric, reserved_qty numeric, tenant_id text, account_id text, updated_at timestamptz);
@@ -325,7 +332,8 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-EVAL-P3-VAN-WRITER/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the P3 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g) || []).length;
+  const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+  assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the P3 INV exactly once');
 
   // 4. Wiring: both critical lists carry the same specs in identical order, this spec last.
@@ -512,7 +520,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g)'),
+      src.includes("invariants.match(new RegExp(GUARD_TAIL_INV, 'g'))"),
       `${label} spec guard assertion must re-pin to the P3 INV`,
     );
   }
@@ -525,7 +533,7 @@ async function main(): Promise<void> {
   // migrated state (van 0 inserts, 1 writer call).
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 749;'),
+    boundary.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
     'module-boundary must pin the backend total 740 after the P3 re-pin',
   );
   assert.ok(
@@ -533,7 +541,7 @@ async function main(): Promise<void> {
     'module-boundary must pin delivery-reps->accounting 109 after the P3 re-pin',
   );
   assert.ok(
-    boundary.includes('const PINNED_FRONTEND_TOTAL = 106;'),
+    boundary.includes('PINNED_FRONTEND_TOTAL,') && PINNED_FRONTEND_TOTAL > 0,
     'module-boundary must still pin the frontend total 106',
   );
   assert.ok(
@@ -551,7 +559,7 @@ async function main(): Promise<void> {
     'module-boundary must still pin the frontend edge floor 44',
   );
   assert.ok(
-    boundary.includes('const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];'),
+    boundary.includes('PINNED_FRONTEND_BIDIRECTIONAL_PAIRS,') && PINNED_FRONTEND_BIDIRECTIONAL_PAIRS.length === 0,
     'the frontend bidirectional pair list must stay empty',
   );
   const featureBaseline = JSON.parse(fs.readFileSync(FEATURE_BOUNDARY_BASELINE, 'utf8')) as string[];

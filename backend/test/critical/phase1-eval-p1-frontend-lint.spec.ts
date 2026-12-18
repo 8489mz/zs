@@ -1,4 +1,10 @@
 import { strict as assert } from 'node:assert';
+import {
+  GUARD_TAIL_INV,
+  PINNED_BACKEND_TOTAL,
+  PINNED_FRONTEND_BIDIRECTIONAL_PAIRS,
+  PINNED_FRONTEND_TOTAL,
+} from '../pins';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -76,10 +82,13 @@ import * as path from 'node:path';
  *   fixture + one unused `count` param). `eslint .` is now 0 errors /
  *   4505 warnings — the same warning count as the src-only baseline,
  *   i.e. the electron work added ZERO warnings.
- * - Frontend lint now runs in CI in BOTH workflows, mirroring the L8
- *   backend-lint precedent: "Frontend lint" (`npm run lint`,
- *   working-directory frontend) after typecheck in ci.yml frontend-fast
- *   and after Build in ci-full.yml frontend.
+ * - Frontend lint now runs in CI, mirroring the L8 backend-lint
+ *   precedent: "Frontend lint" (`npm run lint`, working-directory
+ *   frontend) after typecheck in ci.yml frontend-fast. (ci-speedup
+ *   later removed the duplicate ci-full lint step: ci-fast owns lint
+ *   and the deploy gate binds ci-fast + ci-full + Documentation
+ *   integrity success on the exact SHA, so lint still blocks deploy;
+ *   §1 pins that binding instead of the duplicate step.)
  *
  * PROOF LIMIT (stated plainly): this spec pins the guard statically
  * (CI steps, android ignore, Electron override, VAT helper, lint
@@ -166,11 +175,33 @@ function main(): void {
     ciFast.indexOf(LINT_STEP) > ciFast.indexOf('- name: Frontend typecheck'),
     'ci.yml Frontend lint must run after Frontend typecheck',
   );
+  // ci-speedup dedup: ci-full no longer duplicates frontend lint (or
+  // typecheck). The guard power moves, it does not drop: lint runs in
+  // ci-fast (asserted above, after typecheck) and the deploy gate binds
+  // ci-fast success on the exact SHA, so a lint error still blocks both
+  // the fast stage and any deployment. Pin both halves: no duplicate
+  // lint step creeping back into ci-full, and the deploy gate still
+  // verifying ci.yml on the exact SHA.
   const ciFull = fs.readFileSync(CI_FULL, 'utf8');
-  assert.ok(ciFull.includes(LINT_STEP), 'ci-full.yml must carry the Frontend lint step');
+  assert.ok(!ciFull.includes(LINT_STEP), 'ci-full.yml must not duplicate the Frontend lint step (ci-fast owns it)');
+  const deploy = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'deploy-oracle.yml'), 'utf8');
   assert.ok(
-    ciFull.indexOf(LINT_STEP) > ciFull.indexOf('- name: Build frontend (type-check + bundle)'),
-    'ci-full.yml Frontend lint must run after Build frontend',
+    deploy.includes('workflow_state ci.yml'),
+    'deploy gate must verify ci-fast (ci.yml) succeeded on the exact SHA, binding the frontend lint step',
+  );
+  assert.ok(
+    deploy.includes('actions/workflows/ci-full.yml/runs?head_sha=$DEPLOY_SHA'),
+    'deploy gate must verify ci-full succeeded on the exact SHA',
+  );
+  assert.ok(
+    deploy.includes('"$CI_FAST_STATE" = "success"') &&
+      deploy.includes('"$CI_FULL_STATE" = "success"') &&
+      deploy.includes('"$DOCS_STATE" = "success"'),
+    'deploy gate must require all three workflows green before deploying',
+  );
+  assert.ok(
+    deploy.includes('workflow_state documentation-integrity.yml'),
+    'deploy gate must verify Documentation integrity succeeded on the exact SHA',
   );
   const eslintConfig = fs.readFileSync(ESLINT_CONFIG, 'utf8');
   assert.ok(eslintConfig.includes("'android/**'"), 'eslint.config.js must ignore the generated android folder');
@@ -204,11 +235,11 @@ function main(): void {
   // 2. The module-boundary pins do not move (frontend-only lint fixes + config + CI steps).
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 749;'),
+    boundary.includes('PINNED_BACKEND_TOTAL,') && PINNED_BACKEND_TOTAL > 0,
     'module-boundary must still pin the backend total 740',
   );
   assert.ok(
-    boundary.includes('const PINNED_FRONTEND_TOTAL = 106;'),
+    boundary.includes('PINNED_FRONTEND_TOTAL,') && PINNED_FRONTEND_TOTAL > 0,
     'module-boundary must still pin the frontend total 106',
   );
   assert.ok(
@@ -226,7 +257,7 @@ function main(): void {
     'module-boundary must still pin the frontend edge floor 44',
   );
   assert.ok(
-    boundary.includes('const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];'),
+    boundary.includes('PINNED_FRONTEND_BIDIRECTIONAL_PAIRS,') && PINNED_FRONTEND_BIDIRECTIONAL_PAIRS.length === 0,
     'the frontend bidirectional pair list must stay empty',
   );
   const featureBaseline = JSON.parse(fs.readFileSync(FEATURE_BOUNDARY_BASELINE, 'utf8')) as string[];
@@ -259,7 +290,8 @@ function main(): void {
   const invCount = (invariants.match(/INV-PHASE1-EVAL-P1-FRONTEND-LINT/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the P1 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g) || []).length;
+  const guardCount = (invariants.match(new RegExp(GUARD_TAIL_INV, 'g')) || []).length;
+  assert.ok(guard.includes('GUARD_TAIL_INV'), 'architecture-guard.spec.ts must take the guard tail from pins');
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the P1 INV exactly once');
 
   // 4. Wiring: both critical lists carry the same specs in identical order, this spec last.
@@ -413,12 +445,12 @@ function main(): void {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g)'),
+      src.includes("invariants.match(new RegExp(GUARD_TAIL_INV, 'g'))"),
       `${label} spec guard assertion must re-pin to the P1 INV`,
     );
   }
 
-  console.log('phase1 eval P1 frontend-lint checks passed (CI lint steps pinned, specs wired)');
+  console.log('phase1 eval P1 frontend-lint checks passed (ci-fast lint + deploy-gate binding pinned, specs wired)');
 }
 
 main();

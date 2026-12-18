@@ -13,6 +13,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -24,7 +25,7 @@ import { SaleEditRemediationService } from '../../src/modules/accounting/service
 const AUTH = { userId: 1, tenantId: 't1', accountId: 't1:main' } as unknown as AuthContext;
 
 async function setupDb(): Promise<{ pg: PGlite; db: Kysely<Database>; service: SaleEditRemediationService }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text,

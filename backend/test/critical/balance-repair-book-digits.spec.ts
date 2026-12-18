@@ -39,6 +39,7 @@ rollback; it is not part of the production schema.
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -75,7 +76,7 @@ async function seedCurrency(pg: PGlite) {
 async function main() {
   // Phase 1: exact 3dp repair + fail-closed skip, per side.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     const auditCalls: unknown[][] = [];
     const service = makeService(db, auditCalls);
@@ -130,7 +131,7 @@ async function main() {
   // Phase 2: reconcileAll is one transaction -- a failing supplier
   // update rolls the customer repair back too, and nothing is logged.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     const auditCalls: unknown[][] = [];
     const service = makeService(db, auditCalls);

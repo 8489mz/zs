@@ -51,6 +51,7 @@ import { strict as assert } from 'node:assert';
 // chars); the test harness sets a test-only value when none is configured.
 process.env.SESSION_CSRF_SECRET ??= 'test-only-kiosk-modifier-secret';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { plainToInstance } from 'class-transformer';
@@ -88,7 +89,7 @@ const ALL_TABLES = [
 ].join(', ');
 
 async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY, slug text, custom_domain text, activity_type text, plan_id text, extra_features jsonb, owner_phone text, status text, trial_ends_at timestamptz, created_at timestamptz DEFAULT NOW());

@@ -21,6 +21,7 @@
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -30,7 +31,7 @@ import { AccountingRecoveryService } from '../../src/modules/accounting/services
 import { up as raceWindowMigrationUp } from '../../src/database/migrations/2040000000267_race_window_journal_uniqueness';
 
 async function setupDb(): Promise<{ pg: PGlite; db: Kysely<Database>; recovery: AccountingRecoveryService }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text,

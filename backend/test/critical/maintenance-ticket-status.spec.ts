@@ -32,6 +32,7 @@ import { strict as assert } from 'node:assert';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -99,7 +100,7 @@ async function insertTicket(pg: PGlite, ticketNo: string, status: string): Promi
 async function main(): Promise<void> {
   testDtos();
 
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
 
   try {

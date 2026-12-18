@@ -75,6 +75,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -125,7 +126,7 @@ async function expectCode(promise: Promise<unknown>, code: string, status?: numb
 async function main(): Promise<void> {
   const savedSecret = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = 'rep-driver-writes-m16-spec-secret';
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const anyDb = db as any;
   try {

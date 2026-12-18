@@ -73,6 +73,7 @@ import { createHmac } from 'node:crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -120,7 +121,7 @@ function amazonPayload(orderId: string): Record<string, unknown> {
 }
 
 async function makeRelayDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (key text NOT NULL, value text, tenant_id text NOT NULL, account_id text NOT NULL, PRIMARY KEY (tenant_id, key));
@@ -142,7 +143,7 @@ async function makeRelayDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
 }
 
 async function makeSettlementDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY);
@@ -609,7 +610,7 @@ async function main(): Promise<void> {
 
   // 10. Export filename pin: the tenant-local business day.
   {
-    const pg = new PGlite();
+    const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`

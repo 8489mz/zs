@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import * as path from 'node:path';
 import * as zlib from 'node:zlib';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, Migrator, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { FileMigrationProvider } from '../../src/database/migration-provider';
@@ -55,7 +56,7 @@ async function createMigratedTemplateDump(): Promise<Blob | File> {
     import('@electric-sql/pglite/contrib/pgcrypto' as string),
     import('@electric-sql/pglite/contrib/uuid_ossp' as string),
   ]);
-  const pg = new PGlite({ extensions: { pg_trgm, btree_gist, pgcrypto, uuid_ossp } });
+  const pg = await freshPGlite({ extensions: { pg_trgm, btree_gist, pgcrypto, uuid_ossp } });
   const origQuery = pg.query.bind(pg);
   (pg as any).query = async (query: string, params?: any[], options?: any) => {
     if (!params || params.length === 0) {

@@ -82,6 +82,7 @@ import { strict as assert } from 'node:assert';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import { PGliteDialect } from 'kysely-pglite-dialect';
@@ -284,7 +285,7 @@ async function insertSale(
 }
 
 async function runPartA(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await pg.exec(FIXTURE_DDL);

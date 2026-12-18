@@ -80,6 +80,7 @@ import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { Kysely } from 'kysely';
 import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { KYSELY_DB } from '../../src/database/database.constants';
 import { DatabaseModule } from '../../src/database/database.module';
@@ -116,7 +117,7 @@ function countOccurrences(source: string, needle: string): number {
 }
 
 async function main(): Promise<void> {
-  const pg = new PGlite();
+  const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   try {
     await db.schema
