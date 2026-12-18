@@ -278,7 +278,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'the new INV must appear exactly once in ARCHITECTURE_INVARIANTS.md');
     const guard = readFileSync(GUARD_SPEC, 'utf8');
-    const GUARD_INV = 'INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY';
+    const GUARD_INV = 'INV-UNITS-QUARANTINE-RELEASE-PACK3';
     const guardCount = (guard.match(new RegExp(GUARD_INV, 'g')) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the newest INV exactly once');
 

@@ -50,7 +50,7 @@ const NEW_INV = 'INV-VAN-LOAD-REQUISITION-DISPATCHED-LINE';
 const NEW_SPEC = 'requisition-dispatched-line.spec.ts';
 // The guard tail moved on with later packages; this const tracks the
 // newest tail id (re-pinned by each tail move).
-const GUARD_INV = 'INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY';
+const GUARD_INV = 'INV-UNITS-QUARANTINE-RELEASE-PACK3';
 
 async function main(): Promise<void> {
   // 1) The modal gates the s62 line on dispatched only.
