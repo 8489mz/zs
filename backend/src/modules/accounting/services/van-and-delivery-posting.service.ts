@@ -312,10 +312,17 @@ export class VanAndDeliveryPostingService {
       targetLocationId: number;
       totalCost: number;
       branchId?: number | null;
-      type: 'load' | 'unload';
+      type: 'load' | 'unload' | 'reload' | 'inter_van';
       repId?: number | null;
       repName?: string | null;
       costCenterId?: number | null;
+      /** Explicit journal identity; defaults to the trip load/unload identity. */
+      journalSourceType?: string;
+      journalSourceId?: number;
+      /** Set false only when no per-event identity exists. */
+      dedup?: boolean;
+      /** Per-source credit legs; defaults to one leg at sourceLocationId. */
+      creditLines?: { locationId: number; totalCost: number; branchId?: number | null }[];
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {

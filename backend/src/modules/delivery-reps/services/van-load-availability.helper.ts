@@ -34,16 +34,21 @@ export async function assertVanLoadItemsWithinAvailable(
     if (!Number.isFinite(qty) || qty <= 0) {
       throw new AppError(`الكمية المطلوبة للصنف #${pid} يجب أن تكون أكبر من صفر`, 'INVALID_LOAD_QTY', 400);
     }
+    // Source row only: pool and drift units are not loadable from a
+    // warehouse they do not physically sit in.
     const availability = await getLocationAvailability(dbHandle, {
       tenantId,
       accountId,
       productId: pid,
       locationId: resolveWarehouseId(item),
+      poolExcluded: true,
     });
     const avail = computeVanLoadAvailableQty(availability);
     if (avail < qty) {
+      const driftNote =
+        Math.abs(availability.driftQty) > 0.001 ? `، فرق مخزني غير مخصص (drift): ${availability.driftQty}` : '';
       throw new AppError(
-        `رصيد المستودع المصدر لا يكفي للصنف #${pid}. المتوفر للتحميل: ${avail}، المطلوب: ${qty}`,
+        `رصيد المستودع المصدر لا يكفي للصنف #${pid}. المتوفر للتحميل: ${avail}، المطلوب: ${qty}${driftNote}`,
         'INSUFFICIENT_SOURCE_STOCK',
         400,
       );
@@ -83,7 +88,9 @@ export type ProductBalanceSummary = {
 /**
  * Groups raw product_location_stock rows per product: per-warehouse
  * on-hand/reserved, the unassigned leg (location and branch both
- * null), and the located sum the ledger's discrepancy rule needs.
+ * null), and the located sum the signed drift figure needs. The
+ * van readers exclude the pool leg from availability; it is grouped
+ * only so drift can be surfaced, never counted as loadable.
  */
 export function summarizeProductBalances(balances: any[]): Map<number, ProductBalanceSummary> {
   const byProduct = new Map<number, ProductBalanceSummary>();

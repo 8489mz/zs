@@ -1,6 +1,8 @@
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import { resolveBatchLedger } from './inventory-tracked-stock.helper';
+import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 
 export type StockCountBatchCount = {
   batchId?: number;
@@ -54,21 +56,18 @@ export async function reconcileStockCountTrace(
     .where('product_id', '=', input.productId)
     .limit(1)
     .executeTakeFirst();
-  const anyBatch = await trx
-    .selectFrom('pharmacy_batches')
-    .select('id')
-    .where('tenant_id', '=', scope.tenantId)
-    .where('product_id', '=', input.productId)
-    .limit(1)
-    .executeTakeFirst();
-  const drug = await trx
-    .selectFrom('pharmacy_drugs')
-    .select('id')
-    .where('tenant_id', '=', scope.tenantId)
-    .where('product_id', '=', input.productId)
-    .executeTakeFirst();
+  const batchLedger = await resolveBatchLedger(trx, scope, input.productId);
+  const drug =
+    batchLedger === 'pharmacy'
+      ? await trx
+          .selectFrom('pharmacy_drugs')
+          .select('id')
+          .where('tenant_id', '=', scope.tenantId)
+          .where('product_id', '=', input.productId)
+          .executeTakeFirst()
+      : undefined;
   const needsSerials = product.track_serials === true || Boolean(anySerial);
-  const needsBatches = Boolean(anyBatch || drug);
+  const needsBatches = batchLedger != null;
 
   // The counted quantity is the physical on-hand quantity, reservations
   // included (INV-STOCK-COUNT-ACTUAL-DELTA). The registered serial/batch
@@ -212,15 +211,26 @@ export async function reconcileStockCountTrace(
     if (new Set(ids).size !== ids.length || new Set(newNames).size !== newNames.length) {
       throw new AppError('التشغيلة مكررة في الجرد', 'COUNT_BATCH_DUPLICATE', 400);
     }
-    const stored = await trx
-      .selectFrom('pharmacy_batches')
-      .selectAll()
-      .where('tenant_id', '=', scope.tenantId)
-      .where('product_id', '=', input.productId)
-      .where('location_id', '=', input.locationId)
-      .orderBy('id', 'asc')
-      .forUpdate()
-      .execute();
+    const isGeneric = batchLedger === 'inventory';
+    const stored = isGeneric
+      ? await trx
+          .selectFrom('inventory_batches')
+          .select(['id', 'batch_number', 'expiry_date', 'quantity'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('product_id', '=', input.productId)
+          .where('location_id', '=', input.locationId)
+          .orderBy('id', 'asc')
+          .forUpdate()
+          .execute()
+      : await trx
+          .selectFrom('pharmacy_batches')
+          .select(['id', 'batch_number', 'expiry_date', 'quantity'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('product_id', '=', input.productId)
+          .where('location_id', '=', input.locationId)
+          .orderBy('id', 'asc')
+          .forUpdate()
+          .execute();
     const registeredQty = stored.reduce((sum, row) => sum + Number(row.quantity || 0), 0);
     const ledgerQty = await readGrossScopedQty();
     if (Math.abs(registeredQty - ledgerQty) > 1e-7) {
@@ -235,27 +245,62 @@ export async function reconcileStockCountTrace(
       }
       normalized.set(Number(row.batchId), Number(row.countedQty));
     }
+    // Generic lots named by batch number merge into the stored lot at
+    // this location when the expiry matches exactly (NULL == NULL);
+    // the counted quantity is that lot's absolute counted quantity.
+    // A name row plus an id row for the same lot is a duplicate.
+    const mergedNewRows = new Set<StockCountBatchCount>();
+    if (isGeneric) {
+      for (const row of batchCounts.filter((r) => r.batchId == null)) {
+        const existingLot = stored.find((old) => old.batch_number === row.batchNumber?.trim());
+        if (!existingLot) continue;
+        const suppliedExpiry = String(row.expiryDate || '').trim();
+        if (String(existingLot.expiry_date ?? '').slice(0, 10) !== suppliedExpiry) {
+          throw new AppError('تاريخ صلاحية التشغيلة لا يطابق المسجل', 'COUNT_BATCH_EXPIRY_MISMATCH', 409);
+        }
+        if (normalized.has(Number(existingLot.id))) {
+          throw new AppError('التشغيلة مكررة في الجرد', 'COUNT_BATCH_DUPLICATE', 400);
+        }
+        normalized.set(Number(existingLot.id), Number(row.countedQty));
+        mergedNewRows.add(row);
+      }
+    }
     for (const row of stored) {
       const newQty = normalized.get(Number(row.id)) || 0;
       if (Math.abs(Number(row.quantity || 0) - newQty) > 1e-7) {
-        await trx
-          .updateTable('pharmacy_batches')
-          .set({
-            quantity: newQty,
-            status: newQty > 0 ? 'active' : 'depleted',
-            updated_at: sql`NOW()`,
-          })
-          .where('id', '=', Number(row.id))
-          .where('tenant_id', '=', scope.tenantId)
-          .execute();
+        if (isGeneric) {
+          await trx
+            .updateTable('inventory_batches')
+            .set({ quantity: newQty, status: newQty > 0 ? 'active' : 'depleted', updated_at: sql`NOW()` })
+            .where('id', '=', Number(row.id))
+            .where('tenant_id', '=', scope.tenantId)
+            .execute();
+        } else {
+          await trx
+            .updateTable('pharmacy_batches')
+            .set({ quantity: newQty, status: newQty > 0 ? 'active' : 'depleted', updated_at: sql`NOW()` })
+            .where('id', '=', Number(row.id))
+            .where('tenant_id', '=', scope.tenantId)
+            .execute();
+        }
       }
     }
-    for (const row of batchCounts.filter((row) => row.batchId == null)) {
-      if (
-        !row.batchNumber?.trim() ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(String(row.expiryDate || '')) ||
-        Number(row.countedQty) <= 0
-      ) {
+    const todayIso = isGeneric ? await resolveBusinessDateKey(trx, scope.tenantId, new Date()) : '';
+    for (const row of batchCounts.filter((r) => r.batchId == null && !mergedNewRows.has(r))) {
+      const expiryDate = String(row.expiryDate || '').trim();
+      // Generic expiry is optional: absent stores NULL. When present
+      // it must be a valid YYYY-MM(-DD) date and not past, mirroring
+      // the generic intake rule. Pharmacy lots keep requiring a full
+      // expiry date exactly as before.
+      const expiryInvalid = isGeneric
+        ? Boolean(
+            expiryDate &&
+            (!/^\d{4}-\d{2}(?:-\d{2})?$/.test(expiryDate) ||
+              Number.isNaN(Date.parse(expiryDate.length === 7 ? `${expiryDate}-01` : expiryDate)) ||
+              (expiryDate.length === 7 ? expiryDate < todayIso.slice(0, 7) : expiryDate < todayIso)),
+          )
+        : !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate);
+      if (!row.batchNumber?.trim() || expiryInvalid || Number(row.countedQty) <= 0) {
         throw new AppError(
           'زيادة تشغيلة جديدة تحتاج رقمها وتاريخ صلاحيتها وكمية صحيحة',
           'COUNT_BATCH_NEW_INVALID',
@@ -264,23 +309,42 @@ export async function reconcileStockCountTrace(
       }
       const existingLot = stored.find((old) => old.batch_number === row.batchNumber?.trim());
       if (existingLot) throw new AppError('تشغيلة موجودة؛ استخدم رقمها الداخلي', 'COUNT_BATCH_EXISTING_LOT', 409);
-      await trx
-        .insertInto('pharmacy_batches')
-        .values({
-          tenant_id: scope.tenantId,
-          account_id: scope.accountId,
-          product_id: input.productId,
-          drug_id: drug?.id || null,
-          batch_number: row.batchNumber.trim(),
-          expiry_date: String(row.expiryDate),
-          quantity: Number(row.countedQty),
-          unit_cost: input.unitCost,
-          location_id: input.locationId,
-          supplier_name: null,
-          status: 'active',
-          notes: `زيادة جرد جلسة ${input.sessionId} بند ${input.itemId}`,
-        })
-        .execute();
+      if (isGeneric) {
+        await trx
+          .insertInto('inventory_batches')
+          .values({
+            tenant_id: scope.tenantId,
+            account_id: scope.accountId,
+            product_id: input.productId,
+            batch_number: row.batchNumber.trim(),
+            expiry_date: expiryDate || null,
+            quantity: Number(row.countedQty),
+            unit_cost: input.unitCost,
+            location_id: input.locationId,
+            supplier_name: null,
+            status: 'active',
+            notes: `زيادة جرد جلسة ${input.sessionId} بند ${input.itemId}`,
+          })
+          .execute();
+      } else {
+        await trx
+          .insertInto('pharmacy_batches')
+          .values({
+            tenant_id: scope.tenantId,
+            account_id: scope.accountId,
+            product_id: input.productId,
+            drug_id: drug?.id || null,
+            batch_number: row.batchNumber.trim(),
+            expiry_date: expiryDate,
+            quantity: Number(row.countedQty),
+            unit_cost: input.unitCost,
+            location_id: input.locationId,
+            supplier_name: null,
+            status: 'active',
+            notes: `زيادة جرد جلسة ${input.sessionId} بند ${input.itemId}`,
+          })
+          .execute();
+      }
     }
   } else if (batchCounts.length) {
     throw new AppError('الصنف غير مرتبط بتشغيلات', 'COUNT_BATCH_UNEXPECTED', 400);

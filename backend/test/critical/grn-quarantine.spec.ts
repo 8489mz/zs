@@ -175,7 +175,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       purchase_order_item_id bigint, product_id bigint, ordered_qty numeric, received_qty numeric,
       accepted_qty numeric, rejected_qty numeric, rejection_reason text, batch_number text,
       expiry_date date, manufacturing_date date, unit_cost numeric, allocated_landed_cost numeric DEFAULT 0,
-      landed_unit_cost numeric, quarantine_location_id bigint,
+      landed_unit_cost numeric, quarantine_location_id bigint, quarantine_released_qty numeric NOT NULL DEFAULT 0,
       coa_document_id bigint, over_received_qty numeric NOT NULL DEFAULT 0, notes text, created_at timestamptz DEFAULT '2026-10-01');
     CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint,
       movement_type text, qty numeric, before_qty numeric, after_qty numeric, unit_cost numeric, total_cost numeric,

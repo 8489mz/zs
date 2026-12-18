@@ -306,6 +306,19 @@
  * rule as POS. Backend total pin 743 -> 744 (= the edge delta).
  * No new edge, no new pair.
  *
+ * Van pack3 (stock ledger / van guards): delivery-reps->accounting
+ * 112 -> 114: van-transfers.service.ts now imports
+ * AccountingPostingService + AccountingTenantFoundationService so
+ * inter-van acceptance posts its journal through the canonical
+ * writer (insertPostedJournal) instead of moving stock with no
+ * journal — the same two statements other van slices already state
+ * for the same writer. Backend total pin 744 -> 746 (= the edge
+ * delta, no other growth); posting external 97 -> 98 and foundation
+ * external 20 -> 21 (the same two statements). Deliberate new
+ * coupling, not a pure move: the inter-van path now reaches the
+ * canonical journal writer, which is the point of the package.
+ * No new edge, no new pair.
+ *
  * Round 10 A12 (POS out-of-stock smart shelf): new frontend edge
  * pos->inventory 1: PosProductsPanel lazy-imports the inventory
  * SmartReplenishmentModal so an out-of-stock POS search can open the
@@ -351,7 +364,7 @@ const PINNED_BACKEND_EDGES: Record<string, number> = {
   'catalog->inventory': 7,
   'catalog->storefront': 9,
   'contracting->accounting': 21,
-  'delivery-reps->accounting': 112,
+  'delivery-reps->accounting': 114,
   'delivery-reps->cash-drawer': 6,
   'delivery-reps->reports': 1,
   'delivery-reps->sales': 11,
@@ -359,7 +372,7 @@ const PINNED_BACKEND_EDGES: Record<string, number> = {
   'hr->accounting': 29,
   'hr->cash-drawer': 4,
   'import-sales->accounting': 58,
-  'inventory->accounting': 17,
+  'inventory->accounting': 19,
   'inventory->import-sales': 3,
   'maintenance->accounting': 26,
   'manufacturing->accounting': 5,
@@ -453,9 +466,9 @@ const PINNED_FRONTEND_EDGES: Record<string, number> = {
 
 const PINNED_BACKEND_BIDIRECTIONAL_PAIRS: string[] = [];
 const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
-const PINNED_POSTING_EXTERNAL = 97;
-const PINNED_FOUNDATION_EXTERNAL = 20;
-const PINNED_BACKEND_TOTAL = 744;
+const PINNED_POSTING_EXTERNAL = 98;
+const PINNED_FOUNDATION_EXTERNAL = 21;
+const PINNED_BACKEND_TOTAL = 746;
 const PINNED_FRONTEND_TOTAL = 106;
 const BACKEND_TOTAL_FLOOR = 600;
 const FRONTEND_TOTAL_FLOOR = 95;

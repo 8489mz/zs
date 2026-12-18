@@ -5,6 +5,10 @@ import { listRepUsableWarehouseScope, assertWarehouseInRepScope } from '../van-c
 import { queryReservedHoldsGrouped, reservedHoldsFor } from '../van-load-availability.helper';
 import type { ListWarehouseCatalogQuery, ListWarehouseCatalogResult, PreSalesCatalogItem } from './van-pre-sales-types';
 import { collectPackagingUnits, pickDefaultPackagingUnit } from '../../../../common/utils/packaging-units.util';
+import {
+  computeLocationAvailability,
+  computeVanLoadAvailableQty,
+} from '../../../../common/utils/location-stock-ledger';
 
 export class WarehouseCatalogSlice {
   constructor(private readonly db: Kysely<Database>) {}
@@ -213,7 +217,9 @@ export class WarehouseCatalogSlice {
     // Resolve target warehouse location consistently
     const targetWhId = await this.resolveDefaultWarehouseLocationId(tenantId, effectiveWarehouseLocationId, productIds);
 
-    // Query location-specific stock AND unassigned stock for accurate availability matching reserveLocationStock
+    // Source-row stock only: pre-sales availability is what the named
+    // warehouse physically holds. The unassigned pool and any
+    // global-vs-located drift are never counted as warehouse stock.
     const locationStockMap = new Map<number, number>();
     const locationReservedMap = new Map<number, number>();
     if (targetWhId) {
@@ -234,24 +240,6 @@ export class WarehouseCatalogSlice {
       }
     }
 
-    const unassignedStocks = await this.anyDb
-      .selectFrom('product_location_stock')
-      .select([
-        'product_id',
-        sql<number>`cast(coalesce(qty, 0) as numeric)`.as('qty'),
-        sql<number>`cast(coalesce(reserved_qty, 0) as numeric)`.as('reserved_qty'),
-      ])
-      .where('product_id', 'in', productIds)
-      .where('location_id', 'is', null)
-      .where('tenant_id', '=', tenantId)
-      .execute();
-    const unassignedStockMap = new Map<number, number>();
-    const unassignedReservedMap = new Map<number, number>();
-    for (const us of unassignedStocks) {
-      unassignedStockMap.set(Number(us.product_id), Number(us.qty || 0));
-      unassignedReservedMap.set(Number(us.product_id), Number(us.reserved_qty || 0));
-    }
-
     const items: PreSalesCatalogItem[] = rawProducts.map((p: any) => {
       const pid = Number(p.id);
       let stock = 0;
@@ -260,31 +248,27 @@ export class WarehouseCatalogSlice {
 
       const globalStock = Number(p.stock_qty || 0);
       const globalReserved = Number(p.reserved_qty || 0);
-      const globalAvailable = Math.max(0, globalStock - globalReserved);
 
       if (targetWhId) {
         const locQty = locationStockMap.get(pid) ?? 0;
         const locReserved = locationReservedMap.get(pid) ?? 0;
-        const unassignedQty = unassignedStockMap.get(pid) ?? 0;
-        const unassignedReserved = unassignedReservedMap.get(pid) ?? 0;
-
-        // Mirror reserveLocationStock logic exactly:
-        const availableAtLocation = Math.max(0, locQty - locReserved) + Math.max(0, unassignedQty - unassignedReserved);
-        available = Math.min(availableAtLocation, globalAvailable);
-        stock = locQty + unassignedQty;
-        reserved = locReserved + unassignedReserved;
-
-        // If product has global stock but no location rows yet (legacy single-table stock):
-        if (available === 0 && globalAvailable > 0 && locQty === 0 && unassignedQty === 0) {
-          available = globalAvailable;
-          stock = globalStock;
-          reserved = globalReserved;
-        }
-      } else {
-        stock = globalStock;
-        reserved = globalReserved;
-        available = globalAvailable;
+        available = computeVanLoadAvailableQty(
+          computeLocationAvailability({
+            locationQty: locQty,
+            locationReserved: locReserved,
+            unassignedQty: 0,
+            unassignedReserved: 0,
+            globalStock,
+            globalReserved,
+            poolExcluded: true,
+          }),
+        );
+        stock = locQty;
+        reserved = locReserved;
       }
+      // No resolved source warehouse: nothing is loadable/bookable
+      // from a warehouse that does not exist — the global counter
+      // alone is not warehouse stock, so all three figures stay 0.
 
       const retail = Number(p.retail_price || 0);
       const credit = p.credit_price != null && Number(p.credit_price) > 0 ? Number(p.credit_price) : retail;

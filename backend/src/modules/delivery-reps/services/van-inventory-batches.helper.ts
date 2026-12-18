@@ -457,3 +457,165 @@ export async function restoreReturnedInventoryBatches(
   }
   if (remaining > 0) throw new AppError('كمية المرتجع تتجاوز التشغيلة المباعة', 'INVENTORY_BATCH_RETURN_EXCEEDED', 422);
 }
+
+/**
+ * Van-load batch-cover gate (trip-open-load call sites only; unload /
+ * settlement / inter-van moves keep the soft move). The batch moves
+ * return how much actually travelled; the load caller must pass that
+ * total here instead of ignoring it. A batch-tracked product whose
+ * source batch cover is below the load quantity is REFUSED
+ * (VAN_LOAD_BATCH_SHORTFALL) — loading pooled quantity onto the van
+ * with no batch rows behind it would strand the rep at sale time,
+ * where FEFO fails closed.
+ *
+ * Narrow legacy exception: the shortfall may load when the product
+ * has pooled (no-batch-number) purchase receipts at the source
+ * covering the shortfall AND the physical pooled balance at the
+ * source (location stock before the load minus batch quantities at
+ * the source) still covers it — receipts alone could have been sold
+ * long ago, physical balance alone could be an unexplained ledger
+ * gap. Exception use is audit-logged in the same transaction.
+ * Throws inside the load transaction, so a refusal rolls the whole
+ * load back (stock legs and batch moves included).
+ */
+export async function assertVanLoadBatchCover(
+  trx: Kysely<Database>,
+  scope: Scope,
+  input: {
+    productId: number;
+    qty: number;
+    movedQty: number;
+    fromLocationId: number;
+    toLocationId: number;
+  },
+): Promise<{ shortfall: number; pooledException: boolean }> {
+  const qty = Number(Number(input.qty || 0).toFixed(3));
+  const moved = Number(Number(input.movedQty || 0).toFixed(3));
+  if (qty <= 0 || input.fromLocationId === input.toLocationId) return { shortfall: 0, pooledException: false };
+  const shortfall = Number((qty - moved).toFixed(3));
+  if (shortfall <= 0) return { shortfall: 0, pooledException: false };
+
+  const tracked = await isBatchTrackedForVanLoad(trx, scope, input.productId);
+  if (!tracked) return { shortfall: 0, pooledException: false };
+
+  const pooledReceiptQty = await pooledReceiptQtyAtSource(trx, scope, input.productId, input.fromLocationId);
+  const physicalPooledQty = await physicalPooledQtyAtSource(trx, scope, input);
+  if (pooledReceiptQty + 1e-7 >= shortfall && physicalPooledQty + 1e-7 >= shortfall) {
+    if (await tableExists(trx, 'audit_logs')) {
+      await trx
+        .insertInto('audit_logs')
+        .values({
+          tenant_id: scope.tenantId,
+          account_id: scope.accountId,
+          action: 'تحميل سيارة توزيع باستثناء رصيد مجمع بدون تشغيلة',
+          details: JSON.stringify({
+            productId: input.productId,
+            loadQty: qty,
+            batchMovedQty: moved,
+            shortfall,
+            pooledReceiptQty,
+            physicalPooledQty,
+            fromLocationId: input.fromLocationId,
+            toLocationId: input.toLocationId,
+          }),
+          event_code: 'VAN_LOAD_POOLED_BATCH_EXCEPTION',
+          target_tenant_id: null,
+          created_by: null,
+        })
+        .execute();
+    }
+    return { shortfall, pooledException: true };
+  }
+
+  throw new AppError(
+    `رصيد التشغيلات في المستودع المصدر لا يكفي لتحميل الصنف #${input.productId}: المطلوب ${qty}، المتاح بتشغيلات سارية ${moved}، العجز ${shortfall} بلا استلامات مجمعة بدون رقم تشغيلة تغطيه في المصدر`,
+    'VAN_LOAD_BATCH_SHORTFALL',
+    422,
+  );
+}
+
+async function isBatchTrackedForVanLoad(trx: Trx, scope: Scope, productId: number): Promise<boolean> {
+  if (await tableExists(trx, 'pharmacy_drugs')) {
+    const drug = await trx
+      .selectFrom('pharmacy_drugs')
+      .select('id')
+      .where('product_id', '=', productId)
+      .where('tenant_id', '=', scope.tenantId)
+      .executeTakeFirst();
+    if (drug) return true;
+  }
+  for (const table of ['pharmacy_batches', 'inventory_batches'] as const) {
+    if (!(await tableExists(trx, table))) continue;
+    const row = await trx
+      .selectFrom(table)
+      .select('id')
+      .where('product_id', '=', productId)
+      .where('tenant_id', '=', scope.tenantId)
+      .limit(1)
+      .executeTakeFirst();
+    if (row) return true;
+  }
+  return false;
+}
+
+/**
+ * Pooled receipts = non-cancelled purchase-bill lines for the product
+ * with no batch number, received at the source location (the line's
+ * location, falling back to the bill's). Base quantity is
+ * qty * unit_multiplier. GRN-only pooled receipts are not counted:
+ * a GRN line that later bills would double-count, so the exception
+ * stays narrow and fail-closed for GRN-only stock.
+ */
+async function pooledReceiptQtyAtSource(
+  trx: Trx,
+  scope: Scope,
+  productId: number,
+  fromLocationId: number,
+): Promise<number> {
+  if (!(await tableExists(trx, 'purchase_items')) || !(await tableExists(trx, 'purchases'))) return 0;
+  const row = await sql<{ qty: string | number | null }>`
+    SELECT COALESCE(SUM(pi.qty * COALESCE(pi.unit_multiplier, 1)), 0) AS qty
+    FROM purchase_items pi
+    JOIN purchases p ON p.id = pi.purchase_id AND p.tenant_id = pi.tenant_id
+    WHERE pi.tenant_id = ${scope.tenantId}
+      AND pi.product_id = ${productId}
+      AND (pi.batch_number IS NULL OR btrim(pi.batch_number) = '')
+      AND COALESCE(pi.location_id, p.location_id) = ${fromLocationId}
+      AND p.status <> 'cancelled'
+      AND p.cancelled_at IS NULL
+  `.execute(trx);
+  return Number(Number(row.rows?.[0]?.qty || 0).toFixed(3));
+}
+
+/**
+ * Physical pooled balance at the source before this load: the caller
+ * has already moved stock out (-qty) and moved `movedQty` of batches,
+ * so pre-load location stock = current + qty and pre-load batch
+ * quantity at the source = current batch sum + movedQty.
+ */
+async function physicalPooledQtyAtSource(
+  trx: Trx,
+  scope: Scope,
+  input: { productId: number; qty: number; movedQty: number; fromLocationId: number },
+): Promise<number> {
+  let locationQty = 0;
+  if (await tableExists(trx, 'product_location_stock')) {
+    const row = await sql<{ qty: string | number | null }>`
+      SELECT COALESCE(SUM(qty), 0) AS qty FROM product_location_stock
+      WHERE tenant_id = ${scope.tenantId} AND product_id = ${input.productId} AND location_id = ${input.fromLocationId}
+    `.execute(trx);
+    locationQty = Number(row.rows?.[0]?.qty || 0);
+  }
+  let batchQty = 0;
+  for (const table of ['pharmacy_batches', 'inventory_batches'] as const) {
+    if (!(await tableExists(trx, table))) continue;
+    const row = await sql<{ qty: string | number | null }>`
+      SELECT COALESCE(SUM(GREATEST(quantity, 0)), 0) AS qty FROM ${sql.table(table)}
+      WHERE tenant_id = ${scope.tenantId} AND product_id = ${input.productId} AND location_id = ${input.fromLocationId}
+    `.execute(trx);
+    batchQty += Number(row.rows?.[0]?.qty || 0);
+  }
+  const preLoadLocationQty = locationQty + Number(input.qty || 0);
+  const preLoadBatchQty = batchQty + Number(input.movedQty || 0);
+  return Number((preLoadLocationQty - preLoadBatchQty).toFixed(3));
+}

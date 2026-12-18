@@ -21,6 +21,7 @@ import { InventoryAdjustmentDto } from '../dto/inventory-adjustment.dto';
 import { InventoryCountService } from './inventory-count.service';
 import { dispatchTrackedStock } from '../helpers/stock-transfer-trace.helper';
 import { recordTrackedStockIncrease } from '../helpers/tracked-stock-increase.helper';
+import { resolveBatchLedger } from '../helpers/inventory-tracked-stock.helper';
 import { InventoryScopeService } from './inventory-scope.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
@@ -102,30 +103,18 @@ export class InventoryAdjustmentService {
         .forUpdate()
         .executeTakeFirst();
       if (!product) throw new AppError('Product not found', 'PRODUCT_NOT_FOUND', 404);
-      const [serialRecord, batchRecord, drugRecord] = await Promise.all([
-        trx
-          .selectFrom('product_serials')
-          .select('id')
-          .where('tenant_id', '=', scope.tenantId)
-          .where('product_id', '=', payload.productId)
-          .limit(1)
-          .executeTakeFirst(),
-        trx
-          .selectFrom('pharmacy_batches')
-          .select('id')
-          .where('tenant_id', '=', scope.tenantId)
-          .where('product_id', '=', payload.productId)
-          .limit(1)
-          .executeTakeFirst(),
-        trx
-          .selectFrom('pharmacy_drugs')
-          .select('id')
-          .where('tenant_id', '=', scope.tenantId)
-          .where('product_id', '=', payload.productId)
-          .limit(1)
-          .executeTakeFirst(),
-      ]);
-      const tracked = Boolean(product.track_serials || serialRecord || batchRecord || drugRecord);
+      const serialRecord = await trx
+        .selectFrom('product_serials')
+        .select('id')
+        .where('tenant_id', '=', scope.tenantId)
+        .where('product_id', '=', payload.productId)
+        .limit(1)
+        .executeTakeFirst();
+      // One precedence resolver (pharmacy wins) so generic
+      // inventory_batches products are tracked here exactly as the
+      // count/increase/dispatch helpers see them.
+      const batchLedger = await resolveBatchLedger(trx, scope, Number(payload.productId));
+      const tracked = Boolean(product.track_serials || serialRecord || batchLedger);
       if (!tracked && (payload.serials?.length || payload.batchAllocations?.length)) {
         throw new AppError('الصنف غير متتبع؛ لا تقبل بيانات سيريال أو تشغيلة', 'ADJUSTMENT_UNEXPECTED_TRACE', 400);
       }

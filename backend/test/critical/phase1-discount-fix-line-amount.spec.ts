@@ -208,7 +208,7 @@ function main(): void {
   // 2. The module-boundary pins do not move (frontend-only behaviour fix + one static spec).
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 744;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 746;'),
     'module-boundary must still pin the backend total 738',
   );
   assert.ok(
@@ -267,7 +267,7 @@ function main(): void {
     'the F1b entry must carry the in-place correction pointing at the new entry',
   );
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY/g) || []).length;
+  const guardCount = (guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the discount-fix INV exactly once');
 
   // 4. Wiring: both critical lists carry the same specs in identical order, this spec last.
@@ -420,7 +420,7 @@ function main(): void {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY/g)'),
+      src.includes('guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g)'),
       `${label} spec guard assertion must re-pin to the discount-fix INV`,
     );
   }

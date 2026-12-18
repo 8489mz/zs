@@ -226,9 +226,12 @@ const serviceRequirements = [
   // internally) and its count path through setScopedStockQty. The
   // requirement keeps its intent (the count service must integrate
   // with the ledger) with the writer token in place of the direct one.
+  // Pack3 P1-19: the count path posts the SIGNED delta through
+  // applyStockDelta (a global-gated setter refused negative-balance
+  // corrections), so the count token follows the real call.
   [
     'src/modules/inventory/services/inventory-count.service.ts',
-    ['recordStockMovement', 'setScopedStockQty', 'previewAssignedLocationStockQty'],
+    ['recordStockMovement', 'applyStockDelta', 'previewAssignedLocationStockQty'],
   ],
   ['src/modules/inventory/services/inventory-transfer.service.ts', ['applyStockDelta']],
   ['src/modules/settings/services/settings-import.service.ts', ['applyStockDelta']],

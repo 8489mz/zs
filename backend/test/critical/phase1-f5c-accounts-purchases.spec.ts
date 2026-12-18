@@ -214,7 +214,7 @@ async function main(): Promise<void> {
   // gone); the import-layer baseline stays 152.
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 744;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 746;'),
     'module-boundary must still pin the backend total 738',
   );
   assert.ok(
@@ -274,7 +274,7 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-F5D-MAINTENANCE-PRODUCTS-DECOUPLED/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the F5c INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY/g) || []).length;
+  const guardCount = (guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the F5c INV exactly once');
 
   // 4. Wiring: both critical lists carry the same specs in identical order, the F5d spec last.
@@ -358,7 +358,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY/g)'),
+      src.includes('guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g)'),
       `${label} spec guard assertion must re-pin to the F5c INV`,
     );
   }

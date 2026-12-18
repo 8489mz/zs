@@ -40,10 +40,16 @@ WHAT THIS PINS, driving the REAL InventoryTransferService on PGlite:
 - unassigned link (fromLocationId -1): exactly ONE stock_assign row
   (reference location_assign, reference_id = the destination location),
   no send row — the unassigned deduct stays a row-less delta by design.
+  Package 3: the source is an EXPLICIT pool balance row; a global-only
+  discrepancy is drift, never minted pool units, so linking drift
+  alone refuses INSUFFICIENT_STOCK with nothing written.
 - rollback: a create whose second item is short rejects and leaves NO
   rows and NO transfer header (the whole transaction rolls back).
 - source pins: zero direct insertInto('stock_movements') lines left in the
-  service, 15 recordStockMovement call sites; wiring 358.
+  service, 13 recordStockMovement call sites (Package 3 unified the two
+  category-bulk routes into one shared send+receive leg pair, so their
+  four duplicated writer sites became two — blocks 8 and 11 pin both
+  routes' rows unchanged); wiring 358.
 */
 
 import 'reflect-metadata';
@@ -112,6 +118,22 @@ async function seedUnassigned(db: Kysely<Database>, id: number, qty: number, cos
   await sql`INSERT INTO products (id, tenant_id, account_id, name, stock_qty, reserved_qty, cost_price, is_active, track_serials, category_id) VALUES (${id}, 't1', 'a1', ${`Product ${id}`}, ${qty}, 0, ${cost}, true, false, null)`.execute(
     db,
   );
+  // Package 3: explicit pool source stock (location/branch NULL row).
+  // The old fixture relied on the ledger minting the global-minus-
+  // located discrepancy into the pool on first touch; that silent
+  // correction is gone, so the pool units must exist explicitly.
+  await sql`INSERT INTO product_location_stock (tenant_id, account_id, product_id, branch_id, location_id, qty, reserved_qty) VALUES ('t1', 'a1', ${id}, null, null, ${qty}, 0)`.execute(
+    db,
+  );
+}
+
+async function poolQty(db: Kysely<Database>, productId: number): Promise<number> {
+  const row = await sql<{
+    qty: string | null;
+  }>`SELECT qty FROM product_location_stock WHERE product_id = ${productId} AND location_id IS NULL AND branch_id IS NULL`.execute(
+    db,
+  );
+  return row.rows.length ? Number(row.rows[0].qty) : 0;
 }
 
 async function makeTransfer(
@@ -558,7 +580,25 @@ async function main(): Promise<void> {
     assert.equal(mov10[0].branch_id, 2);
     assert.equal(mov10[0].location_id, 2);
     assert.equal(await locationQty(db, 10, 2), 10);
+    assert.equal(await poolQty(db, 10), 90, 'explicit pool source drained by exactly the linked qty');
     assert.equal(await globalQty(db, 10), 100);
+
+    // 10b. Drift alone is not linkable stock: global 100 with NO pool
+    // row (pure discrepancy) refuses deliberately and writes nothing —
+    // the pool is never minted from drift (Package 3).
+    await sql`INSERT INTO products (id, tenant_id, account_id, name, stock_qty, reserved_qty, cost_price, is_active, track_serials, category_id) VALUES (14, 't1', 'a1', 'Product 14', 100, 0, 10, true, false, null)`.execute(
+      db,
+    );
+    await assert.rejects(
+      service.internalTransferProducts(
+        { items: [{ productId: 14, qty: 10 }], fromLocationId: -1, toLocationId: 2 },
+        AUTH,
+      ),
+      /INSUFFICIENT_STOCK/,
+    );
+    assert.equal((await productMovements(db, 14)).length, 0);
+    assert.equal(await locationQty(db, 14, 2), 0);
+    assert.equal(await globalQty(db, 14), 100);
     console.log('  block 10 (unassigned link) passed');
 
     // 11. internalTransferCategory: send + receive rows, balances moved.
@@ -608,8 +648,10 @@ async function main(): Promise<void> {
     console.log('  block 12 (rollback) passed');
 
     // 13. Source pins: no direct stock_movements insert left in the
-    // transfer service; exactly 15 writer call sites (one per migrated
-    // row); wiring 358 in both critical lists, identical order.
+    // transfer service; exactly 13 writer call sites (15 migrated rows
+    // minus the two duplicated category-bulk legs Package 3 unified
+    // into one shared pair — blocks 8/11 above pin both routes);
+    // wiring 358 in both critical lists, identical order.
     const serviceSrc = fs.readFileSync(
       resolve(__dirname, '../../src/modules/inventory/services/inventory-transfer.service.ts'),
       'utf8',
@@ -617,7 +659,7 @@ async function main(): Promise<void> {
     const directInserts = serviceSrc.split('\n').filter((line) => line.includes("insertInto('stock_movements')"));
     assert.equal(directInserts.length, 0, `direct inserts left: ${directInserts.join(' | ')}`);
     const writerCalls = serviceSrc.split('\n').filter((line) => /await recordStockMovement\(/.test(line));
-    assert.equal(writerCalls.length, 15, `writer call sites: ${writerCalls.length}, expected 15`);
+    assert.equal(writerCalls.length, 13, `writer call sites: ${writerCalls.length}, expected 13`);
     assert.ok(
       serviceSrc.includes("import { recordStockMovement } from '../../../common/utils/stock-movement-writer'"),
       'service imports the writer',

@@ -115,6 +115,27 @@ export class QualityAssuranceService {
     const scope = requireTenantScope(auth);
     const tenantId = scope.tenantId;
 
+    // P1-25: an inspection cannot accept (or reject) more than it
+    // inspected — accepted > inspected previously flowed straight
+    // into the quarantine release quantity.
+    const inspectedQty = Number(dto.inspectedQty);
+    const acceptedQty = Number(dto.acceptedQty);
+    const rejectedQty = Number(dto.rejectedQty);
+    if (
+      !Number.isFinite(inspectedQty) ||
+      inspectedQty <= 0 ||
+      !Number.isFinite(acceptedQty) ||
+      acceptedQty < 0 ||
+      !Number.isFinite(rejectedQty) ||
+      rejectedQty < 0 ||
+      acceptedQty > inspectedQty ||
+      rejectedQty > inspectedQty
+    ) {
+      throw new BadRequestException(
+        `كميات الفحص غير صالحة: المفحوص ${dto.inspectedQty}، المقبول ${dto.acceptedQty}، المرفوض ${dto.rejectedQty} — لا يمكن قبول أو رفض أكثر مما تم فحصه`,
+      );
+    }
+
     // Fetch QC Point if provided to evaluate against criteria
     let criteria = {
       testType: 'pass_fail' as any,
@@ -150,6 +171,7 @@ export class QualityAssuranceService {
 
     const inspectionId = `qci_${randomUUID()}`;
     let autoNcrNumber: string | null = null;
+    let releasedQty = 0;
 
     await this.db.transaction().execute(async (trx: any) => {
       await trx
@@ -178,11 +200,14 @@ export class QualityAssuranceService {
       // same transaction — the inspection and the release commit
       // together or not at all. A failed inspection releases nothing:
       // the rejected quantity stays quarantined for disposition
-      // (scrap / return to vendor). A reference that names no
-      // quarantined GRN line is a no-op, so every other inspection
-      // (work orders, deliveries, ad-hoc) behaves exactly as before.
+      // (scrap / return to vendor). P1-25: a goods-receipt reference
+      // that resolves to no quarantined line now THROWS instead of
+      // silently recording an inspection that released nothing —
+      // the inspector named a receipt, so an unresolved reference
+      // is a wrong receipt/product, not a no-op. Other inspection
+      // types (work orders, deliveries, ad-hoc) are unchanged.
       if (dto.referenceDocType === 'goods_receipt' && evalResult.status !== 'failed' && Number(dto.acceptedQty) > 0) {
-        await this.releaseQuarantinedReceipt(trx, tenantId, scope.accountId, Number(auth.userId), dto);
+        releasedQty = await this.releaseQuarantinedReceipt(trx, tenantId, scope.accountId, Number(auth.userId), dto);
       }
 
       // Trigger NCR if inspection failed or rejected > 0
@@ -224,29 +249,36 @@ export class QualityAssuranceService {
       status: evalResult.status,
       reason: evalResult.reason,
       autoNcrNumber,
+      releasedQty,
     };
   }
 
   /**
-   * INV-GRN-REAL-QUARANTINE: release the QA-approved quantity of a
-   * quarantined receipt line into the receipt's own warehouse.
+   * INV-GRN-REAL-QUARANTINE + P1-25: release the QA-approved
+   * quantity of a quarantined receipt line into the receipt's own
+   * warehouse, capped by what has NOT already been released.
    *
    * The inspector types the receipt number in the modal (or the GRN
    * line id), so the reference resolves two ways: a numeric line id,
-   * or a goods_receipt_notes doc_no. Only lines of this product that
-   * actually carry a quarantine_location_id move; anything else is a
-   * no-op and the inspection proceeds unchanged.
+   * or a goods_receipt_notes doc_no. An unresolved reference throws
+   * (P1-25) — recording a passed inspection that released nothing
+   * hid wrong-receipt/wrong-product mistakes.
    *
-   * Fail-closed, in the caller's transaction: a missing quarantine
-   * location, a missing target warehouse, an approved quantity above
-   * the quarantined lines, or insufficient quarantined stock all
-   * throw, rolling back the inspection insert too — no partial move
-   * and no inspection recorded for a release that never happened.
-   * No journal posts here: the GRN receipt already posted Dr 1140 /
-   * Cr 2125 for the full accepted value, and the move is location
-   * only, so both legs reuse the classified location-only transfer
-   * types (a new type would throw in the WAC flow engine's
-   * stockMovementGlobalDelta) with reason 'quarantine_release'.
+   * Fail-closed, in the caller's transaction, all validated BEFORE
+   * any stock moves: GRN lines are locked FOR UPDATE (two concurrent
+   * inspections serialise on them), the GRN must be posted, the
+   * source must really be a quarantine location, the target must be
+   * an active sellable warehouse, and the release is capped per line
+   * at accepted_qty - quarantine_released_qty (migration 0363),
+   * incremented in this same transaction — a repeat inspection can
+   * no longer release (steal) the same quantity twice. A line with
+   * a batch_number moves its batch quantity quarantine -> target in
+   * the same transaction and fails closed when the batch row is
+   * missing or short. No journal posts here: the GRN receipt already
+   * posted Dr 1140 / Cr 2125 for the full accepted value, and the
+   * move is location only, so both legs reuse the classified
+   * location-only transfer types with reason 'quarantine_release'.
+   * Returns the total released quantity.
    */
   private async releaseQuarantinedReceipt(
     trx: any,
@@ -254,10 +286,19 @@ export class QualityAssuranceService {
     accountId: string,
     userId: number,
     dto: CreateQCInspectionDto,
-  ): Promise<void> {
+  ): Promise<number> {
     const reference = String(dto.referenceDocId || '').trim();
-    if (!reference) return;
+    if (!reference) {
+      throw new BadRequestException(
+        'فحص إذن الاستلام يتطلب رقم إذن الاستلام أو رقم سطر الحجر للإفراج عن الكمية المحجوزة.',
+      );
+    }
+    const productId = Number(dto.productId);
+    const round4 = (value: number) => Number(value.toFixed(4));
 
+    // Resolve + lock the quarantined lines. Lock order: GRN header,
+    // then its lines, then product/batches/stock below — the same
+    // header-first order postGoodsReceipt uses.
     let lines: any[] = [];
     if (/^\d+$/.test(reference)) {
       lines = await trx
@@ -265,8 +306,9 @@ export class QualityAssuranceService {
         .selectAll()
         .where('id', '=', Number(reference))
         .where('tenant_id', '=', tenantId)
-        .where('product_id', '=', Number(dto.productId))
+        .where('product_id', '=', productId)
         .where('quarantine_location_id', 'is not', null)
+        .forUpdate()
         .execute();
     }
     if (lines.length === 0) {
@@ -275,49 +317,90 @@ export class QualityAssuranceService {
         .select('id')
         .where('doc_no', '=', reference)
         .where('tenant_id', '=', tenantId)
+        .forUpdate()
         .executeTakeFirst();
-      if (!grn) return;
+      if (!grn) {
+        throw new NotFoundException(`إذن الاستلام "${reference}" غير موجود؛ تعذر إفراج أي كمية محجوزة لهذا الفحص.`);
+      }
       lines = await trx
         .selectFrom('goods_receipt_lines')
         .selectAll()
         .where('grn_id', '=', Number(grn.id))
         .where('tenant_id', '=', tenantId)
-        .where('product_id', '=', Number(dto.productId))
+        .where('product_id', '=', productId)
         .where('quarantine_location_id', 'is not', null)
         .orderBy('id', 'asc')
+        .forUpdate()
         .execute();
     }
-    if (lines.length === 0) return;
+    if (lines.length === 0) {
+      throw new NotFoundException(
+        `لا توجد سطور حجر صحي للصنف رقم ${productId} في إذن الاستلام "${reference}"؛ تعذر إفراج الكمية المقبولة.`,
+      );
+    }
 
-    // Phase 1 A9 (INV-PHASE1-A9-REMAINING-WRITER): book digits resolve
-    // once per release (the tenant is constant across the loop) for the
-    // row-writer's per-leg total.
-    const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
-    let remaining = Number(dto.acceptedQty);
+    // Phase 1: validate everything and plan the per-line releases
+    // before moving a single unit.
+    const requested = Number(dto.acceptedQty);
+    const totalReleasable = round4(
+      lines.reduce(
+        (sum, line) => sum + Math.max(0, Number(line.accepted_qty || 0) - Number(line.quarantine_released_qty || 0)),
+        0,
+      ),
+    );
+    if (requested > totalReleasable + 0.00005) {
+      throw new BadRequestException(
+        `الكمية المقبولة في الفحص (${dto.acceptedQty}) تتجاوز المتبقي المحجوز صحياً لهذا الصنف (${totalReleasable}) بعد خصم ما أُفرج عنه سابقاً؛ لا يمكن إفراج نفس الكمية مرتين.`,
+      );
+    }
+
+    type ReleasePlan = {
+      line: any;
+      releaseQty: number;
+      grn: any;
+      quarantineLocation: any;
+      targetLocation: any;
+    };
+    const plans: ReleasePlan[] = [];
+    let remaining = requested;
     for (const line of lines) {
       if (remaining <= 0) break;
-      const releaseQty = Math.min(remaining, Number(line.accepted_qty || 0));
+      const releasable = round4(
+        Math.max(0, Number(line.accepted_qty || 0) - Number(line.quarantine_released_qty || 0)),
+      );
+      const releaseQty = Math.min(remaining, releasable);
       if (releaseQty <= 0) continue;
       const quarantineLocationId = Number(line.quarantine_location_id);
       const grn = await trx
         .selectFrom('goods_receipt_notes')
-        .select(['id', 'doc_no', 'location_id'])
+        .select(['id', 'doc_no', 'location_id', 'status'])
         .where('id', '=', Number(line.grn_id))
         .where('tenant_id', '=', tenantId)
+        .forUpdate()
         .executeTakeFirst();
       if (!grn) throw new NotFoundException(`إذن الاستلام المرتبط بسطر الحجر رقم ${line.id} غير موجود.`);
+      if (String(grn.status || '') !== 'posted') {
+        throw new BadRequestException(
+          `إذن الاستلام ${grn.doc_no} غير مرحّل (الحالة: ${grn.status})؛ لا يمكن الإفراج عن كمية محجوزة قبل ترحيل الاستلام.`,
+        );
+      }
       const targetLocationId = Number(grn.location_id);
       const quarantineLocation = await trx
         .selectFrom('stock_locations')
-        .select(['id', 'branch_id'])
+        .select(['id', 'branch_id', 'location_type', 'is_active'])
         .where('id', '=', quarantineLocationId)
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
       if (!quarantineLocation)
         throw new NotFoundException(`مكان الحجر رقم ${quarantineLocationId} غير موجود؛ تعذر إفراج الكمية المحجوزة.`);
+      if (String(quarantineLocation.location_type || '') !== 'quarantine') {
+        throw new BadRequestException(
+          `مكان مصدر سطر الحجر رقم ${line.id} ليس مخزن حجر صحي (النوع: ${quarantineLocation.location_type})؛ أوقف الإفراج قبل نقل مخزون عادي باسم الحجر.`,
+        );
+      }
       const targetLocation = await trx
         .selectFrom('stock_locations')
-        .select(['id', 'branch_id'])
+        .select(['id', 'branch_id', 'location_type', 'is_active'])
         .where('id', '=', targetLocationId)
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
@@ -325,18 +408,73 @@ export class QualityAssuranceService {
         throw new NotFoundException(
           `مخزن الاستلام المستهدف رقم ${targetLocationId} غير موجود؛ تعذر إفراج الكمية المحجوزة.`,
         );
+      if (
+        targetLocation.is_active === false ||
+        ['damaged', 'in_transit', 'quarantine', 'van_stock'].includes(String(targetLocation.location_type || ''))
+      ) {
+        throw new BadRequestException(
+          `مخزن الاستلام المستهدف رقم ${targetLocationId} غير نشط أو غير قابل للبيع (النوع: ${targetLocation.location_type})؛ لا يمكن إفراج الكمية المحجوزة إليه.`,
+        );
+      }
+      if (targetLocationId === quarantineLocationId) {
+        throw new BadRequestException('مخزن الاستلام المستهدف هو نفسه مكان الحجر؛ لا يوجد إفراج فعلي.');
+      }
+      plans.push({ line, releaseQty, grn, quarantineLocation, targetLocation });
+      remaining = round4(remaining - releaseQty);
+    }
+    if (remaining > 0 || plans.length === 0) {
+      throw new BadRequestException(
+        `الكمية المقبولة في الفحص (${dto.acceptedQty}) تتجاوز المتبقي المحجوز صحياً لهذا الصنف (${totalReleasable})؛ راجع سطور الحجر قبل الاعتماد.`,
+      );
+    }
+
+    // Canonical stock lock order: product before location stock and
+    // batches (the relocation writer re-locks in its own order).
+    await trx
+      .selectFrom('products')
+      .select('id')
+      .where('id', '=', productId)
+      .where('tenant_id', '=', tenantId)
+      .forUpdate()
+      .executeTakeFirst();
+
+    // Phase 1 A9 (INV-PHASE1-A9-REMAINING-WRITER): book digits resolve
+    // once per release for the row-writer's per-leg total.
+    const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
+    let releasedTotal = 0;
+    for (const plan of plans) {
+      const { line, releaseQty, grn, quarantineLocation, targetLocation } = plan;
+      const quarantineLocationId = Number(line.quarantine_location_id);
+      const targetLocationId = Number(grn.location_id);
+
+      // Batch quantity moves with the release, fail-closed: a line
+      // that names a batch must find that batch at quarantine with
+      // enough quantity, in the ledger its product belongs to
+      // (drug-linked -> pharmacy_batches, else inventory_batches,
+      // the same routing postGoodsReceipt uses).
+      const batchNumber = String(line.batch_number || '').trim();
+      if (batchNumber) {
+        await this.moveQuarantineBatch(trx, {
+          tenantId,
+          accountId,
+          productId,
+          batchNumber,
+          releaseQty,
+          fromLocationId: quarantineLocationId,
+          toLocationId: targetLocationId,
+          lineId: Number(line.id),
+        });
+      }
+
       const fromBranchId = quarantineLocation.branch_id != null ? Number(quarantineLocation.branch_id) : null;
       const toBranchId = targetLocation.branch_id != null ? Number(targetLocation.branch_id) : null;
       const unitCost = line.landed_unit_cost != null ? Number(line.landed_unit_cost) : Number(line.unit_cost || 0);
-      // Phase 1 A9: the quarantine release goes through the row-writer's
-      // relocation mode — one ledger move, two rows (transfer_send /
-      // transfer_receive, the classified location-only transfer types
-      // the WAC flow engine expects, reason 'quarantine_release').
-      // The .toFixed(6) total spelling retires here (A5 decision:
-      // 0.333 x 3 books 1.00 at book digits); the writer computes
+      // Phase 1 A9: relocation mode — one ledger move, two rows
+      // (transfer_send / transfer_receive, reason
+      // 'quarantine_release'); the writer computes
       // roundMoney(releaseQty * unitCost, moneyDigits) per leg.
       await recordStockRelocation(trx, {
-        productId: Number(dto.productId),
+        productId,
         qty: releaseQty,
         fromBranchId,
         fromLocationId: quarantineLocationId,
@@ -352,13 +490,134 @@ export class QualityAssuranceService {
         moneyDigits,
         createdBy: userId,
       });
-      remaining = Number((remaining - releaseQty).toFixed(3));
+
+      // The cap memory, incremented in this transaction under the
+      // line lock; the WHERE re-asserts the cap at the database.
+      const updated = await trx
+        .updateTable('goods_receipt_lines')
+        .set({
+          quarantine_released_qty: sql`quarantine_released_qty + ${releaseQty}`,
+        })
+        .where('id', '=', Number(line.id))
+        .where('tenant_id', '=', tenantId)
+        .where(sql<boolean>`quarantine_released_qty + ${releaseQty} <= accepted_qty`)
+        .returning('id')
+        .execute();
+      if (updated.length !== 1) {
+        throw new BadRequestException(
+          `تعذر تسجيل إفراج سطر الحجر رقم ${line.id} لأن الكمية تتجاوز المقبول في السطر؛ أُلغي الإفراج بالكامل.`,
+        );
+      }
+      releasedTotal = round4(releasedTotal + releaseQty);
     }
-    if (remaining > 0) {
+    return releasedTotal;
+  }
+
+  /**
+   * Move batch quantity quarantine -> target for one release line.
+   * Source rows are locked and summed (duplicate batch rows at one
+   * location are deducted in id order); a missing or short batch
+   * throws, rolling back the whole inspection. The target merges
+   * into an existing same-batch/same-expiry row or inserts a copy
+   * of the source row's identity at the target location.
+   */
+  private async moveQuarantineBatch(
+    trx: any,
+    args: {
+      tenantId: string;
+      accountId: string;
+      productId: number;
+      batchNumber: string;
+      releaseQty: number;
+      fromLocationId: number;
+      toLocationId: number;
+      lineId: number;
+    },
+  ): Promise<void> {
+    const drug = await trx
+      .selectFrom('pharmacy_drugs')
+      .select('id')
+      .where('tenant_id', '=', args.tenantId)
+      .where('product_id', '=', args.productId)
+      .executeTakeFirst();
+    const table = drug ? 'pharmacy_batches' : 'inventory_batches';
+    const sourceRows = await trx
+      .selectFrom(table)
+      .selectAll()
+      .where('tenant_id', '=', args.tenantId)
+      .where('product_id', '=', args.productId)
+      .where('batch_number', '=', args.batchNumber)
+      .where('location_id', '=', args.fromLocationId)
+      .orderBy('id', 'asc')
+      .forUpdate()
+      .execute();
+    const available = sourceRows.reduce((sum: number, row: any) => sum + Number(row.quantity || 0), 0);
+    if (sourceRows.length === 0 || available + 0.00005 < args.releaseQty) {
       throw new BadRequestException(
-        `الكمية المقبولة في الفحص (${dto.acceptedQty}) تتجاوز الكمية المحجوزة صحياً لهذا الصنف في إذن الاستلام؛ راجع سطور الحجر قبل الاعتماد.`,
+        `تشغيلة "${args.batchNumber}" لسطر الحجر رقم ${args.lineId} غير موجودة في مكان الحجر بكمية كافية (المتاح ${available}، المطلوب إفراجه ${args.releaseQty})؛ أُلغي الإفراج بالكامل.`,
       );
     }
+
+    let remaining = args.releaseQty;
+    for (const row of sourceRows) {
+      if (remaining <= 0) break;
+      const deduct = Math.min(remaining, Number(row.quantity || 0));
+      if (deduct <= 0) continue;
+      await trx
+        .updateTable(table)
+        .set({
+          quantity: Number((Number(row.quantity || 0) - deduct).toFixed(3)),
+          updated_at: sql`NOW()`,
+        })
+        .where('id', '=', Number(row.id))
+        .where('tenant_id', '=', args.tenantId)
+        .execute();
+      remaining = Number((remaining - deduct).toFixed(4));
+    }
+
+    const source = sourceRows[0];
+    const sourceExpiry = source.expiry_date ? String(source.expiry_date).slice(0, 10) : null;
+    const targetRows = await trx
+      .selectFrom(table)
+      .selectAll()
+      .where('tenant_id', '=', args.tenantId)
+      .where('product_id', '=', args.productId)
+      .where('batch_number', '=', args.batchNumber)
+      .where('location_id', '=', args.toLocationId)
+      .orderBy('id', 'asc')
+      .forUpdate()
+      .execute();
+    const mergeTarget = targetRows.find(
+      (row: any) => (row.expiry_date ? String(row.expiry_date).slice(0, 10) : null) === sourceExpiry,
+    );
+    if (mergeTarget) {
+      await trx
+        .updateTable(table)
+        .set({
+          quantity: Number((Number(mergeTarget.quantity || 0) + args.releaseQty).toFixed(3)),
+          status: 'active',
+          updated_at: sql`NOW()`,
+        })
+        .where('id', '=', Number(mergeTarget.id))
+        .where('tenant_id', '=', args.tenantId)
+        .execute();
+      return;
+    }
+    const insertRow: Record<string, any> = {
+      tenant_id: args.tenantId,
+      account_id: source.account_id || args.accountId,
+      product_id: args.productId,
+      batch_number: args.batchNumber,
+      expiry_date: source.expiry_date ?? null,
+      quantity: args.releaseQty,
+      unit_cost: source.unit_cost ?? 0,
+      location_id: args.toLocationId,
+      supplier_name: source.supplier_name ?? null,
+      status: 'active',
+      notes: source.notes ?? null,
+    };
+    if (drug) insertRow.drug_id = source.drug_id ?? drug.id;
+    await trx.insertInto(table).values(insertRow).execute();
   }
 
   async getInspections(auth: AuthContext, params?: { status?: string; docType?: string }): Promise<any[]> {

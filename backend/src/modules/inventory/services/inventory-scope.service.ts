@@ -91,6 +91,22 @@ export class InventoryScopeService {
       throw new AppError('مخزن البضاعة بالطريق مخصص لتسوية التحويلات آلياً فقط', 'IN_TRANSIT_LOCATION_RESTRICTED', 409);
     }
 
+    // Package 3 slice C: a van_stock location is a rep's rolling
+    // custody, moved only by the van paths (load dispatch, field
+    // sale/return, inter-van transfer, settlement unload) — none of
+    // which pass through this generic scope assertion. A generic
+    // adjustment/count/transfer/assign writing it directly would
+    // change the rep's custody with no trip, permit or journal
+    // behind it, exactly the in_transit hazard above. Reads stay
+    // allowed; every generic write is refused for every role.
+    if (action === 'write' && location.location_type === 'van_stock') {
+      throw new AppError(
+        'مخزن سيارة التوزيع عهدة مندوب لا تُعدَّل من المخزون العام؛ الحركة تكون عبر إذن التحميل أو التحويل بين السيارات أو تصفية الرحلة',
+        'VAN_STOCK_LOCATION_RESTRICTED',
+        409,
+      );
+    }
+
     if (location.location_type === 'branch_stock') {
       const isSuper = ['owner', 'admin', 'super_admin'].includes(auth.role);
       const hasPerm = auth.permissions?.includes('canManageBranchStock');

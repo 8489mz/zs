@@ -105,7 +105,7 @@ const NEW_INV = 'INV-REP-PRODUCT-EDIT-GATE-F12';
 // packages stacked after F12 re-pin this spec's guard assertion
 // to the newest tail INV; the invariants-file assertion still pins
 // F12 (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
-const GUARD_INV = 'INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY';
+const GUARD_INV = 'INV-UNITS-QUARANTINE-RELEASE-PACK3';
 const NEW_SPEC = 'van-active-trip-rep-data-hygiene.spec.ts';
 
 // Earlier chain specs (wiring loop §4): the R1 list plus the R1–R4,
@@ -1006,7 +1006,7 @@ async function main(): Promise<void> {
   {
     const boundary = readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('const PINNED_POSTING_EXTERNAL = 97;'),
+      boundary.includes('const PINNED_POSTING_EXTERNAL = 98;'),
       'module-boundary must pin the posting count 97',
     );
     assert.ok(
@@ -1014,11 +1014,11 @@ async function main(): Promise<void> {
       'module-boundary must still pin the settings->accounting table 14',
     );
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 744;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 746;'),
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
-      boundary.includes("'delivery-reps->accounting': 112,"),
+      boundary.includes("'delivery-reps->accounting': 114,"),
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(

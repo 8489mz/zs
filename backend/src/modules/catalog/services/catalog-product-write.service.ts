@@ -68,6 +68,7 @@ import { NormalizedFashionVariant, NormalizedProductOffer, NormalizedUpsertProdu
 import { normalizeArabicInput, normalizeArabicSearch } from '../../../common/utils/arabic-search.util';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
 import { findInvertedBaseUnit } from '../../../common/utils/product-unit-size.util';
+import { assertIntegerMultipliersForDiscrete } from '../../../common/utils/packaging-units.util';
 import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { ProductOfferColumnCapabilities, ProductWriteExecutor } from './catalog-product-types';
 
@@ -235,6 +236,11 @@ export class CatalogProductWriteService {
         throw new AppError(`مضاعف الوحدة "${unit.name}" يجب أن يكون أكبر من 1 مقارنة بالوحدة الأساسية`, 'INVALID_UNITS', 400);
       }
     }
+    // P1-24: pack levels of a non-weight product are whole counts of
+    // the base piece — a fractional multiplier (كرتونة ×12.5 قطعة)
+    // can never be picked/counted/returned exactly, so unit
+    // create/update rejects it. Weight bases keep fractional packs.
+    assertIntegerMultipliersForDiscrete(baseUnits[0].name, normalizedUnits);
     // R10 D2: the base unit must be the smallest physical unit —
     // stock/prices live in the base and extras are multiples of it,
     // so a carton base with a bottle extra inverts every price and

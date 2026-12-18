@@ -170,6 +170,9 @@ export class VanRequisitionDispatchService {
             items: req.itemsToLoad,
             notes: req.notes || `صرف وتحميل إضافي (استعواض) بناءً على طلب إذن تحميل #${req.doc_no}`,
             externalTrx: trx,
+            // Package 3 slice C: the reload journal + movements key
+            // on this requisition.
+            requisitionId,
           },
         );
         tripId = loadResult.tripId;
@@ -181,6 +184,9 @@ export class VanRequisitionDispatchService {
           items: req.itemsToLoad,
           notes: req.notes || `صرف وتحميل بناءً على طلب إذن تحميل #${req.doc_no}`,
           externalTrx: trx,
+          // Package 3 slice C: movements reference the driving
+          // permit (see the supplementary branch above).
+          requisitionId,
         });
         tripId = tripResult.tripId;
       }

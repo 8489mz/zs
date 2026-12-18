@@ -46,8 +46,10 @@ export class WarehouseBinsController {
     return this.binsService.quickReassignProduct(dto, req.authContext!);
   }
 
+  // P1-23: a bin audit moves location stock and posts a journal --
+  // an inventory adjustment, not a layout edit.
   @Post('quick-audit')
-  @RequirePermissions('inventory')
+  @RequirePermissions('canAdjustInventory')
   quickAuditUpdate(@Body() dto: QuickAuditUpdateDto, @Req() req: RequestWithAuth) {
     return this.binsService.quickAuditUpdate(dto, req.authContext!);
   }

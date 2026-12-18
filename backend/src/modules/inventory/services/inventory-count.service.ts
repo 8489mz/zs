@@ -13,7 +13,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
 import { boundedPage } from '../../../common/utils/bounded-page';
-import { lockStockProducts, previewAssignedLocationOnHandQty, previewAssignedLocationStockQty, previewConsumableStockQty, setScopedStockQty } from '../../../common/utils/location-stock-ledger';
+import { applyStockDelta, lockStockProducts, previewAssignedLocationOnHandQty, previewAssignedLocationStockQty, previewConsumableStockQty } from '../../../common/utils/location-stock-ledger';
 import {
   recordStockMovement,
   recordStockMovementRow,
@@ -24,7 +24,7 @@ import { Database } from '../../../database/database.types';
 import { CreateDamagedStockDto } from '../dto/create-damaged-stock.dto';
 import { CreateStockCountSessionDto, RecountStockCountItemDto } from '../dto/create-stock-count-session.dto';
 import { buildDamagedStockSummary, buildStockMovementSummary, groupStockCountItemsBySession, mapDamagedStockRow, mapStockCountSessionRow, mapStockMovementRow } from '../helpers/inventory-count-listing.helper';
-import { assertInventoryLocationBranchMatch, buildDamagedStockWriteModels, buildDamageRecordFromCount, buildStockCountItemValues, buildStockCountPostingMovement, buildStockCountSessionDocNo, shouldCreateDamageRecordFromCount } from '../helpers/inventory-count-write.helper';
+import { assertInventoryLocationBranchMatch, buildDamagedStockWriteModels, buildDamageRecordFromCount, buildStockCountItemValues, buildStockCountPostingMovement, buildStockCountSessionDocNo, shouldCreateDamageRecordFromCount, signedLocationBalance, stockCountSessionNeedsApproval } from '../helpers/inventory-count-write.helper';
 import { InventoryScopeService } from './inventory-scope.service';
 import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
 import { idempotencyStorage } from '../../../core/idempotency/idempotency.context';
@@ -310,7 +310,8 @@ export class InventoryCountService {
         // physical on-hand quantity at the counted location,
         // reservations included. Freezing the available basis here
         // showed every reserved unit as a phantom surplus.
-        const expectedQty = await previewAssignedLocationOnHandQty(trx, { productId: item.productId, branchId: location.branchId, locationId: location.id, tenantId: tenantScope.tenantId, accountId: tenantScope.accountId });
+        // P1-19: SIGNED -- counted 0 against -5 is a +5 variance.
+        const expectedQty = (await signedLocationBalance(trx, { productId: item.productId, locationId: location.id, tenantId: tenantScope.tenantId, accountId: tenantScope.accountId, lock: true })).qty;
         await trx.insertInto('stock_count_items').values({
           ...buildStockCountItemValues({ ...product, stock_qty: expectedQty }, item, id),
           counted_serials: JSON.stringify(item.countedSerials || []),
@@ -367,10 +368,11 @@ export class InventoryCountService {
         .where('posted_at', 'is', null).where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
       if (!item) throw new AppError('Pending stock count item not found', 'STOCK_COUNT_ITEM_NOT_FOUND', 404);
       await lockStockProducts(trx, { ...tenantScope, productIds: [Number(item.product_id)] });
-      const expectedQty = await previewAssignedLocationOnHandQty(trx, {
-        productId: Number(item.product_id), branchId: session.branch_id, locationId: session.location_id,
-        tenantId: tenantScope.tenantId, accountId: tenantScope.accountId,
-      });
+      // P1-19: recount re-freezes signed (legacy clamped draft corrected).
+      const expectedQty = (await signedLocationBalance(trx, {
+        productId: Number(item.product_id), locationId: session.location_id,
+        tenantId: tenantScope.tenantId, accountId: tenantScope.accountId, lock: true,
+      })).qty;
       const varianceQty = Number((countedQty - expectedQty).toFixed(3));
       await trx.updateTable('stock_count_items').set({
         expected_qty: expectedQty, counted_qty: countedQty, variance_qty: varianceQty, reason,
@@ -535,36 +537,12 @@ export class InventoryCountService {
     const approvalSession = await this.db.selectFrom('stock_count_sessions').select(['id', 'branch_id', 'location_id', 'status', 'counted_by'])
       .where('id', '=', sessionId).where(this.tenantPredicate(auth)).executeTakeFirst();
     if (approvalSession && (approvalSession.status === 'draft' || approvalSession.status === 'posting')) {
-      const unposted = await this.db.selectFrom('stock_count_items')
-        .select(['id', 'product_id', 'expected_qty', 'variance_qty', 'counted_serials', 'batch_counts'])
-        .where('session_id', '=', sessionId).where(this.tenantPredicate(auth))
-        .where('posted_at', 'is', null).execute();
-      let needsApproval = false;
-      for (const item of unposted) {
-        const serialData = typeof item.counted_serials === 'string' ? JSON.parse(item.counted_serials) : item.counted_serials;
-        const batchData = typeof item.batch_counts === 'string' ? JSON.parse(item.batch_counts) : item.batch_counts;
-        const hasTrace = (Array.isArray(serialData) && serialData.length > 0) || (Array.isArray(batchData) && batchData.length > 0);
-        if (Math.abs(Number(item.variance_qty || 0)) < 0.001 && !hasTrace) continue;
-        // INV-STOCK-COUNT-ADJUSTMENT: staleness is judged on the
-        // physical on-hand basis new sessions freeze -- a pure
-        // reservation change moves no physical stock, so it neither
-        // demands approval nor blocks the posting below. Frozen rows
-        // predate this fix (available basis), so a row counts as
-        // unchanged when it matches EITHER basis: the stored row
-        // carries no basis marker, and a real physical move changes
-        // both bases, so it still fails both. A recount re-freezes
-        // any pre-fix row on the on-hand basis.
-        const currentOnHand = await previewAssignedLocationOnHandQty(this.db, {
-          productId: Number(item.product_id), branchId: approvalSession.branch_id, locationId: approvalSession.location_id,
-          tenantId: tenantScope.tenantId, accountId: tenantScope.accountId,
-        });
-        const currentAvailable = await previewAssignedLocationStockQty(this.db, {
-          productId: Number(item.product_id), branchId: approvalSession.branch_id, locationId: approvalSession.location_id,
-          tenantId: tenantScope.tenantId, accountId: tenantScope.accountId,
-        });
-        const expectedQty = Number(item.expected_qty || 0);
-        if (Math.abs(currentOnHand - expectedQty) < 0.001 || Math.abs(currentAvailable - expectedQty) < 0.001) { needsApproval = true; break; }
-      }
+      // P1-19: signed-correction approval gate (see helper); the
+      // in-transaction gate below stays authoritative against races.
+      const needsApproval = await stockCountSessionNeedsApproval(this.db, {
+        sessionId, branchId: approvalSession.branch_id, locationId: approvalSession.location_id,
+        tenantId: tenantScope.tenantId, accountId: tenantScope.accountId,
+      });
       if (needsApproval) approvedBy = await this.assertCountVarianceApproval(adminPassword, auth);
     }
 
@@ -617,15 +595,15 @@ export class InventoryCountService {
           // move changes both bases). Reserving or releasing a unit
           // changes only the available basis, so it must not defer an
           // item frozen on the on-hand basis.
-          const currentOnHand = await previewAssignedLocationOnHandQty(trx, {
-            productId: Number(item.product_id), branchId: session.branch_id, locationId: session.location_id,
-            tenantId: tenantScope.tenantId, accountId: tenantScope.accountId,
-          });
-          const currentAvailable = await previewAssignedLocationStockQty(trx, {
-            productId: Number(item.product_id), branchId: session.branch_id, locationId: session.location_id,
-            tenantId: tenantScope.tenantId, accountId: tenantScope.accountId,
-          });
-          if (Math.abs(currentOnHand - expectedQty) >= 0.001 && Math.abs(currentAvailable - expectedQty) >= 0.001) {
+          const previewParams = { productId: Number(item.product_id), branchId: session.branch_id, locationId: session.location_id, tenantId: tenantScope.tenantId, accountId: tenantScope.accountId };
+          const currentOnHand = await previewAssignedLocationOnHandQty(trx, previewParams);
+          const currentAvailable = await previewAssignedLocationStockQty(trx, previewParams);
+          // P1-19: locked SIGNED balance; gates run on counted - currentSigned.
+          const signedBalance = await signedLocationBalance(trx, { ...previewParams, lock: true });
+          const currentSigned = signedBalance.qty;
+          const countedQty = Number(item.counted_qty || 0);
+          const effectiveVariance = Number((countedQty - currentSigned).toFixed(3));
+          if (Math.abs(currentSigned - expectedQty) >= 0.001 && Math.abs(currentOnHand - expectedQty) >= 0.001 && Math.abs(currentAvailable - expectedQty) >= 0.001) {
             skippedItemIds.push(Number(item.id));
             chunkSkippedIds.push(Number(item.id));
             continue;
@@ -636,7 +614,17 @@ export class InventoryCountService {
           const batchData = typeof item.batch_counts === 'string' ? JSON.parse(item.batch_counts) : item.batch_counts;
           const hasTrace = (Array.isArray(serialData) && serialData.length > 0) ||
             (Array.isArray(batchData) && batchData.length > 0);
-          if (Math.abs(variance) >= 0.001 || hasTrace) {
+          // P1-19 approval gate INSIDE the posting tx (no approver, no write).
+          if ((Math.abs(effectiveVariance) >= 0.001 || hasTrace) && approvedBy == null) {
+            throw new AppError('اعتماد فروقات الجرد يتطلب كلمة مرور مدير محدد', 'ADMIN_PASSWORD_REQUIRED', 403);
+          }
+          // P1-19: clamped legacy row (expected 0 over a negative balance)
+          // rewritten to signed truth before the journal reads it.
+          if (currentSigned < -0.0001 && Math.abs(expectedQty) < 0.001) {
+            await trx.updateTable('stock_count_items').set({ expected_qty: currentSigned, variance_qty: effectiveVariance })
+              .where('id', '=', item.id).where(this.tenantPredicate(auth)).execute();
+          }
+          if (Math.abs(effectiveVariance) >= 0.001 || hasTrace) {
             const product = await trx.selectFrom('products').select('cost_price')
               .where('id', '=', item.product_id).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow();
             const rawCost = Number(product.cost_price || 0);
@@ -644,33 +632,40 @@ export class InventoryCountService {
             if (!(Number(session.location_id) > 0)) {
               throw new AppError('الجرد المتتبع يحتاج مخزناً محدداً', 'STOCK_COUNT_LOCATION_REQUIRED', 409);
             }
+            // Tracked-negative: register can never equal negative qty;
+            // trace helper refuses by name (COUNT_SERIAL/BATCH_LEDGER_MISMATCH).
             await reconcileStockCountTrace(trx, tenantScope, {
               itemId: Number(item.id), sessionId, productId: Number(item.product_id),
               branchId: session.branch_id, locationId: Number(session.location_id),
-              expectedQty, countedQty: Number(item.counted_qty || 0), unitCost,
+              expectedQty: currentSigned, countedQty, unitCost,
               countedSerials: serialData, batchCounts: batchData,
             });
             // Swapping physical serial identities or lot allocations can leave
             // quantity unchanged. It still needs a durable actor/line trace even
             // though no monetary journal is appropriate for a zero-net movement.
-            if (hasTrace && Math.abs(variance) < 0.001) {
+            if (hasTrace && Math.abs(effectiveVariance) < 0.001) {
               await this.audit.logWithExecutor(trx, 'مطابقة سيريالات وتشغيلات جرد بلا فرق كمي',
                 JSON.stringify({ sessionId, itemId: item.id, productId: item.product_id,
                   locationId: session.location_id, quantity: item.counted_qty,
                   countedSerials: serialData, batchCounts: batchData }), auth);
             }
           }
-          if (Math.abs(variance) >= 0.001) {
+          // Write gate = signed correction; stored-variance term only
+          // preserves the legacy zero-qty movement row.
+          if (Math.abs(effectiveVariance) >= 0.001 || Math.abs(variance) >= 0.001) {
             const product = await trx.selectFrom('products').select('cost_price')
               .where('id', '=', item.product_id).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow();
             const rawCost = Number(product.cost_price || 0);
             const unitCost = Number.isFinite(rawCost) && rawCost > 0 ? rawCost : 0;
-            const stockChange = await setScopedStockQty(trx, {
-              productId: Number(item.product_id), nextQty: Number(item.counted_qty || 0),
-              branchId: session.branch_id, locationId: session.location_id,
-              tenantId: tenantScope.tenantId, accountId: tenantScope.accountId,
+            // Counted below the location reservation stays fail-closed.
+            if (countedQty + 0.0001 < signedBalance.reservedQty) {
+              throw new AppError('Stock count posting cannot drive total stock below zero', 'INSUFFICIENT_STOCK', 409);
+            }
+            // P1-19: signed delta (a global-gated setter would refuse
+            // -5 -> 0 while another location stays negative).
+            const stockChange = await applyStockDelta(trx, {
+              ...previewParams, delta: effectiveVariance, disableAutoDrain: true,
               errorCode: 'INSUFFICIENT_STOCK', errorMessage: 'Stock count posting cannot drive total stock below zero',
-              disableAutoDrain: true,
             });
             // INV-STOCK-COUNT-ACTUAL-DELTA: the counted quantity is the
             // physical on-hand quantity (reservations included), so the
@@ -926,10 +921,13 @@ export class InventoryCountService {
         };
       }
 
+      // Write-off is the one path where an explicitly named expired
+      // lot may leave the ledger; FEFO auto-allocation still skips
+      // expired lots (enforced inside dispatchTrackedStock).
       const trace = await dispatchTrackedStock(trx, tenantScope, {
         productId: Number(payload.productId), qty: damageQty,
         serials: payload.serials, batchAllocations: payload.batchAllocations,
-      }, location.id, location.branchId, null, Number(insertedDamage.id));
+      }, location.id, location.branchId, null, Number(insertedDamage.id), { allowExpiredExplicit: true });
       await trx.updateTable('damaged_stock_records').set({
         serial_tracking: JSON.stringify(trace.serialTracking),
         batch_tracking: JSON.stringify(trace.batchTracking),

@@ -171,9 +171,11 @@ export class VanTripLifecycleService {
     payload: {
       sourceWarehouseId?: number;
       startOdometer?: number;
-      items?: { productId: number; qty: number }[];
+      items?: { productId: number; qty: number; sourceWarehouseId?: number }[];
       notes?: string;
       externalTrx?: any;
+      /** Load requisition driving this dispatch, when dispatched from a permit. */
+      requisitionId?: number;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
     return this.tripOpenLoadService.openTripAndLoad(repId, tenantId, accountId, payload);
@@ -189,6 +191,8 @@ export class VanTripLifecycleService {
       items: { productId: number; qty: number; sourceWarehouseId?: number }[];
       notes?: string;
       externalTrx?: any;
+      /** Load requisition driving this reload; keys its journal + movements. */
+      requisitionId?: number;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
     return this.tripOpenLoadService.loadSupplementaryStockToActiveTrip(repId, tenantId, accountId, tripId, payload);

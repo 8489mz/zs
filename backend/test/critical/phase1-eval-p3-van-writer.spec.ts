@@ -325,7 +325,7 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-EVAL-P3-VAN-WRITER/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the P3 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY/g) || []).length;
+  const guardCount = (guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the P3 INV exactly once');
 
   // 4. Wiring: both critical lists carry the same specs in identical order, this spec last.
@@ -512,7 +512,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('guard.match(/INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY/g)'),
+      src.includes('guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g)'),
       `${label} spec guard assertion must re-pin to the P3 INV`,
     );
   }
@@ -525,11 +525,11 @@ async function main(): Promise<void> {
   // migrated state (van 0 inserts, 1 writer call).
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 744;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 746;'),
     'module-boundary must pin the backend total 740 after the P3 re-pin',
   );
   assert.ok(
-    boundary.includes("'delivery-reps->accounting': 112,"),
+    boundary.includes("'delivery-reps->accounting': 114,"),
     'module-boundary must pin delivery-reps->accounting 109 after the P3 re-pin',
   );
   assert.ok(

@@ -1,6 +1,13 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { Kysely, Transaction, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -14,6 +21,13 @@ import { AppError } from '../../../common/errors/app-error';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
+import { InventoryScopeService } from './inventory-scope.service';
+import {
+  assertBinAndProductActive,
+  assertBinLocation,
+  assertCanAdjustInventory,
+  validateBinCapacity,
+} from '../helpers/warehouse-bins-validation.helper';
 
 // INV-DTO-PILOT-PURCHASES-INVENTORY (D2 pilot): the four bin DTOs were
 // interfaces — the global validation pipe does nothing for an interface,
@@ -52,6 +66,7 @@ export class CreateBinDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @Min(0)
   capacity?: number;
 
   @IsOptional()
@@ -87,6 +102,7 @@ export class UpdateBinDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @Min(0)
   capacity?: number;
 
   @IsOptional()
@@ -139,6 +155,7 @@ export class QuickAuditUpdateDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   notes?: string;
 }
 
@@ -148,6 +165,7 @@ export class WarehouseBinsService {
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly tx: TransactionHelper,
     private readonly accountingPosting: AccountingPostingService,
+    @Optional() private readonly scopeService?: InventoryScopeService,
   ) {}
 
   private assertInventoryAccess(auth: AuthContext): void {
@@ -155,6 +173,10 @@ export class WarehouseBinsService {
       return;
     }
     throw new ForbiddenException('Missing required inventory permissions');
+  }
+
+  private scope(): InventoryScopeService {
+    return this.scopeService ?? new InventoryScopeService(this.db);
   }
 
   /**
@@ -203,6 +225,7 @@ export class WarehouseBinsService {
       locationId: number | null;
       unitCost: number;
       createdBy: number | null;
+      note?: string;
     },
   ): Promise<number> {
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, args.scope.tenantId));
@@ -219,7 +242,7 @@ export class WarehouseBinsService {
       referenceType: args.referenceType,
       referenceId: args.binId,
       reason: args.referenceType,
-      note: '',
+      note: args.note || '',
       unitCost: args.unitCost,
       createdBy: args.createdBy,
       moneyDigits,
@@ -312,6 +335,14 @@ export class WarehouseBinsService {
     if (query.locationId) {
       dbQuery = dbQuery.where('wb.location_id', '=', query.locationId);
     }
+    // P1-23 branch scope: a branch-restricted user lists only bins on
+    // locations of their branches (branchless locations stay visible,
+    // mirroring assertLocationScope).
+    if (!this.scope().isUnrestrictedBranchScope(auth)) {
+      const branchIds = await this.scope().branchScope(auth);
+      if (!branchIds.length) return [];
+      dbQuery = dbQuery.where((eb) => eb.or([eb('sl.branch_id', 'in', branchIds), eb('sl.branch_id', 'is', null)]));
+    }
 
     if (query.search && query.search.trim()) {
       const pattern = `%${query.search.trim()}%`;
@@ -354,6 +385,12 @@ export class WarehouseBinsService {
       .trim()
       .toUpperCase();
     if (!cleanCode) throw new BadRequestException('رمز مكان التخزين (Code) مطلوب');
+    if (!Number.isSafeInteger(Number(dto.locationId)) || Number(dto.locationId) <= 0) {
+      throw new BadRequestException('معرف المخزن يجب أن يكون رقما صحيحا موجبا');
+    }
+    const capacity = validateBinCapacity(dto.capacity);
+    // P1-23: tenant / branch scope / generic type / active location.
+    await assertBinLocation(this.db, this.scope(), Number(dto.locationId), auth, true);
 
     const barcode = dto.barcode?.trim() || `BIN-${dto.locationId}-${cleanCode}`;
 
@@ -382,7 +419,7 @@ export class WarehouseBinsService {
         rack: dto.rack?.trim() || null,
         shelf: dto.shelf?.trim() || null,
         bin: dto.bin?.trim() || null,
-        capacity: dto.capacity || null,
+        capacity,
         is_active: true,
         notes: dto.notes?.trim() || null,
       })
@@ -404,6 +441,22 @@ export class WarehouseBinsService {
       .executeTakeFirst();
 
     if (!bin) throw new NotFoundException('مكان التخزين غير موجود');
+    await assertBinLocation(this.db, this.scope(), Number(bin.location_id), auth, false, false);
+    if (dto.capacity !== undefined) validateBinCapacity(dto.capacity);
+    if (dto.code !== undefined && !dto.code.trim()) {
+      throw new BadRequestException('رمز مكان التخزين (Code) مطلوب');
+    }
+    if (dto.code !== undefined) {
+      const duplicate = await this.db
+        .selectFrom('warehouse_bins')
+        .select(['id'])
+        .where('tenant_id', '=', scope.tenantId)
+        .where('location_id', '=', bin.location_id)
+        .where('code', '=', dto.code.trim().toUpperCase())
+        .where('id', '!=', id)
+        .executeTakeFirst();
+      if (duplicate) throw new BadRequestException('مكان التخزين بهذا الرمز موجود بالفعل في هذا المستودع');
+    }
 
     const updates: any = { updated_at: sql`NOW()` };
     if (dto.code !== undefined) updates.code = dto.code.trim().toUpperCase();
@@ -412,7 +465,7 @@ export class WarehouseBinsService {
     if (dto.rack !== undefined) updates.rack = dto.rack.trim();
     if (dto.shelf !== undefined) updates.shelf = dto.shelf.trim();
     if (dto.bin !== undefined) updates.bin = dto.bin.trim();
-    if (dto.capacity !== undefined) updates.capacity = dto.capacity;
+    if (dto.capacity !== undefined) updates.capacity = validateBinCapacity(dto.capacity);
     if (dto.isActive !== undefined) updates.is_active = dto.isActive;
     if (dto.notes !== undefined) updates.notes = dto.notes.trim();
 
@@ -429,6 +482,13 @@ export class WarehouseBinsService {
   async deleteBin(id: number, auth: AuthContext): Promise<any> {
     this.assertInventoryAccess(auth);
     const scope = requireTenantScope(auth);
+    const bin = await this.db
+      .selectFrom('warehouse_bins')
+      .select(['location_id'])
+      .where('id', '=', id)
+      .where('tenant_id', '=', scope.tenantId)
+      .executeTakeFirst();
+    if (bin) await assertBinLocation(this.db, this.scope(), Number(bin.location_id), auth, false, false);
 
     // Check allocations
     const count = await this.db
@@ -473,12 +533,21 @@ export class WarehouseBinsService {
         'wb.capacity',
         'wb.is_active as isActive',
         'wb.notes',
+        'sl.branch_id as locationBranchId',
       ])
       .where('wb.tenant_id', '=', scope.tenantId)
       .where((eb) => eb.or([eb('wb.barcode', '=', query), eb('wb.code', '=', query.toUpperCase())]))
       .executeTakeFirst();
 
     if (bin) {
+      // P1-23 branch scope: scanning a bin outside the caller's
+      // branches reads as not found, never as another branch's stock.
+      if (!this.scope().isUnrestrictedBranchScope(auth)) {
+        const branchIds = await this.scope().branchScope(auth);
+        if (!branchIds.length || (bin.locationBranchId != null && !branchIds.includes(Number(bin.locationBranchId)))) {
+          throw new NotFoundException(`لم يتم العثور على رف أو صنف يطابق الباركود: ${query}`);
+        }
+      }
       // Fetch all products stored in this bin
       const items = await this.db
         .selectFrom('product_bin_allocations as pba')
@@ -624,13 +693,8 @@ export class WarehouseBinsService {
       if (!bin) throw new NotFoundException('مكان التخزين غير موجود');
 
       const locationId = Number(bin.location_id);
-      const location = await trx
-        .selectFrom('stock_locations')
-        .selectAll()
-        .where('id', '=', locationId)
-        .where('tenant_id', '=', scope.tenantId)
-        .executeTakeFirst();
-      const branchId = location?.branch_id == null ? null : Number(location.branch_id);
+      const location = await assertBinLocation(trx, this.scope(), locationId, auth, true);
+      const branchId = location.branchId;
 
       // Canonical lock order: products before product_location_stock before allocations.
       const product = await trx
@@ -642,6 +706,7 @@ export class WarehouseBinsService {
         .executeTakeFirst();
 
       if (!product) throw new NotFoundException('الصنف غير موجود');
+      assertBinAndProductActive(bin, product);
 
       const locationStock = await trx
         .selectFrom('product_location_stock')
@@ -684,16 +749,30 @@ export class WarehouseBinsService {
       const prevQty = this.round3(existing?.quantity ?? 0);
       const delta = this.round3(quantity - prevQty);
 
+      // P1-23 single primary: exactly one allocation per product may
+      // be primary, and products.primary_bin_id must agree with it.
+      // Setting a new primary clears the old one; emptying the
+      // primary bin (or explicitly unsetting it) clears the pointer
+      // instead of leaving it aimed at an empty/non-primary bin.
+      const isPrimary =
+        quantity > 0 && (dto.isPrimary === undefined ? Boolean(existing?.is_primary) : Boolean(dto.isPrimary));
       await this.upsertAllocation(trx, {
         scope,
         binId: dto.binId,
         productId: dto.productId,
         quantity,
-        isPrimary: Boolean(dto.isPrimary),
+        isPrimary,
         existingId: existing ? Number(existing.id) : null,
       });
 
-      if (dto.isPrimary) {
+      if (isPrimary) {
+        await trx
+          .updateTable('product_bin_allocations')
+          .set({ is_primary: false, updated_at: sql`NOW()` })
+          .where('tenant_id', '=', scope.tenantId)
+          .where('product_id', '=', dto.productId)
+          .where('bin_id', '!=', dto.binId)
+          .execute();
         await trx
           .updateTable('products')
           .set({
@@ -701,6 +780,13 @@ export class WarehouseBinsService {
             bin_location: bin.code,
             updated_at: sql`NOW()`,
           })
+          .where('id', '=', dto.productId)
+          .where('tenant_id', '=', scope.tenantId)
+          .execute();
+      } else if (Number(product.primary_bin_id || 0) === dto.binId && (quantity === 0 || dto.isPrimary === false)) {
+        await trx
+          .updateTable('products')
+          .set({ primary_bin_id: null, bin_location: null, updated_at: sql`NOW()` })
           .where('id', '=', dto.productId)
           .where('tenant_id', '=', scope.tenantId)
           .execute();
@@ -744,9 +830,11 @@ export class WarehouseBinsService {
    * adjustment first, never by minting negative stock.
    */
   async quickAuditUpdate(dto: QuickAuditUpdateDto, auth: AuthContext): Promise<any> {
-    this.assertInventoryAccess(auth);
+    assertCanAdjustInventory(auth);
     const scope = requireTenantScope(auth);
     const countedQty = this.validateBinQty(dto.countedQty, 'Counted quantity');
+    const auditNote = String(dto.notes || '').trim();
+    if (auditNote.length > 1000) throw new BadRequestException('ملاحظة الجرد طويلة جدا');
 
     return this.tx.runInTransaction(this.db, async (trx) => {
       const bin = await trx
@@ -759,13 +847,8 @@ export class WarehouseBinsService {
       if (!bin) throw new NotFoundException('مكان التخزين غير موجود');
 
       const locationId = Number(bin.location_id);
-      const location = await trx
-        .selectFrom('stock_locations')
-        .selectAll()
-        .where('id', '=', locationId)
-        .where('tenant_id', '=', scope.tenantId)
-        .executeTakeFirst();
-      const branchId = location?.branch_id == null ? null : Number(location.branch_id);
+      const location = await assertBinLocation(trx, this.scope(), locationId, auth, true);
+      const branchId = location.branchId;
 
       // Canonical lock order: products before product_location_stock before allocations.
       const product = await trx
@@ -777,6 +860,7 @@ export class WarehouseBinsService {
         .executeTakeFirst();
 
       if (!product) throw new NotFoundException('الصنف غير موجود');
+      assertBinAndProductActive(bin, product);
 
       const allocation = await trx
         .selectFrom('product_bin_allocations')
@@ -850,6 +934,7 @@ export class WarehouseBinsService {
             locationId,
             unitCost: Number(product.cost_price || 0),
             createdBy: auth.userId ?? null,
+            note: auditNote,
           });
           const posting = await this.accountingPosting.postInventoryAdjustment(trx, movementId, auth);
           if (posting.hasFinancialImpact && !posting.journalEntryId) {
@@ -866,6 +951,26 @@ export class WarehouseBinsService {
           isPrimary: Boolean(allocation?.is_primary ?? false),
           existingId: allocation ? Number(allocation.id) : null,
         });
+        // P1-23: a zero-variance audit note is still an audit record;
+        // persist it on a 0-qty movement row (no journal -- nothing
+        // moved) instead of dropping it on the floor.
+        if (auditNote) {
+          movementId = await this.recordBinMovement(trx, {
+            scope,
+            productId: dto.productId,
+            movementType: 'adjust',
+            delta: 0,
+            beforeQty: locationBefore,
+            afterQty: locationAfter,
+            referenceType: 'bin_audit',
+            binId: dto.binId,
+            branchId,
+            locationId,
+            unitCost: Number(product.cost_price || 0),
+            createdBy: auth.userId ?? null,
+            note: auditNote,
+          });
+        }
       }
 
       return {
@@ -877,6 +982,7 @@ export class WarehouseBinsService {
         locationAfter,
         movementId,
         journalEntryId,
+        notes: auditNote,
         message:
           variance === 0
             ? 'الكمية مطابقة تماماً للمسجل في النظام'

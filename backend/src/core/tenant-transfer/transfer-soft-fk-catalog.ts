@@ -222,6 +222,10 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
   'goods_receipt_lines.purchase_order_item_id': { mode: 'remap', targetTable: 'purchase_order_items' },
   'goods_receipt_lines.product_id': { mode: 'remap', targetTable: 'products' },
   'goods_receipt_lines.quarantine_location_id': { mode: 'remap', targetTable: 'stock_locations' },
+  'goods_receipt_lines.quarantine_released_qty': {
+    mode: 'exempt',
+    reason: 'Numeric cumulative released quantity (migration 0363), not a reference',
+  },
   'goods_receipt_lines.coa_document_id': {
     mode: 'exempt',
     reason: 'External Certificate-of-Analysis attachment/document reference',

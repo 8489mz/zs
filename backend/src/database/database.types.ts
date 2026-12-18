@@ -1752,6 +1752,13 @@ export interface GoodsReceiptLineTable {
   allocated_landed_cost: number | string;
   landed_unit_cost: number | string | null;
   quarantine_location_id: number | null;
+  // Migration 2040000000363 (P1-25): cumulative QA-released qty out
+  // of quarantine for this line; CHECK 0 <= released <= accepted.
+  quarantine_released_qty: ColumnType<
+    number | string,
+    number | string | undefined,
+    number | string | undefined
+  >;
   coa_document_id: number | null;
   over_received_qty: number | string;
   notes: string | null;

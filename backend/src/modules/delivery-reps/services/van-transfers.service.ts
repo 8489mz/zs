@@ -14,6 +14,8 @@ import {
 } from './van-common.util';
 import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inventory-batches.helper';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
+import { AccountingPostingService } from '../../accounting/accounting-posting.service';
+import { AccountingTenantFoundationService } from '../../accounting/accounting-tenant-foundation.service';
 
 @Injectable()
 export class VanTransfersService {
@@ -24,10 +26,99 @@ export class VanTransfersService {
     // AuditService, and Nest resolves it from the imported
     // AuditModule.
     @Optional() private readonly audit?: AuditService,
+    // Package 3 slice C: optional for the same reason — the
+    // VanSalesService facade constructs this service with (db,
+    // audit) only, so an absent injection falls back to a locally
+    // built canonical writer (the import-sales precedent) instead
+    // of silently skipping the inter-van journal.
+    @Optional() private readonly injectedAccountingPosting?: AccountingPostingService,
   ) {}
+
+  private accountingPostingInstance?: AccountingPostingService;
+  private get accountingPosting(): AccountingPostingService {
+    return (this.accountingPostingInstance ??=
+      this.injectedAccountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService()));
+  }
 
   private get anyDb(): Kysely<Record<string, Record<string, unknown>>> {
     return this.db as unknown as Kysely<Record<string, Record<string, unknown>>>;
+  }
+
+  /**
+   * Package 3 slice C: locks both sides' trips FOR UPDATE and
+   * refuses the transfer when either trip is settled (or submitted
+   * for settlement — its stock/cash are already declared). The
+   * stored trip id wins; a side with no stored id falls back to
+   * that rep's open trip. A side with no trip at all is allowed
+   * (stock sitting in the van between trips) and simply gets no
+   * loaded_amount adjustment. Locks are taken in ascending trip-id
+   * order when both ids are known, so opposite-direction transfers
+   * cannot deadlock on the pair.
+   */
+  private async lockTransferTrips(
+    trxAny: any,
+    tenantId: string,
+    sides: {
+      fromRepId: number;
+      fromTripId?: number | null;
+      toRepId: number;
+      toTripId?: number | null;
+    },
+  ): Promise<{ fromTrip: any | null; toTrip: any | null }> {
+    const resolveSide = async (repId: number, tripId: number | null | undefined, sideLabel: string) => {
+      let trip: any = null;
+      if (tripId) {
+        trip = await trxAny
+          .selectFrom('van_sales_trips')
+          .selectAll()
+          .where('id', '=', Number(tripId))
+          .where('rep_id', '=', Number(repId))
+          .where('tenant_id', '=', tenantId)
+          .forUpdate()
+          .executeTakeFirst();
+        if (!trip) {
+          throw new AppError(
+            `رحلة ${sideLabel} #${Number(tripId)} غير موجودة لهذا المندوب في هذه المنشأة`,
+            'TRIP_NOT_FOUND',
+            404,
+          );
+        }
+      } else {
+        trip = await trxAny
+          .selectFrom('van_sales_trips')
+          .selectAll()
+          .where('rep_id', '=', Number(repId))
+          .where('tenant_id', '=', tenantId)
+          .where('status', '=', 'open')
+          .orderBy('id', 'desc')
+          .forUpdate()
+          .executeTakeFirst();
+      }
+      if (
+        trip &&
+        (trip.status !== 'open' ||
+          trip.settlement_status === 'settled' ||
+          trip.settlement_status === 'submitted_by_rep')
+      ) {
+        throw new AppError(
+          `لا يمكن التحويل بين السيارتين لأن رحلة ${sideLabel} #${Number(trip.id)} تمت تصفيتها أو تقديمها للتصفية (${trip.settlement_status || trip.status})`,
+          'VAN_TRIP_SETTLED_TRANSFER_LOCKED',
+          409,
+        );
+      }
+      return trip || null;
+    };
+
+    const fromId = sides.fromTripId ? Number(sides.fromTripId) : null;
+    const toId = sides.toTripId ? Number(sides.toTripId) : null;
+    if (fromId && toId && toId < fromId) {
+      const toTrip = await resolveSide(sides.toRepId, toId, 'المندوب المستلم');
+      const fromTrip = await resolveSide(sides.fromRepId, fromId, 'المندوب المحوِّل');
+      return { fromTrip, toTrip };
+    }
+    const fromTrip = await resolveSide(sides.fromRepId, fromId, 'المندوب المحوِّل');
+    const toTrip = await resolveSide(sides.toRepId, toId, 'المندوب المستلم');
+    return { fromTrip, toTrip };
   }
 
   async createInterVanTransfer(
@@ -68,41 +159,67 @@ export class VanTransfersService {
     const fromVanLoc = await getOrCreateVanLocation(this.db, fromRepId, tenantId, accountId);
     const toVanLoc = await getOrCreateVanLocation(this.db, payload.toRepId, tenantId, accountId);
 
-    for (const item of payload.items) {
-      const pid = Number(item.productId);
-      const qty = Number(item.qty || 0);
-      if (qty <= 0) continue;
-
-      const currentStock = await this.anyDb
-        .selectFrom('product_location_stock')
-        .select(['qty'])
-        .where('product_id', '=', pid)
-        .where('location_id', '=', fromVanLoc.id)
-        .where('tenant_id', '=', tenantId)
-        .executeTakeFirst();
-
-      const avail = Number(currentStock?.qty || 0);
-      if (avail < qty) {
-        const prod = await this.anyDb
-          .selectFrom('products')
-          .select(['name'])
-          .where('id', '=', pid)
-          .where('tenant_id', '=', tenantId)
-          .executeTakeFirst();
-        throw new AppError(
-          `رصيد السيارة غير كافٍ لتحويل الصنف "${prod?.name || pid}". المتوفر: ${avail}، المطلوب تحويله: ${qty}`,
-          'INSUFFICIENT_STOCK_FOR_TRANSFER',
-          400,
-        );
-      }
-    }
-
-    // INV-SEQUENCE-NUMBER-FAIL-CLOSED: the insert, the locked MAX+1
-    // numbering, and the rename run in one transaction. The transfer
-    // line inserts below stay outside; only the numbering unit is atomic.
+    // Package 3 slice C: ONE transaction for the whole creation —
+    // both trips locked and settled-checked, sender stock checked
+    // under lock, header + numbering + item snapshot rows + audit.
+    // Previously the items were inserted after the header committed,
+    // so a failure mid-items left a pending transfer with missing
+    // lines that acceptance would then move partially.
     const totalQty = payload.items.reduce((s: number, it: any) => s + Number(it.qty || 0), 0);
     const created = await this.db.transaction().execute(async (trx) => {
       const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
+
+      const { fromTrip, toTrip } = await this.lockTransferTrips(trxAny, tenantId, {
+        fromRepId,
+        fromTripId: payload.fromTripId || null,
+        toRepId: payload.toRepId,
+        toTripId: payload.toTripId || null,
+      });
+
+      // Canonical lock order: products ascending, then the sender
+      // location balances. Duplicate product lines aggregate for the
+      // availability check so two lines cannot each pass against
+      // the same units.
+      const sortedItems = sortItemsByProductId(payload.items);
+      const qtyByProduct = new Map<number, number>();
+      for (const item of sortedItems) {
+        const pid = Number(item.productId);
+        qtyByProduct.set(pid, (qtyByProduct.get(pid) || 0) + Number(item.qty || 0));
+      }
+      const productById = new Map<number, any>();
+      for (const pid of [...qtyByProduct.keys()].sort((a, b) => a - b)) {
+        const prod = await trxAny
+          .selectFrom('products')
+          .select(['id', 'name', 'cost_price', 'retail_price'])
+          .where('id', '=', pid)
+          .where('tenant_id', '=', tenantId)
+          .forUpdate()
+          .executeTakeFirst();
+        if (!prod) {
+          throw new AppError(`الصنف رقم #${pid} غير موجود في النظام`, 'PRODUCT_NOT_FOUND', 404);
+        }
+        productById.set(pid, prod);
+        const wanted = qtyByProduct.get(pid) || 0;
+        if (wanted > 0) {
+          const currentStock = await trxAny
+            .selectFrom('product_location_stock')
+            .select(['qty'])
+            .where('product_id', '=', pid)
+            .where('location_id', '=', fromVanLoc.id)
+            .where('tenant_id', '=', tenantId)
+            .forUpdate()
+            .executeTakeFirst();
+          const avail = Number(currentStock?.qty || 0);
+          if (avail < wanted) {
+            throw new AppError(
+              `رصيد السيارة غير كافٍ لتحويل الصنف "${prod.name || pid}". المتوفر: ${avail}، المطلوب تحويله: ${wanted}`,
+              'INSUFFICIENT_STOCK_FOR_TRANSFER',
+              400,
+            );
+          }
+        }
+      }
+
       const tempDoc = `TMP-XFR-${Date.now()}`;
       const inserted = await trxAny
         .insertInto('van_stock_transfers')
@@ -111,10 +228,13 @@ export class VanTransfersService {
           account_id: accountId,
           transfer_no: tempDoc,
           from_rep_id: fromRepId,
-          from_trip_id: payload.fromTripId || null,
+          // The resolved trips are stored, so acceptance adjusts
+          // exactly these trips (never whichever trip happens to be
+          // open when the receiver finally accepts).
+          from_trip_id: fromTrip ? Number(fromTrip.id) : null,
           from_van_location_id: fromVanLoc.id,
           to_rep_id: payload.toRepId,
-          to_trip_id: payload.toTripId || null,
+          to_trip_id: toTrip ? Number(toTrip.id) : null,
           to_van_location_id: toVanLoc.id,
           status: 'pending',
           total_items_count: payload.items.length,
@@ -142,6 +262,26 @@ export class VanTransfersService {
         .where('id', '=', transferId)
         .where('tenant_id', '=', tenantId)
         .execute();
+
+      for (const item of sortedItems) {
+        const pid = Number(item.productId);
+        const prod = productById.get(pid);
+        await trxAny
+          .insertInto('van_stock_transfer_items')
+          .values({
+            transfer_id: transferId,
+            tenant_id: tenantId,
+            product_id: pid,
+            qty: Number(item.qty || 0),
+            // Snapshot cost/price at creation: acceptance journals
+            // and adjusts loaded_amount at these frozen values, so a
+            // price change between create and accept cannot rewrite
+            // the transfer's value.
+            unit_cost: Number(prod?.cost_price || 0),
+            unit_price: Number(prod?.retail_price || 0),
+          })
+          .execute();
+      }
 
       // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): the creation is
       // the money action (stock leaves the sender's van custody);
@@ -172,48 +312,15 @@ export class VanTransfersService {
       return { transferId, transferNo };
     });
 
-    const transferId = created.transferId;
-    const transferNo = created.transferNo;
-
-    for (const item of payload.items) {
-      const pid = Number(item.productId);
-      const qty = Number(item.qty || 0);
-      const prod = await this.anyDb
-        .selectFrom('products')
-        .select(['cost_price', 'retail_price'])
-        .where('id', '=', pid)
-        .where('tenant_id', '=', tenantId)
-        .executeTakeFirst();
-
-      await this.anyDb
-        .insertInto('van_stock_transfer_items')
-        .values({
-          transfer_id: transferId,
-          tenant_id: tenantId,
-          product_id: pid,
-          qty,
-          unit_cost: Number(prod?.cost_price || 0),
-          unit_price: Number(prod?.retail_price || 0),
-        })
-        .execute();
-    }
-
     return {
       ok: true,
-      transferId,
-      transferNo,
+      transferId: created.transferId,
+      transferNo: created.transferNo,
       status: 'pending',
     };
   }
 
   async acceptInterVanTransfer(tenantId: string, accountId: string, toRepId: number, transferId: number) {
-    const items = await this.anyDb
-      .selectFrom('van_stock_transfer_items')
-      .selectAll()
-      .where('transfer_id', '=', transferId)
-      .where('tenant_id', '=', tenantId)
-      .execute();
-
     await this.db.transaction().execute(async (trx) => {
       const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
 
@@ -235,11 +342,36 @@ export class VanTransfersService {
         throw new AppError(`طلب التحويل تمت معالجته مسبقاً (${transfer.status})`, 'ALREADY_PROCESSED', 400);
       }
 
-      const sortedItems = sortItemsByProductId<{ productId: number; qty: number }>(
-        items.map((it: any) => ({ productId: Number(it.product_id), qty: Number(it.qty) })),
+      // Package 3 slice C: both trips (stored ids, fallback the
+      // rep's open trip) locked FOR UPDATE in this transaction and
+      // required open/not settled — a transfer created before
+      // settlement must not move stock or loaded_amount into a
+      // settled trip when accepted after it.
+      const { fromTrip, toTrip } = await this.lockTransferTrips(trxAny, tenantId, {
+        fromRepId: Number(transfer.from_rep_id),
+        fromTripId: transfer.from_trip_id ? Number(transfer.from_trip_id) : null,
+        toRepId: Number(transfer.to_rep_id),
+        toTripId: transfer.to_trip_id ? Number(transfer.to_trip_id) : null,
+      });
+
+      const items = await trxAny
+        .selectFrom('van_stock_transfer_items')
+        .selectAll()
+        .where('transfer_id', '=', transferId)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+
+      const sortedItems = sortItemsByProductId(
+        items.map((it: any) => ({
+          productId: Number(it.product_id),
+          qty: Number(it.qty),
+          unitCost: Number(it.unit_cost || 0),
+          unitPrice: Number(it.unit_price || 0),
+        })),
       );
 
       let totalTransferRetailValue = 0;
+      let totalTransferSnapshotCost = 0;
 
       for (const item of sortedItems) {
         const pid = Number(item.productId);
@@ -273,7 +405,12 @@ export class VanTransfersService {
           );
         }
 
-        totalTransferRetailValue += qty * Number(prod?.retail_price || 0);
+        // Snapshot values from creation; the live product price is
+        // only a fallback for legacy lines stored without one.
+        const unitPrice = item.unitPrice > 0 ? item.unitPrice : Number(prod?.retail_price || 0);
+        const unitCost = item.unitCost;
+        totalTransferRetailValue += qty * unitPrice;
+        totalTransferSnapshotCost += qty * unitCost;
 
         await moveVanStock(trx, {
           productId: pid,
@@ -287,7 +424,7 @@ export class VanTransfersService {
           referenceType: 'van_stock_transfers',
           referenceId: Number(transfer.id),
           skipGlobalUpdate: false,
-          unitCost: Number(prod?.cost_price || 0),
+          unitCost,
         });
 
         // FEFO batches travel with stock on inter-van transfers so the receiving rep
@@ -321,7 +458,7 @@ export class VanTransfersService {
           referenceType: 'van_stock_transfers',
           referenceId: Number(transfer.id),
           skipGlobalUpdate: false,
-          unitCost: Number(prod?.cost_price || 0),
+          unitCost,
         });
       }
 
@@ -334,50 +471,100 @@ export class VanTransfersService {
         // again on write.
         const digits = currencyMoneyDigits(await tenantBaseCurrency(trx as unknown as Kysely<Database>, tenantId));
         const roundedRetail = roundMoney(totalTransferRetailValue, digits);
-        // Adjust sender's open trip loaded_amount
-        const senderTrip = await trxAny
-          .selectFrom('van_sales_trips')
-          .select(['id'])
-          .where('tenant_id', '=', tenantId)
-          .where('rep_id', '=', Number(transfer.from_rep_id))
-          .where('status', '=', 'open')
-          .orderBy('id', 'desc')
-          .executeTakeFirst();
-        if (senderTrip?.id) {
+        // Package 3 slice C: the SAME rounded value leaves the
+        // sender's stored trip and enters the receiver's stored
+        // trip — no GREATEST(0, ...) clamp on the sender side. The
+        // clamp silently destroyed value whenever the sender trip's
+        // loaded_amount was smaller than the transfer (e.g. stock
+        // loaded on a previous trip), while the receiver still
+        // gained the full amount.
+        if (fromTrip?.id) {
           await trxAny
             .updateTable('van_sales_trips')
             .set({
-              loaded_amount: sql`GREATEST(0, COALESCE(loaded_amount, 0) - ${roundedRetail})`,
+              loaded_amount: sql`COALESCE(loaded_amount, 0) - ${roundedRetail}`,
               updated_at: sql`NOW()`,
             })
-            .where('id', '=', Number(senderTrip.id))
+            .where('id', '=', Number(fromTrip.id))
             .where('tenant_id', '=', tenantId)
             .execute();
         }
-
-        // Adjust receiver's open trip loaded_amount
-        const receiverTrip = await trxAny
-          .selectFrom('van_sales_trips')
-          .select(['id'])
-          .where('tenant_id', '=', tenantId)
-          .where('rep_id', '=', Number(transfer.to_rep_id))
-          .where('status', '=', 'open')
-          .orderBy('id', 'desc')
-          .executeTakeFirst();
-        if (receiverTrip?.id) {
+        if (toTrip?.id) {
           await trxAny
             .updateTable('van_sales_trips')
             .set({
               loaded_amount: sql`COALESCE(loaded_amount, 0) + ${roundedRetail}`,
               updated_at: sql`NOW()`,
             })
-            .where('id', '=', Number(receiverTrip.id))
+            .where('id', '=', Number(toTrip.id))
             .where('tenant_id', '=', tenantId)
             .execute();
         }
       }
 
-      await trxAny
+      // Package 3 slice C: the inter-van journal — Dr 1140 at the
+      // receiving van, Cr 1140 at the sending van, at snapshot
+      // cost, source 'van_inter_van_transfer' / transfer id,
+      // through the accounting module's canonical writer (period
+      // lock + balance enforced there), in this same transaction.
+      // Previously acceptance moved custody with no journal at all,
+      // so location-level 1140 never followed the goods.
+      if (totalTransferSnapshotCost > 0) {
+        const vanLocations = await trxAny
+          .selectFrom('stock_locations')
+          .select(['id', 'branch_id'])
+          .where('id', 'in', [Number(transfer.from_van_location_id), Number(transfer.to_van_location_id)])
+          .where('tenant_id', '=', tenantId)
+          .execute();
+        const branchByLocation = new Map<number, number | null>(
+          vanLocations.map((loc: any) => [Number(loc.id), loc.branch_id != null ? Number(loc.branch_id) : null]),
+        );
+        const adminUser = await trxAny
+          .selectFrom('users')
+          .select(['id'])
+          .where('tenant_id', '=', tenantId)
+          .where('is_active', '=', true)
+          .orderBy('id', 'asc')
+          .executeTakeFirst()
+          .catch(() => null);
+        const systemAuth = {
+          userId: Number(adminUser?.id || 0),
+          sessionId: 'van-sales-system',
+          username: 'van-sales-system',
+          role: 'admin' as const,
+          permissions: ['accounting'],
+          tenantId,
+          accountId,
+        };
+        await this.accountingPosting.postVanStockTransfer(
+          trx,
+          fromTrip ? Number(fromTrip.id) : transferId,
+          {
+            sourceLocationId: Number(transfer.from_van_location_id),
+            targetLocationId: Number(transfer.to_van_location_id),
+            totalCost: totalTransferSnapshotCost,
+            branchId: branchByLocation.get(Number(transfer.to_van_location_id)) ?? null,
+            type: 'inter_van',
+            repId: Number(transfer.from_rep_id),
+            journalSourceType: 'van_inter_van_transfer',
+            journalSourceId: transferId,
+            creditLines: [
+              {
+                locationId: Number(transfer.from_van_location_id),
+                totalCost: totalTransferSnapshotCost,
+                branchId: branchByLocation.get(Number(transfer.from_van_location_id)) ?? null,
+              },
+            ],
+          },
+          systemAuth,
+        );
+      }
+
+      // Conditional flip: the status predicate makes acceptance
+      // atomic against a concurrent accept/reject — the loser
+      // affects zero rows and fails closed, rolling its stock and
+      // journal back with it.
+      const flipped = await trxAny
         .updateTable('van_stock_transfers')
         .set({
           status: 'accepted',
@@ -386,7 +573,33 @@ export class VanTransfersService {
         })
         .where('id', '=', transferId)
         .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'pending')
+        .returning('id')
         .execute();
+      if (flipped.length !== 1) {
+        throw new AppError(`طلب التحويل تمت معالجته مسبقاً`, 'ALREADY_PROCESSED', 400);
+      }
+
+      // Acceptance audit row, same transaction: custody actually
+      // changed hands here, so the receiver's acceptance is audited
+      // like the sender's creation (M18 attribution).
+      if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+        const actorUserId = await resolveRepLinkedUserId(trxAny, tenantId, toRepId);
+        const toRepRow = await trxAny
+          .selectFrom('delivery_representatives')
+          .select(['name'])
+          .where('id', '=', Number(toRepId))
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst();
+        const toRepName = toRepRow?.name ? String(toRepRow.name).trim() : `مندوب #${Number(toRepId)}`;
+        await this.audit.logWithExecutor(
+          trx,
+          'قبول تحويل بضاعة بين سيارتي توزيع',
+          `قبل المندوب ${toRepName} (#${Number(toRepId)}) تحويل البضاعة ${transfer.transfer_no} من المندوب #${Number(transfer.from_rep_id)} واستلمها في سيارته`,
+          { userId: actorUserId, tenantId, accountId },
+          { eventCode: AUDIT_EVENT_CODES.VAN_INTER_VAN_TRANSFER },
+        );
+      }
     });
 
     return { ok: true, transferId, status: 'accepted' };
@@ -410,17 +623,25 @@ export class VanTransfersService {
       throw new AppError(`طلب التحويل تمت معالجته مسبقاً (${transfer.status})`, 'ALREADY_PROCESSED', 400);
     }
 
-    await this.anyDb
+    // Conditional update: a concurrent accept/reject that landed
+    // after the read above wins; this reject then affects zero
+    // rows and fails closed instead of overwriting the decision.
+    const flipped = await this.anyDb
       .updateTable('van_stock_transfers')
       .set({
         status: 'rejected',
         rejected_at: sql`NOW()`,
-        notes: sql`concat(coalesce(notes, ''), ' [تم الرفض: ', ${reason || 'بواسطة المندوب المستلم'}, ']')`,
+        notes: sql`concat(coalesce(notes, ''), ' [تم الرفض: ', ${reason || 'بواسطة المندوب المستلم'}::text, ']')`,
         updated_at: sql`NOW()`,
       })
       .where('id', '=', transferId)
       .where('tenant_id', '=', tenantId)
+      .where('status', '=', 'pending')
+      .returning('id')
       .execute();
+    if (flipped.length !== 1) {
+      throw new AppError(`طلب التحويل تمت معالجته مسبقاً`, 'ALREADY_PROCESSED', 400);
+    }
 
     return { ok: true, transferId, status: 'rejected' };
   }

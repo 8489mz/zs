@@ -31,8 +31,10 @@ WHAT THIS PINS, driving the REAL postStockCountSession on PGlite:
   the old behaviour.
 - stale global counter (global 80, location 100, counted 90):
   journal equals the actual scoped delta (-10), not the
-  preview-based variance (+10); the global counter is corrected
-  to the true sum.
+  preview-based variance (+10). Package 3: the global counter
+  moves by the same delta (80 -> 70) and the pre-existing drift
+  (global minus located = -20) is preserved, never silently
+  corrected to the located sum.
 - counted == raw qty with reservations (100 / 10 / counted 100):
   movement qty 0, no journal, stock unchanged.
 - serial-tracked fixture: trace reconciliation still runs and a
@@ -217,7 +219,15 @@ async function main(): Promise<void> {
     const item3 = await seedSession(db, 103, 3, 80, 90, 'count', null);
     await service.postStockCountSession(103, AUTH, APPROVER_PASSWORD);
     const prod3 = await sql<{ stock_qty: string }>`SELECT stock_qty FROM products WHERE id = 3`.execute(db);
-    assert.equal(Number(prod3.rows[0].stock_qty), 90);
+    // Package 3 (no silent correction): global moves by the actual
+    // delta only (80 - 10 = 70); the -20 drift against the located
+    // sum is preserved for explicit reconciliation, not erased.
+    assert.equal(Number(prod3.rows[0].stock_qty), 70);
+    const loc3 = await sql<{
+      qty: string;
+    }>`SELECT qty FROM product_location_stock WHERE product_id = 3 AND location_id = 1`.execute(db);
+    assert.equal(Number(loc3.rows[0].qty), 90);
+    assert.equal(Number(prod3.rows[0].stock_qty) - Number(loc3.rows[0].qty), -20, 'drift preserved exactly');
     assert.deepEqual(await journalLines(db, item3), [
       { code: '1140', debit: 0, credit: 100 },
       { code: '5200', debit: 100, credit: 0 },

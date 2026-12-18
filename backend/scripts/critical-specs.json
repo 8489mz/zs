@@ -520,6 +520,11 @@
     "test/critical/van-pack2-returns-damaged-swap.spec.ts",
     "test/critical/van-pack2-bogo-settled-lock.spec.ts",
     "test/critical/van-pack2-commission-settlement.spec.ts",
+    "test/critical/van-pack3-ledger-pool.spec.ts",
+    "test/critical/van-pack3-van-guards-transfers.spec.ts",
+    "test/critical/van-pack3-batches.spec.ts",
+    "test/critical/van-pack3-stocktake-category-bins.spec.ts",
+    "test/critical/van-pack3-units-quarantine-migration.spec.ts",
     "test/critical/van-active-trip-rep-data-hygiene.spec.ts"
   ]
 }

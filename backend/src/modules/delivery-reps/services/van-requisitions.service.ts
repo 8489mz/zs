@@ -3,29 +3,33 @@ import { Kysely, sql } from '../../../database/kysely';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
-import { generateDailySequenceNumber, listRepUsableWarehouseScope, assertWarehouseInRepScope } from './van-common.util';
+import { generateDailySequenceNumber } from './van-common.util';
 import {
   computeLocationAvailability,
+  computeStockDriftQty,
   computeVanLoadAvailableQty,
-  getLocationAvailability,
 } from '../../../common/utils/location-stock-ledger';
 import {
   assertVanLoadItemsWithinAvailable,
-  groupPendingHoldsByProduct,
   queryReservedHoldsGrouped,
   reservedHoldsFor,
   summarizeProductBalances,
-  type ProductBalanceSummary,
-  type VanLoadPendingHold,
 } from './van-load-availability.helper';
-import { evaluateBatchExpiryStatus } from '../rep-target.engine';
 import { findLoadRequisitionByClientTxId } from './van-client-tx-idempotency.helper';
-import { getDriverWarehouses } from './van-requisitions-driver-warehouses.helper';
+import {
+  assertVanLoadSourceLocation,
+  getDriverWarehouses,
+  VAN_LOAD_SOURCE_LOCATION_TYPES,
+} from './van-requisitions-driver-warehouses.helper';
 import {
   collectPackagingUnits,
+  deriveCartonBreakdown,
   pickDefaultPackagingUnit,
   type PackagingUnit,
 } from '../../../common/utils/packaging-units.util';
+import { normalizeLoadItems } from './van-load-packaging.helper';
+import { normalizeSaleUnitName } from '../../../common/utils/sale-unit-multiplier.engine';
+import { getDriverAvailableProducts } from './van-driver-available-products.helper';
 
 @Injectable()
 export class VanRequisitionsService {
@@ -52,7 +56,20 @@ export class VanRequisitionsService {
     accountId: string,
     payload: {
       sourceWarehouseId?: number;
-      items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
+      items: Array<{
+        productId: number;
+        qty: number;
+        sourceWarehouseId?: number;
+        sourceWarehouseName?: string;
+        cartons?: number;
+        pieces?: number;
+        cartonMultiplier?: number;
+        packagingUnitName?: string;
+        unitName?: string;
+        isWeight?: boolean;
+        packingText?: string;
+        [key: string]: any;
+      }>;
       notes?: string;
       allowMultiplePending?: boolean;
       clientTxId?: string;
@@ -96,16 +113,47 @@ export class VanRequisitionsService {
       }
     }
 
+    // Package 3 slice C: the default source is the first OPERATIONAL
+    // warehouse (the shared whitelist) — previously "first active
+    // non-van location", which could default a permit onto a
+    // damaged/quarantine/in_transit location. Every effective source
+    // (explicit top-level, else per-item, else this default) is
+    // asserted before the availability gate, so an impossible source
+    // is refused by name instead of surfacing as a stock shortage.
+    // P1-24: validate/recompute the carton breakdown server-side
+    // before the availability gate reads qty and before anything
+    // is stored — the stored requested/approved JSON then carries
+    // server numbers only.
+    payload = { ...payload, items: await normalizeLoadItems(this.anyDb, tenantId, payload.items) };
+
     let defaultWhId: number | undefined;
     const defaultWh = await this.anyDb
       .selectFrom('stock_locations')
       .select(['id'])
       .where('tenant_id', '=', tenantId)
       .where('is_active', '=', true)
-      .where('location_type', '!=', 'van_stock')
+      .where('location_type', 'in', [...VAN_LOAD_SOURCE_LOCATION_TYPES])
       .orderBy('id', 'asc')
       .executeTakeFirst();
     if (defaultWh) defaultWhId = Number(defaultWh.id);
+
+    const explicitSourceId =
+      payload.sourceWarehouseId && Number(payload.sourceWarehouseId) > 0 ? Number(payload.sourceWarehouseId) : null;
+    const effectiveSourceIds = new Set<number>();
+    for (const item of payload.items) {
+      const sourceId = explicitSourceId ?? (item.sourceWarehouseId ? Number(item.sourceWarehouseId) : defaultWhId);
+      if (!sourceId) {
+        throw new AppError(
+          'لا يوجد مخزن تشغيلي نشط (فرع أو مخزن داخلي أو خارجي) لتحميل السيارة منه',
+          'INVALID_SOURCE_WAREHOUSE',
+          400,
+        );
+      }
+      effectiveSourceIds.add(sourceId);
+    }
+    for (const sourceId of effectiveSourceIds) {
+      await assertVanLoadSourceLocation(this.anyDb, tenantId, sourceId);
+    }
 
     // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: refuse an impossible qty
     // before any permit row is written — the same canonical
@@ -113,7 +161,7 @@ export class VanRequisitionsService {
     // to its own source warehouse (explicit top-level warehouse,
     // per-item warehouse, or the default warehouse).
     await this.assertLoadItemsWithinAvailable(this.anyDb, tenantId, accountId, payload.items, (it) =>
-      Number(it.sourceWarehouseId || payload.sourceWarehouseId || defaultWhId || 1),
+      Number(payload.sourceWarehouseId || it.sourceWarehouseId || defaultWhId),
     );
 
     // If sourceWarehouseId is explicitly specified, all items belong to this warehouse:
@@ -166,7 +214,7 @@ export class VanRequisitionsService {
     // Otherwise (e.g. driver submitted across all warehouses), group items by their source warehouse
     const itemsByWarehouse = new Map<number, typeof payload.items>();
     for (const item of payload.items) {
-      const whId = item.sourceWarehouseId ? Number(item.sourceWarehouseId) : defaultWhId || 1;
+      const whId = item.sourceWarehouseId ? Number(item.sourceWarehouseId) : Number(defaultWhId);
       const list = itemsByWarehouse.get(whId) || [];
       list.push({ ...item, sourceWarehouseId: whId });
       itemsByWarehouse.set(whId, list);
@@ -370,11 +418,10 @@ export class VanRequisitionsService {
       for (const r of parsedRows) {
         // INV-VAN-LOAD-AVAILABLE-QTY (F10): the review list shows the
         // same canonical available as the form and the dispatch
-        // pre-check — on-hand minus reserved, capped by the global
-        // leg — never the raw on-hand qty. The balance rows are read
-        // for every location (not just the source) so the unassigned
-        // leg and the global-vs-located discrepancy match the
-        // ledger's read-only availability exactly.
+        // pre-check — SOURCE ROW on-hand minus reserved, capped by
+        // the global leg; pool and drift are never loadable. The
+        // balance rows are read for every location (not just the
+        // source) so the signed drift figure matches the ledger.
         const balances = await this.anyDb
           .selectFrom('product_location_stock')
           .select(['product_id', 'location_id', 'branch_id', 'qty', 'reserved_qty'])
@@ -387,12 +434,22 @@ export class VanRequisitionsService {
           const pid = Number(it.productId);
           const p = prodMap.get(pid);
           const uInfo = unitsMap.get(pid);
-          const packUnit = it.packagingUnit || uInfo?.packagingUnit;
-          const baseName = it.unitName || uInfo?.baseUnitName || 'قطعة';
-          const isWeight =
-            it.isWeight !== undefined
-              ? Boolean(it.isWeight)
-              : Boolean(uInfo?.isWeight || /كجم|كيلو|جرام|جم|وزن|kg/i.test(p?.name || ''));
+          // P1-24: the stored packaging claim only SELECTS among the
+          // verified levels; name/multiplier/base/weight all come
+          // from product_units, and the breakdown below is recomputed
+          // from qty — a stored packingText is never echoed back.
+          const claimedPackName = normalizeSaleUnitName(it.packagingUnitName || it.packagingUnit?.name);
+          const claimedPackMultiplier = Number(it.cartonMultiplier || it.packagingUnit?.multiplier || 0);
+          const packUnit =
+            (uInfo?.packagingUnits || []).find(
+              (u) =>
+                (claimedPackName && normalizeSaleUnitName(u.name) === claimedPackName) ||
+                (claimedPackMultiplier > 1 && u.multiplier === claimedPackMultiplier),
+            ) || uInfo?.packagingUnit;
+          const baseName = uInfo?.baseUnitName || it.unitName || 'قطعة';
+          const isWeight = uInfo
+            ? Boolean(uInfo.isWeight)
+            : Boolean(it.isWeight ?? /كجم|كيلو|جرام|جم|وزن|kg/i.test(p?.name || ''));
 
           // Canonical available at the source warehouse (same function
           // the form and the dispatch pre-check read).
@@ -400,46 +457,24 @@ export class VanRequisitionsService {
           const whBal = bal?.byWarehouse.get(Number(r.sourceWarehouseId));
           const globalStock = Number(p?.stockQty || 0);
           const globalReserved = Number(p?.reservedQty || 0);
-          const discrepancy = globalStock - (bal?.locatedSum || 0);
-          const unassignedQty = (bal?.unassignedQty || 0) + (discrepancy > 0.001 ? discrepancy : 0);
+          const driftQty = computeStockDriftQty(globalStock, bal?.locatedSum || 0);
           const warehouseAvailQty = computeVanLoadAvailableQty(
             computeLocationAvailability({
               locationQty: whBal?.qty || 0,
               locationReserved: whBal?.reservedQty || 0,
-              unassignedQty,
+              unassignedQty: bal?.unassignedQty || 0,
               unassignedReserved: bal?.unassignedReserved || 0,
               globalStock,
               globalReserved,
+              poolExcluded: true,
             }),
           );
 
-          let cartons = it.cartons !== undefined ? Number(it.cartons) : undefined;
-          let pieces = it.pieces !== undefined ? Number(it.pieces) : undefined;
           const qty = Number(it.qty || 0);
-
-          if (cartons === undefined && packUnit && packUnit.multiplier > 1) {
-            cartons = Math.floor(qty / packUnit.multiplier);
-            pieces = qty % packUnit.multiplier;
-          }
-
-          let packingText = it.packingText;
-          if (!packingText) {
-            if (packUnit && (cartons !== undefined || pieces !== undefined)) {
-              const c = cartons || 0;
-              const pCount = pieces || 0;
-              if (c > 0 && pCount > 0) {
-                packingText = `${c} ${packUnit.name} + ${pCount} ${baseName}`;
-              } else if (c > 0) {
-                packingText = `${c} ${packUnit.name}`;
-              } else {
-                packingText = `${pCount} ${baseName}`;
-              }
-            } else if (isWeight) {
-              packingText = `${qty} ${baseName}`;
-            } else {
-              packingText = `${qty} ${baseName}`;
-            }
-          }
+          const breakdown = deriveCartonBreakdown(qty, packUnit, baseName, isWeight);
+          const cartons = breakdown.cartons;
+          const pieces = breakdown.pieces;
+          const packingText = breakdown.packingText;
 
           return {
             ...it,
@@ -447,11 +482,14 @@ export class VanRequisitionsService {
             barcode: p?.barcode || '',
             retailPrice: Number(p?.retailPrice || 0),
             warehouseAvailQty,
-            onHandQty: (whBal?.qty || 0) + unassignedQty,
-            reservedQty: (whBal?.reservedQty || 0) + (bal?.unassignedReserved || 0),
+            onHandQty: whBal?.qty || 0,
+            reservedQty: whBal?.reservedQty || 0,
+            driftQty,
             reservedHolds: reservedHoldsFor(reservedHoldsByProduct, pid, Number(r.sourceWarehouseId)),
             unitName: baseName,
             packagingUnit: packUnit,
+            packagingUnitName: packUnit?.name,
+            cartonMultiplier: packUnit?.multiplier,
             packagingUnits: uInfo?.packagingUnits || [],
             isWeight,
             cartons,
@@ -471,7 +509,7 @@ export class VanRequisitionsService {
   async reviewLoadRequisition(
     tenantId: string,
     requisitionId: number,
-    approvedItems: { productId: number; qty: number }[],
+    approvedItems: { productId: number; qty: number; sourceWarehouseId?: number }[],
     notes?: string,
     sourceWarehouseId?: number,
   ) {
@@ -486,17 +524,40 @@ export class VanRequisitionsService {
       throw new AppError('لا يمكن تعديل طلب تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
     }
 
+    // Package 3 slice C: the reviewed source (the supervisor's
+    // switch when given, else the permit's stored source) and every
+    // per-item source that will actually load must be operational
+    // warehouses. A warehouse switch rewrites the per-item sources
+    // too — dispatch loads each line from its own sourceWarehouseId,
+    // so leaving the old per-item source in place would silently
+    // load from the warehouse the supervisor just switched away from.
+    const reviewedSourceId = Number(sourceWarehouseId || req.source_warehouse_id);
+    const effectiveApprovedItems = await normalizeLoadItems(
+      this.anyDb,
+      tenantId,
+      sourceWarehouseId && Number(sourceWarehouseId) > 0
+        ? approvedItems.map((it) => ({ ...it, sourceWarehouseId: reviewedSourceId }))
+        : approvedItems,
+    );
+    const reviewSourceIds = new Set<number>([reviewedSourceId]);
+    for (const item of effectiveApprovedItems) {
+      if (item.sourceWarehouseId) reviewSourceIds.add(Number(item.sourceWarehouseId));
+    }
+    for (const sourceId of reviewSourceIds) {
+      await assertVanLoadSourceLocation(this.anyDb, tenantId, sourceId);
+    }
+
     // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the supervisor cannot
     // approve more than the source warehouse can load — the check
     // reads the row's own account and the (possibly new) source
     // warehouse, so a warehouse switch is validated against the new
     // warehouse, not the old one.
-    await this.assertLoadItemsWithinAvailable(this.anyDb, tenantId, req.account_id, approvedItems, () =>
-      Number(sourceWarehouseId || req.source_warehouse_id),
+    await this.assertLoadItemsWithinAvailable(this.anyDb, tenantId, req.account_id, effectiveApprovedItems, (it) =>
+      Number(it.sourceWarehouseId || reviewedSourceId),
     );
 
     const updateSet: any = {
-      approved_items: JSON.stringify(approvedItems),
+      approved_items: JSON.stringify(effectiveApprovedItems),
       notes: notes || undefined,
       updated_at: sql`NOW()`,
     };
@@ -682,350 +743,6 @@ export class VanRequisitionsService {
   }
 
   async getDriverAvailableProducts(tenantId: string, warehouseId?: number, repId?: number) {
-    // INV-REP-SCOPED-DRIVER-READS (M19/D10): a driver call carries
-    // repId and sees stock only in his own usable warehouses (same
-    // evidence scope as getDriverWarehouses); an explicitly requested
-    // warehouse outside that scope is refused with a specific 403.
-    // The per-warehouse breakdown (warehouseStocks) is restricted the
-    // same way — previously it listed every warehouse even when a
-    // single warehouse was requested. Staff calls (no repId) keep the
-    // full-tenant behaviour.
-    let repScope: Awaited<ReturnType<typeof listRepUsableWarehouseScope>> | null = null;
-    if (repId != null) {
-      repScope = await listRepUsableWarehouseScope(this.anyDb, tenantId, repId);
-      if (warehouseId && Number(warehouseId) > 0) {
-        assertWarehouseInRepScope(repScope, Number(warehouseId));
-      }
-    }
-
-    const products = await this.anyDb
-      .selectFrom('products as p')
-      .leftJoin('suppliers as s', 's.id', 'p.supplier_id')
-      .leftJoin('product_categories as pc', 'pc.id', 'p.category_id')
-      .select([
-        'p.id',
-        'p.name',
-        'p.barcode',
-        'p.retail_price',
-        'p.stock_qty',
-        'p.reserved_qty',
-        'p.is_active',
-        'p.supplier_id',
-        's.name as supplier_name',
-        'p.category_id',
-        'pc.name as category_name',
-        'p.metadata',
-      ])
-      .where('p.tenant_id', '=', tenantId)
-      .where('p.is_active', '=', true)
-      .orderBy('p.name', 'asc')
-      .execute();
-
-    let stockQuery = this.anyDb
-      .selectFrom('product_location_stock as pls')
-      .innerJoin('stock_locations as sl', 'sl.id', 'pls.location_id')
-      .select([
-        'pls.product_id',
-        'pls.location_id',
-        'sl.name as location_name',
-        sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
-        sql<number>`cast(coalesce(pls.reserved_qty, 0) as numeric)`.as('reservedQty'),
-      ])
-      .where('pls.tenant_id', '=', tenantId)
-      .where('sl.is_active', '=', true)
-      .where('sl.location_type', '!=', 'van_stock');
-
-    // INV-REP-SCOPED-DRIVER-READS (M19/D10): stock rows only from the
-    // rep's own usable warehouses (bootstrap: no history yet means no
-    // restriction — see listRepUsableWarehouseScope).
-    if (repScope?.hasLoadHistory) {
-      stockQuery = stockQuery.where('sl.id', 'in', [...repScope.sourceWarehouseIds]);
-    }
-
-    const stockRows = await stockQuery.execute();
-
-    const stockMap = new Map<
-      number,
-      Array<{ warehouseId: number; warehouseName: string; qty: number; reservedQty: number }>
-    >();
-    for (const row of stockRows) {
-      const pid = Number(row.product_id);
-      const qty = Number(row.qty || 0);
-      const reservedQty = Number(row.reservedQty || 0);
-      // A warehouse with zero on-hand but a reservation still counts:
-      // it is the warehouse the gate would refuse a load from.
-      if (qty > 0 || reservedQty > 0) {
-        const list = stockMap.get(pid) || [];
-        list.push({
-          warehouseId: Number(row.location_id),
-          warehouseName: row.location_name,
-          qty,
-          reservedQty,
-        });
-        stockMap.set(pid, list);
-      }
-    }
-
-    const productIds = products.map((p: any) => Number(p.id));
-    const unitsMap = new Map<
-      number,
-      {
-        baseUnitName: string;
-        packagingUnit?: { name: string; multiplier: number };
-        packagingUnits: PackagingUnit[];
-        isWeight: boolean;
-      }
-    >();
-    const fefoBatchMap = new Map<number, { batchNumber: string | null; expiryDate: string }>();
-    // INV-VAN-LOAD-AVAILABLE-QTY (F10): per-product balance detail for
-    // the canonical available (all locations, so the unassigned leg
-    // and the global-vs-located discrepancy match the ledger), and the
-    // pending load permits that will draw from the same stock.
-    const balanceByProduct = new Map<number, ProductBalanceSummary>();
-    const holdsByProduct = new Map<number, VanLoadPendingHold[]>();
-    let reservedHoldsByProduct: Map<number, any> = new Map();
-
-    if (productIds.length > 0) {
-      const [unitRows, batchRows, genericBatchRows, balanceRows, pendingReqRows] = await Promise.all([
-        this.anyDb
-          .selectFrom('product_units')
-          .select(['product_id', 'name', 'multiplier', 'is_base_unit', 'is_sale_unit_default'])
-          .where('tenant_id', '=', tenantId)
-          .where('product_id', 'in', productIds)
-          .orderBy('multiplier', 'desc')
-          .execute(),
-        this.anyDb
-          .selectFrom('pharmacy_batches')
-          .select(['product_id', 'batch_number', 'expiry_date', 'quantity', 'location_id'])
-          .where('tenant_id', '=', tenantId)
-          .where('product_id', 'in', productIds)
-          .where(sql<boolean>`cast(coalesce(quantity, 0) as numeric) > 0`)
-          .orderBy('expiry_date', 'asc')
-          .execute()
-          .catch(() => []),
-        // INV-VAN-GENERIC-FEFO: the generic ledger feeds the same
-        // display. NULL expiry sorts LAST (dated rows win the slot);
-        // a NULL-expiry row claims it only when no dated row exists.
-        this.anyDb
-          .selectFrom('inventory_batches')
-          .select(['product_id', 'batch_number', 'expiry_date', 'quantity', 'location_id'])
-          .where('tenant_id', '=', tenantId)
-          .where('product_id', 'in', productIds)
-          .where(sql<boolean>`cast(coalesce(quantity, 0) as numeric) > 0`)
-          .orderBy('expiry_date', (ob: any) => ob.asc().nullsLast())
-          .orderBy('id', 'asc')
-          .execute()
-          .catch(() => []),
-        this.anyDb
-          .selectFrom('product_location_stock')
-          .select(['product_id', 'location_id', 'branch_id', 'qty', 'reserved_qty'])
-          .where('tenant_id', '=', tenantId)
-          .where('product_id', 'in', productIds)
-          .execute()
-          .catch(() => []),
-        this.anyDb
-          .selectFrom('van_load_requisitions as vlr')
-          .leftJoin('delivery_representatives as dr', 'dr.id', 'vlr.rep_id')
-          .select([
-            'vlr.doc_no as docNo',
-            'vlr.rep_id as repId',
-            sql<string>`coalesce(dr.name, '')`.as('repName'),
-            'vlr.source_warehouse_id as sourceWarehouseId',
-            'vlr.requested_items as requestedItems',
-            'vlr.approved_items as approvedItems',
-          ])
-          .where('vlr.tenant_id', '=', tenantId)
-          .where('vlr.status', '=', 'pending')
-          .orderBy('vlr.id', 'asc')
-          .execute()
-          .catch(() => []),
-      ]);
-
-      for (const b of batchRows || []) {
-        const pid = Number(b.product_id);
-        if (!pid || !b.expiry_date) continue;
-        if (warehouseId && b.location_id && Number(b.location_id) !== Number(warehouseId)) continue;
-        if (repScope?.hasLoadHistory && b.location_id && !repScope.sourceWarehouseIds.has(Number(b.location_id)))
-          continue;
-        if (!fefoBatchMap.has(pid)) {
-          fefoBatchMap.set(pid, {
-            batchNumber: b.batch_number ? String(b.batch_number) : null,
-            expiryDate: String(b.expiry_date),
-          });
-        }
-      }
-
-      // Generic rows fill only products the pharmacy query did not claim:
-      // the pharmacy ledger wins the display, same as the deduct.
-      for (const b of genericBatchRows || []) {
-        const pid = Number(b.product_id);
-        if (!pid || fefoBatchMap.has(pid)) continue;
-        if (warehouseId && b.location_id && Number(b.location_id) !== Number(warehouseId)) continue;
-        if (repScope?.hasLoadHistory && b.location_id && !repScope.sourceWarehouseIds.has(Number(b.location_id)))
-          continue;
-        fefoBatchMap.set(pid, {
-          batchNumber: b.batch_number ? String(b.batch_number) : null,
-          expiryDate: b.expiry_date ? String(b.expiry_date) : '',
-        });
-      }
-
-      for (const u of unitRows) {
-        const pid = Number(u.product_id);
-        let entry = unitsMap.get(pid);
-        if (!entry) {
-          entry = { baseUnitName: 'قطعة', isWeight: false, packagingUnits: [] };
-          unitsMap.set(pid, entry);
-        }
-        const mult = Number(u.multiplier || 1);
-        const name = (u.name || '').trim();
-        const isBase = Boolean(u.is_base_unit) || mult === 1;
-
-        if (isBase) {
-          entry.baseUnitName = name || 'قطعة';
-          const lower = name.toLowerCase();
-          if (
-            lower.includes('كجم') ||
-            lower.includes('كيلو') ||
-            lower.includes('جرام') ||
-            lower.includes('جم') ||
-            lower.includes('طن') ||
-            lower.includes('kg') ||
-            lower.includes('gram')
-          ) {
-            entry.isWeight = true;
-          }
-        } else if (mult > 1) {
-          // INV-VAN-PACKAGING-UNITS-ALL: keep every packaging level;
-          // the legacy single unit is derived after the loop.
-          entry.packagingUnits.push({
-            name: name || 'كرتونة',
-            multiplier: mult,
-            isSaleUnitDefault: Boolean(u.is_sale_unit_default),
-          });
-        }
-      }
-
-      for (const entry of unitsMap.values()) {
-        entry.packagingUnits = collectPackagingUnits(entry.packagingUnits);
-        entry.packagingUnit = pickDefaultPackagingUnit(entry.packagingUnits);
-      }
-
-      for (const [pid, entry] of summarizeProductBalances(balanceRows || [])) {
-        balanceByProduct.set(pid, entry);
-      }
-
-      for (const [pid, holds] of groupPendingHoldsByProduct(pendingReqRows || [])) {
-        holdsByProduct.set(pid, holds);
-      }
-    }
-
-    reservedHoldsByProduct = await queryReservedHoldsGrouped(this.anyDb, tenantId, productIds);
-
-    const targetWhId = warehouseId && Number(warehouseId) > 0 ? Number(warehouseId) : undefined;
-    const nowRef = new Date();
-
-    return products.map((p: any) => {
-      const pId = Number(p.id);
-      // INV-REP-SCOPED-DRIVER-READS (M19/D10): the breakdown lists only
-      // the requested warehouse when one was requested — previously it
-      // listed every warehouse's stock even for a single-warehouse
-      // request. (The rep scope above already filtered stockMap.)
-      const allWhStocks = stockMap.get(pId) || [];
-      // INV-VAN-LOAD-AVAILABLE-QTY (F10): the form shows the SAME
-      // canonical available the dispatch pre-check and the stock gate
-      // enforce — on-hand minus reserved, capped by the global leg —
-      // never the raw on-hand qty. totalStock keeps its on-hand
-      // meaning so the two numbers stay distinguishable (problem 32).
-      const bal = balanceByProduct.get(pId);
-      const globalStock = Number(p.stock_qty || 0);
-      const globalReserved = Number(p.reserved_qty || 0);
-      const discrepancy = globalStock - (bal?.locatedSum || 0);
-      const unassignedQty = (bal?.unassignedQty || 0) + (discrepancy > 0.001 ? discrepancy : 0);
-      const unassignedReserved = bal?.unassignedReserved || 0;
-      const canonicalFor = (locationQty: number, locationReserved: number): number =>
-        computeVanLoadAvailableQty(
-          computeLocationAvailability({
-            locationQty,
-            locationReserved,
-            unassignedQty,
-            unassignedReserved,
-            globalStock,
-            globalReserved,
-          }),
-        );
-      const whStocks = (targetWhId ? allWhStocks.filter((w) => w.warehouseId === targetWhId) : allWhStocks).map(
-        (w) => ({ ...w, availableQty: canonicalFor(w.qty, w.reservedQty) }),
-      );
-      const totalStock = targetWhId ? whStocks[0]?.qty || 0 : whStocks.reduce((sum, w) => sum + w.qty, 0);
-      // One requested warehouse: the canonical number for that
-      // warehouse — computed from the warehouse row even when the row
-      // is missing, because unassigned stock is sellable from any
-      // warehouse and the gate would drain it in. No filter: the
-      // per-warehouse location legs (each floored at zero) plus the
-      // single unassigned leg, capped by the global leg — the same
-      // three legs, aggregated.
-      const targetRow = targetWhId ? allWhStocks.find((w) => w.warehouseId === targetWhId) : undefined;
-      const availableQty = targetWhId
-        ? canonicalFor(targetRow?.qty || 0, targetRow?.reservedQty || 0)
-        : Math.min(
-            whStocks.reduce((sum, w) => sum + Math.max(0, w.qty - w.reservedQty), 0) +
-              Math.max(0, unassignedQty - unassignedReserved),
-            Math.max(0, globalStock - globalReserved),
-          );
-      const reservedQty = targetWhId
-        ? targetRow?.reservedQty || 0
-        : whStocks.reduce((sum, w) => sum + w.reservedQty, 0) + unassignedReserved;
-      const pendingHolds = (holdsByProduct.get(pId) || []).filter(
-        (h) => targetWhId === undefined || h.sourceWarehouseId === targetWhId,
-      );
-      const unitInfo = unitsMap.get(pId);
-      const baseUnit = unitInfo?.baseUnitName || 'قطعة';
-      const isWeight = Boolean(unitInfo?.isWeight || /كجم|كيلو|جرام|جم|وزن|kg/i.test(p.name || ''));
-
-      let metaObj: any = null;
-      if (p.metadata) {
-        if (typeof p.metadata === 'string') {
-          try {
-            metaObj = JSON.parse(p.metadata);
-          } catch {
-            metaObj = null;
-          }
-        } else if (typeof p.metadata === 'object') {
-          metaObj = p.metadata;
-        }
-      }
-
-      const fefoBatch = fefoBatchMap.get(pId);
-      const rawExpiry = fefoBatch?.expiryDate || metaObj?.expiry_date || metaObj?.expiryDate || null;
-      const rawBatchNo = fefoBatch?.batchNumber || metaObj?.batch_number || metaObj?.batchNumber || null;
-      const expiryInfo = evaluateBatchExpiryStatus(rawExpiry, nowRef, 60);
-
-      return {
-        id: pId,
-        name: p.name,
-        barcode: p.barcode || '',
-        sku: p.barcode || '',
-        retailPrice: Number(p.retail_price || 0),
-        unit: baseUnit,
-        packagingUnit: unitInfo?.packagingUnit,
-        packagingUnits: unitInfo?.packagingUnits || [],
-        isWeight,
-        totalStock,
-        onHandQty: totalStock,
-        availableQty,
-        reservedQty,
-        pendingHolds,
-        reservedHolds: reservedHoldsFor(reservedHoldsByProduct, pId, targetWhId),
-        warehouseStocks: whStocks,
-        supplierId: p.supplier_id ? Number(p.supplier_id) : undefined,
-        supplierName: (p.supplier_name || '').trim() || 'الشركة العامة',
-        categoryId: p.category_id ? Number(p.category_id) : undefined,
-        categoryName: (p.category_name || '').trim() || undefined,
-        earliestExpiryDate: expiryInfo.earliestExpiryDate,
-        batchNumber: rawBatchNo ? String(rawBatchNo) : null,
-        expiryStatus: expiryInfo.status,
-        daysToExpiry: expiryInfo.daysRemaining,
-      };
-    });
+    return getDriverAvailableProducts(this.anyDb, tenantId, warehouseId, repId);
   }
 }

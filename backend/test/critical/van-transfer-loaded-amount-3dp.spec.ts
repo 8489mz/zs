@@ -35,6 +35,10 @@
  *   - Egypt (2dp tenant, no behaviour change): same inputs ->
  *     sender 76.67, receiver 23.33 — identical before and after
  *     the fix.
+ * Package 3: accept also posts the inter-van journal through the
+ * canonical writer, so the harness carries the accounting /
+ * stock_locations / users fixture (same shape as the pack3
+ * guards-transfers spec) and pins the balanced 1140 legs.
  * - Static pins: the service file keeps zero hardcoded 2dp
  *   rounding sites; the migration is the highest on disk and only
  *   0045 and 0338 ever mention loaded_amount; the spec is wired
@@ -90,6 +94,22 @@ const ACCEPT_SCHEMA = `
   CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, van_location_id bigint, source_warehouse_id bigint, status text, opened_at timestamptz DEFAULT NOW(), closed_at timestamptz, loaded_amount numeric(16,3) DEFAULT 0, sales_amount numeric, cash_collected numeric, credit_sales numeric, returns_amount numeric, variance numeric, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
   CREATE TABLE van_stock_transfers (id bigserial PRIMARY KEY, tenant_id text, account_id text, transfer_no text, from_rep_id bigint, from_trip_id bigint, from_van_location_id bigint, to_rep_id bigint, to_trip_id bigint, to_van_location_id bigint, status text, total_items_count int, total_qty numeric, notes text, accepted_at timestamptz, rejected_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
   CREATE TABLE van_stock_transfer_items (id bigserial PRIMARY KEY, transfer_id bigint, tenant_id text, product_id bigint, qty numeric, unit_cost numeric, unit_price numeric);
+  CREATE TABLE tenants (id text PRIMARY KEY);
+  CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, default_branch_id bigint, role text, is_active boolean DEFAULT true);
+  CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text, is_active boolean DEFAULT true, default_stock_location_id bigint);
+  CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, branch_id bigint, name text, code text, is_active boolean DEFAULT true, location_type text);
+  CREATE TABLE accounting_settings (id bigint PRIMARY KEY, tenant_id text, account_id text, cash_account_id bigint, bank_account_id bigint, customer_receivable_account_id bigint, supplier_payable_account_id bigint, inventory_account_id bigint, sales_revenue_account_id bigint, sales_discount_account_id bigint, cogs_account_id bigint, sales_tax_account_id bigint, purchase_tax_account_id bigint, purchase_account_id bigint, expenses_account_id bigint, manufacturing_overhead_account_id bigint, lock_date_all date, lock_date_non_adviser date, lock_date_tax date, updated_at timestamptz);
+  CREATE TABLE accounting_accounts (id bigserial PRIMARY KEY, tenant_id text, account_id text, code text, name_ar text, name_en text, account_type text, parent_id bigint, normal_balance text, is_active boolean, is_system boolean DEFAULT false, is_tax boolean, account_group text, is_control_account boolean DEFAULT false, is_cash_bank boolean DEFAULT false, is_receivable boolean DEFAULT false, is_payable boolean DEFAULT false, is_inventory boolean DEFAULT false, allow_manual_entries boolean DEFAULT true, description_ar text, sort_order int);
+  CREATE UNIQUE INDEX uq_accounting_accounts_tenant_code ON accounting_accounts(tenant_id, code);
+  CREATE TABLE accounting_fiscal_periods (id bigserial PRIMARY KEY, tenant_id text, status text, name text, period_number int, start_date date, end_date date);
+  CREATE TABLE accounting_fiscal_years (id bigint PRIMARY KEY, tenant_id text, status text, closing_entry_id bigint);
+  CREATE TABLE cost_centers (id bigint PRIMARY KEY, tenant_id text, code text, name text);
+  CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, entry_no text, dedup_key text, entry_date date, description text, source_type text, source_id bigint, status text, branch_id bigint, location_id bigint, created_by bigint, posted_by bigint, posted_at timestamptz, reversal_of_entry_id bigint, reversed_by_entry_id bigint, cancelled_by bigint, cancelled_at timestamptz, cancel_reason text, cash_flow_category text, updated_at timestamptz);
+  CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, journal_entry_id bigint, account_id bigint, cost_center_id bigint, description text, debit numeric, credit numeric, partner_type text, partner_id bigint, branch_id bigint, location_id bigint, is_reconciled boolean DEFAULT false);
+  CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, full_name text, phone text, vehicle_plate text, van_location_id bigint, employee_id bigint, is_van_rep boolean DEFAULT false, is_active boolean DEFAULT true, updated_at timestamptz DEFAULT NOW());
+  CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, assigned_rep_id bigint, van_location_id bigint, current_odometer numeric, plate_number text);
+  CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
+  CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
 `;
 
 async function makeAcceptDb(opts: { tenant: string; currency: 'KWD' | 'EGP' }): Promise<Kysely<Database>> {
@@ -97,6 +117,25 @@ async function makeAcceptDb(opts: { tenant: string; currency: 'KWD' | 'EGP' }): 
   const pg = new PGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(ACCEPT_SCHEMA);
+  // Package 3 journal fixture: accept posts Dr/Cr 1140 through the
+  // canonical writer, which resolves the admin user, both van
+  // locations and the inventory account.
+  await sql`INSERT INTO tenants VALUES (${tenant})`.execute(db);
+  await sql`INSERT INTO users (id, tenant_id, username, role, is_active) VALUES (1, ${tenant}, 'admin', 'admin', true)`.execute(
+    db,
+  );
+  await sql`INSERT INTO stock_locations (id, tenant_id, account_id, branch_id, name, code, is_active, location_type) VALUES (11, ${tenant}, ${tenant}, NULL, 'Van A', 'VAN11', true, 'van_stock'), (12, ${tenant}, ${tenant}, NULL, 'Van B', 'VAN12', true, 'van_stock')`.execute(
+    db,
+  );
+  await sql`INSERT INTO accounting_accounts (id, tenant_id, code, name_ar, account_type, is_active, is_tax) VALUES (1110, ${tenant}, '1110', '1110', 'asset', true, false), (1130, ${tenant}, '1130', '1130', 'asset', true, false), (1140, ${tenant}, '1140', '1140', 'asset', true, false), (4100, ${tenant}, '4100', '4100', 'revenue', true, false), (5100, ${tenant}, '5100', '5100', 'expense', true, false)`.execute(
+    db,
+  );
+  await sql`INSERT INTO delivery_representatives (id, tenant_id, account_id, name, van_location_id, is_van_rep, is_active) VALUES (101, ${tenant}, ${tenant}, 'Rep A', 11, true, true), (102, ${tenant}, ${tenant}, 'Rep B', 12, true, true)`.execute(
+    db,
+  );
+  await sql`INSERT INTO accounting_settings (id, tenant_id, account_id, cash_account_id, customer_receivable_account_id, inventory_account_id, sales_revenue_account_id, cogs_account_id) VALUES (1, ${tenant}, ${tenant}, 1110, 1130, 1140, 4100, 5100)`.execute(
+    db,
+  );
   await sql`INSERT INTO settings VALUES (${tenant}, 'currency', ${'"' + currency + '"'})`.execute(db);
   await sql`INSERT INTO currency_exchange_rates (tenant_id, currency_code, exchange_rate, is_base) VALUES (${tenant}, ${currency}, 1, true), (${tenant}, 'USD', 50, false)`.execute(
     db,
@@ -244,6 +283,27 @@ async function main(): Promise<void> {
         (movements as any[]).map((m) => m.movement_type).sort(),
         ['van_transfer_in', 'van_transfer_out'],
         'the accept must write both custody movements',
+      );
+      // Package 3: exactly one balanced inter-van journal at snapshot
+      // cost (0.7 x 10 = 7), Dr 1140 @receiver van / Cr 1140 @sender van.
+      const journals = await sql<{ source_type: string; source_id: string }>`
+        SELECT source_type, source_id FROM journal_entries WHERE tenant_id = 't-kwd'`.execute(db);
+      assert.deepEqual(
+        journals.rows.map((r) => [r.source_type, Number(r.source_id)]),
+        [['van_inter_van_transfer', 1]],
+        'the accept must post exactly one inter-van journal keyed on the transfer',
+      );
+      const legs = await sql<{ location_id: string; debit: string; credit: string }>`
+        SELECT location_id, debit, credit FROM journal_entry_lines WHERE tenant_id = 't-kwd' ORDER BY debit DESC`.execute(
+        db,
+      );
+      assert.deepEqual(
+        legs.rows.map((r) => [Number(r.location_id), Number(r.debit), Number(r.credit)]),
+        [
+          [12, 7, 0],
+          [11, 0, 7],
+        ],
+        'journal legs must be Dr 1140 @receiver / Cr 1140 @sender at snapshot cost',
       );
     } finally {
       await db.destroy();

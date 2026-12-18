@@ -90,6 +90,11 @@ export class PreSalesOrderItemDto {
   quantity?: number;
 
   @IsOptional()
+  @IsInt()
+  @Min(1)
+  unitId?: number;
+
+  @IsOptional()
   @IsString()
   unitName?: string;
 

@@ -1,6 +1,7 @@
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import { resolveBatchLedger } from './inventory-tracked-stock.helper';
 
 /** Immediate internal/category movement; physically reassign details before the stock counters change. */
 export async function moveDirectTrackedStock(
@@ -70,20 +71,8 @@ export async function moveDirectTrackedStock(
       .execute();
   }
 
-  const drug = await trx
-    .selectFrom('pharmacy_drugs')
-    .select('id')
-    .where('tenant_id', '=', scope.tenantId)
-    .where('product_id', '=', productId)
-    .executeTakeFirst();
-  const anyBatch = await trx
-    .selectFrom('pharmacy_batches')
-    .select('id')
-    .where('tenant_id', '=', scope.tenantId)
-    .where('product_id', '=', productId)
-    .limit(1)
-    .executeTakeFirst();
-  if (drug || anyBatch) {
+  const batchLedger = await resolveBatchLedger(trx, scope, productId);
+  if (batchLedger === 'pharmacy') {
     const batches = await trx
       .selectFrom('pharmacy_batches')
       .selectAll()
@@ -171,19 +160,12 @@ export async function moveDirectTrackedStock(
 
   // INV-VAN-GENERIC-FEFO: the same full-balance move for the generic
   // ledger. Runs only when the pharmacy ledger does not own the product
-  // (no drug link, no pharmacy rows at all): one product's batches live
-  // in exactly one ledger. NULL == NULL merges (both sides normalize
+  // (resolveBatchLedger precedence: pharmacy wins while it holds
+  // stock): one product's batches live in exactly one ledger. NULL == NULL merges (both sides normalize
   // to ''). The batchTracking trace is display-only JSON on the transfer
   // row (never looked up against a table), so a generic sourceBatchId
   // is safe there.
-  const anyGenericBatch = await trx
-    .selectFrom('inventory_batches')
-    .select('id')
-    .where('tenant_id', '=', scope.tenantId)
-    .where('product_id', '=', productId)
-    .limit(1)
-    .executeTakeFirst();
-  if (!drug && !anyBatch && anyGenericBatch) {
+  if (batchLedger === 'inventory') {
     const batches = await trx
       .selectFrom('inventory_batches')
       .selectAll()

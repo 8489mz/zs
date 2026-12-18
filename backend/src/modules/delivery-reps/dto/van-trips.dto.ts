@@ -262,15 +262,18 @@ export class AdminRequisitionItemDto {
   packingText?: string;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
   cartons?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   pieces?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   cartonMultiplier?: number;
 
   @IsOptional()

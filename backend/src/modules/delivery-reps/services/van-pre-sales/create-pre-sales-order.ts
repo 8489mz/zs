@@ -15,6 +15,13 @@ import {
   roundMoney,
   type MoneyDigits,
 } from '../../../accounting/engines/money-minor-units.engine';
+import {
+  baseUnitOf,
+  convertToBase,
+  fetchProductUnitsByProduct,
+  isWeightUnitName,
+} from '../../../../common/utils/packaging-units.util';
+import { resolveVerifiedSaleUnit } from '../../../../common/utils/sale-unit-multiplier.engine';
 import type { CreatePreSalesOrderDto, CreatePreSalesOrderResult } from './van-pre-sales-types';
 import { PRE_SALES_ORDER_SOURCE } from './pre-sales-order-source';
 
@@ -165,10 +172,17 @@ export class CreatePreSalesOrderSlice {
       }
 
       const preparedOrderItems: any[] = [];
+      // P1-24: the stored product_units rows are the only unit
+      // authority — a client-sent unitMultiplier is a claim matched
+      // against them, never a conversion factor.
+      const unitsByProduct = await fetchProductUnitsByProduct(trxAny, tenantId, productIds);
 
       for (const item of sortedItems) {
         const pid = Number(item.productId);
         const qty = Number(item.qty ?? item.quantity ?? 0);
+        if (!Number.isFinite(qty)) {
+          throw new AppError(`كمية غير صالحة للصنف رقم #${pid}`, 'INVALID_PRESALE_QTY', 400);
+        }
         if (qty <= 0) continue;
 
         // Canonical Lock: Lock product row first
@@ -194,9 +208,18 @@ export class CreatePreSalesOrderSlice {
           throw new AppError(`الصنف رقم #${pid} غير موجود في الكتالوج`, 'PRODUCT_NOT_FOUND', 404);
         }
 
-        const rawMultiplier = item.unitMultiplier ?? (item as any).multiplier ?? 1;
-        const multiplier = Number(rawMultiplier) > 0 ? Number(rawMultiplier) : 1;
-        const totalBaseQty = Number((qty * multiplier).toFixed(3));
+        const unitRows = unitsByProduct.get(pid) || [];
+        const verifiedUnit = resolveVerifiedSaleUnit(pid, unitRows, {
+          unitId: (item as any).unitId,
+          unitName: item.unitName,
+          unitMultiplier: item.unitMultiplier ?? (item as any).multiplier,
+        });
+        const multiplier = verifiedUnit.multiplier;
+        const totalBaseQty = convertToBase(qty, {
+          name: verifiedUnit.unitName,
+          multiplier,
+          isWeight: baseUnitOf(unitRows).isWeight || isWeightUnitName(verifiedUnit.unitName),
+        });
         const operationalSnapshot = (
           await loadOperationalSellableStockMap(
             trx,
@@ -303,7 +326,7 @@ export class CreatePreSalesOrderSlice {
         preparedOrderItems.push({
           productId: pid,
           productName: prod.name,
-          unitName: item.unitName || 'قطعة',
+          unitName: verifiedUnit.unitName,
           quantity: qty,
           unitMultiplier: multiplier,
           totalBaseQty,

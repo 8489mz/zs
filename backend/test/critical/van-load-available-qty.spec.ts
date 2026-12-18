@@ -931,7 +931,18 @@ async function main(): Promise<void> {
       'utf8',
     );
     assert.ok(reqSource.includes('computeVanLoadAvailableQty'), 'the form reader uses the canonical function');
-    assert.ok(reqSource.includes('pendingHolds'), 'the form surfaces pending holds');
+    // Package 3 integration: getDriverAvailableProducts moved verbatim
+    // to van-driver-available-products.helper.ts (file-size baseline);
+    // the pin follows the moved body, assertion unchanged.
+    const driverProductsSource = readFileSync(
+      resolve(here, '../../src/modules/delivery-reps/services/van-driver-available-products.helper.ts'),
+      'utf8',
+    );
+    assert.ok(
+      driverProductsSource.includes('computeVanLoadAvailableQty'),
+      'the form reader uses the canonical function',
+    );
+    assert.ok(driverProductsSource.includes('pendingHolds'), 'the form surfaces pending holds');
     const tripSource = readFileSync(
       resolve(here, '../../src/modules/delivery-reps/services/van-trip-lifecycle/trip-open-load.service.ts'),
       'utf8',

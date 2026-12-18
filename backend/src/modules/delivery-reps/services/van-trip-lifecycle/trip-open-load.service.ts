@@ -5,6 +5,10 @@ import { AuditService, AUDIT_EVENT_CODES } from '../../../../core/audit/audit.se
 import { AppError } from '../../../../common/errors/app-error';
 import { AccountingPostingService } from '../../../accounting/accounting-posting.service';
 import { resolveVanMoneyAuditActor, getOrCreateVanLocation as getOrCreateVanLocationWithDb } from '../van-common.util';
+import {
+  assertVanLoadSourceLocation,
+  VAN_LOAD_SOURCE_LOCATION_TYPES,
+} from '../van-requisitions-driver-warehouses.helper';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { computeVanLoadAvailableQty, getLocationAvailability } from '../../../../common/utils/location-stock-ledger';
 import { parseRequisitionItems, pendingHoldQtyFor } from '../van-load-availability.helper';
@@ -15,6 +19,7 @@ import {
   type MoneyDigits,
 } from '../../../accounting/engines/money-minor-units.engine';
 import { type VanTripLifecycleDeps } from './van-trip-types';
+import { assertVanLoadBatchCover } from '../van-inventory-batches.helper';
 
 /**
  * INV-VAN-LOAD-AVAILABLE-QTY (F10): the pending load permits that will
@@ -76,9 +81,11 @@ export class TripOpenLoadService {
     payload: {
       sourceWarehouseId?: number;
       startOdometer?: number;
-      items?: { productId: number; qty: number }[];
+      items?: { productId: number; qty: number; sourceWarehouseId?: number }[];
       notes?: string;
       externalTrx?: any;
+      /** Load requisition driving this dispatch, when dispatched from a permit. */
+      requisitionId?: number;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
     const q = payload.externalTrx || this.anyDb;
@@ -107,7 +114,7 @@ export class TripOpenLoadService {
         .selectFrom('stock_locations')
         .select(['id'])
         .where('tenant_id', '=', tenantId)
-        .where(sql<boolean>`location_type in ('branch_stock', 'internal_warehouse')`)
+        .where('location_type', 'in', [...VAN_LOAD_SOURCE_LOCATION_TYPES])
         .where('is_active', '=', true)
         .orderBy('id', 'asc')
         .executeTakeFirst();
@@ -190,9 +197,26 @@ export class TripOpenLoadService {
         );
       }
 
+      // Package 3 slice C: cost grouped by ACTUAL source location,
+      // so the load journal credits each warehouse for exactly what
+      // left it (initial load and reload alike).
+      const costBySourceLocation = new Map<number, number>();
+      const openSourceBranchById = new Map<number, number | null>();
       if (hasItemsToLoad) {
         if (sourceLocId === vanLoc.id) {
           throw new AppError('لا يمكن أن يكون المستودع المصدر هو نفس سيارة المندوب', 'INVALID_SOURCE_WAREHOUSE', 400);
+        }
+        // Every effective source (header + per-item) must be an
+        // operational warehouse in this tenant — never damaged,
+        // quarantine, in_transit or another van. Asserted on the
+        // transaction handle, before any stock moves.
+        const openSourceIds = new Set<number>();
+        for (const item of payload.items!) {
+          openSourceIds.add(Number((item as { sourceWarehouseId?: number }).sourceWarehouseId || sourceLocId || 0));
+        }
+        for (const sourceId of openSourceIds) {
+          const source = await assertVanLoadSourceLocation(trxAny, tenantId, sourceId);
+          openSourceBranchById.set(sourceId, source.branchId);
         }
 
         for (const item of this.sortItemsByProductId(payload.items!)) {
@@ -252,8 +276,12 @@ export class TripOpenLoadService {
           const cost = Number(prod?.cost_price || 0);
           totalLoadedValue += price * qty;
           totalLoadedCost += cost * qty;
+          costBySourceLocation.set(effectiveLocId, (costBySourceLocation.get(effectiveLocId) || 0) + cost * qty);
 
-          // Loading a van is a location-to-location move
+          // Loading a van is a location-to-location move. When a
+          // load requisition drives the dispatch the movements
+          // reference that permit (the trip row does not exist yet);
+          // a direct open keeps the legacy trip reference.
           await this.moveVanStock(trx, {
             productId: pid,
             delta: -qty,
@@ -263,16 +291,44 @@ export class TripOpenLoadService {
             userId: null,
             movementType: 'van_load_out',
             note: `تحميل سيارة توزيع - خروج من المستودع`,
-            referenceType: 'van_sales_trip',
-            referenceId: 0,
+            referenceType: payload.requisitionId ? 'van_load_requisitions' : 'van_sales_trip',
+            referenceId: payload.requisitionId ? Number(payload.requisitionId) : 0,
             skipGlobalUpdate: false,
             unitCost: cost,
           });
 
           // INV-VAN-FEFO-BATCHES: the batches travel with the goods.
-          await this.moveVanPharmacyBatches(trx, { tenantId, accountId }, pid, qty, effectiveLocId, vanLoc.id);
+          const movedPharmacyBatches = await this.moveVanPharmacyBatches(
+            trx,
+            { tenantId, accountId },
+            pid,
+            qty,
+            effectiveLocId,
+            vanLoc.id,
+          );
           // INV-VAN-GENERIC-FEFO: the generic batches travel too.
-          await this.moveVanInventoryBatches(trx, { tenantId, accountId }, pid, qty, effectiveLocId, vanLoc.id);
+          const movedGenericBatches = await this.moveVanInventoryBatches(
+            trx,
+            { tenantId, accountId },
+            pid,
+            qty,
+            effectiveLocId,
+            vanLoc.id,
+          );
+          // A batch-tracked load short on source batch cover is
+          // refused (narrow pooled-receipt exception inside); the
+          // shortfall return is never ignored.
+          await assertVanLoadBatchCover(
+            trx,
+            { tenantId, accountId },
+            {
+              productId: pid,
+              qty,
+              movedQty: movedPharmacyBatches + movedGenericBatches,
+              fromLocationId: effectiveLocId,
+              toLocationId: vanLoc.id,
+            },
+          );
 
           await this.moveVanStock(trx, {
             productId: pid,
@@ -283,8 +339,8 @@ export class TripOpenLoadService {
             userId: null,
             movementType: 'van_load_in',
             note: `تحميل سيارة توزيع - دخول للسيارة`,
-            referenceType: 'van_sales_trip',
-            referenceId: 0,
+            referenceType: payload.requisitionId ? 'van_load_requisitions' : 'van_sales_trip',
+            referenceId: payload.requisitionId ? Number(payload.requisitionId) : 0,
             skipGlobalUpdate: false,
             unitCost: cost,
           });
@@ -383,6 +439,12 @@ export class TripOpenLoadService {
             branchId,
             type: 'load',
             repId: Number(repId),
+            // Credit each actual source warehouse, not only the header.
+            creditLines: [...costBySourceLocation.entries()].map(([locationId, legCost]) => ({
+              locationId,
+              totalCost: legCost,
+              branchId: openSourceBranchById.get(locationId) ?? branchId,
+            })),
           },
           systemAuth,
         );
@@ -431,6 +493,8 @@ export class TripOpenLoadService {
       items: { productId: number; qty: number; sourceWarehouseId?: number }[];
       notes?: string;
       externalTrx?: any;
+      /** Load requisition driving this reload; keys its journal + movements. */
+      requisitionId?: number;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
     const q = payload.externalTrx || this.anyDb;
@@ -456,7 +520,7 @@ export class TripOpenLoadService {
         .selectFrom('stock_locations')
         .select(['id'])
         .where('tenant_id', '=', tenantId)
-        .where(sql<boolean>`location_type in ('branch_stock', 'internal_warehouse')`)
+        .where('location_type', 'in', [...VAN_LOAD_SOURCE_LOCATION_TYPES])
         .where('is_active', '=', true)
         .orderBy('id', 'asc')
         .executeTakeFirst();
@@ -500,9 +564,49 @@ export class TripOpenLoadService {
     const runSuppTx = async (trx: any) => {
       const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
 
+      // Locked trip re-check inside the transaction: a reload must
+      // never land on a trip that settled (or was submitted for
+      // settlement) after the unlocked pre-check above — its stock
+      // and loaded_amount are already declared. The row lock also
+      // serializes concurrent reloads of the same trip.
+      const lockedTrip = await trxAny
+        .selectFrom('van_sales_trips')
+        .selectAll()
+        .where('id', '=', tripId)
+        .where('rep_id', '=', repId)
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (
+        !lockedTrip ||
+        lockedTrip.status !== 'open' ||
+        lockedTrip.settlement_status === 'settled' ||
+        lockedTrip.settlement_status === 'submitted_by_rep'
+      ) {
+        throw new AppError(
+          'رحلة التوزيع تمت تصفيتها أو تقديمها للتصفية؛ لا يمكن تحميل بضاعة إضافية عليها',
+          'TRIP_ALREADY_SETTLED',
+          409,
+        );
+      }
+
       if (sourceLocId === vanLoc.id) {
         throw new AppError('لا يمكن أن يكون المستودع المصدر هو نفس سيارة المندوب', 'INVALID_SOURCE_WAREHOUSE', 400);
       }
+
+      // Package 3 slice C: same source whitelist as the initial
+      // load, asserted on the transaction handle for the header and
+      // every per-item source before any stock moves.
+      const suppSourceIds = new Set<number>();
+      for (const item of payload.items) {
+        suppSourceIds.add(Number(item.sourceWarehouseId || sourceLocId || 0));
+      }
+      const suppSourceBranchById = new Map<number, number | null>();
+      for (const sourceId of suppSourceIds) {
+        const source = await assertVanLoadSourceLocation(trxAny, tenantId, sourceId);
+        suppSourceBranchById.set(sourceId, source.branchId);
+      }
+      const costBySourceLocation = new Map<number, number>();
 
       for (const item of this.sortItemsByProductId(payload.items)) {
         const pid = Number(item.productId);
@@ -558,8 +662,11 @@ export class TripOpenLoadService {
         const cost = Number(prod?.cost_price || 0);
         totalLoadedValue += price * qty;
         totalLoadedCost += cost * qty;
+        costBySourceLocation.set(effectiveLocId, (costBySourceLocation.get(effectiveLocId) || 0) + cost * qty);
 
-        // Loading supplementary van stock is a location-to-location move
+        // Loading supplementary van stock is a location-to-location
+        // move; the movements reference the driving requisition when
+        // one exists, so each reload is traceable to its permit.
         await this.moveVanStock(trx, {
           productId: pid,
           delta: -qty,
@@ -569,16 +676,43 @@ export class TripOpenLoadService {
           userId: null,
           movementType: 'van_load_out',
           note: `تحميل سيارة توزيع إضافي (استعواض) - خروج من المستودع`,
-          referenceType: 'van_sales_trip',
-          referenceId: tripId,
+          referenceType: payload.requisitionId ? 'van_load_requisitions' : 'van_sales_trip',
+          referenceId: payload.requisitionId ? Number(payload.requisitionId) : tripId,
           skipGlobalUpdate: false,
           unitCost: cost,
         });
 
         // INV-VAN-FEFO-BATCHES: the batches travel with the goods.
-        await this.moveVanPharmacyBatches(trx, { tenantId, accountId }, pid, qty, effectiveLocId, vanLoc.id);
+        const movedPharmacyBatches = await this.moveVanPharmacyBatches(
+          trx,
+          { tenantId, accountId },
+          pid,
+          qty,
+          effectiveLocId,
+          vanLoc.id,
+        );
         // INV-VAN-GENERIC-FEFO: the generic batches travel too.
-        await this.moveVanInventoryBatches(trx, { tenantId, accountId }, pid, qty, effectiveLocId, vanLoc.id);
+        const movedGenericBatches = await this.moveVanInventoryBatches(
+          trx,
+          { tenantId, accountId },
+          pid,
+          qty,
+          effectiveLocId,
+          vanLoc.id,
+        );
+        // Same batch-cover gate as the opening load: a shortfall is
+        // refused unless the pooled-receipt exception covers it.
+        await assertVanLoadBatchCover(
+          trx,
+          { tenantId, accountId },
+          {
+            productId: pid,
+            qty,
+            movedQty: movedPharmacyBatches + movedGenericBatches,
+            fromLocationId: effectiveLocId,
+            toLocationId: vanLoc.id,
+          },
+        );
 
         await this.moveVanStock(trx, {
           productId: pid,
@@ -589,8 +723,8 @@ export class TripOpenLoadService {
           userId: null,
           movementType: 'van_load_in',
           note: `تحميل سيارة توزيع إضافي (استعواض) - دخول للسيارة`,
-          referenceType: 'van_sales_trip',
-          referenceId: tripId,
+          referenceType: payload.requisitionId ? 'van_load_requisitions' : 'van_sales_trip',
+          referenceId: payload.requisitionId ? Number(payload.requisitionId) : tripId,
           skipGlobalUpdate: false,
           unitCost: cost,
         });
@@ -621,6 +755,11 @@ export class TripOpenLoadService {
           .where('tenant_id', '=', tenantId)
           .executeTakeFirst();
         const branchId = vanLocRow?.branch_id ? Number(vanLocRow.branch_id) : null;
+        // Package 3 slice C: a reload is its OWN journal
+        // (van_reload_transfer / requisition id), never deduped
+        // against the trip's initial load — previously type 'load'
+        // keyed on the trip, so every reload after the first
+        // silently posted nothing while its stock moved.
         await this.accountingPosting.postVanStockTransfer(
           trx,
           tripId,
@@ -629,8 +768,16 @@ export class TripOpenLoadService {
             targetLocationId: vanLoc.id,
             totalCost: totalLoadedCost,
             branchId,
-            type: 'load',
+            type: 'reload',
             repId: Number(repId),
+            journalSourceType: 'van_reload_transfer',
+            journalSourceId: payload.requisitionId ? Number(payload.requisitionId) : tripId,
+            dedup: Boolean(payload.requisitionId),
+            creditLines: [...costBySourceLocation.entries()].map(([locationId, legCost]) => ({
+              locationId,
+              totalCost: legCost,
+              branchId: suppSourceBranchById.get(locationId) ?? branchId,
+            })),
           },
           systemAuth,
         );

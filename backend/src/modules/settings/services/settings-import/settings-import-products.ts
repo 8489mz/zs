@@ -5,6 +5,7 @@ import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import { recordStockMovement } from '../../../../common/utils/stock-movement-writer';
 import { unitSizeRank } from '../../../../common/utils/product-unit-size.util';
+import { isWeightUnitName } from '../../../../common/utils/packaging-units.util';
 import {
   MAX_IMPORT_ROWS_PER_REQUEST,
   cleanString,
@@ -553,6 +554,16 @@ export class SettingsImportProducts {
       { name: extraUnit2Name, multiplier: rawMultiplier2, barcode: rawExtraBarcode2 },
     ]) {
       if (!candidate.name || !candidate.multiplier || candidate.multiplier <= 0) continue;
+      // P1-24: a non-weight product's pack multiplier must be a whole
+      // count of base pieces; a fractional extra unit is dropped with
+      // a named warning (same import pattern as the duplicate below),
+      // never stored as an unpickable pack level.
+      if (!isWeightUnitName(baseUnitName) && !Number.isInteger(candidate.multiplier)) {
+        warnings.push(
+          `الصنف "${productName}": تم تجاهل وحدة إضافية "${candidate.name}" لأن معاملها (${candidate.multiplier}) ليس عدداً صحيحاً والوحدة الأساسية "${baseUnitName}" ليست وحدة وزن. صحّح المعامل في ملف الاستيراد.`,
+        );
+        continue;
+      }
       // R10 D2: never import an extra unit physically smaller than
       // the base (carton base + bottle extra inverts prices/stock);
       // skipped like the other invalid candidates in this loop.

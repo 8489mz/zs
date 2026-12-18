@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 
@@ -32,10 +33,11 @@ import {
  * carton breakdown (cartons / pieces / cartonMultiplier /
  * packagingUnitName) when defined. INV-DRIVER-REQUISITION-ITEM-FIELDS:
  * those per-item fields are whitelisted here (all @IsOptional()) so
- * the real frontend payload passes the pipe; they are display-only
- * (packingText is what the supervisor sees when reviewing) and the
- * service already spreads items into requested_items /
- * approved_items, so the info is stored, not dropped. Before this
+ * the real frontend payload passes the pipe; since P1-24 they are
+ * claims the service validates against product_units (cartons x
+ * multiplier + pieces must equal qty) and packingText is recomputed
+ * server-side before storage, so the supervisor reviews server
+ * numbers. Before this
  * invariant the DTO whitelisted only productId / qty /
  * sourceWarehouseId / sourceWarehouseName per item, so EVERY driver
  * submit was rejected with VALIDATION_ERROR at the boundary and the
@@ -72,15 +74,18 @@ export class LoadRequisitionItemDto {
   packingText?: string;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
   cartons?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   pieces?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   cartonMultiplier?: number;
 
   @IsOptional()

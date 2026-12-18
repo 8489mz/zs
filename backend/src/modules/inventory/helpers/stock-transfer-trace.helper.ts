@@ -2,6 +2,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
+import { resolveBatchLedger } from './inventory-tracked-stock.helper';
 
 type Scope = { tenantId: string; accountId: string };
 export type TransferBatchRequest = { batchId: number; qty: number };
@@ -56,23 +57,15 @@ function isDispatchableBatch(
   todayIso: string,
   currentMonthIso: string,
   allowNullExpiry = false,
+  allowExpiredExplicit = false,
 ): boolean {
-  if (batch.status !== 'active') return false;
+  if (batch.status !== 'active' && !(allowExpiredExplicit && batch.status === 'expired')) return false;
   const exp = String(batch.expiry_date || '')
     .trim()
     .slice(0, 10);
   if (!exp) return allowNullExpiry;
-  if (exp.length === 7) return exp >= currentMonthIso;
-  return exp >= todayIso;
-}
-
-async function hasInventoryBatchesTable(trx: Kysely<Database>): Promise<boolean> {
-  try {
-    const row = await sql<{ reg: string | null }>`select to_regclass('public.inventory_batches') as reg`.execute(trx);
-    return Boolean(row.rows?.[0]?.reg);
-  } catch {
-    return false;
-  }
+  const expired = exp.length === 7 ? exp < currentMonthIso : exp < todayIso;
+  return !expired || allowExpiredExplicit;
 }
 
 /** Called after the product row has been locked, and before any quantity movement. */
@@ -84,7 +77,13 @@ export async function dispatchTrackedStock(
   fromBranchId: number | null,
   transitLocationId: number | null,
   transferId: number,
+  options?: { allowExpiredExplicit?: boolean },
 ): Promise<{ serialTracking: TransferSerialTrace[]; batchTracking: TransferBatchTrace[]; tracked: boolean }> {
+  // Damaged/write-off only: an explicitly named expired lot may be
+  // written off (that is the point of the write-off). The FEFO auto
+  // allocation below never picks an expired lot, flag or not, and no
+  // other caller passes this flag.
+  const allowExpiredExplicit = options?.allowExpiredExplicit === true && Boolean(input.batchAllocations?.length);
   const productId = Number(input.productId);
   const qty = preciseQty(input.qty);
   const product = await trx
@@ -100,33 +99,11 @@ export async function dispatchTrackedStock(
     .where('product_id', '=', productId)
     .limit(1)
     .executeTakeFirst();
-  const anyBatch = await trx
-    .selectFrom('pharmacy_batches')
-    .select('id')
-    .where('tenant_id', '=', scope.tenantId)
-    .where('product_id', '=', productId)
-    .limit(1)
-    .executeTakeFirst();
-  const drug = await trx
-    .selectFrom('pharmacy_drugs')
-    .select('id')
-    .where('tenant_id', '=', scope.tenantId)
-    .where('product_id', '=', productId)
-    .executeTakeFirst();
   const serialTracked = Boolean(product.track_serials || anySerial);
-  const pharmacyBatchTracked = Boolean(anyBatch || drug);
-  let inventoryBatchTracked = false;
-  if (!pharmacyBatchTracked && (await hasInventoryBatchesTable(trx))) {
-    const anyInvBatch = await (trx as unknown as Kysely<Record<string, Record<string, unknown>>>)
-      .selectFrom('inventory_batches')
-      .select('id')
-      .where('tenant_id', '=', scope.tenantId)
-      .where('product_id', '=', productId)
-      .limit(1)
-      .executeTakeFirst();
-    inventoryBatchTracked = Boolean(anyInvBatch);
-  }
-  const batchTracked = pharmacyBatchTracked || inventoryBatchTracked;
+  const batchLedger = await resolveBatchLedger(trx, scope, productId);
+  const pharmacyBatchTracked = batchLedger === 'pharmacy';
+  const inventoryBatchTracked = batchLedger === 'inventory';
+  const batchTracked = batchLedger != null;
 
   let serialTracking: TransferSerialTrace[] = [];
   if (serialTracked) {
@@ -191,7 +168,7 @@ export async function dispatchTrackedStock(
       .where('product_id', '=', productId)
       .where('location_id', '=', fromLocationId)
       .where('quantity', '>', 0)
-      .where('status', '=', 'active')
+      .where('status', 'in', allowExpiredExplicit ? ['active', 'expired'] : ['active'])
       .orderBy('expiry_date', 'asc')
       .orderBy('id', 'asc')
       .forUpdate()
@@ -233,7 +210,7 @@ export async function dispatchTrackedStock(
         !batch ||
         amount <= 0 ||
         Number(batch.quantity) + 1e-7 < amount ||
-        !isDispatchableBatch(batch, todayIso, currentMonthIso)
+        !isDispatchableBatch(batch, todayIso, currentMonthIso, false, allowExpiredExplicit)
       ) {
         throw new AppError('تشغيلة غير موجودة أو رصيدها غير كافٍ في المصدر', 'TRANSFER_BATCH_NOT_AVAILABLE', 409);
       }
@@ -278,7 +255,7 @@ export async function dispatchTrackedStock(
       .where('product_id', '=', productId)
       .where('location_id', '=', fromLocationId)
       .where('quantity', '>', 0)
-      .where('status', '=', 'active')
+      .where('status', 'in', allowExpiredExplicit ? ['active', 'expired'] : ['active'])
       .orderBy('expiry_date', (ob: any) => ob.asc().nullsLast())
       .orderBy('id', 'asc')
       .forUpdate()
@@ -317,14 +294,18 @@ export async function dispatchTrackedStock(
         !batch ||
         amount <= 0 ||
         Number(batch.quantity) + 1e-7 < amount ||
-        !isDispatchableBatch(batch, todayIso, currentMonthIso, true)
+        !isDispatchableBatch(batch, todayIso, currentMonthIso, true, allowExpiredExplicit)
       ) {
         throw new AppError('تشغيلة غير موجودة أو رصيدها غير كافٍ في المصدر', 'TRANSFER_BATCH_NOT_AVAILABLE', 409);
       }
       const nextSrcQty = roundQty(Number(batch.quantity) - amount);
       await trxAny
         .updateTable('inventory_batches')
-        .set({ quantity: nextSrcQty, status: nextSrcQty <= 0 ? 'depleted' : 'active', updated_at: sql`NOW()` })
+        .set({
+          quantity: nextSrcQty,
+          status: nextSrcQty <= 0 ? 'depleted' : batch.status === 'expired' ? 'expired' : 'active',
+          updated_at: sql`NOW()`,
+        })
         .where('tenant_id', '=', scope.tenantId)
         .where('id', '=', Number(batch.id))
         .execute();

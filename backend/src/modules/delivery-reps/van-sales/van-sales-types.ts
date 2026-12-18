@@ -107,9 +107,11 @@ export type GetActiveTripResult = {
 export type OpenTripAndLoadPayload = {
   sourceWarehouseId?: number;
   startOdometer?: number;
-  items?: { productId: number; qty: number }[];
+  items?: { productId: number; qty: number; sourceWarehouseId?: number }[];
   notes?: string;
   externalTrx?: any;
+  /** Load requisition driving this dispatch, when dispatched from a permit. */
+  requisitionId?: number;
 };
 
 export type LoadSupplementaryStockToActiveTripPayload = {
@@ -117,6 +119,8 @@ export type LoadSupplementaryStockToActiveTripPayload = {
   items: { productId: number; qty: number; sourceWarehouseId?: number }[];
   notes?: string;
   externalTrx?: any;
+  /** Load requisition driving this reload; keys its journal + movements. */
+  requisitionId?: number;
 };
 
 export type ExecuteFieldSalePayload = {

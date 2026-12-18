@@ -461,7 +461,7 @@ async function main(): Promise<void> {
     );
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('const PINNED_POSTING_EXTERNAL = 97;'),
+      boundary.includes('const PINNED_POSTING_EXTERNAL = 98;'),
       'module-boundary must pin the posting count 97',
     );
     console.log('  ✓ §3 posting-service import count is exactly 97');
@@ -474,7 +474,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY/g) || []).length;
+    const guardCount = (guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -632,7 +632,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-REP-COMMISSION-CLAIM-SETTLEMENT-RECOVERY/g)'),
+        src.includes('guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }
@@ -649,7 +649,7 @@ async function main(): Promise<void> {
   {
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('const PINNED_POSTING_EXTERNAL = 97;'),
+      boundary.includes('const PINNED_POSTING_EXTERNAL = 98;'),
       'module-boundary must pin the posting count 97',
     );
     assert.ok(
@@ -657,11 +657,11 @@ async function main(): Promise<void> {
       'module-boundary must still pin the settings->accounting table 14',
     );
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 744;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 746;'),
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
-      boundary.includes("'delivery-reps->accounting': 112,"),
+      boundary.includes("'delivery-reps->accounting': 114,"),
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(

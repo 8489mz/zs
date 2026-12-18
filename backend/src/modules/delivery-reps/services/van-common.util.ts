@@ -92,6 +92,9 @@ export async function moveVanStock(
     tenantId: params.tenantId,
     accountId: params.accountId,
     skipGlobalUpdate: params.skipGlobalUpdate,
+    // A van movement touches exactly the named location row: it never
+    // auto-drains the unassigned pool into the source/van location.
+    disableAutoDrain: true,
     errorCode: 'INSUFFICIENT_VAN_STOCK',
     errorMessage: 'رصيد غير كافٍ لتنفيذ حركة سيارة التوزيع',
     movementType: params.movementType,

@@ -3,6 +3,7 @@ import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { formatLocalCalendarDay } from '../../../common/utils/tenant-timezone.util';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
+import { resolveBatchLedger } from './inventory-tracked-stock.helper';
 
 export type TrackedIncreaseBatchAllocation = {
   batchId?: number;
@@ -48,10 +49,11 @@ function isIncreaseableBatch(
   batch: { expiry_date?: unknown; status?: unknown },
   todayIso: string,
   currentMonthIso: string,
+  allowNullExpiry = false,
 ): boolean {
   if (batch.status !== 'active') return false;
   const exp = expiryIso(batch.expiry_date);
-  if (!exp) return false;
+  if (!exp) return allowNullExpiry;
   if (exp.length === 7) return exp >= currentMonthIso;
   return exp >= todayIso;
 }
@@ -100,21 +102,18 @@ export async function recordTrackedStockIncrease(
     .where('product_id', '=', productId)
     .limit(1)
     .executeTakeFirst();
-  const anyBatch = await trx
-    .selectFrom('pharmacy_batches')
-    .select('id')
-    .where('tenant_id', '=', scope.tenantId)
-    .where('product_id', '=', productId)
-    .limit(1)
-    .executeTakeFirst();
-  const drug = await trx
-    .selectFrom('pharmacy_drugs')
-    .select('id')
-    .where('tenant_id', '=', scope.tenantId)
-    .where('product_id', '=', productId)
-    .executeTakeFirst();
+  const batchLedger = await resolveBatchLedger(trx, scope, productId);
+  const drug =
+    batchLedger === 'pharmacy'
+      ? await trx
+          .selectFrom('pharmacy_drugs')
+          .select('id')
+          .where('tenant_id', '=', scope.tenantId)
+          .where('product_id', '=', productId)
+          .executeTakeFirst()
+      : undefined;
   const serialTracked = Boolean(product.track_serials || anySerial);
-  const batchTracked = Boolean(anyBatch || drug);
+  const batchTracked = batchLedger != null;
 
   const serials = (input.serials || []).map((s) => String(s).trim());
   if (serialTracked) {
@@ -200,15 +199,53 @@ export async function recordTrackedStockIncrease(
     }
     const todayIso = await resolveBusinessDateKey(trx, scope.tenantId, new Date());
     const currentMonthIso = todayIso.slice(0, 7);
-    const stored = await trx
-      .selectFrom('pharmacy_batches')
-      .selectAll()
-      .where('tenant_id', '=', scope.tenantId)
-      .where('product_id', '=', productId)
-      .where('location_id', '=', locationId)
-      .orderBy('id', 'asc')
-      .forUpdate()
-      .execute();
+    const isGeneric = batchLedger === 'inventory';
+    const stored = isGeneric
+      ? await trx
+          .selectFrom('inventory_batches')
+          .select(['id', 'batch_number', 'expiry_date', 'quantity', 'status'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('product_id', '=', productId)
+          .where('location_id', '=', locationId)
+          .orderBy('id', 'asc')
+          .forUpdate()
+          .execute()
+      : await trx
+          .selectFrom('pharmacy_batches')
+          .select(['id', 'batch_number', 'expiry_date', 'quantity', 'status'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('product_id', '=', productId)
+          .where('location_id', '=', locationId)
+          .orderBy('id', 'asc')
+          .forUpdate()
+          .execute();
+    const addToLot = async (lotId: number, currentQty: number, amount: number) => {
+      if (isGeneric) {
+        await trx
+          .updateTable('inventory_batches')
+          .set({
+            quantity: roundQty(currentQty + amount),
+            unit_cost: input.unitCost,
+            status: 'active',
+            updated_at: sql`NOW()`,
+          })
+          .where('tenant_id', '=', scope.tenantId)
+          .where('id', '=', lotId)
+          .execute();
+      } else {
+        await trx
+          .updateTable('pharmacy_batches')
+          .set({
+            quantity: roundQty(currentQty + amount),
+            unit_cost: input.unitCost,
+            status: 'active',
+            updated_at: sql`NOW()`,
+          })
+          .where('tenant_id', '=', scope.tenantId)
+          .where('id', '=', lotId)
+          .execute();
+      }
+    };
     for (const allocation of allocations) {
       const amount = preciseQty(allocation.qty);
       if (allocation.batchId != null) {
@@ -218,7 +255,7 @@ export async function recordTrackedStockIncrease(
           .slice(0, 10);
         if (
           !batch ||
-          !isIncreaseableBatch(batch, todayIso, currentMonthIso) ||
+          !isIncreaseableBatch(batch, todayIso, currentMonthIso, isGeneric) ||
           (suppliedExpiry && expiryIso(batch.expiry_date) !== suppliedExpiry)
         ) {
           throw new AppError(
@@ -227,47 +264,88 @@ export async function recordTrackedStockIncrease(
             409,
           );
         }
-        await trx
-          .updateTable('pharmacy_batches')
-          .set({
-            quantity: roundQty(Number(batch.quantity || 0) + amount),
-            unit_cost: input.unitCost,
-            status: 'active',
-            updated_at: sql`NOW()`,
-          })
-          .where('tenant_id', '=', scope.tenantId)
-          .where('id', '=', Number(batch.id))
-          .execute();
+        await addToLot(Number(batch.id), Number(batch.quantity || 0), amount);
+        batch.quantity = roundQty(Number(batch.quantity || 0) + amount);
       } else {
         const batchNumber = String(allocation.batchNumber || '').trim();
         const expiryDate = String(allocation.expiryDate || '').trim();
-        if (!batchNumber || !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) || expiryDate < todayIso) {
+        // Generic expiry is optional (absent stores NULL, never
+        // expired); when present it must be valid YYYY-MM(-DD) and
+        // not past, mirroring generic intake. Pharmacy new lots keep
+        // requiring a full, unexpired expiry date.
+        const expiryInvalid = isGeneric
+          ? Boolean(
+              expiryDate &&
+              (!/^\d{4}-\d{2}(?:-\d{2})?$/.test(expiryDate) ||
+                Number.isNaN(Date.parse(expiryDate.length === 7 ? `${expiryDate}-01` : expiryDate)) ||
+                (expiryDate.length === 7 ? expiryDate < currentMonthIso : expiryDate < todayIso)),
+            )
+          : !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) || expiryDate < todayIso;
+        if (!batchNumber || expiryInvalid) {
           throw new AppError(
             'زيادة تشغيلة جديدة تحتاج رقمها وتاريخ صلاحية سارياً وكمية صحيحة',
             'ADJUSTMENT_BATCH_NEW_INVALID',
             422,
           );
         }
-        if (stored.some((lot) => String(lot.batch_number || '').trim() === batchNumber)) {
+        const existingLot = stored.find((lot) => String(lot.batch_number || '').trim() === batchNumber);
+        if (existingLot && isGeneric) {
+          // Same batch+location merges when expiry matches exactly
+          // (NULL == NULL); a different expiry is a mismatch, and an
+          // expired/non-active lot can never gain quantity.
+          if (expiryIso(existingLot.expiry_date) !== expiryDate) {
+            throw new AppError('تاريخ صلاحية التشغيلة لا يطابق المسجل', 'INVENTORY_BATCH_EXPIRY_MISMATCH', 422);
+          }
+          if (!isIncreaseableBatch(existingLot, todayIso, currentMonthIso, true)) {
+            throw new AppError(
+              'تشغيلة غير موجودة أو منتهية أو غير نشطة في المخزن؛ لا يجوز زيادتها',
+              'ADJUSTMENT_BATCH_NOT_AVAILABLE',
+              409,
+            );
+          }
+          await addToLot(Number(existingLot.id), Number(existingLot.quantity || 0), amount);
+          existingLot.quantity = roundQty(Number(existingLot.quantity || 0) + amount);
+          continue;
+        }
+        if (existingLot) {
           throw new AppError('تشغيلة موجودة؛ استخدم رقمها الداخلي', 'ADJUSTMENT_BATCH_EXISTING_LOT', 409);
         }
-        await trx
-          .insertInto('pharmacy_batches')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            product_id: productId,
-            drug_id: drug?.id || null,
-            batch_number: batchNumber,
-            expiry_date: expiryDate,
-            quantity: amount,
-            unit_cost: input.unitCost,
-            location_id: locationId,
-            supplier_name: null,
-            status: 'active',
-            notes: `زيادة تسوية موثقة: ${input.reason}`,
-          })
-          .execute();
+        if (isGeneric) {
+          await trx
+            .insertInto('inventory_batches')
+            .values({
+              tenant_id: scope.tenantId,
+              account_id: scope.accountId,
+              product_id: productId,
+              batch_number: batchNumber,
+              expiry_date: expiryDate || null,
+              quantity: amount,
+              unit_cost: input.unitCost,
+              location_id: locationId,
+              supplier_name: null,
+              status: 'active',
+              notes: `زيادة تسوية موثقة: ${input.reason}`,
+            })
+            .execute();
+        } else {
+          await trx
+            .insertInto('pharmacy_batches')
+            .values({
+              tenant_id: scope.tenantId,
+              account_id: scope.accountId,
+              product_id: productId,
+              drug_id: drug?.id || null,
+              batch_number: batchNumber,
+              expiry_date: expiryDate,
+              quantity: amount,
+              unit_cost: input.unitCost,
+              location_id: locationId,
+              supplier_name: null,
+              status: 'active',
+              notes: `زيادة تسوية موثقة: ${input.reason}`,
+            })
+            .execute();
+        }
       }
     }
   } else if (allocations.length) {

@@ -58,8 +58,12 @@ function main() {
   // 6. Backend reads return the full list (source pins).
   const requisitions = read('backend/src/modules/delivery-reps/services/van-requisitions.service.ts');
   assert.ok(requisitions.includes('packagingUnits: uInfo?.packagingUnits || []'), 'requisition list returns all units');
+  // Package 3 integration: getDriverAvailableProducts moved verbatim
+  // to van-driver-available-products.helper.ts (file-size baseline);
+  // the pin follows the moved body, assertion unchanged.
+  const driverProducts = read('backend/src/modules/delivery-reps/services/van-driver-available-products.helper.ts');
   assert.ok(
-    requisitions.includes('packagingUnits: unitInfo?.packagingUnits || []'),
+    driverProducts.includes('packagingUnits: unitInfo?.packagingUnits || []'),
     'available products return all units',
   );
   assert.ok(!requisitions.includes("name.includes('كرتون')"), 'keyword overwrite that dropped علبة is gone');

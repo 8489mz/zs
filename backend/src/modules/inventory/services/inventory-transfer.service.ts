@@ -9,7 +9,6 @@ import {
   buildStockTransferMutationResponse,
   generateStockTransferDocNo,
   groupTransferItemsByTransfer,
-  loadCategoryStockItemsForTwoStep,
   resolveTransferAntiTheftContext,
   sendTransferShortageWhatsAppAlert,
 } from '../helpers/inventory-loss-prevention.helper';
@@ -30,12 +29,14 @@ import { IdempotencyService } from '../../../core/idempotency/idempotency.servic
 import { idempotencyStorage } from '../../../core/idempotency/idempotency.context';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
+import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { assertUntrackedStockMutation } from '../helpers/inventory-tracked-stock.helper';
 import { syncImportLotsOnLocationTransfer, syncImportLotsOnStockDeduction } from '../../import-sales/helpers/import-lot-allocation.helper';
 import { authorizeManagerSecret, isSoloAdminOverride } from '../../../common/utils/manager-approval';
 import { dispatchTrackedStock, receiveTrackedStock, cancelTrackedStock, type TransferReceiptTraceRequest } from '../helpers/stock-transfer-trace.helper';
 import { moveDirectTrackedStock } from '../helpers/direct-tracked-stock-move.helper';
+import { CATEGORY_BULK_LOCATION_TYPES, isCategoryBulkBatchDispatchable, planCategoryBulkTransfer } from '../helpers/category-bulk-transfer.helper';
 
 @Injectable()
 export class InventoryTransferService {
@@ -865,104 +866,195 @@ export class InventoryTransferService {
     return result as Record<string, unknown>;
   }
 
-  async transferCategory(payload: { categoryId: number; fromLocationId: number; toLocationId: number; notes?: string }, auth: AuthContext): Promise<Record<string, unknown>> {
-    if (payload.fromLocationId === payload.toLocationId) throw new AppError('Source and destination locations must be different', 'INVALID_TRANSFER', 400);
-    const scope = this.tenantScope(auth);
-    const twoStepItems = await loadCategoryStockItemsForTwoStep(this.db, scope.tenantId, payload.categoryId, payload.fromLocationId);
-    if (twoStepItems.length) {
-      return this.createStockTransfer({ fromLocationId: payload.fromLocationId, toLocationId: payload.toLocationId, items: twoStepItems, note: payload.notes || 'نقل قسم بالكامل (بمرحلتين - درع منع السرقة)', issueMode: 'transfer_to_branch_stock' }, auth);
-    }
-    const from = await this.scope.assertLocationScope(payload.fromLocationId, auth, true, 'write');
-    const to = await this.scope.assertLocationScope(payload.toLocationId, auth, false, 'write');
+  async transferCategory(payload: { categoryId: number; fromLocationId: number; toLocationId: number; note?: string; notes?: string }, auth: AuthContext): Promise<Record<string, unknown>> {
+    return this.bulkTransferCategory(payload, auth, 'transfer');
+  }
 
-    await this.tx.runInTransaction(this.db, async (trx) => {
-      await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId);
-      const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
-      // Find all products in this category that have stock > 0 in the fromLocation
-      const stocks = await trx.selectFrom('product_location_stock as pls')
+  async internalTransferCategory(payload: { categoryId: number; fromLocationId: number; toLocationId: number; note?: string; notes?: string }, auth: AuthContext): Promise<Record<string, unknown>> {
+    return this.bulkTransferCategory(payload, auth, 'internal');
+  }
+
+  /**
+   * P1-22: ONE category bulk path behind both routes. The drifted
+   * copies read `notes` vs DTO `note` (note dropped), moved stale
+   * pre-lock quantities including reservations, wrote both legs at
+   * cost 0, dipped the global counter between legs, and never checked
+   * location types (a bulk move could empty/fill van, damaged or
+   * quarantine stock outside its custody workflow). Unified rule:
+   * generic location types only at both ends (checked before the
+   * two-step diversion); lock products, then re-read balances
+   * FOR UPDATE; move sellable qty-reserved with a skipped-reserved
+   * report; same frozen unit cost on both legs, skipGlobalUpdate;
+   * non-FEFO-dispatchable source batches refuse by name. Strict
+   * two-step mode still diverts to createStockTransfer, with sellable
+   * quantities and the skipped report merged into its response.
+   */
+  private async bulkTransferCategory(
+    payload: { categoryId: number; fromLocationId: number; toLocationId: number; note?: string; notes?: string },
+    auth: AuthContext,
+    variant: 'transfer' | 'internal',
+  ): Promise<Record<string, unknown>> {
+    const categoryId = Number(payload.categoryId);
+    const fromLocationId = Number(payload.fromLocationId);
+    const toLocationId = Number(payload.toLocationId);
+    if (![categoryId, fromLocationId, toLocationId].every((id) => Number.isSafeInteger(id) && id > 0)) {
+      throw new AppError('معرفات القسم والمخازن يجب أن تكون أرقاما صحيحة موجبة', 'INVALID_TRANSFER', 400);
+    }
+    if (fromLocationId === toLocationId) throw new AppError('Source and destination locations must be different', 'INVALID_TRANSFER', 400);
+    // P1-22 DTO note/notes: both spellings normalize to one note.
+    const note = String(payload.note ?? payload.notes ?? '').trim();
+    if (note.length > 1000) throw new AppError('ملاحظة النقل طويلة جدا', 'INVALID_TRANSFER_NOTE', 400);
+    const scope = this.tenantScope(auth);
+    const from = await this.scope.assertLocationScope(fromLocationId, auth, true, 'write');
+    const to = await this.scope.assertLocationScope(toLocationId, auth, false, 'write');
+    for (const [side, location] of [['from', from], ['to', to]] as const) {
+      if (!CATEGORY_BULK_LOCATION_TYPES.has(location.locationType)) {
+        throw new AppError(
+          'نقل القسم بالجملة مسموح بين المخازن العامة فقط؛ مخازن السيارة والتالف والحجر والبضاعة بالطريق لها مساراتها الخاصة',
+          'CATEGORY_TRANSFER_LOCATION_TYPE_NOT_ALLOWED',
+          409,
+          { side, locationId: location.id, locationType: location.locationType },
+        );
+      }
+    }
+    if ((await loadAntiTheftSettings(this.db, scope.tenantId)).strictTwoStepTransfers) {
+      const rows = await this.db.selectFrom('product_location_stock as pls')
         .innerJoin('products as p', (join) => join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'))
-        .select(['pls.product_id', 'pls.qty', 'p.name'])
-        .where('p.category_id', '=', payload.categoryId)
+        .select(['pls.product_id', 'pls.qty', sql<number>`COALESCE(pls.reserved_qty, 0)`.as('reserved_qty'), 'p.name'])
+        .where('p.category_id', '=', categoryId)
         .where('pls.location_id', '=', from.id)
         .where('pls.qty', '>', 0)
         .where(this.tenantPredicate(auth, 'p'))
+        .where('pls.tenant_id', '=', scope.tenantId)
+        .where('pls.account_id', '=', scope.accountId)
+        .orderBy('pls.product_id', 'asc')
         .execute();
+      if (!rows.length) throw new AppError('No stock found for this category in the source location', 'NO_STOCK', 400);
+      const plan = planCategoryBulkTransfer(rows);
+      if (!plan.movable.length) {
+        throw new AppError('كل رصيد القسم في المخزن المصدر محجوز؛ لا توجد كمية قابلة للنقل', 'CATEGORY_TRANSFER_ALL_RESERVED', 409,
+          { skippedReservedItems: plan.skippedReservedItems, skippedReservedQty: plan.skippedReservedQty });
+      }
+      const result = await this.createStockTransfer({
+        fromLocationId: from.id,
+        toLocationId: to.id,
+        items: plan.movable.map((item) => ({ productId: item.productId, qty: item.qty })),
+        note: note || (variant === 'transfer' ? 'نقل قسم بالكامل (بمرحلتين - درع منع السرقة)' : 'نقل قسم داخلي (بمرحلتين - درع منع السرقة)'),
+        issueMode: 'transfer_to_branch_stock',
+      }, auth);
+      return { ...result, skippedReservedItems: plan.skippedReservedItems, skippedReservedQty: plan.skippedReservedQty };
+    }
 
-      if (stocks.length === 0) {
-        throw new AppError('No stock found for this category in the source location', 'NO_STOCK', 400);
+    const result = await this.tx.runInTransaction(this.db, async (trx) => {
+      await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId);
+      const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+      // Candidate ids only; every quantity below is re-read locked.
+      const candidates = await trx.selectFrom('product_location_stock as pls')
+        .innerJoin('products as p', (join) => join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'))
+        .select(['pls.product_id']).where('p.category_id', '=', categoryId).where('pls.location_id', '=', from.id)
+        .where('pls.qty', '>', 0).where(this.tenantPredicate(auth, 'p'))
+        .where('pls.tenant_id', '=', scope.tenantId).where('pls.account_id', '=', scope.accountId)
+        .orderBy('pls.product_id', 'asc').execute();
+      if (!candidates.length) throw new AppError('No stock found for this category in the source location', 'NO_STOCK', 400);
+      const candidateIds = [...new Set(candidates.map((row) => Number(row.product_id)))].sort((a, b) => a - b);
+      await lockStockProducts(trx, { ...scope, productIds: candidateIds });
+      const stocks = await trx.selectFrom('product_location_stock as pls')
+        .innerJoin('products as p', (join) => join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'))
+        .select(['pls.product_id', 'pls.qty', sql<number>`COALESCE(pls.reserved_qty, 0)`.as('reserved_qty'), 'p.name', 'p.cost_price'])
+        .where('p.category_id', '=', categoryId).where('pls.product_id', 'in', candidateIds)
+        .where('pls.location_id', '=', from.id).where('pls.qty', '>', 0).where(this.tenantPredicate(auth, 'p'))
+        .where('pls.tenant_id', '=', scope.tenantId).where('pls.account_id', '=', scope.accountId)
+        .orderBy('pls.product_id', 'asc').forUpdate().execute();
+      if (!stocks.length) throw new AppError('No stock found for this category in the source location', 'NO_STOCK', 400);
+      const plan = planCategoryBulkTransfer(stocks);
+      if (!plan.movable.length) {
+        throw new AppError('كل رصيد القسم في المخزن المصدر محجوز؛ لا توجد كمية قابلة للنقل', 'CATEGORY_TRANSFER_ALL_RESERVED', 409,
+          { skippedReservedItems: plan.skippedReservedItems, skippedReservedQty: plan.skippedReservedQty });
+      }
+      const costByProduct = new Map(stocks.map((row) => [Number(row.product_id), Number(row.cost_price || 0)]));
+
+      // FEFO predicate: a non-dispatchable source lot (inactive /
+      // expired) refuses the bulk move by name -- it must never arrive
+      // reactivated, nor stay behind while its quantity moves.
+      const todayIso = await resolveBusinessDateKey(trx, scope.tenantId, new Date());
+      const movableIds = plan.movable.map((item) => item.productId);
+      for (const ledger of [{ table: 'pharmacy_batches' as const, allowNullExpiry: false }, { table: 'inventory_batches' as const, allowNullExpiry: true }]) {
+        const batches = await trx.selectFrom(ledger.table)
+          .select(['product_id', 'batch_number', 'expiry_date', 'status', 'quantity'])
+          .where('tenant_id', '=', scope.tenantId).where('product_id', 'in', movableIds)
+          .where('location_id', '=', from.id).where('quantity', '>', 0)
+          .orderBy('product_id', 'asc').orderBy('id', 'asc').forUpdate().execute();
+        for (const batch of batches) {
+          if (!isCategoryBulkBatchDispatchable(batch, todayIso, ledger.allowNullExpiry)) {
+            throw new AppError('يوجد في المخزن المصدر تشغيلة غير قابلة للنقل (منتهية أو غير نشطة)؛ عالجها أو انقل بإذن تحويل تفصيلي', 'CATEGORY_TRANSFER_BATCH_NOT_DISPATCHABLE', 422,
+              { productId: Number(batch.product_id), batchNumber: batch.batch_number, expiryDate: String(batch.expiry_date || '').slice(0, 10) || null, status: batch.status });
+          }
+        }
       }
 
-      await lockStockProducts(trx, { ...scope, productIds: stocks.map((stock) => Number(stock.product_id)) });
-      stocks.sort((a, b) => Number(a.product_id) - Number(b.product_id));
-
-      // Create a transfer document
-      const result = await trx.insertInto('stock_transfers').values({
-        from_location_id: from.id,
-        to_location_id: to.id,
-        from_branch_id: from.branchId,
-        to_branch_id: to.branchId,
-        status: 'received', // Auto-receive for category transfers
-        note: payload.notes || `نقل قسم بالكامل`,
-        created_by: auth.userId,
-        received_by: auth.userId,
-        received_at: sql`NOW()`,
-        ...this.tenantFields(auth)
+      const transferRecord = await trx.insertInto('stock_transfers').values({
+        status: 'received', from_branch_id: from.branchId, to_branch_id: to.branchId,
+        from_location_id: from.id, to_location_id: to.id, doc_no: 'TMP',
+        note: note || (variant === 'transfer' ? 'نقل قسم بالكامل' : 'نقل قسم داخلي'),
+        created_by: auth.userId, received_by: auth.userId, received_at: sql`NOW()`, ...this.tenantFields(auth),
       }).returning('id').executeTakeFirstOrThrow();
-
-      const transferId = Number(result.id);
+      const transferId = Number(transferRecord.id);
       const docNo = await this.generateTransferDocNo(trx, transferId, auth);
       await trx.updateTable('stock_transfers').set({ doc_no: docNo, updated_at: sql`NOW()` }).where('id', '=', transferId).where(this.tenantPredicate(auth)).execute();
 
-      for (const stock of stocks) {
-        const qty = Number(stock.qty);
-        const trace = await moveDirectTrackedStock(trx, scope, Number(stock.product_id), qty,
+      const movedItems: Array<{ productId: number; productName: string; qty: number; unitCost: number }> = [];
+      for (const item of plan.movable) {
+        const rawCost = costByProduct.get(item.productId) || 0;
+        const unitCost = Number.isFinite(rawCost) && rawCost > 0 ? rawCost : 0;
+        const trace = await moveDirectTrackedStock(trx, scope, item.productId, item.qty,
           { id: from.id, branchId: from.branchId }, { id: to.id, branchId: to.branchId }, transferId);
         await trx.insertInto('stock_transfer_items').values({
-          transfer_id: transferId, product_id: stock.product_id, product_name: stock.name || '', qty,
+          transfer_id: transferId, product_id: item.productId, product_name: item.productName, qty: item.qty,
           serial_tracking: JSON.stringify(trace.serialTracking), batch_tracking: JSON.stringify(trace.batchTracking),
           ...this.tenantFields(auth),
         }).execute();
-
-        // Deduct from source
-        const fromScope = { tenantId: scope.tenantId, accountId: scope.accountId, productId: Number(stock.product_id), branchId: from.branchId, locationId: from.id };
-        await recordStockMovement(trx, {
-          ...fromScope,
-          delta: -qty,
-          disableAutoDrain: true,
-          errorCode: 'INSUFFICIENT_STOCK',
-          errorMessage: `Insufficient stock`,
-          movementType: 'transfer_send',
-          referenceType: 'transfer',
-          referenceId: transferId,
-          reason: 'transfer_send',
-          note: `Sent category transfer TR-${transferId}`,
-          createdBy: auth.userId,
-          moneyDigits,
-        });
-
-        // Add to destination
-        const toScope = { tenantId: scope.tenantId, accountId: scope.accountId, productId: Number(stock.product_id), branchId: to.branchId, locationId: to.id };
-        await recordStockMovement(trx, {
-          ...toScope,
-          delta: qty,
-          disableAutoDrain: true,
-          errorCode: 'TRANSFER_RECEIVE_ERROR',
-          errorMessage: `Error receiving`,
-          movementType: 'transfer_receive',
-          referenceType: 'transfer',
-          referenceId: transferId,
-          reason: 'transfer_receive',
-          note: `Received category transfer TR-${transferId}`,
-          createdBy: auth.userId,
-          moneyDigits,
-        });
-        await syncImportLotsOnLocationTransfer(trx, { tenantId: scope.tenantId, productId: Number(stock.product_id), fromLocationId: from.id, toLocationId: to.id, qty });
+        const legBase = { tenantId: scope.tenantId, accountId: scope.accountId, productId: item.productId, skipGlobalUpdate: true, disableAutoDrain: true, referenceType: 'transfer', referenceId: transferId, unitCost, createdBy: auth.userId, moneyDigits };
+        await recordStockMovement(trx, { ...legBase, branchId: from.branchId, locationId: from.id, delta: -item.qty,
+          errorCode: 'INSUFFICIENT_STOCK', errorMessage: 'Insufficient stock', movementType: 'transfer_send',
+          reason: variant === 'transfer' ? 'transfer_send' : 'internal_transfer',
+          note: variant === 'transfer' ? `Sent category transfer TR-${transferId}` : note || `نقل قسم داخلي إلى ${to.name}` });
+        await recordStockMovement(trx, { ...legBase, branchId: to.branchId, locationId: to.id, delta: item.qty,
+          errorCode: 'TRANSFER_RECEIVE_ERROR', errorMessage: 'Error receiving', movementType: 'transfer_receive',
+          reason: variant === 'transfer' ? 'transfer_receive' : 'internal_transfer',
+          note: variant === 'transfer' ? `Received category transfer TR-${transferId}` : note || `نقل قسم داخلي من ${from.name}` });
+        await syncImportLotsOnLocationTransfer(trx, { tenantId: scope.tenantId, productId: item.productId, fromLocationId: from.id, toLocationId: to.id, qty: item.qty });
+        movedItems.push({ productId: item.productId, productName: item.productName, qty: item.qty, unitCost });
       }
+
+      const responsePayload = {
+        ok: true,
+        transferId: String(transferId),
+        movedItems,
+        skippedReservedItems: plan.skippedReservedItems,
+        skippedReservedQty: plan.skippedReservedQty,
+      };
+      const idemCtx = idempotencyStorage.getStore();
+      if (idemCtx && idemCtx.idempotencyKey && idemCtx.operationType) {
+        await this.idempotency.commitOperation(
+          trx,
+          { tenantId: scope.tenantId, accountId: idemCtx.accountId || scope.accountId, idempotencyKey: idemCtx.idempotencyKey, operationType: idemCtx.operationType },
+          responsePayload,
+          String(transferId),
+        );
+      }
+      return responsePayload;
     });
 
-    await this.audit.log('نقل قسم', `تم نقل أرصدة القسم بنجاح من ${from.name} إلى ${to.name}`, auth);
-    return { ok: true };
+    await this.audit.log(
+      variant === 'transfer' ? 'نقل قسم' : 'نقل قسم داخلياً',
+      variant === 'transfer'
+        ? `تم نقل أرصدة القسم بنجاح من ${from.name} إلى ${to.name}`
+        : `تم نقل أرصدة القسم داخلياً من ${from.name} إلى ${to.name}`,
+      auth,
+    );
+    return result;
   }
+
   async internalTransferProducts(payload: { items: { productId: number; qty: number }[]; fromLocationId: number; toLocationId: number; note?: string; carrierEmployeeId?: number; carrierName?: string }, auth: AuthContext): Promise<Record<string, unknown>> {
     if (payload.fromLocationId === payload.toLocationId) throw new AppError('Source and destination locations must be different', 'INVALID_TRANSFER', 400);
     const isUnassignedLink = payload.fromLocationId === -1;
@@ -1086,118 +1178,6 @@ export class InventoryTransferService {
     });
 
     await this.audit.log(isUnassignedLink ? 'ربط رصيد عائم بمخزن' : 'نقل داخلي لأصناف', isUnassignedLink ? `تم ربط رصيد الأصناف غير المربوط بمخزن ${to.name}` : `تم نقل أصناف داخلياً من ${from.name} إلى ${to.name}`, auth);
-    return result;
-  }
-
-  async internalTransferCategory(payload: { categoryId: number; fromLocationId: number; toLocationId: number; note?: string }, auth: AuthContext): Promise<Record<string, unknown>> {
-    if (payload.fromLocationId === payload.toLocationId) throw new AppError('Source and destination locations must be different', 'INVALID_TRANSFER', 400);
-    const scope = this.tenantScope(auth);
-    const twoStepItems = await loadCategoryStockItemsForTwoStep(this.db, scope.tenantId, payload.categoryId, payload.fromLocationId);
-    if (twoStepItems.length) {
-      return this.createStockTransfer({ fromLocationId: payload.fromLocationId, toLocationId: payload.toLocationId, items: twoStepItems, note: payload.note || 'نقل قسم داخلي (بمرحلتين - درع منع السرقة)', issueMode: 'transfer_to_branch_stock' }, auth);
-    }
-    const from = await this.scope.assertLocationScope(payload.fromLocationId, auth, true, 'write');
-    const to = await this.scope.assertLocationScope(payload.toLocationId, auth, false, 'write');
-
-    const result = await this.tx.runInTransaction(this.db, async (trx) => {
-      await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId);
-      const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
-      // Find all products in this category that have stock > 0 in the fromLocation
-      const stocks = await trx.selectFrom('product_location_stock as pls')
-        .innerJoin('products as p', (join) => join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'))
-        .select(['pls.product_id', 'pls.qty', 'p.name'])
-        .where('p.category_id', '=', payload.categoryId)
-        .where('pls.location_id', '=', from.id)
-        .where('pls.qty', '>', 0)
-        .where(this.tenantPredicate(auth, 'p'))
-        .execute();
-
-      if (stocks.length === 0) {
-        throw new AppError('No stock found for this category in the source location', 'NO_STOCK', 400);
-      }
-
-      await lockStockProducts(trx, { ...scope, productIds: stocks.map((stock) => Number(stock.product_id)) });
-      stocks.sort((a, b) => Number(a.product_id) - Number(b.product_id));
-
-      const transferRecord = await trx.insertInto('stock_transfers').values({
-        status: 'received',
-        from_branch_id: from.branchId,
-        to_branch_id: to.branchId,
-        from_location_id: from.id as number,
-        to_location_id: to.id as number,
-        doc_no: 'TMP',
-        note: payload.note || `نقل قسم داخلي`,
-        created_by: auth.userId,
-        received_by: auth.userId,
-        received_at: sql`NOW()`,
-        ...this.tenantFields(auth)
-      }).returning('id').executeTakeFirstOrThrow();
-      
-      const transferId = Number(transferRecord.id);
-      const docNo = await this.generateTransferDocNo(trx, transferId, auth);
-      await trx.updateTable('stock_transfers').set({ doc_no: docNo, updated_at: sql`NOW()` }).where('id', '=', transferId).where(this.tenantPredicate(auth)).execute();
-
-      for (const stock of stocks) {
-        const qty = Number(stock.qty);
-        const trace = await moveDirectTrackedStock(trx, scope, Number(stock.product_id), qty,
-          { id: from.id, branchId: from.branchId }, { id: to.id, branchId: to.branchId }, transferId);
-
-        await trx.insertInto('stock_transfer_items').values({
-          transfer_id: transferId, product_id: stock.product_id, product_name: stock.name || '', qty,
-          serial_tracking: JSON.stringify(trace.serialTracking), batch_tracking: JSON.stringify(trace.batchTracking),
-          ...this.tenantFields(auth),
-        }).execute();
-
-        // Deduct from source
-        const fromScope = { tenantId: scope.tenantId, accountId: scope.accountId, productId: Number(stock.product_id), branchId: from.branchId, locationId: from.id };
-        await recordStockMovement(trx, {
-          ...fromScope,
-          delta: -qty,
-          disableAutoDrain: true,
-          errorCode: 'INSUFFICIENT_STOCK',
-          errorMessage: `Insufficient stock`,
-          movementType: 'transfer_send',
-          referenceType: 'transfer',
-          referenceId: transferId,
-          reason: 'internal_transfer',
-          note: payload.note || `نقل قسم داخلي إلى ${to.name}`,
-          createdBy: auth.userId,
-          moneyDigits,
-        });
-
-        // Add to destination
-        const toScope = { tenantId: scope.tenantId, accountId: scope.accountId, productId: Number(stock.product_id), branchId: to.branchId, locationId: to.id };
-        await recordStockMovement(trx, {
-          ...toScope,
-          delta: qty,
-          disableAutoDrain: true,
-          errorCode: 'TRANSFER_RECEIVE_ERROR',
-          errorMessage: `Error receiving`,
-          movementType: 'transfer_receive',
-          referenceType: 'transfer',
-          referenceId: transferId,
-          reason: 'internal_transfer',
-          note: payload.note || `نقل قسم داخلي من ${from.name}`,
-          createdBy: auth.userId,
-          moneyDigits,
-        });
-        await syncImportLotsOnLocationTransfer(trx, { tenantId: scope.tenantId, productId: Number(stock.product_id), fromLocationId: from.id, toLocationId: to.id, qty });
-      }
-
-      const responsePayload = { ok: true, transferId: String(transferId) };
-      const idemCtx = idempotencyStorage.getStore();
-      if (idemCtx && idemCtx.idempotencyKey && idemCtx.operationType) {
-        await this.idempotency.commitOperation(
-          trx,
-          { tenantId: scope.tenantId, accountId: idemCtx.accountId || scope.accountId, idempotencyKey: idemCtx.idempotencyKey, operationType: idemCtx.operationType },
-          responsePayload,
-          String(transferId)
-        );
-      }
-      return responsePayload;
-    });
-
-    await this.audit.log('نقل قسم داخلياً', `تم نقل أرصدة القسم داخلياً من ${from.name} إلى ${to.name}`, auth);
     return result;
   }
 

@@ -3,6 +3,19 @@ import { AppError } from '../errors/app-error';
 import { Database } from '../../database/database.types';
 import { ensureNonNegativeStock } from './financial-integrity';
 import { canonicalLockIds } from './canonical-lock-order';
+import {
+  computeStockDriftQty,
+  loadReadOnlyStockState,
+  matchLocationBalanceRow,
+  matchPoolBalanceRow,
+  requireStockTenantScope,
+  roundStockQty,
+  shrinkBinAllocationsOnLocationDecrease,
+  type RequiredTenantStockScope,
+  type TenantStockScope,
+} from './location-stock-ledger.helper';
+
+export { computeStockDriftQty } from './location-stock-ledger.helper';
 
 type LockedProductRow = {
   id: number;
@@ -45,11 +58,6 @@ export type StockReservationResult = {
   branchId: number | null;
   locationId: number | null;
   items: StockReservationResultItem[];
-};
-
-type TenantStockScope = {
-  tenantId?: string | null;
-  accountId?: string | null;
 };
 
 type StockScopeParams = TenantStockScope & {
@@ -95,16 +103,13 @@ type StockTransitParams = TenantStockScope & {
   errorMessage?: string;
 };
 
-type RequiredTenantStockScope = {
-  tenantId: string;
-  accountId: string;
-};
-
 export type StockDeltaResult = {
   globalBefore: number;
   globalAfter: number;
   scopeBefore: number;
   scopeAfter: number;
+  /** Signed global-minus-located drift after the movement; surfaced, never plugged. */
+  driftQty: number;
 };
 
 export type StockTransferResult = {
@@ -114,6 +119,8 @@ export type StockTransferResult = {
   sourceAfter: number;
   targetBefore: number;
   targetAfter: number;
+  /** Signed global-minus-located drift after the movement; surfaced, never plugged. */
+  driftQty: number;
 };
 
 type LockedState = {
@@ -123,17 +130,13 @@ type LockedState = {
   balances: StockBalanceRow[];
 };
 
-function roundStockQty(value: number | string | null | undefined): number {
-  return Number((Number(value || 0) + Number.EPSILON).toFixed(3));
+function driftQtyOf(state: LockedState, globalQty: number): number {
+  const locatedSum = roundStockQty(state.balances.reduce((sum, row) => sum + Number(row.qty || 0), 0));
+  return computeStockDriftQty(globalQty, locatedSum);
 }
 
-function requireStockTenantScope(params: TenantStockScope): RequiredTenantStockScope {
-  const tenantId = String(params.tenantId || '').trim();
-  const accountId = String(params.accountId || '').trim();
-  if (!tenantId || !accountId) {
-    throw new AppError('Tenant/account scope is required for stock ledger operations', 'TENANT_SCOPE_REQUIRED', 403);
-  }
-  return { tenantId, accountId };
+function withDriftNote(message: string, driftQty: number): string {
+  return Math.abs(driftQty) > 0.001 ? `${message} (فرق مخزني غير مخصص drift: ${driftQty})` : message;
 }
 
 /** Acquire every product lock before any location balance lock, in one global order. */
@@ -261,27 +264,11 @@ async function insertBalanceRow(
 }
 
 async function ensureUnassignedBalance(db: Kysely<Database>, state: LockedState): Promise<StockBalanceRow> {
-  const existing = state.balances.find((row) => row.location_id == null && row.branch_id == null);
-  const currentSum = roundStockQty(state.balances.reduce((sum, row) => sum + Number(row.qty || 0), 0));
-  const discrepancy = roundStockQty(state.globalQty - currentSum);
-
-  if (existing) {
-    if (discrepancy > 0.001) {
-      const nextQty = roundStockQty(Number(existing.qty || 0) + discrepancy);
-      await db
-        .updateTable('product_location_stock')
-        .set({ qty: nextQty, updated_at: sql`NOW()` })
-        .where('id', '=', existing.id)
-        .where('tenant_id', '=', state.scope.tenantId)
-        .where('account_id', '=', state.scope.accountId)
-        .execute();
-      existing.qty = nextQty;
-    }
-    return existing;
-  }
-
-  const seedQty = discrepancy > 0.001 ? discrepancy : 0;
-  const inserted = await insertBalanceRow(db, state.scope, state.product.id, null, null, seedQty);
+  // Pool row provisioned at zero only: discrepancy is drift to
+  // surface, never units to mint into the pool (either sign).
+  const existing = matchPoolBalanceRow(state.balances);
+  if (existing) return existing;
+  const inserted = await insertBalanceRow(db, state.scope, state.product.id, null, null, 0);
   state.balances.push(inserted);
   return inserted;
 }
@@ -342,6 +329,7 @@ async function updateBalanceQty(
     payload.branch_id = branchId;
     row.branch_id = branchId ?? null;
   }
+  const previousQty = roundStockQty(row.qty);
   await db
     .updateTable('product_location_stock')
     .set(payload)
@@ -350,6 +338,16 @@ async function updateBalanceQty(
     .where('account_id', '=', scope.accountId)
     .execute();
   row.qty = roundStockQty(nextQty);
+  if (row.location_id != null && roundStockQty(nextQty) < previousQty) {
+    await shrinkBinAllocationsOnLocationDecrease(
+      db,
+      scope,
+      row.product_id,
+      Number(row.location_id),
+      previousQty,
+      roundStockQty(nextQty),
+    );
+  }
 }
 
 async function updateGlobalQty(
@@ -396,6 +394,18 @@ export async function clearZeroSumLocationDrift(
       'STOCK_DRIFT_CLEAR_FORBIDDEN',
       409,
     );
+  }
+  for (const row of state.balances) {
+    if (row.location_id != null && roundStockQty(row.qty) > 0) {
+      await shrinkBinAllocationsOnLocationDecrease(
+        db,
+        state.scope,
+        state.product.id,
+        Number(row.location_id),
+        roundStockQty(row.qty),
+        0,
+      );
+    }
   }
   await db
     .updateTable('product_location_stock')
@@ -467,51 +477,54 @@ export async function deleteEmptyLocationStockByLocation(
     .execute();
 }
 
+// Preview reads are READ-ONLY (plain selects, in-memory matching,
+// no ensure*/FOR UPDATE); the actual pool row is the only pooled leg.
 export async function previewConsumableStockQty(db: Kysely<Database>, params: StockScopeParams): Promise<number> {
-  const state = await loadLockedState(db, params);
-  const globalAvailable = roundStockQty(
-    Math.max(0, Number(state.product.stock_qty || 0) - Number(state.product.reserved_qty || 0)),
-  );
+  const state = await loadReadOnlyStockState(db, params);
+  const globalAvailable = roundStockQty(Math.max(0, state.globalQty - state.product.reserved_qty));
   if (!params.locationId) return globalAvailable;
-  const unassigned = await ensureUnassignedBalance(db, state);
-  const location = await ensureLocationBalance(db, state, params.locationId, params.branchId ?? null);
-  const locationAvail = Math.max(0, Number(location.qty || 0) - Number(location.reserved_qty || 0));
-  const unassignedAvail = Math.max(0, Number(unassigned.qty || 0) - Number(unassigned.reserved_qty || 0));
-  const localSum = roundStockQty(locationAvail + unassignedAvail);
-  return Math.min(localSum, globalAvailable);
+  const location = matchLocationBalanceRow(state.balances, params.locationId, params.branchId ?? null);
+  const pool = matchPoolBalanceRow(state.balances);
+  const locationAvail = Math.max(0, Number(location?.qty || 0) - Number(location?.reserved_qty || 0));
+  const poolAvail = pool && pool !== location ? Math.max(0, Number(pool.qty || 0) - Number(pool.reserved_qty || 0)) : 0;
+  return Math.min(roundStockQty(locationAvail + poolAvail), globalAvailable);
 }
 
 export async function previewAssignedLocationStockQty(db: Kysely<Database>, params: StockScopeParams): Promise<number> {
-  const state = await loadLockedState(db, params);
-  const globalAvailable = roundStockQty(
-    Math.max(0, Number(state.product.stock_qty || 0) - Number(state.product.reserved_qty || 0)),
-  );
+  const state = await loadReadOnlyStockState(db, params);
+  const globalAvailable = roundStockQty(Math.max(0, state.globalQty - state.product.reserved_qty));
   if (!params.locationId) return globalAvailable;
-  const location = await ensureLocationBalance(db, state, params.locationId, params.branchId ?? null);
-  const locationAvail = roundStockQty(Math.max(0, Number(location.qty || 0) - Number(location.reserved_qty || 0)));
+  const location = matchLocationBalanceRow(state.balances, params.locationId, params.branchId ?? null);
+  const locationAvail = roundStockQty(Math.max(0, Number(location?.qty || 0) - Number(location?.reserved_qty || 0)));
   return Math.min(locationAvail, globalAvailable);
 }
 
-// INV-STOCK-COUNT-ADJUSTMENT / INV-STOCK-COUNT-ACTUAL-DELTA: physical on-hand count basis (reservations included).
+// INV-STOCK-COUNT-ADJUSTMENT / INV-STOCK-COUNT-ACTUAL-DELTA: SIGNED
+// on-hand (reservations included) — never floored or global-capped.
 export async function previewAssignedLocationOnHandQty(
   db: Kysely<Database>,
   params: StockScopeParams,
 ): Promise<number> {
-  const state = await loadLockedState(db, params);
-  const globalOnHand = roundStockQty(Math.max(0, Number(state.product.stock_qty || 0)));
-  if (!params.locationId) return globalOnHand;
-  const location = await ensureLocationBalance(db, state, params.locationId, params.branchId ?? null);
-  const locationOnHand = roundStockQty(Math.max(0, Number(location.qty || 0)));
-  return Math.min(locationOnHand, globalOnHand);
+  const state = await loadReadOnlyStockState(db, params);
+  if (!params.locationId) return state.globalQty;
+  const location = matchLocationBalanceRow(state.balances, params.locationId, params.branchId ?? null);
+  return roundStockQty(location?.qty ?? 0);
 }
 
 export async function applyStockDelta(db: Kysely<Database>, params: StockDeltaParams): Promise<StockDeltaResult> {
   const delta = roundStockQty(params.delta);
   const state = await loadLockedState(db, params);
   const globalBefore = state.globalQty;
+  // Global moves by exactly this delta, never re-based to SUM(locations).
   const globalAfter = roundStockQty(globalBefore + delta);
   const errorCode = params.errorCode || 'INSUFFICIENT_STOCK';
-  const errorMessage = params.errorMessage || `Insufficient stock for ${state.product.name || `#${params.productId}`}`;
+  const baseErrorMessage =
+    params.errorMessage || `Insufficient stock for ${state.product.name || `#${params.productId}`}`;
+  // Van/transfer/count-facing paths (disableAutoDrain) name the drift
+  // in the refusal; the pooled legacy POS path keeps its message.
+  const errorMessage = params.disableAutoDrain
+    ? withDriftNote(baseErrorMessage, driftQtyOf(state, globalBefore))
+    : baseErrorMessage;
 
   if (delta < 0 && !params.allowNegative && !params.skipGlobalUpdate) {
     ensureNonNegativeStock(
@@ -527,40 +540,28 @@ export async function applyStockDelta(db: Kysely<Database>, params: StockDeltaPa
     const scopeAfter = roundStockQty(scopeBefore + delta);
     if (delta < 0 && !params.allowNegative)
       ensureNonNegativeStock(roundStockQty(scopeAfter - Number(unassigned.reserved_qty || 0)), errorCode, errorMessage);
-
-    const trueGlobalQty = roundStockQty(state.balances.reduce((sum, row) => sum + Number(row.qty), 0));
-    const correctedGlobalAfter = roundStockQty(trueGlobalQty + delta);
-    if (delta < 0 && !params.allowNegative && !params.skipGlobalUpdate)
-      ensureNonNegativeStock(
-        roundStockQty(correctedGlobalAfter - Number(state.product.reserved_qty || 0)),
-        errorCode,
-        errorMessage,
-      );
-
     await updateBalanceQty(db, state.scope, unassigned, scopeAfter, null);
-    if (!params.skipGlobalUpdate) await updateGlobalQty(db, state.scope, params.productId, correctedGlobalAfter);
+    if (!params.skipGlobalUpdate) await updateGlobalQty(db, state.scope, params.productId, globalAfter);
+    const finalGlobal = params.skipGlobalUpdate ? globalBefore : globalAfter;
     return {
       globalBefore,
-      globalAfter: params.skipGlobalUpdate ? globalBefore : correctedGlobalAfter,
+      globalAfter: finalGlobal,
       scopeBefore,
       scopeAfter,
+      driftQty: driftQtyOf(state, finalGlobal),
     };
   }
 
-  // Paired source/transit/destination stock legs have a temporary gap in
-  // the *location* sum while the product's global balance stays unchanged.
-  // Never mint that in-flight quantity into the unassigned warehouse. Doing
-  // so duplicates inventory and re-bases later GL shrinkage against a phantom
-  // location balance. Ordinary single-leg stock adjustments and zero-delta
-  // location provisioning retain the historical reconciliation behaviour.
-  const unassigned =
-    params.skipGlobalUpdate && params.disableAutoDrain
-      ? state.balances.find((row) => row.location_id == null && row.branch_id == null)
-      : await ensureUnassignedBalance(db, state);
+  // Auto-drain (pooled paths only) moves the ACTUAL pool row into the
+  // location; disableAutoDrain paths (van, transfer, count) never
+  // touch the pool and do not even provision it.
+  const unassigned = params.disableAutoDrain
+    ? matchPoolBalanceRow(state.balances)
+    : await ensureUnassignedBalance(db, state);
   const location = await ensureLocationBalance(db, state, params.locationId, params.branchId ?? null);
   let locationBefore = roundStockQty(location.qty);
 
-  if (!params.disableAutoDrain && unassigned && roundStockQty(unassigned.qty) > 0.001) {
+  if (!params.disableAutoDrain && unassigned && unassigned !== location && roundStockQty(unassigned.qty) > 0.001) {
     const unassignedBefore = roundStockQty(unassigned.qty);
     const provisionedLocationQty = roundStockQty(locationBefore + unassignedBefore);
     await updateBalanceQty(db, state.scope, unassigned, 0, null);
@@ -572,22 +573,15 @@ export async function applyStockDelta(db: Kysely<Database>, params: StockDeltaPa
   if (delta < 0 && !params.allowNegative)
     ensureNonNegativeStock(roundStockQty(scopeAfter - Number(location.reserved_qty || 0)), errorCode, errorMessage);
 
-  const trueGlobalQty = roundStockQty(state.balances.reduce((sum, row) => sum + Number(row.qty), 0));
-  const correctedGlobalAfter = roundStockQty(trueGlobalQty + delta);
-  if (delta < 0 && !params.allowNegative && !params.skipGlobalUpdate)
-    ensureNonNegativeStock(
-      roundStockQty(correctedGlobalAfter - Number(state.product.reserved_qty || 0)),
-      errorCode,
-      errorMessage,
-    );
-
   await updateBalanceQty(db, state.scope, location, scopeAfter, params.branchId ?? null);
-  if (!params.skipGlobalUpdate) await updateGlobalQty(db, state.scope, params.productId, correctedGlobalAfter);
+  if (!params.skipGlobalUpdate) await updateGlobalQty(db, state.scope, params.productId, globalAfter);
+  const finalGlobal = params.skipGlobalUpdate ? globalBefore : globalAfter;
   return {
     globalBefore,
-    globalAfter: params.skipGlobalUpdate ? globalBefore : correctedGlobalAfter,
+    globalAfter: finalGlobal,
     scopeBefore: locationBefore,
     scopeAfter,
+    driftQty: driftQtyOf(state, finalGlobal),
   };
 }
 
@@ -595,8 +589,12 @@ export async function setScopedStockQty(db: Kysely<Database>, params: StockSetPa
   const nextQty = roundStockQty(params.nextQty);
   const state = await loadLockedState(db, params);
   const errorCode = params.errorCode || 'INSUFFICIENT_STOCK';
-  const errorMessage =
+  const baseErrorMessage =
     params.errorMessage || `Invalid stock quantity for ${state.product.name || `#${params.productId}`}`;
+  const errorMessage = params.disableAutoDrain
+    ? withDriftNote(baseErrorMessage, driftQtyOf(state, state.globalQty))
+    : baseErrorMessage;
+  const globalBefore = state.globalQty;
 
   ensureNonNegativeStock(nextQty, errorCode, errorMessage);
 
@@ -604,36 +602,29 @@ export async function setScopedStockQty(db: Kysely<Database>, params: StockSetPa
     const unassigned = await ensureUnassignedBalance(db, state);
     const scopeBefore = roundStockQty(unassigned.qty);
     const delta = roundStockQty(nextQty - scopeBefore);
-
-    const trueGlobalQty = roundStockQty(state.balances.reduce((sum, row) => sum + Number(row.qty), 0));
-    const globalBefore = state.globalQty;
-    const globalAfter = roundStockQty(trueGlobalQty + delta);
-
+    // Global moves by the scoped delta only; drift is preserved and
+    // surfaced in the result, never re-based to the location sum.
+    const globalAfter = roundStockQty(globalBefore + delta);
     ensureNonNegativeStock(roundStockQty(nextQty - Number(unassigned.reserved_qty || 0)), errorCode, errorMessage);
     ensureNonNegativeStock(
       roundStockQty(globalAfter - Number(state.product.reserved_qty || 0)),
       errorCode,
       errorMessage,
     );
-
-    if (delta === 0 && globalBefore === globalAfter) {
-      return { globalBefore, globalAfter, scopeBefore, scopeAfter: nextQty };
-    }
-
     if (delta !== 0) {
       await updateBalanceQty(db, state.scope, unassigned, nextQty, null);
-    }
-    if (delta !== 0 || globalBefore !== globalAfter) {
       await updateGlobalQty(db, state.scope, params.productId, globalAfter);
     }
-    return { globalBefore, globalAfter, scopeBefore, scopeAfter: nextQty };
+    return { globalBefore, globalAfter, scopeBefore, scopeAfter: nextQty, driftQty: driftQtyOf(state, globalAfter) };
   }
 
-  const unassigned = await ensureUnassignedBalance(db, state);
+  const unassigned = params.disableAutoDrain
+    ? matchPoolBalanceRow(state.balances)
+    : await ensureUnassignedBalance(db, state);
   const location = await ensureLocationBalance(db, state, params.locationId, params.branchId ?? null);
   let scopeBefore = roundStockQty(location.qty);
 
-  if (!params.disableAutoDrain && unassigned && roundStockQty(unassigned.qty) > 0.001) {
+  if (!params.disableAutoDrain && unassigned && unassigned !== location && roundStockQty(unassigned.qty) > 0.001) {
     const unassignedBefore = roundStockQty(unassigned.qty);
     const provisionedLocationQty = roundStockQty(scopeBefore + unassignedBefore);
     await updateBalanceQty(db, state.scope, unassigned, 0, null);
@@ -642,25 +633,14 @@ export async function setScopedStockQty(db: Kysely<Database>, params: StockSetPa
   }
 
   const delta = roundStockQty(nextQty - scopeBefore);
-
-  const trueGlobalQty = roundStockQty(state.balances.reduce((sum, row) => sum + Number(row.qty), 0));
-  const globalBefore = state.globalQty;
-  const globalAfter = roundStockQty(trueGlobalQty + delta);
-
+  const globalAfter = roundStockQty(globalBefore + delta);
   ensureNonNegativeStock(roundStockQty(nextQty - Number(location.reserved_qty || 0)), errorCode, errorMessage);
   ensureNonNegativeStock(roundStockQty(globalAfter - Number(state.product.reserved_qty || 0)), errorCode, errorMessage);
-
-  if (delta === 0 && globalBefore === globalAfter) {
-    return { globalBefore, globalAfter, scopeBefore, scopeAfter: nextQty };
-  }
-
   if (delta !== 0) {
     await updateBalanceQty(db, state.scope, location, nextQty, params.branchId ?? null);
-  }
-  if (delta !== 0 || globalBefore !== globalAfter) {
     await updateGlobalQty(db, state.scope, params.productId, globalAfter);
   }
-  return { globalBefore, globalAfter, scopeBefore, scopeAfter: nextQty };
+  return { globalBefore, globalAfter, scopeBefore, scopeAfter: nextQty, driftQty: driftQtyOf(state, globalAfter) };
 }
 
 async function moveUnassignedToLocation(
@@ -675,6 +655,13 @@ async function moveUnassignedToLocation(
   const unassigned = await ensureUnassignedBalance(db, state);
   const location = await ensureLocationBalance(db, state, locationId, branchId);
   const unassignedBefore = roundStockQty(unassigned.qty);
+  if (location === unassigned)
+    return {
+      unassignedBefore,
+      unassignedAfter: unassignedBefore,
+      locationBefore: unassignedBefore,
+      locationAfter: unassignedBefore,
+    };
   const unassignedAfter = roundStockQty(unassignedBefore - qty);
   ensureNonNegativeStock(unassignedAfter, errorCode, errorMessage);
   const locationBefore = roundStockQty(location.qty);
@@ -691,11 +678,25 @@ export async function beginLocationTransfer(
   const qty = roundStockQty(params.qty);
   const state = await loadLockedState(db, params);
   const errorCode = params.errorCode || 'INSUFFICIENT_LOCATION_STOCK';
-  const errorMessage =
-    params.errorMessage || `Insufficient stock at source location for ${state.product.name || `#${params.productId}`}`;
+  const errorMessage = withDriftNote(
+    params.errorMessage || `Insufficient stock at source location for ${state.product.name || `#${params.productId}`}`,
+    driftQtyOf(state, state.globalQty),
+  );
   const source = await ensureLocationBalance(db, state, params.locationId, params.branchId ?? null);
   const unassigned = await ensureUnassignedBalance(db, state);
   const sourceBefore = roundStockQty(source.qty);
+  if (source === unassigned) {
+    const driftQty = driftQtyOf(state, state.globalQty);
+    return {
+      globalBefore: state.globalQty,
+      globalAfter: state.globalQty,
+      sourceBefore,
+      sourceAfter: sourceBefore,
+      targetBefore: sourceBefore,
+      targetAfter: sourceBefore,
+      driftQty,
+    };
+  }
   const sourceAfter = roundStockQty(sourceBefore - qty);
   ensureNonNegativeStock(sourceAfter, errorCode, errorMessage);
   const targetBefore = roundStockQty(unassigned.qty);
@@ -709,6 +710,7 @@ export async function beginLocationTransfer(
     sourceAfter,
     targetBefore,
     targetAfter,
+    driftQty: driftQtyOf(state, state.globalQty),
   };
 }
 
@@ -719,8 +721,10 @@ export async function receiveLocationTransfer(
   const qty = roundStockQty(params.qty);
   const state = await loadLockedState(db, params);
   const errorCode = params.errorCode || 'TRANSFER_TRANSIT_STOCK_INVALID';
-  const errorMessage =
-    params.errorMessage || `Transfer stock is not available for ${state.product.name || `#${params.productId}`}`;
+  const errorMessage = withDriftNote(
+    params.errorMessage || `Transfer stock is not available for ${state.product.name || `#${params.productId}`}`,
+    driftQtyOf(state, state.globalQty),
+  );
   const moved = await moveUnassignedToLocation(
     db,
     state,
@@ -737,6 +741,7 @@ export async function receiveLocationTransfer(
     sourceAfter: moved.unassignedAfter,
     targetBefore: moved.locationBefore,
     targetAfter: moved.locationAfter,
+    driftQty: driftQtyOf(state, state.globalQty),
   };
 }
 
@@ -778,10 +783,18 @@ export async function relocateStockBetweenLocations(
     sourceAfter: sent.sourceAfter,
     targetBefore: received.targetBefore,
     targetAfter: received.targetAfter,
+    driftQty: received.driftQty,
   };
 }
 
-/** INV-SALES-ORDER-WAREHOUSE-SELECTION: shared availability arithmetic for reserveLocationStock & getLocationAvailability. */
+/**
+ * INV-SALES-ORDER-WAREHOUSE-SELECTION: shared availability arithmetic
+ * for reserveLocationStock & getLocationAvailability. Default is the
+ * pooled leg (location row + ACTUAL unassigned pool row) the POS /
+ * sales-order paths consume. poolExcluded is the van-load variant:
+ * the source location row alone — pool and drift never count as
+ * loadable from a warehouse they do not physically sit in.
+ */
 export function computeLocationAvailability(args: {
   locationQty: number | string | null | undefined;
   locationReserved: number | string | null | undefined;
@@ -789,24 +802,37 @@ export function computeLocationAvailability(args: {
   unassignedReserved: number | string | null | undefined;
   globalStock: number | string | null | undefined;
   globalReserved: number | string | null | undefined;
+  poolExcluded?: boolean;
 }): { availableAtLocation: number; globalAvailable: number } {
+  const locationAvail = Math.max(0, Number(args.locationQty || 0) - Number(args.locationReserved || 0));
+  const poolAvail = args.poolExcluded
+    ? 0
+    : Math.max(0, Number(args.unassignedQty || 0) - Number(args.unassignedReserved || 0));
   return {
-    availableAtLocation: roundStockQty(
-      Math.max(0, Number(args.locationQty || 0) - Number(args.locationReserved || 0)) +
-        Math.max(0, Number(args.unassignedQty || 0) - Number(args.unassignedReserved || 0)),
-    ),
+    availableAtLocation: roundStockQty(locationAvail + poolAvail),
     globalAvailable: roundStockQty(Math.max(0, Number(args.globalStock || 0) - Number(args.globalReserved || 0))),
   };
 }
 
-/** INV-VAN-LOAD-AVAILABLE-QTY (F10): loadable qty is min(availableAtLocation, globalAvailable). */
+/**
+ * INV-VAN-LOAD-AVAILABLE-QTY (F10): loadable qty is the SOURCE ROW
+ * alone (on-hand minus reserved at that warehouse), capped by the
+ * global leg. When the caller passes the source row figures they win
+ * over any pooled availableAtLocation, so a pooled read can never
+ * leak pool/drift units into a van load; form copies pass a
+ * poolExcluded availableAtLocation instead.
+ */
 export function computeVanLoadAvailableQty(availability: {
   availableAtLocation: number;
   globalAvailable: number;
+  locationQty?: number;
+  locationReservedQty?: number;
 }): number {
-  return roundStockQty(
-    Math.min(Number(availability.availableAtLocation || 0), Number(availability.globalAvailable || 0)),
-  );
+  const sourceAvail =
+    availability.locationQty !== undefined
+      ? Math.max(0, Number(availability.locationQty || 0) - Number(availability.locationReservedQty || 0))
+      : Number(availability.availableAtLocation || 0);
+  return roundStockQty(Math.min(sourceAvail, Number(availability.globalAvailable || 0)));
 }
 
 export type LocationAvailability = {
@@ -819,94 +845,58 @@ export type LocationAvailability = {
   unassignedReservedQty: number;
   availableAtLocation: number;
   globalAvailable: number;
+  /** Signed global-minus-located drift; explicit, never sellable/loadable. */
+  driftQty: number;
+  poolExcluded: boolean;
 };
 
-/** Read-only availability mirroring reserveLocationStock without mutating stock. */
+/**
+ * Read-only availability (plain selects, no provisioning). Default
+ * pooled path counts the ACTUAL pool row only — discrepancy is never
+ * virtually added as sellable. poolExcluded (van load) counts the
+ * source row alone. Neither path drains van_stock/damaged/quarantine
+ * rows: only the named location row and, pooled, the null-location
+ * pool row enter the arithmetic.
+ */
 export async function getLocationAvailability(
   db: Kysely<Database>,
-  params: TenantStockScope & { productId: number; locationId?: number | null; branchId?: number | null },
+  params: TenantStockScope & {
+    productId: number;
+    locationId?: number | null;
+    branchId?: number | null;
+    poolExcluded?: boolean;
+  },
 ): Promise<LocationAvailability> {
-  const scope = requireStockTenantScope(params);
-  const product = await db
-    .selectFrom('products')
-    .select(['id', 'stock_qty', sql<number | null>`COALESCE(reserved_qty, 0)`.as('reserved_qty')])
-    .where('id', '=', params.productId)
-    .where('tenant_id', '=', scope.tenantId)
-    .where('account_id', '=', scope.accountId)
-    .executeTakeFirst();
-  if (!product) {
-    throw new AppError(
-      `الصنف رقم #${params.productId} غير موجود أو ليس لديك صلاحية للوصول إليه`,
-      'PRODUCT_NOT_FOUND',
-      404,
-    );
-  }
-  const balances = await db
-    .selectFrom('product_location_stock')
-    .select([
-      'id',
-      'product_id',
-      'branch_id',
-      'location_id',
-      'qty',
-      sql<number | null>`COALESCE(reserved_qty, 0)`.as('reserved_qty'),
-    ])
-    .where('product_id', '=', Number(product.id))
-    .where('tenant_id', '=', scope.tenantId)
-    .where('account_id', '=', scope.accountId)
-    .orderBy('id', 'asc')
-    .execute();
-  const rows = balances.map((row: any) => ({
-    location_id: row.location_id == null ? null : Number(row.location_id),
-    branch_id: row.branch_id == null ? null : Number(row.branch_id),
-    qty: Number(row.qty || 0),
-    reserved_qty: Number(row.reserved_qty || 0),
-  }));
+  const state = await loadReadOnlyStockState(db, params);
   const locationId = params.locationId == null ? null : Number(params.locationId);
   const branchId = params.branchId == null ? null : Number(params.branchId);
-
-  // Same matching as ensureLocationBalance, read-only (no insert).
-  let locationRow: (typeof rows)[number] | undefined;
-  if (locationId !== null) {
-    locationRow = rows.find((row) => row.location_id === locationId);
-  } else if (branchId !== null) {
-    locationRow =
-      rows.find((row) => row.branch_id === branchId && row.location_id === null) ||
-      rows.find((row) => row.location_id === null);
-  } else {
-    locationRow =
-      rows.find((row) => row.location_id === null && row.branch_id === null) ||
-      rows.find((row) => row.location_id === null);
-  }
-
-  // Same unassigned rule as ensureUnassignedBalance, read-only: the
-  // global-minus-located discrepancy is sellable from any location.
-  const globalQty = roundStockQty(product.stock_qty);
-  const locatedSum = roundStockQty(rows.reduce((sum, row) => sum + row.qty, 0));
-  const discrepancy = roundStockQty(globalQty - locatedSum);
-  const unassignedRow = rows.find((row) => row.location_id === null && row.branch_id === null);
-  const unassignedQty = roundStockQty((unassignedRow?.qty ?? 0) + (discrepancy > 0.001 ? discrepancy : 0));
-  const unassignedReserved = unassignedRow?.reserved_qty ?? 0;
-
+  const locationRow = matchLocationBalanceRow(state.balances, locationId, branchId);
+  const poolRow = matchPoolBalanceRow(state.balances);
+  const poolExcluded = Boolean(params.poolExcluded);
   const { availableAtLocation, globalAvailable } = computeLocationAvailability({
     locationQty: locationRow?.qty ?? 0,
     locationReserved: locationRow?.reserved_qty ?? 0,
-    unassignedQty,
-    unassignedReserved,
-    globalStock: product.stock_qty,
-    globalReserved: product.reserved_qty ?? 0,
+    // The pool leg is the actual pool row, counted once: when the
+    // matched location row IS the pool row it is already the location
+    // leg, so the pooled leg contributes nothing extra.
+    unassignedQty: poolRow && poolRow !== locationRow ? poolRow.qty : 0,
+    unassignedReserved: poolRow && poolRow !== locationRow ? poolRow.reserved_qty : 0,
+    globalStock: state.globalQty,
+    globalReserved: state.product.reserved_qty,
+    poolExcluded,
   });
-
   return {
-    productId: Number(product.id),
+    productId: state.product.id,
     locationId,
     branchId,
     locationQty: locationRow?.qty ?? 0,
     locationReservedQty: locationRow?.reserved_qty ?? 0,
-    unassignedQty,
-    unassignedReservedQty: unassignedReserved,
+    unassignedQty: poolRow?.qty ?? 0,
+    unassignedReservedQty: poolRow?.reserved_qty ?? 0,
     availableAtLocation,
     globalAvailable,
+    driftQty: state.driftQty,
+    poolExcluded,
   };
 }
 
@@ -939,8 +929,10 @@ export async function reserveLocationStock(
     const { availableAtLocation, globalAvailable } = computeLocationAvailability({
       locationQty: location.qty,
       locationReserved: location.reserved_qty,
-      unassignedQty: unassigned.qty,
-      unassignedReserved: unassigned.reserved_qty,
+      // Actual pool row only, counted once (never the drift, and
+      // never twice when the matched location row is the pool row).
+      unassignedQty: unassigned !== location ? unassigned.qty : 0,
+      unassignedReserved: unassigned !== location ? unassigned.reserved_qty : 0,
       globalStock: state.product.stock_qty,
       globalReserved: state.product.reserved_qty,
     });
@@ -1028,8 +1020,18 @@ export async function releaseLocationStock(
     const locationReserved = Number(location.reserved_qty || 0);
     const globalReserved = Number(state.product.reserved_qty || 0);
 
-    const nextLocationReserved = roundStockQty(Math.max(0, locationReserved - qty));
-    const nextGlobalReserved = roundStockQty(Math.max(0, globalReserved - qty));
+    // Over-release is a bookkeeping break, not a clamp: releasing
+    // more than was reserved silently freed other orders' holds and
+    // hid the double-release that caused it. Fail named, roll back.
+    if (qty > roundStockQty(locationReserved) + 0.0005 || qty > roundStockQty(globalReserved) + 0.0005) {
+      throw new AppError(
+        `لا يمكن تحرير حجز أكبر من المحجوز للصنف "${state.product.name || `#${item.productId}`}" (المطلوب تحريره ${qty}، محجوز المخزن ${roundStockQty(locationReserved)}، المحجوز الإجمالي ${roundStockQty(globalReserved)})`,
+        'STOCK_RESERVATION_OVER_RELEASE',
+        409,
+      );
+    }
+    const nextLocationReserved = roundStockQty(locationReserved - qty);
+    const nextGlobalReserved = roundStockQty(globalReserved - qty);
 
     await db
       .updateTable('product_location_stock')
