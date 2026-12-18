@@ -289,6 +289,11 @@ async function main(): Promise<void> {
       3,
       'all three stock-transfer insert sites must call generateTransferDocNo',
     );
+    assert.equal(
+      (transfer.match(/insertInto\('stock_transfers'\)/g) || []).length,
+      3,
+      'every stock-transfer insert site must be one of the three generateTransferDocNo sites',
+    );
     assert.ok(
       transfer.includes('`ZTR-${transferId}`'),
       'generateTransferDocNo must embed the transfer row id (sequential scheme)',

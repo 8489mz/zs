@@ -396,9 +396,14 @@ async function testOperationalSellableStock(): Promise<void> {
       );
       CREATE TABLE product_categories (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, name text, phone text);
+      -- Van pack 4: the pre-sales customer lookup/auto-create reads
+      -- metadata/balance/customer_type and writes customer_type/
+      -- credit_limit/metadata, so the fixture carries those columns;
+      -- without them the booking died on a missing column before the
+      -- stock-availability refusal below could ever fire.
       CREATE TABLE customers (
         id bigserial PRIMARY KEY, tenant_id text, account_id text, name text,
-        phone text, address text, is_active boolean DEFAULT true, credit_limit numeric DEFAULT 0, metadata text, customer_type text);
+        phone text, address text, balance numeric DEFAULT 0, is_active boolean DEFAULT true, credit_limit numeric DEFAULT 0, metadata text, customer_type text);
       CREATE TABLE products (
         id bigint PRIMARY KEY, tenant_id text, account_id text, name text,
         barcode text, style_code text, category_id bigint, supplier_id bigint,

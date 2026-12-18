@@ -55,10 +55,11 @@ import { stockMovementTotal } from '../../src/modules/catalog/engines/stock-move
  * - §2: static pins — the port type, the constructor taking the
  *   port, no reference to the concrete posting-service module in
  *   the file, and the caller still passing the real service.
- * - §3: the focused count — exactly 98 import statements into the
- *   posting service from non-accounting modules (the opening-
- *   balances file no longer among them; pack 3 added one import),
- *   and the boundary pin at 98. The boundary spec is the second, independent
+ * - §3: the focused count — exactly PINNED_POSTING_EXTERNAL import
+ *   statements into the posting service from non-accounting modules
+ *   (the opening-balances file no longer among them; 97 at this
+ *   slice, later van packs raised the shared pin to 98). The
+ *   boundary spec is the second, independent
  *   counter for the same number (it runs in the gates loop).
  * - §4: the INV entry exists exactly once in both places.
  * - §5: wiring the same specs in both lists, this spec last.
@@ -69,7 +70,7 @@ import { stockMovementTotal } from '../../src/modules/catalog/engines/stock-move
  * - §8: boundary / frontend / baseline / write pins do
  *   not move (backend 740, delivery-reps->accounting
  *   109, frontend 105/44, baselines 57/152, writes 5,
- *   posting pin 98, settings->accounting table 14)
+ *   posting pin from pins.ts, settings->accounting table 14)
  *   and the "highest migration" pins derive from disk (no
  *   migration in this package).
  *
@@ -456,13 +457,18 @@ async function main(): Promise<void> {
     console.log('  ✓ §2 port type + constructor + caller pins');
   }
 
-  // §3: The focused count — exactly 98 import statements into the
-  // posting service from non-accounting modules (pack 3 added one),
-  // and the boundary pin raised to 98.
+  // §3: The focused count — exactly PINNED_POSTING_EXTERNAL import
+  // statements into the posting service from non-accounting
+  // modules (97 at this slice; the shared pin is 98 after the van
+  // packs), matching the boundary pin from the same pins.ts.
   {
     const { files, statements } = countPostingImports();
-    assert.equal(statements, 98, `exactly 98 posting-service imports must remain (got ${statements})`);
-    assert.equal(files.length, 98, 'each remaining import must live in its own file');
+    assert.equal(
+      statements,
+      PINNED_POSTING_EXTERNAL,
+      `exactly ${PINNED_POSTING_EXTERNAL} posting-service imports must remain (got ${statements})`,
+    );
+    assert.equal(files.length, PINNED_POSTING_EXTERNAL, 'each remaining import must live in its own file');
     assert.ok(
       !files.some((f) => f.endsWith('settings-import-opening-balances.ts')),
       'the opening-balances file must no longer import the posting service',
@@ -470,9 +476,9 @@ async function main(): Promise<void> {
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
       boundary.includes('PINNED_POSTING_EXTERNAL,') && PINNED_POSTING_EXTERNAL === 98,
-      'module-boundary must pin the posting count 98',
+      'module-boundary must pin the posting count from pins.ts',
     );
-    console.log('  ✓ §3 posting-service import count is exactly 98');
+    console.log(`  ✓ §3 posting-service import count is exactly ${PINNED_POSTING_EXTERNAL}`);
   }
 
   // §4: The INV entry exists exactly once in both places (never
@@ -659,7 +665,7 @@ async function main(): Promise<void> {
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
       boundary.includes('PINNED_POSTING_EXTERNAL,') && PINNED_POSTING_EXTERNAL === 98,
-      'module-boundary must pin the posting count 98',
+      'module-boundary must pin the posting count from pins.ts',
     );
     assert.ok(
       boundary.includes("'settings->accounting': 14,"),

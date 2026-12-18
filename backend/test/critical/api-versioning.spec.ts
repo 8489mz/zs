@@ -77,9 +77,12 @@
  * PUT /api/owner-alerts/recipients/:id/role (plus its automatic
  * PUT /api/v1/owner-alerts/recipients/:id/role twin); additions only, no route removed or renamed.
  *
- * RE-PIN (Van Pack 4, 2026-12-18): added 1 dual-served route —
- * POST /api/driver-portal/van-sales/pre-sales/orders/:id/deliver (plus its automatic
- * /api/v1/... twin); additions only, no route removed or renamed.
+ * RE-PIN (Van pack 4 pre-sales lifecycle, 2026-12-18): added 1 dual-served
+ * route — POST /api/driver-portal/van-sales/pre-sales/orders/:id/deliver
+ * (plus its automatic /api/v1/... twin from the controller array);
+ * verified against the previous pin's commit: the only route-decorator
+ * change since is this addition, no route removed or renamed, no
+ * @Controller path changed.
  *
  * PRE-EXISTING DUPLICATE ROUTES (recorded, NOT fixed in D11 — first-wins
  * Express semantics, preserved exactly, their v1 twins equally duplicated):
@@ -439,7 +442,11 @@ async function main(): Promise<void> {
   // existed before D11 (the diagnostics twins) — it must be byte-identical
   // to the pre-D11 census.
   const legacy = [...new Set([...nonV1, ...PRE_EXISTING_V1])].sort();
-  assert.equal(sha256(legacy), LEGACY_SHA256, 'legacy route set must be byte-identical to the pre-D11 census');
+  assert.equal(
+    sha256(legacy),
+    LEGACY_SHA256,
+    `legacy route set must be byte-identical to the pinned census (got ${sha256(legacy)}, ${legacy.length} legacy routes)`,
+  );
 
   // The v1 set must be exactly the image of the api set under api/ -> api/v1/.
   const expectedV1 = new Set(

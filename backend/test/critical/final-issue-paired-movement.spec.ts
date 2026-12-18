@@ -14,11 +14,12 @@ permit's delete control was disabled, so it could not be reversed from
 the UI.
 
 THE RULE (F19):
-- a final_issue to a van_stock destination is REFUSED with the named
-  error VAN_STOCK_LOCATION_RESTRICTED (pack 3 scope guard: every generic
-  write to a van_stock custody location is refused before the F19
-  final-issue check) and posts NOTHING: vans load via the
-  requisition/dispatch path, never via final issue.
+- a final_issue to a van_stock destination is REFUSED and posts
+  NOTHING: vans load via the requisition/dispatch path, never via
+  final issue. Since van pack 3 the generic-write custody guard in
+  assertLocationScope fires first (VAN_STOCK_LOCATION_RESTRICTED,
+  before the F19 FINAL_ISSUE_TO_VAN_NOT_ALLOWED check in
+  createStockTransfer, which stays as defence in depth).
 - a final_issue to any other stock-holding location (a warehouse) is a
   MOVE, not a consumption: it posts PAIRED OUT + IN movements with equal
   qty and cost (source -qty, destination +qty), the company-wide total
@@ -37,8 +38,8 @@ THE RULE (F19):
 WHAT THIS PINS, driving the REAL createStockTransfer and
 reverseFinalIssue on PGlite:
 - (a) final_issue to a van_stock location is refused with
-  VAN_STOCK_LOCATION_RESTRICTED; source qty unchanged, no movements,
-  no journal.
+  VAN_STOCK_LOCATION_RESTRICTED (pack 3 custody guard, first);
+  source qty unchanged, no movements, no journal.
 - (b) final_issue to a warehouse posts paired transfer_send (-12) +
   transfer_receive (+12) at the same unit cost (10) and total (120);
   source 100 -> 88, destination 0 -> 12, global stays 100, no journal.
