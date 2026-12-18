@@ -285,11 +285,14 @@ for (const ciName of ciWorkflowNames) {
   const ciFile = path.join(repoRoot, '.github', 'workflows', ciName);
   if (!fs.existsSync(ciFile)) continue;
   const ciContent = fs.readFileSync(ciFile, 'utf8');
-  let ciEnv = parseGithubJobEnv(ciContent, 'backend');
-  let ciJob = 'backend';
-  if (Object.keys(ciEnv).length === 0) {
-    ciEnv = parseGithubJobEnv(ciContent, 'backend-fast');
-    ciJob = 'backend-fast';
+  let ciEnv = {};
+  let ciJob = '';
+  for (const candidate of ['backend', 'backend-fast', 'backend-gates', 'backend-e2e']) {
+    ciEnv = parseGithubJobEnv(ciContent, candidate);
+    if (Object.keys(ciEnv).length > 0) {
+      ciJob = candidate;
+      break;
+    }
   }
   assert(Object.keys(ciEnv).length > 0, `Could not parse backend env from .github/workflows/${ciName}`);
   assertBootstrapEnv(`.github/workflows/${ciName} ${ciJob} job`, ciEnv);
