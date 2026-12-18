@@ -288,6 +288,18 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
     })
     .execute();
   await anyDb
+    .insertInto('stock_locations')
+    .values({
+      id: 30,
+      tenant_id: TENANT,
+      account_id: ACCOUNT,
+      branch_id: 1,
+      name: 'Damaged',
+      location_type: 'damaged',
+      is_active: true,
+    })
+    .execute();
+  await anyDb
     .insertInto('delivery_representatives')
     .values({
       id: 1,

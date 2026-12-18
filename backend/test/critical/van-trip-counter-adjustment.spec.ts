@@ -170,6 +170,11 @@ function buildCancelService(opts: { sale: any; tripStatus: string; captured: any
   const trx: any = {
     selectFrom: (table: string) => {
       if (table === 'sales') return chainable({ executeTakeFirst: async () => opts.sale });
+      if (table === 'settings') return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }) });
+      if (table === 'currency_exchange_rates') {
+        return chainable({ execute: async () => [{ currency_code: 'EGP', exchange_rate: 1 }] });
+      }
+      if (table === 'cashier_shifts') return chainable({ executeTakeFirst: async () => null });
       if (table === 'return_documents' || table === 'payment_allocations') {
         return chainable({ executeTakeFirst: async () => null });
       }
@@ -211,6 +216,7 @@ function buildCancelService(opts: { sale: any; tripStatus: string; captured: any
   service.db = db;
   service.tx = { runInTransaction: async (_db: any, cb: any) => cb(trx) };
   service.authz = { authorizeDiscountOverride: async () => undefined };
+  service.planFeatureService = { hasFeature: () => false };
   return service;
 }
 
@@ -235,7 +241,10 @@ async function testCancelSaleWiring(): Promise<void> {
   {
     const captured: any = { tripUpdates: [] };
     const service = buildCancelService({ sale: tripSaleRow(), tripStatus: 'settled', captured });
-    await assert.rejects(async () => service.cancelSale(7, 'إلغاء', '1234', adminAuth), /unexpected query on table/);
+    await assert.rejects(
+      async () => service.cancelSale(7, 'إلغاء', '1234', adminAuth),
+      /VAN_TRIP_SETTLED_INVOICE_LOCKED/,
+    );
     assert.equal(captured.tripUpdates.length, 0, 'settled-trip counters are history and must not move');
   }
 
@@ -259,6 +268,11 @@ function buildUpdateService(opts: { sale: any; counters: any }) {
       if (table === 'currency_exchange_rates') {
         return chainable({ execute: async () => [{ currency_code: 'EGP', exchange_rate: 1 }] });
       }
+      if (table === 'cashier_shifts') return chainable({ executeTakeFirst: async () => null });
+      if (table === 'settings') return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }) });
+      if (table === 'currency_exchange_rates') {
+        return chainable({ execute: async () => [{ currency_code: 'EGP', exchange_rate: 1 }] });
+      }
       if (table === 'van_sales_trips') {
         opts.counters.tripLockReads += 1;
         const builder = chainable({ executeTakeFirst: async () => ({ id: 11, status: 'open' }) });
@@ -277,6 +291,7 @@ function buildUpdateService(opts: { sale: any; counters: any }) {
   service.db = db;
   service.tx = { runInTransaction: async (_db: any, cb: any) => cb(trx) };
   service.authz = { authorizeDiscountOverride: async () => undefined };
+  service.planFeatureService = { hasFeature: () => false };
   return service;
 }
 

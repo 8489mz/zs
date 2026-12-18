@@ -299,7 +299,7 @@ async function main(): Promise<void> {
     'module-boundary frontend table must keep its own sales->storefront edge at 1 (untouched)',
   );
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 743;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 744;'),
     'module-boundary must re-pin the backend total 746 -> 738',
   );
   assert.ok(
@@ -332,13 +332,13 @@ async function main(): Promise<void> {
 
   // 8. The B1/B2 specs re-pin their boundary assertions to the B3 numbers.
   const b1 = fs.readFileSync(B1_SPEC, 'utf8');
-  assert.ok(b1.includes('const PINNED_BACKEND_TOTAL = 743;'), 'B1 spec must re-pin the backend total 746 -> 738');
+  assert.ok(b1.includes('const PINNED_BACKEND_TOTAL = 744;'), 'B1 spec must re-pin the backend total 746 -> 738');
   assert.ok(
     b1.includes('assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());'),
     'B1 spec must re-pin the backend edge table',
   );
   const b2 = fs.readFileSync(B2_SPEC, 'utf8');
-  assert.ok(b2.includes('const PINNED_BACKEND_TOTAL = 743;'), 'B2 spec must re-pin the backend total 746 -> 738');
+  assert.ok(b2.includes('const PINNED_BACKEND_TOTAL = 744;'), 'B2 spec must re-pin the backend total 746 -> 738');
   assert.ok(
     b2.includes('assert.deepEqual(Object.keys(PINNED_BACKEND_EDGES).sort(), [...backend.edges.keys()].sort());'),
     'B2 spec must re-pin the backend edge table',

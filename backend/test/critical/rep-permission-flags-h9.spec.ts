@@ -126,25 +126,45 @@ async function main(): Promise<void> {
       CREATE TABLE accounting_fiscal_periods (id bigserial PRIMARY KEY, tenant_id text, status text, name text, period_number int, start_date date, end_date date);
       CREATE TABLE stock_locations (id bigserial PRIMARY KEY, tenant_id text, account_id text, branch_id bigint, name text, code text, is_active boolean DEFAULT true, location_type text);
       CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, permissions text, vehicle_plate text, van_location_id bigint, is_van_rep boolean DEFAULT false, is_active boolean DEFAULT true, updated_at timestamptz DEFAULT NOW());
-      CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, assigned_rep_id bigint, van_location_id bigint, current_odometer numeric);
-      CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, account_id text, username text, display_name text, phone text, role text, password_hash text, password_salt text, is_active boolean DEFAULT true);
-      CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, name_en text, barcode text, style_code text, stock_qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0, credit_price numeric DEFAULT 0, consumer_price numeric DEFAULT 0, is_active boolean DEFAULT true, track_serials boolean DEFAULT false, default_location_id bigint, updated_at timestamptz);
+      CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, assigned_rep_id bigint, van_location_id bigint, current_odometer numeric, plate_number text, model_name text, vehicle_type text, fuel_type text, license_expires_at timestamptz, status text);
+      CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, account_id text, username text, display_name text, phone text, role text, password_hash text, password_salt text, is_active boolean DEFAULT true, default_branch_id bigint);
+      CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, name_en text, barcode text, style_code text, stock_qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0, half_wholesale_price numeric DEFAULT 0, credit_price numeric DEFAULT 0, consumer_price numeric DEFAULT 0, is_active boolean DEFAULT true, track_serials boolean DEFAULT false, default_location_id bigint, updated_at timestamptz, metadata text);
       CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, updated_at timestamptz);
+      CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text, multiplier numeric, is_base_unit boolean DEFAULT false, is_sale_unit_default boolean DEFAULT false);
+      CREATE TABLE price_lists (id bigserial PRIMARY KEY, tenant_id text, name text, type text, default_discount_percent numeric DEFAULT 0, is_default boolean DEFAULT false, is_active boolean DEFAULT true, account_id text, code text, currency text, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
+      CREATE TABLE price_list_items (id bigserial PRIMARY KEY, tenant_id text, price_list_id bigint, product_id bigint, category_id bigint, min_quantity numeric DEFAULT 0, fixed_price numeric, discount_percent numeric, account_id text, product_name text, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, location_id bigint, batch_number text, expiry_date date, quantity numeric DEFAULT 0, status text DEFAULT 'active', unit_cost numeric DEFAULT 0, account_id text, supplier_name varchar(150), notes text, created_at timestamptz DEFAULT NOW() NOT NULL, updated_at timestamptz DEFAULT NOW() NOT NULL);
       CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, movement_type text, qty numeric, before_qty numeric, after_qty numeric, reason text, note text, reference_type text, reference_id bigint, created_by bigint, branch_id bigint, location_id bigint, unit_cost numeric, total_cost numeric, created_at timestamptz DEFAULT NOW());
       CREATE TABLE pharmacy_drugs (id bigint PRIMARY KEY, tenant_id text, account_id text, product_id bigint, name text);
       CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number varchar(100) NOT NULL, expiry_date varchar(30) NOT NULL, quantity numeric(14,3) DEFAULT 0 NOT NULL, unit_cost numeric(14,3) DEFAULT 0 NOT NULL, location_id integer, supplier_name varchar(150), status varchar(50) DEFAULT 'active' NOT NULL, notes text, created_at timestamptz DEFAULT NOW() NOT NULL, updated_at timestamptz DEFAULT NOW() NOT NULL);
-      CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, variance numeric DEFAULT 0, notes text, opened_at timestamptz, updated_at timestamptz, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0);
-      CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric DEFAULT 0, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, service_charge numeric DEFAULT 0, tip_amount numeric DEFAULT 0, paid_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, status text, payment_type text, payment_channel text, collection_status text, customer_id bigint, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, van_trip_id bigint, sale_origin text, exchange_return_id bigint, is_credit_overridden boolean DEFAULT false, credit_override_by_user_id bigint, credit_override_reason text, transfer_reference text, transfer_receipt_url text, recipient_name text, recipient_phone text, recipient_role text, recipient_signature text, note text, delivery_gps_lat numeric, delivery_gps_lng numeric, delivery_proof_photo text, packaging_breakdown text, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE sale_items (id bigserial PRIMARY KEY, sale_id bigint, product_id bigint, product_name text, qty numeric, unit_price numeric, line_total numeric, net_unit_price numeric, net_line_total numeric, allocated_discount numeric DEFAULT 0, allocated_tax numeric DEFAULT 0, cost_price numeric, consumer_price numeric, pricing_tier_type text, unit_offer_savings numeric, unit_name text, unit_multiplier numeric, is_bonus boolean DEFAULT false, bonus_reason text, tenant_id text, account_id text, modifiers jsonb);
+      CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, variance numeric DEFAULT 0, notes text, opened_at timestamptz, updated_at timestamptz, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, shift_name text, end_odometer numeric, distance_km numeric, cash_refunds numeric DEFAULT 0, stock_variance_amount numeric, stock_variance_details jsonb, night_stock_approved boolean, night_stock_approved_by bigint, night_stock_notes text, business_day date, submitted_per_day_cash jsonb, submitted_at timestamptz, settled_by bigint, supervisor_id bigint, closed_at timestamptz, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric DEFAULT 0, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, system_cash_discount_amount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, service_charge numeric DEFAULT 0, tip_amount numeric DEFAULT 0, paid_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, status text, payment_type text, payment_channel text, collection_status text, customer_id bigint, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, van_trip_id bigint, sale_origin text, exchange_return_id bigint, is_credit_overridden boolean DEFAULT false, credit_override_by_user_id bigint, credit_override_reason text, transfer_reference text, transfer_receipt_url text, recipient_name text, recipient_phone text, recipient_role text, recipient_signature text, note text, delivery_gps_lat numeric, delivery_gps_lng numeric, delivery_proof_photo text, packaging_breakdown text, created_at timestamptz DEFAULT NOW(), gps_missing_reason text, received_at timestamptz, client_tx_id text);
+      CREATE TABLE sale_items (id bigserial PRIMARY KEY, sale_id bigint, product_id bigint, product_name text, qty numeric, unit_price numeric, line_total numeric, net_unit_price numeric, net_line_total numeric, allocated_discount numeric DEFAULT 0, allocated_tax numeric DEFAULT 0, cost_price numeric, consumer_price numeric, pricing_tier_type text, unit_offer_savings numeric, unit_name text, unit_multiplier numeric, is_bonus boolean DEFAULT false, bonus_reason text, tenant_id text, account_id text, modifiers jsonb, line_discount numeric DEFAULT 0);
       CREATE TABLE sale_pharmacy_batch_allocations (id bigserial PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, sale_item_id bigint, product_id bigint, pharmacy_batch_id bigint, quantity numeric);
       CREATE TABLE sale_payments (id bigserial PRIMARY KEY, sale_id bigint, payment_channel text, amount numeric, applied_amount numeric, tendered_amount numeric, change_amount numeric, card_rrn text, tenant_id text, account_id text);
       CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, visit_type text, sale_id bigint, negative_reason text, postponed_to_date date, gps_lat numeric, gps_lng numeric, notes text, visited_at timestamptz, created_at timestamptz DEFAULT NOW());
       CREATE TABLE van_store_visits (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, customer_name text, check_in_at timestamptz, check_out_at timestamptz, dwell_time_seconds integer DEFAULT 0, check_in_lat numeric, check_in_lng numeric, is_geofence_valid boolean, geofence_distance_meters numeric, has_sale boolean DEFAULT false, sale_id bigint, sale_amount numeric DEFAULT 0, has_collection boolean DEFAULT false, collection_amount numeric DEFAULT 0, no_sale_reason text, no_sale_notes text, is_unmapped_customer boolean DEFAULT false, store_inventory text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
-      CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, doc_no text, total_amount numeric DEFAULT 0, return_reason text, refund_method text, status text, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, doc_no text, total_amount numeric DEFAULT 0, return_reason text, refund_method text, status text, created_at timestamptz DEFAULT NOW(), sale_id bigint, items_json jsonb, notes text, rejection_reason text, approved_by bigint, approved_at timestamptz, received_at timestamptz, updated_at timestamptz DEFAULT NOW());
       CREATE TABLE product_offers (id bigserial PRIMARY KEY, product_id bigint, offer_type text, value numeric, min_qty numeric, start_date text, end_date text, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, happy_hour_start text, happy_hour_end text, days_of_week text, tenant_id text, is_active boolean DEFAULT true);
-      CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_credit_blocked boolean DEFAULT false, credit_block_reason text, customer_type text, location_url text, metadata text, store_credit_balance numeric DEFAULT 0, is_active boolean DEFAULT true, updated_at timestamptz);
-      CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, tenant_id text, account_id text, gps_lat numeric, gps_lng numeric);
-      CREATE TABLE customer_payments (id bigserial PRIMARY KEY, customer_id bigint, amount numeric, note text, transfer_reference text, transfer_receipt_url text, tenant_id text, account_id text, van_trip_id bigint, rep_id bigint, payment_channel text, client_tx_id text, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_credit_blocked boolean DEFAULT false, credit_block_reason text, customer_type text, location_url text, metadata text, store_credit_balance numeric DEFAULT 0, is_active boolean DEFAULT true, updated_at timestamptz, price_list_id bigint);
+      CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, tenant_id text, account_id text, gps_lat numeric, gps_lng numeric, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE customer_payments (id bigserial PRIMARY KEY, customer_id bigint, amount numeric, note text, transfer_reference text, transfer_receipt_url text, tenant_id text, account_id text, van_trip_id bigint, rep_id bigint, payment_channel text, client_tx_id text, created_at timestamptz DEFAULT NOW(), branch_id bigint, location_id bigint, job_id text, created_by bigint, instapay_address text, received_at timestamptz, gps_lat numeric, gps_lng numeric);
+      CREATE TABLE cost_centers (id bigserial PRIMARY KEY, tenant_id text, name text, is_active boolean DEFAULT true);
+      CREATE TABLE hr_employees (id bigserial PRIMARY KEY, tenant_id text, name text);
+      CREATE TABLE accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text, name_ar text, name_en text, account_type text, is_active boolean, is_tax boolean, account_group text);
+      CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, entry_no text, dedup_key text, entry_date date, description text, source_type text, source_id bigint, status text, branch_id bigint, location_id bigint, created_by bigint, posted_by bigint, posted_at timestamptz, reversal_of_entry_id bigint, reversed_by_entry_id bigint, cash_flow_category text, updated_at timestamptz);
+      CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, journal_entry_id bigint, account_id bigint, cost_center_id bigint, description text, debit numeric, credit numeric, partner_type text, partner_id bigint, branch_id bigint, location_id bigint);
+      CREATE TABLE accounting_posting_failures (id bigserial PRIMARY KEY, tenant_id text, source_type text, source_id bigint, resolved_at timestamptz, last_attempt_at timestamptz);
+      CREATE TABLE sale_inventory_batch_allocations (id bigserial PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, sale_item_id bigint, product_id bigint, inventory_batch_id bigint, quantity numeric);
+      CREATE TABLE treasury_transactions (id bigserial PRIMARY KEY, tenant_id text, account_id text, txn_type text, amount numeric DEFAULT 0, request_key text, payment_channel text, note text, reference_type text, reference_id bigint, return_document_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE cashier_shifts (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, opened_by bigint, opening_cash numeric DEFAULT 0, opening_note text, status text, terminal_code text, expected_cash numeric, counted_cash numeric, variance numeric, variance_resolution text, variance_journal_entry_id bigint, variance_charged_to_user_id bigint, variance_approved_by bigint, variance_approved_at timestamptz, branch_id bigint, location_id bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+      CREATE TABLE van_rep_financial_settlements (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, trip_id bigint, entry_type text, amount numeric DEFAULT 0, status text, settled_at timestamptz, settled_by bigint, settlement_method text, notes text, receipt_voucher_no text, payroll_run_id bigint, business_day date, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+      CREATE TABLE settlement_allocations (id bigserial PRIMARY KEY, tenant_id text, settlement_id bigint, sale_id bigint, customer_payment_id bigint, amount numeric DEFAULT 0, business_day date, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE van_trip_expenses (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, expense_type text, amount numeric DEFAULT 0, notes text, receipt_photo_url text, created_by_user_id bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+      CREATE TABLE delivery_rep_targets (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, period_month text, target_amount numeric DEFAULT 0, collection_target numeric, visits_target numeric);
+      CREATE TABLE van_damaged_swaps (id bigserial PRIMARY KEY, tenant_id text, trip_id bigint, customer_id bigint, damaged_product_id bigint, damaged_qty numeric, damage_reason text, replacement_product_id bigint, replacement_qty numeric, price_difference numeric, notes text, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE hr_holidays (id bigserial PRIMARY KEY, tenant_id text, start_date date, end_date date);
+      CREATE TABLE audit_logs (id bigserial PRIMARY KEY, tenant_id text, account_id text, action text, event_code text, idempotency_key text, details text, target_tenant_id text, created_by bigint, impersonated_by bigint, created_at timestamptz DEFAULT NOW());
     `);
 
     const postingStub = {
@@ -184,6 +204,9 @@ async function main(): Promise<void> {
       .values([
         { tenant_id: TENANT, key: 'currency', value: 'EGP' },
         { tenant_id: TENANT, key: 'managerPin', value: JSON.stringify(await hashManagerPin(PIN)) },
+        // Tenant rep-discount cap 10%: the ONE cap binding combined
+        // line + invoice discount (stored per-rep max is inert).
+        { tenant_id: TENANT, key: 'vanRepDiscountCapPercent', value: '10' },
       ])
       .execute();
     await anyDb
@@ -212,8 +235,12 @@ async function main(): Promise<void> {
 
     const repRows: Array<[number, string, Record<string, unknown>]> = [
       [REP_NODISC, '01000000011', {}],
-      [REP_DISC10, '01000000012', { can_give_discount: true, max_discount_percent: 10 }],
-      [REP_DISC0, '01000000013', { can_give_discount: true, max_discount_percent: 0 }],
+      [
+        REP_DISC10,
+        '01000000012',
+        { can_give_discount: true, can_give_invoice_discount: true, max_discount_percent: 10 },
+      ],
+      [REP_DISC0, '01000000013', { can_give_discount: true, can_give_invoice_discount: true, max_discount_percent: 0 }],
       [REP_NOCASH, '01000000014', { can_collect_cash: false }],
       [REP_NOCUST, '01000000015', { can_add_customers: false }],
       [REP_NOGPS, '01000000016', { require_gps_on_visit: false }],
@@ -457,6 +484,7 @@ async function main(): Promise<void> {
       service.executeFieldSale(REP_NODISC, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 90,
         cashDiscountAmount: 10,
         items: [{ productId: 101, qty: 1 }],
       }),
@@ -466,6 +494,7 @@ async function main(): Promise<void> {
       service.executeFieldSale(REP_NODISC, TENANT, ACCOUNT, {
         tripId: 5,
         paymentMethod: 'cash',
+        paidAmount: 90,
         cashDiscountAmount: 10,
         supervisorOverridePin: PIN,
         items: [{ productId: 101, qty: 1 }],
@@ -474,32 +503,35 @@ async function main(): Promise<void> {
     );
     assert.equal(await salesCount(), salesBefore, 'refused discounts must not write a sale');
 
-    // 2. (D3) Within the limit the discount applies: 10% off a 100
-    // sale with max 10 stores total 90, discount 10.
+    // 2. (D3) Within the tenant cap the discount applies: 10% off a
+    // 100 sale at the 10% cap stores total 90, discount 10.
     const within = await service.executeFieldSale(REP_DISC10, TENANT, ACCOUNT, {
       tripId: 2,
       paymentMethod: 'cash',
+      paidAmount: 90,
       cashDiscountAmount: 10,
       items: [{ productId: 101, qty: 1 }],
     });
     assert.equal(within.total, 90);
     assert.equal(within.discount, 10);
 
-    // 3. (D3) Above the limit without a PIN it is refused.
+    // 3. (D3) Above the tenant cap without a PIN it is refused.
     await assert.rejects(
       service.executeFieldSale(REP_DISC10, TENANT, ACCOUNT, {
         tripId: 3,
         paymentMethod: 'cash',
+        paidAmount: 80,
         cashDiscountAmount: 20,
         items: [{ productId: 101, qty: 1 }],
       }),
       isCode('CASH_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN', 403),
     );
 
-    // 4. (D3) Above the limit WITH a verified supervisor PIN it applies.
+    // 4. (D3) Above the tenant cap WITH a verified supervisor PIN it applies.
     const overPin = await service.executeFieldSale(REP_DISC10, TENANT, ACCOUNT, {
       tripId: 4,
       paymentMethod: 'cash',
+      paidAmount: 80,
       cashDiscountAmount: 20,
       supervisorOverridePin: PIN,
       items: [{ productId: 101, qty: 1 }],
@@ -507,12 +539,14 @@ async function main(): Promise<void> {
     assert.equal(overPin.total, 80);
     assert.equal(overPin.discount, 20);
 
-    // 5. (D3) max 0 means any discount needs a PIN.
+    // 5. (D3) The stored per-rep max (0 here) is inert: the tenant
+    // cap binds this rep too, so 20% without a PIN is refused.
     await assert.rejects(
       service.executeFieldSale(REP_DISC0, TENANT, ACCOUNT, {
         tripId: 6,
         paymentMethod: 'cash',
-        cashDiscountAmount: 5,
+        paidAmount: 80,
+        cashDiscountAmount: 20,
         items: [{ productId: 101, qty: 1 }],
       }),
       isCode('CASH_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN', 403),
@@ -693,28 +727,33 @@ async function main(): Promise<void> {
     assert.ok(Array.isArray((readonly as any).orderedStops));
     assert.equal((readonly as any).orderedStops.length, 2);
 
-    // 20. (D4, legacy) A rep with NO permissions object at all keeps
-    // the pre-flag behaviour: a cash discount is allowed. This pins
-    // the legacy decision — it is what keeps the book-digits spec's
-    // 3dp cash-discount case (whose rep carries no flags) green.
-    const legacy = await service.executeFieldSale(21, TENANT, ACCOUNT, {
-      tripId: 15,
-      paymentMethod: 'cash',
-      cashDiscountAmount: 10,
-      items: [{ productId: 101, qty: 1 }],
-    });
-    assert.equal(legacy.total, 90);
-    assert.equal(legacy.discount, 10);
+    // 20. (D4, legacy) A rep with NO permissions object at all never
+    // had an explicit invoice-discount grant, so the invoice channel
+    // stays closed (fail closed, per-rep permission): an invoice cash
+    // discount is refused even though the per-line channel keeps the
+    // pre-flag behaviour.
+    await assert.rejects(
+      service.executeFieldSale(21, TENANT, ACCOUNT, {
+        tripId: 15,
+        paymentMethod: 'cash',
+        paidAmount: 90,
+        cashDiscountAmount: 10,
+        items: [{ productId: 101, qty: 1 }],
+      }),
+      isCode('REP_DISCOUNT_NOT_ALLOWED', 403),
+    );
 
     // The specific errors name the problem (never a generic message).
     await assert.rejects(
       service.executeFieldSale(REP_NODISC, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
+        paidAmount: 90,
         cashDiscountAmount: 10,
         items: [{ productId: 101, qty: 1 }],
       }),
-      (err: any) => err.code === 'REP_DISCOUNT_NOT_ALLOWED' && String(err.message || '').includes('can_give_discount'),
+      (err: any) =>
+        err.code === 'REP_DISCOUNT_NOT_ALLOWED' && String(err.message || '').includes('can_give_invoice_discount'),
     );
 
     console.log('rep permission flags H9 checks passed (20 cases)');

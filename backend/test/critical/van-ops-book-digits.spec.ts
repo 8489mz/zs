@@ -60,7 +60,13 @@ async function setup() {
     db,
   );
   await sql`CREATE TABLE tenants (id VARCHAR(50) PRIMARY KEY, business_name TEXT)`.execute(db);
-  await sql`CREATE TABLE fleet_vehicles (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, plate_number TEXT, current_odometer NUMERIC(14,2) NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ)`.execute(
+  await sql`CREATE TABLE fleet_vehicles (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, plate_number TEXT, assigned_rep_id bigint, current_odometer NUMERIC(14,2) NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ)`.execute(
+    db,
+  );
+  await sql`CREATE TABLE fleet_vehicle_drivers (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, vehicle_id INTEGER, rep_id INTEGER, is_active BOOLEAN NOT NULL DEFAULT true)`.execute(
+    db,
+  );
+  await sql`CREATE TABLE van_sales_trips (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, rep_id INTEGER, vehicle_id INTEGER, status TEXT, business_day DATE)`.execute(
     db,
   );
   await sql`CREATE TABLE fleet_fuel_logs (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, account_id VARCHAR(50) NOT NULL DEFAULT 'a1', vehicle_id INTEGER NOT NULL, trip_id INTEGER, rep_id INTEGER, odometer NUMERIC(14,2) NOT NULL DEFAULT 0, liters NUMERIC(14,3) NOT NULL DEFAULT 0, price_per_liter NUMERIC(14,3) NOT NULL DEFAULT 0, total_cost NUMERIC(14,3) NOT NULL DEFAULT 0, station_name TEXT, km_since_last_fuel NUMERIC(14,2) NOT NULL DEFAULT 0, consumption_rate NUMERIC(14,2) NOT NULL DEFAULT 0, notes TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`.execute(
@@ -98,13 +104,19 @@ async function setup() {
       .insertInto('tenants')
       .values({ id: tenantId, business_name: `Tenant ${code}` })
       .execute();
-    await db
-      .insertInto('fleet_vehicles')
-      .values({ tenant_id: tenantId, plate_number: `VAN-${code}`, current_odometer: 1000 })
-      .execute();
-    await db
+    const rep = await db
       .insertInto('delivery_representatives')
       .values({ tenant_id: tenantId, name: 'Rep', is_active: true })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('fleet_vehicles')
+      .values({
+        tenant_id: tenantId,
+        plate_number: `VAN-${code}`,
+        assigned_rep_id: Number(rep.id),
+        current_odometer: 1000,
+      })
       .execute();
     await db
       .insertInto('pos_delivery_aggregators')

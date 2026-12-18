@@ -11,8 +11,10 @@
  * service-level: getEmployeeWithdrawalBalance with a KWD 500 policy row
  * caps at 500, with no policies row caps at the 2,000 default, a scalar
  * 100 caps at 100, and the map wins over the scalar. The service cases
- * use the daily path with 3 present punches dated today (UTC, seeded) so
- * the accrual is date-independent: 3 x (30000/30) = 3000, 50% = 1500.
+ * use the daily path with 3 present punches dated today (UTC, seeded);
+ * the daily wage is the monthly wage over the days of the current
+ * calendar month (never a fixed 30), so the expected accrual is
+ * computed from today's month length.
  * Run: npx ts-node test/critical/advance-cap-per-currency-setting.spec.ts (from backend/).
  */
 
@@ -204,10 +206,16 @@ async function partB(): Promise<void> {
   assert.equal(mapped.currencyLabel, 'د.ك', 'service label follows contract currency');
   assert.ok(mapped.calculationText.includes('د.ك'), 'service calculation text uses د.ك');
 
-  // No policies row -> 2,000 default, 50% binds at 1500.
+  // No policies row -> 2,000 default; 50% of the accrual binds.
+  // Daily wage = 30000 / days in the current calendar month (KWD 3dp).
+  const now = new Date();
+  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  const dailyWage = Math.round((30000 / daysInMonth) * 1000) / 1000;
+  const accrual = Math.round(3 * dailyWage * 1000) / 1000;
+  const expectedMax = Math.min(2000, Math.round(accrual * 0.5 * 1000) / 1000);
   const unconfigured = await runServiceCase(null);
   assert.equal(unconfigured.directAdvanceCashCap, 2000, 'no policies row -> default cap');
-  assert.equal(unconfigured.maxDirectAdvance, 1500, 'default cap: 50% of 3000 binds');
+  assert.equal(unconfigured.maxDirectAdvance, expectedMax, 'default cap: 50% of accrual binds');
 
   // Scalar 100 -> caps at 100.
   const scalar = await runServiceCase(JSON.stringify({ directAdvanceCashCap: 100 }));

@@ -143,7 +143,7 @@ async function main() {
     assert.equal(counters.trxForUpdate, true, 'the in-transaction re-read locks the row');
   }
 
-  // 2. An open trip passes the guard and reaches the stock read.
+  // 2. An open trip passes the guard and reaches the day-buckets read.
   {
     const counters = { outerTripReads: 0, trxTripReads: 0, trxForUpdate: false };
     const service = buildService({
@@ -153,7 +153,7 @@ async function main() {
     });
     await assert.rejects(
       async () => service.settleTrip(4, 't1', 'a1', payload, adminAuth),
-      /unexpected in-transaction query on table product_location_stock/,
+      /unexpected in-transaction query on table sales/,
     );
     assert.equal(counters.trxTripReads, 1);
     assert.equal(counters.trxForUpdate, true);

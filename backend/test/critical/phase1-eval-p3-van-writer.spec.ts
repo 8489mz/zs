@@ -525,7 +525,7 @@ async function main(): Promise<void> {
   // migrated state (van 0 inserts, 1 writer call).
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 743;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 744;'),
     'module-boundary must pin the backend total 740 after the P3 re-pin',
   );
   assert.ok(

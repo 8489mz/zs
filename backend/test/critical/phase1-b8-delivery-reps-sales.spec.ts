@@ -529,7 +529,7 @@ async function main(): Promise<void> {
     boundary.indexOf('PINNED_FRONTEND_BIDIRECTIONAL_PAIRS'),
   );
   assert.ok(
-    backendTable.includes("'delivery-reps->sales': 10,"),
+    backendTable.includes("'delivery-reps->sales': 11,"),
     'module-boundary must keep delivery-reps->sales pinned at 9 (the staying leg)',
   );
   assert.ok(
@@ -551,7 +551,7 @@ async function main(): Promise<void> {
     'module-boundary backend bidirectional list must now be empty (no pairs remain)',
   );
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 743;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 744;'),
     'module-boundary backend total is now 738 (B7 pinned 746; B8 re-pins 746 -> 738)',
   );
   assert.ok(
@@ -600,7 +600,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('const PINNED_BACKEND_TOTAL = 743;'),
+      src.includes('const PINNED_BACKEND_TOTAL = 744;'),
       `${label} spec must re-pin the backend total 746 -> 738`,
     );
     assert.ok(

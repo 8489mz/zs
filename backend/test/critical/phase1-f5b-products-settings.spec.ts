@@ -180,7 +180,7 @@ async function main(): Promise<void> {
   // string and no app-layer string moves in this package).
   const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 743;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 744;'),
     'module-boundary must still pin the backend total 738',
   );
   assert.ok(

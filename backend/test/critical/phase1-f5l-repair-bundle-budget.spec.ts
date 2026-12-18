@@ -268,7 +268,7 @@ async function main(): Promise<void> {
   // backend 63/736 + total 738, write pin 6, pairs []).
   const boundarySpec = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
   assert.ok(
-    boundarySpec.includes('const PINNED_BACKEND_TOTAL = 743;'),
+    boundarySpec.includes('const PINNED_BACKEND_TOTAL = 744;'),
     'module-boundary must still pin the backend total 738',
   );
   assert.ok(

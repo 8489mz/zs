@@ -69,11 +69,12 @@ function makeDb(ctx: Ctx): Record<string, any> {
       // van_field_returns. This fixture has no sales, collections or
       // refunds — the trip cash comes from the trip aggregates — so
       // those tables answer empty (execute() maps a null row to []).
-      if (key === 'sales' || key === 'customer_payments' || key === 'van_field_returns') return null;
+      if (key === 'sales' || key === 'customer_payments' || key === 'van_field_returns' || key === 'stock_movements')
+        return null;
       throw new Error(`unexpected selectFrom table ${key}`);
     };
     const builder: Record<string, any> = {};
-    for (const name of ['select', 'selectAll', 'where', 'innerJoin', 'orderBy', 'limit', 'forUpdate']) {
+    for (const name of ['select', 'selectAll', 'where', 'innerJoin', 'orderBy', 'limit', 'forUpdate', 'groupBy']) {
       builder[name] = () => builder;
     }
     builder.executeTakeFirst = async () => rowFor();
@@ -295,7 +296,7 @@ async function main(): Promise<void> {
     assert.ok(settleBody.includes('computeCashDrawerVariance(countedCash, expectedCash, bookDigits)'));
     assert.ok(!settleBody.includes('(countedCash - expectedCash).toFixed(2)'));
     assert.ok(!settleBody.includes('(grossCashCollected - totalTripExpenses).toFixed(2)'));
-    assert.ok(settleBody.includes('cashVariance < -0.5'));
+    assert.ok(settleBody.includes('cashShortageAmount > 0.5'));
   }
 
   // Invariant pin: the entry exists exactly once and is last.

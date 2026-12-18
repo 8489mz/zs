@@ -215,11 +215,11 @@ async function main(): Promise<void> {
   assert.ok(!backendTable.includes("'reports->sales':"), 'module-boundary must no longer pin a reports->sales edge');
   assert.ok(!backendPairs.includes("'reports|sales',"), 'module-boundary must no longer list the reports|sales pair');
   assert.ok(
-    boundary.includes("'delivery-reps->sales': 10,"),
+    boundary.includes("'delivery-reps->sales': 11,"),
     'module-boundary must re-pin delivery-reps->sales 11 -> 9',
   );
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 743;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 744;'),
     'module-boundary backend total is now 746 (B1 pinned 760; B2 re-pinned 760 -> 759; B3 re-pinned 759 -> 758; B4 re-pinned 758 -> 756; B5 re-pins 756 -> 752; B6 re-pins 752 -> 750; B7 re-pins 750 -> 746; B8 re-pins 746 -> 738)',
   );
   assert.ok(
