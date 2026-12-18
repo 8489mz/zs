@@ -152,6 +152,15 @@ class FakeUpdateBuilder {
 
 class FakeStockDb {
   constructor(public readonly state: FakeState) {}
+  // Pack 3 bin-shrink probe (raw sql to_regclass): no bin tables in
+  // this fake, so the probe reads no rows and the shrink skips.
+  getExecutor(): any {
+    return {
+      compileQuery: (node: any) => ({ sql: '', parameters: [], query: node }),
+      transformQuery: (query: any) => query,
+      executeQuery: async () => ({ rows: [] }),
+    };
+  }
   selectFrom(table: string): FakeSelectBuilder {
     return new FakeSelectBuilder(table, this.state);
   }
@@ -199,7 +208,8 @@ async function runStockLedgerTests(): Promise<void> {
   {
     const db = createDb(100, 40, 10);
     // الإجمالي: 100، المحجوز: 10 -> المتاح عالمياً: 90
-    // بالموقع 100: 40 - 10 = 30، غير المعين: 60 -> المجموع المحلي: 90
+    // بالموقع 100: 40 - 10 = 30، ولا يوجد صف pool فعلي: الفرق 60 drift
+    // لا يُخترع كرصيد قابل للاستهلاك (Pack 3: preview قراءة فقط)
     const consumable = await previewConsumableStockQty(db as any, {
       productId: 10,
       locationId: 100,
@@ -207,7 +217,7 @@ async function runStockLedgerTests(): Promise<void> {
       tenantId: TEST_SCOPE.tenantId,
       accountId: TEST_SCOPE.accountId,
     });
-    assert.equal(consumable, 90, 'Consumable stock must include location stock + unassigned pool capped by global');
+    assert.equal(consumable, 30, 'Consumable stock is location + actual pool row only; drift is never invented');
 
     // بدون تحديد موقع (null) -> يعيد المتاح عالمياً
     const globalConsumable = await previewConsumableStockQty(db as any, {

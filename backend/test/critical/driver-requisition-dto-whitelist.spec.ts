@@ -102,6 +102,8 @@ async function seedProducts(db: Kysely<Database>): Promise<void> {
   // products + product_location_stock before saving, and an unknown
   // product fails closed with PRODUCT_NOT_FOUND. The submitted items
   // (10 in (c), 15 in (d)) must exist with stock covering the qty.
+  // Pack 3: loadable stock is the source warehouse row only — pool
+  // and drift units are not loadable — so seed the warehouse row too.
   for (const id of [10, 15]) {
     await (db as any)
       .insertInto('products')
@@ -113,6 +115,18 @@ async function seedProducts(db: Kysely<Database>): Promise<void> {
         stock_qty: 100,
         reserved_qty: 0,
         retail_price: 10,
+      })
+      .execute();
+    await (db as any)
+      .insertInto('product_location_stock')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        product_id: id,
+        branch_id: 1,
+        location_id: 1,
+        qty: 100,
+        reserved_qty: 0,
       })
       .execute();
   }

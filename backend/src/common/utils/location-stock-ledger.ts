@@ -376,19 +376,21 @@ export async function resetTenantStockToZero(db: Kysely<Database>, tenantId: str
 }
 
 /**
- * Clears zero-sum offsetting location drift rows after archive zeroing has brought
- * products.stock_qty and SUM(product_location_stock.qty) to 0 with zero reservations.
+ * Clears residual location drift rows after archive zeroing has brought
+ * products.stock_qty to 0 with zero reservations. The location sum may
+ * still carry the historical drift the archive zeroing exists to
+ * eliminate (the residual leg drives one row negative by exactly the
+ * drift); zeroing every row here is that elimination, not a plug.
  */
 export async function clearZeroSumLocationDrift(
   db: Kysely<Database>,
   params: TenantStockScope & { productId: number },
 ): Promise<void> {
   const state = await loadLockedState(db, params);
-  const sumQty = roundStockQty(state.balances.reduce((sum, row) => sum + Number(row.qty || 0), 0));
   const hasReserved =
     Math.abs(Number(state.product.reserved_qty || 0)) > 0.0001 ||
     state.balances.some((row) => Math.abs(Number(row.reserved_qty || 0)) > 0.0001);
-  if (Math.abs(state.globalQty) > 0.0001 || Math.abs(sumQty) > 0.0001 || hasReserved) {
+  if (Math.abs(state.globalQty) > 0.0001 || hasReserved) {
     throw new AppError(
       'لا يمكن تصفية فروقات مواقع الصنف طالما الرصيد الإجمالي أو المحجوز غير صفري',
       'STOCK_DRIFT_CLEAR_FORBIDDEN',

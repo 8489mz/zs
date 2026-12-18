@@ -122,6 +122,15 @@ class FakeUpdateBuilder {
 
 class FakeStockDb {
   constructor(private readonly state: FakeStockState) {}
+  // Pack 3 bin-shrink probe (raw sql to_regclass): no bin tables in
+  // this fake, so the probe reads no rows and the shrink skips.
+  getExecutor(): any {
+    return {
+      compileQuery: (node: any) => ({ sql: '', parameters: [], query: node }),
+      transformQuery: (query: any) => query,
+      executeQuery: async () => ({ rows: [] }),
+    };
+  }
   selectFrom(table: string): FakeSelectBuilder {
     return new FakeSelectBuilder(table, this.state);
   }
@@ -760,7 +769,7 @@ async function runStockDeltaChecks(): Promise<void> {
     delta: -1,
     allowNegative: true,
   });
-  assert.deepEqual(stockChange, { globalBefore: 0, globalAfter: -1, scopeBefore: 0, scopeAfter: -1 });
+  assert.deepEqual(stockChange, { globalBefore: 0, globalAfter: -1, scopeBefore: 0, scopeAfter: -1, driftQty: 0 });
   assert.equal(state.products[0].stock_qty, -1);
   assert.equal(state.locationStock[0].qty, -1);
   assert.equal(state.locationStock[0].tenant_id, STOCK_TEST_SCOPE.tenantId);
@@ -775,7 +784,13 @@ async function runStockDeltaChecks(): Promise<void> {
     locationId: 4,
     allowNegative: true,
   });
-  assert.deepEqual(exceedStockChange, { globalBefore: 1, globalAfter: -1, scopeBefore: 1, scopeAfter: -1 });
+  assert.deepEqual(exceedStockChange, {
+    globalBefore: 1,
+    globalAfter: -1,
+    scopeBefore: 1,
+    scopeAfter: -1,
+    driftQty: 0,
+  });
   assert.equal(exceedStock.state.products[0].stock_qty, -1);
   assert.equal(exceedStock.state.locationStock.find((row) => row.location_id === 4)?.qty, -1);
 

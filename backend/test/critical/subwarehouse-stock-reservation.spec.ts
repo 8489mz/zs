@@ -445,19 +445,26 @@ async function testReservationAndReleaseExecution() {
   assert.equal(prodRow.reserved_qty, 0, 'فك كامل الحجز يجب أن يعيد المحجوز العام إلى 0');
   console.log('✔ فك كامل الحجز وعودة الأرصدة لوضعها الطبيعي (المحجوز: 0)');
 
-  // 2.7 اختبار أمان عدم السالب (Clamping at 0)
+  // 2.7 فك حجز زائد عن المحجوز: رفض صريح بدل القص الصامت (Pack 3)
   // فك كمية 5 بينما المحجوز 0
-  await releaseLocationStock(db, {
-    tenantId: 't1',
-    accountId: 't1:main',
-    branchId: 1,
-    locationId: 100,
-    items: [{ productId: 10, qty: 5 }],
-  });
+  await assert.rejects(
+    releaseLocationStock(db, {
+      tenantId: 't1',
+      accountId: 't1:main',
+      branchId: 1,
+      locationId: 100,
+      items: [{ productId: 10, qty: 5 }],
+    }),
+    (err: any) => {
+      assert.equal(err.code, 'STOCK_RESERVATION_OVER_RELEASE');
+      return true;
+    },
+    'يجب رفض فك حجز أكبر من المحجوز بدل قصه صامتاً',
+  );
 
-  assert.equal(locRow.reserved_qty, 0, 'فك حجز زائد لا يجب أن ينتج قيماً سالبة');
-  assert.equal(prodRow.reserved_qty, 0, 'فك حجز زائد عام لا يجب أن ينتج قيماً سالبة');
-  console.log('✔ ثبات قيد عدم السالب (Non-negative Invariant GREATEST(0, ...)) عند فك حجز زائد');
+  assert.equal(locRow.reserved_qty, 0, 'فك حجز زائد مرفوض لا يغير محجوز المخزن');
+  assert.equal(prodRow.reserved_qty, 0, 'فك حجز زائد مرفوض لا يغير المحجوز العام');
+  console.log('✔ رفض فك الحجز الزائد صراحة (STOCK_RESERVATION_OVER_RELEASE) دون تغيير الأرصدة');
 }
 
 /**
