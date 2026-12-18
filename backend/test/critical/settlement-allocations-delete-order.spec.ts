@@ -90,9 +90,9 @@ async function createDb() {
     CREATE TABLE product_pricing_profiles (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE pricing_rules (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, qty numeric DEFAULT 0);
-    CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, metadata text);
+    CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, metadata text, credit_limit numeric DEFAULT 0, address text, customer_type text);
     CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, metadata text);
-    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, branch_id bigint, rep_type text, name text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
     CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE sale_items (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint);
@@ -109,7 +109,7 @@ async function createDb() {
     CREATE TABLE treasury_transactions (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE expenses (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE customer_payments (id bigint PRIMARY KEY, tenant_id text);
-    CREATE TABLE customer_ledger (id bigint PRIMARY KEY, tenant_id text);
+    CREATE TABLE customer_ledger (id bigint PRIMARY KEY, tenant_id text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE supplier_payment_schedule_logs (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE supplier_payment_schedules (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE supplier_payments (id bigint PRIMARY KEY, tenant_id text);

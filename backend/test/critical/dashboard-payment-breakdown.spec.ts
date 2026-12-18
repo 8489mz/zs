@@ -107,9 +107,9 @@ async function main(): Promise<void> {
       CREATE TABLE treasury_transactions (id bigint PRIMARY KEY, tenant_id text, amount numeric, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz);
       CREATE TABLE sale_items (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, product_name text, product_name_en text, qty numeric, unit_price numeric, line_total numeric, line_discount numeric, net_line_total numeric, allocated_tax numeric, unit_name text, unit_multiplier numeric, cost_price numeric, price_type text, modifiers jsonb, serials jsonb);
       CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, retail_price numeric, stock_qty numeric, min_stock_qty numeric, cost_price numeric, is_active boolean, category_id bigint, supplier_id bigint);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, is_active boolean, credit_limit numeric);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, is_active boolean, credit_limit numeric, metadata text, customer_type text);
       CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, name text, is_active boolean);
-      CREATE TABLE customer_ledger (id bigint PRIMARY KEY, tenant_id text, customer_id bigint, amount numeric);
+      CREATE TABLE customer_ledger (id bigint PRIMARY KEY, tenant_id text, customer_id bigint, amount numeric, created_at timestamptz DEFAULT NOW());
       CREATE TABLE supplier_ledger (id bigint PRIMARY KEY, tenant_id text, supplier_id bigint, amount numeric);
       CREATE TABLE product_offers (id bigint PRIMARY KEY, tenant_id text, is_active boolean, start_date date, end_date date);
       CREATE TABLE sale_payments (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, amount numeric, payment_channel text);
@@ -117,7 +117,7 @@ async function main(): Promise<void> {
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, phone text);
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text, branch_id bigint, rep_type text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
     `);
 
     const todayStart = getBusinessDayBounds(new Date(), TZ).start;

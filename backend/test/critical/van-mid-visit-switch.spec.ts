@@ -54,7 +54,7 @@ async function main(): Promise<void> {
     // van_store_visits_geofence_unmapped_flag) — no hand-invented
     // columns, no missing ones.
     await pg.exec(`
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, metadata text);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, metadata text, address text, customer_type text, credit_limit numeric DEFAULT 0);
       CREATE TABLE van_store_visits (id bigserial PRIMARY KEY, tenant_id text, account_id integer, trip_id integer, rep_id integer, customer_id integer, customer_name text, check_in_at timestamptz, check_out_at timestamptz, dwell_time_seconds integer DEFAULT 0, check_in_lat numeric, check_in_lng numeric, is_geofence_valid boolean DEFAULT true, geofence_distance_meters numeric DEFAULT 0, has_sale boolean DEFAULT false, sale_id integer, sale_amount numeric DEFAULT 0, has_collection boolean DEFAULT false, collection_amount numeric DEFAULT 0, no_sale_reason text, no_sale_notes text, is_unmapped_customer boolean DEFAULT false, store_inventory text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     `);
 

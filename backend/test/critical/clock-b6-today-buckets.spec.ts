@@ -294,11 +294,11 @@ main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); }
     // Pristine: Midway counts the next-day row (count 1, total 200);
     // Kiritimati counts both (count 2, total 300).
     await pg.exec(`
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, credit_limit numeric DEFAULT 0, metadata text, customer_type text);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, doc_no text, customer_id bigint,
         customer_name text, customer_phone text, customer_address text, payment_type text,
         payment_channel text, subtotal numeric, discount numeric, tax_rate numeric, tax_amount numeric,

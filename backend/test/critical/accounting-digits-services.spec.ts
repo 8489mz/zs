@@ -172,7 +172,7 @@ async function main() {
     try {
       await seedCurrency(pg);
       await pg.exec(`
-        CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, balance numeric, credit_limit numeric, is_credit_blocked boolean, credit_block_reason text, credit_blocked_at timestamptz, credit_blocked_by bigint, is_active boolean);
+        CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, balance numeric, credit_limit numeric, is_credit_blocked boolean, credit_block_reason text, credit_blocked_at timestamptz, credit_blocked_by bigint, is_active boolean, metadata text, customer_type text);
         CREATE TABLE ar_collection_cases (id text PRIMARY KEY, tenant_id text, customer_id bigint, current_level_id text, total_overdue numeric, oldest_overdue_days int, status text, promised_payment_date date, promised_amount numeric, last_contact_date timestamptz, next_followup_date date, notes text, updated_at timestamptz, created_at timestamptz, assigned_collector_id bigint);
         CREATE TABLE ar_dunning_levels (id text PRIMARY KEY, tenant_id text, level_order int, level_name text, days_past_due int, auto_block_sales boolean, action_type text, template_text text);
         CREATE TABLE users (id bigint PRIMARY KEY, name text);
@@ -232,7 +232,7 @@ async function main() {
     try {
       await seedCurrency(pg);
       await pg.exec(`
-        CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, credit_limit numeric);
+        CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, credit_limit numeric, address text, metadata text, customer_type text);
         CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, created_at timestamptz, amount numeric, branch_id bigint);
         INSERT INTO customers VALUES (1, 't1', 'Cust A', '0100', 100.125), (2, 't1', 'Cust B', '0200', null);
         INSERT INTO customer_ledger (tenant_id, customer_id, created_at, amount, branch_id)

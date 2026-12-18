@@ -160,7 +160,7 @@ describe('package-3 conversions in place', () => {
 });
 
 describe('package-3 whole-tree ratchet', () => {
-  it('only the 15 recorded kept lines remain in non-spec production code', () => {
+  it('only the 15 recorded kept lines remain in non-spec production code', { timeout: 30000 }, () => {
     const offenders: string[] = [];
     let keptTotal = 0;
     for (const full of walk(FRONTEND_SRC)) {

@@ -179,9 +179,9 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
-    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, permissions text, is_active boolean DEFAULT true);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, permissions text, is_active boolean DEFAULT true, branch_id bigint, rep_type text, phone text, metadata jsonb, is_van_rep boolean DEFAULT false);
     CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
-    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
+    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, order_number text, customer_phone text, customer_address text, payment_terms text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);
     CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, delivery_rep_id bigint);
   `);
   return { pg, db };

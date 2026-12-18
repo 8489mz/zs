@@ -224,8 +224,7 @@ async function setupDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       permissions jsonb NOT NULL DEFAULT '{}',
       metadata jsonb NOT NULL DEFAULT '{}',
       created_at timestamptz DEFAULT NOW(),
-      updated_at timestamptz DEFAULT NOW()
-    );
+      updated_at timestamptz DEFAULT NOW(), branch_id bigint);
     CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, plate_number text, assigned_rep_id bigint, van_location_id bigint, current_odometer numeric);
     CREATE TABLE fleet_vehicle_drivers (id bigserial PRIMARY KEY, tenant_id text, account_id text, vehicle_id bigint, rep_id bigint, shift_name text, is_active boolean DEFAULT true);
     CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, variance numeric DEFAULT 0, notes text, opened_at timestamptz, updated_at timestamptz);

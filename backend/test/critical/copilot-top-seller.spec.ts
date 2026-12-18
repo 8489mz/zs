@@ -45,7 +45,7 @@ async function main() {
   await sql`CREATE TABLE product_categories (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, name TEXT NOT NULL)`.execute(
     db,
   );
-  await sql`CREATE TABLE customers (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, name TEXT NOT NULL, phone TEXT, balance NUMERIC(14,2) NOT NULL DEFAULT 0)`.execute(
+  await sql`CREATE TABLE customers (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, name TEXT NOT NULL, phone TEXT, balance NUMERIC(14,2) NOT NULL DEFAULT 0, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text)`.execute(
     db,
   );
   await sql`CREATE TABLE suppliers (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, name TEXT NOT NULL, phone TEXT, balance NUMERIC(14,2) NOT NULL DEFAULT 0, is_active BOOLEAN NOT NULL DEFAULT true)`.execute(

@@ -98,7 +98,7 @@ async function main(): Promise<void> {
       CREATE TABLE maritime_cargo_insurances (id bigserial PRIMARY KEY, tenant_id text, job_id bigint);
       CREATE TABLE maritime_warehouse_receipts (id bigserial PRIMARY KEY, tenant_id text, job_id bigint);
       CREATE TABLE maritime_inland_trucking_trips (id bigserial PRIMARY KEY, tenant_id text, job_id bigint);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       CREATE TABLE maritime_job_charges (id bigserial PRIMARY KEY, tenant_id text, job_id text, charge_code text, charge_name_ar text, charge_name_en text, currency text, cost_amount numeric, sell_amount numeric, profit_amount numeric, is_local_charge boolean, tax_rate_percent numeric, tax_amount numeric, is_invoiced boolean);
       CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, status text, source_type text, source_id bigint);
       CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, journal_entry_id bigint, account_id bigint, debit numeric, credit numeric);

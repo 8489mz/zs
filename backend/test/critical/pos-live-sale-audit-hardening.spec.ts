@@ -163,7 +163,7 @@ async function testBlindCloseMaskingAndHeldRecallOnPGlite(): Promise<void> {
       INSERT INTO stock_locations VALUES (1, '${TENANT}', 1, 'Store');
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, role text, default_branch_id bigint);
       INSERT INTO users VALUES (1, '${TENANT}', 'owner', 'admin', 1), (2, '${TENANT}', 'cashier1', 'cashier', 1);
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE cashier_shifts (
         id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, branch_id bigint, location_id bigint,
         opened_by bigint, opening_cash numeric, opening_note text, status text, terminal_code text,

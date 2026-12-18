@@ -238,7 +238,7 @@ main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); }
       CREATE TABLE ar_collection_cases (id bigserial PRIMARY KEY, tenant_id text, status text,
         total_overdue numeric DEFAULT 0, oldest_overdue_days int DEFAULT 0,
         promised_payment_date date, promised_amount numeric DEFAULT 0);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, is_credit_blocked boolean DEFAULT false);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, is_credit_blocked boolean DEFAULT false, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       CREATE TABLE hr_payroll_runs (id bigint PRIMARY KEY, tenant_id text, period_month text,
         start_date date, end_date date);
       CREATE TABLE hr_employment_contracts (id bigint PRIMARY KEY, tenant_id text, employee_id bigint,

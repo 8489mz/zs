@@ -75,7 +75,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, account_id text, username text, display_name text, phone text, role text, pin text, pin_hash text, password_hash text, password_salt text, permissions_json text, is_active boolean DEFAULT true);
-    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, pin_hash text, vehicle_plate text, van_location_id bigint, employee_id bigint, national_id text, is_van_rep boolean DEFAULT false, updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, pin_hash text, vehicle_plate text, van_location_id bigint, employee_id bigint, national_id text, is_van_rep boolean DEFAULT false, updated_at timestamptz DEFAULT NOW(), branch_id bigint, rep_type text, permissions jsonb, metadata jsonb);
   `);
   return { pg, db };
 }

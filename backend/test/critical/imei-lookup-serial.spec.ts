@@ -139,8 +139,7 @@ async function main(): Promise<void> {
         tenant_id TEXT NOT NULL,
         account_id TEXT NOT NULL,
         name VARCHAR(255) NOT NULL,
-        phone VARCHAR(255) NOT NULL
-      );
+        phone VARCHAR(255) NOT NULL, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       CREATE TABLE sales (
         id SERIAL PRIMARY KEY,
         tenant_id TEXT NOT NULL,

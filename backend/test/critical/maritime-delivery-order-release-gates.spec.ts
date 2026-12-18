@@ -96,7 +96,7 @@ async function main(): Promise<void> {
       CREATE TABLE maritime_warehouse_receipts (id bigserial PRIMARY KEY, tenant_id text, job_id bigint);
       CREATE TABLE maritime_inland_trucking_trips (id bigserial PRIMARY KEY, tenant_id text, job_id bigint);
       CREATE TABLE maritime_customs_declarations (id bigserial PRIMARY KEY, tenant_id text, job_id bigint, status text);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric, phone text);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric, phone text, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       INSERT INTO maritime_jobs VALUES
         (1,'t1','JOB-1','sea',NULL,'active',NULL,1000,500,false,NULL,NULL),
         (2,'t1','JOB-2','sea',NULL,'active',NULL,1000,1000,false,NULL,NULL),

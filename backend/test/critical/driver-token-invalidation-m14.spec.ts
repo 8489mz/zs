@@ -84,7 +84,7 @@ async function main(): Promise<void> {
     await pg.exec(`
       CREATE TABLE tenants (id text PRIMARY KEY, slug text, custom_domain text, business_name text, status text, trial_ends_at timestamptz);
       CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, created_at timestamptz DEFAULT NOW(), ends_at timestamptz, grace_ends_at timestamptz, updated_at timestamptz DEFAULT NOW());
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, full_name text, name text, phone text, vehicle_plate text, pin_hash text, pin_salt text, is_van_rep boolean DEFAULT false, van_location_id bigint, permissions jsonb, metadata jsonb NOT NULL DEFAULT '{}', is_active boolean DEFAULT true, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, full_name text, name text, phone text, vehicle_plate text, pin_hash text, pin_salt text, is_van_rep boolean DEFAULT false, van_location_id bigint, permissions jsonb, metadata jsonb NOT NULL DEFAULT '{}', is_active boolean DEFAULT true, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(), branch_id bigint, rep_type text);
       CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, account_id text, plate_number text, van_location_id bigint, assigned_rep_id bigint);
       CREATE TABLE fleet_vehicle_drivers (id bigserial PRIMARY KEY, tenant_id text, account_id text, vehicle_id bigint, rep_id bigint, shift_name text, is_active boolean DEFAULT true);
     `);

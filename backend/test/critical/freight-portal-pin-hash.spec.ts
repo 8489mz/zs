@@ -64,7 +64,7 @@ async function main(): Promise<void> {
     await pg.exec(`
       CREATE TABLE tenants (id text PRIMARY KEY, business_name text, status text, trial_ends_at timestamptz);
       CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, created_at timestamptz DEFAULT NOW(), ends_at timestamptz, grace_ends_at timestamptz, updated_at timestamptz DEFAULT NOW());
-      CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, company_name text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true, metadata text, portal_access_pin text, portal_pin_hash text, portal_pin_salt text, portal_token text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+      CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, company_name text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true, metadata text, portal_access_pin text, portal_pin_hash text, portal_pin_salt text, portal_token text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(), customer_type text);
       CREATE TABLE audit_logs (id bigserial PRIMARY KEY, action text, details text, event_code text, target_tenant_id text, created_by bigint, impersonated_by bigint, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());
     `);
     await anyDb
@@ -189,7 +189,7 @@ async function main(): Promise<void> {
 
     // Case 5: the REAL migration on a pre-migration schema (separate DB).
     await pg2.exec(`
-      CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, is_active boolean DEFAULT true, portal_access_pin text, portal_token text);
+      CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, is_active boolean DEFAULT true, portal_access_pin text, portal_token text, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       CREATE INDEX idx_customers_tenant_phone_pin ON customers (tenant_id, phone, portal_access_pin);
     `);
     const anyDb2 = db2 as any;

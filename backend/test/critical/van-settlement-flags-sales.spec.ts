@@ -210,7 +210,7 @@ async function partB(): Promise<void> {
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
-    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, is_active boolean DEFAULT true, vehicle_plate text, van_location_id bigint, pin_hash text, pin_salt text);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, is_active boolean DEFAULT true, vehicle_plate text, van_location_id bigint, pin_hash text, pin_salt text, branch_id bigint, rep_type text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false);
     CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, assigned_rep_id bigint, van_location_id bigint, plate_number text);
     CREATE TABLE fleet_vehicle_drivers (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, vehicle_id bigint, is_active boolean DEFAULT true, shift_name text);
     CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, status text);

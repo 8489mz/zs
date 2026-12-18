@@ -113,7 +113,7 @@ async function createBaseDb(): Promise<{
       (40, '${TENANT}', '${ACCOUNT}', 1, 'Damaged', 'DMG', 'damaged', true);
     CREATE TABLE cost_centers (id bigint PRIMARY KEY, tenant_id text, name text, is_active boolean DEFAULT true);
     CREATE TABLE hr_employees (id bigint PRIMARY KEY, tenant_id text, name text);
-    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, full_name text, phone text, van_location_id bigint, is_van_rep boolean DEFAULT false);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, full_name text, phone text, van_location_id bigint, is_van_rep boolean DEFAULT false, branch_id bigint, rep_type text, permissions jsonb, metadata jsonb);
     CREATE TABLE accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text, name_ar text, name_en text, account_type text, account_group text, is_active boolean DEFAULT true, is_tax boolean DEFAULT false, allow_manual_entries boolean DEFAULT true, is_control_account boolean DEFAULT false, is_receivable boolean DEFAULT false, is_payable boolean DEFAULT false, is_inventory boolean DEFAULT false);
     INSERT INTO accounting_accounts (id, tenant_id, code, name_ar, name_en, account_type, is_active, is_tax, is_inventory) VALUES
       (1110, '${TENANT}', '1110', 'نقدية', 'Cash', 'asset', true, false, false),

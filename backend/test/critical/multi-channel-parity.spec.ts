@@ -274,8 +274,7 @@ async function createParityDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       id bigint PRIMARY KEY, tenant_id text, account_id text, name text, full_name text, phone text,
       vehicle_plate text, van_location_id bigint, is_van_rep boolean DEFAULT false,
       is_active boolean DEFAULT true, rep_type text, permissions jsonb, metadata jsonb,
-      updated_at timestamptz DEFAULT NOW()
-    );
+      updated_at timestamptz DEFAULT NOW(), branch_id bigint);
     CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, assigned_rep_id bigint, van_location_id bigint, current_odometer numeric);
     CREATE TABLE van_sales_trips (
       id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint,

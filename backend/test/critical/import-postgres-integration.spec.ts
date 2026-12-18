@@ -249,8 +249,7 @@ async function setupDatabase(): Promise<{ db: Kysely<Database>; accounts: Record
       credit_limit NUMERIC(15, 2) DEFAULT 0,
       is_active BOOLEAN DEFAULT TRUE,
       created_at TIMESTAMPTZ DEFAULT NOW(),
-      updated_at TIMESTAMPTZ DEFAULT NOW()
-    );
+      updated_at TIMESTAMPTZ DEFAULT NOW(), address text, metadata text, customer_type text);
 
     CREATE TABLE stock_locations (
       id BIGSERIAL PRIMARY KEY,

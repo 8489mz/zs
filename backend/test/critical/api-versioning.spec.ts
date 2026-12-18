@@ -77,6 +77,10 @@
  * PUT /api/owner-alerts/recipients/:id/role (plus its automatic
  * PUT /api/v1/owner-alerts/recipients/:id/role twin); additions only, no route removed or renamed.
  *
+ * RE-PIN (Van Pack 4, 2026-12-18): added 1 dual-served route —
+ * POST /api/driver-portal/van-sales/pre-sales/orders/:id/deliver (plus its automatic
+ * /api/v1/... twin); additions only, no route removed or renamed.
+ *
  * PRE-EXISTING DUPLICATE ROUTES (recorded, NOT fixed in D11 — first-wins
  * Express semantics, preserved exactly, their v1 twins equally duplicated):
  * GET /api/branches (branches.controller.ts + settings.controller.ts).
@@ -328,7 +332,7 @@ const CONTROLLERS = [
   UsersController,
 ];
 
-const LEGACY_SHA256 = '76e31d8c6b83c6bd2c582a0407b099f37532d3c67319b22a3e183aca95261f1d';
+const LEGACY_SHA256 = '1badc154c440f7994ac98c7c90afd2c79b7a8e9691e3e5a939b7d8c22fdb6429';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

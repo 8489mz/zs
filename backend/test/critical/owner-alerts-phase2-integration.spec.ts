@@ -146,8 +146,7 @@ async function buildHarness() {
       tenant_id text NOT NULL,
       name text NOT NULL,
       balance numeric(14,3) NOT NULL DEFAULT 0,
-      is_active boolean NOT NULL DEFAULT TRUE
-    );
+      is_active boolean NOT NULL DEFAULT TRUE, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
     CREATE TABLE supplier_payment_schedules (
       id bigserial PRIMARY KEY,
       tenant_id text NOT NULL,

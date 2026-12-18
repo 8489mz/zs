@@ -290,7 +290,7 @@ async function main(): Promise<void> {
     try {
       await pg.exec(`
         CREATE TABLE ar_dunning_levels (id text PRIMARY KEY, tenant_id text, level_order int, level_name text, days_past_due int, auto_block_sales boolean, action_type text, template_text text);
-        CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, balance numeric, credit_limit numeric, is_credit_blocked boolean, is_active boolean);
+        CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, balance numeric, credit_limit numeric, is_credit_blocked boolean, is_active boolean, address text, metadata text, customer_type text);
         CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, customer_id bigint, created_at timestamptz, total numeric, paid_amount numeric, status text);
         CREATE TABLE ar_collection_cases (id text PRIMARY KEY, tenant_id text, customer_id bigint, current_level_id text, total_overdue numeric, oldest_overdue_days int, status text, promised_payment_date timestamptz, promised_amount numeric, updated_at timestamptz, UNIQUE (tenant_id, customer_id));
         INSERT INTO ar_dunning_levels VALUES ('lvl-1-t1', 't1', 1, 'تذكير ودي', 7, false, 'whatsapp', 'مستحق {total_overdue}'), ('lvl-1-t3', 't3', 1, 'تذكير ودي', 7, false, 'whatsapp', 'مستحق {total_overdue}');

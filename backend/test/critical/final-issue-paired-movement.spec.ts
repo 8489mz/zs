@@ -15,8 +15,10 @@ the UI.
 
 THE RULE (F19):
 - a final_issue to a van_stock destination is REFUSED with the named
-  error FINAL_ISSUE_TO_VAN_NOT_ALLOWED and posts NOTHING: vans load via
-  the requisition/dispatch path, never via final issue.
+  error VAN_STOCK_LOCATION_RESTRICTED (pack 3 scope guard: every generic
+  write to a van_stock custody location is refused before the F19
+  final-issue check) and posts NOTHING: vans load via the
+  requisition/dispatch path, never via final issue.
 - a final_issue to any other stock-holding location (a warehouse) is a
   MOVE, not a consumption: it posts PAIRED OUT + IN movements with equal
   qty and cost (source -qty, destination +qty), the company-wide total
@@ -35,7 +37,7 @@ THE RULE (F19):
 WHAT THIS PINS, driving the REAL createStockTransfer and
 reverseFinalIssue on PGlite:
 - (a) final_issue to a van_stock location is refused with
-  FINAL_ISSUE_TO_VAN_NOT_ALLOWED; source qty unchanged, no movements,
+  VAN_STOCK_LOCATION_RESTRICTED; source qty unchanged, no movements,
   no journal.
 - (b) final_issue to a warehouse posts paired transfer_send (-12) +
   transfer_receive (+12) at the same unit cost (10) and total (120);
@@ -221,7 +223,7 @@ async function main(): Promise<void> {
         { fromLocationId: 1, toLocationId: 3, issueMode: 'final_issue', items: [{ productId: 1, qty: 12 }] } as never,
         AUTH,
       ),
-      /FINAL_ISSUE_TO_VAN_NOT_ALLOWED/,
+      /VAN_STOCK_LOCATION_RESTRICTED/,
     );
     assert.equal(await locationQty(db, 1, 1), 100);
     assert.equal(await locationQty(db, 1, 3), 0);

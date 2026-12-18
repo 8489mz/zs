@@ -295,8 +295,7 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
     );
     CREATE TABLE delivery_representatives (
       id bigint PRIMARY KEY, tenant_id text, account_id text,
-      name text, phone text
-    );
+      name text, phone text, branch_id bigint, rep_type text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false);
     CREATE TABLE products (
       id bigserial PRIMARY KEY, tenant_id text, account_id text,
       name text, name_en text, barcode text, sku text,
@@ -659,7 +658,7 @@ async function main(): Promise<void> {
     try {
       await pg.exec(`
         CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, account_id text, username text, phone text, role text);
-        CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, vehicle_plate text, van_location_id bigint, rep_type text, is_van_rep boolean DEFAULT true, is_active boolean DEFAULT true, pin_hash text, pin_salt text, permissions jsonb, metadata jsonb);
+        CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, vehicle_plate text, van_location_id bigint, rep_type text, is_van_rep boolean DEFAULT true, is_active boolean DEFAULT true, pin_hash text, pin_salt text, permissions jsonb, metadata jsonb, branch_id bigint);
         CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, plate_number text, van_location_id bigint, assigned_rep_id bigint);
         CREATE TABLE fleet_vehicle_drivers (id bigint PRIMARY KEY, tenant_id text, vehicle_id bigint, rep_id bigint, shift_name text, is_active boolean DEFAULT true);
         CREATE TABLE price_lists (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, code text, currency text, type text, default_discount_percent numeric DEFAULT 0, is_default boolean DEFAULT false, is_active boolean DEFAULT true, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
@@ -673,7 +672,7 @@ async function main(): Promise<void> {
         CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, payment_channel text, van_trip_id bigint, rep_id bigint, created_at timestamptz DEFAULT NOW());
         CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
         CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
-        CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
+        CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, order_number text, customer_phone text, customer_address text, payment_terms text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);
         CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint, status text, refund_method text, total_amount numeric DEFAULT 0);
         CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, customer_id bigint, customer_name text, customer_phone text, customer_address text, payment_type text, payment_channel text, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, total numeric DEFAULT 0, paid_amount numeric DEFAULT 0, tendered_amount numeric DEFAULT 0, change_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, status text DEFAULT 'posted', collection_status text, delivery_status text, note text, table_number text, order_type text, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, van_trip_id bigint, created_at timestamptz DEFAULT NOW());
         CREATE TABLE sale_items (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, product_name text, product_name_en text, qty numeric, unit_price numeric, line_total numeric, line_discount numeric, net_line_total numeric, allocated_tax numeric, unit_name text, unit_multiplier numeric, cost_price numeric, price_type text, modifiers jsonb, serials jsonb);

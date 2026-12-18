@@ -132,7 +132,7 @@ async function createTestDb(currency = 'EGP'): Promise<{
       cost_center_id bigint, description text, debit numeric, credit numeric,
       partner_type text, partner_id bigint, branch_id bigint, location_id bigint, is_reconciled boolean DEFAULT false
     );
-    CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, balance numeric DEFAULT 0, is_active boolean DEFAULT true);
+    CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, balance numeric DEFAULT 0, is_active boolean DEFAULT true, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
     CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, branch_id bigint, location_id bigint, created_by bigint, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE suppliers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, balance numeric DEFAULT 0, is_active boolean DEFAULT true, updated_at timestamptz DEFAULT NOW());
     INSERT INTO suppliers (id, tenant_id, account_id, name, balance, is_active) VALUES (1, '${TENANT}', '${ACCOUNT}', 'Supplier A', 0, true);

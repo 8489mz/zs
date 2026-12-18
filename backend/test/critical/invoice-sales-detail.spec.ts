@@ -38,13 +38,13 @@ async function main() {
     await sql`CREATE TABLE sales (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, doc_no TEXT, customer_id INTEGER, customer_name TEXT, customer_phone TEXT, customer_address TEXT, payment_type TEXT, payment_channel TEXT, subtotal NUMERIC(14,2) NOT NULL DEFAULT 0, discount NUMERIC(14,2) NOT NULL DEFAULT 0, tax_rate NUMERIC(14,2) NOT NULL DEFAULT 0, tax_amount NUMERIC(14,2) NOT NULL DEFAULT 0, prices_include_tax BOOLEAN NOT NULL DEFAULT false, total NUMERIC(14,2) NOT NULL DEFAULT 0, paid_amount NUMERIC(14,2) NOT NULL DEFAULT 0, tendered_amount NUMERIC(14,2) NOT NULL DEFAULT 0, change_amount NUMERIC(14,2) NOT NULL DEFAULT 0, store_credit_used NUMERIC(14,2) NOT NULL DEFAULT 0, delivery_fee NUMERIC(14,2) NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'posted', note TEXT, table_number TEXT, order_type TEXT, branch_id INTEGER, location_id INTEGER, created_by INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), delivery_rep_id INTEGER, collection_status TEXT, delivery_status TEXT, delivery_fee_mode TEXT)`.execute(
       db,
     );
-    await sql`CREATE TABLE customers (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT, phone TEXT, address TEXT)`.execute(
+    await sql`CREATE TABLE customers (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT, phone TEXT, address TEXT, credit_limit numeric DEFAULT 0, metadata text, customer_type text)`.execute(
       db,
     );
     await sql`CREATE TABLE branches (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT)`.execute(db);
     await sql`CREATE TABLE stock_locations (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT)`.execute(db);
     await sql`CREATE TABLE users (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, username TEXT)`.execute(db);
-    await sql`CREATE TABLE delivery_representatives (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT)`.execute(
+    await sql`CREATE TABLE delivery_representatives (id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text)`.execute(
       db,
     );
     await sql`CREATE TABLE sale_items (id SERIAL PRIMARY KEY, sale_id INTEGER NOT NULL, tenant_id TEXT NOT NULL, product_id INTEGER, product_name TEXT, product_name_en TEXT, qty NUMERIC(14,3) NOT NULL DEFAULT 0, unit_price NUMERIC(14,2) NOT NULL DEFAULT 0, line_total NUMERIC(14,2) NOT NULL DEFAULT 0, line_discount NUMERIC(14,2), net_line_total NUMERIC(14,2), allocated_tax NUMERIC(14,2), unit_name TEXT, unit_multiplier NUMERIC(14,3) NOT NULL DEFAULT 1, cost_price NUMERIC(14,2) NOT NULL DEFAULT 0, price_type TEXT, modifiers TEXT, serials TEXT)`.execute(

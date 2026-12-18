@@ -50,9 +50,9 @@ async function main(): Promise<void> {
     // plus customer_ledger each gain van_trip_id.
     await pg.exec(`
       CREATE TABLE stock_locations (id integer primary key);
-      CREATE TABLE delivery_representatives (id integer primary key);
+      CREATE TABLE delivery_representatives (id integer primary key, branch_id bigint, rep_type text, name text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE sales (id integer primary key);
-      CREATE TABLE customer_ledger (id integer primary key);
+      CREATE TABLE customer_ledger (id integer primary key, created_at timestamptz DEFAULT NOW());
     `);
 
     // (a) 0045 creates the column as INTEGER.

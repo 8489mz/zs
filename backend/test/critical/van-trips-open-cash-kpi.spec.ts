@@ -66,7 +66,7 @@ async function main(): Promise<void> {
       CREATE TABLE settings (id bigserial PRIMARY KEY, tenant_id text, key text, value text);
       CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
       CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text, branch_id bigint, rep_type text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, plate_number text, model_name text);
       CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, rep_id bigint, vehicle_id bigint, shift_name text, start_odometer numeric, end_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, opened_at timestamptz, closed_at timestamptz, submitted_at timestamptz, loaded_amount numeric, sales_amount numeric, cash_collected numeric, credit_sales numeric, returns_amount numeric, cash_refunds numeric, variance numeric, distance_km numeric, stock_variance_amount numeric, night_stock_approved boolean, notes text);
     `);

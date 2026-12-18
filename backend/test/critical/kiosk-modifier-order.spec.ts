@@ -106,8 +106,8 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE product_pos_modifiers (id bigint PRIMARY KEY, tenant_id text, account_id text, product_id bigint, modifier_group_id bigint);
     CREATE TABLE addons (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, price numeric DEFAULT 0, cost_price numeric DEFAULT 0, is_active boolean DEFAULT true);
     CREATE TABLE restaurant_86_items (id bigserial PRIMARY KEY, tenant_id text, branch_id bigint, product_id bigint, product_name text, component_product_id bigint, is_86ed boolean DEFAULT true, reason text);
-    CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, customer_type text, is_active boolean DEFAULT true);
-    CREATE TABLE delivery_representatives (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, is_active boolean DEFAULT true, rep_type text);
+    CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, customer_type text, is_active boolean DEFAULT true, credit_limit numeric DEFAULT 0, metadata text);
+    CREATE TABLE delivery_representatives (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, is_active boolean DEFAULT true, rep_type text, branch_id bigint, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false);
   `);
   return { pg, db };
 }

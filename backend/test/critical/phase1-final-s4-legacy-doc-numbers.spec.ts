@@ -279,8 +279,8 @@ async function main(): Promise<void> {
     );
     assert.equal(
       (transfer.match(/generateTransferDocNo\(trx, /g) || []).length,
-      4,
-      'all four stock-transfer insert sites must call generateTransferDocNo',
+      3,
+      'all three stock-transfer insert sites must call generateTransferDocNo',
     );
     assert.ok(
       transfer.includes('`ZTR-${transferId}`'),

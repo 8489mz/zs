@@ -68,7 +68,7 @@ async function main() {
       CREATE TABLE treasury_transactions (id bigserial PRIMARY KEY, tenant_id text, txn_type text, amount numeric,
         note text, reference_type text, reference_id bigint, payment_channel text, return_document_id bigint,
         branch_id bigint, location_id bigint, created_by bigint, account_id bigint, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE services (id bigint PRIMARY KEY, tenant_id text, created_by bigint, service_date timestamptz,
         created_at timestamptz, branch_id bigint, location_id bigint, payment_channel text, amount numeric);
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, status text, created_by bigint, created_at timestamptz,

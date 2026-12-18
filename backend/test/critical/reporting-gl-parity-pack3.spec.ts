@@ -92,7 +92,7 @@ async function testCancelledExpensesExclusion(): Promise<void> {
       CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, display_name text, role text, is_active boolean DEFAULT true, last_login_at timestamptz, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true, address text, metadata text, customer_type text);
       CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, balance numeric DEFAULT 0, is_active boolean DEFAULT true);
       CREATE TABLE product_categories (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, category_id bigint, stock_qty numeric DEFAULT 0, min_stock_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, is_active boolean DEFAULT true);
@@ -113,7 +113,7 @@ async function testCancelledExpensesExclusion(): Promise<void> {
       CREATE TABLE customer_installments (id bigserial PRIMARY KEY, tenant_id text, status text, amount numeric, paid_amount numeric, due_date timestamptz);
       CREATE TABLE import_shipments (id text PRIMARY KEY, tenant_id text, shipping_expense_id bigint, customs_expense_id bigint, transport_expense_id bigint);
       CREATE TABLE import_partners (id text PRIMARY KEY, tenant_id text, name text, profit_share_percentage numeric, withdrawn_profit numeric);
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text, vehicle_plate text, rep_type text, is_active boolean DEFAULT true);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text, vehicle_plate text, rep_type text, is_active boolean DEFAULT true, branch_id bigint, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE delivery_rep_targets (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, period_month text, target_amount numeric, collection_target numeric, visits_target numeric);
       CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, cash_collected numeric DEFAULT 0, opened_at timestamptz);
       CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, visited_at timestamptz);
@@ -313,11 +313,11 @@ async function testSalesListTotalsAndPayments(): Promise<void> {
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
       CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, credit_limit numeric DEFAULT 0, metadata text, customer_type text);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, doc_no text, customer_id bigint, customer_name text, customer_phone text, customer_address text, payment_type text, payment_channel text, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, total numeric DEFAULT 0, paid_amount numeric DEFAULT 0, tendered_amount numeric DEFAULT 0, change_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, status text, note text, table_number text, order_type text, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, van_trip_id bigint, collection_status text, delivery_status text, delivery_fee_mode text, created_at timestamptz);
       CREATE TABLE sale_items (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, product_name text, product_name_en text, qty numeric, unit_price numeric, line_total numeric, line_discount numeric, net_line_total numeric, allocated_tax numeric, unit_name text, unit_multiplier numeric, cost_price numeric, price_type text, modifiers text, serials text);
       CREATE TABLE sale_payments (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, payment_channel text, amount numeric, applied_amount numeric);
@@ -422,9 +422,9 @@ async function testEmployeeSummaryAndDynamicPivot(): Promise<void> {
       CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, display_name text, role text, is_active boolean DEFAULT true, last_login_at timestamptz, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE product_categories (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, category_id bigint, cost_price numeric DEFAULT 0);
       CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, location_id bigint, qty numeric DEFAULT 0);
@@ -594,7 +594,7 @@ async function testVatDeclarationAndVanTargets(): Promise<void> {
       CREATE TABLE return_documents (id bigint PRIMARY KEY, tenant_id text, invoice_id bigint, return_type text, created_at timestamptz, total numeric);
       CREATE TABLE return_items (id bigint PRIMARY KEY, tenant_id text, return_document_id bigint, allocated_tax numeric);
       CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, rep_id bigint, status text, total_amount numeric, approved_at timestamptz, created_at timestamptz);
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text, vehicle_plate text, rep_type text, is_active boolean DEFAULT true);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text, vehicle_plate text, rep_type text, is_active boolean DEFAULT true, branch_id bigint, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE delivery_rep_targets (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, period_month text, target_amount numeric, collection_target numeric, visits_target numeric);
       CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, cash_collected numeric DEFAULT 0, opened_at timestamptz);
       CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, visited_at timestamptz);
@@ -877,7 +877,7 @@ async function testPassThroughLiabilitiesExcludedFromRevenueAndProfit(): Promise
       CREATE TABLE sale_items (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, product_name text, qty numeric, line_total numeric, net_line_total numeric, allocated_discount numeric DEFAULT 0, allocated_tax numeric DEFAULT 0, cost_price numeric, unit_multiplier numeric DEFAULT 1);
       CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, category_id bigint, stock_qty numeric DEFAULT 0, min_stock_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, is_active boolean DEFAULT true);
       CREATE TABLE product_categories (id bigint PRIMARY KEY, tenant_id text, name text);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true, address text, metadata text, customer_type text);
     `);
 
     const anyDb = db as any;

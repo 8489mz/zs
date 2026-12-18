@@ -306,8 +306,7 @@ async function testMinimalSchemaOptionalColumnOmission(): Promise<void> {
         note text NOT NULL,
         reference_type text,
         reference_id bigint,
-        van_trip_id bigint
-      );
+        van_trip_id bigint, created_at timestamptz DEFAULT NOW());
     `);
     await db.transaction().execute((trx) =>
       recordCustomerLedgerEntry(trx, {

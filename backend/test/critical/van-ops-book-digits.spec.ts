@@ -78,7 +78,7 @@ async function setup() {
   await sql`CREATE TABLE audit_logs (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, account_id VARCHAR(50) NOT NULL DEFAULT 'a1', action TEXT NOT NULL, event_code TEXT, details TEXT NOT NULL DEFAULT '', created_by INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`.execute(
     db,
   );
-  await sql`CREATE TABLE delivery_representatives (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, name TEXT NOT NULL, phone TEXT, is_van_rep BOOLEAN NOT NULL DEFAULT true, rep_type TEXT, is_active BOOLEAN NOT NULL DEFAULT true)`.execute(
+  await sql`CREATE TABLE delivery_representatives (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, name TEXT NOT NULL, phone TEXT, is_van_rep BOOLEAN NOT NULL DEFAULT true, rep_type TEXT, is_active BOOLEAN NOT NULL DEFAULT true, branch_id bigint, permissions jsonb, metadata jsonb, account_id text)`.execute(
     db,
   );
   await sql`CREATE TABLE pos_delivery_aggregators (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50) NOT NULL, account_id VARCHAR(50) NOT NULL DEFAULT 'a1', code TEXT NOT NULL, name TEXT NOT NULL, name_en TEXT, commission_rate NUMERIC(14,3) NOT NULL DEFAULT 0, is_active BOOLEAN NOT NULL DEFAULT true, auto_accept_orders BOOLEAN NOT NULL DEFAULT true, api_key TEXT, webhook_secret TEXT, price_markup_percentage NUMERIC(14,3), price_markup_fixed NUMERIC(14,3))`.execute(

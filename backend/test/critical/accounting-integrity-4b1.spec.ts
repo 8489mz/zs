@@ -129,9 +129,9 @@ async function setupFullIntegrityDb(): Promise<{ pg: PGlite; db: Kysely<Database
       journal_entry_id bigint
     );
 
-    CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric DEFAULT 0);
+    CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
     CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, balance numeric DEFAULT 0);
-    CREATE TABLE customer_ledger (tenant_id text, customer_id bigint, amount numeric, reference_type text, reference_id bigint, entry_type text);
+    CREATE TABLE customer_ledger (tenant_id text, customer_id bigint, amount numeric, reference_type text, reference_id bigint, entry_type text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE supplier_ledger (tenant_id text, supplier_id bigint, amount numeric, reference_type text, reference_id bigint, entry_type text);
 
     CREATE TABLE products (

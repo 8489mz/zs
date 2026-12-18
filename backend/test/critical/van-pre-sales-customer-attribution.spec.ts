@@ -47,13 +47,16 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
+    CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
+    CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, delivery_rep_id bigint);
+    CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, entry_type text, amount numeric, created_at timestamptz DEFAULT NOW());
     CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
-    CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, is_active boolean, balance numeric, updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, is_active boolean, balance numeric, updated_at timestamptz DEFAULT NOW(), metadata text, customer_type text, credit_limit numeric DEFAULT 0);
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, cost_price numeric, retail_price numeric, wholesale_price numeric, credit_price numeric, consumer_price numeric, stock_qty numeric, reserved_qty numeric, updated_at timestamptz DEFAULT NOW());
     CREATE TABLE product_offers (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, offer_type text, value numeric, min_qty numeric, start_date date, end_date date, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, is_active boolean);
     CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric, reserved_qty numeric, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, branch_id bigint, location_type text, is_active boolean);
-    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, full_name text, van_location_id bigint, is_active boolean DEFAULT true);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, full_name text, van_location_id bigint, is_active boolean DEFAULT true, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text, name text);
     CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, source_warehouse_id bigint, status text);
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, source_warehouse_id bigint, status text);
     CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, customer_address text, branch_id bigint, warehouse_location_id bigint, rep_id bigint, order_source text, payment_terms text, subtotal numeric, discount_amount numeric, tax_amount numeric, total_amount numeric, status text, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, notes text, delivery_date timestamptz, created_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());

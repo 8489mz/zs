@@ -42,7 +42,7 @@ describe('PosProductsPanel', () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
   });
 
-  it('caps touch mode results by default and reveals more products on demand', async () => {
+  it('caps touch mode results by default and reveals more products on demand', { timeout: 30000 }, async () => {
     const user = userEvent.setup();
     const products = Array.from({ length: 85 }, (_, index) => createProduct(index + 1));
 

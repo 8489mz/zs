@@ -30,18 +30,16 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
-    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, is_active boolean DEFAULT true);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, is_active boolean DEFAULT true, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false);
     CREATE TABLE van_load_requisitions (id bigint PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, status text);
     CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, created_at timestamptz);
     CREATE TABLE sales_orders (
       id bigint PRIMARY KEY, tenant_id text, account_id text, order_number text,
       rep_id bigint, order_source text, payment_terms text, status text,
-      sale_id bigint, total_amount numeric DEFAULT 0
-    );
+      sale_id bigint, total_amount numeric DEFAULT 0, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, customer_phone text, customer_address text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);
     CREATE TABLE sales_order_items (
       id bigint PRIMARY KEY, tenant_id text, account_id text, sales_order_id bigint,
-      product_id bigint, quantity numeric DEFAULT 0
-    );
+      product_id bigint, quantity numeric DEFAULT 0, rejected_quantity numeric DEFAULT 0, delivered_quantity numeric, reserved_quantity numeric);
   `);
   return { pg, db };
 }

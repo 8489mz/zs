@@ -125,7 +125,7 @@ async function makeServiceDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
     INSERT INTO users VALUES (1,'t1','tester');
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text,
-      name text, vehicle_plate text, van_location_id bigint, is_active boolean DEFAULT true);
+      name text, vehicle_plate text, van_location_id bigint, is_active boolean DEFAULT true, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false);
     CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint,
       source_warehouse_id bigint, status text);
     INSERT INTO delivery_representatives VALUES (7,'t1','a1','Rep',NULL,NULL,true),(8,'t1','a1','Rep2',NULL,NULL,true);
@@ -179,7 +179,7 @@ async function makeServiceDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
     CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text,
       phone text, address text, is_active boolean DEFAULT true, balance numeric DEFAULT 0,
-      updated_at timestamptz DEFAULT NOW());
+      updated_at timestamptz DEFAULT NOW(), metadata text, customer_type text, credit_limit numeric DEFAULT 0);
     CREATE TABLE product_offers (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, offer_type text,
       value numeric, min_qty numeric, start_date date, end_date date, bogo_buy_qty numeric,
       bogo_get_qty numeric, bogo_discount_percent numeric, is_active boolean);
@@ -188,12 +188,12 @@ async function makeServiceDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       warehouse_location_id bigint, rep_id bigint, order_source text, payment_terms text,
       subtotal numeric DEFAULT 0, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0,
       total_amount numeric DEFAULT 0, status text, notes text, delivery_date timestamptz,
-      created_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+      created_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(), load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text);
     CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, tenant_id text, account_id text,
       sales_order_id bigint, product_id bigint, product_name text, unit_name text, unit_multiplier numeric,
       quantity numeric, reserved_quantity numeric, delivered_quantity numeric, unit_price numeric,
       consumer_price numeric, pricing_tier_type text, unit_offer_savings numeric, discount numeric,
-      total numeric, created_at timestamptz DEFAULT NOW());
+      total numeric, created_at timestamptz DEFAULT NOW(), rejected_quantity numeric DEFAULT 0);
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text,
       rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text,
       notes text, rejection_reason text, trip_id bigint, reviewed_by bigint, reviewed_at timestamptz,

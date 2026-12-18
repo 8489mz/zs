@@ -73,7 +73,7 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
     CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, entry_no text, entry_date timestamptz, description text, source_type text, source_id bigint, status text, branch_id bigint, location_id bigint, created_by bigint, posted_by bigint, posted_at timestamptz, cancelled_at timestamptz, created_at timestamptz);
     CREATE TABLE journal_entry_lines (id bigint PRIMARY KEY, tenant_id text, journal_entry_id bigint, partner_type text, partner_id bigint, cost_center_id bigint);
-    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, full_name text);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, full_name text, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
     CREATE TABLE customer_payments (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
     CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
     CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);

@@ -61,7 +61,7 @@ async function main() {
       CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, branch_id bigint);
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, default_branch_id bigint);
       CREATE TABLE user_branches (tenant_id text, user_id bigint, branch_id bigint);
-      CREATE TABLE customer_ledger (tenant_id text, customer_id bigint, amount numeric, reference_type text, reference_id bigint, entry_type text);
+      CREATE TABLE customer_ledger (tenant_id text, customer_id bigint, amount numeric, reference_type text, reference_id bigint, entry_type text, created_at timestamptz DEFAULT NOW());
       CREATE TABLE supplier_ledger (tenant_id text, account_id text, supplier_id bigint, entry_type text,
         amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, branch_id bigint, location_id bigint, created_by bigint);
       CREATE TABLE accounting_posting_failures (id bigserial PRIMARY KEY, tenant_id text, source_type text, source_id bigint, resolved_at timestamptz);
@@ -70,7 +70,7 @@ async function main() {
         item_type text);
       CREATE TABLE product_location_stock (id bigserial PRIMARY KEY,tenant_id text,account_id text,product_id bigint,
         branch_id bigint,location_id bigint,qty numeric DEFAULT 0,reserved_qty numeric DEFAULT 0,updated_at timestamptz);
-      CREATE TABLE customers (id bigint,tenant_id text,balance numeric DEFAULT 0);
+      CREATE TABLE customers (id bigint,tenant_id text,balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       CREATE TABLE suppliers (id bigint,tenant_id text,balance numeric DEFAULT 0,updated_at timestamptz);
       INSERT INTO customers VALUES (25,'t1',0);
       INSERT INTO suppliers VALUES (9,'t1',0,NULL);

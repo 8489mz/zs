@@ -113,7 +113,7 @@ async function main(): Promise<void> {
     CREATE TABLE return_documents (id int PRIMARY KEY, tenant_id text, doc_no text, return_type text, invoice_id int, note text, settlement_mode text, refund_method text, refund_allocations text, tip_relief numeric, courier_relief numeric, created_at timestamptz, created_by int, branch_id int, location_id int);
     CREATE TABLE return_items (id int PRIMARY KEY, tenant_id text, return_document_id int, product_id int, product_name text, qty numeric, line_total numeric);
     CREATE TABLE sales (id int PRIMARY KEY, tenant_id text, doc_no text, customer_id int, order_type text);
-    CREATE TABLE customers (id int PRIMARY KEY, tenant_id text, name text);
+    CREATE TABLE customers (id int PRIMARY KEY, tenant_id text, name text, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
     CREATE TABLE purchases (id int PRIMARY KEY, tenant_id text, doc_no text, supplier_id int);
     CREATE TABLE suppliers (id int PRIMARY KEY, tenant_id text, name text);
     CREATE TABLE services (id int PRIMARY KEY, tenant_id text, name text, amount numeric, notes text, service_date timestamptz, payment_channel text, branch_id int, location_id int, created_by int);

@@ -152,7 +152,7 @@ async function main(): Promise<void> {
     await pg.exec(`
       ${BASE_DDL}
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, phone text);
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, pin_hash text, pin_salt text, is_active boolean);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, pin_hash text, pin_salt text, is_active boolean, branch_id bigint, rep_type text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false);
       INSERT INTO users (id, tenant_id, username, phone) VALUES
         (1, 't1', 'mohsen', NULL),
         (2, 't1', 'mona.s', NULL),

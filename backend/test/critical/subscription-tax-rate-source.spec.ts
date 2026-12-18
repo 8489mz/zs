@@ -41,7 +41,7 @@ async function main(): Promise<void> {
     await pg.exec(`
       CREATE TABLE settings (key text NOT NULL, value text, tenant_id text NOT NULL, account_id text NOT NULL, PRIMARY KEY (tenant_id, key));
       CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text NOT NULL, currency_code text NOT NULL, exchange_rate numeric NOT NULL, is_base boolean NOT NULL DEFAULT false);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text NOT NULL, name text NOT NULL);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text NOT NULL, name text NOT NULL, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       CREATE TABLE commercial_subscriptions (id text PRIMARY KEY, tenant_id text NOT NULL, contract_number text, customer_id bigint, billing_period text NOT NULL, next_billing_date text NOT NULL, auto_renew boolean NOT NULL DEFAULT true, recurring_amount numeric NOT NULL DEFAULT 0, status text NOT NULL, payment_method text, start_date text NOT NULL, end_date text, notes text, invoices_count int NOT NULL DEFAULT 0, last_generated_invoice_id bigint, last_generated_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
       CREATE TABLE commercial_subscription_lines (id text PRIMARY KEY, tenant_id text NOT NULL, subscription_id text NOT NULL, product_id bigint, description text, quantity numeric NOT NULL DEFAULT 0, unit_price numeric NOT NULL DEFAULT 0, tax_rate numeric NOT NULL DEFAULT 0, total_price numeric NOT NULL DEFAULT 0, created_at timestamptz DEFAULT NOW());
     `);

@@ -81,11 +81,11 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
-    CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, loyalty_points numeric DEFAULT 0);
+    CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, loyalty_points numeric DEFAULT 0, metadata text, customer_type text);
     CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
-    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text);
+    CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
     CREATE TABLE product_categories (id bigint PRIMARY KEY, tenant_id text, name text);
     CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, name text);
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, barcode text, style_code text, category_id bigint, supplier_id bigint, stock_qty numeric DEFAULT 0, min_stock_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, is_active boolean DEFAULT true);

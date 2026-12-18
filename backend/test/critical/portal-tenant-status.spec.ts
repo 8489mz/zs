@@ -75,14 +75,14 @@ async function main(): Promise<void> {
     await pg.exec(`
       CREATE TABLE tenants (id text PRIMARY KEY, slug text, custom_domain text, business_name text, status text, trial_ends_at timestamptz);
       CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, created_at timestamptz DEFAULT NOW(), ends_at timestamptz, grace_ends_at timestamptz, updated_at timestamptz DEFAULT NOW());
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, is_active boolean DEFAULT true, pin_hash text, pin_salt text, metadata jsonb NOT NULL DEFAULT '{}');
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, is_active boolean DEFAULT true, pin_hash text, pin_salt text, metadata jsonb NOT NULL DEFAULT '{}', branch_id bigint, rep_type text, permissions jsonb, is_van_rep boolean DEFAULT false);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text, latitude numeric, longitude numeric, geofence_radius_meters numeric);
       CREATE TABLE hr_departments (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE hr_positions (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE hr_employees (id bigint PRIMARY KEY, tenant_id text, account_id text, employee_no text, display_name text, first_name text, last_name text, pin_hash text, pin_salt text, mobile_punch_enabled boolean DEFAULT true, hire_date date, status text, branch_id bigint, department_id bigint, position_id bigint);
       CREATE TABLE hr_employee_contacts (id bigserial PRIMARY KEY, tenant_id text, employee_id bigint, value text, contact_type text);
       CREATE TABLE hr_attendance_records (id bigserial PRIMARY KEY, tenant_id text, employee_id bigint, work_date date, check_in_at timestamptz, check_out_at timestamptz, distance_meters numeric);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, company_name text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true, metadata text, portal_pin_hash text, portal_pin_salt text, portal_token text);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, company_name text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true, metadata text, portal_pin_hash text, portal_pin_salt text, portal_token text, customer_type text);
       CREATE TABLE audit_logs (id bigserial PRIMARY KEY, action text, details text, event_code text, target_tenant_id text, created_by bigint, impersonated_by bigint, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());
     `);
 

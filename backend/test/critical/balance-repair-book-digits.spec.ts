@@ -82,9 +82,9 @@ async function main() {
     try {
       await seedCurrency(pg);
       await pg.exec(`
-        CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric DEFAULT 0, updated_at timestamptz);
+        CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric DEFAULT 0, updated_at timestamptz, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
         CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, balance numeric DEFAULT 0, updated_at timestamptz);
-        CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, amount numeric);
+        CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, amount numeric, created_at timestamptz DEFAULT NOW());
         CREATE TABLE supplier_ledger (id bigserial PRIMARY KEY, tenant_id text, supplier_id bigint, amount numeric);
         INSERT INTO customers VALUES (25, 't1', 100.13, now()), (26, 't1', 50, now()), (27, 't1', 0, now()), (28, 't1', 10.125, now());
         INSERT INTO suppliers VALUES (7, 't1', 20, now()), (8, 't1', 5, now());
@@ -137,9 +137,9 @@ async function main() {
     try {
       await seedCurrency(pg);
       await pg.exec(`
-        CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric DEFAULT 0, updated_at timestamptz);
+        CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric DEFAULT 0, updated_at timestamptz, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
         CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, balance numeric CHECK (balance >= 0), updated_at timestamptz);
-        CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, amount numeric);
+        CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, amount numeric, created_at timestamptz DEFAULT NOW());
         CREATE TABLE supplier_ledger (id bigserial PRIMARY KEY, tenant_id text, supplier_id bigint, amount numeric);
         INSERT INTO customers VALUES (30, 't1', 100.13, now());
         INSERT INTO suppliers VALUES (9, 't1', 5, now());

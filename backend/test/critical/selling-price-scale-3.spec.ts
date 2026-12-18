@@ -97,7 +97,7 @@ async function main(): Promise<void> {
       await pg.exec(`
         CREATE TABLE products (id bigserial PRIMARY KEY, credit_price numeric(14, 2), consumer_price numeric(14, 2), min_selling_price numeric(14, 2));
         CREATE TABLE sale_items (id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2));
-        CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2));
+        CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2), rejected_quantity numeric DEFAULT 0, delivered_quantity numeric, reserved_quantity numeric);
         CREATE TABLE held_sales (id bigserial PRIMARY KEY, paid_amount numeric(14, 2), cash_amount numeric(14, 2), card_amount numeric(14, 2), discount numeric(14, 2), paid_online_amount numeric(15, 2));
         CREATE TABLE held_sale_items (id bigserial PRIMARY KEY, unit_price numeric(14, 2));
         CREATE TABLE online_orders (id bigserial PRIMARY KEY, subtotal numeric(15, 2), delivery_fee numeric(15, 2), total_amount numeric(15, 2));
@@ -150,7 +150,7 @@ async function main(): Promise<void> {
       await pg.exec(`
         CREATE TABLE products (id bigserial PRIMARY KEY, credit_price numeric(14, 2), consumer_price numeric(14, 2), min_selling_price numeric(14, 2));
         CREATE TABLE sale_items (id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2));
-        CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2));
+        CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2), rejected_quantity numeric DEFAULT 0, delivered_quantity numeric, reserved_quantity numeric);
         CREATE TABLE held_sales (id bigserial PRIMARY KEY, paid_amount numeric(14, 2), cash_amount numeric(14, 2), card_amount numeric(14, 2), discount numeric(14, 2), paid_online_amount numeric(15, 2));
         CREATE TABLE held_sale_items (id bigserial PRIMARY KEY, unit_price numeric(14, 2));
         CREATE TABLE online_orders (id bigserial PRIMARY KEY, subtotal numeric(15, 2), delivery_fee numeric(15, 2), total_amount numeric(15, 2));

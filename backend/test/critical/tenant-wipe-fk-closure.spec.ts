@@ -235,11 +235,11 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<a
     // FK targets first (plain tables are created below, but these carry
     // the foreign keys the wipe order must respect, so define them here
     // with the exact actions from the migrations).
-    `CREATE TABLE customers (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
+    `CREATE TABLE customers (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text)`,
     `CREATE TABLE suppliers (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
     `CREATE TABLE products (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
     `CREATE TABLE sales (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
-    `CREATE TABLE delivery_representatives (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
+    `CREATE TABLE delivery_representatives (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, branch_id bigint, rep_type text, name text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text)`,
     `CREATE TABLE van_sales_trips (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
     `CREATE TABLE treasury_transactions (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
     `CREATE TABLE journal_entries (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,

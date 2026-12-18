@@ -99,8 +99,7 @@ const DDL = `
     store_credit_balance NUMERIC(15, 4) NOT NULL DEFAULT 0,
     tax_number TEXT NOT NULL DEFAULT '',
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  );
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), metadata text);
 `;
 
 const auth = {

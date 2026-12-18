@@ -50,7 +50,7 @@ async function makeDb(): Promise<Kysely<Database>> {
     CREATE TABLE import_projects (id text PRIMARY KEY, tenant_id text, title text, project_no text, status text);
     CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, name text);
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, sku text, barcode text);
-    CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text);
+    CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
     CREATE TABLE import_shipments (id text PRIMARY KEY, tenant_id text, container_number text, supplier_id bigint, bill_of_lading text, arrival_date text, shipping_cost_usd numeric, customs_cost_egp numeric, internal_transport_cost_egp numeric, exchange_rate_at_arrival numeric, pricing_exchange_rate numeric, status text, project_id text, freight_type text, container_size text, port_of_loading text, port_of_discharge text, carrier_name text, actual_demurrage_fees numeric, late_expenses_total_egp numeric, container_status text, unstuffing_date text, empty_returned_date text);
     CREATE TABLE import_shipment_items (id text PRIMARY KEY, tenant_id text, shipment_id text, product_id bigint, quantity numeric, factory_unit_price_usd numeric, allocated_overhead_egp numeric, landed_cost_egp numeric, received_quantity numeric, shortage_handling_method text);
     CREATE TABLE import_inventory_lots (id text PRIMARY KEY, tenant_id text, lot_number text, project_id text, shipment_id text, shipment_item_id text, product_id bigint, location_id bigint, initial_quantity numeric, remaining_quantity numeric, unit_landed_cost_egp numeric, status text, receipt_date text);
