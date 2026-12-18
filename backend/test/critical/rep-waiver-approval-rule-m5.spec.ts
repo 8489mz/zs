@@ -1,8 +1,10 @@
 /*
  * M5 (INV-REP-WAIVER-APPROVAL-RULE) — a waiver of a rep financial item
  * is approved under PD3: a reason is mandatory for every waiver; a
- * waiver above the threshold needs a supervisor PIN; and the waived
- * amount is never approved by whoever decided the load (maker-checker).
+ * waiver above the threshold needs a supervisor PIN; the rep never
+ * waives his own shortage (maker-checker); and the admin who settled
+ * the trip may waive alone with a logged override (Mahmoud's
+ * decision 2026-12-19 — no second-admin approval).
  *
  * THE DEFECT (A6): settleRepFinancialItem's waiver branch took only
  * `notes` (optional) and never checked role, maker-checker or PIN —
@@ -20,10 +22,14 @@
  *      else REP_WAIVER_REASON_REQUIRED (400); the pre-existing item
  *      notes do NOT count — the reason must be supplied at waiver time;
  *  (2) maker-checker on the ACTOR — the waiving user must differ from
- *      the trip settler (van_sales_trips.settled_by, the supervisor who
- *      decided at settleTrip that the shortage is charged to the rep)
- *      and from the rep himself (rep linked login via phone), else
- *      REP_WAIVER_MAKER_CHECKER (403);
+ *      the rep himself (rep linked login via phone), else
+ *      REP_WAIVER_MAKER_CHECKER (403). The trip settler
+ *      (van_sales_trips.settled_by) leg is excused when the settler is
+ *      an admin acting alone: Mahmoud's decision of 2026-12-19, per
+ *      the 2026-11-25 no-second-admin rule — the admin who closed the
+ *      trip may grant the waiver alone, with the override stamped on
+ *      the item notes and recorded in audit_logs (case 7 pins the
+ *      acceptance + stamp + audit row, with a second admin present);
  *  (3) threshold + PIN — above the threshold the supervisor PIN is
  *      verified via the shared authorizeManagerSecret through the
  *      existing verifySupervisorPin (never a plaintext compare, never
@@ -82,9 +88,13 @@
  * not stored on the item row (no column for it) — the recorded reason
  * is the audit trail on the row.
  *
- * BASE-RED: at base, cases 1, 3, 4, 6, 7, 8 and 11 pass the settle
- * (a waiver with no reason, no PIN, or by the trip settler succeeds);
- * cases 2, 5, 9 and 10 already pass at base.
+ * BASE-RED: at base, cases 1, 3, 4, 6, 8 and 11 pass the settle
+ * (a waiver with no reason or no PIN succeeds); cases 2, 5, 9 and 10
+ * already pass at base. Case 7 was originally a settler-refusal case;
+ * Mahmoud's 2026-12-19 decision reversed that expectation — the admin
+ * settler waives alone with a logged override, and case 7 now pins
+ * that acceptance (it failed with "Missing expected rejection"
+ * against the production solo-admin override before this update).
  *
  * Run: npx ts-node test/critical/rep-waiver-approval-rule-m5.spec.ts
  * (from backend/). Same PGlite script harness as
@@ -736,11 +746,14 @@ async function main(): Promise<void> {
     },
   );
 
-  // 7. Maker-checker on the ACTOR: below threshold, the trip settler
-  // (admin 1) waives with a reason and no PIN — refused, because the
-  // settler may never waive his own load decision.
+  // 7. Admin settler waiving alone (Mahmoud's decision 2026-12-19,
+  // per the 2026-11-25 no-second-admin rule): below threshold, the
+  // trip settler (admin 1) waives with a reason and no PIN — ALLOWED
+  // alone, never silently: the item is stamped with the logged
+  // solo-admin override and one audit_logs row records it. A second
+  // admin exists in this fixture (admin 2) and that changes nothing.
   await check(
-    'M5 waiver by the trip settler refused: REP_WAIVER_MAKER_CHECKER, below threshold with a reason',
+    'M5 waiver by the admin trip settler alone passes with a logged override: stamp + audit row',
     async () => {
       const { pg, db } = await makeDb();
       try {
@@ -749,14 +762,28 @@ async function main(): Promise<void> {
         await seedTrip(db);
         const { controller } = buildServices(db);
         await seedSettlementItem(db, 307, 'cash_shortage', 25);
-        await assert.rejects(
-          () =>
-            controller.settleRepFinancialItem(controllerReqFor(adminOneAuth), 307, { method: 'waiver', notes: REASON }),
-          (err: any) => err && err.code === 'REP_WAIVER_MAKER_CHECKER',
-          'the waiver must fail closed with the specific code',
+        const result: any = await controller.settleRepFinancialItem(controllerReqFor(adminOneAuth), 307, {
+          method: 'waiver',
+          notes: REASON,
+        });
+        assert.equal(result.status, 'waived', 'the admin settler may waive alone');
+        const row = await itemRow(db, 307);
+        assert.equal(row.status, 'waived');
+        assert.equal(Number(row.settled_by), 1, 'the settler himself is recorded as the waiving admin');
+        assert.ok(String(row.notes || '').includes(REASON), 'the reason is recorded on the item');
+        assert.ok(
+          String(row.notes || '').includes('اعتماد منفرد بقرار إداري — سوّى admin-one الرحلة واعتمد إعفاء عجز 25 بنفسه'),
+          'the logged solo-admin override stamp names who settled, who approved and the amount',
         );
-        assert.equal((await itemRow(db, 307)).status, 'pending', 'the row stays pending for manual review');
-        assert.equal(await journalCount(db, 'rep_shortage_waiver'), 0, 'no waiver journal is posted');
+        const overrideRows = (await auditRows(db)).filter(
+          (r) => String((r as any).event_code || '') === 'REP_WAIVER_SOLO_ADMIN_OVERRIDE',
+        );
+        assert.equal(overrideRows.length, 1, 'exactly one override audit row records the operation');
+        assert.ok(
+          String(overrideRows[0].details || '').includes('admin-one'),
+          'the audit row names the admin who acted alone',
+        );
+        assert.ok(String(overrideRows[0].details || '').includes('25'), 'the audit row records the waived amount');
       } finally {
         await db.destroy();
       }
