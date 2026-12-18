@@ -699,7 +699,7 @@ async function test5_WacReblendCancelSaleAndVanReturn(): Promise<void> {
     }
   }
 
-  // 5c. approveFieldReturn: non-damaged re-blends WAC & logs cost; damaged does NOT re-blend WAC
+  // 5c. approveFieldReturn: non-damaged re-blends WAC & logs cost; damaged quarantines at frozen cost (pack2) and re-blends WAC the same way
   {
     const { pg, db, posting } = await createBaseDb();
     try {
@@ -747,11 +747,16 @@ async function test5_WacReblendCancelSaleAndVanReturn(): Promise<void> {
       // p1 (non-damaged): 10@12 + 10@8 => 20@10 = 200; GL 1140 gained +80
       assert.equal(Number(p1.stock_qty), 20);
       assert.equal(Number(p1.cost_price), 10, 'non-damaged van return must re-blend WAC to 10');
-      // p2 (damaged): GL 1140 gained +120 (at current cost 12), so WAC stays 12 -> 20@12 = 240
+      // p2 (damaged, pack2 quarantine at frozen cost): GL 1140 gained +80 (10 @ frozen 8, not current 12),
+      // so WAC re-blends 10@12 + 10@8 => 20@10 = 200; damaged expense only at disposal.
       assert.equal(Number(p2.stock_qty), 20);
-      assert.equal(Number(p2.cost_price), 12, 'damaged van return must keep WAC at 12 matching GL 1140');
-      // Total physical valuation = 20*10 + 20*12 = 440 == GL 1140 (240 + 80 + 120 = 440)!
-      assert.equal(await glBalanceByCode(db, '1140'), 440, 'GL 1140 must equal total physical valuation 440');
+      assert.equal(
+        Number(p2.cost_price),
+        10,
+        'damaged van return must re-blend WAC to 10 at frozen cost matching GL 1140',
+      );
+      // Total physical valuation = 20*10 + 20*10 = 400 == GL 1140 (240 + 80 + 80 = 400)!
+      assert.equal(await glBalanceByCode(db, '1140'), 400, 'GL 1140 must equal total physical valuation 400');
 
       const mov701 = await db
         .selectFrom('stock_movements')
