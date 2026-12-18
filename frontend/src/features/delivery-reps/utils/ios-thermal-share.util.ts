@@ -17,8 +17,7 @@
  * of the entry chunk.
  */
 
-import { hasNativeVanPrinter } from './native-printer.util';
-import type { ReceiptPrintLine } from './native-printer.util';
+import { hasNativeVanPrinter, type ReceiptPrintLine } from './native-printer.util';
 
 export type IosThermalWidthMm = 58 | 80;
 

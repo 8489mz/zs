@@ -9,8 +9,7 @@ import {
   wrapLineText,
 } from './ios-thermal-share.util';
 import type { ReceiptPrintLine } from './native-printer.util';
-import { buildCollectionPrintLines } from './van-collection-receipt.utils';
-import type { VanCollectionReceiptData } from './van-collection-receipt.utils';
+import { buildCollectionPrintLines, type VanCollectionReceiptData } from './van-collection-receipt.utils';
 
 const measureByLength = (text: string) => text.length * 10;
 
