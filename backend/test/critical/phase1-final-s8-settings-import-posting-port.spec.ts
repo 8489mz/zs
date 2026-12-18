@@ -474,7 +474,7 @@ async function main(): Promise<void> {
     const invCount = (invariants.match(new RegExp(NEW_INV, 'g')) || []).length;
     assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the new INV exactly once');
     const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-    const guardCount = (guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g) || []).length;
+    const guardCount = (guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g) || []).length;
     assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the new INV exactly once');
   }
 
@@ -632,7 +632,7 @@ async function main(): Promise<void> {
     ] as const) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
-        src.includes('guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g)'),
+        src.includes('guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g)'),
         `${label} spec guard assertion must re-pin to the new INV`,
       );
     }
@@ -657,11 +657,11 @@ async function main(): Promise<void> {
       'module-boundary must still pin the settings->accounting table 14',
     );
     assert.ok(
-      boundary.includes('const PINNED_BACKEND_TOTAL = 746;'),
+      boundary.includes('const PINNED_BACKEND_TOTAL = 749;'),
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
-      boundary.includes("'delivery-reps->accounting': 114,"),
+      boundary.includes("'delivery-reps->accounting': 116,"),
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(

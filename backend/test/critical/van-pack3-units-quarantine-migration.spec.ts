@@ -125,8 +125,10 @@ async function makeServiceDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text);
     INSERT INTO users VALUES (1,'t1','tester');
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text,
-      name text, vehicle_plate text, is_active boolean DEFAULT true);
-    INSERT INTO delivery_representatives VALUES (7,'t1','a1','Rep',NULL,true),(8,'t1','a1','Rep2',NULL,true);
+      name text, vehicle_plate text, van_location_id bigint, is_active boolean DEFAULT true);
+    CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint,
+      source_warehouse_id bigint, status text);
+    INSERT INTO delivery_representatives VALUES (7,'t1','a1','Rep',NULL,NULL,true),(8,'t1','a1','Rep2',NULL,NULL,true);
     CREATE TABLE fleet_vehicle_drivers (id bigserial PRIMARY KEY, rep_id bigint, vehicle_id bigint, tenant_id text, is_active boolean);
     CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, plate_number text, assigned_rep_id bigint);
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, barcode text,

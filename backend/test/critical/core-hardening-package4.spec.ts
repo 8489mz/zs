@@ -435,6 +435,18 @@ async function testOperationalSellableStock(): Promise<void> {
         unit_price numeric, consumer_price numeric, pricing_tier_type text,
         unit_offer_savings numeric, discount numeric, total numeric, created_at timestamptz DEFAULT NOW()
       );
+      CREATE TABLE delivery_representatives (
+        id bigint PRIMARY KEY, tenant_id text, account_id text, name text,
+        van_location_id bigint, is_active boolean DEFAULT true
+      );
+      CREATE TABLE van_sales_trips (
+        id bigserial PRIMARY KEY, tenant_id text, rep_id bigint,
+        source_warehouse_id bigint, status text
+      );
+      CREATE TABLE van_load_requisitions (
+        id bigserial PRIMARY KEY, tenant_id text, rep_id bigint,
+        source_warehouse_id bigint, status text
+      );
       CREATE TABLE reordering_rules (
         id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint,
         warehouse_id bigint, branch_id bigint, min_qty numeric, max_qty numeric,

@@ -20,6 +20,7 @@ import {
   deriveVanSaleSyncStatus,
   VanSaleReceiptData,
 } from '../utils/van-sales-receipt.utils';
+import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
 
 interface CustomerOption {
   id: number;
@@ -158,8 +159,9 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
     try {
       const receiptData = buildReceiptPayload(sale);
 
-      printVanSaleThermalReceipt(receiptData, { storeName, widthMm: 80 });
-      toast.success(`تم إرسال إيصال الفاتورة #${sale.docNo} لطابعة الـ 80 مم`);
+      const widthMm = resolveThermalPrinterWidthMm();
+      printVanSaleThermalReceipt(receiptData, { storeName, widthMm });
+      toast.success(`تم إرسال إيصال الفاتورة #${sale.docNo} لطابعة الـ ${widthMm} مم`);
     } catch (err: any) {
       toast.error(err?.message || 'تعذر فتح أمر الطباعة الحرارية');
     }
@@ -850,10 +852,10 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
                       fontWeight: 800,
                       cursor: 'pointer',
                     }}
-                    title={t('delivery_reps.van_sales_history_tab.s45', "إعادة طباعة الإيصال الحراري 80 مم فورياً")}
+                    title={t('delivery_reps.van_sales_history_tab.s45', "إعادة طباعة الإيصال الحراري 80 مم فورياً").replace('80', String(resolveThermalPrinterWidthMm()))}
                   >
                     <PrinterIcon size={14} color="#ffffff" />
-                    <span>{t('delivery_reps.van_sales_history_tab.s46', "إعادة طباعة (80mm)")}</span>
+                    <span>{t('delivery_reps.van_sales_history_tab.s46', "إعادة طباعة (80mm)").replace('80', String(resolveThermalPrinterWidthMm()))}</span>
                   </button>
                 </div>
               </div>

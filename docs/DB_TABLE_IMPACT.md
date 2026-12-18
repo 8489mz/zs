@@ -9,9 +9,9 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 39 (20) |
-| `customer_ledger` | 1 | 1 (1) | 1 | 6 | 22 (19) |
+| `customer_ledger` | 1 | 1 (1) | 1 | 7 | 23 (20) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 20 | 208 (108) |
+| `sales` | 6 | 32 (20) | 6 | 20 | 206 (107) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 13 | 62 (33) |
 | `journal_entries` | 1 | 16 (6) | 3 | 15 | 197 (75) |
 | `journal_entry_lines` | 1 | 5 (3) | 3 | 7 | 69 (35) |
@@ -62,7 +62,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 ## `customer_ledger`
 
 - **Business writer modules (1):** `common/utils`
-- **Business reader modules (6):** `modules/accounting`, `modules/delivery-reps`, `modules/manager-actions`, `modules/partners`, `modules/reports`, `modules/sales`
+- **Business reader modules (7):** `common/utils`, `modules/accounting`, `modules/delivery-reps`, `modules/manager-actions`, `modules/partners`, `modules/reports`, `modules/sales`
 
 ### Business Writers
 
@@ -80,6 +80,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
+| `common/utils` | `backend/src/common/utils/customer-overdue-ledger.util.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity.ts` | 1 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-reports.service.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/post-sale-edit.ts` | 1 | select |
@@ -204,12 +205,11 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-client-tx-idempotency.helper.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-collections-and-swaps/rep-scoped-reads.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-common.util.ts` | 1 | join |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-expenses-packaging-customers.service.ts` | 4 | select, join |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-expenses-packaging-customers.service.ts` | 3 | select, join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-breadcrumbs.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-history.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-surveys.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-visits.slice.ts` | 1 | select |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-sales/list-driver-sales.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/approve-field-return.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/get-customer-eligible-sales.slice.ts` | 1 | select |

@@ -22,6 +22,10 @@ import { AppError } from '../../../common/errors/app-error';
 import { Database } from '../../../database/database.types';
 import { VanRequisitionsService } from './van-requisitions.service';
 import { VanTripLifecycleService } from './van-trip-lifecycle.service';
+import {
+  consumeAllocatedPreSalesReservation,
+  markAllocatedPreSalesOrdersLoaded,
+} from './van-pre-sales/pre-sales-load-dispatch';
 
 export type VanRequisitionDispatchDeps = {
   db: Kysely<Database>;
@@ -84,6 +88,7 @@ export class VanRequisitionDispatchService {
       items: payload.items,
       notes: payload.notes,
       allowMultiplePending: Boolean(payload.dispatchImmediately),
+      executingUserId: userId,
     });
 
     if (payload.dispatchImmediately) {
@@ -144,6 +149,18 @@ export class VanRequisitionDispatchService {
       const trxAny = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
       const req = await this.vanRequisitionsService.getRequisitionForDispatch(tenantId, requisitionId, trxAny);
 
+      // Pack 4: consolidation kept the pre-sales warehouse
+      // reservation, so consume it inside this dispatch transaction
+      // before the load availability check reads on-hand minus
+      // reserved. A failed load rolls the consumption back too.
+      await consumeAllocatedPreSalesReservation(trx, {
+        tenantId,
+        accountId,
+        requisitionId,
+        itemsToLoad: req.itemsToLoad,
+        sourceWarehouseId: Number(req.source_warehouse_id),
+      });
+
       // Check if the rep already has an active open trip (locked under this same trx)
       const existingTrip = await trxAny
         .selectFrom('van_sales_trips as vt')
@@ -173,6 +190,7 @@ export class VanRequisitionDispatchService {
             // Package 3 slice C: the reload journal + movements key
             // on this requisition.
             requisitionId,
+            executingUserId: reviewedByUserId,
           },
         );
         tripId = loadResult.tripId;
@@ -187,6 +205,7 @@ export class VanRequisitionDispatchService {
           // Package 3 slice C: movements reference the driving
           // permit (see the supplementary branch above).
           requisitionId,
+          executingUserId: reviewedByUserId,
         });
         tripId = tripResult.tripId;
       }
@@ -198,6 +217,10 @@ export class VanRequisitionDispatchService {
         reviewedByUserId,
         trxAny,
       );
+
+      // Pack 4: the allocated pre-sales orders are now physically
+      // on the van — allocated_for_load -> loaded, same transaction.
+      await markAllocatedPreSalesOrdersLoaded(trx, { tenantId, requisitionId });
 
       return { ok: true, requisitionId, tripId, docNo: req.doc_no, isSupplementary };
     });

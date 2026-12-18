@@ -319,6 +319,17 @@
  * canonical journal writer, which is the point of the package.
  * No new edge, no new pair.
  *
+ * Van pack4 slice A (pre-sales door delivery):
+ * delivery-reps->accounting 114 -> 116: the new
+ * deliver-pre-sales-order slice states the same two accounting
+ * imports the create slice already states (accounting-currency,
+ * money-minor-units.engine) so the delivered total rounds at tenant
+ * book digits through roundMoney instead of formatting money with
+ * toFixed(2); delivery-reps->sales 11 -> 12: the same slice imports
+ * SalesService so door delivery posts its one sale through the
+ * canonical sale writer. Backend total pin 746 -> 749 (= the two
+ * edge deltas, no other growth). No new edge, no new pair.
+ *
  * Round 10 A12 (POS out-of-stock smart shelf): new frontend edge
  * pos->inventory 1: PosProductsPanel lazy-imports the inventory
  * SmartReplenishmentModal so an out-of-stock POS search can open the
@@ -364,10 +375,10 @@ const PINNED_BACKEND_EDGES: Record<string, number> = {
   'catalog->inventory': 7,
   'catalog->storefront': 9,
   'contracting->accounting': 21,
-  'delivery-reps->accounting': 114,
+  'delivery-reps->accounting': 116,
   'delivery-reps->cash-drawer': 6,
   'delivery-reps->reports': 1,
-  'delivery-reps->sales': 11,
+  'delivery-reps->sales': 12,
   'delivery-reps->settings': 2,
   'hr->accounting': 29,
   'hr->cash-drawer': 4,
@@ -468,7 +479,7 @@ const PINNED_BACKEND_BIDIRECTIONAL_PAIRS: string[] = [];
 const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
 const PINNED_POSTING_EXTERNAL = 98;
 const PINNED_FOUNDATION_EXTERNAL = 21;
-const PINNED_BACKEND_TOTAL = 746;
+const PINNED_BACKEND_TOTAL = 749;
 const PINNED_FRONTEND_TOTAL = 106;
 const BACKEND_TOTAL_FLOOR = 600;
 const FRONTEND_TOTAL_FLOOR = 95;

@@ -46,6 +46,42 @@ export const vanPreSalesApi = {
     return res.orders || [];
   },
 
+  // Door delivery (Pack 4): the assigned rep's outcome on a loaded
+  // order. Field names match DeliverPreSalesOrderDto exactly —
+  // paymentMethod is the actual tender (required), paidAmount the
+  // amount actually paid at the door.
+  deliverPreSalesOrder: async (
+    orderId: number,
+    payload: {
+      tripId?: number;
+      paymentMethod: 'cash' | 'card' | 'instapay' | 'wallet' | 'credit';
+      paidAmount?: number;
+      items?: Array<{
+        salesOrderItemId?: number;
+        productId?: number;
+        deliveredQty: number;
+        rejectedQty?: number;
+      }>;
+      notes?: string;
+    },
+  ): Promise<{
+    ok: boolean;
+    orderId: number;
+    orderNumber: string;
+    status: string;
+    saleId: number | null;
+    docNo: string | null;
+    deliveredTotal: number;
+    paidAmount: number;
+    paymentMethod: string;
+  }> => {
+    return http(`/api/driver-portal/van-sales/pre-sales/orders/${orderId}/deliver`, {
+      method: 'POST',
+      headers: getDriverAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+  },
+
   getPreSalesOrderDetails: async (orderId: number): Promise<PreSalesOrderRecord> => {
     const res = await http<any>(
       `/api/driver-portal/van-sales/pre-sales/orders/${orderId}`,

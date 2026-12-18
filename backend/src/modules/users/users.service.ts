@@ -18,6 +18,7 @@ import { generatePhoneSearchVariants, validateAndNormalizePhone } from '../../co
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { getPermissionArabicLabel } from './permission-labels';
 import { UsersPlanLimitService } from './users-plan-limit.service';
+import { assertBranchGrantWithinActorScope, assertNoSelfBranchGrant, assertValidDefaultBranch } from './users-branch-grant.helper';
 
 function parseStoredPermissions(raw: unknown): string[] {
   if (Array.isArray(raw)) return raw.map(String);
@@ -188,33 +189,6 @@ export class UsersService {
     `.execute(trx);
   }
 
-  private async assertValidDefaultBranch(
-    branchId: number | string | null | undefined,
-    tenantId: string,
-    trx: Kysely<Database> = this.db
-  ): Promise<number | null> {
-    if (branchId === null || branchId === undefined || branchId === '') {
-      return null;
-    }
-    const numId = Number(branchId);
-    if (!Number.isInteger(numId) || numId <= 0) {
-      return null;
-    }
-
-    const branch = await trx
-      .selectFrom('branches')
-      .select('id')
-      .where('id', '=', numId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
-
-    if (!branch) {
-      throw new AppError('الفرع الافتراضي المحدد غير موجود أو لا يتبع لهذه المنشأة', 'CROSS_TENANT_BRANCH_FORBIDDEN', 400);
-    }
-
-    return numId;
-  }
-
   async getPlanLimitForTenant(tenantId: string, actor: AuthContext, activeUsersCount: number): Promise<{
     maxUsers: number | null;
     isUnlimited: boolean;
@@ -337,12 +311,17 @@ export class UsersService {
   // creation is a grant to another user) and executeUserUpdate for
   // other-row updates; the SELF_PROMOTION_FORBIDDEN guard governs
   // own-row edits and runs first.
-  private async assertGrantWithinActorScope(trx: Kysely<Database>, payload: UpsertUserDto, actor: AuthContext): Promise<void> {
+  private async assertGrantWithinActorScope(
+    trx: Kysely<Database>,
+    payload: UpsertUserDto,
+    actor: AuthContext,
+    targetUserId?: number,
+  ): Promise<void> {
     const scope = this.scope(actor);
     const isPlatformTenant = isPlatformTenantId(scope.tenantId);
     const actorRow = await trx
       .selectFrom('users')
-      .select(['role', 'permissions_json'])
+      .select(['role', 'permissions_json', 'default_branch_id'])
       .where('id', '=', actor.userId)
       .where(this.tenantPredicate(actor))
       .executeTakeFirst();
@@ -375,6 +354,16 @@ export class UsersService {
         throw new AppError('You cannot grant a role above your own', 'GRANT_ROLE_ABOVE_ACTOR', 403);
       }
     }
+
+    await assertBranchGrantWithinActorScope(trx, {
+      payload,
+      actor,
+      tenantId: scope.tenantId,
+      actorRole,
+      actorPermissions,
+      actorDefaultBranchId: (actorRow as any)?.default_branch_id,
+      targetUserId,
+    });
   }
 
   // INV-USER-PEER-ADMIN-ACTIONS: the actor's stored role rank (same
@@ -458,7 +447,7 @@ export class UsersService {
     }
 
     // Validate foreign-tenant defaultBranchId (CORE-007)
-    const validatedDefaultBranchId = await this.assertValidDefaultBranch(payload.defaultBranchId, scope.tenantId, trx);
+    const validatedDefaultBranchId = await assertValidDefaultBranch(this.db, payload.defaultBranchId, scope.tenantId, trx);
     const passwordRecord = await createPasswordRecord(payload.password);
 
     const result = await trx
@@ -539,13 +528,21 @@ export class UsersService {
       if (!samePermissionSet(storedPermissions, writtenPermissions)) {
         throw new AppError('You cannot change your own permissions', 'SELF_PROMOTION_FORBIDDEN', 403);
       }
+      await assertNoSelfBranchGrant(trx, {
+        payload,
+        actor,
+        tenantId: guardScope.tenantId,
+        existingRole: existing.role,
+        existingDefaultBranchId: (existing as any).default_branch_id,
+        userId: id,
+      });
     }
 
     // INV-USER-GRANT-SUBSET: grants to OTHER users must stay within the
     // actor's own holdings (checked before any uniqueness work, so a
     // forbidden grant fails fast like the self-guard above).
     if (id !== actor.userId) {
-      await this.assertGrantWithinActorScope(trx, payload, actor);
+      await this.assertGrantWithinActorScope(trx, payload, actor, id);
       // INV-USER-PEER-ADMIN-ACTIONS: password resets and active-state
       // changes on peer-or-higher targets fail closed here too, before
       // any uniqueness work.
@@ -596,7 +593,7 @@ export class UsersService {
     };
 
     if (payload.defaultBranchId !== undefined) {
-      updates.default_branch_id = await this.assertValidDefaultBranch(payload.defaultBranchId, scope.tenantId, trx);
+      updates.default_branch_id = await assertValidDefaultBranch(this.db, payload.defaultBranchId, scope.tenantId, trx);
     }
 
     if (updatedPhone !== undefined) {

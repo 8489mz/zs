@@ -263,7 +263,14 @@ export class PrepareSaleItemsService {
       // The derived tier is what the prepared item (and the stored
       // sale_items row) carries — the client's priceType never does.
       item.priceType = derivedPriceType;
-      const approvedUnitPrice = effectiveTerms?.approvedUnitPrices?.[item.productId];
+      const approvedLineUnitPrice =
+        effectiveTerms?.approvedLineUnitPrices?.[
+          `${item.productId}:${Math.max(0.0001, Number(item.unitMultiplier || 1))}:${Number(item.price || 0)}`
+        ];
+      const approvedUnitPrice =
+        approvedLineUnitPrice !== undefined
+          ? approvedLineUnitPrice
+          : effectiveTerms?.approvedUnitPrices?.[item.productId];
       const isApprovedPrice =
         approvedUnitPrice !== undefined && Math.abs(Number(item.price || 0) - Number(approvedUnitPrice)) <= 0.0001;
       // Wave 2 #8: when a customer's price list applies and the caller sent

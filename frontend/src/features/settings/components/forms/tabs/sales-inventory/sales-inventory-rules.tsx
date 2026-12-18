@@ -537,32 +537,6 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                 </div>
               )}
 
-              {/* Card 8.5: Van Sales Settlement Supervisor PIN Requirement */}
-              <div style={{ ...premiumCardStyle, cursor: 'default' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
-                  <div style={iconBadgeStyle}>
-                    <CheckShieldIcon size={20} color="#170e5e" />
-                  </div>
-                  <div style={premiumCardTextStyle}>
-                    <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s159', "إلزامية رمز المشرف (PIN) لتصفية رحلات المناديب")}</strong>
-                    <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                      {form.watch('vanSettlementRequireSupervisorPin')
-                        ? t('settings.forms.tabs.sales_inventory_settings_tab.s160', "مفعل: يلزم إدخال رمز المشرف (PIN) على هاتف المندوب لإتمام التصفية وإبراء العهدة")
-                        : t('settings.forms.tabs.sales_inventory_settings_tab.s161', "معطل: يقفل المندوب ورديته مباشرة وتعتمد التصفية ويستلم الكاش من لوحة الإدارة")}
-                    </small>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <input
-                    type="checkbox"
-                    id="vanSettlementRequireSupervisorPin"
-                    {...form.register('vanSettlementRequireSupervisorPin')}
-                    disabled={disabled}
-                    style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#170e5e' }}
-                  />
-                </div>
-              </div>
-
               {/* Card 8.6: Van Sales Blind Settlement (الجرد والتوريد العمياني) */}
               <div style={{ ...premiumCardStyle, cursor: 'default' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>

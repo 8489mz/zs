@@ -30,6 +30,12 @@ import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../account
 import { type RecordVanSuspicionParams } from './van-fraud-radar.service';
 import { resolveCashVanSalePaidDisplay } from '../../../common/utils/cash-van-sale-paid.util';
 import {
+  findTenantCustomerByPhoneOrName,
+  sanitizeDriverCustomerMetadata,
+} from '../../../common/utils/customer-credit-permissions.util';
+import { normalizePhoneMatchKey } from '../../../common/utils/rep-linked-user.util';
+import { loadCustomerOverdueFromLedger } from '../../../common/utils/customer-overdue-ledger.util';
+import {
   getCustomerPackagingBalance,
   getTripPackagingMovements,
   type VanPackagingReadsDeps,
@@ -463,36 +469,22 @@ export class VanExpensesPackagingCustomersService {
     const visit_days = normalizedDays;
     const visit_day = normalizedDays[0] || '';
 
+    // Van Package 4 slice B (P1-08): caller metadata is decoration,
+    // never authority — server-owned keys (assignment, creator,
+    // credit terms, code) are stripped from the caller's object and
+    // stamped by the server, so the spread order can no longer let a
+    // rep assign the customer elsewhere or grant credit days.
     const metadata = {
+      ...sanitizeDriverCustomerMetadata(body.metadata, repId),
       district: district || undefined,
       route: route || undefined,
-      assigned_rep_id: repId,
-      assigned_rep_ids: [repId],
-      created_by_rep_id: repId,
       visit_days,
       visit_day,
-      ...(body.metadata || {}),
     };
 
-    const cleanPhone = phone ? phone.replace(/[\s-]/g, '') : '';
-    let existing: any = null;
-    if (cleanPhone) {
-      existing = await this.anyDb
-        .selectFrom('customers')
-        .where('tenant_id', '=', tenantId)
-        .where((eb: any) => eb.or([eb('phone', '=', cleanPhone), eb('phone', '=', phone)]))
-        .select(['id', 'name', 'phone', 'address', 'metadata', 'balance'])
-        .executeTakeFirst();
-    }
-
-    if (!existing) {
-      existing = await this.anyDb
-        .selectFrom('customers')
-        .where('tenant_id', '=', tenantId)
-        .where('name', '=', name)
-        .select(['id', 'name', 'phone', 'address', 'metadata', 'balance'])
-        .executeTakeFirst();
-    }
+    // Unified phone normalization (+20 / 0020 / 01… are one number),
+    // tenant-scoped, phone first then exact name — the shared match.
+    const existing: any = await findTenantCustomerByPhoneOrName(this.anyDb, tenantId, { phone, name });
 
     if (existing) {
       let existingMeta: any = {};
@@ -507,6 +499,17 @@ export class VanExpensesPackagingCustomersService {
       }
 
       const assignedRepIds = extractAssignedRepIds(existingMeta);
+      if (assignedRepIds.length > 0 && !assignedRepIds.includes(Number(repId))) {
+        // Van Package 4 slice B (P1-08): a match on ANOTHER rep's
+        // customer never silently auto-assigns this rep — assignment
+        // is a supervisor act (deliveryRepsAdmin). The refusal names
+        // the customer so the rep can ask the supervisor to assign.
+        throw new AppError(
+          `المحل "${existing.name}" مسجل بالفعل ومسند لمندوب آخر؛ لا يمكن ربطه بخط سيرك تلقائياً — اطلب من المشرف إسناده إليك`,
+          'CUSTOMER_ASSIGNED_TO_OTHER_REP',
+          403,
+        );
+      }
       if (!assignedRepIds.includes(Number(repId))) {
         assignedRepIds.push(Number(repId));
       }
@@ -572,7 +575,7 @@ export class VanExpensesPackagingCustomersService {
         tenant_id: tenantId,
         account_id: accountId,
         name,
-        phone,
+        phone: normalizePhoneMatchKey(phone) || phone,
         address,
         balance: 0,
         customer_type: 'cash',
@@ -907,38 +910,21 @@ export class VanExpensesPackagingCustomersService {
     } else if (customer.metadata && typeof customer.metadata === 'object') {
       custMeta = customer.metadata;
     }
-    const allowedCreditDays = Number(custMeta?.credit_days || custMeta?.credit_terms_days || 30);
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - allowedCreditDays);
-
-    const overdueInvoices = await this.anyDb
-      .selectFrom('sales')
-      .select([
-        'id',
-        'doc_no as docNo',
-        'created_at as saleDate',
-        sql<number>`cast(total - coalesce(paid_amount, 0) as numeric)`.as('remaining'),
-      ])
-      .where('tenant_id', '=', tenantId)
-      .where('customer_id', '=', customerId)
-      .where('payment_type', '=', 'credit')
-      .where('status', 'in', ['posted', 'completed'])
-      .where(sql`total - coalesce(paid_amount, 0) > 0.05`)
-      .where('created_at', '<', cutoffDate)
-      .orderBy('created_at', 'asc')
-      .execute();
-
-    const totalOverdueAmount = roundMoney(
-      overdueInvoices.reduce((sum: number, inv: any) => sum + Number(inv.remaining || 0), 0),
-      moneyDigits,
+    // Van Package 4 slice B (P1-09): overdue comes from the shared
+    // sale_credit-ledger FIFO helper — the same computation the
+    // field-sale gate uses — so split-sale debt ages, partial
+    // collections relieve the oldest debt first, and credit_days is
+    // clamped 0..365 in both places.
+    const overdue = await loadCustomerOverdueFromLedger(
+      this.anyDb,
+      tenantId,
+      customerId,
+      custMeta?.credit_days ?? custMeta?.credit_terms_days,
     );
-    const oldestOverdueDays =
-      overdueInvoices.length > 0
-        ? Math.max(
-            0,
-            Math.floor((Date.now() - new Date(overdueInvoices[0].saleDate).getTime()) / (1000 * 60 * 60 * 24)),
-          )
-        : 0;
+    const allowedCreditDays = overdue.allowedCreditDays;
+    const totalOverdueAmount = roundMoney(overdue.totalOverdueAmount, moneyDigits);
+    const oldestOverdueDays = overdue.oldestOverdueDays;
+    const overdueInvoices = overdue.overdueEntries;
 
     return {
       ok: true,

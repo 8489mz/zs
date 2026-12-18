@@ -525,6 +525,9 @@
     "test/critical/van-pack3-batches.spec.ts",
     "test/critical/van-pack3-stocktake-category-bins.spec.ts",
     "test/critical/van-pack3-units-quarantine-migration.spec.ts",
+    "test/critical/van-pack4-presales-lifecycle.spec.ts",
+    "test/critical/van-pack4-presales-migration-0364.spec.ts",
+    "test/critical/van-pack4-permissions.spec.ts",
     "test/critical/van-active-trip-rep-data-hygiene.spec.ts"
   ]
 }

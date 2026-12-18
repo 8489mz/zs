@@ -191,11 +191,6 @@ export const ProductsList: React.FC<ProductsListProps> = ({
                   </span>
                 )}
 
-                {pricing.consumerPrice ? (
-                  <span style={{ fontSize: '10px', color: '#64748b' }}>
-                    {t('delivery_reps.van_pre_sales_tab.s104', "(مستهلك:")} {pricing.consumerPrice.toFixed(2)})
-                  </span>
-                ) : null}
               </div>
 
               {/* Stock badge */}

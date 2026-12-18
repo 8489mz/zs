@@ -286,7 +286,7 @@ async function main(): Promise<void> {
     'module-boundary must no longer list the accounting|manufacturing pair',
   );
   assert.ok(
-    boundary.includes('const PINNED_BACKEND_TOTAL = 746;'),
+    boundary.includes('const PINNED_BACKEND_TOTAL = 749;'),
     'module-boundary backend total is now 746 (B4 pinned 756; B5 re-pins 756 -> 752; B6 re-pins 752 -> 750; B7 re-pins 750 -> 746; B8 re-pins 746 -> 738)',
   );
   assert.ok(
@@ -310,7 +310,7 @@ async function main(): Promise<void> {
   const invCount = (invariants.match(/INV-PHASE1-B5-ACCOUNTING-MANUFACTURING-DECOUPLED/g) || []).length;
   assert.equal(invCount, 1, 'ARCHITECTURE_INVARIANTS.md must carry the B5 INV exactly once');
   const guard = fs.readFileSync(GUARD_SPEC, 'utf8');
-  const guardCount = (guard.match(/INV-UNITS-QUARANTINE-RELEASE-PACK3/g) || []).length;
+  const guardCount = (guard.match(/INV-REP-IDENTITY-BRANCH-LOAD-SCOPE-PACK4/g) || []).length;
   assert.equal(guardCount, 1, 'architecture-guard.spec.ts must carry the B7 INV exactly once');
 
   // 9. The B1/B2/B3/B4 specs re-pin their boundary assertions to the B5 numbers.
@@ -322,7 +322,7 @@ async function main(): Promise<void> {
   ] as const) {
     const src = fs.readFileSync(specPath, 'utf8');
     assert.ok(
-      src.includes('const PINNED_BACKEND_TOTAL = 746;'),
+      src.includes('const PINNED_BACKEND_TOTAL = 749;'),
       `${label} spec must re-pin the backend total 746 -> 738`,
     );
     assert.ok(

@@ -35,6 +35,23 @@ export function saveBluetoothPrinterWidth(width: BluetoothPrinterWidth): void {
   }
 }
 
+// Single stored thermal width preference (default 80mm) shared by the
+// Bluetooth/ESC-POS path and every HTML thermal print surface, so one
+// remembered choice drives all of them.
+export type ThermalPrinterWidth = BluetoothPrinterWidth;
+
+export function resolveThermalPrinterWidth(): ThermalPrinterWidth {
+  return resolveBluetoothPrinterWidth();
+}
+
+export function saveThermalPrinterWidth(width: ThermalPrinterWidth): void {
+  saveBluetoothPrinterWidth(width);
+}
+
+export function resolveThermalPrinterWidthMm(): 58 | 80 {
+  return resolveThermalPrinterWidth() === '58mm' ? 58 : 80;
+}
+
 export interface VanSaleReceiptItem {
   name: string;
   qty: number;
@@ -310,6 +327,7 @@ export class EscPosPrinterUtil {
    * Browser silent iframe fallback print
    */
   static printViaBrowserThermal(data: VanSaleReceiptData) {
+    const width = resolveThermalPrinterWidth();
     const printWindow = window.open('', '_blank', 'width=380,height=600');
     if (!printWindow) return;
 
@@ -333,7 +351,7 @@ export class EscPosPrinterUtil {
       <head>
         <title>فاتورة ${data.invoiceNo}</title>
         <style>
-          @page { size: 58mm auto; margin: 0; }
+          @page { size: ${width} auto; margin: 0; }
           body { font-family: system-ui, sans-serif; font-size: 11px; margin: 6px; padding: 0; color: #000; }
           .center { text-align: center; }
           .bold { font-weight: bold; }

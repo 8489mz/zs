@@ -1,3 +1,4 @@
+import { resolveRepBranchId } from '../van-requisitions-driver-warehouses.helper';
 import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
@@ -29,17 +30,45 @@ export class WarehouseCatalogSlice {
     tenantId: string,
     preferredLocationId?: number,
     productIds?: number[],
+    repId?: number,
   ): Promise<number | null> {
+    // Van Package 4 slice B: a bound rep's default warehouse is his
+    // branch's (then central) — another branch's warehouse is never
+    // the silent default, and an explicit preferred warehouse of
+    // another branch is not honoured for him.
+    const repBranchId = repId != null ? await resolveRepBranchId(this.anyDb, tenantId, repId) : null;
     if (preferredLocationId && preferredLocationId > 0) {
       const explicit = await this.anyDb
         .selectFrom('stock_locations')
-        .select(['id'])
+        .select(['id', 'branch_id'])
         .where('id', '=', preferredLocationId)
         .where('tenant_id', '=', tenantId)
         .where('is_active', '=', true)
         .where('location_type', 'not in', ['van_stock', 'damaged', 'in_transit', 'quarantine'])
         .executeTakeFirst();
-      if (explicit) return Number(explicit.id);
+      if (
+        explicit &&
+        (repBranchId == null || explicit.branch_id == null || Number(explicit.branch_id) === repBranchId)
+      ) {
+        return Number(explicit.id);
+      }
+    }
+
+    // Bound rep: his branch warehouse first, then central — another
+    // branch's warehouse is never his silent default.
+    if (repBranchId != null) {
+      const branchRows = await this.anyDb
+        .selectFrom('stock_locations')
+        .select(['id', 'branch_id'])
+        .where('tenant_id', '=', tenantId)
+        .where('is_active', '=', true)
+        .where('location_type', 'not in', ['van_stock', 'damaged', 'in_transit', 'quarantine'])
+        .orderBy('id', 'asc')
+        .execute();
+      const own = branchRows.find((row: any) => Number(row.branch_id) === repBranchId);
+      if (own) return Number(own.id);
+      const central = branchRows.find((row: any) => row.branch_id == null);
+      return central ? Number(central.id) : null;
     }
 
     // 1. If productIds are provided, check which operational warehouse has actual stock for these products!
@@ -106,10 +135,12 @@ export class WarehouseCatalogSlice {
     query?: ListWarehouseCatalogQuery,
     repId?: number,
   ): Promise<ListWarehouseCatalogResult> {
-    // INV-REP-SCOPED-DRIVER-READS (M19/D9): a driver call carries
-    // repId (driver controller). His catalog shows the retail price
-    // only — cost/wholesale/credit/consumer prices are never selected
-    // for him — and its stock resolves to a warehouse he loads from.
+    // Pack 4: the catalog shows the retail price only for EVERY
+    // caller — cost/wholesale/credit/consumer prices are never
+    // selected by this slice at all (not conditionally hidden), so
+    // no staff read can leak them to a rep screen either. A driver
+    // call carries repId (driver controller) and its stock resolves
+    // to a warehouse he loads from.
     // No rep<->category assignment exists anywhere in the schema, so
     // hiding "categories not assigned to the rep" is NOT possible
     // without inventing an assignment source; the price hiding above
@@ -134,7 +165,6 @@ export class WarehouseCatalogSlice {
         'p.barcode',
         'p.stock_qty',
         'p.reserved_qty',
-        ...(repId != null ? [] : ['p.cost_price', 'p.wholesale_price', 'p.credit_price', 'p.consumer_price']),
         'p.retail_price',
         'p.category_id',
         'p.supplier_id',
@@ -215,7 +245,12 @@ export class WarehouseCatalogSlice {
     }
 
     // Resolve target warehouse location consistently
-    const targetWhId = await this.resolveDefaultWarehouseLocationId(tenantId, effectiveWarehouseLocationId, productIds);
+    const targetWhId = await this.resolveDefaultWarehouseLocationId(
+      tenantId,
+      effectiveWarehouseLocationId,
+      productIds,
+      repId,
+    );
 
     // Source-row stock only: pre-sales availability is what the named
     // warehouse physically holds. The unassigned pool and any
@@ -271,8 +306,6 @@ export class WarehouseCatalogSlice {
       // alone is not warehouse stock, so all three figures stay 0.
 
       const retail = Number(p.retail_price || 0);
-      const credit = p.credit_price != null && Number(p.credit_price) > 0 ? Number(p.credit_price) : retail;
-      const consumer = p.consumer_price != null && Number(p.consumer_price) > 0 ? Number(p.consumer_price) : retail;
 
       const productUnits = (
         unitsByProduct.get(pid) || [{ id: 0, name: 'قطعة', multiplier: 1, isBaseUnit: true, isSaleUnitDefault: true }]
@@ -297,16 +330,6 @@ export class WarehouseCatalogSlice {
         availableQty: available,
         warehouseAvailable: available,
         reservedHolds: reservedHoldsFor(reservedHoldsByProduct, pid, targetWhId),
-        // INV-REP-SCOPED-DRIVER-READS (M19/D9): driver reads carry no
-        // cost/wholesale/credit/consumer price at all — retail only.
-        ...(repId != null
-          ? {}
-          : {
-              costPrice: Number(p.cost_price || 0),
-              creditPrice: credit,
-              consumerPrice: consumer,
-              wholesalePrice: Number(p.wholesale_price || retail),
-            }),
         retailPrice: retail,
         supplierId: p.supplier_id ? Number(p.supplier_id) : null,
         supplierName: (p.supplier_name || '').trim() || 'الشركة العامة',

@@ -13,6 +13,15 @@ import {
   resolveRestrictedRepId,
 } from '../../../common/utils/rep-linked-user.util';
 import type { RawBuilder } from 'kysely';
+import {
+  assertAssignedRepIdsInTenant,
+  assertCanAssignCustomerReps,
+  assertCanManageCustomerCreditTerms,
+  clampCreditDays,
+  customerRepAssignmentChanged,
+  parseCustomerMetadata,
+} from '../../../common/utils/customer-credit-permissions.util';
+import { loadRepPermissions } from '../../../common/utils/rep-settings.slice';
 
 export interface CustomerCrudSliceBoundDeps {
   tenantPredicate: (actor: AuthContext, alias?: string) => RawBuilder<boolean>;
@@ -214,6 +223,39 @@ export class CustomerCrudSlice {
       throw new AppError('إنشاء عميل جملة أو نص جملة يتطلب صلاحية البيع بالجملة', 'WHOLESALE_PERMISSION_REQUIRED', 403);
     }
 
+    // Van Package 4 slice B (P1-08): explicit server permissions for
+    // credit terms and rep assignment on the back-office create. A
+    // cash customer with no limit stays free for every cashier; a
+    // credit type, a positive limit, or credit_days in metadata is a
+    // credit-terms grant and needs accounting / deliveryRepsAdmin /
+    // admin. A restricted rep additionally needs his can_add_customers
+    // flag (identity + flag, same as the driver path), and his payload
+    // assignment is never honoured — the server stamps himself below.
+    const createMeta = parseCustomerMetadata(payload.metadata);
+    if (restrictedRepId !== null) {
+      const repFlags = await loadRepPermissions(this.db, this.tenantId(actor), restrictedRepId);
+      if (!repFlags.can_add_customers) {
+        throw new AppError(
+          'صلاحية إنشاء العملاء (can_add_customers) مغلقة لهذا المندوب، فلا يمكنه إنشاء عميل جديد',
+          'REP_CANNOT_ADD_CUSTOMERS',
+          403,
+        );
+      }
+    }
+    if (
+      requestedCustomerType === 'credit' ||
+      Number(payload.creditLimit || 0) > 0 ||
+      createMeta.credit_days !== undefined ||
+      createMeta.credit_terms_days !== undefined
+    ) {
+      assertCanManageCustomerCreditTerms(actor);
+    }
+    const requestedRepIds = extractAssignedRepIdsFromMetadata(createMeta);
+    if (restrictedRepId === null && requestedRepIds.length > 0) {
+      assertCanAssignCustomerReps(actor);
+      await assertAssignedRepIdsInTenant(this.db, this.tenantId(actor), requestedRepIds);
+    }
+
     // INV-CUSTOMER-CODE-HONORED-ON-CREATE: a code typed in the form is
     // the customer's code — it used to be dropped by the create mutation
     // and then overwritten here with the generated C-<id>, so the typed
@@ -266,11 +308,18 @@ export class CustomerCrudSlice {
         code: customerCode,
       };
       if (restrictedRepId !== null) {
-        const mergedRepIds = Array.from(new Set([...extractAssignedRepIdsFromMetadata(initialMeta), restrictedRepId]));
-        initialMeta.assigned_rep_ids = mergedRepIds;
-        if (!initialMeta.assigned_rep_id) {
-          initialMeta.assigned_rep_id = restrictedRepId;
-        }
+        // Server-stamped self-assignment only: a restricted rep's
+        // payload can never assign the new customer to another rep.
+        initialMeta.assigned_rep_ids = [restrictedRepId];
+        initialMeta.assigned_rep_id = restrictedRepId;
+        initialMeta.created_by_rep_id = restrictedRepId;
+      } else if (requestedRepIds.length === 0) {
+        delete initialMeta.assigned_rep_id;
+        delete initialMeta.assigned_rep_ids;
+      }
+      if (initialMeta.credit_days !== undefined || initialMeta.credit_terms_days !== undefined) {
+        initialMeta.credit_days = clampCreditDays(initialMeta.credit_days ?? initialMeta.credit_terms_days);
+        delete initialMeta.credit_terms_days;
       }
       if (initialMeta.visit_day !== undefined || initialMeta.visit_days !== undefined) {
         const { visitDays, visitDay } = extractCustomerVisitDays(initialMeta);
@@ -318,7 +367,16 @@ export class CustomerCrudSlice {
     }
     const existing = await this.db
       .selectFrom('customers')
-      .select(['id', 'phone', 'balance', 'store_credit_balance', 'metadata', 'price_list_id', 'customer_type'])
+      .select([
+        'id',
+        'phone',
+        'balance',
+        'store_credit_balance',
+        'metadata',
+        'price_list_id',
+        'customer_type',
+        'credit_limit',
+      ])
       .where('id', '=', id)
       .where('is_active', '=', true)
       .where(this.tenantPredicate(actor))
@@ -394,19 +452,38 @@ export class CustomerCrudSlice {
       existingMetaObj = { ...(existingRecord.metadata as Record<string, unknown>) };
     }
 
+    // Van Package 4 slice B (P1-08): a metadata-less (or partial)
+    // update NEVER wipes stored metadata — the payload merges over
+    // the existing object, and no payload at all preserves it whole.
+    // Creator and customer-code stamps are server-owned: the stored
+    // value wins over anything the payload claims.
     const metaToSave: Record<string, unknown> | null = payload.metadata
-      ? { ...(restrictedRepId !== null ? existingMetaObj : {}), ...payload.metadata }
-      : restrictedRepId !== null && Object.keys(existingMetaObj).length > 0
+      ? { ...existingMetaObj, ...payload.metadata }
+      : Object.keys(existingMetaObj).length > 0
         ? { ...existingMetaObj }
         : null;
     if (metaToSave && typeof metaToSave === 'object') {
+      if (existingMetaObj.created_by_rep_id !== undefined) {
+        metaToSave.created_by_rep_id = existingMetaObj.created_by_rep_id;
+      } else {
+        delete metaToSave.created_by_rep_id;
+      }
+      if (existingMetaObj.customer_code !== undefined) metaToSave.customer_code = existingMetaObj.customer_code;
+      if (existingMetaObj.code !== undefined) metaToSave.code = existingMetaObj.code;
+      if (metaToSave.credit_days !== undefined || metaToSave.credit_terms_days !== undefined) {
+        metaToSave.credit_days = clampCreditDays(metaToSave.credit_days ?? metaToSave.credit_terms_days);
+        delete metaToSave.credit_terms_days;
+      }
       if (restrictedRepId !== null) {
-        const preservedRepIds = Array.from(
-          new Set([...extractAssignedRepIdsFromMetadata(existingMetaObj), restrictedRepId]),
-        );
-        metaToSave.assigned_rep_ids = preservedRepIds;
-        if (!metaToSave.assigned_rep_id) {
-          metaToSave.assigned_rep_id = (existingMetaObj.assigned_rep_id as number | undefined) ?? restrictedRepId;
+        // A restricted rep preserves the stored assignment exactly —
+        // no silent auto-append of himself, no reassignment.
+        const preservedRepIds = extractAssignedRepIdsFromMetadata(existingMetaObj);
+        if (preservedRepIds.length > 0) {
+          metaToSave.assigned_rep_ids = preservedRepIds;
+          metaToSave.assigned_rep_id = preservedRepIds[0];
+        } else {
+          delete metaToSave.assigned_rep_ids;
+          delete metaToSave.assigned_rep_id;
         }
       }
       if (metaToSave.visit_day !== undefined || metaToSave.visit_days !== undefined) {
@@ -439,6 +516,25 @@ export class CustomerCrudSlice {
         'WHOLESALE_PERMISSION_REQUIRED',
         403,
       );
+    }
+
+    // Van Package 4 slice B (P1-08): changing credit terms or the rep
+    // assignment is an explicit-permission act; re-saving the same
+    // values (the normal form round-trip) is not.
+    const existingCreditLimit = Number((existing as { credit_limit?: unknown }).credit_limit || 0);
+    const creditDaysChanged =
+      clampCreditDays(existingMetaObj.credit_days ?? existingMetaObj.credit_terms_days) !==
+      clampCreditDays(metaToSave?.credit_days ?? metaToSave?.credit_terms_days);
+    if (
+      Math.abs(Number(payload.creditLimit || 0) - existingCreditLimit) > 0.0001 ||
+      (nextCustomerType === 'credit' && String(existing.customer_type || 'cash') !== 'credit') ||
+      creditDaysChanged
+    ) {
+      assertCanManageCustomerCreditTerms(actor);
+    }
+    if (restrictedRepId === null && customerRepAssignmentChanged(existingMetaObj, metaToSave)) {
+      assertCanAssignCustomerReps(actor);
+      await assertAssignedRepIdsInTenant(this.db, this.tenantId(actor), extractAssignedRepIdsFromMetadata(metaToSave));
     }
 
     await this.db

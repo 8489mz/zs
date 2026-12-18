@@ -14,6 +14,7 @@ import { salesApi } from '@/features/sales/api/sales.api';
 import { CameraBarcodeScannerModal } from '@/shared/components/CameraBarcodeScannerModal';
 import { openWhatsAppChat, formatInvoiceShareMessage } from '@/lib/whatsapp';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
+import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
 import type { Product, Customer } from '@/types/domain';
 import {
   CheckCircleIcon,
@@ -318,7 +319,7 @@ export function VanSaleNewInvoiceModal({
         شكراً لتعاملكم معنا!
       </div>
     `;
-    printSmallReceiptDocument(html, { title: `فاتورة #${completedSale.docNo}`, widthMm: 58 });
+    printSmallReceiptDocument(html, { title: `فاتورة #${completedSale.docNo}`, widthMm: resolveThermalPrinterWidthMm() });
   };
 
   const handleSendWhatsAppReceipt = () => {

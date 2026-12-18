@@ -37,6 +37,7 @@ export class AllocateTendersAndDeliveryService {
       belowFloorItems,
       floorApproval,
       moneyDigits,
+      effectiveTerms,
     } = ctx;
     const offlineDocNo = ctx.offlineDocNo ?? String(payload.offlineDocNo || '').trim();
     const offlineCreatedAt =
@@ -62,6 +63,11 @@ export class AllocateTendersAndDeliveryService {
       if (!hasOpenShift)
         throw new AppError('Open cashier shift is required before posting a POS sale', 'OPEN_SHIFT_REQUIRED', 400);
     } else if (
+      // Pack 4: cash collected at the door of a loaded pre-sales
+      // order sits in the assigned rep's custody until trip
+      // settlement (collection_status prepaid_by_rep), never in a
+      // cashier drawer — no cashier shift is demanded for it.
+      !effectiveTerms?.vanTripDeliveryRepId &&
       normalized.paymentType !== 'credit' &&
       (normalized.payments.some((entry) => entry.paymentChannel === 'cash') || normalized.paymentChannel === 'cash')
     ) {

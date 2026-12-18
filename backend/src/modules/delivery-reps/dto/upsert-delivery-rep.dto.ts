@@ -53,4 +53,14 @@ export class UpsertDeliveryRepDto {
   @IsNumber()
   @Min(0)
   maxCashCustodyLimit?: number | null;
+
+  // Van Package 4 slice B: the rep's home branch (migration 0364
+  // branch_id). Absent = unchanged on update; null = unbound (the
+  // executing user's branch scope / central permission still binds
+  // every load — see assertVanLoadSourceLocation callers).
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  branchId?: number | null;
 }

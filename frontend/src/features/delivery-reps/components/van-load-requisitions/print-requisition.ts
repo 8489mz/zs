@@ -2,6 +2,7 @@ import type { VanLoadRequisitionRecord } from '../../api/van-sales.api';
 import type { AppSettings } from '@/types/domain';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
 import { toast } from '@/shared/components/system-alert';
+import { resolveThermalPrinterWidthMm } from '../../utils/escpos-printer.util';
 
 export interface PrintRequisitionOptions {
   defaultPaperSize: 'a4' | 'receipt';
@@ -138,7 +139,7 @@ export function printRequisition(
 
       printSmallReceiptDocument(thermalHtml, {
         title: `إذن صرف #${req.docNo}`,
-        widthMm: 80,
+        widthMm: resolveThermalPrinterWidthMm(),
         marginMm: 2,
         fontSizePx: 11,
       });

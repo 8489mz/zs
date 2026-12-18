@@ -6,8 +6,10 @@ import { AppError } from '../../../../common/errors/app-error';
 import { AccountingPostingService } from '../../../accounting/accounting-posting.service';
 import { resolveVanMoneyAuditActor, getOrCreateVanLocation as getOrCreateVanLocationWithDb } from '../van-common.util';
 import {
+  assertVanLoadBranchScope,
   assertVanLoadSourceLocation,
-  VAN_LOAD_SOURCE_LOCATION_TYPES,
+  resolveDefaultVanLoadWarehouseId,
+  resolveRepBranchId,
 } from '../van-requisitions-driver-warehouses.helper';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { computeVanLoadAvailableQty, getLocationAvailability } from '../../../../common/utils/location-stock-ledger';
@@ -86,6 +88,8 @@ export class TripOpenLoadService {
       externalTrx?: any;
       /** Load requisition driving this dispatch, when dispatched from a permit. */
       requisitionId?: number;
+      /** Staff user executing the load; binds branch scope for an unbound rep. */
+      executingUserId?: number;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
     const q = payload.externalTrx || this.anyDb;
@@ -110,15 +114,8 @@ export class TripOpenLoadService {
       : await this.getOrCreateVanLocation(repId, tenantId, accountId);
     let sourceLocId = payload.sourceWarehouseId ? Number(payload.sourceWarehouseId) : null;
     if (!sourceLocId) {
-      const defaultWh = await q
-        .selectFrom('stock_locations')
-        .select(['id'])
-        .where('tenant_id', '=', tenantId)
-        .where('location_type', 'in', [...VAN_LOAD_SOURCE_LOCATION_TYPES])
-        .where('is_active', '=', true)
-        .orderBy('id', 'asc')
-        .executeTakeFirst();
-      sourceLocId = defaultWh ? Number(defaultWh.id) : 0;
+      // Branch-aware default warehouse (bound rep: own branch, then central).
+      sourceLocId = await resolveDefaultVanLoadWarehouseId(q, tenantId, repId);
     }
 
     // Lookup rep's assigned vehicle for starting odometer & plate
@@ -214,8 +211,10 @@ export class TripOpenLoadService {
         for (const item of payload.items!) {
           openSourceIds.add(Number((item as { sourceWarehouseId?: number }).sourceWarehouseId || sourceLocId || 0));
         }
+        const openRepBranchId = await resolveRepBranchId(trxAny, tenantId, repId);
         for (const sourceId of openSourceIds) {
-          const source = await assertVanLoadSourceLocation(trxAny, tenantId, sourceId);
+          const source = await assertVanLoadSourceLocation(trxAny, tenantId, sourceId, openRepBranchId);
+          await assertVanLoadBranchScope(trxAny, tenantId, repId, source.branchId, payload.executingUserId);
           openSourceBranchById.set(sourceId, source.branchId);
         }
 
@@ -495,6 +494,8 @@ export class TripOpenLoadService {
       externalTrx?: any;
       /** Load requisition driving this reload; keys its journal + movements. */
       requisitionId?: number;
+      /** Staff user executing the load; binds branch scope for an unbound rep. */
+      executingUserId?: number;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
     const q = payload.externalTrx || this.anyDb;
@@ -516,15 +517,8 @@ export class TripOpenLoadService {
       : await this.getOrCreateVanLocation(repId, tenantId, accountId);
     let sourceLocId = payload.sourceWarehouseId ? Number(payload.sourceWarehouseId) : null;
     if (!sourceLocId) {
-      const defaultWh = await q
-        .selectFrom('stock_locations')
-        .select(['id'])
-        .where('tenant_id', '=', tenantId)
-        .where('location_type', 'in', [...VAN_LOAD_SOURCE_LOCATION_TYPES])
-        .where('is_active', '=', true)
-        .orderBy('id', 'asc')
-        .executeTakeFirst();
-      sourceLocId = defaultWh ? Number(defaultWh.id) : 0;
+      // Branch-aware default warehouse (bound rep: own branch, then central).
+      sourceLocId = await resolveDefaultVanLoadWarehouseId(q, tenantId, repId);
     }
 
     let totalLoadedValue = 0;
@@ -602,8 +596,10 @@ export class TripOpenLoadService {
         suppSourceIds.add(Number(item.sourceWarehouseId || sourceLocId || 0));
       }
       const suppSourceBranchById = new Map<number, number | null>();
+      const suppRepBranchId = await resolveRepBranchId(trxAny, tenantId, repId);
       for (const sourceId of suppSourceIds) {
-        const source = await assertVanLoadSourceLocation(trxAny, tenantId, sourceId);
+        const source = await assertVanLoadSourceLocation(trxAny, tenantId, sourceId, suppRepBranchId);
+        await assertVanLoadBranchScope(trxAny, tenantId, repId, source.branchId, payload.executingUserId);
         suppSourceBranchById.set(sourceId, source.branchId);
       }
       const costBySourceLocation = new Map<number, number>();

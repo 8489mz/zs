@@ -6,8 +6,11 @@
 import type { PreSalesCatalogItem } from '../../api/van-sales.api';
 import { roundMoney } from '../../utils/van-money.utils';
 
-  // Compute pricing for an item based on terms and quantity
-  // Official baseline is Credit Price; when selling Cash, difference is "خصم تعجيل دفع (سداد نقدي)"
+  // Compute pricing for an item based on terms and quantity.
+  // Pack 4: the catalog carries the retail price only (cost/wholesale/
+  // credit/consumer tiers never leave the server), so the preview
+  // baseline is retail for both terms; the server prices the booking
+  // authoritatively (credit lines at the list price) on create.
   export const calculateItemPrice = (
     item: PreSalesCatalogItem,
     terms: 'cash' | 'credit',
@@ -15,10 +18,7 @@ import { roundMoney } from '../../utils/van-money.utils';
     multiplier: number,
   ) => {
     const isCredit = terms === 'credit';
-    const creditBasePrice =
-      item.creditPrice != null && Number(item.creditPrice) > 0
-        ? Number(item.creditPrice) * multiplier
-        : Number(item.retailPrice || 0) * multiplier;
+    const creditBasePrice = Number(item.retailPrice || 0) * multiplier;
 
     const cashBasePrice = Number(item.retailPrice || 0) * multiplier;
     // Official baseline list price:
@@ -53,10 +53,7 @@ import { roundMoney } from '../../utils/van-money.utils';
       }
     }
 
-    const consumerPrice =
-      item.consumerPrice != null && Number(item.consumerPrice) > 0
-        ? roundMoney(Number(item.consumerPrice) * multiplier)
-        : null;
+    const consumerPrice = null;
 
     return { listPrice, cashDiscountPerUnit, effectivePrice, tierType, savings, consumerPrice };
   };

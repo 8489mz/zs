@@ -16,6 +16,7 @@ export interface DeliveryRep {
   rep_type?: 'delivery' | 'van' | 'both' | string | null;
   is_van_rep?: boolean;
   van_location_id?: number | null;
+  branch_id?: number | null;
   is_active: boolean;
   permissions?: {
     can_edit_routes?: boolean;
@@ -44,6 +45,7 @@ export interface UpsertDeliveryRepPayload {
   repType?: 'delivery' | 'van' | 'both';
   isVanRep?: boolean;
   isActive?: boolean;
+  branchId?: number | null;
   permissions?: {
     can_edit_routes?: boolean;
     can_add_customers?: boolean;

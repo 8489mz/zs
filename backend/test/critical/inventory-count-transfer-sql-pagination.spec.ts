@@ -33,10 +33,11 @@
  *    summary stays exact over the FULL filtered set (counts use EXACT
  *    status match — 'SENT' counts in NEITHER bucket; totalQty sums item
  *    qty over the full set). locationId filters from OR to location.
- * 7. SCOPE — a branch-1 cashier sees branch-1 + NULL-branch rows only
- *    (sessions) and transfers whose BOTH branches are in scope (or
- *    NULL); a cashier with no branches sees nothing. The summary is
- *    computed over the scope-filtered set.
+ * 7. SCOPE — a branch-1 cashier without canManageBranchStock sees
+ *    branch-1 rows only (NULL branch is central scope, Van Package 4
+ *    slice B) and transfers whose BOTH branches are in scope; a
+ *    cashier with no branches sees nothing. The summary is computed
+ *    over the scope-filtered set.
  * 8. The UNPAGINATED paths are preserved: {} returns the FULL
  *    scope-filtered list (sessions also carry damagedStockRecords).
  *
@@ -531,8 +532,12 @@ async function main(): Promise<void> {
     pagination: Page;
     summary: { totalItems: number; draft: number; posted: number; totalVariance: number };
   };
-  assert.equal(sCashier.pagination.totalItems, 248, 'branch-1 cashier sees branch-1 + NULL-branch sessions only');
-  assert.deepEqual(sCashier.summary, { totalItems: 248, draft: 245, posted: 1, totalVariance: 3.75 });
+  assert.equal(
+    sCashier.pagination.totalItems,
+    247,
+    'branch-1 cashier without central permission sees branch-1 sessions only',
+  );
+  assert.deepEqual(sCashier.summary, { totalItems: 247, draft: 244, posted: 1, totalVariance: 3.75 });
   const sNoBranch = (await countService.listStockCountSessions({ page: 1 }, NOBRANCH)) as {
     stockCountSessions: unknown[];
     pagination: Page;
@@ -640,8 +645,8 @@ async function main(): Promise<void> {
     pagination: Page;
     summary: { totalItems: number; sent: number; received: number; cancelled: number; totalQty: number };
   };
-  assert.equal(tCashier.pagination.totalItems, 245, 'branch-1 cashier sees only transfers with BOTH branches in scope');
-  assert.deepEqual(tCashier.summary, { totalItems: 245, sent: 243, received: 1, cancelled: 0, totalQty: 247.5 });
+  assert.equal(tCashier.pagination.totalItems, 243, 'branch-1 cashier sees only transfers with BOTH branches in scope');
+  assert.deepEqual(tCashier.summary, { totalItems: 243, sent: 241, received: 1, cancelled: 0, totalQty: 245 });
   const tNoBranch = (await transferService.listStockTransfers({ page: 1 }, NOBRANCH)) as {
     stockTransfers: unknown[];
     pagination: Page;

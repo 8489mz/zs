@@ -20,6 +20,21 @@ import { UpsertDeliveryRepDto } from './dto/upsert-delivery-rep.dto';
 import { createPasswordRecord } from '../../core/auth/utils/password-hasher';
 import { assertSecurePasscode } from '../../core/auth/utils/password-policy';
 import { parseMetadata, repPinVersion, withPinVersion } from './delivery-reps.helpers';
+import { phoneIdentifiersMatch } from '../../common/utils/rep-linked-user.util';
+
+const REP_DISCOUNT_FLAG_KEYS = ['can_give_discount', 'can_give_invoice_discount', 'max_discount_percent'] as const;
+
+function parseRepPermissionsObject(raw: unknown): Record<string, unknown> {
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? { ...(parsed as Record<string, unknown>) } : {};
+    } catch {
+      return {};
+    }
+  }
+  return raw && typeof raw === 'object' ? { ...(raw as Record<string, unknown>) } : {};
+}
 
 export interface DeliveryRepsAdminDeps {
   db: Kysely<Database>;
@@ -40,6 +55,106 @@ export class DeliveryRepsAdminService {
     this.audit = deps.audit;
     this.tenantPredicate = deps.tenantPredicate;
     this.tenantFields = deps.tenantFields;
+  }
+
+  /**
+   * Van Package 4 slice B (P1-46): field-level identity gates. The
+   * route only requires 'deliveryReps', so without these a plain
+   * deliveryReps holder could reset any rep's PIN, change his phone
+   * (the rep<->login identity link), or grant himself discount /
+   * credit flags. pinCode, phone and permissions changes require
+   * deliveryRepsAdmin (or admin); DISCOUNT flag changes are admin
+   * role only. Unchanged round-tripped values are not changes.
+   */
+  private assertRepIdentityFieldGate(actor: AuthContext, changedFields: string[]): void {
+    if (!changedFields.length) return;
+    const perms = Array.isArray(actor.permissions) ? actor.permissions : [];
+    const isAdmin = ['owner', 'admin', 'super_admin'].includes(String(actor.role || '')) || perms.includes('*');
+    if (changedFields.some((field) => REP_DISCOUNT_FLAG_KEYS.includes(field as never)) && !isAdmin) {
+      throw new AppError(
+        'تعديل صلاحيات الخصم للمندوب (can_give_discount / can_give_invoice_discount / max_discount_percent) متاح للإدارة فقط',
+        'REP_DISCOUNT_FLAGS_ADMIN_ONLY',
+        403,
+      );
+    }
+    if (!isAdmin && !perms.includes('deliveryRepsAdmin')) {
+      throw new AppError(
+        `تعديل ${changedFields.join('، ')} للمندوب يتطلب صلاحية إشراف الفان (deliveryRepsAdmin)`,
+        'REP_IDENTITY_FIELD_FORBIDDEN',
+        403,
+      );
+    }
+  }
+
+  /**
+   * Duplicate rep phone refuses with a named error: the phone is the
+   * rep identity link, and two reps sharing it make every
+   * phone-matched resolution ambiguous. A phone that matches a login
+   * user is the DESIGNED link, so it is warned explicitly in the
+   * response instead of refused.
+   */
+  private async assertRepPhoneNotDuplicated(
+    actor: AuthContext,
+    phone: string | null | undefined,
+    excludeRepId?: number,
+  ): Promise<string | undefined> {
+    const trimmed = String(phone || '').trim();
+    if (!trimmed) return undefined;
+    const tenantId = this.tenantFields(actor).tenant_id;
+    const reps = await this.db
+      .selectFrom('delivery_representatives')
+      .select(['id', 'name', 'phone'])
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    const duplicate = (reps || []).find(
+      (rep: any) => Number(rep.id) !== Number(excludeRepId || 0) && phoneIdentifiersMatch(rep.phone, trimmed),
+    );
+    if (duplicate) {
+      throw new AppError(
+        `رقم الهاتف مسجل بالفعل للمندوب "${duplicate.name}" (#${duplicate.id})؛ رقم هاتف المندوب هو رابط هويته ولا يمكن تكراره`,
+        'REP_PHONE_DUPLICATE',
+        409,
+      );
+    }
+    const users = await this.db
+      .selectFrom('users')
+      .select(['id', 'username', 'phone'])
+      .where('tenant_id', '=', tenantId)
+      .execute()
+      .catch(() => []);
+    const linked = (users || []).find(
+      (user: any) => phoneIdentifiersMatch(user.phone, trimmed) || phoneIdentifiersMatch(user.username, trimmed),
+    );
+    return linked
+      ? `تنبيه: رقم هاتف المندوب مرتبط بحساب دخول "${linked.username}" — هذا هو رابط الهوية المقصود بين المندوب وحسابه`
+      : undefined;
+  }
+
+  /** Validates a rep home-branch assignment against the tenant. */
+  private async resolveRepBranchId(
+    actor: AuthContext,
+    branchId: number | null | undefined,
+  ): Promise<number | null | undefined> {
+    if (branchId === undefined) return undefined;
+    if (branchId === null) return null;
+    const id = Number(branchId);
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new AppError('فرع المندوب غير صالح', 'REP_BRANCH_INVALID', 400);
+    }
+    const branch = await this.db
+      .selectFrom('branches')
+      .select(['id'])
+      .where('id', '=', id)
+      .where('tenant_id', '=', this.tenantFields(actor).tenant_id)
+      .executeTakeFirst();
+    if (!branch) {
+      throw new AppError(
+        `الفرع رقم #${id} غير موجود في هذه المنشأة؛ لا يمكن ربط المندوب به`,
+        'REP_BRANCH_INVALID',
+        400,
+      );
+    }
+    return id;
   }
 
   async list(actor: AuthContext): Promise<Record<string, unknown>> {
@@ -163,6 +278,22 @@ export class DeliveryRepsAdminService {
     };
     const permissions = payload.permissions ? { ...defaultPermissions, ...payload.permissions } : defaultPermissions;
 
+    // Van Package 4 slice B (P1-46): discount flags are admin-only
+    // on create too (a deliveryReps holder minting a rep must not
+    // grant discount authority); the pinCode/phone/permissions
+    // field gate itself is the PUT rule below.
+    const createChangedFields: string[] = [];
+    if (payload.permissions !== undefined) {
+      for (const key of REP_DISCOUNT_FLAG_KEYS) {
+        if ((permissions as Record<string, unknown>)[key] !== (defaultPermissions as Record<string, unknown>)[key]) {
+          createChangedFields.push(key);
+        }
+      }
+    }
+    this.assertRepIdentityFieldGate(actor, createChangedFields);
+    const phoneLinkWarning = await this.assertRepPhoneNotDuplicated(actor, payload.phone);
+    const branchId = await this.resolveRepBranchId(actor, payload.branchId);
+
     const [inserted] = await this.db
       .insertInto('delivery_representatives')
       .values({
@@ -180,6 +311,7 @@ export class DeliveryRepsAdminService {
         ...(payload.maxCashCustodyLimit !== undefined && payload.maxCashCustodyLimit !== null
           ? { max_cash_custody_limit: Number(payload.maxCashCustodyLimit) }
           : {}),
+        ...(branchId !== undefined ? { branch_id: branchId } : {}),
         permissions: permissions,
         // M14: مندوب جديد يبدأ بنسخة PIN رقم 0 — لا رموز صادرة قبله أصلاً.
         metadata: { ...((payload.metadata || {}) as Record<string, any>), pin_version: 0 },
@@ -189,7 +321,8 @@ export class DeliveryRepsAdminService {
       .execute();
 
     await this.audit.log('إضافة مندوب توصيل', `تم إضافة المندوب ${name} (${repType}) بواسطة ${actor.username}`, actor);
-    return this.list(actor);
+    const created = await this.list(actor);
+    return phoneLinkWarning ? { ...created, phoneLinkWarning } : created;
   }
 
   async update(id: number, payload: UpsertDeliveryRepDto, actor: AuthContext): Promise<Record<string, unknown>> {
@@ -198,7 +331,7 @@ export class DeliveryRepsAdminService {
 
     const existing = await this.db
       .selectFrom('delivery_representatives')
-      .select(['id', 'permissions', 'phone', 'metadata'])
+      .select(['id', 'name', 'permissions', 'phone', 'metadata', 'branch_id', 'is_active', 'rep_type', 'is_van_rep'])
       .where('id', '=', id)
       .where(this.tenantPredicate(actor))
       .executeTakeFirst();
@@ -246,11 +379,54 @@ export class DeliveryRepsAdminService {
       mergedPermissions = { ...currentPerms, ...payload.permissions };
     }
 
+    // Van Package 4 slice B (P1-46): field-level gates on ACTUAL
+    // changes. pinCode presence is a change; phone compares by the
+    // unified identity match; permissions compare per key (discount
+    // keys named separately for the admin-only gate); branchId is an
+    // assignment change. The audit below names every changed field.
+    const changedFields: string[] = [];
+    if (name !== String((existing as any).name || '')) changedFields.push('name');
+    if (payload.pinCode) changedFields.push('pinCode');
+    const phoneChanged = payload.phone !== undefined && !phoneIdentifiersMatch(existing.phone, payload.phone || '');
+    if (phoneChanged) changedFields.push('phone');
+    if (mergedPermissions !== undefined) {
+      const currentPerms = parseRepPermissionsObject(existing.permissions);
+      for (const key of Object.keys(mergedPermissions)) {
+        if (JSON.stringify(mergedPermissions[key]) !== JSON.stringify(currentPerms[key])) {
+          changedFields.push(
+            key === 'can_give_discount' || key === 'can_give_invoice_discount' || key === 'max_discount_percent'
+              ? key
+              : 'permissions',
+          );
+        }
+      }
+    }
+    const branchId = await this.resolveRepBranchId(actor, payload.branchId);
+    if (branchId !== undefined && Number(branchId || 0) !== Number((existing as any).branch_id || 0)) {
+      changedFields.push('branchId');
+    }
+    if (payload.isActive !== undefined && payload.isActive !== (existing as any).is_active)
+      changedFields.push('isActive');
+    const identityChangedFields = changedFields.filter(
+      (field) =>
+        field === 'pinCode' ||
+        field === 'phone' ||
+        field === 'permissions' ||
+        field === 'branchId' ||
+        (REP_DISCOUNT_FLAG_KEYS as readonly string[]).includes(field),
+    );
+    this.assertRepIdentityFieldGate(actor, identityChangedFields);
+    const phoneLinkWarning = phoneChanged
+      ? await this.assertRepPhoneNotDuplicated(actor, payload.phone, id)
+      : undefined;
+
     await this.db
       .updateTable('delivery_representatives')
       .set({
         name,
-        phone: payload.phone || null,
+        // Phone preserved on absence — an omitted phone never wipes
+        // the rep's identity link.
+        phone: payload.phone !== undefined ? payload.phone || null : undefined,
         full_name: payload.fullName !== undefined ? payload.fullName || null : undefined,
         national_id: payload.nationalId !== undefined ? payload.nationalId || null : undefined,
         address: payload.address !== undefined ? payload.address || null : undefined,
@@ -266,6 +442,7 @@ export class DeliveryRepsAdminService {
               ? null
               : Number(payload.maxCashCustodyLimit)
             : undefined,
+        ...(branchId !== undefined ? { branch_id: branchId } : {}),
         ...(mergedPermissions !== undefined ? { permissions: mergedPermissions } : {}),
         ...(mergedMetadata !== undefined ? { metadata: mergedMetadata } : {}),
         updated_at: sql`NOW()`,
@@ -274,8 +451,13 @@ export class DeliveryRepsAdminService {
       .where(this.tenantPredicate(actor))
       .execute();
 
-    await this.audit.log('تعديل مندوب توصيل', `تم تعديل المندوب #${id} بواسطة ${actor.username}`, actor);
-    return this.list(actor);
+    await this.audit.log(
+      'تعديل مندوب توصيل',
+      `تم تعديل المندوب #${id} بواسطة ${actor.username} — الحقول المعدلة: ${changedFields.length ? Array.from(new Set(changedFields)).join('، ') : 'لا تغيير فعلي'}`,
+      actor,
+    );
+    const updated = await this.list(actor);
+    return phoneLinkWarning ? { ...updated, phoneLinkWarning } : updated;
   }
 
   async remove(id: number, actor: AuthContext): Promise<Record<string, unknown>> {

@@ -335,13 +335,13 @@ export class WarehouseBinsService {
     if (query.locationId) {
       dbQuery = dbQuery.where('wb.location_id', '=', query.locationId);
     }
-    // P1-23 branch scope: a branch-restricted user lists only bins on
-    // locations of their branches (branchless locations stay visible,
-    // mirroring assertLocationScope).
+    // P1-23 + Van Package 4 slice B (P1-43): the shared branch
+    // predicate — own branches, central (NULL) only with
+    // canManageBranchStock, zero branches = no bins.
     if (!this.scope().isUnrestrictedBranchScope(auth)) {
       const branchIds = await this.scope().branchScope(auth);
       if (!branchIds.length) return [];
-      dbQuery = dbQuery.where((eb) => eb.or([eb('sl.branch_id', 'in', branchIds), eb('sl.branch_id', 'is', null)]));
+      dbQuery = dbQuery.where(this.scope().branchPredicate(auth, branchIds, 'sl.branch_id'));
     }
 
     if (query.search && query.search.trim()) {
@@ -544,7 +544,7 @@ export class WarehouseBinsService {
       // branches reads as not found, never as another branch's stock.
       if (!this.scope().isUnrestrictedBranchScope(auth)) {
         const branchIds = await this.scope().branchScope(auth);
-        if (!branchIds.length || (bin.locationBranchId != null && !branchIds.includes(Number(bin.locationBranchId)))) {
+        if (!this.scope().branchVisible(auth, branchIds, bin.locationBranchId)) {
           throw new NotFoundException(`لم يتم العثور على رف أو صنف يطابق الباركود: ${query}`);
         }
       }

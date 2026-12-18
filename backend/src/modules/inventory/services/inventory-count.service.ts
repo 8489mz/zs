@@ -104,8 +104,12 @@ export class InventoryCountService {
       .where(this.tenantPredicate(auth, 'm'))
       .where((eb) => eb.or([eb('st.status', 'is', null), eb('st.status', '!=', 'cancelled')]));
 
-    if (branchScope.length > 0) {
-      qb = qb.where((eb) => eb.or([eb('m.branch_id', 'in', branchScope), eb('m.branch_id', 'is', null)]));
+    // Van Package 4 slice B (P1-44): the shared branch predicate
+    // ALWAYS applies for a restricted user — zero branches means no
+    // movements (the old `length > 0` guard leaked every movement),
+    // and central (NULL) rows need canManageBranchStock.
+    if (!this.scope.isUnrestrictedBranchScope(auth)) {
+      qb = qb.where(this.scope.branchPredicate(auth, branchScope, 'm.branch_id'));
     }
     if (type !== 'all') {
       qb = qb.where('m.movement_type', '=', type);
@@ -197,12 +201,7 @@ export class InventoryCountService {
     const filter = String(query.filter || query.view || 'all').toLowerCase();
     const normalizedSearch = normalizeArabicSearch(search);
     const scopeIds = await this.scope.branchScope(auth);
-    const unrestricted = this.scope.isUnrestrictedBranchScope(auth);
-    const scopePredicate = unrestricted
-      ? sql<boolean>`true`
-      : scopeIds.length === 0
-        ? sql<boolean>`false`
-        : sql<boolean>`(s.branch_id IS NULL OR s.branch_id = ANY(${scopeIds}))`;
+    const scopePredicate = this.scope.branchPredicate(auth, scopeIds, 's.branch_id');
     const filterPredicate = filter === 'all'
       ? null
       : filter === 'draft'
@@ -785,6 +784,11 @@ export class InventoryCountService {
       .leftJoin('users as u', (join) => join.onRef('u.id', '=', 'd.created_by').onRef('u.tenant_id', '=', 'd.tenant_id'))
       .leftJoin('users as au', (join) => join.on(sql<boolean>`au.id = NULLIF(to_jsonb(d)->>'approved_by', '')::bigint`).onRef('au.tenant_id', '=', 'd.tenant_id'))
       .where(this.tenantPredicate(auth, 'd'));
+    if (!this.scope.isUnrestrictedBranchScope(auth)) {
+      baseQuery = baseQuery.where(
+        this.scope.branchPredicate(auth, await this.scope.branchScope(auth), 'd.branch_id'),
+      );
+    }
 
     if (search) {
       const normalizedSearch = normalizeArabicSearch(search);

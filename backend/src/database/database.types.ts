@@ -803,6 +803,8 @@ export interface DeliveryRepresentativeTable {
   rep_type?: 'freelance' | 'store_fleet' | 'delivery' | 'van' | 'both' | string | null;
   is_van_rep?: boolean;
   van_location_id?: number | null;
+  // Migration 2040000000364 (Pack 4): the rep's home branch.
+  branch_id?: number | null;
   is_active: boolean;
   max_cash_custody_limit?: ColumnType<number | null, number | null | undefined, number | null | undefined>;
   employee_id?: number | null;
@@ -3716,6 +3718,11 @@ export interface SalesOrderTable {
   sale_id: number | null;
   quotation_id: number | null;
   rep_id?: number | null;
+  // Migration 2040000000364 (Pack 4 pre-sales lifecycle).
+  load_requisition_id?: number | null;
+  assigned_rep_id?: number | null;
+  delivered_at?: ColumnType<Date | string | null, Date | string | null | undefined, Date | string | null | undefined>;
+  actual_payment_method?: string | null;
   warehouse_location_id?: number | null;
   order_source?: ColumnType<string, string | undefined, string | undefined>;
   payment_terms?: ColumnType<string, string | undefined, string | undefined>;
@@ -3740,6 +3747,8 @@ export interface SalesOrderItemTable {
   quantity: ColumnType<number | string, number | string | undefined, number | string | undefined>;
   reserved_quantity: ColumnType<number | string, number | string | undefined, number | string | undefined>;
   delivered_quantity: ColumnType<number | string, number | string | undefined, number | string | undefined>;
+  // Migration 2040000000364 (Pack 4): door-rejected qty, sold unit.
+  rejected_quantity?: ColumnType<number | string, number | string | undefined, number | string | undefined>;
   unit_price: ColumnType<number | string, number | string | undefined, number | string | undefined>;
   consumer_price?: ColumnType<number | string | null, number | string | null | undefined, number | string | null | undefined>;
   pricing_tier_type?: ColumnType<string | null, string | null | undefined, string | null | undefined>;

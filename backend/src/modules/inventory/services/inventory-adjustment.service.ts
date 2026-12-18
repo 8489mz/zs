@@ -79,6 +79,22 @@ export class InventoryAdjustmentService {
       throw new AppError('المخزن مطلوب عند تحديد الفرع للتسوية', 'LOCATION_REQUIRED_FOR_BRANCH', 400);
     }
     const effectiveBranchId = location ? location.branchId : (payload.branchId ?? null);
+    if (!location) {
+      // Van Package 4 slice B (P1-45): a no-location adjustment writes
+      // the CENTRAL (branch NULL) pool — it is scope-checked like any
+      // central location: a restricted user needs branches plus the
+      // canManageBranchStock central permission, and a zero-branch
+      // restricted user cannot adjust at all. Previously omitting the
+      // location skipped assertLocationScope entirely.
+      const branchIds = await this.scopeService.branchScope(auth);
+      if (!this.scopeService.branchVisible(auth, branchIds, null)) {
+        throw new AppError(
+          'تسوية المخزون بدون تحديد مخزن تكتب في النطاق المركزي وتتطلب صلاحية إدارة مخزون الفروع (canManageBranchStock) مع فرع مسند',
+          'LOCATION_SCOPE_FORBIDDEN',
+          403,
+        );
+      }
+    }
 
     const finalResponse = await this.tx.runInTransaction(this.db, async (trx) => {
       const requestedQty = Number(payload.qty);

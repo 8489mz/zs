@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { systemAlert } from '@/shared/components/system-alert';
 import { deliveryRepsApi, type DeliveryRep, type UpsertDeliveryRepPayload } from '@/shared/api/delivery-reps.api';
+import { settingsApi } from '@/shared/api/settings.api';
 import { XIcon, TruckIcon, LayersIcon, PackageIcon, CheckShieldIcon } from '@/shared/components/icons/AppIcons';
 
 export interface UpsertDeliveryRepModalProps {
@@ -35,6 +36,13 @@ export function UpsertDeliveryRepModal({
   });
   const fleetVehicles = vehiclesQuery.data || [];
 
+  const branchesQuery = useQuery({
+    queryKey: ['branches-list'],
+    queryFn: settingsApi.branches,
+    enabled: open,
+  });
+  const branches = branchesQuery.data || [];
+
   const [nameInput, setNameInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [pinCodeInput, setPinCodeInput] = useState('');
@@ -44,6 +52,7 @@ export function UpsertDeliveryRepModal({
   const [addressInput, setAddressInput] = useState('');
   const [vehiclePlateInput, setVehiclePlateInput] = useState('');
   const [isActiveInput, setIsActiveInput] = useState<boolean>(true);
+  const [branchIdInput, setBranchIdInput] = useState<string>('');
 
   // Field Rep Permissions & Governance
   const [canEditRoutes, setCanEditRoutes] = useState<boolean>(false);
@@ -69,6 +78,7 @@ export function UpsertDeliveryRepModal({
         setAddressInput(rep.address || '');
         setVehiclePlateInput(rep.vehicle_plate || '');
         setIsActiveInput(rep.is_active !== false);
+        setBranchIdInput(rep.branch_id != null ? String(rep.branch_id) : '');
         const currentType = (rep.rep_type as 'delivery' | 'van' | 'both') || (rep.is_van_rep ? 'van' : 'delivery');
         setRepTypeInput(currentType);
 
@@ -90,6 +100,7 @@ export function UpsertDeliveryRepModal({
         setAddressInput('');
         setVehiclePlateInput('');
         setIsActiveInput(true);
+        setBranchIdInput('');
 
         setCanEditRoutes(false);
         setCanAddCustomers(true);
@@ -172,6 +183,7 @@ export function UpsertDeliveryRepModal({
       address: addressInput.trim() || undefined,
       vehiclePlate: vehiclePlateInput.trim() || undefined,
       isActive: isActiveInput,
+      branchId: branchIdInput ? Number(branchIdInput) : null,
       permissions: {
         can_edit_routes: canEditRoutes,
         can_add_customers: canAddCustomers,
@@ -593,6 +605,21 @@ export function UpsertDeliveryRepModal({
                   />
                 </div>
               )}
+            </div>
+
+            {/* 4b. Home branch (van load scope) */}
+            <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '10px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#475569' }}>
+                فرع المندوب (يحدد مخزن التحميل)
+              </label>
+              <CustomSelect
+                options={[
+                  { value: '', label: '— بدون فرع (مركزي) —' },
+                  ...branches.map((b: any) => ({ value: String(b.id), label: b.name || String(b.id) })),
+                ]}
+                value={branchIdInput}
+                onChange={(val) => setBranchIdInput(val)}
+              />
             </div>
 
             {/* 5. Field Rep Permissions & Governance */}

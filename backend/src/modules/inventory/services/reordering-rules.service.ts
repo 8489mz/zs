@@ -6,6 +6,8 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AuditService } from '../../../core/audit/audit.service';
+import { AppError } from '../../../common/errors/app-error';
+import { InventoryScopeService } from './inventory-scope.service';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { normalizeArabicSearch } from '../../../common/utils/arabic-search.util';
@@ -34,10 +36,96 @@ const REORDER_INCOMING_STATUSES: string[] = ['pending_approval', 'confirmed', 'p
 
 @Injectable()
 export class ReorderingRulesService {
+  private readonly scopeService: InventoryScopeService;
+
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly audit: AuditService,
-  ) {}
+  ) {
+    this.scopeService = new InventoryScopeService(db);
+  }
+
+  /**
+   * Van Package 4 slice B (P1-47): tenant-scoped FK validation plus
+   * branch scope for a rule write. Product / warehouse / branch /
+   * supplier ids from another tenant refuse naming the field; a
+   * warehouse pinned to a different branch than the rule refuses; a
+   * restricted actor cannot write a rule for a branch (or the
+   * central scope) he does not hold.
+   */
+  private async assertRuleReferences(
+    auth: AuthContext,
+    refs: {
+      productId?: number;
+      warehouseId?: number | null;
+      branchId?: number | null;
+      preferredSupplierId?: number | null;
+    },
+  ): Promise<void> {
+    const scope = requireTenantScope(auth);
+    const check = async (table: string, id: number | null | undefined, label: string) => {
+      if (id === undefined || id === null) return null;
+      const row = await (this.db as any)
+        .selectFrom(table)
+        .selectAll()
+        .where('id', '=', Number(id))
+        .where('tenant_id', '=', scope.tenantId)
+        .executeTakeFirst();
+      if (!row) {
+        throw new AppError(
+          `${label} رقم #${Number(id)} غير موجود في هذه المنشأة`,
+          'REORDERING_RULE_REFERENCE_INVALID',
+          400,
+        );
+      }
+      return row;
+    };
+    await check('products', refs.productId, 'الصنف');
+    const warehouse = await check('stock_locations', refs.warehouseId, 'المخزن');
+    await check('branches', refs.branchId, 'الفرع');
+    await check('suppliers', refs.preferredSupplierId, 'المورد');
+    if (
+      warehouse &&
+      refs.branchId != null &&
+      warehouse.branch_id != null &&
+      Number(warehouse.branch_id) !== Number(refs.branchId)
+    ) {
+      throw new AppError(
+        'المخزن المختار تابع لفرع آخر غير فرع قاعدة إعادة الطلب',
+        'REORDERING_RULE_BRANCH_MISMATCH',
+        400,
+      );
+    }
+    if (!this.scopeService.isUnrestrictedBranchScope(auth)) {
+      const branchIds = await this.scopeService.branchScope(auth);
+      const ruleBranch = refs.branchId ?? warehouse?.branch_id ?? null;
+      if (!this.scopeService.branchVisible(auth, branchIds, ruleBranch)) {
+        throw new AppError('قاعدة إعادة الطلب خارج نطاق فروعك', 'REORDERING_RULE_BRANCH_FORBIDDEN', 403);
+      }
+    }
+  }
+
+  /** A stored rule outside the actor's branch scope reads as not found. */
+  private async assertStoredRuleInScope(auth: AuthContext, rule: any): Promise<void> {
+    if (this.scopeService.isUnrestrictedBranchScope(auth)) return;
+    const branchIds = await this.scopeService.branchScope(auth);
+    let warehouseBranch: number | null = null;
+    if (rule.warehouse_id) {
+      const warehouse = await this.db
+        .selectFrom('stock_locations')
+        .select(['branch_id'])
+        .where('id', '=', Number(rule.warehouse_id))
+        .where('tenant_id', '=', requireTenantScope(auth).tenantId)
+        .executeTakeFirst();
+      warehouseBranch = warehouse?.branch_id ?? null;
+    }
+    if (
+      !this.scopeService.branchVisible(auth, branchIds, rule.branch_id) ||
+      (rule.warehouse_id && !this.scopeService.branchVisible(auth, branchIds, warehouseBranch))
+    ) {
+      throw new NotFoundException('قاعدة إعادة الطلب غير موجودة');
+    }
+  }
 
   /**
    * Lists all reordering rules enriched with real-time stock levels,
@@ -107,6 +195,19 @@ export class ReorderingRulesService {
         'b.name as branch_name',
       ])
       .where('r.tenant_id', '=', scope.tenantId);
+
+    // Van Package 4 slice B (P1-47): list AND run share this branch
+    // scope — own branches, central only with canManageBranchStock,
+    // zero-branch restricted = no rules. The scheduler's system
+    // actor is admin (unrestricted) and still evaluates everything.
+    if (!this.scopeService.isUnrestrictedBranchScope(auth)) {
+      const branchIds = await this.scopeService.branchScope(auth, executor as Kysely<Database>);
+      baseQuery = baseQuery
+        .where(this.scopeService.branchPredicate(auth, branchIds, 'r.branch_id'))
+        .where(
+          sql<boolean>`(r.warehouse_id IS NULL OR ${this.scopeService.branchPredicate(auth, branchIds, 'loc.branch_id')})`,
+        );
+    }
 
     if (query.warehouseId) {
       baseQuery = baseQuery.where('r.warehouse_id', '=', query.warehouseId);
@@ -280,6 +381,12 @@ export class ReorderingRulesService {
     if (Number(dto.maxQty) < Number(dto.minQty)) {
       throw new BadRequestException('الحد الأقصى للمخزون يجب أن يكون أكبر من أو مساوياً للحد الأدنى');
     }
+    await this.assertRuleReferences(auth, {
+      productId: dto.productId,
+      warehouseId: dto.warehouseId ?? null,
+      branchId: dto.branchId ?? null,
+      preferredSupplierId: dto.preferredSupplierId ?? null,
+    });
 
     const inserted = await this.db
       .insertInto('reordering_rules')
@@ -326,6 +433,13 @@ export class ReorderingRulesService {
     if (!existing) {
       throw new NotFoundException('قاعدة إعادة الطلب غير موجودة');
     }
+    await this.assertStoredRuleInScope(auth, existing);
+    await this.assertRuleReferences(auth, {
+      warehouseId: dto.warehouseId !== undefined ? dto.warehouseId : existing.warehouse_id,
+      branchId: dto.branchId !== undefined ? dto.branchId : existing.branch_id,
+      preferredSupplierId:
+        dto.preferredSupplierId !== undefined ? dto.preferredSupplierId : existing.preferred_supplier_id,
+    });
 
     const minQty = dto.minQty !== undefined ? Number(dto.minQty) : Number(existing.min_qty);
     const maxQty = dto.maxQty !== undefined ? Number(dto.maxQty) : Number(existing.max_qty);
@@ -364,6 +478,16 @@ export class ReorderingRulesService {
    */
   async deleteRule(id: number, auth: AuthContext): Promise<{ ok: boolean }> {
     const scope = requireTenantScope(auth);
+    const existing = await this.db
+      .selectFrom('reordering_rules')
+      .selectAll()
+      .where('id', '=', id)
+      .where('tenant_id', '=', scope.tenantId)
+      .executeTakeFirst();
+    if (!existing) {
+      throw new NotFoundException('قاعدة إعادة الطلب غير موجودة');
+    }
+    await this.assertStoredRuleInScope(auth, existing);
 
     const result = await this.db
       .deleteFrom('reordering_rules')

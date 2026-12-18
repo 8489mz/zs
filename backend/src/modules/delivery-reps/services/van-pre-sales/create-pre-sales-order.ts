@@ -8,7 +8,7 @@ import {
   assertLocationIsSellable,
   loadOperationalSellableStockMap,
 } from '../../../../common/utils/operational-sellable-stock';
-import { sortItemsByProductId } from '../van-common.util';
+import { assertWarehouseInRepScope, listRepUsableWarehouseScope, sortItemsByProductId } from '../van-common.util';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import {
   currencyMoneyDigits,
@@ -24,6 +24,9 @@ import {
 import { resolveVerifiedSaleUnit } from '../../../../common/utils/sale-unit-multiplier.engine';
 import type { CreatePreSalesOrderDto, CreatePreSalesOrderResult } from './van-pre-sales-types';
 import { PRE_SALES_ORDER_SOURCE } from './pre-sales-order-source';
+import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
+import { loadRepPermissions } from '../../../../common/utils/rep-settings.slice';
+import { assertRepRouteForSale } from '../../../../common/utils/rep-route-gate';
 
 export class CreatePreSalesOrderSlice {
   private get anyDb(): any {
@@ -36,6 +39,7 @@ export class CreatePreSalesOrderSlice {
       tenantId: string,
       preferredLocationId?: number,
       productIds?: number[],
+      repId?: number,
     ) => Promise<number | null>,
   ) {}
 
@@ -51,75 +55,46 @@ export class CreatePreSalesOrderSlice {
     if (!payload.items || !payload.items.length) {
       throw new AppError('يجب تحديد صنف واحد على الأقل لحجز الطلبية', 'EMPTY_PRESALE_ITEMS', 400);
     }
+    // Pack 4: a qty <= 0 (or non-finite / bad product) line is an
+    // explicit refusal naming the line, never a silent skip — a
+    // skipped line booked an order the customer never agreed to
+    // while the rep believed it was included.
+    for (const item of payload.items) {
+      const pid = Number(item.productId);
+      const qty = Number(item.qty ?? item.quantity ?? 0);
+      if (!Number.isInteger(pid) || pid <= 0) {
+        throw new AppError(`رقم صنف غير صالح في طلب الحجز: ${item.productId}`, 'INVALID_PRESALE_PRODUCT', 400);
+      }
+      if (!Number.isFinite(qty) || qty <= 0) {
+        throw new AppError(
+          `كمية الصنف رقم #${pid} يجب أن تكون أكبر من صفر (المُدخلة: ${item.qty ?? item.quantity ?? 0})`,
+          'INVALID_PRESALE_QTY',
+          400,
+        );
+      }
+    }
 
-    // Resolve or create customer
-    let customerId: number | null = payload.customerId ? Number(payload.customerId) : null;
-    let customerName = (payload.customerName || '').trim() || 'عميل تجزئة ميداني';
-
-    if (payload.paymentMethod === 'credit' && !customerId && !payload.customerName) {
+    if (payload.paymentMethod === 'credit' && !payload.customerId && !payload.customerName) {
       throw new AppError('الطلبيات الآجلة تتطلب تحديد اسم العميل', 'CREDIT_REQUIRES_CUSTOMER', 400);
     }
 
-    // INV-VAN-PRE-SALES-CUSTOMER-ATTRIBUTION: when the rep picked an
-    // existing customer, resolve the name (and phone/address) from the
-    // tenant-scoped customer row — otherwise the order is stored
-    // under the generic default 'عميل تجزئة ميداني' and no read path
-    // can attribute it (every read selects the denormalized
-    // so.customer_name). The row is authoritative for an existing
-    // customer; the default survives only when no row is found.
-    // Phone/address come from the row only when the payload omits
-    // them.
-    let customerPhone = payload.customerPhone || null;
-    let customerAddress = payload.customerAddress || null;
-    if (customerId) {
-      const byId = await this.anyDb
-        .selectFrom('customers')
-        .select(['id', 'name', 'phone', 'address'])
-        .where('id', '=', customerId)
-        .where('tenant_id', '=', tenantId)
-        .executeTakeFirst();
-      if (byId) {
-        customerName = byId.name;
-        if (!customerPhone) customerPhone = byId.phone || null;
-        if (!customerAddress) customerAddress = byId.address || null;
-      }
-    }
-
-    if (!customerId && payload.customerName?.trim()) {
-      const existing = await this.anyDb
-        .selectFrom('customers')
-        .select(['id', 'name'])
-        .where('name', '=', payload.customerName.trim())
-        .where('tenant_id', '=', tenantId)
-        .executeTakeFirst();
-
-      if (existing) {
-        customerId = Number(existing.id);
-        customerName = existing.name;
-      } else {
-        const [created] = await this.anyDb
-          .insertInto('customers')
-          .values({
-            name: payload.customerName.trim(),
-            phone: payload.customerPhone || null,
-            address: payload.customerAddress || null,
-            is_active: true,
-            tenant_id: tenantId,
-            account_id: accountId,
-          })
-          .returning(['id', 'name'])
-          .execute();
-        customerId = Number(created.id);
-        customerName = created.name;
-      }
-    }
-
-    // Resolve warehouse location consistently using smart resolution
+    // Pack 4: the booking warehouse is inside the rep's usable scope
+    // (the same evidence scope the catalog read enforces). An explicit
+    // warehouse outside it is refused; with none named, the rep's most
+    // recent load source wins, else the smart resolver's pick must
+    // still pass the scope assert. A rep with no load history yet is
+    // not refused (bootstrap, same rule as the catalog).
+    const scope = await listRepUsableWarehouseScope(this.anyDb, tenantId, repId);
     const productIdsForLookup = payload.items.map((it: any) => Number(it.productId)).filter((id: number) => id > 0);
     let warehouseLocId = payload.warehouseLocationId ? Number(payload.warehouseLocationId) : 0;
-    if (!warehouseLocId) {
-      const resolved = await this.resolveDefaultWarehouseLocationId(tenantId, undefined, productIdsForLookup);
+    if (warehouseLocId > 0) {
+      assertWarehouseInRepScope(scope, warehouseLocId);
+    } else if (scope.hasLoadHistory && scope.mostRecentSourceWarehouseId) {
+      warehouseLocId = scope.mostRecentSourceWarehouseId;
+    } else {
+      const resolved = await this.resolveDefaultWarehouseLocationId(tenantId, undefined, productIdsForLookup, repId);
       if (resolved) warehouseLocId = resolved;
+      if (warehouseLocId > 0) assertWarehouseInRepScope(scope, warehouseLocId);
     }
 
     let orderId = 0;
@@ -129,10 +104,84 @@ export class CreatePreSalesOrderSlice {
     let totalDiscountAmount = 0;
 
     await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx;
+      const trxAny: any = trx;
       // Book digits resolved once on THIS transaction handle (D4):
       // every derived pre-sale price/total below rounds at book digits.
       const moneyDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
+
+      // Pack 4: the customer resolve/auto-create runs INSIDE the order
+      // transaction, so a failed booking (stock, pricing, reservation)
+      // rolls the auto-created customer back with it instead of
+      // leaving an orphan customer row for an order that never
+      // existed. All reads/writes here use the transaction handle.
+      let customerId: number | null = payload.customerId ? Number(payload.customerId) : null;
+      let customerName = (payload.customerName || '').trim() || 'عميل تجزئة ميداني';
+      let customerPhone = payload.customerPhone || null;
+      let customerAddress = payload.customerAddress || null;
+      if (customerId) {
+        const byId = await trxAny
+          .selectFrom('customers')
+          .select(['id', 'name', 'phone', 'address'])
+          .where('id', '=', customerId)
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst();
+        // Van Package 4 slice B (P1-08): an unknown/foreign customerId
+        // refuses instead of booking against a phantom id, and a
+        // customer assigned to another rep is not bookable here (no
+        // PIN channel on pre-sales; assignment is a supervisor act).
+        // Booking never auto-appends this rep to the assignment.
+        if (!byId) {
+          throw new AppError('العميل غير موجود في هذه المنشأة', 'CUSTOMER_NOT_FOUND', 404);
+        }
+        await assertRepRouteForSale(trxAny, tenantId, repId, customerId);
+        customerName = byId.name;
+        if (!customerPhone) customerPhone = byId.phone || null;
+        if (!customerAddress) customerAddress = byId.address || null;
+      }
+      if (!customerId && payload.customerName?.trim()) {
+        // Shared tenant-scoped match: phone-normalized first, then name.
+        const existing = await findTenantCustomerByPhoneOrName(trxAny, tenantId, {
+          phone: payload.customerPhone,
+          name: payload.customerName.trim(),
+        });
+        if (existing) {
+          await assertRepRouteForSale(trxAny, tenantId, repId, Number(existing.id));
+          customerId = Number(existing.id);
+          customerName = existing.name;
+        } else {
+          // Auto-create is customer creation: can_add_customers gates
+          // it (flag + rep identity; no PIN for a new customer).
+          const repFlags = await loadRepPermissions(trxAny, tenantId, repId);
+          if (!repFlags.can_add_customers) {
+            throw new AppError(
+              'صلاحية إنشاء العملاء (can_add_customers) مغلقة لهذا المندوب، فلا يمكنه إنشاء عميل جديد',
+              'REP_CANNOT_ADD_CUSTOMERS',
+              403,
+            );
+          }
+          const [created] = await trxAny
+            .insertInto('customers')
+            .values({
+              name: payload.customerName.trim(),
+              phone: payload.customerPhone || null,
+              address: payload.customerAddress || null,
+              customer_type: 'cash',
+              credit_limit: 0,
+              metadata: JSON.stringify({
+                assigned_rep_id: Number(repId),
+                assigned_rep_ids: [Number(repId)],
+                created_by_rep_id: Number(repId),
+              }),
+              is_active: true,
+              tenant_id: tenantId,
+              account_id: accountId,
+            })
+            .returning(['id', 'name'])
+            .execute();
+          customerId = Number(created.id);
+          customerName = created.name;
+        }
+      }
       if (warehouseLocId > 0) {
         await assertLocationIsSellable(trx, tenantId, warehouseLocId);
       }
@@ -180,10 +229,9 @@ export class CreatePreSalesOrderSlice {
       for (const item of sortedItems) {
         const pid = Number(item.productId);
         const qty = Number(item.qty ?? item.quantity ?? 0);
-        if (!Number.isFinite(qty)) {
-          throw new AppError(`كمية غير صالحة للصنف رقم #${pid}`, 'INVALID_PRESALE_QTY', 400);
+        if (!Number.isFinite(qty) || qty <= 0) {
+          throw new AppError(`كمية الصنف رقم #${pid} يجب أن تكون أكبر من صفر`, 'INVALID_PRESALE_QTY', 400);
         }
-        if (qty <= 0) continue;
 
         // Canonical Lock: Lock product row first
         const prod = await trxAny
@@ -191,7 +239,6 @@ export class CreatePreSalesOrderSlice {
           .select([
             'id',
             'name',
-            'cost_price',
             'retail_price',
             'wholesale_price',
             'credit_price',
@@ -253,7 +300,12 @@ export class CreatePreSalesOrderSlice {
         // When cash: grant cash discount equal to difference between list/credit price and cash price
         const cashDiscountPerUnit = isCredit ? 0 : Math.max(0, roundMoney(listPrice - cashBasePrice, moneyDigits));
 
-        let unitPrice = isCredit ? listPrice : item.unitPrice ? Number(item.unitPrice) : cashBasePrice;
+        // Pack 4 server-only pricing: a client-sent unitPrice is
+        // ignored entirely. Cash = retail x verified multiplier,
+        // credit = the credit/list baseline, then the server offer
+        // below — the calculate-item-price semantics, computed here
+        // from the locked product row, never from the request.
+        let unitPrice = isCredit ? listPrice : cashBasePrice;
         let pricingTierType: 'cash' | 'credit' | 'offer' = isCredit ? 'credit' : 'cash';
         let unitOfferSavings = 0;
 
@@ -267,7 +319,7 @@ export class CreatePreSalesOrderSlice {
           .filter((off) => totalBaseQty >= getMinQty(off))
           .sort((a, b) => getMinQty(b) - getMinQty(a))[0];
 
-        if (matchingOffer && !item.unitPrice) {
+        if (matchingOffer) {
           const offerVal = Number(matchingOffer.value || 0);
           if (matchingOffer.offer_type === 'percent' && offerVal > 0) {
             unitPrice = Math.max(0, roundMoney(unitPrice * (1 - offerVal / 100), moneyDigits));
@@ -285,7 +337,7 @@ export class CreatePreSalesOrderSlice {
             const minQ = Math.max(1, Number(matchingOffer.min_qty || 1));
             const bundles = Math.floor(qty / minQ);
             const rem = qty % minQ;
-            const bundleTotal = bundles * offerVal + rem * listPrice;
+            const bundleTotal = bundles * offerVal + rem * unitPrice;
             unitPrice = roundMoney(bundleTotal / qty, moneyDigits);
             pricingTierType = 'offer';
             unitOfferSavings = Math.max(0, roundMoney(listPrice - unitPrice, moneyDigits));
@@ -301,8 +353,8 @@ export class CreatePreSalesOrderSlice {
               const fullCycles = Math.floor(qty / cycle);
               const rem = qty % cycle;
               const freeUnits = fullCycles * getQ + Math.max(0, rem - buyQ);
-              const discAmt = freeUnits * listPrice * (discPct / 100);
-              const netTot = Math.max(0, qty * listPrice - discAmt);
+              const discAmt = freeUnits * unitPrice * (discPct / 100);
+              const netTot = Math.max(0, qty * unitPrice - discAmt);
               unitPrice = roundMoney(netTot / qty, moneyDigits);
               pricingTierType = 'offer';
               unitOfferSavings = Math.max(0, roundMoney(listPrice - unitPrice, moneyDigits));

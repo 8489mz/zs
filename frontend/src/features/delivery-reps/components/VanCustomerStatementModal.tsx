@@ -12,6 +12,7 @@ import {
 import { toast } from '@/shared/components/system-alert';
 import { cleanWhatsAppPhone } from '@/lib/whatsapp';
 import { vanSalesApi } from '../api/van-sales.api';
+import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
 
 export interface VanCustomerStatementModalProps {
   open: boolean;
@@ -60,6 +61,7 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
 
   const handlePrintThermal = () => {
     if (!data) return;
+    const widthMm = resolveThermalPrinterWidthMm();
     const now = new Date();
     const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
     const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
@@ -71,7 +73,7 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
         <meta charset="utf-8">
         <title>كشف حساب عميل ميداني - ${data.customer.name}</title>
         <style>
-          @page { size: 80mm auto; margin: 2mm; }
+          @page { size: ${widthMm}mm auto; margin: 2mm; }
           body { font-family: 'Courier New', monospace, sans-serif; font-size: 11px; margin: 0; padding: 4px; color: #000; }
           .header { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px; }
           .title { font-size: 14px; font-weight: bold; margin: 2px 0; }
@@ -172,7 +174,7 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
         printWin.print();
         printWin.close();
       }, 250);
-      toast.success('تم إرسال كشف الحساب لطابعة الإيصالات الحرارية (80 مم)');
+      toast.success(`تم إرسال كشف الحساب لطابعة الإيصالات الحرارية (${widthMm} مم)`);
     }
   };
 
@@ -368,7 +370,7 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
             }}
           >
             <PrinterIcon size={14} color="#ffffff" style={{ flexShrink: 0 }} />
-            <span>{t('delivery_reps.van_customer_statement_modal.s6', "طباعة (80 مم)")}</span>
+            <span>{t('delivery_reps.van_customer_statement_modal.s6', "طباعة (80 مم)").replace('80', String(resolveThermalPrinterWidthMm()))}</span>
           </button>
         </div>
       }

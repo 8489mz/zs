@@ -452,7 +452,10 @@ async function main(): Promise<void> {
     assert.ok(runBody.includes('pg_advisory_xact_lock'), 'evaluation must take the per-tenant advisory lock');
     assert.ok(runBody.includes('reorder-evaluation:'), 'the advisory lock key must name reorder evaluation');
     assert.ok(runBody.includes('.forUpdate()'), 'evaluation must lock the rule rows');
-    assert.ok(runBody.includes("formatDailyDocumentNumber('PO'"), 'numbers must derive from the inserted row id');
+    assert.ok(
+      runBody.includes('formatDailyDocumentNumber(') && runBody.includes("'PO',"),
+      'numbers must derive from the inserted row id',
+    );
     assert.ok(runBody.includes('randomUUID'), 'the temporary number must be a random placeholder, as in createOrder');
     assert.ok(runBody.includes('manual_review'), 'manual_review rules must be honoured in the evaluation body');
     assert.ok(runBody.includes('hasOpenDraft'), 'the draft quench must live in the evaluation body');

@@ -6,6 +6,8 @@ import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
 
 export interface PreSalesOrderDetailsProps {
+  approveMutation: { isPending: boolean };
+  rejectMutation: { isPending: boolean };
   convertInvoiceMutation: { isPending: boolean };
   getStatusBadge: (status: string) => ReactNode;
   handleApprove: (order: PreSalesOrderRecord) => Promise<void>;
@@ -21,6 +23,8 @@ export interface PreSalesOrderDetailsProps {
 }
 
 export function PreSalesOrderDetails({
+  approveMutation,
+  rejectMutation,
   convertInvoiceMutation,
   getStatusBadge,
   handleApprove,
@@ -35,6 +39,7 @@ export function PreSalesOrderDetails({
   setShowConsolidateDialog,
 }: PreSalesOrderDetailsProps) {
   const { t } = useTranslation();
+  const isApproveOrRejectPending = approveMutation.isPending || rejectMutation.isPending;
   return (
     <StandardDialog
       open={true}
@@ -52,14 +57,22 @@ export function PreSalesOrderDetails({
               <div style={{ display: 'inline-flex', gap: '8px' }}>
                 <Button
                   variant="secondary"
-                  onClick={() => openRejectDialog(inspectedOrder.id)}
+                  disabled={isApproveOrRejectPending}
+                  onClick={() => {
+                    if (isApproveOrRejectPending) return;
+                    openRejectDialog(inspectedOrder.id);
+                  }}
                   style={{ color: '#b91c1c', borderColor: '#fca5a5', fontWeight: 700, fontSize: '12px' }}
                 >
                   {t('delivery_reps.van_pre_sales_admin_tab.s43', "رفض الطلبية")}
                 </Button>
                 <Button
                   variant="primary"
-                  onClick={() => handleApprove(inspectedOrder)}
+                  disabled={isApproveOrRejectPending}
+                  onClick={() => {
+                    if (isApproveOrRejectPending) return;
+                    void handleApprove(inspectedOrder);
+                  }}
                   style={{ backgroundColor: '#15803d', color: '#fff', fontWeight: 800, fontSize: '12px' }}
                 >
                   {t('delivery_reps.van_pre_sales_admin_tab.s44', "اعتماد الطلبية الآن")}

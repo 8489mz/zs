@@ -176,6 +176,7 @@ export class VanTripLifecycleService {
       externalTrx?: any;
       /** Load requisition driving this dispatch, when dispatched from a permit. */
       requisitionId?: number;
+      executingUserId?: number;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
     return this.tripOpenLoadService.openTripAndLoad(repId, tenantId, accountId, payload);
@@ -193,6 +194,7 @@ export class VanTripLifecycleService {
       externalTrx?: any;
       /** Load requisition driving this reload; keys its journal + movements. */
       requisitionId?: number;
+      executingUserId?: number;
     },
   ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
     return this.tripOpenLoadService.loadSupplementaryStockToActiveTrip(repId, tenantId, accountId, tripId, payload);

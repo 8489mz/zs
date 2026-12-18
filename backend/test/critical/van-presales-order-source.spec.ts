@@ -37,7 +37,7 @@ import { VanPreSalesService } from '../../src/modules/delivery-reps/services/van
  * - Case 1: an approved 'pre_sales_rep' order converts (sale 77,
  *   order 'converted', sale_id linked, reservation cleared).
  * - Case 2: approved 'pre_sales_rep' orders consolidate (requisition
- *   pending VL-*, source orders 'converted').
+ *   pending VL-*, source orders 'allocated_for_load' since Pack 4).
  * - Case 3: a standard-source order ('standard') is still rejected
  *   by convert (ORDER_NOT_FOUND) and by consolidate
  *   (ORDERS_NOT_FOUND) — the fix opens the real source, not every
@@ -69,9 +69,9 @@ async function makeDb(): Promise<{ db: Kysely<Database> }> {
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, full_name text, is_active boolean);
-    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, rep_id bigint, branch_id bigint, warehouse_location_id bigint, order_source text, payment_terms text, subtotal numeric, discount_amount numeric, tax_amount numeric, total_amount numeric, status text, notes text, delivery_date timestamptz, created_by bigint, sale_id bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, rep_id bigint, branch_id bigint, warehouse_location_id bigint, order_source text, payment_terms text, subtotal numeric, discount_amount numeric, tax_amount numeric, total_amount numeric, status text, notes text, delivery_date timestamptz, created_by bigint, sale_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, sales_order_id bigint, product_id bigint, product_name text, unit_name text, quantity numeric, reserved_quantity numeric, delivered_quantity numeric, unit_multiplier numeric, unit_price numeric, discount numeric, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, notes text, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
   `);
   return { db };
 }
@@ -191,8 +191,8 @@ async function main(): Promise<void> {
       assert.equal(res.ok, true, 'consolidate succeeds for real pre-sales orders');
       assert.equal(res.consolidatedOrdersCount, 2, 'both orders consolidated');
       assert.ok(String(res.docNo).startsWith('VL-'), `docNo is a VL number, got ${res.docNo}`);
-      assert.equal((await orderRow(db, 102)).status, 'converted', 'first order converted');
-      assert.equal((await orderRow(db, 103)).status, 'converted', 'second order converted');
+      assert.equal((await orderRow(db, 102)).status, 'allocated_for_load', 'first order allocated for load (Pack 4)');
+      assert.equal((await orderRow(db, 103)).status, 'allocated_for_load', 'second order allocated for load (Pack 4)');
       console.log('case 2 passed: approved pre_sales_rep orders consolidate to a VL requisition');
     } finally {
       await db.destroy();

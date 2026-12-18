@@ -34,6 +34,11 @@ export class VanSalesDriverPreSalesSlice {
     });
   }
 
+  async deliverPreSalesOrder(authHeader: string, id: number, body: any) {
+    const driver = await this.verifyDriver(authHeader);
+    return this.vanPreSalesService.deliverPreSalesOrder(driver.repId, driver.tenantId, driver.accountId, id, body);
+  }
+
   async getMyPreSalesOrderDetails(authHeader: string, id: number) {
     const driver = await this.verifyDriver(authHeader);
     return this.vanPreSalesService.getPreSalesOrderDetails(id, driver.tenantId, driver.repId);

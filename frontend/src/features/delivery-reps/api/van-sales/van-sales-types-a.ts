@@ -85,10 +85,7 @@ export interface PreSalesCatalogItem {
   supplierId?: number | null;
   supplierName?: string | null;
   packagingUnit?: { name: string; multiplier: number } | null;
-  costPrice: number;
   retailPrice: number;
-  creditPrice?: number | null;
-  consumerPrice?: number | null;
   warehouseStock: number;
   warehouseReserved: number;
   warehouseAvailable: number;

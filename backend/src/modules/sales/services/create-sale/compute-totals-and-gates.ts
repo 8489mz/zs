@@ -318,7 +318,10 @@ export class ComputeTotalsAndGatesService {
       (declaredLegs.length === 0
         ? fallbackChannel === 'cash'
         : declaredLegs.every((entry) => entry.paymentChannel === 'cash'));
-    const tenantCashDiscountPercent = isImmediateCashSale ? await getCashDiscountPercent(trx, scope.tenantId) : 0;
+    const tenantCashDiscountPercent =
+      isImmediateCashSale && approvedTerms?.suppressSystemCashDiscount !== true
+        ? await getCashDiscountPercent(trx, scope.tenantId)
+        : 0;
 
     // R5-A (INV-REST-TOTALS-TRUTH-2, R-I53): the POS sends the total
     // it displayed as expectedTotal. The server never trusts it —

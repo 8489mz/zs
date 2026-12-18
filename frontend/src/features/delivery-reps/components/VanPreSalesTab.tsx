@@ -213,6 +213,9 @@ export const VanPreSalesTab: React.FC<VanPreSalesTabProps> = ({
       });
     },
     onSuccess: (res) => {
+      // The review modal stays open while creating and closes only
+      // once the order actually exists; on error it stays for retry.
+      setIsReviewModalOpen(false);
       toast.success(`تم حجز الطلبية رقم #${res.orderNumber} بالمخزن الرئيسي وإرسالها للمشرف للاعتماد!`);
       setCart([]);
       setBookingNotes('');
@@ -227,6 +230,7 @@ export const VanPreSalesTab: React.FC<VanPreSalesTabProps> = ({
   });
 
   const handleConfirmOrder = () => {
+    if (createOrderMutation.isPending) return;
     if (!selectedCustomerId) {
       toast.warning('يرجى اختيار العميل المطلوب حجز الطلبية له أولاً');
       const cartSelect = document.getElementById('cart-customer-select');
@@ -326,9 +330,11 @@ export const VanPreSalesTab: React.FC<VanPreSalesTabProps> = ({
       {/* 6. ORDER PREVIEW & CONFIRMATION MODAL */}
       <VanInvoiceReviewModal
         open={isReviewModalOpen}
-        onClose={() => setIsReviewModalOpen(false)}
+        onClose={() => {
+          if (!createOrderMutation.isPending) setIsReviewModalOpen(false);
+        }}
         onConfirm={() => {
-          setIsReviewModalOpen(false);
+          if (createOrderMutation.isPending) return;
           createOrderMutation.mutate();
         }}
         isSubmitting={createOrderMutation.isPending}
@@ -366,7 +372,9 @@ export const VanPreSalesTab: React.FC<VanPreSalesTabProps> = ({
         visible={activeSubTab === 'new-booking' && cart.length > 0}
         itemCount={cart.length}
         actionText={selectedCustomerId ? t('delivery_reps.van_pre_sales_tab.s92', "تأكيد الحجز") : t('delivery_reps.van_pre_sales_tab.s93', "اختر العميل")}
+        disabled={createOrderMutation.isPending}
         onAction={() => {
+          if (createOrderMutation.isPending) return;
           if (!selectedCustomerId) {
             toast.warning(t('delivery_reps.van_pre_sales_tab.s94', "يرجى اختيار العميل المطلوب حجز الطلبية له أولاً"));
             const el = document.getElementById('cart-customer-select');

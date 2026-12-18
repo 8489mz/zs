@@ -24,15 +24,11 @@ export interface PreSalesCatalogItem {
   warehouseAvailable?: number;
   /** Orders still holding part of the reserved qty (display only — see the helper). */
   reservedHolds?: VanLoadReservedHold[];
-  // INV-REP-SCOPED-DRIVER-READS (M19/D9): the four non-retail prices
-  // are present only on staff reads. A driver call (repId present)
-  // omits them entirely — the driver sees the retail price only, like
-  // getDriverAvailableProducts.
-  costPrice?: number;
+  // Pack 4: the warehouse catalog carries the retail price only, for
+  // every caller. Cost, wholesale, credit and consumer prices are
+  // never selected or returned by this slice; the server prices the
+  // order from the product row at booking time.
   retailPrice: number;
-  creditPrice?: number;
-  consumerPrice?: number;
-  wholesalePrice?: number;
   supplierId?: number | null;
   supplierName?: string | null;
   categoryId?: number | null;
@@ -73,8 +69,10 @@ export interface PreSalesCatalogItem {
  * constructs an order without it — so the boundary must not narrow
  * the service's contract. paymentMethod is the cash/credit union the
  * caller always sends. The per-item qty AND quantity are both
- * accepted (the service reads qty ?? quantity and SKIPS qty <= 0
- * lines, so neither carries a Min).
+ * accepted (the service reads qty ?? quantity and explicitly
+ * rejects qty <= 0 lines, so neither carries a Min). unitPrice is
+ * accepted for wire compatibility and IGNORED: the server prices
+ * every line from the product row and its offers.
  */
 export class PreSalesOrderItemDto {
   @IsInt()
@@ -174,8 +172,45 @@ export type ConsolidatePreSalesOrdersPayload = {
 
 export type ConvertPreSalesOrderPayload = {
   paymentType?: 'cash' | 'credit';
+  /** Alias the admin dialog sends; paymentType wins when both arrive. */
+  paymentMethod?: 'cash' | 'credit';
   paidAmount?: number;
   notes?: string;
+};
+
+export type DeliverPreSalesOrderPayload = {
+  /** Open trip of the assigned rep; resolved from the rep when omitted. */
+  tripId?: number;
+  /** Actual tender at the door, recorded on the order and the sale. */
+  paymentMethod: 'cash' | 'card' | 'instapay' | 'wallet' | 'credit';
+  /** Actual amount paid at the door; defaults to the delivered total (0 on credit). */
+  paidAmount?: number;
+  /**
+   * Per-line door outcome in the order line's sold unit. Omitted =
+   * full delivery of every line. When present, every order line must
+   * be named exactly once (by salesOrderItemId, or productId when the
+   * product appears on one line only) and delivered + rejected must
+   * equal the ordered quantity.
+   */
+  items?: Array<{
+    salesOrderItemId?: number;
+    productId?: number;
+    deliveredQty: number;
+    rejectedQty?: number;
+  }>;
+  notes?: string;
+};
+
+export type DeliverPreSalesOrderResult = {
+  ok: boolean;
+  orderId: number;
+  orderNumber: string;
+  status: 'delivered' | 'partially_delivered' | 'door_rejected';
+  saleId: number | null;
+  docNo: string | null;
+  deliveredTotal: number;
+  paidAmount: number;
+  paymentMethod: string;
 };
 
 export type ListWarehouseCatalogResult = {
@@ -210,6 +245,9 @@ export type ConsolidatePreSalesOrdersResult = {
   totalDistinctItems: number;
   targetRepId: number;
   targetRepName: string;
+  /** One requisition per source warehouse; requisitionId/docNo are the first. */
+  requisitionIds: number[];
+  docNos: string[];
 };
 
 export type ConvertPreSalesOrderResult = {

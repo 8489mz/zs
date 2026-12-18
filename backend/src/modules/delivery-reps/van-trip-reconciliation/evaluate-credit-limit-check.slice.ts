@@ -9,6 +9,15 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
   const creditLimit = roundBookMoney(Number(params.creditLimit) || 0, params.moneyDigits);
   const requestedCreditAmount = roundBookMoney(Number(params.requestedCreditAmount) || 0, params.moneyDigits);
   const projectedBalance = roundBookMoney(currentBalance + requestedCreditAmount, params.moneyDigits);
+  // Van Package 4 slice B (P1-10): the limit overrun is computed ONCE
+  // and reported on EVERY branch. The blocked/overdue branches used
+  // to return exceededAmount 0, so a supervisor PIN for overdue also
+  // silently waived the credit limit and bypassed the rep's
+  // can_sell_over_credit_limit flag gate in the field sale.
+  const exceededAmount =
+    creditLimit > 0 && projectedBalance > creditLimit
+      ? roundBookMoney(projectedBalance - creditLimit, params.moneyDigits)
+      : 0;
 
   if (requestedCreditAmount <= 0) {
     return {
@@ -34,7 +43,7 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
         creditLimit,
         requestedCreditAmount,
         projectedBalance,
-        exceededAmount: 0,
+        exceededAmount,
       };
     }
     const reasonDetail = params.creditBlockReason ? `: ${params.creditBlockReason}` : '';
@@ -46,7 +55,7 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
       creditLimit,
       requestedCreditAmount,
       projectedBalance,
-      exceededAmount: 0,
+      exceededAmount,
     };
   }
 
@@ -64,7 +73,7 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
         creditLimit,
         requestedCreditAmount,
         projectedBalance,
-        exceededAmount: 0,
+        exceededAmount,
       };
     }
     const overdueDays = params.oldestOverdueDays || 0;
@@ -77,7 +86,7 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
       creditLimit,
       requestedCreditAmount,
       projectedBalance,
-      exceededAmount: 0,
+      exceededAmount,
     };
   }
 
@@ -93,8 +102,7 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
   // receives customerType and simply does not refuse on it. A
   // customer with a limit of 0 has no limit to exceed, so the
   // limit check below never fires for him.
-  if (creditLimit > 0 && projectedBalance > creditLimit) {
-    const exceededAmount = roundBookMoney(projectedBalance - creditLimit, params.moneyDigits);
+  if (exceededAmount > 0) {
     if (params.supervisorOverride?.approved) {
       return {
         allowed: true,

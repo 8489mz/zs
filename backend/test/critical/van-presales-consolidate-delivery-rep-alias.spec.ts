@@ -34,7 +34,7 @@ import { VanPreSalesService } from '../../src/modules/delivery-reps/services/van
  * WHAT THIS PINS, driving the REAL consolidatePreSalesOrdersToRequisition:
  * - Case 1: payload `{ orderIds, deliveryRepId: 7 }` consolidates
  *   (no TARGET_REP_REQUIRED) — requisition row rep_id 7, status
- *   'pending', docNo VL-*, source order 'converted'.
+ *   'pending', docNo VL-*, source order 'allocated_for_load' (Pack 4).
  * - Case 2: payload with neither rep field refuses TARGET_REP_REQUIRED.
  * - Case 3 (no regression): `{ orderIds, targetRepId: 7 }` still works.
  * - Case 4: `{ orderIds, deliveryRepId: 999 }` (unknown rep) refuses
@@ -59,9 +59,9 @@ async function makeDb(): Promise<{ db: Kysely<Database> }> {
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, full_name text, is_active boolean);
-    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, rep_id bigint, branch_id bigint, warehouse_location_id bigint, status text, order_source text, payment_terms text, discount_amount numeric, total_amount numeric, sale_id bigint, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, rep_id bigint, branch_id bigint, warehouse_location_id bigint, status text, order_source text, payment_terms text, discount_amount numeric, total_amount numeric, sale_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, tenant_id text, sales_order_id bigint, product_id bigint, product_name text, unit_name text, quantity numeric, reserved_quantity numeric, delivered_quantity numeric, unit_multiplier numeric, unit_price numeric, discount numeric, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, notes text, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
   `);
   return { db };
 }
@@ -153,7 +153,7 @@ async function main(): Promise<void> {
       const req = await requisitionRow(db, res.requisitionId);
       assert.equal(Number(req.repId), 7, 'requisition stored for rep 7');
       assert.equal(req.status, 'pending', 'requisition starts pending');
-      assert.equal(await orderStatus(db, 100), 'converted', 'source order marked converted');
+      assert.equal(await orderStatus(db, 100), 'allocated_for_load', 'source order allocated for load (Pack 4)');
       console.log('case 1 passed: deliveryRepId 7 consolidates, requisition pending');
     } finally {
       await db.destroy();

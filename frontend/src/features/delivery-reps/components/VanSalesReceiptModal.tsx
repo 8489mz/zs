@@ -22,6 +22,7 @@ import {
   listNativeBleScanResults,
   printTestReceiptNative,
   printVanSaleReceiptNative,
+  buildReceiptPrintLines,
   resolveNativeArabicMethod,
   resolveNativePrinterTransport,
   saveNativeArabicMethod,
@@ -62,6 +63,14 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   const [isNativeScanning, setIsNativeScanning] = React.useState(false);
   const [isTestPrinting, setIsTestPrinting] = React.useState(false);
   const bleScanTimerRef = React.useRef<number | null>(null);
+  const [canIosShare, setCanIosShare] = React.useState(false);
+  React.useEffect(() => {
+    let alive = true;
+    import('../utils/ios-thermal-share.util')
+      .then((m) => { if (alive) setCanIosShare(m.canUseIosThermalShare()); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
 
   React.useEffect(() => {
     return () => {
@@ -145,36 +154,39 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
 
   const syncStatus = deriveVanSaleSyncStatus(receipt);
 
+  const buildEscPosReceiptData = () => ({
+        companyName: storeName || 'مبيعات التوزيع',
+    invoiceNo: receipt.docNo || '—',
+    repName: receipt.repName || 'مندوب التوزيع',
+    customerName: receipt.customerName || 'عميل نقدي',
+    customerPhone: receipt.customerPhone,
+    dateStr: receipt.date ? new Date(receipt.date).toLocaleString('ar-EG') : new Date().toLocaleString('ar-EG'),
+    items: (receipt.items || []).map((it: any) => ({
+      name: it.name || it.productName || 'صنف',
+      qty: Number(it.qty || 1),
+      unitPrice: Number(it.unitPrice || 0),
+      lineTotal: Number(it.lineTotal || (it.qty * it.unitPrice) || 0),
+      unitName: it.unitName,
+      isBonus: Boolean(it.isBonus),
+      consumerPrice: it.consumerPrice,
+    })),
+    subtotal: Number(receipt.subtotal || receipt.total || 0),
+    discount: Number(receipt.discount || 0),
+    total: Number(receipt.total || 0),
+    paymentMethod: receipt.paymentMethod || 'cash',
+    // INV-INVOICE-PARITY-BALANCE-BLOCK-1: the ESC/POS bytes carry the
+    // same balance block as the HTML receipt — customerTotalBalance is
+    // the pre-sale balance, paid resolves the same way.
+    paidAmount: receipt.paidAmount ?? receipt.cashPaid,
+    customerTotalBalance: receipt.customerTotalBalance,
+    remainingBalance: receipt.remainingCredit,
+
+  });
+
   const handleBluetoothEscPosPrint = async () => {
     setIsBluetoothPrinting(true);
     try {
-      const receiptData = {
-        companyName: storeName || 'مبيعات التوزيع',
-        invoiceNo: receipt.docNo || '—',
-        repName: receipt.repName || 'مندوب التوزيع',
-        customerName: receipt.customerName || 'عميل نقدي',
-        customerPhone: receipt.customerPhone,
-        dateStr: receipt.date ? new Date(receipt.date).toLocaleString('ar-EG') : new Date().toLocaleString('ar-EG'),
-        items: (receipt.items || []).map((it: any) => ({
-          name: it.name || it.productName || 'صنف',
-          qty: Number(it.qty || 1),
-          unitPrice: Number(it.unitPrice || 0),
-          lineTotal: Number(it.lineTotal || (it.qty * it.unitPrice) || 0),
-          unitName: it.unitName,
-          isBonus: Boolean(it.isBonus),
-          consumerPrice: it.consumerPrice,
-        })),
-        subtotal: Number(receipt.subtotal || receipt.total || 0),
-        discount: Number(receipt.discount || 0),
-        total: Number(receipt.total || 0),
-        paymentMethod: receipt.paymentMethod || 'cash',
-        // INV-INVOICE-PARITY-BALANCE-BLOCK-1: the ESC/POS bytes carry the
-        // same balance block as the HTML receipt — customerTotalBalance is
-        // the pre-sale balance, paid resolves the same way.
-        paidAmount: receipt.paidAmount ?? receipt.cashPaid,
-        customerTotalBalance: receipt.customerTotalBalance,
-        remainingBalance: receipt.remainingCredit,
-      };
+      const receiptData = buildEscPosReceiptData();
 
       // INV-INVOICE-PARITY-CONSUMER-PRICE-1: same setting as the HTML print.
       const showConsumerPrice = getCachedAppSettings()?.printShowConsumerPriceOnReceipt === true;
@@ -206,10 +218,22 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
     }
   };
 
+  const handleIosSharePrint = async () => {
+    try {
+      const m = await import('../utils/ios-thermal-share.util');
+      const showConsumerPrice = getCachedAppSettings()?.printShowConsumerPriceOnReceipt === true;
+      const lines = buildReceiptPrintLines(buildEscPosReceiptData() as any, bluetoothWidth, { showConsumerPrice });
+      await m.shareReceiptPng(lines, bluetoothWidth === '58mm' ? 58 : 80, receipt.docNo || 'receipt', handlePrint);
+    } catch {
+      handlePrint();
+    }
+  };
+
   const handlePrint = () => {
     try {
-      printVanSaleThermalReceipt(receipt, { storeName, widthMm: 80 });
-      toast.success('تم تجهيز وإرسال الإيصال الحراري لطابعة الـ 80 مم');
+      const widthMm = bluetoothWidth === '58mm' ? 58 : 80;
+      printVanSaleThermalReceipt(receipt, { storeName, widthMm });
+      toast.success(`تم تجهيز وإرسال الإيصال الحراري لطابعة الـ ${widthMm} مم`);
     } catch (err: any) {
       toast.error(err?.message || 'تعذر فتح نافذة الطباعة الحرارية');
     }
@@ -307,6 +331,16 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 <PrinterIcon size={14} color="#0369a1" />
                 <span>{isBluetoothPrinting ? t('delivery_reps.van_sales_receipt_modal.s5', "جاري الإرسال...") : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
               </Button>
+              {canIosShare && (
+                <Button
+                  variant="secondary"
+                  onClick={handleIosSharePrint}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: '#7c3aed', color: '#6d28d9', backgroundColor: '#f5f3ff', fontSize: '12px', fontWeight: 700, height: '38px' }}
+                >
+                  <PrinterIcon size={14} color="#6d28d9" />
+                  <span>{`مشاركة للطباعة (${bluetoothWidth})`}</span>
+                </Button>
+              )}
               <Button
                 variant="primary"
                 onClick={handlePrint}
@@ -322,7 +356,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 }}
               >
                 <PrinterIcon size={15} />
-                <span>{t('delivery_reps.van_sales_receipt_modal.s7', "طباعة حرارية (80mm)")}</span>
+                <span>{t('delivery_reps.van_sales_receipt_modal.s7', "طباعة حرارية (80mm)").replace('80', bluetoothWidth === '58mm' ? '58' : '80')}</span>
               </Button>
             </div>
           }

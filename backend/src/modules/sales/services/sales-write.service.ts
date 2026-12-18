@@ -78,6 +78,29 @@ export interface SystemApprovedSaleTerms {
    * resolveOnlineOrderTerms, never from a request.
    */
   approvedModifierPrices?: Record<string, number>;
+  /**
+   * Pack 4 pre-sales: exact per-line approved prices keyed
+   * `${productId}:${unitMultiplier}:${unitPrice}`. A product-keyed
+   * approval cannot represent two frozen lines of one product at
+   * different prices (the second overwrites the first); a line whose
+   * exact key is present at its sent price skips the price-edit gate
+   * the same way. Internal-only, built from stored order rows.
+   */
+  approvedLineUnitPrices?: Record<string, number>;
+  /**
+   * Pack 4 pre-sales: the frozen order price already contains the
+   * cash/offer discount, so the tenant system cashDiscountPercent
+   * must not be applied again on conversion/delivery. Internal-only.
+   */
+  suppressSystemCashDiscount?: boolean;
+  /**
+   * Pack 4 pre-sales delivery: the assigned van rep delivering a
+   * loaded order. Names the rep for trip attribution and cash
+   * custody (the cash sits with the rep until trip settlement, not
+   * in a cashier drawer) without the COD delivery machinery.
+   * Internal-only, set from the stored order's assigned rep.
+   */
+  vanTripDeliveryRepId?: number;
 }
 
 @Injectable()

@@ -17,8 +17,11 @@ import {
 } from './van-load-availability.helper';
 import { findLoadRequisitionByClientTxId } from './van-client-tx-idempotency.helper';
 import {
+  assertVanLoadBranchScope,
   assertVanLoadSourceLocation,
   getDriverWarehouses,
+  resolveDefaultVanLoadWarehouseId,
+  resolveRepBranchId,
   VAN_LOAD_SOURCE_LOCATION_TYPES,
 } from './van-requisitions-driver-warehouses.helper';
 import {
@@ -30,6 +33,7 @@ import {
 import { normalizeLoadItems } from './van-load-packaging.helper';
 import { normalizeSaleUnitName } from '../../../common/utils/sale-unit-multiplier.engine';
 import { getDriverAvailableProducts } from './van-driver-available-products.helper';
+import { unallocatePreSalesOrders } from './van-pre-sales/pre-sales-load-dispatch';
 
 @Injectable()
 export class VanRequisitionsService {
@@ -73,6 +77,8 @@ export class VanRequisitionsService {
       notes?: string;
       allowMultiplePending?: boolean;
       clientTxId?: string;
+      /** Staff user submitting for the rep (admin funnel); binds branch scope for an unbound rep. */
+      executingUserId?: number;
     },
   ) {
     if (!payload.items || !payload.items.length) {
@@ -126,16 +132,9 @@ export class VanRequisitionsService {
     // server numbers only.
     payload = { ...payload, items: await normalizeLoadItems(this.anyDb, tenantId, payload.items) };
 
-    let defaultWhId: number | undefined;
-    const defaultWh = await this.anyDb
-      .selectFrom('stock_locations')
-      .select(['id'])
-      .where('tenant_id', '=', tenantId)
-      .where('is_active', '=', true)
-      .where('location_type', 'in', [...VAN_LOAD_SOURCE_LOCATION_TYPES])
-      .orderBy('id', 'asc')
-      .executeTakeFirst();
-    if (defaultWh) defaultWhId = Number(defaultWh.id);
+    // Branch-aware default: a bound rep defaults to his branch's
+    // warehouse (then central), never another branch's.
+    const defaultWhId = (await resolveDefaultVanLoadWarehouseId(this.anyDb, tenantId, repId)) || undefined;
 
     const explicitSourceId =
       payload.sourceWarehouseId && Number(payload.sourceWarehouseId) > 0 ? Number(payload.sourceWarehouseId) : null;
@@ -151,8 +150,10 @@ export class VanRequisitionsService {
       }
       effectiveSourceIds.add(sourceId);
     }
+    const repBranchId = await resolveRepBranchId(this.anyDb, tenantId, repId);
     for (const sourceId of effectiveSourceIds) {
-      await assertVanLoadSourceLocation(this.anyDb, tenantId, sourceId);
+      const source = await assertVanLoadSourceLocation(this.anyDb, tenantId, sourceId, repBranchId);
+      await assertVanLoadBranchScope(this.anyDb, tenantId, repId, source.branchId, payload.executingUserId);
     }
 
     // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: refuse an impossible qty
@@ -512,10 +513,11 @@ export class VanRequisitionsService {
     approvedItems: { productId: number; qty: number; sourceWarehouseId?: number }[],
     notes?: string,
     sourceWarehouseId?: number,
+    executingUserId?: number,
   ) {
     const req = await this.anyDb
       .selectFrom('van_load_requisitions')
-      .select(['id', 'status', 'account_id', 'source_warehouse_id'])
+      .select(['id', 'status', 'account_id', 'source_warehouse_id', 'rep_id'])
       .where('id', '=', requisitionId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
@@ -543,8 +545,10 @@ export class VanRequisitionsService {
     for (const item of effectiveApprovedItems) {
       if (item.sourceWarehouseId) reviewSourceIds.add(Number(item.sourceWarehouseId));
     }
+    const reviewRepBranchId = await resolveRepBranchId(this.anyDb, tenantId, Number(req.rep_id));
     for (const sourceId of reviewSourceIds) {
-      await assertVanLoadSourceLocation(this.anyDb, tenantId, sourceId);
+      const source = await assertVanLoadSourceLocation(this.anyDb, tenantId, sourceId, reviewRepBranchId);
+      await assertVanLoadBranchScope(this.anyDb, tenantId, Number(req.rep_id), source.branchId, executingUserId);
     }
 
     // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the supervisor cannot
@@ -552,7 +556,40 @@ export class VanRequisitionsService {
     // reads the row's own account and the (possibly new) source
     // warehouse, so a warehouse switch is validated against the new
     // warehouse, not the old one.
-    await this.assertLoadItemsWithinAvailable(this.anyDb, tenantId, req.account_id, effectiveApprovedItems, (it) =>
+    // Pack 4: a consolidated pre-sales permit's goods are held by
+    // its own allocated orders' reservation, which the canonical
+    // available excludes — credit that hold back for this permit
+    // only, or reviewing it would always read as a shortage. Any
+    // quantity above the hold still faces the full gate, and a
+    // warehouse switch away from the reservation's warehouse gets
+    // no credit (the hold lives at the original source).
+    const allocatedCredit = new Map<string, number>();
+    const allocatedRows = await this.anyDb
+      .selectFrom('sales_order_items as soi')
+      .innerJoin('sales_orders as so', 'so.id', 'soi.sales_order_id')
+      .select([
+        'soi.product_id as productId',
+        'soi.reserved_quantity as qty',
+        'so.warehouse_location_id as warehouseId',
+      ])
+      .where('so.tenant_id', '=', tenantId)
+      .where('so.load_requisition_id', '=', requisitionId)
+      .where('so.status', '=', 'allocated_for_load')
+      .where('soi.reserved_quantity', '>', 0)
+      .execute()
+      .catch(() => []);
+    for (const row of allocatedRows || []) {
+      const key = `${Number(row.warehouseId || reviewedSourceId)}:${Number(row.productId)}`;
+      allocatedCredit.set(key, (allocatedCredit.get(key) || 0) + Number(row.qty || 0));
+    }
+    const gateItems = effectiveApprovedItems
+      .map((it) => {
+        const sourceId = Number(it.sourceWarehouseId || reviewedSourceId);
+        const credit = allocatedCredit.get(`${sourceId}:${Number(it.productId)}`) || 0;
+        return { ...it, qty: Math.max(0, Number(it.qty || 0) - credit) };
+      })
+      .filter((it) => it.qty > 0);
+    await this.assertLoadItemsWithinAvailable(this.anyDb, tenantId, req.account_id, gateItems, (it) =>
       Number(it.sourceWarehouseId || reviewedSourceId),
     );
 
@@ -657,18 +694,29 @@ export class VanRequisitionsService {
       throw new AppError('طلب التحميل تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
     }
 
-    await this.anyDb
-      .updateTable('van_load_requisitions')
-      .set({
-        status: 'rejected',
-        rejection_reason: rejectionReason || 'تم الرفض بواسطة المشرف',
-        reviewed_by: reviewedByUserId,
-        reviewed_at: sql`NOW()`,
-        updated_at: sql`NOW()`,
-      })
-      .where('id', '=', requisitionId)
-      .where('tenant_id', '=', tenantId)
-      .execute();
+    await this.db.transaction().execute(async (trx) => {
+      const trxAny = trx as any;
+      const updated = await trxAny
+        .updateTable('van_load_requisitions')
+        .set({
+          status: 'rejected',
+          rejection_reason: rejectionReason || 'تم الرفض بواسطة المشرف',
+          reviewed_by: reviewedByUserId,
+          reviewed_at: sql`NOW()`,
+          updated_at: sql`NOW()`,
+        })
+        .where('id', '=', requisitionId)
+        .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'pending')
+        .returning('id')
+        .execute();
+      if (updated.length !== 1) {
+        throw new AppError('طلب التحميل تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
+      }
+      // Pack 4: allocated pre-sales orders return to 'approved'
+      // with their warehouse reservation intact.
+      await unallocatePreSalesOrders(trxAny, { tenantId, requisitionId });
+    });
 
     return { ok: true, requisitionId, status: 'rejected' };
   }
@@ -688,11 +736,15 @@ export class VanRequisitionsService {
         400,
       );
     }
-    await this.anyDb
-      .deleteFrom('van_load_requisitions')
-      .where('id', '=', requisitionId)
-      .where('tenant_id', '=', tenantId)
-      .execute();
+    await this.db.transaction().execute(async (trx) => {
+      const trxAny = trx as any;
+      await unallocatePreSalesOrders(trxAny, { tenantId, requisitionId });
+      await trxAny
+        .deleteFrom('van_load_requisitions')
+        .where('id', '=', requisitionId)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+    });
     return { ok: true, requisitionId, docNo: req.doc_no };
   }
 
@@ -722,11 +774,15 @@ export class VanRequisitionsService {
     const previousItems =
       typeof req.requested_items === 'string' ? JSON.parse(req.requested_items) : req.requested_items || [];
 
-    await this.anyDb
-      .deleteFrom('van_load_requisitions')
-      .where('id', '=', requisitionId)
-      .where('tenant_id', '=', tenantId)
-      .execute();
+    await this.db.transaction().execute(async (trx) => {
+      const trxAny = trx as any;
+      await unallocatePreSalesOrders(trxAny, { tenantId, requisitionId });
+      await trxAny
+        .deleteFrom('van_load_requisitions')
+        .where('id', '=', requisitionId)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+    });
 
     return {
       ok: true,

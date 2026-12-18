@@ -152,7 +152,7 @@ export class ConvertPreSalesOrderSlice {
         : undefined;
 
     const paymentType: 'cash' | 'credit' =
-      payload?.paymentType || (order.payment_terms === 'credit' ? 'credit' : 'cash');
+      payload?.paymentType || payload?.paymentMethod || (order.payment_terms === 'credit' ? 'credit' : 'cash');
     const totalAmount = Number(order.total_amount || 0);
     const paidAmount =
       payload?.paidAmount !== undefined && payload?.paidAmount !== null
@@ -161,21 +161,48 @@ export class ConvertPreSalesOrderSlice {
           ? totalAmount
           : 0;
 
+    // Pack 4 double-discount fix: the order lines already carry the
+    // NET unit price (list minus cash/offer discount, frozen at
+    // booking) and the order header discount_amount is that same
+    // discount summed. Sending net lines PLUS the header discount
+    // (and the line discounts) subtracted it twice. The conversion
+    // now sends net lines with zero line/header discount, and the
+    // system cashDiscountPercent is suppressed on the sale — the
+    // cash discount is already inside the frozen net price.
+    //
+    // Duplicate product lines: identical product+unit+price lines
+    // merge into one sale line (createSale refuses exact duplicates);
+    // same-product lines at DIFFERENT frozen prices keep both lines
+    // and each is approved by its exact line key, because a
+    // product-keyed approved price would let the second line's price
+    // overwrite the first's approval.
     const approvedUnitPrices: Record<number, number> = {};
-    const saleItems = items.map((item: any) => {
+    const approvedLineUnitPrices: Record<string, number> = {};
+    const mergedByKey = new Map<string, any>();
+    for (const item of items) {
       const pid = Number(item.product_id);
       const unitPrice = Number(item.unit_price || 0);
-      approvedUnitPrices[pid] = unitPrice;
-      return {
-        productId: pid,
-        qty: Number(item.quantity),
-        unitPrice,
-        price: unitPrice,
-        discount: Number(item.discount || 0),
-        unitName: item.unit_name || undefined,
-        priceType: 'wholesale' as const,
-      };
-    });
+      const unitMultiplier = Math.max(0.0001, Number(item.unit_multiplier || 1));
+      const key = `${pid}:${unitMultiplier}:${unitPrice}`;
+      approvedLineUnitPrices[key] = unitPrice;
+      if (!(pid in approvedUnitPrices)) approvedUnitPrices[pid] = unitPrice;
+      const existing = mergedByKey.get(key);
+      if (existing) {
+        existing.qty = Number((existing.qty + Number(item.quantity)).toFixed(4));
+      } else {
+        mergedByKey.set(key, {
+          productId: pid,
+          qty: Number(item.quantity),
+          unitPrice,
+          price: unitPrice,
+          discount: 0,
+          unitName: item.unit_name || undefined,
+          unitMultiplier,
+          priceType: 'wholesale' as const,
+        });
+      }
+    }
+    const saleItems = Array.from(mergedByKey.values());
 
     const salePayload: any = {
       branchId,
@@ -192,7 +219,7 @@ export class ConvertPreSalesOrderSlice {
         .filter(Boolean)
         .join(' — '),
       items: saleItems,
-      discount: Number(order.discount_amount || 0),
+      discount: 0,
       paymentType,
       paymentChannel: paymentType === 'credit' && paidAmount <= 0 ? 'credit' : 'cash',
       paidAmount,
@@ -214,8 +241,10 @@ export class ConvertPreSalesOrderSlice {
         salePayload,
         auth,
         {
-          approvedDiscount: Number(order.discount_amount || 0),
+          approvedDiscount: 0,
           approvedUnitPrices,
+          approvedLineUnitPrices,
+          suppressSystemCashDiscount: true,
         },
         conversionRelease,
       );

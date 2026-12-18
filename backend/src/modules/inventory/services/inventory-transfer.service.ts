@@ -122,12 +122,7 @@ export class InventoryTransferService {
     const filter = String(query.filter || query.view || 'all').toLowerCase();
     const locId = query.locationId ? Number(query.locationId) : null;
     const scopeIds = await this.scope.branchScope(auth, executor);
-    const unrestricted = this.scope.isUnrestrictedBranchScope(auth);
-    const scopePredicate = unrestricted
-      ? sql<boolean>`true`
-      : scopeIds.length === 0
-        ? sql<boolean>`false`
-        : sql<boolean>`(t.from_branch_id IS NULL OR t.from_branch_id = ANY(${scopeIds})) AND (t.to_branch_id IS NULL OR t.to_branch_id = ANY(${scopeIds}))`;
+    const scopePredicate = sql<boolean>`${this.scope.branchPredicate(auth, scopeIds, 't.from_branch_id')} AND ${this.scope.branchPredicate(auth, scopeIds, 't.to_branch_id')}`;
     const locationPredicate = locId === null
       ? null
       : Number.isFinite(locId)

@@ -38,6 +38,11 @@ export class PreSalesOrderReadsSlice {
         'so.supervisor_approved_at as supervisorApprovedAt',
         'so.supervisor_approved_by as supervisorApprovedBy',
         'so.supervisor_rejection_reason as supervisorRejectionReason',
+        'so.load_requisition_id as loadRequisitionId',
+        'so.assigned_rep_id as assignedRepId',
+        'so.delivered_at as deliveredAt',
+        'so.actual_payment_method as actualPaymentMethod',
+        'so.sale_id as saleId',
         'so.notes',
         'so.created_at as createdAt',
       ])
@@ -45,7 +50,10 @@ export class PreSalesOrderReadsSlice {
       .where('so.order_source', '=', PRE_SALES_ORDER_SOURCE);
 
     if (filters?.repId) {
-      qb = qb.where('so.rep_id', '=', Number(filters.repId));
+      // Pack 4: a rep sees orders he booked AND orders allocated to
+      // his van for delivery (the booking rep may differ).
+      const repId = Number(filters.repId);
+      qb = qb.where((eb: any) => eb.or([eb('so.rep_id', '=', repId), eb('so.assigned_rep_id', '=', repId)]));
     }
 
     if (filters?.customerId) {
@@ -127,6 +135,11 @@ export class PreSalesOrderReadsSlice {
         'so.supervisor_approved_at as supervisorApprovedAt',
         'so.supervisor_approved_by as supervisorApprovedBy',
         'so.supervisor_rejection_reason as supervisorRejectionReason',
+        'so.load_requisition_id as loadRequisitionId',
+        'so.assigned_rep_id as assignedRepId',
+        'so.delivered_at as deliveredAt',
+        'so.actual_payment_method as actualPaymentMethod',
+        'so.sale_id as saleId',
         'so.notes',
         'so.delivery_date as deliveryDate',
         'so.created_at as createdAt',
@@ -143,7 +156,7 @@ export class PreSalesOrderReadsSlice {
     // calling repId and may only see orders assigned to that rep. An order
     // with no rep (or another rep) is not the caller's. Staff callers pass
     // no repId and keep the unscoped supervisor view.
-    if (repId != null && Number(order.repId) !== Number(repId)) {
+    if (repId != null && Number(order.repId) !== Number(repId) && Number(order.assignedRepId) !== Number(repId)) {
       throw new AppError('غير مصرح لك بالاطلاع على أمر حجز ميداني لمندوب آخر', 'FORBIDDEN', 403);
     }
 
@@ -157,6 +170,8 @@ export class PreSalesOrderReadsSlice {
         'soi.unit_multiplier as unitMultiplier',
         'soi.quantity',
         'soi.reserved_quantity as reservedQuantity',
+        'soi.delivered_quantity as deliveredQuantity',
+        'soi.rejected_quantity as rejectedQuantity',
         'soi.unit_price as unitPrice',
         'soi.consumer_price as consumerPrice',
         'soi.pricing_tier_type as pricingTierType',
@@ -187,6 +202,8 @@ export class PreSalesOrderReadsSlice {
         id: Number(it.id),
         productId: Number(it.productId),
         quantity: Number(it.quantity || 0),
+        deliveredQuantity: Number(it.deliveredQuantity || 0),
+        rejectedQuantity: Number(it.rejectedQuantity || 0),
         unitMultiplier: Number(it.unitMultiplier || 1),
         unitPrice: Number(it.unitPrice || 0),
         consumerPrice: it.consumerPrice != null ? Number(it.consumerPrice) : null,

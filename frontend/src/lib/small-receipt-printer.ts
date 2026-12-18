@@ -11,7 +11,7 @@ export interface SmallReceiptPrintOptions {
 }
 
 export function getSmallReceiptStyles(options: { widthMm?: number; marginMm?: number; fontSizePx?: number } = {}) {
-  const { widthMm = 58, marginMm = 0, fontSizePx = 10.5 } = options;
+  const { widthMm = 80, marginMm = 0, fontSizePx = 10.5 } = options;
   const effectiveMaxWidth = widthMm > 65 ? Math.min(widthMm, 74) : widthMm;
 
   return `
@@ -72,7 +72,7 @@ export function getSmallReceiptStyles(options: { widthMm?: number; marginMm?: nu
 export function printSmallReceiptDocument(htmlContent: string, options: SmallReceiptPrintOptions = {}) {
   const {
     title = 'إيصال حراري',
-    widthMm = 58,
+    widthMm = 80,
     marginMm = 0,
     fontSizePx = 10.5,
     printDelayMs = 150,

@@ -112,10 +112,7 @@ export class VanSalesService {
   // pushRepShortagesToPayroll for those specs (slice field undefined).
   private stockBatchHelpersInstance?: StockBatchHelpersService;
   private get stockBatchHelpers(): StockBatchHelpersService {
-    if (!this.stockBatchHelpersInstance) {
-      this.stockBatchHelpersInstance = new StockBatchHelpersService(this.db);
-    }
-    return this.stockBatchHelpersInstance;
+    return (this.stockBatchHelpersInstance ??= new StockBatchHelpersService(this.db));
   }
   private authAndPinInstance?: AuthAndPinService;
   private get authAndPin(): AuthAndPinService {
@@ -162,10 +159,7 @@ export class VanSalesService {
   }
   private fleetInstance?: FleetService;
   private get fleet(): FleetService {
-    if (!this.fleetInstance) {
-      this.fleetInstance = new FleetService(this.vanFleetService);
-    }
-    return this.fleetInstance;
+    return (this.fleetInstance ??= new FleetService(this.vanFleetService));
   }
   private requisitionsInstance?: RequisitionsService;
   private get requisitions(): RequisitionsService {
@@ -179,17 +173,11 @@ export class VanSalesService {
   }
   private returnsInstance?: ReturnsService;
   private get returns(): ReturnsService {
-    if (!this.returnsInstance) {
-      this.returnsInstance = new ReturnsService(this.vanReturnsService);
-    }
-    return this.returnsInstance;
+    return (this.returnsInstance ??= new ReturnsService(this.vanReturnsService));
   }
   private targetsInstance?: TargetsService;
   private get targets(): TargetsService {
-    if (!this.targetsInstance) {
-      this.targetsInstance = new TargetsService(this.vanTargetsService);
-    }
-    return this.targetsInstance;
+    return (this.targetsInstance ??= new TargetsService(this.vanTargetsService));
   }
   private transfersInstance?: TransfersService;
   private get transfers(): TransfersService {
@@ -793,8 +781,16 @@ export class VanSalesService {
     approvedItems: { productId: number; qty: number }[],
     notes?: string,
     sourceWarehouseId?: number,
+    executingUserId?: number,
   ) {
-    return this.requisitions.reviewLoadRequisition(tenantId, requisitionId, approvedItems, notes, sourceWarehouseId);
+    return this.requisitions.reviewLoadRequisition(
+      tenantId,
+      requisitionId,
+      approvedItems,
+      notes,
+      sourceWarehouseId,
+      executingUserId,
+    );
   }
 
   async approveAndDispatchRequisition(

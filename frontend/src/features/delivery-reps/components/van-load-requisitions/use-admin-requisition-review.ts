@@ -37,7 +37,7 @@ export function useAdminRequisitionReview(
           let appPieces = line.approvedPieces;
           if (pkg && mult > 1 && (appCartons === undefined || appPieces === undefined)) {
             appCartons = Math.floor(line.approvedQty / mult);
-            appPieces = Math.round(line.approvedQty % mult);
+            appPieces = line.approvedQty - appCartons * mult;
           }
           return {
             ...line,
@@ -91,7 +91,7 @@ export function useAdminRequisitionReview(
       let appPieces = it.pieces;
       if (packagingUnit && mult > 1) {
         if (appCartons === undefined) appCartons = Math.floor(appQty / mult);
-        if (appPieces === undefined) appPieces = Math.round(appQty % mult);
+        if (appPieces === undefined) appPieces = appQty - appCartons * mult;
       }
 
       const reqQty = orig ? Number(orig.qty) : 0;
@@ -99,7 +99,7 @@ export function useAdminRequisitionReview(
       let reqPieces = orig?.pieces;
       if (packagingUnit && mult > 1 && orig) {
         if (reqCartons === undefined) reqCartons = Math.floor(reqQty / mult);
-        if (reqPieces === undefined) reqPieces = Math.round(reqQty % mult);
+        if (reqPieces === undefined) reqPieces = reqQty - reqCartons * mult;
       }
 
       return {
@@ -132,15 +132,18 @@ export function useAdminRequisitionReview(
         if (l.productId !== productId) return l;
         // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: the approved qty never
         // passes what the source warehouse can load — avail 0 means
-        // unknown here, so the server gate stays the authority.
+        // unknown here, so the server gate stays the authority. A
+        // rep-requested line also never approves past the requested
+        // qty; supervisor-added lines (requestedQty 0) are exempt.
         const avail = l.warehouseAvailQty > 0 ? l.warehouseAvailQty : Number.POSITIVE_INFINITY;
-        const safe = Math.min(avail, Math.max(0, newQty));
+        const requestedCap = l.requestedQty > 0 ? l.requestedQty : Number.POSITIVE_INFINITY;
+        const safe = Math.min(avail, requestedCap, Math.max(0, newQty));
         const mult = l.packagingUnit?.multiplier || 1;
         let c = l.approvedCartons;
         let p = l.approvedPieces;
         if (l.packagingUnit && mult > 1) {
           c = Math.floor(safe / mult);
-          p = Math.round(safe % mult);
+          p = safe - c * mult;
         }
         return { ...l, approvedQty: safe, approvedCartons: c, approvedPieces: p };
       }),
@@ -155,7 +158,8 @@ export function useAdminRequisitionReview(
         // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: clamp the approved total
         // to the available qty, keeping the carton/piece split.
         const avail = l.warehouseAvailQty > 0 ? l.warehouseAvailQty : Number.POSITIVE_INFINITY;
-        const total = Math.min(avail, Math.max(0, cartons) * mult + Math.max(0, pieces));
+        const requestedCap = l.requestedQty > 0 ? l.requestedQty : Number.POSITIVE_INFINITY;
+        const total = Math.min(avail, requestedCap, Math.max(0, cartons) * mult + Math.max(0, pieces));
         const safeC = mult > 1 ? Math.floor(total / mult) : Math.max(0, cartons);
         const safeP = mult > 1 ? total - safeC * mult : Math.max(0, pieces);
         return {
@@ -182,7 +186,8 @@ export function useAdminRequisitionReview(
         // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: adding one more unit
         // never passes what the source warehouse can load.
         const avail = existing.warehouseAvailQty > 0 ? existing.warehouseAvailQty : Number.POSITIVE_INFINITY;
-        const newQty = Math.min(avail, existing.approvedQty + inc);
+        const requestedCap = existing.requestedQty > 0 ? existing.requestedQty : Number.POSITIVE_INFINITY;
+        const newQty = Math.min(avail, requestedCap, existing.approvedQty + inc);
         const newCartons = mult > 1 ? Math.floor(newQty / mult) : (existing.approvedCartons || 0);
         return prev.map((l) =>
           l.productId === prod.id

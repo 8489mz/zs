@@ -92,6 +92,22 @@ export class SettingsLocationsAdmin {
     if (payload.locationType === 'in_transit' && location.location_type !== 'in_transit') {
       throw new AppError('لا يمكن إنشاء أو تعديل المخزن ليكون قيد النقل يدوياً', 'INVALID_LOCATION_TYPE', 400);
     }
+    // Van Package 4 slice B (P1-47): a van_stock location is a rep's
+    // rolling custody — converting it to a generic type here would
+    // silently unprotect it from every van guard (and converting a
+    // generic location INTO van_stock would fake a custody). Type
+    // changes across the van boundary refuse; name/code/branch edits
+    // that keep the type stay allowed.
+    if (
+      (location.location_type === 'van_stock' && locationType !== 'van_stock') ||
+      (location.location_type !== 'van_stock' && locationType === 'van_stock')
+    ) {
+      throw new AppError(
+        'لا يمكن تحويل مخزن سيارة التوزيع إلى مخزن عام أو العكس من الإعدادات؛ عهدة المندوب تُدار من مسارات الفان فقط',
+        'VAN_STOCK_TYPE_CONVERSION_FORBIDDEN',
+        409,
+      );
+    }
     const validTypes = [
       'internal_warehouse',
       'external_warehouse',
@@ -99,6 +115,7 @@ export class SettingsLocationsAdmin {
       'damaged',
       'in_transit',
       'quarantine',
+      'van_stock',
     ];
     if (!validTypes.includes(locationType)) {
       throw new AppError('نوع المخزن غير صالح', 'INVALID_LOCATION_TYPE', 400);

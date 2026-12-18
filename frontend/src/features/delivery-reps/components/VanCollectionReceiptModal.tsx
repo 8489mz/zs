@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
@@ -9,7 +9,9 @@ import {
   VanCollectionReceiptData,
   printVanCollectionThermalReceipt,
   formatVanCollectionShareMessage,
+  buildCollectionPrintLines,
 } from '../utils/van-collection-receipt.utils';
+import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
 
 interface VanCollectionReceiptModalProps {
   receipt: VanCollectionReceiptData | null;
@@ -24,15 +26,35 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
 }) => {
   const { t } = useTranslation();
   const [targetPhone, setTargetPhone] = useState(receipt?.customerPhone || '');
+  const [canIosShare, setCanIosShare] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    import('../utils/ios-thermal-share.util')
+      .then((m) => { if (alive) setCanIosShare(m.canUseIosThermalShare()); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
 
   if (!receipt) return null;
 
   const handlePrint = () => {
     try {
-      printVanCollectionThermalReceipt(receipt, { storeName, widthMm: 80 });
-      toast.success('تم إرسال سند القبض لطابعة الإيصالات الحرارية (80 مم)');
+      const widthMm = resolveThermalPrinterWidthMm();
+      printVanCollectionThermalReceipt(receipt, { storeName, widthMm });
+      toast.success(`تم إرسال سند القبض لطابعة الإيصالات الحرارية (${widthMm} مم)`);
     } catch (err: any) {
       toast.error(err?.message || 'تعذر فتح نافذة الطباعة الحرارية');
+    }
+  };
+
+  const handleIosSharePrint = async () => {
+    try {
+      const m = await import('../utils/ios-thermal-share.util');
+      const widthMm = resolveThermalPrinterWidthMm();
+      const lines = buildCollectionPrintLines(receipt, widthMm === 58 ? '58mm' : '80mm', { storeName });
+      await m.shareReceiptPng(lines, widthMm, receipt.receiptNo || 'receipt', handlePrint);
+    } catch {
+      handlePrint();
     }
   };
 
@@ -79,6 +101,16 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
               >
                 <span>{t('delivery_reps.van_collection_receipt_modal.s3', "مشاركة واتساب")}</span>
               </Button>
+              {canIosShare && (
+                <Button
+                  variant="secondary"
+                  onClick={handleIosSharePrint}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: '#7c3aed', color: '#6d28d9', fontSize: '12px', fontWeight: 700, height: '38px' }}
+                >
+                  <PrinterIcon size={14} color="#6d28d9" />
+                  <span>{`مشاركة للطباعة (${resolveThermalPrinterWidthMm()}mm)`}</span>
+                </Button>
+              )}
               <Button
                 variant="primary"
                 onClick={handlePrint}
@@ -94,7 +126,7 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
                 }}
               >
                 <PrinterIcon size={15} />
-                <span>{t('delivery_reps.van_collection_receipt_modal.s4', "طباعة السند (80mm)")}</span>
+                <span>{t('delivery_reps.van_collection_receipt_modal.s4', "طباعة السند (80mm)").replace('80', String(resolveThermalPrinterWidthMm()))}</span>
               </Button>
             </div>
           }

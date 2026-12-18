@@ -11,12 +11,15 @@ export interface AdminSettingsDialogProps {
   discountCapDraft: number;
   isSavingSettings: boolean;
   isSettingsModalOpen: boolean;
-  requireSupervisorPinDraft: boolean;
+  // Legacy caller prop, ignored: the settlement supervisor-PIN toggle
+  // was removed from this dialog (UI only); the settings field itself
+  // stays in the schema/backend. Optional so existing callers compile.
+  requireSupervisorPinDraft?: boolean;
   setBlindSettlementDraft: Dispatch<SetStateAction<boolean>>;
   setDiscountCapDraft: Dispatch<SetStateAction<number>>;
   setIsSavingSettings: Dispatch<SetStateAction<boolean>>;
   setIsSettingsModalOpen: Dispatch<SetStateAction<boolean>>;
-  setRequireSupervisorPinDraft: Dispatch<SetStateAction<boolean>>;
+  setRequireSupervisorPinDraft?: Dispatch<SetStateAction<boolean>>;
 }
 
 export function AdminSettingsDialog({
@@ -24,12 +27,10 @@ export function AdminSettingsDialog({
   discountCapDraft,
   isSavingSettings,
   isSettingsModalOpen,
-  requireSupervisorPinDraft,
   setBlindSettlementDraft,
   setDiscountCapDraft,
   setIsSavingSettings,
   setIsSettingsModalOpen,
-  setRequireSupervisorPinDraft,
 }: AdminSettingsDialogProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -46,37 +47,6 @@ export function AdminSettingsDialog({
       width="540px"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '4px 0' }} dir="rtl">
-        {/* Setting 1: Require Supervisor PIN Toggle */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            padding: '12px 14px',
-            borderRadius: '10px',
-            border: '1px solid #e2e8f0',
-            backgroundColor: '#f8fafc',
-            gap: '12px',
-          }}
-        >
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', marginBottom: '3px' }}>
-              {t('delivery_reps.van_sales_admin_management_page.s51', "إلزامية رمز المشرف (PIN) لتصفية الوردية")}
-            </div>
-            <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>
-              {requireSupervisorPinDraft
-                ? t('delivery_reps.van_sales_admin_management_page.s52', "مفعل: يلزم إدخال رمز المشرف (PIN) على هاتف المندوب لإبراء ذمته واستلام الكاش.")
-                : t('delivery_reps.van_sales_admin_management_page.s53', "معطل: يقفل المندوب ورديته مباشرة وتتم مراجعة واستلام النقدية من لوحة الإدارة.")}
-            </div>
-          </div>
-          <input
-            type="checkbox"
-            checked={requireSupervisorPinDraft}
-            onChange={(e) => setRequireSupervisorPinDraft(e.target.checked)}
-            style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#170e5e', marginTop: '2px' }}
-          />
-        </div>
-
         {/* Setting 1.5: Blind Settlement Mode */}
         <div
           style={{
@@ -184,7 +154,6 @@ export function AdminSettingsDialog({
               setIsSavingSettings(true);
               try {
                 await settingsApi.update({
-                  vanSettlementRequireSupervisorPin: requireSupervisorPinDraft,
                   vanSettlementBlindMode: blindSettlementDraft,
                   vanRepDiscountCapPercent: discountCapDraft,
                 });

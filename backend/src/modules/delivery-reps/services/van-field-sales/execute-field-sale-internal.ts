@@ -8,7 +8,7 @@ import { resolveVanMoneyAuditActor } from '../van-common.util';
 import { assertRouteGate } from '../../../../common/utils/rep-route-gate';
 import {
   extractCoordinatesFromCustomerLocation, evaluateGeofenceCompliance, isValidCoordinatePair,
-  extractAssignedRepIds, loadRepPermissions, getVanRepDiscountCapPercent, getCashDiscountPercent,
+  loadRepPermissions, getVanRepDiscountCapPercent, getCashDiscountPercent,
 } from '../../rep-target.engine';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
@@ -27,6 +27,8 @@ import type { VanFraudRadarService } from '../van-fraud-radar.service';
 import type { VanFieldSalesDeps } from '../van-field-sales.service';
 import type { ExecuteFieldSaleInternalPayload } from './van-field-sales-types';
 import { VanBonusEntitlementGate } from './van-bonus-entitlement-gate.helper';
+import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
+import { loadCustomerOverdueFromLedger } from '../../../../common/utils/customer-overdue-ledger.util';
 
 export class ExecuteFieldSaleInternalSlice {
   private readonly db: Kysely<Database>;
@@ -99,12 +101,14 @@ export class ExecuteFieldSaleInternalSlice {
 
     let isNewCustomer = false;
     if (!resolvedCustomerId && payload.customerName && payload.customerName.trim() && payload.customerName !== 'عميل نقدي ميداني') {
-      const existing = await this.anyDb
-        .selectFrom('customers')
-        .select(['id', 'name', 'metadata', 'customer_type'])
-        .where('name', '=', payload.customerName.trim())
-        .where('tenant_id', '=', tenantId)
-        .executeTakeFirst();
+      // Van Package 4 slice B (P1-08): the shared tenant-scoped match
+      // — phone-normalized first, then exact name — instead of the
+      // exact-name-only lookup that duplicated a shop typed with a
+      // country-prefix phone and missed the phone identity entirely.
+      const existing = await findTenantCustomerByPhoneOrName(this.anyDb, tenantId, {
+        phone: payload.customerPhone,
+        name: payload.customerName.trim(),
+      });
 
       if (existing) {
         resolvedCustomerId = Number(existing.id);
@@ -126,29 +130,12 @@ export class ExecuteFieldSaleInternalSlice {
       customerName = cust.name;
       customerType = (cust).customer_type || null;
 
-      // F3: the route gate runs BEFORE the metadata link below — a refused off-route sale must not record this rep against the customer it was refused for.
+      // F3: the route gate refuses another rep's customer (PIN may
+      // override). Van Package 4 slice B (P1-08): selling by
+      // customerId NEVER auto-appends this rep to the customer's
+      // assignment — assignment is a supervisor act; the sale itself
+      // is the history, not a silent reassignment.
       await assertRouteGate(this.anyDb, repId, tenantId, accountId, resolvedCustomerId, this.verifySupervisorPin, payload.supervisorOverridePin);
-      // Ensure shared customer retains multi-rep link in assigned_rep_ids without overwriting primary rep
-      let metaObj: any = {};
-      if (typeof cust.metadata === 'string') {
-        try { metaObj = JSON.parse(cust.metadata); } catch { metaObj = {}; }
-      } else if (cust.metadata && typeof cust.metadata === 'object') {
-        metaObj = { ...cust.metadata };
-      }
-      const existingRepIds = extractAssignedRepIds(metaObj);
-      if (!existingRepIds.includes(Number(repId))) {
-        const nextRepIds = [...existingRepIds, Number(repId)];
-        metaObj.assigned_rep_ids = nextRepIds;
-        if (!metaObj.assigned_rep_id) {
-          metaObj.assigned_rep_id = Number(repId);
-        }
-        await this.anyDb
-          .updateTable('customers')
-          .set({ metadata: JSON.stringify(metaObj) })
-          .where('id', '=', resolvedCustomerId)
-          .where('tenant_id', '=', tenantId)
-          .execute();
-      }
     }
 
     let docNo = '';
@@ -182,6 +169,19 @@ export class ExecuteFieldSaleInternalSlice {
     // exactly what the book-digits spec's 3dp cash-discount case hit
     // before this hoist.
     const repFlags = await loadRepPermissions(this.anyDb, tenantId, repId);
+
+    // Van Package 4 slice B (P1-08): auto-creating a customer inside
+    // a field sale is customer creation — the can_add_customers flag
+    // gates it exactly like the driver-create path. No PIN is demanded
+    // for a new customer (standing decision); the flag + rep identity
+    // are the gate.
+    if (isNewCustomer && !repFlags.can_add_customers) {
+      throw new AppError(
+        'صلاحية إنشاء العملاء (can_add_customers) مغلقة لهذا المندوب، فلا يمكنه إنشاء عميل جديد ميدانياً',
+        'REP_CANNOT_ADD_CUSTOMERS',
+        403,
+      );
+    }
 
     // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the ONE tenant-level
     // rep discount cap (default 5%), read on the pool handle before
@@ -986,41 +986,20 @@ export class ExecuteFieldSaleInternalSlice {
             }
           }
 
-          // Financial Governance: Check for overdue unpaid credit sales past allowed grace period
-          const allowedCreditDays = Number(custMeta?.credit_days || custMeta?.credit_terms_days || 30);
-          const overdueCutoffDate = new Date();
-          overdueCutoffDate.setDate(overdueCutoffDate.getDate() - allowedCreditDays);
-
-          const overdueSales = await trxAny
-            .selectFrom('sales')
-            .select([
-              'id',
-              'doc_no',
-              'total',
-              'paid_amount',
-              'created_at',
-              sql<number>`cast(total - coalesce(paid_amount, 0) as numeric)`.as('remaining'),
-            ])
-            .where('tenant_id', '=', tenantId)
-            .where('customer_id', '=', resolvedCustomerId)
-            .where('payment_type', '=', 'credit')
-            .where('status', 'in', ['posted', 'completed'])
-            .where(sql`total - coalesce(paid_amount, 0) > 0.05`)
-            .where('created_at', '<', overdueCutoffDate)
-            .orderBy('created_at', 'asc')
-            .execute();
-
-          const hasOverdueInvoices = overdueSales.length > 0;
-          let oldestOverdueDays = 0;
-          let overdueAmount = 0;
-          if (hasOverdueInvoices) {
-            const oldest = overdueSales[0];
-            const oldestDate = new Date(oldest.created_at);
-            oldestOverdueDays = Math.max(0, Math.floor((Date.now() - oldestDate.getTime()) / (1000 * 60 * 60 * 24)));
-            overdueAmount = toBookMoney(
-              overdueSales.reduce((sum: number, s: any) => sum + Number(s.remaining || 0), 0),
-            );
-          }
+          // Financial Governance: overdue from the shared
+          // sale_credit-ledger FIFO helper (Van Package 4 slice B,
+          // P1-09) — split-sale debt ages, partial collections and
+          // returns relieve the oldest debt first, credit_days is
+          // clamped 0..365, and the statement shows the same numbers.
+          const overdue = await loadCustomerOverdueFromLedger(
+            trxAny,
+            tenantId,
+            resolvedCustomerId,
+            custMeta?.credit_days ?? custMeta?.credit_terms_days,
+          );
+          const hasOverdueInvoices = overdue.hasOverdueInvoices;
+          const oldestOverdueDays = overdue.oldestOverdueDays;
+          const overdueAmount = toBookMoney(overdue.totalOverdueAmount);
 
           const creditCheck = evaluateCreditLimitCheck({
             moneyDigits: bookDigits,
@@ -1075,7 +1054,12 @@ export class ExecuteFieldSaleInternalSlice {
           // exceededAmount 0 and is NOT a limit overrun, so it keeps
           // the existing PIN flow untouched. The flags are the ones
           // loaded before the transaction, above.
-          if (creditCheck.isOverridden && Number(creditCheck.exceededAmount || 0) > 0) {
+          // Van Package 4 slice B (P1-10): the flag binds EVERY
+          // allowed sale whose projected balance exceeds a set limit —
+          // including a blocked/overdue PIN override that also crosses
+          // the limit (the engine now reports exceededAmount on those
+          // branches too, where it used to report 0 and bypass here).
+          if (creditCheck.allowed && Number(creditCheck.exceededAmount || 0) > 0) {
             if (!repFlags.can_sell_over_credit_limit) {
               await this.vanFraudRadarService.recordSuspicionEvent({
                 tenantId,

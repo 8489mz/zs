@@ -256,7 +256,11 @@ export class CreateSaleService {
         tenantId: scope.tenantId,
         auth,
         explicitRepId:
-          String(normalized.orderType || '').trim() === 'delivery' ? Number(payload.deliveryRepId || 0) || null : null,
+          Number(effectiveTerms?.vanTripDeliveryRepId || 0) > 0
+            ? Number(effectiveTerms!.vanTripDeliveryRepId)
+            : String(normalized.orderType || '').trim() === 'delivery'
+              ? Number(payload.deliveryRepId || 0) || null
+              : null,
       });
     } catch {
       vanTripAttribution = null;
@@ -272,7 +276,10 @@ export class CreateSaleService {
     // path) approves a genuine off-route sale. Ordinary retail
     // counter sales — no attribution, or no customer on the invoice —
     // never reach the gate.
-    if (vanTripAttribution && Number(normalized.customerId) > 0) {
+    // Pack 4: a loaded pre-sales delivery was booked and assigned by
+    // the supervisor; the route gate already had its say at booking
+    // and must not re-block the door delivery.
+    if (vanTripAttribution && Number(normalized.customerId) > 0 && !effectiveTerms?.vanTripDeliveryRepId) {
       await assertPosRepRouteForSale(this.db, {
         tenantId: scope.tenantId,
         repId: vanTripAttribution.repId,

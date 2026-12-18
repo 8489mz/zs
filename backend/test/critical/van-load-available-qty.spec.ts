@@ -157,7 +157,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, updated_at timestamptz);
     CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text, multiplier numeric DEFAULT 1, is_base_unit boolean DEFAULT false, is_sale_unit_default boolean DEFAULT false);
     CREATE TABLE product_offers (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, offer_type text, value numeric DEFAULT 0, min_qty numeric, start_date date, end_date date, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, is_active boolean DEFAULT true);
-    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, customer_address text, rep_id bigint, warehouse_location_id bigint, order_source text, payment_terms text, subtotal numeric DEFAULT 0, discount_amount numeric DEFAULT 0, total_amount numeric DEFAULT 0, status text, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, notes text, delivery_date date, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, customer_address text, rep_id bigint, warehouse_location_id bigint, order_source text, payment_terms text, subtotal numeric DEFAULT 0, discount_amount numeric DEFAULT 0, total_amount numeric DEFAULT 0, status text, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, notes text, delivery_date date, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, sales_order_id bigint, product_id bigint, product_name text, unit_name text, unit_multiplier numeric DEFAULT 1, quantity numeric DEFAULT 0, reserved_quantity numeric DEFAULT 0, delivered_quantity numeric DEFAULT 0, unit_price numeric DEFAULT 0, consumer_price numeric, pricing_tier_type text, unit_offer_savings numeric DEFAULT 0, discount numeric DEFAULT 0, total numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
     CREATE TABLE pharmacy_drugs (id bigint PRIMARY KEY, tenant_id text, product_id bigint);
     CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
@@ -789,9 +789,8 @@ async function main(): Promise<void> {
   }
 
   // (j) Money-5, release + unattributed remainder: rejecting
-  // SO-0012 through the real lifecycle drops it from the holds even
-  // though its lines keep a stale reserved quantity (the order
-  // STATUS is what excludes it); a reservation with no order row
+  // SO-0012 through the real lifecycle drops it from the holds and
+  // zeroes its line reserved quantity (Pack 4); a reservation with no order row
   // raises reserved without adding a hold — holds name a subset of
   // reserved, they never recompute it.
   {
@@ -810,7 +809,7 @@ async function main(): Promise<void> {
         .select('reserved_quantity')
         .where('sales_order_id', '=', order0012)
         .executeTakeFirst();
-      assert.equal(Number(staleLine?.reserved_quantity || 0), 12, 'reject leaves the line qty stale by design');
+      assert.equal(Number(staleLine?.reserved_quantity || 0), 0, 'Pack 4: reject zeroes the line reserved qty');
       let form = await formProduct(reqService, WAREHOUSE);
       assert.equal(form.reservedQty, 12, 'reserved drops to the one remaining order');
       assert.equal(form.availableQty, 36, 'available rises to 3 cartons');

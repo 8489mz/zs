@@ -10,6 +10,7 @@ import {
   printVanSettlementThermalReceipt,
   formatVanSettlementShareMessage,
 } from '../utils/van-settlement-receipt.utils';
+import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
 
 interface VanSettlementReceiptModalProps {
   receipt: VanSettlementReceiptData | null;
@@ -31,8 +32,9 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
 
   const handlePrint = () => {
     try {
-      printVanSettlementThermalReceipt(receipt, { storeName, widthMm: 80 });
-      toast.success('تم إرسال سند توريد العهدة لطابعة الإيصالات الحرارية (80 مم)');
+      const widthMm = resolveThermalPrinterWidthMm();
+      printVanSettlementThermalReceipt(receipt, { storeName, widthMm });
+      toast.success(`تم إرسال سند توريد العهدة لطابعة الإيصالات الحرارية (${widthMm} مم)`);
     } catch (err: any) {
       toast.error(err?.message || 'تعذر فتح نافذة الطباعة الحرارية');
     }
@@ -96,7 +98,7 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
                 }}
               >
                 <PrinterIcon size={15} />
-                <span>{t('delivery_reps.van_settlement_receipt_modal.s4', "طباعة السند الحراري (80mm)")}</span>
+                <span>{t('delivery_reps.van_settlement_receipt_modal.s4', "طباعة السند الحراري (80mm)").replace('80', String(resolveThermalPrinterWidthMm()))}</span>
               </Button>
             </div>
           }

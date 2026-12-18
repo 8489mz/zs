@@ -192,7 +192,7 @@ async function createParityDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE customer_ledger (
       id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, supplier_id bigint,
       entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint,
-      return_document_id bigint, van_trip_id bigint, branch_id bigint, location_id bigint, created_by bigint
+      return_document_id bigint, van_trip_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz DEFAULT NOW()
     );
     CREATE TABLE customer_loyalty_logs (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, points_change numeric, balance_after numeric, action_type text, sale_id bigint, notes text, created_at timestamptz DEFAULT NOW());
 

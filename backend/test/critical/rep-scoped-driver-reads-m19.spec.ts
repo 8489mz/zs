@@ -497,13 +497,16 @@ async function main(): Promise<void> {
       preSalesService.listWarehouseCatalog(TENANT, WH_OTHER, {}, REP_OWN),
       isCode('REP_WAREHOUSE_NOT_USABLE', 403),
     );
-    // Staff read still returns the full price set.
+    // Pack 4: the staff read carries retail only too — the catalog
+    // slice never selects cost/wholesale/credit/consumer prices for
+    // any caller, so no screen can leak them.
     const staffCatalog = await preSalesService.listWarehouseCatalog(TENANT);
     const p1Staff = staffCatalog.items.find((i: any) => Number(i.id) === 101);
-    assert.equal(Number(p1Staff?.costPrice), 40);
-    assert.equal(Number(p1Staff?.wholesalePrice), 70);
-    assert.equal(Number(p1Staff?.creditPrice), 90);
-    assert.equal(Number(p1Staff?.consumerPrice), 110);
+    assert.ok(p1Staff && !('costPrice' in p1Staff), 'costPrice must not reach staff catalog either');
+    assert.ok(p1Staff && !('wholesalePrice' in p1Staff), 'wholesalePrice must not reach staff catalog either');
+    assert.ok(p1Staff && !('creditPrice' in p1Staff), 'creditPrice must not reach staff catalog either');
+    assert.ok(p1Staff && !('consumerPrice' in p1Staff), 'consumerPrice must not reach staff catalog either');
+    assert.ok(Number((p1Staff as any)?.retailPrice) > 0, 'retail price must still be present for staff');
 
     // 5. (D10) Driver warehouses: only the warehouse the rep loaded
     // from. A rep with no load history yet (bootstrap) sees the full

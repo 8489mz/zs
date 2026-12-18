@@ -2,6 +2,8 @@ import { escapeHtml } from '@/lib/browser/escape';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { buildCode128Svg } from '@/lib/barcode';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
+import type { BluetoothPrinterWidth } from './escpos-printer.util';
+import type { ReceiptPrintLine } from './native-printer.util';
 
 export interface VanCollectionReceiptData {
   receiptNo: string;
@@ -178,4 +180,84 @@ export function printVanCollectionThermalReceipt(
     fontSizePx: 10.5,
     autoClose: true,
   });
+}
+
+/**
+ * Structured collection-receipt lines mirroring
+ * buildVanCollectionThermalReceiptHtml (same header, metadata, amount
+ * card, notes and legal footer) for the line-based renderers: the
+ * native Android raster/codepage printer and the iOS share-sheet PNG.
+ * The HTML barcode has no line-model equivalent, so the receipt number
+ * appears in the header only.
+ */
+export function buildCollectionPrintLines(
+  receipt: VanCollectionReceiptData,
+  width: BluetoothPrinterWidth = '80mm',
+  options: { storeName?: string; currency?: string } = {},
+): ReceiptPrintLine[] {
+  const storeName = options.storeName?.trim() || 'إدارة التوزيع والتحصيل الميداني';
+  const currency = options.currency || getGlobalCurrencySymbol();
+  const charsPerLine = width === '80mm' ? 48 : 32;
+  const sep = '-'.repeat(charsPerLine);
+  const dbl = '='.repeat(charsPerLine);
+
+  const now = receipt.date ? new Date(receipt.date) : new Date();
+  const dateStr = now.toLocaleDateString('ar-EG', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const timeStr = now.toLocaleTimeString('ar-EG', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+
+  const lines: ReceiptPrintLine[] = [];
+  const push = (text: string, extra: Partial<ReceiptPrintLine> = {}) =>
+    lines.push({ text, align: 'right', ...extra });
+
+  push(storeName, { bold: true, align: 'center', size: 'large' });
+  push('سند قبض نقدي رسمي معتمد', { bold: true, align: 'center' });
+  push(`#${receipt.receiptNo}`, { bold: true, align: 'center' });
+  if (receipt.isOffline) {
+    push('إثبات محلي معتمد (أوفلاين)', { align: 'center' });
+  }
+  push(sep, { align: 'center' });
+  push(`التاريخ: ${dateStr} | الوقت: ${timeStr}`);
+  push(
+    `العميل: ${receipt.customerName}${
+      receipt.customerCode ? ` | الكود: ${receipt.customerCode}` : ''
+    }`,
+  );
+  if (receipt.customerPhone) push(`الهاتف: ${receipt.customerPhone}`);
+  if (receipt.customerAddress) {
+    push(`العنوان/الخط: ${receipt.customerAddress}`);
+  }
+  push(
+    `المندوب المستلم: ${receipt.repName || 'مندوب التوزيع'}${
+      receipt.vehiclePlate ? ` | السيارة: ${receipt.vehiclePlate}` : ''
+    }`,
+  );
+  push(dbl, { align: 'center' });
+  push('المبلغ المقبوض نقداً', { align: 'center' });
+  push(`${Number(receipt.amount).toFixed(2)} ${currency}`, {
+    bold: true,
+    align: 'center',
+    size: 'large',
+  });
+  push(`الرصيد السابق للمحل: ${Number(receipt.previousBalance).toFixed(2)} ${currency}`);
+  push(`المبلغ المسدد الآن: - ${Number(receipt.amount).toFixed(2)} ${currency}`);
+  push(`الرصيد المتبقي بذمة العميل: ${Number(receipt.newBalance).toFixed(2)} ${currency}`, {
+    bold: true,
+  });
+  push(dbl, { align: 'center' });
+  if (receipt.notes) push(`ملاحظات: ${receipt.notes}`);
+  push(sep, { align: 'center' });
+  push(
+    'هذا السند إلكتروني معتمد ومثبت بالحسابات المركزية، ويعتبر إبراءً لذمة العميل بالمبلغ الموضح أعلاه فقط.',
+    { align: 'center' },
+  );
+  push('نظام التوزيع الميداني المحكم - Z-Systems ERP', { align: 'center' });
+  return lines;
 }

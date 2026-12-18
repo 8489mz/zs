@@ -136,13 +136,14 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps }
   });
 
   const handleApprove = async (order: PreSalesOrderRecord) => {
+    if (approveMutation.isPending || rejectMutation.isPending) return;
     const confirmed = await systemConfirm({
       title: 'اعتماد طلبية المندوب',
       message: `هل تود بالتأكيد اعتماد الطلبية رقم #${order.orderNumber} للعميل "${order.customerName || 'عميل'}" بقيمة إجمالية ${Number(order.totalAmount).toFixed(2)}؟`,
       confirmText: 'نعم، اعتمد الطلبية',
       cancelText: 'تراجع',
     });
-    if (confirmed) {
+    if (confirmed && !approveMutation.isPending && !rejectMutation.isPending) {
       approveMutation.mutate(order.id);
     }
   };
@@ -226,11 +227,13 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps }
   };
 
   const openRejectDialog = (orderId: number) => {
+    if (approveMutation.isPending || rejectMutation.isPending) return;
     setRejectingOrderId(orderId);
     setRejectionReason('');
   };
 
   const handleConfirmReject = () => {
+    if (rejectMutation.isPending || approveMutation.isPending) return;
     if (!rejectingOrderId) return;
     if (!rejectionReason.trim()) {
       toast.warning('يرجى كتابة سبب رفض الطلبية للمندوب');
@@ -385,6 +388,8 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps }
       {/* ORDER DETAILS MODAL */}
       {inspectingOrderId != null && (
         <PreSalesOrderDetails
+          approveMutation={approveMutation}
+          rejectMutation={rejectMutation}
           convertInvoiceMutation={convertInvoiceMutation}
           getStatusBadge={getStatusBadge}
           handleApprove={handleApprove}

@@ -40,6 +40,7 @@ export class RequisitionsService {
     approvedItems: { productId: number; qty: number }[],
     notes?: string,
     sourceWarehouseId?: number,
+    executingUserId?: number,
   ) {
     return this.vanRequisitionsService.reviewLoadRequisition(
       tenantId,
@@ -47,6 +48,7 @@ export class RequisitionsService {
       approvedItems,
       notes,
       sourceWarehouseId,
+      executingUserId,
     );
   }
 

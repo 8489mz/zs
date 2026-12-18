@@ -21,6 +21,7 @@ import { VanFieldExecutionService } from './services/van-field-execution.service
 import { VanOfflineQuarantineAlertService } from './services/van-offline-quarantine-alert.service';
 import { SubmitLoadRequisitionDto } from './dto/submit-load-requisition.dto';
 import { CreatePreSalesOrderDto } from './services/van-pre-sales/van-pre-sales-types';
+import { DeliverPreSalesOrderDto } from './dto/van-pre-sales.dto';
 import {
   ExecuteDamagedSwapDto,
   ExecuteSaleDto,
@@ -134,6 +135,15 @@ export class VanSalesController {
     @Query('search') search?: string,
   ) {
     return this.preSalesSlice.listMyPreSalesOrders(authHeader, status, dateFrom, dateTo, search);
+  }
+
+  @Post('pre-sales/orders/:id/deliver')
+  async deliverPreSalesOrder(
+    @Headers('authorization') authHeader: string,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: DeliverPreSalesOrderDto,
+  ) {
+    return this.preSalesSlice.deliverPreSalesOrder(authHeader, id, body);
   }
 
   @Get('pre-sales/orders/:id')

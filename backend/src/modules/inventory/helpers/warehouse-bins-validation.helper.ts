@@ -73,7 +73,7 @@ export async function assertBinLocation(
   }
   if (!scopeService.isUnrestrictedBranchScope(auth)) {
     const branchIds = await scopeService.branchScope(auth, executor);
-    if (!branchIds.length || (location.branch_id != null && !branchIds.includes(Number(location.branch_id)))) {
+    if (!scopeService.branchVisible(auth, branchIds, location.branch_id)) {
       throw new ForbiddenException('Location is outside assigned branches');
     }
   }

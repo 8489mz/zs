@@ -1,4 +1,15 @@
-import { ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 
 /**
  * INV-DTO-DELIVERY-REPS-58 (D3): admin pre-sales DTOs.
@@ -19,9 +30,15 @@ import { ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, Min
  * paymentMethod only, while the convert service reads paymentType
  * only and defaults to the order's payment terms — so the caller's
  * payment choice is silently dropped today. The DTO accepts both
- * spellings so the caller does not 400; fixing the mapping is a
- * separate behaviour change. paidAmount carries no Min: the service
- * clamps it to >= 0 instead of throwing.
+ * spellings so the caller does not 400. Pack 4 fixed the mapping:
+ * the convert service reads paymentType, else paymentMethod.
+ * paidAmount carries no Min: the service clamps it to >= 0 instead
+ * of throwing.
+ *
+ * DeliverPreSalesOrderDto (Pack 4): the assigned rep's door outcome.
+ * paymentMethod is the actual tender and is required; per-line
+ * delivered/rejected quantities are validated against the order in
+ * the service (the DTO only shapes them).
  */
 export class ConsolidatePreSalesOrdersDto {
   @IsArray()
@@ -62,6 +79,52 @@ export class ConvertPreSalesOrderDto {
   @IsOptional()
   @IsNumber()
   paidAmount?: number;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+export class DeliverPreSalesOrderItemDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  salesOrderItemId?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  productId?: number;
+
+  @IsNumber()
+  @Min(0)
+  deliveredQty!: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  rejectedQty?: number;
+}
+
+export class DeliverPreSalesOrderDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  tripId?: number;
+
+  @IsIn(['cash', 'card', 'instapay', 'wallet', 'credit'])
+  paymentMethod!: 'cash' | 'card' | 'instapay' | 'wallet' | 'credit';
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  paidAmount?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DeliverPreSalesOrderItemDto)
+  items?: DeliverPreSalesOrderItemDto[];
 
   @IsOptional()
   @IsString()

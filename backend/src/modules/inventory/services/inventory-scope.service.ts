@@ -11,6 +11,11 @@ import {
 } from '../../../common/utils/location-stock-ledger';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
+import {
+  branchRowVisible,
+  branchScopeSqlPredicate,
+  canAccessCentralBranchScope,
+} from '../../../common/utils/branch-scope-predicate.util';
 
 @Injectable()
 export class InventoryScopeService {
@@ -30,6 +35,25 @@ export class InventoryScopeService {
   // branches, so the distinction needs its own accessor.
   isUnrestrictedBranchScope(auth: AuthContext): boolean {
     return this.canAccessEveryBranch(auth);
+  }
+
+  /**
+   * Van Package 4 slice B (P1-43): branch NULL is explicit CENTRAL
+   * scope. The shared predicate (branch-scope-predicate.util) is the
+   * one rule for count/transfer/bins/list/stocks/overview/reordering:
+   * unrestricted sees all, zero-branch restricted sees nothing, own
+   * branches always, central only with canManageBranchStock.
+   */
+  canAccessCentralScope(auth: AuthContext): boolean {
+    return canAccessCentralBranchScope(auth);
+  }
+
+  branchPredicate(auth: AuthContext, scopeIds: number[], columnExpr: string) {
+    return branchScopeSqlPredicate(auth, scopeIds, columnExpr);
+  }
+
+  branchVisible(auth: AuthContext, scopeIds: number[], branchId: number | string | null | undefined): boolean {
+    return branchRowVisible(auth, scopeIds, branchId);
   }
 
   async branchScope(auth: AuthContext, executor: Kysely<Database> = this.db): Promise<number[]> {
@@ -121,10 +145,7 @@ export class InventoryScopeService {
     }
 
     const scope = await this.branchScope(auth, executor);
-    if (
-      !this.canAccessEveryBranch(auth) &&
-      (scope.length === 0 || (location.branch_id != null && !scope.includes(Number(location.branch_id))))
-    ) {
+    if (!branchRowVisible(auth, scope, location.branch_id)) {
       throw new AppError('Location is outside assigned branches', 'LOCATION_SCOPE_FORBIDDEN', 403);
     }
 
@@ -145,11 +166,11 @@ export class InventoryScopeService {
     if (this.canAccessEveryBranch(auth)) return rows;
     if (!scope.length) return [];
     return rows.filter((row) => {
-      const ids = [Number(row.branchId || 0), Number(row.fromBranchId || 0), Number(row.toBranchId || 0)].filter(
-        (id) => id > 0,
-      );
-      if (!ids.length) return true;
-      return ids.every((id) => scope.includes(id));
+      // Every leg must be visible; an empty leg is CENTRAL (NULL),
+      // visible only with the central permission — never public.
+      const legs = [row.branchId, row.fromBranchId, row.toBranchId].filter((leg) => leg !== undefined);
+      if (!legs.length) return branchRowVisible(auth, scope, null);
+      return legs.every((leg) => branchRowVisible(auth, scope, leg ? Number(leg) : null));
     });
   }
 
@@ -185,7 +206,7 @@ export class InventoryScopeService {
       );
     }
     if (!this.canAccessEveryBranch(auth)) {
-      query = query.where((eb) => eb.or([eb('l.branch_id', 'in', scope), eb('l.branch_id', 'is', null)]));
+      query = query.where(this.branchPredicate(auth, scope, 'l.branch_id'));
     }
     const rows = await query.execute();
     return {
@@ -297,7 +318,7 @@ export class InventoryScopeService {
     }
 
     if (!this.canAccessEveryBranch(auth)) {
-      query = query.where((eb) => eb.or([eb('s.branch_id', 'in', scope), eb('s.branch_id', 'is', null)]));
+      query = query.where(this.branchPredicate(auth, scope, 's.branch_id'));
     }
 
     const rows = await query.execute();
@@ -404,9 +425,7 @@ export class InventoryScopeService {
       .execute();
 
     const allowedLocationIds = locationsRaw
-      .filter(
-        (l) => this.canAccessEveryBranch(auth) || l.branch_id == null || branchScope.includes(Number(l.branch_id)),
-      )
+      .filter((l) => branchRowVisible(auth, branchScope, l.branch_id))
       .map((l) => Number(l.id));
     if (allowedLocationIds.length === 0) return { locations: [], totalGlobalValue: 0 };
     const locations = locationsRaw

@@ -165,6 +165,7 @@ export class VanSalesAdminFleetSlice {
       body.approvedItems,
       body.notes,
       body.sourceWarehouseId,
+      req.authContext!.userId,
     );
     return res;
   }

@@ -16,6 +16,8 @@ import type {
   RejectPreSalesOrderResult,
   ConsolidatePreSalesOrdersResult,
   ConvertPreSalesOrderResult,
+  DeliverPreSalesOrderPayload,
+  DeliverPreSalesOrderResult,
 } from './van-pre-sales/van-pre-sales-types';
 import { WarehouseCatalogSlice } from './van-pre-sales/warehouse-catalog';
 import { CreatePreSalesOrderSlice } from './van-pre-sales/create-pre-sales-order';
@@ -23,6 +25,7 @@ import { PreSalesOrderReadsSlice } from './van-pre-sales/pre-sales-order-reads';
 import { PreSalesOrderLifecycleSlice } from './van-pre-sales/pre-sales-order-lifecycle';
 import { ConsolidatePreSalesOrdersSlice } from './van-pre-sales/consolidate-pre-sales-orders';
 import { ConvertPreSalesOrderSlice } from './van-pre-sales/convert-pre-sales-order';
+import { DeliverPreSalesOrderSlice } from './van-pre-sales/deliver-pre-sales-order';
 
 export type { PreSalesCatalogItem, CreatePreSalesOrderDto } from './van-pre-sales/van-pre-sales-types';
 
@@ -52,8 +55,8 @@ export class VanPreSalesService {
       // pattern adapted to this slice's direct-function ctor type): s1 and
       // the facade method are resolved at CALL time, so a spec mocking the
       // facade method after construction still intercepts.
-      this.s2Instance = new CreatePreSalesOrderSlice(this.db, (tenantId, preferredLocationId, productIds) =>
-        this.resolveDefaultWarehouseLocationId(tenantId, preferredLocationId, productIds),
+      this.s2Instance = new CreatePreSalesOrderSlice(this.db, (tenantId, preferredLocationId, productIds, repId) =>
+        this.resolveDefaultWarehouseLocationId(tenantId, preferredLocationId, productIds, repId),
       );
     }
     return this.s2Instance;
@@ -79,8 +82,10 @@ export class VanPreSalesService {
   private get s5(): ConsolidatePreSalesOrdersSlice {
     if (!this.s5Instance) {
       // Same call-time-resolved forwarding arrow as S2 (see above).
-      this.s5Instance = new ConsolidatePreSalesOrdersSlice(this.db, (tenantId, preferredLocationId, productIds) =>
-        this.resolveDefaultWarehouseLocationId(tenantId, preferredLocationId, productIds),
+      this.s5Instance = new ConsolidatePreSalesOrdersSlice(
+        this.db,
+        (tenantId, preferredLocationId, productIds, repId) =>
+          this.resolveDefaultWarehouseLocationId(tenantId, preferredLocationId, productIds, repId),
       );
     }
     return this.s5Instance;
@@ -98,8 +103,9 @@ export class VanPreSalesService {
     tenantId: string,
     preferredLocationId?: number,
     productIds?: number[],
+    repId?: number,
   ): Promise<number | null> {
-    return this.s1.resolveDefaultWarehouseLocationId(tenantId, preferredLocationId, productIds);
+    return this.s1.resolveDefaultWarehouseLocationId(tenantId, preferredLocationId, productIds, repId);
   }
 
   async listWarehouseCatalog(
@@ -154,6 +160,24 @@ export class VanPreSalesService {
     payload: ConsolidatePreSalesOrdersPayload,
   ): Promise<ConsolidatePreSalesOrdersResult> {
     return this.s5.consolidatePreSalesOrdersToRequisition(tenantId, accountId, supervisorUserId, payload);
+  }
+
+  private s7Instance?: DeliverPreSalesOrderSlice;
+  private get s7(): DeliverPreSalesOrderSlice {
+    if (!this.s7Instance) {
+      this.s7Instance = new DeliverPreSalesOrderSlice(this.db, this.salesService);
+    }
+    return this.s7Instance;
+  }
+
+  async deliverPreSalesOrder(
+    repId: number,
+    tenantId: string,
+    accountId: string,
+    orderId: number,
+    payload: DeliverPreSalesOrderPayload,
+  ): Promise<DeliverPreSalesOrderResult> {
+    return this.s7.deliverPreSalesOrder(repId, tenantId, accountId, orderId, payload);
   }
 
   async convertPreSalesOrderToInvoice(
