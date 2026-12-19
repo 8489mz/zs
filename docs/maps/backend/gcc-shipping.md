@@ -23,5 +23,5 @@
 - **Outbound (0):** none
 - **Inbound (0):** none
 
-## Linked Critical Tests (4)
-- `api-versioning.spec.ts`, `dto-tail-core.spec.ts`, `p0a-commerce-shipping-rbac.spec.ts`, `phase1-final-s14-gcc-shipping-baseline.spec.ts`
+## Linked Critical Tests (5)
+- `api-versioning.spec.ts`, `controller-permissions-coverage.spec.ts`, `dto-tail-core.spec.ts`, `p0a-commerce-shipping-rbac.spec.ts`, `phase1-final-s14-gcc-shipping-baseline.spec.ts`

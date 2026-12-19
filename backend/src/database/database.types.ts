@@ -1552,6 +1552,7 @@ export interface ManufacturingBomTable {
 }
 
 export interface ManufacturingBomLineTable {
+  tenant_id: ColumnType<string, string | undefined, string | undefined>;
   id: Generated<number>;
   bom_id: number;
   component_product_id: number;
@@ -1973,6 +1974,7 @@ export interface HrBiometricDeviceTable {
   ip_address: string | null;
   port: number;
   comm_key: string | null;
+  device_push_secret: ColumnType<string | null, string | null | undefined, string | null | undefined>;
   branch_name: string | null;
   status: 'active' | 'inactive';
   last_sync_at: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
@@ -3634,7 +3636,11 @@ export interface AccountingFiscalYearTable {
   code: string | null;
   start_date: ColumnType<Date | string, Date | string | undefined, Date | string | undefined>;
   end_date: ColumnType<Date | string, Date | string | undefined, Date | string | undefined>;
-  status: ColumnType<'open' | 'closed', 'open' | 'closed' | undefined, 'open' | 'closed' | undefined>;
+  status: ColumnType<
+    'open' | 'closed' | 'archived',
+    'open' | 'closed' | 'archived' | undefined,
+    'open' | 'closed' | 'archived' | undefined
+  >;
   closing_entry_id: number | null;
   net_profit_loss: ColumnType<number | string, number | string | undefined, number | string | undefined>;
   total_revenue: ColumnType<number | string, number | string | undefined, number | string | undefined>;

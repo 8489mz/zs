@@ -230,6 +230,7 @@ ${businessInfo.customPrompt ? `تعليمات التاجر الإضافية: ${b
             'Content-Type': 'application/json',
             'x-goog-api-key': apiKey,
           },
+          redirect: 'error',
           signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],

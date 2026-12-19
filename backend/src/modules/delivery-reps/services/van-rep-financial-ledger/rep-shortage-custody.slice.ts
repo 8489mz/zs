@@ -80,8 +80,11 @@ export class RepShortageCustodySlice {
     const custodyAccountId = await this.accountingPosting.resolveSystemAccountByCode(trx, tenantId, '1160');
     const chargedRows = await trx
       .selectFrom('journal_entry_lines as l')
-      .innerJoin('journal_entries as je', 'je.id', 'l.journal_entry_id')
+      .innerJoin('journal_entries as je', (join: any) =>
+        join.onRef('je.id', '=', 'l.journal_entry_id').onRef('je.tenant_id', '=', 'l.tenant_id'),
+      )
       .select('l.debit as debit')
+      .where('l.tenant_id', '=', tenantId)
       .where('je.tenant_id', '=', tenantId)
       .where('je.source_type', '=', 'van_trip_settlement')
       .where('je.source_id', '=', tripId)
@@ -96,9 +99,14 @@ export class RepShortageCustodySlice {
     // settle already cleared — whichever shortage kind cleared it.
     const reversedRows = await trx
       .selectFrom('journal_entry_lines as l')
-      .innerJoin('journal_entries as je', 'je.id', 'l.journal_entry_id')
-      .innerJoin('van_rep_financial_settlements as s', 's.id', 'je.source_id')
+      .innerJoin('journal_entries as je', (join: any) =>
+        join.onRef('je.id', '=', 'l.journal_entry_id').onRef('je.tenant_id', '=', 'l.tenant_id'),
+      )
+      .innerJoin('van_rep_financial_settlements as s', (join: any) =>
+        join.onRef('s.id', '=', 'je.source_id').onRef('s.tenant_id', '=', 'l.tenant_id'),
+      )
       .select('l.credit as credit')
+      .where('l.tenant_id', '=', tenantId)
       .where('je.tenant_id', '=', tenantId)
       .where('je.source_type', 'in', ['rep_shortage_waiver', 'rep_shortage_cash_collection'])
       .where('je.status', '=', 'posted')
@@ -134,8 +142,11 @@ export class RepShortageCustodySlice {
       const custodyAccountId = await this.accountingPosting.resolveSystemAccountByCode(trx, tenantId, '1160');
       const creditedRows = await trx
         .selectFrom('journal_entry_lines as l')
-        .innerJoin('journal_entries as je', 'je.id', 'l.journal_entry_id')
+        .innerJoin('journal_entries as je', (join: any) =>
+          join.onRef('je.id', '=', 'l.journal_entry_id').onRef('je.tenant_id', '=', 'l.tenant_id'),
+        )
         .select('l.credit as credit')
+        .where('l.tenant_id', '=', tenantId)
         .where('je.tenant_id', '=', tenantId)
         .where('je.source_type', '=', 'van_trip_settlement')
         .where('je.source_id', '=', tripId)
@@ -145,9 +156,14 @@ export class RepShortageCustodySlice {
       const credited = creditedRows.reduce((sum: number, row: any) => sum + Number(row?.credit || 0), 0);
       const reversedRows = await trx
         .selectFrom('journal_entry_lines as l')
-        .innerJoin('journal_entries as je', 'je.id', 'l.journal_entry_id')
-        .innerJoin('van_rep_financial_settlements as s', 's.id', 'je.source_id')
+        .innerJoin('journal_entries as je', (join: any) =>
+          join.onRef('je.id', '=', 'l.journal_entry_id').onRef('je.tenant_id', '=', 'l.tenant_id'),
+        )
+        .innerJoin('van_rep_financial_settlements as s', (join: any) =>
+          join.onRef('s.id', '=', 'je.source_id').onRef('s.tenant_id', '=', 'l.tenant_id'),
+        )
         .select('l.debit as debit')
+        .where('l.tenant_id', '=', tenantId)
         .where('je.tenant_id', '=', tenantId)
         .where('je.source_type', 'in', ['rep_expense_reimbursement_payout', 'rep_shortage_waiver'])
         .where('je.status', '=', 'posted')

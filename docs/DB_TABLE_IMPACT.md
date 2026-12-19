@@ -13,8 +13,8 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
 | `sales` | 6 | 32 (20) | 6 | 20 | 206 (107) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 13 | 62 (33) |
-| `journal_entries` | 1 | 16 (6) | 3 | 15 | 197 (75) |
-| `journal_entry_lines` | 1 | 5 (3) | 3 | 7 | 69 (35) |
+| `journal_entries` | 1 | 16 (6) | 1 | 15 | 197 (75) |
+| `journal_entry_lines` | 1 | 5 (3) | 1 | 7 | 69 (35) |
 
 ## `treasury_transactions`
 
@@ -368,7 +368,6 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
-| `modules/settings` | `backend/src/modules/settings/services/demo-data/settings-demo-data-wipe.ts` | 2 | delete |
 | `modules/settings` | `backend/src/modules/settings/services/settings-demo-data-wipe-tables.ts` | 1 | delete |
 
 ### Business Readers
@@ -468,7 +467,6 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
-| `modules/settings` | `backend/src/modules/settings/services/demo-data/settings-demo-data-wipe.ts` | 2 | delete |
 | `modules/settings` | `backend/src/modules/settings/services/settings-demo-data-wipe-tables.ts` | 1 | delete |
 
 ### Business Readers

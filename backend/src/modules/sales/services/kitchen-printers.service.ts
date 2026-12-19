@@ -5,6 +5,7 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { CreateKitchenPrinterDto, UpdateKitchenPrinterDto } from '../dto/kitchen-printer.dto';
 import { mapPrinterStationToKdsStation, resolveItemStation } from '../helpers/kds-station.helper';
+import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
 
 /**
  * R4-E I12: the ticket a network kitchen printer receives. Items carry the
@@ -86,8 +87,11 @@ function parsePrinterCategoryIds(value: unknown): number[] {
 
 const PRINTER_TIMEOUT_MS = 2000;
 
-/** One raw TCP write to ip:port. Never silent: any failure rejects. */
-function sendRawToPrinter(ip: string, port: number, text: string): Promise<void> {
+/** One raw TCP write to ip:port. Never silent: any failure rejects.
+ * SSRF guard: a tenant-configured printer address may reach the LAN only in
+ * SELF_CONTAINED/local mode; in CLOUD_SAAS private/metadata targets reject. */
+async function sendRawToPrinter(ip: string, port: number, text: string): Promise<void> {
+  await safeOutboundNetwork.assertSafeOutboundHost(ip);
   return new Promise((resolve, reject) => {
     const socket = new net.Socket();
     let settled = false;

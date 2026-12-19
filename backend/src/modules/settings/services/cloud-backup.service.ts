@@ -5,6 +5,10 @@ import { Kysely } from 'kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { SettingsBackupService } from './settings-backup.service';
+import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
+
+/** Mask shown to clients instead of the stored S3 secret. */
+export const MASKED_SECRET_ACCESS_KEY = '••••••••';
 
 export interface CloudBackupConfig {
   enabled: boolean;
@@ -30,7 +34,16 @@ export class CloudBackupService {
     private readonly backupService: SettingsBackupService,
   ) {}
 
+  /** Public view: the stored secretAccessKey never leaves the server. */
   async getCloudConfig(auth: AuthContext): Promise<CloudBackupConfig> {
+    const config = await this.getCloudConfigInternal(auth);
+    return {
+      ...config,
+      secretAccessKey: config.secretAccessKey ? MASKED_SECRET_ACCESS_KEY : '',
+    };
+  }
+
+  private async getCloudConfigInternal(auth: AuthContext): Promise<CloudBackupConfig> {
     // This contains plaintext S3 access credentials and allows offsite
     // exfiltration of a full business backup. Generic settings permission
     // is insufficient; use the existing dedicated backup capability.
@@ -75,10 +88,16 @@ export class CloudBackupService {
   }
 
   async saveCloudConfig(config: Partial<CloudBackupConfig>, auth: AuthContext): Promise<CloudBackupConfig> {
-    const current = await this.getCloudConfig(auth);
+    const current = await this.getCloudConfigInternal(auth);
     const updated: CloudBackupConfig = {
       ...current,
       ...config,
+      // A masked/empty secret in the payload means "keep the stored one"
+      // (the public GET only ever returns the mask).
+      secretAccessKey:
+        config.secretAccessKey && config.secretAccessKey !== MASKED_SECRET_ACCESS_KEY
+          ? config.secretAccessKey
+          : current.secretAccessKey,
       retentionDays: Number(config.retentionDays || current.retentionDays || 30),
     };
 
@@ -100,14 +119,17 @@ export class CloudBackupService {
       )
       .execute();
 
-    return updated;
+    return {
+      ...updated,
+      secretAccessKey: updated.secretAccessKey ? MASKED_SECRET_ACCESS_KEY : '',
+    };
   }
 
   /**
    * Test S3 bucket connectivity using AWS SigV4 HEAD/GET
    */
   async testConnection(auth: AuthContext): Promise<{ success: boolean; message: string }> {
-    const config = await this.getCloudConfig(auth);
+    const config = await this.getCloudConfigInternal(auth);
     if (!config.bucket || !config.accessKeyId || !config.secretAccessKey) {
       throw new BadRequestException('بيانات الاتصال بالسحابة (Bucket, Access Key, Secret) غير مكتملة');
     }
@@ -126,7 +148,7 @@ export class CloudBackupService {
         date,
       });
 
-      const res = await fetch(url, { method: 'GET', headers });
+      const res = await safeOutboundNetwork.fetchSafeOutbound(url, { method: 'GET', headers });
       if (res.status === 200 || res.status === 403 || res.status === 404) {
         // If 200, full access; if 403, credentials reached S3; if 404, bucket endpoint exists
         if (res.status === 403) {
@@ -146,10 +168,11 @@ export class CloudBackupService {
    * Uploads database backup ZIP directly to S3
    */
   async uploadBackupToCloud(zipBuffer: Buffer, fileName: string, auth: AuthContext): Promise<string> {
-    const config = await this.getCloudConfig(auth);
-    if (!config.enabled) {
+    const view = await this.getCloudConfig(auth);
+    if (!view.enabled) {
       throw new BadRequestException('النسخ الاحتياطي السحابي غير مفعل');
     }
+    const config = await this.getCloudConfigInternal(auth);
 
     const cleanEndpoint = config.endpoint.replace(/^https?:\/\//, '').trim();
     const objectKey = `backups/${auth.tenantId}/${fileName}`;
@@ -169,7 +192,7 @@ export class CloudBackupService {
     });
 
     try {
-      const response = await fetch(url, {
+      const response = await safeOutboundNetwork.fetchSafeOutbound(url, {
         method: 'PUT',
         headers,
         body: new Uint8Array(zipBuffer),

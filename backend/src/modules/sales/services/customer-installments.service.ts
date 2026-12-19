@@ -3,6 +3,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
@@ -131,6 +132,11 @@ export class CustomerInstallmentsService {
     if (!customer) {
       throw new AppError('Customer not found', 'CUSTOMER_NOT_FOUND', 404);
     }
+
+    await assertTenantOwnsIds(this.db, scope.tenantId, [
+      { table: 'sales', ids: [dto.saleId] },
+      { table: 'branches', ids: [dto.branchId] },
+    ]);
 
     // Single-server-clock rule (P6, RC-5): startDate was not even
     // parse-checked while firstDueDate was — asymmetric. Both are now
@@ -390,8 +396,10 @@ export class CustomerInstallmentsService {
     const bookDigits = await this.bookDigits(this.db, auth);
     let q = this.db
       .selectFrom('customer_installment_plans as p')
-      .innerJoin('customers as c', 'c.id', 'p.customer_id')
-      .leftJoin('sales as s', 's.id', 'p.sale_id')
+      .innerJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 'p.customer_id').onRef('c.tenant_id', '=', 'p.tenant_id'),
+      )
+      .leftJoin('sales as s', (join) => join.onRef('s.id', '=', 'p.sale_id').onRef('s.tenant_id', '=', 'p.tenant_id'))
       .select([
         'p.id',
         'p.plan_number',
@@ -484,8 +492,10 @@ export class CustomerInstallmentsService {
     const bookDigits = await this.bookDigits(this.db, auth);
     const plan = await this.db
       .selectFrom('customer_installment_plans as p')
-      .innerJoin('customers as c', 'c.id', 'p.customer_id')
-      .leftJoin('sales as s', 's.id', 'p.sale_id')
+      .innerJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 'p.customer_id').onRef('c.tenant_id', '=', 'p.tenant_id'),
+      )
+      .leftJoin('sales as s', (join) => join.onRef('s.id', '=', 'p.sale_id').onRef('s.tenant_id', '=', 'p.tenant_id'))
       .select([
         'p.id',
         'p.plan_number',
@@ -561,8 +571,12 @@ export class CustomerInstallmentsService {
     const bookDigits = await this.bookDigits(this.db, auth);
     let q = this.db
       .selectFrom('customer_installments as i')
-      .innerJoin('customer_installment_plans as p', 'p.id', 'i.plan_id')
-      .innerJoin('customers as c', 'c.id', 'i.customer_id')
+      .innerJoin('customer_installment_plans as p', (join) =>
+        join.onRef('p.id', '=', 'i.plan_id').onRef('p.tenant_id', '=', 'i.tenant_id'),
+      )
+      .innerJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 'i.customer_id').onRef('c.tenant_id', '=', 'i.tenant_id'),
+      )
       .select([
         'i.id',
         'i.plan_id',

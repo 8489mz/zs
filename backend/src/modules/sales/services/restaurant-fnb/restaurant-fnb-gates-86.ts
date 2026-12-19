@@ -2,6 +2,7 @@ import { Database } from '../../../../database/database.types';
 import { Kysely, type Transaction } from 'kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { TenantScope, Toggle86ItemDto } from './restaurant-fnb-types';
+import { assertTenantOwnsIds } from '../../../../core/tenant/assert-tenant-owns-ids';
 
 export class RestaurantFnbGates86Slice {
   constructor(private readonly db: Kysely<Database>) {}
@@ -92,6 +93,11 @@ export class RestaurantFnbGates86Slice {
       throw new AppError('معرف المنتج مطلوب لتحديث حالة الاستبعاد', 'INVALID_PRODUCT_ID', 400);
     }
 
+    await assertTenantOwnsIds(this.db, scope.tenantId, [
+      { table: 'products', ids: [dto.productId, dto.componentProductId] },
+      { table: 'branches', ids: [scope.branchId] },
+    ]);
+
     const existing = await this.db
       .selectFrom('restaurant_86_items')
       .selectAll()
@@ -114,6 +120,7 @@ export class RestaurantFnbGates86Slice {
           updated_at: new Date(),
         })
         .where('id', '=', existing.id)
+        .where('tenant_id', '=', scope.tenantId)
         .execute();
 
       return {

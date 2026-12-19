@@ -6,6 +6,8 @@ import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth
 import { CSRF_HEADER_NAME, verifyCsrfToken } from '../utils/csrf-token';
 import { clearKnownAuthCookies, isLocalAuthCookieHost } from '../utils/auth-cookie-cleanup';
 import { isDesktopRuntimeMode } from '../../../config/app-mode';
+import { enterTenantScope, enterWithoutTenantScope, runWithoutTenantScope } from '../../tenant/tenant-scope.storage';
+import { isPlatformTenantId } from '../utils/tenant-boundary';
 
 function parseCookie(request: RequestWithAuth, name: string): string {
   const cookieHeader = request.headers.cookie;
@@ -123,7 +125,11 @@ export class SessionAuthGuard implements CanActivate {
       throw new UnauthorizedException('Unauthorized');
     }
 
-    const auth = await this.sessionService.resolveAuthContext(sessionId);
+    // Session resolution is pre-tenant (the tenant is what it resolves);
+    // opt out of tenant-scope assertion explicitly for that lookup only.
+    const auth = await runWithoutTenantScope('login:session-resolve', () =>
+      this.sessionService.resolveAuthContext(sessionId),
+    );
     if (!auth) {
       this.clearAuthCookies(response, request);
       throw new UnauthorizedException('Unauthorized');
@@ -150,6 +156,14 @@ export class SessionAuthGuard implements CanActivate {
     }
 
     request.authContext = auth;
+    // Revive the ALS tenant scope for the whole request (Axis 5):
+    // TenantGuardKyselyPlugin reads it. Platform-tenant administration is
+    // legitimately cross-tenant, so it enters an explicit bypass instead.
+    if (isPlatformTenantId(auth.tenantId)) {
+      enterWithoutTenantScope('platform-tenant');
+    } else if (auth.tenantId) {
+      enterTenantScope({ tenantId: auth.tenantId, accountId: auth.accountId });
+    }
     return true;
   }
 }

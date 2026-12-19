@@ -16,7 +16,7 @@
 - `users.controller.ts` (9): `DELETE /api/users/:id`, `GET /api/users`, `POST /api/users`, `POST /api/users/:id/unlock`, `POST /api/users/bulk-disable`, `PUT /api/users`, `PUT /api/users/:id`, `PUT /api/users/me`, `PUT /api/users/me/password`
 
 ## Kysely / SQL Table Footprint
-- **Writes (5):** `audit_logs`, `sessions`, `tenant_subscriptions`, `user_branches`, `users`
+- **Writes (4):** `sessions`, `tenant_subscriptions`, `user_branches`, `users`
 - **Reads (6):** `branches`, `saas_plans`, `tenant_subscriptions`, `tenants`, `user_branches`, `users`
 
 ## Module Neighbors

@@ -14,6 +14,29 @@ import { deleteTenantBatchRows } from '../../../common/utils/batch-ledger-writer
  * on the caller's transaction handle, so it is safe to call from
  * wipeTenantData and wipeAllData.
  */
+/**
+ * Axis 5: optional wipe deletes run under a SAVEPOINT, never a bare
+ * catch. Inside a Postgres transaction a failed statement aborts the
+ * whole transaction; catching it in JS does not revive it — every
+ * later statement fails with "current transaction is aborted" and
+ * COMMIT silently becomes ROLLBACK, so a wipe could report success
+ * while deleting nothing (or only what ran before the first failure).
+ * ROLLBACK TO SAVEPOINT restores the transaction so the remaining
+ * deletes really execute; a later hard failure still aborts loudly.
+ */
+let wipeSavepointSeq = 0;
+export async function withWipeSavepoint(trx: any, fn: () => Promise<void>): Promise<void> {
+  const name = `wipe_sp_${++wipeSavepointSeq}`;
+  await sql`SAVEPOINT ${sql.id(name)}`.execute(trx);
+  try {
+    await fn();
+    await sql`RELEASE SAVEPOINT ${sql.id(name)}`.execute(trx);
+  } catch {
+    await sql`ROLLBACK TO SAVEPOINT ${sql.id(name)}`.execute(trx);
+    await sql`RELEASE SAVEPOINT ${sql.id(name)}`.execute(trx);
+  }
+}
+
 export async function executeWipeTables(trx: any, tenantId: string, preservedUserId: any): Promise<void> {
   // 0. Child rows that block the earliest deletes (INV-TENANT-WIPE-FK-CLOSURE):
   // instalment interest blocks plans/installments/journals, supplier links
@@ -24,73 +47,86 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
   // holds a foreign key WITHOUT a delete rule (NO ACTION) or with RESTRICT
   // to a wiped parent, so a single row in any of them used to abort the
   // whole wipe with a 500. Refund events go before preorders (RESTRICT).
-  await trx
-    .deleteFrom('accounting_installment_interest')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('accounting_supplier_links')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('accounting_marketplace_settlements')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_partner_project_payouts')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_preorder_refund_events')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_container_preorders')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_proforma_invoices')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('settlement_allocations')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_field_returns')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('accounting_installment_interest')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('accounting_supplier_links')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('accounting_marketplace_settlements')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_partner_project_payouts')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_preorder_refund_events')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_container_preorders')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_proforma_invoices')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('settlement_allocations')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_field_returns')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
   // 1. Operational tables
-  await trx
-    .deleteFrom('customer_installments')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('customer_installment_plans')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('quotation_items')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('quotations')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('customer_installments')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('customer_installment_plans')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('quotation_items')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('quotations')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
   await trx
     .deleteFrom('sale_items')
@@ -167,92 +203,109 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
   // children (visits, targets, fleet, settlements, trip costs) are wiped
   // here too so the store is white instead of keeping stale van rows.
   // Transfer items go before transfers, drivers/oil/fuel before vehicles.
-  await trx
-    .deleteFrom('van_load_requisitions')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_stock_transfer_items')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_stock_transfers')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_damaged_swaps')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_field_visits')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('delivery_rep_targets')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('fleet_vehicle_drivers')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('fleet_oil_changes')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('fleet_fuel_logs')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('fleet_vehicles')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_rep_financial_settlements')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_trip_expenses')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_trip_packaging_movements')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_store_visits')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_trade_marketing_surveys')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('van_rep_live_breadcrumbs')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_load_requisitions')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_stock_transfer_items')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_stock_transfers')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_damaged_swaps')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_field_visits')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('delivery_rep_targets')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('fleet_vehicle_drivers')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('fleet_oil_changes')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('fleet_fuel_logs')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('fleet_vehicles')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_rep_financial_settlements')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_trip_expenses')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_trip_packaging_movements')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_store_visits')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_trade_marketing_surveys')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_rep_live_breadcrumbs')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
-  await trx
-    .deleteFrom('van_sales_trips')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('van_sales_trips')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
   await trx
     .deleteFrom('delivery_representatives')
     .where(sql<boolean>`tenant_id = ${tenantId}`)
@@ -327,153 +380,182 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
   // (deleted in section 1), which reference them with RESTRICT.
   // Project partners go before projects, refund events before deposits,
   // allocations before lots.
-  await trx
-    .deleteFrom('import_sale_allocations')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_inventory_lots')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_inventory_receipts')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_inventory_receipt_reversals')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_late_expense_events')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_container_refund_events')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_container_deposits')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_broker_advances')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_broker_expenses')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_broker_capitalizations')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_documents')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_qc_inspections')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_reconciliation_exceptions')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_aci_compliance')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_quotations')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_sample_orders')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_suppliers_meta')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_project_partners')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_sourcing_trips')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_projects')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_customs_brokers')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_customs_tariffs')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_fx_acquisitions')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_partner_ledger')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_approval_requests')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_sale_allocations')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_inventory_lots')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_inventory_receipts')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_inventory_receipt_reversals')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_late_expense_events')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_container_refund_events')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_container_deposits')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_broker_advances')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_broker_expenses')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_broker_capitalizations')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_documents')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_qc_inspections')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_reconciliation_exceptions')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_aci_compliance')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_quotations')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_sample_orders')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_suppliers_meta')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_project_partners')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_sourcing_trips')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_projects')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_customs_brokers')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_customs_tariffs')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_fx_acquisitions')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_partner_ledger')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_approval_requests')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
   // Import & Export Shipments (must be deleted before products/suppliers)
-  await trx
-    .deleteFrom('import_sale_partner_shares')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_sales_and_profit')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_shipment_items')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('import_shipments')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_sale_partner_shares')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_sales_and_profit')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_shipment_items')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_shipments')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
   // Suppliers must go AFTER import_shipments: import_shipments.supplier_id
   // references suppliers.id ON DELETE RESTRICT (migration 2036), so deleting
@@ -498,72 +580,86 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
     .deleteFrom('suppliers')
     .where(sql<boolean>`tenant_id = ${tenantId}`)
     .execute();
-  await trx
-    .deleteFrom('import_partners')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('import_partners')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
   // Maintenance & Trade-in & Online Orders & Pharmacy
-  await trx
-    .deleteFrom('maintenance_ticket_parts')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('maintenance_tickets')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('trade_in_transactions')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('online_orders')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('maintenance_ticket_parts')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('maintenance_tickets')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('trade_in_transactions')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('online_orders')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
-  await trx
-    .deleteFrom('pharmacy_clinical_services')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('pharmacy_shortages')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('pharmacy_prescriptions')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await deleteTenantBatchRows(trx, 'pharmacy_batches', tenantId).catch(() => undefined);
-  await trx
-    .deleteFrom('pharmacy_drugs')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('pharmacy_clinical_services')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('pharmacy_shortages')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('pharmacy_prescriptions')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await deleteTenantBatchRows(trx, 'pharmacy_batches', tenantId);
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('pharmacy_drugs')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
   // Price change runs & allocations
-  await trx
-    .deleteFrom('sale_line_stock_allocations')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('price_change_items')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('price_change_runs')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('sale_line_stock_allocations')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('price_change_items')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('price_change_runs')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
   await trx
     .deleteFrom('product_offers')
@@ -595,125 +691,148 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
     .execute();
 
   // 2. HR tables (ordered strictly from child leaf to parent root)
-  await trx
-    .deleteFrom('hr_payroll_loan_deduction_allocations')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_payroll_item_adjustments')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_payroll_run_items')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_employee_adjustments')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_payroll_runs')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_employee_loan_installments')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_employee_loans')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_employee_ledger')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_employee_assets')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_attendance_exceptions')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_attendance_records')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_leave_requests')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_leave_types')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_compensation_packages')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_employment_contracts')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_employee_documents')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_employee_contacts')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_holidays')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_employees')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_positions')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_job_titles')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
-  await trx
-    .deleteFrom('hr_departments')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_payroll_loan_deduction_allocations')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_payroll_item_adjustments')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_payroll_run_items')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_employee_adjustments')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_payroll_runs')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_employee_loan_installments')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_employee_loans')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_employee_ledger')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_employee_assets')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_attendance_exceptions')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_attendance_records')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_leave_requests')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_leave_types')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_compensation_packages')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_employment_contracts')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_employee_documents')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_employee_contacts')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_holidays')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_employees')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_positions')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_job_titles')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('hr_departments')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
   // 3. Accounting & Journals
   // Treasury transfers reference journals with RESTRICT
   // (INV-TENANT-WIPE-FK-CLOSURE): they must go before the journals.
-  await trx
-    .deleteFrom('treasury_transfers')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('treasury_transfers')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
   await trx
     .deleteFrom('journal_entry_lines')
     .where(sql<boolean>`tenant_id = ${tenantId}`)
@@ -724,11 +843,12 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
     .execute();
 
   // Services (must be deleted before users)
-  await trx
-    .deleteFrom('services')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .deleteFrom('services')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 
   // Unlink any audit logs or subscription payments created by users being deleted
   await trx
@@ -745,20 +865,21 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
     )
     .execute();
 
-  await trx
-    .updateTable('tenant_subscription_payments')
-    .set({ created_by: null })
-    .where(
-      'created_by',
-      'in',
-      trx
-        .selectFrom('users')
-        .select('id')
-        .where('id', '<>', preservedUserId)
-        .where(sql<boolean>`tenant_id = ${tenantId}`),
-    )
-    .execute()
-    .catch(() => undefined);
+  await withWipeSavepoint(trx, async () => {
+    await trx
+      .updateTable('tenant_subscription_payments')
+      .set({ created_by: null })
+      .where(
+        'created_by',
+        'in',
+        trx
+          .selectFrom('users')
+          .select('id')
+          .where('id', '<>', preservedUserId)
+          .where(sql<boolean>`tenant_id = ${tenantId}`),
+      )
+      .execute();
+  });
 
   // 4. Delete demo users (keep preserved user)
   await trx

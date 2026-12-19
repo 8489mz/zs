@@ -942,8 +942,8 @@ export class CatalogProductWriteService {
         // Pre-check linked transaction tables:
         const [importCount, purchaseCount, saleCount] = await Promise.all([
           trx.selectFrom('import_shipment_items').select((eb) => eb.fn.countAll<number>().as('count')).where('product_id', '=', id).where(sql<boolean>`tenant_id = ${this.tenantId(actor)}`).executeTakeFirst().catch(() => ({ count: 0 })),
-          trx.selectFrom('purchase_items').select((eb) => eb.fn.countAll<number>().as('count')).where('product_id', '=', id).executeTakeFirst().catch(() => ({ count: 0 })),
-          trx.selectFrom('sale_items').select((eb) => eb.fn.countAll<number>().as('count')).where('product_id', '=', id).executeTakeFirst().catch(() => ({ count: 0 })),
+          trx.selectFrom('purchase_items').select((eb) => eb.fn.countAll<number>().as('count')).where('product_id', '=', id).where(this.tenantPredicate(actor)).executeTakeFirst().catch(() => ({ count: 0 })),
+          trx.selectFrom('sale_items').select((eb) => eb.fn.countAll<number>().as('count')).where('product_id', '=', id).where(this.tenantPredicate(actor)).executeTakeFirst().catch(() => ({ count: 0 })),
         ]);
         if (Number(importCount?.count || 0) > 0 || Number(purchaseCount?.count || 0) > 0 || Number(saleCount?.count || 0) > 0) {
           throw new AppError('لا يمكن حذف الصنف نهائياً لوجود سجلات ومعاملات تجارية مرتبطة به (شحنات استيراد أو فواتير سابقة). يمكنك أرشفة الصنف بدلاً من ذلك.', 'PRODUCT_HAS_HISTORY', 409);

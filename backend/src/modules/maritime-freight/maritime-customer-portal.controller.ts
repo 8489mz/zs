@@ -6,6 +6,7 @@ import {
   MaritimeCustomerTokenLoginDto,
   RejectQuotationDto,
 } from './dto/customer-portal.dto';
+import { resolveClientIp } from '../../common/middleware/storefront-public-rate-limit.middleware';
 
 @Controller([
   'freight-portal',
@@ -83,8 +84,12 @@ export class MaritimeCustomerPortalController {
     @Req() req: any,
   ) {
     const auth = await this.portalService.verifyCustomerToken(authHeader);
-    const clientIp = req?.ip || req?.headers?.['x-forwarded-for'] || 'portal';
-    return this.portalService.approveQuotation(auth, id, { ...body, clientIp: String(clientIp) });
+    // Never trust a raw X-Forwarded-For from the client: it is
+    // forgeable and this IP is recorded on the quotation approval.
+    // resolveClientIp trusts X-Real-IP only from a proxy peer.
+    const resolvedIp = resolveClientIp(req?.ip || req?.socket?.remoteAddress, req?.headers?.['x-real-ip']);
+    const clientIp = resolvedIp === 'unknown' ? 'portal' : resolvedIp;
+    return this.portalService.approveQuotation(auth, id, { ...body, clientIp });
   }
 
   @Post('quotes/:id/reject')

@@ -78,12 +78,13 @@ async function createDb() {
       updated_at timestamptz DEFAULT NOW()
     );
     CREATE TABLE settings (key text NOT NULL, value text, tenant_id text NOT NULL, account_id text NOT NULL);
+    CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
     CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, account_id text, name text);
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, name text);
     CREATE TABLE users (id bigserial PRIMARY KEY, tenant_id text, account_id text, username text, role text, password_hash text, password_salt text, is_active boolean DEFAULT true, created_at timestamptz DEFAULT NOW());
     CREATE TABLE audit_logs (id bigserial PRIMARY KEY, action text, details text, event_code text, target_tenant_id text, created_by bigint REFERENCES users(id), impersonated_by bigint, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE tenant_subscription_payments (id bigserial PRIMARY KEY, tenant_id text, created_by bigint REFERENCES users(id));
-    CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, stock_qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, metadata text, updated_at timestamptz);
+    CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, stock_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, metadata text, updated_at timestamptz);
     CREATE TABLE product_categories (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE product_offers (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE product_units (id bigint PRIMARY KEY, tenant_id text);
@@ -120,7 +121,7 @@ async function createDb() {
     CREATE TABLE stock_count_items (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE stock_count_sessions (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE damaged_stock_records (id bigint PRIMARY KEY, tenant_id text);
-    CREATE TABLE stock_movements (id bigint PRIMARY KEY, tenant_id text);
+    CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, movement_type text, qty numeric, before_qty numeric, after_qty numeric, unit_cost numeric, total_cost numeric, reason text, note text, reference_type text, reference_id bigint, branch_id bigint, location_id bigint, created_by bigint);
     CREATE TABLE manufacturing_work_orders (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE manufacturing_wo_consumptions (id bigint PRIMARY KEY, tenant_id text, work_order_id bigint);
     CREATE TABLE manufacturing_boms (id bigint PRIMARY KEY, tenant_id text);
@@ -308,6 +309,9 @@ async function seedTenantWithAllocations(
     .values({ id: baseId, tenant_id: tenantId, sale_id: baseId, product_id: baseId })
     .execute();
   await db.insertInto('customer_payments').values({ id: baseId, tenant_id: tenantId }).execute();
+  // Axis 5: a posted journal that reset/wipe must preserve.
+  await db.insertInto('journal_entries').values({ id: baseId, tenant_id: tenantId }).execute();
+  await db.insertInto('journal_entry_lines').values({ id: baseId, tenant_id: tenantId }).execute();
   await db
     .insertInto('van_rep_financial_settlements')
     .values({
@@ -358,7 +362,22 @@ async function main(): Promise<void> {
 
   try {
     const audit = new AuditService(db);
-    const demoService = new SettingsDemoDataService(db, audit, { savePreMutationBackup: async () => {} } as never);
+    // Axis 5: reset/wipe post a reversing adjustment through the accounting
+    // gate and never delete journals. The stub records the gate calls; the
+    // seeded journal rows below must survive both operations.
+    const reversalPostings: number[] = [];
+    const demoService = new SettingsDemoDataService(
+      db,
+      audit,
+      { savePreMutationBackup: async () => {} } as never,
+      {
+        postInventoryAdjustment: async (_trx: unknown, movementId: number) => {
+          reversalPostings.push(movementId);
+          return { posted: true, journalEntryId: 900000 + movementId, hasFinancialImpact: true };
+        },
+        tenantMoneyDigits: async () => 2,
+      } as never,
+    );
 
     // 1) Factory wipe (executeWipeTables) must delete settlement_allocations before sales & customer_payments
     await seedTenantWithAllocations(anyDb, 't-wipe', 101, { baseId: 101 });
@@ -393,6 +412,19 @@ async function main(): Promise<void> {
       (await anyDb.selectFrom('sales').select('id').where('tenant_id', '=', 't-reset-stock').execute()).length,
       0,
     );
+    assert.equal(
+      (await anyDb.selectFrom('journal_entries').select('id').where('tenant_id', '=', 't-reset-stock').execute())
+        .length,
+      1,
+      'resetStockBalances must never delete journal_entries (Axis 5)',
+    );
+    assert.equal(
+      (await anyDb.selectFrom('journal_entry_lines').select('id').where('tenant_id', '=', 't-reset-stock').execute())
+        .length,
+      1,
+      'resetStockBalances must never delete journal_entry_lines (Axis 5)',
+    );
+    assert.ok(reversalPostings.length >= 1, 'reset must post a reversing stock adjustment via the accounting gate');
     console.log('  2) SettingsDemoDataService.resetStockBalances: OK');
 
     // Guardrail check: the CHECK constraint itself stays strict on (NULL, NULL) inserts
@@ -429,6 +461,17 @@ async function main(): Promise<void> {
     assert.equal(
       (await anyDb.selectFrom('sales').select('id').where('tenant_id', '=', 't-wipe-cat').execute()).length,
       0,
+    );
+    assert.equal(
+      (await anyDb.selectFrom('journal_entries').select('id').where('tenant_id', '=', 't-wipe-cat').execute()).length,
+      1,
+      'wipeCatalogAndStock must never delete journal_entries (Axis 5)',
+    );
+    assert.equal(
+      (await anyDb.selectFrom('journal_entry_lines').select('id').where('tenant_id', '=', 't-wipe-cat').execute())
+        .length,
+      1,
+      'wipeCatalogAndStock must never delete journal_entry_lines (Axis 5)',
     );
     console.log('  3) SettingsDemoDataService.wipeCatalogAndStock: OK');
 

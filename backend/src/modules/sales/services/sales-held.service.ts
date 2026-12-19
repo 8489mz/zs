@@ -15,6 +15,7 @@ import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.servi
 import { buildSnapshotAuditText, type AuditSnapshotItem } from '../engines/cashier-peer-benchmark.engine';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 import { Database } from '../../../database/database.types';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
 import { HeldSaleDto } from '../dto/held-sale.dto';
@@ -238,6 +239,14 @@ export class HeldSalesService {
           throw new AppError(`الطاولة ${heldTableNumber} مشغولة بالفعل بطلب محفوظ.`, 'HELD_DRAFT_TABLE_OCCUPIED', 409);
         }
       }
+
+      await assertTenantOwnsIds(trx, scope.tenantId, [
+        { table: 'customers', ids: [payload.customerId] },
+        { table: 'branches', ids: [payload.branchId] },
+        { table: 'stock_locations', ids: [payload.locationId] },
+        { table: 'delivery_representatives', ids: [payload.deliveryRepId] },
+        { table: 'online_orders', ids: [payload.onlineOrderId] },
+      ]);
 
       const heldInsert = await trx
         .insertInto('held_sales')

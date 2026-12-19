@@ -118,7 +118,7 @@ async function testTenantIsolation(): Promise<void> {
         branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0
       );
       CREATE TABLE manufacturing_boms (id bigint PRIMARY KEY, tenant_id text, product_id bigint, is_active boolean DEFAULT true);
-      CREATE TABLE manufacturing_bom_lines (id bigserial PRIMARY KEY, bom_id bigint, component_product_id bigint, quantity numeric);
+      CREATE TABLE manufacturing_bom_lines (id bigserial PRIMARY KEY, tenant_id text, bom_id bigint, component_product_id bigint, quantity numeric);
       CREATE TABLE restaurant_stamp_cards (
         id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, program_name text,
         target_stamps int, current_stamps int, total_completed_cards int,
@@ -210,7 +210,7 @@ async function testTenantIsolation(): Promise<void> {
         (101, 't1', 't1:main', 'Beef Patty', 0, 20),
         (201, 't2', 't2:main', 'Other Tenant Truffle', 0, 900);
       INSERT INTO manufacturing_boms (id, tenant_id, product_id, is_active) VALUES (1, 't1', 100, true);
-      INSERT INTO manufacturing_bom_lines (bom_id, component_product_id, quantity) VALUES (1, 101, 2), (1, 201, 1);
+      INSERT INTO manufacturing_bom_lines (tenant_id, bom_id, component_product_id, quantity) VALUES ('t1', 1, 101, 2), ('t1', 1, 201, 1);
     `);
     const stampsSlice = new RestaurantFnbStampsCostingSlice(db);
     const fluc = await stampsSlice.getPlateCostFluctuations({ tenantId: 't1', accountId: 't1:main' });

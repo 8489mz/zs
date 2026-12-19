@@ -12,6 +12,7 @@ import { SettingsDemoDataWipe } from './demo-data/settings-demo-data-wipe';
 import { SettingsDemoDataTenant } from './demo-data/settings-demo-data-tenant';
 import { SettingsDemoDataSeed } from './demo-data/settings-demo-data-seed';
 import { SettingsDemoDataClear } from './demo-data/settings-demo-data-clear';
+import { InventoryAdjustmentPostingPort } from '../../../common/utils/inventory-adjustment-posting.port';
 
 // PIN (demo-data-safety.spec.ts): demo users get randomBytes(18) temporary
 // passwords with must_change_password: true; the wipe slice calls
@@ -23,6 +24,10 @@ export class SettingsDemoDataService {
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly audit: AuditService,
     private readonly backupService: SettingsBackupService,
+    // Axis 5: reset/wipe reverse inventory value through the official
+    // accounting gate instead of deleting journals, via the core port
+    // (no settings -> accounting import edge).
+    private readonly accountingPosting: InventoryAdjustmentPostingPort,
   ) {}
 
   private _guards: SettingsDemoDataGuards | null = null;
@@ -49,6 +54,9 @@ export class SettingsDemoDataService {
       assertAdminAndPassword: (password, actor) => this.guards.assertAdminAndPassword(password, actor),
       takeAutoBackup: (actor, reason) => this.guards.takeAutoBackup(actor, reason),
       clearVanSettlementRows: (trx, tenantId) => this.guards.clearVanSettlementRows(trx, tenantId),
+      postInventoryAdjustment: (trx, movementId, actor) =>
+        this.accountingPosting.postInventoryAdjustment(trx, movementId, actor),
+      tenantMoneyDigits: (trx, tenantId) => this.accountingPosting.tenantMoneyDigits(trx, tenantId),
     }));
   }
 

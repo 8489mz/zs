@@ -9,6 +9,7 @@ import { toast } from '@/shared/components/system-alert';
 import { exportPricedBoqWorkbook } from '../utils/originalWorkbookPricer';
 import { settingsApi } from '@/features/settings/api/settings.api';
 import type { AppSettings } from '@/types/domain';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 export interface ClientQuotationItem extends ContractingBoqItem {
   rawRowIdx?: number;
@@ -176,8 +177,6 @@ export function ClientQuotationModal({
 
   // Printout & PDF Export
   const handlePrint = () => {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
 
     const rowsHtml = displayedItems.map((item, idx) => {
       const qty = Number(item.revisedQty || item.contractQty || 0);
@@ -189,12 +188,12 @@ export function ClientQuotationModal({
       return `
         <tr>
           <td style="text-align: center; color: #64748b;">${idx + 1}</td>
-          <td style="font-weight: 700; color: #170e5e; font-family: monospace; word-break: break-all;">${item.itemCode || '-'}</td>
+          <td style="font-weight: 700; color: #170e5e; font-family: monospace; word-break: break-all;">${escapeHtml(item.itemCode || '-')}</td>
           <td dir="${dir}" style="text-align: justify; text-justify: inter-word; text-align-last: ${isRtl ? 'right' : 'left'}; direction: ${dir}; line-height: 1.5; color: #1e293b; word-break: break-word; overflow-wrap: break-word; white-space: normal;">
-            ${item.description}
-            ${item.notes ? `<div style="font-size: 10px; color: #64748b; margin-top: 2px;">${item.notes}</div>` : ''}
+            ${escapeHtml(item.description)}
+            ${item.notes ? `<div style="font-size: 10px; color: #64748b; margin-top: 2px;">${escapeHtml(item.notes)}</div>` : ''}
           </td>
-          <td style="text-align: center; white-space: nowrap;">${item.unit}</td>
+          <td style="text-align: center; white-space: nowrap;">${escapeHtml(item.unit)}</td>
           <td style="text-align: center; font-weight: 600; white-space: nowrap;">${qty.toLocaleString()}</td>
           <td style="text-align: right; font-weight: 600; white-space: nowrap;">${Math.round(unitPrice).toLocaleString('en-US')}</td>
           <td style="text-align: right; font-weight: 700; color: #170e5e; white-space: nowrap;">${Math.round(total).toLocaleString('en-US')}</td>
@@ -207,7 +206,7 @@ export function ClientQuotationModal({
       <html dir="rtl" lang="ar">
         <head>
           <meta charset="utf-8" />
-          <title>عرض سعر رسمي - ${projectName} (${activeScopeLabel})</title>
+          <title>عرض سعر رسمي - ${escapeHtml(projectName)} (${escapeHtml(activeScopeLabel)})</title>
           <style>
             @page {
               size: A4 portrait;
@@ -375,10 +374,10 @@ export function ClientQuotationModal({
         <body>
           <div class="header">
             <div style="display: flex; align-items: center; gap: 12px;">
-              ${resolvedCompanyLogo ? `<img src="${resolvedCompanyLogo}" alt="Logo" style="max-height: 48px; max-width: 120px; object-fit: contain;" />` : ''}
+              ${resolvedCompanyLogo ? `<img src="${escapeHtml(resolvedCompanyLogo)}" alt="Logo" style="max-height: 48px; max-width: 120px; object-fit: contain;" />` : ''}
               <div>
-                <h1 class="company-title">${resolvedCompanyName}</h1>
-                <p class="company-sub">${[resolvedCompanyPhone ? `هاتف: ${resolvedCompanyPhone}` : '', resolvedCompanyAddress ? `العنوان: ${resolvedCompanyAddress}` : '', resolvedCompanyTaxNumber ? `الرقم الضريبي: ${resolvedCompanyTaxNumber}` : ''].filter(Boolean).join('  |  ') || 'قسم العطاءات والمناقصات والمكتب الفني'}</p>
+                <h1 class="company-title">${escapeHtml(resolvedCompanyName)}</h1>
+                <p class="company-sub">${[resolvedCompanyPhone ? `هاتف: ${escapeHtml(resolvedCompanyPhone)}` : '', resolvedCompanyAddress ? `العنوان: ${escapeHtml(resolvedCompanyAddress)}` : '', resolvedCompanyTaxNumber ? `الرقم الضريبي: ${escapeHtml(resolvedCompanyTaxNumber)}` : ''].filter(Boolean).join('  |  ') || 'قسم العطاءات والمناقصات والمكتب الفني'}</p>
               </div>
             </div>
             <div style="text-align: left;">
@@ -390,15 +389,15 @@ export function ClientQuotationModal({
           <div class="meta-grid">
             <div class="meta-item">
               <span>اسم المشروع / العطاء:</span>
-              <strong>${projectName}</strong>
+              <strong>${escapeHtml(projectName)}</strong>
             </div>
             <div class="meta-item">
               <span>الجهة المالكة / العميل:</span>
-              <strong>${clientName}</strong>
+              <strong>${escapeHtml(clientName)}</strong>
             </div>
             <div class="meta-item">
               <span>الحزمة / النطاق:</span>
-              <strong style="color: #170e5e;">${activeScopeLabel} (${displayedItems.length} بند)</strong>
+              <strong style="color: #170e5e;">${escapeHtml(activeScopeLabel)} (${displayedItems.length} بند)</strong>
             </div>
           </div>
 
@@ -419,8 +418,8 @@ export function ClientQuotationModal({
                 <th>بيان الأعمال والمواصفات الفنية</th>
                 <th style="text-align: center;">الوحدة</th>
                 <th style="text-align: center;">الكمية</th>
-                <th style="text-align: right;">سعر الفئة (${currency})</th>
-                <th style="text-align: right;">الإجمالي (${currency})</th>
+                <th style="text-align: right;">سعر الفئة (${escapeHtml(currency)})</th>
+                <th style="text-align: right;">الإجمالي (${escapeHtml(currency)})</th>
               </tr>
             </thead>
             <tbody>
@@ -431,29 +430,29 @@ export function ClientQuotationModal({
           <div class="total-box">
             <div class="total-row">
               <span>إجمالي قيمة الأعمال التنفيذية الأساسية:</span>
-              <strong>${Math.round(baseContractValue).toLocaleString('en-US')} ${currency}</strong>
+              <strong>${Math.round(baseContractValue).toLocaleString('en-US')} ${escapeHtml(currency)}</strong>
             </div>
             ${includeSocialInsurance ? `
               <div class="total-row">
-                <span>تأمينات اجتماعية على العملية (${socialInsurancePercent}%):</span>
-                <strong>${Math.round(socialInsuranceAmount).toLocaleString('en-US')} ${currency}</strong>
+                <span>تأمينات اجتماعية على العملية (${escapeHtml(socialInsurancePercent)}%):</span>
+                <strong>${Math.round(socialInsuranceAmount).toLocaleString('en-US')} ${escapeHtml(currency)}</strong>
               </div>
             ` : ''}
             ${includeOfficeMargin ? `
               <div class="total-row">
-                <span>مصاريف مكتب المقاولات والإشراف الهندسي (${officeMarginPercent}%):</span>
-                <strong>${Math.round(officeMarginAmount).toLocaleString('en-US')} ${currency}</strong>
+                <span>مصاريف مكتب المقاولات والإشراف الهندسي (${escapeHtml(officeMarginPercent)}%):</span>
+                <strong>${Math.round(officeMarginAmount).toLocaleString('en-US')} ${escapeHtml(currency)}</strong>
               </div>
             ` : ''}
             ${includeVat ? `
               <div class="total-row">
-                <span>ضريبة القيمة المضافة (${vatPercent}%):</span>
-                <strong>${Math.round(vatAmount).toLocaleString('en-US')} ${currency}</strong>
+                <span>ضريبة القيمة المضافة (${escapeHtml(vatPercent)}%):</span>
+                <strong>${Math.round(vatAmount).toLocaleString('en-US')} ${escapeHtml(currency)}</strong>
               </div>
             ` : ''}
             <div class="grand-total-row">
               <span>إجمالي قيمة العرض المالي النهائي:</span>
-              <span>${Math.round(finalTotalAmount).toLocaleString('en-US')} ${currency}</span>
+              <span>${Math.round(finalTotalAmount).toLocaleString('en-US')} ${escapeHtml(currency)}</span>
             </div>
           </div>
 
@@ -491,8 +490,7 @@ export function ClientQuotationModal({
       </html>
     `;
 
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+    openSafePrintDocument(htmlContent);
   };
 
   // Export Priced Excel (Branded Company Header or Original In-Place)

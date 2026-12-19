@@ -13,6 +13,7 @@ import { buildQrSvg } from '@/lib/qrcode';
 import { buildStorePublicUrl } from '@/lib/store-public-url';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { useStorefrontAdminSettingsQuery } from '@/shared/hooks/use-storefront-admin-settings-query';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 interface TableQrPrintDialogProps {
   open: boolean;
@@ -87,18 +88,13 @@ export function TableQrPrintDialog({
       toast.error('لم يتم ضبط رابط المتجر (slug) بعد — اضبطه أولاً قبل طباعة كروت الـ QR حتى لا تشير لمتجر خاطئ.');
       return;
     }
-    const printWin = window.open('', '_blank', 'width=880,height=750');
-    if (!printWin) {
-      toast.error('تعذّر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مجدداً.');
-      return;
-    }
 
     const cardsHtml = tablesList.map((tbl) => {
       if (cardType === 'sticker') {
         return `
           <div class="qr-sticker">
             <div class="sticker-header">
-              <span class="restaurant-name">${activeName}</span>
+              <span class="restaurant-name">${escapeHtml(activeName)}</span>
             </div>
             <div class="sticker-qr">
               ${tbl.svg}
@@ -113,7 +109,7 @@ export function TableQrPrintDialog({
       return `
         <div class="qr-card">
           <div class="card-brand">
-            <div class="brand-title">${activeName}</div>
+            <div class="brand-title">${escapeHtml(activeName)}</div>
             <div class="brand-sub">قائمة الطعام والطلب الذاتي</div>
           </div>
           <div class="card-table-pill">
@@ -123,7 +119,7 @@ export function TableQrPrintDialog({
             ${tbl.svg}
           </div>
           <div class="card-instructions">
-            ${customInstructions}
+            ${escapeHtml(customInstructions)}
           </div>
           <div class="card-footer">
             خدمة ذاتية فورية بدون انتظار • Z-Systems
@@ -132,12 +128,12 @@ export function TableQrPrintDialog({
       `;
     }).join('');
 
-    printWin.document.write(`
+    const printWin = openSafePrintDocument(`
       <!DOCTYPE html>
       <html dir="rtl" lang="ar">
         <head>
           <meta charset="utf-8" />
-          <title>كروت QR طاولات الصالة - ${activeName}</title>
+          <title>كروت QR طاولات الصالة - ${escapeHtml(activeName)}</title>
           <style>
             @page {
               size: A4 portrait;
@@ -272,8 +268,10 @@ export function TableQrPrintDialog({
           </script>
         </body>
       </html>
-    `);
-    printWin.document.close();
+    `, { windowFeatures: 'width=880,height=750' });
+    if (!printWin) {
+      toast.error('تعذّر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مجدداً.');
+    }
   };
 
   return (

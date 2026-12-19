@@ -8,6 +8,9 @@ import { AuthCacheService } from '../../../src/core/auth/services/auth-cache.ser
 import { SessionService } from '../../../src/core/auth/services/session.service';
 import { SettingsService } from '../../../src/modules/settings/settings.service';
 import { SettingsDemoDataService } from '../../../src/modules/settings/services/settings-demo-data.service';
+import { AccountingPostingService } from '../../../src/modules/accounting/accounting-posting.service';
+import { InventoryAdjustmentPostingAdapter } from '../../../src/modules/accounting/inventory-adjustment-posting.adapter';
+import { AccountingTenantFoundationService } from '../../../src/modules/accounting/accounting-tenant-foundation.service';
 import { TrialTenantProvisioningService } from '../../../src/modules/saas-admin/trial-tenant-provisioning.service';
 import { SaasAdminService } from '../../../src/modules/saas-admin/saas-admin.service';
 import { TenantSubscriptionService } from '../../../src/modules/tenant-subscription/tenant-subscription.service';
@@ -51,7 +54,12 @@ async function runSaasPlatformMasterSimulation() {
   const configService = new ConfigService();
   const sessionService = new SessionService(db, configService, audit, authCache);
   const settingsService = new SettingsService(db, audit, authCache);
-  const demoDataService = new SettingsDemoDataService(db, audit, {} as any);
+  const demoDataService = new SettingsDemoDataService(
+    db,
+    audit,
+    {} as any,
+    new InventoryAdjustmentPostingAdapter(new AccountingPostingService(new AccountingTenantFoundationService())),
+  );
   const provisioningService = new TrialTenantProvisioningService(db);
   const saasAdminService = new SaasAdminService(
     db,

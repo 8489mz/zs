@@ -56,6 +56,15 @@ import { PGlite, type PGliteOptions } from '@electric-sql/pglite';
  *     processes, addressed sockets or pending requests), so a spec
  *     waiting on anything outside the clones is never cut off.
  * Pure-JS/microtask work cannot be pre-empted by the timer either.
+ *
+ * Starvation guard: under parallel-shard CPU contention a working
+ * spec can go >IDLE_WINDOW_MS without a clone operation while it is
+ * simply not scheduled (e.g. between bcrypt compares in
+ * purchase-manager-approval.spec.ts, whose clone was auto-closed
+ * mid-spec and whose next query then failed uncoded). The watchdog
+ * tick itself is starved in that state, so a tick that fires far
+ * later than its interval proves contention, not completion: it
+ * resets the idle window instead of closing anything.
  */
 
 let templateDumpPromise: Promise<Blob | File> | null = null;
@@ -108,9 +117,23 @@ function loopIsIdle(): boolean {
   return true;
 }
 
+const WATCHDOG_TICK_MS = 250;
+/** A tick this late means the process was starved, not finished. */
+const WATCHDOG_STARVED_TICK_MS = 2_000;
+let lastWatchdogTickAt = 0;
+
 function startWatchdog(): void {
   if (watchdog) return;
+  lastWatchdogTickAt = Date.now();
   watchdog = setInterval(() => {
+    const now = Date.now();
+    const tickDelayMs = now - lastWatchdogTickAt;
+    lastWatchdogTickAt = now;
+    if (tickDelayMs > WATCHDOG_STARVED_TICK_MS) {
+      // Starved tick: the spec may be mid-work and merely unscheduled.
+      touch();
+      return;
+    }
     if (liveClones.size === 0) return;
     if (inFlight > 0) return;
     if (Date.now() - lastActivityAt < IDLE_WINDOW_MS) return;
@@ -121,7 +144,7 @@ function startWatchdog(): void {
     for (const clone of clones) {
       void clone.close().catch(() => undefined);
     }
-  }, 250);
+  }, WATCHDOG_TICK_MS);
   watchdog.unref();
 }
 

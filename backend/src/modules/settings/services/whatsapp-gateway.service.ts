@@ -7,6 +7,7 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AiCopilotService } from '../../ai-copilot/ai-copilot.service';
+import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
 
 export interface WhatsAppConfig {
   enabled: boolean;
@@ -153,7 +154,7 @@ export class WhatsAppGatewayService extends WhatsAppAlertPort {
     try {
       if (provider === 'ultramsg') {
         const url = apiUrl || `https://api.ultramsg.com/${instanceId}/messages/chat`;
-        const res = await fetch(url, {
+        const res = await safeOutboundNetwork.fetchSafeOutbound(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
@@ -169,7 +170,7 @@ export class WhatsAppGatewayService extends WhatsAppAlertPort {
 
       if (provider === 'greenapi') {
         const url = `${apiUrl || 'https://api.green-api.com'}/waInstance${instanceId}/sendMessage/${token}`;
-        const res = await fetch(url, {
+        const res = await safeOutboundNetwork.fetchSafeOutbound(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -183,7 +184,7 @@ export class WhatsAppGatewayService extends WhatsAppAlertPort {
       }
 
       if (provider === 'custom_webhook' && apiUrl) {
-        const res = await fetch(apiUrl, {
+        const res = await safeOutboundNetwork.fetchSafeOutbound(apiUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify({ phone: to, message: text, instanceId }),
@@ -284,7 +285,12 @@ export class WhatsAppGatewayService extends WhatsAppAlertPort {
     if (!sale) throw new BadRequestException('الفاتورة غير موجودة');
 
     const customer = sale.customer_id
-      ? await this.db.selectFrom('customers').selectAll().where('id', '=', sale.customer_id).executeTakeFirst()
+      ? await this.db
+          .selectFrom('customers')
+          .selectAll()
+          .where('id', '=', sale.customer_id)
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst()
       : null;
 
     const phone = customer?.phone;
@@ -396,11 +402,21 @@ export class WhatsAppGatewayService extends WhatsAppAlertPort {
     if (!merchantPhone) return { success: false, message: 'رقم هاتف المالك غير مسجل' };
 
     const cashierUser = shift.opened_by
-      ? await this.db.selectFrom('users').select(['username']).where('id', '=', shift.opened_by).executeTakeFirst()
+      ? await this.db
+          .selectFrom('users')
+          .select(['username'])
+          .where('id', '=', shift.opened_by)
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst()
       : null;
 
     const branch = shift.branch_id
-      ? await this.db.selectFrom('branches').select(['name']).where('id', '=', shift.branch_id).executeTakeFirst()
+      ? await this.db
+          .selectFrom('branches')
+          .select(['name'])
+          .where('id', '=', shift.branch_id)
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst()
       : null;
 
     const curr = await this.getTenantCurrencyInfo(tenantId);
@@ -474,6 +490,49 @@ export class WhatsAppGatewayService extends WhatsAppAlertPort {
 
     void this.sendRawMessage(tenantId, merchantPhone, msg).catch(() => undefined);
     return { success: true };
+  }
+
+  /**
+   * Meta webhook subscription handshake. The hub.challenge is echoed ONLY
+   * when hub.mode=subscribe and hub.verify_token matches the tenant's stored
+   * webhook secret (the per-tenant secret the merchant also enters as the
+   * verify token in the Meta dashboard). Anything else is a 403 — the
+   * challenge is never reflected to an unverified caller.
+   */
+  async verifyWebhookChallenge(
+    tenantId: string | undefined,
+    mode: string | undefined,
+    verifyToken: string | undefined,
+    challenge: string | undefined,
+  ): Promise<string> {
+    if (!tenantId || mode !== 'subscribe' || !verifyToken || !challenge) {
+      throw new ForbiddenException('Webhook verification failed');
+    }
+    const setting = await this.db
+      .selectFrom('settings')
+      .select('value')
+      .where('tenant_id', '=', tenantId)
+      .where('key', '=', 'whatsapp_gateway_webhook_secret')
+      .executeTakeFirst();
+    let secret = '';
+    if (setting) {
+      try {
+        secret = JSON.parse(setting.value);
+      } catch {
+        secret = setting.value;
+      }
+    }
+    const supplied = Buffer.from(String(verifyToken));
+    const expected = Buffer.from(String(secret || ''));
+    if (
+      typeof secret !== 'string' ||
+      secret.length < 32 ||
+      supplied.length !== expected.length ||
+      !crypto.timingSafeEqual(supplied, expected)
+    ) {
+      throw new ForbiddenException('Webhook verification failed');
+    }
+    return challenge;
   }
 
   async handleVerifiedInboundWebhook(

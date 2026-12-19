@@ -220,9 +220,10 @@ export class StorefrontPaymentWebhooks2Service {
   }
 
   async processTapWebhook(headers: Record<string, any>, body: any, rawBody?: Buffer): Promise<StorefrontWebhookResult> {
-    this.logger.log(`Tap Webhook received: ${JSON.stringify(body)}`);
     const chargeId = String(body?.id || '');
     const status = String(body?.status || '').toUpperCase();
+    // Log id/status only — never the raw webhook body (PII / card metadata).
+    this.logger.log(`Tap Webhook received: charge=${chargeId} status=${status}`);
     const metadata = body?.metadata || {};
     const reference = body?.reference || {};
 
@@ -278,11 +279,12 @@ export class StorefrontPaymentWebhooks2Service {
     // 2. If not verified by hash header, verify by fetching the charge directly from Tap API
     if (!isVerified && chargeId) {
       try {
-        const tapCheckRes = await fetch(`https://api.tap.company/v2/charges/${chargeId}`, {
+        const tapCheckRes = await fetch(`https://api.tap.company/v2/charges/${encodeURIComponent(chargeId)}`, {
           method: 'GET',
           headers: {
             Authorization: `Bearer ${config.tapSecretKey.trim()}`,
           },
+          redirect: 'error',
         });
         if (tapCheckRes.ok) {
           const tapCheckData: any = await tapCheckRes.json();
@@ -390,7 +392,7 @@ export class StorefrontPaymentWebhooks2Service {
     body: any,
     rawBody?: Buffer,
   ): Promise<StorefrontWebhookResult> {
-    this.logger.log(`Stripe Webhook received: ${body?.type}`);
+    this.logger.log(`Stripe Webhook received: type=${String(body?.type || '')} id=${String(body?.id || '')}`);
     const eventType = String(body?.type || '');
     const obj = body?.data?.object || body;
 
@@ -420,7 +422,8 @@ export class StorefrontPaymentWebhooks2Service {
 
     // Cryptographic signature check (Fail-closed + Replay Protection)
     const config = await this.getTenantPaymentConfig(order.tenant_id);
-    const stripeSecret = config.stripeWebhookSecret || process.env.STRIPE_WEBHOOK_SECRET || '';
+    // Tenant secret only — no platform env fallback (cross-tenant forgery).
+    const stripeSecret = config.stripeWebhookSecret || '';
     const sigHeader = (headers['stripe-signature'] || headers['Stripe-Signature'] || '') as string;
 
     if (!stripeSecret || !sigHeader || !rawBody) {

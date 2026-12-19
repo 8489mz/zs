@@ -590,6 +590,8 @@ export class SalesRestaurantAndSerialsHelper {
         await trx
           .insertInto('manufacturing_wo_consumptions')
           .values({
+            tenant_id: scope.tenantId,
+            account_id: scope.accountId,
             work_order_id: woId,
             component_product_id: Number(line.component_product_id),
             quantity_consumed: requiredMaterialQty,

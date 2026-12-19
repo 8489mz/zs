@@ -710,7 +710,9 @@ export class SalesQueryService {
     const ownerUserId = this.authz.heldSaleOwnerUserId(auth);
     const rows = await this.db
       .selectFrom('held_sales as hs')
-      .leftJoin('customers as c', 'c.id', 'hs.customer_id')
+      .leftJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 'hs.customer_id').onRef('c.tenant_id', '=', 'hs.tenant_id'),
+      )
       .select([
         'hs.id',
         'hs.customer_id',

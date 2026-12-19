@@ -112,10 +112,10 @@ async function main(): Promise<void> {
       CREATE TABLE customer_installments (id bigserial PRIMARY KEY, tenant_id text, account_id text, plan_id bigint, sale_id bigint, customer_id bigint, installment_number int, due_date date, amount numeric, paid_amount numeric DEFAULT 0, status text, payment_method text, receipt_no text, notes text, paid_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
       CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz DEFAULT NOW());
       CREATE TABLE contracting_guarantees (id bigserial PRIMARY KEY, tenant_id text, project_id bigint, subcontract_id bigint, subcontractor_id bigint, guarantee_number text, guarantee_type text, issuing_bank text, amount numeric, currency text, issue_date date, expiry_date date, claim_expiry_date date, reduction_schedule jsonb, status text, document_url text, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
-      CREATE TABLE contracting_projects (id bigint, name text, code text);
-      CREATE TABLE contracting_subcontracts (id bigint, contract_number text, scope_of_work text);
-      CREATE TABLE contracting_subcontractors (id bigint, name text);
-      CREATE TABLE sales (id bigint, doc_no text);
+      CREATE TABLE contracting_projects (id bigint, tenant_id text, name text, code text);
+      CREATE TABLE contracting_subcontracts (id bigint, tenant_id text, contract_number text, scope_of_work text);
+      CREATE TABLE contracting_subcontractors (id bigint, tenant_id text, name text);
+      CREATE TABLE sales (id bigint, tenant_id text, doc_no text);
       INSERT INTO settings VALUES ('t-kw', 'currency', 'EGP');
       INSERT INTO settings VALUES ('t-kw', 'timezone', '"Asia/Kuwait"');
       INSERT INTO settings VALUES ('t-cairo', 'currency', 'EGP');

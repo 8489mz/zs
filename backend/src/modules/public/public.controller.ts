@@ -3,6 +3,7 @@ import { Request } from 'express';
 import { PublicTrialSignupDto } from './dto/public-trial-signup.dto';
 import { PublicTrialSignupService } from './public-trial-signup.service';
 import { PricingCatalogService } from '../tenant-subscription/pricing/pricing-catalog.service';
+import { resolveClientIp } from '../../common/middleware/storefront-public-rate-limit.middleware';
 
 @Controller(['api/public', 'api/v1/public'])
 export class PublicController {
@@ -52,7 +53,10 @@ export class PublicController {
 
   @Post('trial-signup')
   async signup(@Body() body: PublicTrialSignupDto, @Req() req: Request) {
-    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown').trim() || 'unknown';
+    // Behind nginx `req.ip` is the proxy for every visitor, so the
+    // trial-signup rate limit keyed on it was one bucket for the whole
+    // internet. resolveClientIp trusts X-Real-IP only from a proxy peer.
+    const ip = resolveClientIp(req.ip || req.socket?.remoteAddress, req.headers['x-real-ip']);
     const maskedEmail = this.maskEmail(body.ownerEmail);
     const maskedPhone = this.maskPhone(body.ownerPhone);
 

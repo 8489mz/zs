@@ -179,7 +179,7 @@ export class SessionsController {
     }
 
     const result = await this.sessionService.authenticate(username, password, {
-      ipAddress: req.ip,
+      ipAddress: this.clientIp(req),
       userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
       companyCode:
         payload.companyCode ||
@@ -208,7 +208,7 @@ export class SessionsController {
     await this.activationService.assertLoginAllowed();
 
     const result = await this.sessionService.completeMfaLogin(payload.mfaToken, payload.code, {
-      ipAddress: req.ip,
+      ipAddress: this.clientIp(req),
       userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
     });
 
@@ -426,7 +426,7 @@ export class SessionsController {
     // guarantees resolveAuthContext ran, so expiresAt is always set; the
     // fallback only guards a future construction site that forgets it.
     const expiresAt = req.authContext!.expiresAt ?? new Date(Date.now() + SESSION_TTL_MS);
-    this.setAuthCookies(res, req.authContext!.sessionId, expiresAt);
+    this.setAuthCookies(res, req.authContext!.sessionId, expiresAt, req);
     return this.sessionService.buildMePayload(req.authContext!);
   }
 }

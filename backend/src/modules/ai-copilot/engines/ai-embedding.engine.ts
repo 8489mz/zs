@@ -1,3 +1,5 @@
+import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
+
 /**
  * Pure Engine for Semantic Chunking, Embeddings, and Cosine Similarity.
  * Supports Google Gemini, OpenAI, and a deterministic local fallback.
@@ -136,6 +138,7 @@ export class AiEmbeddingEngine {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        redirect: 'error',
         body: JSON.stringify({
           model: 'models/text-embedding-004',
           content: { parts: [{ text }] },
@@ -156,7 +159,7 @@ export class AiEmbeddingEngine {
   static async getOpenAiEmbedding(text: string, apiKey: string, baseUrl?: string): Promise<number[] | null> {
     try {
       const host = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
-      const res = await fetch(`${host}/embeddings`, {
+      const res = await safeOutboundNetwork.fetchSafeOutbound(`${host}/embeddings`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

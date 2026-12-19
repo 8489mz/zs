@@ -3,6 +3,7 @@ import { jsPDF } from 'jspdf';
 import type { AppSettings, Sale } from '@/types/domain';
 import { buildReceiptDocument, getInvoiceStyles } from '@/lib/pos-printing/template';
 import { defaultInvoiceFooter, formatDateTime, formatSalePaymentText } from '@/lib/pos-printing/shared';
+import { createSafeHtmlFragment, escapeHtml } from '@/shared/utils/safe-print';
 
 const PDF_PAGE_WIDTH_MM = 210;
 const PDF_PAGE_HEIGHT_MM = 297;
@@ -74,7 +75,7 @@ function buildPdfShell(documentHtml: string, settings?: Partial<AppSettings> | n
     <div class="pdf-export-root">
       <div class="print-shell">
         ${documentHtml}
-        <div class="print-footer">${defaultInvoiceFooter(settings)}</div>
+        <div class="print-footer">${escapeHtml(defaultInvoiceFooter(settings))}</div>
       </div>
     </div>
   `;
@@ -146,7 +147,9 @@ export async function exportPostedSalePdf(sale: Sale, options: { settings?: Part
   renderRoot.style.width = `${PDF_RENDER_WIDTH_PX}px`;
   renderRoot.style.opacity = '1';
   renderRoot.style.pointerEvents = 'none';
-  renderRoot.innerHTML = buildPdfShell(receiptDocument.html, options.settings || null);
+  renderRoot.appendChild(
+    createSafeHtmlFragment(buildPdfShell(receiptDocument.html, options.settings || null)),
+  );
   globalThis.document.body.appendChild(renderRoot);
 
   try {

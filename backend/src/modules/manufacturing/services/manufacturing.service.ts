@@ -4,6 +4,7 @@ import { Kysely, sql, Transaction } from '../../../database/kysely';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 import { AppError } from '../../../common/errors/app-error';
 import { lockStockProducts } from '../../../common/utils/location-stock-ledger';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
@@ -143,6 +144,7 @@ export class ManufacturingService {
       bomId = Number(bom.id);
 
       const lines = payload.lines.map((line) => ({
+        tenant_id: scope.tenantId,
         bom_id: bomId,
         component_product_id: line.componentProductId,
         quantity: line.quantity,
@@ -187,6 +189,7 @@ export class ManufacturingService {
         ? await this.db
             .selectFrom('manufacturing_bom_lines')
             .selectAll()
+            .where('tenant_id', '=', scope.tenantId)
             .where('bom_id', 'in', bomIds)
             .where('bom_id', 'in', (eb) =>
               eb.selectFrom('manufacturing_boms').select('id').where('tenant_id', '=', scope.tenantId),
@@ -259,6 +262,7 @@ export class ManufacturingService {
         .execute();
 
       const lines = payload.lines.map((line) => ({
+        tenant_id: scope.tenantId,
         bom_id: id,
         component_product_id: line.componentProductId,
         quantity: line.quantity,
@@ -341,6 +345,10 @@ export class ManufacturingService {
 
       if (!bom) throw new AppError('BOM not found', 'NOT_FOUND', 404);
 
+      await assertTenantOwnsIds(trx, scope.tenantId, [
+        { table: 'stock_locations', ids: [payload.sourceLocationId, payload.destinationLocationId] },
+      ]);
+
       const totalCost = Number(bom.expected_cost) * Number(payload.quantityToProduce);
 
       const wo = await trx
@@ -371,8 +379,12 @@ export class ManufacturingService {
     const scope = requireTenantScope(auth);
     const workOrders = await this.db
       .selectFrom('manufacturing_work_orders as wo')
-      .innerJoin('manufacturing_boms as b', 'b.id', 'wo.bom_id')
-      .innerJoin('products as p', 'p.id', 'b.product_id')
+      .innerJoin('manufacturing_boms as b', (join) =>
+        join.onRef('b.id', '=', 'wo.bom_id').onRef('b.tenant_id', '=', 'wo.tenant_id'),
+      )
+      .innerJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'b.product_id').onRef('p.tenant_id', '=', 'wo.tenant_id'),
+      )
       .select([
         'wo.id',
         'wo.status',
@@ -394,7 +406,9 @@ export class ManufacturingService {
     await this.tx.runInTransaction(this.db, async (trx) => {
       const wo = await trx
         .selectFrom('manufacturing_work_orders as wo')
-        .innerJoin('manufacturing_boms as b', 'b.id', 'wo.bom_id')
+        .innerJoin('manufacturing_boms as b', (join) =>
+          join.onRef('b.id', '=', 'wo.bom_id').onRef('b.tenant_id', '=', 'wo.tenant_id'),
+        )
         .select([
           'wo.id',
           'wo.status',
@@ -416,12 +430,18 @@ export class ManufacturingService {
 
       const sourceLocation = payload.sourceLocationId ?? wo.source_location_id;
       const destinationLocation = payload.destinationLocationId ?? wo.destination_location_id;
+      await assertTenantOwnsIds(trx, scope.tenantId, [
+        { table: 'stock_locations', ids: [sourceLocation, destinationLocation] },
+        { table: 'products', ids: (payload.byProducts || []).map((bp) => bp.productId) },
+      ]);
       const qtyToProduce = Number(wo.quantity_to_produce);
 
       // Get BOM lines
       const lines = await trx
         .selectFrom('manufacturing_bom_lines as l')
-        .innerJoin('products as p', 'p.id', 'l.component_product_id')
+        .innerJoin('products as p', (join) =>
+          join.onRef('p.id', '=', 'l.component_product_id').onRef('p.tenant_id', '=', 'l.tenant_id'),
+        )
         .select([
           'l.id',
           'l.component_product_id',
@@ -432,6 +452,7 @@ export class ManufacturingService {
           'l.waste_percentage',
           'p.name as component_name',
         ])
+        .where('l.tenant_id', '=', scope.tenantId)
         .where('l.bom_id', '=', wo.bom_id)
         .execute();
 
@@ -479,6 +500,8 @@ export class ManufacturingService {
         await trx
           .insertInto('manufacturing_wo_consumptions')
           .values({
+            tenant_id: scope.tenantId,
+            account_id: scope.accountId,
             work_order_id: wo.id,
             component_product_id: Number(line.component_product_id),
             quantity_consumed: requiredQty,
@@ -738,7 +761,9 @@ export class ManufacturingService {
     const scope = requireTenantScope(auth);
     const operations = await this.db
       .selectFrom('manufacturing_wo_operations as op')
-      .innerJoin('manufacturing_work_centers as wc', 'wc.id', 'op.work_center_id')
+      .innerJoin('manufacturing_work_centers as wc', (join) =>
+        join.onRef('wc.id', '=', 'op.work_center_id').onRef('wc.tenant_id', '=', 'op.tenant_id'),
+      )
       .select([
         'op.id',
         'op.work_order_id',
@@ -766,7 +791,9 @@ export class ManufacturingService {
     const scope = requireTenantScope(auth);
     const rows = await this.db
       .selectFrom('manufacturing_unbuild_orders as u')
-      .innerJoin('products as p', 'p.id', 'u.product_id')
+      .innerJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'u.product_id').onRef('p.tenant_id', '=', 'u.tenant_id'),
+      )
       .select([
         'u.id',
         'u.unbuild_number',
@@ -836,7 +863,9 @@ export class ManufacturingService {
 
         const bomLines = await trx
           .selectFrom('manufacturing_bom_lines as l')
-          .innerJoin('products as p', 'p.id', 'l.component_product_id')
+          .innerJoin('products as p', (join) =>
+            join.onRef('p.id', '=', 'l.component_product_id').onRef('p.tenant_id', '=', 'l.tenant_id'),
+          )
           .select([
             'l.id',
             'l.component_product_id',
@@ -846,6 +875,7 @@ export class ManufacturingService {
             'p.name as component_name',
             'p.default_location_id as comp_location_id',
           ])
+          .where('l.tenant_id', '=', scope.tenantId)
           .where('l.bom_id', '=', payload.bomId)
           .execute();
 

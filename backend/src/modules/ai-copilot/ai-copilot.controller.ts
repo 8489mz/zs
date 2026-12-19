@@ -11,6 +11,12 @@ import {
   ParseIntPipe,
 } from '@nestjs/common';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
+import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
+import {
+  AllowAuthenticated,
+  RequireAnyPermission,
+  RequirePermissions,
+} from '../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AiCopilotService, CopilotResponse } from './ai-copilot.service';
@@ -25,7 +31,11 @@ import {
 } from './dto/ai-copilot-write.dto';
 
 @Controller(['api/ai-copilot', 'api/v1/ai-copilot'])
-@UseGuards(SessionAuthGuard)
+// PermissionsGuard on every route: chat/ask/sessions are any-authenticated
+// (the services scope the data by actor.permissions and own sessions by
+// user_id), knowledge mutations require canManageSettings, and AI config /
+// key testing require settings management.
+@UseGuards(SessionAuthGuard, PermissionsGuard)
 export class AiCopilotController {
   constructor(
     private readonly copilotService: AiCopilotService,
@@ -50,6 +60,7 @@ export class AiCopilotController {
    * New Conversational Reasoning Agent Endpoint (Multi-turn + Tools + Out-of-the-box reasoning)
    */
   @Post('agent/chat')
+  @AllowAuthenticated()
   async chatAgent(@Body() body: AgentChatDto, @Req() req: RequestWithAuth): Promise<AgentChatResponse> {
     const actor = req.authContext!;
     const { tenantId } = requireTenantScope(actor);
@@ -70,6 +81,7 @@ export class AiCopilotController {
    * List recent chat sessions
    */
   @Get('agent/sessions')
+  @AllowAuthenticated()
   listSessions(@Req() req: RequestWithAuth) {
     return this.agentService.listUserSessions(req.authContext!);
   }
@@ -78,6 +90,7 @@ export class AiCopilotController {
    * Get messages for a specific session
    */
   @Get('agent/sessions/:id/messages')
+  @AllowAuthenticated()
   getSessionMessages(@Param('id') sessionId: string, @Req() req: RequestWithAuth) {
     return this.agentService.getSessionMessages(sessionId, req.authContext!);
   }
@@ -86,6 +99,7 @@ export class AiCopilotController {
    * Add a new document / policy / manual to the knowledge base (Chatbase style)
    */
   @Post('knowledge/sources')
+  @RequirePermissions('canManageSettings')
   async addKnowledgeSource(
     @Body()
     body: AddKnowledgeSourceDto,
@@ -102,6 +116,7 @@ export class AiCopilotController {
    * List company knowledge sources
    */
   @Get('knowledge/sources')
+  @AllowAuthenticated()
   listKnowledgeSources(@Req() req: RequestWithAuth) {
     return this.knowledgeService.listSources(req.authContext!);
   }
@@ -110,6 +125,7 @@ export class AiCopilotController {
    * Delete a knowledge source
    */
   @Delete('knowledge/sources/:id')
+  @RequirePermissions('canManageSettings')
   deleteKnowledgeSource(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
     return this.knowledgeService.deleteSource(id, req.authContext!);
   }
@@ -118,6 +134,7 @@ export class AiCopilotController {
    * Auto-index active product catalog into knowledge base
    */
   @Post('knowledge/auto-index-products')
+  @RequirePermissions('canManageSettings')
   async autoIndexProducts(@Req() req: RequestWithAuth) {
     const actor = req.authContext!;
     const { tenantId } = requireTenantScope(actor);
@@ -129,17 +146,20 @@ export class AiCopilotController {
   // --- Legacy Endpoints for Backwards Compatibility ---
 
   @Post('ask')
+  @AllowAuthenticated()
   ask(@Body('question') question: string, @Req() req: RequestWithAuth): Promise<CopilotResponse> {
     return this.copilotService.ask(question, req.authContext!);
   }
 
   @Get('config')
+  @RequireAnyPermission('settings', 'canManageSettings')
   getConfig(@Req() req: RequestWithAuth) {
     this.assertCanManageAiSettings(req);
     return this.copilotService.getConfig(req.authContext!);
   }
 
   @Post('config')
+  @RequireAnyPermission('settings', 'canManageSettings')
   saveConfig(
     @Body()
     body: SaveAiConfigDto,
@@ -150,6 +170,7 @@ export class AiCopilotController {
   }
 
   @Post('test-key')
+  @RequireAnyPermission('settings', 'canManageSettings')
   testKey(
     @Body()
     body: TestAiKeyDto,
@@ -160,6 +181,7 @@ export class AiCopilotController {
   }
 
   @Post('models')
+  @RequireAnyPermission('settings', 'canManageSettings')
   getModels(
     @Body()
     body: GetAiModelsDto,
@@ -170,6 +192,7 @@ export class AiCopilotController {
   }
 
   @Post('simulate-bot')
+  @AllowAuthenticated()
   simulateBot(@Body('question') question: string, @Req() req: RequestWithAuth) {
     const { tenantId } = requireTenantScope(req.authContext!);
     return this.copilotService.generateSalesBotReply({

@@ -1,6 +1,8 @@
 import { sql, type Kysely } from '../../../../database/kysely';
 import { deleteTenantBatchRows } from '../../../../common/utils/batch-ledger-writer';
-import { executeWipeTables } from '../settings-demo-data-wipe-tables';
+import { executeWipeTables, withWipeSavepoint } from '../settings-demo-data-wipe-tables';
+import { recordStockMovementRow } from '../../../../common/utils/stock-movement-writer';
+import { AppError } from '../../../../common/errors/app-error';
 import { resetTenantStockToZero } from '../../../../common/utils/location-stock-ledger';
 import type { Database } from '../../../../database/database.types';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
@@ -16,6 +18,12 @@ export class SettingsDemoDataWipe {
       assertAdminAndPassword: (password: string, actor: AuthContext) => Promise<void>;
       takeAutoBackup: (actor: AuthContext, reason: string) => Promise<void>;
       clearVanSettlementRows: (trx: any, tenantId: string) => Promise<void>;
+      postInventoryAdjustment: (
+        trx: any,
+        movementId: number,
+        actor: AuthContext,
+      ) => Promise<{ posted: boolean; journalEntryId: number | null; hasFinancialImpact?: boolean }>;
+      tenantMoneyDigits: (trx: any, tenantId: string) => Promise<2 | 3>;
     },
   ) {}
 
@@ -37,6 +45,75 @@ export class SettingsDemoDataWipe {
 
   private async clearVanSettlementRows(trx: any, tenantId: string): Promise<void> {
     return this.bound.clearVanSettlementRows(trx, tenantId);
+  }
+
+  /**
+   * Axis 5: reset/wipe NEVER delete journal_entries/journal_entry_lines.
+   * The inventory value being zeroed is reversed through the official
+   * accounting gate instead: one inventory_adjustment movement per
+   * stocked product (delta = -on-hand at cost) posted via
+   * AccountingPostingService.postInventoryAdjustment, exactly like a
+   * manual adjustment. Books stay balanced and auditable; the old
+   * journals remain as history. Returns the movement ids created.
+   */
+  private async postReversingStockAdjustment(
+    trx: any,
+    scope: { tenantId: string; accountId: string },
+    actor: AuthContext,
+    snapshot: Array<{ id: number; stockQty: number; costPrice: number }>,
+    reason: string,
+  ): Promise<number[]> {
+    const movementIds: number[] = [];
+    const moneyDigits = await this.bound.tenantMoneyDigits(trx, scope.tenantId);
+    for (const product of snapshot) {
+      if (!Number.isFinite(product.stockQty) || Math.abs(product.stockQty) < 0.0005) continue;
+      const movementId = await recordStockMovementRow(trx, {
+        tenantId: scope.tenantId,
+        accountId: scope.accountId,
+        productId: product.id,
+        branchId: null,
+        locationId: null,
+        movementType: 'inventory_adjustment',
+        delta: -product.stockQty,
+        beforeQty: product.stockQty,
+        afterQty: 0,
+        referenceType: 'inventory_adjustment',
+        referenceId: product.id,
+        reason,
+        note: reason,
+        unitCost: Math.max(0, Number(product.costPrice || 0)),
+        moneyDigits,
+        createdBy: actor.userId || null,
+      });
+      const posting = await this.bound.postInventoryAdjustment(trx, movementId, actor);
+      if (posting.hasFinancialImpact && !posting.journalEntryId) {
+        throw new AppError(
+          `Reversing stock adjustment ${movementId} has no journal entry`,
+          'LEDGER_POSTING_MISSING',
+          500,
+        );
+      }
+      movementIds.push(movementId);
+    }
+    return movementIds;
+  }
+
+  private async snapshotStockedProducts(
+    trx: any,
+    tenantId: string,
+  ): Promise<Array<{ id: number; stockQty: number; costPrice: number }>> {
+    const rows = await trx
+      .selectFrom('products')
+      .select(['id', 'stock_qty', 'cost_price'])
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .where(sql<boolean>`COALESCE(stock_qty, 0) <> 0`)
+      .orderBy('id', 'asc')
+      .execute();
+    return rows.map((r: any) => ({
+      id: Number(r.id),
+      stockQty: Number(r.stock_qty || 0),
+      costPrice: Number(r.cost_price || 0),
+    }));
   }
 
   async wipeAllData(password: string, actor: AuthContext): Promise<{ ok: boolean; message: string }> {
@@ -79,27 +156,34 @@ export class SettingsDemoDataWipe {
         .orderBy('id', 'asc')
         .forUpdate()
         .execute();
+      // Axis 5: snapshot on-hand value BEFORE any delete so it can be
+      // reversed through the accounting gate (journals are never deleted).
+      const stockSnapshot = await this.snapshotStockedProducts(trx, tenantId);
       // 1. Delete stock transactions, movements, transfers, sessions, damages, allocations
-      await trx
-        .deleteFrom('customer_installments')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('customer_installment_plans')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('quotation_items')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('quotations')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('customer_installments')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('customer_installment_plans')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('quotation_items')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('quotations')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
 
       await this.clearVanSettlementRows(trx, tenantId);
       await trx
@@ -158,11 +242,12 @@ export class SettingsDemoDataWipe {
         .where(sql<boolean>`tenant_id = ${tenantId}`)
         .execute();
 
-      await trx
-        .deleteFrom('van_sales_trips')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('van_sales_trips')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
 
       await trx
         .deleteFrom('stock_transfer_items')
@@ -193,21 +278,24 @@ export class SettingsDemoDataWipe {
         .where(sql<boolean>`tenant_id = ${tenantId}`)
         .execute();
 
-      await trx
-        .deleteFrom('trade_in_transactions')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('online_orders')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('sale_line_stock_allocations')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('trade_in_transactions')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('online_orders')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('sale_line_stock_allocations')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
 
       // 2. Reset product stock quantities to 0 across all products.
       // INV-DIRECT-MUTATION-ALLOWLIST-LEDGER-ONLY: the bulk zero
@@ -228,15 +316,17 @@ export class SettingsDemoDataWipe {
 
       await resetTenantStockToZero(trx, tenantId);
 
-      // Reset journal entries for sales/purchases/inventory to keep ledger clean
-      await trx
-        .deleteFrom('journal_entry_lines')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute();
-      await trx
-        .deleteFrom('journal_entries')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute();
+      // Axis 5: journal_entries/journal_entry_lines are NEVER deleted.
+      // The zeroed inventory value is reversed by an official stock
+      // adjustment posted through the accounting gate; prior journals
+      // remain as the tenant's history.
+      await this.postReversingStockAdjustment(
+        trx,
+        scope,
+        actor,
+        stockSnapshot,
+        'تصفير أرصدة المخزون — تسوية عكسية رسمية',
+      );
     });
 
     await this.audit
@@ -262,27 +352,34 @@ export class SettingsDemoDataWipe {
     await this.takeAutoBackup(actor, 'before_catalog_wipe');
 
     await this.db.transaction().execute(async (trx) => {
+      // Axis 5: snapshot on-hand value BEFORE any delete so it can be
+      // reversed through the accounting gate (journals never deleted).
+      const stockSnapshot = await this.snapshotStockedProducts(trx, tenantId);
       // 1. Operational tables
-      await trx
-        .deleteFrom('customer_installments')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('customer_installment_plans')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('quotation_items')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('quotations')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('customer_installments')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('customer_installment_plans')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('quotation_items')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('quotations')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
 
       await this.clearVanSettlementRows(trx, tenantId);
       await trx
@@ -341,11 +438,12 @@ export class SettingsDemoDataWipe {
         .where(sql<boolean>`tenant_id = ${tenantId}`)
         .execute();
 
-      await trx
-        .deleteFrom('van_sales_trips')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('van_sales_trips')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
 
       await trx
         .deleteFrom('stock_transfer_items')
@@ -410,86 +508,103 @@ export class SettingsDemoDataWipe {
         .execute();
 
       // Import & Export Shipments
-      await (trx as any)
-        .deleteFrom('import_sale_partner_shares')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await (trx as any)
-        .deleteFrom('import_sales_and_profit')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('import_shipment_items')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('import_shipments')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
+      await withWipeSavepoint(trx, async () => {
+        await (trx as any)
+          .deleteFrom('import_sale_partner_shares')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await (trx as any)
+          .deleteFrom('import_sales_and_profit')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('import_shipment_items')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('import_shipments')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
 
       // Maintenance & Trade-in & Online Orders & Pharmacy
-      await trx
-        .deleteFrom('maintenance_ticket_parts')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('maintenance_tickets')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('trade_in_transactions')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('online_orders')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('maintenance_ticket_parts')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('maintenance_tickets')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('trade_in_transactions')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('online_orders')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
 
-      await trx
-        .deleteFrom('pharmacy_clinical_services')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('pharmacy_shortages')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('pharmacy_prescriptions')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await deleteTenantBatchRows(trx, 'pharmacy_batches', tenantId).catch(() => undefined);
-      await trx
-        .deleteFrom('pharmacy_drugs')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('pharmacy_clinical_services')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('pharmacy_shortages')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('pharmacy_prescriptions')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await deleteTenantBatchRows(trx, 'pharmacy_batches', tenantId);
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('pharmacy_drugs')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
 
-      await trx
-        .deleteFrom('sale_line_stock_allocations')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('price_change_items')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
-      await trx
-        .deleteFrom('price_change_runs')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('sale_line_stock_allocations')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('price_change_items')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('price_change_runs')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
 
       // 2. Wipe catalog products & categories & price lists
       await trx
@@ -512,22 +627,32 @@ export class SettingsDemoDataWipe {
         .deleteFrom('pricing_rules')
         .where(sql<boolean>`tenant_id = ${tenantId}`)
         .execute();
+      // Axis 5: reverse the wiped inventory value through the official
+      // accounting gate BEFORE the catalog rows go; journal_entries /
+      // journal_entry_lines are NEVER deleted and remain as history.
+      const reversalMovementIds = await this.postReversingStockAdjustment(
+        trx,
+        scope,
+        actor,
+        stockSnapshot,
+        'مسح الكتالوج والمخزون — تسوية عكسية رسمية',
+      );
+      if (reversalMovementIds.length > 0) {
+        // stock_movements.product_id is NO ACTION: the movement rows
+        // cannot outlive the products below. The posted journal entry
+        // (source_type inventory_adjustment) is the preserved record.
+        await trx
+          .deleteFrom('stock_movements')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .where('id', 'in', reversalMovementIds)
+          .execute();
+      }
       await trx
         .deleteFrom('products')
         .where(sql<boolean>`tenant_id = ${tenantId}`)
         .execute();
       await trx
         .deleteFrom('product_categories')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute();
-
-      // 3. Accounting & Journals
-      await trx
-        .deleteFrom('journal_entry_lines')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute();
-      await trx
-        .deleteFrom('journal_entries')
         .where(sql<boolean>`tenant_id = ${tenantId}`)
         .execute();
     });

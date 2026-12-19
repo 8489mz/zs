@@ -15,6 +15,7 @@ import { SubscriptionPlansCards } from '../components/subscription/SubscriptionP
 import { DetailedPlanFeaturesMatrix } from '../components/subscription/DetailedPlanFeaturesMatrix';
 import { UpgradeRenewalModal } from '../components/subscription/UpgradeRenewalModal';
 import { SubscriptionPaymentsTable } from '../components/subscription/SubscriptionPaymentsTable';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 interface TenantSubscriptionPageProps {
   settings?: any;
@@ -161,12 +162,10 @@ export function TenantSubscriptionPage({ settings: propSettings }: TenantSubscri
   })();
 
   const handlePrintReceipt = (payment: TenantSubscriptionData['payments'][0]) => {
-    const printWindow = window.open('', '_blank', 'width=800,height=600');
-    if (!printWindow) return;
-    printWindow.document.write(`
+    openSafePrintDocument(`
       <html dir="rtl" lang="ar">
         <head>
-          <title>إيصال سداد اشتراك - ${tenant.businessName}</title>
+          <title>إيصال سداد اشتراك - ${escapeHtml(tenant.businessName)}</title>
           <style>
             body { font-family: system-ui, -apple-system, sans-serif; padding: 30px; color: #0f172a; margin: 0; }
             .receipt-box { border: 2px solid #0f172a; border-radius: 12px; padding: 25px; max-width: 600px; margin: 0 auto; }
@@ -188,21 +187,21 @@ export function TenantSubscriptionPage({ settings: propSettings }: TenantSubscri
                 <div style="font-size: 12px; color: #64748b; margin-top: 4px;">منظومة Z-Systems السحابية</div>
               </div>
               <div style="font-family: monospace; font-size: 13px; font-weight: bold;">
-                رقم الإيصال: #${payment.id}
+                رقم الإيصال: #${escapeHtml(payment.id)}
               </div>
             </div>
 
-            <div class="row"><span class="label">اسم المنشأة:</span><span class="val">${tenant.businessName}</span></div>
-            <div class="row"><span class="label">المعرف السحابي:</span><span class="val" style="font-family: monospace;">${tenant.slug}</span></div>
-            <div class="row"><span class="label">اسم المالك:</span><span class="val">${tenant.ownerName || '-'}</span></div>
-            <div class="row"><span class="label">الباقة المشترك بها:</span><span class="val">${payment.planName || planName}</span></div>
+            <div class="row"><span class="label">اسم المنشأة:</span><span class="val">${escapeHtml(tenant.businessName)}</span></div>
+            <div class="row"><span class="label">المعرف السحابي:</span><span class="val" style="font-family: monospace;">${escapeHtml(tenant.slug)}</span></div>
+            <div class="row"><span class="label">اسم المالك:</span><span class="val">${escapeHtml(tenant.ownerName || '-')}</span></div>
+            <div class="row"><span class="label">الباقة المشترك بها:</span><span class="val">${escapeHtml(payment.planName || planName)}</span></div>
             <div class="row"><span class="label">تاريخ السداد:</span><span class="val">${payment.paidAt ? new Date(payment.paidAt).toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' }) : '-'}</span></div>
-            <div class="row"><span class="label">طريقة الدفع:</span><span class="val">${payment.method}</span></div>
-            ${payment.reference ? `<div class="row"><span class="label">رقم المرجع / الحوالة:</span><span class="val" style="font-family: monospace;">${payment.reference}</span></div>` : ''}
+            <div class="row"><span class="label">طريقة الدفع:</span><span class="val">${escapeHtml(payment.method)}</span></div>
+            ${payment.reference ? `<div class="row"><span class="label">رقم المرجع / الحوالة:</span><span class="val" style="font-family: monospace;">${escapeHtml(payment.reference)}</span></div>` : ''}
 
             <div class="amount-box">
               <div style="font-size: 12px; color: #64748b; margin-bottom: 4px;">المبلغ المسدد بالكامل</div>
-              <div class="amount">${Number(payment.amount).toLocaleString('ar-EG')} ${payment.currency}</div>
+              <div class="amount">${Number(payment.amount).toLocaleString('ar-EG')} ${escapeHtml(payment.currency)}</div>
             </div>
 
             <div class="footer">
@@ -214,8 +213,7 @@ export function TenantSubscriptionPage({ settings: propSettings }: TenantSubscri
           </script>
         </body>
       </html>
-    `);
-    printWindow.document.close();
+    `, { windowFeatures: 'width=800,height=600' });
   };
 
   const handleConfirmAction = () => {

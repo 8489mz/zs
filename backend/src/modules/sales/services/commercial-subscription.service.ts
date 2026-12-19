@@ -5,6 +5,7 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 import { formatDailyDocumentNumber, getDailyDocumentPrefix } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
@@ -107,6 +108,9 @@ export class CommercialSubscriptionService {
       ...line,
       taxRate: resolveSaleTaxRate(line.taxRate, configuredTaxRate),
     }));
+    await assertTenantOwnsIds(this.db, tenantId, [
+      { table: 'products', ids: resolvedLines.map((line) => line.productId) },
+    ]);
     const totals = calculateSubscriptionTotals(resolvedLines, digits);
     const subscriptionId = `sub_${randomUUID()}`;
 
@@ -167,7 +171,9 @@ export class CommercialSubscriptionService {
 
     let query = this.db
       .selectFrom('commercial_subscriptions as s')
-      .innerJoin('customers as c', 'c.id', 's.customer_id')
+      .innerJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
+      )
       .select([
         's.id',
         's.contract_number',
@@ -212,7 +218,9 @@ export class CommercialSubscriptionService {
 
     const sub = await this.db
       .selectFrom('commercial_subscriptions as s')
-      .innerJoin('customers as c', 'c.id', 's.customer_id')
+      .innerJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
+      )
       .select([
         's.id',
         's.contract_number',
@@ -244,7 +252,9 @@ export class CommercialSubscriptionService {
 
     const lines = await this.db
       .selectFrom('commercial_subscription_lines as sl')
-      .leftJoin('products as p', 'p.id', 'sl.product_id')
+      .leftJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'sl.product_id').onRef('p.tenant_id', '=', 'sl.tenant_id'),
+      )
       .select([
         'sl.id',
         'sl.product_id',

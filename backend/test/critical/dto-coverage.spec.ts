@@ -119,7 +119,7 @@
  * unvalidated population is 217 + 47 = 264.
  *
  * THE 15 PINNED EXCLUSIONS (a DTO on any of these breaks a real flow):
- * - 3 x device-push `unknown` (biometric-attendance.controller.ts:153,
+ * - 3 x device-push `unknown` (biometric-attendance.controller.ts:202,
  *   :196, :227): ZKTeco/Hikvision push — the handler reads the body as
  *   raw text/Buffer, not JSON. A DTO class would fail or mangle a
  *   non-JSON body and silently lose fingerprint punches.
@@ -131,7 +131,7 @@
  *   webhooks/:gateway — the payload shape is the provider's (it can add
  *   fields at any time; forbidNonWhitelisted would 400 a legitimate new
  *   event) and signature verification reads req.rawBody.
- * - 1 x `unknown` (logs.controller.ts:15): POST frontend-error — a
+ * - 1 x `unknown` (logs.controller.ts:17): POST frontend-error — a
  *   free-form error sink (any JSON up to 10 KB, rate-limited). An error
  *   report's shape is arbitrary by definition; a DTO would reject
  *   legitimate error reports and blind the team to frontend failures.
@@ -209,10 +209,10 @@ const CONVERTIBLE_COUNT = 0;
 
 /** The 15 pinned exclusions (paths relative to backend/, line = @Body() line). */
 const PINNED_EXCLUSIONS: Array<{ file: string; line: number }> = [
-  { file: 'src/core/logging/logs.controller.ts', line: 15 },
-  { file: 'src/modules/hr/controllers/biometric-attendance.controller.ts', line: 153 },
-  { file: 'src/modules/hr/controllers/biometric-attendance.controller.ts', line: 196 },
-  { file: 'src/modules/hr/controllers/biometric-attendance.controller.ts', line: 227 },
+  { file: 'src/core/logging/logs.controller.ts', line: 17 },
+  { file: 'src/modules/hr/controllers/biometric-attendance.controller.ts', line: 202 },
+  { file: 'src/modules/hr/controllers/biometric-attendance.controller.ts', line: 242 },
+  { file: 'src/modules/hr/controllers/biometric-attendance.controller.ts', line: 277 },
   { file: 'src/modules/settings/controllers/settings-backup.controller.ts', line: 63 },
   { file: 'src/modules/settings/controllers/settings-backup.controller.ts', line: 71 },
   { file: 'src/modules/settings/controllers/tenant-transfer.controller.ts', line: 52 },

@@ -16,6 +16,9 @@ export class AiCopilotConfig {
     apiKey: string | null;
     model: string;
     baseUrl?: string;
+    /** 'platform' = process.env key: it must only ever go to the provider's
+     * official endpoint, never to a tenant-defined baseUrl. */
+    keySource: 'tenant' | 'platform' | 'none';
   }> {
     let customKey: string | null = null;
     let customProvider: AiProvider = 'gemini';
@@ -61,12 +64,16 @@ export class AiCopilotConfig {
     if (!customKey) {
       const envOpenAiKey = process.env.OPENAI_API_KEY;
       const envGeminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.AI_COPILOT_API_KEY;
+      // Platform keys from process.env are paired ONLY with the provider's
+      // official endpoint. A tenant-defined ai_base_url must never receive
+      // them (that would hand the platform key to a tenant-chosen server).
       if (envOpenAiKey && envOpenAiKey.trim().length > 5) {
         return {
           provider: 'openai',
           apiKey: envOpenAiKey.trim(),
           model: customModel || 'gpt-4o-mini',
-          baseUrl: customBaseUrl || 'https://api.openai.com/v1',
+          baseUrl: 'https://api.openai.com/v1',
+          keySource: 'platform',
         };
       }
       if (envGeminiKey && envGeminiKey.trim().length > 5) {
@@ -74,12 +81,14 @@ export class AiCopilotConfig {
           provider: 'gemini',
           apiKey: envGeminiKey.trim(),
           model: customModel || 'gemini-flash-latest',
+          keySource: 'platform',
         };
       }
       return {
         provider: customProvider,
         apiKey: null,
         model: customModel || (customProvider === 'openai' ? 'gpt-4o-mini' : 'gemini-flash-latest'),
+        keySource: 'none',
       };
     }
 
@@ -88,6 +97,7 @@ export class AiCopilotConfig {
       apiKey: customKey,
       model: customModel || (customProvider === 'openai' ? 'gpt-4o-mini' : 'gemini-flash-latest'),
       baseUrl: customBaseUrl || (customProvider === 'openai' ? 'https://api.openai.com/v1' : undefined),
+      keySource: 'tenant',
     };
   }
 
@@ -110,7 +120,8 @@ export class AiCopilotConfig {
     const hasKey = !!(aiConfig.apiKey && aiConfig.apiKey.trim());
 
     let masked = '';
-    if (aiConfig.apiKey && aiConfig.apiKey.length > 8) {
+    // Never reveal even a masked slice of a platform env key to a tenant.
+    if (aiConfig.keySource === 'tenant' && aiConfig.apiKey && aiConfig.apiKey.length > 8) {
       masked = `${aiConfig.apiKey.slice(0, 4)}••••${aiConfig.apiKey.slice(-4)}`;
     }
 
@@ -119,7 +130,7 @@ export class AiCopilotConfig {
 
     return {
       hasApiKey: hasKey,
-      isCustomKey: hasKey,
+      isCustomKey: hasKey && aiConfig.keySource === 'tenant',
       maskedKey: masked,
       engine: !hasKey
         ? 'local_analytics'
@@ -158,7 +169,10 @@ export class AiCopilotConfig {
     // Explicit delete when apiKey is explicitly passed as empty string or null
     const isExplicitDelete = payload.apiKey === '' || payload.apiKey === null;
     const isExplicitKeyPassed = typeof payload.apiKey === 'string' && payload.apiKey.trim().length > 0;
-    const keyVal = isExplicitDelete ? '' : isExplicitKeyPassed ? payload.apiKey!.trim() : existingConfig.apiKey || '';
+    // Only a tenant-owned key may be carried over / persisted. Carrying a
+    // platform env key here would copy it into the tenant's settings row.
+    const existingTenantKey = existingConfig.keySource === 'tenant' ? existingConfig.apiKey || '' : '';
+    const keyVal = isExplicitDelete ? '' : isExplicitKeyPassed ? payload.apiKey!.trim() : existingTenantKey;
 
     const provider = payload.provider || existingConfig.provider || (keyVal.startsWith('sk-') ? 'openai' : 'gemini');
     let model = isExplicitDelete ? '' : payload.model !== undefined ? payload.model.trim() : existingConfig.model || '';
@@ -169,7 +183,9 @@ export class AiCopilotConfig {
       ? ''
       : payload.baseUrl !== undefined
         ? payload.baseUrl.trim()
-        : existingConfig.baseUrl || '';
+        : existingConfig.keySource === 'tenant'
+          ? existingConfig.baseUrl || ''
+          : '';
 
     if (keyVal) {
       await sql`
@@ -208,6 +224,7 @@ export class AiCopilotConfig {
         try {
           const listRes = await fetch(`https://generativelanguage.googleapis.com/${apiVer}/models?pageSize=100`, {
             headers: { 'x-goog-api-key': keyToUse },
+            redirect: 'error',
           });
 
           const listData = await listRes.json().catch(() => ({}));

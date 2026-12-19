@@ -91,7 +91,7 @@ async function seedBom(
     db,
   );
   for (const line of lines) {
-    await sql`INSERT INTO manufacturing_bom_lines (bom_id, component_product_id, quantity, unit_name, unit_multiplier, waste_percentage, expected_cost) VALUES (${bomId}, ${line.compId}, ${line.qty}, 'unit', 1, 0, ${line.expectedCost})`.execute(
+    await sql`INSERT INTO manufacturing_bom_lines (tenant_id, bom_id, component_product_id, quantity, unit_name, unit_multiplier, waste_percentage, expected_cost) VALUES ('t1', ${bomId}, ${line.compId}, ${line.qty}, 'unit', 1, 0, ${line.expectedCost})`.execute(
       db,
     );
   }
@@ -161,7 +161,7 @@ async function main(): Promise<void> {
       CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, updated_at timestamptz);
       CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, movement_type text, qty numeric, before_qty numeric, after_qty numeric, reason text, note text, reference_type text, reference_id bigint, created_by bigint, branch_id bigint, location_id bigint, unit_cost numeric, total_cost numeric, import_receipt_id bigint, created_at timestamptz DEFAULT NOW());
       CREATE TABLE manufacturing_boms (id bigint PRIMARY KEY, product_id bigint, quantity numeric, overhead_cost numeric, expected_cost numeric, is_active boolean, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
-      CREATE TABLE manufacturing_bom_lines (id bigserial PRIMARY KEY, bom_id bigint, component_product_id bigint, quantity numeric, unit_name text, unit_multiplier numeric, waste_percentage numeric, expected_cost numeric, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
+      CREATE TABLE manufacturing_bom_lines (id bigserial PRIMARY KEY, tenant_id text, bom_id bigint, component_product_id bigint, quantity numeric, unit_name text, unit_multiplier numeric, waste_percentage numeric, expected_cost numeric, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
       CREATE TABLE manufacturing_unbuild_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, unbuild_number text, product_id bigint, product_name text, bom_id bigint, quantity numeric, warehouse_id bigint, status text, total_cost numeric, notes text, created_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
       CREATE TABLE audit_logs (id bigserial PRIMARY KEY, action text, details text, event_code text, target_tenant_id text, created_by bigint, impersonated_by bigint, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());
     `);

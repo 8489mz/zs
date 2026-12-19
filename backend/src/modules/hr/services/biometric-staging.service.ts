@@ -52,8 +52,13 @@ export class BiometricStagingService {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`.execute(this.db);
 
-    await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_hr_biometric_devices_serial_unique
-      ON hr_biometric_devices (serial_number)`.execute(this.db);
+    // Axis 5: push-secret column + per-tenant serial uniqueness.
+    // (Migration 0365 drops the old global serial unique; this runtime
+    // ensure only adds what a pre-migration desktop DB might miss.)
+    await sql`ALTER TABLE hr_biometric_devices ADD COLUMN IF NOT EXISTS device_push_secret TEXT`.execute(this.db);
+
+    await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_hr_biometric_devices_tenant_serial_unique
+      ON hr_biometric_devices (tenant_id, UPPER(serial_number))`.execute(this.db);
 
     await sql`CREATE INDEX IF NOT EXISTS idx_hr_biometric_devices_tenant
       ON hr_biometric_devices (tenant_id, status)`.execute(this.db);

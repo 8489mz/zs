@@ -7,6 +7,7 @@ import {
   type PosTerminalInfo,
   type TerminalPaymentRequestDto,
 } from './pos-terminal-shared';
+import { safeOutboundNetwork } from '../../../../core/network/safe-outbound-network.service';
 
 export class PosTerminalCharges {
   constructor(private readonly logger: Logger) {}
@@ -22,6 +23,18 @@ export class PosTerminalCharges {
     terminal: PosTerminalInfo,
     request: TerminalPaymentRequestDto,
   ): Promise<void> {
+    // LAN terminal: allowed in SELF_CONTAINED/local mode; in CLOUD_SAAS a
+    // private/metadata terminal address is an SSRF target and rejects here
+    // (session declined with the guard reason via the drivers' catch paths
+    // is not possible before dispatch, so fail the session explicitly).
+    try {
+      await safeOutboundNetwork.assertSafeOutboundHost(ip);
+    } catch (err: any) {
+      session.status = 'declined';
+      session.message = `تعذر الاتصال بالماكينة على ${ip}:${port} (${err?.message || err}). في وضع السحابة استخدم تطبيق ديسكتوب Z-Systems للربط المحلي.`;
+      session.updatedAt = Date.now();
+      return;
+    }
     if (provider.includes('geidea')) {
       await this.executeGeideaCharge(session, ip, port, terminal, request);
     } else if (provider.includes('fawry') || provider.includes('pax')) {
@@ -93,6 +106,7 @@ export class PosTerminalCharges {
           headers,
           body: JSON.stringify(payload),
           signal: controller.signal,
+          redirect: 'error',
         });
       } catch (err: any) {
         if (err.name === 'AbortError') throw err;
@@ -102,6 +116,7 @@ export class PosTerminalCharges {
           headers,
           body: JSON.stringify(payload),
           signal: controller.signal,
+          redirect: 'error',
         });
       }
 
@@ -330,6 +345,7 @@ export class PosTerminalCharges {
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify(payload),
             signal: controller.signal,
+            redirect: 'error',
           });
         } catch (err: any) {
           if (err.name === 'AbortError') throw err;
@@ -339,6 +355,7 @@ export class PosTerminalCharges {
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify(payload),
             signal: controller.signal,
+            redirect: 'error',
           });
         }
 
@@ -457,6 +474,7 @@ export class PosTerminalCharges {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal: controller.signal,
+        redirect: 'error',
       });
 
       clearTimeout(timeoutId);
@@ -504,18 +522,21 @@ export class PosTerminalCharges {
    */
   async dispatchTerminalCancel(ip: string, port: number, provider: string, transactionId: string): Promise<void> {
     try {
+      await safeOutboundNetwork.assertSafeOutboundHost(ip);
       if (provider.includes('geidea')) {
         await fetch(`http://${ip}:${port}/api/v1/transaction/cancel`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ referenceId: transactionId, ecrReference: transactionId }),
           signal: AbortSignal.timeout(4000),
+          redirect: 'error',
         }).catch(async () => {
           await fetch(`http://${ip}:${port}/ecr/cancel`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ referenceId: transactionId, ecrReference: transactionId }),
             signal: AbortSignal.timeout(4000),
+            redirect: 'error',
           }).catch(() => {});
         });
       } else if (provider.includes('fawry') || provider.includes('pax')) {
@@ -533,6 +554,7 @@ export class PosTerminalCharges {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ command: 'CANCEL_TRANSACTION', ecrRefNum: transactionId }),
             signal: AbortSignal.timeout(4000),
+            redirect: 'error',
           }).catch(() => {});
         }
       }

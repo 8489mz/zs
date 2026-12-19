@@ -96,18 +96,39 @@ export class StorefrontCatalogService {
    * ميجابايت من النصّ **في كل طلب** حتى وهو مخزَّن. التخزين يوفّر الاستعلام ولا يوفّر التسلسل،
    * والتسلسل هو المعالج. الآن يُسلسَل مرة واحدة لكل بناء.
    */
-  private static catalogCache = new Map<string, { data: any; json: string; expiresAt: number; staleUntil: number }>();
+  // Axis 5: the cache is keyed by TENANT ID, never by slug. A slug can be
+  // reassigned to another tenant (or resolve through the desktop demo
+  // aliases), and a slug-keyed entry would then serve the previous
+  // tenant's catalog under the new tenant's URL. The slug that built the
+  // entry is kept only so slug-based invalidation still finds it.
+  private static catalogCache = new Map<
+    string,
+    { tenantId: string; slug: string; data: any; json: string; expiresAt: number; staleUntil: number }
+  >();
   // Each entry keeps both a catalog object and its serialized JSON; 1,000 tenant entries can
   // consume gigabytes even though the entries have a short TTL.
   private static readonly MAX_CACHED_CATALOGS = 16;
   private static inFlightCatalogPromises = new Map<string, Promise<any>>();
-  private static catalogGeneration = 0;
+  // Per-tenant generation + a global epoch: invalidating one tenant must
+  // not discard another tenant's in-flight build, and a global clear must
+  // invalidate every captured token.
+  private static catalogGenerations = new Map<string, number>();
+  private static catalogEpoch = 0;
+
+  private static generationToken(tenantId: string): string {
+    return `${StorefrontCatalogService.catalogEpoch}:${StorefrontCatalogService.catalogGenerations.get(tenantId) || 0}`;
+  }
 
   private get catalogCache() {
     return StorefrontCatalogService.catalogCache;
   }
 
-  private set catalogCache(val: Map<string, { data: any; json: string; expiresAt: number; staleUntil: number }>) {
+  private set catalogCache(
+    val: Map<
+      string,
+      { tenantId: string; slug: string; data: any; json: string; expiresAt: number; staleUntil: number }
+    >,
+  ) {
     StorefrontCatalogService.catalogCache = val;
   }
 
@@ -123,21 +144,46 @@ export class StorefrontCatalogService {
     return StorefrontCatalogService.MAX_CACHED_CATALOGS;
   }
 
-  public static invalidateGlobalCatalogCache(slug?: string) {
-    // An older in-flight build must not repopulate a cache invalidated by a write.
-    StorefrontCatalogService.catalogGeneration++;
-    if (slug) {
-      const key = slug.toLowerCase().trim();
-      StorefrontCatalogService.catalogCache.delete(key);
-      StorefrontCatalogService.inFlightCatalogPromises.delete(key);
-    } else {
+  /**
+   * Invalidate one tenant's catalog (by tenant id OR by the slug that
+   * built the entry), or every tenant when called with no argument.
+   * An older in-flight build must not repopulate a cache invalidated by
+   * a write — the per-tenant generation token enforces that without
+   * discarding other tenants' builds.
+   */
+  public static invalidateGlobalCatalogCache(slugOrTenantId?: string) {
+    const arg = String(slugOrTenantId || '').trim();
+    if (!arg) {
+      StorefrontCatalogService.catalogEpoch++;
       StorefrontCatalogService.catalogCache.clear();
       StorefrontCatalogService.inFlightCatalogPromises.clear();
+      return;
+    }
+    const slugKey = arg.toLowerCase();
+    const affected = new Set<string>([arg]);
+    for (const [tenantId, entry] of StorefrontCatalogService.catalogCache) {
+      if (tenantId === arg || entry.slug === slugKey) affected.add(tenantId);
+    }
+    for (const tenantId of affected) {
+      StorefrontCatalogService.catalogGenerations.set(
+        tenantId,
+        (StorefrontCatalogService.catalogGenerations.get(tenantId) || 0) + 1,
+      );
+      StorefrontCatalogService.catalogCache.delete(tenantId);
+      StorefrontCatalogService.inFlightCatalogPromises.delete(tenantId);
     }
   }
 
-  public invalidateCatalogCache(slug?: string) {
-    StorefrontCatalogService.invalidateGlobalCatalogCache(slug);
+  public static invalidateCatalogCacheForTenant(tenantId: string) {
+    StorefrontCatalogService.invalidateGlobalCatalogCache(tenantId);
+  }
+
+  public invalidateCatalogCache(slugOrTenantId?: string) {
+    StorefrontCatalogService.invalidateGlobalCatalogCache(slugOrTenantId);
+  }
+
+  public invalidateCatalogCacheForTenant(tenantId: string) {
+    StorefrontCatalogService.invalidateCatalogCacheForTenant(tenantId);
   }
 
   /**
@@ -148,17 +194,18 @@ export class StorefrontCatalogService {
    * مخزَّنة أصلاً. هنا يُقرأ النصّ المُسلسَل مرة واحدة عند البناء.
    */
   async getStorefrontCatalogJson(slug: string): Promise<string> {
-    const cleanSlug = String(slug || '')
-      .trim()
-      .toLowerCase();
-    const cached = this.catalogCache.get(cleanSlug);
+    // Resolve the tenant first: the cache key is the tenant id (Axis 5),
+    // so a reassigned slug can never serve the previous tenant's entry.
+    const tenant = await this.getTenantBySlug(slug);
+    const tenantId = String(tenant.id);
+    const cached = this.catalogCache.get(tenantId);
     if (cached && cached.json && cached.expiresAt > Date.now()) {
-      this.catalogCache.delete(cleanSlug);
-      this.catalogCache.set(cleanSlug, cached);
+      this.catalogCache.delete(tenantId);
+      this.catalogCache.set(tenantId, cached);
       return cached.json;
     }
     const data = await this.getStorefrontCatalog(slug);
-    const fresh = this.catalogCache.get(cleanSlug);
+    const fresh = this.catalogCache.get(tenantId);
     if (fresh && fresh.json) return fresh.json;
     return JSON.stringify(data);
   }
@@ -379,18 +426,23 @@ export class StorefrontCatalogService {
     const cleanSlug = String(slug || '')
       .trim()
       .toLowerCase();
+    // Axis 5: resolve the tenant BEFORE touching the cache — the cache
+    // key is the tenant id, so slug reassignment / demo aliases can
+    // never cross-serve another tenant's catalog.
+    const tenant = await this.getTenantBySlug(cleanSlug);
+    const tenantId = String(tenant.id);
     const now = Date.now();
-    const cached = this.catalogCache.get(cleanSlug);
+    const cached = this.catalogCache.get(tenantId);
 
     // 1. Fresh cache hit: Return immediately from memory (< 1ms)
     if (cached && cached.expiresAt > now) {
-      this.catalogCache.delete(cleanSlug);
-      this.catalogCache.set(cleanSlug, cached);
+      this.catalogCache.delete(tenantId);
+      this.catalogCache.set(tenantId, cached);
       return cached.data;
     }
 
-    // 2. Singleflight Deduplication: If a fetch is already running for this slug, await it
-    const inFlight = this.inFlightCatalogPromises.get(cleanSlug);
+    // 2. Singleflight Deduplication: If a fetch is already running for this tenant, await it
+    const inFlight = this.inFlightCatalogPromises.get(tenantId);
     if (inFlight) {
       // Stale-While-Revalidate: If stale data is available, return it immediately while in-flight completes
       if (cached && cached.staleUntil > now) {
@@ -406,10 +458,8 @@ export class StorefrontCatalogService {
     const serveStale = Boolean(cached && cached.staleUntil > now);
 
     // 3. Initiate singleflight worker promise
-    const generation = StorefrontCatalogService.catalogGeneration;
+    const generation = StorefrontCatalogService.generationToken(tenantId);
     const fetchPromise = (async () => {
-      const tenant = await this.getTenantBySlug(cleanSlug);
-
       // PERF-4: the five reads below are independent once the tenant is known — run them together
       // instead of five sequential round-trips (the catalog rebuild is on the shopper's critical path).
       const [categories, catImagesRow, products, reviewsSummary, rawOffers, settings] = await Promise.all([
@@ -611,9 +661,11 @@ export class StorefrontCatalogService {
       };
 
       // Cache in-memory: 60s fresh, 5 mins stale-while-revalidate
-      if (generation === StorefrontCatalogService.catalogGeneration) {
-        this.catalogCache.delete(cleanSlug);
-        this.catalogCache.set(cleanSlug, {
+      if (generation === StorefrontCatalogService.generationToken(tenantId)) {
+        this.catalogCache.delete(tenantId);
+        this.catalogCache.set(tenantId, {
+          tenantId,
+          slug: cleanSlug,
           data: result,
           json: JSON.stringify(result),
           expiresAt: Date.now() + 60_000,
@@ -629,11 +681,11 @@ export class StorefrontCatalogService {
       return result;
     })();
 
-    this.inFlightCatalogPromises.set(cleanSlug, fetchPromise);
+    this.inFlightCatalogPromises.set(tenantId, fetchPromise);
     fetchPromise
       .finally(() => {
-        if (this.inFlightCatalogPromises.get(cleanSlug) === fetchPromise) {
-          this.inFlightCatalogPromises.delete(cleanSlug);
+        if (this.inFlightCatalogPromises.get(tenantId) === fetchPromise) {
+          this.inFlightCatalogPromises.delete(tenantId);
         }
       })
       .catch(() => undefined);

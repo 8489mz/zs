@@ -1,19 +1,18 @@
 import { Quotation } from '@/features/sales/api/quotations.api';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 export function printQuotation(q: Quotation) {
-  const printWindow = window.open('', '_blank', 'width=800,height=900');
-  if (!printWindow) return;
 
   const items = q.items || [];
   const itemsHtml = items.map((item: any, idx: number) => `
     <tr>
       <td style="text-align: center;">${idx + 1}</td>
-      <td><strong>${item.product_name || item.productName || ''}</strong></td>
-      <td style="text-align: center;">${item.quantity}</td>
-      <td style="text-align: left;">${Number(item.unit_price ?? item.unitPrice ?? 0).toLocaleString('ar-EG')} ${getGlobalCurrencySymbol()}</td>
-      <td style="text-align: left;">${Number(item.tax_amount || 0).toLocaleString('ar-EG')} ${getGlobalCurrencySymbol()}</td>
-      <td style="text-align: left; font-weight: bold;">${Number(item.total).toLocaleString('ar-EG')} ${getGlobalCurrencySymbol()}</td>
+      <td><strong>${escapeHtml(item.product_name || item.productName || '')}</strong></td>
+      <td style="text-align: center;">${escapeHtml(item.quantity)}</td>
+      <td style="text-align: left;">${Number(item.unit_price ?? item.unitPrice ?? 0).toLocaleString('ar-EG')} ${escapeHtml(getGlobalCurrencySymbol())}</td>
+      <td style="text-align: left;">${Number(item.tax_amount || 0).toLocaleString('ar-EG')} ${escapeHtml(getGlobalCurrencySymbol())}</td>
+      <td style="text-align: left; font-weight: bold;">${Number(item.total).toLocaleString('ar-EG')} ${escapeHtml(getGlobalCurrencySymbol())}</td>
     </tr>
   `).join('');
 
@@ -22,7 +21,7 @@ export function printQuotation(q: Quotation) {
     <html dir="rtl" lang="ar">
       <head>
         <meta charset="utf-8" />
-        <title>عرض سعر #${q.quotation_number}</title>
+        <title>عرض سعر #${escapeHtml(q.quotation_number)}</title>
         <style>
           body { font-family: system-ui, -apple-system, sans-serif; padding: 30px; color: #1e293b; line-height: 1.5; }
           .header { display: flex; justify-content: space-between; border-bottom: 2px solid #170e5e; padding-bottom: 15px; margin-bottom: 20px; }
@@ -42,7 +41,7 @@ export function printQuotation(q: Quotation) {
         <div class="header">
           <div>
             <div class="brand">عرض سعر (QUOTATION)</div>
-            <div class="meta">رقم العرض: <strong>#${q.quotation_number}</strong></div>
+            <div class="meta">رقم العرض: <strong>#${escapeHtml(q.quotation_number)}</strong></div>
             <div class="meta">التاريخ: ${new Date(q.created_at).toLocaleDateString('ar-EG')}</div>
             ${q.valid_until ? `<div class="meta">صالح حتى: ${new Date(q.valid_until).toLocaleDateString('ar-EG')}</div>` : ''}
           </div>
@@ -51,9 +50,9 @@ export function printQuotation(q: Quotation) {
         <div class="info-grid">
           <div>
             <strong>بيانات العميل:</strong>
-            <div>الاسم: ${q.customer_name}</div>
-            ${q.customer_phone ? `<div>الهاتف: ${q.customer_phone}</div>` : ''}
-            ${q.customer_address ? `<div>العنوان: ${q.customer_address}</div>` : ''}
+            <div>الاسم: ${escapeHtml(q.customer_name)}</div>
+            ${q.customer_phone ? `<div>الهاتف: ${escapeHtml(q.customer_phone)}</div>` : ''}
+            ${q.customer_address ? `<div>العنوان: ${escapeHtml(q.customer_address)}</div>` : ''}
           </div>
         </div>
 
@@ -76,30 +75,30 @@ export function printQuotation(q: Quotation) {
         <div class="totals">
           <div class="totals-row">
             <span>المجموع الفرعي:</span>
-            <span>${Number(q.subtotal).toLocaleString('ar-EG')} ${getGlobalCurrencySymbol()}</span>
+            <span>${Number(q.subtotal).toLocaleString('ar-EG')} ${escapeHtml(getGlobalCurrencySymbol())}</span>
           </div>
           ${Number(q.tax_amount) > 0 ? `
             <div class="totals-row">
               <span>ضريبة القيمة المضافة:</span>
-              <span>${Number(q.tax_amount).toLocaleString('ar-EG')} ${getGlobalCurrencySymbol()}</span>
+              <span>${Number(q.tax_amount).toLocaleString('ar-EG')} ${escapeHtml(getGlobalCurrencySymbol())}</span>
             </div>
           ` : ''}
           <div class="totals-row grand">
             <span>الإجمالي النهائي:</span>
-            <span>${Number(q.total_amount).toLocaleString('ar-EG')} ${getGlobalCurrencySymbol()}</span>
+            <span>${Number(q.total_amount).toLocaleString('ar-EG')} ${escapeHtml(getGlobalCurrencySymbol())}</span>
           </div>
         </div>
 
         ${q.notes ? `
           <div style="margin-top: 20px; font-size: 12px; color: #475569;">
-            <strong>ملاحظات:</strong> ${q.notes}
+            <strong>ملاحظات:</strong> ${escapeHtml(q.notes)}
           </div>
         ` : ''}
 
         ${q.terms_conditions ? `
           <div class="footer">
             <strong>الشروط والأحكام:</strong>
-            <div>${q.terms_conditions}</div>
+            <div>${escapeHtml(q.terms_conditions)}</div>
           </div>
         ` : ''}
 
@@ -110,6 +109,5 @@ export function printQuotation(q: Quotation) {
     </html>
   `;
 
-  printWindow.document.write(content);
-  printWindow.document.close();
+  openSafePrintDocument(content, { windowFeatures: 'width=800,height=900' });
 }

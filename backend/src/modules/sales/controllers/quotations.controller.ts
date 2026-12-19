@@ -1,11 +1,14 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
+import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
+import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { QuotationsService } from '../services/quotations.service';
 import { CreateQuotationDto, UpdateQuotationDto } from '../dto/quotation.dto';
 
 @Controller(['api/quotations', 'api/v1/quotations'])
-@UseGuards(SessionAuthGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequirePermissions('sales')
 export class QuotationsController {
   constructor(private readonly quotationsService: QuotationsService) {}
 

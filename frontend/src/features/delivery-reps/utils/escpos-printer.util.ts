@@ -4,6 +4,7 @@
  */
 
 import { deriveVanSaleBalanceBlock } from './van-sales-receipt.utils';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 export type BluetoothPrinterWidth = '58mm' | '80mm';
 
@@ -328,30 +329,28 @@ export class EscPosPrinterUtil {
    */
   static printViaBrowserThermal(data: VanSaleReceiptData) {
     const width = resolveThermalPrinterWidth();
-    const printWindow = window.open('', '_blank', 'width=380,height=600');
-    if (!printWindow) return;
 
     const itemsHtml = data.items
       .map(
         (it) => `
         <div style="display:flex; justify-content:space-between; margin-bottom: 2px;">
-          <span>${it.name} ${it.isBonus ? '<b style="color:green;">[بونص]</b>' : ''}</span>
+          <span>${escapeHtml(it.name)} ${it.isBonus ? '<b style="color:green;">[بونص]</b>' : ''}</span>
           <span>${it.isBonus ? '0.00' : it.lineTotal.toFixed(2)} ج.م</span>
         </div>
         <div style="font-size: 10px; color: #64748b; margin-bottom: 5px;">
-          ${it.qty} ${it.unitName || ''} × ${it.isBonus ? '0.00' : it.unitPrice.toFixed(2)}
+          ${escapeHtml(it.qty)} ${escapeHtml(it.unitName || '')} × ${it.isBonus ? '0.00' : it.unitPrice.toFixed(2)}
         </div>
       `,
       )
       .join('');
 
-    printWindow.document.write(`
+    openSafePrintDocument(`
       <!DOCTYPE html>
       <html dir="rtl">
       <head>
-        <title>فاتورة ${data.invoiceNo}</title>
+        <title>فاتورة ${escapeHtml(data.invoiceNo)}</title>
         <style>
-          @page { size: ${width} auto; margin: 0; }
+          @page { size: ${escapeHtml(width)} auto; margin: 0; }
           body { font-family: system-ui, sans-serif; font-size: 11px; margin: 6px; padding: 0; color: #000; }
           .center { text-align: center; }
           .bold { font-weight: bold; }
@@ -359,13 +358,13 @@ export class EscPosPrinterUtil {
         </style>
       </head>
       <body>
-        <div class="center bold" style="font-size: 14px;">${data.companyName || 'فاتورة مبيعات التوزيع'}</div>
-        ${data.taxNumber ? `<div class="center" style="font-size: 10px;">الرقم الضريبي: ${data.taxNumber}</div>` : ''}
+        <div class="center bold" style="font-size: 14px;">${escapeHtml(data.companyName || 'فاتورة مبيعات التوزيع')}</div>
+        ${data.taxNumber ? `<div class="center" style="font-size: 10px;">الرقم الضريبي: ${escapeHtml(data.taxNumber)}</div>` : ''}
         <div class="divider"></div>
-        <div>رقم الفاتورة: <b>${data.invoiceNo}</b></div>
-        <div>المندوب: ${data.repName}</div>
-        <div>العميل: <b>${data.customerName}</b></div>
-        <div>التاريخ: ${data.dateStr}</div>
+        <div>رقم الفاتورة: <b>${escapeHtml(data.invoiceNo)}</b></div>
+        <div>المندوب: ${escapeHtml(data.repName)}</div>
+        <div>العميل: <b>${escapeHtml(data.customerName)}</b></div>
+        <div>التاريخ: ${escapeHtml(data.dateStr)}</div>
         <div class="divider"></div>
         ${itemsHtml}
         <div class="divider"></div>
@@ -390,7 +389,6 @@ export class EscPosPrinterUtil {
         </script>
       </body>
       </html>
-    `);
-    printWindow.document.close();
+    `, { windowFeatures: 'width=380,height=600' });
   }
 }

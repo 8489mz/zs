@@ -134,6 +134,7 @@ export class ImportSourcingService {
             updated_at: sql`NOW()`,
           })
           .where('id', '=', existingMeta.id)
+          .where('tenant_id', '=', tenantId)
           .execute();
       } else {
         await trx

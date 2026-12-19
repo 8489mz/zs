@@ -1,3 +1,5 @@
+import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
+
 export class AiCopilotOpenAi {
   async testOpenAiKey(
     apiKey: string,
@@ -9,7 +11,7 @@ export class AiCopilotOpenAi {
     const timeout = setTimeout(() => controller.abort(), 9000);
 
     try {
-      const res = await fetch(`${cleanUrl}/chat/completions`, {
+      const res = await safeOutboundNetwork.fetchSafeOutbound(`${cleanUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -80,7 +82,7 @@ ${JSON.stringify(snapshot, null, 2)}
     const timeout = setTimeout(() => controller.abort(), 9000);
 
     try {
-      const res = await fetch(`${cleanUrl}/chat/completions`, {
+      const res = await safeOutboundNetwork.fetchSafeOutbound(`${cleanUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -160,7 +162,7 @@ ${businessInfo.customPrompt ? `تعليمات التاجر الإضافية: ${b
     const timeout = setTimeout(() => controller.abort(), 9000);
 
     try {
-      const res = await fetch(`${cleanUrl}/chat/completions`, {
+      const res = await safeOutboundNetwork.fetchSafeOutbound(`${cleanUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

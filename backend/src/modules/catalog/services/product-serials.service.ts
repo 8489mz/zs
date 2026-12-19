@@ -6,6 +6,7 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
+import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 
 export interface ProductSerialItemInput {
   serialNumber: string;
@@ -45,8 +46,12 @@ export class ProductSerialsService {
     const scope = this.scope(actor);
     let q = this.db
       .selectFrom('product_serials as ps')
-      .leftJoin('stock_locations as sl', 'sl.id', 'ps.location_id')
-      .leftJoin('branches as b', 'b.id', 'ps.branch_id')
+      .leftJoin('stock_locations as sl', (join) =>
+        join.onRef('sl.id', '=', 'ps.location_id').onRef('sl.tenant_id', '=', 'ps.tenant_id'),
+      )
+      .leftJoin('branches as b', (join) =>
+        join.onRef('b.id', '=', 'ps.branch_id').onRef('b.tenant_id', '=', 'ps.tenant_id'),
+      )
       .select([
         'ps.id',
         'ps.product_id',
@@ -126,9 +131,15 @@ export class ProductSerialsService {
 
     const row = await this.db
       .selectFrom('product_serials as ps')
-      .innerJoin('products as p', 'p.id', 'ps.product_id')
-      .leftJoin('stock_locations as sl', 'sl.id', 'ps.location_id')
-      .leftJoin('branches as b', 'b.id', 'ps.branch_id')
+      .innerJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'ps.product_id').onRef('p.tenant_id', '=', 'ps.tenant_id'),
+      )
+      .leftJoin('stock_locations as sl', (join) =>
+        join.onRef('sl.id', '=', 'ps.location_id').onRef('sl.tenant_id', '=', 'ps.tenant_id'),
+      )
+      .leftJoin('branches as b', (join) =>
+        join.onRef('b.id', '=', 'ps.branch_id').onRef('b.tenant_id', '=', 'ps.tenant_id'),
+      )
       // R2-A: the sale/purchase document details the IMEI header reads.
       // ps.sale_id is stamped by markSerialsSold, ps.purchase_id by the
       // purchase intake; the doc numbers and partner names live on the
@@ -140,10 +151,16 @@ export class ProductSerialsService {
       // sales-query.service.ts (s.customer_name + c.name as
       // customer_name_ref). Nothing is invented: a missing join leaves
       // null and the page keeps its honest fallback text.
-      .leftJoin('sales as s', 's.id', 'ps.sale_id')
-      .leftJoin('customers as c', 'c.id', 's.customer_id')
-      .leftJoin('purchases as pu', 'pu.id', 'ps.purchase_id')
-      .leftJoin('suppliers as sup', 'sup.id', 'pu.supplier_id')
+      .leftJoin('sales as s', (join) => join.onRef('s.id', '=', 'ps.sale_id').onRef('s.tenant_id', '=', 'ps.tenant_id'))
+      .leftJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 'ps.tenant_id'),
+      )
+      .leftJoin('purchases as pu', (join) =>
+        join.onRef('pu.id', '=', 'ps.purchase_id').onRef('pu.tenant_id', '=', 'ps.tenant_id'),
+      )
+      .leftJoin('suppliers as sup', (join) =>
+        join.onRef('sup.id', '=', 'pu.supplier_id').onRef('sup.tenant_id', '=', 'ps.tenant_id'),
+      )
       .select([
         'ps.id',
         'ps.product_id',
@@ -233,6 +250,16 @@ export class ProductSerialsService {
     const db = trx || this.db;
 
     if (!items || items.length === 0) return { count: 0 };
+
+    // IDOR: every caller-supplied ref written onto the serial row must
+    // belong to this tenant (Axis 5).
+    await assertTenantOwnsIds(db, scope.tenantId, [
+      { table: 'products', ids: [productId] },
+      { table: 'branches', ids: items.map((item) => item.branchId) },
+      { table: 'stock_locations', ids: items.map((item) => item.locationId) },
+      { table: 'purchases', ids: items.map((item) => item.purchaseId) },
+      { table: 'purchase_items', ids: items.map((item) => item.purchaseItemId) },
+    ]);
 
     // Check for duplicates in the payload
     const serialSet = new Set<string>();

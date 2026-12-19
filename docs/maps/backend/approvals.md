@@ -23,5 +23,5 @@
 - **Outbound (1):** `settings` (2)
 - **Inbound (1):** `purchases` (2)
 
-## Linked Critical Tests (4)
-- `api-versioning.spec.ts`, `dto-tax-approvals.spec.ts`, `phase1-final-s12-approvals-baseline.spec.ts`, `solo-admin-po-self-approval-override.spec.ts`
+## Linked Critical Tests (5)
+- `api-versioning.spec.ts`, `controller-permissions-coverage.spec.ts`, `dto-tax-approvals.spec.ts`, `phase1-final-s12-approvals-baseline.spec.ts`, `solo-admin-po-self-approval-override.spec.ts`

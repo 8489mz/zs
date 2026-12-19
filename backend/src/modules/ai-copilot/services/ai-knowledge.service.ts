@@ -6,6 +6,7 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AiEmbeddingEngine } from '../engines/ai-embedding.engine';
+import { assertCanManageKnowledge, chargeAiTokenBudget, estimateAiTokens } from '../ai-copilot-access';
 
 export interface KnowledgeSearchResult {
   chunkId: number;
@@ -39,6 +40,9 @@ export class AiKnowledgeService {
     provider: 'gemini' | 'openai' | 'custom' = 'gemini',
   ) {
     const { tenantId } = requireTenantScope(actor);
+    // Knowledge mutations are settings management (controller guard +
+    // service defense-in-depth; autoIndexProducts funnels through here).
+    assertCanManageKnowledge(actor);
     const userId = actor.userId;
     const title = (dto.title || '').trim();
     const rawText = (dto.rawText || '').trim();
@@ -46,6 +50,12 @@ export class AiKnowledgeService {
 
     if (!title || !rawText) {
       throw new Error('Title and content are required for knowledge source.');
+    }
+
+    // Embedding calls consume provider tokens: charge the tenant's
+    // monthly cap before ingesting (local embedding fallback is free).
+    if (apiKey && apiKey.trim()) {
+      await chargeAiTokenBudget(this.db, tenantId, actor.accountId, estimateAiTokens(rawText));
     }
 
     const contentHash = crypto.createHash('sha256').update(rawText).digest('hex');
@@ -244,6 +254,7 @@ export class AiKnowledgeService {
    */
   async deleteSource(sourceId: number, actor: AuthContext) {
     const { tenantId } = requireTenantScope(actor);
+    assertCanManageKnowledge(actor);
     await this.db
       .deleteFrom('ai_knowledge_sources')
       .where('id', '=', sourceId)
@@ -258,20 +269,12 @@ export class AiKnowledgeService {
    */
   async autoIndexProducts(actor: AuthContext, apiKey?: string, provider: 'gemini' | 'openai' | 'custom' = 'gemini') {
     const { tenantId } = requireTenantScope(actor);
+    assertCanManageKnowledge(actor);
 
     const products = await this.db
       .selectFrom('products as p')
       .leftJoin('product_categories as pc', 'pc.id', 'p.category_id')
-      .select([
-        'p.id',
-        'p.name',
-        'p.barcode',
-        'pc.name as category',
-        'p.stock_qty',
-        'p.retail_price',
-        'p.cost_price',
-        'p.notes',
-      ])
+      .select(['p.id', 'p.name', 'p.barcode', 'pc.name as category', 'p.stock_qty', 'p.retail_price', 'p.notes'])
       .where('p.tenant_id', '=', tenantId)
       .where('p.is_active', '=', true)
       .limit(300)

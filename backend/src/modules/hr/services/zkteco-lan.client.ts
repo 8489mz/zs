@@ -1,6 +1,7 @@
 import * as dgram from 'node:dgram';
 import * as net from 'node:net';
 import { AppError } from '../../../common/errors/app-error';
+import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
 import {
   buildZkUdpPacket,
   decodeZkPackedTimestamp,
@@ -67,7 +68,14 @@ function parseAttlogBuffer(attBuf: Buffer, uidToPinMap: Map<number, string>): st
   return rawAttlogLines;
 }
 
-export function probeZktecoLanDevice(ip: string, port: number): Promise<Record<string, unknown>> {
+export async function probeZktecoLanDevice(ip: string, port: number): Promise<Record<string, unknown>> {
+  // SSRF guard: LAN device hosts pass only in SELF_CONTAINED/local mode;
+  // in CLOUD_SAAS a private/metadata target is never probed.
+  try {
+    await safeOutboundNetwork.assertSafeOutboundHost(ip);
+  } catch (err: any) {
+    return { reachable: false, ip, port, message: `عنوان الجهاز غير مسموح: ${err?.message || err}` };
+  }
   const startMs = Date.now();
 
   return new Promise((resolve) => {
@@ -529,6 +537,7 @@ export async function fetchZktecoUdpData(
   port: number,
   commKey: number,
 ): Promise<{ rawAttlogLines: string[]; deviceUsers: DecodedZkDeviceUser[] }> {
+  await safeOutboundNetwork.assertSafeOutboundHost(ip);
   try {
     return await fetchZktecoTcpData(ip, port, commKey);
   } catch (tcpErr: any) {

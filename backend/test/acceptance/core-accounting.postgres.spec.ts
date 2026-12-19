@@ -11,6 +11,7 @@ import { SUPER_ADMIN_PERMISSIONS } from '../../src/core/auth/constants/super-adm
 import { createPasswordRecord } from '../../src/core/auth/utils/password-hasher';
 import { AccountingTenantFoundationService } from '../../src/modules/accounting/accounting-tenant-foundation.service';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
+import { InventoryAdjustmentPostingPort } from '../../src/common/utils/inventory-adjustment-posting.port';
 import { inspectAccountingIntegrity } from '../../src/modules/accounting/accounting-integrity';
 import { AccountingService } from '../../src/modules/accounting/accounting.service';
 import { BalanceSheetService } from '../../src/modules/accounting/services/balance-sheet.service';
@@ -1768,9 +1769,14 @@ async function main() {
       .where('tenant_id', '=', foreignDemo.auth.tenantId!)
       .execute();
     // Backup storage is the sole stub; execute the production deletion queries on PostgreSQL.
-    const demos = new SettingsDemoDataService(db, app.get(AuditService), {
-      savePreMutationBackup: async () => {},
-    } as any);
+    const demos = new SettingsDemoDataService(
+      db,
+      app.get(AuditService),
+      {
+        savePreMutationBackup: async () => {},
+      } as any,
+      app.get(InventoryAdjustmentPostingPort),
+    );
     const cleared = await demos.clearDemoData('', demoTarget.auth);
     assert.equal(cleared.deletedProductsCount, 0);
     assert.ok(await db.selectFrom('products').select('id').where('id', '=', foreignDemo.productId).executeTakeFirst());

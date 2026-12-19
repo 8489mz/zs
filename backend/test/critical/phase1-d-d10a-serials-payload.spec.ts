@@ -138,6 +138,12 @@ async function main(): Promise<void> {
         cost_price numeric, purchase_id integer, purchase_item_id integer,
         warranty_end_date text, notes text
       );
+      CREATE TABLE products (id integer PRIMARY KEY, tenant_id text);
+      CREATE TABLE branches (id integer PRIMARY KEY, tenant_id text);
+      CREATE TABLE stock_locations (id integer PRIMARY KEY, tenant_id text);
+      CREATE TABLE purchases (id integer PRIMARY KEY, tenant_id text);
+      CREATE TABLE purchase_items (id integer PRIMARY KEY, tenant_id text);
+      INSERT INTO products (id, tenant_id) VALUES (7, 't1'), (8, 't1'), (9, 't1'), (10, 't1');
     `);
 
     // 1. A {serials} payload inserts N serials (the defect: 0 before).

@@ -4,6 +4,13 @@ import type { AuthContext } from '../../../core/auth/interfaces/auth-context.int
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import type { CopilotResponse, AiProvider } from './ai-copilot-types';
 import type { Logger } from '@nestjs/common';
+import {
+  aiDataScopes,
+  chargeAiTokenBudget,
+  estimateAiTokens,
+  restrictedAiDomains,
+  restrictedDomainAnswer,
+} from '../ai-copilot-access';
 
 export class AiCopilotAsk {
   constructor(
@@ -48,6 +55,11 @@ export class AiCopilotAsk {
   async ask(question: string, actor: AuthContext): Promise<CopilotResponse> {
     const { tenantId } = requireTenantScope(actor);
     const q = (question || '').trim().toLowerCase();
+    // RBAC: each snapshot block below runs only with the actor's own
+    // permission for that domain (treasury/suppliers/profit-cost/...);
+    // a denied domain is never queried and never enters the snapshot
+    // handed to the LLM or the local engine.
+    const scopes = aiDataScopes(actor);
 
     // 1. Gather live operational snapshot with full error resilience
     const now = new Date();
@@ -79,126 +91,132 @@ export class AiCopilotAsk {
     let topTodayRows: Array<{ product_name: string; total_qty: number; total_amount: number }> = [];
     let topMonthlyRows: Array<{ product_name: string; total_qty: number }> = [];
 
-    try {
-      // Sales today
-      const salesToday = await this.db
-        .selectFrom('sales')
-        .select([
-          sql<number>`COUNT(*)`.as('count'),
-          sql<number>`COALESCE(SUM(total), 0)`.as('total_sales'),
-          sql<number>`COALESCE(SUM(paid_amount), 0)`.as('cash_collected'),
-        ])
-        .where('tenant_id', '=', tenantId)
-        .where('created_at', '>=', startOfToday)
-        .where('created_at', '<=', endOfToday)
-        .where('status', '!=', 'cancelled')
-        .executeTakeFirst();
+    if (scopes.sales)
+      try {
+        // Sales today
+        const salesToday = await this.db
+          .selectFrom('sales')
+          .select([
+            sql<number>`COUNT(*)`.as('count'),
+            sql<number>`COALESCE(SUM(total), 0)`.as('total_sales'),
+            sql<number>`COALESCE(SUM(paid_amount), 0)`.as('cash_collected'),
+          ])
+          .where('tenant_id', '=', tenantId)
+          .where('created_at', '>=', startOfToday)
+          .where('created_at', '<=', endOfToday)
+          .where('status', '!=', 'cancelled')
+          .executeTakeFirst();
 
-      todayCount = Number(salesToday?.count || 0);
-      todaySales = Number(salesToday?.total_sales || 0);
-      todayCash = Number(salesToday?.cash_collected || 0);
-    } catch (err: any) {
-      this.logger.warn(`Failed to query sales today for copilot: ${err?.message || err}`);
-    }
+        todayCount = Number(salesToday?.count || 0);
+        todaySales = Number(salesToday?.total_sales || 0);
+        todayCash = Number(salesToday?.cash_collected || 0);
+      } catch (err: any) {
+        this.logger.warn(`Failed to query sales today for copilot: ${err?.message || err}`);
+      }
 
-    try {
-      // Sales last 7 days
-      const salesWeek = await this.db
-        .selectFrom('sales')
-        .select([sql<number>`COUNT(*)`.as('count'), sql<number>`COALESCE(SUM(total), 0)`.as('total_sales')])
-        .where('tenant_id', '=', tenantId)
-        .where('created_at', '>=', sevenDaysAgo)
-        .where('status', '!=', 'cancelled')
-        .executeTakeFirst();
+    if (scopes.sales)
+      try {
+        // Sales last 7 days
+        const salesWeek = await this.db
+          .selectFrom('sales')
+          .select([sql<number>`COUNT(*)`.as('count'), sql<number>`COALESCE(SUM(total), 0)`.as('total_sales')])
+          .where('tenant_id', '=', tenantId)
+          .where('created_at', '>=', sevenDaysAgo)
+          .where('status', '!=', 'cancelled')
+          .executeTakeFirst();
 
-      weekCount = Number(salesWeek?.count || 0);
-      weekSales = Number(salesWeek?.total_sales || 0);
-    } catch (err: any) {
-      this.logger.warn(`Failed to query weekly sales for copilot: ${err?.message || err}`);
-    }
+        weekCount = Number(salesWeek?.count || 0);
+        weekSales = Number(salesWeek?.total_sales || 0);
+      } catch (err: any) {
+        this.logger.warn(`Failed to query weekly sales for copilot: ${err?.message || err}`);
+      }
 
-    try {
-      // Top 5 selling products today (column in sale_items is 'qty' and 'line_total')
-      const rows = await this.db
-        .selectFrom('sale_items as si')
-        .innerJoin('sales as s', 's.id', 'si.sale_id')
-        .select([
-          'si.product_name',
-          sql<number>`COALESCE(SUM(si.qty), 0)`.as('total_qty'),
-          sql<number>`COALESCE(SUM(si.line_total), 0)`.as('total_amount'),
-        ])
-        .where('s.tenant_id', '=', tenantId)
-        .where('s.created_at', '>=', startOfToday)
-        .where('s.created_at', '<=', endOfToday)
-        .where('s.status', '!=', 'cancelled')
-        .groupBy('si.product_name')
-        .orderBy(sql`SUM(si.line_total)`, 'desc')
-        .limit(5)
-        .execute();
+    if (scopes.sales)
+      try {
+        // Top 5 selling products today (column in sale_items is 'qty' and 'line_total')
+        const rows = await this.db
+          .selectFrom('sale_items as si')
+          .innerJoin('sales as s', 's.id', 'si.sale_id')
+          .select([
+            'si.product_name',
+            sql<number>`COALESCE(SUM(si.qty), 0)`.as('total_qty'),
+            sql<number>`COALESCE(SUM(si.line_total), 0)`.as('total_amount'),
+          ])
+          .where('s.tenant_id', '=', tenantId)
+          .where('s.created_at', '>=', startOfToday)
+          .where('s.created_at', '<=', endOfToday)
+          .where('s.status', '!=', 'cancelled')
+          .groupBy('si.product_name')
+          .orderBy(sql`SUM(si.line_total)`, 'desc')
+          .limit(5)
+          .execute();
 
-      topTodayRows = rows.map((r) => ({
-        product_name: r.product_name,
-        total_qty: Number(r.total_qty || 0),
-        total_amount: Number(r.total_amount || 0),
-      }));
-    } catch (err: any) {
-      this.logger.warn(`Failed to query top products today for copilot: ${err?.message || err}`);
-    }
+        topTodayRows = rows.map((r) => ({
+          product_name: r.product_name,
+          total_qty: Number(r.total_qty || 0),
+          total_amount: Number(r.total_amount || 0),
+        }));
+      } catch (err: any) {
+        this.logger.warn(`Failed to query top products today for copilot: ${err?.message || err}`);
+      }
 
-    try {
-      // Top 5 selling products of last 30 days
-      const rows = await this.db
-        .selectFrom('sale_items as si')
-        .innerJoin('sales as s', 's.id', 'si.sale_id')
-        .select(['si.product_name', sql<number>`COALESCE(SUM(si.qty), 0)`.as('total_qty')])
-        .where('s.tenant_id', '=', tenantId)
-        .where('s.created_at', '>=', thirtyDaysAgo)
-        .where('s.status', '!=', 'cancelled')
-        .groupBy('si.product_name')
-        .orderBy(sql`SUM(si.qty)`, 'desc')
-        .limit(5)
-        .execute();
+    if (scopes.sales)
+      try {
+        // Top 5 selling products of last 30 days
+        const rows = await this.db
+          .selectFrom('sale_items as si')
+          .innerJoin('sales as s', 's.id', 'si.sale_id')
+          .select(['si.product_name', sql<number>`COALESCE(SUM(si.qty), 0)`.as('total_qty')])
+          .where('s.tenant_id', '=', tenantId)
+          .where('s.created_at', '>=', thirtyDaysAgo)
+          .where('s.status', '!=', 'cancelled')
+          .groupBy('si.product_name')
+          .orderBy(sql`SUM(si.qty)`, 'desc')
+          .limit(5)
+          .execute();
 
-      topMonthlyRows = rows.map((r) => ({
-        product_name: r.product_name,
-        total_qty: Number(r.total_qty || 0),
-      }));
-    } catch (err: any) {
-      this.logger.warn(`Failed to query monthly top products for copilot: ${err?.message || err}`);
-    }
+        topMonthlyRows = rows.map((r) => ({
+          product_name: r.product_name,
+          total_qty: Number(r.total_qty || 0),
+        }));
+      } catch (err: any) {
+        this.logger.warn(`Failed to query monthly top products for copilot: ${err?.message || err}`);
+      }
 
-    try {
-      // Top debtors
-      const rows = await this.db
-        .selectFrom('customers')
-        .select(['name', 'phone', 'balance'])
-        .where('tenant_id', '=', tenantId)
-        .where('balance', '>', 0)
-        .orderBy('balance', 'desc')
-        .limit(5)
-        .execute();
+    if (scopes.customers)
+      try {
+        // Top debtors
+        const rows = await this.db
+          .selectFrom('customers')
+          .select(['name', 'phone', 'balance'])
+          .where('tenant_id', '=', tenantId)
+          .where('balance', '>', 0)
+          .orderBy('balance', 'desc')
+          .limit(5)
+          .execute();
 
-      topDebtors = rows.map((r) => ({
-        name: r.name,
-        phone: r.phone,
-        balance: Number(r.balance || 0),
-      }));
+        topDebtors = rows.map((r) => ({
+          name: r.name,
+          phone: r.phone,
+          balance: Number(r.balance || 0),
+        }));
 
-      const totalCustomerDebt = await this.db
-        .selectFrom('customers')
-        .select(sql<number>`COALESCE(SUM(balance), 0)`.as('total'))
-        .where('tenant_id', '=', tenantId)
-        .where('balance', '>', 0)
-        .executeTakeFirst();
+        const totalCustomerDebt = await this.db
+          .selectFrom('customers')
+          .select(sql<number>`COALESCE(SUM(balance), 0)`.as('total'))
+          .where('tenant_id', '=', tenantId)
+          .where('balance', '>', 0)
+          .executeTakeFirst();
 
-      customerDebt = Number(totalCustomerDebt?.total || 0);
-    } catch (err: any) {
-      this.logger.warn(`Failed to query customer debt for copilot: ${err?.message || err}`);
-    }
+        customerDebt = Number(totalCustomerDebt?.total || 0);
+      } catch (err: any) {
+        this.logger.warn(`Failed to query customer debt for copilot: ${err?.message || err}`);
+      }
 
-    try {
-      // Expenses today & month (exclude cancelled expenses so copilot matches GL)
-      const expToday = await sql<{ total: number }>`
+    if (scopes.expenses)
+      try {
+        // Expenses today & month (exclude cancelled expenses so copilot matches GL)
+        const expToday = await sql<{ total: number }>`
         SELECT COALESCE(SUM(amount), 0) as total
         FROM expenses
         WHERE tenant_id = ${tenantId}
@@ -206,18 +224,18 @@ export class AiCopilotAsk {
           AND expense_date >= ${startOfToday}
           AND expense_date <= ${endOfToday}
       `.execute(this.db);
-      todayExpenses = Number(expToday.rows[0]?.total || 0);
+        todayExpenses = Number(expToday.rows[0]?.total || 0);
 
-      const expMonth = await sql<{ total: number }>`
+        const expMonth = await sql<{ total: number }>`
         SELECT COALESCE(SUM(amount), 0) as total
         FROM expenses
         WHERE tenant_id = ${tenantId}
           AND NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL
           AND expense_date >= ${thirtyDaysAgo}
       `.execute(this.db);
-      monthExpenses = Number(expMonth.rows[0]?.total || 0);
+        monthExpenses = Number(expMonth.rows[0]?.total || 0);
 
-      const expList = await sql<{ title: string; amount: number }>`
+        const expList = await sql<{ title: string; amount: number }>`
         SELECT title, amount
         FROM expenses
         WHERE tenant_id = ${tenantId}
@@ -225,158 +243,183 @@ export class AiCopilotAsk {
         ORDER BY id DESC
         LIMIT 3
       `.execute(this.db);
-      recentExpenses = expList.rows.map((r) => ({ title: r.title, amount: Number(r.amount || 0) }));
-    } catch (err: any) {
-      this.logger.warn(`Failed to query expenses for copilot: ${err?.message || err}`);
-    }
+        recentExpenses = expList.rows.map((r) => ({ title: r.title, amount: Number(r.amount || 0) }));
+      } catch (err: any) {
+        this.logger.warn(`Failed to query expenses for copilot: ${err?.message || err}`);
+      }
 
-    try {
-      // Supplier payables
-      const suppRows = await this.db
-        .selectFrom('suppliers')
-        .select(['name', 'phone', 'balance'])
-        .where('tenant_id', '=', tenantId)
-        .where('is_active', '=', true)
-        .where('balance', '>', 0)
-        .orderBy('balance', 'desc')
-        .limit(5)
-        .execute();
+    if (scopes.suppliers)
+      try {
+        // Supplier payables
+        const suppRows = await this.db
+          .selectFrom('suppliers')
+          .select(['name', 'phone', 'balance'])
+          .where('tenant_id', '=', tenantId)
+          .where('is_active', '=', true)
+          .where('balance', '>', 0)
+          .orderBy('balance', 'desc')
+          .limit(5)
+          .execute();
 
-      topSuppliers = suppRows.map((s) => ({
-        name: s.name,
-        phone: s.phone,
-        balance: Number(s.balance || 0),
-      }));
+        topSuppliers = suppRows.map((s) => ({
+          name: s.name,
+          phone: s.phone,
+          balance: Number(s.balance || 0),
+        }));
 
-      const totalSuppDebt = await this.db
-        .selectFrom('suppliers')
-        .select(sql<number>`COALESCE(SUM(balance), 0)`.as('total'))
-        .where('tenant_id', '=', tenantId)
-        .where('is_active', '=', true)
-        .where('balance', '>', 0)
-        .executeTakeFirst();
+        const totalSuppDebt = await this.db
+          .selectFrom('suppliers')
+          .select(sql<number>`COALESCE(SUM(balance), 0)`.as('total'))
+          .where('tenant_id', '=', tenantId)
+          .where('is_active', '=', true)
+          .where('balance', '>', 0)
+          .executeTakeFirst();
 
-      supplierDebt = Number(totalSuppDebt?.total || 0);
-    } catch (err: any) {
-      this.logger.warn(`Failed to query suppliers for copilot: ${err?.message || err}`);
-    }
+        supplierDebt = Number(totalSuppDebt?.total || 0);
+      } catch (err: any) {
+        this.logger.warn(`Failed to query suppliers for copilot: ${err?.message || err}`);
+      }
 
-    try {
-      // Treasury balance
-      const treasuryRow = await sql<{ total: number }>`
+    if (scopes.treasury)
+      try {
+        // Treasury balance
+        const treasuryRow = await sql<{ total: number }>`
         SELECT COALESCE(SUM(amount), 0) as total
         FROM treasury_transactions
         WHERE tenant_id = ${tenantId}
       `.execute(this.db);
-      treasuryBalance = Number(treasuryRow.rows[0]?.total || 0);
-    } catch (err: any) {
-      this.logger.warn(`Failed to query treasury balance for copilot: ${err?.message || err}`);
-    }
+        treasuryBalance = Number(treasuryRow.rows[0]?.total || 0);
+      } catch (err: any) {
+        this.logger.warn(`Failed to query treasury balance for copilot: ${err?.message || err}`);
+      }
 
-    try {
-      // Overdue customer installments
-      const instRow = await sql<{ count: number; total: number }>`
+    if (scopes.customers)
+      try {
+        // Overdue customer installments
+        const instRow = await sql<{ count: number; total: number }>`
         SELECT COUNT(*) as count, COALESCE(SUM(amount - paid_amount), 0) as total
         FROM customer_installments
         WHERE tenant_id = ${tenantId}
           AND status IN ('pending', 'overdue')
           AND due_date < ${now}
       `.execute(this.db);
-      overdueInstallmentsCount = Number(instRow.rows[0]?.count || 0);
-      overdueInstallmentsAmount = Number(instRow.rows[0]?.total || 0);
-    } catch (err: any) {
-      this.logger.warn(`Failed to query customer installments for copilot: ${err?.message || err}`);
-    }
+        overdueInstallmentsCount = Number(instRow.rows[0]?.count || 0);
+        overdueInstallmentsAmount = Number(instRow.rows[0]?.total || 0);
+      } catch (err: any) {
+        this.logger.warn(`Failed to query customer installments for copilot: ${err?.message || err}`);
+      }
 
-    try {
-      // Low stock items
-      const lowStockCount = await this.db
-        .selectFrom('products')
-        .select(sql<number>`COUNT(*)`.as('count'))
-        .where('tenant_id', '=', tenantId)
-        .where('is_active', '=', true)
-        .where(sql<boolean>`COALESCE(stock_qty, 0) <= COALESCE(min_stock_qty, 5)`)
-        .executeTakeFirst();
+    if (scopes.inventory)
+      try {
+        // Low stock items
+        const lowStockCount = await this.db
+          .selectFrom('products')
+          .select(sql<number>`COUNT(*)`.as('count'))
+          .where('tenant_id', '=', tenantId)
+          .where('is_active', '=', true)
+          .where(sql<boolean>`COALESCE(stock_qty, 0) <= COALESCE(min_stock_qty, 5)`)
+          .executeTakeFirst();
 
-      lowStock = Number(lowStockCount?.count || 0);
+        lowStock = Number(lowStockCount?.count || 0);
 
-      const items = await this.db
-        .selectFrom('products')
-        .select(['name', 'stock_qty', 'min_stock_qty'])
-        .where('tenant_id', '=', tenantId)
-        .where('is_active', '=', true)
-        .where(sql<boolean>`COALESCE(stock_qty, 0) <= COALESCE(min_stock_qty, 5)`)
-        .limit(5)
-        .execute();
+        const items = await this.db
+          .selectFrom('products')
+          .select(['name', 'stock_qty', 'min_stock_qty'])
+          .where('tenant_id', '=', tenantId)
+          .where('is_active', '=', true)
+          .where(sql<boolean>`COALESCE(stock_qty, 0) <= COALESCE(min_stock_qty, 5)`)
+          .limit(5)
+          .execute();
 
-      lowStockItems = items.map((p) => ({
-        name: p.name,
-        stock_qty: Number(p.stock_qty || 0),
-        min_stock_qty: Number(p.min_stock_qty || 5),
-      }));
-    } catch (err: any) {
-      this.logger.warn(`Failed to query low stock items for copilot: ${err?.message || err}`);
-    }
+        lowStockItems = items.map((p) => ({
+          name: p.name,
+          stock_qty: Number(p.stock_qty || 0),
+          min_stock_qty: Number(p.min_stock_qty || 5),
+        }));
+      } catch (err: any) {
+        this.logger.warn(`Failed to query low stock items for copilot: ${err?.message || err}`);
+      }
 
-    try {
-      // Total Inventory stats
-      const inventoryStats = await this.db
-        .selectFrom('products')
-        .select([
-          sql<number>`COUNT(*)`.as('total_products'),
-          sql<number>`COALESCE(SUM(COALESCE(stock_qty, 0) * COALESCE(cost_price, 0)), 0)`.as('inventory_cost'),
-          sql<number>`COALESCE(SUM(COALESCE(stock_qty, 0) * COALESCE(retail_price, 0)), 0)`.as(
-            'inventory_retail_value',
-          ),
-        ])
-        .where('tenant_id', '=', tenantId)
-        .where('is_active', '=', true)
-        .executeTakeFirst();
+    if (scopes.inventory)
+      try {
+        // Total Inventory stats
+        const inventoryStats = await this.db
+          .selectFrom('products')
+          .select([
+            sql<number>`COUNT(*)`.as('total_products'),
+            sql<number>`COALESCE(SUM(COALESCE(stock_qty, 0) * COALESCE(cost_price, 0)), 0)`.as('inventory_cost'),
+            sql<number>`COALESCE(SUM(COALESCE(stock_qty, 0) * COALESCE(retail_price, 0)), 0)`.as(
+              'inventory_retail_value',
+            ),
+          ])
+          .where('tenant_id', '=', tenantId)
+          .where('is_active', '=', true)
+          .executeTakeFirst();
 
-      totalProducts = Number(inventoryStats?.total_products || 0);
-      inventoryCost = Number(inventoryStats?.inventory_cost || 0);
-      inventoryRetailValue = Number(inventoryStats?.inventory_retail_value || 0);
-    } catch (err: any) {
-      this.logger.warn(`Failed to query inventory stats for copilot: ${err?.message || err}`);
-    }
+        totalProducts = Number(inventoryStats?.total_products || 0);
+        // Cost value is profit/cost data: computed only with that scope,
+        // otherwise it stays out of the snapshot entirely.
+        inventoryCost = scopes.profitCost ? Number(inventoryStats?.inventory_cost || 0) : 0;
+        inventoryRetailValue = Number(inventoryStats?.inventory_retail_value || 0);
+      } catch (err: any) {
+        this.logger.warn(`Failed to query inventory stats for copilot: ${err?.message || err}`);
+      }
 
-    // Snapshot object
-    const snapshot = {
-      todaySales,
-      todayCount,
-      todayCash,
-      weekSales,
-      weekCount,
-      todayExpenses,
-      monthExpenses,
-      recentExpenses,
-      customerDebt,
-      overdueInstallmentsCount,
-      overdueInstallmentsAmount,
-      supplierDebt,
-      topSuppliers,
-      treasuryBalance,
-      lowStock,
-      totalProducts,
-      inventoryCost,
-      inventoryRetailValue,
-      topDebtors: topDebtors.map((d) => ({ name: d.name, debt: Number(d.balance), phone: d.phone })),
-      lowStockItems: lowStockItems.map((p) => ({
-        name: p.name,
-        stock: Number(p.stock_qty),
-        min: Number(p.min_stock_qty || 5),
-      })),
-      topProductsToday: topTodayRows.map((p) => ({
-        name: p.product_name,
-        qty: Number(p.total_qty),
-        total: Number(p.total_amount),
-      })),
-      topProductsMonth: topMonthlyRows.map((p) => ({ name: p.product_name, qty: Number(p.total_qty) })),
+    // Snapshot object: only domains the actor may see are present.
+    // restrictedDomains tells the LLM which topics to refuse.
+    const snapshot: Record<string, unknown> = {
+      restrictedDomains: restrictedAiDomains(scopes),
+      ...(scopes.sales
+        ? {
+            todaySales,
+            todayCount,
+            todayCash,
+            weekSales,
+            weekCount,
+            topProductsToday: topTodayRows.map((p) => ({
+              name: p.product_name,
+              qty: Number(p.total_qty),
+              total: Number(p.total_amount),
+            })),
+            topProductsMonth: topMonthlyRows.map((p) => ({ name: p.product_name, qty: Number(p.total_qty) })),
+          }
+        : {}),
+      ...(scopes.expenses ? { todayExpenses, monthExpenses, recentExpenses } : {}),
+      ...(scopes.customers
+        ? {
+            customerDebt,
+            overdueInstallmentsCount,
+            overdueInstallmentsAmount,
+            topDebtors: topDebtors.map((d) => ({ name: d.name, debt: Number(d.balance), phone: d.phone })),
+          }
+        : {}),
+      ...(scopes.suppliers ? { supplierDebt, topSuppliers } : {}),
+      ...(scopes.treasury ? { treasuryBalance } : {}),
+      ...(scopes.inventory
+        ? {
+            lowStock,
+            totalProducts,
+            inventoryRetailValue,
+            ...(scopes.profitCost ? { inventoryCost } : {}),
+            lowStockItems: lowStockItems.map((p) => ({
+              name: p.name,
+              stock: Number(p.stock_qty),
+              min: Number(p.min_stock_qty || 5),
+            })),
+          }
+        : {}),
     };
 
     // 2. Try Generative AI (Gemini or OpenAI / Custom) if API key is present
     const aiConfig = await this.getEffectiveAiConfig(tenantId);
     if (aiConfig.apiKey && aiConfig.apiKey.trim()) {
+      // Monthly per-tenant token cap, charged before the provider call.
+      await chargeAiTokenBudget(
+        this.db,
+        tenantId,
+        actor.accountId,
+        estimateAiTokens(question + JSON.stringify(snapshot)) + 800,
+      );
       try {
         let llmResponse: { answer: string; suggestedQuestions: string[] } | null = null;
         if (aiConfig.provider === 'openai' || aiConfig.provider === 'custom' || aiConfig.apiKey.startsWith('sk-')) {
@@ -410,6 +453,15 @@ export class AiCopilotAsk {
     }
 
     // 3. Robust Local Deterministic NLP Analytics Engine (Zero Internet Dependency / Fallback)
+    const denial = restrictedDomainAnswer(question, scopes);
+    if (denial) {
+      return {
+        answer: denial,
+        suggestedQuestions: ['مبيعات اليوم', 'نواقص المخزن'],
+        metrics: snapshot,
+        engine: 'local_analytics',
+      };
+    }
     return this.runLocalAnalyticsEngine(q, snapshot);
   }
 
@@ -430,6 +482,7 @@ ${JSON.stringify(snapshot, null, 2)}
 4. إذا كان السؤال دردشة أو تعليقاً أو تحية أو سؤالاً شخصياً عنك (مثل: "هو انت ai؟" أو "ينفع ترد عليا؟" أو "رد على قد السؤال")، أجب بروح ذكية ومرحة وموجزة في سطر واحد دون سرد أي أرقام أو بيانات من النظام!
 5. تحدث باللغة العربية بأسلوب راقٍ ومهذب (لهجة مصرية مبسطة أو فصحى يسيرة).
 6. اقترح فقط 3 أسئلة تالية قصيرة ومركزة تناسب نفس موضوع السؤال المطروح فقط.
+7. حقل restrictedDomains في البيانات هو مجالات لا يملك المستخدم صلاحيتها: إذا سأل عنها ارفض بوضوح ولا تخمّن أرقامها أبداً.
 
 السؤال: "${question}"
 
@@ -467,6 +520,7 @@ ${JSON.stringify(snapshot, null, 2)}
             'Content-Type': 'application/json',
             'x-goog-api-key': apiKey,
           },
+          redirect: 'error',
           signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
@@ -681,9 +735,13 @@ ${JSON.stringify(snapshot, null, 2)}
         answer:
           `**حالة المخزون ورأس المال المقيد:**\n\n` +
           `- إجمالي الأصناف النشطة: **${s.totalProducts} صنف**.\n` +
-          `- تكلفة المخزون الحالي (رأس المال المجمد): **${Number(s.inventoryCost || 0).toLocaleString('ar-EG')} ج.م**.\n` +
+          (s.inventoryCost !== undefined
+            ? `- تكلفة المخزون الحالي (رأس المال المجمد): **${Number(s.inventoryCost || 0).toLocaleString('ar-EG')} ج.م**.\n`
+            : '') +
           `- القيمة البيعية التقديرية: **${Number(s.inventoryRetailValue || 0).toLocaleString('ar-EG')} ج.م**.\n` +
-          `- هامش الربح الإجمالي المتوقع في البضاعة: **${potentialProfit.toLocaleString('ar-EG')} ج.م**.\n` +
+          (s.inventoryCost !== undefined
+            ? `- هامش الربح الإجمالي المتوقع في البضاعة: **${potentialProfit.toLocaleString('ar-EG')} ج.م**.\n`
+            : '') +
           `- أصناف حرجة تحتاج إعادة طلب: **${s.lowStock} صنف**${itemsStr}\n\n` +
           `**توصية زاد:** قم بإنشاء أوامر شراء عاجلة للأصناف الحرجة لتجنب نفاد المخزون وفقدان العملاء.`,
         suggestedQuestions: ['كسبت كام النهاردة؟', 'مين أكتر عملاء عليهم فلوس؟', 'أكتر 5 منتجات مبيعاً'],
@@ -741,8 +799,12 @@ ${JSON.stringify(snapshot, null, 2)}
       return {
         answer:
           `**خطة ذكية مقترحة لزيادة أرباحك وتطوير المنشأة:**\n\n` +
-          `1. **التحصيل السريع:** لديك **${Number(s.customerDebt || 0).toLocaleString('ar-EG')} ج.م** ديون خارجية. تحصيل 30% منها يوفر لك سيولة فورية تمول بها مشتريات بضائع سريعة الدوران دون الحاجة للاستدانة.\n` +
-          `2. **حماية المبيعات من النواقص:** يوجد **${s.lowStock} صنف حرج**. كل زبون يطلب صنفاً ناقصاً يقلل ولاءه؛ جهز أمر شراء اليوم للأصناف الأكثر طلباً.\n` +
+          (s.customerDebt !== undefined
+            ? `1. **التحصيل السريع:** لديك **${Number(s.customerDebt || 0).toLocaleString('ar-EG')} ج.م** ديون خارجية. تحصيل 30% منها يوفر لك سيولة فورية تمول بها مشتريات بضائع سريعة الدوران دون الحاجة للاستدانة.\n`
+            : `1. **التحصيل السريع:** تابع تحصيل المستحقات الآجلة أولاً بأول لتوفير سيولة فورية دون الحاجة للاستدانة.\n`) +
+          (s.lowStock !== undefined
+            ? `2. **حماية المبيعات من النواقص:** يوجد **${s.lowStock} صنف حرج**. كل زبون يطلب صنفاً ناقصاً يقلل ولاءه؛ جهز أمر شراء اليوم للأصناف الأكثر طلباً.\n`
+            : `2. **حماية المبيعات من النواقص:** راجع نواقص المخزن وجهز أمر شراء للأصناف الأكثر طلباً.\n`) +
           `3. **عروض الحزم (Cross-selling):** اربط المنتجات الأكثر مبيعاً مع الأصناف بطيئة الحركة في عرض مخفض لزيادة متوسط قيمة الفاتورة.\n` +
           `4. **ضبط المصروفات:** احرص على ألا تتجاوز المصاريف اليومية نسبة 15% من إجمالي المبيعات لتعظيم صافي أرباحك.\n\n` +
           `**توصية زاد:** فعّل نظام نقاط الولاء لعملائك لضمان عودتهم المستمرة للشراء.`,
@@ -782,8 +844,10 @@ ${JSON.stringify(snapshot, null, 2)}
           `**تقرير مبيعات وأداء النشاط:**\n\n` +
           `- إجمالي مبيعات اليوم: **${Number(s.todaySales || 0).toLocaleString('ar-EG')} ج.م** (${s.todayCount} فاتورة).\n` +
           `- النقدية المحصلة بالدرج اليوم: **${Number(s.todayCash || 0).toLocaleString('ar-EG')} ج.م**.\n` +
-          `- مصروفات اليوم: **${Number(s.todayExpenses || 0).toLocaleString('ar-EG')} ج.م**.\n` +
-          `- صافي النقدية التقديري اليوم: **${Number((s.todayCash || 0) - (s.todayExpenses || 0)).toLocaleString('ar-EG')} ج.م**.\n` +
+          (s.todayExpenses !== undefined
+            ? `- مصروفات اليوم: **${Number(s.todayExpenses || 0).toLocaleString('ar-EG')} ج.م**.\n` +
+              `- صافي النقدية التقديري اليوم: **${Number((s.todayCash || 0) - (s.todayExpenses || 0)).toLocaleString('ar-EG')} ج.م**.\n`
+            : '') +
           `- إجمالي مبيعات آخر 7 أيام: **${Number(s.weekSales || 0).toLocaleString('ar-EG')} ج.م** (${s.weekCount} فاتورة).${topStr}\n\n` +
           `**توصية زاد:** ${s.todayCount > 0 ? 'معدل البيع ممتاز، احرص على مطابقة جرد النقدية بالدرج قبل إغلاق الوردية.' : 'ننصح بتفعيل عروض ترويجية للأصناف سريعة الدوران لتحريك المبيعات اليوم.'}`,
         suggestedQuestions: ['مين أكتر عملاء عليهم فلوس؟', 'ايه نواقص المخزن الحرجة؟', 'فلوس الخزينة والدرج الحالية'],
@@ -792,18 +856,37 @@ ${JSON.stringify(snapshot, null, 2)}
       };
     }
 
-    // 9: الإجابة الشاملة العامة (Executive Overview)
+    // 9: الإجابة الشاملة العامة (Executive Overview) — only the
+    // domains present in the permission-scoped snapshot are listed.
+    const overviewLines = [
+      ...(s.todaySales !== undefined
+        ? [
+            `- **مبيعات اليوم:** ${Number(s.todaySales || 0).toLocaleString('ar-EG')} ج.م (${s.todayCount} فاتورة).`,
+            `- **المحصل نقداً بالدرج:** ${Number(s.todayCash || 0).toLocaleString('ar-EG')} ج.م.`,
+            `- **مبيعات آخر 7 أيام:** ${Number(s.weekSales || 0).toLocaleString('ar-EG')} ج.م.`,
+          ]
+        : []),
+      ...(s.todayExpenses !== undefined
+        ? [`- **مصروفات اليوم:** ${Number(s.todayExpenses || 0).toLocaleString('ar-EG')} ج.م.`]
+        : []),
+      ...(s.customerDebt !== undefined
+        ? [`- **ديون العملاء الآجلة:** ${Number(s.customerDebt || 0).toLocaleString('ar-EG')} ج.م.`]
+        : []),
+      ...(s.supplierDebt !== undefined
+        ? [`- **مستحقات الموردين:** ${Number(s.supplierDebt || 0).toLocaleString('ar-EG')} ج.م.`]
+        : []),
+      ...(s.treasuryBalance !== undefined
+        ? [`- **رصيد الخزينة:** ${Number(s.treasuryBalance || 0).toLocaleString('ar-EG')} ج.م.`]
+        : []),
+      ...(s.lowStock !== undefined ? [`- **نواقص المخزن الحرجة:** ${s.lowStock} صنف يحتاج لإعادة طلب.`] : []),
+      ...(s.inventoryCost !== undefined
+        ? [`- **رأس المال المقيد بالمخزون:** ${Number(s.inventoryCost || 0).toLocaleString('ar-EG')} ج.م بالتكلفة.`]
+        : []),
+    ];
     return {
       answer:
         `**أهلاً بك يا فندم! إليك نبض المنشأة الشامل لحظة بلحظة:**\n\n` +
-        `- **مبيعات اليوم:** ${Number(s.todaySales || 0).toLocaleString('ar-EG')} ج.م (${s.todayCount} فاتورة).\n` +
-        `- **المحصل نقداً بالدرج:** ${Number(s.todayCash || 0).toLocaleString('ar-EG')} ج.م.\n` +
-        `- **مصروفات اليوم:** ${Number(s.todayExpenses || 0).toLocaleString('ar-EG')} ج.م.\n` +
-        `- **مبيعات آخر 7 أيام:** ${Number(s.weekSales || 0).toLocaleString('ar-EG')} ج.م.\n` +
-        `- **ديون العملاء الآجلة:** ${Number(s.customerDebt || 0).toLocaleString('ar-EG')} ج.م.\n` +
-        `- **مستحقات الموردين:** ${Number(s.supplierDebt || 0).toLocaleString('ar-EG')} ج.م.\n` +
-        `- **نواقص المخزن الحرجة:** ${s.lowStock} صنف يحتاج لإعادة طلب.\n` +
-        `- **رأس المال المقيد بالمخزون:** ${Number(s.inventoryCost || 0).toLocaleString('ar-EG')} ج.م بالتكلفة.\n\n` +
+        (overviewLines.length > 0 ? overviewLines.join('\n') + '\n\n' : '') +
         `أنا هنا لمساعدتك! يمكنك اختيار سؤال جاهز من المقترحات أدناه أو كتابة سؤالك وسأجيبك فوراً.`,
       suggestedQuestions: [
         'كسبت كام النهاردة؟',

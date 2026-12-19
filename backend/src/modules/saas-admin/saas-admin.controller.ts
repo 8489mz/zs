@@ -37,6 +37,7 @@ import {
   UpdateTenantSlugDto,
 } from './dto/saas-admin.dto';
 import { SaasAdminService } from './saas-admin.service';
+import { resolveClientIp } from '../../common/middleware/storefront-public-rate-limit.middleware';
 import { IMPERSONATION_RETURN_COOKIE } from '../../core/auth/utils/auth-cookie-cleanup';
 import {
   DeleteTenantDto,
@@ -206,7 +207,7 @@ export class SaasAdminController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.service.impersonateTenant(id, req.authContext!, {
-      ipAddress: req.ip,
+      ipAddress: resolveClientIp(req.ip || req.socket?.remoteAddress, req.headers['x-real-ip']),
       userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
     });
     // Both session ids travel ONLY as HttpOnly cookies: the impersonation
@@ -246,7 +247,7 @@ export class SaasAdminController {
       originalSessionId = '';
     }
     const result = await this.service.exitImpersonation(originalSessionId, req.authContext!, {
-      ipAddress: req.ip,
+      ipAddress: resolveClientIp(req.ip || req.socket?.remoteAddress, req.headers['x-real-ip']),
       userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
     });
     this.service.setAuthCookies(res, result.sessionId, result.expiresAt);

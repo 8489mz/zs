@@ -1,5 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
+import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
+import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { QualityAssuranceService } from '../services/quality-assurance.service';
 import {
@@ -10,7 +12,8 @@ import {
 } from '../dto/quality-assurance.dto';
 
 @Controller(['api/inventory/quality', 'api/v1/inventory/quality'])
-@UseGuards(SessionAuthGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequirePermissions('inventory')
 export class QualityAssuranceController {
   constructor(private readonly qualityService: QualityAssuranceService) {}
 

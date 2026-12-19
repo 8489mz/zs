@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   BiometricColumnMappingDto,
   ImportBiometricLogDto,
@@ -77,6 +78,12 @@ export class BiometricAttendanceService {
         ipAddress: d.ip_address,
         port: Number(d.port || (d.device_brand === 'hikvision' || d.device_brand === 'dahua' ? 80 : 4370)),
         commKey: maskDeviceCommKey(d.device_brand, d.comm_key),
+        // Axis 5 full lock: the push secret is the device pairing
+        // credential. It is shown to hrAttendance managers (the same
+        // people who register the device) so they can configure the
+        // terminal's tenant-paired push path + secret header.
+        devicePushSecret: d.device_push_secret || null,
+        admsPushPath: `/api/hr/biometric/iclock/${auth.tenantId}/cdata?SN=${d.serial_number}`,
         branchName: d.branch_name,
         status: d.status,
         lastSyncAt: d.last_sync_at ? new Date(d.last_sync_at).toISOString() : null,
@@ -89,9 +96,9 @@ export class BiometricAttendanceService {
         biometricPin: e.biometric_pin || null,
         displayName: e.display_name,
       })),
-      admsPushPath: '/api/hr/biometric/iclock/cdata',
-      hikvisionPushPath: '/api/hr/biometric-push/hikvision',
-      genericPushPath: '/api/hr/biometric-push/json',
+      admsPushPath: `/api/hr/biometric/iclock/${auth.tenantId}/cdata`,
+      hikvisionPushPath: `/api/hr/biometric-push/${auth.tenantId}/hikvision`,
+      genericPushPath: `/api/hr/biometric-push/${auth.tenantId}/json`,
     };
   }
 
@@ -110,9 +117,13 @@ export class BiometricAttendanceService {
       throw new AppError('الرقم التسلسلي لجهاز البصمة (Serial Number) مطلوب', 'HR_BIOMETRIC_SN_REQUIRED', 400);
     }
 
+    // Serial uniqueness is per-tenant (Axis 5): another tenant may
+    // register the same serial; the tenant-paired path + push secret
+    // decide whose punches these are.
     const existingSn = await this.db
       .selectFrom('hr_biometric_devices')
       .select(['id', 'tenant_id'])
+      .where('tenant_id', '=', auth.tenantId!)
       .where(sql`UPPER(serial_number)`, '=', serialNumber)
       .executeTakeFirst();
 
@@ -129,7 +140,7 @@ export class BiometricAttendanceService {
     if (id) {
       const target = await this.db
         .selectFrom('hr_biometric_devices')
-        .select(['id', 'comm_key'])
+        .select(['id', 'comm_key', 'device_push_secret'])
         .where('id', '=', id)
         .where('tenant_id', '=', auth.tenantId!)
         .executeTakeFirst();
@@ -149,6 +160,10 @@ export class BiometricAttendanceService {
           ip_address: payload.ipAddress ? String(payload.ipAddress).trim() : null,
           port,
           comm_key: nextCommKey,
+          // Legacy devices (pre-Axis-5) have no push secret; mint one on
+          // first save so the full lock can be configured. An existing
+          // secret is never rotated silently.
+          device_push_secret: target.device_push_secret || randomBytes(32).toString('hex'),
           branch_name: payload.branchName ? String(payload.branchName).trim() : null,
           status,
           notes: payload.notes ? String(payload.notes).trim() : null,
@@ -172,6 +187,7 @@ export class BiometricAttendanceService {
           ip_address: payload.ipAddress ? String(payload.ipAddress).trim() : null,
           port,
           comm_key: payload.commKey ? String(payload.commKey).trim() : '0',
+          device_push_secret: randomBytes(32).toString('hex'),
           branch_name: payload.branchName ? String(payload.branchName).trim() : null,
           status,
           notes: payload.notes ? String(payload.notes).trim() : null,
@@ -747,20 +763,47 @@ export class BiometricAttendanceService {
     };
   }
 
-  async handleAdmsHandshake(serialNumber: string): Promise<string> {
+  /**
+   * Axis 5 full lock (owner-approved; no live device client): a push is
+   * accepted only on the tenant-paired path
+   * (/iclock/:tenantId/cdata) with the device's own push secret
+   * (x-device-push-secret header or ?key=). Serial number alone no
+   * longer authenticates — knowing/guessing a serial used to let anyone
+   * inject attendance into that tenant. Comparison is timingSafeEqual
+   * over SHA-256 digests so length/content do not leak through timing.
+   * Devices without a secret (legacy rows) are rejected until an admin
+   * re-saves the device, which mints one.
+   */
+  private async resolvePairedDevice(tenantId: string, serialNumber: string, pushSecret: string) {
+    const cleanTenantId = String(tenantId || '').trim();
+    const cleanSn = String(serialNumber || '')
+      .trim()
+      .toUpperCase();
+    if (!cleanTenantId || !cleanSn) return null;
+    const device = await this.db
+      .selectFrom('hr_biometric_devices')
+      .selectAll()
+      .where('tenant_id', '=', cleanTenantId)
+      .where(sql`UPPER(serial_number)`, '=', cleanSn)
+      .where('status', '=', 'active')
+      .executeTakeFirst();
+    if (!device || !device.device_push_secret) return null;
+    const expected = createHash('sha256').update(String(device.device_push_secret)).digest();
+    const presented = createHash('sha256')
+      .update(String(pushSecret || ''))
+      .digest();
+    if (!timingSafeEqual(expected, presented)) return null;
+    return device;
+  }
+
+  async handleAdmsHandshake(tenantId: string, serialNumber: string, pushSecret: string): Promise<string> {
     await this.ensureBiometricSchema();
     const cleanSn = String(serialNumber || '')
       .trim()
       .toUpperCase();
     if (!cleanSn) return 'ERROR: SN REQUIRED';
 
-    const device = await this.db
-      .selectFrom('hr_biometric_devices')
-      .select(['id', 'tenant_id', 'status'])
-      .where(sql`UPPER(serial_number)`, '=', cleanSn)
-      .where('status', '=', 'active')
-      .executeTakeFirst();
-
+    const device = await this.resolvePairedDevice(tenantId, cleanSn, pushSecret);
     if (!device) {
       return 'UNKNOWN DEVICE';
     }
@@ -769,6 +812,7 @@ export class BiometricAttendanceService {
       .updateTable('hr_biometric_devices')
       .set({ last_sync_at: new Date(), updated_at: new Date() })
       .where('id', '=', device.id)
+      .where('tenant_id', '=', device.tenant_id)
       .execute();
 
     return [
@@ -786,20 +830,25 @@ export class BiometricAttendanceService {
     ].join('\n');
   }
 
-  async handleAdmsPush(serialNumber: string, table: string, rawBody: string): Promise<string> {
+  async handleAdmsPush(
+    tenantId: string,
+    serialNumber: string,
+    table: string,
+    rawBody: string,
+    pushSecret: string,
+  ): Promise<string> {
     await this.ensureBiometricSchema();
     const cleanSn = String(serialNumber || '')
       .trim()
       .toUpperCase();
     if (!cleanSn) return 'ERROR: SN REQUIRED';
+    // 64KB body cap (Axis 5): an ATTLOG batch is small; anything larger
+    // is abuse or a misconfigured sender, never parsed.
+    if (Buffer.byteLength(rawBody || '', 'utf8') > 64 * 1024) {
+      return 'ERROR: PAYLOAD TOO LARGE';
+    }
 
-    const device = await this.db
-      .selectFrom('hr_biometric_devices')
-      .selectAll()
-      .where(sql`UPPER(serial_number)`, '=', cleanSn)
-      .where('status', '=', 'active')
-      .executeTakeFirst();
-
+    const device = await this.resolvePairedDevice(tenantId, cleanSn, pushSecret);
     if (!device) {
       return 'ERROR: UNREGISTERED DEVICE';
     }
@@ -812,6 +861,7 @@ export class BiometricAttendanceService {
         .updateTable('hr_biometric_devices')
         .set({ last_sync_at: new Date(), updated_at: new Date() })
         .where('id', '=', device.id)
+        .where('tenant_id', '=', device.tenant_id)
         .execute();
       return 'OK';
     }
@@ -941,6 +991,7 @@ export class BiometricAttendanceService {
         updated_at: new Date(),
       })
       .where('id', '=', device.id)
+      .where('tenant_id', '=', device.tenant_id)
       .execute();
 
     return `OK: ${summary.totalRawPunches}`;

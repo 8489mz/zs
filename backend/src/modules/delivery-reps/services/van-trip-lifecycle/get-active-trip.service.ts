@@ -144,10 +144,18 @@ export class GetActiveTripService {
 
     const tripRow = await this.anyDb
       .selectFrom('van_sales_trips as vt')
-      .leftJoin('stock_locations as src', 'src.id', 'vt.source_warehouse_id')
-      .leftJoin('stock_locations as van', 'van.id', 'vt.van_location_id')
-      .leftJoin('delivery_representatives as dr', 'dr.id', 'vt.rep_id')
-      .leftJoin('fleet_vehicles as fv', 'fv.id', 'vt.vehicle_id')
+      .leftJoin('stock_locations as src', (join: any) =>
+        join.onRef('src.id', '=', 'vt.source_warehouse_id').onRef('src.tenant_id', '=', 'vt.tenant_id'),
+      )
+      .leftJoin('stock_locations as van', (join: any) =>
+        join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'),
+      )
+      .leftJoin('delivery_representatives as dr', (join: any) =>
+        join.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
+      )
+      .leftJoin('fleet_vehicles as fv', (join: any) =>
+        join.onRef('fv.id', '=', 'vt.vehicle_id').onRef('fv.tenant_id', '=', 'vt.tenant_id'),
+      )
       .select([
         'vt.id',
         'vt.rep_id as repId',
@@ -189,9 +197,14 @@ export class GetActiveTripService {
     // Fetch current inventory in the Van
     const invRows = await this.anyDb
       .selectFrom('product_location_stock as pls')
-      .innerJoin('products as p', 'p.id', 'pls.product_id')
+      .innerJoin('products as p', (join: any) =>
+        join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+      )
       .leftJoin('product_units as pu', (join: any) =>
-        join.onRef('pu.product_id', '=', 'p.id').on('pu.multiplier', '>', 1),
+        join
+          .onRef('pu.product_id', '=', 'p.id')
+          .onRef('pu.tenant_id', '=', 'pls.tenant_id')
+          .on('pu.multiplier', '>', 1),
       )
       .select([
         'p.id as productId',
@@ -287,6 +300,7 @@ export class GetActiveTripService {
             this.anyDb
               .selectFrom('product_units')
               .select(['id', 'product_id', 'name', 'multiplier', 'is_base_unit', 'is_sale_unit_default'])
+              .where('tenant_id', '=', tenantId)
               .where('product_id', 'in', prodIds)
               .orderBy('multiplier', 'asc')
               .execute(),
@@ -724,7 +738,9 @@ export class GetActiveTripService {
     if (tripRow?.id) {
       const rawSales = await this.anyDb
         .selectFrom('sales as s')
-        .leftJoin('customers as c', 'c.id', 's.customer_id')
+        .leftJoin('customers as c', (join: any) =>
+          join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
+        )
         .select([
           's.id',
           's.doc_no as docNo',
@@ -751,7 +767,9 @@ export class GetActiveTripService {
 
       tripCollections = await this.anyDb
         .selectFrom('customer_ledger as cl')
-        .leftJoin('customers as c', 'c.id', 'cl.customer_id')
+        .leftJoin('customers as c', (join: any) =>
+          join.onRef('c.id', '=', 'cl.customer_id').onRef('c.tenant_id', '=', 'cl.tenant_id'),
+        )
         .select([
           'cl.id',
           sql<number>`cast(abs(coalesce(cl.amount, 0)) as numeric)`.as('amount'),
@@ -769,7 +787,9 @@ export class GetActiveTripService {
 
       tripReturns = await this.anyDb
         .selectFrom('van_field_returns as vfr')
-        .leftJoin('customers as c', 'c.id', 'vfr.customer_id')
+        .leftJoin('customers as c', (join: any) =>
+          join.onRef('c.id', '=', 'vfr.customer_id').onRef('c.tenant_id', '=', 'vfr.tenant_id'),
+        )
         .select([
           'vfr.id',
           'vfr.doc_no as docNo',
@@ -787,9 +807,15 @@ export class GetActiveTripService {
 
       tripSwaps = await this.anyDb
         .selectFrom('van_damaged_swaps as vds')
-        .leftJoin('products as dp', 'dp.id', 'vds.damaged_product_id')
-        .leftJoin('products as rp', 'rp.id', 'vds.replacement_product_id')
-        .leftJoin('customers as c', 'c.id', 'vds.customer_id')
+        .leftJoin('products as dp', (join: any) =>
+          join.onRef('dp.id', '=', 'vds.damaged_product_id').onRef('dp.tenant_id', '=', 'vds.tenant_id'),
+        )
+        .leftJoin('products as rp', (join: any) =>
+          join.onRef('rp.id', '=', 'vds.replacement_product_id').onRef('rp.tenant_id', '=', 'vds.tenant_id'),
+        )
+        .leftJoin('customers as c', (join: any) =>
+          join.onRef('c.id', '=', 'vds.customer_id').onRef('c.tenant_id', '=', 'vds.tenant_id'),
+        )
         .select([
           'vds.id',
           'vds.damaged_product_id as damagedProductId',
@@ -824,14 +850,8 @@ export class GetActiveTripService {
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
     const targetAmount = Number(targetRow?.target_amount || 0);
-    const collectionTarget =
-      targetRow?.collection_target !== null && targetRow?.collection_target !== undefined
-        ? Number(targetRow.collection_target)
-        : null;
-    const visitsTarget =
-      targetRow?.visits_target !== null && targetRow?.visits_target !== undefined
-        ? Number(targetRow.visits_target)
-        : null;
+    const collectionTarget = targetRow?.collection_target != null ? Number(targetRow.collection_target) : null;
+    const visitsTarget = targetRow?.visits_target != null ? Number(targetRow.visits_target) : null;
 
     const salesMtdRow = await this.anyDb
       .selectFrom('sales')

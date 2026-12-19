@@ -6,6 +6,7 @@ import { KYSELY_DB } from './database.constants';
 import { Database } from './database.types';
 import { TransactionHelper } from './helpers/transaction.helper';
 import { resolvePgSslConfig } from './ssl.util';
+import { TenantGuardKyselyPlugin } from './tenant-guard-kysely.plugin';
 
 @Global()
 @Module({
@@ -63,6 +64,10 @@ import { resolvePgSslConfig } from './ssl.util';
 
         return new Kysely<Database>({
           dialect: new PostgresDialect({ pool }),
+          // Core Pack 3 Axis 5: tenant-isolation runtime backstop.
+          // Mode via TENANT_GUARD_MODE (warn default | assert | off);
+          // see tenant-guard-kysely.plugin.ts for the warn-first rationale.
+          plugins: [new TenantGuardKyselyPlugin()],
           log(event) {
             if (event.level === 'error') {
               console.error('Kysely query error', event.error);

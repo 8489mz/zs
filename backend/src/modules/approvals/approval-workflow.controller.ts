@@ -1,11 +1,17 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
+import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
+import { AllowAuthenticated } from '../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { ApprovalWorkflowService, CreateApprovalRuleDto, ApprovalRequestFilter } from './approval-workflow.service';
 import { ApproveApprovalRequestDto, RejectApprovalRequestDto, UpdateApprovalRuleDto } from './dto/approval-write.dto';
 
 @Controller(['api/approvals', 'api/v1/approvals'])
-@UseGuards(SessionAuthGuard)
+// Any authenticated user may reach the workflow; ApprovalWorkflowService
+// enforces rule-management (admin) and approver role/user per request, so
+// no single permission key can gate this without locking out approvers.
+@UseGuards(SessionAuthGuard, PermissionsGuard)
+@AllowAuthenticated()
 export class ApprovalWorkflowController {
   constructor(private readonly approvalService: ApprovalWorkflowService) {}
 

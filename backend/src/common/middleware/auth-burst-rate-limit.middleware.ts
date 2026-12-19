@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { NextFunction, Response } from 'express';
 import type { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { InMemoryRateLimitService } from '../security/in-memory-rate-limit.service';
-import { resolveClientIp } from './storefront-public-rate-limit.middleware';
+import { normalizeApiVersionPath, resolveClientIp } from './storefront-public-rate-limit.middleware';
 
 /** O72: انظر التعليق في `login-rate-limit.middleware.ts` — نفس الدلو المشترك كان هنا أيضاً. */
 function normalizeIp(request: RequestWithAuth): string {
@@ -21,7 +21,9 @@ export class AuthBurstRateLimitMiddleware implements NestMiddleware {
     const limit = this.configService.get<number>('AUTH_BURST_RATE_LIMIT_MAX') ?? 60;
     const windowSeconds = this.configService.get<number>('AUTH_BURST_RATE_LIMIT_WINDOW_SECONDS') ?? 60;
     const ip = normalizeIp(req);
-    const path = String(req.path || req.originalUrl || 'auth').split('?')[0];
+    // The path is part of the bucket key: without normalization the
+    // `/api/v1/...` alias would get its own separate burst budget.
+    const path = normalizeApiVersionPath(String(req.path || req.originalUrl || 'auth').split('?')[0]);
     const result = await this.rateLimitService.hit(`auth:burst:${ip}:${path}`, limit, windowSeconds);
 
     res.setHeader('X-Auth-RateLimit-Limit', String(result.limit));

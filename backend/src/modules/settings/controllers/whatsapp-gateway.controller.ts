@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Query, ParseIntPipe, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Header, Param, Query, ParseIntPipe, Req, UseGuards } from '@nestjs/common';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
 import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
@@ -56,8 +56,25 @@ export class WhatsAppPublicWebhookController {
   constructor(private readonly whatsappService: WhatsAppGatewayService) {}
 
   @Get('webhook')
-  verifyWebhook(@Query('hub.challenge') challenge: string) {
-    return challenge || 'OK';
+  @Header('Content-Type', 'text/plain')
+  verifyWebhook(
+    @Query('hub.mode') mode: string,
+    @Query('hub.verify_token') verifyToken: string,
+    @Query('hub.challenge') challenge: string,
+    @Query('tenantId') tenantId?: string,
+  ): Promise<string> {
+    return this.whatsappService.verifyWebhookChallenge(tenantId, mode, verifyToken, challenge);
+  }
+
+  @Get('webhook/:tenantId')
+  @Header('Content-Type', 'text/plain')
+  verifyTenantWebhook(
+    @Param('tenantId') tenantId: string,
+    @Query('hub.mode') mode: string,
+    @Query('hub.verify_token') verifyToken: string,
+    @Query('hub.challenge') challenge: string,
+  ): Promise<string> {
+    return this.whatsappService.verifyWebhookChallenge(tenantId, mode, verifyToken, challenge);
   }
 
   @Post('webhook')

@@ -541,6 +541,17 @@
     "test/critical/customer-subledger-round2.spec.ts",
     "test/critical/idempotency-axis3-round2.spec.ts",
     "test/critical/audit-in-transaction-r2.spec.ts",
+    "test/critical/outbound-ssrf-guard.spec.ts",
+    "test/critical/webhook-secret-isolation.spec.ts",
+    "test/critical/logger-redaction.spec.ts",
+    "test/critical/rate-limit-route-parity.spec.ts",
+    "test/critical/manager-pin-rate-limit.spec.ts",
+    "test/critical/no-raw-req-ip.spec.ts",
+    "test/critical/ai-copilot-rbac.spec.ts",
+    "test/critical/controller-permissions-coverage.spec.ts",
+    "test/critical/tenant-isolation-ast.spec.ts",
+    "test/critical/tenant-isolation-idor.spec.ts",
+    "test/critical/storefront-cloud-slug-isolation.spec.ts",
     "test/critical/van-active-trip-rep-data-hygiene.spec.ts"
   ]
 }

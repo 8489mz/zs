@@ -10,6 +10,7 @@ export class AiCopilotTestKeys {
         apiKey: string | null;
         model: string;
         baseUrl?: string;
+        keySource?: 'tenant' | 'platform' | 'none';
       }>;
       getEffectiveGeminiApiKey: (tenantId: string) => Promise<string | null>;
       testOpenAiKey: (
@@ -25,6 +26,7 @@ export class AiCopilotTestKeys {
     apiKey: string | null;
     model: string;
     baseUrl?: string;
+    keySource?: 'tenant' | 'platform' | 'none';
   }> {
     return this.bound.getEffectiveAiConfig(tenantId);
   }
@@ -67,6 +69,24 @@ export class AiCopilotTestKeys {
     const model = rawModel && !/[^\x20-\x7E]/.test(rawModel) ? rawModel.trim() : '';
     const baseUrl = params.baseUrl || config.baseUrl || 'https://api.openai.com/v1';
 
+    // A caller-supplied baseUrl may only receive a caller-supplied (or
+    // tenant-owned) key. Pairing it with the stored config key would send
+    // a platform env key to a tenant-chosen server.
+    const requestedBaseUrl = String(params.baseUrl || '')
+      .trim()
+      .replace(/\/+$/, '');
+    if (
+      requestedBaseUrl &&
+      requestedBaseUrl !== 'https://api.openai.com/v1' &&
+      !params.apiKey &&
+      config.keySource !== 'tenant'
+    ) {
+      return {
+        success: false,
+        message: 'لا يمكن اختبار عنوان خادم مخصص بمفتاح المنصة؛ أدخل مفتاحك الخاص أولاً',
+      };
+    }
+
     if (!keyToTest) {
       return { success: false, message: 'لم يتم توفير مفتاح الذكاء الاصطناعي لاختباره' };
     }
@@ -107,6 +127,7 @@ export class AiCopilotTestKeys {
       try {
         const listRes = await fetch(`https://generativelanguage.googleapis.com/${apiVer}/models?pageSize=100`, {
           headers: { 'x-goog-api-key': keyToTest },
+          redirect: 'error',
         });
 
         const listData = await listRes.json().catch(() => ({}));
@@ -156,6 +177,7 @@ export class AiCopilotTestKeys {
               'Content-Type': 'application/json',
               'x-goog-api-key': keyToTest,
             },
+            redirect: 'error',
             signal: controller.signal,
             body: JSON.stringify({
               contents: [{ parts: [{ text: 'Respond with OK' }] }],
@@ -224,6 +246,7 @@ export class AiCopilotTestKeys {
               'Content-Type': 'application/json',
               'x-goog-api-key': keyToTest,
             },
+            redirect: 'error',
             signal: controller.signal,
             body: JSON.stringify({
               contents: [{ parts: [{ text: 'Respond with OK' }] }],

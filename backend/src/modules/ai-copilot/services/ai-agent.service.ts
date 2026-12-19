@@ -1,10 +1,19 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AiKnowledgeService } from './ai-knowledge.service';
+import { extractProductSearchTerm, isProductStockIntent, isTopSellerIntent } from './ai-agent-intents';
+import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
+import {
+  aiDataScopes,
+  chargeAiTokenBudget,
+  estimateAiTokens,
+  restrictedAiDomains,
+  restrictedDomainAnswer,
+} from '../ai-copilot-access';
 
 export interface AgentChatMessage {
   id?: number;
@@ -51,20 +60,33 @@ export class AiAgentService {
     // 1. Get or create session
     let activeSessionId = (sessionId || '').trim();
     if (activeSessionId) {
+      // Sessions are owned: user_id = actor.userId on every lookup, so a
+      // guessed/shared session id never reads or appends to another
+      // user's conversation in the same tenant.
       const existingSession = await this.db
         .selectFrom('ai_chat_sessions')
         .select(['id', 'title'])
         .where('id', '=', activeSessionId)
         .where('tenant_id', '=', tenantId)
+        .where('user_id', '=', userId)
         .executeTakeFirst();
 
       if (!existingSession) {
+        const ownedByAnother = await this.db
+          .selectFrom('ai_chat_sessions')
+          .select(['id'])
+          .where('id', '=', activeSessionId)
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst();
+        if (ownedByAnother) {
+          throw new ForbiddenException('Chat session belongs to another user');
+        }
         await this.db
           .insertInto('ai_chat_sessions')
           .values({
             id: activeSessionId,
             tenant_id: tenantId,
-            user_id: userId || null,
+            user_id: userId,
             title: text.substring(0, 50) || 'محادثة ذكية',
             is_active: true,
           })
@@ -75,6 +97,7 @@ export class AiAgentService {
           .set({ updated_at: new Date() })
           .where('id', '=', activeSessionId)
           .where('tenant_id', '=', tenantId)
+          .where('user_id', '=', userId)
           .execute();
       }
     } else {
@@ -84,7 +107,7 @@ export class AiAgentService {
         .values({
           id: activeSessionId,
           tenant_id: tenantId,
-          user_id: userId || null,
+          user_id: userId,
           title: text.substring(0, 50) || 'محادثة ذكية',
           is_active: true,
         })
@@ -93,11 +116,21 @@ export class AiAgentService {
 
     // 2. Fetch conversation history for context (last 6 messages)
     const historyRows = await this.db
-      .selectFrom('ai_chat_messages')
-      .select(['role', 'content', 'created_at'])
-      .where('session_id', '=', activeSessionId)
-      .where('tenant_id', '=', tenantId)
-      .orderBy('id', 'asc')
+      .selectFrom('ai_chat_messages as m')
+      .select(['m.role', 'm.content', 'm.created_at'])
+      .where('m.session_id', '=', activeSessionId)
+      .where('m.tenant_id', '=', tenantId)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('ai_chat_sessions as s')
+            .select('s.id')
+            .whereRef('s.id', '=', 'm.session_id')
+            .where('s.tenant_id', '=', tenantId)
+            .where('s.user_id', '=', userId),
+        ),
+      )
+      .orderBy('m.id', 'asc')
       .limit(6)
       .execute();
 
@@ -128,6 +161,15 @@ export class AiAgentService {
     let aiReply: { answer: string; suggestedQuestions: string[] } | null = null;
 
     if (apiKey && apiKey.trim()) {
+      // Charge the tenant's monthly token cap before the provider call
+      // (prompt + gathered context estimate + output allowance). A cap
+      // breach throws 429 instead of silently spending.
+      await chargeAiTokenBudget(
+        this.db,
+        tenantId,
+        actor.accountId,
+        estimateAiTokens(text + JSON.stringify(toolResults) + JSON.stringify(conversationHistory)) + 800,
+      );
       if (provider === 'openai' || apiKey.startsWith('sk-')) {
         aiReply = await this.askOpenAiAgent(
           text,
@@ -171,146 +213,6 @@ export class AiAgentService {
   }
 
   /**
-   * Top-seller intent: 'أكثر/أكتر منتجات مبيعاً', 'بست سيلر'. Bare
-   * 'مبيعات' (e.g. 'مبيعات اليوم كام؟') is deliberately NOT an intent
-   * — that question wants today's totals, not a ranked list.
-   */
-  private isTopSellerIntent(query: string): boolean {
-    const q = String(query || '').toLowerCase();
-    if (
-      q.includes('أكثر') ||
-      q.includes('اكثر') ||
-      q.includes('أكتر') ||
-      q.includes('اكتر') ||
-      q.includes('بست سيلر') ||
-      q.includes('best seller')
-    ) {
-      return true;
-    }
-    // 'مبيعاً' as a whole word only: a bare substring also matches
-    // 'مبيعات' ('مبيعات اليوم كام؟' wants today's totals, not a
-    // ranked list), so tokenize and compare after stripping tanwin.
-    const tokens = q
-      .replace(/[؟?.,!،:;()"'`]/g, ' ')
-      .split(/\s+/)
-      .map((t) => t.replace(/[\u064B-\u0652]/g, ''));
-    return tokens.includes('مبيعا');
-  }
-
-  /**
-   * Product-stock intent: the question is actually asking about a
-   * product (stock/price/balance/name). Used to gate the not-found
-   * answer — other questions leave leftover tokens (e.g. 'النقدية
-   * المحصلة') that are not a product name and must reach their own
-   * answers instead.
-   */
-  private isProductStockIntent(query: string): boolean {
-    const q = String(query || '').toLowerCase();
-    return (
-      q.includes('مخزون') ||
-      q.includes('مخزن') ||
-      q.includes('سعر') ||
-      q.includes('رصيد') ||
-      q.includes('صنف') ||
-      q.includes('منتج') ||
-      q.includes('بضاعة') ||
-      q.includes('كمية') ||
-      q.includes('نواقص') ||
-      q.includes('بديل')
-    );
-  }
-
-  /**
-   * Pulls the product name out of a stock question ('سماعات بلوتوث مخزونها
-   * كام؟' -> 'سماعات بلوتوث') by dropping question/trigger words. Returns
-   * null when nothing name-like remains, so the lookup simply does not run.
-   */
-  private extractProductSearchTerm(query: string): string | null {
-    const stopWords = new Set([
-      'مخزون',
-      'مخزونها',
-      'مخزونه',
-      'مخزونهم',
-      'مخزوني',
-      'مخزن',
-      'مخزنها',
-      'صنف',
-      'أصناف',
-      'اصناف',
-      'بضاعة',
-      'كمية',
-      'نواقص',
-      'سعر',
-      'سعرها',
-      'سعره',
-      'رصيد',
-      'رصيدها',
-      'رصيده',
-      'منتج',
-      'بيع',
-      'مبيعات',
-      'بديل',
-      'عندي',
-      'عندنا',
-      'كام',
-      'كم',
-      'ايه',
-      'إيه',
-      'ما',
-      'هو',
-      'هي',
-      'في',
-      'فيه',
-      'فيها',
-      'من',
-      'على',
-      'هل',
-      'يوجد',
-      'باقي',
-      'متبقي',
-      'الحالي',
-      'حاليا',
-      'لو',
-      'سمحت',
-      'عايز',
-      'عاوز',
-      'اعرف',
-      'أعرف',
-      'شوف',
-      'قولي',
-      'قول',
-      'اديني',
-      'بتاع',
-      'بتاعة',
-      'ده',
-      'دي',
-      'دا',
-      'ال',
-      'و',
-      'ليه',
-      'ازاي',
-      'يوم',
-      'اليوم',
-      'النهاردة',
-      'امبارح',
-      'نهارده',
-    ]);
-    const term = String(query || '')
-      .toLowerCase()
-      .replace(/[؟?.,!،:;()"'`]/g, ' ')
-      .split(/\s+/)
-      .map((token) => token.trim())
-      // Arabic conjunction 'و' and article 'ال' attach to the word:
-      // 'والسماعات' -> 'سماعات', so the name matches the catalog.
-      .map((token) => (token.startsWith('و') && token.length > 3 ? token.slice(1) : token))
-      .map((token) => (token.startsWith('ال') && token.length > 4 ? token.slice(2) : token))
-      .filter((token) => token.length >= 2 && !stopWords.has(token))
-      .join(' ')
-      .trim();
-    return term.length >= 2 ? term : null;
-  }
-
-  /**
    * Autonomous Tool Orchestrator: selects and runs tools based on user inquiry
    */
   private async gatherContextualData(
@@ -324,6 +226,11 @@ export class AiAgentService {
     const { tenantId } = requireTenantScope(actor);
     const q = query.toLowerCase();
     const context: Record<string, unknown> = {};
+    // RBAC: every tool below is gated on the actor's own permissions —
+    // a denied domain is never queried, so it cannot leak into the LLM
+    // prompt, the reasoning steps, or the local answer.
+    const scopes = aiDataScopes(actor);
+    context.restrictedDomains = restrictedAiDomains(scopes);
 
     // Tool A: Knowledge Base RAG (Chatbase layer)
     try {
@@ -358,7 +265,7 @@ export class AiAgentService {
       q.includes('نواقص') ||
       q.includes('سعر') ||
       q.includes('رصيد');
-    if (isInventoryQuery || q.includes('بيع') || q.includes('بديل')) {
+    if (scopes.inventory && (isInventoryQuery || q.includes('بيع') || q.includes('بديل'))) {
       try {
         // Page definition (catalog): out-of-stock is stock <= 0, low is
         // stock <= min_stock_qty (default 0); low INCLUDES out-of-stock.
@@ -376,7 +283,7 @@ export class AiAgentService {
           .executeTakeFirst();
         const lowSample = await this.db
           .selectFrom('products')
-          .select(['id', 'name', 'stock_qty', 'min_stock_qty', 'retail_price', 'cost_price'])
+          .select(['id', 'name', 'stock_qty', 'min_stock_qty', 'retail_price'])
           .where('tenant_id', '=', tenantId)
           .where('is_active', '=', true)
           .where(sql<boolean>`COALESCE(stock_qty, 0) <= COALESCE(min_stock_qty, 0)`)
@@ -405,7 +312,7 @@ export class AiAgentService {
         // Product-by-name lookup: a question naming a product ('سماعات
         // بلوتوث مخزونها كام؟') is answered with that product's actual
         // stock, not with a low-stock list that never mentions it.
-        const searchTerm = this.extractProductSearchTerm(query);
+        const searchTerm = extractProductSearchTerm(query);
         if (searchTerm) {
           const matches = await this.db
             .selectFrom('products')
@@ -448,7 +355,7 @@ export class AiAgentService {
     // Mirrors legacy AiCopilotService.ask(): sale_items ⨝ sales,
     // tenant-scoped, status != 'cancelled', GROUP BY product_name
     // ORDER BY SUM(qty) DESC LIMIT 5 — keyed on top-seller intent only.
-    if (this.isTopSellerIntent(query)) {
+    if (scopes.sales && isTopSellerIntent(query)) {
       try {
         const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
         const rows = await this.db
@@ -486,7 +393,8 @@ export class AiAgentService {
       q.includes('فكرة') ||
       q.includes('عرض') ||
       q.includes('ازاي');
-    if (isDeadstockOpportunity) {
+    // Frozen-capital/bundling advice is built on cost_price: profit/cost scope only.
+    if (scopes.profitCost && isDeadstockOpportunity) {
       try {
         // High stock items with retail price
         const slowMovers = await this.db
@@ -536,7 +444,7 @@ export class AiAgentService {
       q.includes('فلوس') ||
       q.includes('قسط') ||
       q.includes('تحصيل');
-    if (isCustomerQuery) {
+    if (scopes.customers && isCustomerQuery) {
       try {
         const topDebtors = await this.db
           .selectFrom('customers')
@@ -568,7 +476,7 @@ export class AiAgentService {
     // suppliers are the ledger balances per supplier — NOT the
     // suppliers.balance column, which the dashboard does not use.
     const isSupplierQuery = q.includes('مورد') || q.includes('توريد');
-    if (isSupplierQuery) {
+    if (scopes.suppliers && isSupplierQuery) {
       try {
         const totalRow = await this.db
           .selectFrom('supplier_ledger')
@@ -612,27 +520,30 @@ export class AiAgentService {
       }
     }
 
-    // Tool E: Live Financial Snapshot (Sales, Treasury, Expenses)
-    try {
-      const now = new Date();
-      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    // Tool E: Live Financial Snapshot (Sales, Treasury, Expenses).
+    // Sales totals need the sales scope; the treasury balance is only
+    // queried and exposed with the treasury scope.
+    if (scopes.sales || scopes.treasury) {
+      try {
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
 
-      const salesToday = await this.db
-        .selectFrom('sales')
-        .select([sql<number>`COUNT(*)`.as('count'), sql<number>`COALESCE(SUM(total), 0)`.as('total_sales')])
-        .where('tenant_id', '=', tenantId)
-        .where('created_at', '>=', startOfToday)
-        .where('status', '!=', 'cancelled')
-        .executeTakeFirst();
+        const salesToday = await this.db
+          .selectFrom('sales')
+          .select([sql<number>`COUNT(*)`.as('count'), sql<number>`COALESCE(SUM(total), 0)`.as('total_sales')])
+          .where('tenant_id', '=', tenantId)
+          .where('created_at', '>=', startOfToday)
+          .where('status', '!=', 'cancelled')
+          .executeTakeFirst();
 
-      // Cash vs card is split from sale_payments exactly like the posting
-      // engine (cash channel vs every other channel) and the reports
-      // dashboard: tender rows first; a sale with no tender row at all
-      // falls back to its own payment_channel (payment_type = 'cash'
-      // only — a credit sale contributes to neither). Summing
-      // sales.paid_amount as 'cash_collected' counted card payments as
-      // cash; a card-only day used to report its card total as cash.
-      const tenderRows = await sql<{ payment_channel: string; total: number }>`
+        // Cash vs card is split from sale_payments exactly like the posting
+        // engine (cash channel vs every other channel) and the reports
+        // dashboard: tender rows first; a sale with no tender row at all
+        // falls back to its own payment_channel (payment_type = 'cash'
+        // only — a credit sale contributes to neither). Summing
+        // sales.paid_amount as 'cash_collected' counted card payments as
+        // cash; a card-only day used to report its card total as cash.
+        const tenderRows = await sql<{ payment_channel: string; total: number }>`
         SELECT payment_channel, COALESCE(SUM(amount), 0) as total
         FROM sale_payments
         WHERE tenant_id = ${tenantId}
@@ -644,7 +555,7 @@ export class AiAgentService {
           )
         GROUP BY payment_channel
       `.execute(this.db);
-      const fallbackRows = await sql<{ channel: string; total: number }>`
+        const fallbackRows = await sql<{ channel: string; total: number }>`
         SELECT s.payment_channel as channel, COALESCE(SUM(s.paid_amount), 0) as total
         FROM sales s
         WHERE s.tenant_id = ${tenantId}
@@ -657,33 +568,44 @@ export class AiAgentService {
           )
         GROUP BY s.payment_channel
       `.execute(this.db);
-      const tenderCash = tenderRows.rows
-        .filter((r) => String(r.payment_channel || '') === 'cash')
-        .reduce((sum, r) => sum + Number(r.total || 0), 0);
-      const tenderCard = tenderRows.rows
-        .filter((r) => String(r.payment_channel || '') !== 'cash')
-        .reduce((sum, r) => sum + Number(r.total || 0), 0);
-      const fallbackCash = fallbackRows.rows
-        .filter((r) => ['cash', 'mixed'].includes(String(r.channel || '')))
-        .reduce((sum, r) => sum + Number(r.total || 0), 0);
-      const fallbackCard = fallbackRows.rows
-        .filter((r) => ['card', 'wallet', 'instapay'].includes(String(r.channel || '')))
-        .reduce((sum, r) => sum + Number(r.total || 0), 0);
+        const tenderCash = tenderRows.rows
+          .filter((r) => String(r.payment_channel || '') === 'cash')
+          .reduce((sum, r) => sum + Number(r.total || 0), 0);
+        const tenderCard = tenderRows.rows
+          .filter((r) => String(r.payment_channel || '') !== 'cash')
+          .reduce((sum, r) => sum + Number(r.total || 0), 0);
+        const fallbackCash = fallbackRows.rows
+          .filter((r) => ['cash', 'mixed'].includes(String(r.channel || '')))
+          .reduce((sum, r) => sum + Number(r.total || 0), 0);
+        const fallbackCard = fallbackRows.rows
+          .filter((r) => ['card', 'wallet', 'instapay'].includes(String(r.channel || '')))
+          .reduce((sum, r) => sum + Number(r.total || 0), 0);
 
-      const treasuryRow = await sql<{ total: number }>`
-        SELECT COALESCE(SUM(amount), 0) as total FROM treasury_transactions WHERE tenant_id = ${tenantId}
-      `.execute(this.db);
+        const treasuryBalance = scopes.treasury
+          ? Number(
+              (
+                await sql<{ total: number }>`
+                SELECT COALESCE(SUM(amount), 0) as total FROM treasury_transactions WHERE tenant_id = ${tenantId}
+              `.execute(this.db)
+              ).rows[0]?.total || 0,
+            )
+          : undefined;
 
-      context.todayFinancials = {
-        salesAmount: Number(salesToday?.total_sales || 0),
-        invoicesCount: Number(salesToday?.count || 0),
-        cashCollected: tenderCash + fallbackCash,
-        cardCollected: tenderCard + fallbackCard,
-        treasuryBalance: Number(treasuryRow.rows[0]?.total || 0),
-      };
-      toolsUsed.push('get_today_financial_kpi');
-    } catch (err: any) {
-      this.logger.warn(`Financial tool error: ${err.message}`);
+        context.todayFinancials = {
+          ...(scopes.sales
+            ? {
+                salesAmount: Number(salesToday?.total_sales || 0),
+                invoicesCount: Number(salesToday?.count || 0),
+                cashCollected: tenderCash + fallbackCash,
+                cardCollected: tenderCard + fallbackCard,
+              }
+            : {}),
+          ...(treasuryBalance !== undefined ? { treasuryBalance } : {}),
+        };
+        toolsUsed.push('get_today_financial_kpi');
+      } catch (err: any) {
+        this.logger.warn(`Financial tool error: ${err.message}`);
+      }
     }
 
     return context;
@@ -808,7 +730,7 @@ ${JSON.stringify(reasoningSteps, null, 2)}
       }
       messages.push({ role: 'user', content: userMessage });
 
-      const res = await fetch(`${host}/chat/completions`, {
+      const res = await safeOutboundNetwork.fetchSafeOutbound(`${host}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -846,13 +768,9 @@ ${JSON.stringify(reasoningSteps, null, 2)}
     reasoningSteps: Array<{ step: string; observation: string }>,
   ): { answer: string; suggestedQuestions: string[] } {
     const q = query.toLowerCase();
-    const fin = (context.todayFinancials as any) || {
-      salesAmount: 0,
-      cashCollected: 0,
-      cardCollected: 0,
-      invoicesCount: 0,
-      treasuryBalance: 0,
-    };
+    // No defaults: an absent field means the tool was permission-gated
+    // (or failed) and must not render as a real zero.
+    const fin = (context.todayFinancials as any) || {};
     const lowStock = (context.lowStockItems as any[]) || [];
     const stockCounts =
       (context.stockCounts as { ran?: boolean; outOfStock?: number; lowStock?: number } | undefined) || undefined;
@@ -869,6 +787,20 @@ ${JSON.stringify(reasoningSteps, null, 2)}
     const bundling = context.bundlingOpportunities as any;
     const kb = (context.knowledgeBase as any[]) || [];
 
+    // Explicit question about a domain the actor cannot see: clear
+    // refusal, never a zero/empty answer that reads as real data.
+    const restricted = (context.restrictedDomains as string[]) || [];
+    const scopes = Object.fromEntries(
+      ['treasury', 'suppliers', 'profitCost', 'customers', 'sales', 'inventory', 'expenses'].map((d) => [
+        d,
+        !restricted.includes(d),
+      ]),
+    ) as any;
+    const denial = restrictedDomainAnswer(query, scopes);
+    if (denial && kb.length === 0) {
+      return { answer: denial, suggestedQuestions: ['ما هي الأصناف الأكثر مبيعاً؟', 'كم مبيعات اليوم؟'] };
+    }
+
     // Check if Knowledge Base answered
     if (kb.length > 0) {
       return {
@@ -879,7 +811,7 @@ ${JSON.stringify(reasoningSteps, null, 2)}
 
     // Top sellers: answer from the real 30-day query only — never
     // invent a product name. Empty means no sales in the window.
-    if (this.isTopSellerIntent(query) && topProducts?.ran) {
+    if (isTopSellerIntent(query) && topProducts?.ran) {
       if (topProducts.items && topProducts.items.length > 0) {
         const lines = topProducts.items.map((p, i) => `${i + 1}. **${p.name}**: ${p.qty} قطعة`).join('\n');
         return {
@@ -924,7 +856,7 @@ ${JSON.stringify(reasoningSteps, null, 2)}
     // Gated on a product-stock question: other questions leave
     // leftover tokens (e.g. 'النقدية المحصلة') that are not a product
     // name, and must still reach their own answers.
-    if (productLookup && productLookup.found === false && this.isProductStockIntent(query)) {
+    if (productLookup && productLookup.found === false && isProductStockIntent(query)) {
       return {
         answer: `لا يوجد صنف باسم «${productLookup.term}» في الكتالوج`,
         suggestedQuestions: ['ما هي الأصناف الأكثر مبيعاً؟', 'ما هي الأصناف الحرجة بالمخزن؟', 'كم مبيعات اليوم؟'],
@@ -972,8 +904,20 @@ ${JSON.stringify(reasoningSteps, null, 2)}
       : (stockCounts.lowStock || 0) > 0
         ? `تنبيه مبكر: يوجد **${stockCounts.lowStock}** أصناف منخفضة المخزون، منها **${stockCounts.outOfStock || 0}** نافدة تماماً${lowStock.length > 0 ? ` (مثال: **${lowStock[0].name}** متبقي ${lowStock[0].stock} قطع)` : ''}.`
         : 'المخزون مستقر ولا توجد نواقص حرجة اليوم.';
+    const finLines = [
+      ...(fin.salesAmount !== undefined
+        ? [
+            `- إجمالي المبيعات: **${fin.salesAmount.toLocaleString()} ج.م** عبر **${fin.invoicesCount}** فاتورة.`,
+            `- النقدية المحصلة: **${fin.cashCollected.toLocaleString()} ج.م**.`,
+            `- البطاقات المحصلة: **${(fin.cardCollected || 0).toLocaleString()} ج.م**.`,
+          ]
+        : []),
+      ...(fin.treasuryBalance !== undefined
+        ? [`- رصيد الخزينة الحالي: **${fin.treasuryBalance.toLocaleString()} ج.م**.`]
+        : []),
+    ];
     return {
-      answer: `الموقف التشغيلي المباشر لنشاطك اليوم:\n\n- إجمالي المبيعات: **${fin.salesAmount.toLocaleString()} ج.م** عبر **${fin.invoicesCount}** فاتورة.\n- النقدية المحصلة: **${fin.cashCollected.toLocaleString()} ج.م**.\n- البطاقات المحصلة: **${(fin.cardCollected || 0).toLocaleString()} ج.م**.\n- رصيد الخزينة الحالي: **${fin.treasuryBalance.toLocaleString()} ج.م**.${stockLine ? `\n\n${stockLine}` : ''}`,
+      answer: `الموقف التشغيلي المباشر لنشاطك اليوم:${finLines.length > 0 ? `\n\n${finLines.join('\n')}` : ''}${stockLine ? `\n\n${stockLine}` : ''}`,
       suggestedQuestions: [
         'كيف أزيد أرباحي اليوم؟',
         'من هم أكبر العملاء مديونية؟',
@@ -987,12 +931,32 @@ ${JSON.stringify(reasoningSteps, null, 2)}
    */
   async getSessionMessages(sessionId: string, actor: AuthContext) {
     const { tenantId } = requireTenantScope(actor);
+    // Only the session owner reads its messages (user_id = actor.userId);
+    // another user's session id returns an empty list, not their history.
     const rows = await this.db
-      .selectFrom('ai_chat_messages')
-      .select(['id', 'role', 'content', 'reasoning_steps', 'tool_calls', 'suggested_questions', 'created_at'])
-      .where('session_id', '=', sessionId)
-      .where('tenant_id', '=', tenantId)
-      .orderBy('id', 'asc')
+      .selectFrom('ai_chat_messages as m')
+      .select([
+        'm.id',
+        'm.role',
+        'm.content',
+        'm.reasoning_steps',
+        'm.tool_calls',
+        'm.suggested_questions',
+        'm.created_at',
+      ])
+      .where('m.session_id', '=', sessionId)
+      .where('m.tenant_id', '=', tenantId)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('ai_chat_sessions as s')
+            .select('s.id')
+            .whereRef('s.id', '=', 'm.session_id')
+            .where('s.tenant_id', '=', tenantId)
+            .where('s.user_id', '=', actor.userId),
+        ),
+      )
+      .orderBy('m.id', 'asc')
       .execute();
 
     return rows.map((r) => ({
@@ -1017,7 +981,7 @@ ${JSON.stringify(reasoningSteps, null, 2)}
       .selectFrom('ai_chat_sessions')
       .select(['id', 'title', 'created_at', 'updated_at'])
       .where('tenant_id', '=', tenantId)
-      .where('user_id', '=', userId || null)
+      .where('user_id', '=', userId)
       .orderBy('updated_at', 'desc')
       .limit(15)
       .execute();

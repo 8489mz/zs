@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import React, { useRef } from 'react';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 export interface PickListItem {
   productId: number;
@@ -43,18 +44,12 @@ export const ReplenishmentPickListPrintModal: React.FC<ReplenishmentPickListPrin
     const printContent = printAreaRef.current;
     if (!printContent) return;
 
-    const printWindow = window.open('', '_blank', 'width=800,height=900');
-    if (!printWindow) {
-      window.print();
-      return;
-    }
-
-    printWindow.document.write(`
+    const printWindow = openSafePrintDocument(`
       <!DOCTYPE html>
       <html dir="rtl" lang="ar">
         <head>
           <meta charset="utf-8" />
-          <title>أمر صرف وتجهيز بضاعة - ${docNo}</title>
+          <title>أمر صرف وتجهيز بضاعة - ${escapeHtml(docNo)}</title>
           <style>
             body {
               font-family: system-ui, -apple-system, sans-serif;
@@ -148,16 +143,16 @@ export const ReplenishmentPickListPrintModal: React.FC<ReplenishmentPickListPrin
               <div style="font-size: 12px; color: #64748b; margin-top: 4px;">كشف نقل معتمد - منظومة Z-Systems</div>
             </div>
             <div style="font-family: monospace; font-size: 14px; font-weight: bold; background: #f1f5f9; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1;">
-              ${docNo}
+              ${escapeHtml(docNo)}
             </div>
           </div>
 
           <div class="meta-grid">
-            <div><strong>المستودع المصدر:</strong> ${fromLocationName}</div>
-            <div><strong>صالة عرض المحل (الوجهة):</strong> ${toLocationName}</div>
+            <div><strong>المستودع المصدر:</strong> ${escapeHtml(fromLocationName)}</div>
+            <div><strong>صالة عرض المحل (الوجهة):</strong> ${escapeHtml(toLocationName)}</div>
             <div><strong>تاريخ وأمر الإذن:</strong> ${new Date().toLocaleDateString('ar-EG')} - ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>
-            <div><strong>المشرف المسؤول:</strong> ${createdByName}</div>
-            ${carrierName ? `<div style="grid-column: 1 / -1;"><strong>الناقل / حامل العهدة:</strong> ${carrierName}</div>` : ''}
+            <div><strong>المشرف المسؤول:</strong> ${escapeHtml(createdByName)}</div>
+            ${carrierName ? `<div style="grid-column: 1 / -1;"><strong>الناقل / حامل العهدة:</strong> ${escapeHtml(carrierName)}</div>` : ''}
           </div>
 
           <table>
@@ -178,16 +173,16 @@ export const ReplenishmentPickListPrintModal: React.FC<ReplenishmentPickListPrin
                   <td class="checkbox-cell"><span class="box"></span></td>
                   <td style="text-align: center; font-family: monospace;">${idx + 1}</td>
                   <td>
-                    <div style="font-weight: bold;">${item.productName}</div>
-                    ${item.barcode ? `<div style="font-size: 11px; color: #64748b; font-family: monospace;">${item.barcode}</div>` : ''}
+                    <div style="font-weight: bold;">${escapeHtml(item.productName)}</div>
+                    ${item.barcode ? `<div style="font-size: 11px; color: #64748b; font-family: monospace;">${escapeHtml(item.barcode)}</div>` : ''}
                   </td>
                   <td style="text-align: center; font-weight: bold; font-size: 14px;">
-                    ${item.qty} <span style="font-size: 11px; font-weight: normal;">قطعة</span>
+                    ${escapeHtml(item.qty)} <span style="font-size: 11px; font-weight: normal;">قطعة</span>
                   </td>
                   <td style="text-align: center;">
                     ${
                       item.cartonsCount && item.cartonName
-                        ? `<strong>${item.cartonsCount}</strong> ${item.cartonName}`
+                        ? `<strong>${escapeHtml(item.cartonsCount)}</strong> ${escapeHtml(item.cartonName)}`
                         : '-'
                     }
                   </td>
@@ -209,7 +204,7 @@ export const ReplenishmentPickListPrintModal: React.FC<ReplenishmentPickListPrin
               <div class="sig-line"></div>
             </div>
             <div>
-              <div>توقيع الناقل / حامل العهدة${carrierName ? ` (${carrierName})` : ''}</div>
+              <div>توقيع الناقل / حامل العهدة${carrierName ? ` (${escapeHtml(carrierName)})` : ''}</div>
               <div class="sig-line"></div>
             </div>
             <div>
@@ -219,9 +214,12 @@ export const ReplenishmentPickListPrintModal: React.FC<ReplenishmentPickListPrin
           </div>
         </body>
       </html>
-    `);
+    `, { windowFeatures: 'width=800,height=900' });
 
-    printWindow.document.close();
+    if (!printWindow) {
+      window.print();
+      return;
+    }
     printWindow.focus();
     setTimeout(() => {
       printWindow.print();

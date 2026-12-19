@@ -53,14 +53,28 @@ const RULES: Array<{ method: string; pattern: RegExp; rule: StorefrontRateRule }
   },
 ];
 
+/**
+ * Every controller is mounted twice (`api/...` and `api/v1/...`), so a
+ * rate-limit rule written against the unversioned path must see the
+ * versioned alias as the same route — otherwise `/api/v1/...` walks
+ * straight past the scoped limiter (and, where the path is part of the
+ * bucket key, gets a second, separate budget). Normalize before any
+ * classification or bucket-key use; never rewrite the request itself.
+ */
+export function normalizeApiVersionPath(path: string): string {
+  return String(path || '').replace(/^\/api\/v1\//, '/api/');
+}
+
 /** Which limit (if any) applies to a public storefront request. Webhooks and admin routes never match. */
 export function classifyStorefrontPublicRequest(
   method: string,
   path: string,
 ): { slug: string; rule: StorefrontRateRule } | null {
-  const cleanPath = String(path || '')
-    .split('?')[0]
-    .replace(/\/+$/, '');
+  const cleanPath = normalizeApiVersionPath(
+    String(path || '')
+      .split('?')[0]
+      .replace(/\/+$/, ''),
+  );
   const upper = String(method || '').toUpperCase();
   if (/^\/api\/storefront\/(admin|webhooks|marketplaces)(\/|$)/.test(cleanPath)) return null;
   for (const entry of RULES) {

@@ -118,44 +118,69 @@ export class AppModule implements NestModule {
     // route gains it, and the scoped limits keep their own thresholds.
     consumer.apply(GlobalRateLimitMiddleware).forRoutes('*');
 
+    // Every controller is also mounted under `api/v1/...`; each scoped
+    // limiter below registers BOTH spellings, or the versioned alias
+    // bypasses the limit entirely. Bucket keys are path-normalized
+    // (normalizeApiVersionPath) so the two spellings share one budget.
     consumer
       .apply(LoginRateLimitMiddleware)
       .forRoutes(
         { path: 'api/auth/login', method: RequestMethod.POST },
+        { path: 'api/v1/auth/login', method: RequestMethod.POST },
         { path: 'api/auth/login/mfa', method: RequestMethod.POST },
+        { path: 'api/v1/auth/login/mfa', method: RequestMethod.POST },
         { path: 'api/developer/feature-plans', method: RequestMethod.GET },
+        { path: 'api/v1/developer/feature-plans', method: RequestMethod.GET },
         { path: 'api/developer/update-plan', method: RequestMethod.POST },
+        { path: 'api/v1/developer/update-plan', method: RequestMethod.POST },
       );
 
     consumer.apply(AuthBurstRateLimitMiddleware).forRoutes(
       { path: 'api/auth/logout', method: RequestMethod.POST },
+      { path: 'api/v1/auth/logout', method: RequestMethod.POST },
       { path: 'api/auth/change-password', method: RequestMethod.POST },
+      { path: 'api/v1/auth/change-password', method: RequestMethod.POST },
       { path: 'api/auth/sessions/revoke-others', method: RequestMethod.POST },
+      { path: 'api/v1/auth/sessions/revoke-others', method: RequestMethod.POST },
       { path: 'api/auth/sessions/:id', method: RequestMethod.DELETE },
+      { path: 'api/v1/auth/sessions/:id', method: RequestMethod.DELETE },
       // Public portal endpoints validate their own short-lived HMAC/PIN,
       // but must also have an IP burst budget before reaching the login
       // service, including requests probing many different identities.
       { path: 'api/hr/portal/login', method: RequestMethod.POST },
+      { path: 'api/v1/hr/portal/login', method: RequestMethod.POST },
       { path: 'api/hr/mobile-punch/login', method: RequestMethod.POST },
+      { path: 'api/v1/hr/mobile-punch/login', method: RequestMethod.POST },
       { path: 'api/driver-portal/login', method: RequestMethod.POST },
+      { path: 'api/v1/driver-portal/login', method: RequestMethod.POST },
       { path: 'api/freight-portal/auth/login', method: RequestMethod.POST },
+      { path: 'api/v1/freight-portal/auth/login', method: RequestMethod.POST },
       { path: 'api/freight-portal/auth/token-login', method: RequestMethod.POST },
+      { path: 'api/v1/freight-portal/auth/token-login', method: RequestMethod.POST },
       { path: 'freight-portal/auth/login', method: RequestMethod.POST },
       { path: 'freight-portal/auth/token-login', method: RequestMethod.POST },
       { path: 'api/maritime-freight/portal/auth/login', method: RequestMethod.POST },
+      { path: 'api/v1/maritime-freight/portal/auth/login', method: RequestMethod.POST },
       { path: 'api/maritime-freight/portal/auth/token-login', method: RequestMethod.POST },
+      { path: 'api/v1/maritime-freight/portal/auth/token-login', method: RequestMethod.POST },
       // Magic-link bids are public but write commercial records.
       { path: 'api/public/freight-tracking/rfq/:id/bid', method: RequestMethod.POST },
+      { path: 'api/v1/public/freight-tracking/rfq/:id/bid', method: RequestMethod.POST },
       { path: 'public/freight-tracking/rfq/:id/bid', method: RequestMethod.POST },
       { path: 'api/public/carrier-quote/rfq/:id/bid', method: RequestMethod.POST },
+      { path: 'api/v1/public/carrier-quote/rfq/:id/bid', method: RequestMethod.POST },
       { path: 'public/carrier-quote/rfq/:id/bid', method: RequestMethod.POST },
       { path: 'api/developer/*path', method: RequestMethod.ALL },
+      { path: 'api/v1/developer/*path', method: RequestMethod.ALL },
     );
 
     // O60: public storefront writes. The middleware itself decides which paths are limited
     // (classifyStorefrontPublicRequest) and lets reads, webhooks and admin routes through untouched.
     consumer
       .apply(StorefrontPublicRateLimitMiddleware)
-      .forRoutes({ path: 'api/storefront/*path', method: RequestMethod.ALL });
+      .forRoutes(
+        { path: 'api/storefront/*path', method: RequestMethod.ALL },
+        { path: 'api/v1/storefront/*path', method: RequestMethod.ALL },
+      );
   }
 }

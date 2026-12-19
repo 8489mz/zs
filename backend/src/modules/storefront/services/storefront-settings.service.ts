@@ -411,7 +411,7 @@ export class StorefrontSettingsService {
         `.execute(trx);
       }
     });
-    this.invalidateCatalogCache();
+    this.invalidateCatalogCache(tenantId);
 
     return this.getStorefrontSettings(actor);
   }
@@ -444,7 +444,7 @@ export class StorefrontSettingsService {
       .where('id', '=', productId)
       .execute();
 
-    this.invalidateCatalogCache();
+    this.invalidateCatalogCache(tenantId);
 
     return { success: true, productId, imageUrl: storedUrl };
   }
@@ -482,7 +482,7 @@ export class StorefrontSettingsService {
       DO UPDATE SET value = EXCLUDED.value, account_id = EXCLUDED.account_id
     `.execute(this.db);
 
-    this.invalidateCatalogCache();
+    this.invalidateCatalogCache(tenantId);
 
     return { success: true, categoryId, imageUrl };
   }

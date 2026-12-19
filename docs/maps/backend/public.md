@@ -23,5 +23,5 @@
 - **Outbound (2):** `saas-admin` (4), `tenant-subscription` (2)
 - **Inbound (0):** none
 
-## Linked Critical Tests (1)
-- `api-versioning.spec.ts`
+## Linked Critical Tests (2)
+- `api-versioning.spec.ts`, `no-raw-req-ip.spec.ts`

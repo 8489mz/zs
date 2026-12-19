@@ -302,7 +302,7 @@ async function seedRealisticElectronTenant(db: Kysely<any>): Promise<SeedIds> {
       clearing_account_id = excluded.clearing_account_id
   `.execute(db);
 
-  // 5. Partners & Products & Manufacturing BOM + BOM lines (child table WITHOUT tenant_id!)
+  // 5. Partners & Products & Manufacturing BOM + BOM lines (child table with its own tenant_id (migration 0366))
   const custCashId = (
     await sql<{ id: number }>`
     INSERT INTO customers (tenant_id, account_id, name, phone, balance, portal_token)
@@ -335,7 +335,7 @@ async function seedRealisticElectronTenant(db: Kysely<any>): Promise<SeedIds> {
   `.execute(db)
   ).rows[0].id;
 
-  // Multi-hop child table test: manufacturing_boms -> manufacturing_bom_lines (NO tenant_id!)
+  // Multi-hop child table test: manufacturing_boms -> manufacturing_bom_lines (own tenant_id since migration 0366)
   const bomId = (
     await sql<{ id: number }>`
     INSERT INTO manufacturing_boms (tenant_id, account_id, product_id, quantity, overhead_cost, expected_cost, is_active)
@@ -343,8 +343,8 @@ async function seedRealisticElectronTenant(db: Kysely<any>): Promise<SeedIds> {
   `.execute(db)
   ).rows[0].id;
   await sql`
-    INSERT INTO manufacturing_bom_lines (bom_id, component_product_id, quantity, unit_name)
-    VALUES (${bomId}, ${prod2Id}, 2, 'قطعة')
+    INSERT INTO manufacturing_bom_lines (tenant_id, bom_id, component_product_id, quantity, unit_name)
+    VALUES (${tenantId}, ${bomId}, ${prod2Id}, 2, 'قطعة')
   `.execute(db);
 
   // Stock locations balance: loc1 = 12, loc2 = 2 -> total = 14 (matches products.stock_qty = 14!)
@@ -1101,7 +1101,7 @@ async function run(): Promise<void> {
       WHERE b.tenant_id = ${cloudTenantId}
     `.execute(cloud.db)
     ).rows[0].cnt;
-    assert.equal(migratedBomLines, 1, 'manufacturing_bom_lines (no tenant_id) must migrate with remapped bom_id');
+    assert.equal(migratedBomLines, 1, 'manufacturing_bom_lines must migrate with remapped bom_id');
 
     // operation_executions skipped in remap, user_mfa cleared
     const opCountCloud = (

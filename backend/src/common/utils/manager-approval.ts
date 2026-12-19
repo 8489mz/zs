@@ -5,6 +5,8 @@ import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/pass
 import { timingSafeEqual } from 'node:crypto';
 import { AppError } from '../errors/app-error';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
+import { ADMIN_MIN_PASSWORD_LENGTH } from '../../core/auth/utils/password-policy';
+import { LoginAttemptLimiter } from './login-attempt-limiter';
 
 type DbOrTx = Kysely<Database> | Transaction<Database>;
 
@@ -22,6 +24,74 @@ type SettingsRow = { key?: string | null; value?: string | null };
 export const MANAGER_PIN_SETTING_KEYS = ['managerPin', 'managerApprovalPin', 'manager_pin'];
 
 const BCRYPT_PREFIXES = ['$2a$', '$2b$', '$2y$'];
+
+/**
+ * Brute-force bound for the manager secret itself. The PIN space is
+ * small (4-10 digits) and every wrong guess used to cost one bcrypt
+ * compare per admin account with no limit at all. Now: 5 wrong secrets
+ * per tenantId:userId inside 15 minutes lock further manager-secret
+ * attempts for 15 minutes, and the 3rd failure writes a security audit
+ * event. This guards ONLY the manager-secret path — it adds no
+ * approval or password demand to POS sale/return/shift-close, and a
+ * locked approval never blocks the cashier's own daily workflow.
+ * In-memory like LoginAttemptLimiter's other users: resets on restart.
+ */
+export const MANAGER_SECRET_MAX_FAILURES = 5;
+export const MANAGER_SECRET_WINDOW_MS = 15 * 60 * 1000;
+export const MANAGER_SECRET_AUDIT_AT_FAILURES = 3;
+/** Stable audit event_code (registered in AUDIT_EVENT_CODES). */
+export const MANAGER_SECRET_FAILURE_EVENT_CODE = 'MANAGER_SECRET_REPEATED_FAILURE';
+/**
+ * CPU bound per attempt: at most this many bcrypt admin-password
+ * compares (plus the one PIN compare). Legacy sha256 rows are cheap
+ * and not counted. The acting user, when an admin, is compared first
+ * so their own password always fits inside the bound.
+ */
+export const MANAGER_SECRET_MAX_BCRYPT_COMPARISONS = 10;
+
+const managerSecretLimiter = new LoginAttemptLimiter(
+  MANAGER_SECRET_MAX_FAILURES,
+  MANAGER_SECRET_WINDOW_MS,
+  MANAGER_SECRET_WINDOW_MS,
+);
+
+function managerSecretKey(tenantId: string, auth: AuthContext): string {
+  return `${tenantId}:${auth.userId ?? 'unknown'}`;
+}
+
+/**
+ * Security audit event at the failure threshold, written through the
+ * same queryable the approval runs on (no AuditService reaches this
+ * shared helper). Best-effort: an audit write must never mask the
+ * MANAGER_AUTH_INVALID outcome or turn a wrong PIN into a 500 — but
+ * note a caller running inside a transaction that then rolls back on
+ * the throw also rolls this row back; callers on the plain db handle
+ * keep it. The secret itself is never recorded.
+ */
+async function recordManagerSecretFailureAudit(
+  queryable: DbOrTx,
+  auth: AuthContext,
+  scope: { tenantId: string; accountId: string },
+  failures: number,
+): Promise<void> {
+  try {
+    await queryable
+      .insertInto('audit_logs')
+      .values({
+        action: 'محاولات فاشلة متكررة لرمز المدير',
+        details: `تم تسجيل ${failures} محاولات فاشلة لإدخال رمز المدير أو كلمة مروره من المستخدم ${String(auth.username || auth.userId || 'غير معروف')} خلال 15 دقيقة`,
+        event_code: MANAGER_SECRET_FAILURE_EVENT_CODE,
+        target_tenant_id: null,
+        created_by: auth.userId ?? null,
+        impersonated_by: auth.impersonatedBy ?? null,
+        tenant_id: scope.tenantId,
+        account_id: scope.accountId,
+      })
+      .execute();
+  } catch {
+    // Best-effort only; the failure outcome below is unchanged.
+  }
+}
 
 /**
  * INV-REST-MANAGER-PIN-HASHED: a stored manager PIN is a bcrypt hash.
@@ -68,11 +138,26 @@ export async function authorizeManagerSecret(
   auth: AuthContext,
   secret: string,
 ): Promise<{ mode: 'pin' | 'account'; authorizedByName: string; authorizedById?: number }> {
-  const { tenantId } = requireTenantScope(auth);
+  const scope = requireTenantScope(auth);
+  const { tenantId } = scope;
 
   const normalizedSecret = String(secret || '').trim();
   if (!normalizedSecret) {
     throw new AppError('أدخل رمز المدير أو كلمة المرور', 'MANAGER_AUTH_REQUIRED', 400);
+  }
+
+  // Lockout is checked before any bcrypt work, so a locked key costs
+  // no CPU at all. Only this manager-secret path is locked — never
+  // the cashier's sale/return/shift-close workflow.
+  const limiterKey = managerSecretKey(tenantId, auth);
+  const lockedRemainingMs = managerSecretLimiter.lockedRemainingMs(limiterKey);
+  if (lockedRemainingMs > 0) {
+    const remainingMinutes = Math.ceil(lockedRemainingMs / 60000);
+    throw new AppError(
+      `تم إيقاف محاولات إدخال رمز المدير مؤقتاً لتجاوز الحد المسموح. أعد المحاولة خلال ${remainingMinutes} دقيقة.`,
+      'MANAGER_AUTH_RATE_LIMITED',
+      429,
+    );
   }
 
   const storedPin = await getManagerPin(queryable, tenantId);
@@ -80,39 +165,70 @@ export async function authorizeManagerSecret(
     if (isBcryptHash(storedPin.value)) {
       // Stored as a bcrypt hash: compare via bcrypt, never in plaintext.
       const check = await verifyPassword(normalizedSecret, storedPin.value, '');
-      if (check.valid) return { mode: 'pin', authorizedByName: 'اعتماد المدير' };
+      if (check.valid) {
+        managerSecretLimiter.recordSuccess(limiterKey);
+        return { mode: 'pin', authorizedByName: 'اعتماد المدير' };
+      }
     } else if (safeStringEquals(normalizedSecret, storedPin.value)) {
       // Legacy plaintext stored value: accept once, then hash it in place
       // so the next verification is bcrypt-only. The tenant is never
       // asked to re-enter a PIN it may not remember, and a wrong PIN
       // still fails closed below.
       await migrateManagerPinToHash(queryable, tenantId, storedPin.key, normalizedSecret);
+      managerSecretLimiter.recordSuccess(limiterKey);
       return { mode: 'pin', authorizedByName: 'اعتماد المدير' };
     }
   }
 
-  const managerUsers = (await queryable
-    .selectFrom('users')
-    .select(['id', 'username', 'role', 'password_hash', 'password_salt'])
-    .where('is_active', '=', true)
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .where((eb) => eb.or([eb('role', '=', 'admin'), eb('role', '=', 'super_admin')]))
-    .execute()) as ManagerUserRow[];
+  // A secret shorter than the admin password minimum can only be the
+  // shared PIN, never an admin login password — do not burn one
+  // bcrypt compare per admin account on a short PIN guess.
+  if (normalizedSecret.length >= ADMIN_MIN_PASSWORD_LENGTH) {
+    const managerUsers = (await queryable
+      .selectFrom('users')
+      .select(['id', 'username', 'role', 'password_hash', 'password_salt'])
+      .where('is_active', '=', true)
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .where((eb) => eb.or([eb('role', '=', 'admin'), eb('role', '=', 'super_admin')]))
+      .orderBy('id', 'asc')
+      .execute()) as ManagerUserRow[];
 
-  for (const managerUser of managerUsers) {
-    const passwordCheck = await verifyPassword(
-      normalizedSecret,
-      String(managerUser.password_hash || ''),
-      String(managerUser.password_salt || ''),
-    );
-    if (!passwordCheck.valid) continue;
-    return {
-      mode: 'account',
-      authorizedById: Number(managerUser.id || 0) || undefined,
-      authorizedByName: String(managerUser.username || 'المدير'),
-    };
+    // Filter to rows that can verify at all, acting admin first, and
+    // cap the expensive bcrypt compares per attempt (see the constant).
+    const candidates = managerUsers
+      .filter((managerUser) => String(managerUser.password_hash || '').length > 0)
+      .sort((left, right) => {
+        const leftIsActor = Number(left.id || 0) === Number(auth.userId || 0) ? 0 : 1;
+        const rightIsActor = Number(right.id || 0) === Number(auth.userId || 0) ? 0 : 1;
+        return leftIsActor - rightIsActor;
+      });
+
+    let bcryptComparisons = 0;
+    for (const managerUser of candidates) {
+      const passwordHash = String(managerUser.password_hash || '');
+      if (isBcryptHash(passwordHash)) {
+        if (bcryptComparisons >= MANAGER_SECRET_MAX_BCRYPT_COMPARISONS) continue;
+        bcryptComparisons += 1;
+      }
+      const passwordCheck = await verifyPassword(
+        normalizedSecret,
+        passwordHash,
+        String(managerUser.password_salt || ''),
+      );
+      if (!passwordCheck.valid) continue;
+      managerSecretLimiter.recordSuccess(limiterKey);
+      return {
+        mode: 'account',
+        authorizedById: Number(managerUser.id || 0) || undefined,
+        authorizedByName: String(managerUser.username || 'المدير'),
+      };
+    }
   }
 
+  const failures = managerSecretLimiter.recordFailure(limiterKey);
+  if (failures === MANAGER_SECRET_AUDIT_AT_FAILURES) {
+    await recordManagerSecretFailureAudit(queryable, auth, scope, failures);
+  }
   throw new AppError('رمز المدير أو كلمة المرور غير صحيحة', 'MANAGER_AUTH_INVALID', 400);
 }
 

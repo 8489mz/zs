@@ -13,6 +13,7 @@ import { toast } from '@/shared/components/system-alert';
 import { cleanWhatsAppPhone } from '@/lib/whatsapp';
 import { vanSalesApi } from '../api/van-sales.api';
 import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 export interface VanCustomerStatementModalProps {
   open: boolean;
@@ -71,7 +72,7 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
       <html dir="rtl" lang="ar">
       <head>
         <meta charset="utf-8">
-        <title>كشف حساب عميل ميداني - ${data.customer.name}</title>
+        <title>كشف حساب عميل ميداني - ${escapeHtml(data.customer.name)}</title>
         <style>
           @page { size: ${widthMm}mm auto; margin: 2mm; }
           body { font-family: 'Courier New', monospace, sans-serif; font-size: 11px; margin: 0; padding: 4px; color: #000; }
@@ -90,14 +91,14 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
       </head>
       <body>
         <div class="header">
-          <div class="title">${storeName}</div>
+          <div class="title">${escapeHtml(storeName)}</div>
           <div class="subtitle">كشف حساب عميل ميداني ومطابقة رصيد</div>
-          <div>التاريخ: ${dateStr} - ${timeStr}</div>
+          <div>التاريخ: ${escapeHtml(dateStr)} - ${escapeHtml(timeStr)}</div>
         </div>
 
-        <div class="row"><span class="bold">العميل:</span><span>${data.customer.name}</span></div>
-        ${data.customer.phone ? `<div class="row"><span>الهاتف:</span><span>${data.customer.phone}</span></div>` : ''}
-        ${data.customer.address ? `<div class="row"><span>العنوان:</span><span>${data.customer.address}</span></div>` : ''}
+        <div class="row"><span class="bold">العميل:</span><span>${escapeHtml(data.customer.name)}</span></div>
+        ${data.customer.phone ? `<div class="row"><span>الهاتف:</span><span>${escapeHtml(data.customer.phone)}</span></div>` : ''}
+        ${data.customer.address ? `<div class="row"><span>العنوان:</span><span>${escapeHtml(data.customer.address)}</span></div>` : ''}
 
         <div class="divider"></div>
 
@@ -117,7 +118,7 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
           <div class="divider"></div>
           <div class="bold" style="margin-bottom: 3px;">أمانات الفوارغ المتبقية:</div>
           ${data.packagingBalance.map((p: any) => `
-            <div class="row"><span>${p.packageType}:</span><span>${p.netOwedToCompany} وحدة</span></div>
+            <div class="row"><span>${escapeHtml(p.packageType)}:</span><span>${escapeHtml(p.netOwedToCompany)} وحدة</span></div>
           `).join('')}
         ` : ''}
 
@@ -130,8 +131,8 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
           <tbody>
             ${(data.recentSales || []).map((s: any) => `
               <tr>
-                <td>${s.docNo}</td>
-                <td>${s.saleDate ? s.saleDate.slice(0, 10) : '—'}</td>
+                <td>${escapeHtml(s.docNo)}</td>
+                <td>${escapeHtml(s.saleDate ? s.saleDate.slice(0, 10) : '—')}</td>
                 <td>${s.total.toFixed(2)}</td>
                 <td>${s.remaining.toFixed(2)}</td>
               </tr>
@@ -148,10 +149,10 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
           <tbody>
             ${(data.recentCollections || []).map((c: any) => `
               <tr>
-                <td>${c.receiptNumber}</td>
-                <td>${c.paymentDate ? c.paymentDate.slice(0, 10) : '—'}</td>
+                <td>${escapeHtml(c.receiptNumber)}</td>
+                <td>${escapeHtml(c.paymentDate ? c.paymentDate.slice(0, 10) : '—')}</td>
                 <td>${c.amount.toFixed(2)}</td>
-                <td>${c.paymentMethod === 'cash' ? 'نقدي' : c.paymentMethod}</td>
+                <td>${escapeHtml(c.paymentMethod === 'cash' ? 'نقدي' : c.paymentMethod)}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -165,10 +166,8 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
       </html>
     `;
 
-    const printWin = window.open('', '_blank', 'width=380,height=600');
+    const printWin = openSafePrintDocument(html, { windowFeatures: 'width=380,height=600' });
     if (printWin) {
-      printWin.document.write(html);
-      printWin.document.close();
       printWin.focus();
       setTimeout(() => {
         printWin.print();

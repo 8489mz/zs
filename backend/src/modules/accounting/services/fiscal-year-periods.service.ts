@@ -199,7 +199,11 @@ export class FiscalYearPeriodsService {
   }
 
   /**
-   * Delete an open fiscal year period
+   * Archive an open fiscal year (Axis 5: DELETE archives, never deletes).
+   * The year row and its monthly periods stay for history/audit; list
+   * views exclude archived years and a replacement year may reuse the
+   * date range (migration 0367 exclusion WHERE status <> 'archived').
+   * Hard-deleting used to cascade the periods away with the year.
    */
   async deleteFiscalYear(auth: AuthContext, id: number): Promise<any> {
     this.assertAdmin(auth);
@@ -217,18 +221,34 @@ export class FiscalYearPeriodsService {
     }
 
     if (fy.status === 'closed') {
-      throw new BadRequestException('لا يمكن حذف سنة مالية مقفلة. يجب إعادة فتحها أولاً إذا كنت ترغب في حذفها.');
+      throw new BadRequestException('لا يمكن أرشفة سنة مالية مقفلة. يجب إعادة فتحها أولاً إذا كنت ترغب في أرشفتها.');
+    }
+    if (fy.status === 'archived') {
+      throw new BadRequestException('هذه السنة المالية مؤرشفة بالفعل.');
     }
 
-    await this.db
-      .deleteFrom('accounting_fiscal_years')
-      .where('id', '=', id)
-      .where('tenant_id', '=', tenantId)
-      .execute();
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('accounting_fiscal_years')
+        .set({ status: 'archived', updated_at: sql`NOW()` })
+        .where('id', '=', id)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      // Periods are preserved (history), but closed so no posting can
+      // land in an archived year's periods.
+      await trx
+        .updateTable('accounting_fiscal_periods')
+        .set({ status: 'closed', updated_at: sql`NOW()` })
+        .where('fiscal_year_id', '=', id)
+        .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'open')
+        .execute();
+    });
 
     return {
       success: true,
-      message: 'تم حذف السنة المالية بنجاح.',
+      archived: true,
+      message: 'تمت أرشفة السنة المالية بنجاح. تبقى السنة وفتراتها محفوظة للسجل والتدقيق.',
     };
   }
 

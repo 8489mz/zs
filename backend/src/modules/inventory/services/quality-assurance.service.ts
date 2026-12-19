@@ -6,6 +6,7 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import {
@@ -49,6 +50,8 @@ export class QualityAssuranceService {
     const scope = requireTenantScope(auth);
     const tenantId = scope.tenantId;
 
+    await assertTenantOwnsIds(this.db, tenantId, [{ table: 'products', ids: [dto.productId] }]);
+
     const id = `qcp_${randomUUID()}`;
 
     await this.db
@@ -79,7 +82,9 @@ export class QualityAssuranceService {
 
     let query = this.db
       .selectFrom('quality_control_points as qcp')
-      .leftJoin('products as p', 'p.id', 'qcp.product_id')
+      .leftJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'qcp.product_id').onRef('p.tenant_id', '=', 'qcp.tenant_id'),
+      )
       .select([
         'qcp.id',
         'qcp.name',
@@ -136,6 +141,11 @@ export class QualityAssuranceService {
         `كميات الفحص غير صالحة: المفحوص ${dto.inspectedQty}، المقبول ${dto.acceptedQty}، المرفوض ${dto.rejectedQty} — لا يمكن قبول أو رفض أكثر مما تم فحصه`,
       );
     }
+
+    await assertTenantOwnsIds(this.db, tenantId, [
+      { table: 'products', ids: [dto.productId] },
+      { table: 'quality_control_points', ids: [dto.pointId] },
+    ]);
 
     // Fetch QC Point if provided to evaluate against criteria
     let criteria = {
@@ -618,8 +628,12 @@ export class QualityAssuranceService {
 
     let query = (this.db as any)
       .selectFrom('quality_inspections as qi')
-      .innerJoin('products as p', 'p.id', 'qi.product_id')
-      .leftJoin('quality_control_points as qcp', 'qcp.id', 'qi.point_id')
+      .innerJoin('products as p', (join: any) =>
+        join.onRef('p.id', '=', 'qi.product_id').onRef('p.tenant_id', '=', 'qi.tenant_id'),
+      )
+      .leftJoin('quality_control_points as qcp', (join: any) =>
+        join.onRef('qcp.id', '=', 'qi.point_id').onRef('qcp.tenant_id', '=', 'qi.tenant_id'),
+      )
       .select([
         'qi.id',
         'qi.point_id',
@@ -663,6 +677,11 @@ export class QualityAssuranceService {
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
 
+    await assertTenantOwnsIds(this.db, tenantId, [
+      { table: 'products', ids: [dto.productId] },
+      { table: 'quality_inspections', ids: [dto.inspectionId] },
+    ]);
+
     const seq = Number(countRes?.count || 0) + 1;
     const ncrNumber = formatDailyDocumentNumber('NCR', seq, new Date(), 4, await getTenantTimezone(this.db, tenantId));
     const id = `ncr_${randomUUID()}`;
@@ -696,7 +715,9 @@ export class QualityAssuranceService {
 
     let query = (this.db as any)
       .selectFrom('quality_non_conformance_reports as ncr')
-      .innerJoin('products as p', 'p.id', 'ncr.product_id')
+      .innerJoin('products as p', (join: any) =>
+        join.onRef('p.id', '=', 'ncr.product_id').onRef('p.tenant_id', '=', 'ncr.tenant_id'),
+      )
       .select([
         'ncr.id',
         'ncr.ncr_number',

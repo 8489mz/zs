@@ -5,6 +5,8 @@ import { AuthFoundationModule } from '../../core/auth/auth.module';
 import { HealthModule } from '../../core/health/health.module';
 import { TenantAccountingFoundationPort } from '../../common/utils/tenant-accounting-foundation.port';
 import { AccountingIntegrityPort } from '../../common/utils/accounting-integrity.port';
+import { InventoryAdjustmentPostingPort } from '../../common/utils/inventory-adjustment-posting.port';
+import { InventoryAdjustmentPostingAdapter } from './inventory-adjustment-posting.adapter';
 import { AccountingController } from './accounting.controller';
 import { AccountingPostingService } from './accounting-posting.service';
 import { AccountingService } from './accounting.service';
@@ -35,6 +37,8 @@ import { ArCollectionsService } from './services/ar-collections.service';
     InstallmentInterestSchedulerService,
     AccountingService,
     AccountingPostingService,
+    InventoryAdjustmentPostingAdapter,
+    { provide: InventoryAdjustmentPostingPort, useExisting: InventoryAdjustmentPostingAdapter },
     AccountingTenantFoundationService,
     { provide: TenantAccountingFoundationPort, useExisting: AccountingTenantFoundationService },
     BalanceSheetService,
@@ -58,6 +62,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
   exports: [
     AccountingService,
     AccountingPostingService,
+    InventoryAdjustmentPostingPort,
     AccountingTenantFoundationService,
     TenantAccountingFoundationPort,
     BalanceSheetService,

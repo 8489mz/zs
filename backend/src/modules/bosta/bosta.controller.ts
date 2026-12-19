@@ -4,25 +4,30 @@ import { BostaService } from './bosta.service';
 import { SaveBostaSettingsDto } from './dto/bosta-write.dto';
 import { BostaCreateDeliveryDto } from './bosta.types';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
+import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
+import { RequireAnyPermission } from '../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { escapeHtml } from '../../common/utils/escape-html';
 
 @Controller(['bosta', 'api/bosta', 'api/v1/bosta'])
-@UseGuards(SessionAuthGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard)
 export class BostaController {
   constructor(private readonly bostaService: BostaService) {}
 
   @Get('settings')
+  @RequireAnyPermission('settings', 'canManageSettings')
   async getSettings(@Req() req: RequestWithAuth) {
     return this.bostaService.getSettings(req.authContext!);
   }
 
   @Post('settings')
+  @RequireAnyPermission('settings', 'canManageSettings')
   async saveSettings(@Body() payload: SaveBostaSettingsDto, @Req() req: RequestWithAuth) {
     return this.bostaService.saveSettings(payload, req.authContext!);
   }
 
   @Post('ship-order/:orderId')
+  @RequireAnyPermission('sales', 'deliveryReps', 'canManageSettings')
   async shipOrder(
     @Param('orderId', ParseIntPipe) orderId: number,
     @Body() dto: BostaCreateDeliveryDto,
@@ -32,11 +37,13 @@ export class BostaController {
   }
 
   @Get('track/:trackingNumber')
+  @RequireAnyPermission('sales', 'deliveryReps', 'canManageSettings')
   async getTracking(@Param('trackingNumber') trackingNumber: string, @Req() req: RequestWithAuth) {
     return this.bostaService.getTracking(trackingNumber, req.authContext!);
   }
 
   @Post('cancel/:deliveryId')
+  @RequireAnyPermission('sales', 'deliveryReps', 'canManageSettings')
   async cancelDelivery(@Param('deliveryId') deliveryId: string, @Req() req: RequestWithAuth) {
     return this.bostaService.cancelDelivery(deliveryId, req.authContext!);
   }
@@ -45,6 +52,7 @@ export class BostaController {
    * عرض وطباعة بوليصة الشحن الرسمية المتوافقة مع طابعات الملصقات 4x6 والفواتير
    */
   @Get('awb/:deliveryId')
+  @RequireAnyPermission('sales', 'deliveryReps', 'canManageSettings')
   async printAwb(@Param('deliveryId') deliveryId: string, @Req() req: RequestWithAuth, @Res() res: Response) {
     const awb = await this.bostaService.getAwbUrl(deliveryId, req.authContext!);
     if (!awb.isSandbox) {

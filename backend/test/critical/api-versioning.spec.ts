@@ -335,7 +335,10 @@ const CONTROLLERS = [
   UsersController,
 ];
 
-const LEGACY_SHA256 = '1badc154c440f7994ac98c7c90afd2c79b7a8e9691e3e5a939b7d8c22fdb6429';
+// Repinned in Core Pack 3: biometric push routes became tenant-paired
+// (/:tenantId, old serial-only paths removed) and the WhatsApp gateway
+// gained GET webhook/:tenantId — deliberate route-set change, 1757 legacy routes.
+const LEGACY_SHA256 = '83e712b638c75046a78f63bceaf7290653022460052971b9074b1ce636d76027';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

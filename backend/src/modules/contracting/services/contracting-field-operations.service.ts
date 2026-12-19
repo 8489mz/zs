@@ -3,6 +3,7 @@ import { Kysely } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import {
   CreateSiteMobilizationExpenseDto,
@@ -130,7 +131,9 @@ export class ContractingFieldOperationsService {
     const { tenantId } = requireTenantScope(auth);
     let q = (this.db as any)
       .selectFrom('contracting_labor_attendance_records as l')
-      .leftJoin('contracting_boq_items as b', 'b.id', 'l.boq_item_id')
+      .leftJoin('contracting_boq_items as b', (join: any) =>
+        join.onRef('b.id', '=', 'l.boq_item_id').onRef('b.tenant_id', '=', 'l.tenant_id'),
+      )
       .select([
         'l.id',
         'l.project_id',
@@ -199,6 +202,7 @@ export class ContractingFieldOperationsService {
   async recordLaborAttendance(auth: AuthContext, projectId: string, dto: RecordLaborAttendanceRecordDto) {
     const { tenantId } = requireTenantScope(auth);
     await this.getProjectById(auth, projectId);
+    await assertTenantOwnsIds(this.db, tenantId, [{ table: 'contracting_boq_items', ids: [dto.boqItemId] }]);
 
     const baseWage = Number(dto.dailyBaseWage || 0);
     const otHours = Number(dto.overtimeHours || 0);
@@ -365,7 +369,9 @@ export class ContractingFieldOperationsService {
     const { tenantId } = requireTenantScope(auth);
     let q = (this.db as any)
       .selectFrom('contracting_equipment_assets as e')
-      .leftJoin('contracting_projects as p', 'p.id', 'e.current_project_id')
+      .leftJoin('contracting_projects as p', (join: any) =>
+        join.onRef('p.id', '=', 'e.current_project_id').onRef('p.tenant_id', '=', 'e.tenant_id'),
+      )
       .select([
         'e.id',
         'e.asset_code',
@@ -427,6 +433,7 @@ export class ContractingFieldOperationsService {
 
   async createEquipmentAsset(auth: AuthContext, dto: CreateEquipmentAssetDto) {
     const { tenantId } = requireTenantScope(auth);
+    await assertTenantOwnsIds(this.db, tenantId, [{ table: 'contracting_projects', ids: [dto.currentProjectId] }]);
     const [inserted] = await (this.db as any)
       .insertInto('contracting_equipment_assets')
       .values({
@@ -502,9 +509,15 @@ export class ContractingFieldOperationsService {
     const { tenantId } = requireTenantScope(auth);
     let q = (this.db as any)
       .selectFrom('contracting_equipment_transfers as t')
-      .innerJoin('contracting_equipment_assets as e', 'e.id', 't.equipment_id')
-      .leftJoin('contracting_projects as pFrom', 'pFrom.id', 't.from_project_id')
-      .leftJoin('contracting_projects as pTo', 'pTo.id', 't.to_project_id')
+      .innerJoin('contracting_equipment_assets as e', (join: any) =>
+        join.onRef('e.id', '=', 't.equipment_id').onRef('e.tenant_id', '=', 't.tenant_id'),
+      )
+      .leftJoin('contracting_projects as pFrom', (join: any) =>
+        join.onRef('pFrom.id', '=', 't.from_project_id').onRef('pFrom.tenant_id', '=', 't.tenant_id'),
+      )
+      .leftJoin('contracting_projects as pTo', (join: any) =>
+        join.onRef('pTo.id', '=', 't.to_project_id').onRef('pTo.tenant_id', '=', 't.tenant_id'),
+      )
       .select([
         't.id',
         't.equipment_id',
@@ -555,7 +568,9 @@ export class ContractingFieldOperationsService {
     const { tenantId } = requireTenantScope(auth);
     let q = (this.db as any)
       .selectFrom('contracting_supplier_price_memory as m')
-      .leftJoin('contracting_projects as p', 'p.id', 'm.last_project_id')
+      .leftJoin('contracting_projects as p', (join: any) =>
+        join.onRef('p.id', '=', 'm.last_project_id').onRef('p.tenant_id', '=', 'm.tenant_id'),
+      )
       .select([
         'm.id',
         'm.supplier_id',
@@ -612,6 +627,10 @@ export class ContractingFieldOperationsService {
 
   async recordSupplierPriceMemory(auth: AuthContext, dto: RecordSupplierPriceMemoryDto) {
     const { tenantId } = requireTenantScope(auth);
+    await assertTenantOwnsIds(this.db, tenantId, [
+      { table: 'suppliers', ids: [dto.supplierId] },
+      { table: 'contracting_projects', ids: [dto.lastProjectId] },
+    ]);
     const existing = await (this.db as any)
       .selectFrom('contracting_supplier_price_memory')
       .selectAll()

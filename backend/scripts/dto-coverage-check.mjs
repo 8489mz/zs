@@ -116,25 +116,25 @@ const PINNED_COUNT = 15;
 const PINNED_EXCLUSIONS = [
   {
     file: 'src/core/logging/logs.controller.ts',
-    line: 15,
+    line: 17,
     bucket: 'unknown',
     reason: 'POST frontend-error: free-form error sink',
   },
   {
     file: 'src/modules/hr/controllers/biometric-attendance.controller.ts',
-    line: 153,
+    line: 202,
     bucket: 'unknown',
     reason: 'POST cdata: ZKTeco device push, raw text/Buffer',
   },
   {
     file: 'src/modules/hr/controllers/biometric-attendance.controller.ts',
-    line: 196,
+    line: 242,
     bucket: 'unknown',
     reason: 'POST hikvision: Hikvision device push, raw body',
   },
   {
     file: 'src/modules/hr/controllers/biometric-attendance.controller.ts',
-    line: 227,
+    line: 277,
     bucket: 'unknown',
     reason: 'POST json: generic device push, raw body',
   },

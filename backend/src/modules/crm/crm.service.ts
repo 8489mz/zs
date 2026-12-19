@@ -4,6 +4,7 @@ import { Database } from '../../database/database.types';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { KYSELY_DB } from '../../database/database.constants';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
+import { assertTenantOwnsIds } from '../../core/tenant/assert-tenant-owns-ids';
 
 export interface DealQueryFilters {
   stage?: string;
@@ -66,8 +67,12 @@ export class CrmService {
 
     let query = this.db
       .selectFrom('crm_deals as d')
-      .leftJoin('users as u', 'd.assigned_user_id', 'u.id')
-      .leftJoin('customers as c', 'd.customer_id', 'c.id')
+      .leftJoin('users as u', (join) =>
+        join.onRef('d.assigned_user_id', '=', 'u.id').onRef('u.tenant_id', '=', 'd.tenant_id'),
+      )
+      .leftJoin('customers as c', (join) =>
+        join.onRef('d.customer_id', '=', 'c.id').onRef('c.tenant_id', '=', 'd.tenant_id'),
+      )
       .select([
         'd.id',
         'd.tenant_id as tenantId',
@@ -139,8 +144,12 @@ export class CrmService {
 
     const deal = await this.db
       .selectFrom('crm_deals as d')
-      .leftJoin('users as u', 'd.assigned_user_id', 'u.id')
-      .leftJoin('customers as c', 'd.customer_id', 'c.id')
+      .leftJoin('users as u', (join) =>
+        join.onRef('d.assigned_user_id', '=', 'u.id').onRef('u.tenant_id', '=', 'd.tenant_id'),
+      )
+      .leftJoin('customers as c', (join) =>
+        join.onRef('d.customer_id', '=', 'c.id').onRef('c.tenant_id', '=', 'd.tenant_id'),
+      )
       .selectAll('d')
       .select(['u.username as assignedUserName', 'c.name as customerName'])
       .where('d.id', '=', id)
@@ -153,7 +162,9 @@ export class CrmService {
 
     const activities = await this.db
       .selectFrom('crm_activities as a')
-      .leftJoin('users as u', 'a.created_by', 'u.id')
+      .leftJoin('users as u', (join) =>
+        join.onRef('a.created_by', '=', 'u.id').onRef('u.tenant_id', '=', 'a.tenant_id'),
+      )
       .select([
         'a.id',
         'a.deal_id as dealId',
@@ -206,6 +217,11 @@ export class CrmService {
     if (!expectedCloseDate) {
       throw new BadRequestException('تاريخ الإغلاق مطلوب.');
     }
+
+    await assertTenantOwnsIds(this.db, scope.tenantId, [
+      { table: 'users', ids: [input.assignedUserId] },
+      { table: 'customers', ids: [input.customerId] },
+    ]);
 
     const inserted = await this.db
       .insertInto('crm_deals')
@@ -295,6 +311,11 @@ export class CrmService {
     if (input.customerId !== undefined) updates.customer_id = input.customerId ? Number(input.customerId) : null;
     if (input.lostReason !== undefined) updates.lost_reason = input.lostReason ? String(input.lostReason).trim() : null;
     if (input.notes !== undefined) updates.notes = input.notes ? String(input.notes).trim() : null;
+
+    await assertTenantOwnsIds(this.db, scope.tenantId, [
+      { table: 'users', ids: [input.assignedUserId] },
+      { table: 'customers', ids: [input.customerId] },
+    ]);
 
     const updated = await this.db
       .updateTable('crm_deals')

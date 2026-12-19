@@ -72,6 +72,7 @@ export class FiscalYearYearsService {
       .selectFrom('accounting_fiscal_years')
       .selectAll()
       .where('tenant_id', '=', tenantId)
+      .where('status', '!=', 'archived')
       .orderBy('start_date', 'desc')
       .execute();
 
@@ -177,6 +178,7 @@ export class FiscalYearYearsService {
       .selectFrom('accounting_fiscal_years')
       .select(['id', 'name', 'start_date', 'end_date'])
       .where('tenant_id', '=', tenantId)
+      .where('status', '!=', 'archived')
       .where('start_date', '<=', endDate)
       .where('end_date', '>=', startDate)
       .executeTakeFirst();

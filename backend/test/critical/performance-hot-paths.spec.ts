@@ -233,13 +233,25 @@ async function testStorefrontStaleWhileRevalidate(): Promise<void> {
   // slice directly; the cache maps are static with instance accessors, so
   // assigning them here resets the shared cache for this spec.
   let refreshStarted = 0;
+  // The rebuild worker builds its Promise.all reads in order, so the
+  // db stub must be chainable (never-resolving) for construction to
+  // reach the counted getTenantSettingsMap refresh leg.
+  const neverChain: any = new Proxy(
+    {},
+    {
+      get: (_target, prop) =>
+        prop === 'execute' || prop === 'executeTakeFirst' ? () => new Promise(() => undefined) : () => neverChain,
+    },
+  );
   const service: any = new StorefrontCatalogService({
-    db: {} as any,
-    getTenantBySlug: () => {
+    db: { selectFrom: () => neverChain } as any,
+    // Axis 5: cache is tenant-keyed, so the tenant resolves first (fast
+    // indexed lookup); the catalog REBUILD is what must not block stale.
+    getTenantBySlug: async (slug: string) => ({ id: `t-${slug}` }),
+    getTenantSettingsMap: () => {
       refreshStarted++;
       return new Promise(() => undefined); // a refresh that never finishes
     },
-    getTenantSettingsMap: async () => new Map(),
     resolveStorefrontStockScope: async () => ({ branchId: null, locations: [] }),
     loadStorefrontAvailability: async () => new Map(),
   } as any);
@@ -248,7 +260,14 @@ async function testStorefrontStaleWhileRevalidate(): Promise<void> {
 
   const staleData = { categories: [], products: [{ id: 1 }] };
   const now = Date.now();
-  service.catalogCache.set('shop', { data: staleData, expiresAt: now - 1_000, staleUntil: now + 60_000 });
+  service.catalogCache.set('t-shop', {
+    tenantId: 't-shop',
+    slug: 'shop',
+    data: staleData,
+    json: '',
+    expiresAt: now - 1_000,
+    staleUntil: now + 60_000,
+  });
 
   const result = await Promise.race([
     service.getStorefrontCatalog('shop'),
@@ -261,7 +280,14 @@ async function testStorefrontStaleWhileRevalidate(): Promise<void> {
   assert.equal(refreshStarted, 1, 'singleflight: no second refresh while one is in flight');
 
   const fresh = { categories: [], products: [] };
-  service.catalogCache.set('fresh', { data: fresh, expiresAt: now + 60_000, staleUntil: now + 300_000 });
+  service.catalogCache.set('t-fresh', {
+    tenantId: 't-fresh',
+    slug: 'fresh',
+    data: fresh,
+    json: '',
+    expiresAt: now + 60_000,
+    staleUntil: now + 300_000,
+  });
   assert.equal(await service.getStorefrontCatalog('fresh'), fresh);
   assert.equal(refreshStarted, 1, 'a fresh hit touches nothing');
 
@@ -346,7 +372,7 @@ function testPublicCatalogIsSerializedOnce(): void {
   const controller = read('modules/storefront/storefront-public.controller.ts');
 
   assert.ok(
-    /catalogCache = new Map<string, \{ data: any; json: string;/.test(service),
+    /catalogCache = new Map<\s*string,\s*\{ tenantId: string; slug: string; data: any; json: string;/.test(service),
     'the public catalogue cache must hold the serialized payload, not just the object',
   );
   assert.ok(

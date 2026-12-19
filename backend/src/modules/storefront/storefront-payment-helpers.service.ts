@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException, BadRequestException } from '@nes
 import { Kysely, sql, type Transaction } from 'kysely';
 import { Database } from '../../database/database.types';
 import { verifyOrderAccessToken, isSandboxPaymentAllowed } from './engines/online-order-access.engine';
+import { isDesktopRuntimeMode } from '../../config/app-mode';
 import { resolveGatewayCurrency, toGatewayMinorAmount } from './engines/gateway-amount.engine';
 import {
   type TenantPaymentConfig,
@@ -165,8 +166,14 @@ export class StorefrontPaymentHelpersService {
       }
     }
 
+    // Axis 5: the demo/default slug fallback is a SELF_CONTAINED
+    // (desktop/local) convenience ONLY. In CLOUD_SAAS an unknown slug
+    // must never resolve to the 'default' tenant or the first tenant
+    // by creation date — that serves one tenant's storefront (and
+    // order intake) under another tenant's URL.
     if (
       !tenant &&
+      isDesktopRuntimeMode(process.env.APP_MODE) &&
       (cleanSlug === 'default' ||
         cleanSlug === 'almhnds' ||
         cleanSlug === 'slmhnds' ||

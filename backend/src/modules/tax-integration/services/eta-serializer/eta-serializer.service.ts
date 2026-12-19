@@ -38,7 +38,12 @@ export class EtaSerializerService {
       .where('tenant_id', '=', tenantId)
       .executeTakeFirstOrThrow();
 
-    const items = await this.db.selectFrom('sale_items').selectAll().where('sale_id', '=', saleId).execute();
+    const items = await this.db
+      .selectFrom('sale_items')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('sale_id', '=', saleId)
+      .execute();
 
     const customer = sale.customer_id
       ? await this.db

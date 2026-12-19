@@ -4,6 +4,40 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { resolveLogsDir } from './logs-dir';
 
+/**
+ * Secrets must never reach stdout or system-errors.log, whatever shape a
+ * caller logs. Covers *.password, *.pin, secret-bearing fields
+ * (secret/secretAccessKey/webhookSecret/clientSecret), *.apiKey, *.token,
+ * req.headers.authorization and req.headers.cookie at the
+ * top level and nested under one/two wrapper keys (this service wraps
+ * params as { context: [...] }).
+ */
+const REDACTED_FIELDS = [
+  'password',
+  'pin',
+  'secret',
+  'secretAccessKey',
+  'webhookSecret',
+  'clientSecret',
+  'apiKey',
+  'api_key',
+  'token',
+  'accessToken',
+  'refreshToken',
+  'authorization',
+  'cookie',
+];
+
+export const LOG_REDACT_PATHS: string[] = [
+  ...REDACTED_FIELDS.flatMap((field) => [field, `*.${field}`, `*.*.${field}`]),
+  'req.headers.authorization',
+  'req.headers.cookie',
+  'headers.authorization',
+  'headers.cookie',
+];
+
+export const LOG_REDACTION = { paths: LOG_REDACT_PATHS, censor: '[REDACTED]' } as const;
+
 @Injectable()
 export class LoggerService implements NestLoggerService {
   private readonly logger: Logger;
@@ -13,6 +47,7 @@ export class LoggerService implements NestLoggerService {
       level: process.env.LOG_LEVEL ?? 'info',
       base: undefined,
       timestamp: pino.stdTimeFunctions.isoTime,
+      redact: { paths: [...LOG_REDACTION.paths], censor: LOG_REDACTION.censor },
     };
     // One logs folder for the whole desktop install (runtime/logs);
     // see resolveLogsDir. system-errors.log sits beside backend.log.

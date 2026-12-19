@@ -4,25 +4,30 @@ import { GccShippingService } from './gcc-shipping.service';
 import { SaveGccShippingSettingsDto } from './dto/gcc-shipping-write.dto';
 import { GccCreateShipmentDto } from './gcc-shipping.types';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
+import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
+import { RequireAnyPermission } from '../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { escapeHtml } from '../../common/utils/escape-html';
 
 @Controller(['gcc-shipping', 'api/gcc-shipping', 'api/v1/gcc-shipping'])
-@UseGuards(SessionAuthGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard)
 export class GccShippingController {
   constructor(private readonly gccShippingService: GccShippingService) {}
 
   @Get('settings')
+  @RequireAnyPermission('settings', 'canManageSettings')
   async getSettings(@Req() req: RequestWithAuth) {
     return this.gccShippingService.getSettings(req.authContext!);
   }
 
   @Post('settings')
+  @RequireAnyPermission('settings', 'canManageSettings')
   async saveSettings(@Body() payload: SaveGccShippingSettingsDto, @Req() req: RequestWithAuth) {
     return this.gccShippingService.saveSettings(payload, req.authContext!);
   }
 
   @Post('ship-order/:orderId')
+  @RequireAnyPermission('sales', 'deliveryReps', 'canManageSettings')
   async shipOrder(
     @Param('orderId', ParseIntPipe) orderId: number,
     @Body() dto: GccCreateShipmentDto,
@@ -32,11 +37,13 @@ export class GccShippingController {
   }
 
   @Get('track/:trackingNumber')
+  @RequireAnyPermission('sales', 'deliveryReps', 'canManageSettings')
   async getTracking(@Param('trackingNumber') trackingNumber: string, @Req() req: RequestWithAuth) {
     return this.gccShippingService.getTracking(trackingNumber, req.authContext!);
   }
 
   @Get('awb-data/:trackingNumber')
+  @RequireAnyPermission('sales', 'deliveryReps', 'canManageSettings')
   async getAwbData(@Param('trackingNumber') trackingNumber: string, @Req() req: RequestWithAuth) {
     return this.gccShippingService.getAwbPrintData(trackingNumber, req.authContext!);
   }
@@ -45,6 +52,7 @@ export class GccShippingController {
    * صفحة بوليصة الشحن الحرارية AWB المعتمدة للطباعة المباشرة على طابعات الباركود (4x6 إنش)
    */
   @Get('awb/:trackingNumber')
+  @RequireAnyPermission('sales', 'deliveryReps', 'canManageSettings')
   async printAwb(@Param('trackingNumber') trackingNumber: string, @Req() req: RequestWithAuth, @Res() res: Response) {
     const awb = await this.gccShippingService.getAwbPrintData(trackingNumber, req.authContext!);
     const carrierName = awb.carrier === 'aramex' ? 'ARAMEX EXPRESS 🔴' : 'SMSA EXPRESS 🟡';

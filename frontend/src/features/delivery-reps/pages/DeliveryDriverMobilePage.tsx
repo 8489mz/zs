@@ -11,6 +11,7 @@ import { DeliveryDriverHeader } from '../components/DeliveryDriverHeader';
 import { PackageIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 interface OfflineQueueItem {
   orderId: number;
@@ -195,12 +196,10 @@ export function DeliveryDriverMobilePage() {
   };
 
   const handlePrintDeliveryReceipt = (order: DeliveryOrder) => {
-    const printWindow = window.open('', '_blank', 'width=400,height=600');
-    if (!printWindow) return;
     const content = `
       <html dir="rtl">
         <head>
-          <title>إيصال تسليم #${order.docNo}</title>
+          <title>إيصال تسليم #${escapeHtml(order.docNo)}</title>
           <style>
             body { font-family: system-ui, sans-serif; padding: 15px; font-size: 13px; line-height: 1.5; }
             .header { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 12px; }
@@ -212,21 +211,20 @@ export function DeliveryDriverMobilePage() {
         <body>
           <div class="header">
             <h3>إيصال تسليم طلب</h3>
-            <div>رقم الطلب: #${order.docNo}</div>
+            <div>رقم الطلب: #${escapeHtml(order.docNo)}</div>
             <div>التاريخ: ${new Date().toLocaleDateString('ar-EG')}</div>
           </div>
-          <div class="row"><span>العميل:</span><strong>${order.customerName}</strong></div>
-          <div class="row"><span>الهاتف:</span><span>${order.customerPhone || '—'}</span></div>
-          <div class="row"><span>العنوان:</span><span>${order.customerAddress || order.deliveryStatus || '—'}</span></div>
-          <div class="row total"><span>المبلغ المطلوب:</span><span>${Number(order.total).toLocaleString('ar-EG')} ${getGlobalCurrencySymbol()}</span></div>
+          <div class="row"><span>العميل:</span><strong>${escapeHtml(order.customerName)}</strong></div>
+          <div class="row"><span>الهاتف:</span><span>${escapeHtml(order.customerPhone || '—')}</span></div>
+          <div class="row"><span>العنوان:</span><span>${escapeHtml(order.customerAddress || order.deliveryStatus || '—')}</span></div>
+          <div class="row total"><span>المبلغ المطلوب:</span><span>${Number(order.total).toLocaleString('ar-EG')} ${escapeHtml(getGlobalCurrencySymbol())}</span></div>
           ${order.settledAt ? '<div class="row" style="color: green;"><span>حالة التحصيل:</span><strong>تم التحصيل بالكامل</strong></div>' : ''}
           <div class="footer">شكراً لتعاملكم معنا!</div>
           <script>window.print(); window.close();</script>
         </body>
       </html>
     `;
-    printWindow.document.write(content);
-    printWindow.document.close();
+    openSafePrintDocument(content, { windowFeatures: 'width=400,height=600' });
   };
 
   const handleOpenSettleModal = (order: DeliveryOrder) => {

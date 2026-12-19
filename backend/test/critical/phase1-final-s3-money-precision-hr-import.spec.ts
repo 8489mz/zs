@@ -264,7 +264,7 @@ async function makeProfitDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE import_container_refund_events (id text PRIMARY KEY DEFAULT ('ref-' || md5(random()::text)), serial_id bigserial, tenant_id text, deposit_id text, idempotency_key text, refunded_amount_egp numeric, deductions_amount_egp numeric, treasury_account_id bigint, created_by bigint, journal_entry_id bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE import_sale_allocations (id bigserial PRIMARY KEY, tenant_id text, project_id text, shipment_id text, sale_item_id bigint, quantity numeric, unit_sale_price_egp numeric, unit_cost_egp numeric, allocation_type text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, status text, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE sale_items (id bigint PRIMARY KEY, sale_id bigint, product_id bigint, qty numeric, line_total numeric, allocated_discount numeric, cost_price numeric);
+    CREATE TABLE sale_items (id bigint PRIMARY KEY, sale_id bigint, product_id bigint, qty numeric, line_total numeric, allocated_discount numeric, cost_price numeric, tenant_id text);
     CREATE TABLE import_sourcing_trips (id text PRIMARY KEY DEFAULT ('trip-' || md5(random()::text)), tenant_id text, project_id text, actual_cost_egp numeric, start_date text, journal_entry_id bigint);
     CREATE TABLE import_project_partners (id text PRIMARY KEY DEFAULT ('pp-' || md5(random()::text)), tenant_id text, project_id text, partner_id text, profit_percentage numeric, capital_share_amount numeric, is_active boolean);
     CREATE TABLE import_partners (id text PRIMARY KEY DEFAULT ('par-' || md5(random()::text)), tenant_id text, name text, withdrawn_profit numeric, profit_share_percentage numeric, capital_share_amount numeric, created_at timestamptz DEFAULT NOW());
@@ -300,7 +300,7 @@ async function makeProfitDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       ('t1', 't1', 1, NULL, NULL, 0, 0);
     INSERT INTO import_customs_brokers VALUES ('br-1', 't1', 'Broker One', NULL, NULL, 'Alexandria', NULL, NOW());
     INSERT INTO sales VALUES (1, 't1', 'completed', NOW());
-    INSERT INTO sale_items VALUES (1, 1, 1, 1, 100.125, 0, 0);
+    INSERT INTO sale_items VALUES (1, 1, 1, 1, 100.125, 0, 0, 't1');
     INSERT INTO import_proforma_invoices (id, tenant_id, pi_number, supplier_id, currency, total_amount_foreign, paid_amount_foreign, exchange_rate_contract, payment_status, status) VALUES ('pi-1', 't1', 'PI-1', 1, 'USD', 10.124, 0, 50, 'unpaid', 'open');
     INSERT INTO import_partner_ledger (tenant_id, type, amount) VALUES ('t1', 'DEPOSIT', 100.125);
   `);

@@ -21,6 +21,12 @@ export function normalizePhoneForRateLimit(rawPhone: string): string {
   return digits;
 }
 
+/** Default ceiling on tracked keys; see the memory bound note below. */
+export const LOGIN_ATTEMPT_LIMITER_DEFAULT_MAX_SIZE = 10_000;
+
+/** How often (at most) an access triggers a sweep of expired records. */
+const SWEEP_INTERVAL_MS = 60_000;
+
 /**
  * Lightweight in-memory brute-force guard for mobile PIN-based logins
  * (employee portal, driver portal, mobile attendance punch) that do not
@@ -31,41 +37,104 @@ export function normalizePhoneForRateLimit(rawPhone: string): string {
  * (4-digit space) without requiring a schema migration; a durable,
  * cross-instance lockout should live on the relevant table if this ever
  * needs to survive restarts/scale-out.
+ *
+ * Memory bound: keys are attacker-influenced (phone numbers, user ids),
+ * so the map must not grow without limit — a flood of distinct keys
+ * would otherwise pin one record per key forever, because expiry was
+ * only ever checked for the key being accessed. Two bounds apply:
+ * a periodic sweep (at most once a minute, driven by accesses so no
+ * timer outlives the process or a spec) drops every expired record,
+ * and `maxSize` caps the map — inserting past the cap sweeps first,
+ * then evicts the oldest unlocked records (locked records go last, so
+ * a key flood cannot flush an active lockout to reopen brute-forcing
+ * unless the whole map is locked). `assertNotLocked` never inserts:
+ * merely probing a fresh key must not allocate a record.
  */
 export class LoginAttemptLimiter {
   private readonly store = new Map<string, AttemptRecord>();
+  private lastSweepAt = 0;
 
   constructor(
     private readonly maxAttempts = 5,
     private readonly windowMs = 15 * 60 * 1000,
     private readonly lockoutMs = 15 * 60 * 1000,
+    private readonly maxSize = LOGIN_ATTEMPT_LIMITER_DEFAULT_MAX_SIZE,
   ) {}
 
-  private sweep(key: string, now: number): AttemptRecord {
+  /** Tracked keys right now (observability + specs). */
+  get size(): number {
+    return this.store.size;
+  }
+
+  private isExpired(record: AttemptRecord, now: number): boolean {
+    if (record.lockedUntil) return record.lockedUntil <= now;
+    return now - record.firstAttemptAt > this.windowMs;
+  }
+
+  /** Drop every expired record. Returns how many were removed. */
+  sweepExpired(now: number = Date.now()): number {
+    this.lastSweepAt = now;
+    let removed = 0;
+    for (const [key, record] of this.store) {
+      if (this.isExpired(record, now)) {
+        this.store.delete(key);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
+  private maybeSweep(now: number): void {
+    if (now - this.lastSweepAt >= SWEEP_INTERVAL_MS) this.sweepExpired(now);
+  }
+
+  /** Make room for one new key without ever exceeding `maxSize`. */
+  private evictForInsert(now: number): void {
+    if (this.store.size < this.maxSize) return;
+    this.sweepExpired(now);
+    if (this.store.size < this.maxSize) return;
+    // Oldest unlocked first (Map order is insertion order); a locked
+    // record is evicted only when nothing unlocked remains.
+    for (const [key, record] of this.store) {
+      if (this.store.size < this.maxSize) return;
+      if (!record.lockedUntil || record.lockedUntil <= now) this.store.delete(key);
+    }
+    for (const key of this.store.keys()) {
+      if (this.store.size < this.maxSize) return;
+      this.store.delete(key);
+    }
+  }
+
+  private recordFor(key: string, now: number): AttemptRecord {
     const existing = this.store.get(key);
-    if (!existing) {
-      const fresh: AttemptRecord = { count: 0, firstAttemptAt: now, lockedUntil: null };
-      this.store.set(key, fresh);
-      return fresh;
-    }
-    if (existing.lockedUntil && existing.lockedUntil <= now) {
-      const fresh: AttemptRecord = { count: 0, firstAttemptAt: now, lockedUntil: null };
-      this.store.set(key, fresh);
-      return fresh;
-    }
-    if (!existing.lockedUntil && now - existing.firstAttemptAt > this.windowMs) {
-      const fresh: AttemptRecord = { count: 0, firstAttemptAt: now, lockedUntil: null };
-      this.store.set(key, fresh);
-      return fresh;
-    }
-    return existing;
+    if (existing && !this.isExpired(existing, now)) return existing;
+    if (!existing) this.evictForInsert(now);
+    const fresh: AttemptRecord = { count: 0, firstAttemptAt: now, lockedUntil: null };
+    this.store.set(key, fresh);
+    return fresh;
+  }
+
+  /** Milliseconds left on this key's lockout, or 0 when not locked. Never inserts. */
+  lockedRemainingMs(key: string): number {
+    const now = Date.now();
+    this.maybeSweep(now);
+    const record = this.store.get(key);
+    if (!record || !record.lockedUntil || record.lockedUntil <= now) return 0;
+    return record.lockedUntil - now;
+  }
+
+  /** Failures recorded in the current window for this key. Never inserts. */
+  failureCount(key: string): number {
+    const now = Date.now();
+    const record = this.store.get(key);
+    if (!record || this.isExpired(record, now)) return 0;
+    return record.count;
   }
 
   assertNotLocked(key: string): void {
-    const now = Date.now();
-    const record = this.sweep(key, now);
-    if (record.lockedUntil && record.lockedUntil > now) {
-      const remainingMinutes = Math.ceil((record.lockedUntil - now) / 60000);
+    const remainingMs = this.lockedRemainingMs(key);
+    if (remainingMs > 0) {
+      const remainingMinutes = Math.ceil(remainingMs / 60000);
       throw new AppError(
         `تم إيقاف محاولات الدخول مؤقتاً لتجاوز الحد المسموح. أعد المحاولة خلال ${remainingMinutes} دقيقة.`,
         'LOGIN_RATE_LIMITED',
@@ -74,14 +143,17 @@ export class LoginAttemptLimiter {
     }
   }
 
-  recordFailure(key: string): void {
+  /** Record one failure; returns the failure count in the current window. */
+  recordFailure(key: string): number {
     const now = Date.now();
-    const record = this.sweep(key, now);
+    this.maybeSweep(now);
+    const record = this.recordFor(key, now);
     record.count += 1;
     if (record.count >= this.maxAttempts) {
       record.lockedUntil = now + this.lockoutMs;
     }
     this.store.set(key, record);
+    return record.count;
   }
 
   recordSuccess(key: string): void {

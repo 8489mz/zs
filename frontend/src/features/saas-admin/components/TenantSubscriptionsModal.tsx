@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import { formatDate } from '@/lib/format';
 import { saasAdminApi, SaasTenantRow } from '../api/saas-admin.api';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 interface TenantSubscriptionsModalProps {
   tenant: SaasTenantRow;
@@ -31,9 +32,6 @@ export function TenantSubscriptionsModal({
   const payments = data?.payments || [];
 
   const handlePrintReceipt = (item: any, type: 'subscription' | 'payment') => {
-    const printWindow = window.open('', '_blank', 'width=800,height=750');
-    if (!printWindow) return;
-
     const isSub = type === 'subscription';
     const planName = item.plan_name || tenant.planName || 'باقة مخصصة';
     const amountStr = item.amount ? `${item.amount} ${item.currency || 'EGP'}` : '';
@@ -44,12 +42,12 @@ export function TenantSubscriptionsModal({
     const durationStr = item.billing_period_months ? `${item.billing_period_months} شهر` : '-';
     const dateNowStr = formatDate(new Date().toISOString());
 
-    printWindow.document.write(`
+    openSafePrintDocument(`
       <!DOCTYPE html>
       <html dir="rtl" lang="ar">
         <head>
           <meta charset="utf-8" />
-          <title>إيصال استلام اشتراك رسمي - ${tenant.businessName || tenant.slug}</title>
+          <title>إيصال استلام اشتراك رسمي - ${escapeHtml(tenant.businessName || tenant.slug)}</title>
           <style>
             @page {
               size: A4 portrait;
@@ -131,27 +129,27 @@ export function TenantSubscriptionsModal({
                 <p>إيصال استلام اشتراك رسمي - SaaS Subscription Receipt</p>
               </div>
               <div class="header-meta">
-                <div>التاريخ: <bdi dir="ltr">${dateNowStr}</bdi></div>
-                <div>المعرف السحابي: <strong>${tenant.slug}</strong></div>
+                <div>التاريخ: <bdi dir="ltr">${escapeHtml(dateNowStr)}</bdi></div>
+                <div>المعرف السحابي: <strong>${escapeHtml(tenant.slug)}</strong></div>
               </div>
             </div>
 
             <div class="info-box grid-2">
               <div>
                 <span class="field-label">اسم المنشأة / النشاط:</span>
-                <span class="field-value">${tenant.businessName || tenant.slug}</span>
+                <span class="field-value">${escapeHtml(tenant.businessName || tenant.slug)}</span>
               </div>
               <div>
                 <span class="field-label">اسم المالك / المسؤول:</span>
-                <span class="field-value">${tenant.ownerName || '-'}</span>
+                <span class="field-value">${escapeHtml(tenant.ownerName || '-')}</span>
               </div>
               <div>
                 <span class="field-label">رقم الهاتف:</span>
-                <span class="field-value" style="direction: ltr; display: inline-block;">${tenant.ownerPhone || '-'}</span>
+                <span class="field-value" style="direction: ltr; display: inline-block;">${escapeHtml(tenant.ownerPhone || '-')}</span>
               </div>
               <div>
                 <span class="field-label">نوع النشاط:</span>
-                <span class="field-value">${tenant.activityType || 'تجارة وإدارة أعمال'}</span>
+                <span class="field-value">${escapeHtml(tenant.activityType || 'تجارة وإدارة أعمال')}</span>
               </div>
             </div>
 
@@ -159,15 +157,15 @@ export function TenantSubscriptionsModal({
               <div class="details-title">تفاصيل المعاملة والاشتراك</div>
               <div class="grid-2">
                 ${isSub ? `
-                  <div><span class="field-label">الباقة:</span><span class="field-value">${planName}</span></div>
-                  <div><span class="field-label">المدة:</span><span class="field-value">${durationStr}</span></div>
-                  <div><span class="field-label">تاريخ البدء:</span><span class="field-value"><bdi dir="ltr">${startsAtStr}</bdi></span></div>
-                  <div><span class="field-label">تاريخ الانتهاء:</span><span class="field-value"><bdi dir="ltr">${endsAtStr}</bdi></span></div>
+                  <div><span class="field-label">الباقة:</span><span class="field-value">${escapeHtml(planName)}</span></div>
+                  <div><span class="field-label">المدة:</span><span class="field-value">${escapeHtml(durationStr)}</span></div>
+                  <div><span class="field-label">تاريخ البدء:</span><span class="field-value"><bdi dir="ltr">${escapeHtml(startsAtStr)}</bdi></span></div>
+                  <div><span class="field-label">تاريخ الانتهاء:</span><span class="field-value"><bdi dir="ltr">${escapeHtml(endsAtStr)}</bdi></span></div>
                 ` : `
-                  <div><span class="field-label">المبلغ المسدد:</span><span class="field-value" style="color: #15803d; font-size: 16px;">${amountStr}</span></div>
-                  <div><span class="field-label">طريقة الدفع:</span><span class="field-value">${methodStr}</span></div>
-                  <div><span class="field-label">تاريخ السداد:</span><span class="field-value"><bdi dir="ltr">${paidAtStr}</bdi></span></div>
-                  <div><span class="field-label">رقم المرجع:</span><span class="field-value">${item.reference || '—'}</span></div>
+                  <div><span class="field-label">المبلغ المسدد:</span><span class="field-value" style="color: #15803d; font-size: 16px;">${escapeHtml(amountStr)}</span></div>
+                  <div><span class="field-label">طريقة الدفع:</span><span class="field-value">${escapeHtml(methodStr)}</span></div>
+                  <div><span class="field-label">تاريخ السداد:</span><span class="field-value"><bdi dir="ltr">${escapeHtml(paidAtStr)}</bdi></span></div>
+                  <div><span class="field-label">رقم المرجع:</span><span class="field-value">${escapeHtml(item.reference || '—')}</span></div>
                 `}
               </div>
             </div>
@@ -190,8 +188,7 @@ export function TenantSubscriptionsModal({
           </script>
         </body>
       </html>
-    `);
-    printWindow.document.close();
+    `, { windowFeatures: 'width=800,height=750' });
   };
 
   return (

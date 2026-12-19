@@ -484,8 +484,12 @@ export class ImportContainerDepositsService {
   async getContainerAutopsySheet(tenantId: string, shipmentId: string) {
     const shipment = await this.db
       .selectFrom('import_shipments as s')
-      .leftJoin('import_projects as p', 'p.id', 's.project_id')
-      .leftJoin('suppliers as sup', 'sup.id', 's.supplier_id')
+      .leftJoin('import_projects as p', (join) =>
+        join.onRef('p.id', '=', 's.project_id').onRef('p.tenant_id', '=', 's.tenant_id'),
+      )
+      .leftJoin('suppliers as sup', (join) =>
+        join.onRef('sup.id', '=', 's.supplier_id').onRef('sup.tenant_id', '=', 's.tenant_id'),
+      )
       .selectAll('s')
       .select(['p.title as project_title', 'p.project_no', 'sup.name as supplier_name'])
       .where('s.id', '=', shipmentId)
@@ -494,7 +498,9 @@ export class ImportContainerDepositsService {
 
     const items = await this.db
       .selectFrom('import_shipment_items as i')
-      .leftJoin('products as pr', 'pr.id', 'i.product_id')
+      .leftJoin('products as pr', (join) =>
+        join.onRef('pr.id', '=', 'i.product_id').onRef('pr.tenant_id', '=', 'i.tenant_id'),
+      )
       .selectAll('i')
       .select(['pr.name as product_name', 'pr.sku', 'pr.barcode'])
       .where('i.shipment_id', '=', shipmentId)
@@ -503,7 +509,9 @@ export class ImportContainerDepositsService {
 
     const preorders = await this.db
       .selectFrom('import_container_preorders as po')
-      .leftJoin('customers as c', 'c.id', 'po.customer_id')
+      .leftJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 'po.customer_id').onRef('c.tenant_id', '=', 'po.tenant_id'),
+      )
       .selectAll('po')
       .select(['c.name as customer_name'])
       .where('po.shipment_id', '=', shipmentId)
@@ -642,6 +650,7 @@ export class ImportContainerDepositsService {
           ? await this.db
               .selectFrom('journal_entry_lines')
               .select(['debit', 'credit'])
+              .where('tenant_id', '=', tenantId)
               .where('journal_entry_id', '=', Number(receiptJournal.id))
               .where('account_id', 'in', inventoryAccountIds)
               .execute()

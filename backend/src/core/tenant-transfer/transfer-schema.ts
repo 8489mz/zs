@@ -365,8 +365,14 @@ export function orderTablesTopologically(
   drainQueue();
 
   // Iteratively break FK cycles (branches <-> stock_locations, maritime cycle, contracting_documents cycle)
-  // so every non-cyclic descendant (e.g. products -> manufacturing_boms -> manufacturing_bom_lines)
-  // still lands strictly AFTER its parent in insertOrder and BEFORE its parent in deleteOrder!
+  // so every non-cyclic descendant still lands strictly AFTER its parent
+  // in insertOrder and BEFORE its parent in deleteOrder!
+  // Axis 5 note: manufacturing_bom_lines / manufacturing_wo_consumptions
+  // gained their own tenant_id (migration 0366), so introspection now
+  // classifies them kind='tenant' (ownedRows filters tenant_id directly)
+  // instead of FK-child via manufacturing_boms / manufacturing_work_orders.
+  // FK ordering above still inserts parents first, so transfer order is
+  // unchanged; only the ownership predicate source moved.
   while (visited.size < names.length) {
     const remaining = names.filter((n) => !visited.has(n));
     remaining.sort((a, b) => {

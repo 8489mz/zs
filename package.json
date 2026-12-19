@@ -48,7 +48,8 @@
     "maps:check": "node ./scripts/generate-project-maps.mjs --check",
     "pack:context": "node ./scripts/pack-context.mjs",
     "db:impact:update": "node ./scripts/generate-db-table-impact.mjs --write",
-    "pre-push": "node ./scripts/pre-push.mjs"
+    "pre-push": "node ./scripts/pre-push.mjs",
+    "verify:core-local": "node scripts/verify-core-local.mjs"
   },
   "engines": {
     "node": ">=22 <23",

@@ -401,12 +401,13 @@ export class StorefrontPaymentWebhooksService {
     body: any,
     rawBody?: Buffer,
   ): Promise<StorefrontWebhookResult> {
-    this.logger.log(`XPay Webhook received: ${JSON.stringify(body)}`);
     const data = body?.data || body;
     const transactionStatus = String(
       data?.transaction_status || body?.transaction_status || data?.status || '',
     ).toUpperCase();
     const transactionId = String(data?.transaction_id || data?.id || body?.transaction_id || '');
+    // Log id/status only — never the raw webhook body (PII / card metadata).
+    this.logger.log(`XPay Webhook received: transaction=${transactionId} status=${transactionStatus}`);
 
     // Extract orderNumber from custom_fields or payload
     let orderNumber = '';
@@ -435,7 +436,9 @@ export class StorefrontPaymentWebhooksService {
 
     // Cryptographic signature check (Fail-closed)
     const config = await this.getTenantPaymentConfig(order.tenant_id);
-    const xpaySecret = config.xpayApiKey || process.env.XPAY_WEBHOOK_SECRET || process.env.XPAY_API_KEY || '';
+    // Tenant secret only. A platform env fallback would let one shared
+    // secret verify (and forge) webhooks for every tenant.
+    const xpaySecret = config.xpayApiKey || '';
     const signatureHeader = (headers['x-xpay-signature'] ||
       headers['xpay-signature'] ||
       headers['x-signature'] ||

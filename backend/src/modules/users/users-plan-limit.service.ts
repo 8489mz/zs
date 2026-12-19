@@ -131,6 +131,7 @@ export class UsersPlanLimitService {
             updated_at: new Date(),
           })
           .where('id', '=', activeSub.subscription_id)
+          .where('tenant_id', '=', tenantId)
           .execute();
 
         activeSub.max_users = planFromDb.max_users;

@@ -197,9 +197,9 @@ async function makeDb(): Promise<Kysely<Database>> {
     CREATE TABLE import_inventory_lots (id text PRIMARY KEY DEFAULT ('lot-' || md5(random()::text)), tenant_id text, lot_number text, project_id text, shipment_id text, shipment_item_id text, product_id bigint, location_id bigint, initial_quantity numeric, remaining_quantity numeric, unit_landed_cost_egp numeric, status text, receipt_date text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE import_sale_allocations (id bigserial PRIMARY KEY, tenant_id text, project_id text, shipment_id text, sale_id bigint, sale_item_id bigint, lot_id text, product_id bigint, quantity numeric, unit_sale_price_egp numeric, unit_cost_egp numeric, gross_margin_egp numeric, allocation_type text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, status text, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE sale_items (id bigint PRIMARY KEY, sale_id bigint, product_id bigint, qty numeric, line_total numeric, allocated_discount numeric, cost_price numeric);
+    CREATE TABLE sale_items (id bigint PRIMARY KEY, sale_id bigint, product_id bigint, qty numeric, line_total numeric, allocated_discount numeric, cost_price numeric, tenant_id text);
     CREATE TABLE return_documents (id bigint PRIMARY KEY, tenant_id text, return_type text, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE return_items (id bigint PRIMARY KEY, return_document_id bigint, product_id bigint, qty numeric, line_total numeric, cost_price numeric);
+    CREATE TABLE return_items (id bigint PRIMARY KEY, return_document_id bigint, product_id bigint, qty numeric, line_total numeric, cost_price numeric, tenant_id text);
     CREATE TABLE expenses (id bigserial PRIMARY KEY, tenant_id text, account_id text, title text, amount numeric, expense_date text, created_by bigint, note text, branch_id bigint, location_id bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE import_sourcing_trips (id text PRIMARY KEY DEFAULT ('trip-' || md5(random()::text)), tenant_id text, project_id text, actual_cost_egp numeric, start_date text, journal_entry_id bigint);
     CREATE TABLE import_late_expense_events (id bigserial PRIMARY KEY, tenant_id text, shipment_id text, title text, total_amount_egp numeric, inventory_amount_egp numeric, cogs_amount_egp numeric, journal_entry_id bigint, created_by bigint, created_at timestamptz DEFAULT NOW(), idempotency_key text, broker_expense_id text);
@@ -261,7 +261,7 @@ async function makeDb(): Promise<Kysely<Database>> {
       ('t1', 't1', 1, 500, 10, 'USD', 50, 'pi-1', 'FT-261109-0001', '2026-11-09');
     INSERT INTO products VALUES (1, 't1', 't1', 'Test import item 001', NULL, NULL, 10, 0, 90, 120, 0, 1, NULL, NULL, NULL, NOW());
     INSERT INTO sales VALUES (501, 't1', 'completed', '2026-11-09 00:30:00+00');
-    INSERT INTO sale_items VALUES (701, 501, 1, 10, 1200, 0, 90);
+    INSERT INTO sale_items VALUES (701, 501, 1, 10, 1200, 0, 90, 't1');
     INSERT INTO import_inventory_lots (id, tenant_id, lot_number, project_id, shipment_id, product_id, initial_quantity, remaining_quantity, unit_landed_cost_egp, status, receipt_date) VALUES
       ('lot-1', 't1', 'LOT-1', 'proj-1', 'sh-1', 1, 10, 0, 90, 'active', '2026-11-09');
     INSERT INTO import_sale_allocations (tenant_id, project_id, shipment_id, sale_id, sale_item_id, lot_id, product_id, quantity, unit_sale_price_egp, unit_cost_egp, allocation_type, created_at) VALUES

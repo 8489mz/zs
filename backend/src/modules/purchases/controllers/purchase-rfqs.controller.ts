@@ -1,10 +1,13 @@
 import { Controller, Get, Post, Delete, Param, Body, UseGuards, ParseIntPipe, Req } from '@nestjs/common';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
+import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
+import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { PurchaseRfqsService, CreateRfqDto, SubmitSupplierBidDto } from '../services/purchase-rfqs.service';
 
 @Controller(['api/purchases/rfqs', 'api/v1/purchases/rfqs'])
-@UseGuards(SessionAuthGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequirePermissions('purchases')
 export class PurchaseRfqsController {
   constructor(private readonly rfqsService: PurchaseRfqsService) {}
 
