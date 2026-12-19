@@ -86,7 +86,11 @@ async function main(): Promise<void> {
   try {
     await pg.exec(`
       CREATE TABLE users (id bigserial PRIMARY KEY, username text NOT NULL, phone text, password_hash text NOT NULL DEFAULT '', password_salt text NOT NULL DEFAULT '', role text NOT NULL, is_active boolean NOT NULL DEFAULT true, permissions_json text NOT NULL DEFAULT '[]', default_branch_id bigint, display_name text NOT NULL DEFAULT '', must_change_password boolean NOT NULL DEFAULT false, failed_login_count int NOT NULL DEFAULT 0, locked_until timestamptz, last_login_at timestamptz, tenant_id text NOT NULL, account_id text NOT NULL, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE tenants (id text PRIMARY KEY, plan_id text, status text);
+      CREATE TABLE tenants (id text PRIMARY KEY, plan_id text, status text, extra_features jsonb, activity_type text);
+      CREATE TABLE plan_features (plan_id text, feature_code text);
+      CREATE TABLE tenant_feature_overrides (tenant_id text, feature_code text, granted boolean, reason text);
+      CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, plan_id bigint, status text, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE saas_plans (id bigint PRIMARY KEY, feature_plan_id text, code text, max_users int, max_branches int, is_active boolean DEFAULT true);
       CREATE TABLE sessions (id text PRIMARY KEY, user_id bigint, tenant_id text);
       CREATE TABLE user_branches (tenant_id text, user_id bigint, branch_id bigint);
     `);
@@ -150,7 +154,7 @@ async function main(): Promise<void> {
       };
     }
 
-    await anyDb.insertInto('tenants').values({ id: TENANT, plan_id: null, status: 'active' }).execute();
+    await anyDb.insertInto('tenants').values({ id: TENANT, plan_id: 'plan_ultimate', status: 'active' }).execute();
     await anyDb.insertInto('tenants').values({ id: PLATFORM_TENANT, plan_id: null, status: 'active' }).execute();
     await seedUser(1, TENANT, 'manager', 'cashier', ['canManageUsers']);
     await seedUser(2, TENANT, 'clerk', 'cashier', []);

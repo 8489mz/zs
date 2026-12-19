@@ -27,6 +27,7 @@
     "src/modules/import-sales/services/import-treasury.service.ts": 1034,
     "src/modules/manufacturing/services/manufacturing.service.ts": 1102,
     "src/common/utils/location-stock-ledger.ts": 1074,
-    "src/modules/maritime-freight/maritime-customer-portal.service.ts": 1003
+    "src/modules/maritime-freight/maritime-customer-portal.service.ts": 1003,
+    "src/modules/accounting/accounting-posting.service.ts": 1010
   }
 }

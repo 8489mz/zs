@@ -88,7 +88,7 @@ async function main(): Promise<void> {
   try {
     await pg.exec(`
       CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, van_location_id bigint, vehicle_plate text, is_van_rep boolean DEFAULT false, is_active boolean DEFAULT true, branch_id bigint, rep_type text, permissions jsonb, metadata jsonb);
-      CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, code text, location_type text, is_active boolean DEFAULT true);
+      CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, code text, location_type text, is_active boolean DEFAULT true, branch_id bigint);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, default_stock_location_id bigint, is_active boolean DEFAULT true);
       CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, account_id text, plate_number text, model_name text, current_odometer numeric DEFAULT 0, license_expires_at timestamptz, status text, assigned_rep_id bigint, van_location_id bigint);
       CREATE TABLE fleet_vehicle_drivers (id bigserial PRIMARY KEY, tenant_id text, account_id text, vehicle_id bigint, rep_id bigint, shift_name text, is_active boolean DEFAULT true);

@@ -104,7 +104,7 @@ async function main(): Promise<void> {
     SET TIME ZONE 'UTC';
     CREATE TABLE settings (id int PRIMARY KEY, tenant_id text, key text, value text);
     CREATE TABLE currency_exchange_rates (id int PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
-    CREATE TABLE tenants (id text PRIMARY KEY, plan_id text, status text);
+    CREATE TABLE tenants (id text PRIMARY KEY, plan_id text, status text, extra_features jsonb, activity_type text);
     CREATE TABLE tenant_subscriptions (id int PRIMARY KEY, tenant_id text, plan_id int, status text, created_at timestamptz);
     CREATE TABLE saas_plans (id int PRIMARY KEY, max_users int, code text, name text, feature_plan_id text, is_active boolean);
     CREATE TABLE users (id int PRIMARY KEY, tenant_id text, username text, display_name text, phone text, role text, permissions_json text, default_branch_id int, is_active boolean, must_change_password boolean, failed_login_count int, locked_until timestamptz, last_login_at timestamptz);

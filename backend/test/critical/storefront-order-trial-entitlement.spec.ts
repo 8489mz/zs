@@ -122,6 +122,9 @@ function testTrialNeverRegrantsStructuralExclusions(): void {
 function makeFakeDb(tenant: Record<string, unknown>, settings: Array<{ key: string; value: string }>): any {
   const rowsByTable: Record<string, unknown[]> = {
     tenants: [tenant],
+    tenant_subscriptions: [
+      { tenant_id: tenant.id, status: 'active', ends_at: FUTURE, grace_ends_at: null, created_at: NOW },
+    ],
     settings,
     products: [],
     product_offers: [],
