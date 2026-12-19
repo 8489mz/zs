@@ -11,51 +11,59 @@ import { ApproveApprovalRequestDto, RejectApprovalRequestDto, UpdateApprovalRule
 // enforces rule-management (admin) and approver role/user per request, so
 // no single permission key can gate this without locking out approvers.
 @UseGuards(SessionAuthGuard, PermissionsGuard)
-@AllowAuthenticated()
 export class ApprovalWorkflowController {
   constructor(private readonly approvalService: ApprovalWorkflowService) {}
 
   @Get('rules')
+  @AllowAuthenticated()
   getRules(@Req() req: RequestWithAuth) {
     return this.approvalService.getRules(req.authContext!);
   }
 
   @Post('rules')
+  @AllowAuthenticated()
   createRule(@Body() dto: CreateApprovalRuleDto, @Req() req: RequestWithAuth) {
     return this.approvalService.createRule(dto, req.authContext!);
   }
 
   @Put('rules/:id')
+  @AllowAuthenticated()
   updateRule(@Param('id') id: string, @Body() dto: UpdateApprovalRuleDto, @Req() req: RequestWithAuth) {
     return this.approvalService.updateRule(id, dto, req.authContext!);
   }
 
   @Delete('rules/:id')
+  @AllowAuthenticated()
   deleteRule(@Param('id') id: string, @Req() req: RequestWithAuth) {
     return this.approvalService.deleteRule(id, req.authContext!);
   }
 
   @Get('requests')
+  @AllowAuthenticated()
   getRequests(@Query() query: ApprovalRequestFilter, @Req() req: RequestWithAuth) {
     return this.approvalService.getRequests(query, req.authContext!);
   }
 
   @Get('requests/pending-count')
+  @AllowAuthenticated()
   getPendingCount(@Req() req: RequestWithAuth) {
     return this.approvalService.getPendingCount(req.authContext!);
   }
 
   @Get('requests/:id')
+  @AllowAuthenticated()
   getRequestDetails(@Param('id') id: string, @Req() req: RequestWithAuth) {
     return this.approvalService.getRequestDetails(id, req.authContext!);
   }
 
   @Post('requests/:id/approve')
+  @AllowAuthenticated()
   approveRequest(@Param('id') id: string, @Body() body: ApproveApprovalRequestDto, @Req() req: RequestWithAuth) {
     return this.approvalService.approveRequest(id, body?.notes || '', req.authContext!);
   }
 
   @Post('requests/:id/reject')
+  @AllowAuthenticated()
   rejectRequest(@Param('id') id: string, @Body() body: RejectApprovalRequestDto, @Req() req: RequestWithAuth) {
     return this.approvalService.rejectRequest(id, body?.reason || '', req.authContext!);
   }

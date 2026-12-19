@@ -43,7 +43,9 @@ export function BiometricIntegrationModal({
   const [devices, setDevices] = useState<BiometricDeviceItem[]>([]);
   const [employeePins, setEmployeePins] = useState<EmployeePinItem[]>([]);
   const [pendingGroups, setPendingGroups] = useState<PendingBiometricGroup[]>([]);
-  const [admsPushPath, setAdmsPushPath] = useState('/api/hr/biometric/iclock/cdata');
+  // Tenant-paired push path comes from the server (Core Pack 3); empty until
+  // it loads so a stale un-paired path is never shown or copied to a device.
+  const [admsPushPath, setAdmsPushPath] = useState('');
 
   // File Import & User.dat decoder state
   const [selectedFileName, setSelectedFileName] = useState('');
@@ -394,6 +396,7 @@ export function BiometricIntegrationModal({
   };
 
   const fullCloudUrl = useMemo(() => {
+    if (!admsPushPath) return '';
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     return `${origin}${admsPushPath}`;
   }, [admsPushPath]);
