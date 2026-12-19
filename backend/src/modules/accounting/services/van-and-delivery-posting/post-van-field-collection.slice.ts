@@ -141,6 +141,7 @@ export class PostVanFieldCollectionSlice {
         partnerId: null,
         branchId,
         locationId,
+        controlAccountCustody: !electronic,
       },
       {
         accountId: receivableAccountId,

@@ -248,6 +248,7 @@ export class PostSaleEditService {
           partnerId: null,
           branchId: sale.branch_id ? Number(sale.branch_id) : null,
           locationId: sale.location_id ? Number(sale.location_id) : null,
+          controlAccountCustody: isCashOnVanTrip,
         },
         bookDigits,
       );
@@ -293,6 +294,7 @@ export class PostSaleEditService {
             partnerId: null,
             branchId: branchIdVal,
             locationId: locationIdVal,
+            controlAccountCustody: true,
           },
           bookDigits,
         );
@@ -322,6 +324,7 @@ export class PostSaleEditService {
               partnerId: null,
               branchId: branchIdVal,
               locationId: locationIdVal,
+              controlAccountCustody: true,
             },
             bookDigits,
           );

@@ -5,12 +5,11 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
-import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { isPlatformTenantId, requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AiCopilotService } from '../../ai-copilot/ai-copilot.service';
 import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
 import { checkTenantOperational } from '../../../core/auth/utils/portal-tenant-status';
 import { tenantHasFeature } from '../../../core/auth/services/plan-feature.service';
-import { isPlatformTenantId } from '../../../core/auth/utils/tenant-boundary';
 import { isDesktopRuntimeMode } from '../../../config/app-mode';
 
 export interface WhatsAppConfig {

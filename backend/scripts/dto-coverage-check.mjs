@@ -170,7 +170,7 @@ const PINNED_EXCLUSIONS = [
   },
   {
     file: 'src/modules/storefront/controllers/marketplace-sync.controller.ts',
-    line: 176,
+    line: 178,
     bucket: 'any',
     reason: 'POST marketplaces/webhook/:marketplace: provider payload, 4 marketplaces + raw-payload persist',
   },

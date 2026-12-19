@@ -44,8 +44,10 @@ async function buildHarness() {
     CREATE TABLE tenants (
       id text PRIMARY KEY,
       slug text,
-      business_name text
+      business_name text,
+      status text DEFAULT 'active', trial_ends_at timestamptz, plan_id text, extra_features jsonb DEFAULT '["ownerAlerts"]'::jsonb, activity_type text
     );
+    CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, ends_at timestamptz, grace_ends_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE settings (
       id bigserial PRIMARY KEY,
       tenant_id text NOT NULL,
@@ -165,6 +167,7 @@ async function buildHarness() {
     INSERT INTO tenants (id, slug, business_name) VALUES
       ('t1', 'branch-1', 'فرع المعادي'),
       ('t2', 'branch-2', 'فرع مدينة نصر');
+    INSERT INTO tenant_subscriptions (tenant_id, status, ends_at) VALUES ('t1', 'active', NOW() + INTERVAL '30 days'), ('t2', 'active', NOW() + INTERVAL '30 days');
     INSERT INTO settings (tenant_id, account_id, key, value) VALUES
       ('t1', 'a1', 'currency', '"EGP"'),
       ('t1', 'a1', 'timezone', '"Africa/Cairo"'),

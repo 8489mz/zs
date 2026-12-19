@@ -276,6 +276,7 @@ export class PostDeliveryRepSettlementSlice {
       partnerId: custodyPartner ? custodyPartner.partnerId : sale.customer_id ? Number(sale.customer_id) : null,
       branchId,
       locationId,
+      controlAccountCustody: Boolean(custodyPartner),
     });
 
     const repParams = { repId: opts?.repId ?? null, repName: opts?.repName, costCenterId: opts?.costCenterId };

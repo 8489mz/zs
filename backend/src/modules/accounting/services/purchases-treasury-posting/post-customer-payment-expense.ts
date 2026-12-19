@@ -366,6 +366,7 @@ export class PostCustomerPaymentExpenseService {
       partnerId: null,
       branchId,
       locationId,
+      controlAccountCustody: isCashOnVanTrip,
     });
     addBookLine({
       accountId: customerAccountId,

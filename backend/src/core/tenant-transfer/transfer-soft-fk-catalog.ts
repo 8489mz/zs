@@ -82,6 +82,7 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
   'supplier_bills.supplier_id': { mode: 'remap', targetTable: 'suppliers' },
   'supplier_bill_lines.bill_id': { mode: 'remap', targetTable: 'supplier_bills' },
   'supplier_bill_lines.chart_account_id': { mode: 'remap', targetTable: 'accounting_accounts' },
+  'treasury_transactions.chart_account_id': { mode: 'remap', targetTable: 'accounting_accounts' },
   'treasury_transactions.reference_id': { mode: 'polymorphic', handler: 'generic_reference_type' },
   'treasury_transactions.request_key': { mode: 'polymorphic', handler: 'treasury_request_key' },
   'treasury_transfers.request_key': { mode: 'exempt', reason: 'Client-generated transfer idempotency key' },

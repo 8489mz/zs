@@ -424,6 +424,7 @@ export class PostSalesReturnService {
             custodyReceivable && custodyPartner ? custodyPartner.partnerId : partner ? customerPartnerId : null,
           branchId,
           locationId,
+          controlAccountCustody: Boolean(custodyReceivable && custodyPartner),
         });
       }
     }

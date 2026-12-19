@@ -139,7 +139,7 @@
  *   gateway webhook above — the payload shape is the provider's and
  *   signature verification reads the raw body or concatenated
  *   provider fields):
- *   - marketplace-sync.controller.ts:176: POST marketplaces/webhook/
+ *   - marketplace-sync.controller.ts:178: POST marketplaces/webhook/
  *     :marketplace — 4 marketplaces (Amazon SP-API, Noon, Jumia,
  *     Trendyol), each with its own notification schema; the receive
  *     service persists the RAW payload first (a 400 validation
@@ -218,7 +218,7 @@ const PINNED_EXCLUSIONS: Array<{ file: string; line: number }> = [
   { file: 'src/modules/settings/controllers/tenant-transfer.controller.ts', line: 52 },
   { file: 'src/modules/settings/settings.controller.ts', line: 52 },
   { file: 'src/modules/tenant-subscription/tenant-subscription.controller.ts', line: 401 },
-  { file: 'src/modules/storefront/controllers/marketplace-sync.controller.ts', line: 176 },
+  { file: 'src/modules/storefront/controllers/marketplace-sync.controller.ts', line: 178 },
   { file: 'src/modules/storefront/storefront-public.controller.ts', line: 254 },
   { file: 'src/modules/storefront/storefront-public.controller.ts', line: 264 },
   { file: 'src/modules/storefront/storefront-public.controller.ts', line: 274 },

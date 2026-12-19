@@ -74,7 +74,7 @@ async function main(): Promise<void> {
   const anyDb = db as any;
   try {
     await pg.exec(`
-      CREATE TABLE tenants (id text PRIMARY KEY, slug text, custom_domain text, business_name text, status text, trial_ends_at timestamptz);
+      CREATE TABLE tenants (id text PRIMARY KEY, slug text, custom_domain text, business_name text, status text, trial_ends_at timestamptz, plan_id text, extra_features jsonb, activity_type text);
       CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, created_at timestamptz DEFAULT NOW(), ends_at timestamptz, grace_ends_at timestamptz, updated_at timestamptz DEFAULT NOW());
       CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, is_active boolean DEFAULT true, pin_hash text, pin_salt text, metadata jsonb NOT NULL DEFAULT '{}', branch_id bigint, rep_type text, permissions jsonb, is_van_rep boolean DEFAULT false);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text, latitude numeric, longitude numeric, geofence_radius_meters numeric);
@@ -93,14 +93,70 @@ async function main(): Promise<void> {
     await anyDb
       .insertInto('tenants')
       .values([
-        { id: T.active, slug: 'active', business_name: 'Active', status: 'active', trial_ends_at: null },
-        { id: T.suspended, slug: 'suspended', business_name: 'Suspended', status: 'suspended', trial_ends_at: null },
-        { id: T.expired, slug: 'expired', business_name: 'Expired', status: 'expired', trial_ends_at: null },
-        { id: T.trialExpired, slug: 'trial-exp', business_name: 'TrialExp', status: 'trial', trial_ends_at: past },
-        { id: T.trialOk, slug: 'trial-ok', business_name: 'TrialOk', status: 'trial', trial_ends_at: future },
-        { id: T.noSub, slug: 'nosub', business_name: 'NoSub', status: 'active', trial_ends_at: null },
-        { id: T.grace, slug: 'grace', business_name: 'Grace', status: 'active', trial_ends_at: null },
-        { id: T.platform, slug: 'zs', business_name: 'Platform', status: 'suspended', trial_ends_at: null },
+        {
+          id: T.active,
+          slug: 'active',
+          business_name: 'Active',
+          status: 'active',
+          trial_ends_at: null,
+          extra_features: JSON.stringify(['deliveryReps', 'hr', 'maritime_freight']),
+        },
+        {
+          id: T.suspended,
+          slug: 'suspended',
+          business_name: 'Suspended',
+          status: 'suspended',
+          trial_ends_at: null,
+          extra_features: JSON.stringify(['deliveryReps', 'hr', 'maritime_freight']),
+        },
+        {
+          id: T.expired,
+          slug: 'expired',
+          business_name: 'Expired',
+          status: 'expired',
+          trial_ends_at: null,
+          extra_features: JSON.stringify(['deliveryReps', 'hr', 'maritime_freight']),
+        },
+        {
+          id: T.trialExpired,
+          slug: 'trial-exp',
+          business_name: 'TrialExp',
+          status: 'trial',
+          trial_ends_at: past,
+          extra_features: JSON.stringify(['deliveryReps', 'hr', 'maritime_freight']),
+        },
+        {
+          id: T.trialOk,
+          slug: 'trial-ok',
+          business_name: 'TrialOk',
+          status: 'trial',
+          trial_ends_at: future,
+          extra_features: JSON.stringify(['deliveryReps', 'hr', 'maritime_freight']),
+        },
+        {
+          id: T.noSub,
+          slug: 'nosub',
+          business_name: 'NoSub',
+          status: 'active',
+          trial_ends_at: null,
+          extra_features: JSON.stringify(['deliveryReps', 'hr', 'maritime_freight']),
+        },
+        {
+          id: T.grace,
+          slug: 'grace',
+          business_name: 'Grace',
+          status: 'active',
+          trial_ends_at: null,
+          extra_features: JSON.stringify(['deliveryReps', 'hr', 'maritime_freight']),
+        },
+        {
+          id: T.platform,
+          slug: 'zs',
+          business_name: 'Platform',
+          status: 'suspended',
+          trial_ends_at: null,
+          extra_features: JSON.stringify(['deliveryReps', 'hr', 'maritime_freight']),
+        },
       ])
       .execute();
     await anyDb

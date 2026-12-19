@@ -357,6 +357,7 @@ export class PostVanFieldReturnSlice {
             partnerId: null,
             branchId,
             locationId,
+            controlAccountCustody: true,
           }
         : {
             accountId: receivableAccountId,

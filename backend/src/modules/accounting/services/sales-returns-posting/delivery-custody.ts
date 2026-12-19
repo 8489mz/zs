@@ -133,6 +133,7 @@ export class DeliveryCustodyService {
       partnerId: repId,
       branchId,
       locationId,
+      controlAccountCustody: true,
     });
     addBookLine({
       accountId: customerAccountId,

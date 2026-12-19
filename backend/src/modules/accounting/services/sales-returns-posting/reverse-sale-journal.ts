@@ -24,6 +24,24 @@ export class ReverseSaleJournalService {
     private readonly ensureTenantFoundation: (queryable: DbOrTx, auth: AuthContext) => Promise<void>,
   ) {}
 
+  /**
+   * A reversed 1130 leg whose original partner is 'none' (pooled van
+   * custody) or 'rep' (named delivery custody) is the custody leg
+   * clearing, so it carries the explicit custody opt-in; a reversed
+   * customer leg keeps naming its customer and needs no flag.
+   */
+  private controlAccountCustodyFlag(
+    line: { account_id: unknown; partner_type: unknown },
+    customerAccountId: number,
+  ): boolean {
+    const partnerType = String(line.partner_type || 'none');
+    return (
+      customerAccountId > 0 &&
+      Number(line.account_id) === customerAccountId &&
+      (partnerType === 'none' || partnerType === 'rep')
+    );
+  }
+
   async reverseSaleJournal(
     queryable: DbOrTx,
     saleId: number,
@@ -119,6 +137,7 @@ export class ReverseSaleJournalService {
       linesToReverse = sourceLines.filter((line) => !excludedIds.has(Number(line.account_id)));
     }
 
+    const customerAccountId = await this.resolveAccountWithFallback(queryable, scope.tenantId, null, '1130');
     const reversalLines: JournalLineDraft[] = linesToReverse
       .map((line) => ({
         accountId: Number(line.account_id),
@@ -130,6 +149,7 @@ export class ReverseSaleJournalService {
         partnerId: line.partner_id ? Number(line.partner_id) : null,
         branchId: line.branch_id ? Number(line.branch_id) : null,
         locationId: line.location_id ? Number(line.location_id) : null,
+        controlAccountCustody: this.controlAccountCustodyFlag(line, customerAccountId),
       }))
       .filter((line) => line.debit > 0 || line.credit > 0);
 
@@ -235,6 +255,7 @@ export class ReverseSaleJournalService {
           partnerId: line.partner_id ? Number(line.partner_id) : null,
           branchId: line.branch_id ? Number(line.branch_id) : null,
           locationId: line.location_id ? Number(line.location_id) : null,
+          controlAccountCustody: this.controlAccountCustodyFlag(line, customerAccountId),
         });
       }
     }
@@ -280,6 +301,7 @@ export class ReverseSaleJournalService {
           partnerId: line.partner_id ? Number(line.partner_id) : null,
           branchId: line.branch_id ? Number(line.branch_id) : null,
           locationId: line.location_id ? Number(line.location_id) : null,
+          controlAccountCustody: this.controlAccountCustodyFlag(line, customerAccountId),
         });
       }
     }
@@ -434,6 +456,7 @@ export class ReverseSaleJournalService {
     // Full mirror, exactly as reverseSaleJournal(): no isPreparedWaste
     // exclusion here. A remediation reversal must reverse COGS and
     // inventory as well, otherwise those accounts stay double-counted.
+    const customerAccountId = await this.resolveAccountWithFallback(queryable, scope.tenantId, null, '1130');
     const reversalLines: JournalLineDraft[] = sourceLines
       .map((line) => ({
         accountId: Number(line.account_id),
@@ -445,6 +468,7 @@ export class ReverseSaleJournalService {
         partnerId: line.partner_id ? Number(line.partner_id) : null,
         branchId: line.branch_id ? Number(line.branch_id) : null,
         locationId: line.location_id ? Number(line.location_id) : null,
+        controlAccountCustody: this.controlAccountCustodyFlag(line, customerAccountId),
       }))
       .filter((line) => line.debit > 0 || line.credit > 0);
 

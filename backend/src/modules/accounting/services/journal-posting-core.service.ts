@@ -241,6 +241,7 @@ export class JournalPostingCoreService {
         && line.branchId === next.branchId
         && line.locationId === next.locationId
         && (line.costCenterId ?? null) === (next.costCenterId ?? null)
+        && Boolean(line.controlAccountCustody) === Boolean(next.controlAccountCustody)
         && (line.debit > 0) === (debit > 0)
         && line.description === next.description,
     );
@@ -428,10 +429,16 @@ export class JournalPostingCoreService {
     // must name its customer. A partnerType 'none' (or mismatched)
     // control line moves the GL with no subledger owner, which is
     // exactly how 2110/1130 drift from sum(supplier/customer
-    // balances). The one documented exemption is the broker-
-    // capitalisation receipt leg (partner-subledger.ts): an
-    // unflagged 1130 fallback relieved partner-less on import
-    // receipt journals, whose counterparty is the advance book.
+    // balances). Documented exemptions: the broker-capitalisation
+    // receipt leg (partner-subledger.ts), an unflagged 1130 fallback
+    // relieved partner-less on import receipt journals whose
+    // counterparty is the advance book; and an explicitly flagged
+    // rep/delivery custody leg (controlAccountCustody) on 1130 —
+    // pooled van custody is partnerType 'none' by design and clears
+    // at trip settlement, named delivery custody is partnerType
+    // 'rep'. The flag never exempts 2110, and an unflagged
+    // partner-less 1130 leg (e.g. an anonymous customer-payment
+    // credit) still fails closed.
     const accountCodeById = new Map(
       lockedAccounts.map((account: { id: unknown; code: unknown }) => [Number(account.id), String(account.code)]),
     );
@@ -443,6 +450,14 @@ export class JournalPostingCoreService {
         (params.sourceType === 'import_inventory_receipt' ||
           params.sourceType === 'import_inventory_receipt_reversal') &&
         (!line.partnerId || line.partnerType === 'none')
+      ) {
+        continue;
+      }
+      if (
+        code === '1130' &&
+        line.controlAccountCustody &&
+        ((line.partnerType === 'none' && !line.partnerId) ||
+          (line.partnerType === 'rep' && Number(line.partnerId) > 0))
       ) {
         continue;
       }
@@ -468,7 +483,7 @@ export class JournalPostingCoreService {
       exemptSource:
         fiscalTransitionSource ||
         Boolean(params.reversalOfEntryId) ||
-        ['cashier_shift_variance', 'cashier_shift_variance_adj', 'cashier_shift_safe_sweep'].includes(params.sourceType),
+        ['cashier_shift_variance', 'cashier_shift_variance_adj', 'cashier_shift_safe_sweep', 'sales_return'].includes(params.sourceType),
       logger: this.logger,
     });
 

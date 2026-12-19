@@ -162,6 +162,7 @@ export class PostVanTripSettlementSlice {
         partnerId: null,
         branchId,
         locationId,
+        controlAccountCustody: true,
       });
     }
 

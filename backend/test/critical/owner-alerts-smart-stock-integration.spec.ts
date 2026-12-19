@@ -52,7 +52,8 @@ async function buildHarness() {
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
 
   await pg.exec(`
-    CREATE TABLE tenants (id text PRIMARY KEY, slug text, business_name text);
+    CREATE TABLE tenants (id text PRIMARY KEY, slug text, business_name text, status text DEFAULT 'active', trial_ends_at timestamptz, plan_id text, extra_features jsonb DEFAULT '["ownerAlerts"]'::jsonb, activity_type text);
+    CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, ends_at timestamptz, grace_ends_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE currency_exchange_rates (
       id bigserial PRIMARY KEY, tenant_id text NOT NULL, currency_code text NOT NULL,
       exchange_rate numeric(18,6) NOT NULL DEFAULT 1, is_base boolean NOT NULL DEFAULT FALSE
@@ -190,6 +191,7 @@ async function buildHarness() {
 
   await pg.exec(`
     INSERT INTO tenants (id, slug, business_name) VALUES ('t1', 'main', 'سوبر ماركت النور');
+    INSERT INTO tenant_subscriptions (tenant_id, status, ends_at) VALUES ('t1', 'active', NOW() + INTERVAL '30 days');
     INSERT INTO settings (tenant_id, account_id, key, value) VALUES
       ('t1', 'a1', 'currency', '"EGP"'),
       ('t1', 'a1', 'timezone', '"Africa/Cairo"');
@@ -465,6 +467,7 @@ async function main() {
     //    - Manual Telegram button `📦 نواقص المخزن` returns clean explanatory Arabic message!
     await h.pg.exec(`
       INSERT INTO tenants (id, slug, business_name) VALUES ('t_neg', 'neg', 'بقالة البيع بالسالب');
+    INSERT INTO tenant_subscriptions (tenant_id, status, ends_at) VALUES ('t_neg', 'active', NOW() + INTERVAL '30 days');
       INSERT INTO settings (tenant_id, account_id, key, value) VALUES
         ('t_neg', 'a_neg', 'currency', '"EGP"'),
         ('t_neg', 'a_neg', 'timezone', '"Africa/Cairo"'),
@@ -565,6 +568,7 @@ async function main() {
     // 7. Partial inventory tenant (`t_partial`) with real indexed `stock_movements` query
     await h.pg.exec(`
       INSERT INTO tenants (id, slug, business_name) VALUES ('t_partial', 'partial', 'متجر جرد جزئي');
+    INSERT INTO tenant_subscriptions (tenant_id, status, ends_at) VALUES ('t_partial', 'active', NOW() + INTERVAL '30 days');
       INSERT INTO settings (tenant_id, account_id, key, value) VALUES ('t_partial', 'a_p', 'currency', '"EGP"');
       INSERT INTO branches (id, tenant_id, account_id, name, default_stock_location_id) VALUES (30, 't_partial', 'a_p', 'الفرع', 310);
       INSERT INTO stock_locations (id, tenant_id, account_id, name, branch_id, location_type) VALUES (310, 't_partial', 'a_p', 'المحل', 30, 'branch_stock');

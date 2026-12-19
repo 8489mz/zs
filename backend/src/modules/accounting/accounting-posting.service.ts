@@ -42,6 +42,16 @@ export type JournalLineDraft = {
   branchId: number | null;
   locationId: number | null;
   costCenterId?: number | null;
+  /**
+   * Explicit opt-in for a rep/delivery custody leg on the customer
+   * control account 1130: pooled van custody carries partnerType
+   * 'none' (cleared at trip settlement) and named delivery custody
+   * carries partnerType 'rep', neither of which names a customer.
+   * The journal core allows such a 1130 leg ONLY when this flag is
+   * set; it never exempts 2110 and never exempts an anonymous
+   * customer-receivable leg. Ordinary receivable legs must not set it.
+   */
+  controlAccountCustody?: boolean;
 };
 
 export type DomainJournalLineDraft = Omit<JournalLineDraft, 'branchId' | 'locationId'> & {

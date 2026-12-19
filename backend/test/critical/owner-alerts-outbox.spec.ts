@@ -34,8 +34,16 @@ async function buildHarness() {
       slug text,
       business_name text,
       currency_code text DEFAULT 'EGP',
-      timezone text DEFAULT 'Africa/Cairo'
+      timezone text DEFAULT 'Africa/Cairo',
+      status text DEFAULT 'active',
+      trial_ends_at timestamptz,
+      plan_id text,
+      extra_features jsonb DEFAULT '["ownerAlerts"]'::jsonb,
+      activity_type text
     );
+    CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, ends_at timestamptz, grace_ends_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE plan_features (plan_id text, feature_code text);
+    CREATE TABLE tenant_feature_overrides (tenant_id text, feature_code text, granted boolean);
     CREATE TABLE settings (
       id bigserial PRIMARY KEY,
       tenant_id text NOT NULL,
@@ -75,6 +83,7 @@ async function buildHarness() {
     VALUES
       ('t1', 'shop-one', 'متجر الاختبار', 'EGP', 'Africa/Cairo'),
       ('t2', 'shop-two', 'متجر فارغ', 'EGP', 'Africa/Cairo');
+    INSERT INTO tenant_subscriptions (tenant_id, status, ends_at) VALUES ('t1', 'active', NOW() + INTERVAL '30 days'), ('t2', 'active', NOW() + INTERVAL '30 days');
 
     INSERT INTO settings (tenant_id, account_id, key, value)
     VALUES

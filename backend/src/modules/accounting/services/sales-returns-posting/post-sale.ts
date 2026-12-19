@@ -329,6 +329,7 @@ export class PostSaleService {
         partnerId: null,
         branchId: sale.branch_id ? Number(sale.branch_id) : null,
         locationId: sale.location_id ? Number(sale.location_id) : null,
+        controlAccountCustody: isCashOnVanTrip,
       });
     }
 
@@ -368,6 +369,7 @@ export class PostSaleService {
           partnerId: null,
           branchId: branchIdVal,
           locationId: locationIdVal,
+          controlAccountCustody: true,
         });
       } else if (isVanSale && paymentType === 'split') {
         const creditLedgerRow = await queryable
@@ -393,6 +395,7 @@ export class PostSaleService {
             partnerId: null,
             branchId: branchIdVal,
             locationId: locationIdVal,
+            controlAccountCustody: true,
           });
         }
         if (creditPortion > 0) {
