@@ -389,7 +389,7 @@ class SourceScanner {
     if (ts.isTemplateExpression(node)) {
       text = node.head.text;
       for (const span of node.templateSpans) {
-        text += `\u0001${placeholders.length}\u0002${span.literal.text}`;
+        text += `\uE000${placeholders.length}\uE001${span.literal.text}`;
         placeholders.push(span.expression);
       }
     } else {
@@ -427,7 +427,7 @@ class SourceScanner {
       const columns = match[1];
       if (columns === undefined || /(?<![\w$])balance(?![\w$])/i.test(columns)) this.counts.balance += 1;
     }
-    for (const match of text.matchAll(/\b(insert\s+into|delete\s+from|update)\s+\u0001(\d+)\u0002([^;]*)/gi)) {
+    for (const match of text.matchAll(/\b(insert\s+into|delete\s+from|update)\s+\uE000(\d+)\uE001([^;]*)/gi)) {
       const verb = match[1].toLowerCase().startsWith('insert')
         ? 'insert'
         : match[1].toLowerCase().startsWith('delete')

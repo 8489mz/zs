@@ -134,7 +134,10 @@ async function main() {
       ],
     };
 
-    const purchaseRes = await client.post('/api/purchases', purchasePayload, 201);
+    const purchaseRes = await client.post('/api/purchases', purchasePayload, 201, {
+      // POST /api/purchases requires a stable idempotency key (Axis D).
+      'x-idempotency-key': `e2e-multi-loc-purchase-${suffix}`,
+    });
     console.log('Purchase response:', JSON.stringify(purchaseRes));
     purchaseId = purchaseRes.id || purchaseRes.purchase?.id || purchaseRes.purchaseOrder?.id;
     assert.ok(purchaseId, 'Purchase was not created');
