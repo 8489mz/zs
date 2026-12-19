@@ -15,9 +15,9 @@ import type { LockedAccountingAccount } from './canonical-lock-order';
  * `accounting_settings.enforce_treasury_overdraft_guard` decides block
  * vs warn/log: migration 0368 defaults it TRUE for new tenants and
  * FALSE (warn/log) for tenants that already existed, so a live tenant
- * is never silently trapped by a guard it never opted into. A missing
- * settings row/column (pre-migration schema) defaults to enforcing,
- * matching the column DEFAULT.
+ * is never silently trapped by a guard it never opted into. Only an
+ * explicit TRUE enforces: a missing settings row/column (pre-migration
+ * schema, legacy fixture) warns/logs instead of trapping the tenant.
  *
  * Exempt sources (fiscal transitions, reversal journals, shift
  * variance / safe-sweep) record cash that is already gone or close the
@@ -71,7 +71,7 @@ export async function assertCashBankSufficientUnderLock(
     ORDER BY s.id ASC
     LIMIT 1
   `.execute(queryable);
-  const enforceGuard = guardRow.rows[0]?.enforce !== 'false';
+  const enforceGuard = guardRow.rows[0]?.enforce === 'true';
 
   for (const accountId of creditedCashBankIds) {
     const account = cashBankById.get(accountId)!;
