@@ -92,8 +92,10 @@ class FakeDb {
   // must use that same zone.
   const businessTimezone = process.env.BUSINESS_TIMEZONE || 'Africa/Cairo';
 
-  const today = new Date();
-  today.setUTCHours(10, 0, 0, 0);
+  // Anchor the fixture to the BUSINESS-timezone today at midday UTC:
+  // between 22:00-24:00 UTC the UTC date lags the Africa/Cairo date,
+  // and a UTC-anchored "today" lands in yesterday's trend bucket.
+  const today = new Date(`${dateKey(new Date(), businessTimezone)}T10:00:00.000Z`);
   const oneDayAgo = new Date(today);
   oneDayAgo.setUTCDate(oneDayAgo.getUTCDate() - 1);
   const thirtyFiveDaysAgo = new Date(today);
