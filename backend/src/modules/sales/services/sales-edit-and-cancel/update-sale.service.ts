@@ -1133,6 +1133,10 @@ export class UpdateSaleService {
             note: `Sale edit S-${saleId}`,
             createdBy: auth.userId,
             moneyDigits,
+            // INV-CORE5-SALE-MOVEMENT-BASE-UNIT-COST: base-unit cost on
+            // the base-unit movement, same value the WAC accumulation
+            // below already uses; omitted when no valid frozen cost.
+            ...(newFrozenCosts.hasValidCost ? { unitCost: newFrozenCosts.parentBaseUnitCost } : {}),
           });
           if (newFrozenCosts.hasValidCost) recordWacMovementAccumulation(deductedWacByProduct, Number(item.productId), alloc.qty, newFrozenCosts.parentBaseUnitCost, deductMove.globalAfter);
 

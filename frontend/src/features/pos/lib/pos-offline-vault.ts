@@ -59,7 +59,6 @@ export interface OfflineProvisionalShift {
   terminalCode: string;
   openedAt: string;
   note: string;
-  password?: string;
   status: 'pending_sync' | 'syncing' | 'synced' | 'failed';
   error?: string;
 }
@@ -452,7 +451,9 @@ export function createOfflineProvisionalShift(params: {
     terminalCode: params.terminalCode,
     openedAt: new Date().toISOString(),
     note: String(params.note || '').trim(),
-    ...(params.password ? { password: params.password } : {}),
+    // INV-CORE5-SHARED-DEVICE-ISOLATION: the shift password is never
+    // persisted (localStorage or IndexedDB). It confirmed the open at
+    // the counter; the sync runs under the authenticated session.
     status: 'pending_sync',
   };
 

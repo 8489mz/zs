@@ -501,8 +501,10 @@ async function main(): Promise<void> {
       'configured rate resolved through the canonical engine',
     );
     assert.ok(
-      body.includes('computeInvoiceTotals(subtotalSale, discountSale, vanTaxRate, false, 0, 0, 0)'),
-      'shared totals on the net base, tax added on top',
+      body.includes(
+        'computeInvoiceTotals(subtotalSale, discountSale, vanTaxRate, vanPricesIncludeTax, 0, 0, 0, bookDigits)',
+      ),
+      'shared totals on the net base at book digits, tenant taxMode decides inclusive vs on top',
     );
     assert.ok(body.includes('tax_rate: vanTaxRate'), 'stored tax_rate comes from the resolved rate');
     assert.ok(body.includes('tax_amount: vanTaxAmount'), 'stored tax_amount comes from the shared totals');

@@ -514,16 +514,29 @@ export class ForexRevaluationService {
         await trx.insertInto('forex_revaluation_lines').values(lineRows).execute();
       }
 
-      // Update the currency rate in currency_exchange_rates to the new closing rate
-      await trx
-        .updateTable('currency_exchange_rates')
-        .set({
-          exchange_rate: dto.closingRate,
-          updated_at: sql`NOW()`,
-        })
-        .where('tenant_id', '=', tenantId)
-        .where('currency_code', '=', dto.currencyCode)
-        .execute();
+      // INV-CORE5-FX-REVALUATION-LIVE-RATE: a backdated revaluation
+      // must never overwrite the live exchange rate with a historical
+      // closing rate — every later document would convert at last
+      // period's rate. Only a revaluation dated today (tenant clock)
+      // or later moves the live rate.
+      const tenantTz = await getTenantTimezone(trx, tenantId);
+      const tenantToday = new Intl.DateTimeFormat('en-CA', {
+        timeZone: tenantTz,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+      if (dto.periodDate >= tenantToday) {
+        await trx
+          .updateTable('currency_exchange_rates')
+          .set({
+            exchange_rate: dto.closingRate,
+            updated_at: sql`NOW()`,
+          })
+          .where('tenant_id', '=', tenantId)
+          .where('currency_code', '=', dto.currencyCode)
+          .execute();
+      }
 
       return {
         ok: true,

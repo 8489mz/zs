@@ -1,5 +1,6 @@
 import { AppError } from '../../../common/errors/app-error';
 import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { exclusiveTax, stripInclusiveTax } from '../../../common/utils/tax-engine';
 
 /**
  * Unified document-tax engine — tax unification, package 1 (ZATCA first).
@@ -97,11 +98,10 @@ export function buildDocumentTax(input: {
         throw invalid('Document tax line discount exceeds line total', 'DOCUMENT_TAX_LINE_INVALID');
       }
       if (input.pricesIncludeTax) {
-        base = gross / (1 + rate / 100);
-        tax = gross - base;
+        ({ base, tax } = stripInclusiveTax(gross, rate, digits));
       } else {
         base = gross;
-        tax = (base * rate) / 100;
+        tax = exclusiveTax(base, rate, digits);
       }
     }
 

@@ -38,6 +38,14 @@ export class PurchaseOrderItemDto {
   @IsString()
   unitName?: string;
 
+  // Core Pack 5: sold-unit -> base-unit factor stored on the PO line
+  // (migration 0370); absent reads as the base piece.
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.001)
+  unitMultiplier?: number;
+
   @Type(() => Number)
   @IsNumber()
   quantity!: number;

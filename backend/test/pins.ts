@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-CANONICAL-LOCK-ORDER';
+export const GUARD_TAIL_INV = 'INV-CORE5-FX-REVALUATION-LIVE-RATE';
 
 export const PINNED_BACKEND_TOTAL = 749;
 export const PINNED_FRONTEND_TOTAL = 106;
@@ -32,5 +32,5 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * tail (last) migration name equal these literals. Adding a migration
  * = bump both here in the same package.
  */
-export const MIGRATION_COUNT = 468;
-export const MIGRATION_TAIL = '2040000000369_saas_entitlement_backfill';
+export const MIGRATION_COUNT = 469;
+export const MIGRATION_TAIL = '2040000000370_core_pack5_uom_multiplier_columns';

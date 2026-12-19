@@ -207,7 +207,6 @@ async function syncPendingProvisionalShifts(): Promise<'ok' | 'auth_required' | 
           branchId: shift.branchId,
           locationId: shift.locationId,
           note: shift.note ? `${shift.note} | [وردية أوفلاين: ${shift.docNo}]` : `[وردية أوفلاين: ${shift.docNo}]`,
-          password: shift.password || undefined,
           terminalCode: shift.terminalCode,
           offlineOpenedAt: shift.openedAt,
         },

@@ -552,8 +552,17 @@ export class InsertSaleAndStockService {
           movementType: 'sale',
           referenceType: 'sale',
           referenceId: id,
-          // INV-SALE-MOVEMENT-UNIT-COST: frozen line cost, same value as sale_items.cost_price
-          unitCost: item.costPrice,
+          // INV-CORE5-SALE-MOVEMENT-BASE-UNIT-COST: the movement delta
+          // is in BASE units (alloc.qty from requiredQty = qty x
+          // multiplier) while item.costPrice is per SOLD unit (base cost
+          // x multiplier, the sale_items COGS basis). Storing the sold-
+          // unit cost on a base-unit movement valued a carton line at
+          // multiplier-squared (12 cartons x 12 = 144 pieces at carton
+          // cost). The movement carries the base-unit cost, exactly as
+          // the sale-return path already divides by the multiplier.
+          unitCost: Number(
+            (Number(item.costPrice || 0) / Math.max(0.0001, Number(item.unitMultiplier || 1))).toFixed(6),
+          ),
           reason: 'sale',
           note: `Sale S-${id}`,
           createdBy: auth.userId,

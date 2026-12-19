@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { clearDashboardOverviewCache } from './dashboard-overview-cache';
+import { purgeUserScopedClientState } from './user-scoped-state';
 
 export async function clearQueryClientData(queryClient: QueryClient) {
   try {
@@ -17,6 +18,11 @@ export async function clearQueryClientData(queryClient: QueryClient) {
 
 export async function resetAuthenticatedClient(queryClient: QueryClient, clearSession: () => void) {
   await clearQueryClientData(queryClient);
+  // INV-CORE5-SHARED-DEVICE-ISOLATION: purge the previous user's
+  // local/session state on every auth switch (logout, impersonation,
+  // tenant switch), preserving unsynced offline money evidence and
+  // the session fallback keys below.
+  purgeUserScopedClientState({ preserveUnsyncedOutbox: true });
   // NOTE: the local session fallback is deliberately NOT cleared here —
   // impersonation writes the new session id before calling this reset.
   clearSession();

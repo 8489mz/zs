@@ -192,7 +192,7 @@ export class GoodsReceiptBillService {
       }
       const poItems = await trx
         .selectFrom('purchase_order_items')
-        .select(['id', 'product_id', 'product_name', 'unit_name', 'unit_cost'])
+        .select(['id', 'product_id', 'product_name', 'unit_name', 'unit_cost', 'unit_multiplier', 'tax_rate'])
         .where('tenant_id', '=', scope.tenantId)
         .where('purchase_order_id', '=', dto.purchaseOrderId)
         .execute();
@@ -299,6 +299,11 @@ export class GoodsReceiptBillService {
         throw new UnprocessableEntityException('قيمة الفاتورة أو الضريبة غير صالحة');
       }
       const total = roundMoney(subtotal + taxAmount, moneyDigits);
+      // INV-CORE5-GRN-BILL-TAX-RATE: the bill stored tax_rate 0 while
+      // carrying a real tax_amount, so the VAT declaration read a 0%
+      // purchase. Derive the effective rate from the posted amounts
+      // (the DTO carries the amount, not a rate) at 4dp.
+      const billTaxRate = subtotal > 0 ? Number(((taxAmount / subtotal) * 100).toFixed(4)) : 0;
       const firstHeader = headers[0];
       const inserted = await trx
         .insertInto('purchases')
@@ -308,7 +313,7 @@ export class GoodsReceiptBillService {
           payment_type: 'credit',
           subtotal,
           discount: 0,
-          tax_rate: 0,
+          tax_rate: billTaxRate,
           tax_amount: taxAmount,
           prices_include_tax: false,
           total,
@@ -365,7 +370,10 @@ export class GoodsReceiptBillService {
             unit_cost: line.unitCost,
             line_total: line.lineTotal,
             unit_name: line.poItem.unit_name || 'قطعة',
-            unit_multiplier: 1,
+            // INV-CORE5-GRN-BILL-UNIT-MULTIPLIER: carry the PO line's
+            // verified multiplier; hardcoding 1 understated base qty
+            // for carton purchases on every downstream stock formula.
+            unit_multiplier: Number(line.poItem.unit_multiplier || 1),
             category_id: null,
             location_id: Number(
               headers.find((header) => Number(header.id) === Number(line.receipt.grn_id))!.location_id,

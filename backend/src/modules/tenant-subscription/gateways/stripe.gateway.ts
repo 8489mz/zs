@@ -6,6 +6,7 @@ import {
   PaymentInitiateResult,
   WebhookValidationResult,
 } from './payment-gateway.interface';
+import { toGatewayMinorUnits } from '../../../common/utils/gateway-amount.engine';
 
 function subscriptionPageUrl(): string {
   const base = String(process.env.APP_PUBLIC_URL || '')
@@ -36,7 +37,7 @@ export class StripeGatewayService implements IPaymentGateway {
           'payment_method_types[0]': 'card',
           'line_items[0][price_data][currency]': (input.currency || 'USD').toLowerCase(),
           'line_items[0][price_data][product_data][name]': `Z-Systems Subscription: ${input.planName}`,
-          'line_items[0][price_data][unit_amount]': String(Math.round(input.amount * 100)),
+          'line_items[0][price_data][unit_amount]': String(toGatewayMinorUnits(input.amount, input.currency || 'USD')),
           'line_items[0][quantity]': '1',
           mode: 'payment',
           // The default used to be app.z-systems.cloud, which is not our domain: a merchant paying

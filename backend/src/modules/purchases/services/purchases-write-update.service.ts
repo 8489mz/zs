@@ -435,6 +435,10 @@ export class PurchasesWriteUpdateService {
         discount,
         Number(payload.taxRate || 0),
         Boolean(payload.pricesIncludeTax),
+        0,
+        0,
+        0,
+        moneyDigits,
       );
       const paymentType = payload.paymentType === 'credit' ? 'credit' : 'cash';
 

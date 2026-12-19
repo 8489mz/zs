@@ -267,6 +267,10 @@ export class PurchaseOrdersService {
             quantity: item.quantity,
             received_quantity: 0,
             unit_cost: item.unitCost,
+            unit_multiplier:
+              Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0
+                ? Number(item.unitMultiplier)
+                : 1,
             tax_rate: item.taxRate || 0,
             discount: item.discount || 0,
             total: totals.lineTotals[index],
@@ -418,6 +422,10 @@ export class PurchaseOrdersService {
               quantity: item.quantity,
               received_quantity: 0,
               unit_cost: item.unitCost,
+              unit_multiplier:
+                Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0
+                  ? Number(item.unitMultiplier)
+                  : 1,
               tax_rate: item.taxRate || 0,
               discount: item.discount || 0,
               total: totals.lineTotals[index],

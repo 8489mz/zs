@@ -1757,6 +1757,8 @@ export interface GoodsReceiptLineTable {
   batch_number: string | null;
   expiry_date: Date | string | null;
   manufacturing_date: Date | string | null;
+  // Migration 2040000000370 (Core Pack 5): sold-unit -> base-unit factor.
+  unit_multiplier?: ColumnType<number | string, number | string | undefined, number | string | undefined>;
   unit_cost: number | string;
   allocated_landed_cost: number | string;
   landed_unit_cost: number | string | null;
@@ -3812,6 +3814,8 @@ export interface PurchaseOrderItemTable {
   total: ColumnType<number | string, number | string | undefined, number | string | undefined>;
   notes: string | null;
   created_at: ColumnType<Date, string | Date | undefined, never>;
+  // Migration 2040000000370 (Core Pack 5): sold-unit -> base-unit factor.
+  unit_multiplier?: ColumnType<number | string, number | string | undefined, number | string | undefined>;
 }
 
 export interface ManufacturingUnbuildOrderTable {

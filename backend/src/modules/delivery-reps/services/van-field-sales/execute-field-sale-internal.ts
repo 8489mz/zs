@@ -1115,9 +1115,10 @@ export class ExecuteFieldSaleInternalSlice {
         .selectFrom('settings')
         .select(['key', 'value'])
         .where('tenant_id', '=', tenantId)
-        .where('key', 'in', ['taxRate', 'tax_rate'])
+        .where('key', 'in', ['taxRate', 'tax_rate', 'taxMode'])
         .execute();
       let configuredTaxRate: unknown;
+      let vanPricesIncludeTax = false;
       for (const row of taxSettingRows) {
         const rawValue = (row).value;
         let parsedValue: unknown = rawValue;
@@ -1126,14 +1127,22 @@ export class ExecuteFieldSaleInternalSlice {
         } catch {
           parsedValue = rawValue;
         }
+        if ((row).key === 'taxMode') {
+          // INV-CORE5-VAN-INCLUSIVE-TAX: the tenant's taxMode setting
+          // governs van prices exactly as it governs POS. The old
+          // hardcoded exclusive mode added tax on top of already
+          // tax-inclusive shelf prices for inclusive tenants.
+          vanPricesIncludeTax = parsedValue === 'inclusive' || parsedValue === true;
+          continue;
+        }
         if ((row).key === 'taxRate') {
           configuredTaxRate = parsedValue;
-          break;
+          continue;
         }
         if (configuredTaxRate === undefined) configuredTaxRate = parsedValue;
       }
       const vanTaxRate = resolveSaleTaxRate(configuredTaxRate, configuredTaxRate);
-      const vanTotals = computeInvoiceTotals(subtotalSale, discountSale, vanTaxRate, false, 0, 0, 0);
+      const vanTotals = computeInvoiceTotals(subtotalSale, discountSale, vanTaxRate, vanPricesIncludeTax, 0, 0, 0, bookDigits);
       const vanTaxAmount = toBookMoney(vanTotals.taxAmount);
       totalSale = toBookMoney(vanTotals.total);
       if (isCash) cashPaid = totalSale;
@@ -1151,7 +1160,7 @@ export class ExecuteFieldSaleInternalSlice {
           lines: saleItemRecords.map((it) => ({ lineTotal: Number(it.line_total || 0), qty: Number(it.qty || 0) })),
           invoiceDiscount: discountSale,
           invoiceTax: vanTaxAmount,
-          pricesIncludeTax: false,
+          pricesIncludeTax: vanPricesIncludeTax,
           digits: bookDigits,
         })
         : [];
@@ -1174,7 +1183,7 @@ export class ExecuteFieldSaleInternalSlice {
           // whereas verified Card/Bank/InstaPay payments settle directly to Bank via sale_payments.
           paid_amount: (isCard || isInstapay) ? totalSale : 0,
           store_credit_used: 0,
-          prices_include_tax: false,
+          prices_include_tax: vanPricesIncludeTax,
           status: 'posted',
           payment_type: payload.paymentMethod,
           payment_channel: isCash ? 'cash' : (isCard ? 'card' : (isInstapay ? (payload.paymentMethod === 'vodafone_cash' ? 'vodafone_cash' : 'bank_transfer') : (isCredit ? 'credit' : 'mixed'))),

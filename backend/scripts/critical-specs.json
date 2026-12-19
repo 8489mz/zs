@@ -557,6 +557,7 @@
     "test/critical/tenant-quota-concurrency.spec.ts",
     "test/critical/tenant-lifecycle-cleanup.spec.ts",
     "test/critical/subledger-gl-coupling-core4-a1.spec.ts",
-    "test/critical/core-pack4-axis2-treasury-overdraft.spec.ts"
+    "test/critical/core-pack4-axis2-treasury-overdraft.spec.ts",
+    "test/critical/core-pack5-money-tax-uom.spec.ts"
   ]
 }

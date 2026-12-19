@@ -349,6 +349,7 @@ export class ComputeTotalsAndGatesService {
               normalized.deliveryFee,
               normalized.serviceCharge,
               Number(normalized.tipAmount || 0),
+              moneyDigits,
             ),
             moneyDigits,
           ).total;
@@ -364,17 +365,26 @@ export class ComputeTotalsAndGatesService {
       }
     }
     let { taxAmount: itemOnlyTaxAmount } = roundSaleInvoiceTotals(
-      computeInvoiceTotals(subtotal, effectiveDiscount, normalized.taxRate, normalized.pricesIncludeTax, 0, 0, 0),
+      computeInvoiceTotals(
+        subtotal,
+        effectiveDiscount,
+        normalized.taxRate,
+        normalized.pricesIncludeTax,
+        0,
+        0,
+        0,
+        moneyDigits,
+      ),
       moneyDigits,
     );
-    const allocatedLines = allocateInvoiceDiscount({
+    let allocatedLines = allocateInvoiceDiscount({
       lines: preparedItems.map((item) => ({ lineTotal: item.lineTotal, qty: item.qty })),
       invoiceDiscount: effectiveDiscount,
       invoiceTax: itemOnlyTaxAmount,
       pricesIncludeTax: normalized.pricesIncludeTax,
       digits: moneyDigits,
     });
-    const allocationByItem = new Map(preparedItems.map((item, index) => [item, allocatedLines[index]]));
+    let allocationByItem = new Map(preparedItems.map((item, index) => [item, allocatedLines[index]]));
     if (normalized.storeCreditUsed > total + 0.0001)
       throw new AppError('Store credit cannot exceed invoice total', 'INVALID_STORE_CREDIT', 400);
 
@@ -458,15 +468,58 @@ export class ComputeTotalsAndGatesService {
               normalized.deliveryFee,
               normalized.serviceCharge,
               Number(normalized.tipAmount || 0),
+              moneyDigits,
             ),
             moneyDigits,
           );
           taxAmount = recomputed.taxAmount;
           total = recomputed.total;
           itemOnlyTaxAmount = roundSaleInvoiceTotals(
-            computeInvoiceTotals(subtotal, effectiveDiscount, normalized.taxRate, normalized.pricesIncludeTax, 0, 0, 0),
+            computeInvoiceTotals(
+              subtotal,
+              effectiveDiscount,
+              normalized.taxRate,
+              normalized.pricesIncludeTax,
+              0,
+              0,
+              0,
+              moneyDigits,
+            ),
             moneyDigits,
           ).taxAmount;
+          // INV-CORE5-ALLOCATION-AFTER-CASH-DISCOUNT: the system cash
+          // discount joined effectiveDiscount AFTER the line allocation
+          // above, so the stored allocated_discount/allocated_tax still
+          // described the pre-discount invoice: SUM(allocated_tax) no
+          // longer equalled itemOnlyTaxAmount and ZATCA/ETA documents
+          // and returns priced from stale shares. Re-run the allocation
+          // on the final discount/tax and assert the sums reconcile.
+          allocatedLines = allocateInvoiceDiscount({
+            lines: preparedItems.map((item) => ({ lineTotal: item.lineTotal, qty: item.qty })),
+            invoiceDiscount: effectiveDiscount,
+            invoiceTax: itemOnlyTaxAmount,
+            pricesIncludeTax: normalized.pricesIncludeTax,
+            digits: moneyDigits,
+          });
+          allocationByItem = new Map(preparedItems.map((item, index) => [item, allocatedLines[index]]));
+          const allocatedTaxSum = roundSaleResidual(
+            allocatedLines.reduce((sum, line) => sum + line.allocatedTax, 0),
+            moneyDigits,
+          );
+          const allocatedDiscountSum = roundSaleResidual(
+            allocatedLines.reduce((sum, line) => sum + line.allocatedDiscount, 0),
+            moneyDigits,
+          );
+          if (
+            Math.abs(allocatedTaxSum - itemOnlyTaxAmount) > Math.pow(10, -moneyDigits) / 2 ||
+            Math.abs(allocatedDiscountSum - effectiveDiscount) > Math.pow(10, -moneyDigits) / 2
+          ) {
+            throw new AppError(
+              'توزيع الخصم والضريبة على بنود الفاتورة لا يطابق إجمالي الفاتورة',
+              'SALE_ALLOCATION_MISMATCH',
+              422,
+            );
+          }
         }
       }
     }

@@ -8,6 +8,7 @@ import {
 import * as crypto from 'crypto';
 import { platformNoReplyEmail } from '../../storefront/engines/store-public-url.engine';
 import { assertSubscriptionSandboxAllowed } from './subscription-sandbox-policy';
+import { toGatewayMinorUnits } from '../../../common/utils/gateway-amount.engine';
 
 @Injectable()
 export class PaymobGatewayService implements IPaymentGateway {
@@ -53,7 +54,7 @@ export class PaymobGatewayService implements IPaymentGateway {
             body: JSON.stringify({
               auth_token: token,
               delivery_needed: 'false',
-              amount_cents: Math.round(input.amount * 100),
+              amount_cents: toGatewayMinorUnits(input.amount, input.currency || 'EGP'),
               currency: input.currency || 'EGP',
               merchant_order_id: transactionReference,
               items: [],
@@ -70,7 +71,7 @@ export class PaymobGatewayService implements IPaymentGateway {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 auth_token: token,
-                amount_cents: Math.round(input.amount * 100),
+                amount_cents: toGatewayMinorUnits(input.amount, input.currency || 'EGP'),
                 expiration: 3600,
                 order_id: orderId,
                 billing_data: {

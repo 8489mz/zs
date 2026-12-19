@@ -1,4 +1,5 @@
 import { type MoneyDigits, roundMoney } from '../../modules/accounting/engines/money-minor-units.engine';
+import { stripInclusiveTax } from './tax-engine';
 
 /*
  * Moved here from backend/src/modules/purchases/helpers/purchases-write.helper.ts
@@ -38,11 +39,13 @@ export function partitionPurchaseLineTotals(
   digits: MoneyDigits = 2,
 ): { serviceNet: number; stockedNet: number } {
   const rate = Number(taxRate || 0);
-  const divisor = pricesIncludeTax && rate > 0 ? 1 + rate / 100 : 1;
   let serviceNet = 0;
   let stockedNet = 0;
   for (const line of lines) {
-    const net = roundCurrency(Number(line.lineTotal || 0) / divisor, digits);
+    const net =
+      pricesIncludeTax && rate > 0
+        ? stripInclusiveTax(Number(line.lineTotal || 0), rate, digits).base
+        : roundCurrency(Number(line.lineTotal || 0), digits);
     if (line.isService) serviceNet = roundCurrency(serviceNet + net, digits);
     else stockedNet = roundCurrency(stockedNet + net, digits);
   }

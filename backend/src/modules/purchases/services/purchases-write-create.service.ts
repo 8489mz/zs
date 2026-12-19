@@ -409,6 +409,10 @@ export class PurchasesWriteCreateService {
           discount,
           Number(payload.taxRate || 0),
           Boolean(payload.pricesIncludeTax),
+          0,
+          0,
+          0,
+          moneyDigits,
         );
         // INV-LANDED-COST-ALLOCATION: freight on the invoice is part of
         // the supplier bill, so the invoice total — and the inventory
