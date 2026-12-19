@@ -419,8 +419,12 @@ async function main(): Promise<void> {
     );
     assert.ok(syncBody.includes('toBookMoney(tx.tax_amount'), 'sync must move the stored amount at book digits');
     assert.ok(
-      syncBody.includes('balance_after: Number(updated.balance)'),
+      syncBody.includes('balanceAfter: Number(updated.balance)'),
       'balance_after must be the exact returned balance',
+    );
+    assert.ok(
+      syncBody.includes('applyCustomerSubledgerEntry(trx,'),
+      'customer leg must move through the canonical subledger writer in this transaction',
     );
     assert.ok(!syncBody.includes('.toFixed(2)'), 'sync must not re-round the snapshot at 2dp');
     assert.ok(!syncBody.includes('this.toMoney(tx.tax_amount)'), 'sync must not use the 2dp helper');

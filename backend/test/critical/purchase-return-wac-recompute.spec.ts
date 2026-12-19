@@ -195,7 +195,7 @@ function makeServices(db: Kysely<Database>): ReturnsService {
     ensureForScope: async () => undefined,
   } as unknown as AccountingTenantFoundationService;
   const posting = new AccountingPostingService(foundation);
-  const auditStub = { log: async () => undefined };
+  const auditStub = { log: async () => undefined, logWithExecutor: async () => undefined };
   const idempotencyStub = { commitOperation: async () => undefined };
   return new ReturnsService(
     db as any,
