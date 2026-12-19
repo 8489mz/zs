@@ -88,6 +88,7 @@ async function main(): Promise<void> {
       CREATE TABLE maritime_jobs (id bigint PRIMARY KEY, tenant_id text, job_number text, customer_name text, customer_id text, status text, cost_center_id text, client_invoiced_total numeric, carrier_cost_total numeric, other_costs_total numeric, net_profit numeric, updated_at timestamptz);
       CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, status text, entry_date timestamptz, entry_no text, source_type text, source_id bigint);
       CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, journal_entry_id bigint, account_id bigint, debit numeric, credit numeric, description text, partner_type text, partner_id bigint, cost_center_id bigint);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       CREATE TABLE maritime_containers (id bigserial PRIMARY KEY, tenant_id text, job_id text);
       CREATE TABLE maritime_job_milestones (id bigserial PRIMARY KEY, tenant_id text, job_id text, occurred_at timestamptz);
       CREATE TABLE maritime_cargo_insurances (id bigserial PRIMARY KEY, tenant_id text, job_id text);
@@ -101,7 +102,10 @@ async function main(): Promise<void> {
       INSERT INTO currency_exchange_rate_history (tenant_id, currency_code, exchange_rate, is_base, effective_from) VALUES ('t1','USD',48.5,false,'2020-01-01 00:00:00+00');
       INSERT INTO accounting_accounts VALUES (10,'t1','1130',true),(20,'t1','4200',true),(30,'t1','6400',true),(40,'t1','2110',true);
       INSERT INTO accounting_settings VALUES (1,'t1',NULL,NULL,NULL);
-      INSERT INTO maritime_jobs VALUES (1,'t1','JOB-1','Acme',NULL,'open',NULL,0,0,0,0,NULL);
+      -- Axis B: a sales invoice requires a linked customer (the central
+      -- subledger sync owns the receivable); the stub does not sync it.
+      INSERT INTO customers VALUES (4,'t1',0);
+      INSERT INTO maritime_jobs VALUES (1,'t1','JOB-1','Acme','4','open',NULL,0,0,0,0,NULL);
     `);
 
     const invoice = await service.issueJobSalesInvoice(auth, '1', { amount: 100.125, currency: 'USD' });

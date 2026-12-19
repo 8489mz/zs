@@ -132,6 +132,8 @@ async function main() {
       ],
     },
     201,
+    // POST /api/purchases requires a stable idempotency key (Axis D).
+    { 'x-idempotency-key': `e2e-flows-purchase-${suffix}` },
   );
   assert.equal(purchase.ok, true);
   assert.ok(purchase.purchase?.id, 'purchase response must include purchase');
@@ -175,6 +177,8 @@ async function main() {
       items: [{ productId: Number(product.id), productName, qty: 1 }],
     },
     201,
+    // POST /api/returns requires a stable idempotency key (Axis D).
+    { 'x-idempotency-key': `e2e-flows-sale-return-${suffix}` },
   );
   assert.equal(saleReturn.ok, true);
   assert.ok(Array.isArray(saleReturn.createdIds) && saleReturn.createdIds.length >= 1, 'sale return must create rows');
@@ -189,6 +193,7 @@ async function main() {
       items: [{ productId: Number(product.id), productName, qty: 1 }],
     },
     201,
+    { 'x-idempotency-key': `e2e-flows-purchase-return-${suffix}` },
   );
   assert.equal(purchaseReturn.ok, true);
   assert.ok(

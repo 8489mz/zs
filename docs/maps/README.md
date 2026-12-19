@@ -31,7 +31,7 @@
 | [`pharmacy`](backend/pharmacy.md) | Primary (Tier 1) | DAG | 22 | 19 | 5/10 | pharmacy |
 | [`pricing`](backend/pricing.md) | Primary (Tier 1) | DAG | 4 | 8 | 5/8 | pricing-center |
 | [`public`](backend/public.md) | Secondary | DAG | 5 | 2 | 8/2 | public-trial |
-| [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 56 | 47 | 29/44 | purchases |
+| [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 57 | 47 | 28/44 | purchases |
 | [`reports`](backend/reports.md) | Secondary | DAG | 26 | 26 | 2/34 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 19 | 6 | 10/27 | returns |
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 23 | 35 | 13/12 | saas-admin |

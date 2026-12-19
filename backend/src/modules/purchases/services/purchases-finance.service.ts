@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../../../common/errors/app-error';
-import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
+import { applyCustomerSubledgerEntry, recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { Kysely, Transaction, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -101,20 +101,16 @@ export class PurchasesFinanceService {
     branchId: number | null,
     locationId: number | null,
   ): Promise<void> {
-    const updatedCustomer = await queryable
-      .updateTable('customers')
-      .set({ balance: sql`COALESCE(balance, 0) + ${amount}`, updated_at: sql`NOW()` })
-      .where('id', '=', customerId)
-      .where(this.tenantPredicate(actor))
-      .returning(['balance'])
-      .executeTakeFirstOrThrow();
-    const balanceAfter = Number(updatedCustomer.balance);
     const scope = this.tenantScope(actor);
-    await recordCustomerLedgerEntry(queryable, {
+    // Canonical single-owner move: balance increment + ledger row in
+    // one gateway (customer-subledger-single-owner guard). A customer
+    // outside the tenant throws CUSTOMER_NOT_IN_TENANT and writes
+    // nothing, where the old split threw a generic no-row error after
+    // the same tenant-scoped update matched nothing.
+    await applyCustomerSubledgerEntry(queryable, {
       customerId,
       entryType: 'customer_payment',
       amount,
-      balanceAfter,
       note,
       referenceType,
       referenceId,

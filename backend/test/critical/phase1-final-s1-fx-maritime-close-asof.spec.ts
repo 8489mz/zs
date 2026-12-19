@@ -291,6 +291,7 @@ async function main(): Promise<void> {
       CREATE TABLE accounting_fiscal_periods (id bigserial PRIMARY KEY, tenant_id text, status text, start_date date, end_date date);
       CREATE TABLE cost_centers (id bigserial PRIMARY KEY, tenant_id text, code text, name text, dimension text, is_active boolean, description text);
       CREATE TABLE maritime_jobs (id bigint PRIMARY KEY, tenant_id text, job_number text, customer_name text, customer_id text, status text, shipping_line_id bigint, shipping_line_name text, pol_code text, pod_code text, cost_center_id text, carrier_cost_total numeric, client_invoiced_total numeric, other_costs_total numeric, net_profit numeric, updated_at timestamptz);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
       CREATE TABLE maritime_containers (id bigserial PRIMARY KEY, tenant_id text, job_id text, return_deadline date, empty_returned_at timestamptz, demurrage_rate_per_day numeric);
       CREATE TABLE maritime_job_milestones (id bigserial PRIMARY KEY, tenant_id text, job_id text, occurred_at timestamptz);
       CREATE TABLE maritime_cargo_insurances (id bigserial PRIMARY KEY, tenant_id text, job_id text);
@@ -330,10 +331,11 @@ async function main(): Promise<void> {
         (4,'t4',NULL,NULL,NULL),(5,'t5',NULL,NULL,NULL),(6,'t6',NULL,NULL,NULL),(7,'t7',NULL,NULL,NULL);
       INSERT INTO shipping_lines VALUES (10,'t2'),(11,'t3');
       INSERT INTO maritime_rate_cards (id, tenant_id, pol_code, pod_code, status, currency, valid_from, valid_until, shipping_line_id, container_type, total_freight_cost) VALUES (1,'t2','AEDXB','EGALY','active','USD','2020-01-01','2099-01-01',10,'40HC',100.125);
+      INSERT INTO customers VALUES (4,'t5',0);
       INSERT INTO maritime_jobs VALUES
         (2,'t2','JOB-1',NULL,NULL,'booked',10,'Line','AEDXB','EGALY',NULL,0,10000,0,10000,NULL),
         (3,'t3','JOB-1',NULL,NULL,'booked',11,'Line','AEDXB','EGALY',NULL,0,10000,0,10000,NULL),
-        (5,'t5','JOB-1','Acme',NULL,'open',NULL,NULL,NULL,NULL,NULL,0,0,0,0,NULL);
+        (5,'t5','JOB-1','Acme','4','open',NULL,NULL,NULL,NULL,NULL,0,0,0,0,NULL);
     `);
 
     // 1. The journal poster, driven directly on its slice with

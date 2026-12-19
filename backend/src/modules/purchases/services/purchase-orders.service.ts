@@ -574,13 +574,17 @@ export class PurchaseOrdersService {
       await this.db.transaction().execute(async (trx) => {
         const lockedOrder = await trx
           .selectFrom('purchase_orders')
-          .select(['id', 'status'])
+          .select(['id', 'status', 'converted_purchase_id'])
           .where('id', '=', id)
           .where('tenant_id', '=', scope.tenantId)
           .where('account_id', '=', scope.accountId)
           .forUpdate()
           .executeTakeFirst();
-        if (!lockedOrder || !['confirmed', 'partially_received', 'received'].includes(lockedOrder.status)) {
+        if (
+          !lockedOrder ||
+          !['confirmed', 'partially_received', 'received'].includes(lockedOrder.status) ||
+          lockedOrder.converted_purchase_id != null
+        ) {
           throw new BadRequestException('تغيرت حالة أمر الشراء أثناء تحويل الفاتورة.');
         }
         const existingReceiptBill = await trx
@@ -637,19 +641,66 @@ export class PurchaseOrdersService {
           throw new BadRequestException('تغيرت حالة أمر الشراء أثناء التحويل');
       });
     } catch (error) {
-      // Clean up orphaned draft purchase if linking failed (ZS-062)
+      // Clean up the orphaned draft purchase if linking failed (ZS-062),
+      // guarded so a losing conversion can never delete the winner's bill:
+      // the idempotency key is shared per PO, so a concurrent loser's
+      // createPurchase may replay the WINNER's purchaseId. The PO row lock
+      // serializes this compensation against the winner's linking
+      // transaction; under it, a PO already converted to (or a bill already
+      // linked from) this purchaseId means the bill is the winner's and is
+      // left untouched. Only an unlinked purchase_order draft — this
+      // attempt's own orphan — is deleted, together with its idempotency
+      // record in the same transaction, so a retry can recreate the bill
+      // instead of replaying a committed record that points at a deleted
+      // purchase.
       await this.db
         .transaction()
         .execute(async (trx) => {
-          await trx
-            .deleteFrom('purchase_items')
-            .where('purchase_id', '=', createdPurchaseId)
+          const lockedOrder = await trx
+            .selectFrom('purchase_orders')
+            .select(['id', 'converted_purchase_id'])
+            .where('id', '=', id)
             .where('tenant_id', '=', scope.tenantId)
-            .execute();
-          await trx
-            .deleteFrom('purchases')
+            .where('account_id', '=', scope.accountId)
+            .forUpdate()
+            .executeTakeFirst();
+          if (lockedOrder && Number(lockedOrder.converted_purchase_id) === createdPurchaseId) return;
+          const bill = await trx
+            .selectFrom('purchases')
+            .select(['id', 'po_id', 'status', 'lifecycle_status'])
             .where('id', '=', createdPurchaseId)
             .where('tenant_id', '=', scope.tenantId)
+            .where('account_id', '=', scope.accountId)
+            .forUpdate()
+            .executeTakeFirst();
+          if (bill && (bill.po_id != null || bill.status !== 'draft' || bill.lifecycle_status !== 'purchase_order')) {
+            return;
+          }
+          if (bill) {
+            await trx
+              .deleteFrom('purchase_items')
+              .where('purchase_id', '=', createdPurchaseId)
+              .where('tenant_id', '=', scope.tenantId)
+              .where('account_id', '=', scope.accountId)
+              .execute();
+            const deleted = await trx
+              .deleteFrom('purchases')
+              .where('id', '=', createdPurchaseId)
+              .where('tenant_id', '=', scope.tenantId)
+              .where('account_id', '=', scope.accountId)
+              .where('po_id', 'is', null)
+              .where('status', '=', 'draft')
+              .where('lifecycle_status', '=', 'purchase_order')
+              .executeTakeFirst();
+            if (Number(deleted.numDeletedRows) !== 1) return;
+          }
+          await trx
+            .deleteFrom('operation_executions')
+            .where('tenant_id', '=', scope.tenantId)
+            .where('account_id', '=', scope.accountId)
+            .where('idempotency_key', '=', `purchase-order-conversion-${id}`)
+            .where('operation_type', '=', 'purchase_create')
+            .where('document_id', '=', String(createdPurchaseId))
             .execute();
         })
         .catch(() => undefined);

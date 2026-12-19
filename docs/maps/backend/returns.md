@@ -20,8 +20,8 @@
 - **Reads (27):** `cashier_shifts`[FIN], `journal_entries`[FIN], `sales`[FIN], `branches`, `customer_loyalty_logs`, `customers`, `inventory_batches`, `pharmacy_batches`, `pharmacy_drugs`, `product_serials`, `products`, `purchase_items`, `purchases`, `return_documents`, `return_items`, `sale_inventory_batch_allocations`, `sale_items`, `sale_line_stock_allocations`, `sale_payments`, `sale_pharmacy_batch_allocations`, `settings`, `stock_locations`, `supplier_payment_schedules`, `suppliers` *(+3 more)*
 
 ## Module Neighbors
-- **Outbound (4):** `accounting` (26), `import-sales` (1), `sales` (5), `settings` (3)
+- **Outbound (5):** `accounting` (26), `import-sales` (1), `inventory` (1), `sales` (5), `settings` (3)
 - **Inbound (0):** none
 
-## Linked Critical Tests (34)
-- `api-versioning.spec.ts`, `audit-log-general-emitter-details.spec.ts`, `business-date-display.spec.ts`, `canonical-rounding.spec.ts`, `cash-return-approval-threshold.spec.ts`, `customer-supplier-statements.spec.ts`, `d6c-misc-book-digits.spec.ts`, `delivery-cod-custody-gl.spec.ts`, `dispatch-state-guards-audit.spec.ts`, `large-cash-refund-approval.spec.ts`, `multi-channel-parity.spec.ts`, `operational-flows.spec.ts` *(+22 more)*
+## Linked Critical Tests (35)
+- `api-versioning.spec.ts`, `audit-log-general-emitter-details.spec.ts`, `business-date-display.spec.ts`, `canonical-rounding.spec.ts`, `cash-return-approval-threshold.spec.ts`, `customer-supplier-statements.spec.ts`, `d6c-misc-book-digits.spec.ts`, `delivery-cod-custody-gl.spec.ts`, `dispatch-state-guards-audit.spec.ts`, `large-cash-refund-approval.spec.ts`, `multi-channel-parity.spec.ts`, `operational-flows.spec.ts` *(+23 more)*

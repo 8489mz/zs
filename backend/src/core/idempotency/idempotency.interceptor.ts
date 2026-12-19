@@ -10,15 +10,41 @@ import {
 } from '@nestjs/common';
 import { Observable, from, of, throwError } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
+import { Reflector } from '@nestjs/core';
 import { IdempotencyService } from './idempotency.service';
 import { RequestWithAuth } from '../auth/interfaces/request-with-auth.interface';
 import { idempotencyStorage } from './idempotency.context';
+import { REQUIRE_IDEMPOTENCY_KEY, idempotencyKeyRequiredError } from './require-idempotency-key.decorator';
 
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
   private readonly logger = new Logger(IdempotencyInterceptor.name);
 
-  constructor(private readonly idempotencyService: IdempotencyService) {}
+  constructor(
+    private readonly idempotencyService: IdempotencyService,
+    // Optional only so direct construction in specs keeps working;
+    // Nest DI always supplies Reflector. When it is absent the
+    // metadata is read directly, so a marked route stays fail-closed
+    // either way — never fail-open.
+    private readonly reflector?: Reflector,
+  ) {}
+
+  private isIdempotencyKeyRequired(context: ExecutionContext): boolean {
+    // Real Nest contexts always expose getHandler/getClass; minimal
+    // stand-in contexts in older specs may not. Those carry no route
+    // metadata, so they are unmarked by construction.
+    if (typeof context.getHandler !== 'function' || typeof context.getClass !== 'function') {
+      return false;
+    }
+    const handler = context.getHandler();
+    const controllerClass = context.getClass();
+    if (this.reflector) {
+      return !!this.reflector.getAllAndOverride<boolean>(REQUIRE_IDEMPOTENCY_KEY, [handler, controllerClass]);
+    }
+    const read = (target: object): unknown =>
+      typeof Reflect.getMetadata === 'function' ? Reflect.getMetadata(REQUIRE_IDEMPOTENCY_KEY, target) : undefined;
+    return !!(read(handler) ?? read(controllerClass));
+  }
 
   /**
    * INV-IDEMPOTENCY-FINALIZE-AWAITED: the business work committed,
@@ -60,14 +86,22 @@ export class IdempotencyInterceptor implements NestInterceptor {
           ? String(rawHeader[0] || '').trim()
           : '';
 
-    // Only apply if key is provided and user is authenticated
-    if (!idempotencyKey || !request.authContext) {
-      return next.handle();
-    }
-
     const method = (request.method || '').toUpperCase();
     // Non-mutating read-only HTTP methods must not reserve idempotency operations
     if (['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+      return next.handle();
+    }
+
+    // Mandatory idempotency is opt-in per route (@RequireIdempotencyKey):
+    // a marked mutating route without a key is rejected fail-closed
+    // before the handler runs. Unmarked routes are unchanged below —
+    // no global flip, cashier/POS routes are never marked.
+    if (!idempotencyKey && this.isIdempotencyKeyRequired(context)) {
+      return throwError(() => idempotencyKeyRequiredError());
+    }
+
+    // Only apply if key is provided and user is authenticated
+    if (!idempotencyKey || !request.authContext) {
       return next.handle();
     }
 

@@ -15,6 +15,7 @@ import { RequirePermissions } from '../../../core/auth/decorators/permissions.de
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { IdempotencyInterceptor } from '../../../core/idempotency/idempotency.interceptor';
+import { RequireIdempotencyKey } from '../../../core/idempotency/require-idempotency-key.decorator';
 import { GoodsReceiptService } from '../services/goods-receipt.service';
 import { CreateGoodsReceiptDto, CreateGrnBillDto, VerifyThreeWayMatchDto } from '../dto/goods-receipt.dto';
 
@@ -41,8 +42,12 @@ export class GoodsReceiptController {
     return this.goodsReceiptService.getGoodsReceipt(id, req.authContext!);
   }
 
+  // Axis D: the only frontend caller (GoodsReceiptModal) sends a
+  // stable action-scoped key, so a missing key fails closed.
+  // POST bills stays unmarked: it has no frontend caller today.
   @Post()
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   createReceipt(@Body() dto: CreateGoodsReceiptDto, @Req() req: RequestWithAuth) {
     return this.goodsReceiptService.createGoodsReceipt(dto, req.authContext!);
   }
@@ -55,6 +60,7 @@ export class GoodsReceiptController {
 
   @Post(':id/post')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   postReceipt(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
     return this.goodsReceiptService.postGoodsReceipt(id, req.authContext!);
   }

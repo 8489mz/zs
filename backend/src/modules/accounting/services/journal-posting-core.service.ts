@@ -13,7 +13,7 @@ import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { AccountingTenantFoundationService } from '../accounting-tenant-foundation.service';
 import { allocateJournalNumber, formatJournalEntryNo } from '../engines/journal-number.engine';
-import { syncPostedPartnerLedger } from '../partner-subledger';
+import { syncPostedPartnerLedger, type PartnerSubledgerMetadata } from '../partner-subledger';
 import { assertAutomatedJournalPeriodOpen, lockAccountingPeriod } from '../accounting-period-lock';
 import { assertTaxPeriodOpen } from '../accounting-tax-lock';
 import { randomUUID } from 'node:crypto';
@@ -285,6 +285,8 @@ export class JournalPostingCoreService {
       cashFlowCategory?: 'operating' | 'investing' | 'financing' | null;
       /** Links the new entry as the reversal of a posted original; insertPostedJournal validates and stamps the original. */
       reversalOfEntryId?: number | null;
+      /** Narration for the central partner-subledger sync row (entry type / reference / note). Money always comes from the lines. */
+      partnerSubledger?: PartnerSubledgerMetadata;
       lines: DomainJournalLineDraft[];
     },
   ): Promise<number> {
@@ -319,6 +321,7 @@ export class JournalPostingCoreService {
       cashFlowCategory?: 'operating' | 'investing' | 'financing' | null;
       lines: JournalLineDraft[];
       reversalOfEntryId?: number | null;
+      partnerSubledger?: PartnerSubledgerMetadata;
     },
   ): Promise<number> {
     if (queryable && !queryable.isTransaction && typeof queryable.transaction === 'function') {
@@ -551,7 +554,7 @@ export class JournalPostingCoreService {
         .execute();
 
     if (['purchase_landed_cost', 'import_inventory_receipt', 'import_inventory_receipt_reversal', 'import_late_expense', 'import_sourcing_trip_expense', 'contracting_ipc', 'contracting_subcontract_ipc', 'contracting_subcontractor_payment', 'maritime_job', 'maritime_job_expense', 'maritime_carrier_invoice', 'maritime_carrier_credit_note'].includes(params.sourceType)) {
-      await syncPostedPartnerLedger(queryable, params.tenantId, entryId);
+      await syncPostedPartnerLedger(queryable, params.tenantId, entryId, params.partnerSubledger);
     }
     return entryId;
   }

@@ -33,6 +33,10 @@ import { RequirePermissions } from '../../core/auth/decorators/permissions.decor
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
+import {
+  RequireIdempotencyKey,
+  assertIdempotencyKeyPresent,
+} from '../../core/idempotency/require-idempotency-key.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import {
   ApplySupplierAdvanceDto,
@@ -118,14 +122,19 @@ export class PurchasesController {
     return this.purchasesService.getPurchaseById(id, req.authContext!);
   }
 
+  // Axis D: both live frontend paths send a stable ref-held key
+  // (PurchaseComposer, new-purchase-order submit), so a missing key
+  // fails closed. Service-keyed route: no interceptor here (single
+  // reservation point in the service), the assert enforces instead.
   @Post(['purchases', 'v1/purchases'])
   @RequirePermissions('purchases')
+  @RequireIdempotencyKey()
   createPurchase(
     @Body() payload: UpsertPurchaseDto,
     @Req() req: RequestWithAuth,
     @Headers('x-idempotency-key') idempotencyKey?: string,
   ): Promise<Record<string, unknown>> {
-    return this.purchasesService.createPurchase(payload, req.authContext!, idempotencyKey);
+    return this.purchasesService.createPurchase(payload, req.authContext!, assertIdempotencyKeyPresent(idempotencyKey));
   }
 
   @Put(['purchases/:id', 'v1/purchases/:id'])
@@ -263,14 +272,23 @@ export class PurchasesController {
     return this.purchasesService.getSupplierPaymentById(id, req.authContext!);
   }
 
+  // Axis D: every frontend caller goes through
+  // postIdempotentAccountPayment, which persists a stable key before
+  // sending, so a missing key fails closed (service-keyed, assert
+  // enforces — see createPurchase).
   @Post(['supplier-payments', 'v1/supplier-payments'])
   @RequirePermissions('accounts')
+  @RequireIdempotencyKey()
   createSupplierPayment(
     @Body() payload: CreateSupplierPaymentDto,
     @Req() req: RequestWithAuth,
     @Headers('x-idempotency-key') idempotencyKey?: string,
   ): Promise<Record<string, unknown>> {
-    return this.purchasesService.createSupplierPayment(payload, req.authContext!, idempotencyKey);
+    return this.purchasesService.createSupplierPayment(
+      payload,
+      req.authContext!,
+      assertIdempotencyKeyPresent(idempotencyKey),
+    );
   }
 
   /* INV-SUPPLIER-ADVANCE-ASSET-ACCOUNT: apply a supplier advance
@@ -319,12 +337,17 @@ export class PurchasesController {
 
   @Post(['customer-payments', 'v1/customer-payments'])
   @RequirePermissions('accounts')
+  @RequireIdempotencyKey()
   createCustomerPayment(
     @Body() payload: CreateCustomerPaymentDto,
     @Req() req: RequestWithAuth,
     @Headers('x-idempotency-key') idempotencyKey?: string,
   ): Promise<Record<string, unknown>> {
-    return this.purchasesService.createCustomerPayment(payload, req.authContext!, idempotencyKey);
+    return this.purchasesService.createCustomerPayment(
+      payload,
+      req.authContext!,
+      assertIdempotencyKeyPresent(idempotencyKey),
+    );
   }
 
   @Post(['purchases/attachments/upload', 'v1/purchases/attachments/upload'])

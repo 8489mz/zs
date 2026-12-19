@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-CORE1-POS-COST-6DP-FX-NO-INVENTED-RATE';
+export const GUARD_TAIL_INV = 'INV-CORE2-IDEMPOTENCY-REQUIRED-KEY-OPT-IN';
 
 export const PINNED_BACKEND_TOTAL = 749;
 export const PINNED_FRONTEND_TOTAL = 106;

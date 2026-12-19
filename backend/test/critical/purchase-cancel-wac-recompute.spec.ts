@@ -219,7 +219,7 @@ function makeServices(db: Kysely<Database>): PurchasesWriteService {
     ensureForScope: async () => undefined,
   } as unknown as AccountingTenantFoundationService;
   const posting = new AccountingPostingService(foundation);
-  const auditStub = { log: async () => undefined };
+  const auditStub = { log: async () => undefined, logWithExecutor: async () => undefined };
   const idempotencyStub = {};
   const queryStub = {
     getPurchaseById: async () => ({ purchase: { id: 1, status: 'cancelled' } }),

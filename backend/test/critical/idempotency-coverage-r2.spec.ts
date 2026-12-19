@@ -203,6 +203,7 @@ async function main(): Promise<void> {
       .addColumn('document_id', 'varchar(100)')
       .addColumn('response_payload', 'text')
       .addColumn('error_code', 'varchar(100)')
+      .addColumn('created_by_user_id', 'integer')
       .addColumn('created_at', 'timestamp', (col) => col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`))
       .addColumn('updated_at', 'timestamp', (col) => col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`))
       .addColumn('completed_at', 'timestamp')

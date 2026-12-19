@@ -911,13 +911,17 @@ export class PurchasesWriteCreateService {
           );
         }
 
+        // The audit row is part of the same transaction: an audit failure
+        // rolls the purchase (and its idempotency commit) back instead of
+        // reporting an error for a purchase that already committed.
+        await this.audit.logWithExecutor(trx, 'شراء', `تم تسجيل فاتورة شراء PUR-${id} بواسطة ${auth.username}`, auth);
+
         return {
           purchaseId: id,
           repricingInsights,
         };
       });
 
-      await this.audit.log('شراء', `تم تسجيل فاتورة شراء PUR-${created.purchaseId} بواسطة ${auth.username}`, auth);
       return this.buildPurchaseMutationResponse(created.purchaseId, auth, {
         repricingInsights: created.repricingInsights,
       });

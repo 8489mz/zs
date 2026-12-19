@@ -2,14 +2,13 @@ import { AccountingPostingService } from '../accounting/accounting-posting.servi
 import { lockAccountingPeriod } from '../accounting/accounting-period-lock';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import { convertFxAmount } from '../accounting/engines/fx-conversion.engine';
-import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../accounting/engines/money-minor-units.engine';
+import { currencyMoneyDigits, roundMoney } from '../accounting/engines/money-minor-units.engine';
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { boundedPage } from '../../common/utils/bounded-page';
-import { recordCustomerLedgerEntry } from '../../common/utils/partner-ledger-writer';
 
 /**
  * MaritimeFreightInvoicingService — slice S14 of the maritime-freight split.
@@ -43,6 +42,14 @@ import { recordCustomerLedgerEntry } from '../../common/utils/partner-ledger-wri
  * pinned invoicing methods are the merge RED anchors (PGlite-safe
  * pinned set). The customer-ledger, settle-digits and tenant-join
  * pins live entirely in this slice's range (merge-owned repoints).
+ *
+ * Axis B correction (customer subledger single-owner): the private
+ * maintainCustomerLedgerForInvoice helper described above is
+ * REMOVED. It double-wrote the subledger on top of
+ * postDomainJournal's central partner sync (balance + ledger moved
+ * twice per invoice). issueJobSalesInvoice now carries the partner
+ * metadata + partnerSubledger narration and the central sync is
+ * the only writer; see the INV comment at the section banner.
  */
 
 export interface MaritimeFreightInvoicingDeps {
@@ -94,64 +101,31 @@ export class MaritimeFreightInvoicingService {
   // 10. Financial Accounting & Cost Center Posting
   // --------------------------------------------------------------------------
   /**
-   * INV-MARITIME-CUSTOMER-LEDGER-ON-INVOICE: a job sales invoice
-   * maintains the customer subledger in the same transaction as its
-   * journal, on the sales pattern (customers.balance plus one
-   * customer_ledger row, entry_type 'sale_credit', the posted
-   * base-currency amount at book digits). Without this the settle
-   * guard's GL-vs-balance equality could never hold after a
-   * maritime invoice, so settle-from-balance could never succeed.
-   * Deliberately no credit-limit/block gating: the sales helper's
-   * gating is a further behavioural choice that was not decided
-   * here, so issuing an invoice never newly blocks on it. A job
-   * with no linked customer writes nothing (settle requires a
-   * customer anyway); a linked customer that does not exist fails
-   * closed and rolls the journal back with it. Supplier-ledger
-   * writes are NOT added here: they were not decided.
+   * INV-MARITIME-CUSTOMER-LEDGER-ON-INVOICE (single-write form):
+   * issuing a job sales invoice posts ONE journal whose 1130 line
+   * carries the customer partner metadata, and the central
+   * partner-subledger sync inside postDomainJournal writes
+   * customers.balance + the customer_ledger row exactly once, in
+   * the same transaction. The partnerSubledger narration below
+   * keeps the ledger row consumers expect (entry_type
+   * 'sale_credit' for the overdue FIFO, reference maritime_job).
+   * There is deliberately NO manual balance/ledger write in this
+   * slice: the previous manual maintain step ran on top of the
+   * central sync and double-counted every invoice (balance and
+   * ledger moved twice against one GL entry, so the settle
+   * guard's GL-vs-balance equality could never hold).
+   * A job with no linked customer cannot issue: a partner-less
+   * receivable line is exactly what the central sync refuses, so
+   * the invoice fails closed up front with a clear message
+   * instead of posting GL with no subledger owner. No
+   * credit-limit/block gating is added (not decided).
    */
-  private async maintainCustomerLedgerForInvoice(
-    trx: any,
-    tenantId: string,
-    accountId: string,
-    job: { id: number | string; customer_id?: number | string | null; job_number?: string | null },
-    baseInvoiceAmount: number,
-    digits: MoneyDigits,
-    auth: AuthContext,
-  ): Promise<void> {
-    if (!job.customer_id) return;
-    const customerId = Number(job.customer_id);
-    const [updated] = await trx
-      .updateTable('customers')
-      .set({ balance: sql`COALESCE(balance, 0) + ${baseInvoiceAmount}`, updated_at: sql`NOW()` })
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', customerId)
-      .returning(['balance'])
-      .execute();
-    if (!updated) {
-      throw new BadRequestException('تعذر إصدار فاتورة المبيعات: العميل المرتبط بالشحنة غير موجود.');
-    }
-    const balanceAfter = roundMoney(Number(updated.balance), digits);
-    await recordCustomerLedgerEntry(trx, {
-      tenantId,
-      accountId,
-      customerId,
-      entryType: 'sale_credit',
-      amount: baseInvoiceAmount,
-      balanceAfter,
-      note: `فاتورة مبيعات ملاحية - العملية #${job.job_number || job.id}`,
-      referenceType: 'maritime_job',
-      referenceId: Number(job.id),
-      createdBy: auth.userId ? Number(auth.userId) : null,
-      moneyDigits: digits,
-    });
-  }
-
   async issueJobSalesInvoice(
     auth: AuthContext,
     jobId: string,
     dto?: { amount?: number; notes?: string; exchangeRate?: number; currency?: string },
   ) {
-    const { tenantId, accountId } = requireTenantScope(auth);
+    const { tenantId } = requireTenantScope(auth);
     let job = await this.getJobById(auth, jobId);
 
     // 1. Ensure cost center exists
@@ -187,6 +161,9 @@ export class MaritimeFreightInvoicingService {
     const invoiceAmount = Number(dto?.amount ?? (Number(job.client_invoiced_total) || 0));
     if (invoiceAmount <= 0) {
       throw new BadRequestException('يجب تحديد مبلغ صالح للفاتورة أكبر من صفر');
+    }
+    if (!job.customer_id) {
+      throw new BadRequestException('تعذر إصدار فاتورة المبيعات: العملية غير مرتبطة بعميل.');
     }
 
     const entryDate = new Date();
@@ -236,6 +213,14 @@ export class MaritimeFreightInvoicingService {
         sourceType: 'maritime_job',
         sourceId: Number(job.id),
         createdBy: auth.userId || null,
+        // Central-sync narration: the one ledger row for this
+        // invoice is a sale_credit against the maritime job.
+        partnerSubledger: {
+          entryType: 'sale_credit',
+          referenceType: 'maritime_job',
+          referenceId: Number(job.id),
+          note: `فاتورة مبيعات ملاحية - العملية #${job.job_number || job.id}`,
+        },
         lines: [
           {
             accountId: customerAccId,
@@ -244,7 +229,7 @@ export class MaritimeFreightInvoicingService {
             debit: baseInvoiceAmount,
             credit: 0,
             partnerType: 'customer',
-            partnerId: job.customer_id ? Number(job.customer_id) : null,
+            partnerId: Number(job.customer_id),
           },
           {
             accountId: revenueAccId,
@@ -293,11 +278,9 @@ export class MaritimeFreightInvoicingService {
         .returningAll()
         .execute();
 
-      // INV-MARITIME-CUSTOMER-LEDGER-ON-INVOICE: the same
-      // transaction maintains the customer subledger, so the
-      // posted GL partner sum and customers.balance can never
-      // diverge on an issued invoice.
-      await this.maintainCustomerLedgerForInvoice(trx, tenantId, accountId, job, baseInvoiceAmount, digits, auth);
+      // No manual subledger write here: postDomainJournal's
+      // central sync already moved customers.balance and wrote
+      // the one customer_ledger row for this journal above.
 
       return { updatedJob: updated, entryId: newEntryId, entryNo: newEntryNo };
     });

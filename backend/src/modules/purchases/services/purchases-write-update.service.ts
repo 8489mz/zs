@@ -34,6 +34,7 @@ import {
   normalizePurchaseScope,
 } from '../helpers/purchases-write.helper';
 import { PurchasesFinanceService } from './purchases-finance.service';
+import { assertPurchaseEditKeepsBatchLines } from '../helpers/purchase-batch-edit-guard.helper';
 import {
   detectDuplicateBills,
   normalizeBillNumber,
@@ -184,6 +185,19 @@ export class PurchasesWriteUpdateService {
       if (!(payload.items || []).length)
         throw new AppError('Purchase must include at least one item', 'PURCHASE_ITEMS_REQUIRED', 400);
       if (!(Number(payload.supplierId || 0) > 0)) throw new AppError('Supplier is required', 'SUPPLIER_REQUIRED', 400);
+      // Purchase batch parity: this edit reverses/reapplies pooled stock
+      // and rewrites purchase_items without touching either batch
+      // ledger, so a batch-tracked line may only be carried through
+      // unchanged (see the guard helper); anything else fails closed
+      // before any stock or ledger mutation.
+      await assertPurchaseEditKeepsBatchLines({
+        trx,
+        tenantId: scope.tenantId,
+        purchaseLocationId: purchase.location_id,
+        oldItems,
+        payloadItems: payload.items || [],
+        serviceProductIds: oldServiceProductIds,
+      });
       await lockStockProducts(trx, {
         ...scope,
         productIds: [
@@ -444,6 +458,10 @@ export class PurchasesWriteUpdateService {
             unit_multiplier: normalizedItem.unitMultiplier,
             category_id: normalizedItem.categoryId ?? null,
             location_id: normalizedItem.locationId ?? null,
+            // Preserve batch provenance through the rewrite (the guard
+            // above stamps the original batch number onto carried-through
+            // batch lines); dropping it orphaned the batch ledger row.
+            batch_number: normalizedItem.batchNumber ?? null,
             tenant_id: scope.tenantId,
             account_id: scope.accountId,
           })
@@ -651,6 +669,16 @@ export class PurchasesWriteUpdateService {
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .execute();
 
+      // The audit row is part of the same transaction: an audit failure
+      // rolls the edit back instead of reporting an error for an edit
+      // that already committed.
+      await this.audit.logWithExecutor(
+        trx,
+        'تعديل فاتورة شراء',
+        `تم تعديل فاتورة شراء #${purchaseId} بواسطة ${auth.username}. السبب: ${editReason}`,
+        auth,
+      );
+
       return {
         repricingInsights: this.buildPurchaseRepricingInsights(
           purchaseId,
@@ -660,11 +688,6 @@ export class PurchasesWriteUpdateService {
       };
     });
 
-    await this.audit.log(
-      'تعديل فاتورة شراء',
-      `تم تعديل فاتورة شراء #${purchaseId} بواسطة ${auth.username}. السبب: ${editReason}`,
-      auth,
-    );
     return this.buildPurchaseMutationResponse(purchaseId, auth, { repricingInsights: updated.repricingInsights });
   }
 }

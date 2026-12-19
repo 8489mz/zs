@@ -533,6 +533,10 @@
     "test/critical/settings-allowlist-secrets.spec.ts",
     "test/critical/route-permission-guard.spec.ts",
     "test/critical/bounded-upload-webhook-retention.spec.ts",
+    "test/critical/customer-subledger-single-owner.spec.ts",
+    "test/critical/customer-subledger-canonical-writer.spec.ts",
+    "test/critical/purchase-batch-parity.spec.ts",
+    "test/critical/idempotency-required-key.spec.ts",
     "test/critical/van-active-trip-rep-data-hygiene.spec.ts"
   ]
 }

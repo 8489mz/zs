@@ -17,6 +17,7 @@ import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
+import { RequireIdempotencyKey } from '../../core/idempotency/require-idempotency-key.decorator';
 import { HeldSaleDto } from './dto/held-sale.dto';
 import { PosAuditEventDto } from './dto/pos-audit-event.dto';
 import { UpsertSaleDto } from './dto/upsert-sale.dto';
@@ -72,9 +73,13 @@ export class SalesController {
     return this.salesService.recordReceiptReprint(id, req.authContext!);
   }
 
+  // Axis D: the only frontend caller (useSaleActions) sends a stable
+  // action-scoped key, so a missing key fails closed. createSale
+  // above stays unmarked — POS/cashier is never blocked.
   @Post(['sales/:id/cancel', 'v1/sales/:id/cancel'])
   @RequirePermissions('canEditInvoices')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   cancelSale(@Param('id', ParseIntPipe) id: number, @Body() body: CancelSaleDto, @Req() req: RequestWithAuth) {
     return this.salesService.cancelSale(
       id,
@@ -87,6 +92,7 @@ export class SalesController {
   @Put(['sales/:id', 'v1/sales/:id'])
   @RequirePermissions('canEditInvoices')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   updateSale(
     @Param('id', ParseIntPipe) id: number,
     @Body() payload: UpsertSaleDto,

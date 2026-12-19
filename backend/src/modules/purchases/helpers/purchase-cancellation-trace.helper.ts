@@ -1,6 +1,12 @@
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import {
+  listBatchLots,
+  productBatchPresence,
+  setBatchLotQuantity,
+  type BatchLedger,
+} from '../../inventory/helpers/inventory-tracked-stock.helper';
 
 /** Reverse original traceable intake in the same transaction as the stock and GL reversal. */
 export async function reversePurchaseTrackedStock(
@@ -73,21 +79,15 @@ export async function reversePurchaseTrackedStock(
       .execute();
   }
 
-  const anyBatch = await trx
-    .selectFrom('pharmacy_batches')
-    .select('id')
-    .where('tenant_id', '=', tenantId)
-    .where('product_id', '=', productId)
-    .limit(1)
-    .executeTakeFirst();
-  const drug = await trx
-    .selectFrom('pharmacy_drugs')
-    .select('id')
-    .where('tenant_id', '=', tenantId)
-    .where('product_id', '=', productId)
-    .executeTakeFirst();
-  if (anyBatch || drug) {
-    const batchNo = String(line.batchNumber || '').trim();
+  // Purchase batch parity: the original receipt may live in either
+  // ledger — drug-linked products in pharmacy_batches, every other
+  // batch-numbered receipt in inventory_batches. Check both; a generic
+  // batch already consumed (or moved/shared) blocks the cancel with the
+  // same specific reconciliation errors as the pharmacy ledger, and an
+  // unconsumed generic batch is reversed exactly like a pharmacy lot.
+  const presence = await productBatchPresence(trx, { tenantId }, productId);
+  const batchNo = String(line.batchNumber || '').trim();
+  if (presence.drug || presence.pharmacy || presence.inventory || batchNo) {
     if (!batchNo) {
       throw new AppError(
         'رقم التشغيلة الأصلي غير محفوظ؛ يلزم مصالحة مستند الشراء القديم قبل الإلغاء',
@@ -115,34 +115,40 @@ export async function reversePurchaseTrackedStock(
         409,
       );
     }
-    let query = trx
-      .selectFrom('pharmacy_batches')
-      .select(['id', 'quantity', 'notes'])
-      .where('tenant_id', '=', tenantId)
-      .where('product_id', '=', productId)
-      .where('batch_number', '=', batchNo);
-    query =
-      line.locationId == null
-        ? query.where('location_id', 'is', null)
-        : query.where('location_id', '=', line.locationId);
-    const lots = await query.orderBy('id', 'asc').forUpdate().execute();
-    if (
-      lots.length !== 1 ||
-      String(lots[0].notes || '') !== `وارد فاتورة شراء PUR-${line.purchaseId}` ||
-      Number(lots[0].quantity) + 1e-7 < line.quantity
-    ) {
+    // Drug-linked receipts always land in the pharmacy ledger; otherwise
+    // the ledger holding this batch at the original location owns it.
+    // The same batch in both ledgers is ambiguous provenance.
+    const ledgers: BatchLedger[] = presence.drug ? ['pharmacy'] : ['pharmacy', 'inventory'];
+    const candidates: Array<{ ledger: BatchLedger; lots: Awaited<ReturnType<typeof listBatchLots>> }> = [];
+    for (const ledger of ledgers) {
+      const lots = await listBatchLots(trx, { tenantId }, ledger, {
+        productId,
+        locationId: line.locationId,
+        batchNumber: batchNo,
+        forUpdate: true,
+      });
+      if (lots.length) candidates.push({ ledger, lots });
+    }
+    if (candidates.length > 1) {
       throw new AppError(
-        'تشغيلة الشراء غير موجودة بالمخزن الأصلي أو كميتها ناقصة؛ يلزم مصالحة',
+        `تشغيلة ${batchNo} موجودة في سجلّي التشغيلات معاً؛ يلزم مصالحة قبل الإلغاء (batch ${batchNo} exists in both batch ledgers)`,
         'PURCHASE_CANCEL_BATCH_RECONCILIATION_REQUIRED',
         409,
       );
     }
-    const after = Number((Number(lots[0].quantity) - line.quantity).toFixed(3));
-    await trx
-      .updateTable('pharmacy_batches')
-      .set({ quantity: after, updated_at: sql`NOW()` })
-      .where('id', '=', Number(lots[0].id))
-      .where('tenant_id', '=', tenantId)
-      .execute();
+    const lots = candidates[0]?.lots ?? [];
+    if (
+      lots.length !== 1 ||
+      String(lots[0].notes || '') !== `وارد فاتورة شراء PUR-${line.purchaseId}` ||
+      lots[0].quantity + 1e-7 < line.quantity
+    ) {
+      throw new AppError(
+        `تشغيلة الشراء ${batchNo} غير موجودة بالمخزن الأصلي أو كميتها ناقصة (المتبقي ${lots[0]?.quantity ?? 0} من ${line.quantity})؛ يلزم مصالحة قبل الإلغاء (batch ${batchNo} missing or already consumed)`,
+        'PURCHASE_CANCEL_BATCH_RECONCILIATION_REQUIRED',
+        409,
+      );
+    }
+    const after = Number((lots[0].quantity - line.quantity).toFixed(3));
+    await setBatchLotQuantity(trx, { tenantId }, candidates[0].ledger, lots[0].id, after);
   }
 }

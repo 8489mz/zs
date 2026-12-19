@@ -15,6 +15,7 @@ import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
+import { RequireIdempotencyKey } from '../../core/idempotency/require-idempotency-key.decorator';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { ReturnsService } from './returns.service';
 import type { ConditionalDiscountForfeitBreakdown } from './engines/conditional-header-discount-return.engine';
@@ -72,9 +73,13 @@ export class ReturnsController {
     return this.returnsService.previewReturnRelief(payload, req.authContext!);
   }
 
+  // Axis D: the only frontend caller (ReturnsWorkspace) sends a
+  // stable frozen-attempt key and returnsApi.create always sends a
+  // key, so a missing key fails closed.
   @Post(['returns', 'v1/returns'])
   @RequirePermissions('returns')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   createReturn(@Body() payload: CreateReturnDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     return this.returnsService.createReturn(payload, req.authContext!);
   }
