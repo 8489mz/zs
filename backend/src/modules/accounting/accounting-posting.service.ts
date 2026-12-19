@@ -288,6 +288,8 @@ export class AccountingPostingService {
       cashFlowCategory?: 'operating' | 'investing' | 'financing' | null;
       /** Links the new entry as the reversal of a posted original; insertPostedJournal validates and stamps the original. */
       reversalOfEntryId?: number | null;
+      /** Narration for the central partner-subledger sync row (entry type / reference / note). Money always comes from the lines. */
+      partnerSubledger?: import('./partner-subledger').PartnerSubledgerMetadata;
       lines: DomainJournalLineDraft[];
     },
   ): Promise<number> {

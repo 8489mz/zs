@@ -73,6 +73,16 @@ export class PurchasesWriteCancelService {
     const scope = requireTenantScope(auth);
     await this.assertManagerApprovalForPurchaseChange(String(managerPin || '').trim(), auth);
     await this.tx.runInTransaction(this.db, async (trx) => {
+      // The audit row is part of the same transaction on both the draft
+      // and posted paths: an audit failure rolls the cancellation back
+      // instead of reporting an error for a cancellation that committed.
+      const writeAudit = () =>
+        this.audit.logWithExecutor(
+          trx,
+          'إلغاء فاتورة شراء',
+          `تم إلغاء فاتورة شراء #${purchaseId} بواسطة ${auth.username}`,
+          auth,
+        );
       const purchase = await trx
         .selectFrom('purchases')
         .selectAll()
@@ -97,6 +107,7 @@ export class PurchasesWriteCancelService {
           .where('id', '=', purchaseId)
           .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
           .execute();
+        await writeAudit();
         return;
       }
       if (purchase.lifecycle_status === 'grn_bill')
@@ -342,9 +353,9 @@ export class PurchasesWriteCancelService {
         .execute();
 
       await this.accountingPosting.reversePurchaseJournal(trx, purchaseId, String(reason || '').trim(), auth);
+      await writeAudit();
     });
 
-    await this.audit.log('إلغاء فاتورة شراء', `تم إلغاء فاتورة شراء #${purchaseId} بواسطة ${auth.username}`, auth);
     return this.buildPurchaseMutationResponse(purchaseId, auth);
   }
 }

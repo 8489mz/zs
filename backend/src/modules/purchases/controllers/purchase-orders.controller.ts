@@ -17,6 +17,7 @@ import { RequirePermissions } from '../../../core/auth/decorators/permissions.de
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { IdempotencyInterceptor } from '../../../core/idempotency/idempotency.interceptor';
+import { RequireIdempotencyKey } from '../../../core/idempotency/require-idempotency-key.decorator';
 import { PurchaseOrdersService } from '../services/purchase-orders.service';
 import { CreatePurchaseOrderDto, UpdatePurchaseOrderDto } from '../dto/purchase-order.dto';
 
@@ -48,8 +49,12 @@ export class PurchaseOrdersController {
     return this.purchaseOrdersService.getOrderById(id, req.authContext!, forReceiving === 'true');
   }
 
+  // Axis D: every frontend caller sends a stable action-scoped key
+  // (useCreatePurchaseOrderForm / PurchaseOrdersPage via
+  // useStableIdempotencyKey), so a missing key fails closed.
   @Post()
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   createOrder(@Body() dto: CreatePurchaseOrderDto, @Req() req: RequestWithAuth) {
     return this.purchaseOrdersService.createOrder(dto, req.authContext!);
   }
@@ -74,6 +79,7 @@ export class PurchaseOrdersController {
 
   @Post(':id/convert-to-bill')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   convertToBill(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
     return this.purchaseOrdersService.convertToBill(id, req.authContext!);
   }

@@ -115,3 +115,140 @@ export async function assertUntrackedStockMutation(
     );
   }
 }
+
+/**
+ * Purchase batch parity: which ledgers track one product at all. A drug
+ * link or any pharmacy row tracks it on the pharmacy ledger; any
+ * generic row tracks it on inventory_batches. Unlike resolveBatchLedger
+ * (one winning ledger for FEFO), purchase cancel/return/edit must see
+ * BOTH: the original receipt line's batch may live in the generic
+ * ledger even while drained legacy pharmacy rows still exist.
+ */
+export interface ProductBatchPresence {
+  drug: boolean;
+  pharmacy: boolean;
+  inventory: boolean;
+}
+
+export async function productBatchPresence(
+  trx: Kysely<Database>,
+  scope: { tenantId: string },
+  productId: number,
+): Promise<ProductBatchPresence> {
+  const drug = await trx
+    .selectFrom('pharmacy_drugs')
+    .select('id')
+    .where('tenant_id', '=', scope.tenantId)
+    .where('product_id', '=', productId)
+    .limit(1)
+    .executeTakeFirst();
+  const pharmacy = await trx
+    .selectFrom('pharmacy_batches')
+    .select('id')
+    .where('tenant_id', '=', scope.tenantId)
+    .where('product_id', '=', productId)
+    .limit(1)
+    .executeTakeFirst();
+  let inventory = false;
+  if (await tableExists(trx, 'inventory_batches')) {
+    const generic = await trx
+      .selectFrom('inventory_batches')
+      .select('id')
+      .where('tenant_id', '=', scope.tenantId)
+      .where('product_id', '=', productId)
+      .limit(1)
+      .executeTakeFirst();
+    inventory = Boolean(generic);
+  }
+  return { drug: Boolean(drug), pharmacy: Boolean(pharmacy), inventory };
+}
+
+export interface BatchLotRow {
+  id: number;
+  quantity: number;
+  batchNumber: string;
+  expiryDate: string | null;
+  notes: string | null;
+  locationId: number | null;
+}
+
+/** Lots of one product in one ledger, optionally pinned to a location/batch. */
+export async function listBatchLots(
+  trx: Kysely<Database>,
+  scope: { tenantId: string },
+  ledger: BatchLedger,
+  filter: { productId: number; locationId?: number | null; batchNumber?: string; forUpdate?: boolean },
+): Promise<BatchLotRow[]> {
+  const pinLocation = filter.locationId !== undefined;
+  if (ledger === 'inventory') {
+    if (!(await tableExists(trx, 'inventory_batches'))) return [];
+    let query = trx
+      .selectFrom('inventory_batches')
+      .select(['id', 'quantity', 'batch_number', 'expiry_date', 'notes', 'location_id'])
+      .where('tenant_id', '=', scope.tenantId)
+      .where('product_id', '=', filter.productId);
+    if (filter.batchNumber !== undefined) query = query.where('batch_number', '=', filter.batchNumber);
+    if (pinLocation) {
+      query =
+        filter.locationId == null
+          ? query.where('location_id', 'is', null)
+          : query.where('location_id', '=', filter.locationId);
+    }
+    if (filter.forUpdate) query = query.forUpdate();
+    const rows = await query.orderBy('id', 'asc').execute();
+    return rows.map((row) => ({
+      id: Number(row.id),
+      quantity: Number(row.quantity),
+      batchNumber: String(row.batch_number || ''),
+      expiryDate: row.expiry_date ? String(row.expiry_date).slice(0, 10) : null,
+      notes: row.notes,
+      locationId: row.location_id == null ? null : Number(row.location_id),
+    }));
+  }
+  let query = trx
+    .selectFrom('pharmacy_batches')
+    .select(['id', 'quantity', 'batch_number', 'expiry_date', 'notes', 'location_id'])
+    .where('tenant_id', '=', scope.tenantId)
+    .where('product_id', '=', filter.productId);
+  if (filter.batchNumber !== undefined) query = query.where('batch_number', '=', filter.batchNumber);
+  if (pinLocation) {
+    query =
+      filter.locationId == null
+        ? query.where('location_id', 'is', null)
+        : query.where('location_id', '=', filter.locationId);
+  }
+  if (filter.forUpdate) query = query.forUpdate();
+  const rows = await query.orderBy('id', 'asc').execute();
+  return rows.map((row) => ({
+    id: Number(row.id),
+    quantity: Number(row.quantity),
+    batchNumber: String(row.batch_number || ''),
+    expiryDate: row.expiry_date ? String(row.expiry_date).slice(0, 10) : null,
+    notes: row.notes,
+    locationId: row.location_id == null ? null : Number(row.location_id),
+  }));
+}
+
+export async function setBatchLotQuantity(
+  trx: Kysely<Database>,
+  scope: { tenantId: string },
+  ledger: BatchLedger,
+  lotId: number,
+  quantity: number,
+): Promise<void> {
+  if (ledger === 'inventory') {
+    await trx
+      .updateTable('inventory_batches')
+      .set({ quantity, updated_at: sql`NOW()` })
+      .where('tenant_id', '=', scope.tenantId)
+      .where('id', '=', lotId)
+      .execute();
+    return;
+  }
+  await trx
+    .updateTable('pharmacy_batches')
+    .set({ quantity, updated_at: sql`NOW()` })
+    .where('tenant_id', '=', scope.tenantId)
+    .where('id', '=', lotId)
+    .execute();
+}

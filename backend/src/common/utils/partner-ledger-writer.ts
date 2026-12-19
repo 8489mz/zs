@@ -1,5 +1,5 @@
 import type { Insertable } from 'kysely';
-import type { Kysely, Transaction } from '../../database/kysely';
+import { sql, type Kysely, type Transaction } from '../../database/kysely';
 import type { CustomerLedgerTable, Database, SupplierLedgerTable } from '../../database/database.types';
 import { AppError } from '../errors/app-error';
 import { roundMoney, type MoneyDigits } from '../../modules/accounting/engines/money-minor-units.engine';
@@ -24,6 +24,16 @@ import { roundMoney, type MoneyDigits } from '../../modules/accounting/engines/m
  * - When `moneyDigits` (2 | 3) is omitted, normalization defaults to 3 decimals
  *   so 3-decimal book currencies (KWD/BHD/OMR/JOD/TND/IQD/LYD) never drift while
  *   2-decimal values stay exact and IEEE-754 dust is eliminated.
+ * - `applyCustomerSubledgerEntry` is the single owner of a customer
+ *   balance move: it increments `customers.balance` (tenant-scoped,
+ *   returning the stored balance) and writes the matching
+ *   `customer_ledger` row with that exact balance as `balance_after`,
+ *   in the caller's transaction. Callers must not update the balance
+ *   themselves and then record the ledger row separately — that split
+ *   is the bypass class pinned by
+ *   `backend/test/critical/customer-subledger-single-owner.spec.ts`.
+ *   The balance delta and the ledger amount are the SAME normalized
+ *   amount, so they can never drift apart by rounding.
  * - Optional columns (`return_document_id`, `branch_id`, `location_id`,
  *   `van_trip_id`, `gps_lat`, `gps_lng`, `created_by`, `created_at`) are
  *   included only when explicitly supplied (`!== undefined`), preserving exact
@@ -58,6 +68,16 @@ export interface RecordCustomerLedgerEntryParams extends PartnerLedgerBaseParams
 
 export interface RecordSupplierLedgerEntryParams extends PartnerLedgerBaseParams {
   supplierId: number;
+}
+
+export interface ApplyCustomerSubledgerEntryParams extends Omit<RecordCustomerLedgerEntryParams, 'balanceAfter'> {
+  /**
+   * Error to throw when no customer with `customerId` exists in the
+   * tenant. Lets a caller keep its established user-facing message
+   * while the balance move itself stays canonical. Defaults to an
+   * AppError with code CUSTOMER_NOT_IN_TENANT.
+   */
+  missingCustomerError?: () => Error;
 }
 
 export interface PartnerLedgerWriteResult {
@@ -231,4 +251,47 @@ export async function recordSupplierLedgerEntry(
 
   await trx.insertInto('supplier_ledger').values(row).execute();
   return { amount: base.amount, balanceAfter: base.balanceAfter };
+}
+
+/**
+ * The ONE canonical customer subledger move: `customers.balance`
+ * increment + matching `customer_ledger` row, tenant-scoped, in the
+ * caller's transaction.
+ *
+ * Validation runs BEFORE the balance update (via the same
+ * fail-closed checks as the ledger insert), so an invalid entry
+ * never moves the balance. A customer that does not exist in the
+ * tenant throws and writes nothing. `balance_after` is the exact
+ * stored balance returned by the increment — never recomputed in
+ * JS — normalized only at the ledger's storage precision (default
+ * 3dp, the scale of the balance_after column).
+ */
+export async function applyCustomerSubledgerEntry(
+  trx: PartnerLedgerExecutor,
+  params: ApplyCustomerSubledgerEntryParams,
+): Promise<PartnerLedgerWriteResult> {
+  // balanceAfter is not known until the increment returns; validate
+  // everything else first with a placeholder so no invalid input can
+  // move the balance and only then fail on the ledger insert.
+  const base = validateAndNormalizeBase(trx, params.customerId, { ...params, balanceAfter: 0 });
+  if (params.gpsLat !== undefined) validateOptionalCoord(params.gpsLat, 'gpsLat');
+  if (params.gpsLng !== undefined) validateOptionalCoord(params.gpsLng, 'gpsLng');
+  const updated = await trx
+    .updateTable('customers')
+    .set({ balance: sql`COALESCE(balance, 0) + ${base.amount}`, updated_at: sql`NOW()` })
+    .where('tenant_id', '=', base.tenantId)
+    .where('id', '=', base.partnerId)
+    .returning('balance')
+    .executeTakeFirst();
+  if (!updated) {
+    throw (
+      params.missingCustomerError?.() ??
+      new AppError('Customer does not belong to this tenant', 'CUSTOMER_NOT_IN_TENANT', 400)
+    );
+  }
+  return recordCustomerLedgerEntry(trx, {
+    ...params,
+    amount: base.amount,
+    balanceAfter: Number(updated.balance),
+  });
 }

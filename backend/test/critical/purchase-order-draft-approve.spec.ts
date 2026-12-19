@@ -256,8 +256,8 @@ async function main(): Promise<void> {
     assert.ok(!service.includes("status: 'confirmed',\n        expected_delivery_date"));
     const dto = readFileSync(resolve(__dirname, '../../src/modules/purchases/dto/purchase-order.dto.ts'), 'utf8');
     assert.ok(dto.includes('submitForApproval?: boolean'));
-    const createStart = dto.indexOf('export interface CreatePurchaseOrderDto');
-    const updateStart = dto.indexOf('export interface UpdatePurchaseOrderDto');
+    const createStart = dto.indexOf('export class CreatePurchaseOrderDto');
+    const updateStart = dto.indexOf('export class UpdatePurchaseOrderDto');
     assert.ok(createStart > 0 && updateStart > createStart);
     assert.ok(
       !dto.slice(createStart, updateStart).includes('status?:'),

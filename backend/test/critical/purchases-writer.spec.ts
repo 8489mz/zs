@@ -103,7 +103,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE tenants (id text PRIMARY KEY);
     INSERT INTO tenants VALUES ('t1');
     CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, default_stock_location_id bigint);
-    CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, branch_id bigint, is_active boolean DEFAULT true);
+    CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, branch_id bigint, is_active boolean DEFAULT true, location_type text, name text);
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, default_branch_id bigint);
     CREATE TABLE user_branches (tenant_id text, user_id bigint, branch_id bigint);
     CREATE TABLE accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text,
@@ -145,10 +145,10 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       return_document_id bigint, branch_id bigint, location_id bigint, created_by bigint);
     CREATE TABLE supplier_payment_schedules (id bigserial PRIMARY KEY, tenant_id text, purchase_id bigint,
       paid_amount numeric DEFAULT 0, status text DEFAULT 'active', updated_by bigint, updated_at timestamptz);
-    CREATE TABLE purchases (id bigint PRIMARY KEY, tenant_id text, account_id text, doc_no text, supplier_id bigint,
+    CREATE TABLE purchases (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, supplier_id bigint,
       payment_type text, subtotal numeric, discount numeric DEFAULT 0, tax_amount numeric, total numeric, paid_amount numeric DEFAULT 0,
       branch_id bigint, location_id bigint, created_by bigint DEFAULT 1, created_at timestamptz DEFAULT '2026-10-01',
-      grn_id bigint, po_id bigint, lifecycle_status text, three_way_match_status text, status text DEFAULT 'posted',
+      grn_id bigint, po_id bigint, lifecycle_status text, matched_status text, three_way_match_status text, status text DEFAULT 'posted',
       prices_include_tax boolean DEFAULT false, tax_rate numeric DEFAULT 0,
       landed_cost_applied_at timestamptz, landed_cost_total numeric DEFAULT 0,
       supplier_invoice_no text, duplicate_override_reason text, duplicate_overridden_by bigint, note text,
@@ -158,7 +158,8 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE purchase_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, purchase_id bigint, product_id bigint,
       product_name text, unit_name text, category_id bigint,
       qty numeric, unit_cost numeric, unit_multiplier numeric DEFAULT 1, line_total numeric,
-      location_id bigint, batch_number text, grn_line_id bigint, grni_amount numeric);
+      location_id bigint, batch_number text, grn_line_id bigint, grni_amount numeric,
+      received_qty numeric, serials text, po_item_id bigint);
     CREATE TABLE return_documents (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, return_type text,
       invoice_id bigint, settlement_mode text, refund_method text, refund_allocations jsonb, total numeric, note text,
       branch_id bigint, location_id bigint, created_by bigint DEFAULT 1, created_at timestamptz DEFAULT '2026-10-02');
@@ -205,13 +206,13 @@ async function seedCurrency(db: Kysely<Database>, code: string): Promise<void> {
     .execute();
 }
 
-function makeServices(db: Kysely<Database>): PurchasesWriteService {
+function makeServices(db: Kysely<Database>, auditOverride?: unknown): PurchasesWriteService {
   const foundation = {
     ensureForAuth: async () => undefined,
     ensureForScope: async () => undefined,
   } as unknown as AccountingTenantFoundationService;
   const posting = new AccountingPostingService(foundation);
-  const auditStub = { log: async () => undefined };
+  const auditStub = auditOverride ?? { log: async () => undefined, logWithExecutor: async () => undefined };
   const idempotencyStub = {};
   const queryStub = {
     getPurchaseById: async () => ({ purchase: { id: 1, status: 'cancelled' } }),
@@ -740,6 +741,130 @@ async function main(): Promise<void> {
       assert.equal(Number(receiveResult.totalCost), 2.52, 'full-precision mode reproduces the stored 2.52');
     } finally {
       await db.destroy();
+    }
+  }
+
+  // §4b — audit-in-transaction (Axis A): create/update/cancel write their
+  // audit row inside the business transaction, so an audit failure rolls
+  // the whole mutation back — never a committed purchase reported as an
+  // error (the old post-commit audit.log shape). The failing stub throws
+  // from BOTH entry points; only logWithExecutor may be reached, and its
+  // executor must be the transaction, not the root db.
+  {
+    const expectAuditFailure = async (promise: Promise<unknown>, what: string): Promise<void> => {
+      try {
+        await promise;
+      } catch (err) {
+        assert.match(
+          String((err as Error)?.message ?? err),
+          /audit log failed/,
+          `${what} surfaces the audit failure (actual: ${String(err)})`,
+        );
+        return;
+      }
+      assert.fail(`${what} must reject on the audit failure`);
+    };
+    const failingAudit = (seen: { executors: unknown[] }) => ({
+      log: async () => {
+        throw new Error('audit log failed');
+      },
+      logWithExecutor: async (executor: unknown) => {
+        seen.executors.push(executor);
+        throw new Error('audit log failed');
+      },
+    });
+
+    // create: no purchase row, no movement, balances untouched.
+    {
+      const { db } = await makeDb();
+      try {
+        await seedCurrency(db, 'EGP');
+        await seedUpdateFixture(db);
+        const seen = { executors: [] as unknown[] };
+        const svc = makeServices(db, failingAudit(seen));
+        await expectAuditFailure(
+          svc.createPurchase(
+            {
+              supplierId: 9,
+              paymentType: 'credit',
+              discount: 0,
+              taxRate: 0,
+              locationId: 1,
+              items: [{ productId: 10, qty: 2, cost: 5, locationId: 1 }],
+            } as never,
+            auth,
+          ),
+          'create',
+        );
+        assert.equal(seen.executors.length, 1, 'create audit runs exactly once, via logWithExecutor');
+        assert.notEqual(seen.executors[0], db, 'create audit executor is the transaction, not the root db');
+        const purchases = await db.selectFrom('purchases').select(['id']).execute();
+        assert.equal(purchases.length, 1, 'the created purchase rolled back with the audit failure');
+        assert.equal(Number(purchases[0].id), 2, 'only the seeded purchase remains');
+        const movements = await db.selectFrom('stock_movements').select(['id']).execute();
+        assert.equal(movements.length, 0, 'no stock movement survives the create rollback');
+        assert.equal((await readProduct(db)).stockQty, 30, 'stock is untouched');
+        assert.equal(await readSupplierBalance(db), 110, 'supplier balance is untouched');
+      } finally {
+        await db.destroy();
+      }
+    }
+
+    // update: the edit (restore + apply) rolls back whole.
+    {
+      const { db } = await makeDb();
+      try {
+        await seedCurrency(db, 'EGP');
+        await seedUpdateFixture(db);
+        const seen = { executors: [] as unknown[] };
+        const svc = makeServices(db, failingAudit(seen));
+        await expectAuditFailure(
+          svc.updatePurchase(
+            2,
+            {
+              editReason: 'fix price',
+              supplierId: 9,
+              paymentType: 'credit',
+              items: [{ productId: 10, qty: 6, cost: 12, locationId: 1 }],
+            } as never,
+            auth,
+          ),
+          'update',
+        );
+        assert.equal(seen.executors.length, 1, 'update audit runs exactly once, via logWithExecutor');
+        assert.notEqual(seen.executors[0], db, 'update audit executor is the transaction, not the root db');
+        assert.equal((await purchaseMovements(db, 2)).length, 0, 'no edit movement survives the rollback');
+        assert.equal(await readPurchaseTotal(db, 2), 110, 'purchase total is untouched');
+        assert.equal((await readProduct(db)).stockQty, 30, 'stock is untouched');
+        assert.equal(await readSupplierBalance(db), 110, 'supplier balance is untouched');
+      } finally {
+        await db.destroy();
+      }
+    }
+
+    // cancel: the cancellation and its reversals roll back whole.
+    {
+      const { db } = await makeDb();
+      try {
+        await seedCurrency(db, 'EGP');
+        await seedCancelFixture(db);
+        const seen = { executors: [] as unknown[] };
+        const svc = makeServices(db, failingAudit(seen));
+        await expectAuditFailure(svc.cancelPurchase(1, 'wrong receipt', auth), 'cancel');
+        assert.equal(seen.executors.length, 1, 'cancel audit runs exactly once, via logWithExecutor');
+        assert.notEqual(seen.executors[0], db, 'cancel audit executor is the transaction, not the root db');
+        const purchase = (await db
+          .selectFrom('purchases')
+          .select(['status'])
+          .where('id', '=', 1)
+          .executeTakeFirstOrThrow()) as unknown as { status: string };
+        assert.equal(purchase.status, 'posted', 'the purchase is not cancelled after the audit failure');
+        assert.equal((await purchaseMovements(db, 1)).length, 0, 'no cancel movement survives the rollback');
+        assert.equal((await readProduct(db)).stockQty, 30, 'stock is untouched');
+        assert.equal(await readSupplierBalance(db), 110, 'supplier balance is untouched');
+      } finally {
+        await db.destroy();
+      }
     }
   }
 

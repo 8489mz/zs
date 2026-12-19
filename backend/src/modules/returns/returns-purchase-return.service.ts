@@ -19,6 +19,12 @@ import { Database } from '../../database/database.types';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
 import { selectPurchaseReturnSerials, selectPurchaseReturnBatch } from './helpers/purchase-return-traceability.helper';
+import {
+  listBatchLots,
+  productBatchPresence,
+  setBatchLotQuantity,
+  type BatchLedger,
+} from '../inventory/helpers/inventory-tracked-stock.helper';
 import { type ReturnInputItem, type ReturnDocumentInput } from './returns.types';
 
 /**
@@ -373,41 +379,63 @@ export class ReturnsPurchaseReturnService {
         throw new AppError('لا توجد سيريالات مرتبطة بسطر فاتورة الشراء', 'PURCHASE_RETURN_SERIAL_NOT_AVAILABLE', 400);
       }
 
-      // Drug lots are a separate quantity ledger. Never deduct product stock without
-      // deducting the corresponding unexpired/held lot from the same location.
-      const drug = await trx
-        .selectFrom('pharmacy_drugs')
-        .select('id')
-        .where('tenant_id', '=', scope.tenantId)
-        .where('product_id', '=', requestItem.productId)
-        .executeTakeFirst();
-      const anyBatch = await trx
-        .selectFrom('pharmacy_batches')
-        .select('id')
-        .where('tenant_id', '=', scope.tenantId)
-        .where('product_id', '=', requestItem.productId)
-        .limit(1)
-        .executeTakeFirst();
-      if (drug || anyBatch) {
-        const sourceBatchNumber = String(purchaseItem.batch_number || '').trim();
+      // Batch lots are a separate quantity ledger — pharmacy_batches for
+      // drug-linked receipts, inventory_batches for every other
+      // batch-numbered receipt (purchase batch parity). Never deduct
+      // product stock without deducting the corresponding lot from the
+      // same location; a generic batch already consumed blocks the
+      // return with the same specific reconciliation error as pharmacy.
+      const presence = await productBatchPresence(trx, { tenantId: scope.tenantId }, requestItem.productId);
+      const sourceBatchNumber = String(purchaseItem.batch_number || '').trim();
+      if (presence.drug || presence.pharmacy || presence.inventory || sourceBatchNumber) {
         if (!sourceBatchNumber) {
           throw new AppError(
-            'تشغيلة بند الشراء غير محفوظة؛ لا يمكن إرجاع كمية دوائية دون مصالحة',
+            'تشغيلة بند الشراء غير محفوظة؛ لا يمكن إرجاع كمية مرتبطة بتشغيلة دون مصالحة',
             'PURCHASE_RETURN_BATCH_PROVENANCE_REQUIRED',
             409,
           );
         }
-        let batchQuery = trx
-          .selectFrom('pharmacy_batches')
-          .select(['id', 'quantity', 'batch_number'])
-          .where('tenant_id', '=', scope.tenantId)
-          .where('product_id', '=', requestItem.productId);
-        batchQuery =
-          itemLocationId == null
-            ? batchQuery.where('location_id', 'is', null)
-            : batchQuery.where('location_id', '=', itemLocationId);
-        const batches = await batchQuery.orderBy('id', 'asc').forUpdate().execute();
-        const batch = selectPurchaseReturnBatch(batches, requestItem.batchId, preparedLine.stockDelta);
+        // Drug-linked receipts always land in the pharmacy ledger;
+        // otherwise the ledger holding lots at this location owns the
+        // return. Lots in both ledgers is ambiguous provenance.
+        const ledgers: BatchLedger[] = presence.drug ? ['pharmacy'] : ['pharmacy', 'inventory'];
+        const candidates: Array<{ ledger: BatchLedger; lots: Awaited<ReturnType<typeof listBatchLots>> }> = [];
+        for (const ledger of ledgers) {
+          const lots = await listBatchLots(trx, { tenantId: scope.tenantId }, ledger, {
+            productId: requestItem.productId,
+            locationId: itemLocationId,
+            forUpdate: true,
+          });
+          if (lots.length) candidates.push({ ledger, lots });
+        }
+        // The source batch itself decides the ledger when present; lots
+        // of other batches in the second ledger do not make it ambiguous.
+        const withSource = candidates.filter((candidate) =>
+          candidate.lots.some((lot) => lot.batchNumber.trim() === sourceBatchNumber),
+        );
+        if (withSource.length > 1 || (!withSource.length && candidates.length > 1)) {
+          throw new AppError(
+            `تشغيلة ${sourceBatchNumber} موجودة في سجلّي التشغيلات معاً؛ يلزم مصالحة قبل المرتجع (batch ${sourceBatchNumber} exists in both batch ledgers)`,
+            'PURCHASE_RETURN_BATCH_RECONCILIATION_REQUIRED',
+            409,
+          );
+        }
+        const chosenLedger = withSource[0] ?? candidates[0];
+        const batches = chosenLedger?.lots ?? [];
+        const sourceLots = batches.filter((lot) => lot.batchNumber.trim() === sourceBatchNumber);
+        const sourceAvailable = sourceLots.reduce((max, lot) => Math.max(max, lot.quantity), 0);
+        if (!sourceLots.length || sourceAvailable + 0.000001 < preparedLine.stockDelta) {
+          throw new AppError(
+            `تشغيلة الشراء ${sourceBatchNumber} غير موجودة بالمخزن الأصلي أو كميتها ناقصة (المتبقي ${sourceAvailable} من ${preparedLine.stockDelta})؛ يلزم مصالحة قبل المرتجع (batch ${sourceBatchNumber} missing or already consumed)`,
+            'PURCHASE_RETURN_BATCH_RECONCILIATION_REQUIRED',
+            409,
+          );
+        }
+        const batch = selectPurchaseReturnBatch(
+          batches.map((lot) => ({ id: lot.id, quantity: lot.quantity, batch_number: lot.batchNumber })),
+          requestItem.batchId,
+          preparedLine.stockDelta,
+        );
         if (String(batch.batch_number || '').trim() !== sourceBatchNumber) {
           throw new AppError(
             'تشغيلة المرتجع لا تطابق تشغيلة فاتورة الشراء الأصلية',
@@ -415,17 +443,15 @@ export class ReturnsPurchaseReturnService {
             409,
           );
         }
-        await trx
-          .updateTable('pharmacy_batches')
-          .set({
-            quantity: Number((Number(batch.quantity) - preparedLine.stockDelta).toFixed(3)),
-            updated_at: sql`NOW()`,
-          })
-          .where('tenant_id', '=', scope.tenantId)
-          .where('id', '=', batch.id)
-          .execute();
+        await setBatchLotQuantity(
+          trx,
+          { tenantId: scope.tenantId },
+          chosenLedger.ledger,
+          batch.id,
+          Number((Number(batch.quantity) - preparedLine.stockDelta).toFixed(3)),
+        );
       } else if (requestItem.batchId) {
-        throw new AppError('الصنف ليس دواءً مسجلاً بتشغيلة', 'PURCHASE_RETURN_BATCH_NOT_APPLICABLE', 400);
+        throw new AppError('الصنف ليس مسجلاً بتشغيلة', 'PURCHASE_RETURN_BATCH_NOT_APPLICABLE', 400);
       }
 
       // Phase 1 A9 (INV-PHASE1-A9-REMAINING-WRITER): the original-cost

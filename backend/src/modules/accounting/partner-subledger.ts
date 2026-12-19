@@ -4,9 +4,31 @@ import { Kysely, sql } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { tenantBaseCurrency } from './accounting-currency';
 import { currencyMoneyDigits, fromMinorUnits, toMinorUnits } from './engines/money-minor-units.engine';
+import { applyCustomerSubledgerEntry, recordSupplierLedgerEntry } from '../../common/utils/partner-ledger-writer';
+
+/**
+ * Optional subledger narration a domain document passes with its
+ * journal so the central sync writes the ledger row the domain's
+ * consumers expect (entry type / reference / note) instead of the
+ * generic journal_document row. Amount, partner, balance and
+ * balance_after always come from the posted journal lines — the
+ * metadata can never change the money. It applies to every partner
+ * group in the journal, so pass it only for single-partner documents.
+ */
+export interface PartnerSubledgerMetadata {
+  entryType?: string;
+  referenceType?: string;
+  referenceId?: number;
+  note?: string;
+}
 
 /** New domain documents post GL and the shared partner ledger in the same transaction. */
-export async function syncPostedPartnerLedger(db: Kysely<Database>, tenantId: string, entryId: number): Promise<void> {
+export async function syncPostedPartnerLedger(
+  db: Kysely<Database>,
+  tenantId: string,
+  entryId: number,
+  metadata?: PartnerSubledgerMetadata,
+): Promise<void> {
   const movements = await db
     .selectFrom('journal_entry_lines as l')
     .innerJoin('accounting_accounts as a', (join) =>
@@ -74,36 +96,55 @@ export async function syncPostedPartnerLedger(db: Kysely<Database>, tenantId: st
     // before updating the partner running balance and immutable subledger source.
     const amount = fromMinorUnits(toMinorUnits(raw, bookDigits), bookDigits);
     if (!amount) continue;
-    const customer = row.partner_type === 'customer';
-    const table = customer ? 'customers' : 'suppliers';
-    const ledger = customer ? 'customer_ledger' : 'supplier_ledger';
+    const entryType = metadata?.entryType || 'journal_document';
+    const referenceType = metadata?.referenceType || 'journal_entry';
+    const referenceId = metadata?.referenceId ?? entryId;
+    const note = metadata?.note ?? row.description;
+    if (row.partner_type === 'customer') {
+      // Canonical single-owner move (customer-subledger-single-owner
+      // guard): the central sync no longer hand-writes the customer
+      // balance/ledger pair through a dynamic table name. A partner
+      // outside the tenant keeps the established error.
+      await applyCustomerSubledgerEntry(db, {
+        tenantId,
+        accountId: row.account_id || tenantId,
+        customerId: Number(row.partner_id),
+        entryType,
+        amount,
+        note,
+        referenceType,
+        referenceId,
+        createdBy: row.created_by,
+        createdAt: row.entry_date,
+        branchId: row.branch_id,
+        locationId: row.location_id,
+        missingCustomerError: () => new BadRequestException('شريك القيد لا يتبع المنشأة.'),
+      });
+      continue;
+    }
     const partner = await db
-      .updateTable(table)
+      .updateTable('suppliers')
       .set({ balance: sql`coalesce(balance, 0) + ${amount}`, updated_at: new Date() })
       .where('tenant_id', '=', tenantId)
       .where('id', '=', Number(row.partner_id))
       .returning('balance')
       .executeTakeFirst();
     if (!partner) throw new BadRequestException('شريك القيد لا يتبع المنشأة.');
-    const fields = customer ? { customer_id: Number(row.partner_id) } : { supplier_id: Number(row.partner_id) };
-    await (db as any)
-      .insertInto(ledger)
-      .values({
-        ...fields,
-        tenant_id: tenantId,
-        account_id: row.account_id || tenantId,
-        entry_type: 'journal_document',
-        amount,
-        balance_after: Number(partner.balance),
-        note: row.description,
-        reference_type: 'journal_entry',
-        reference_id: entryId,
-        created_by: row.created_by,
-        created_at: row.entry_date,
-        branch_id: row.branch_id,
-        location_id: row.location_id,
-      })
-      .execute();
+    await recordSupplierLedgerEntry(db, {
+      tenantId,
+      accountId: row.account_id || tenantId,
+      supplierId: Number(row.partner_id),
+      entryType,
+      amount,
+      balanceAfter: Number(partner.balance),
+      note,
+      referenceType,
+      referenceId,
+      createdBy: row.created_by,
+      createdAt: row.entry_date,
+      branchId: row.branch_id,
+      locationId: row.location_id,
+    });
   }
 }
 

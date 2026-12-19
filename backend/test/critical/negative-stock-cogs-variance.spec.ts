@@ -206,7 +206,7 @@ async function createTestDb(currency = 'EGP'): Promise<{
   const foundation = new AccountingTenantFoundationService();
   const posting = new AccountingPostingService(foundation);
   const tx = new TransactionHelper();
-  const audit = { log: async () => undefined } as any;
+  const audit = { log: async () => undefined, logWithExecutor: async () => undefined } as any;
   const financeService = new PurchasesFinanceService();
   const idempotency = {
     reserveOperation: async () => ({ status: 'new' }),
