@@ -5,9 +5,11 @@ import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { ManagerDashboardService } from './manager-dashboard.service';
 import { ManagerActionsService } from './manager-actions.service';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('reports')
 export class ManagerActionsController {
   constructor(
     private readonly managerActionsService: ManagerActionsService,

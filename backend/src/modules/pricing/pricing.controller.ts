@@ -11,9 +11,11 @@ import {
   PricingRuleUpsertDto,
 } from './dto/pricing-preview.dto';
 import { PricingService } from './pricing.service';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/pricing', 'api/v1/pricing'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('pricing')
 export class PricingController {
   constructor(private readonly pricingService: PricingService) {}
 

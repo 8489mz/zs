@@ -8,6 +8,7 @@ import { Database } from '../../../../database/database.types';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { AccountingPostingService } from '../../accounting-posting.service';
 import type { CreatePdcChequeDto, PdcChequeRecord } from './pdc-cheques.types';
+import { assertSupplierPayableAvailableForDeduction } from '../../../../common/utils/partner-ledger-writer';
 
 export interface CreateChequeBoundDeps {
   toMoney(value: unknown, digits: MoneyDigits): number;
@@ -193,6 +194,10 @@ export class CreateChequeSlice {
       let journalEntryId: number | null = null;
       if (type === 'receivable' && status === 'in_safe') {
         const postRes = await this.accountingPostingService.postPdcChequeReceive(trx, inserted.id, authContext);
+        // Core Pack 4 Axis 1: fail explicit on a missing journal —
+        // the subledger sync below must never run without its GL leg.
+        if (!postRes.journalEntryId)
+          throw new BadRequestException('استلام الشيك لم ينتج قيداً محاسبياً؛ لم يتم تسجيل الشيك.');
         if (postRes.posted && postRes.journalEntryId) {
           journalEntryId = postRes.journalEntryId;
           await trx
@@ -214,7 +219,20 @@ export class CreateChequeSlice {
           );
         }
       } else if (type === 'payable' && status === 'issued') {
+        // Core Pack 4 Axis 1: lock the supplier row and prove the
+        // cheque amount is free payable (balance minus reserved
+        // installments) BEFORE the issue journal deducts AP.
+        if (inserted.partner_id) {
+          await assertSupplierPayableAvailableForDeduction(trx, {
+            tenantId,
+            supplierId: Number(inserted.partner_id),
+            amount: snapshot.base_amount,
+            missingSupplierError: () => new BadRequestException('الشريك لا يتبع المنشأة.'),
+          });
+        }
         const postRes = await this.accountingPostingService.postPdcChequeIssue(trx, inserted.id, authContext);
+        if (!postRes.journalEntryId)
+          throw new BadRequestException('إصدار الشيك لم ينتج قيداً محاسبياً؛ لم يتم تسجيل الشيك.');
         if (postRes.posted && postRes.journalEntryId) {
           journalEntryId = postRes.journalEntryId;
           await trx

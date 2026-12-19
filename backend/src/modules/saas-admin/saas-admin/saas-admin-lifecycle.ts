@@ -6,6 +6,8 @@ import { type Logger, BadRequestException, NotFoundException } from '@nestjs/com
 import { createPasswordRecord } from '../../../core/auth/utils/password-hasher';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { orderTablesForTenantDelete, type TableFkEdge } from './tenant-delete-order.helper';
+import { promises as fs } from 'node:fs';
+import { basename, join } from 'node:path';
 import type {
   ActivateTenantDto,
   ExtendTrialDto,
@@ -34,6 +36,13 @@ export interface SaasAdminLifecycleBoundDeps {
   getOwnerUserForTenant: (tenantId: string) => Promise<OwnerUserRow>;
   generateStrongTemporaryPassword: () => string;
   assertSuperAdminPassword: (password: string, auth: AuthContext) => Promise<void>;
+  /**
+   * INV-CORE4-TENANT-LIFECYCLE-CLEANUP: settings/branches/locations/
+   * plan-features/storefront-catalog/owner-alert caches for one
+   * tenant. Optional so direct constructions in older specs keep
+   * working; SaasAdminService always supplies it.
+   */
+  invalidateTenantCaches?: (tenantId: string, slug: string | null) => void;
 }
 
 export class SaasAdminLifecycle {
@@ -70,6 +79,21 @@ export class SaasAdminLifecycle {
     return this.bound.assertSuperAdminPassword(password, auth);
   }
 
+  /**
+   * After a lifecycle transition commits: drop every cached view of
+   * the tenant (auth sessions, settings, branches/locations, plan
+   * features, storefront catalog, owner alerts) so no surface keeps
+   * serving the pre-transition state from memory.
+   */
+  private invalidateTenantCaches(tenant: { id: string; slug?: string | null }): void {
+    this.authCache.invalidateTenant(tenant.id);
+    try {
+      this.bound.invalidateTenantCaches?.(tenant.id, tenant.slug ?? null);
+    } catch (error) {
+      this.logger.warn(`invalidateTenantCaches failed for ${tenant.id}: ${String(error)}`);
+    }
+  }
+
   async activateTenant(id: string, body: ActivateTenantDto, auth: AuthContext): Promise<Record<string, unknown>> {
     this.assertPlatformAccess(auth);
     const tenant = await this.getTenantForMutation(id);
@@ -83,6 +107,11 @@ export class SaasAdminLifecycle {
     if (trialEndsAt < now) trialEndsAt = new Date(now);
 
     const updateData: any = { status: 'active', activated_at: now, updated_at: now };
+    // Fail-closed plan features: a reactivated tenant with no plan at
+    // all would lose every gated screen. It effectively had
+    // everything under the old rule, so pin plan_ultimate unless the
+    // super-admin is assigning a plan in this same call.
+    if (!body.planId && !tenant.plan_id) updateData.plan_id = 'plan_ultimate';
 
     if (!body.planId && body.durationMonths) {
       trialEndsAt.setMonth(trialEndsAt.getMonth() + body.durationMonths);
@@ -154,7 +183,7 @@ export class SaasAdminLifecycle {
       }
     });
 
-    this.authCache.invalidateTenant(tenant.id);
+    this.invalidateTenantCaches(tenant);
     await this.audit.log(
       'تفعيل نسخة',
       `تم تفعيل/ترقية النسخة: ${tenant.slug} (${tenant.id}) ${body.planId ? `بخطة ${body.planId}` : ''}`,
@@ -172,12 +201,18 @@ export class SaasAdminLifecycle {
     const tenant = await this.getTenantForMutation(id);
     this.assertNotPlatformTenantTarget(tenant.id);
     const now = new Date();
-    await this.db
-      .updateTable('tenants')
-      .set({ status: 'suspended', updated_at: now })
-      .where('id', '=', tenant.id)
-      .execute();
-    this.authCache.invalidateTenant(tenant.id);
+    // INV-CORE4-TENANT-LIFECYCLE-CLEANUP: status flip and session
+    // deletion commit together — a suspended tenant keeps no live
+    // session rows, and reactivation forces a fresh login.
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('tenants')
+        .set({ status: 'suspended', updated_at: now })
+        .where('id', '=', tenant.id)
+        .execute();
+      await trx.deleteFrom('sessions').where('tenant_id', '=', tenant.id).execute();
+    });
+    this.invalidateTenantCaches(tenant);
     const note = [this.normalizeOptional(body.reason), this.normalizeOptional(body.notes)].filter(Boolean).join(' - ');
     await this.audit.log(
       'إيقاف نسخة',
@@ -198,12 +233,15 @@ export class SaasAdminLifecycle {
     const now = new Date();
     const currentEndsAt = tenant.trial_ends_at ? new Date(tenant.trial_ends_at) : now;
     const trialEndsAt = currentEndsAt > now ? now : currentEndsAt;
-    await this.db
-      .updateTable('tenants')
-      .set({ status: 'expired', trial_ends_at: trialEndsAt, updated_at: now })
-      .where('id', '=', tenant.id)
-      .execute();
-    this.authCache.invalidateTenant(tenant.id);
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('tenants')
+        .set({ status: 'expired', trial_ends_at: trialEndsAt, updated_at: now })
+        .where('id', '=', tenant.id)
+        .execute();
+      await trx.deleteFrom('sessions').where('tenant_id', '=', tenant.id).execute();
+    });
+    this.invalidateTenantCaches(tenant);
     const note = [this.normalizeOptional(body.reason), this.normalizeOptional(body.notes)].filter(Boolean).join(' - ');
     await this.audit.log(
       'إنهاء نسخة',
@@ -236,10 +274,13 @@ export class SaasAdminLifecycle {
         status: 'trial',
         trial_ends_at: nextTrialEnd,
         updated_at: now,
+        // Same fail-closed guard as activation: no plan at all pins
+        // plan_ultimate instead of closing every gated screen.
+        ...(tenant.plan_id ? {} : { plan_id: 'plan_ultimate' }),
       })
       .where('id', '=', tenant.id)
       .execute();
-    this.authCache.invalidateTenant(tenant.id);
+    this.invalidateTenantCaches(tenant);
     await this.audit.log('تمديد نسخة تجريبية', `تم تمديد النسخة ${tenant.slug} (${tenant.id}) لمدة ${days} يوم`, auth, {
       targetTenantId: tenant.id,
       eventCode: AUDIT_EVENT_CODES.SAAS_TENANT_TRIAL_EXTENDED,
@@ -354,6 +395,29 @@ export class SaasAdminLifecycle {
       }
     }
 
+    // INV-CORE4-TENANT-LIFECYCLE-CLEANUP: purchase attachment files
+    // live on disk under uploads/purchases/<file_url>. Collect this
+    // tenant's basenames before the purge; unlink only after the
+    // purge commits (a rollback must not lose files), and only when
+    // no other tenant row still references the same file.
+    let attachmentFiles: string[] = [];
+    try {
+      const rows = await this.db
+        .selectFrom('purchase_attachments')
+        .select(['file_url'])
+        .where('tenant_id', '=', tenant.id)
+        .execute();
+      attachmentFiles = [
+        ...new Set(
+          rows
+            .map((row) => String(row.file_url || ''))
+            .filter((name) => name && name === basename(name) && !name.includes('..')),
+        ),
+      ];
+    } catch {
+      attachmentFiles = [];
+    }
+
     const tablesQuery = await sql<{ table_name: string }>`
       SELECT table_name
       FROM information_schema.columns
@@ -441,6 +505,42 @@ export class SaasAdminLifecycle {
         await sql`ROLLBACK TO SAVEPOINT sp_purge_fk_meta`.execute(trx);
       }
 
+      // Manufacturing child rows without a reliable tenant_id of
+      // their own (bom lines hang off the BOM, consumptions and
+      // operations off the work order) block product deletion via
+      // RESTRICT foreign keys. Delete them explicitly through their
+      // tenant-owned parents before the generic purge.
+      const manufacturingChildDeletes: Array<[string, ReturnType<typeof sql>]> = [
+        [
+          'manufacturing_bom_lines',
+          sql`DELETE FROM manufacturing_bom_lines WHERE bom_id IN (SELECT id FROM manufacturing_boms WHERE tenant_id = ${tenant.id})`,
+        ],
+        [
+          'manufacturing_wo_consumptions',
+          sql`DELETE FROM manufacturing_wo_consumptions WHERE work_order_id IN (SELECT id FROM manufacturing_work_orders WHERE tenant_id = ${tenant.id})`,
+        ],
+        [
+          'manufacturing_wo_operations',
+          sql`DELETE FROM manufacturing_wo_operations WHERE work_order_id IN (SELECT id FROM manufacturing_work_orders WHERE tenant_id = ${tenant.id})`,
+        ],
+      ];
+      for (const [childTable, statement] of manufacturingChildDeletes) {
+        const spChild = `sp_mfg_${Math.random().toString(36).slice(2, 10)}`;
+        await sql`SAVEPOINT ${sql.raw(spChild)}`.execute(trx);
+        try {
+          await statement.execute(trx);
+          await sql`RELEASE SAVEPOINT ${sql.raw(spChild)}`.execute(trx);
+        } catch (e: any) {
+          await sql`ROLLBACK TO SAVEPOINT ${sql.raw(spChild)}`.execute(trx);
+          const code = e.code || e.cause?.code || e.originalError?.code;
+          // 42P01: table absent on a pre-manufacturing database.
+          if (code !== '42P01') {
+            this.logger.error(`deleteTenant: ${childTable} cleanup failed for ${tenant.id}: ${String(e)}`);
+            throw e;
+          }
+        }
+      }
+
       let tables = orderTablesForTenantDelete(allTables, fkEdges);
       const unlinkedSelfRefs = new Set<string>();
       let progress = true;
@@ -504,7 +604,26 @@ export class SaasAdminLifecycle {
       await trx.deleteFrom('tenants').where('id', '=', tenant.id).execute();
     });
 
-    this.authCache.invalidateTenant(tenant.id);
+    this.invalidateTenantCaches(tenant);
+
+    // Disk attachments, post-commit only. A missing file or a file
+    // another tenant still references is skipped, never fatal.
+    for (const fileName of attachmentFiles) {
+      try {
+        const stillReferenced = await this.db
+          .selectFrom('purchase_attachments')
+          .select(['id'])
+          .where('file_url', '=', fileName)
+          .where('tenant_id', '<>', tenant.id)
+          .executeTakeFirst();
+        if (stillReferenced) continue;
+        await fs.unlink(join(process.cwd(), 'uploads', 'purchases', fileName));
+      } catch (error: any) {
+        if (error?.code !== 'ENOENT') {
+          this.logger.warn(`deleteTenant: attachment unlink failed for ${fileName}: ${String(error)}`);
+        }
+      }
+    }
 
     await this.audit.log(
       'حذف نسخة',

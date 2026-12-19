@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../../../common/errors/app-error';
-import { applyCustomerSubledgerEntry, recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
+import { applyCustomerSubledgerEntry, applySupplierSubledgerEntry } from '../../../common/utils/partner-ledger-writer';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { Kysely, Transaction, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -8,6 +8,7 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { Database } from '../../../database/database.types';
 
 type DbOrTx = Kysely<Database> | Transaction<Database>;
+type Trx = Transaction<Database>;
 
 @Injectable()
 export class PurchasesFinanceService {
@@ -54,7 +55,7 @@ export class PurchasesFinanceService {
   }
 
   async addSupplierLedgerEntry(
-    queryable: DbOrTx,
+    queryable: Trx,
     supplierId: number,
     amount: number,
     entryType: string,
@@ -65,20 +66,13 @@ export class PurchasesFinanceService {
     branchId: number | null,
     locationId: number | null,
   ): Promise<void> {
-    const updatedSupplier = await queryable
-      .updateTable('suppliers')
-      .set({ balance: sql`COALESCE(balance, 0) + ${amount}`, updated_at: sql`NOW()` })
-      .where('id', '=', supplierId)
-      .where(this.tenantPredicate(actor))
-      .returning(['balance'])
-      .executeTakeFirstOrThrow();
-    const balanceAfter = Number(updatedSupplier.balance);
     const scope = this.tenantScope(actor);
-    await recordSupplierLedgerEntry(queryable, {
+    // Canonical single-owner move (Core Pack 4 Axis 1): balance +
+    // supplier_ledger in the caller's transaction.
+    await applySupplierSubledgerEntry(queryable, {
       supplierId,
       entryType,
       amount,
-      balanceAfter,
       note,
       referenceType,
       referenceId,
@@ -91,7 +85,7 @@ export class PurchasesFinanceService {
   }
 
   async addCustomerLedgerEntry(
-    queryable: DbOrTx,
+    queryable: Trx,
     customerId: number,
     amount: number,
     note: string,
@@ -123,7 +117,7 @@ export class PurchasesFinanceService {
   }
 
   async addTreasuryTransaction(
-    queryable: DbOrTx,
+    queryable: Trx,
     txnType: string,
     amount: number,
     note: string,

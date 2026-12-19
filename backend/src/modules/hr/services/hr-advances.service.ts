@@ -5,6 +5,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { boundedPage } from '../../../common/utils/bounded-page';
 import { setCashierShiftExpectedCash } from '../../../common/utils/cashier-shift-writer';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import { assertCashDrawerSufficientForPayout } from '../../../common/utils/cash-drawer-payout.util';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -822,13 +823,13 @@ export class HrAdvancesService {
           ? await this.cashDrawer.computeShiftExpectedCash(shiftId, auth, trx)
           : Number(shift.expected_cash || 0);
 
-        if (amount > drawerCash + 0.0001) {
-          const blindMessage =
-            auth.role === 'cashier'
-              ? `النقدية المتاحة في درج الوردية غير كافية لصرف هذا المبلغ (${amount.toLocaleString('en-US')})؛ لا يُسمح بجعل رصيد الدرج سالباً.`
-              : `النقدية المتاحة في درج الوردية (${drawerCash.toLocaleString('en-US')}) غير كافية لصرف هذا المبلغ (${amount.toLocaleString('en-US')})؛ قم بتغذية الدرج أولاً أو اصرف من الخزينة الرئيسية.`;
-          throw new AppError(blindMessage, 'HR_DRAWER_INSUFFICIENT_CASH', 400);
-        }
+        // Canonical drawer payout guard under the shift FOR UPDATE lock above.
+        assertCashDrawerSufficientForPayout({
+          amount,
+          expectedCash: drawerCash,
+          digits: await tenantBookDigits(trx, tenantId),
+          blindBalance: auth.role === 'cashier',
+        });
 
         const cashierUser = await sql<{ name: string }>`
           SELECT COALESCE(NULLIF(display_name, ''), username) as name

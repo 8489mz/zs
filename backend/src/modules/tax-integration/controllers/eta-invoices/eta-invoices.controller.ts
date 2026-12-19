@@ -9,9 +9,11 @@ import {
   AttachSignatureDto,
 } from '../../services/eta-submission/eta-signature-bridge.service';
 import { RequestWithAuth } from '../../../../core/auth/interfaces/request-with-auth.interface';
+import { RequireFeature } from '../../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/tax-integration/eta/invoices', 'api/v1/tax-integration/eta/invoices'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('taxIntegration')
 export class EtaInvoicesController {
   constructor(
     private readonly etaSubmissionService: EtaSubmissionService,

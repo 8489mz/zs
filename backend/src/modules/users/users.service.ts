@@ -18,6 +18,7 @@ import { generatePhoneSearchVariants, validateAndNormalizePhone } from '../../co
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { getPermissionArabicLabel } from './permission-labels';
 import { UsersPlanLimitService } from './users-plan-limit.service';
+import { TenantQuotaEnforcerService } from '../../core/tenant/tenant-quota-enforcer.service';
 import { assertBranchGrantWithinActorScope, assertNoSelfBranchGrant, assertValidDefaultBranch } from './users-branch-grant.helper';
 
 function parseStoredPermissions(raw: unknown): string[] {
@@ -54,6 +55,7 @@ export class UsersService {
   private readonly logger = new Logger(UsersService.name);
 
   private readonly planLimitService: UsersPlanLimitService;
+  private readonly quotaEnforcer = new TenantQuotaEnforcerService();
 
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
@@ -432,13 +434,11 @@ export class UsersService {
       throw new AppError('اسم المستخدم "zs" محجوز حصرياً لإدارة المنصة المركزية ولا يمكن استخدامه داخل الشركات المستضافة.', 'RESERVED_PLATFORM_USERNAME', 400);
     }
 
-    if (!isPlatformAdmin) {
-      const activeUsers = await trx.selectFrom('users').select(['id']).where(this.tenantPredicate(actor)).where('is_active', '=', true).execute();
-      const planLimit = await this.getPlanLimitForTenant(scope.tenantId, actor, activeUsers.length);
-
-      if (planLimit.isLimitReached) {
-        throw new AppError(`وصلت للحد الأقصى لعدد المستخدمين في باقتك (${planLimit.maxUsers} مستخدمين). يرجى ترقية الباقة لإضافة مستخدمين جدد.`, 'PLAN_USER_LIMIT_REACHED', 403);
-      }
+    if (!isPlatformAdmin && payload.isActive !== false) {
+      // INV-CORE4-TENANT-QUOTA-CONCURRENCY: count + limit under the
+      // tenant-row lock inside this transaction, so concurrent creates
+      // cannot both take the last slot.
+      await this.quotaEnforcer.assertCanAddUser(trx, scope.tenantId);
     }
 
     let effectiveRole = payload.role;
@@ -561,6 +561,14 @@ export class UsersService {
 
     const scope = this.scope(actor);
     const isPlatformTenant = isPlatformTenantId(scope.tenantId);
+
+    // INV-CORE4-TENANT-QUOTA-CONCURRENCY: reactivating an inactive
+    // user (including by omitting isActive, which writes true)
+    // consumes a plan slot exactly like creating one.
+    const wasActive = existing.is_active !== false && (existing.is_active as unknown) !== 0;
+    if (!isPlatformTenant && !wasActive && payload.isActive !== false) {
+      await this.quotaEnforcer.assertCanAddUser(trx, scope.tenantId);
+    }
 
     if (!isPlatformTenant && payload.username.trim().toLowerCase() === 'zs') {
       throw new AppError('اسم المستخدم "zs" محجوز حصرياً لإدارة المنصة المركزية ولا يمكن استخدامه داخل الشركات المستضافة.', 'RESERVED_PLATFORM_USERNAME', 400);

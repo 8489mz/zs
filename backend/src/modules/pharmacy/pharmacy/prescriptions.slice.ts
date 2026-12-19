@@ -241,6 +241,7 @@ export class PrescriptionsSlice {
           referenceType: 'pharmacy_prescription',
           referenceId: Number(rx.id),
           createdBy: auth.userId ? Number(auth.userId) : null,
+          paymentChannel: 'cash',
           moneyDigits: digits,
         });
         await postPharmacyCashReceipt(

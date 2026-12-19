@@ -3,12 +3,11 @@ import { updateBatchRow } from '../../common/utils/batch-ledger-writer';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../accounting/engines/money-minor-units.engine';
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from '../../database/kysely';
+import { Kysely, sql, type Transaction } from '../../database/kysely';
 import { type RawBuilder } from 'kysely';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { type TenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../common/errors/app-error';
-import { calculateNextLedgerBalance } from './helpers/returns-write.helper';
 import { Database } from '../../database/database.types';
 import { resolveRequireCashierShiftForSales } from '../sales/services/sales-authorization.service';
 import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
@@ -16,7 +15,7 @@ import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-dra
 import {
   applyCustomerStoreCreditEntry,
   applyCustomerSubledgerEntry,
-  recordSupplierLedgerEntry,
+  applySupplierSubledgerEntry,
 } from '../../common/utils/partner-ledger-writer';
 import { adjustCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
 import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
@@ -98,7 +97,7 @@ export class ReturnsWriteHelpersService {
   }
 
   async addTreasuryTransaction(
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     txnType: string,
     amount: number,
     note: string,
@@ -137,6 +136,7 @@ export class ReturnsWriteHelpersService {
       createdBy: auth.userId,
       tenantId: scope.tenantId,
       accountId: scope.accountId,
+      paymentChannel: 'cash',
     });
     if (currentShift) {
       await adjustCashierShiftExpectedCash(trx, {
@@ -148,7 +148,7 @@ export class ReturnsWriteHelpersService {
   }
 
   async addCustomerLedgerEntry(
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     customerId: number,
     amount: number,
     entryType: string,
@@ -180,7 +180,7 @@ export class ReturnsWriteHelpersService {
   }
 
   async addSupplierLedgerEntry(
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     supplierId: number,
     amount: number,
     entryType: string,
@@ -198,14 +198,17 @@ export class ReturnsWriteHelpersService {
       .where(this.tenantPredicate(auth))
       .forUpdate()
       .executeTakeFirstOrThrow();
+    void supplier;
     const scope = this.scope(auth);
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
-    const balanceAfter = calculateNextLedgerBalance(supplier.balance, amount, moneyDigits);
-    await recordSupplierLedgerEntry(trx, {
+    // Canonical single-owner move (Core Pack 4 Axis 1): balance
+    // increment + ledger row in this transaction, balance_after
+    // the exact stored balance (the row lock above still
+    // serialises against concurrent payments/returns).
+    await applySupplierSubledgerEntry(trx, {
       supplierId,
       entryType,
       amount,
-      balanceAfter,
       note,
       referenceType: 'return_document',
       referenceId: returnDocumentId,
@@ -217,15 +220,14 @@ export class ReturnsWriteHelpersService {
       accountId: scope.accountId,
       moneyDigits,
     });
-    await trx
-      .updateTable('suppliers')
-      .set({ balance: balanceAfter, updated_at: sql`NOW()` })
-      .where('id', '=', supplierId)
-      .where(this.tenantPredicate(auth))
-      .execute();
   }
 
-  async addStoreCredit(trx: Kysely<Database>, customerId: number, amount: number, auth: AuthContext): Promise<void> {
+  async addStoreCredit(
+    trx: Transaction<Database>,
+    customerId: number,
+    amount: number,
+    auth: AuthContext,
+  ): Promise<void> {
     // Canonical wallet owner (2150 subledger): atomic increment in
     // the caller's transaction, which also posts the matching
     // 2150 GL leg (return grant / exchange clawback).

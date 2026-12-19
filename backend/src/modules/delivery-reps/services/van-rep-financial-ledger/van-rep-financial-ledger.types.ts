@@ -7,6 +7,7 @@ export type VanRepFinancialLedgerDeps = {
   db: Kysely<Database>;
   audit: AuditService;
   accountingPosting: AccountingPostingService;
+  cashDrawerService?: import('../../../../common/utils/cash-drawer-balance.port').CashDrawerBalancePort;
   verifySupervisorPin: (
     tenantId: string,
     pinInput?: string | null,

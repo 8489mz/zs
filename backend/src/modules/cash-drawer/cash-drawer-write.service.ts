@@ -510,7 +510,7 @@ export class CashDrawerWriteService {
 
       let insertedTxnId = 0;
       try {
-        const res = await recordTreasuryTransaction(trx, { txnType: movementType, amount: signedAmount, note: expectedNote, referenceType: 'cashier_shift', referenceId: shiftId, branchId: shift.branch_id ? Number(shift.branch_id) : null, locationId: shift.location_id ? Number(shift.location_id) : null, createdBy: auth.userId, tenantId: scope.tenantId, accountId: scope.accountId, requestKey }, { returningId: true });
+        const res = await recordTreasuryTransaction(trx, { txnType: movementType, amount: signedAmount, note: expectedNote, referenceType: 'cashier_shift', referenceId: shiftId, branchId: shift.branch_id ? Number(shift.branch_id) : null, locationId: shift.location_id ? Number(shift.location_id) : null, createdBy: auth.userId, tenantId: scope.tenantId, accountId: scope.accountId, requestKey, paymentChannel: 'cash' }, { returningId: true });
         insertedTxnId = Number(res.id || 0);
       } catch (err) {
         const code = (err as { code?: unknown })?.code;

@@ -12,10 +12,13 @@ import {
   LossPreventionCommandCenterService,
   type CommandCenterResponse,
 } from '../services/loss-prevention-command-center.service';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../../core/auth/guards/feature.guard';
 
 @Controller(['api/sales/fraud-radar', 'api/v1/sales/fraud-radar'])
-@UseGuards(SessionAuthGuard, PermissionsGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireAnyPermission('reports', 'audit')
+@RequireFeature('reports')
 export class CashierFraudRadarController {
   constructor(
     private readonly fraudRadarService: CashierFraudRadarService,

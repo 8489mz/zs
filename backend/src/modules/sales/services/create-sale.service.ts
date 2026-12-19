@@ -54,6 +54,7 @@ export class CreateSaleService {
   private readonly returnsService: CreateSaleDeps['returnsService'];
   private readonly whatsappService: CreateSaleDeps['whatsappService'];
   private readonly ownerAlerts: CreateSaleDeps['ownerAlerts'];
+  private readonly cashDrawerService: CreateSaleDeps['cashDrawerService'];
   private readonly logger: CreateSaleDeps['logger'];
   private readonly transferKdsTicketStateInTrx: CreateSaleDeps['transferKdsTicketStateInTrx'];
   private readonly loadFlatAddonCosts: CreateSaleDeps['loadFlatAddonCosts'];
@@ -96,6 +97,7 @@ export class CreateSaleService {
     this.returnsService = deps.returnsService;
     this.whatsappService = deps.whatsappService;
     this.ownerAlerts = deps.ownerAlerts;
+    this.cashDrawerService = deps.cashDrawerService;
     this.logger = deps.logger;
     this.transferKdsTicketStateInTrx = deps.transferKdsTicketStateInTrx;
     this.loadFlatAddonCosts = deps.loadFlatAddonCosts;
@@ -157,6 +159,7 @@ export class CreateSaleService {
       this.transferKdsTicketStateInTrx,
       this.refreshClosedShiftsForBackdatedOfflineSale,
       this.ownerAlerts,
+      this.cashDrawerService,
     );
   }
 

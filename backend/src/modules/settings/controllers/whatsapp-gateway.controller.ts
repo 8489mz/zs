@@ -7,9 +7,11 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { WhatsAppGatewayService, WhatsAppConfig } from '../services/whatsapp-gateway.service';
 import { WhatsAppConfigDto } from '../dto/settings-write.dto';
 import { WhatsAppWebhookDto } from '../dto/whatsapp-webhook.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/settings/whatsapp', 'api/v1/settings/whatsapp'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('whatsapp')
 export class WhatsAppGatewayController {
   constructor(private readonly whatsappService: WhatsAppGatewayService) {}
 

@@ -4,7 +4,7 @@ import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { AppError } from '../../common/errors/app-error';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
-import { assertPortalTenantAllowed } from '../../core/auth/utils/portal-tenant-status';
+import { assertPortalTenantAllowed, assertTenantFeature } from '../../core/auth/utils/portal-tenant-status';
 import { LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
 import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
 import { assertSecurePasscode } from '../../core/auth/utils/password-policy';
@@ -262,6 +262,7 @@ export class MobileAttendanceService {
     // INV-PORTAL-TENANT-STATUS-ENFORCED: no fresh login for a
     // suspended / expired / trial-expired tenant, even with a valid PIN.
     await assertPortalTenantAllowed(this.db, this.authCache, String(employeeUser.tenantId));
+    await assertTenantFeature(this.db as never, String(employeeUser.tenantId), 'hr');
 
     const token = this.generateToken(employeeUser);
     this.loginLimiter.recordSuccess(rateLimitKey);
@@ -327,6 +328,7 @@ export class MobileAttendanceService {
     // INV-PORTAL-TENANT-STATUS-ENFORCED: the token is stateless, so
     // every request re-checks the tenant status, not just the row.
     await assertPortalTenantAllowed(this.db, this.authCache, tenantId);
+    await assertTenantFeature(this.db as never, tenantId, 'hr');
 
     return {
       employeeId,

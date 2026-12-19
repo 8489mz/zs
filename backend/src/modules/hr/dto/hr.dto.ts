@@ -752,9 +752,6 @@ export class PayPayrollRunDto {
 
   @IsOptional()
   shiftId?: number;
-
-  @IsOptional()
-  allowOverdraft?: boolean;
 }
 
 export class PayPayrollItemDto {
@@ -773,9 +770,6 @@ export class PayPayrollItemDto {
 
   @IsOptional()
   shiftId?: number;
-
-  @IsOptional()
-  allowOverdraft?: boolean;
 }
 
 export class BulkImportAttendanceRecordDto {

@@ -63,96 +63,103 @@ async function testFailClosedValidation(db: Kysely<Database>): Promise<void> {
     txnType: 'cash_in',
     amount: 50,
     note: 'valid movement',
+    paymentChannel: 'cash' as const,
     referenceType: 'cashier_shift',
     referenceId: 10,
   };
 
+  // Core Pack 4 Axis 1: the pool handle is rejected (trx-only).
   await assert.rejects(
-    () => recordTreasuryTransaction(null as unknown as TreasuryTransactionExecutor, valid),
-    /TREASURY_EXECUTOR_REQUIRED|valid database transaction executor/,
+    () => recordTreasuryTransaction(db as never, valid),
+    /TREASURY_TRANSACTION_REQUIRED|pool handle is rejected/,
   );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, tenantId: '' }),
-    /TENANT_SCOPE_REQUIRED|non-empty tenantId/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, tenantId: '   ' }),
-    /TENANT_SCOPE_REQUIRED|non-empty tenantId/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, accountId: '' }),
-    /TENANT_SCOPE_REQUIRED|non-empty accountId/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, accountId: '  ' }),
-    /TENANT_SCOPE_REQUIRED|non-empty accountId/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, txnType: '   ' }),
-    /INVALID_TREASURY_TXN_TYPE|non-empty txnType/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, amount: Number.NaN }),
-    /INVALID_TREASURY_AMOUNT|finite number/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, amount: Number.POSITIVE_INFINITY }),
-    /INVALID_TREASURY_AMOUNT|finite number/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, amount: Number.NEGATIVE_INFINITY }),
-    /INVALID_TREASURY_AMOUNT|finite number/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, amount: 0 }),
-    /INVALID_TREASURY_AMOUNT|non-zero/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, amount: -0 }),
-    /INVALID_TREASURY_AMOUNT|non-zero/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, amount: 0.004, moneyDigits: 2 }),
-    /INVALID_TREASURY_AMOUNT|non-zero/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, amount: 0.0004 }),
-    /INVALID_TREASURY_AMOUNT|non-zero/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, moneyDigits: 4 as unknown as 2 }),
-    /INVALID_MONEY_DIGITS|Invalid book digits/,
-  );
-  await assert.rejects(
-    () =>
-      recordTreasuryTransaction(db, {
-        ...valid,
-        paymentChannel: 'crypto' as unknown as TreasuryPaymentChannel,
-      }),
-    /INVALID_TREASURY_PAYMENT_CHANNEL|Invalid paymentChannel/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, requestKey: '   ' }),
-    /INVALID_TREASURY_REQUEST_KEY|non-empty/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, referenceType: '  ' }),
-    /INVALID_TREASURY_REFERENCE|Invalid referenceType/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, referenceId: Number.NaN }),
-    /INVALID_TREASURY_REFERENCE|Invalid referenceId/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, returnDocumentId: 0 }),
-    /INVALID_TREASURY_REFERENCE|Invalid returnDocumentId/,
-  );
-  await assert.rejects(
-    () => recordTreasuryTransaction(db, { ...valid, createdAt: new Date('not-a-date') }),
-    /INVALID_TREASURY_TIMESTAMP|Invalid createdAt/,
-  );
-  await assert.rejects(() => recordTreasuryTransactions(db, []), /INVALID_TREASURY_BATCH|at least one entry/);
-
+  await db.transaction().execute(async (trx) => {
+    await assert.rejects(
+      () => recordTreasuryTransaction(null as unknown as TreasuryTransactionExecutor, valid),
+      /TREASURY_EXECUTOR_REQUIRED|valid database transaction executor/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, tenantId: '' }),
+      /TENANT_SCOPE_REQUIRED|non-empty tenantId/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, tenantId: '   ' }),
+      /TENANT_SCOPE_REQUIRED|non-empty tenantId/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, accountId: '' }),
+      /TENANT_SCOPE_REQUIRED|non-empty accountId/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, accountId: '  ' }),
+      /TENANT_SCOPE_REQUIRED|non-empty accountId/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, txnType: '   ' }),
+      /INVALID_TREASURY_TXN_TYPE|non-empty txnType/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, amount: Number.NaN }),
+      /INVALID_TREASURY_AMOUNT|finite number/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, amount: Number.POSITIVE_INFINITY }),
+      /INVALID_TREASURY_AMOUNT|finite number/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, amount: Number.NEGATIVE_INFINITY }),
+      /INVALID_TREASURY_AMOUNT|finite number/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, amount: 0 }),
+      /INVALID_TREASURY_AMOUNT|non-zero/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, amount: -0 }),
+      /INVALID_TREASURY_AMOUNT|non-zero/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, amount: 0.004, moneyDigits: 2 }),
+      /INVALID_TREASURY_AMOUNT|non-zero/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, amount: 0.0004 }),
+      /INVALID_TREASURY_AMOUNT|non-zero/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, moneyDigits: 4 as unknown as 2 }),
+      /INVALID_MONEY_DIGITS|Invalid book digits/,
+    );
+    await assert.rejects(
+      () =>
+        recordTreasuryTransaction(trx, {
+          ...valid,
+          paymentChannel: 'crypto' as unknown as TreasuryPaymentChannel,
+        }),
+      /INVALID_TREASURY_PAYMENT_CHANNEL|Invalid paymentChannel/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, requestKey: '   ' }),
+      /INVALID_TREASURY_REQUEST_KEY|non-empty/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, referenceType: '  ' }),
+      /INVALID_TREASURY_REFERENCE|Invalid referenceType/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, referenceId: Number.NaN }),
+      /INVALID_TREASURY_REFERENCE|Invalid referenceId/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, returnDocumentId: 0 }),
+      /INVALID_TREASURY_REFERENCE|Invalid returnDocumentId/,
+    );
+    await assert.rejects(
+      () => recordTreasuryTransaction(trx, { ...valid, createdAt: new Date('not-a-date') }),
+      /INVALID_TREASURY_TIMESTAMP|Invalid createdAt/,
+    );
+    await assert.rejects(() => recordTreasuryTransactions(trx, []), /INVALID_TREASURY_BATCH|at least one entry/);
+  });
   // Partially invalid batch must fail before writing even the valid first entry.
   await assert.rejects(
     () =>
@@ -226,6 +233,7 @@ async function testRoundingAndPersistence(db: Kysely<Database>): Promise<void> {
       txnType: 'expense',
       amount: -50.125,
       note: 'KWD 3dp expense',
+      paymentChannel: 'cash',
       referenceType: 'expense',
       referenceId: 501,
     }),
@@ -241,6 +249,7 @@ async function testRoundingAndPersistence(db: Kysely<Database>): Promise<void> {
         txnType: 'transfer_out',
         amount: -250.556,
         note: 'safe transfer',
+        paymentChannel: 'cash',
         referenceType: 'treasury_transfer',
         referenceId: 800,
         returnDocumentId: null,
@@ -255,6 +264,7 @@ async function testRoundingAndPersistence(db: Kysely<Database>): Promise<void> {
         txnType: 'transfer_in',
         amount: 250.556,
         note: 'safe transfer',
+        paymentChannel: 'cash',
         referenceType: 'treasury_transfer',
         referenceId: 800,
         returnDocumentId: null,
@@ -301,6 +311,7 @@ async function testRoundingAndPersistence(db: Kysely<Database>): Promise<void> {
           txnType: 'cash_in',
           amount: 10,
           note: 'duplicate key',
+          paymentChannel: 'cash',
           referenceType: 'cashier_shift',
           referenceId: 42,
           requestKey: 'drawer-req-001',
@@ -355,6 +366,7 @@ async function testRoundingAndPersistence(db: Kysely<Database>): Promise<void> {
           txnType: 'expense',
           amount: -75,
           note: 'must roll back',
+          paymentChannel: 'cash',
         });
         throw new Error('force rollback');
       }),
@@ -390,6 +402,7 @@ async function testMinimalSchemaOptionalColumnOmission(): Promise<void> {
         txnType: 'sale',
         amount: 120.5,
         note: 'minimal schema test',
+        paymentChannel: 'cash',
         referenceType: 'sale',
         referenceId: 77,
       }),

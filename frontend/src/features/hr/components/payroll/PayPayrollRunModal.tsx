@@ -62,7 +62,6 @@ export function PayPayrollRunModal({
   const [paymentChannel, setPaymentChannel] = useState<'drawer' | 'cash' | 'bank'>('drawer');
   const [paymentReference, setPaymentReference] = useState('');
   const [selectedShiftId, setSelectedShiftId] = useState<string>('');
-  const [allowOverdraft, setAllowOverdraft] = useState(false);
   const [internalError, setInternalError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -83,7 +82,6 @@ export function PayPayrollRunModal({
   useEffect(() => {
     if (isOpen) {
       setInternalError('');
-      setAllowOverdraft(false);
       setPaymentReference('');
     }
   }, [isOpen]);
@@ -191,8 +189,8 @@ export function PayPayrollRunModal({
       return;
     }
 
-    if (paymentChannel === 'drawer' && isDrawerShort && !allowOverdraft) {
-      setInternalError('النقدية بالدرج المحدد غير كافية. اختر درجا آخر به سيولة، أو فعّل خيار السماح بكشف الدرج بالسالب، أو اختر الصرف من الخزينة.');
+    if (paymentChannel === 'drawer' && isDrawerShort) {
+      setInternalError('النقدية بالدرج المحدد غير كافية. اختر درجا آخر به سيولة، أو غذِّ الدرج أولاً، أو اختر الصرف من الخزينة.');
       return;
     }
 
@@ -214,7 +212,6 @@ export function PayPayrollRunModal({
             paymentChannel,
             shiftId: paymentChannel === 'drawer' && selectedShiftId ? Number(selectedShiftId) : undefined,
             paymentReference: paymentChannel === 'bank' ? paymentReference.trim() : undefined,
-            allowOverdraft,
           },
         });
         toast.success(`تم صرف راتب الموظف (${targetItem.employeeName}) بنجاح وتسجيل السند.`);
@@ -226,7 +223,6 @@ export function PayPayrollRunModal({
             paymentChannel,
             shiftId: paymentChannel === 'drawer' && selectedShiftId ? Number(selectedShiftId) : undefined,
             paymentReference: paymentChannel === 'bank' ? paymentReference.trim() : undefined,
-            allowOverdraft,
           },
         });
         toast.success('تم تسجيل صرف كشف المرتبات وتوليد القيود المحاسبية بنجاح.');
@@ -560,7 +556,7 @@ export function PayPayrollRunModal({
                           </div>
                         )}
 
-                        {/* Insufficient Cash Warning & Overdraft Checkbox */}
+                        {/* Insufficient Cash Warning */}
                         {isDrawerShort && (
                           <div
                             style={{
@@ -573,18 +569,6 @@ export function PayPayrollRunModal({
                             <div style={{ color: '#b45309', fontSize: '11.5px', fontWeight: 700, marginBottom: '4px' }}>
                               تنبيه: النقدية المحسوبة في درج ({String(selectedShift?.openedByName || selectedShift?.opened_by_name || 'الكاشير')}) ({money(drawerExpectedCash)}) أقل من المبلغ المطلوب صرفه ({money(approvedNetTotal)}).
                             </div>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '11.5px', color: '#92400e', fontWeight: 600 }}>
-                              <input
-                                type="checkbox"
-                                checked={allowOverdraft}
-                                onChange={(e) => {
-                                  setAllowOverdraft(e.target.checked);
-                                  if (e.target.checked) setInternalError('');
-                                }}
-                                style={{ width: '15px', height: '15px', accentColor: '#170e5e', cursor: 'pointer' }}
-                              />
-                              <span>السماح بكشف الدرج بالسالب (استثناء إداري مصرح به)</span>
-                            </label>
                             <div style={{ marginTop: '6px', paddingTop: '4px', borderTop: '1px dashed #fcd34d', fontSize: '10.5px', color: '#78350f', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px' }}>
                               <span>أو اختر درجا آخر به سيولة كافية، أو الصرف من الصندوق الرئيسي:</span>
                               <button

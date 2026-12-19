@@ -46,9 +46,9 @@ export interface ReturnsSaleReturnDeps {
   restoreReturnedInventoryBatches: (trx: Kysely<Database>, saleId: number, saleItemId: number, productId: number, previousReturnedBaseQty: number, returnBaseQty: number, auth: AuthContext) => Promise<void>;
   insertReturnDocument: (trx: Kysely<Database>, row: ReturnDocumentInput, auth: AuthContext) => Promise<{ id: number; docNo: string }>;
   insertReturnItem: (trx: Kysely<Database>, row: { returnDocumentId: number; productId: number | null; productName: string; qty: number; unitTotal: number; lineTotal: number; allocatedTax?: number | null; costPrice?: number | null; saleItemId?: number; purchaseItemId?: number }, auth: AuthContext) => Promise<void>;
-  addStoreCredit: (trx: Kysely<Database>, customerId: number, amount: number, auth: AuthContext) => Promise<void>;
-  addCustomerLedgerEntry: (trx: Kysely<Database>, customerId: number, amount: number, entryType: string, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null) => Promise<void>;
-  addTreasuryTransaction: (trx: Kysely<Database>, txnType: string, amount: number, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null, cashRefund?: boolean) => Promise<void>;
+  addStoreCredit: (trx: Transaction<Database>, customerId: number, amount: number, auth: AuthContext) => Promise<void>;
+  addCustomerLedgerEntry: (trx: Transaction<Database>, customerId: number, amount: number, entryType: string, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null) => Promise<void>;
+  addTreasuryTransaction: (trx: Transaction<Database>, txnType: string, amount: number, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null, cashRefund?: boolean) => Promise<void>;
 }
 
 @Injectable()
@@ -64,9 +64,9 @@ export class ReturnsSaleReturnService {
   private readonly restoreReturnedInventoryBatches: (trx: Kysely<Database>, saleId: number, saleItemId: number, productId: number, previousReturnedBaseQty: number, returnBaseQty: number, auth: AuthContext) => Promise<void>;
   private readonly insertReturnDocument: (trx: Kysely<Database>, row: ReturnDocumentInput, auth: AuthContext) => Promise<{ id: number; docNo: string }>;
   private readonly insertReturnItem: (trx: Kysely<Database>, row: { returnDocumentId: number; productId: number | null; productName: string; qty: number; unitTotal: number; lineTotal: number; allocatedTax?: number | null; costPrice?: number | null; saleItemId?: number; purchaseItemId?: number }, auth: AuthContext) => Promise<void>;
-  private readonly addStoreCredit: (trx: Kysely<Database>, customerId: number, amount: number, auth: AuthContext) => Promise<void>;
-  private readonly addCustomerLedgerEntry: (trx: Kysely<Database>, customerId: number, amount: number, entryType: string, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null) => Promise<void>;
-  private readonly addTreasuryTransaction: (trx: Kysely<Database>, txnType: string, amount: number, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null, cashRefund?: boolean) => Promise<void>;
+  private readonly addStoreCredit: (trx: Transaction<Database>, customerId: number, amount: number, auth: AuthContext) => Promise<void>;
+  private readonly addCustomerLedgerEntry: (trx: Transaction<Database>, customerId: number, amount: number, entryType: string, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null) => Promise<void>;
+  private readonly addTreasuryTransaction: (trx: Transaction<Database>, txnType: string, amount: number, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null, cashRefund?: boolean) => Promise<void>;
 
   constructor(deps: ReturnsSaleReturnDeps) {
     this.accountingPosting = deps.accountingPosting;

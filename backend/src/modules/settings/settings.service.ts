@@ -97,6 +97,9 @@ export class SettingsService {
   invalidateBranchesCache(tenantId?: string) {
     return this.s2.invalidateBranchesCache(tenantId);
   }
+  invalidateLocationsCache(tenantId?: string) {
+    return this.s2.invalidateLocationsCache(tenantId);
+  }
 
   async getSettings(actor: AuthContext): Promise<Record<string, unknown>> {
     return this.s3.getSettings(actor);

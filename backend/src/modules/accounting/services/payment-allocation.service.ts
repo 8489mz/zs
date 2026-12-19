@@ -380,6 +380,11 @@ export class PaymentAllocationService {
         ])
         .where('sp.tenant_id', '=', scope.tenantId)
         .where('sp.supplier_id', '=', partnerId)
+        // Core Pack 4 Axis 1: a supplier advance is applied through
+        // applied_amount against a later bill — it is never an
+        // unallocated payment. Listing it here let the same money
+        // be allocated to a purchase a second time.
+        .where('sp.is_advance', '=', false)
         .groupBy(['sp.id', 'sp.doc_no', 'sp.amount', 'sp.note', 'sp.created_at'])
         .orderBy('sp.id', 'desc')
         .execute();
@@ -447,7 +452,7 @@ export class PaymentAllocationService {
         } else if (dto.paymentType === 'supplier_payment') {
           const payment = await trx
             .selectFrom('supplier_payments')
-            .select(['id', 'amount', 'supplier_id'])
+            .select(['id', 'amount', 'supplier_id', 'is_advance', 'applied_amount'])
             .where('id', '=', dto.paymentId)
             .where('tenant_id', '=', scope.tenantId)
             .forUpdate()
@@ -456,6 +461,14 @@ export class PaymentAllocationService {
           if (!payment) throw new NotFoundException('سند السداد غير موجود');
           if (Number(payment.supplier_id) !== dto.partnerId)
             throw new BadRequestException('Payment voucher supplier mismatch');
+          // Core Pack 4 Axis 1: an advance settles through
+          // applied_amount (Dr 2110 / Cr 1185 at apply time), never
+          // through payment allocation — allocating it here would
+          // settle the same payable twice.
+          if (payment.is_advance === true)
+            throw new BadRequestException(
+              'الدفعة المقدمة للمورد تُطبق على فاتورة لاحقة من مسار تطبيق الدفعات المقدمة، ولا تُخصص كسداد عادي حتى لا تُسدد المستحقات مرتين',
+            );
 
           const existingAlloc = await trx
             .selectFrom('payment_allocations')

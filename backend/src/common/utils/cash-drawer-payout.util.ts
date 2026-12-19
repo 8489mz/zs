@@ -75,3 +75,44 @@ export function assertCashDrawerSufficientForPayout(params: {
     throw new AppError(message, 'CASH_DRAWER_INSUFFICIENT_BALANCE', 400);
   }
 }
+
+/**
+ * Same rule under the shift row lock (Core Pack 4 Axis 2): locks the
+ * open shift FOR UPDATE first, then asserts against the caller's live
+ * expected-cash computation when supplied, else the stored
+ * expected_cash read under that lock. Every drawer payout path must
+ * run this (or the pure assert under an already-held shift lock) —
+ * no client flag may bypass it.
+ */
+export async function assertCashDrawerSufficientUnderLock(
+  trx: any,
+  params: {
+    tenantId: string;
+    shiftId: number;
+    amount: number;
+    digits: 2 | 3;
+    blindBalance?: boolean;
+    computeExpectedCash?: () => Promise<number>;
+  },
+): Promise<{ expectedCash: number }> {
+  const shift = await trx
+    .selectFrom('cashier_shifts')
+    .select(['id', 'status', 'expected_cash'])
+    .where('tenant_id', '=', params.tenantId)
+    .where('id', '=', params.shiftId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!shift || String(shift.status || 'open') !== 'open') {
+    throw new AppError('لا توجد وردية كاشير مفتوحة للصرف من الدرج.', 'NO_OPEN_CASHIER_SHIFT', 400);
+  }
+  const expectedCash = params.computeExpectedCash
+    ? await params.computeExpectedCash()
+    : Number(shift.expected_cash || 0);
+  assertCashDrawerSufficientForPayout({
+    amount: params.amount,
+    expectedCash,
+    digits: params.digits,
+    blindBalance: params.blindBalance,
+  });
+  return { expectedCash };
+}

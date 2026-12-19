@@ -560,8 +560,9 @@ export class SupplierPaymentSchedulesService {
           .where(this.tenantPredicate(auth))
           .executeTakeFirst();
         if (!pendingInstallment) throw new AppError('Installment not found', 'INSTALLMENT_NOT_FOUND', 404);
-        // Purchase returns lock purchase -> products -> supplier, so keep purchase
-        // before supplier here too. This invoice row lock also serializes voucher
+        // Canonical lock order (Core Pack 4 Axis 2): document header
+        // (purchase) -> supplier -> schedule -> shift -> journal
+        // accounts. This invoice row lock also serializes voucher
         // allocation against installment payments to prevent the same debt being paid twice.
         const lockedPurchase = pendingInstallment.purchase_id
           ? await trx

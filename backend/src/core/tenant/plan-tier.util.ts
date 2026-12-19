@@ -29,18 +29,58 @@ const LEGACY_RANK_MAP: Record<string, PlanRank> = {
 
 const TIERED_PLAN_PATTERN = /^(?:tier_)?band([1-5])_l([123])$/i;
 
-const LEVEL_1_FEATURES = ['sales', 'catalog', 'sessions', 'cashDrawer'] as const;
-const LEVEL_2_OPERATIONS = ['purchases', 'inventory', 'reports', 'loyalty', 'deliveryReps', 'installments'] as const;
-const LEVEL_3_FINANCE_COMPLIANCE = ['accounting', 'fixed_assets', 'hr', 'taxIntegration', 'vat_declaration'] as const;
+const LEVEL_1_FEATURES = [
+  'sales',
+  'catalog',
+  'sessions',
+  'cashDrawer',
+  'partners',
+  'pricing',
+  'returns',
+  'treasury',
+  'services',
+  'posTerminal',
+  'storefrontAdmin',
+] as const;
+const LEVEL_2_OPERATIONS = [
+  'purchases',
+  'inventory',
+  'reports',
+  'loyalty',
+  'deliveryReps',
+  'installments',
+  'crm',
+  'whatsapp',
+  'ownerAlerts',
+] as const;
+const LEVEL_3_FINANCE_COMPLIANCE = [
+  'accounting',
+  'fixed_assets',
+  'hr',
+  'taxIntegration',
+  'vat_declaration',
+  'approvals',
+  'aiCopilot',
+] as const;
 
 const LEGACY_PRO_FEATURES = [
   'sales',
   'catalog',
   'sessions',
   'cashDrawer',
+  'partners',
+  'pricing',
+  'returns',
+  'treasury',
+  'services',
+  'posTerminal',
+  'storefrontAdmin',
   'purchases',
   'inventory',
   'reports',
+  'crm',
+  'whatsapp',
+  'ownerAlerts',
 ] as const;
 const LEGACY_ULTIMATE_CORE_FEATURES = [
   'sales',
@@ -64,6 +104,18 @@ const LEGACY_ULTIMATE_CORE_FEATURES = [
   'manufacturing',
   'import',
   'pharmacy',
+  'partners',
+  'pricing',
+  'returns',
+  'treasury',
+  'services',
+  'crm',
+  'whatsapp',
+  'ownerAlerts',
+  'approvals',
+  'aiCopilot',
+  'posTerminal',
+  'storefrontAdmin',
 ] as const;
 
 const TIERED_PLAN_DISPLAY_NAMES: Record<string, string> = {

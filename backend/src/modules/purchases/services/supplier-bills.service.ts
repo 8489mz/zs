@@ -86,6 +86,22 @@ export class SupplierBillsService {
           .forUpdate()
           .executeTakeFirst();
         if (!supplier) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
+        // Canonical lock order (Core Pack 4 Axis 2): supplier, then
+        // supplier_payments ascending, then journal accounts last.
+        // The bill's auto-apply advances are locked HERE, before the
+        // bill journal locks accounting_accounts — previously they
+        // were read unlocked after posting and locked one by one in
+        // created order (inversion vs applySupplierAdvance).
+        const lockedAdvances = await trx
+          .selectFrom('supplier_payments')
+          .select(['id', 'doc_no', 'amount', 'applied_amount', 'branch_id', 'location_id'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('account_id', '=', scope.accountId)
+          .where('supplier_id', '=', supplier.id)
+          .where('is_advance', '=', true)
+          .orderBy('id', 'asc')
+          .forUpdate()
+          .execute();
         const lines = Array.isArray((payload as { lines?: unknown }).lines)
           ? (payload.lines as Array<{ description?: unknown; accountId?: unknown; amount?: unknown }>)
           : [];
@@ -202,16 +218,8 @@ export class SupplierBillsService {
         let remainingBill = total;
         if (remainingBill > 0) {
           const scale = 10 ** digits;
-          const advances = await trx
-            .selectFrom('supplier_payments')
-            .select(['id', 'doc_no', 'amount', 'applied_amount', 'branch_id', 'location_id'])
-            .where('tenant_id', '=', scope.tenantId)
-            .where('account_id', '=', scope.accountId)
-            .where('supplier_id', '=', supplier.id)
-            .where('is_advance', '=', true)
-            .orderBy('created_at', 'asc')
-            .orderBy('id', 'asc')
-            .execute();
+          // Oldest-first application over the rows locked above.
+          const advances = [...lockedAdvances].sort((a, b) => Number(a.id) - Number(b.id));
           for (const advanceRow of advances) {
             if (remainingBill <= 0) break;
             const outstanding =

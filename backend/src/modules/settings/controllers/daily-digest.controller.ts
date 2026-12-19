@@ -6,9 +6,11 @@ import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { DailyDigestService, DailyDigestConfig } from '../services/daily-digest.service';
 import { DailyDigestConfigDto } from '../dto/settings-write.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/settings/daily-digest', 'api/v1/settings/daily-digest'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('whatsapp')
 export class DailyDigestController {
   constructor(private readonly dailyDigestService: DailyDigestService) {}
 

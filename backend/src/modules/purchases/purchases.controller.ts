@@ -58,9 +58,11 @@ import { CancelPurchaseDto } from './dto/cancel-purchase.dto';
 import { ReceivePurchaseGoodsDto } from './dto/receive-purchase-goods.dto';
 import { PurchaseLandedCostsService } from './services/purchase-landed-costs.service';
 import { ApplyPurchaseLandedCostsDto } from './dto/purchase-landed-cost.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('purchases')
 export class PurchasesController {
   constructor(
     private readonly purchasesService: PurchasesService,

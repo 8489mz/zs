@@ -20,6 +20,7 @@ import type { AuthContext } from '../../../core/auth/interfaces/auth-context.int
 import {
   recordTreasuryTransaction,
   recordTreasuryTransactions,
+  treasuryChannelForAccountCode,
 } from '../../../common/utils/treasury-transaction-writer';
 
 /**
@@ -264,7 +265,7 @@ export class ImportTreasuryService {
 
         const bankScope = await trx
           .selectFrom('accounting_accounts')
-          .select('account_id')
+          .select(['account_id', 'code'])
           .where('tenant_id', '=', tenantId)
           .where('id', '=', bankAccId)
           .executeTakeFirstOrThrow();
@@ -277,6 +278,8 @@ export class ImportTreasuryService {
           referenceType: 'import_broker_advance',
           referenceId: Number(advance.serial_id),
           createdBy: userId,
+          paymentChannel: treasuryChannelForAccountCode(bankScope.code),
+          chartAccountId: bankAccId,
         });
         const posting = this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
         await posting.postDomainJournal(trx, {
@@ -905,11 +908,12 @@ export class ImportTreasuryService {
       // the cash/bank balances and the GL agree.
       const scopes = await trx
         .selectFrom('accounting_accounts')
-        .select(['id', 'account_id'])
+        .select(['id', 'account_id', 'code'])
         .where('tenant_id', '=', tenantId)
         .where('id', 'in', [sourceAccountId, destinationAccountId])
         .execute();
       const scopeById = new Map(scopes.map((s) => [Number(s.id), s.account_id]));
+      const codeById = new Map(scopes.map((s) => [Number(s.id), s.code]));
       await recordTreasuryTransactions(trx, [
         {
           tenantId,
@@ -920,6 +924,8 @@ export class ImportTreasuryService {
           referenceType: 'import_fx_acquisition',
           referenceId: serialId,
           createdBy: userId,
+          paymentChannel: treasuryChannelForAccountCode(codeById.get(destinationAccountId)),
+          chartAccountId: destinationAccountId,
         },
         {
           tenantId,
@@ -930,6 +936,8 @@ export class ImportTreasuryService {
           referenceType: 'import_fx_acquisition',
           referenceId: serialId,
           createdBy: userId,
+          paymentChannel: treasuryChannelForAccountCode(codeById.get(sourceAccountId)),
+          chartAccountId: sourceAccountId,
         },
       ]);
       await trx

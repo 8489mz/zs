@@ -552,6 +552,11 @@
     "test/critical/tenant-isolation-ast.spec.ts",
     "test/critical/tenant-isolation-idor.spec.ts",
     "test/critical/storefront-cloud-slug-isolation.spec.ts",
-    "test/critical/van-active-trip-rep-data-hygiene.spec.ts"
+    "test/critical/van-active-trip-rep-data-hygiene.spec.ts",
+    "test/critical/saas-entitlement-coverage.spec.ts",
+    "test/critical/tenant-quota-concurrency.spec.ts",
+    "test/critical/tenant-lifecycle-cleanup.spec.ts",
+    "test/critical/subledger-gl-coupling-core4-a1.spec.ts",
+    "test/critical/core-pack4-axis2-treasury-overdraft.spec.ts"
   ]
 }

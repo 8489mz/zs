@@ -1,4 +1,4 @@
-import { Kysely, sql } from '../../../database/kysely';
+import { Kysely, sql, type Transaction } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -23,7 +23,7 @@ export interface SupplierCrudSliceBoundDeps {
     supplierId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ) => Promise<void>;
 }
 
@@ -54,7 +54,7 @@ export class SupplierCrudSlice {
     supplierId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ): Promise<void> {
     return this.bound.addSupplierOpeningBalance(supplierId, amount, actor, db);
   }

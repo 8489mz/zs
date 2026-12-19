@@ -5,10 +5,12 @@ import { AllowAuthenticated } from '../../../core/auth/decorators/permissions.de
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { PriceListsService, UpsertPriceListDto, UpdatePriceListDto } from '../services/price-lists.service';
 import { CalculatePriceDto } from '../dto/price-calculate.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/sales/price-lists', 'api/v1/sales/price-lists'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @AllowAuthenticated()
+@RequireFeature('pricing')
 export class PriceListsController {
   constructor(private readonly priceListsService: PriceListsService) {}
 

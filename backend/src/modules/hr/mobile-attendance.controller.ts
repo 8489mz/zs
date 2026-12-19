@@ -11,8 +11,11 @@ import {
   SetEmployeePinDto,
   UpdateBranchGeofenceDto,
 } from './dto/mobile-attendance-write.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../core/auth/guards/feature.guard';
 
 @Controller(['api/hr/mobile-punch', 'api/v1/hr/mobile-punch'])
+@RequireFeature('hr')
 export class MobileAttendanceController {
   constructor(private readonly service: MobileAttendanceService) {}
 
@@ -38,7 +41,7 @@ export class MobileAttendanceController {
   }
 
   @Put('branches/:id/geofence')
-  @UseGuards(SessionAuthGuard, PermissionsGuard)
+  @UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
   @RequirePermissions('hrAttendance')
   updateBranchGeofence(
     @Param('id', ParseIntPipe) branchId: number,
@@ -50,7 +53,7 @@ export class MobileAttendanceController {
   }
 
   @Put('employees/:id/pin')
-  @UseGuards(SessionAuthGuard, PermissionsGuard)
+  @UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
   @RequirePermissions('hrAttendance')
   setEmployeePin(
     @Param('id', ParseIntPipe) employeeId: number,

@@ -17,6 +17,8 @@ import { KdsService } from '../sales/services/kds.service';
 import { StorefrontMediaService } from './storefront-media.service';
 import { WhatsAppGatewayService } from '../settings/services/whatsapp-gateway.service';
 import { PlanFeatureService } from '../../core/auth/services/plan-feature.service';
+import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
+import { assertTenantOperational } from '../../core/auth/utils/portal-tenant-status';
 import { CustomerOrderRefDto } from './dto/customer-order-lookup.dto';
 import { unwrapConvertedSale } from './engines/online-order-access.engine';
 import { releaseLocationStock } from '../../common/utils/location-stock-ledger';
@@ -70,6 +72,7 @@ export class StorefrontService {
     // under Nest DI the global AuthFoundationModule always provides it, and the gate
     // below fails closed when it is absent.
     @Optional() private readonly planFeatureService?: PlanFeatureService,
+    @Optional() private readonly authCache?: AuthCacheService,
   ) {
     this.couponsService = new StorefrontCouponsService({
       db: this.db,
@@ -212,6 +215,10 @@ export class StorefrontService {
     }
 
     if (!tenant) throw new NotFoundException('المتجر غير موجود');
+    // INV-CORE4-TENANT-OPERATIONAL: a suspended/expired tenant's public
+    // storefront closes with the tenant — catalog, quote and orders all
+    // resolve through here, so none of them can serve a dead tenant.
+    await assertTenantOperational(this.db as never, this.authCache, tenant.id);
     return tenant;
   }
 

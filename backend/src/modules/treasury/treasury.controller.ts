@@ -7,6 +7,7 @@ import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CancelExpenseDto } from './dto/cancel-expense.dto';
 import { CreateTreasuryTransferDto } from './dto/create-treasury-transfer.dto';
 import { TreasuryService } from './treasury.service';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 /*
  * Axis3 treasury/bank transfers + expense vouchers: deliberately
@@ -27,6 +28,7 @@ import { TreasuryService } from './treasury.service';
  */
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('treasury')
 export class TreasuryController {
   constructor(private readonly treasuryService: TreasuryService) {}
 

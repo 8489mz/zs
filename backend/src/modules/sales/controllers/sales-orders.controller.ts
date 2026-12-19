@@ -17,10 +17,12 @@ import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { SalesOrdersService } from '../services/sales-orders.service';
 import { CreateSalesOrderDto } from '../dto/sales-order.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/sales-orders', 'api/v1/sales-orders'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @RequirePermissions('sales')
+@RequireFeature('sales')
 export class SalesOrdersController {
   constructor(private readonly salesOrdersService: SalesOrdersService) {}
 

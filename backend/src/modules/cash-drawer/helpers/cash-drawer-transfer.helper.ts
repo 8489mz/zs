@@ -1,4 +1,4 @@
-import { Kysely, sql } from '../../../database/kysely';
+import { Kysely, Transaction, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { canonicalLockIds } from '../../../common/utils/canonical-lock-order';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -11,7 +11,7 @@ import { recordTreasuryTransaction } from '../../../common/utils/treasury-transa
 import type { ShiftRow } from '../cash-drawer.types';
 
 export async function executeDrawerToDrawerTransfer(params: {
-  trx: Kysely<Database>;
+  trx: Transaction<Database>;
   scope: TenantScope;
   auth: AuthContext;
   shiftId: number;
@@ -130,6 +130,7 @@ export async function executeDrawerToDrawerTransfer(params: {
       tenantId: scope.tenantId,
       accountId: scope.accountId,
       requestKey,
+      paymentChannel: 'cash',
       moneyDigits: digits,
     });
     await recordTreasuryTransaction(trx, {
@@ -143,6 +144,7 @@ export async function executeDrawerToDrawerTransfer(params: {
       createdBy: auth.userId,
       tenantId: scope.tenantId,
       accountId: scope.accountId,
+      paymentChannel: 'cash',
       moneyDigits: digits,
     });
   } catch (err) {

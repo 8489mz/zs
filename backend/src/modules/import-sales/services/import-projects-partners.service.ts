@@ -14,7 +14,10 @@ import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date
 import { generateDailySequenceNumber } from '../../../common/utils/daily-sequence.util';
 import { resolveSectorPreset } from '../data/sector-presets.data';
 import { resolveImportProjectDisplayStatus } from '../engines/import-project-status.engine';
-import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import {
+  recordTreasuryTransaction,
+  treasuryChannelForAccountCode,
+} from '../../../common/utils/treasury-transaction-writer';
 
 /**
  * ImportProjectsPartnersService — slice S1 of the import-sales split.
@@ -88,7 +91,7 @@ export class ImportProjectsPartnersService {
     const cashAccountId = await this.resolveTenantAccount(trx, tenantId, 'bank', Number(requestedCashAccountId));
     const cashAccount = await trx
       .selectFrom('accounting_accounts')
-      .select(['id', 'account_id'])
+      .select(['id', 'account_id', 'code'])
       .where('tenant_id', '=', tenantId)
       .where('id', '=', cashAccountId)
       .executeTakeFirstOrThrow();
@@ -110,6 +113,8 @@ export class ImportProjectsPartnersService {
         branchId: null,
         locationId: null,
         createdBy: userId,
+        paymentChannel: treasuryChannelForAccountCode(cashAccount.code),
+        chartAccountId: cashAccountId,
       },
       { returningId: true },
     );
@@ -825,6 +830,8 @@ export class ImportProjectsPartnersService {
           referenceType: 'partner_payout',
           referenceId: null,
           createdBy: userId,
+          paymentChannel: treasuryChannelForAccountCode(bankScope?.code),
+          chartAccountId: bankAccountId,
         },
         { returningId: true },
       );

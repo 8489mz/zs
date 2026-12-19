@@ -4,7 +4,7 @@ import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { AppError } from '../../common/errors/app-error';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
-import { assertPortalTenantAllowed } from '../../core/auth/utils/portal-tenant-status';
+import { assertPortalTenantAllowed, assertTenantFeature } from '../../core/auth/utils/portal-tenant-status';
 import { deductibleApprovedLeaveDays, type ApprovedLeaveDeductionRow } from './engines/leave-balance.engine';
 import {
   calculateLoanInstallmentSchedule,
@@ -109,6 +109,7 @@ export class EmployeePortalService {
     // INV-PORTAL-TENANT-STATUS-ENFORCED: the token is stateless, so
     // every request re-checks the tenant status, not just the row.
     await assertPortalTenantAllowed(this.db, this.authCache, tenantId);
+    await assertTenantFeature(this.db as never, tenantId, 'hr');
 
     // INV-PORTAL-DEFAULT-PIN-FORCED-CHANGE: the flag is re-derived from the
     // live stored hash on every request, never trusted from the token. A
@@ -371,6 +372,7 @@ export class EmployeePortalService {
     // INV-PORTAL-TENANT-STATUS-ENFORCED: no fresh login for a
     // suspended / expired / trial-expired tenant, even with a valid PIN.
     await assertPortalTenantAllowed(this.db, this.authCache, String(matched.tenant_id));
+    await assertTenantFeature(this.db as never, String(matched.tenant_id), 'hr');
 
     // INV-PORTAL-DEFAULT-PIN-FORCED-CHANGE: a PIN that is still the public
     // default must be changed at first login. Detection is a real password

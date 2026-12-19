@@ -4,10 +4,13 @@ import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
 import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { PurchaseRfqsService, CreateRfqDto, SubmitSupplierBidDto } from '../services/purchase-rfqs.service';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../../core/auth/guards/feature.guard';
 
 @Controller(['api/purchases/rfqs', 'api/v1/purchases/rfqs'])
-@UseGuards(SessionAuthGuard, PermissionsGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
 @RequirePermissions('purchases')
+@RequireFeature('purchases')
 export class PurchaseRfqsController {
   constructor(private readonly rfqsService: PurchaseRfqsService) {}
 

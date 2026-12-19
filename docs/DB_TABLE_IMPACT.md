@@ -12,9 +12,9 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `customer_ledger` | 1 | 1 (1) | 1 | 7 | 23 (20) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
 | `sales` | 6 | 32 (20) | 6 | 20 | 206 (107) |
-| `cashier_shifts` | 1 | 10 (1) | 4 | 13 | 62 (33) |
-| `journal_entries` | 1 | 16 (6) | 1 | 15 | 197 (75) |
-| `journal_entry_lines` | 1 | 5 (3) | 1 | 7 | 69 (35) |
+| `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
+| `journal_entries` | 1 | 16 (6) | 1 | 16 | 198 (76) |
+| `journal_entry_lines` | 1 | 5 (3) | 1 | 8 | 70 (36) |
 
 ## `treasury_transactions`
 
@@ -288,7 +288,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 ## `cashier_shifts`
 
 - **Business writer modules (1):** `common/utils`
-- **Business reader modules (13):** `core/owner-alerts`, `modules/accounting`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/hr`, `modules/purchases`, `modules/reports`, `modules/returns`, `modules/sales`, `modules/services`, `modules/settings`, `modules/storefront`, `modules/treasury`
+- **Business reader modules (14):** `common/utils`, `core/owner-alerts`, `modules/accounting`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/hr`, `modules/purchases`, `modules/reports`, `modules/returns`, `modules/sales`, `modules/services`, `modules/settings`, `modules/storefront`, `modules/treasury`
 
 ### Business Writers
 
@@ -308,6 +308,8 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
+| `common/utils` | `backend/src/common/utils/canonical-lock-order.ts` | 1 | select |
+| `common/utils` | `backend/src/common/utils/cash-drawer-payout.util.ts` | 1 | select |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-emitter.service.ts` | 1 | select |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-queries.service.ts` | 2 | raw-sql |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-report-queries.service.ts` | 3 | raw-sql |
@@ -340,7 +342,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/services` | `backend/src/modules/services/services.service.ts` | 2 | raw-sql |
 | `modules/settings` | `backend/src/modules/settings/services/whatsapp-gateway.service.ts` | 1 | select |
 | `modules/storefront` | `backend/src/modules/storefront/services/storefront-order-create.service.ts` | 1 | select |
-| `modules/treasury` | `backend/src/modules/treasury/treasury.service.ts` | 2 | select, raw-sql |
+| `modules/treasury` | `backend/src/modules/treasury/treasury.service.ts` | 3 | select, raw-sql |
 
 ### Admin / Demo-Wipe Readers
 
@@ -351,7 +353,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 ## `journal_entries`
 
 - **Business writer modules (1):** `modules/accounting`
-- **Business reader modules (15):** `modules/accounting`, `modules/cash-drawer`, `modules/contracting`, `modules/delivery-reps`, `modules/hr`, `modules/import-sales`, `modules/inventory`, `modules/maintenance`, `modules/maritime-freight`, `modules/purchases`, `modules/returns`, `modules/sales`, `modules/settings`, `modules/storefront`, `modules/treasury`
+- **Business reader modules (16):** `common/utils`, `modules/accounting`, `modules/cash-drawer`, `modules/contracting`, `modules/delivery-reps`, `modules/hr`, `modules/import-sales`, `modules/inventory`, `modules/maintenance`, `modules/maritime-freight`, `modules/purchases`, `modules/returns`, `modules/sales`, `modules/settings`, `modules/storefront`, `modules/treasury`
 
 ### Business Writers
 
@@ -374,6 +376,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
+| `common/utils` | `backend/src/common/utils/cash-bank-overdraft.util.ts` | 1 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 4 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity.ts` | 18 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/engines/journal-number.engine.ts` | 2 | select, raw-sql |
@@ -453,7 +456,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 ## `journal_entry_lines`
 
 - **Business writer modules (1):** `modules/accounting`
-- **Business reader modules (7):** `modules/accounting`, `modules/contracting`, `modules/delivery-reps`, `modules/import-sales`, `modules/inventory`, `modules/maritime-freight`, `modules/treasury`
+- **Business reader modules (8):** `common/utils`, `modules/accounting`, `modules/contracting`, `modules/delivery-reps`, `modules/import-sales`, `modules/inventory`, `modules/maritime-freight`, `modules/treasury`
 
 ### Business Writers
 
@@ -473,6 +476,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
+| `common/utils` | `backend/src/common/utils/cash-bank-overdraft.util.ts` | 1 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 3 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity.ts` | 7 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/partner-subledger.ts` | 1 | select |

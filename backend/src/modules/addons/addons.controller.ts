@@ -6,9 +6,11 @@ import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.in
 import { UpsertAddonDto } from './dto/upsert-addon.dto';
 import { AddonsService } from './addons.service';
 import { ModifierGroupDto } from './dto/modifier-group-write.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/addons', 'api/v1/addons'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('catalog')
 export class AddonsController {
   constructor(private readonly addonsService: AddonsService) {}
 

@@ -1,4 +1,5 @@
-import { sql } from '../../../../database/kysely';
+import type { Transaction } from '../../../../database/kysely';
+import type { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/money-minor-units.engine';
@@ -6,7 +7,7 @@ import { stockMovementTotal } from '../../../../common/utils/stock-movement-tota
 import {
   applyCustomerStoreCreditEntry,
   applyCustomerSubledgerEntry,
-  recordSupplierLedgerEntry,
+  applySupplierSubledgerEntry,
 } from '../../../../common/utils/partner-ledger-writer';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import type { DbExecutor, TenantScope } from './settings-import-shared';
@@ -66,20 +67,65 @@ export class SettingsImportOpeningBalances {
     return this.bound.tenantFields(actor);
   }
 
+  /**
+   * Core Pack 4 Axis 1 — coupled opening-balance writer: the
+   * partner subledger row/balance and its GL control leg
+   * (1130 customer / 2110 supplier against opening equity 3200)
+   * land in the SAME import transaction, or neither does. Before
+   * this, imported opening balances moved only the subledger, so
+   * 1130/2110 understated imported receivables/payables from day
+   * one. Prospective only: balances imported before this keep
+   * their historical GL gap (no backfill, no rewrite).
+   */
+  private async resolveOpeningAccounts(
+    db: Transaction<Database>,
+    scope: TenantScope,
+    controlCode: '1130' | '2110',
+  ): Promise<{ controlId: number; equityId: number }> {
+    if (!this.accountingPosting) {
+      throw new AppError(
+        'Accounting services are required for imported opening balances',
+        'OPENING_BALANCE_LEDGER_UNAVAILABLE',
+        500,
+      );
+    }
+    await this.accountingPosting.ensureTenantFoundationForScope?.(db, scope);
+    const accounts = await db
+      .selectFrom('accounting_accounts')
+      .select(['id', 'code'])
+      .where('tenant_id', '=', scope.tenantId)
+      .where('code', 'in', [controlCode, '3200'])
+      .where('is_active', '=', true)
+      .execute();
+    const byCode = new Map(accounts.map((account) => [account.code, Number(account.id)]));
+    if (!byCode.get(controlCode) || !byCode.get('3200')) {
+      throw new AppError(
+        `Opening balance control account ${controlCode} or opening equity 3200 is unavailable`,
+        'OPENING_BALANCE_ACCOUNT_MISSING',
+        422,
+      );
+    }
+    return { controlId: byCode.get(controlCode)!, equityId: byCode.get('3200')! };
+  }
+
   async addCustomerOpeningBalance(
-    db: DbExecutor,
+    db: Transaction<Database>,
     customerId: number,
     amount: number,
     actor: AuthContext,
   ): Promise<void> {
-    if (Math.abs(amount) <= 0.0001) return;
+    const scope = this.scope(actor);
+    const digits = currencyMoneyDigits(await tenantBaseCurrency(db, scope.tenantId));
+    const opening = roundMoney(Number(amount || 0), digits);
+    if (Math.abs(opening) <= 0.0001) return;
     const tenantScope = this.tenantFields(actor);
+    const { controlId, equityId } = await this.resolveOpeningAccounts(db, scope, '1130');
     // Canonical single-owner move (imported customer: balance
     // starts at 0, so the increment is the opening balance).
     await applyCustomerSubledgerEntry(db, {
       customerId,
       entryType: 'opening_balance',
-      amount,
+      amount: opening,
       note: 'رصيد أولي من الاستيراد',
       referenceType: 'customer',
       referenceId: customerId,
@@ -88,6 +134,46 @@ export class SettingsImportOpeningBalances {
       locationId: null,
       tenantId: tenantScope.tenant_id,
       accountId: tenantScope.account_id,
+      moneyDigits: digits,
+    });
+    const value = Math.abs(opening);
+    const receivable = opening > 0;
+    await this.accountingPosting!.postDomainJournal(db, {
+      sourceType: 'customer_opening_balance',
+      sourceId: customerId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      entryDate: new Date(),
+      description: `رصيد افتتاحي مستورد للعميل #${customerId}`,
+      branchId: null,
+      locationId: null,
+      createdBy: actor.userId,
+      lines: [
+        {
+          accountId: receivable ? controlId : equityId,
+          debit: value,
+          credit: 0,
+          description: receivable
+            ? 'رصيد افتتاحي مستورد - مديونية على العميل'
+            : 'رصيد افتتاحي مستورد - مقابل حقوق الملكية الافتتاحية',
+          partnerType: receivable ? 'customer' : 'none',
+          partnerId: receivable ? customerId : null,
+          branchId: null,
+          locationId: null,
+        },
+        {
+          accountId: receivable ? equityId : controlId,
+          debit: 0,
+          credit: value,
+          description: receivable
+            ? 'رصيد افتتاحي مستورد - مقابل حقوق الملكية الافتتاحية'
+            : 'رصيد افتتاحي مستورد - دائنية للعميل',
+          partnerType: receivable ? 'none' : 'customer',
+          partnerId: receivable ? null : customerId,
+          branchId: null,
+          locationId: null,
+        },
+      ],
     });
   }
 
@@ -102,7 +188,7 @@ export class SettingsImportOpeningBalances {
    * gap (no backfill).
    */
   async addCustomerOpeningStoreCredit(
-    db: DbExecutor,
+    db: Transaction<Database>,
     customerId: number,
     amount: number,
     actor: AuthContext,
@@ -174,19 +260,25 @@ export class SettingsImportOpeningBalances {
   }
 
   async addSupplierOpeningBalance(
-    db: DbExecutor,
+    db: Transaction<Database>,
     supplierId: number,
     amount: number,
     actor: AuthContext,
   ): Promise<void> {
-    if (Math.abs(amount) <= 0.0001) return;
     const scope = this.scope(actor);
+    const digits = currencyMoneyDigits(await tenantBaseCurrency(db, scope.tenantId));
+    const opening = roundMoney(Number(amount || 0), digits);
+    if (Math.abs(opening) <= 0.0001) return;
     const tenantScope = this.tenantFields(actor);
-    await recordSupplierLedgerEntry(db, {
+    const { controlId, equityId } = await this.resolveOpeningAccounts(db, scope, '2110');
+    // Canonical single-owner move (imported supplier: balance
+    // starts at 0, so the increment is the opening balance, with
+    // the exact stored balance as balance_after — never the old
+    // absolute set computed from the import amount alone).
+    await applySupplierSubledgerEntry(db, {
       supplierId,
       entryType: 'opening_balance',
-      amount,
-      balanceAfter: amount,
+      amount: opening,
       note: 'رصيد أولي من الاستيراد',
       referenceType: 'supplier',
       referenceId: supplierId,
@@ -195,13 +287,47 @@ export class SettingsImportOpeningBalances {
       locationId: null,
       tenantId: tenantScope.tenant_id,
       accountId: tenantScope.account_id,
+      moneyDigits: digits,
     });
-    await db
-      .updateTable('suppliers')
-      .set({ balance: amount, updated_at: sql`NOW()` })
-      .where('id', '=', supplierId)
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-      .execute();
+    const value = Math.abs(opening);
+    const payable = opening > 0;
+    await this.accountingPosting!.postDomainJournal(db, {
+      sourceType: 'supplier_opening_balance',
+      sourceId: supplierId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      entryDate: new Date(),
+      description: `رصيد افتتاحي مستورد للمورد #${supplierId}`,
+      branchId: null,
+      locationId: null,
+      createdBy: actor.userId,
+      lines: [
+        {
+          accountId: payable ? equityId : controlId,
+          debit: value,
+          credit: 0,
+          description: payable
+            ? 'رصيد افتتاحي مستورد - مقابل حقوق الملكية الافتتاحية'
+            : 'رصيد افتتاحي مستورد - دفعة مقدمة / مديونية على المورد',
+          partnerType: payable ? 'none' : 'supplier',
+          partnerId: payable ? null : supplierId,
+          branchId: null,
+          locationId: null,
+        },
+        {
+          accountId: payable ? controlId : equityId,
+          debit: 0,
+          credit: value,
+          description: payable
+            ? 'رصيد افتتاحي مستورد - التزام للمورد'
+            : 'رصيد افتتاحي مستورد - مقابل حقوق الملكية الافتتاحية',
+          partnerType: payable ? 'supplier' : 'none',
+          partnerId: payable ? supplierId : null,
+          branchId: null,
+          locationId: null,
+        },
+      ],
+    });
   }
 
   /**

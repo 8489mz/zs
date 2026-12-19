@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Kysely, sql } from '../../database/kysely';
+import { Kysely, sql, type Transaction } from '../../database/kysely';
 import { AuditService } from '../../core/audit/audit.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
@@ -78,7 +78,7 @@ export class ServicesService {
   // Nothing is ever DELETEed here, so the original leg keeps its id,
   // amount and created_at forever.
   private async postServiceTreasuryReversal(
-    db: Kysely<Database>,
+    db: Transaction<Database>,
     serviceId: number,
     serviceName: string,
     auth: AuthContext,
@@ -106,12 +106,13 @@ export class ServicesService {
       createdAt: new Date(),
       tenantId: tenantScope.tenantId,
       accountId: tenantScope.accountId,
+      paymentChannel: 'cash',
     });
     return liveCash;
   }
 
   private async syncServiceTreasuryTransaction(
-    db: Kysely<Database>,
+    db: Transaction<Database>,
     serviceId: number,
     service: { name?: string; amount?: number; date?: string; paymentChannel?: ServicePaymentChannel },
     auth: AuthContext,
@@ -145,6 +146,7 @@ export class ServicesService {
         createdAt: new Date(),
         tenantId: tenantScope.tenantId,
         accountId: tenantScope.accountId,
+        paymentChannel: 'cash',
       },
       { returningId: true },
     );

@@ -1,10 +1,10 @@
 import { lockAccountingPeriod } from './accounting-period-lock';
 import { BadRequestException } from '@nestjs/common';
-import { Kysely, sql } from '../../database/kysely';
+import { sql, type Transaction } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { tenantBaseCurrency } from './accounting-currency';
 import { currencyMoneyDigits, fromMinorUnits, toMinorUnits } from './engines/money-minor-units.engine';
-import { applyCustomerSubledgerEntry, recordSupplierLedgerEntry } from '../../common/utils/partner-ledger-writer';
+import { applyCustomerSubledgerEntry, applySupplierSubledgerEntry } from '../../common/utils/partner-ledger-writer';
 
 /**
  * Optional subledger narration a domain document passes with its
@@ -24,7 +24,7 @@ export interface PartnerSubledgerMetadata {
 
 /** New domain documents post GL and the shared partner ledger in the same transaction. */
 export async function syncPostedPartnerLedger(
-  db: Kysely<Database>,
+  db: Transaction<Database>,
   tenantId: string,
   entryId: number,
   metadata?: PartnerSubledgerMetadata,
@@ -122,21 +122,15 @@ export async function syncPostedPartnerLedger(
       });
       continue;
     }
-    const partner = await db
-      .updateTable('suppliers')
-      .set({ balance: sql`coalesce(balance, 0) + ${amount}`, updated_at: new Date() })
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', Number(row.partner_id))
-      .returning('balance')
-      .executeTakeFirst();
-    if (!partner) throw new BadRequestException('شريك القيد لا يتبع المنشأة.');
-    await recordSupplierLedgerEntry(db, {
+    // Canonical single-owner move (Core Pack 4 Axis 1): the central
+    // sync no longer hand-writes the supplier balance/ledger pair.
+    // A partner outside the tenant keeps the established error.
+    await applySupplierSubledgerEntry(db, {
       tenantId,
       accountId: row.account_id || tenantId,
       supplierId: Number(row.partner_id),
       entryType,
       amount,
-      balanceAfter: Number(partner.balance),
       note,
       referenceType,
       referenceId,
@@ -144,13 +138,14 @@ export async function syncPostedPartnerLedger(
       createdAt: row.entry_date,
       branchId: row.branch_id,
       locationId: row.location_id,
+      missingSupplierError: () => new BadRequestException('شريك القيد لا يتبع المنشأة.'),
     });
   }
 }
 
 /** A shipping line/subcontractor id is never a suppliers.id. Keep the identity mapping explicit. */
 export async function ensureDomainSupplier(
-  db: Kysely<Database>,
+  db: Transaction<Database>,
   tenantId: string,
   domain: 'shipping_line' | 'subcontractor',
   domainId: string | number,

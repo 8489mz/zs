@@ -8,7 +8,11 @@ import { AccountingPostingService } from '../accounting-posting.service';
 import { tenantBaseCurrency } from '../accounting-currency';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../engines/money-minor-units.engine';
 import { readJournalEntryNo } from '../engines/journal-number.engine';
-import { applyCustomerSubledgerEntry, recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
+import {
+  applyCustomerSubledgerEntry,
+  applySupplierSubledgerEntry,
+  assertSupplierPayableAvailableForDeduction,
+} from '../../../common/utils/partner-ledger-writer';
 
 export interface WithholdingTaxRecord {
   id: number;
@@ -591,6 +595,21 @@ export class WithholdingTaxService {
 
       // When transitioning to 'paid', post remittance journal entry
       if (dto.status === 'paid' && existing.status !== 'paid') {
+        // Core Pack 4 Axis 1: lock the supplier row and prove the
+        // withheld amount is free payable (balance minus reserved
+        // installments) BEFORE the remittance journal deducts AP.
+        // The lock is held to commit, so a concurrent cheque or
+        // contracting deduction cannot spend the same payable.
+        if (existing.direction === 'payable' && existing.partner_id) {
+          const digits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
+          await assertSupplierPayableAvailableForDeduction(trx, {
+            tenantId,
+            supplierId: Number(existing.partner_id),
+            amount: this.toBookMoney(existing.tax_amount, digits),
+            moneyDigits: digits,
+            missingSupplierError: () => new BadRequestException('الشريك المرتبط بمعاملة الخصم والإضافة غير موجود.'),
+          });
+        }
         const postRes = await this.accountingPostingService.postWithholdingTaxRemittance(trx, id, 'bank', auth);
         if (!postRes.journalEntryId) throw new BadRequestException('تعذر ترحيل قيد سداد ضريبة الاستقطاع.');
         // Gapless numbering (INV-JE-NUMBERING-GAP): the number no longer
@@ -686,21 +705,15 @@ export class WithholdingTaxService {
       });
       return;
     }
-    const updated = await trx
-      .updateTable('suppliers')
-      .set({ balance: sql`COALESCE(balance, 0) + ${amount}`, updated_at: sql`NOW()` })
-      .where('id', '=', partnerId)
-      .where('tenant_id', '=', tenantId)
-      .returning(['balance'])
-      .executeTakeFirst();
-    if (!updated) throw new BadRequestException('الشريك المرتبط بمعاملة الخصم والإضافة غير موجود.');
-    await recordSupplierLedgerEntry(trx, {
+    // Canonical single-owner move (Core Pack 4 Axis 1): balance +
+    // supplier_ledger in this transaction, exact stored balance as
+    // balance_after — no hand-rolled balance update + ledger pair.
+    await applySupplierSubledgerEntry(trx, {
       tenantId,
       accountId,
       supplierId: partnerId,
       entryType: 'withholding_tax',
       amount,
-      balanceAfter: Number(updated.balance),
       note,
       referenceType: 'withholding_tax',
       referenceId: Number(tx.id),
@@ -708,6 +721,7 @@ export class WithholdingTaxService {
       branchId: null,
       locationId: null,
       moneyDigits: digits,
+      missingSupplierError: () => new BadRequestException('الشريك المرتبط بمعاملة الخصم والإضافة غير موجود.'),
     });
   }
 

@@ -403,7 +403,7 @@ const BASELINE: Record<string, number> = {
   'src/modules/partners/partners/customer-crud.slice.ts:unscoped': 9,
   'src/modules/partners/partners/customer-delivery-profile.slice.ts:unscoped': 5,
   'src/modules/partners/partners/customer-listing.slice.ts:unscoped': 5,
-  'src/modules/partners/partners/customer-opening-balances.slice.ts:unscoped': 4,
+  'src/modules/partners/partners/customer-opening-balances.slice.ts:unscoped': 3,
   'src/modules/partners/partners/partner-contacts-loyalty.slice.ts:unscoped': 8,
   'src/modules/partners/partners/supplier-crud.slice.ts:unscoped': 11,
   'src/modules/pricing/pricing.service.ts:join3': 4,
@@ -413,7 +413,6 @@ const BASELINE: Record<string, number> = {
   'src/modules/purchases/services/goods-receipt-three-way-match.service.ts:unscoped': 2,
   'src/modules/purchases/services/margin-protection.service.ts:join3': 2,
   'src/modules/purchases/services/purchase-landed-costs.service.ts:unscoped': 8,
-  'src/modules/purchases/services/purchases-finance.service.ts:unscoped': 1,
   'src/modules/purchases/services/purchases-query.service.ts:join3': 3,
   'src/modules/purchases/services/purchases-query.service.ts:unscoped': 5,
   'src/modules/purchases/services/purchases-write-create.service.ts:unscoped': 1,
@@ -434,7 +433,7 @@ const BASELINE: Record<string, number> = {
   'src/modules/returns/returns-reads.service.ts:unscoped': 1,
   'src/modules/returns/returns-relief.service.ts:unscoped': 3,
   'src/modules/returns/returns-sale-return.service.ts:unscoped': 16,
-  'src/modules/returns/returns-write-helpers.service.ts:unscoped': 8,
+  'src/modules/returns/returns-write-helpers.service.ts:unscoped': 7,
   'src/modules/saas-admin/saas-admin/saas-admin-lifecycle.ts:unscoped': 3,
   'src/modules/saas-admin/saas-admin/saas-admin-session.ts:unscoped': 1,
   'src/modules/saas-admin/saas-admin/saas-admin-subscriptions.ts:unscoped': 1,
@@ -456,7 +455,7 @@ const BASELINE: Record<string, number> = {
   'src/modules/settings/services/settings-import/settings-import-guards.ts:unscoped': 4,
   'src/modules/settings/services/settings-import/settings-import-products.ts:unscoped': 2,
   'src/modules/settings/services/settings-import/settings-import-suppliers-stock.ts:unscoped': 1,
-  'src/modules/settings/settings/settings-branches-locations-write.ts:unscoped': 8,
+  'src/modules/settings/settings/settings-branches-locations-write.ts:unscoped': 6,
   'src/modules/settings/settings/settings-lists.ts:unscoped': 1,
   'src/modules/settings/settings/settings-locations-admin.ts:unscoped': 14,
   'src/modules/settings/settings/settings-reads.ts:unscoped': 1,
@@ -467,7 +466,7 @@ const BASELINE: Record<string, number> = {
   'src/modules/storefront/storefront-payment-webhooks.service.ts:unscoped': 1,
   'src/modules/tax-integration/services/vat-declaration/vat-declaration.service.ts:unscoped': 2,
   'src/modules/tenant-subscription/tenant-subscription.service.ts:join3': 1,
-  'src/modules/users/users.service.ts:unscoped': 23,
+  'src/modules/users/users.service.ts:unscoped': 22,
 };
 
 function main(): void {

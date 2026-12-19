@@ -18,12 +18,12 @@
 - `saas-diagnostics.controller.ts` (5): `DELETE /api/saas-admin/diagnostics/:id`, `GET /api/saas-admin/diagnostics`, `GET /api/saas-admin/diagnostics/:id/download`, `GET /api/saas-admin/diagnostics/upload`, `POST /api/saas-admin/diagnostics/upload`
 
 ## Kysely / SQL Table Footprint
-- **Writes (13):** `branches`, `saas_client_diagnostics`, `saas_plans`, `sessions`, `settings`, `stock_locations`, `tenant_feature_overrides`, `tenant_subscription_payments`, `tenant_subscriptions`, `tenants`, `trial_signups`, `user_branches`, `users`
-- **Reads (12):** `audit_logs`, `plan_features`, `plans`, `saas_client_diagnostics`, `saas_plans`, `sessions`, `settings`, `tenant_feature_overrides`, `tenant_subscription_payments`, `tenant_subscriptions`, `tenants`, `users`
+- **Writes (16):** `branches`, `manufacturing_bom_lines`, `manufacturing_wo_consumptions`, `manufacturing_wo_operations`, `saas_client_diagnostics`, `saas_plans`, `sessions`, `settings`, `stock_locations`, `tenant_feature_overrides`, `tenant_subscription_payments`, `tenant_subscriptions`, `tenants`, `trial_signups`, `user_branches`, `users`
+- **Reads (15):** `audit_logs`, `manufacturing_boms`, `manufacturing_work_orders`, `plan_features`, `plans`, `purchase_attachments`, `saas_client_diagnostics`, `saas_plans`, `sessions`, `settings`, `tenant_feature_overrides`, `tenant_subscription_payments`, `tenant_subscriptions`, `tenants`, `users`
 
 ## Module Neighbors
-- **Outbound (2):** `settings` (6), `storefront` (2)
+- **Outbound (2):** `settings` (6), `storefront` (3)
 - **Inbound (1):** `public` (4)
 
-## Linked Critical Tests (15)
-- `api-docs.spec.ts`, `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `delivery-reps-retail-self-install.spec.ts`, `developer-master-password.spec.ts`, `diagnostics-upload-hardening.spec.ts`, `dto-tail-rest.spec.ts`, `pos-plan-sync-module-durability.spec.ts`, `pos-retail-feature-gate.spec.ts`, `saas-admin-impersonation.spec.ts`, `settlement-allocations-delete-order.spec.ts`, `tenant-boundary.spec.ts` *(+3 more)*
+## Linked Critical Tests (16)
+- `api-docs.spec.ts`, `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `delivery-reps-retail-self-install.spec.ts`, `developer-master-password.spec.ts`, `diagnostics-upload-hardening.spec.ts`, `dto-tail-rest.spec.ts`, `pos-plan-sync-module-durability.spec.ts`, `pos-retail-feature-gate.spec.ts`, `saas-admin-impersonation.spec.ts`, `settlement-allocations-delete-order.spec.ts`, `tenant-boundary.spec.ts` *(+4 more)*

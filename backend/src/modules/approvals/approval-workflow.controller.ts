@@ -5,12 +5,15 @@ import { AllowAuthenticated } from '../../core/auth/decorators/permissions.decor
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { ApprovalWorkflowService, CreateApprovalRuleDto, ApprovalRequestFilter } from './approval-workflow.service';
 import { ApproveApprovalRequestDto, RejectApprovalRequestDto, UpdateApprovalRuleDto } from './dto/approval-write.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../core/auth/guards/feature.guard';
 
 @Controller(['api/approvals', 'api/v1/approvals'])
 // Any authenticated user may reach the workflow; ApprovalWorkflowService
 // enforces rule-management (admin) and approver role/user per request, so
 // no single permission key can gate this without locking out approvers.
-@UseGuards(SessionAuthGuard, PermissionsGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
+@RequireFeature('approvals')
 export class ApprovalWorkflowController {
   constructor(private readonly approvalService: ApprovalWorkflowService) {}
 

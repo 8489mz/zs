@@ -28,7 +28,7 @@ import {
   STOREFRONT_NOT_ENTITLED_MESSAGE,
   isStorefrontEntitledForOrders,
 } from '../engines/storefront-entitlement.engine';
-import { PlanFeatureService } from '../../../core/auth/services/plan-feature.service';
+import { PlanFeatureService, loadTenantFeatureOverrides } from '../../../core/auth/services/plan-feature.service';
 import type { MarketplaceSkuMapping } from './marketplace-sync.types';
 import type { UpdateCompetitorPriceDto } from '../dto/marketplace-sync-write.dto';
 
@@ -95,7 +95,12 @@ export class MarketplaceSyncSimulationService {
       .select(['plan_id', 'extra_features', 'activity_type', 'status', 'trial_ends_at'])
       .where('id', '=', scope.tenantId)
       .executeTakeFirst();
-    if (!tenant || !this.planFeatureService || !isStorefrontEntitledForOrders(tenant, this.planFeatureService)) {
+    const featureOverrides = await loadTenantFeatureOverrides(this.db as never, scope.tenantId);
+    if (
+      !tenant ||
+      !this.planFeatureService ||
+      !isStorefrontEntitledForOrders({ ...tenant, featureOverrides }, this.planFeatureService)
+    ) {
       throw new BadRequestException(STOREFRONT_NOT_ENTITLED_MESSAGE);
     }
 

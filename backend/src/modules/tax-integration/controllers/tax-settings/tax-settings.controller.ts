@@ -5,9 +5,11 @@ import { PermissionsGuard } from '../../../../core/auth/guards/permissions.guard
 import { RequirePermissions } from '../../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../../core/auth/interfaces/request-with-auth.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
+import { RequireFeature } from '../../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/tax-settings', 'api/v1/tax-settings'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('taxIntegration')
 export class TaxSettingsController {
   constructor(private readonly taxSettingsService: TaxSettingsService) {}
 

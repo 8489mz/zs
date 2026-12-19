@@ -6,7 +6,7 @@ import { Database } from '../../database/database.types';
 import { AuditService } from '../../core/audit/audit.service';
 import { AppError } from '../../common/errors/app-error';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
-import { assertPortalTenantAllowed } from '../../core/auth/utils/portal-tenant-status';
+import { assertPortalTenantAllowed, assertTenantFeature } from '../../core/auth/utils/portal-tenant-status';
 import { LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
 import { formatDailyDocumentNumber } from '../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
@@ -229,6 +229,7 @@ export class MaritimeCustomerPortalService {
       // INV-PORTAL-TENANT-STATUS-ENFORCED: no fresh login for a
       // suspended / expired / trial-expired tenant, even with a valid PIN.
       await assertPortalTenantAllowed(this.db, this.authCache, String(matched.tenant_id));
+      await assertTenantFeature(this.db as never, String(matched.tenant_id), 'maritime_freight');
 
       this.customerLoginLimiter.recordSuccess(rateLimitKey);
 
@@ -340,6 +341,7 @@ export class MaritimeCustomerPortalService {
     // INV-PORTAL-TENANT-STATUS-ENFORCED: a magic link must not issue a
     // token for a suspended / expired / trial-expired tenant either.
     await assertPortalTenantAllowed(this.db, this.authCache, String(matched.tenant_id));
+    await assertTenantFeature(this.db as never, String(matched.tenant_id), 'maritime_freight');
 
     const tenantRow = await this.db
       .selectFrom('tenants')
@@ -404,6 +406,7 @@ export class MaritimeCustomerPortalService {
     // INV-PORTAL-TENANT-STATUS-ENFORCED: the token is stateless, so
     // every request re-checks the tenant status, not just the row.
     await assertPortalTenantAllowed(this.db, this.authCache, tenantId);
+    await assertTenantFeature(this.db as never, tenantId, 'maritime_freight');
 
     return {
       customerId: customer.id,

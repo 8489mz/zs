@@ -45,6 +45,8 @@ import { SaasAdminSync } from './saas-admin/saas-admin-sync';
 import { SaasAdminSession } from './saas-admin/saas-admin-session';
 import { SaasAdminTransfer } from './saas-admin/saas-admin-transfer';
 import { AccountingIntegrityPort } from '../../common/utils/accounting-integrity.port';
+import { OwnerAlertSettingsCacheService } from '../../core/owner-alerts/services/owner-alert-settings-cache.service';
+import { StorefrontCatalogService } from '../storefront/services/storefront-catalog.service';
 import type {
   SaasImportExistingTenantPackageDto,
   SaasImportNewTenantPackageDto,
@@ -67,6 +69,7 @@ export class SaasAdminService {
     // permissions after an invalidation, and the trap only springs when injection changes.
     private readonly authCache: AuthCacheService,
     @Optional() private readonly accountingIntegrity?: AccountingIntegrityPort,
+    @Optional() private readonly ownerAlertSettingsCache?: OwnerAlertSettingsCacheService,
   ) {}
 
   private readonly CACHE_TTL_MS = 5 * 60 * 1000;
@@ -110,6 +113,16 @@ export class SaasAdminService {
       getOwnerUserForTenant: (tenantId) => this.getOwnerUserForTenant(tenantId),
       generateStrongTemporaryPassword: () => this.generateStrongTemporaryPassword(),
       assertSuperAdminPassword: (password, auth) => this.assertSuperAdminPassword(password, auth),
+      invalidateTenantCaches: (tenantId, slug) => {
+        this.settingsService.invalidateSettingsCache(tenantId);
+        this.settingsService.invalidateBranchesCache(tenantId);
+        this.settingsService.invalidateLocationsCache(tenantId);
+        this.settingsService.invalidatePlanFeaturesCache(tenantId);
+        if (slug) StorefrontCatalogService.invalidateGlobalCatalogCache(slug);
+        // Settings-cache invalidation also drops owner-alert query
+        // caches through its onInvalidate listener.
+        this.ownerAlertSettingsCache?.invalidate(tenantId);
+      },
     }));
   }
 

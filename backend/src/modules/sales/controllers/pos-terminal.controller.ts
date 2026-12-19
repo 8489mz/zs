@@ -5,8 +5,10 @@ import { RequirePermissions, RequireAnyPermission } from '../../../core/auth/dec
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { PosTerminalService, TerminalPaymentRequestDto } from '../services/pos-terminal.service';
 import { BridgeCallbackDto, BridgePollDto, TestTerminalConnectionDto } from '../dto/pos-terminal.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/sales/pos/terminals', 'api/v1/sales/pos/terminals'])
+@RequireFeature('posTerminal')
 export class PosTerminalController {
   constructor(private readonly terminalService: PosTerminalService) {}
 

@@ -6,8 +6,10 @@ import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth
 import { TableServiceCallsService } from '../services/table-service-calls.service';
 import { TableCallRateLimitGuard } from '../guards/table-call-rate-limit.guard';
 import { CreateTableServiceCallDto } from '../dto/table-service-call.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/sales/table-calls', 'api/v1/sales/table-calls'])
+@RequireFeature('restaurant')
 export class TableServiceCallsController {
   constructor(private readonly service: TableServiceCallsService) {}
 

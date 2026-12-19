@@ -6,6 +6,7 @@ import { isCloudSaasOwnerAlertsRuntime } from '../../../common/utils/owner-alert
 import { computeNextRetryDelayMs } from '../engines/owner-alert-rules.engine';
 import { OwnerAlertTelegramClientService } from './owner-alert-telegram-client.service';
 import { OwnerAlertSettingsCacheService } from './owner-alert-settings-cache.service';
+import { checkTenantOperational } from '../../auth/utils/portal-tenant-status';
 
 interface ClaimedOutboxRow {
   id: number;
@@ -129,6 +130,23 @@ export class OwnerAlertOutboxWorkerService implements OnModuleInit, OnModuleDest
       };
 
       for (const row of claimed) {
+        // INV-CORE4-TENANT-OPERATIONAL: an alert queued before the
+        // tenant was suspended/expired must not dispatch after it.
+        const operational = await checkTenantOperational(this.db as never, undefined, row.tenant_id);
+        if (operational.blocked) {
+          await this.db
+            .updateTable('owner_alert_outbox')
+            .set({
+              status: 'failed_permanent',
+              attempts: Number(row.attempts || 0) + 1,
+              last_error: `tenant_not_operational: ${operational.code || 'TENANT_NOT_ALLOWED'}`,
+            })
+            .where('id', '=', Number(row.id))
+            .where('tenant_id', '=', row.tenant_id)
+            .execute();
+          summary.blocked += 1;
+          continue;
+        }
         const result = await this.telegramClient.sendHtmlMessage(row.telegram_chat_id, row.message_html);
         const nextAttempts = Number(row.attempts || 0) + 1;
 

@@ -189,6 +189,23 @@ export class PublicTrialSignupService {
             await trx.deleteFrom('stock_locations').where('tenant_id', '=', tenantId).execute();
             await trx.deleteFrom('branches').where('tenant_id', '=', tenantId).execute();
             await trx.deleteFrom('settings').where('tenant_id', '=', tenantId).execute();
+            // INV-CORE4-TENANT-LIFECYCLE-CLEANUP: provisioning also
+            // seeds the accounting foundation (settings + chart of
+            // accounts). Leaving those rows orphaned blocked tenant
+            // deletion and leaked a half-provisioned tenant; delete
+            // them in this same cleanup transaction, unlinking the
+            // account parent chain first.
+            const accountingTables = await sql<{ settings: string | null; accounts: string | null }>`
+              SELECT to_regclass('public.accounting_settings')::text AS settings,
+                     to_regclass('public.accounting_accounts')::text AS accounts
+            `.execute(trx);
+            if (accountingTables.rows[0]?.settings) {
+              await sql`DELETE FROM accounting_settings WHERE tenant_id = ${tenantId}`.execute(trx);
+            }
+            if (accountingTables.rows[0]?.accounts) {
+              await sql`UPDATE accounting_accounts SET parent_id = NULL WHERE tenant_id = ${tenantId}`.execute(trx);
+              await sql`DELETE FROM accounting_accounts WHERE tenant_id = ${tenantId}`.execute(trx);
+            }
             await trx.deleteFrom('tenant_subscriptions').where('tenant_id', '=', tenantId).execute();
             await trx.deleteFrom('users').where('tenant_id', '=', tenantId).execute();
             await trx.deleteFrom('trial_signups').where('tenant_id', '=', tenantId).execute();

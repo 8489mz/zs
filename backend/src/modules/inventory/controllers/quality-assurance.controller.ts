@@ -10,10 +10,13 @@ import {
   CreateNCRDto,
   UpdateNCRStatusDto,
 } from '../dto/quality-assurance.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../../core/auth/guards/feature.guard';
 
 @Controller(['api/inventory/quality', 'api/v1/inventory/quality'])
-@UseGuards(SessionAuthGuard, PermissionsGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
 @RequirePermissions('inventory')
+@RequireFeature('inventory')
 export class QualityAssuranceController {
   constructor(private readonly qualityService: QualityAssuranceService) {}
 

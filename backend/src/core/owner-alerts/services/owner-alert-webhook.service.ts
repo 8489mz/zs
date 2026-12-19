@@ -43,6 +43,7 @@ import {
 } from './owner-alert-query-cache.service';
 import { OwnerAlertQueriesService } from './owner-alert-queries.service';
 import { OwnerAlertStockQueriesService } from './owner-alert-stock-queries.service';
+import { checkTenantOperational } from '../../auth/utils/portal-tenant-status';
 
 const chatSchema = z
   .object({
@@ -542,6 +543,15 @@ export class OwnerAlertWebhookService {
     queryType: OwnerAlertQueryType,
     delivery: { mode: 'send' } | { mode: 'edit'; messageId: number; callbackQueryId: string },
   ): Promise<{ ok: true; action: string }> {
+    // INV-CORE4-TENANT-OPERATIONAL: no tenant data over Telegram for a
+    // suspended/expired tenant, cached replies included.
+    const operational = await checkTenantOperational(this.db as never, undefined, active.tenantId);
+    if (operational.blocked) {
+      await this.telegramClient
+        .sendHtmlMessage(chatId, 'تم إيقاف أو انتهاء اشتراك هذه النسخة. تواصل معنا لتفعيل الاشتراك.')
+        .catch(() => undefined);
+      return { ok: true, action: 'tenant_not_operational' };
+    }
     const nowMs = Date.now();
     const replyMarkup = buildQueryRefreshMarkup(queryType);
 

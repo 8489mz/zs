@@ -8,9 +8,11 @@ import { ReportsService } from './reports.service';
 import { DynamicPivotService } from './services/dynamic-pivot.service';
 import { DailyCommercialRollupService } from './services/daily-commercial-rollup.service';
 import { ExecuteDynamicPivotDto, SavePivotTemplateDto } from './dto/dynamic-pivot.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('reports')
 export class ReportsController {
   constructor(
     private readonly reportsService: ReportsService,

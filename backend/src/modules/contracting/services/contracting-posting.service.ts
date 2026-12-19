@@ -9,6 +9,7 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import { assertSupplierPayableAvailableForDeduction } from '../../../common/utils/partner-ledger-writer';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { CreateSubcontractorPaymentDto } from '../dto/contracting.dto';
@@ -798,6 +799,20 @@ export class ContractingPostingService {
           .executeTakeFirstOrThrow();
         if (amount > Number(balance.amount) + 0.001)
           throw new BadRequestException('الدفعة تتجاوز الاستحقاق المرحل؛ يجب مطابقة المستخلصات القديمة أولاً.');
+        // Core Pack 4 Axis 1: a 2110 AP deduction also locks the
+        // (domain) supplier row and proves the amount is free
+        // payable — subledger balance minus reserved installments —
+        // before the journal below deducts it. The GL-line balance
+        // check above stays: both must pass, so a subledger/GL
+        // divergence fails closed instead of paying twice.
+        if (debitCode === '2110') {
+          await assertSupplierPayableAvailableForDeduction(trx, {
+            tenantId,
+            supplierId,
+            amount,
+            missingSupplierError: () => new BadRequestException('مقاول الباطن لا يتبع المنشأة.'),
+          });
+        }
       }
       const description = `سداد مقاول الباطن ${party.name} - ${officialNumber}`;
       await this.accountingPosting.postDomainJournal(trx, {
@@ -830,6 +845,7 @@ export class ContractingPostingService {
         referenceId: Number(payment.id),
         createdBy: userId,
         paymentChannel: (dto.paymentMethod || 'bank_transfer') === 'cash' ? 'cash' : 'bank_transfer',
+        chartAccountId: bankAccount,
       });
 
       return presentPayment(payment);

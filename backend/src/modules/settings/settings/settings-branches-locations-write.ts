@@ -6,9 +6,10 @@ import { isPlatformTenantId, type TenantScope } from '../../../core/auth/utils/t
 import type { RawBuilder } from 'kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { formatBranchStockLocationName } from '../../../common/utils/branch-stock.util';
-import { resolveMaxBranchesForTenant } from '../settings-module-entitlement.engine';
+import { TenantQuotaEnforcerService } from '../../../core/tenant/tenant-quota-enforcer.service';
 
 export class SettingsBranchesLocationsWrite {
+  private readonly quotaEnforcer = new TenantQuotaEnforcerService();
   constructor(
     private readonly db: Kysely<Database>,
     private readonly audit: AuditService,
@@ -23,9 +24,6 @@ export class SettingsBranchesLocationsWrite {
     },
   ) {}
 
-  private async getPlanFeatures(tenantId: string, planId: string | null | undefined): Promise<string[]> {
-    return this.bound.getPlanFeatures(tenantId, planId);
-  }
   private invalidateBranchesCache(tenantId: string | undefined): void {
     return this.bound.invalidateBranchesCache(tenantId);
   }
@@ -54,47 +52,28 @@ export class SettingsBranchesLocationsWrite {
     const isPlatformTenant = isPlatformTenantId(scope.tenantId);
     const isPlatformAdmin = actor.role === 'super_admin' && isPlatformTenant;
 
-    if (!isPlatformAdmin) {
-      const activeBranches = await this.db
-        .selectFrom('branches')
-        .select(['id'])
-        .where(this.tenantPredicate(actor))
-        .where('is_active', '=', true)
-        .execute();
-      const tenant = await this.db
-        .selectFrom('tenants')
-        .select(['id', 'plan_id', 'extra_features', 'status'])
-        .where('id', '=', scope.tenantId)
-        .executeTakeFirst();
-      const planFeatures = await this.getPlanFeatures(scope.tenantId, tenant?.plan_id);
-      const maxBranches = await resolveMaxBranchesForTenant(this.db, scope.tenantId, tenant, planFeatures);
-      if (activeBranches.length >= maxBranches) {
-        throw new AppError(
-          `وصلت للحد الأقصى المسموح به في باقتك (${maxBranches} فرع). يرجى ترقية الباقة لإضافة فروع جديدة.`,
-          'PLAN_LIMIT_REACHED',
-          403,
-        );
-      }
-    }
-
-    const existingBranch = await this.db
-      .selectFrom('branches')
-      .select(['id', 'name'])
-      .where(this.tenantPredicate(actor))
-      .where(sql`lower(name)`, '=', name.toLowerCase())
-      .where('is_active', '=', true)
-      .executeTakeFirst();
-    if (existingBranch) {
-      throw new AppError(
-        `يوجد فرع نشط بهذا الاسم بالفعل ("${name}"). يرجى اختيار اسم فرع مختلف.`,
-        'DUPLICATE_BRANCH_NAME',
-        400,
-      );
-    }
-
     let inserted;
     try {
       inserted = await this.db.transaction().execute(async (trx) => {
+        // INV-CORE4-TENANT-QUOTA-CONCURRENCY: quota + duplicate check
+        // under the tenant-row lock, inside the insert transaction.
+        if (!isPlatformAdmin) {
+          await this.quotaEnforcer.assertCanAddBranch(trx, scope.tenantId);
+        }
+        const existingBranch = await trx
+          .selectFrom('branches')
+          .select(['id', 'name'])
+          .where(this.tenantPredicate(actor))
+          .where(sql`lower(name)`, '=', name.toLowerCase())
+          .where('is_active', '=', true)
+          .executeTakeFirst();
+        if (existingBranch) {
+          throw new AppError(
+            `يوجد فرع نشط بهذا الاسم بالفعل ("${name}"). يرجى اختيار اسم فرع مختلف.`,
+            'DUPLICATE_BRANCH_NAME',
+            400,
+          );
+        }
         // 1. Insert Branch
         const newBranch = await trx
           .insertInto('branches')
@@ -186,59 +165,38 @@ export class SettingsBranchesLocationsWrite {
     }
     if (!name) throw new AppError('Location name is required', 'LOCATION_NAME_REQUIRED', 400);
 
-    if (actor.role !== 'super_admin') {
-      const activeLocations = await this.db
-        .selectFrom('stock_locations')
-        .select(['id'])
-        .where(this.tenantPredicate(actor))
-        .where('is_active', '=', true)
-        .execute();
-      const tenant = await this.db
-        .selectFrom('tenants')
-        .select(['id', 'plan_id', 'extra_features'])
-        .where('id', '=', scope.tenantId)
-        .executeTakeFirst();
-      const planFeatures = await this.getPlanFeatures(scope.tenantId, tenant?.plan_id);
-      const extraFeatures = Array.isArray(tenant?.extra_features)
-        ? tenant?.extra_features
-        : typeof tenant?.extra_features === 'string'
-          ? JSON.parse(tenant.extra_features)
-          : [];
-      const allFeatures = new Set([...planFeatures, ...extraFeatures]);
-
-      const hasAdvancedInventory = allFeatures.has('inventory');
-      if (!hasAdvancedInventory && activeLocations.length >= 1) {
-        throw new AppError(
-          'وصلت للحد الأقصى المسموح به في باقتك (مخزن واحد). يرجى ترقية الباقة لتفعيل موديول المخزون لإضافة مخازن إضافية.',
-          'PLAN_LIMIT_REACHED',
-          403,
-        );
+    const inserted = await this.db.transaction().execute(async (trx) => {
+      // INV-CORE4-TENANT-QUOTA-CONCURRENCY: location quota under the
+      // tenant-row lock, inside the insert transaction. A platform
+      // super-admin acting in the platform tenant is exempt inside
+      // the enforcer; a tenant super_admin role is not.
+      if (!(actor.role === 'super_admin' && isPlatformTenantId(scope.tenantId))) {
+        await this.quotaEnforcer.assertCanAddLocation(trx, scope.tenantId);
       }
-    }
-
-    if (branchId !== null) {
-      const branch = await this.db
-        .selectFrom('branches')
-        .select(['id'])
-        .where('id', '=', branchId)
-        .where('is_active', '=', true)
-        .where(this.tenantPredicate(actor))
-        .executeTakeFirst();
-      if (!branch) throw new AppError('Branch not found', 'BRANCH_NOT_FOUND', 404);
-    }
-    const inserted = await this.db
-      .insertInto('stock_locations')
-      .values({
-        name,
-        code,
-        branch_id: branchId,
-        location_type: locationType as any,
-        is_active: true,
-        tenant_id: scope.tenantId,
-        account_id: scope.accountId,
-      })
-      .returning(['id', 'name', 'code', 'branch_id', 'location_type'])
-      .executeTakeFirstOrThrow();
+      if (branchId !== null) {
+        const branch = await trx
+          .selectFrom('branches')
+          .select(['id'])
+          .where('id', '=', branchId)
+          .where('is_active', '=', true)
+          .where(this.tenantPredicate(actor))
+          .executeTakeFirst();
+        if (!branch) throw new AppError('Branch not found', 'BRANCH_NOT_FOUND', 404);
+      }
+      return trx
+        .insertInto('stock_locations')
+        .values({
+          name,
+          code,
+          branch_id: branchId,
+          location_type: locationType as any,
+          is_active: true,
+          tenant_id: scope.tenantId,
+          account_id: scope.accountId,
+        })
+        .returning(['id', 'name', 'code', 'branch_id', 'location_type'])
+        .executeTakeFirstOrThrow();
+    });
     this.invalidateLocationsCache(scope.tenantId);
     await this.audit.log('إضافة مخزن', `تمت إضافة المخزن ${name} بواسطة ${actor.username}`, actor);
     return {

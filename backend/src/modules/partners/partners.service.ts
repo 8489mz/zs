@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Kysely, sql } from '../../database/kysely';
+import { Kysely, sql, type Transaction } from '../../database/kysely';
 import { AuditService } from '../../core/audit/audit.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
@@ -127,7 +127,7 @@ export class PartnersService {
     customerId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ): Promise<void> {
     return this.customerOpeningBalancesSlice.addCustomerOpeningBalance(customerId, amount, actor, db);
   }
@@ -136,7 +136,7 @@ export class PartnersService {
     supplierId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ): Promise<void> {
     return this.customerOpeningBalancesSlice.addSupplierOpeningBalance(supplierId, amount, actor, db);
   }

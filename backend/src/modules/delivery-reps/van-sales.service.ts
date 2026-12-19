@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
 import { Kysely } from '../../database/kysely';
 import { AuditService } from '../../core/audit/audit.service';
 import { KYSELY_DB } from '../../database/database.constants';
@@ -238,6 +239,7 @@ export class VanSalesService {
     vanTransfersService?: VanTransfersService,
     vanRoutesService?: VanRoutesService,
     vanFraudRadarService?: VanFraudRadarService,
+    @Optional() private readonly cashDrawerService?: CashDrawerBalancePort,
   ) {
     this.vanFraudRadarService = vanFraudRadarService ?? new VanFraudRadarService(db);
     this.vanFleetService = vanFleetService ?? new VanFleetService(db);
@@ -343,6 +345,7 @@ export class VanSalesService {
         audit: this.audit,
         accountingPosting: this.accountingPosting,
         verifySupervisorPin: this.verifySupervisorPin.bind(this),
+        cashDrawerService: this.cashDrawerService,
       });
     }
     return this.repFinancialLedger;

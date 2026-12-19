@@ -408,11 +408,18 @@ export class ImportSourcingService {
           ? formatLocalCalendarDay(trip.start_date)
           : String(trip.start_date).slice(0, 10)
         : await resolveBusinessDateKey(trx as Transaction<Database>, tenantId, new Date());
+      // Deferred payable expense (Core Pack 4 Axis 2): the journal
+      // credits supplier payable, no cash leaves any drawer, so the
+      // expenses row is marked deferred_payable (excluded from drawer
+      // expected-cash and from the cash-expense list/cancel path) and
+      // account_id carries the tenant scope like every other expense
+      // row — the expense chart account lives on the journal line.
       await trx
         .insertInto('expenses')
         .values({
           tenant_id: tenantId,
-          account_id: String(dto.expenseAccountId),
+          account_id: supplier.account_id ? String(supplier.account_id) : tenantId,
+          cash_source: 'deferred_payable',
           title: `مصروف رحلة توريد - ${trip.trip_title}`,
           amount: actualCost,
           expense_date: expenseDate,

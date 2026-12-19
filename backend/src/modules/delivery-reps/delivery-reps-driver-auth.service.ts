@@ -16,7 +16,11 @@ import { Kysely } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { AppError } from '../../common/errors/app-error';
-import { checkPortalTenantStatus, assertPortalTenantAllowed } from '../../core/auth/utils/portal-tenant-status';
+import {
+  checkPortalTenantStatus,
+  assertPortalTenantAllowed,
+  assertTenantFeature,
+} from '../../core/auth/utils/portal-tenant-status';
 import { LoginAttemptLimiter, normalizePhoneForRateLimit } from '../../common/utils/login-attempt-limiter';
 import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
 import { assertSecurePasscode } from '../../core/auth/utils/password-policy';
@@ -187,6 +191,7 @@ export class DeliveryRepsDriverAuthService {
     // INV-PORTAL-TENANT-STATUS-ENFORCED: no fresh login for a
     // suspended / expired / trial-expired tenant, even with a valid PIN.
     await assertPortalTenantAllowed(this.db, this.authCache, String(matchedRep.tenant_id));
+    await assertTenantFeature(this.db as never, String(matchedRep.tenant_id), 'deliveryReps');
 
     // INV-DRIVER-PIN-FIRST-LOGIN-CHANGE: a PIN that is still the public
     // default must be changed at first login. Detection is a real password
@@ -430,6 +435,11 @@ export class DeliveryRepsDriverAuthService {
       );
     }
     const tenantSuspended = decision.blocked;
+    // Portal feature gate (deliveryReps) — never on the settle-only
+    // path: an already-open trip must always be settleable.
+    if (!settleOnly) {
+      await assertTenantFeature(this.db as never, tenantId, 'deliveryReps');
+    }
 
     return {
       repId,

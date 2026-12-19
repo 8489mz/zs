@@ -10,6 +10,7 @@ import { Database } from '../../../../database/database.types';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { AccountingPostingService } from '../../accounting-posting.service';
 import type { UpdateChequeStatusDto, PdcChequeRecord } from './pdc-cheques.types';
+import { assertSupplierPayableAvailableForDeduction } from '../../../../common/utils/partner-ledger-writer';
 
 export interface UpdateChequeStatusBoundDeps {
   toMoney(value: unknown, digits: MoneyDigits): number;
@@ -407,6 +408,17 @@ export class UpdateChequeStatusSlice {
           }
         }
       } else if (actionDto.action === 'endorse') {
+        // Core Pack 4 Axis 1: endorsement deducts the endorsed
+        // supplier's AP — lock + reserved/available check first.
+        if (actionDto.endorsedToSupplierId) {
+          await assertSupplierPayableAvailableForDeduction(trx, {
+            tenantId,
+            supplierId: Number(actionDto.endorsedToSupplierId),
+            amount: bookAmount,
+            moneyDigits: bookDigits,
+            missingSupplierError: () => new BadRequestException('الشريك لا يتبع المنشأة؛ تم إلغاء العملية بالكامل.'),
+          });
+        }
         const postRes = await this.accountingPostingService.postPdcChequeEndorse(
           trx,
           id,
@@ -445,6 +457,10 @@ export class UpdateChequeStatusSlice {
             nextJournalId = postRes.journalEntryId;
             updateFields.journal_entry_id = nextJournalId;
           }
+          // Core Pack 4 Axis 1: fail explicit on a missing reversal
+          // journal — the subledger sync below must never run alone.
+          if (!postRes.journalEntryId)
+            throw new BadRequestException('رد/إلغاء الشيك لم ينتج قيداً عكسياً؛ لم يتم تغيير الحالة.');
           if (existing.type === 'receivable' && existing.partner_id) {
             await this.syncCustomerSubLedger(
               trx,
@@ -468,6 +484,17 @@ export class UpdateChequeStatusSlice {
           }
         }
       } else if (actionDto.action === 'restore_to_safe') {
+        // Core Pack 4 Axis 1: restoring a bounced payable re-deducts
+        // AP — lock + reserved/available check before the journal.
+        if (existing.status === 'bounced' && existing.type === 'payable' && existing.partner_id) {
+          await assertSupplierPayableAvailableForDeduction(trx, {
+            tenantId,
+            supplierId: Number(existing.partner_id),
+            amount: bookAmount,
+            moneyDigits: bookDigits,
+            missingSupplierError: () => new BadRequestException('الشريك لا يتبع المنشأة؛ تم إلغاء العملية بالكامل.'),
+          });
+        }
         // Reverse earlier bounce effect or deposit effect when restoring to safe (ZS-048)
         if (existing.status === 'bounced' || existing.status === 'under_collection') {
           const postRes = await this.accountingPostingService.postPdcChequeRestore(
@@ -480,6 +507,10 @@ export class UpdateChequeStatusSlice {
             nextJournalId = postRes.journalEntryId;
             updateFields.journal_entry_id = nextJournalId;
           }
+          // Core Pack 4 Axis 1: fail explicit on a missing restore
+          // journal — the subledger sync below must never run alone.
+          if (!postRes.journalEntryId)
+            throw new BadRequestException('استعادة الشيك لم تنتج قيداً محاسبياً؛ لم يتم تغيير الحالة.');
         }
         if (existing.status === 'bounced') {
           if (existing.type === 'receivable' && existing.partner_id) {

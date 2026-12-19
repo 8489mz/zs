@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from '../../database/kysely';
+import type { Transaction } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
@@ -8,7 +8,7 @@ import { recordTreasuryTransaction } from '../../common/utils/treasury-transacti
 @Injectable()
 export class HrTreasuryAdapter {
   async recordLoanDisbursement(
-    db: Kysely<Database>,
+    db: Transaction<Database>,
     loan: { id: number; amount: number; employeeName: string; branchId: number | null; locationId: number | null },
     auth: AuthContext,
   ): Promise<void> {
@@ -24,11 +24,12 @@ export class HrTreasuryAdapter {
       createdBy: auth.userId,
       tenantId: scope.tenantId,
       accountId: scope.accountId,
+      paymentChannel: 'cash',
     });
   }
 
   async recordLoanRepayment(
-    db: Kysely<Database>,
+    db: Transaction<Database>,
     repayment: {
       ledgerId: number;
       loanId: number;
@@ -51,11 +52,12 @@ export class HrTreasuryAdapter {
       createdBy: auth.userId,
       tenantId: scope.tenantId,
       accountId: scope.accountId,
+      paymentChannel: 'cash',
     });
   }
 
   async recordPayrollPayment(
-    db: Kysely<Database>,
+    db: Transaction<Database>,
     payment: { runId: number; amount: number; branchId: number | null; locationId: number | null },
     auth: AuthContext,
   ): Promise<void> {
@@ -71,6 +73,7 @@ export class HrTreasuryAdapter {
       createdBy: auth.userId,
       tenantId: scope.tenantId,
       accountId: scope.accountId,
+      paymentChannel: 'cash',
     });
   }
 }

@@ -16,12 +16,12 @@
 - `public.controller.ts` (2): `GET /api/public/pricing-catalog`, `POST /api/public/trial-signup`
 
 ## Kysely / SQL Table Footprint
-- **Writes (8):** `branches`, `settings`, `stock_locations`, `tenant_subscriptions`, `tenants`, `trial_signups`, `user_branches`, `users`
+- **Writes (10):** `accounting_accounts`, `accounting_settings`, `branches`, `settings`, `stock_locations`, `tenant_subscriptions`, `tenants`, `trial_signups`, `user_branches`, `users`
 - **Reads (2):** `tenants`, `trial_signups`
 
 ## Module Neighbors
 - **Outbound (2):** `saas-admin` (4), `tenant-subscription` (2)
 - **Inbound (0):** none
 
-## Linked Critical Tests (2)
-- `api-versioning.spec.ts`, `no-raw-req-ip.spec.ts`
+## Linked Critical Tests (3)
+- `api-versioning.spec.ts`, `no-raw-req-ip.spec.ts`, `tenant-lifecycle-cleanup.spec.ts`

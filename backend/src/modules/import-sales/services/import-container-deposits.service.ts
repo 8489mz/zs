@@ -8,7 +8,10 @@ import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveFxRate } from '../../accounting/fx-rate-resolution';
-import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import {
+  recordTreasuryTransaction,
+  treasuryChannelForAccountCode,
+} from '../../../common/utils/treasury-transaction-writer';
 
 /**
  * ImportContainerDepositsService — slice S11 of the import-sales split.
@@ -209,7 +212,7 @@ export class ImportContainerDepositsService {
 
           const bankScope = await trx
             .selectFrom('accounting_accounts')
-            .select('account_id')
+            .select(['account_id', 'code'])
             .where('tenant_id', '=', tenantId)
             .where('id', '=', bankAccId)
             .executeTakeFirstOrThrow();
@@ -222,6 +225,8 @@ export class ImportContainerDepositsService {
             referenceType: 'import_container_deposit',
             referenceId: Number(deposit.serial_id),
             createdBy: userId,
+            paymentChannel: treasuryChannelForAccountCode(bankScope.code),
+            chartAccountId: bankAccId,
           });
           const posting =
             this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
@@ -392,7 +397,7 @@ export class ImportContainerDepositsService {
         // Record actual receipt in treasury as well as the balanced GL journal; never create cash for penalties alone.
         const cashScope = await trx
           .selectFrom('accounting_accounts')
-          .select('account_id')
+          .select(['account_id', 'code'])
           .where('tenant_id', '=', tenantId)
           .where('id', '=', bankAccId)
           .executeTakeFirstOrThrow();
@@ -408,6 +413,8 @@ export class ImportContainerDepositsService {
           branchId: null,
           locationId: null,
           createdBy: userId,
+          paymentChannel: treasuryChannelForAccountCode(cashScope.code),
+          chartAccountId: bankAccId,
         });
       }
 

@@ -1,4 +1,4 @@
-import { sql, type Kysely } from '../../../../database/kysely';
+import { sql, type Kysely, type Transaction } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import {
   MAX_IMPORT_ROWS_PER_REQUEST,
@@ -21,7 +21,7 @@ export class SettingsImportCustomers {
       scope: (actor: AuthContext) => TenantScope;
       tenantFields: (actor: AuthContext) => Record<string, string>;
       addCustomerOpeningBalance: (
-        db: DbExecutor,
+        db: Transaction<Database>,
         customerId: number,
         amount: number,
         actor: AuthContext,
@@ -30,7 +30,7 @@ export class SettingsImportCustomers {
       // production wires it, and an explicit wallet change without
       // it fails closed (no wallet move without its GL leg).
       addCustomerOpeningStoreCredit?: (
-        db: DbExecutor,
+        db: Transaction<Database>,
         customerId: number,
         amount: number,
         actor: AuthContext,
@@ -45,7 +45,7 @@ export class SettingsImportCustomers {
     return this.bound.tenantFields(actor);
   }
   private async addCustomerOpeningBalance(
-    db: DbExecutor,
+    db: Transaction<Database>,
     customerId: number,
     amount: number,
     actor: AuthContext,
@@ -53,7 +53,7 @@ export class SettingsImportCustomers {
     return this.bound.addCustomerOpeningBalance(db, customerId, amount, actor);
   }
   private async addCustomerOpeningStoreCredit(
-    db: DbExecutor,
+    db: Transaction<Database>,
     customerId: number,
     amount: number,
     actor: AuthContext,

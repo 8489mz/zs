@@ -744,7 +744,7 @@ async function main(): Promise<void> {
       const report = await inspectAccountingIntegrity(db, 't1');
       const treasuryCheck = getCheck(report, 'TREASURY_GL_RECONCILIATION');
       assert.equal(treasuryCheck.count, 1, 'Rogue cash treasury row without GL must be detected');
-      assert.equal(treasuryCheck.samples[0].scope, 'cash_subledger_vs_gl');
+      assert.equal(treasuryCheck.samples[0].scope, 'treasury_subledger_vs_gl:1110');
       assert.equal(Number(treasuryCheck.samples[0].drift), 77);
       await pg.query(`DELETE FROM treasury_transactions WHERE id = $1`, [Number(rogue.rows[0].id)]);
 

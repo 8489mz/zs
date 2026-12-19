@@ -92,7 +92,7 @@ export class OwnerAlertReportQueriesService {
 
       const expenses = await sql<Row>`
         SELECT COALESCE(SUM(amount), 0) AS total,
-               COALESCE(SUM(amount) FILTER (WHERE COALESCE(cash_source, 'cash_drawer') <> 'main_treasury'), 0) AS drawer_total
+               COALESCE(SUM(amount) FILTER (WHERE COALESCE(cash_source, 'cash_drawer') = 'cash_drawer'), 0) AS drawer_total
         FROM expenses
         WHERE tenant_id = ${tenantId} AND created_at >= ${start} AND created_at <= ${now}
           AND NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL

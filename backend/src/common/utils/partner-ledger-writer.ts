@@ -1,5 +1,5 @@
 import type { Insertable } from 'kysely';
-import { sql, type Kysely, type Transaction } from '../../database/kysely';
+import { sql, type Transaction } from '../../database/kysely';
 import type { CustomerLedgerTable, Database, SupplierLedgerTable } from '../../database/database.types';
 import { AppError } from '../errors/app-error';
 import { roundMoney, type MoneyDigits } from '../../modules/accounting/engines/money-minor-units.engine';
@@ -16,7 +16,12 @@ import { roundMoney, type MoneyDigits } from '../../modules/accounting/engines/m
  * or breaking `SCC = 0` in `module-boundary.spec.ts`.
  *
  * Fail-closed invariants:
- * - Executor (`trx`) must be a valid Kysely / Transaction handle.
+ * - Executor (`trx`) must be a real Transaction handle (Core Pack 4
+ *   Axis 1): the pool handle is rejected, so a subledger row can
+ *   never commit apart from the journal/balance move it couples to.
+ *   The type is `Transaction<Database>` only, and at runtime a pool
+ *   handle (`isTransaction !== true` with a `transaction()` factory,
+ *   the exact shape of a Kysely pool) throws before any SQL.
  * - `tenantId` and `accountId` must be non-empty strings.
  * - `customerId` / `supplierId` must be a positive integer.
  * - `amount` and `balanceAfter` must be finite numbers (rejects NaN / Infinity)
@@ -40,7 +45,7 @@ import { roundMoney, type MoneyDigits } from '../../modules/accounting/engines/m
  *   column sets across all callers and minimal test schemas.
  */
 
-export type PartnerLedgerExecutor = Kysely<Database> | Transaction<Database>;
+export type PartnerLedgerExecutor = Transaction<Database>;
 
 interface PartnerLedgerBaseParams {
   tenantId: string;
@@ -143,18 +148,13 @@ function validateAndNormalizeBase(
   entryType: string;
   amount: number;
   balanceAfter: number;
+  digits: MoneyDigits;
   note: string;
   referenceType: string | null;
   referenceId: number | null;
   createdAt?: string;
 } {
-  if (!trx || typeof trx.insertInto !== 'function') {
-    throw new AppError(
-      'Partner ledger write requires a valid database transaction executor',
-      'PARTNER_LEDGER_EXECUTOR_REQUIRED',
-      500,
-    );
-  }
+  assertPartnerLedgerTransaction(trx);
 
   const tenantId = String(params.tenantId ?? '').trim();
   if (!tenantId) {
@@ -219,11 +219,170 @@ function validateAndNormalizeBase(
     entryType,
     amount,
     balanceAfter,
+    digits,
     note: String(params.note ?? ''),
     referenceType: params.referenceType == null ? null : String(params.referenceType),
     referenceId,
     createdAt,
   };
+}
+
+/**
+ * Core Pack 4 Axis 1 — trx-only gate shared by every partner
+ * subledger write in this module. A Kysely pool handle carries a
+ * `transaction()` factory and `isTransaction !== true`; a real
+ * transaction handle carries `isTransaction === true`. Anything
+ * pool-shaped is rejected before SQL so the ledger row, the
+ * partner balance and the caller's journal commit or roll back
+ * as one unit — never as separate pool commits.
+ */
+export function assertPartnerLedgerTransaction(trx: PartnerLedgerExecutor): void {
+  const handle = trx as unknown as {
+    insertInto?: unknown;
+    isTransaction?: boolean;
+    transaction?: unknown;
+  } | null;
+  if (!handle || typeof handle.insertInto !== 'function') {
+    throw new AppError(
+      'Partner ledger write requires a valid database transaction executor',
+      'PARTNER_LEDGER_EXECUTOR_REQUIRED',
+      500,
+    );
+  }
+  if (handle.isTransaction !== true && typeof handle.transaction === 'function') {
+    throw new AppError(
+      'Partner ledger write requires a transaction; the pool handle is rejected so the subledger cannot commit apart from its journal',
+      'PARTNER_LEDGER_TRANSACTION_REQUIRED',
+      500,
+    );
+  }
+}
+
+export interface ApplySupplierSubledgerEntryParams extends Omit<RecordSupplierLedgerEntryParams, 'balanceAfter'> {
+  /** Error to throw when no supplier with `supplierId` exists in the tenant. */
+  missingSupplierError?: () => Error;
+}
+
+/**
+ * The ONE canonical supplier subledger move, mirroring
+ * `applyCustomerSubledgerEntry`: `suppliers.balance` increment +
+ * matching `supplier_ledger` row with the exact stored balance as
+ * `balance_after`, tenant-scoped, in the caller's transaction.
+ * Callers must not update the balance themselves and then record
+ * the ledger row separately (the split partner-subledger and
+ * withholding-tax used to hand-roll).
+ */
+export async function applySupplierSubledgerEntry(
+  trx: PartnerLedgerExecutor,
+  params: ApplySupplierSubledgerEntryParams,
+): Promise<PartnerLedgerWriteResult> {
+  const base = validateAndNormalizeBase(trx, params.supplierId, { ...params, balanceAfter: 0 });
+  const updated = await trx
+    .updateTable('suppliers')
+    .set({ balance: sql`ROUND(COALESCE(balance, 0) + ${base.amount}, ${base.digits})` })
+    .where('tenant_id', '=', base.tenantId)
+    .where('id', '=', base.partnerId)
+    .returning('balance')
+    .executeTakeFirst();
+  if (!updated) {
+    throw (
+      params.missingSupplierError?.() ??
+      new AppError('Supplier does not belong to this tenant', 'SUPPLIER_NOT_IN_TENANT', 400)
+    );
+  }
+  return recordSupplierLedgerEntry(trx, {
+    ...params,
+    amount: base.amount,
+    balanceAfter: Number(updated.balance),
+  });
+}
+
+export interface SupplierPayableAvailability {
+  balance: number;
+  reservedInstallments: number;
+  available: number;
+}
+
+/**
+ * Core Pack 4 Axis 1 — AP-deduction gate (PDC issue/endorse/
+ * restore, withholding-tax remittance, contracting subcontractor
+ * payment). Locks the supplier row FOR UPDATE inside the caller's
+ * transaction, then refuses a deduction larger than the payable
+ * that is actually free: `suppliers.balance` minus the unpaid
+ * remainder of active installment schedules
+ * (`supplier_payment_schedules`, status <> 'cancelled'). Amounts
+ * reserved by installments are not free debt — deducting them
+ * through a cheque/tax/contracting payment would settle the same
+ * payable twice while the installment stays outstanding (the
+ * ordinary supplier-payment guard, now shared by every AP
+ * deduction path). The lock is held to commit, so two concurrent
+ * deductions cannot both pass against the same available amount.
+ */
+export async function assertSupplierPayableAvailableForDeduction(
+  trx: PartnerLedgerExecutor,
+  params: {
+    tenantId: string;
+    supplierId: number;
+    amount: number;
+    moneyDigits?: MoneyDigits;
+    missingSupplierError?: () => Error;
+  },
+): Promise<SupplierPayableAvailability> {
+  assertPartnerLedgerTransaction(trx);
+  const tenantId = String(params.tenantId ?? '').trim();
+  if (!tenantId) {
+    throw new AppError('Supplier payable check requires a non-empty tenantId', 'TENANT_SCOPE_REQUIRED', 500);
+  }
+  const supplierId = Number(params.supplierId);
+  if (!Number.isInteger(supplierId) || supplierId <= 0) {
+    throw new AppError('Supplier payable check requires a positive integer supplierId', 'INVALID_PARTNER_ID', 400);
+  }
+  if (typeof params.amount !== 'number' || !Number.isFinite(params.amount) || params.amount <= 0) {
+    throw new AppError(
+      'Supplier payable deduction amount must be a positive finite number',
+      'INVALID_LEDGER_AMOUNT',
+      400,
+    );
+  }
+  if (params.moneyDigits !== undefined && params.moneyDigits !== 2 && params.moneyDigits !== 3) {
+    throw new AppError('Invalid book digits for supplier payable check', 'INVALID_MONEY_DIGITS', 400);
+  }
+  const digits: MoneyDigits = params.moneyDigits ?? 3;
+  const amount = roundMoney(params.amount, digits);
+  const supplier = await trx
+    .selectFrom('suppliers')
+    .select(['id', 'balance'])
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', supplierId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!supplier) {
+    throw (
+      params.missingSupplierError?.() ??
+      new AppError('Supplier does not belong to this tenant', 'SUPPLIER_NOT_IN_TENANT', 400)
+    );
+  }
+  const reservedRow = await trx
+    .selectFrom('supplier_payment_schedules')
+    .select(sql<number>`coalesce(sum(greatest(amount - paid_amount, 0)), 0)`.as('reserved'))
+    .where('tenant_id', '=', tenantId)
+    .where('supplier_id', '=', supplierId)
+    .where('status', '!=', 'cancelled')
+    .executeTakeFirst();
+  const balance = roundMoney(Number(supplier.balance || 0), digits);
+  const reservedInstallments = roundMoney(Number(reservedRow?.reserved || 0), digits);
+  const available = roundMoney(Math.max(0, balance - reservedInstallments), digits);
+  if (amount > available + 10 ** -digits / 2) {
+    const reservedIsTheBlocker = reservedInstallments > 0 && amount <= balance + 10 ** -digits / 2;
+    throw new AppError(
+      reservedIsTheBlocker
+        ? `جزء من رصيد المورد محجوز في أقساط (${reservedInstallments})؛ المتاح للخصم ${available} من رصيد ${balance} والمطلوب ${amount} — سدد الأقساط من جدولها أو استخدم الرصيد غير المجدول`
+        : `مبلغ الخصم (${amount}) يتجاوز مستحقات المورد المتاحة (${available}) من رصيد ${balance} بعد حجز أقساط ${reservedInstallments}`,
+      reservedIsTheBlocker ? 'SUPPLIER_PAYMENT_SCHEDULE_RESERVED' : 'SUPPLIER_PAYABLE_INSUFFICIENT',
+      409,
+    );
+  }
+  return { balance, reservedInstallments, available };
 }
 
 /**
@@ -312,7 +471,7 @@ export async function applyCustomerSubledgerEntry(
   if (params.gpsLng !== undefined) validateOptionalCoord(params.gpsLng, 'gpsLng');
   let balanceUpdate = trx
     .updateTable('customers')
-    .set({ balance: sql`COALESCE(balance, 0) + ${base.amount}` })
+    .set({ balance: sql`ROUND(COALESCE(balance, 0) + ${base.amount}, ${base.digits})` })
     .where('tenant_id', '=', base.tenantId)
     .where('id', '=', base.partnerId);
   if (params.requireCreditHeadroom) {
@@ -361,13 +520,7 @@ export async function applyCustomerStoreCreditEntry(
   trx: PartnerLedgerExecutor,
   params: ApplyCustomerStoreCreditEntryParams,
 ): Promise<CustomerStoreCreditWriteResult> {
-  if (!trx || typeof trx.updateTable !== 'function') {
-    throw new AppError(
-      'Store credit write requires a valid database transaction executor',
-      'PARTNER_LEDGER_EXECUTOR_REQUIRED',
-      500,
-    );
-  }
+  assertPartnerLedgerTransaction(trx);
   const tenantId = String(params.tenantId ?? '').trim();
   if (!tenantId) {
     throw new AppError('Store credit write requires a non-empty tenantId', 'TENANT_SCOPE_REQUIRED', 500);

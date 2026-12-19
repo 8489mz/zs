@@ -20,6 +20,7 @@ interface ExtendedSchemaCapabilities {
   hasCustomerPayments: boolean;
   hasSaleItemLineTotal: boolean;
   hasIsCashBank: boolean;
+  hasTreasuryChartAccount: boolean;
 }
 
 const EMPTY_CHECK_QUERY = sql`SELECT 1 WHERE FALSE`;
@@ -44,6 +45,7 @@ async function probeExtendedSchema(db: Kysely<Database>): Promise<ExtendedSchema
     has_customer_payments: boolean;
     has_sale_item_line_total: boolean;
     has_is_cash_bank: boolean;
+    has_treasury_chart_account: boolean;
   }>`
     SELECT
       to_regclass('stock_movements') IS NOT NULL AS has_stock_movements,
@@ -84,7 +86,14 @@ async function probeExtendedSchema(db: Kysely<Database>): Promise<ExtendedSchema
         WHERE table_schema = current_schema()
           AND table_name = 'accounting_accounts'
           AND column_name = 'is_cash_bank'
-      ) AS has_is_cash_bank
+      ) AS has_is_cash_bank,
+      EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'treasury_transactions'
+          AND column_name = 'chart_account_id'
+      ) AS has_treasury_chart_account
   `.execute(db);
 
   const row = result.rows[0];
@@ -104,6 +113,7 @@ async function probeExtendedSchema(db: Kysely<Database>): Promise<ExtendedSchema
     hasCustomerPayments: Boolean(row?.has_customer_payments),
     hasSaleItemLineTotal: Boolean(row?.has_sale_item_line_total),
     hasIsCashBank: Boolean(row?.has_is_cash_bank),
+    hasTreasuryChartAccount: Boolean(row?.has_treasury_chart_account),
   };
 }
 
@@ -150,16 +160,21 @@ function buildTreasuryGlReconciliationQuery(
   tolerance: number,
   caps: ExtendedSchemaCapabilities,
 ): RawBuilder<unknown> {
-  // Cash GL accounts are resolved dynamically via accounting_settings.cash_account_id,
-  // standard cash/safe system codes ('1110', '1111'), and any tenant cash sub-account
-  // flagged is_cash_bank=true under the 111x cash tree (excluding bank_account_id).
-  // Bank accounts (1120) are intentionally excluded from the aggregate cash-subledger
-  // sum because non-cash POS sales (card/wallet/instapay) post to bank GL without
-  // writing treasury_transactions; instead, treasury_transfers and safe transfers are
-  // verified 1:1 against their posted GL journals in dedicated branches below.
-  const cashAccountPredicate = caps.hasIsCashBank
-    ? sql`(a.id = s.cash_account_id OR a.code IN ('1110', '1111') OR (COALESCE(a.is_cash_bank, FALSE) AND a.code LIKE '111%' AND a.id IS DISTINCT FROM s.bank_account_id))`
-    : sql`(a.id = s.cash_account_id OR a.code IN ('1110', '1111'))`;
+  // Core Pack 4 Axis 2: the treasury subledger is matched to the GL
+  // SEPARATELY per cash/bank account — drawer cash (settings cash
+  // account, else 1110), safe (1111), and bank (settings bank
+  // account, else 1120) — never as one blended cash aggregate, so a
+  // drawer shortage can no longer hide inside a safe/bank surplus.
+  // Treasury rows attribute by chart_account_id (mandatory on new
+  // writes, migration 0368); legacy rows without it fall back to
+  // their stored payment_channel (cash -> drawer, non-cash -> bank).
+  // Rows with neither stay unattributed rather than guessed.
+  // Safe drop/replenishment rows are single drawer-charted rows, so
+  // the safe account's subledger side is their mirror (-amount).
+  // Transfer legs keep their dedicated 1:1 GL parity branches below.
+  // Bank GL excludes POS sale sources: non-cash POS sales post to
+  // bank GL without a treasury row by design.
+  const chartExpr = caps.hasTreasuryChartAccount ? sql`(to_jsonb(tt)->>'chart_account_id')::bigint` : sql`NULL::bigint`;
 
   const drawerCashAccountPredicate = sql`(a.id = s.cash_account_id OR (s.cash_account_id IS NULL AND a.code = '1110'))`;
 
@@ -170,8 +185,6 @@ function buildTreasuryGlReconciliationQuery(
     'cashier_shift_variance_adj',
     'cashier_shift_safe_sweep',
     'treasury_transfer',
-    'cash_drawer_safe_drop',
-    'cash_drawer_safe_replenishment',
     'bank_fee_adjustment',
     'forex_revaluation',
     'marketplace_settlement',
@@ -182,6 +195,11 @@ function buildTreasuryGlReconciliationQuery(
     'fiscal_period_close',
     'supplier_advance_application'
   )`;
+  // NOTE: cash_drawer_safe_drop/replenishment journals are excluded
+  // from the DRAWER GL side only (their drawer leg is verified by
+  // safe_transfer_gl_parity and the drawer subledger side excludes
+  // the same rows); the SAFE GL side includes them, matching the
+  // mirrored safe subledger side.
 
   const treasuryTransferParityBranch = caps.hasTreasuryTransfers
     ? sql`
@@ -221,20 +239,64 @@ function buildTreasuryGlReconciliationQuery(
     : sql``;
 
   return sql`
-    WITH cash_treasury AS (
-      SELECT COALESCE(SUM(tt.amount), 0)::numeric AS amount
-      FROM treasury_transactions tt
-      WHERE tt.tenant_id = ${tenantId}
-        AND COALESCE(tt.payment_channel, 'cash') = 'cash'
-        AND COALESCE(tt.txn_type, '') NOT IN (
-          'safe_drop',
-          'safe_replenishment',
+    WITH resolved_accounts AS (
+      SELECT a.id, a.code,
+        CASE
+          WHEN a.id = s.cash_account_id OR (s.cash_account_id IS NULL AND a.code = '1110') THEN 'drawer'
+          WHEN a.code = '1111' THEN 'safe'
+          WHEN a.id = s.bank_account_id OR (s.bank_account_id IS NULL AND a.code = '1120') THEN 'bank'
+        END AS role
+      FROM accounting_accounts a
+      LEFT JOIN accounting_settings s
+        ON s.tenant_id = a.tenant_id
+       AND s.id = 1
+      WHERE a.tenant_id = ${tenantId}
+        AND (
+          a.id = s.cash_account_id
+          OR (s.cash_account_id IS NULL AND a.code = '1110')
+          OR a.code = '1111'
+          OR a.id = s.bank_account_id
+          OR (s.bank_account_id IS NULL AND a.code = '1120')
+        )
+    ),
+    treasury_by_account AS (
+      SELECT
+        ra.id AS account_id,
+        COALESCE(SUM(
+          CASE
+            WHEN ra.role = 'safe' AND tt.txn_type IN ('safe_drop', 'safe_replenishment') THEN -tt.amount
+            ELSE tt.amount
+          END
+        ), 0)::numeric AS amount
+      FROM resolved_accounts ra
+      LEFT JOIN treasury_transactions tt
+        ON tt.tenant_id = ${tenantId}
+       AND COALESCE(tt.txn_type, '') NOT IN (
           'transfer_out',
           'transfer_in',
           'drawer_transfer_out',
           'drawer_transfer_in'
         )
-        AND NOT (
+       AND (
+          -- safe rows mirror into the safe account; their drawer leg
+          -- is verified by safe_transfer_gl_parity, so they are not
+          -- also counted on the drawer side here.
+          (ra.role = 'safe' AND tt.txn_type IN ('safe_drop', 'safe_replenishment'))
+          OR (
+            COALESCE(tt.txn_type, '') NOT IN ('safe_drop', 'safe_replenishment')
+            AND (
+              ${chartExpr} = ra.id
+              OR (
+                ${chartExpr} IS NULL
+                AND (
+                  (ra.role = 'drawer' AND tt.payment_channel = 'cash')
+                  OR (ra.role = 'bank' AND tt.payment_channel IS NOT NULL AND tt.payment_channel <> 'cash')
+                )
+              )
+            )
+          )
+        )
+       AND NOT (
           COALESCE(tt.txn_type, '') = 'movement_reversal'
           AND EXISTS (
             SELECT 1
@@ -246,45 +308,57 @@ function buildTreasuryGlReconciliationQuery(
               AND to_jsonb(tt)->>'request_key' = ('reverse-tt-' || orig.id::text)
           )
         )
+      GROUP BY ra.id
     ),
-    cash_gl AS (
-      SELECT COALESCE(SUM(l.debit - l.credit), 0)::numeric AS amount
-      FROM journal_entry_lines l
-      JOIN journal_entries j
+    gl_by_account AS (
+      SELECT
+        ra.id AS account_id,
+        COALESCE(SUM(
+          CASE
+            WHEN j.id IS NULL THEN 0
+            WHEN orig_j.id IS NOT NULL
+             AND (
+                COALESCE(orig_j.source_type, '') IN ${excludedGlOnlySources}
+                OR COALESCE(orig_j.source_type, '') LIKE 'pdc_cheque_%'
+                OR COALESCE(orig_j.source_type, '') LIKE 'fixed_asset_%'
+             ) THEN 0
+            ELSE l.debit - l.credit
+          END
+        ), 0)::numeric AS amount
+      FROM resolved_accounts ra
+      LEFT JOIN journal_entry_lines l
+        ON l.account_id = ra.id
+       AND l.tenant_id = ${tenantId}
+      LEFT JOIN journal_entries j
         ON j.id = l.journal_entry_id
        AND j.tenant_id = l.tenant_id
-      JOIN accounting_accounts a
-        ON a.id = l.account_id
-       AND a.tenant_id = l.tenant_id
-      LEFT JOIN accounting_settings s
-        ON s.tenant_id = l.tenant_id
-       AND s.id = 1
+       AND j.status = 'posted'
+       AND COALESCE(j.source_type, '') NOT IN ${excludedGlOnlySources}
+       AND COALESCE(j.source_type, '') NOT LIKE 'pdc_cheque_%'
+       AND COALESCE(j.source_type, '') NOT LIKE 'fixed_asset_%'
+       AND NOT (
+          ra.role = 'bank'
+          AND COALESCE(j.source_type, '') IN ('sale', 'sale_cancel', 'sale_edit')
+       )
+       AND NOT (
+          ra.role = 'drawer'
+          AND COALESCE(j.source_type, '') IN ('cash_drawer_safe_drop', 'cash_drawer_safe_replenishment')
+       )
       LEFT JOIN journal_entries orig_j
         ON orig_j.id = j.reversal_of_entry_id
        AND orig_j.tenant_id = j.tenant_id
-      WHERE l.tenant_id = ${tenantId}
-        AND j.status = 'posted'
-        AND ${cashAccountPredicate}
-        AND COALESCE(j.source_type, '') NOT IN ${excludedGlOnlySources}
-        AND COALESCE(j.source_type, '') NOT LIKE 'pdc_cheque_%'
-        AND COALESCE(j.source_type, '') NOT LIKE 'fixed_asset_%'
-        AND (
-          orig_j.id IS NULL
-          OR (
-            COALESCE(orig_j.source_type, '') NOT IN ${excludedGlOnlySources}
-            AND COALESCE(orig_j.source_type, '') NOT LIKE 'pdc_cheque_%'
-            AND COALESCE(orig_j.source_type, '') NOT LIKE 'fixed_asset_%'
-          )
-        )
+      GROUP BY ra.id
     )
     SELECT
-      'cash_subledger_vs_gl'::text AS scope,
-      NULL::bigint AS reference_id,
-      cash_treasury.amount AS treasury_amount,
-      cash_gl.amount AS gl_amount,
-      cash_treasury.amount - cash_gl.amount AS drift
-    FROM cash_treasury, cash_gl
-    WHERE ABS(cash_treasury.amount - cash_gl.amount) > ${tolerance}
+      ('treasury_subledger_vs_gl:' || ra.code)::text AS scope,
+      ra.id AS reference_id,
+      t.amount AS treasury_amount,
+      g.amount AS gl_amount,
+      t.amount - g.amount AS drift
+    FROM resolved_accounts ra
+    JOIN treasury_by_account t ON t.account_id = ra.id
+    JOIN gl_by_account g ON g.account_id = ra.id
+    WHERE ABS(t.amount - g.amount) > ${tolerance}
     UNION ALL
     SELECT
       'safe_transfer_gl_parity'::text AS scope,
@@ -536,7 +610,7 @@ function buildCashierShiftsReconciliationQuery(
         WHERE e.tenant_id = cs.tenant_id
           AND e.created_by = cs.opened_by
           AND NULLIF(to_jsonb(e)->>'cancelled_at', '') IS NULL
-          AND COALESCE(to_jsonb(e)->>'cash_source', 'cash_drawer') <> 'main_treasury'
+          AND COALESCE(to_jsonb(e)->>'cash_source', 'cash_drawer') = 'cash_drawer'
           AND e.created_at >= cs.created_at
           AND (cs.closed_at IS NULL OR e.created_at <= cs.closed_at)
           AND (cs.branch_id IS NULL OR e.branch_id IS NULL OR e.branch_id = cs.branch_id)

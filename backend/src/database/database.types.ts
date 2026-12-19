@@ -170,6 +170,8 @@ export interface AccountingAccountTable {
   is_monetary?: boolean;
   /** Foreign currency this account is denominated in, when it is a monetary FX account. */
   revaluation_currency?: string | null;
+  /** Bank overdraft facility limit (migration 0368); cash/safe accounts ignore it. */
+  overdraft_limit?: ColumnType<number, number | undefined, number | undefined>;
   description_ar: string;
   sort_order: number;
   created_at: ColumnType<Date, string | undefined, never>;
@@ -284,6 +286,8 @@ export interface AccountingSettingsTable {
   manufacturing_overhead_account_id: number | null;
   /** Tenant-designated suspense/clearing account (INV-IMPORT-SUPPLIER-ATTRIBUTION). NULL = none designated; the clearing path fails closed until one is designated. */
   clearing_account_id: number | null;
+  /** Treasury overdraft guard (migration 0368): true blocks cash/bank credits beyond balance+bank limit; false warns/logs (existing tenants at migration time). */
+  enforce_treasury_overdraft_guard?: ColumnType<boolean, boolean | undefined, boolean | undefined>;
   lock_date_all: ColumnType<string | null, string | Date | null | undefined, string | Date | null | undefined>;
   lock_date_non_adviser: ColumnType<string | null, string | Date | null | undefined, string | Date | null | undefined>;
   lock_date_tax: ColumnType<string | null, string | Date | null | undefined, string | Date | null | undefined>;
@@ -1273,7 +1277,9 @@ export interface TreasuryTransactionTable {
   txn_type: string;
   amount: number;
   request_key?: ColumnType<string | null, string | null | undefined, string | null | undefined>;
-  payment_channel?: 'cash'|'bank'|'card'|'wallet'|'instapay';
+  payment_channel?: 'cash'|'bank'|'bank_transfer'|'card'|'wallet'|'instapay';
+  /** GL cash/bank account this row mirrors (migration 0368; mandatory on new writes). */
+  chart_account_id?: ColumnType<number | null, number | null | undefined, number | null | undefined>;
   note: string;
   reference_type: string | null;
   reference_id: number | null;

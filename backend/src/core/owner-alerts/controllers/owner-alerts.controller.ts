@@ -12,9 +12,12 @@ import {
 } from '../dto/owner-alerts.dto';
 import { OwnerAlertManagementService } from '../services/owner-alert-management.service';
 import { OwnerAlertPresetService } from '../services/owner-alert-preset.service';
+import { RequireFeature } from '../../auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../auth/guards/feature.guard';
 
 @Controller(['api/owner-alerts', 'api/v1/owner-alerts'])
-@UseGuards(CloudSaasOnlyGuard, SessionAuthGuard, OwnerAlertsAdminOnlyGuard)
+@UseGuards(CloudSaasOnlyGuard, SessionAuthGuard, OwnerAlertsAdminOnlyGuard, FeatureGuard)
+@RequireFeature('ownerAlerts')
 export class OwnerAlertsController {
   constructor(
     private readonly management: OwnerAlertManagementService,

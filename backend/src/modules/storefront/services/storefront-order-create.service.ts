@@ -5,7 +5,7 @@ import { getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant
 import { CreateOnlineOrderDto } from '../dto/create-online-order.dto';
 import { assertProductsNot86ed } from '../../sales/services/restaurant-advanced-fnb.service';
 import { WhatsAppGatewayService } from '../../settings/services/whatsapp-gateway.service';
-import { PlanFeatureService } from '../../../core/auth/services/plan-feature.service';
+import { PlanFeatureService, loadTenantFeatureOverrides } from '../../../core/auth/services/plan-feature.service';
 import {
   isStorefrontEntitledForOrders,
   STOREFRONT_NOT_ENTITLED_MESSAGE,
@@ -167,7 +167,11 @@ export class StorefrontOrderCreateService {
     // took orders while its plan excludes the storefront. New orders are refused here,
     // before the idempotency replay and before any stock or money moves. Already-recorded
     // orders are untouched and stay visible to admin in /online-orders.
-    if (!this.planFeatureService || !isStorefrontEntitledForOrders(tenant, this.planFeatureService)) {
+    const featureOverrides = await loadTenantFeatureOverrides(this.db as never, tenant.id);
+    if (
+      !this.planFeatureService ||
+      !isStorefrontEntitledForOrders({ ...tenant, featureOverrides }, this.planFeatureService)
+    ) {
       throw new BadRequestException(STOREFRONT_NOT_ENTITLED_MESSAGE);
     }
 

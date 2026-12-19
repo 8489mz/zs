@@ -5,9 +5,12 @@ import { RequireAnyPermission } from '../../../core/auth/decorators/permissions.
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { SettingsImportService } from '../services/settings-import.service';
 import { ImportRowsDto } from '../dto/settings-write.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../../core/auth/guards/feature.guard';
 
 @Controller(['api/import', 'api/v1/import'])
-@UseGuards(SessionAuthGuard, PermissionsGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
+@RequireFeature('import')
 export class SettingsImportController {
   constructor(private readonly importService: SettingsImportService) {}
 

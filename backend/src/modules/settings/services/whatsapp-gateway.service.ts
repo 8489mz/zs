@@ -8,6 +8,10 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AiCopilotService } from '../../ai-copilot/ai-copilot.service';
 import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
+import { checkTenantOperational } from '../../../core/auth/utils/portal-tenant-status';
+import { tenantHasFeature } from '../../../core/auth/services/plan-feature.service';
+import { isPlatformTenantId } from '../../../core/auth/utils/tenant-boundary';
+import { isDesktopRuntimeMode } from '../../../config/app-mode';
 
 export interface WhatsAppConfig {
   enabled: boolean;
@@ -144,6 +148,20 @@ export class WhatsAppGatewayService extends WhatsAppAlertPort {
     const cfg = await this.getRawConfig(tenantId);
     if (!cfg.whatsapp_gateway_enabled) {
       return { success: false, message: 'بوابة الواتساب السحابية غير مفعلة' };
+    }
+
+    // INV-CORE4-TENANT-OPERATIONAL: every outbound WhatsApp path
+    // funnels through sendRawMessage, so the suspended/expired and
+    // plan-feature gates live here once. Desktop-local and platform
+    // tenants are exempt exactly as at login.
+    if (!isPlatformTenantId(tenantId) && !isDesktopRuntimeMode(process.env.APP_MODE)) {
+      const operational = await checkTenantOperational(this.db as never, undefined, tenantId);
+      if (operational.blocked) {
+        return { success: false, message: 'تم إيقاف أو انتهاء اشتراك هذه النسخة' };
+      }
+      if (!(await tenantHasFeature(this.db as never, tenantId, 'whatsapp'))) {
+        return { success: false, message: 'بوابة الواتساب غير متاحة في باقة هذه المنشأة' };
+      }
     }
 
     const provider = cfg.whatsapp_gateway_provider || 'ultramsg';
@@ -617,6 +635,18 @@ export class WhatsAppGatewayService extends WhatsAppAlertPort {
     const resolvedTenantId = trustedTenantId;
     if (!resolvedTenantId) {
       return { handled: false, message: 'تعذر تحديد حساب المنشأة' };
+    }
+
+    // INV-CORE4-TENANT-OPERATIONAL: a suspended/expired tenant's bot
+    // neither reads its catalog nor replies.
+    if (!isPlatformTenantId(resolvedTenantId) && !isDesktopRuntimeMode(process.env.APP_MODE)) {
+      const operational = await checkTenantOperational(this.db as never, undefined, resolvedTenantId);
+      if (operational.blocked) {
+        return { handled: false, message: 'تم إيقاف أو انتهاء اشتراك هذه النسخة' };
+      }
+      if (!(await tenantHasFeature(this.db as never, resolvedTenantId, 'whatsapp'))) {
+        return { handled: false, message: 'بوابة الواتساب غير متاحة في باقة هذه المنشأة' };
+      }
     }
 
     // 3. Check if bot is enabled

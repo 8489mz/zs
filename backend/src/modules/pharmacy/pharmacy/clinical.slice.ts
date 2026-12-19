@@ -70,6 +70,7 @@ export class ClinicalSlice {
           referenceType: 'pharmacy_clinical_service',
           referenceId: Number(service.id),
           createdBy: auth.userId ? Number(auth.userId) : null,
+          paymentChannel: 'cash',
           moneyDigits: digits,
         });
         await postPharmacyCashReceipt(

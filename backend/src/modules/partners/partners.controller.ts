@@ -14,9 +14,11 @@ import { UpsertSupplierDto } from './dto/upsert-supplier.dto';
 import { UpsertContactDto } from './dto/upsert-contact.dto';
 import { UpsertAddressDto } from './dto/upsert-address.dto';
 import { AdjustCustomerLoyaltyPointsDto, CustomerAddressDto } from './dto/partners-write.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('partners')
 export class PartnersController {
   constructor(private readonly partnersService: PartnersService) {}
 

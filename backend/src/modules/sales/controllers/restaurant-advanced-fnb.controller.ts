@@ -19,10 +19,12 @@ import {
   RenameHeldDraftTableDto,
   SaveTableLayoutsDto,
 } from '../dto/restaurant-fnb.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/sales/restaurant', 'api/v1/sales/restaurant'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @AllowAuthenticated()
+@RequireFeature('restaurant')
 export class RestaurantAdvancedFnbController {
   constructor(private readonly service: RestaurantAdvancedFnbService) {}
 

@@ -20,10 +20,12 @@ import { IdempotencyInterceptor } from '../../../core/idempotency/idempotency.in
 import { RequireIdempotencyKey } from '../../../core/idempotency/require-idempotency-key.decorator';
 import { PurchaseOrdersService } from '../services/purchase-orders.service';
 import { CreatePurchaseOrderDto, UpdatePurchaseOrderDto } from '../dto/purchase-order.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/purchase-orders', 'api/v1/purchase-orders'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @RequirePermissions('purchases')
+@RequireFeature('purchases')
 export class PurchaseOrdersController {
   constructor(private readonly purchaseOrdersService: PurchaseOrdersService) {}
 

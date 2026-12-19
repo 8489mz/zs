@@ -122,7 +122,7 @@ export class OwnerAlertQueriesService {
           FROM expenses
           WHERE tenant_id = ${tenantId} AND created_by = ${openerId} AND created_at >= ${openedAt}
             AND NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL
-            AND COALESCE(cash_source, 'cash_drawer') <> 'main_treasury'
+            AND COALESCE(cash_source, 'cash_drawer') = 'cash_drawer'
         `.execute(trx);
 
         const openingCash = num(shift.opening_cash);

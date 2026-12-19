@@ -49,6 +49,8 @@ export type SettleRepFinancialItemBoundDeps = {
       amount: number;
       shift: { id: number; branch_id: number | null; location_id: number | null };
       createdBy: number | null;
+      auth?: AuthContext;
+      bookDigits?: MoneyDigits;
     },
   ): Promise<void>;
   repShortageCustodyStanding(trx: any, tenantId: string, item: { trip_id?: number | null }): Promise<number>;
@@ -147,6 +149,8 @@ export class SettleRepFinancialItemSlice {
       amount: number;
       shift: { id: number; branch_id: number | null; location_id: number | null };
       createdBy: number | null;
+      auth?: AuthContext;
+      bookDigits?: MoneyDigits;
     },
   ): Promise<void> {
     return this.bound.insertRepReimbursementCashRow(trx, params);
@@ -496,6 +500,8 @@ export class SettleRepFinancialItemSlice {
           amount,
           shift,
           createdBy: actorUserId,
+          auth: authContext,
+          bookDigits,
         };
         if (isReimbursementPayout) {
           await this.insertRepReimbursementCashRow(trxAny, cashRowParams);

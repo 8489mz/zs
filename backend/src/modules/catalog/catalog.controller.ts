@@ -28,9 +28,11 @@ import {
   ToggleProductArchiveDto,
   TransferCategoryProductsDto,
 } from './dto/catalog-write.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('catalog')
 export class CatalogController {
   constructor(private readonly catalogService: CatalogService) {}
 

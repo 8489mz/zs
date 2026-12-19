@@ -100,13 +100,11 @@ export class ImportForeignTransfersService {
 
     return rows.map((r) => {
       const foreignAmount = r.amount_foreign != null ? Number(r.amount_foreign) : null;
-      // The two recording paths store opposite signs in `amount`:
-      // recordForeignTransfer stores -contractValue (EGP), the
-      // purchases path stores a positive EGP amount. The register
-      // renders a payment magnitude, so normalise to the absolute
-      // value — otherwise every FT row renders its EGP column as
-      // '—' (the screen only renders egpAmount > 0) and the row
-      // looks amount-less.
+      // Legacy FT rows stored -contractValue (EGP) in `amount`;
+      // Core Pack 4 Axis 2 stores the positive magnitude like every
+      // other supplier payment (CHECK amount > 0 NOT VALID). The
+      // register still normalises to the absolute value so legacy
+      // negative rows render their EGP column instead of '—'.
       const egpAmount = Math.abs(Number(r.amount));
       const effectiveRate = r.exchange_rate
         ? Number(r.exchange_rate)
@@ -386,7 +384,7 @@ export class ImportForeignTransfersService {
             tenant_id: tenantId,
             account_id: supplier.account_id || tenantId,
             supplier_id: supplier.id,
-            amount: -contractValue,
+            amount: contractValue,
             amount_foreign: cleanForeign,
             note: `حوالة استيراد خارجية${notes ? ' - ' + notes : ''} [تدبير عملة: ${actualEgp} ج.م]`,
             created_by: userId,
@@ -398,6 +396,10 @@ export class ImportForeignTransfersService {
             proforma_invoice_id: proformaInvoiceId || null,
             idempotency_key: requestKey,
             payment_method: effectivePaymentMethod,
+            payment_channel: effectivePaymentMethod === 'cash_carried' ? 'cash' : 'bank',
+            // Custody/bank money, never the cashier drawer: keep the
+            // positive amount out of shift expected-cash attribution.
+            cash_source: 'main_treasury',
             payment_reference: dto.paymentReference || null,
             bank_swift_code: dto.bankSwiftCode || null,
             form4_number: dto.form4Number || null,
@@ -442,6 +444,8 @@ export class ImportForeignTransfersService {
         referenceType: 'supplier_payment',
         referenceId: paymentId,
         createdBy: userId,
+        paymentChannel: effectivePaymentMethod === 'cash_carried' ? 'cash' : 'bank_transfer',
+        chartAccountId: bankAccountId,
       });
 
       // The shared supplier ledger and suppliers.balance are BASE-CURRENCY EGP.

@@ -7,7 +7,7 @@
     "src/core/auth/services/session.service.ts": 1053,
     "src/modules/hr/employee-portal.service.ts": 1073,
     "src/modules/inventory/services/inventory-transfer.service.ts": 1214,
-    "src/modules/users/users.service.ts": 1012,
+    "src/modules/users/users.service.ts": 1017,
     "src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts": 1352,
     "src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts": 1510,
     "src/modules/catalog/services/catalog-product-list.service.ts": 1027,
@@ -22,10 +22,11 @@
     "src/modules/hr/engines/biometric-log-parser.engine.ts": 1035,
     "src/modules/hr/services/hr-employees.service.ts": 1132,
     "src/modules/import-sales/services/import-commercial.service.ts": 1093,
-    "src/modules/import-sales/services/import-projects-partners.service.ts": 1100,
+    "src/modules/import-sales/services/import-projects-partners.service.ts": 1106,
     "src/modules/import-sales/services/import-receipt-posting.service.ts": 1018,
-    "src/modules/import-sales/services/import-treasury.service.ts": 1028,
+    "src/modules/import-sales/services/import-treasury.service.ts": 1034,
     "src/modules/manufacturing/services/manufacturing.service.ts": 1102,
-    "src/common/utils/location-stock-ledger.ts": 1074
+    "src/common/utils/location-stock-ledger.ts": 1074,
+    "src/modules/maritime-freight/maritime-customer-portal.service.ts": 1003
   }
 }

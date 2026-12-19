@@ -10,7 +10,10 @@ import { applyStockDelta, lockStockProducts } from '../../../common/utils/locati
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { recordStockMovementRow } from '../../../common/utils/stock-movement-writer';
-import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import {
+  recordTreasuryTransaction,
+  treasuryChannelForAccountCode,
+} from '../../../common/utils/treasury-transaction-writer';
 import { applyCustomerSubledgerEntry } from '../../../common/utils/partner-ledger-writer';
 
 /**
@@ -254,7 +257,7 @@ export class ImportContainerPreordersService {
 
           const scope = await trx
             .selectFrom('accounting_accounts')
-            .select('account_id')
+            .select(['account_id', 'code'])
             .where('tenant_id', '=', tenantId)
             .where('id', '=', bankAccId)
             .executeTakeFirstOrThrow();
@@ -267,6 +270,8 @@ export class ImportContainerPreordersService {
             referenceType: 'import_container_preorder',
             referenceId: Number(preorder.serial_id),
             createdBy: userId,
+            paymentChannel: treasuryChannelForAccountCode(scope.code),
+            chartAccountId: bankAccId,
           });
           const postingService =
             this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
@@ -369,7 +374,7 @@ export class ImportContainerPreordersService {
       const liabilityAccountId = await this.resolveTenantAccount(trx, tenantId, 'customer_advance');
       const bankScope = await trx
         .selectFrom('accounting_accounts')
-        .select('account_id')
+        .select(['account_id', 'code'])
         .where('tenant_id', '=', tenantId)
         .where('id', '=', bankAccountId)
         .executeTakeFirstOrThrow();
@@ -394,6 +399,8 @@ export class ImportContainerPreordersService {
         referenceType: 'import_preorder_refund',
         referenceId: Number(event.serial_id),
         createdBy: userId,
+        paymentChannel: treasuryChannelForAccountCode(bankScope.code),
+        chartAccountId: bankAccountId,
       });
       const posting = this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
       const journalId = await posting.postDomainJournal(trx, {

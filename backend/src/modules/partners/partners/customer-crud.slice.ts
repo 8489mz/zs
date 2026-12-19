@@ -1,4 +1,4 @@
-import { Kysely, sql } from '../../../database/kysely';
+import { Kysely, sql, type Transaction } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -38,7 +38,7 @@ export interface CustomerCrudSliceBoundDeps {
     customerId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ) => Promise<void>;
   // Optional only so older spec harnesses constructing this slice
   // keep compiling; production wires it, and a non-zero opening
@@ -47,7 +47,7 @@ export interface CustomerCrudSliceBoundDeps {
     customerId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ) => Promise<void>;
   listCustomers: (query: Record<string, unknown>, actor: AuthContext) => Promise<Record<string, unknown>>;
 }
@@ -91,7 +91,7 @@ export class CustomerCrudSlice {
     customerId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ): Promise<void> {
     return this.bound.addCustomerOpeningBalance(customerId, amount, actor, db);
   }
@@ -100,7 +100,7 @@ export class CustomerCrudSlice {
     customerId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ): Promise<void> {
     if (Math.abs(Number(amount || 0)) <= 0.0001) return;
     if (!this.bound.addCustomerOpeningStoreCredit) {

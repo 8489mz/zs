@@ -914,6 +914,7 @@ export class VanTargetsService {
         branchId,
         locationId,
         createdBy: auth.userId ? Number(auth.userId) : null,
+        paymentChannel: 'cash',
         moneyDigits,
       });
 

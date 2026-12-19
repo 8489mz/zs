@@ -1,4 +1,4 @@
-import { Kysely, sql } from '../../../database/kysely';
+import { Kysely, Transaction, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { assertCashDrawerSufficientForPayout } from '../../../common/utils/cash-drawer-payout.util';
@@ -20,7 +20,7 @@ export function buildMovementReversalRequestKey(movementId: number): string {
 }
 
 export interface ExecuteCashDrawerMovementReversalParams {
-  trx: Kysely<Database>;
+  trx: Transaction<Database>;
   scope: TenantScope;
   auth: AuthContext;
   shiftId: number;
@@ -232,6 +232,7 @@ export async function executeCashDrawerMovementReversal(params: ExecuteCashDrawe
     tenantId: scope.tenantId,
     accountId: scope.accountId,
     requestKey: reversalRequestKey,
+    paymentChannel: 'cash',
     moneyDigits: digits,
   });
 

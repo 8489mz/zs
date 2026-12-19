@@ -1,4 +1,4 @@
-import { Kysely, sql } from '../../../database/kysely';
+import { Kysely, sql, type Transaction } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { generatePhoneSearchVariants } from '../../../core/utils/phone-utils';
@@ -8,7 +8,7 @@ import { AccountingPostingService } from '../../accounting/accounting-posting.se
 import {
   applyCustomerStoreCreditEntry,
   applyCustomerSubledgerEntry,
-  recordSupplierLedgerEntry,
+  applySupplierSubledgerEntry,
 } from '../../../common/utils/partner-ledger-writer';
 import type { RawBuilder } from 'kysely';
 
@@ -92,7 +92,7 @@ export class CustomerOpeningBalancesSlice {
     customerId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ): Promise<void> {
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(db, this.tenantId(actor)));
     const openingBalance = roundMoney(Number(amount || 0), moneyDigits);
@@ -134,7 +134,7 @@ export class CustomerOpeningBalancesSlice {
     customerId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ): Promise<void> {
     const tenantScope = this.tenantFields(actor);
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(db, tenantScope.tenant_id));
@@ -198,18 +198,20 @@ export class CustomerOpeningBalancesSlice {
     supplierId: number,
     amount: number,
     actor: AuthContext,
-    db: Kysely<Database>,
+    db: Transaction<Database>,
   ): Promise<void> {
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(db, this.tenantId(actor)));
     const openingBalance = roundMoney(Number(amount || 0), moneyDigits);
     if (Math.abs(openingBalance) <= 0.0001) return;
 
     const tenantScope = this.tenantFields(actor);
-    await recordSupplierLedgerEntry(db, {
+    // Canonical single-owner move (Core Pack 4 Axis 1): new
+    // supplier balance starts at 0, so the increment is the
+    // opening balance with the exact stored balance_after.
+    await applySupplierSubledgerEntry(db, {
       supplierId,
       entryType: 'opening_balance',
       amount: openingBalance,
-      balanceAfter: openingBalance,
       note: 'رصيد افتتاحي',
       referenceType: 'supplier',
       referenceId: supplierId,
@@ -220,13 +222,6 @@ export class CustomerOpeningBalancesSlice {
       accountId: tenantScope.account_id,
       moneyDigits,
     });
-
-    await db
-      .updateTable('suppliers')
-      .set({ balance: openingBalance, updated_at: sql`NOW()` })
-      .where('id', '=', supplierId)
-      .where(this.tenantPredicate(actor))
-      .execute();
 
     await this.accountingPosting.postSupplierOpeningBalance(db, supplierId, openingBalance, actor);
   }

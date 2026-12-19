@@ -5,10 +5,13 @@ import { RequirePermissions } from '../../../core/auth/decorators/permissions.de
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { WarehousePackagesService } from '../services/warehouse-packages.service';
 import { CreateWarehousePackageDto, UnpackPackageDto, UpdatePackageStatusDto } from '../dto/warehouse-package.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../../core/auth/guards/feature.guard';
 
 @Controller(['api/inventory/packages', 'api/v1/inventory/packages'])
-@UseGuards(SessionAuthGuard, PermissionsGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
 @RequirePermissions('inventory')
+@RequireFeature('inventory')
 export class WarehousePackagesController {
   constructor(private readonly packagesService: WarehousePackagesService) {}
 

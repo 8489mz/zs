@@ -8,9 +8,12 @@ import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { RequireAnyPermission } from '../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { escapeHtml } from '../../common/utils/escape-html';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../core/auth/guards/feature.guard';
 
 @Controller(['bosta', 'api/bosta', 'api/v1/bosta'])
-@UseGuards(SessionAuthGuard, PermissionsGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
+@RequireFeature('deliveryReps')
 export class BostaController {
   constructor(private readonly bostaService: BostaService) {}
 

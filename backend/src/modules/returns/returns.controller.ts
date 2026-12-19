@@ -19,9 +19,11 @@ import { RequireIdempotencyKey } from '../../core/idempotency/require-idempotenc
 import { CreateReturnDto } from './dto/create-return.dto';
 import { ReturnsService } from './returns.service';
 import type { ConditionalDiscountForfeitBreakdown } from './engines/conditional-header-discount-return.engine';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('returns')
 export class ReturnsController {
   constructor(private readonly returnsService: ReturnsService) {}
 

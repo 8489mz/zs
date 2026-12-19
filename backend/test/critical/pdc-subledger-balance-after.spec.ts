@@ -52,6 +52,8 @@ async function main() {
         entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint,
         created_at timestamptz, created_by bigint, branch_id bigint, location_id bigint);
       CREATE TABLE accounting_cheques (id bigint PRIMARY KEY, tenant_id text, last_action_date date, issue_date date);
+      CREATE TABLE supplier_payment_schedules (id bigserial PRIMARY KEY, tenant_id text, supplier_id bigint,
+        amount numeric, paid_amount numeric DEFAULT 0, status text);
       INSERT INTO customers VALUES (25, 't1', 10.000, now());
       INSERT INTO suppliers VALUES (7, 't1', 20.000, now());
       INSERT INTO accounting_cheques VALUES (1, 't1', '2026-10-05', '2026-10-01');

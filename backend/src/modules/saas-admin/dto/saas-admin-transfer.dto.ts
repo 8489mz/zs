@@ -88,6 +88,15 @@ export class SaasImportNewTenantPackageDto {
   @IsOptional()
   @IsIn(['auto', 'preserve', 'remap'])
   strategy?: 'auto' | 'preserve' | 'remap';
+
+  /**
+   * INV-CORE4-TRANSFER-PLAN-GATE: manifest planId/extraFeatures are
+   * ignored unless the platform super-admin explicitly opts in here.
+   */
+  @IsOptional()
+  @Transform(parseBool)
+  @IsBoolean()
+  applyManifestPlan?: boolean;
 }
 
 export class SaasImportExistingTenantPackageDto {

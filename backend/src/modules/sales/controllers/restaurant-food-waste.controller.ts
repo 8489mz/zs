@@ -4,10 +4,12 @@ import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
 import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { RestaurantFoodWasteService, CreateFoodWasteLogDto } from '../services/restaurant-food-waste.service';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['sales/food-waste', 'api/sales/food-waste', 'api/v1/sales/food-waste'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @RequirePermissions('sales')
+@RequireFeature('restaurant')
 export class RestaurantFoodWasteController {
   constructor(private readonly service: RestaurantFoodWasteService) {}
 

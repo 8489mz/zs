@@ -42,6 +42,8 @@ export interface StorefrontTenantEntitlementRow {
   /** Trial state, read from the tenant row the caller already fetched. */
   status?: string | null;
   trial_ends_at?: string | Date | null;
+  /** Super-admin per-tenant overrides; a grant entitles, a hide refuses. */
+  featureOverrides?: Record<string, boolean>;
 }
 
 /** Commerce sub-verticals whose activity structurally excludes the storefront. */
@@ -74,6 +76,7 @@ export interface StorefrontFeatureChecker {
     requiredFeature: string,
     pillar?: string,
     activityType?: string,
+    featureOverrides?: Record<string, boolean>,
   ): boolean;
 }
 
@@ -121,12 +124,14 @@ export function isStorefrontEntitledForOrders(
       'storefront',
       profile.pillar,
       profile.key,
+      tenant.featureOverrides,
     )
   ) {
     return true;
   }
   const extras = parseTenantExtraFeatures(tenant.extra_features);
   if (extras.includes('-storefront')) return false;
+  if (tenant.featureOverrides && tenant.featureOverrides['storefront'] === false) return false;
   if (profile.pillar !== 'commerce') return false;
   if (profile.subVertical && STOREFRONT_EXCLUDED_SUB_VERTICALS.includes(profile.subVertical)) return false;
   return isStorefrontTrialActive(tenant, now);

@@ -33,7 +33,7 @@ export interface ReturnsCreateDeps {
     executor?: Kysely<Database> | Transaction<Database>,
   ) => Promise<number>;
   addTreasuryTransaction: (
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     txnType: string,
     amount: number,
     note: string,
@@ -43,7 +43,7 @@ export interface ReturnsCreateDeps {
     locationId: number | null,
     cashRefund?: boolean,
   ) => Promise<void>;
-  addStoreCredit: (trx: Kysely<Database>, customerId: number, amount: number, auth: AuthContext) => Promise<void>;
+  addStoreCredit: (trx: Transaction<Database>, customerId: number, amount: number, auth: AuthContext) => Promise<void>;
   createSaleReturn: (
     trx: Transaction<Database>,
     payload: CreateReturnDto,
@@ -81,7 +81,7 @@ export class ReturnsCreateService {
     executor?: Kysely<Database> | Transaction<Database>,
   ) => Promise<number>;
   private readonly addTreasuryTransaction: (
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     txnType: string,
     amount: number,
     note: string,
@@ -92,7 +92,7 @@ export class ReturnsCreateService {
     cashRefund?: boolean,
   ) => Promise<void>;
   private readonly addStoreCredit: (
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     customerId: number,
     amount: number,
     auth: AuthContext,

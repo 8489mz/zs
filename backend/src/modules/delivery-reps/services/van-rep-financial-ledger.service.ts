@@ -33,12 +33,14 @@ export class VanRepFinancialLedgerService {
   private readonly audit: AuditService;
   private readonly accountingPosting: AccountingPostingService;
   private readonly verifySupervisorPin: VanRepFinancialLedgerDeps['verifySupervisorPin'];
+  private readonly cashDrawerService: VanRepFinancialLedgerDeps['cashDrawerService'];
 
   constructor(deps: VanRepFinancialLedgerDeps) {
     this.db = deps.db;
     this.audit = deps.audit;
     this.accountingPosting = deps.accountingPosting;
     this.verifySupervisorPin = deps.verifySupervisorPin;
+    this.cashDrawerService = deps.cashDrawerService;
   }
 
   private get anyDb(): any {
@@ -51,6 +53,7 @@ export class VanRepFinancialLedgerService {
       audit: this.audit,
       accountingPosting: this.accountingPosting,
       verifySupervisorPin: this.verifySupervisorPin,
+      cashDrawerService: this.cashDrawerService,
     };
   }
 

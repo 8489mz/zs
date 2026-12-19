@@ -18,10 +18,12 @@ import { IdempotencyInterceptor } from '../../../core/idempotency/idempotency.in
 import { RequireIdempotencyKey } from '../../../core/idempotency/require-idempotency-key.decorator';
 import { GoodsReceiptService } from '../services/goods-receipt.service';
 import { CreateGoodsReceiptDto, CreateGrnBillDto, VerifyThreeWayMatchDto } from '../dto/goods-receipt.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/goods-receipts', 'api/v1/goods-receipts'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @RequirePermissions('purchases')
+@RequireFeature('purchases')
 export class GoodsReceiptController {
   constructor(private readonly goodsReceiptService: GoodsReceiptService) {}
 

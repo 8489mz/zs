@@ -59,6 +59,17 @@ export class PlanFeatureService implements OnModuleInit {
       return true;
     }
 
+    // INV-CORE4-SAAS-ENTITLEMENT-COVERAGE: no plan, no feature.
+    // Migration 0369 backfills plan_id (and grandfather grant
+    // overrides) for every pre-existing active/trial tenant before
+    // this fail-closed rule lands, so a missing planId now means a
+    // tenant that was never provisioned with a plan — profile
+    // defaults must not silently grant it a paid module. Explicit
+    // super-admin grants above (override / extraFeatures) still win.
+    if (!planId) {
+      return false;
+    }
+
     // 1. Full Vertical Suite Invariant: Contracting & Maritime Freight get their full operational suite automatically
     if (pillar === 'contracting' || activityType === 'contracting') {
       const profile = getIndustryProfile('contracting');
@@ -131,10 +142,6 @@ export class PlanFeatureService implements OnModuleInit {
       }
     }
 
-    if (!planId) {
-      return true; // If no plan is assigned, assume backward compatibility
-    }
-
     // Explicit tier checks for commerce pillar
     if (isOmnichannelPlanId(planId)) return true;
     if (planId === 'plan_ultimate' && requiredFeature === 'storefront') return false;
@@ -147,5 +154,69 @@ export class PlanFeatureService implements OnModuleInit {
     }
 
     return planFeatures.has(requiredFeature);
+  }
+}
+
+/**
+ * DB-direct feature decision for surfaces with no session auth context
+ * (driver/employee/freight portals, public storefront). Reads the
+ * tenant row, its super-admin overrides, and the plan_features rows
+ * for its plan, then applies the exact same hasFeature rule the
+ * session guard applies. Unknown tenant fails closed; platform and
+ * desktop-local tenants are the caller's decision (they have no plan
+ * row by design), so this helper is only called for real tenants.
+ */
+export async function tenantHasFeature(db: Kysely<any>, tenantId: string, requiredFeature: string): Promise<boolean> {
+  const tenant = await db
+    .selectFrom('tenants')
+    .select(['id', 'plan_id', 'extra_features', 'activity_type'])
+    .where('id', '=', tenantId)
+    .executeTakeFirst()
+    .catch(() => undefined);
+  if (!tenant) return false;
+
+  const featureOverrides = await loadTenantFeatureOverrides(db, tenantId);
+
+  const checker = new PlanFeatureService(db as Kysely<Database>);
+  await checker.refreshCache();
+  const profile = getIndustryProfile(tenant.activity_type);
+  const extraFeatures = Array.isArray(tenant.extra_features)
+    ? tenant.extra_features.map(String)
+    : typeof tenant.extra_features === 'string'
+      ? (() => {
+          try {
+            const parsed = JSON.parse(tenant.extra_features);
+            return Array.isArray(parsed) ? parsed.map(String) : [];
+          } catch {
+            return [];
+          }
+        })()
+      : [];
+  return checker.hasFeature(
+    tenant.plan_id ?? undefined,
+    extraFeatures,
+    requiredFeature,
+    profile.pillar,
+    profile.key,
+    featureOverrides,
+  );
+}
+
+/** Super-admin per-tenant overrides for one tenant; undefined when the table is absent. */
+export async function loadTenantFeatureOverrides(
+  db: Kysely<any>,
+  tenantId: string,
+): Promise<Record<string, boolean> | undefined> {
+  try {
+    const rows = await db
+      .selectFrom('tenant_feature_overrides')
+      .select(['feature_code', 'granted'])
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    const overrides: Record<string, boolean> = {};
+    for (const row of rows) overrides[String(row.feature_code)] = Boolean(row.granted);
+    return overrides;
+  } catch {
+    return undefined;
   }
 }

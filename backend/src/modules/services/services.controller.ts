@@ -19,10 +19,12 @@ import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { UpsertServiceDto } from './dto/upsert-service.dto';
 import { ServicesService } from './services.service';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @UseInterceptors(IdempotencyInterceptor)
+@RequireFeature('services')
 export class ServicesController {
   constructor(private readonly servicesService: ServicesService) {}
 

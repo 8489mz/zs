@@ -418,7 +418,7 @@ const PINNED_BACKEND_EDGES: Record<string, number> = {
   'returns->sales': 5,
   'returns->settings': 3,
   'saas-admin->settings': 6,
-  'saas-admin->storefront': 2,
+  'saas-admin->storefront': 3,
   'sales->accounting': 67,
   'sales->cash-drawer': 5,
   'sales->import-sales': 4,

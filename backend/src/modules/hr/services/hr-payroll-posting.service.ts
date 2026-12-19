@@ -4,6 +4,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { setCashierShiftExpectedCash } from '../../../common/utils/cashier-shift-writer';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import { assertCashDrawerSufficientForPayout } from '../../../common/utils/cash-drawer-payout.util';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -627,13 +628,14 @@ export class HrPayrollPostingService {
         const drawerCash = this.cashDrawer
           ? await this.cashDrawer.computeShiftExpectedCash(shiftId, auth, trx)
           : Number(shift.expected_cash || 0);
-        if (totalNetPay > drawerCash && !payload.allowOverdraft) {
-          throw new AppError(
-            `نقدية درج الكاشير (${drawerCash.toLocaleString('en-US')} ج.م) غير كافية لصرف إجمالي المسير (${totalNetPay.toLocaleString('en-US')} ج.م)`,
-            'HR_DRAWER_INSUFFICIENT_CASH',
-            400,
-          );
-        }
+        // Canonical drawer payout guard under the shift FOR UPDATE lock;
+        // no client allowOverdraft flag may bypass it (Core Pack 4 Axis 2).
+        assertCashDrawerSufficientForPayout({
+          amount: totalNetPay,
+          expectedCash: drawerCash,
+          digits: await tenantBookDigits(trx, String(auth.tenantId || '')),
+          blindBalance: auth.role === 'cashier',
+        });
 
         const cashierUser = await sql<{ name: string }>`
           SELECT COALESCE(NULLIF(display_name, ''), username) as name
@@ -832,13 +834,12 @@ export class HrPayrollPostingService {
         const drawerCash = this.cashDrawer
           ? await this.cashDrawer.computeShiftExpectedCash(shiftId, auth, trx)
           : Number(shift.expected_cash || 0);
-        if (netPay > drawerCash && !payload.allowOverdraft) {
-          throw new AppError(
-            `نقدية درج الكاشير (${drawerCash.toLocaleString('en-US')} ج.م) غير كافية لصرف صافي راتب الموظف (${netPay.toLocaleString('en-US')} ج.م)؛ يلزم إيداع نقدية بالدرج أو اختيار الخزينة العامة`,
-            'HR_DRAWER_INSUFFICIENT_CASH',
-            400,
-          );
-        }
+        assertCashDrawerSufficientForPayout({
+          amount: netPay,
+          expectedCash: drawerCash,
+          digits: await tenantBookDigits(trx, String(auth.tenantId || '')),
+          blindBalance: auth.role === 'cashier',
+        });
 
         const cashierUser = await sql<{ name: string }>`
           SELECT COALESCE(NULLIF(display_name, ''), username) as name

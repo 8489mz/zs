@@ -1,4 +1,4 @@
-import { sql, type Kysely } from '../../../../database/kysely';
+import { sql, type Kysely, type Transaction } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { setScopedStockQty } from '../../../../common/utils/location-stock-ledger';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
@@ -24,7 +24,7 @@ export class SettingsImportSuppliersStock {
       scope: (actor: AuthContext) => TenantScope;
       tenantFields: (actor: AuthContext) => Record<string, string>;
       addSupplierOpeningBalance: (
-        db: DbExecutor,
+        db: Transaction<Database>,
         supplierId: number,
         amount: number,
         actor: AuthContext,
@@ -58,7 +58,7 @@ export class SettingsImportSuppliersStock {
     return this.bound.tenantFields(actor);
   }
   private async addSupplierOpeningBalance(
-    db: DbExecutor,
+    db: Transaction<Database>,
     supplierId: number,
     amount: number,
     actor: AuthContext,

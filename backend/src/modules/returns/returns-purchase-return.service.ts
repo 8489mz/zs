@@ -9,6 +9,7 @@ import { type TenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../common/errors/app-error';
 import { ensureReturnQtyWithinLimit } from '../../common/utils/financial-integrity';
 import { lockStockProducts, previewConsumableStockQty } from '../../common/utils/location-stock-ledger';
+import { lockSuppliersAsc } from '../../common/utils/canonical-lock-order';
 import { recordStockMovement } from '../../common/utils/stock-movement-writer';
 import {
   buildPurchaseReturnLine,
@@ -68,7 +69,7 @@ export interface ReturnsPurchaseReturnDeps {
     auth: AuthContext,
   ) => Promise<void>;
   addSupplierLedgerEntry: (
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     supplierId: number,
     amount: number,
     entryType: string,
@@ -79,7 +80,7 @@ export interface ReturnsPurchaseReturnDeps {
     locationId: number | null,
   ) => Promise<void>;
   addTreasuryTransaction: (
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     txnType: string,
     amount: number,
     note: string,
@@ -124,7 +125,7 @@ export class ReturnsPurchaseReturnService {
     auth: AuthContext,
   ) => Promise<void>;
   private readonly addSupplierLedgerEntry: (
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     supplierId: number,
     amount: number,
     entryType: string,
@@ -135,7 +136,7 @@ export class ReturnsPurchaseReturnService {
     locationId: number | null,
   ) => Promise<void>;
   private readonly addTreasuryTransaction: (
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     txnType: string,
     amount: number,
     note: string,
@@ -176,6 +177,11 @@ export class ReturnsPurchaseReturnService {
       .forUpdate()
       .executeTakeFirst();
     if (!purchase) throw new AppError('Invoice not found', 'INVOICE_NOT_FOUND', 404);
+    // Canonical lock order (Core Pack 4 Axis 2): supplier before
+    // products, matching purchase create.
+    if (purchase.payment_type === 'credit' && purchase.supplier_id) {
+      await lockSuppliersAsc(trx, scope.tenantId, [Number(purchase.supplier_id)]);
+    }
     await lockStockProducts(trx, { ...scope, productIds: items.map((item) => item.productId) });
     const purchaseItems = await trx
       .selectFrom('purchase_items')
@@ -670,7 +676,13 @@ export class ReturnsPurchaseReturnService {
 
     try {
       const posting = await this.accountingPosting.postPurchaseReturn(trx, returnDocumentId, auth);
-      if (!posting.journalEntryId) throw new Error(`Purchase return ${returnDocumentId} has no journal entry`);
+      // Core Pack 4 Axis 1: explicit missing-journal failure.
+      if (!posting.journalEntryId)
+        throw new AppError(
+          `Purchase return ${returnDocumentId} has no journal entry`,
+          'PURCHASE_RETURN_JOURNAL_MISSING',
+          500,
+        );
     } catch (error) {
       throw new AppError(
         error instanceof Error ? error.message : 'Failed to post accounting journal for purchase return',

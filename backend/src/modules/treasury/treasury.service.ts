@@ -18,9 +18,13 @@ import { CreateTreasuryTransferDto } from './dto/create-treasury-transfer.dto';
 import { AppError } from '../../common/errors/app-error';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { checkClientBusinessDay, CLIENT_BUSINESS_DATE_PAST_DAYS } from '../../common/utils/client-date-bounds.util';
-import { canonicalLockIds } from '../../common/utils/canonical-lock-order';
+import { canonicalLockIds, lockCashierShiftsAsc } from '../../common/utils/canonical-lock-order';
 import { setCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
-import { recordTreasuryTransaction, recordTreasuryTransactions } from '../../common/utils/treasury-transaction-writer';
+import {
+  recordTreasuryTransaction,
+  recordTreasuryTransactions,
+  treasuryChannelForAccountCode,
+} from '../../common/utils/treasury-transaction-writer';
 import { lockAccountingPeriod } from '../accounting/accounting-period-lock';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import {
@@ -69,6 +73,7 @@ export class TreasuryService {
             LEFT JOIN users u ON u.id = e.created_by AND u.tenant_id = ${scope.tenantId}
             LEFT JOIN users uc ON uc.id = e.cancelled_by AND uc.tenant_id = ${scope.tenantId}
             WHERE e.tenant_id = ${scope.tenantId}
+            AND COALESCE(to_jsonb(e)->>'cash_source', '') <> 'deferred_payable'
             ${lastSeenId > 0 ? sql`AND e.id < ${lastSeenId}` : sql``}
             AND (
               e.title ILIKE ${searchPattern} OR
@@ -96,6 +101,7 @@ export class TreasuryService {
             LEFT JOIN users u ON u.id = e.created_by AND u.tenant_id = ${scope.tenantId}
             LEFT JOIN users uc ON uc.id = e.cancelled_by AND uc.tenant_id = ${scope.tenantId}
             WHERE e.tenant_id = ${scope.tenantId}
+            AND COALESCE(to_jsonb(e)->>'cash_source', '') <> 'deferred_payable'
             ${lastSeenId > 0 ? sql`AND e.id < ${lastSeenId}` : sql``}
           )
           SELECT *, COUNT(*) OVER() as total_count, SUM(CASE WHEN cancelled_at IS NULL THEN amount ELSE 0 END) OVER() as total_amount
@@ -396,6 +402,7 @@ export class TreasuryService {
         createdBy: auth.userId,
         tenantId: scope.tenantId,
         accountId: scope.accountId,
+        paymentChannel: 'cash',
       });
 
       // Source-of-truth accounting post is the expense document itself.
@@ -493,6 +500,13 @@ export class TreasuryService {
       if (!expense) {
         throw new AppError('Expense was not found', 'EXPENSE_NOT_FOUND', 404);
       }
+      if (expense.cash_source === 'deferred_payable') {
+        throw new AppError(
+          'هذا مصروف مستحق آجل على مورد وليس مصروفاً نقدياً؛ يلغى من مستند الاستحقاق الأصلي لا من الخزينة.',
+          'EXPENSE_DEFERRED_PAYABLE',
+          422,
+        );
+      }
       if (expense.cancelled_at) {
         return { expenseId, journalEntryId: await findReversalEntryId(trx), alreadyCancelled: true };
       }
@@ -553,6 +567,7 @@ export class TreasuryService {
         createdBy: auth.userId,
         tenantId: scope.tenantId,
         accountId: scope.accountId,
+        paymentChannel: 'cash',
       });
 
       await sql`
@@ -655,12 +670,51 @@ export class TreasuryService {
         return { transferId: Number(prior.id), journalEntryId: Number(prior.journal_entry_id || 0), idempotent: true };
       }
 
+      // Drawer-cash reserve (Core Pack 4 Axis 2): when the source is
+      // the tenant drawer cash account (settings cash account, else
+      // code 1110), the open shifts' expected cash is physically in
+      // the drawers and is NOT transferable treasury cash. Lock the
+      // open shifts ascending BEFORE the chart accounts (canonical
+      // order: shifts, then accounts) and deduct their expected
+      // cash from the available GL balance below.
+      let drawerReserveMinor = 0;
+      let drawerReserve = 0;
+      const sourceHint = await sql<{ code: string; cash_account_id: number | null }>`
+        SELECT a.code,
+               (SELECT cash_account_id FROM accounting_settings
+                 WHERE tenant_id = ${scope.tenantId} LIMIT 1) AS cash_account_id
+        FROM accounting_accounts a
+        WHERE a.tenant_id = ${scope.tenantId} AND a.id = ${fromAccountId}
+      `.execute(trx);
+      const hint = sourceHint.rows[0];
+      const isDrawerCashSource = Boolean(
+        hint && (Number(hint.cash_account_id || 0) === fromAccountId || String(hint.code) === '1110'),
+      );
+      if (isDrawerCashSource) {
+        const openShiftIds = await trx
+          .selectFrom('cashier_shifts')
+          .select(['id'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('status', '=', 'open')
+          .orderBy('id', 'asc')
+          .execute();
+        const lockedShifts = await lockCashierShiftsAsc(
+          trx,
+          scope.tenantId,
+          openShiftIds.map((row) => Number(row.id)),
+        );
+        drawerReserve = lockedShifts
+          .filter((row) => String(row.status) === 'open')
+          .reduce((sum, row) => sum + Math.max(0, Number(row.expected_cash || 0)), 0);
+        drawerReserveMinor = toMinorUnits(drawerReserve, moneyDigits);
+      }
+
       // Lock both accounts in one canonical order. This is the only lock order
       // used for treasury transfers, so A->B and B->A cannot deadlock.
       const orderedAccountIds = canonicalLockIds([fromAccountId, toAccountId]);
       const accounts = await trx
         .selectFrom('accounting_accounts')
-        .select(['id', 'name_ar'])
+        .select(['id', 'name_ar', 'code'])
         .where('tenant_id', '=', scope.tenantId)
         .where('id', 'in', orderedAccountIds)
         .where('account_type', '=', 'asset')
@@ -724,10 +778,12 @@ export class TreasuryService {
           AND je.status = 'posted'
       `.execute(trx);
       const available = Number(balanceResult.rows[0]?.balance || 0);
-      const availableMinor = toMinorUnits(available, moneyDigits);
+      const availableMinor = toMinorUnits(available, moneyDigits) - drawerReserveMinor;
       if (availableMinor < minorAmount) {
         throw new AppError(
-          `Insufficient balance in source treasury (available ${available.toFixed(moneyDigits)})`,
+          drawerReserveMinor > 0
+            ? `رصيد حساب النقدية ${available.toFixed(moneyDigits)}، منه ${drawerReserve.toFixed(moneyDigits)} نقدية متوقعة في أدراج الورديات المفتوحة لا يمكن تحويلها؛ المتاح للتحويل ${fromMinorUnits(Math.max(0, availableMinor), moneyDigits).toFixed(moneyDigits)} فقط. أغلق الورديات أو حوّل مبلغاً أقل.`
+            : `Insufficient balance in source treasury (available ${available.toFixed(moneyDigits)})`,
           'INSUFFICIENT_TREASURY_BALANCE',
           400,
         );
@@ -798,6 +854,8 @@ export class TreasuryService {
           createdBy: auth.userId,
           tenantId: scope.tenantId,
           accountId: scope.accountId,
+          paymentChannel: treasuryChannelForAccountCode(accounts.find((a) => Number(a.id) === fromAccountId)?.code),
+          chartAccountId: fromAccountId,
         },
         {
           txnType: 'transfer_in',
@@ -811,6 +869,8 @@ export class TreasuryService {
           createdBy: auth.userId,
           tenantId: scope.tenantId,
           accountId: scope.accountId,
+          paymentChannel: treasuryChannelForAccountCode(accounts.find((a) => Number(a.id) === toAccountId)?.code),
+          chartAccountId: toAccountId,
         },
       ]);
 

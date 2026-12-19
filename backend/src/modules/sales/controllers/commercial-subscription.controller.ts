@@ -5,10 +5,13 @@ import { RequirePermissions } from '../../../core/auth/decorators/permissions.de
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { CommercialSubscriptionService } from '../services/commercial-subscription.service';
 import { CreateCommercialSubscriptionDto, UpdateSubscriptionStatusDto } from '../dto/commercial-subscription.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../../core/auth/guards/feature.guard';
 
 @Controller(['api/sales/subscriptions', 'api/v1/sales/subscriptions'])
-@UseGuards(SessionAuthGuard, PermissionsGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
 @RequirePermissions('sales')
+@RequireFeature('sales')
 export class CommercialSubscriptionController {
   constructor(private readonly subscriptionService: CommercialSubscriptionService) {}
 

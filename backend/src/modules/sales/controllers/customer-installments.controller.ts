@@ -18,10 +18,12 @@ import { CustomerInstallmentsService } from '../services/customer-installments.s
 import { IdempotencyInterceptor } from '../../../core/idempotency/idempotency.interceptor';
 import { RequireIdempotencyKey } from '../../../core/idempotency/require-idempotency-key.decorator';
 import { CreateInstallmentPlanDto, PayInstallmentDto, ListInstallmentsQueryDto } from '../dto/customer-installment.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/installments', 'api/v1/installments'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @RequireAnyPermission('sales', 'customers')
+@RequireFeature('installments')
 export class CustomerInstallmentsController {
   constructor(private readonly installmentsService: CustomerInstallmentsService) {}
 

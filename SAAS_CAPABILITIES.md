@@ -198,3 +198,12 @@
 
 
 <!-- migrated:cap-246:end -->
+
+## Core Pack 4 Axis 3 — SaaS entitlement coverage (2026-12-19)
+
+- Every controller class is classified in `backend/src/core/tenant/controller-feature-matrix.ts` (feature gate or core-base); plan features fail closed without a plan after migration `2040000000369_saas_entitlement_backfill` backfills live tenants and grandfather grants for newly gated codes only.
+- Non-session surfaces (storefront, owner alerts, WhatsApp, portals) assert tenant operational status and feature entitlement in-service; desktop/platform exempt, van settlement never blocked.
+- User/branch/location quotas run inside the caller transaction under a tenant-row lock, including user reactivation; grandfather inventory grants do not lift location/branch caps.
+- Suspend/expire delete sessions and invalidate tenant caches; tenant deletion cleans manufacturing child rows and disk purchase attachments post-commit; trial SMTP-failure cleanup removes accounting foundation rows atomically.
+- Transfer manifests cannot grant plan/extra features without explicit super-admin/activation opt-in.
+- Evidence: `saas-entitlement-coverage.spec.ts`, `tenant-quota-concurrency.spec.ts`, `tenant-lifecycle-cleanup.spec.ts` (targeted run 2026-12-19, all passed; integrator owns commit/CI).

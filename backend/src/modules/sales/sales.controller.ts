@@ -24,9 +24,11 @@ import { UpsertSaleDto } from './dto/upsert-sale.dto';
 import { AdjustSalePaymentsDto } from './dto/adjust-sale-payments.dto';
 import { AuthorizeDiscountOverrideDto, CancelSaleDto } from './dto/sales-misc.dto';
 import { SalesService } from './sales.service';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('sales')
 export class SalesController {
   constructor(private readonly salesService: SalesService) {}
 

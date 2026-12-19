@@ -400,7 +400,7 @@ export class CashDrawerReadsService {
         from expenses e
         where e.tenant_id = ${scope.tenantId} and e.created_by = ${openerId}
           and e.cancelled_at is null
-          and coalesce(to_jsonb(e)->>'cash_source', 'cash_drawer') != 'main_treasury'
+          and coalesce(to_jsonb(e)->>'cash_source', 'cash_drawer') = 'cash_drawer'
           and e.created_at >= ${shift.created_at}
           and (${shift.closed_at || null}::timestamptz is null or e.created_at <= ${shift.closed_at || null})
           and (${shift.branch_id || null}::int is null or e.branch_id is null or e.branch_id = ${Number(shift.branch_id || 0) || null})

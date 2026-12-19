@@ -254,6 +254,7 @@ export class DeliveryRepsSettlementsService {
             createdBy: actor.userId,
             tenantId: tenant.tenant_id,
             accountId: tenant.account_id,
+            paymentChannel: 'cash',
             moneyDigits: settleDigits,
           });
         }
@@ -462,6 +463,7 @@ export class DeliveryRepsSettlementsService {
           createdBy: actor.userId,
           tenantId: tenant.tenant_id,
           accountId: tenant.account_id,
+          paymentChannel: 'cash',
           moneyDigits: settleDigits,
         });
       }
@@ -721,6 +723,7 @@ export class DeliveryRepsSettlementsService {
           createdBy: actor.userId,
           tenantId: tenant.tenant_id,
           accountId: tenant.account_id,
+          paymentChannel: 'cash',
           moneyDigits,
         });
       }

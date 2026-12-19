@@ -1,14 +1,18 @@
 import { AppError } from '../../../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../../../common/utils/treasury-transaction-writer';
+import { assertCashDrawerSufficientForPayout } from '../../../../common/utils/cash-drawer-payout.util';
+import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { AccountingPostingService } from '../../../accounting/accounting-posting.service';
 import { type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import type { VanRepFinancialLedgerDeps } from './van-rep-financial-ledger.types';
 
 export class RepShortageCustodySlice {
   private readonly accountingPosting: AccountingPostingService;
+  private readonly cashDrawerService: VanRepFinancialLedgerDeps['cashDrawerService'];
 
   constructor(deps: VanRepFinancialLedgerDeps) {
     this.accountingPosting = deps.accountingPosting;
+    this.cashDrawerService = deps.cashDrawerService;
   }
 
   /**
@@ -271,8 +275,26 @@ export class RepShortageCustodySlice {
       amount: number;
       shift: { id: number; branch_id: number | null; location_id: number | null };
       createdBy: number | null;
+      auth?: AuthContext;
+      bookDigits?: MoneyDigits;
     },
   ): Promise<void> {
+    // Canonical drawer payout guard: the receiving shift row is already
+    // locked FOR UPDATE by resolveRepShortageReceivingShift; assert the
+    // live expected cash covers the reimbursement before cash leaves.
+    if (this.cashDrawerService && params.auth) {
+      const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(
+        Number(params.shift.id),
+        params.auth,
+        trx,
+      );
+      assertCashDrawerSufficientForPayout({
+        amount: params.amount,
+        expectedCash,
+        digits: params.bookDigits ?? 2,
+        blindBalance: params.auth.role === 'cashier',
+      });
+    }
     await recordTreasuryTransaction(trx, {
       tenantId: params.tenantId,
       accountId: params.accountId,

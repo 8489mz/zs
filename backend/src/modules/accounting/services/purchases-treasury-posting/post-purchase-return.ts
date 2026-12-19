@@ -60,10 +60,13 @@ export class PostPurchaseReturnService {
       .executeTakeFirst();
 
     if (!returnDocument || returnDocument.return_type !== 'purchase') {
-      this.logger.warn(
-        `Purchase return document ${returnId} not found or not a purchase return; skipping accounting post`,
+      // Core Pack 4 Axis 1: fail explicit — a purchase return with
+      // no journal must never look like a successful posting.
+      throw new AppError(
+        `Purchase return document ${returnId} not found or not a purchase return; no journal was posted`,
+        'PURCHASE_RETURN_JOURNAL_MISSING',
+        500,
       );
-      return { posted: false, journalEntryId: null };
     }
 
     const purchase = returnDocument.invoice_id
@@ -340,8 +343,14 @@ export class PostPurchaseReturnService {
           docLabel: `فاتورة الشراء ${docNo}`,
         });
       }
-      this.logger.warn(`No posted purchase journal found for purchase ${purchaseId}; skipping accounting reversal`);
-      return { reversed: false, journalEntryId: null };
+      // Core Pack 4 Axis 1: fail explicit — cancelling a posted
+      // purchase whose original journal is missing must surface,
+      // never silently leave stock/subledger reversed alone.
+      throw new AppError(
+        `No posted purchase journal found for purchase ${purchaseId}; reversal journal is missing`,
+        'PURCHASE_CANCEL_JOURNAL_MISSING',
+        500,
+      );
     }
 
     const sourceLines = await queryable

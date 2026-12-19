@@ -99,8 +99,10 @@ export interface ImportTarget {
   passphrase?: string;
   /**
    * Security boundary (Safeguard #1): applying `planId`, `extraFeatures`, and `countryCode`
-   * onto `tenants` is ONLY permitted on Desktop (`mode === 'desktop'`) or explicit SuperAdmin
-   * onboarding (`allowTenantPlanUpdate === true`). Self-imports on Cloud MUST leave this false.
+   * onto `tenants` is ONLY permitted with explicit SuperAdmin/activation
+   * onboarding (`allowTenantPlanUpdate === true`), on desktop and cloud
+   * alike. A tenant self-import (desktop included) must never let the
+   * package manifest grant itself a plan or extra features.
    */
   allowTenantPlanUpdate?: boolean;
   /** Optional in-transaction accounting integrity runner (`inspectAccountingIntegrity`). */
@@ -785,7 +787,15 @@ export async function importTenantPackage(
         where table_schema = 'public' and table_name = 'tenants'
       `.execute(trx);
       const tCols = new Set(tenantColsRes.rows.map((r) => r.column_name));
-      const extraFeaturesJson = JSON.stringify(manifest.tenant.extraFeatures ?? []);
+      // INV-CORE4-TRANSFER-PLAN-GATE: manifest plan/extras apply only
+      // on explicit activation/super-admin onboarding. A desktop
+      // self-import preserves the existing tenant's plan/extras; a
+      // brand-new desktop tenant row pins plan_ultimate with no extras
+      // (desktop-local has no SaaS plan, and fail-closed feature
+      // checks must not close its screens).
+      const applyManifestPlan = target.allowTenantPlanUpdate === true;
+      const extraFeaturesJson = JSON.stringify(applyManifestPlan ? (manifest.tenant.extraFeatures ?? []) : []);
+      const manifestPlanId = applyManifestPlan ? (manifest.tenant.planId ?? 'plan_ultimate') : 'plan_ultimate';
 
       if (tCols.has('plan_id') && tCols.has('extra_features') && tCols.has('country_code')) {
         await sql`
@@ -794,13 +804,13 @@ export async function importTenantPackage(
                                trial_starts_at, trial_ends_at, activated_at, created_at, updated_at)
           values (${target.tenantId}, ${target.tenantId}, ${manifest.tenant.businessName}, ${manifest.tenant.ownerName},
                   ${manifest.tenant.ownerPhone}, ${manifest.tenant.ownerEmail}, ${manifest.tenant.activityType},
-                  ${manifest.tenant.planId ?? null}, ${extraFeaturesJson}::jsonb, ${manifest.tenant.countryCode ?? 'EG'}, 'active',
+                  ${manifestPlanId}, ${extraFeaturesJson}::jsonb, ${manifest.tenant.countryCode ?? 'EG'}, 'active',
                   now(), now() + interval '10 years', now(), now(), now())
           on conflict (id) do update set
             business_name = excluded.business_name, owner_name = excluded.owner_name, owner_phone = excluded.owner_phone,
             owner_email = excluded.owner_email, activity_type = excluded.activity_type,
-            plan_id = coalesce(excluded.plan_id, tenants.plan_id),
-            extra_features = excluded.extra_features,
+            plan_id = CASE WHEN ${applyManifestPlan} THEN coalesce(excluded.plan_id, tenants.plan_id) ELSE coalesce(tenants.plan_id, excluded.plan_id) END,
+            extra_features = CASE WHEN ${applyManifestPlan} THEN excluded.extra_features ELSE tenants.extra_features END,
             country_code = coalesce(excluded.country_code, tenants.country_code),
             updated_at = now()
         `.execute(trx);

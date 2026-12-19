@@ -2,6 +2,7 @@ import type { Kysely } from 'kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { AuthCacheService } from '../services/auth-cache.service';
 import { isPlatformTenantId } from './tenant-boundary';
+import { isDesktopRuntimeMode } from '../../../config/app-mode';
 
 /**
  * INV-PORTAL-TENANT-STATUS-ENFORCED: the single tenant-status rule for
@@ -125,4 +126,73 @@ export async function isPortalTenantBlocked(
   tenantId: string,
 ): Promise<boolean> {
   return (await checkPortalTenantStatus(db, authCache, tenantId)).blocked;
+}
+
+/**
+ * INV-CORE4-TENANT-OPERATIONAL: the one operational-status rule for
+ * non-session surfaces that act for a tenant — public storefront,
+ * owner-alert emission/dispatch, WhatsApp gateway sends/webhooks.
+ * A suspended / expired / trial-expired / subscription-less tenant
+ * must not take storefront orders, receive owner alerts, or send
+ * WhatsApp messages just because those paths never resolve a session.
+ * Desktop-local runtimes and the platform tenant are exempt exactly
+ * as in SessionService.assertTenantLoginAllowed (a desktop copy has
+ * no SaaS subscription to expire). Read-only, like the portal check.
+ */
+export async function checkTenantOperational(
+  db: Kysely<any>,
+  authCache: AuthCacheService | undefined,
+  tenantId: string,
+): Promise<PortalTenantDecision> {
+  const normalized = String(tenantId ?? '').trim();
+  if (!normalized) return blocked('TENANT_NOT_ALLOWED', 'تم إيقاف أو انتهاء اشتراك هذه النسخة.');
+  if (isPlatformTenantId(normalized) || isDesktopRuntimeMode(process.env.APP_MODE)) {
+    return ALLOWED;
+  }
+  return checkPortalTenantStatus(db, authCache, normalized);
+}
+
+/** Throw when the tenant may not operate on non-session surfaces. */
+export async function assertTenantOperational(
+  db: Kysely<any>,
+  authCache: AuthCacheService | undefined,
+  tenantId: string,
+): Promise<void> {
+  const decision = await checkTenantOperational(db, authCache, tenantId);
+  if (decision.blocked) {
+    throw new AppError(
+      decision.message || 'تم إيقاف أو انتهاء اشتراك هذه النسخة.',
+      decision.code || 'TENANT_NOT_ALLOWED',
+      403,
+    );
+  }
+}
+
+/**
+ * Portal feature gate: driver (deliveryReps), employee/mobile (hr)
+ * and freight-customer (maritime_freight) portals have no session
+ * plan, so their token services assert the feature here. Platform /
+ * desktop-local tenants and legacy tenant ids with no tenants row
+ * (pre-SaaS desktop data) are exempt exactly as in the operational
+ * check; a real tenant without the feature fails closed.
+ */
+export async function assertTenantFeature(db: Kysely<any>, tenantId: string, featureCode: string): Promise<void> {
+  const normalized = String(tenantId ?? '').trim();
+  if (!normalized) return;
+  if (isPlatformTenantId(normalized) || isDesktopRuntimeMode(process.env.APP_MODE)) return;
+  const tenant = await db
+    .selectFrom('tenants')
+    .select(['id'])
+    .where('id', '=', normalized)
+    .executeTakeFirst()
+    .catch(() => undefined);
+  if (!tenant) return;
+  const { tenantHasFeature } = await import('../services/plan-feature.service');
+  if (!(await tenantHasFeature(db, normalized, featureCode))) {
+    throw new AppError(
+      'هذه الميزة غير متاحة في باقتك الحالية أو نشاط منشأتك. يرجى مراجعة إدارة المنظومة.',
+      'FEATURE_NOT_IN_PLAN',
+      403,
+    );
+  }
 }

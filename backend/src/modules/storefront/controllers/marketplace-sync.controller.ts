@@ -19,10 +19,12 @@ import {
   SaveRepricingSettingsDto,
   UpdateCompetitorPriceDto,
 } from '../dto/marketplace-sync-write.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/storefront/marketplaces', 'api/v1/storefront/marketplaces'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @RequireAnyPermission('storefront', 'settings')
+@RequireFeature('storefrontAdmin')
 export class MarketplaceSyncController {
   constructor(private readonly syncService: MarketplaceSyncService) {}
 

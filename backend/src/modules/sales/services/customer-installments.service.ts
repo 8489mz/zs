@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { Kysely, sql } from '../../../database/kysely';
+import { Kysely, Transaction, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -184,7 +184,7 @@ export class CustomerInstallmentsService {
       }
     }
 
-    return await this.tx.runInTransaction(this.db, async (trx: Kysely<Database>) => {
+    return await this.tx.runInTransaction(this.db, async (trx: Transaction<Database>) => {
       // INV-CUSTOMER-INSTALLMENTS-MINOR-UNITS: book digits resolve on
       // the caller's own transaction handle, never the pool handle
       // inside an open transaction; plan totals round leniently at
@@ -694,7 +694,7 @@ export class CustomerInstallmentsService {
     const transferReference = normalizeInstallmentTransferReference(paymentChannel, dto.transferReference);
     assertInstallmentTransferReference(paymentChannel, transferReference);
 
-    return await this.tx.runInTransaction(this.db, async (trx: Kysely<Database>) => {
+    return await this.tx.runInTransaction(this.db, async (trx: Transaction<Database>) => {
       const bookDigits = await this.bookDigits(trx, auth);
       const payAmount = this.roundBook(dto.amount, bookDigits);
       if (payAmount <= 0) {

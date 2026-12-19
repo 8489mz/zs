@@ -279,6 +279,7 @@ export class SalesWriteService {
         returnsService: this.returnsService,
         whatsappService: this.whatsappService,
         ownerAlerts: this.ownerAlerts,
+        cashDrawerService: this.cashDrawerService,
         logger: this.logger,
         transferKdsTicketStateInTrx: this.transferKdsTicketStateInTrx.bind(this),
         loadFlatAddonCosts: this.loadFlatAddonCosts.bind(this),

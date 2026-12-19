@@ -11,7 +11,7 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { formatCreditLimitExceededMessage } from './credit-limit-message';
 
-type DbOrTx = Kysely<Database> | Transaction<Database>;
+type DbOrTx = Transaction<Database>;
 
 @Injectable()
 export class SalesFinanceService {
@@ -152,6 +152,7 @@ export class SalesFinanceService {
       note,
       referenceType: cashierShiftId ? 'cashier_shift' : 'sale',
       referenceId: cashierShiftId || saleId,
+      paymentChannel: 'cash',
       createdBy: auth.userId,
       branchId,
       locationId,

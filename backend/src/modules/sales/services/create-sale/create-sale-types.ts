@@ -42,6 +42,7 @@ export type CreateSaleDeps = {
   returnsService: ExchangeReturnPort;
   whatsappService: WhatsAppGatewayService | undefined;
   ownerAlerts?: OwnerAlertPort;
+  cashDrawerService?: import('../../../../common/utils/cash-drawer-balance.port').CashDrawerBalancePort;
   logger: Logger;
   transferKdsTicketStateInTrx: (
     trx: Transaction<Database>,

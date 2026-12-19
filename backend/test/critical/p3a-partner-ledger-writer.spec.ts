@@ -89,74 +89,81 @@ async function testFailClosedValidation(db: Kysely<Database>): Promise<void> {
     note: 'valid',
   };
 
+  // Core Pack 4 Axis 1: the pool handle is rejected (trx-only).
   await assert.rejects(
-    () => recordCustomerLedgerEntry(null as unknown as PartnerLedgerExecutor, validCust),
-    /PARTNER_LEDGER_EXECUTOR_REQUIRED|valid database transaction executor/,
+    () => recordCustomerLedgerEntry(db as never, validCust),
+    /PARTNER_LEDGER_TRANSACTION_REQUIRED|pool handle is rejected/,
   );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, tenantId: '' }),
-    /TENANT_SCOPE_REQUIRED|non-empty tenantId/,
-  );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, tenantId: '   ' }),
-    /TENANT_SCOPE_REQUIRED|non-empty tenantId/,
-  );
-  await assert.rejects(
-    () => recordSupplierLedgerEntry(db, { ...validSupp, tenantId: '' }),
-    /TENANT_SCOPE_REQUIRED|non-empty tenantId/,
-  );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, accountId: '' }),
-    /TENANT_SCOPE_REQUIRED|non-empty accountId/,
-  );
-  await assert.rejects(
-    () => recordSupplierLedgerEntry(db, { ...validSupp, accountId: '  ' }),
-    /TENANT_SCOPE_REQUIRED|non-empty accountId/,
-  );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, customerId: 0 }),
-    /INVALID_PARTNER_ID|positive integer/,
-  );
-  await assert.rejects(
-    () => recordSupplierLedgerEntry(db, { ...validSupp, supplierId: -3 }),
-    /INVALID_PARTNER_ID|positive integer/,
-  );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, entryType: '   ' }),
-    /INVALID_LEDGER_ENTRY_TYPE|entryType/,
-  );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, amount: Number.NaN }),
-    /INVALID_LEDGER_AMOUNT|finite number/,
-  );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, amount: Number.POSITIVE_INFINITY }),
-    /INVALID_LEDGER_AMOUNT|finite number/,
-  );
-  await assert.rejects(
-    () => recordSupplierLedgerEntry(db, { ...validSupp, amount: Number.NEGATIVE_INFINITY }),
-    /INVALID_LEDGER_AMOUNT|finite number/,
-  );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, balanceAfter: Number.NaN }),
-    /INVALID_LEDGER_BALANCE|finite number/,
-  );
-  await assert.rejects(
-    () => recordSupplierLedgerEntry(db, { ...validSupp, balanceAfter: Number.POSITIVE_INFINITY }),
-    /INVALID_LEDGER_BALANCE|finite number/,
-  );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, moneyDigits: 4 as unknown as 2 }),
-    /INVALID_MONEY_DIGITS|Invalid book digits/,
-  );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, createdAt: new Date('not-a-date') }),
-    /INVALID_LEDGER_TIMESTAMP|Invalid createdAt/,
-  );
-  await assert.rejects(
-    () => recordCustomerLedgerEntry(db, { ...validCust, gpsLat: Number.NaN }),
-    /INVALID_GPS_COORDINATE|Invalid gpsLat/,
-  );
+  await db.transaction().execute(async (trx) => {
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(null as unknown as PartnerLedgerExecutor, validCust),
+      /PARTNER_LEDGER_EXECUTOR_REQUIRED|valid database transaction executor/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, tenantId: '' }),
+      /TENANT_SCOPE_REQUIRED|non-empty tenantId/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, tenantId: '   ' }),
+      /TENANT_SCOPE_REQUIRED|non-empty tenantId/,
+    );
+    await assert.rejects(
+      () => recordSupplierLedgerEntry(trx, { ...validSupp, tenantId: '' }),
+      /TENANT_SCOPE_REQUIRED|non-empty tenantId/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, accountId: '' }),
+      /TENANT_SCOPE_REQUIRED|non-empty accountId/,
+    );
+    await assert.rejects(
+      () => recordSupplierLedgerEntry(trx, { ...validSupp, accountId: '  ' }),
+      /TENANT_SCOPE_REQUIRED|non-empty accountId/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, customerId: 0 }),
+      /INVALID_PARTNER_ID|positive integer/,
+    );
+    await assert.rejects(
+      () => recordSupplierLedgerEntry(trx, { ...validSupp, supplierId: -3 }),
+      /INVALID_PARTNER_ID|positive integer/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, entryType: '   ' }),
+      /INVALID_LEDGER_ENTRY_TYPE|entryType/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, amount: Number.NaN }),
+      /INVALID_LEDGER_AMOUNT|finite number/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, amount: Number.POSITIVE_INFINITY }),
+      /INVALID_LEDGER_AMOUNT|finite number/,
+    );
+    await assert.rejects(
+      () => recordSupplierLedgerEntry(trx, { ...validSupp, amount: Number.NEGATIVE_INFINITY }),
+      /INVALID_LEDGER_AMOUNT|finite number/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, balanceAfter: Number.NaN }),
+      /INVALID_LEDGER_BALANCE|finite number/,
+    );
+    await assert.rejects(
+      () => recordSupplierLedgerEntry(trx, { ...validSupp, balanceAfter: Number.POSITIVE_INFINITY }),
+      /INVALID_LEDGER_BALANCE|finite number/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, moneyDigits: 4 as unknown as 2 }),
+      /INVALID_MONEY_DIGITS|Invalid book digits/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, createdAt: new Date('not-a-date') }),
+      /INVALID_LEDGER_TIMESTAMP|Invalid createdAt/,
+    );
+    await assert.rejects(
+      () => recordCustomerLedgerEntry(trx, { ...validCust, gpsLat: Number.NaN }),
+      /INVALID_GPS_COORDINATE|Invalid gpsLat/,
+    );
+  });
 }
 
 async function testRoundingAndPersistence(db: Kysely<Database>): Promise<void> {

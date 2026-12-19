@@ -63,6 +63,7 @@ import {
   ResolveLegacyReceiptDto,
   VerifyBrokerExpenseDto,
 } from './dto/import-sales.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { RequireAnyPermission } from '../../core/auth/decorators/permissions.decorator';
@@ -72,6 +73,7 @@ import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.in
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @RequireAnyPermission('purchases', 'inventory', 'accounting')
 @UseInterceptors(IdempotencyInterceptor)
+@RequireFeature('import')
 export class ImportSalesController {
   constructor(private readonly importSalesService: ImportSalesService) {}
 

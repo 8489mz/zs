@@ -35,6 +35,8 @@ import {
 } from './owner-alert-settings-cache.service';
 import { OwnerAlertVelocityService } from './owner-alert-velocity.service';
 import { selectRecipientsForAlert, type OwnerAlertPrefKey } from '../engines/owner-alert-prefs.engine';
+import { checkTenantOperational } from '../../auth/utils/portal-tenant-status';
+import { tenantHasFeature } from '../../auth/services/plan-feature.service';
 
 @Injectable()
 export class OwnerAlertEmitterService extends OwnerAlertPort {
@@ -142,6 +144,13 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
     if (!this.settingsCache.mightBeActive(tenantId)) return null;
     const bundle = await this.settingsCache.getTenantBundle(tenantId, trx);
     if (!bundle.settings.enabled || bundle.activeRecipients.length === 0) return null;
+    // INV-CORE4-TENANT-OPERATIONAL: suspended/expired tenants enqueue
+    // nothing, and a plan without ownerAlerts enqueues nothing either.
+    // Returning null (never throwing) keeps the caller's business
+    // transaction untouched.
+    const operational = await checkTenantOperational(trx as never, undefined, tenantId);
+    if (operational.blocked) return null;
+    if (!(await tenantHasFeature(trx as never, tenantId, 'ownerAlerts'))) return null;
     return bundle;
   }
 

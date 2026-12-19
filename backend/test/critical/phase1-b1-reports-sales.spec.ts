@@ -291,7 +291,7 @@ async function main(): Promise<void> {
     .filter((part) => part.endsWith('.spec.ts'));
   assert.equal(specs.length, chain.length);
   assert.deepEqual(chain, specs, 'critical lists must agree in identical order');
-  assert.equal(specs[specs.length - 1], 'test/critical/van-active-trip-rep-data-hygiene.spec.ts');
+  assert.equal(specs[specs.length - 1], 'test/critical/core-pack4-axis2-treasury-overdraft.spec.ts');
   assert.ok(specs.includes('test/critical/phase1-b1-reports-sales.spec.ts'));
 
   console.log('phase1 B1 reports|sales decoupling checks passed (specs wired, pair gone, SQL identical)');

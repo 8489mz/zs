@@ -5,6 +5,7 @@ import { AllowAuthenticated } from '../../../core/auth/decorators/permissions.de
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { DeliveryAggregatorsService, IngestOrderDto } from '../services/delivery-aggregators.service';
 import { UpdateAggregatorChannelDto } from '../dto/delivery-aggregators.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller([
   'sales/aggregators',
@@ -15,6 +16,7 @@ import { UpdateAggregatorChannelDto } from '../dto/delivery-aggregators.dto';
 ])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @AllowAuthenticated()
+@RequireFeature('deliveryReps')
 export class DeliveryAggregatorsController {
   constructor(private readonly service: DeliveryAggregatorsService) {}
 

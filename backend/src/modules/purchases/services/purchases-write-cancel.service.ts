@@ -21,6 +21,7 @@ import { buildPurchaseReferenceNote, calculatePurchaseStockDecrease } from '../h
 import { purchaseReceiptBaseUnitCost } from '../engines/purchase-receipt-cost.engine';
 import { revalueStockReturn } from '../../accounting/inventory-valuation';
 import { lockStockProducts, previewConsumableStockQty } from '../../../common/utils/location-stock-ledger';
+import { lockSuppliersAsc } from '../../../common/utils/canonical-lock-order';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
 import { ensureNonNegativeStock } from '../../../common/utils/financial-integrity';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
@@ -198,6 +199,12 @@ export class PurchasesWriteCancelService {
           .execute();
         for (const row of cancelProducts) if (row.item_type === 'service') cancelServiceProductIds.add(Number(row.id));
       }
+      // Canonical lock order (Core Pack 4 Axis 2): supplier before
+      // products, matching purchase create — cancel previously locked
+      // products/stock first and the supplier last (deadlock pair).
+      if (purchase.payment_type === 'credit' && purchase.supplier_id) {
+        await lockSuppliersAsc(trx, scope.tenantId, [Number(purchase.supplier_id)]);
+      }
       await lockStockProducts(trx, { ...scope, productIds: items.map((item) => Number(item.product_id)) });
       for (const item of [...items].sort((a, b) => Number(a.product_id || 0) - Number(b.product_id || 0))) {
         if (!item.product_id) continue;
@@ -352,7 +359,21 @@ export class PurchasesWriteCancelService {
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .execute();
 
-      await this.accountingPosting.reversePurchaseJournal(trx, purchaseId, String(reason || '').trim(), auth);
+      const reversal = await this.accountingPosting.reversePurchaseJournal(
+        trx,
+        purchaseId,
+        String(reason || '').trim(),
+        auth,
+      );
+      // Core Pack 4 Axis 1: fail explicit on a missing reversal
+      // journal — a posted purchase must never cancel in stock/
+      // subledger while its GL journal stays live.
+      if (!reversal.journalEntryId)
+        throw new AppError(
+          `إلغاء فاتورة الشراء #${purchaseId} لم ينتج قيداً عكسياً؛ لم يتم الإلغاء`,
+          'PURCHASE_CANCEL_JOURNAL_MISSING',
+          500,
+        );
       await writeAudit();
     });
 

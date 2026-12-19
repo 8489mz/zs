@@ -27,6 +27,7 @@ import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.inter
 import { UpdateStorefrontSettingsDto } from './dto/update-storefront-settings.dto';
 import { CreateCouponDto, UpdateCouponDto } from './dto/coupon.dto';
 import { CreateDeliveryZoneDto, UpdateDeliveryZoneDto } from './dto/delivery-zone.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 // O59: every route used to need only a session, so any user of the tenant (a cashier included) could
 // rewrite storefront settings, coupons and delivery prices — and read the payment gateways' secret keys.
@@ -37,6 +38,7 @@ const CONFIG_PERMISSIONS = ['storefront', 'settings'] as const;
 @Controller(['api/storefront/admin', 'api/v1/storefront/admin'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @RequireAnyPermission('storefront', 'sales')
+@RequireFeature('storefrontAdmin')
 export class StorefrontMerchantController {
   constructor(
     private readonly service: StorefrontService,

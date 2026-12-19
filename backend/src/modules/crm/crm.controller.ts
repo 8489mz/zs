@@ -18,10 +18,12 @@ import { RequireAnyPermission } from '../../core/auth/decorators/permissions.dec
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { CrmService } from './crm.service';
 import { CreateActivityDto, CreateDealDto, ListDealsQueryDto, UpdateDealDto } from './dto/crm.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/crm', 'api/v1/crm'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @RequireAnyPermission('sales', 'customers', 'crm')
+@RequireFeature('crm')
 export class CrmController {
   constructor(private readonly crmService: CrmService) {}
 

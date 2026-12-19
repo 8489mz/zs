@@ -12,9 +12,11 @@ import {
 } from '../../services/zatca/zatca-onboarding.service';
 import { ZatcaSubmissionService } from '../../services/zatca/zatca-submission.service';
 import { SubmitZatcaInvoicesBulkDto, ValidateZatcaComplianceDto } from '../../dto/tax-write.dto';
+import { RequireFeature } from '../../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/tax-integration/zatca', 'api/v1/tax-integration/zatca'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('taxIntegration')
 export class ZatcaController {
   constructor(
     private readonly zatcaService: ZatcaPhase2Service,

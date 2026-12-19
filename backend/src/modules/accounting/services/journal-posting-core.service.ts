@@ -22,6 +22,8 @@ import { resolveBusinessDateKey } from '../engines/accounting-date.engine';
 import { formatLocalCalendarDay } from '../../../common/utils/tenant-timezone.util';
 import { currencyMoneyDigits, roundMoney, MoneyDigits } from '../engines/money-minor-units.engine';
 import type { DbOrTx, JournalLineDraft, DomainJournalLineDraft } from '../accounting-posting.service';
+import { lockAccountingAccountsAsc } from '../../../common/utils/canonical-lock-order';
+import { assertCashBankSufficientUnderLock } from '../../../common/utils/cash-bank-overdraft.util';
 
 export type JournalPostingCoreDeps = {
   accountingTenantFoundation: AccountingTenantFoundationService;
@@ -409,19 +411,66 @@ export class JournalPostingCoreService {
     if (Math.abs(balancedDebit - balancedCredit) >= unit / 2) throw new AppError(`Unbalanced journal for ${params.sourceType} #${params.sourceId}`, 'UNBALANCED_JOURNAL', 400);
 
     // Serialize all postings touching the same ledger accounts. Every caller uses
-    // the same ascending order, so concurrent cash transfers cannot deadlock and
-    // a balance read made by a transfer cannot race a journal insert.
-    const accountIds = Array.from(new Set(lines.map((line) => Number(line.accountId)))).sort((a, b) => a - b);
-    let lockedAccountQuery = queryable
-      .selectFrom('accounting_accounts')
-      .select(['id', 'is_tax', 'account_group', 'code'])
-      .where('tenant_id', '=', params.tenantId)
-      .where('id', 'in', accountIds);
-    if (!fiscalTransitionSource) lockedAccountQuery = lockedAccountQuery.where('is_active', '=', true);
-    const lockedAccounts = await lockedAccountQuery.forUpdate().orderBy('id', 'asc').execute();
-    if (lockedAccounts.length !== accountIds.length) {
+    // the same ascending order (canonical-lock-order), so concurrent cash
+    // transfers cannot deadlock and a balance read made by a transfer cannot
+    // race a journal insert.
+    const accountIds = Array.from(new Set(lines.map((line) => Number(line.accountId))));
+    const lockedAccounts = await lockAccountingAccountsAsc(queryable, params.tenantId, accountIds, {
+      includeInactive: fiscalTransitionSource,
+    });
+    if (lockedAccounts.length !== new Set(accountIds).size) {
       throw new AppError(`One or more accounts became inactive while posting ${params.sourceType} #${params.sourceId}`, 'ACCOUNT_NOT_FOUND', 400);
     }
+
+    // Core Pack 4 Axis 1 — control-account coupling, fail closed:
+    // a line on the supplier control account 2110 must name its
+    // supplier and a line on the customer control account 1130
+    // must name its customer. A partnerType 'none' (or mismatched)
+    // control line moves the GL with no subledger owner, which is
+    // exactly how 2110/1130 drift from sum(supplier/customer
+    // balances). The one documented exemption is the broker-
+    // capitalisation receipt leg (partner-subledger.ts): an
+    // unflagged 1130 fallback relieved partner-less on import
+    // receipt journals, whose counterparty is the advance book.
+    const accountCodeById = new Map(
+      lockedAccounts.map((account: { id: unknown; code: unknown }) => [Number(account.id), String(account.code)]),
+    );
+    for (const line of lines) {
+      const code = accountCodeById.get(Number(line.accountId));
+      if (code !== '2110' && code !== '1130') continue;
+      if (
+        code === '1130' &&
+        (params.sourceType === 'import_inventory_receipt' ||
+          params.sourceType === 'import_inventory_receipt_reversal') &&
+        (!line.partnerId || line.partnerType === 'none')
+      ) {
+        continue;
+      }
+      const requiredPartnerType = code === '2110' ? 'supplier' : 'customer';
+      if (line.partnerType !== requiredPartnerType || !(Number(line.partnerId) > 0)) {
+        throw new AppError(
+          `Control account ${code} line in ${params.sourceType} #${params.sourceId} requires a ${requiredPartnerType} partner; partnerType '${line.partnerType}' would move the GL with no subledger owner`,
+          'CONTROL_ACCOUNT_PARTNER_REQUIRED',
+          422,
+        );
+      }
+    }
+
+    // Treasury overdraft guard (Core Pack 4 Axis 2): under the
+    // ascending account lock above, before any journal row exists.
+    await assertCashBankSufficientUnderLock(queryable, {
+      tenantId: params.tenantId,
+      lockedAccounts,
+      lines,
+      bookDigits,
+      sourceType: params.sourceType,
+      sourceId: params.sourceId,
+      exemptSource:
+        fiscalTransitionSource ||
+        Boolean(params.reversalOfEntryId) ||
+        ['cashier_shift_variance', 'cashier_shift_variance_adj', 'cashier_shift_safe_sweep'].includes(params.sourceType),
+      logger: this.logger,
+    });
 
     // Year-end entries are authorised fiscal transitions even when monthly books
     // have already been locked. Verify their year and exact year-end date first.

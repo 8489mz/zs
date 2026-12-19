@@ -140,6 +140,7 @@ export class CreateTicketSlice {
           branchId: payload.branchId ?? null,
           locationId: payload.locationId ?? null,
           createdBy: auth.userId ? Number(auth.userId) : null,
+          paymentChannel: 'cash',
         });
         await postMaintenanceJournal(
           trx,

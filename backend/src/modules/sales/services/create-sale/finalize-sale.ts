@@ -4,6 +4,7 @@ import { roundMoney } from '../../../accounting/engines/money-minor-units.engine
 import { applyCustomerStoreCreditEntry } from '../../../../common/utils/partner-ledger-writer';
 import { AppError } from '../../../../common/errors/app-error';
 import { emitSaleOwnerAlertsInTrx } from '../../helpers/sales-owner-alert.helper';
+import { assertCashDrawerSufficientForPayout } from '../../../../common/utils/cash-drawer-payout.util';
 import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
 
 export class FinalizeSaleService {
@@ -14,6 +15,7 @@ export class FinalizeSaleService {
     private readonly transferKdsTicketStateInTrx: CreateSaleDeps['transferKdsTicketStateInTrx'],
     private readonly refreshClosedShiftsForBackdatedOfflineSale: CreateSaleDeps['refreshClosedShiftsForBackdatedOfflineSale'],
     private readonly ownerAlerts?: CreateSaleDeps['ownerAlerts'],
+    private readonly cashDrawerService?: CreateSaleDeps['cashDrawerService'],
   ) {}
 
   /**
@@ -218,9 +220,22 @@ export class FinalizeSaleService {
             .where('status', '=', 'open')
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
             .orderBy('id', 'desc')
+            .forUpdate()
             .executeTakeFirst();
 
           if (openShift) {
+            // Canonical drawer payout guard under the shift lock: the
+            // courier fee leaves this drawer, so it may not drive the
+            // live expected cash negative (Core Pack 4 Axis 2).
+            if (this.cashDrawerService) {
+              const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(openShift.id, auth, trx);
+              assertCashDrawerSufficientForPayout({
+                amount: Math.abs(normalized.deliveryFee),
+                expectedCash,
+                digits: moneyDigits,
+                blindBalance: auth.role === 'cashier',
+              });
+            }
             const repRow = deliveryRepId
               ? await trx
                   .selectFrom('delivery_representatives')
@@ -244,6 +259,7 @@ export class FinalizeSaleService {
               createdBy: auth.userId,
               tenantId: scope.tenantId,
               accountId: scope.accountId,
+              paymentChannel: 'cash',
               moneyDigits,
             });
 

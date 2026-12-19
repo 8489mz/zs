@@ -124,7 +124,7 @@ export class ReturnsService extends ExchangeReturnPort {
   }
 
   private async addTreasuryTransaction(
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     txnType: string,
     amount: number,
     note: string,
@@ -148,7 +148,7 @@ export class ReturnsService extends ExchangeReturnPort {
   }
 
   private async addCustomerLedgerEntry(
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     customerId: number,
     amount: number,
     entryType: string,
@@ -172,7 +172,7 @@ export class ReturnsService extends ExchangeReturnPort {
   }
 
   private async addSupplierLedgerEntry(
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     supplierId: number,
     amount: number,
     entryType: string,
@@ -196,7 +196,7 @@ export class ReturnsService extends ExchangeReturnPort {
   }
 
   private async addStoreCredit(
-    trx: Kysely<Database>,
+    trx: Transaction<Database>,
     customerId: number,
     amount: number,
     auth: AuthContext,

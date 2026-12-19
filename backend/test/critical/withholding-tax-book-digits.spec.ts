@@ -102,6 +102,7 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
     CREATE TABLE supplier_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, created_by bigint, branch_id bigint, location_id bigint);
     CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, created_by bigint, branch_id bigint, location_id bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE purchases (id bigint PRIMARY KEY, tenant_id text, supplier_id bigint, status text, created_at timestamptz, subtotal numeric, discount numeric, tax_amount numeric, prices_include_tax boolean, doc_no text);
+    CREATE TABLE supplier_payment_schedules (id bigserial PRIMARY KEY, tenant_id text, supplier_id bigint, amount numeric, paid_amount numeric DEFAULT 0, status text);
     CREATE TABLE withholding_tax_transactions (id bigserial PRIMARY KEY, tenant_id text, direction text, source_type text, source_id bigint, extraction_key text, invoice_number text, invoice_date text, partner_type text, partner_id bigint, partner_name text, tax_id_number text, file_number text, tax_office_code text, partner_address text, wht_type text, wht_rate numeric, base_amount numeric(15, 3), tax_amount numeric(15, 3), quarter text, tax_year int, status text, payment_reference text, notes text, created_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     INSERT INTO accounting_settings VALUES (1, 't1', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NOW());
     INSERT INTO accounting_accounts VALUES
@@ -112,7 +113,7 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
       (60, 't1', '2126', 'أمانات ضريبة', 'WHT payable', 'liability', true, false, NULL, true, false, false, false, false),
       (65, 't1', '1155', 'ضريبة مستقطعة', 'WHT receivable', 'asset', true, false, NULL, true, false, false, false, false),
       (70, 't1', '7290', 'فروق تقريب', 'Rounding', 'expense', true, false, NULL, true, false, false, false, false);
-    INSERT INTO suppliers VALUES (5, 't1', 'Supplier Co', '{"companyName":"Supplier Co","taxNumber":"123"}'::jsonb, 0, true);
+    INSERT INTO suppliers VALUES (5, 't1', 'Supplier Co', '{"companyName":"Supplier Co","taxNumber":"123"}'::jsonb, 1000.125, true);
     INSERT INTO customers VALUES (7, 't1', 'Customer Co', 0, true);
   `);
   return { pg, db };
@@ -210,13 +211,13 @@ async function main(): Promise<void> {
         .select('balance')
         .where('id', '=', 5)
         .executeTakeFirstOrThrow()) as unknown as { balance: string };
-      assert.equal(Number(supplier.balance), -10.001);
+      assert.equal(Number(supplier.balance), 990.124);
       const ledger = (await (db as any)
         .selectFrom('supplier_ledger')
         .select(['amount', 'balance_after'])
         .executeTakeFirstOrThrow()) as unknown as { amount: string; balance_after: string };
       assert.equal(Number(ledger.amount), -10.001);
-      assert.equal(Number(ledger.balance_after), -10.001);
+      assert.equal(Number(ledger.balance_after), 990.124);
     } finally {
       await db.destroy();
     }
@@ -249,13 +250,14 @@ async function main(): Promise<void> {
         .select('balance')
         .where('id', '=', 5)
         .executeTakeFirstOrThrow()) as unknown as { balance: string };
-      assert.equal(Number(supplier.balance), -2.01);
+      // Core Pack 4 Axis 1: canonical writer stores balance at book digits (2dp).
+      assert.equal(Number(supplier.balance), 998.12);
       const ledger = (await (db as any)
         .selectFrom('supplier_ledger')
         .select(['amount', 'balance_after'])
         .executeTakeFirstOrThrow()) as unknown as { amount: string; balance_after: string };
       assert.equal(Number(ledger.amount), -2.01);
-      assert.equal(Number(ledger.balance_after), -2.01);
+      assert.equal(Number(ledger.balance_after), 998.12);
     } finally {
       await db.destroy();
     }
@@ -419,8 +421,8 @@ async function main(): Promise<void> {
     );
     assert.ok(syncBody.includes('toBookMoney(tx.tax_amount'), 'sync must move the stored amount at book digits');
     assert.ok(
-      syncBody.includes('balanceAfter: Number(updated.balance)'),
-      'balance_after must be the exact returned balance',
+      syncBody.includes('applySupplierSubledgerEntry(trx,'),
+      'supplier leg must move through the canonical subledger writer (exact stored balance_after)',
     );
     assert.ok(
       syncBody.includes('applyCustomerSubledgerEntry(trx,'),

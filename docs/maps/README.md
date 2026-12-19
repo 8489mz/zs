@@ -30,11 +30,11 @@
 | [`partners`](backend/partners.md) | Core (Tier 1) | DAG | 18 | 25 | 6/15 | accounts, customers, suppliers |
 | [`pharmacy`](backend/pharmacy.md) | Primary (Tier 1) | DAG | 22 | 19 | 4/10 | pharmacy |
 | [`pricing`](backend/pricing.md) | Primary (Tier 1) | DAG | 4 | 8 | 5/8 | pricing-center |
-| [`public`](backend/public.md) | Secondary | DAG | 5 | 2 | 8/2 | public-trial |
-| [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 57 | 47 | 26/44 | purchases |
+| [`public`](backend/public.md) | Secondary | DAG | 5 | 2 | 10/2 | public-trial |
+| [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 57 | 47 | 25/44 | purchases |
 | [`reports`](backend/reports.md) | Secondary | DAG | 26 | 26 | 2/34 | dashboard, reports |
-| [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 19 | 6 | 8/27 | returns |
-| [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 23 | 35 | 13/12 | saas-admin |
+| [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 19 | 6 | 7/27 | returns |
+| [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 23 | 35 | 16/15 | saas-admin |
 | [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 117 | 111 | 47/75 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 17 | 4/4 | auth |
@@ -43,7 +43,7 @@
 | [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 21 | 4/12 | tax-integration |
 | [`tenant-subscription`](backend/tenant-subscription.md) | Core (Tier 1) | DAG | 16 | 7 | 4/10 | saas-admin, settings |
 | [`tradein`](backend/tradein.md) | Primary (Tier 1) | DAG | 4 | 4 | 3/6 | tradein |
-| [`treasury`](backend/treasury.md) | Primary (Tier 1) | DAG | 6 | 4 | 2/10 | treasury |
+| [`treasury`](backend/treasury.md) | Primary (Tier 1) | DAG | 6 | 4 | 2/11 | treasury |
 | [`users`](backend/users.md) | Core (Tier 1) | DAG | 14 | 9 | 4/6 | auth |
 
 ## Frontend Features (40)

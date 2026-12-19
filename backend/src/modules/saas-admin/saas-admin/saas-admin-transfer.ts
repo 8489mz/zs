@@ -184,7 +184,7 @@ export class SaasAdminTransfer {
         mode: 'cloud',
         allowTenantMismatch: true,
         allowTenantPlanUpdate: true,
-        applyManifestPlan: false,
+        applyManifestPlan: dto.applyManifestPlan === true,
         strategy: dto.strategy ?? 'auto',
         accountingIntegrity: this.accountingIntegrity
           ? (trx, tid) => this.accountingIntegrity!.inspectInTransaction(trx, tid)
@@ -205,12 +205,17 @@ export class SaasAdminTransfer {
             resolvedSaasPlan = await trx.selectFrom('saas_plans').selectAll().orderBy('id', 'asc').executeTakeFirst();
           }
 
+          // INV-CORE4-TRANSFER-PLAN-GATE: a package manifest must
+          // never grant itself a plan or extra features. Only the
+          // super-admin's explicit applyManifestPlan opt-in (or the
+          // plan the super-admin picked in this DTO) counts.
+          const applyManifestPlan = dto.applyManifestPlan === true;
           const effectivePlanId =
             String(dto.planId || '').trim() ||
             String(resolvedSaasPlan?.feature_plan_id || '').trim() ||
-            String(manifest.tenant.planId || '').trim() ||
+            (applyManifestPlan ? String(manifest.tenant.planId || '').trim() : '') ||
             'plan_pro';
-          const effectiveExtraFeatures = JSON.stringify(manifest.tenant.extraFeatures ?? []);
+          const effectiveExtraFeatures = JSON.stringify(applyManifestPlan ? (manifest.tenant.extraFeatures ?? []) : []);
           const businessName = String(dto.businessName || '').trim() || manifest.tenant.businessName || slug;
           const ownerName = String(dto.ownerName || '').trim() || manifest.tenant.ownerName || businessName;
           const ownerPhone = String(dto.ownerPhone || '').trim() || manifest.tenant.ownerPhone || '';

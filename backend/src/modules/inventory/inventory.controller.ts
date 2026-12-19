@@ -33,10 +33,12 @@ import { InventoryService } from './inventory.service';
 import { InventoryReplenishmentService } from './services/inventory-replenishment.service';
 import { InTransitAgingMonitorService } from './services/in-transit-aging-monitor.service';
 import { LossPreventionInventoryService } from './services/loss-prevention-inventory.service';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @UseInterceptors(IdempotencyInterceptor)
+@RequireFeature('inventory')
 export class InventoryController {
   constructor(
     private readonly inventoryService: InventoryService,

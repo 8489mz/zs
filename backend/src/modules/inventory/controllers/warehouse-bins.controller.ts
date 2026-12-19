@@ -10,9 +10,11 @@ import {
   QuickReassignDto,
   QuickAuditUpdateDto,
 } from '../services/warehouse-bins.service';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/inventory/bins', 'api/v1/inventory/bins'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('inventory')
 export class WarehouseBinsController {
   constructor(private readonly binsService: WarehouseBinsService) {}
 

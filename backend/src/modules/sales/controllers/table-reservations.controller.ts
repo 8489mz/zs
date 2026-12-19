@@ -6,10 +6,12 @@ import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { TableReservationsService } from '../services/table-reservations.service';
 import { CreateTableReservationDto, UpdateTableReservationStatusDto } from '../dto/table-reservation.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/sales/table-reservations', 'api/v1/sales/table-reservations'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @AllowAuthenticated()
+@RequireFeature('restaurant')
 export class TableReservationsController {
   constructor(private readonly service: TableReservationsService) {}
 

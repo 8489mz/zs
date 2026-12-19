@@ -9,9 +9,11 @@ import {
   UpdateReorderingRuleDto,
   RunReorderingEvaluationDto,
 } from '../dto/reordering-rule.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/inventory/reordering-rules', 'api/v1/inventory/reordering-rules'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
+@RequireFeature('inventory')
 export class ReorderingRulesController {
   constructor(private readonly reorderingService: ReorderingRulesService) {}
 

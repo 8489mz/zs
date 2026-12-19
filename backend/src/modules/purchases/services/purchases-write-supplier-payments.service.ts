@@ -423,6 +423,25 @@ export class PurchasesWriteSupplierPaymentsService {
       );
     }
     const result = await this.tx.runInTransaction(this.db, async (trx) => {
+      // Canonical lock order (Core Pack 4 Axis 2): supplier BEFORE
+      // supplier_payments. Read the payment unlocked only to learn the
+      // supplier, lock the supplier, then re-read the payment
+      // FOR UPDATE and revalidate it under both locks.
+      const paymentHint = await trx
+        .selectFrom('supplier_payments')
+        .select(['id', 'supplier_id'])
+        .where('id', '=', advancePaymentId)
+        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+        .executeTakeFirst();
+      if (!paymentHint) throw new AppError('Supplier advance payment not found', 'SUPPLIER_ADVANCE_NOT_FOUND', 404);
+      const supplier = await trx
+        .selectFrom('suppliers')
+        .select(['id', 'name', 'balance'])
+        .where('id', '=', Number(paymentHint.supplier_id))
+        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!supplier) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
       const payment = await trx
         .selectFrom('supplier_payments')
         .select(['id', 'doc_no', 'supplier_id', 'amount', 'is_advance', 'applied_amount', 'branch_id', 'location_id'])
@@ -430,17 +449,10 @@ export class PurchasesWriteSupplierPaymentsService {
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .forUpdate()
         .executeTakeFirst();
-      if (!payment) throw new AppError('Supplier advance payment not found', 'SUPPLIER_ADVANCE_NOT_FOUND', 404);
+      if (!payment || Number(payment.supplier_id) !== Number(supplier.id))
+        throw new AppError('Supplier advance payment not found', 'SUPPLIER_ADVANCE_NOT_FOUND', 404);
       if (payment.is_advance !== true)
         throw new AppError('Payment is not a supplier advance', 'SUPPLIER_ADVANCE_NOT_ADVANCE', 400);
-      const supplier = await trx
-        .selectFrom('suppliers')
-        .select(['id', 'name', 'balance'])
-        .where('id', '=', Number(payment.supplier_id))
-        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-        .forUpdate()
-        .executeTakeFirst();
-      if (!supplier) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
       const outstanding =
         Math.round((Number(payment.amount || 0) - Number(payment.applied_amount || 0)) * scale) / scale;
       if (amount > outstanding + 0.0001) {

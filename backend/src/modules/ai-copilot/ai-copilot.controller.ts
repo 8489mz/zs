@@ -29,13 +29,16 @@ import {
   SaveAiConfigDto,
   TestAiKeyDto,
 } from './dto/ai-copilot-write.dto';
+import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../core/auth/guards/feature.guard';
 
 @Controller(['api/ai-copilot', 'api/v1/ai-copilot'])
 // PermissionsGuard on every route: chat/ask/sessions are any-authenticated
 // (the services scope the data by actor.permissions and own sessions by
 // user_id), knowledge mutations require canManageSettings, and AI config /
 // key testing require settings management.
-@UseGuards(SessionAuthGuard, PermissionsGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
+@RequireFeature('aiCopilot')
 export class AiCopilotController {
   constructor(
     private readonly copilotService: AiCopilotService,

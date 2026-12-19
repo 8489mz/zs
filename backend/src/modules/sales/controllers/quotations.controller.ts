@@ -5,10 +5,13 @@ import { RequirePermissions } from '../../../core/auth/decorators/permissions.de
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { QuotationsService } from '../services/quotations.service';
 import { CreateQuotationDto, UpdateQuotationDto } from '../dto/quotation.dto';
+import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
+import { FeatureGuard } from '../../../core/auth/guards/feature.guard';
 
 @Controller(['api/quotations', 'api/v1/quotations'])
-@UseGuards(SessionAuthGuard, PermissionsGuard)
+@UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
 @RequirePermissions('sales')
+@RequireFeature('sales')
 export class QuotationsController {
   constructor(private readonly quotationsService: QuotationsService) {}
 
