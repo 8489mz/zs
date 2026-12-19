@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { APP_NETWORK_STATE_EVENT, APP_UNAUTHORIZED_EVENT, http, normalizeApiBaseUrl } from '@/lib/http';
+import { APP_NETWORK_STATE_EVENT, APP_UNAUTHORIZED_EVENT, getElectronSessionFallback, http, isElectronSessionFallbackClient, normalizeApiBaseUrl, setLocalSessionFallback } from '@/lib/http';
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -10,6 +10,9 @@ function jsonResponse(body: unknown, status = 200) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  delete (window as unknown as Record<string, unknown>).electronRuntime;
+  window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 describe('http client', () => {
@@ -40,6 +43,41 @@ describe('http client', () => {
     expect(init.credentials).toBe('include');
     expect(headers.get('x-csrf-token')).toBe('secure-token');
     expect(headers.get('Content-Type')).toBe('application/json');
+  });
+
+  it('web/PWA never stores or sends a session id and purges legacy copies', async () => {
+    window.localStorage.setItem('zs.localSessionId', 'legacy-web-session');
+    window.localStorage.setItem('zs.impersonationOriginalSession', 'legacy-original');
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(isElectronSessionFallbackClient()).toBe(false);
+    setLocalSessionFallback('fresh-session');
+    expect(window.localStorage.getItem('zs.localSessionId')).toBeNull();
+    expect(window.localStorage.getItem('zs.impersonationOriginalSession')).toBeNull();
+    expect(getElectronSessionFallback()).toBe('');
+
+    await http('/orders');
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((init.headers as Headers).get('x-session-id')).toBeNull();
+    expect(init.credentials).toBe('include');
+  });
+
+  it('Electron keeps the header fallback (file:// renderer, cookie cannot ride)', async () => {
+    (window as unknown as Record<string, unknown>).electronRuntime = {
+      config: { runtimeMode: 'standalone', apiBaseUrl: 'http://127.0.0.1:3001' },
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(isElectronSessionFallbackClient()).toBe(true);
+    setLocalSessionFallback('electron-session');
+    expect(window.localStorage.getItem('zs.localSessionId')).toBe('electron-session');
+    expect(getElectronSessionFallback()).toBe('electron-session');
+
+    await http('/orders');
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((init.headers as Headers).get('x-session-id')).toBe('electron-session');
   });
 
   it('emits the unauthorized event and preserves nested backend codes', async () => {

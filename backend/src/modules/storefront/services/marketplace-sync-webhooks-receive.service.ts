@@ -14,7 +14,7 @@
  * normalizer. The handle/receive/load chain is all in-slice, so there
  * is no cross-slice dep.
  */
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, PayloadTooLargeException } from '@nestjs/common';
 import { Kysely } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -26,6 +26,7 @@ import {
   type MarketplaceTenantCandidate,
 } from '../engines/marketplace-webhook-event.engine';
 import type { MarketplaceWebhookReceiptOpts, SupportedMarketplace } from './marketplace-sync.types';
+import { MARKETPLACE_WEBHOOK_BODY_LIMIT_BYTES } from '../../../config/http-limits';
 
 export interface MarketplaceSyncWebhooksReceiveDeps {
   db: Kysely<Database>;
@@ -87,6 +88,18 @@ export class MarketplaceSyncWebhooksReceiveService {
     sessionTenantId?: string,
     opts?: MarketplaceWebhookReceiptOpts,
   ): Promise<{ received: boolean; duplicate: boolean; eventId: number | null; actionTaken: string }> {
+    // Payload cap before any storage (defense in depth behind the
+    // route-scoped 1mb body parser in main.ts): the raw bytes are
+    // what would be persisted, so they are what is measured; without
+    // raw bytes (internal callers) the serialized payload is.
+    const rawBytes = Buffer.isBuffer(opts?.rawBody)
+      ? opts.rawBody.length
+      : typeof opts?.rawBody === 'string'
+        ? Buffer.byteLength(opts.rawBody, 'utf8')
+        : Buffer.byteLength(JSON.stringify(payload ?? {}), 'utf8');
+    if (rawBytes > MARKETPLACE_WEBHOOK_BODY_LIMIT_BYTES) {
+      throw new PayloadTooLargeException('Marketplace webhook payload exceeds the size limit');
+    }
     this.logger.log(`[Marketplace Webhook] Received webhook event for ${marketplace}`);
     const identity = extractMarketplaceEventIdentity(payload ?? {});
     const candidates = await this.loadMarketplaceTenantCandidates(marketplace);

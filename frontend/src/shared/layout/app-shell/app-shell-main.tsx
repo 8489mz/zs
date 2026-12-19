@@ -81,8 +81,9 @@ export function AppShellMain({
     }
   }, [user?.mustChangePassword]);
 
-  const hasImpersonationSession =
-    typeof window !== 'undefined' && Boolean(window.localStorage.getItem('zs.impersonationOriginalSession'));
+  // Server-stamped on the session profile (sessions.impersonated_by) —
+  // never from browser storage.
+  const hasImpersonationSession = user?.isPlatformImpersonation === true;
 
   return (
     <>

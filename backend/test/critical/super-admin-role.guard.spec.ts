@@ -2,9 +2,11 @@ import { strict as assert } from 'node:assert';
 import { ForbiddenException } from '@nestjs/common';
 import { SuperAdminRoleGuard } from '../../src/core/auth/guards/super-admin-role.guard';
 
-function createMockContext(authContext: Record<string, unknown> | null) {
+function createMockContext(authContext: Record<string, unknown> | null, route?: { method: string; url: string }) {
   const request = {
     authContext,
+    method: route?.method,
+    url: route?.url,
   };
   return {
     switchToHttp: () => ({
@@ -104,12 +106,48 @@ function run(): void {
   );
   assert.equal(allowedDev, true, 'Should allow super_admin on dev-tenant');
 
+  // Test 8: an impersonation session (tenant owner auth + impersonatedBy
+  // stamp) may reach ONLY the exit route — every other saas-admin route
+  // stays platform-only, and a plain owner session cannot exit either.
+  process.env.APP_MODE = 'CLOUD_SAAS';
+  const impersonationAuth = {
+    userId: 2,
+    role: 'admin',
+    tenantId: 'tenant-a',
+    impersonatedBy: 1,
+  };
+  assert.equal(
+    guard.canActivate(
+      createMockContext(impersonationAuth, { method: 'POST', url: '/api/saas-admin/exit-impersonation' }),
+    ),
+    true,
+    'impersonation session must reach exit-impersonation',
+  );
+  assert.equal(
+    guard.canActivate(
+      createMockContext(impersonationAuth, { method: 'POST', url: '/api/v1/saas-admin/exit-impersonation' }),
+    ),
+    true,
+    'impersonation session must reach the v1 exit alias',
+  );
+  expectThrows(() => {
+    guard.canActivate(createMockContext(impersonationAuth, { method: 'GET', url: '/api/saas-admin/tenants' }));
+  }, 'Only SaaS Platform Super Admin');
+  expectThrows(() => {
+    guard.canActivate(
+      createMockContext(
+        { userId: 2, role: 'admin', tenantId: 'tenant-a' },
+        { method: 'POST', url: '/api/saas-admin/exit-impersonation' },
+      ),
+    );
+  }, 'Only SaaS Platform Super Admin');
+
   if (previousMode === undefined) delete process.env.APP_MODE;
   else process.env.APP_MODE = previousMode;
   if (previousPlatformTenant === undefined) delete process.env.PLATFORM_TENANT_ID;
   else process.env.PLATFORM_TENANT_ID = previousPlatformTenant;
 
-  console.log('SuperAdminRoleGuard isolation tests passed: 7/7');
+  console.log('SuperAdminRoleGuard isolation tests passed: 8/8');
 }
 
 run();

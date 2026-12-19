@@ -9,7 +9,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('@/lib/http', () => ({
   http: vi.fn(),
-  getApiBaseUrl: vi.fn().mockReturnValue('http://localhost')
+  getApiBaseUrl: vi.fn().mockReturnValue('http://localhost'),
+  getElectronSessionFallback: vi.fn().mockReturnValue(null)
 }));
 
 vi.mock('../api/settings.api', () => ({

@@ -7,6 +7,7 @@ import type { SettingsDemoDataService } from '../../settings/services/settings-d
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { createCsrfToken } from '../../../core/auth/utils/csrf-token';
+import { IMPERSONATION_RETURN_COOKIE } from '../../../core/auth/utils/auth-cookie-cleanup';
 import type { Response } from 'express';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 
@@ -94,11 +95,51 @@ export class SaasAdminSession {
     res.cookie(this.getCsrfCookieName(), csrfToken, this.csrfCookieOptions(expiresAt));
   }
 
+  private returnCookieOptions(expiresAt?: Date) {
+    return {
+      ...this.cookieOptions(expiresAt),
+      // Only the exit endpoint needs it; keep it off every other request.
+      path: '/api/saas-admin',
+    };
+  }
+
+  setImpersonationCookies(
+    res: Response,
+    impersonationSessionId: string,
+    impersonationExpiresAt: Date,
+    originalSessionId: string,
+    originalExpiresAt: Date,
+  ): void {
+    this.setAuthCookies(res, impersonationSessionId, impersonationExpiresAt);
+    // Both mounts: a path-scoped cookie for /api/saas-admin is not sent to
+    // the /api/v1/saas-admin alias, and vice versa.
+    res.cookie(IMPERSONATION_RETURN_COOKIE, originalSessionId, this.returnCookieOptions(originalExpiresAt));
+    res.cookie(IMPERSONATION_RETURN_COOKIE, originalSessionId, {
+      ...this.returnCookieOptions(originalExpiresAt),
+      path: '/api/v1/saas-admin',
+    });
+  }
+
+  clearImpersonationReturnCookie(res: Response): void {
+    res.clearCookie(IMPERSONATION_RETURN_COOKIE, this.returnCookieOptions());
+    // Alias mount /api/v1/saas-admin needs its own path-scoped clear.
+    res.clearCookie(IMPERSONATION_RETURN_COOKIE, {
+      ...this.returnCookieOptions(),
+      path: '/api/v1/saas-admin',
+    });
+  }
+
   async impersonateTenant(
     tenantId: string,
     auth: AuthContext,
     meta?: { ipAddress?: string; userAgent?: string },
-  ): Promise<{ sessionId: string; expiresAt: Date; auth: AuthContext; originalSessionId: string }> {
+  ): Promise<{
+    sessionId: string;
+    expiresAt: Date;
+    auth: AuthContext;
+    originalSessionId: string;
+    originalExpiresAt: Date;
+  }> {
     this.assertPlatformAccess(auth);
     const tenant = await this.getTenantForMutation(tenantId);
     this.assertNotPlatformTenantTarget(tenant.id);
@@ -150,15 +191,22 @@ export class SaasAdminSession {
       expiresAt,
       auth: impersonatedAuth,
       originalSessionId: auth.sessionId,
+      originalExpiresAt: auth.expiresAt ?? expiresAt,
     };
   }
 
   async exitImpersonation(
     originalSessionId: string | undefined,
     currentAuth: AuthContext,
+    meta?: { ipAddress?: string; userAgent?: string },
   ): Promise<{ sessionId: string; expiresAt: Date; auth: AuthContext }> {
+    // The return id arrives only via the HttpOnly cookie set at impersonate
+    // time — never from the request body or browser storage.
     if (!originalSessionId || !originalSessionId.trim()) {
-      throw new BadRequestException('معرف الجلسة الأصلية غير متوفر.');
+      throw new BadRequestException('جلسة العودة للمنصة غير متوفرة. سجّل الدخول مجدداً.');
+    }
+    if (!currentAuth.impersonatedBy) {
+      throw new ForbiddenException('لا توجد جلسة تصفح نشطة لإنهائها.');
     }
 
     const normalizedOriginalSessionId = originalSessionId.trim();
@@ -166,18 +214,45 @@ export class SaasAdminSession {
     if (!originalAuth) {
       throw new ForbiddenException('جلسة مسؤول المنصة الأصلية غير صالحة أو منتهية. يرجى تسجيل الدخول مجدداً.');
     }
-
+    // The cookie must belong to the very admin stamped on this visit; a
+    // return cookie from another admin (or a planted one) exits nothing.
+    if (Number(originalAuth.userId) !== Number(currentAuth.impersonatedBy)) {
+      throw new ForbiddenException('جلسة العودة لا تخص مسؤول المنصة صاحب جلسة التصفح.');
+    }
     this.assertPlatformAccess(originalAuth);
 
-    // Clean up current temporary impersonation session if distinct
-    if (currentAuth.sessionId && currentAuth.sessionId !== normalizedOriginalSessionId) {
-      await this.db.deleteFrom('sessions').where('id', '=', currentAuth.sessionId).execute();
-    }
+    // Rotate on exit: mint a FRESH platform session and delete BOTH the
+    // impersonation session and the original one. The return cookie value
+    // is single-use — replaying it (or the pre-visit cookie) authenticates
+    // nothing after exit.
+    const sessionId = randomUUID();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .insertInto('sessions')
+        .values({
+          id: sessionId,
+          user_id: originalAuth.userId,
+          tenant_id: originalAuth.tenantId || 'zs',
+          account_id: originalAuth.accountId || 'default',
+          expires_at: expiresAt,
+          last_seen_at: now,
+          ip_address: meta?.ipAddress?.slice(0, 255) || '',
+          user_agent: meta?.userAgent?.slice(0, 500) || '',
+          impersonated_by: null,
+        })
+        .execute();
+      await trx
+        .deleteFrom('sessions')
+        .where('id', 'in', [currentAuth.sessionId, normalizedOriginalSessionId])
+        .execute();
+    });
 
-    // Return the original session's real stored expiry (as resolved — and
-    // possibly renewed — by resolveAuthContext, S2), never a freshly
-    // computed 30 days: this value becomes the cookie expiry.
-    const expiresAt = originalAuth.expiresAt ?? new Date(Date.now() + SESSION_TTL_MS);
+    const auth = await this.sessionService.resolveAuthContext(sessionId);
+    if (!auth) {
+      throw new ForbiddenException('تعذر استعادة جلسة مسؤول المنصة. يرجى تسجيل الدخول مجدداً.');
+    }
 
     await this.audit.log(
       'إنهاء تصفح نسخة',
@@ -189,11 +264,7 @@ export class SaasAdminSession {
       },
     );
 
-    return {
-      sessionId: normalizedOriginalSessionId,
-      expiresAt,
-      auth: originalAuth,
-    };
+    return { sessionId, expiresAt, auth };
   }
 
   async buildLoginPayload(auth: AuthContext): Promise<Record<string, unknown>> {

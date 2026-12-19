@@ -94,7 +94,9 @@ export const useCreateProformaInvoiceMutation = () => {
         incoterm: payload.incoterm || 'FOB',
         deliveryPort: payload.deliveryPort || undefined,
         paymentTerms: payload.paymentTerms || undefined,
-        exchangeRateContract: payload.exchangeRateContract ? Number(payload.exchangeRateContract) : 50,
+        // Never invent a contract rate: absent stays absent and the
+        // backend rejects a foreign-currency PI without a real rate.
+        exchangeRateContract: payload.exchangeRateContract ? Number(payload.exchangeRateContract) : undefined,
         advancePercentage: payload.advancePercentage ? Number(payload.advancePercentage) : 30,
         balancePercentage: payload.balancePercentage ? Number(payload.balancePercentage) : 70,
         items: payload.items || [],

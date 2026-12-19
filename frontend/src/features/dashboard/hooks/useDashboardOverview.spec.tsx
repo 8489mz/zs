@@ -114,6 +114,7 @@ describe('useDashboardOverview identity isolation', () => {
   });
 
   afterEach(() => {
+    delete (window as unknown as Record<string, unknown>).electronRuntime;
     vi.restoreAllMocks();
     window.sessionStorage.clear();
     window.localStorage.clear();
@@ -200,7 +201,11 @@ describe('useDashboardOverview identity isolation', () => {
     expect(window.sessionStorage.getItem('zs_dashboard_overview_cache_v2')).toBeNull();
   });
 
-  it('resetAuthenticatedClient clears dashboard cache without clearing local session fallback for impersonation', async () => {
+  it('resetAuthenticatedClient clears dashboard cache without clearing the Electron session fallback', async () => {
+    // The stored fallback exists only on Electron; web/PWA are cookie-only
+    // and purge it. The logout trap: reset must not clear a just-written
+    // Electron session id.
+    (window as unknown as Record<string, unknown>).electronRuntime = { config: {} };
     const queryClient = createTestQueryClient();
     writeDashboardOverviewCache(
       { tenantId: 't1', userId: 'u-manager', role: 'admin' },

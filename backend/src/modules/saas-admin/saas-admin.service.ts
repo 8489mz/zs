@@ -424,19 +424,46 @@ export class SaasAdminService {
     return this.session.setAuthCookies(res, sessionId, expiresAt);
   }
 
+  setImpersonationCookies(
+    res: Response,
+    impersonationSessionId: string,
+    impersonationExpiresAt: Date,
+    originalSessionId: string,
+    originalExpiresAt: Date,
+  ): void {
+    return this.session.setImpersonationCookies(
+      res,
+      impersonationSessionId,
+      impersonationExpiresAt,
+      originalSessionId,
+      originalExpiresAt,
+    );
+  }
+
+  clearImpersonationReturnCookie(res: Response): void {
+    return this.session.clearImpersonationReturnCookie(res);
+  }
+
   async impersonateTenant(
     tenantId: string,
     auth: AuthContext,
     meta?: { ipAddress?: string; userAgent?: string },
-  ): Promise<{ sessionId: string; expiresAt: Date; auth: AuthContext; originalSessionId: string }> {
+  ): Promise<{
+    sessionId: string;
+    expiresAt: Date;
+    auth: AuthContext;
+    originalSessionId: string;
+    originalExpiresAt: Date;
+  }> {
     return this.session.impersonateTenant(tenantId, auth, meta);
   }
 
   async exitImpersonation(
     originalSessionId: string | undefined,
     currentAuth: AuthContext,
+    meta?: { ipAddress?: string; userAgent?: string },
   ): Promise<{ sessionId: string; expiresAt: Date; auth: AuthContext }> {
-    return this.session.exitImpersonation(originalSessionId, currentAuth);
+    return this.session.exitImpersonation(originalSessionId, currentAuth, meta);
   }
 
   async buildLoginPayload(auth: AuthContext): Promise<Record<string, unknown>> {

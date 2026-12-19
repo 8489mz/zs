@@ -23,6 +23,7 @@ export class ApiError extends Error {
 export const APP_UNAUTHORIZED_EVENT = 'zsystems:unauthorized';
 const REQUEST_TIMEOUT_MS = 30_000;
 const LOCAL_SESSION_STORAGE_KEY = 'zs.localSessionId';
+const LEGACY_IMPERSONATION_STORAGE_KEY = 'zs.impersonationOriginalSession';
 export const AUTH_STATE_VERSION_KEY = 'zs.authStateVersion';
 export const AUTH_STATE_VERSION = '2';
 let unauthorizedRecoveryDispatched = false;
@@ -36,22 +37,78 @@ const RAW_API_BASE = import.meta.env?.VITE_API_BASE_URL?.trim();
 const CSRF_COOKIE_NAME = import.meta.env?.VITE_CSRF_COOKIE_NAME?.trim() || 'csrf_token';
 const CSRF_HEADER_NAME = 'x-csrf-token';
 
+/**
+ * Electron-only session fallback. The desktop renderer runs from file://
+ * against a loopback/LAN API, so the Strict/Secure HttpOnly cookie cannot
+ * ride that cross-origin fetch and the header is the only transport.
+ * Web/PWA/portable-browser are same-origin (or same-site) and authenticate
+ * by the HttpOnly cookie alone: they must never store or send a session id.
+ * Detection is the preload bridge / file: protocol — never user-agent or
+ * port heuristics a web page could satisfy.
+ */
+export function isElectronSessionFallbackClient(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as {
+    electronRuntime?: unknown;
+    electronAPI?: unknown;
+    electronPrinter?: unknown;
+    process?: { versions?: { electron?: string } };
+  };
+  if (win.electronRuntime || win.electronAPI || win.electronPrinter) return true;
+  if (win.process?.versions?.electron) return true;
+  return window.location?.protocol === 'file:';
+}
+
+function purgeStoredSessionIds(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(LOCAL_SESSION_STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_IMPERSONATION_STORAGE_KEY);
+    window.sessionStorage.removeItem(LOCAL_SESSION_STORAGE_KEY);
+    window.sessionStorage.removeItem(LEGACY_IMPERSONATION_STORAGE_KEY);
+  } catch {
+    // Storage may be unavailable (private mode); cookie auth still applies.
+  }
+}
+
 export function setLocalSessionFallback(sessionId: string | null | undefined): void {
   if (typeof window === 'undefined') return;
+  if (!isElectronSessionFallbackClient()) {
+    // Web/PWA: never persist a session id; also purge any legacy copy an
+    // older build stored. The HttpOnly cookie already set at login keeps
+    // the existing session alive — nobody is logged out by this purge.
+    purgeStoredSessionIds();
+    return;
+  }
   const value = typeof sessionId === 'string' ? sessionId.trim() : '';
   if (value) {
     window.localStorage.setItem(LOCAL_SESSION_STORAGE_KEY, value);
   } else {
     window.localStorage.removeItem(LOCAL_SESSION_STORAGE_KEY);
   }
+  try {
+    window.localStorage.removeItem(LEGACY_IMPERSONATION_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 export function clearLocalSessionFallback(): void {
+  if (typeof window === 'undefined') return;
+  if (!isElectronSessionFallbackClient()) {
+    purgeStoredSessionIds();
+    return;
+  }
   setLocalSessionFallback(null);
 }
 
-function getLocalSessionFallback(): string {
+/** Stored fallback id for Electron raw-fetch callers; '' on web/PWA. */
+export function getElectronSessionFallback(): string {
   if (typeof window === 'undefined') return '';
+  if (!isElectronSessionFallbackClient()) {
+    purgeStoredSessionIds();
+    return '';
+  }
   return window.localStorage.getItem(LOCAL_SESSION_STORAGE_KEY)?.trim() || '';
 }
 
@@ -214,7 +271,7 @@ function buildHeaders(init?: HttpRequestInit): Headers {
     headers.set('Content-Type', 'application/json');
   }
 
-  const localSessionId = getLocalSessionFallback();
+  const localSessionId = getElectronSessionFallback();
   if (localSessionId && !headers.has('x-session-id')) {
     headers.set('x-session-id', localSessionId);
   }

@@ -23,7 +23,7 @@ import { buildCorsOriginCallback } from './common/utils/cors-options.util';
 import { TelegramAlertsService } from './core/alerts/telegram-alerts.service';
 import { LoggerService } from './core/logging/logger.service';
 import { isDesktopRuntimeMode } from './config/app-mode';
-import { JSON_BODY_LIMIT } from './config/http-limits';
+import { JSON_BODY_LIMIT, MARKETPLACE_WEBHOOK_BODY_LIMIT } from './config/http-limits';
 import { setupSwagger } from './config/swagger';
 
 function formatErrorDetails(error: unknown): string {
@@ -128,6 +128,28 @@ async function bootstrap(): Promise<void> {
       res.vary('Cookie');
       res.vary('Authorization');
       res.vary('X-Session-ID');
+    }
+    next();
+  });
+
+  // Marketplace webhook routes persist the payload before signature
+  // verification: cap them at 1mb with a route-scoped parser mounted
+  // BEFORE the global 10mb parser (body-parser marks the request
+  // parsed, so the global parser then skips it). Oversize is a 413
+  // at reception, before any DB storage.
+  const marketplaceWebhookJson = json({
+    limit: MARKETPLACE_WEBHOOK_BODY_LIMIT,
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf;
+    },
+  });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (
+      req.method === 'POST' &&
+      /^\/api\/(v1\/)?storefront\/(webhooks\/marketplace|marketplaces\/webhook)\//.test(req.path)
+    ) {
+      marketplaceWebhookJson(req, res, next);
+      return;
     }
     next();
   });

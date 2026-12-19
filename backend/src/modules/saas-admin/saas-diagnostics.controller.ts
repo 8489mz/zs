@@ -14,7 +14,12 @@ import {
   Res,
   StreamableFile,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  boundedFileInterceptor,
+  DIAGNOSTICS_UPLOAD_MAX_BYTES,
+  withUploadedFileBuffer,
+  ZIP_UPLOAD_EXTENSIONS,
+} from '../../core/uploads/bounded-upload';
 import { Response } from 'express';
 import * as fsSync from 'fs';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
@@ -44,16 +49,16 @@ export class SaasDiagnosticsController {
   @Post('upload')
   @UseGuards(DiagnosticsUploadRateLimitGuard)
   @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: 30 * 1024 * 1024 }, // 30MB limit
-    }),
+    boundedFileInterceptor('file', { maxBytes: DIAGNOSTICS_UPLOAD_MAX_BYTES, extensions: ZIP_UPLOAD_EXTENSIONS }),
   )
   async uploadDiagnosticBundle(@UploadedFile() file: Express.Multer.File, @Body() body: UploadDiagnosticDto) {
     if (!file) {
       throw new BadRequestException('ملف التقرير التشخيصي (file) مطلوب');
     }
 
-    return this.diagnosticsService.saveUploadedDiagnosticBundle(file, body);
+    return withUploadedFileBuffer(file, (buffer) =>
+      this.diagnosticsService.saveUploadedDiagnosticBundle({ ...file, buffer }, body),
+    );
   }
 
   /**

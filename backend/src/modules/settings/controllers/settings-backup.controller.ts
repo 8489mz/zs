@@ -10,13 +10,15 @@ import {
   UseGuards,
   UseInterceptors,
   UploadedFile,
-  ParseFilePipe,
-  MaxFileSizeValidator,
-  FileTypeValidator,
   StreamableFile,
   BadRequestException,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  BACKUP_UPLOAD_EXTENSIONS,
+  boundedFileInterceptor,
+  PACKAGE_UPLOAD_MAX_BYTES,
+  withUploadedFileBuffer,
+} from '../../../core/uploads/bounded-upload';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { AdminRoleGuard } from '../../../core/auth/guards/admin-role.guard';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
@@ -98,73 +100,46 @@ export class SettingsBackupController {
   }
 
   @Post(['backup/verify', 'v1/backup/verify'])
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    boundedFileInterceptor('file', { maxBytes: PACKAGE_UPLOAD_MAX_BYTES, extensions: BACKUP_UPLOAD_EXTENSIONS }),
+  )
   async verifyBackup(
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [new MaxFileSizeValidator({ maxSize: 500 * 1024 * 1024 })],
-        fileIsRequired: false,
-      }),
-    )
-    file: Express.Multer.File | undefined,
+    @UploadedFile() file: Express.Multer.File | undefined,
     @Body() body: BackupEnvelopeDto,
     @Req() _req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
-    let payload: unknown = undefined;
-    if (file) {
-      payload = file.buffer;
-    } else if (body && Object.keys(body).length > 0) {
+    if (file?.size) {
+      return withUploadedFileBuffer(file, (buffer) => this.backupService.verifyBackup(buffer));
+    }
+    if (body && Object.keys(body).length > 0) {
       // Legacy json payload fallback if it's sent as body
-      payload = body;
+      return this.backupService.verifyBackup(body);
     }
-    if (!payload) {
-      throw new BadRequestException('No backup file or payload provided');
-    }
-    return this.backupService.verifyBackup(payload);
+    throw new BadRequestException('No backup file or payload provided');
   }
 
   @Post(['backup/restore', 'v1/backup/restore'])
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    boundedFileInterceptor('file', { maxBytes: PACKAGE_UPLOAD_MAX_BYTES, extensions: BACKUP_UPLOAD_EXTENSIONS }),
+  )
   async restoreBackup(
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [new MaxFileSizeValidator({ maxSize: 500 * 1024 * 1024 })],
-        fileIsRequired: false,
-      }),
-    )
-    file: Express.Multer.File | undefined,
+    @UploadedFile() file: Express.Multer.File | undefined,
     @Body() body: BackupEnvelopeDto,
     @Req() req: RequestWithAuth,
     @Query('dryRun', new ParseBoolPipe({ optional: true })) dryRun?: boolean,
   ): Promise<Record<string, unknown>> {
-    let payload: unknown = undefined;
-    if (file) {
-      payload = file.buffer;
-    } else if (body && Object.keys(body).length > 0) {
-      payload = body;
+    if (file?.size) {
+      return withUploadedFileBuffer(file, (buffer) =>
+        this.backupService.restoreBackup(
+          { buffer, confirmation: body.confirmation || body.restoreConfirmation },
+          req.authContext!,
+          dryRun ?? false,
+        ),
+      );
     }
-    if (!payload) {
-      throw new BadRequestException('No backup file or payload provided');
+    if (body && Object.keys(body).length > 0) {
+      return this.backupService.restoreBackup(body, req.authContext!, dryRun ?? false);
     }
-
-    // We pass body for legacy confirmation if it's a JSON payload, or we extract confirmation from body if it's a file
-    let confirmationPayload: any = body;
-    if (file && body.confirmation) {
-      confirmationPayload = { confirmation: body.confirmation };
-    }
-    // But wait, backup service uses `payload` for BOTH the data AND the confirmation right now.
-    // Let's modify the service to accept confirmation separately, or we just merge it if it's a buffer?
-    // The service does: `const confirmation = String(payload.confirmation || payload.restoreConfirmation || '').trim();`
-    // If payload is a Buffer, this will be empty!
-    // We should pass body as a second arg to verify/restore?
-    // Wait, the service already parses it inside parseAndVerifyPayload, but assertRestoreConfirmation is called on `payload`.
-    // I will merge them if it's a buffer, by wrapping it!
-
-    let combinedPayload = payload;
-    if (Buffer.isBuffer(payload)) {
-      combinedPayload = { buffer: payload, confirmation: body.confirmation || body.restoreConfirmation };
-    }
-
-    return this.backupService.restoreBackup(combinedPayload, req.authContext!, dryRun ?? false);
+    throw new BadRequestException('No backup file or payload provided');
   }
 }

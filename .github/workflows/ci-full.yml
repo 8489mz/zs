@@ -13,8 +13,10 @@ name: ci-full
 # The `changes` job below is the same per-side last-green filter as
 # ci-fast (scripts/ci-changes.mjs): each side diffs against the last
 # commit where that side's job here actually succeeded (skipped !=
-# success), so cancelling a superseded main run never drops its changes
-# from testing. Docs-only skips both; shared/config/workflow/root runs
+# success), so a superseded still-pending main run (or a failed one)
+# never drops its changes from testing. Docs-only skips both — and the
+# deploy gate refuses such an empty success, so docs-only never deploys;
+# shared/config/workflow/root runs
 # both; API failure or unknown base runs both (fail-closed); on dispatch
 # and PRs both sides run.
 #
@@ -52,14 +54,17 @@ on:
       - main
 
 concurrency:
-  # Superseded runs are cancelled, INCLUDING on main: only the newest head
-  # is worth proving, and only it can deploy. Safe because change detection
-  # diffs each side against its last GREEN commit, so a cancelled commit's
-  # changes are re-tested by the next run instead of being silently
-  # dropped. (Deploy is separate: deploy-oracle.yml keeps
-  # cancel-in-progress: false.)
+  # A run IN PROGRESS on main is never cancelled (Core Pack 1 Axis 4):
+  # main is the deployable line, so every started main run finishes and
+  # proves or refutes its exact SHA. Superseded branch/PR runs may still
+  # cancel. The group is unchanged, so main runs still serialise FIFO;
+  # GitHub keeps at most one pending run per group, so a third rapid push
+  # can supersede the still-pending second run — per-side last-green
+  # change detection then re-tests that commit's changes in the next run
+  # instead of dropping them. (Deploy is separate: deploy-oracle.yml
+  # keeps cancel-in-progress: false.)
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   changes:

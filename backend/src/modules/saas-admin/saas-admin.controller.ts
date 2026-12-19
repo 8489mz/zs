@@ -3,9 +3,7 @@ import {
   Body,
   Controller,
   Get,
-  MaxFileSizeValidator,
   Param,
-  ParseFilePipe,
   Post,
   Query,
   Req,
@@ -14,7 +12,12 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  boundedFileInterceptor,
+  PACKAGE_UPLOAD_EXTENSIONS,
+  PACKAGE_UPLOAD_MAX_BYTES,
+  withUploadedFileBuffer,
+} from '../../core/uploads/bounded-upload';
 import type { Response } from 'express';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { SuperAdminRoleGuard } from '../../core/auth/guards/super-admin-role.guard';
@@ -34,6 +37,7 @@ import {
   UpdateTenantSlugDto,
 } from './dto/saas-admin.dto';
 import { SaasAdminService } from './saas-admin.service';
+import { IMPERSONATION_RETURN_COOKIE } from '../../core/auth/utils/auth-cookie-cleanup';
 import {
   DeleteTenantDto,
   ExitImpersonationDto,
@@ -45,8 +49,6 @@ import {
   SaasImportNewTenantPackageDto,
   SaasPreviewPackageDto,
 } from './dto/saas-admin-transfer.dto';
-
-const MAX_PACKAGE_BYTES = 500 * 1024 * 1024;
 
 @Controller(['api/saas-admin', 'api/v1/saas-admin'])
 @UseGuards(SessionAuthGuard, SuperAdminRoleGuard)
@@ -109,55 +111,47 @@ export class SaasAdminController {
   }
 
   @Post('tenants/preview-package')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    boundedFileInterceptor('file', { maxBytes: PACKAGE_UPLOAD_MAX_BYTES, extensions: PACKAGE_UPLOAD_EXTENSIONS }),
+  )
   previewTenantPackage(
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [new MaxFileSizeValidator({ maxSize: MAX_PACKAGE_BYTES })],
-        fileIsRequired: true,
-      }),
-    )
-    file: Express.Multer.File,
+    @UploadedFile() file: Express.Multer.File,
     @Body() body: SaasPreviewPackageDto,
     @Req() req: RequestWithAuth,
   ) {
-    if (!file?.buffer?.length) throw new BadRequestException('No file uploaded');
-    return this.service.previewTenantPackage(file.buffer, body, req.authContext!);
+    if (!file?.size) throw new BadRequestException('No file uploaded');
+    return withUploadedFileBuffer(file, (buffer) => this.service.previewTenantPackage(buffer, body, req.authContext!));
   }
 
   @Post('tenants/import-package')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    boundedFileInterceptor('file', { maxBytes: PACKAGE_UPLOAD_MAX_BYTES, extensions: PACKAGE_UPLOAD_EXTENSIONS }),
+  )
   importNewTenantPackage(
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [new MaxFileSizeValidator({ maxSize: MAX_PACKAGE_BYTES })],
-        fileIsRequired: true,
-      }),
-    )
-    file: Express.Multer.File,
+    @UploadedFile() file: Express.Multer.File,
     @Body() body: SaasImportNewTenantPackageDto,
     @Req() req: RequestWithAuth,
   ) {
-    if (!file?.buffer?.length) throw new BadRequestException('No file uploaded');
-    return this.service.importNewTenantPackage(file.buffer, body, req.authContext!);
+    if (!file?.size) throw new BadRequestException('No file uploaded');
+    return withUploadedFileBuffer(file, (buffer) =>
+      this.service.importNewTenantPackage(buffer, body, req.authContext!),
+    );
   }
 
   @Post('tenants/:id/import-package')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    boundedFileInterceptor('file', { maxBytes: PACKAGE_UPLOAD_MAX_BYTES, extensions: PACKAGE_UPLOAD_EXTENSIONS }),
+  )
   importIntoExistingTenantPackage(
     @Param('id') id: string,
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [new MaxFileSizeValidator({ maxSize: MAX_PACKAGE_BYTES })],
-        fileIsRequired: true,
-      }),
-    )
-    file: Express.Multer.File,
+    @UploadedFile() file: Express.Multer.File,
     @Body() body: SaasImportExistingTenantPackageDto,
     @Req() req: RequestWithAuth,
   ) {
-    if (!file?.buffer?.length) throw new BadRequestException('No file uploaded');
-    return this.service.importIntoExistingTenantPackage(id, file.buffer, body, req.authContext!);
+    if (!file?.size) throw new BadRequestException('No file uploaded');
+    return withUploadedFileBuffer(file, (buffer) =>
+      this.service.importIntoExistingTenantPackage(id, buffer, body, req.authContext!),
+    );
   }
 
   @Post('tenants/:id/activate')
@@ -215,26 +209,50 @@ export class SaasAdminController {
       ipAddress: req.ip,
       userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
     });
-    this.service.setAuthCookies(res, result.sessionId, result.expiresAt);
+    // Both session ids travel ONLY as HttpOnly cookies: the impersonation
+    // session replaces the auth cookie, the platform session to return to
+    // rides the path-scoped return cookie. Neither id appears in JSON, so
+    // page JS (or an XSS) can never read or store the super-admin session.
+    this.service.setImpersonationCookies(
+      res,
+      result.sessionId,
+      result.expiresAt,
+      result.originalSessionId,
+      result.originalExpiresAt,
+    );
     return {
       ok: true,
-      sessionId: result.sessionId,
-      originalSessionId: result.originalSessionId,
       loginPayload: await this.service.buildLoginPayload(result.auth),
     };
   }
 
   @Post('exit-impersonation')
   async exitImpersonation(
-    @Body() body: ExitImpersonationDto,
+    @Body() _body: ExitImpersonationDto,
     @Req() req: RequestWithAuth,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.service.exitImpersonation(body?.originalSessionId, req.authContext!);
+    const cookieHeader = typeof req.headers.cookie === 'string' ? req.headers.cookie : '';
+    const rawReturn = cookieHeader
+      .split(';')
+      .map((entry) => entry.trim())
+      .find((entry) => entry.startsWith(`${IMPERSONATION_RETURN_COOKIE}=`))
+      ?.slice(IMPERSONATION_RETURN_COOKIE.length + 1)
+      .trim();
+    let originalSessionId = '';
+    try {
+      originalSessionId = rawReturn ? decodeURIComponent(rawReturn) : '';
+    } catch {
+      originalSessionId = '';
+    }
+    const result = await this.service.exitImpersonation(originalSessionId, req.authContext!, {
+      ipAddress: req.ip,
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
+    });
     this.service.setAuthCookies(res, result.sessionId, result.expiresAt);
+    this.service.clearImpersonationReturnCookie(res);
     return {
       ok: true,
-      sessionId: result.sessionId,
       loginPayload: await this.service.buildLoginPayload(result.auth),
     };
   }

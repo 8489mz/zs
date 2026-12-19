@@ -530,6 +530,9 @@
     "test/critical/van-pack4-permissions.spec.ts",
     "test/critical/pglite-clone-isolation.spec.ts",
     "test/critical/migrations-from-scratch.spec.ts",
+    "test/critical/settings-allowlist-secrets.spec.ts",
+    "test/critical/route-permission-guard.spec.ts",
+    "test/critical/bounded-upload-webhook-retention.spec.ts",
     "test/critical/van-active-trip-rep-data-hygiene.spec.ts"
   ]
 }

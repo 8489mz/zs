@@ -136,9 +136,14 @@ export function buildPreparedSaleItem(
       ? item.priceType
       : 'retail') as 'retail' | 'wholesale' | 'half_wholesale' | 'credit',
     // Stored as cost per sold unit on sale_items (not per base piece) so accounting COGS can use qty * cost_price.
-    costPrice: roundCurrency(
-      Number(product.cost_price || 0) * Number(item.unitMultiplier || 1) + modifiersCostTotal,
-      options.moneyDigits,
+    // Frozen at the column's 6dp precision (NUMERIC(20,6)), NOT book
+    // money digits: a 0.0049 unit cost rounded to cents froze as 0.00
+    // and posted COGS 0 at any quantity. Document totals and the
+    // journal still round at book digits downstream (qty * cost_price
+    // is rounded once at posting), so only the frozen unit cost keeps
+    // its sub-cent precision — same as the van and restaurant paths.
+    costPrice: Number(
+      (Number(product.cost_price || 0) * Number(item.unitMultiplier || 1) + modifiersCostTotal).toFixed(6),
     ),
     requiredQty,
     beforeQty,

@@ -36,9 +36,8 @@
  * - DeleteTenantDto / WipeTenantDataDto: superAdminPassword is REQUIRED
  *   and NON-EMPTY (the service verifies it in production; the frontend
  *   always sends it).
- * - ExitImpersonationDto: originalSessionId is REQUIRED and NON-EMPTY
- *   (the service throws BadRequest when it is missing/blank; the
- *   frontend always sends it).
+ * - ExitImpersonationDto: intentionally EMPTY — the return session travels
+ *   only in the HttpOnly cookie; a body id is rejected.
  * - SeedTenantDemoDto: ALL fields optional (activityType defaults to
  *   'supermarket'; no whitelist found).
  * - UploadDiagnosticDto: ALL fields optional (the service defaults
@@ -365,13 +364,10 @@ async function main(): Promise<void> {
   }
 
   // 9. ExitImpersonationDto — caller: saas-admin.api exitImpersonation
-  // sends { originalSessionId }.
+  // sends {} and the HttpOnly return cookie carries the platform session.
   {
-    const transformed = await pipeOk(ExitImpersonationDto, { originalSessionId: 'sess-abc' });
-    assert.equal(transformed.originalSessionId, 'sess-abc', 'original session id survives the pipe');
-    await pipeRejects(ExitImpersonationDto, {}, 'a missing originalSessionId is rejected');
-    await pipeRejects(ExitImpersonationDto, { originalSessionId: '   ' }, 'a blank originalSessionId is rejected');
-    await pipeRejects(ExitImpersonationDto, { originalSessionId: 'x', extra: 1 }, 'an extra field is rejected');
+    await pipeOk(ExitImpersonationDto, {});
+    await pipeRejects(ExitImpersonationDto, { originalSessionId: 'sess-abc' }, 'a body originalSessionId is rejected');
   }
 
   // 10. SeedTenantDemoDto — caller: saas-admin.api seedTenantDemo sends

@@ -21,7 +21,7 @@
 | [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 159 | 140 | 40/64 | delivery-reps |
 | [`gcc-shipping`](backend/gcc-shipping.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
 | [`hr`](backend/hr.md) | Tier-2 Quarantine | DAG | 50 | 136 | 28/35 | hr |
-| [`import-sales`](backend/import-sales.md) | Primary (Tier 1) | DAG | 43 | 89 | 43/54 | import-sales |
+| [`import-sales`](backend/import-sales.md) | Primary (Tier 1) | DAG | 44 | 89 | 43/54 | import-sales |
 | [`inventory`](backend/inventory.md) | Core (Tier 1) | DAG | 46 | 57 | 21/39 | inventory, products |
 | [`maintenance`](backend/maintenance.md) | Primary (Tier 1) | DAG | 13 | 9 | 2/9 | maintenance |
 | [`manager-actions`](backend/manager-actions.md) | Primary (Tier 1) | DAG | 5 | 2 | 0/16 | approvals |
@@ -38,7 +38,7 @@
 | [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 117 | 111 | 49/75 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 17 | 4/4 | auth |
-| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 75 | 79 | 13/33 | apps-store, settings, updates |
+| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 76 | 79 | 13/33 | apps-store, settings, updates |
 | [`storefront`](backend/storefront.md) | Primary (Tier 1) | DAG | 63 | 88 | 14/29 | storefront |
 | [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 21 | 4/12 | tax-integration |
 | [`tenant-subscription`](backend/tenant-subscription.md) | Core (Tier 1) | DAG | 16 | 7 | 4/10 | saas-admin, settings |

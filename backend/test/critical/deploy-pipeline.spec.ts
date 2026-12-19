@@ -174,7 +174,7 @@ function testDeploysTestedCommit(): void {
       /actions\/workflows\/ci-full\.yml\/runs\?head_sha=\$DEPLOY_SHA&per_page=100/.test(workflow) &&
       !/actions\/workflows\/ci-full\.yml\/runs\?head_sha=\$DEPLOY_SHA&event=/.test(workflow) &&
       /\(\.event == \\?"workflow_dispatch\\?" or \.event == \\?"push\\?"\)/.test(workflow) &&
-      /test "\$PASSED" -ge 1/.test(workflow) &&
+      /CI_FULL_STATE=\$\(ci_full_state\)/.test(workflow) &&
       /CURRENT_MAIN/.test(workflow),
     'current main SHA must already have a successful full-CI (push or workflow_dispatch) run verified before deploy',
   );
@@ -567,6 +567,121 @@ function testBackupAndWatchAlertHardening(): void {
   }
 }
 
+// Core Pack 1 Axis 4: main runs are never cancelled in progress, and an
+// empty (docs-only) ci-full success never deploys. Before this, both CI
+// workflows cancelled superseded main runs outright, and a docs-only push
+// produced a green ci-full (both sides path-skipped) that triggered a
+// production deploy of unchanged, unproven-by-that-run code.
+function testMainNeverCancelledAndNoEmptyDeploy(): void {
+  for (const [name, text] of [
+    ['ci.yml', ciFast],
+    ['ci-full.yml', ciFull],
+  ] as const) {
+    assert.ok(
+      /group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/.test(text),
+      `${name} must keep the per-ref concurrency group (main runs serialise FIFO)`,
+    );
+    assert.ok(
+      /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/.test(text),
+      `${name} must never cancel an in-progress main run; only branch/PR runs may cancel`,
+    );
+    assert.ok(!/cancel-in-progress: true/.test(text), `${name} must not cancel in-progress runs unconditionally`);
+  }
+  assert.ok(/cancel-in-progress: false/.test(workflow), 'deploy itself must still never cancel mid-swap');
+
+  // The deploy gate must inspect the successful ci-full run's jobs and
+  // refuse when neither substantive summary job succeeded.
+  assert.ok(
+    /actions\/runs\/\$id\/jobs\?per_page=100/.test(workflow),
+    'the deploy gate must fetch the successful ci-full run jobs via the API',
+  );
+  assert.ok(
+    /CI_FULL_STATE" = "empty"[\s\S]*?refusing deployment/.test(workflow),
+    'an empty ci-full success must refuse deployment, not deploy unchanged code',
+  );
+
+  // Drive the gate's own substantive_from_jobs_json, extracted verbatim
+  // from deploy-oracle.yml, against job-list fixtures.
+  const fn = workflow.match(/substantive_from_jobs_json\(\) \{[\s\S]*?\n {10}\}/);
+  assert.ok(fn, 'deploy-oracle.yml must define substantive_from_jobs_json');
+  const classifyJobs = (jobs: Array<{ name: string; conclusion: string }>): string => {
+    const runFn = spawnSync('bash', ['-c', `${fn[0]}\nsubstantive_from_jobs_json`], {
+      input: JSON.stringify({ jobs }),
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+    assert.equal(runFn.status, 0, `substantive_from_jobs_json must exit 0: ${runFn.stderr}`);
+    return runFn.stdout.trim();
+  };
+  // Docs-only: only the changes job ran; both summaries skipped -> empty.
+  assert.equal(
+    classifyJobs([
+      { name: 'changes', conclusion: 'success' },
+      { name: 'backend', conclusion: 'skipped' },
+      { name: 'frontend', conclusion: 'skipped' },
+    ]),
+    'empty',
+    'a docs-only ci-full success (both summaries skipped) must be empty and never deploy',
+  );
+  // One substantive side is enough: the other side was path-skipped
+  // because it is unchanged since its own last green.
+  assert.equal(
+    classifyJobs([
+      { name: 'changes', conclusion: 'success' },
+      { name: 'backend', conclusion: 'success' },
+      { name: 'frontend', conclusion: 'skipped' },
+    ]),
+    'success',
+    'a backend-proven ci-full run must count as substantive',
+  );
+  assert.equal(
+    classifyJobs([
+      { name: 'changes', conclusion: 'success' },
+      { name: 'backend', conclusion: 'skipped' },
+      { name: 'frontend', conclusion: 'success' },
+    ]),
+    'success',
+    'a frontend-proven ci-full run must count as substantive',
+  );
+  // Shard/gates success without the summary job is not proof.
+  assert.equal(
+    classifyJobs([
+      { name: 'changes', conclusion: 'success' },
+      { name: 'backend-specs shard 1/4', conclusion: 'success' },
+      { name: 'backend', conclusion: 'failure' },
+    ]),
+    'empty',
+    'only the backend/frontend summary jobs count as substantive proof',
+  );
+
+  // Path classification (scripts/ci-changes.mjs, the real classify()):
+  // deploy/ and scripts/ changes force BOTH substantive sides, so an
+  // infra-only push can never ride an empty success into production;
+  // docs-only forces neither (and the gate above refuses its deploy).
+  const probe = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { classify } from './scripts/ci-changes.mjs';
+       const cases = {
+         deployScript: classify(['deploy/scripts/zsystems-backup.sh']),
+         rootScript: classify(['scripts/ci-changes.mjs']),
+         workflow: classify(['.github/workflows/ci-full.yml']),
+         docsOnly: classify(['docs/DEPLOYMENT_PIPELINE.md', 'README.md']),
+       };
+       console.log(JSON.stringify(cases));`,
+    ],
+    { cwd: ROOT, encoding: 'utf8', timeout: 30000 },
+  );
+  assert.equal(probe.status, 0, `ci-changes classify probe must run: ${probe.stderr}`);
+  const cases = JSON.parse(probe.stdout.trim()) as Record<string, { backend: boolean; frontend: boolean }>;
+  assert.deepEqual(cases.deployScript, { backend: true, frontend: true }, 'deploy/** must force both sides');
+  assert.deepEqual(cases.rootScript, { backend: true, frontend: true }, 'scripts/** must force both sides');
+  assert.deepEqual(cases.workflow, { backend: true, frontend: true }, 'workflow changes must force both sides');
+  assert.deepEqual(cases.docsOnly, { backend: false, frontend: false }, 'docs-only must force neither side');
+}
+
 function run(): void {
   testNoBuildOnServer();
   testNoLiveDistDeletion();
@@ -581,7 +696,8 @@ function run(): void {
   testTelegramAlertsCheck();
   testAutoDeploy();
   testBackupAndWatchAlertHardening();
-  console.log('deploy-pipeline.spec: all deploy and backup invariants hold (DEPLOY-1..DEPLOY-13)');
+  testMainNeverCancelledAndNoEmptyDeploy();
+  console.log('deploy-pipeline.spec: all deploy and backup invariants hold (DEPLOY-1..DEPLOY-13 + Core Pack 1 Axis 4)');
 }
 
 try {

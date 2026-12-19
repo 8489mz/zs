@@ -140,19 +140,19 @@ const PINNED_EXCLUSIONS = [
   },
   {
     file: 'src/modules/settings/controllers/settings-backup.controller.ts',
-    line: 61,
+    line: 63,
     bucket: 'record',
     reason: 'POST backup/config: open-ended settings map',
   },
   {
     file: 'src/modules/settings/controllers/settings-backup.controller.ts',
-    line: 69,
+    line: 71,
     bucket: 'record',
     reason: 'POST backup/folder/test: open-ended settings map',
   },
   {
     file: 'src/modules/settings/controllers/tenant-transfer.controller.ts',
-    line: 53,
+    line: 52,
     bucket: 'record',
     reason: 'multipart upload body: open-ended field map',
   },

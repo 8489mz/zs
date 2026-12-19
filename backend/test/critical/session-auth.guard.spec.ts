@@ -139,7 +139,8 @@ async function run(): Promise<void> {
 
   // S3 (INV-SESSION-QUERY-ID-REMOVED): a session id carried only in the URL
   // query string is refused — it leaks into server/proxy logs, browser
-  // history, and Referer headers. Cookie and Bearer still authenticate.
+  // history, and Referer headers. On cloud only the HttpOnly cookie
+  // authenticates; header ids are the Electron desktop fallback.
   const queryOnlyRequests: Array<Record<string, unknown>> = [
     { method: 'GET', headers: {}, query: { sessionId: 'session-1' } },
     { method: 'GET', headers: {}, query: { session_id: 'session-1' } },
@@ -150,7 +151,15 @@ async function run(): Promise<void> {
     await expectThrows(() => guard.canActivate(createContext(queryRequest as any)), UnauthorizedException);
   }
 
-  const canAccessBearer = await guard.canActivate(
+  // Bearer session id on cloud (default guard config) must NOT authenticate:
+  // web/PWA are cookie-only.
+  await expectThrows(
+    () => guard.canActivate(createContext({ method: 'GET', headers: { authorization: 'Bearer session-1' } } as any)),
+    UnauthorizedException,
+  );
+  // The same Bearer id is the Electron desktop fallback and still works
+  // there (file:// renderer cannot ride the Strict/Secure cookie).
+  const canAccessBearer = await allowedHeaderSessionGuard.canActivate(
     createContext({ method: 'GET', headers: { authorization: 'Bearer session-1' } } as any),
   );
   assert.equal(canAccessBearer, true);

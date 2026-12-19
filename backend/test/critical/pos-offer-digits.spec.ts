@@ -32,8 +32,9 @@ WHAT THIS PINS:
   vs 9.113 — the old code always picked the 10% offer.
 - The allowed unit price (the ceiling the counter price is checked
   against) and the wholesale path keep three decimals at digits 3.
-- buildPreparedSaleItem line totals and costs keep three decimals
-  at digits 3.
+- buildPreparedSaleItem line totals keep three decimals at digits 3;
+  the frozen unit cost keeps 6dp at any book precision so a 0.0049
+  cost never freezes to 0.00 and zeroes COGS (Core Pack 1 axis 6).
 - Omitting digits fails closed instead of rounding to cents — the
   old code returned silently, which is the fail-first
   discrimination.
@@ -179,7 +180,20 @@ async function main(): Promise<void> {
     moneyDigits: 2,
   });
   assert.equal(prepared2.lineTotal, 10.13);
-  assert.equal(prepared2.costPrice, 3.33);
+  // Frozen unit cost keeps the column's 6dp at BOTH book precisions:
+  // rounding it to money digits froze sub-cent costs at 0.00.
+  assert.equal(prepared2.costPrice, 3.333);
+
+  // Fractional-cost COGS: 10,000 units at 0.0049 must freeze at
+  // 0.0049 (COGS 49.00), never 0.00 (COGS 0) as cent-rounding did.
+  const bulk = buildPreparedSaleItem(
+    { id: 3, name: 'Screw', stock_qty: '20000', cost_price: '0.0049' },
+    { ...item, productId: 3, qty: 10000, price: 0.01 },
+    { moneyDigits: 2 },
+  );
+  assert.equal(bulk.costPrice, 0.0049);
+  assert.equal(Number((bulk.qty * bulk.costPrice).toFixed(2)), 49);
+  assert.equal(bulk.lineTotal, 100);
 
   // Collectible and paid totals at both precisions.
   assert.equal(calculateCollectibleTotal(10.125, 0, 3), 10.125);

@@ -21,6 +21,13 @@ export function isLocalAuthCookieHost(appMode: unknown, hostHeader: unknown): bo
   );
 }
 
+/** HttpOnly cookie carrying the platform session to return to after
+ * SaaS impersonation. Path-scoped to the saas-admin API so it rides
+ * only the exit call, never tenant traffic, and never readable by
+ * page JS (no localStorage, no JSON). Owned here so sessions logout
+ * can clear it without importing the saas-admin module. */
+export const IMPERSONATION_RETURN_COOKIE = 'zs_impersonation_return';
+
 type CookieSameSite = 'lax' | 'strict' | 'none';
 
 export const LEGACY_AUTH_COOKIE_NAMES = [

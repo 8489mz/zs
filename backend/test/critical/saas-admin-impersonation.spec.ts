@@ -26,12 +26,12 @@ import type { AuthContext } from '../../src/core/auth/interfaces/auth-context.in
  *
  * - `impersonateTenant` mints the impersonation session with SESSION_TTL_MS
  *   (7 days), not 24 hours. The row and the returned expiry agree.
- * - `exitImpersonation` returns the ORIGINAL session's real stored expiry
- *   (as resolved — and possibly renewed — by `resolveAuthContext`), not a
- *   freshly computed 30 days. Both results feed `setAuthCookies`
- *   (saas-admin.controller.ts), so the cookie and the DB row can no longer
- *   disagree on the super-admin path — the same disagreement S2 closed for
- *   regular sessions.
+ * - `exitImpersonation` ROTATES: it mints a fresh platform session with
+ *   SESSION_TTL_MS and deletes BOTH the impersonation session and the
+ *   original one, so the HttpOnly return-cookie value is single-use and
+ *   replaying it (or the pre-visit cookie) authenticates nothing. The
+ *   return id must resolve to the very admin stamped in
+ *   sessions.impersonated_by; a mismatched cookie exits nothing.
  * - An impersonation session is a session row like any other: it renews
  *   under the S1 sliding rule, and renewal keeps the impersonator stamp.
  * - The audit calls carry NO TTL (action/details/eventCode/targetTenantId
@@ -281,7 +281,11 @@ async function main() {
       imp.auth.expiresAt && Math.abs(imp.auth.expiresAt.getTime() - impRow.expires_at.getTime()) < 1000,
       'the returned auth must carry the S2 row expiry',
     );
-    assert.equal(imp.originalSessionId, login.sessionId, 'impersonateTenant must return the original session id');
+    assert.equal(
+      imp.originalSessionId,
+      login.sessionId,
+      'impersonateTenant must hand the original id to the cookie setter (never JSON)',
+    );
 
     // (c) The impersonation session renews under the S1 sliding rule.
     // (Runs before (b): exit deletes the impersonation row.)
@@ -307,22 +311,43 @@ async function main() {
     );
     assert.equal(Number(renewedRow.impersonated_by), 1, 'renewal must keep the impersonator stamp');
 
-    // (b) exitImpersonation returns the ORIGINAL session's real stored expiry.
-    const origRow = await db
-      .selectFrom('sessions')
-      .select(['expires_at'])
-      .where('id', '=', login.sessionId)
-      .executeTakeFirstOrThrow();
-    const exit = await saas.exitImpersonation(login.sessionId, imp.auth);
-    assert.equal(exit.sessionId, login.sessionId, 'exit must return the original session id');
-    assert.equal(
-      exit.expiresAt.getTime(),
-      origRow.expires_at.getTime(),
-      `exit must return the original row expiry, not a fresh 30 days, got ${exit.expiresAt.toISOString()} vs row ${origRow.expires_at.toISOString()}`,
+    // (b) A return id belonging to someone else exits nothing.
+    await assert.rejects(
+      () => saas.exitImpersonation(imp.sessionId, imp.auth),
+      ForbiddenException,
+      'a return session that is not the stamped impersonator must be refused',
     );
-    assert.ok(exit.expiresAt.getTime() < Date.now() + 8 * DAY_MS, 'exit must not mint a 30-day expiry');
-    const gone = await db.selectFrom('sessions').select(['id']).where('id', '=', imp.sessionId).executeTakeFirst();
-    assert.equal(gone, undefined, 'exit must delete the temporary impersonation session');
+    // (b) exitImpersonation rotates to a FRESH platform session and deletes
+    // both the impersonation row and the original row (single-use return).
+    const beforeExit = Date.now();
+    const exit = await saas.exitImpersonation(login.sessionId, imp.auth);
+    const afterExit = Date.now();
+    assert.notEqual(exit.sessionId, login.sessionId, 'exit must rotate, not resurrect the original session id');
+    assert.notEqual(exit.sessionId, imp.sessionId, 'exit must not keep the impersonation session id');
+    assert.equal(exit.auth.role, 'super_admin', 'exit must restore the platform admin');
+    assert.equal(exit.auth.tenantId, 'zs', 'exit must restore the platform tenant');
+    assert.ok(
+      exit.expiresAt.getTime() >= beforeExit + SEVEN_DAYS_MS - 1000 &&
+        exit.expiresAt.getTime() <= afterExit + SEVEN_DAYS_MS + 1000,
+      `the rotated session must expire in 7 days, got ${exit.expiresAt.toISOString()}`,
+    );
+    const exitRow = await db
+      .selectFrom('sessions')
+      .select(['id', 'user_id', 'expires_at', 'impersonated_by'])
+      .where('id', '=', exit.sessionId)
+      .executeTakeFirstOrThrow();
+    assert.equal(exitRow.expires_at.getTime(), exit.expiresAt.getTime(), 'row and returned expiry must agree');
+    assert.equal(Number(exitRow.user_id), 1, 'the rotated session belongs to the platform admin');
+    assert.equal(exitRow.impersonated_by, null, 'the rotated session is not an impersonation');
+    for (const deadId of [imp.sessionId, login.sessionId]) {
+      const gone = await db.selectFrom('sessions').select(['id']).where('id', '=', deadId).executeTakeFirst();
+      assert.equal(gone, undefined, 'exit must delete both the impersonation and original sessions');
+      assert.equal(
+        await newService().resolveAuthContext(deadId),
+        null,
+        'replaying a deleted session id must authenticate nothing',
+      );
+    }
 
     // Audit rows: the start and end are the admin's own actions — the
     // owner attribution applies to rows written DURING the visit, via
@@ -340,9 +365,8 @@ async function main() {
     assert.equal(Number(auditRows[1].created_by), 1, 'the end row is the admin returning');
     assert.equal(auditRows[1].impersonated_by, null, 'the end row must not look impersonated');
 
-    // (b2) Exit with a short original session returns the RENEWED expiry:
-    // resolveAuthContext inside exit renews it (S1), and exit must return
-    // that resolved value, not a computed one.
+    // (b2) Exit from a short original session still rotates to a full-TTL
+    // fresh session; the short row is deleted, never renewed in place.
     await db
       .insertInto('sessions')
       .values({
@@ -356,26 +380,18 @@ async function main() {
         user_agent: 'spec',
       })
       .execute();
-    const imp2 = await saas.impersonateTenant('tenant-a', platformAuth);
+    const imp2 = await saas.impersonateTenant('tenant-a', { ...platformAuth, sessionId: 'orig-short' });
     const beforeExit2 = Date.now();
     const exit2 = await saas.exitImpersonation('orig-short', imp2.auth);
     const afterExit2 = Date.now();
-    assert.equal(exit2.sessionId, 'orig-short', 'exit must return the short original session id');
+    assert.notEqual(exit2.sessionId, 'orig-short', 'exit must rotate away from the short original id');
     assert.ok(
       exit2.expiresAt.getTime() >= beforeExit2 + SEVEN_DAYS_MS - 1000 &&
         exit2.expiresAt.getTime() <= afterExit2 + SEVEN_DAYS_MS + 1000,
-      `exit with a short original session must return the RENEWED expiry, got ${exit2.expiresAt.toISOString()}`,
+      `the rotated session must carry a full 7-day expiry, got ${exit2.expiresAt.toISOString()}`,
     );
-    const shortRow = await db
-      .selectFrom('sessions')
-      .select(['expires_at'])
-      .where('id', '=', 'orig-short')
-      .executeTakeFirstOrThrow();
-    assert.equal(
-      shortRow.expires_at.getTime(),
-      exit2.expiresAt.getTime(),
-      'the renewed row must carry the expiry exit returned',
-    );
+    const shortGone = await db.selectFrom('sessions').select(['id']).where('id', '=', 'orig-short').executeTakeFirst();
+    assert.equal(shortGone, undefined, 'the short original row must be deleted on exit');
 
     console.log('saas-admin impersonation TTL alignment checks passed');
   } finally {

@@ -9,11 +9,13 @@ import {
   Query,
   UseInterceptors,
   UploadedFile,
-  ParseFilePipe,
-  MaxFileSizeValidator,
-  FileTypeValidator,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  boundedFileInterceptor,
+  OFFLINE_RELEASE_UPLOAD_MAX_BYTES,
+  withUploadedFileBuffer,
+  ZIP_UPLOAD_EXTENSIONS,
+} from '../../../core/uploads/bounded-upload';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { SuperAdminRoleGuard } from '../../../core/auth/guards/super-admin-role.guard';
 import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
@@ -77,9 +79,13 @@ export class OfflineUpdatesPublicController {
   @Post('apply-local-zip')
   @UseGuards(SessionAuthGuard, PermissionsGuard)
   @RequirePermissions('canManageSettings')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 128 * 1024 * 1024 } }))
+  @UseInterceptors(
+    boundedFileInterceptor('file', { maxBytes: OFFLINE_RELEASE_UPLOAD_MAX_BYTES, extensions: ZIP_UPLOAD_EXTENSIONS }),
+  )
   async applyLocalZipUpdateLegacy(@UploadedFile() file: Express.Multer.File, @Body('passcode') passcode?: string) {
-    return this.releasesService.applyLocalZipUpdate(file, passcode);
+    return withUploadedFileBuffer(file, (buffer) =>
+      this.releasesService.applyLocalZipUpdate({ ...file, buffer }, passcode),
+    );
   }
 
   /**
@@ -115,9 +121,13 @@ export class OfflineUpdatesProtectedController {
    */
   @Post('apply-local-zip')
   @RequirePermissions('canManageSettings')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 128 * 1024 * 1024 } }))
+  @UseInterceptors(
+    boundedFileInterceptor('file', { maxBytes: OFFLINE_RELEASE_UPLOAD_MAX_BYTES, extensions: ZIP_UPLOAD_EXTENSIONS }),
+  )
   async applyLocalZipUpdate(@UploadedFile() file: Express.Multer.File, @Body('passcode') passcode?: string) {
-    return this.releasesService.applyLocalZipUpdate(file, passcode);
+    return withUploadedFileBuffer(file, (buffer) =>
+      this.releasesService.applyLocalZipUpdate({ ...file, buffer }, passcode),
+    );
   }
 }
 

@@ -14,14 +14,19 @@ import {
   UseInterceptors,
   UploadedFile,
   BadRequestException,
-  ParseFilePipe,
-  MaxFileSizeValidator,
-  FileTypeValidator,
   Optional,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
 import { extname, join } from 'path';
+import * as fs from 'fs';
+import {
+  ATTACHMENT_KIND_EXTENSION,
+  ATTACHMENT_KIND_MIME,
+  boundedFileInterceptor,
+  discardUploadedFile,
+  PURCHASE_ATTACHMENT_EXTENSIONS,
+  PURCHASE_ATTACHMENT_MAX_BYTES,
+  sniffAttachmentKind,
+} from '../../core/uploads/bounded-upload';
 import { randomUUID } from 'crypto';
 import type { Response } from 'express';
 import { RequirePermissions } from '../../core/auth/decorators/permissions.decorator';
@@ -325,48 +330,55 @@ export class PurchasesController {
   @Post(['purchases/attachments/upload', 'v1/purchases/attachments/upload'])
   @RequirePermissions('purchases')
   @UseInterceptors(
-    FileInterceptor('file', {
-      storage: diskStorage({
-        destination: './uploads/purchases',
-        filename: (req: any, file: any, cb: any) => {
-          // Strip out any potentially dangerous characters or multiple extensions from the original name
-          const ext = extname(file.originalname).toLowerCase();
-          // Server generated completely random name to prevent path traversal
-          cb(null, randomUUID() + ext);
-        },
-      }),
+    boundedFileInterceptor('file', {
+      maxBytes: PURCHASE_ATTACHMENT_MAX_BYTES,
+      extensions: PURCHASE_ATTACHMENT_EXTENSIONS,
+      storage: 'disk',
+      destination: './uploads/purchases',
+      // Server-generated random name; extension is re-derived from the
+      // sniffed content kind in the handler, never trusted from client.
+      filename: () => randomUUID(),
     }),
   )
-  uploadAttachment(
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [
-          new MaxFileSizeValidator({ maxSize: 10 * 1024 * 1024 }), // 10MB
-          new FileTypeValidator({ fileType: /^(application\/pdf|image\/png|image\/jpeg|image\/webp)$/ }),
-        ],
-        fileIsRequired: true,
-      }),
-    )
-    file: Express.Multer.File,
-  ) {
+  async uploadAttachment(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('No file uploaded');
-
-    // Reject double extensions explicitly just to be extra safe
-    if (file.originalname.split('.').length > 2) {
-      throw new BadRequestException('الملفات ذات الامتدادات المتعددة غير مسموحة');
+    try {
+      // Reject double extensions explicitly (e.g. invoice.pdf.html).
+      if (file.originalname.split('.').length > 2) {
+        throw new BadRequestException('الملفات ذات الامتدادات المتعددة غير مسموحة');
+      }
+      // Magic-byte check: declared mimetype/extension are client input.
+      // An HTML payload renamed .png must never be stored (and later
+      // served) as an image.
+      const handle = await fs.promises.open(file.path, 'r');
+      const head = Buffer.alloc(16);
+      try {
+        await handle.read(head, 0, 16, 0);
+      } finally {
+        await handle.close();
+      }
+      const kind = sniffAttachmentKind(head);
+      if (!kind) {
+        throw new BadRequestException('نوع الملف غير مسموح به');
+      }
+      const declaredExt = extname(file.originalname).toLowerCase();
+      const kindExt = ATTACHMENT_KIND_EXTENSION[kind];
+      if (declaredExt !== kindExt && !(kind === 'jpeg' && declaredExt === '.jpeg')) {
+        throw new BadRequestException('نوع الملف غير مسموح به');
+      }
+      const finalName = `${file.filename}${kindExt}`;
+      await fs.promises.rename(file.path, join(file.destination, finalName));
+      return {
+        fileName: file.originalname,
+        fileUrl: finalName,
+        fileSize: file.size,
+        fileType: ATTACHMENT_KIND_MIME[kind],
+      };
+    } catch (err) {
+      // A rejected attachment leaves no orphan on disk.
+      await discardUploadedFile(file);
+      throw err;
     }
-    const ext = extname(file.originalname).toLowerCase();
-    const dangerous = ['.exe', '.bat', '.cmd', '.ps1', '.js', '.html', '.svg', '.zip', '.rar'];
-    if (dangerous.includes(ext)) {
-      throw new BadRequestException('نوع الملف غير مسموح به');
-    }
-
-    return {
-      fileName: file.originalname,
-      fileUrl: file.filename,
-      fileSize: file.size,
-      fileType: file.mimetype,
-    };
   }
 
   @Get([

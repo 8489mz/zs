@@ -51,7 +51,9 @@ export function ChinaProformasTab() {
   // number — keyed by the tenant-local business day — read 261109.
   const [piDate, setPiDate] = useState(todayLocalDateKey());
   const [currency, setCurrency] = useState('USD');
-  const [exchangeRateContract, setExchangeRateContract] = useState<number>(50);
+  // No invented contract rate: the field starts empty and save is
+  // blocked until the merchant types the real agreed rate.
+  const [exchangeRateContract, setExchangeRateContract] = useState<number | ''>('');
   const [totalAmountForeign, setTotalAmountForeign] = useState<number>(0);
   const [incoterm, setIncoterm] = useState('FOB');
   const [deliveryPort, setDeliveryPort] = useState('Qingdao / Alexandria');
@@ -168,6 +170,10 @@ export function ChinaProformasTab() {
       toast.error('رقم الفاتورة المبدئية PI مطلوب');
       return;
     }
+    if (currency.toUpperCase() !== 'EGP' && !(Number(exchangeRateContract) > 0)) {
+      toast.error('سعر صرف التعاقد مطلوب: اكتب سعر الصرف المتفق عليه في العقد قبل الحفظ، فلن يُحفظ بسعر افتراضي.');
+      return;
+    }
     // I1-P1: every entered line must link to a real inventory item
     // before the PI is saved. There is no PI-edit screen (no frontend
     // update mutation), so an unlinked line saved here could never be
@@ -204,7 +210,7 @@ export function ChinaProformasTab() {
         piNumber: piNumber.trim(),
         piDate,
         currency,
-        exchangeRateContract: Number(exchangeRateContract) || 50,
+        exchangeRateContract: currency.toUpperCase() === 'EGP' ? undefined : Number(exchangeRateContract),
         totalAmountForeign: finalTotal,
         incoterm,
         deliveryPort: deliveryPort || undefined,
@@ -512,8 +518,8 @@ export function ChinaProformasTab() {
                 className="input"
                 style={{ width: '100%', padding: '6px 8px', fontSize: 12.5 }}
                 value={exchangeRateContract}
-                onChange={(e) => setExchangeRateContract(Number(e.target.value))}
-                required
+                onChange={(e) => setExchangeRateContract(e.target.value === '' ? '' : Number(e.target.value))}
+                placeholder="سعر الصرف المتفق عليه في العقد"
               />
             </div>
 

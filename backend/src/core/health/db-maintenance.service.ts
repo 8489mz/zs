@@ -6,6 +6,7 @@ import {
   IDEMPOTENCY_MAX_RESPONSE_PAYLOAD_BYTES,
   IDEMPOTENCY_PRUNE_RETENTION_DAYS,
 } from '../idempotency/idempotency.service';
+import { MARKETPLACE_WEBHOOK_PURGE_BATCH, MARKETPLACE_WEBHOOK_RETENTION_DAYS } from '../../config/http-limits';
 
 /**
  * Automatic database maintenance service.
@@ -95,6 +96,38 @@ export class DatabaseMaintenanceService implements OnApplicationBootstrap, OnMod
    * Fast, non-blocking cleanup of stale temporary rows (sessions, rate limits, old executions).
    * Runs in milliseconds and does not lock tables or perform heavy I/O.
    */
+  /**
+   * Delete one bounded batch of expired terminal marketplace webhook
+   * events. Mirrors marketplaceWebhookRetentionEligible in the engine:
+   * processed >90d since processed_at, rejected >90d since
+   * received_at; pending/unresolved are never touched.
+   */
+  async purgeMarketplaceWebhookEvents(now: Date = new Date()): Promise<number> {
+    const cutoff = new Date(now.getTime() - MARKETPLACE_WEBHOOK_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    const eligible = await this.db
+      .selectFrom('marketplace_webhook_events')
+      .select('id')
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('status', '=', 'processed'), eb('processed_at', 'is not', null), eb('processed_at', '<', cutoff)]),
+          eb.and([eb('status', '=', 'rejected'), eb('received_at', '<', cutoff)]),
+        ]),
+      )
+      .orderBy('id', 'asc')
+      .limit(MARKETPLACE_WEBHOOK_PURGE_BATCH)
+      .execute();
+    if (!eligible.length) return 0;
+    const res = await this.db
+      .deleteFrom('marketplace_webhook_events')
+      .where(
+        'id',
+        'in',
+        eligible.map((r) => r.id),
+      )
+      .executeTakeFirst();
+    return Number(res.numDeletedRows || 0);
+  }
+
   async runFastCleanup(): Promise<Record<string, unknown>> {
     const startTime = Date.now();
     const results: Record<string, unknown> = {};
@@ -107,6 +140,17 @@ export class DatabaseMaintenanceService implements OnApplicationBootstrap, OnMod
       if (count > 0) this.logger.log(`Cleaned ${count} expired sessions.`);
     } catch (err) {
       this.logger.warn('Failed to cleanup expired sessions', err);
+    }
+
+    // 1b. Marketplace webhook retention: terminal rows only
+    // ('processed'/'rejected' past the retention window), bounded
+    // batch. 'pending'/'unresolved' evidence is never auto-deleted.
+    try {
+      const purged = await this.purgeMarketplaceWebhookEvents();
+      results.marketplaceWebhookEventsPurged = purged;
+      if (purged > 0) this.logger.log(`Purged ${purged} expired marketplace webhook events.`);
+    } catch (err) {
+      this.logger.warn('Failed to purge marketplace webhook events', err);
     }
 
     // 2. Cleanup old operation_executions (completed more than N days ago)

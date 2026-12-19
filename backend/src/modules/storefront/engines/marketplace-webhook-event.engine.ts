@@ -22,6 +22,7 @@
  * `webhook-order-resolution.engine.ts`.
  */
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { MARKETPLACE_WEBHOOK_RETENTION_DAYS } from '../../../config/http-limits';
 
 /** Stable JSON: object keys sorted recursively, so key order in the
  *  delivered payload cannot change the dedup key. Mirrors JSON.stringify
@@ -192,4 +193,30 @@ export function verifyMarketplaceWebhookSignature(args: {
   const actual = Buffer.from(supplied, 'hex');
   if (expected.length !== actual.length) return false;
   return timingSafeEqual(expected, actual);
+}
+
+/**
+ * Retention policy for stored marketplace webhook events (Core Pack 1,
+ * axis 5). Rows are evidence until processed: 'pending' and
+ * 'unresolved' are NEVER auto-deleted (an unprocessed order
+ * notification must not age out silently). Only terminal rows expire:
+ * 'processed' 90 days after processing, 'rejected' (proven forgery /
+ * unusable) 90 days after receipt. Deletion runs in bounded batches
+ * from DatabaseMaintenanceService so a backlog never becomes one
+ * giant DELETE.
+ */
+
+export function marketplaceWebhookRetentionEligible(
+  row: { status: string; receivedAt: Date; processedAt: Date | null },
+  now: Date,
+  retentionDays: number = MARKETPLACE_WEBHOOK_RETENTION_DAYS,
+): boolean {
+  const cutoff = now.getTime() - retentionDays * 24 * 60 * 60 * 1000;
+  if (row.status === 'processed') {
+    return row.processedAt !== null && row.processedAt.getTime() < cutoff;
+  }
+  if (row.status === 'rejected') {
+    return row.receivedAt.getTime() < cutoff;
+  }
+  return false;
 }

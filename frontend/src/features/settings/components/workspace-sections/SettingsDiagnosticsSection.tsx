@@ -6,6 +6,7 @@ import { settingsApi } from '@/features/settings/api/settings.api';
 import { SummaryList, downloadSummaryCsv, printSummaryList } from '@/features/settings/components/SettingsWorkspacePrimitives';
 
 import { systemAlert } from '@/shared/components/system-alert';
+import { getElectronSessionFallback } from '@/lib/http';
 
 interface SettingsDiagnosticsSectionProps {
   diagnosticsQuery: { isLoading: boolean; isError: boolean; error?: unknown };
@@ -67,9 +68,7 @@ export function SettingsDiagnosticsSection({
     setIsDownloadingBundle(true);
     try {
       const headers = new Headers();
-      const localSessionId = typeof window !== 'undefined'
-        ? window.localStorage.getItem('zs.localSessionId') || window.sessionStorage.getItem('zs.localSessionId')
-        : null;
+      const localSessionId = getElectronSessionFallback();
       if (localSessionId) headers.set('x-session-id', localSessionId);
 
       const response = await fetch(settingsApi.supportBundleDownloadUrl(), {

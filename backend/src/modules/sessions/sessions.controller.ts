@@ -34,8 +34,13 @@ import { MfaService } from './mfa.service';
 import { DisableMfaDto, MfaCodeDto, MfaLoginDto } from './dto/mfa.dto';
 import { resolveClientIp } from '../../common/middleware/storefront-public-rate-limit.middleware';
 import { createCsrfToken } from '../../core/auth/utils/csrf-token';
-import { isLocalAuthCookieHost, clearKnownAuthCookies } from '../../core/auth/utils/auth-cookie-cleanup';
+import {
+  isLocalAuthCookieHost,
+  clearKnownAuthCookies,
+  IMPERSONATION_RETURN_COOKIE,
+} from '../../core/auth/utils/auth-cookie-cleanup';
 import { ActivationService } from '../activation/activation.service';
+import { isDesktopRuntimeMode } from '../../config/app-mode';
 
 @Controller(['api/auth', 'api/v1/auth'])
 export class SessionsController {
@@ -123,7 +128,16 @@ export class SessionsController {
     return this.configService.get<string>('SESSION_CSRF_COOKIE_NAME')?.trim() || 'csrf_token';
   }
 
-  private allowLocalSessionHeaderFallback(): boolean {
+  /** Session id in JSON is an Electron-only fallback (file:// renderer,
+   * cross-origin loopback/LAN API, cookie cannot ride). Cloud/web/PWA get
+   * the HttpOnly cookie alone; page JS never sees a session id. */
+  private exposeSessionIdInBody(): boolean {
+    const appMode =
+      this.configService.get<string>('app.mode') ||
+      this.configService.get<string>('APP_MODE') ||
+      process.env.APP_MODE ||
+      'CLOUD_SAAS';
+    if (!isDesktopRuntimeMode(appMode)) return false;
     if (String(this.configService.get('ALLOW_SESSION_ID_HEADER')).toLowerCase() === 'false') return false;
     return true;
   }
@@ -214,7 +228,7 @@ export class SessionsController {
     return {
       ok: true,
       ...(await this.sessionService.buildLoginPayload(result.auth)),
-      sessionId: result.sessionId,
+      ...(this.exposeSessionIdInBody() ? { sessionId: result.sessionId } : {}),
       expiresAt: result.expiresAt.toISOString(),
     };
   }
@@ -330,6 +344,15 @@ export class SessionsController {
     }
 
     this.clearAuthCookies(res, req);
+    // A stale impersonation return cookie must not survive logout.
+    for (const path of ['/api/saas-admin', '/api/v1/saas-admin']) {
+      res.clearCookie(IMPERSONATION_RETURN_COOKIE, {
+        httpOnly: true,
+        sameSite: this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax',
+        secure: this.configService.get<boolean>('SESSION_COOKIE_SECURE') === true,
+        path,
+      });
+    }
 
     if (req.authContext) {
       await this.auditService.log('تسجيل خروج', `تم تسجيل خروج المستخدم ${req.authContext.username}`, req.authContext);

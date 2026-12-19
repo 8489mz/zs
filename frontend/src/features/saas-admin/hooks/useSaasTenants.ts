@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/auth-store';
 import { getFriendlyApiErrorMessage } from '@/lib/api-error-message';
-import { ApiError, setLocalSessionFallback } from '@/lib/http';
+import { ApiError, clearLocalSessionFallback } from '@/lib/http';
 import { resetAuthenticatedClient } from '@/lib/query-client-session';
 import { isPlatformAdmin } from '@/app/router/access';
 import { saasAdminApi, SaasTenantRow } from '@/features/saas-admin/api/saas-admin.api';
@@ -208,13 +208,11 @@ export function useSaasTenants() {
 
   const impersonateMutation = useMutation({
     mutationFn: (tenantId: string) => saasAdminApi.impersonateTenant(tenantId),
-    onSuccess: async (res) => {
-      if (res?.originalSessionId) {
-        window.localStorage.setItem('zs.impersonationOriginalSession', res.originalSessionId);
-      }
-      if (res?.sessionId) {
-        setLocalSessionFallback(res.sessionId);
-      }
+    onSuccess: async () => {
+      // Session ids arrive only as HttpOnly cookies (auth + return). Purge
+      // any legacy stored ids so the header fallback can never resurrect
+      // the platform session on web/PWA.
+      clearLocalSessionFallback();
       await resetAuthenticatedClient(queryClient, clearSession);
       window.location.href = '/';
     },

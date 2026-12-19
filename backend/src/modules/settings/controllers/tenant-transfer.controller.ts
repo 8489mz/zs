@@ -3,8 +3,6 @@ import {
   Body,
   Controller,
   Get,
-  MaxFileSizeValidator,
-  ParseFilePipe,
   Post,
   Req,
   Res,
@@ -13,7 +11,12 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  boundedFileInterceptor,
+  PACKAGE_UPLOAD_EXTENSIONS,
+  PACKAGE_UPLOAD_MAX_BYTES,
+  withUploadedFileBuffer,
+} from '../../../core/uploads/bounded-upload';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { AdminRoleGuard } from '../../../core/auth/guards/admin-role.guard';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
@@ -41,29 +44,27 @@ export class TenantTransferController {
   }
 
   @Post('import')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    boundedFileInterceptor('file', { maxBytes: PACKAGE_UPLOAD_MAX_BYTES, extensions: PACKAGE_UPLOAD_EXTENSIONS }),
+  )
   async import(
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [new MaxFileSizeValidator({ maxSize: 500 * 1024 * 1024 })],
-        fileIsRequired: true,
-      }),
-    )
-    file: Express.Multer.File,
+    @UploadedFile() file: Express.Multer.File,
     @Body() body: Record<string, unknown>,
     @Req() req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
-    if (!file?.buffer?.length) throw new BadRequestException('No file uploaded');
+    if (!file?.size) throw new BadRequestException('No file uploaded');
     const strategy =
       body?.strategy === 'auto' || body?.strategy === 'preserve' || body?.strategy === 'remap'
         ? body.strategy
         : undefined;
-    return this.transfer.importForActor(req.authContext!, file.buffer, {
-      confirmation: typeof body?.confirmation === 'string' ? body.confirmation : undefined,
-      passphrase: typeof body?.passphrase === 'string' ? body.passphrase : undefined,
-      pick: typeof body?.pick === 'string' ? body.pick : undefined,
-      strategy,
-    });
+    return withUploadedFileBuffer(file, (buffer) =>
+      this.transfer.importForActor(req.authContext!, buffer, {
+        confirmation: typeof body?.confirmation === 'string' ? body.confirmation : undefined,
+        passphrase: typeof body?.passphrase === 'string' ? body.passphrase : undefined,
+        pick: typeof body?.pick === 'string' ? body.pick : undefined,
+        strategy,
+      }),
+    );
   }
 
   @Post('export')
@@ -84,24 +85,22 @@ export class TenantTransferController {
   }
 
   @Post('preview')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    boundedFileInterceptor('file', { maxBytes: PACKAGE_UPLOAD_MAX_BYTES, extensions: PACKAGE_UPLOAD_EXTENSIONS }),
+  )
   async preview(
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [new MaxFileSizeValidator({ maxSize: 500 * 1024 * 1024 })],
-        fileIsRequired: true,
-      }),
-    )
-    file: Express.Multer.File,
+    @UploadedFile() file: Express.Multer.File,
     @Body() body: PreviewPkgDto,
     @Req() req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
-    if (!file?.buffer?.length) throw new BadRequestException('No file uploaded');
-    const preview = await this.transfer.previewForActor(req.authContext!, file.buffer, {
-      passphrase: body?.passphrase,
-      pick: body?.pick,
-      strategy: body?.strategy,
-    });
+    if (!file?.size) throw new BadRequestException('No file uploaded');
+    const preview = await withUploadedFileBuffer(file, (buffer) =>
+      this.transfer.previewForActor(req.authContext!, buffer, {
+        passphrase: body?.passphrase,
+        pick: body?.pick,
+        strategy: body?.strategy,
+      }),
+    );
     return { ok: true, preview };
   }
 }

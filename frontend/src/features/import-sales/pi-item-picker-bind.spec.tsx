@@ -240,14 +240,40 @@ describe('I8-A: the real PI dialog binds the item and saves it linked', () => {
       target: { value: 'PI-TEST-0001' },
     });
     fireEvent.change(within(dialog).getByPlaceholderText('سعر الوحدة ($)'), { target: { value: '10' } });
+    // Core Pack 1 axis 6: no invented contract rate — the merchant
+    // types the real agreed rate and it is saved exactly as typed.
+    fireEvent.change(within(dialog).getByPlaceholderText('سعر الصرف المتفق عليه في العقد'), {
+      target: { value: '47.25' },
+    });
     await user.click(within(dialog).getByText('حفظ الفاتورة المبدئية'));
 
     expect(createMutate).toHaveBeenCalledTimes(1);
+    expect(createMutate.mock.calls[0][0].exchangeRateContract).toBe(47.25);
     const dto = createMutate.mock.calls[0][0];
     expect(dto.items).toHaveLength(1);
     expect(dto.items[0].productId).toBe(7);
     expect(dto.items[0].productName).toBe('اختبار صنف استيراد 001');
     expect(toastMock.success).toHaveBeenCalledWith('تم تسجيل الفاتورة المبدئية (PI) بنجاح');
+  });
+
+  it('save without a contract rate is blocked, never defaulted to 50', async () => {
+    const createMutate = vi.fn().mockResolvedValue({});
+    useCreateProformaInvoiceMutationMock.mockReturnValue(mutationResult({ mutateAsync: createMutate }));
+    const { user, dialog, picker } = await openPiDialog();
+
+    await user.click(picker);
+    await user.type(picker, 'اختبار');
+    await user.click(screen.getByRole('button', { name: /اختبار صنف استيراد 001/ }));
+    const supplierSelect = within(dialog).getByDisplayValue('-- اختر المصنع / المورد الدولي --') as HTMLSelectElement;
+    fireEvent.change(supplierSelect, { target: { value: '1' } });
+    fireEvent.change(within(dialog).getByPlaceholderText('مثال: PI-261023-0001'), {
+      target: { value: 'PI-TEST-0002' },
+    });
+    fireEvent.change(within(dialog).getByPlaceholderText('سعر الوحدة ($)'), { target: { value: '10' } });
+    await user.click(within(dialog).getByText('حفظ الفاتورة المبدئية'));
+
+    expect(createMutate).not.toHaveBeenCalled();
+    expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining('سعر صرف التعاقد مطلوب'));
   });
 
   it('keyboard selection binds the line in the real PI dialog', async () => {
