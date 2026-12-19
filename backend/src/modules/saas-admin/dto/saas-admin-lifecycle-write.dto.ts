@@ -5,13 +5,12 @@
  * - DeleteTenantDto / WipeTenantDataDto: superAdminPassword is REQUIRED
  *   and NON-EMPTY (the service verifies it in production; the frontend
  *   always sends it).
- * - ExitImpersonationDto: originalSessionId is REQUIRED and NON-EMPTY
- *   (the service throws BadRequest when it is missing/blank; the
- *   frontend always sends it).
+ * - ExitImpersonationDto: intentionally EMPTY. The platform session to
+ *   return to travels only in the HttpOnly return cookie; a body carrying
+ *   an originalSessionId is rejected by the whitelist pipe.
  * - SeedTenantDemoDto: ALL fields optional (activityType defaults to
  *   'supermarket'; no whitelist found).
  */
-import { Transform } from 'class-transformer';
 import { IsBoolean, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class DeleteTenantDto {
@@ -21,11 +20,7 @@ export class DeleteTenantDto {
 }
 
 export class ExitImpersonationDto {
-  // The service trims and throws on a blank id, so the pipe trims too.
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString()
-  @IsNotEmpty()
-  originalSessionId!: string;
+  // No fields by design: exit reads the HttpOnly return cookie only.
 }
 
 export class SeedTenantDemoDto {

@@ -3,7 +3,7 @@ import { ContractingService } from '../contracting.service';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
 import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
-import { AllowAuthenticated } from '../../../core/auth/decorators/permissions.decorator';
+import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
 import type { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import type {
   CreateSubcontractorDto,
@@ -19,10 +19,17 @@ import type {
   UpdateMasterPriceItemDto,
 } from '../dto/contracting.dto';
 
+// Core Pack 1 (route-permission lock): NO class-level
+// @AllowAuthenticated here. Every route carries its own
+// @RequirePermissions/@RequireAnyPermission using the existing
+// vertical keys; financial/posting/payment/retention/PIN routes
+// additionally require the strongest existing key for the act
+// ('accounting' for books, 'canManageSettings' for credentials/PIN,
+// 'canDelete' for destructive deletes, 'canViewProfit' for profit
+// reads). Pinned by test/critical/route-permission-guard.spec.ts.
 @Controller(['contracting', 'api/contracting', 'api/v1/contracting'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 @RequireFeature('contracting')
-@AllowAuthenticated()
 export class ContractingFieldController {
   constructor(private readonly contractingService: ContractingService) {}
 
@@ -30,6 +37,7 @@ export class ContractingFieldController {
   // 5.1 Subcontractors Master Directory & Financial Ledger
   // --------------------------------------------------------------------------
 
+  @RequirePermissions('contractingSubcontractors')
   @Get('subcontractors')
   async getSubcontractors(
     @Query('search') search?: string,
@@ -40,26 +48,31 @@ export class ContractingFieldController {
     return this.contractingService.getSubcontractors(req!.authContext!, { search, tradeSpecialty, status });
   }
 
+  @RequirePermissions('contractingSubcontractors')
   @Get('subcontractors/:id')
   async getSubcontractorById(@Param('id') id: string, @Req() req: RequestWithAuth) {
     return this.contractingService.getSubcontractorById(req.authContext!, Number(id));
   }
 
+  @RequirePermissions('contractingSubcontractors')
   @Post('subcontractors')
   async createSubcontractor(@Body() dto: CreateSubcontractorDto, @Req() req: RequestWithAuth) {
     return this.contractingService.createSubcontractor(req.authContext!, dto);
   }
 
+  @RequirePermissions('contractingSubcontractors')
   @Put('subcontractors/:id')
   async updateSubcontractor(@Param('id') id: string, @Body() dto: UpdateSubcontractorDto, @Req() req: RequestWithAuth) {
     return this.contractingService.updateSubcontractor(req.authContext!, Number(id), dto);
   }
 
+  @RequirePermissions('contractingSubcontractors', 'canDelete')
   @Delete('subcontractors/:id')
   async deleteSubcontractor(@Param('id') id: string, @Req() req: RequestWithAuth) {
     return this.contractingService.deleteSubcontractor(req.authContext!, Number(id));
   }
 
+  @RequirePermissions('contractingSubcontractors', 'accounting')
   @Get('subcontractors/:id/ledger')
   async getSubcontractorLedger(
     @Param('id') id: string,
@@ -75,6 +88,7 @@ export class ContractingFieldController {
     });
   }
 
+  @RequirePermissions('contractingSubcontractors', 'accounting')
   @Post('subcontractors/payments')
   async createSubcontractorPayment(@Body() dto: CreateSubcontractorPaymentDto, @Req() req: RequestWithAuth) {
     return this.contractingService.createSubcontractorPayment(req.authContext!, dto);
@@ -84,11 +98,13 @@ export class ContractingFieldController {
   // 6. Site Daily Logs
   // --------------------------------------------------------------------------
 
+  @RequirePermissions('contractingDailyLogs')
   @Get('projects/:projectId/daily-logs')
   async getDailyLogs(@Param('projectId') projectId: string, @Req() req: RequestWithAuth) {
     return this.contractingService.getDailyLogs(req.authContext!, projectId);
   }
 
+  @RequirePermissions('contractingDailyLogs')
   @Post('projects/:projectId/daily-logs')
   async createDailyLog(
     @Param('projectId') projectId: string,
@@ -102,16 +118,19 @@ export class ContractingFieldController {
   // 7. RFIs (Technical Office)
   // --------------------------------------------------------------------------
 
+  @RequirePermissions('contractingProjects')
   @Get('projects/:projectId/rfis')
   async getRfiList(@Param('projectId') projectId: string, @Req() req: RequestWithAuth) {
     return this.contractingService.getRfiList(req.authContext!, projectId);
   }
 
+  @RequirePermissions('contractingProjects')
   @Post('projects/:projectId/rfis')
   async createRfi(@Param('projectId') projectId: string, @Body() dto: CreateRfiDto, @Req() req: RequestWithAuth) {
     return this.contractingService.createRfi(req.authContext!, projectId, dto);
   }
 
+  @RequirePermissions('contractingProjects')
   @Put('rfis/:id/answer')
   async answerRfi(@Param('id') id: string, @Body() dto: AnswerRfiDto, @Req() req: RequestWithAuth) {
     return this.contractingService.answerRfi(req.authContext!, id, dto);
@@ -121,11 +140,13 @@ export class ContractingFieldController {
   // 9. Schedule Tasks (Gantt & WBS)
   // --------------------------------------------------------------------------
 
+  @RequirePermissions('contractingProjects')
   @Get('projects/:projectId/tasks')
   async getScheduleTasks(@Param('projectId') projectId: string, @Req() req: RequestWithAuth) {
     return this.contractingService.getScheduleTasks(req.authContext!, projectId);
   }
 
+  @RequirePermissions('contractingProjects')
   @Post('projects/:projectId/tasks')
   async createScheduleTask(
     @Param('projectId') projectId: string,
@@ -135,16 +156,19 @@ export class ContractingFieldController {
     return this.contractingService.createScheduleTask(req.authContext!, projectId, dto);
   }
 
+  @RequirePermissions('contractingProjects')
   @Put('tasks/:id')
   async updateScheduleTask(@Param('id') id: string, @Body() dto: UpdateScheduleTaskDto, @Req() req: RequestWithAuth) {
     return this.contractingService.updateScheduleTask(req.authContext!, id, dto);
   }
 
+  @RequirePermissions('contractingProjects', 'canDelete')
   @Delete('tasks/:id')
   async deleteScheduleTask(@Param('id') id: string, @Req() req: RequestWithAuth) {
     return this.contractingService.deleteScheduleTask(req.authContext!, id);
   }
 
+  @RequirePermissions('contractingProjects')
   @Get('projects/:projectId/resource-loading')
   async getResourceLoadingHistogram(@Param('projectId') projectId: string, @Req() req: RequestWithAuth) {
     return this.contractingService.getResourceLoadingHistogram(req.authContext!, projectId);
@@ -154,11 +178,13 @@ export class ContractingFieldController {
   // 10. Material Requisitions
   // --------------------------------------------------------------------------
 
+  @RequirePermissions('contractingProjects')
   @Get('projects/:projectId/material-requisitions')
   async getMaterialRequisitions(@Param('projectId') projectId: string, @Req() req: RequestWithAuth) {
     return this.contractingService.getMaterialRequisitions(req.authContext!, projectId);
   }
 
+  @RequirePermissions('contractingProjects')
   @Post('projects/:projectId/material-requisitions')
   async createMaterialRequisition(
     @Param('projectId') projectId: string,
@@ -168,6 +194,7 @@ export class ContractingFieldController {
     return this.contractingService.createMaterialRequisition(req.authContext!, projectId, dto);
   }
 
+  @RequirePermissions('contractingProjects', 'canDelete')
   @Delete('material-requisitions/:id')
   async deleteMaterialRequisition(@Param('id') id: string, @Req() req: RequestWithAuth) {
     return this.contractingService.deleteMaterialRequisition(req.authContext!, id);
@@ -177,6 +204,7 @@ export class ContractingFieldController {
   // 11. Master Price List
   // --------------------------------------------------------------------------
 
+  @RequirePermissions('contractingBoq')
   @Get('price-list')
   async getMasterPriceList(
     @Query('itemType') itemType: string,
@@ -187,11 +215,13 @@ export class ContractingFieldController {
     return this.contractingService.getMasterPriceList(req.authContext!, { itemType, category, search });
   }
 
+  @RequirePermissions('contractingBoq')
   @Post('price-list')
   async createMasterPriceItem(@Body() dto: CreateMasterPriceItemDto, @Req() req: RequestWithAuth) {
     return this.contractingService.createMasterPriceItem(req.authContext!, dto);
   }
 
+  @RequirePermissions('contractingBoq')
   @Put('price-list/:id')
   async updateMasterPriceItem(
     @Param('id') id: string,
@@ -201,6 +231,7 @@ export class ContractingFieldController {
     return this.contractingService.updateMasterPriceItem(req.authContext!, id, dto);
   }
 
+  @RequirePermissions('contractingBoq', 'canDelete')
   @Delete('price-list/:id')
   async deleteMasterPriceItem(@Param('id') id: string, @Req() req: RequestWithAuth) {
     return this.contractingService.deleteMasterPriceItem(req.authContext!, id);

@@ -42,13 +42,17 @@ on:
       - main
 
 concurrency:
-  # Superseded runs are cancelled, INCLUDING on main: only the newest head
-  # is worth proving. Safe because change detection diffs each side against
-  # its last GREEN commit, so a cancelled commit's changes are re-tested by
-  # the next run instead of being silently dropped. (Deploy is separate:
-  # deploy-oracle.yml keeps cancel-in-progress: false.)
+  # A run IN PROGRESS on main is never cancelled (Core Pack 1 Axis 4):
+  # main is the deployable line, so every started main run finishes and
+  # proves or refutes its exact SHA. Superseded branch/PR runs may still
+  # cancel. The group is unchanged, so main runs still serialise FIFO;
+  # GitHub keeps at most one pending run per group, so a third rapid push
+  # can supersede the still-pending second run — per-side last-green
+  # change detection then re-tests that commit's changes in the next run
+  # instead of dropping them. (Deploy is separate: deploy-oracle.yml
+  # keeps cancel-in-progress: false.)
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   changes:

@@ -10,7 +10,7 @@ import {
 } from '@/shared/components/TenantPackagePreviewSummary';
 import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
-import { ApiError } from '@/lib/http';
+import { ApiError, getElectronSessionFallback } from '@/lib/http';
 import { triggerDownload } from '@/lib/browser';
 import {
   settingsApi,
@@ -29,10 +29,7 @@ const CONFIRMATION = 'IMPORT TENANT';
 
 async function fetchPackageBlob(passphrase?: string): Promise<{ blob: Blob; fileName: string }> {
   const headers = new Headers();
-  const localSessionId =
-    typeof window !== 'undefined'
-      ? window.localStorage.getItem('zs.localSessionId') || window.sessionStorage.getItem('zs.localSessionId')
-      : null;
+  const localSessionId = getElectronSessionFallback();
   if (localSessionId) headers.set('x-session-id', localSessionId);
 
   const trimmedPass = (passphrase || '').trim();

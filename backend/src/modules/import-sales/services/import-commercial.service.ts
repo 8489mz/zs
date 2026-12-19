@@ -20,31 +20,16 @@ import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { resolveFxRate } from '../../accounting/fx-rate-resolution';
 import { isPaymentMethod } from '../engines/import-payment-method.engine';
+import { assertContractExchangeRate } from '../engines/import-contract-rate.engine';
 import { isSoloAdminOverride } from '../../../common/utils/manager-approval';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 
 /**
- * ImportCommercialService — slice S7 of the import-sales split.
- * Pure move of 19 methods from ImportSalesService (quotations 3,
- * samples 3, conversion/proforma/PO 7, documents 2, approvals 3,
- * listProjectProfitAttribution). No behavior change: the bodies are
- * byte-identical; the facade keeps thin delegates with the same names
- * and signatures. All 19 methods are public — no visibility change.
- * Cross-slice dep: listProjectProfitAttribution calls
- * generatePeriodProfitReport, bound from the facade delegate into
- * S6's profit-report slice (never a direct slice import).
- * FX: createQuotation holds the live-or-supplied-rate site
- * (resolveFxRate, 2 occurrences — the only FX sites S7 moves; no
- * hardcoded rates anywhere). The guard's FX pin stays a lower bound
- * (>= 1) on the facade, so no guard FX change is needed.
- * Clock: expiry/date sites travel verbatim (resolveBusinessDateKey
- * tenant day; server instants as evidence). The clock-b4 §D
- * quotation-expiry pin follows selectQuotation into this file — the
- * spec repoint travels with this patch (same S2 §C precedent).
- * INV comment ids travel with the bodies (behavior specs only).
- * No posting methods in this slice — no posting-service dep, no
- * fallback expression. listApprovalRequests is S7's own method; S8
- * binds it later via the facade delegate.
+ * ImportCommercialService — slice S7 of the import-sales split
+ * (quotations, samples, conversion/proforma/PO, documents,
+ * approvals, profit attribution). The facade keeps thin delegates
+ * with the same names and signatures; cross-slice profit reporting
+ * is bound from the facade, never a direct slice import.
  */
 
 export interface ImportCommercialDeps {
@@ -504,6 +489,7 @@ export class ImportCommercialService {
         throw new BadRequestException('نسبة الدفعة المقدمة والرصيد يجب أن تكونا موجبتين ومجموعهما 100.');
       }
     }
+    assertContractExchangeRate(dto.currency, dto.exchangeRateContract);
     return await this.db
       .insertInto('import_proforma_invoices')
       .values({
@@ -588,6 +574,12 @@ export class ImportCommercialService {
           `رقم الفاتورة المبدئية ${dto.piNumber} مستخدم بالفعل في هذه المنشأة. [IMPORT_PROFORMA_DUPLICATE_NUMBER]`,
         );
       }
+    }
+    if (dto.exchangeRateContract !== undefined || dto.currency !== undefined) {
+      assertContractExchangeRate(
+        dto.currency || current.currency,
+        dto.exchangeRateContract !== undefined ? dto.exchangeRateContract : current.exchange_rate_contract,
+      );
     }
     const updates: any = {};
     if (dto.piNumber) updates.pi_number = dto.piNumber;

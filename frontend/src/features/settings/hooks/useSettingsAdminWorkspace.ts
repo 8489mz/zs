@@ -6,6 +6,7 @@ import { useSettingsRouteState } from '@/features/settings/hooks/useSettingsRout
 import { type BackupSnapshotRecord, settingsApi } from '@/features/settings/api/settings.api';
 import { downloadJsonFile, triggerDownload } from '@/lib/browser';
 import { useAuthStore } from '@/stores/auth-store';
+import { getElectronSessionFallback } from '@/lib/http';
 
 const arabicMap: Record<string, string> = {
   'ا': 'a', 'أ': 'a', 'إ': 'e', 'آ': 'a',
@@ -46,9 +47,7 @@ function withRestoreConfirmation(payload: unknown): Record<string, unknown> {
 
 async function fetchBackupBlob() {
   const headers = new Headers();
-  const localSessionId = typeof window !== 'undefined'
-    ? window.localStorage.getItem('zs.localSessionId') || window.sessionStorage.getItem('zs.localSessionId')
-    : null;
+  const localSessionId = getElectronSessionFallback();
   if (localSessionId) headers.set('x-session-id', localSessionId);
 
   const response = await fetch(settingsApi.backupDownloadUrl(), { credentials: 'include', headers });
@@ -164,9 +163,7 @@ export function useSettingsAdminWorkspace(currentSection: AdminWorkspaceSection 
     setBackupMessageKind('success');
     try {
       const headers = new Headers();
-      const localSessionId = typeof window !== 'undefined'
-        ? window.localStorage.getItem('zs.localSessionId') || window.sessionStorage.getItem('zs.localSessionId')
-        : null;
+      const localSessionId = getElectronSessionFallback();
       if (localSessionId) headers.set('x-session-id', localSessionId);
 
       const response = await fetch(settingsApi.supportBundleDownloadUrl(), {

@@ -26,5 +26,5 @@
 - **Outbound (6):** `accounting` (69), `approvals` (2), `delivery-reps` (1), `inventory` (1), `sales` (1), `settings` (2)
 - **Inbound (1):** `pharmacy` (3)
 
-## Linked Critical Tests (54)
-- `accounting-commercial-posting.spec.ts`, `api-versioning.spec.ts`, `business-date-sales-ops.spec.ts`, `canonical-rounding.spec.ts`, `category-1a-money-dates.spec.ts`, `clock-b4-low-date-bounds.spec.ts`, `clock-p6-client-date-bounds.spec.ts`, `customer-payment-job-ownership.spec.ts`, `d6c-misc-book-digits.spec.ts`, `dto-purchases-inventory.spec.ts`, `grn-explicit-location.spec.ts`, `grn-freight-allocation.spec.ts` *(+42 more)*
+## Linked Critical Tests (55)
+- `accounting-commercial-posting.spec.ts`, `api-versioning.spec.ts`, `bounded-upload-webhook-retention.spec.ts`, `business-date-sales-ops.spec.ts`, `canonical-rounding.spec.ts`, `category-1a-money-dates.spec.ts`, `clock-b4-low-date-bounds.spec.ts`, `clock-p6-client-date-bounds.spec.ts`, `customer-payment-job-ownership.spec.ts`, `d6c-misc-book-digits.spec.ts`, `dto-purchases-inventory.spec.ts`, `grn-explicit-location.spec.ts` *(+43 more)*

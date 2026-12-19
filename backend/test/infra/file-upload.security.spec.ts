@@ -3,6 +3,17 @@ import { PurchasesController } from '../../src/modules/purchases/purchases.contr
 import { PurchasesService } from '../../src/modules/purchases/purchases.service';
 import { SupplierPaymentSchedulesService } from '../../src/modules/purchases/services/supplier-payment-schedules.service';
 import { BadRequestException } from '@nestjs/common';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+function tempUpload(originalname: string, content: Buffer, mimetype: string): any {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zs-attach-spec-'));
+  const filename = 'random-uuid';
+  const filePath = path.join(dir, filename);
+  fs.writeFileSync(filePath, content);
+  return { originalname, size: content.length, mimetype, filename, destination: dir, path: filePath };
+}
 
 async function run(): Promise<void> {
   const service = {
@@ -12,34 +23,21 @@ async function run(): Promise<void> {
   const controller = new PurchasesController(service, {} as unknown as SupplierPaymentSchedulesService);
 
   // 1. Double extension check
-  const file1 = {
-    originalname: 'invoice.pdf.exe',
-    size: 1024,
-    mimetype: 'application/x-msdownload',
-    filename: 'random-uuid.exe',
-  } as any;
-  assert.throws(() => controller.uploadAttachment(file1), BadRequestException);
+  const file1 = tempUpload('invoice.pdf.exe', Buffer.from('%PDF-1.7'), 'application/x-msdownload');
+  await assert.rejects(controller.uploadAttachment(file1), BadRequestException);
+  assert.equal(fs.existsSync(file1.path), false, 'rejected upload leaves no orphan');
 
   // 2. Dangerous extension check
   const dangerousExts = ['.exe', '.bat', '.cmd', '.ps1', '.js', '.html', '.svg', '.zip', '.rar'];
   for (const ext of dangerousExts) {
-    const file2 = {
-      originalname: `malicious${ext}`,
-      size: 1024,
-      mimetype: 'text/plain',
-      filename: `random-uuid${ext}`,
-    } as any;
-    assert.throws(() => controller.uploadAttachment(file2), BadRequestException);
+    const file2 = tempUpload(`malicious${ext}`, Buffer.from('<html>evil</html>'), 'text/plain');
+    await assert.rejects(controller.uploadAttachment(file2), BadRequestException);
+    assert.equal(fs.existsSync(file2.path), false, 'rejected upload leaves no orphan');
   }
 
   // 3. Valid file check
-  const file3 = {
-    originalname: 'invoice.pdf',
-    size: 1024,
-    mimetype: 'application/pdf',
-    filename: 'random-uuid.pdf',
-  } as any;
-  const result = controller.uploadAttachment(file3);
+  const file3 = tempUpload('invoice.pdf', Buffer.from('%PDF-1.7 body'), 'application/pdf');
+  const result = await controller.uploadAttachment(file3);
   assert.strictEqual(result.fileName, 'invoice.pdf');
   assert.strictEqual(result.fileUrl, 'random-uuid.pdf');
 

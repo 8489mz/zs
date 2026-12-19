@@ -291,6 +291,7 @@ async function main(): Promise<void> {
         piNumber: 'PI-200',
         piDate: '2026-11-02',
         totalAmountForeign: 5000,
+        exchangeRateContract: 48.5,
         items: [{ name: 'Mixer', qty: 10 }],
       };
       await assert.rejects(async () => service.createProformaInvoice('t1', base), /IMPORT_PROFORMA_SUPPLIER_REQUIRED/);
@@ -320,6 +321,7 @@ async function main(): Promise<void> {
             piNumber: 'PI-300',
             piDate: '2026-11-02',
             totalAmountForeign: 100,
+            exchangeRateContract: 48.5,
             items: [{ name: 'X', qty: 1 }],
           }),
         /IMPORT_PROFORMA_DUPLICATE_NUMBER/,
@@ -329,6 +331,7 @@ async function main(): Promise<void> {
         piNumber: 'PI-300',
         piDate: '2026-11-02',
         totalAmountForeign: 100,
+        exchangeRateContract: 48.5,
         items: [{ name: 'X', qty: 1 }],
       } as any);
       assert.equal(other.pi_number, 'PI-300');
@@ -339,6 +342,43 @@ async function main(): Promise<void> {
       );
       const renamed: any = await service.updateProformaInvoice('t1', second, { piNumber: 'PI-302' });
       assert.equal(renamed.pi_number, 'PI-302');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 10 (Core Pack 1 axis 6): no invented contract rate. A
+  // foreign-currency PI without an explicit positive contract rate
+  // is rejected at save; clearing the rate on edit is rejected too;
+  // an explicit rate saves exactly as typed.
+  {
+    const db = await makeDb();
+    try {
+      const service = makeService(db);
+      const base: any = {
+        supplierId: '11',
+        piNumber: 'PI-400',
+        piDate: '2026-11-02',
+        currency: 'USD',
+        totalAmountForeign: 1000,
+        items: [{ name: 'Mixer', qty: 10 }],
+      };
+      await assert.rejects(
+        async () => service.createProformaInvoice('t1', base),
+        /IMPORT_EXCHANGE_RATE_REQUIRED/,
+        'Missing contract rate must block save, never default',
+      );
+      await assert.rejects(
+        async () => service.createProformaInvoice('t1', { ...base, exchangeRateContract: 0 }),
+        /IMPORT_EXCHANGE_RATE_REQUIRED/,
+      );
+      const created: any = await service.createProformaInvoice('t1', { ...base, exchangeRateContract: 47.25 });
+      assert.equal(Number(created.exchange_rate_contract), 47.25);
+      await assert.rejects(
+        async () => service.updateProformaInvoice('t1', created.id, { exchangeRateContract: 0 }),
+        /IMPORT_EXCHANGE_RATE_REQUIRED/,
+        'Clearing the contract rate on edit must fail closed',
+      );
     } finally {
       await db.destroy();
     }

@@ -5,6 +5,7 @@ import type { TenantScope } from '../../../core/auth/utils/tenant-boundary';
 import type { RawBuilder } from 'kysely';
 import { getIndustryProfile, normalizeIndustryProfileKey } from '../../../core/tenant/industry-profiles';
 import { isEnterpriseOrUltimatePlan, isOmnichannelPlanId } from '../../../core/tenant/plan-tier.util';
+import { isSettingKeyReadable, MANAGER_PIN_READ_KEYS } from './settings-read-allowlist';
 
 export class SettingsReads {
   constructor(
@@ -38,26 +39,6 @@ export class SettingsReads {
     return this.bound._settingsCache;
   }
 
-  private readonly sensitiveSettingKeys = new Set([
-    'managerPin',
-    'managerApprovalPin',
-    'manager_pin',
-    'electronicInvoiceSecret',
-    'electronicInvoiceClientId',
-    'taxToken',
-    'tax_api_token',
-    'smtpPassword',
-    'smtp_password',
-    'backupEncryptionKey',
-    'cloudBackupSecret',
-    'developerMasterPassword',
-    // Bcrypt hash of the developer master password: readable only by
-    // settings managers, writable ONLY via the guarded developer
-    // endpoint (INV-DEVELOPER-MASTER-PASSWORD). Never written back
-    // through the generic settings save path.
-    'developerMasterPasswordHash',
-  ]);
-
   async getSettings(actor: AuthContext): Promise<Record<string, unknown>> {
     const scope = this.scope(actor);
     const canManageSettings =
@@ -74,8 +55,20 @@ export class SettingsReads {
     }
 
     const rows = await this.db.selectFrom('settings').selectAll().where(this.tenantPredicate(actor)).execute();
+    // Core Pack 1 / Axis 1: explicit allowlist, default-deny. Secret
+    // keys never leave through this read (any role); non-managers get
+    // only allowlisted operational keys. See settings-read-allowlist.
+    let hasManagerPin = false;
     const settings = rows.reduce<Record<string, unknown>>((acc, row) => {
-      if (!canManageSettings && this.sensitiveSettingKeys.has(row.key)) {
+      if (MANAGER_PIN_READ_KEYS.has(row.key)) {
+        try {
+          const parsed: unknown = JSON.parse(row.value);
+          if (typeof parsed === 'string' ? parsed.trim() !== '' : parsed != null) hasManagerPin = true;
+        } catch {
+          if (String(row.value ?? '').trim() !== '') hasManagerPin = true;
+        }
+      }
+      if (!isSettingKeyReadable(row.key, Boolean(canManageSettings))) {
         return acc;
       }
       try {
@@ -85,6 +78,11 @@ export class SettingsReads {
       }
       return acc;
     }, {});
+    // The settings UI's only PIN read: "a PIN is stored, leave blank
+    // to keep it". The hash itself is never returned (a 4-10 digit
+    // PIN hash is offline-crackable), and an omitted/empty managerPin
+    // in the save payload leaves the stored PIN untouched.
+    settings.hasManagerPin = hasManagerPin;
 
     if (!settings.currency) {
       settings.currency = 'EGP';

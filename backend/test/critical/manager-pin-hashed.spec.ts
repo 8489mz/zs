@@ -120,7 +120,11 @@ async function main(): Promise<void> {
       assert.ok(stored.startsWith('$2b$'), `the stored value must be a bcrypt hash, got ${stored.slice(0, 12)}`);
       assert.equal(await compare('1234', stored), true, 'the stored hash must verify against the PIN');
       assert.equal(await compare('9999', stored), false, 'the stored hash must not verify against a wrong PIN');
-      assert.equal(returned.managerPin, stored, 'getSettings returns the stored hash, never the PIN');
+      // Core Pack 1 / Axis 1: getSettings returns neither PIN nor hash
+      // (a 4-10 digit PIN hash is offline-crackable); hasManagerPin is
+      // the only indicator, and omitting managerPin on save keeps it.
+      assert.equal(returned.managerPin, undefined, 'getSettings returns neither the PIN nor its hash');
+      assert.equal(returned.hasManagerPin, true, 'getSettings reports hasManagerPin instead');
     } finally {
       await db.destroy();
     }

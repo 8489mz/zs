@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/auth-store';
 import { saasAdminApi } from '@/features/saas-admin/api/saas-admin.api';
 import { resetAuthenticatedClient } from '@/lib/query-client-session';
-import { setLocalSessionFallback, clearLocalSessionFallback } from '@/lib/http';
+import { clearLocalSessionFallback } from '@/lib/http';
 import { EyeIcon } from '@/shared/components/icons/AppIcons';
 
 export function ImpersonationBanner() {
@@ -15,11 +15,9 @@ export function ImpersonationBanner() {
   const queryClient = useQueryClient();
   const [isExiting, setIsExiting] = useState(false);
 
-  const originalSessionId = typeof window !== 'undefined'
-    ? window.localStorage.getItem('zs.impersonationOriginalSession')
-    : null;
-
-  if (!originalSessionId) return null;
+  // Banner state comes from the server session profile
+  // (sessions.impersonated_by via /me + login payload), never storage.
+  if (user?.isPlatformImpersonation !== true) return null;
 
   const targetName = tenant?.businessName || tenant?.slug || 'النسخة الحالية';
   const ownerName = user?.displayName || user?.username || 'المالك';
@@ -27,27 +25,21 @@ export function ImpersonationBanner() {
   const handleExit = async () => {
     setIsExiting(true);
     try {
-      const res = await saasAdminApi.exitImpersonation(originalSessionId);
-      window.localStorage.removeItem('zs.impersonationOriginalSession');
-      if (res?.sessionId) {
-        setLocalSessionFallback(res.sessionId);
-      } else if (originalSessionId) {
-        setLocalSessionFallback(originalSessionId);
-      } else {
-        clearLocalSessionFallback();
-      }
+      // No id is sent: the HttpOnly return cookie (path-scoped to the
+      // saas-admin API) identifies the platform session server-side, and
+      // the server rotates it on exit.
+      await saasAdminApi.exitImpersonation();
+      clearLocalSessionFallback();
       await resetAuthenticatedClient(queryClient, clearSession);
       window.location.href = '/saas-admin/tenants';
     } catch (err) {
-      console.error('Failed to exit impersonation gracefully, performing fallback redirect', err);
-      window.localStorage.removeItem('zs.impersonationOriginalSession');
-      if (originalSessionId) {
-        setLocalSessionFallback(originalSessionId);
-      } else {
-        clearLocalSessionFallback();
-      }
+      // Return cookie missing/expired (e.g. visit started before this
+      // build): there is no stored id to fall back to by design. End the
+      // borrowed session locally and send the admin to log in again.
+      console.error('Failed to exit impersonation, returning to login', err);
+      clearLocalSessionFallback();
       await resetAuthenticatedClient(queryClient, clearSession);
-      window.location.href = '/saas-admin/tenants';
+      window.location.href = '/login';
     } finally {
       setIsExiting(false);
     }

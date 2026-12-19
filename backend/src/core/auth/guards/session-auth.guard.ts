@@ -24,15 +24,18 @@ function parseCookie(request: RequestWithAuth, name: string): string {
 }
 
 function readSessionId(request: RequestWithAuth, allowHeaderAuth: boolean, cookieName: string): string {
-  // 1. Authorization: Bearer <sessionId>
-  const authHeader = request.headers['authorization'];
-  if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
-    const candidate = authHeader.slice(7).trim();
-    if (candidate) return candidate;
-  }
-
-  // 2. x-session-id header
+  // Header-carried session ids (Bearer and x-session-id) are an Electron-only
+  // fallback: the desktop renderer runs from file:// against a loopback/LAN
+  // API, so a Strict/Secure HttpOnly cookie cannot ride that cross-origin
+  // fetch. Cloud/web/PWA authenticate by the HttpOnly cookie alone — a
+  // session id readable by page JS must never authenticate there.
   if (allowHeaderAuth) {
+    const authHeader = request.headers['authorization'];
+    if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
+      const candidate = authHeader.slice(7).trim();
+      if (candidate) return candidate;
+    }
+
     const headerValue = request.headers['x-session-id'];
     if (typeof headerValue === 'string' && headerValue.trim()) {
       return headerValue.trim();
@@ -133,8 +136,9 @@ export class SessionAuthGuard implements CanActivate {
       const csrfCookie = parseCookie(request, csrfCookieName);
       const csrfHeader = readHeaderValue(request.headers[CSRF_HEADER_NAME]);
       const usingHeaderFallback =
-        (allowHeaderAuth && readHeaderValue(request.headers['x-session-id']) === sessionId) ||
-        readHeaderValue(request.headers['authorization']).toLowerCase().startsWith('bearer ');
+        allowHeaderAuth &&
+        (readHeaderValue(request.headers['x-session-id']) === sessionId ||
+          readHeaderValue(request.headers['authorization']).toLowerCase() === `bearer ${sessionId.toLowerCase()}`);
 
       if (
         !usingHeaderFallback &&
