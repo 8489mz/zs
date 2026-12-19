@@ -66,7 +66,7 @@ async function main(): Promise<void> {
         return_document_id bigint, branch_id bigint, location_id bigint, van_trip_id bigint,
         gps_lat numeric, gps_lng numeric, created_by bigint, created_at timestamptz DEFAULT NOW());
       CREATE TABLE accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text, is_active boolean DEFAULT true);
-      INSERT INTO accounting_accounts VALUES (2150,'t1','2150',true),(3200,'t1','3200',true);
+      INSERT INTO accounting_accounts VALUES (2150,'t1','2150',true),(3200,'t1','3200',true),(1130,'t1','1130',true);
       INSERT INTO customers (id,tenant_id,account_id,name,phone,balance,store_credit_balance,credit_limit,is_credit_blocked)
         VALUES (1,'t1','a1','Wallet Co','01000000001',10,70,100,false),
                (2,'t1','a1','Blocked Co','01000000002',90,0,100,true),
@@ -274,9 +274,9 @@ async function main(): Promise<void> {
     assert.equal(openingRow.entry_type, 'opening_balance');
     assert.equal(Number(openingRow.amount), 15);
     assert.equal(Number(openingRow.balance_after), 15);
-    assert.equal(importJournals.length, 3);
+    assert.equal(importJournals.length, 4);
     assert.deepEqual(
-      importJournals[2].lines.map((line: any) => [line.accountId, line.debit, line.credit]),
+      importJournals[3].lines.map((line: any) => [line.accountId, line.debit, line.credit]),
       [
         [3200, 20, 0],
         [2150, 0, 20],

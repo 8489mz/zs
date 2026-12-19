@@ -112,7 +112,7 @@ async function main(): Promise<void> {
       CREATE TABLE return_documents (id bigint PRIMARY KEY, tenant_id text, invoice_id bigint, total numeric, refund_allocations text, return_type text);
       CREATE TABLE supplier_payment_schedules (id bigint PRIMARY KEY, tenant_id text, purchase_id bigint, paid_amount numeric);
       CREATE TABLE customer_payments (id bigint PRIMARY KEY, tenant_id text, customer_id bigint, amount numeric, note text, created_at timestamptz);
-      CREATE TABLE supplier_payments (id bigint PRIMARY KEY, tenant_id text, supplier_id bigint, doc_no text, amount numeric, note text, created_at timestamptz);
+      CREATE TABLE supplier_payments (id bigint PRIMARY KEY, tenant_id text, supplier_id bigint, doc_no text, amount numeric, note text, created_at timestamptz, is_advance boolean DEFAULT false, applied_amount numeric DEFAULT 0);
       CREATE TABLE payment_allocations (id bigint PRIMARY KEY, tenant_id text, payment_id bigint, payment_type text, allocated_amount numeric);
     `);
     await sql.raw(`INSERT INTO settings VALUES ('t1', 'currency', 'EGP')`).execute(db);

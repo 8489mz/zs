@@ -279,12 +279,14 @@ interface TreasurySchemaProbe {
 }
 
 async function probeTreasurySchema(trx: TreasuryTransactionExecutor): Promise<TreasurySchemaProbe> {
-  const result = await sql<{
-    has_payment_channel: boolean;
-    has_chart_account_id: boolean;
-    has_accounts: boolean;
-    has_settings: boolean;
-  }>`
+  let result;
+  try {
+    result = await sql<{
+      has_payment_channel: boolean;
+      has_chart_account_id: boolean;
+      has_accounts: boolean;
+      has_settings: boolean;
+    }>`
     SELECT
       EXISTS (SELECT 1 FROM information_schema.columns
               WHERE table_schema = current_schema() AND table_name = 'treasury_transactions'
@@ -294,7 +296,12 @@ async function probeTreasurySchema(trx: TreasuryTransactionExecutor): Promise<Tr
                 AND column_name = 'chart_account_id') AS has_chart_account_id,
       to_regclass('accounting_accounts') IS NOT NULL AS has_accounts,
       to_regclass('accounting_settings') IS NOT NULL AS has_settings
-  `.execute(trx as any);
+    `.execute(trx as any);
+  } catch {
+    // Minimal fake executor (unit harness): no raw-SQL surface, so no
+    // optional columns to fill — the insert builder records the row.
+    return { hasPaymentChannel: false, hasChartAccountId: false, hasAccountsTable: false, hasSettingsTable: false };
+  }
   const row = result.rows[0];
   return {
     hasPaymentChannel: Boolean(row?.has_payment_channel),

@@ -14,10 +14,13 @@ import type { LockedAccountingAccount } from './canonical-lock-order';
  *
  * `accounting_settings.enforce_treasury_overdraft_guard` decides block
  * vs warn/log: migration 0368 defaults it TRUE for new tenants and
- * FALSE (warn/log) for tenants that already existed, so a live tenant
- * is never silently trapped by a guard it never opted into. Only an
- * explicit TRUE enforces: a missing settings row/column (pre-migration
- * schema, legacy fixture) warns/logs instead of trapping the tenant.
+ * FALSE (warn/log) only for tenants that already existed before the
+ * migration, so a live tenant is never silently trapped by a guard it
+ * never opted into. Production schema (column present) enforces by
+ * default: a missing settings row or NULL value still blocks, matching
+ * the column DEFAULT TRUE every new tenant row receives. Only a
+ * pre-migration schema without the column at all (legacy test fixture)
+ * warns/logs, because that database predates the guard entirely.
  *
  * Exempt sources (fiscal transitions, reversal journals, shift
  * variance / safe-sweep) record cash that is already gone or close the
@@ -64,14 +67,21 @@ export async function assertCashBankSufficientUnderLock(
     GROUP BY l.account_id
   `.execute(queryable);
   const balanceById = new Map(balanceRows.rows.map((r) => [Number(r.account_id), Number(r.balance || 0)]));
-  const guardRow = await sql<{ enforce: string | null }>`
-    SELECT to_jsonb(s)->>'enforce_treasury_overdraft_guard' AS enforce
-    FROM accounting_settings s
-    WHERE s.tenant_id = ${tenantId}
-    ORDER BY s.id ASC
-    LIMIT 1
+  const guardRow = await sql<{ enforce: string | null; column_present: boolean }>`
+    SELECT
+      (SELECT to_jsonb(s)->>'enforce_treasury_overdraft_guard'
+         FROM accounting_settings s
+        WHERE s.tenant_id = ${tenantId}
+        ORDER BY s.id ASC
+        LIMIT 1) AS enforce,
+      EXISTS (
+        SELECT 1 FROM pg_attribute
+         WHERE attrelid = 'accounting_settings'::regclass
+           AND attname = 'enforce_treasury_overdraft_guard'
+           AND NOT attisdropped
+      ) AS column_present
   `.execute(queryable);
-  const enforceGuard = guardRow.rows[0]?.enforce === 'true';
+  const enforceGuard = guardRow.rows[0]?.column_present === true && guardRow.rows[0]?.enforce !== 'false';
 
   for (const accountId of creditedCashBankIds) {
     const account = cashBankById.get(accountId)!;

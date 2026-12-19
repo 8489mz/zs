@@ -299,6 +299,8 @@ async function seedCancelFixture(db: Kysely<Database>): Promise<void> {
   await db
     .insertInto('journal_entries' as never)
     .values({
+      tenant_id: 't1',
+      account_id: 'a1',
       entry_no: 'JE-00000001',
       entry_date: '2026-10-01',
       description: 'purchase',

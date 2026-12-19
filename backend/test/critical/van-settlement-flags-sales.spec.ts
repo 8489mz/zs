@@ -154,7 +154,8 @@ function makeMockDb(updates: Update[]): Record<string, any> {
     updateTable,
     insertInto,
     transaction: () => ({
-      execute: async (callback: (trx: Record<string, any>) => Promise<unknown>) => callback(db),
+      execute: async (callback: (trx: Record<string, any>) => Promise<unknown>) =>
+        callback({ ...db, isTransaction: true }),
     }),
   };
   return db;

@@ -318,7 +318,8 @@ function buildTreasuryGlReconciliationQuery(
             WHEN j.id IS NULL THEN 0
             WHEN orig_j.id IS NOT NULL
              AND (
-                COALESCE(orig_j.source_type, '') IN ${excludedGlOnlySources}
+                COALESCE(orig_j.source_type, '') IN ('cash_drawer_safe_drop', 'cash_drawer_safe_replenishment')
+                OR COALESCE(orig_j.source_type, '') IN ${excludedGlOnlySources}
                 OR COALESCE(orig_j.source_type, '') LIKE 'pdc_cheque_%'
                 OR COALESCE(orig_j.source_type, '') LIKE 'fixed_asset_%'
              ) THEN 0
@@ -338,7 +339,7 @@ function buildTreasuryGlReconciliationQuery(
        AND COALESCE(j.source_type, '') NOT LIKE 'fixed_asset_%'
        AND NOT (
           ra.role = 'bank'
-          AND COALESCE(j.source_type, '') IN ('sale', 'sale_cancel', 'sale_edit')
+          AND COALESCE(j.source_type, '') IN ('sale', 'sale_cancel', 'sale_edit', 'sale_edit_reversal')
        )
        AND NOT (
           ra.role = 'drawer'

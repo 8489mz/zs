@@ -300,6 +300,8 @@ async function setupDatabase(): Promise<{ db: Kysely<Database>; accounts: Record
       proforma_invoice_id UUID,
       idempotency_key TEXT,
       payment_method TEXT,
+      payment_channel TEXT,
+      cash_source TEXT,
       payment_reference TEXT,
       bank_swift_code TEXT,
       form4_number TEXT,

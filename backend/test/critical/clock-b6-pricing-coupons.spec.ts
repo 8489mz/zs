@@ -219,7 +219,7 @@ console.log(out.join('\\n'));
          times_used integer, is_active boolean,
          start_date timestamptz, end_date timestamptz,
          created_at timestamptz, updated_at timestamptz);
-       CREATE TABLE tenants (id text PRIMARY KEY, slug text);
+       CREATE TABLE tenants (id text PRIMARY KEY, slug text, status text DEFAULT 'active', trial_ends_at timestamptz, plan_id text, extra_features jsonb, activity_type text); CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, current_period_end timestamptz, created_at timestamptz DEFAULT NOW()); INSERT INTO tenant_subscriptions (tenant_id, status, current_period_end) VALUES ('t1','active', NOW() + interval '365 days');
        INSERT INTO tenants VALUES ('t1', 'shop');`,
     );
     const storefront = new StorefrontService(db as any, {} as any, {} as any, {} as any);

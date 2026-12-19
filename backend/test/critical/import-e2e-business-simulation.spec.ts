@@ -210,6 +210,8 @@ async function setupDatabase(): Promise<{ db: Kysely<Database>; accounts: Record
       amount NUMERIC(15, 2) NOT NULL,
       payment_date DATE NOT NULL,
       payment_method TEXT DEFAULT 'bank_transfer',
+      payment_channel TEXT,
+      cash_source TEXT,
       payment_reference TEXT,
       bank_swift_code TEXT,
       form4_number TEXT,

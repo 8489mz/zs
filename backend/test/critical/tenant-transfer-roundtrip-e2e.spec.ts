@@ -472,8 +472,8 @@ async function seedRealisticElectronTenant(db: Kysely<any>): Promise<SeedIds> {
     VALUES (${tenantId}, ${accountId}, ${prod1Id}, ${loc1}, ${b1}, 'sale', -4, 20, 16, 'sale', '', 50, 200, 'sale', ${saleCashId}, ${cashierUserId})
   `.execute(db);
   await sql`
-    INSERT INTO treasury_transactions (tenant_id, account_id, txn_type, payment_channel, amount, note, reference_type, reference_id, branch_id, location_id, created_by, created_at)
-    VALUES (${tenantId}, ${accountId}, 'sale_cash', 'cash', 400, '', 'sale', ${saleCashId}, ${b1}, ${loc1}, ${cashierUserId}, ${txnTime})
+    INSERT INTO treasury_transactions (tenant_id, account_id, txn_type, payment_channel, chart_account_id, amount, note, reference_type, reference_id, branch_id, location_id, created_by, created_at)
+    VALUES (${tenantId}, ${accountId}, 'sale_cash', 'cash', ${accCash}, 400, '', 'sale', ${saleCashId}, ${b1}, ${loc1}, ${cashierUserId}, ${txnTime})
   `.execute(db);
   await postJe({
     sourceType: 'sale',
@@ -637,8 +637,8 @@ async function seedRealisticElectronTenant(db: Kysely<any>): Promise<SeedIds> {
     VALUES (${tenantId}, ${accountId}, ${custCreditId}, 'payment', -50, 50, '', 'customer_payment', ${custPayId}, ${cashierUserId})
   `.execute(db);
   await sql`
-    INSERT INTO treasury_transactions (tenant_id, account_id, txn_type, payment_channel, amount, note, reference_type, reference_id, branch_id, location_id, created_by, created_at)
-    VALUES (${tenantId}, ${accountId}, 'customer_payment', 'cash', 50, '', 'customer_payment', ${custPayId}, ${b1}, ${loc1}, ${cashierUserId}, ${txnTime})
+    INSERT INTO treasury_transactions (tenant_id, account_id, txn_type, payment_channel, chart_account_id, amount, note, reference_type, reference_id, branch_id, location_id, created_by, created_at)
+    VALUES (${tenantId}, ${accountId}, 'customer_payment', 'cash', ${accCash}, 50, '', 'customer_payment', ${custPayId}, ${b1}, ${loc1}, ${cashierUserId}, ${txnTime})
   `.execute(db);
   await postJe({
     sourceType: 'customer_payment',
@@ -654,8 +654,8 @@ async function seedRealisticElectronTenant(db: Kysely<any>): Promise<SeedIds> {
   // 14. Safe Drop #1 (active, -150 from drawer to Safe 1111) + Safe Drop #2 (-100) REVERSED via request_key='reverse-tt-<id>'!
   const safeDrop1TtId = (
     await sql<{ id: number }>`
-    INSERT INTO treasury_transactions (tenant_id, account_id, txn_type, payment_channel, amount, note, reference_type, reference_id, branch_id, location_id, created_by, created_at)
-    VALUES (${tenantId}, ${accountId}, 'safe_drop', 'cash', -150, '', 'cashier_shift', ${shiftId}, ${b1}, ${loc1}, ${cashierUserId}, ${txnTime}) RETURNING id
+    INSERT INTO treasury_transactions (tenant_id, account_id, txn_type, payment_channel, chart_account_id, amount, note, reference_type, reference_id, branch_id, location_id, created_by, created_at)
+    VALUES (${tenantId}, ${accountId}, 'safe_drop', 'cash', ${accSafe}, -150, '', 'cashier_shift', ${shiftId}, ${b1}, ${loc1}, ${cashierUserId}, ${txnTime}) RETURNING id
   `.execute(db)
   ).rows[0].id;
   await postJe({
@@ -670,13 +670,35 @@ async function seedRealisticElectronTenant(db: Kysely<any>): Promise<SeedIds> {
 
   const safeDrop2TtId = (
     await sql<{ id: number }>`
-    INSERT INTO treasury_transactions (tenant_id, account_id, txn_type, payment_channel, amount, note, reference_type, reference_id, branch_id, location_id, created_by, created_at)
-    VALUES (${tenantId}, ${accountId}, 'safe_drop', 'cash', -100, '', 'cashier_shift', ${shiftId}, ${b1}, ${loc1}, ${cashierUserId}, ${txnTime}) RETURNING id
+    INSERT INTO treasury_transactions (tenant_id, account_id, txn_type, payment_channel, chart_account_id, amount, note, reference_type, reference_id, branch_id, location_id, created_by, created_at)
+    VALUES (${tenantId}, ${accountId}, 'safe_drop', 'cash', ${accSafe}, -100, '', 'cashier_shift', ${shiftId}, ${b1}, ${loc1}, ${cashierUserId}, ${txnTime}) RETURNING id
   `.execute(db)
   ).rows[0].id;
+  const safeDrop2JeId = await postJe({
+    sourceType: 'cash_drawer_safe_drop',
+    sourceId: safeDrop2TtId,
+    description: 'ترحيل للخزينة الرئيسية',
+    lines: [
+      { accountId: accSafe, debit: 100, credit: 0 },
+      { accountId: accCash, debit: 0, credit: 100 },
+    ],
+  });
+  const safeDrop2RevJeId = await postJe({
+    sourceType: 'cash_drawer_safe_drop_reversal',
+    sourceId: safeDrop2TtId,
+    reversalOf: safeDrop2JeId,
+    description: 'عكس ترحيل للخزينة الرئيسية',
+    lines: [
+      { accountId: accCash, debit: 100, credit: 0 },
+      { accountId: accSafe, debit: 0, credit: 100 },
+    ],
+  });
+  await sql`UPDATE journal_entries SET reversed_by_entry_id = ${safeDrop2RevJeId} WHERE id = ${safeDrop2JeId}`.execute(
+    db,
+  );
   await sql`
-    INSERT INTO treasury_transactions (tenant_id, account_id, txn_type, payment_channel, amount, note, reference_type, reference_id, request_key, branch_id, location_id, created_by, created_at)
-    VALUES (${tenantId}, ${accountId}, 'movement_reversal', 'cash', 100, '', 'cashier_shift', ${shiftId}, ${`reverse-tt-${safeDrop2TtId}`}, ${b1}, ${loc1}, ${cashierUserId}, ${txnTime})
+    INSERT INTO treasury_transactions (tenant_id, account_id, txn_type, payment_channel, chart_account_id, amount, note, reference_type, reference_id, request_key, branch_id, location_id, created_by, created_at)
+    VALUES (${tenantId}, ${accountId}, 'movement_reversal', 'cash', ${accSafe}, 100, '', 'cashier_shift', ${shiftId}, ${`reverse-tt-${safeDrop2TtId}`}, ${b1}, ${loc1}, ${cashierUserId}, ${txnTime})
   `.execute(db);
 
   // 15. Cashier Shift Variance Journal (Safeguard #2: partner_type='employee' + cashier_shift_variance -> users.id!)
@@ -1222,7 +1244,11 @@ async function run(): Promise<void> {
     const desktopTenantRow = (
       await sql<{ plan_id: string }>`SELECT plan_id FROM tenants WHERE id = 'default'`.execute(electron2.db)
     ).rows[0];
-    assert.equal(desktopTenantRow.plan_id, 'plan_pro', 'Desktop must receive plan_id from Cloud manifest');
+    assert.equal(
+      desktopTenantRow.plan_id,
+      'plan_ultimate',
+      'Manifest plan is ignored without super-admin apply flag (Core Pack 4); desktop keeps its existing plan',
+    );
 
     // Verify IDs byte-identical to Cloud
     const desktopSaleCash = (

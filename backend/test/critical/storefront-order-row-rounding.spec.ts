@@ -72,7 +72,8 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
-    CREATE TABLE tenants (id text PRIMARY KEY, slug text, custom_domain text, activity_type text, plan_id text, extra_features jsonb, owner_phone text, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, current_period_end timestamptz, created_at timestamptz DEFAULT NOW()); INSERT INTO tenant_subscriptions (tenant_id, status, current_period_end) VALUES ('t1','active', NOW() + interval '365 days');
+    CREATE TABLE tenants (id text PRIMARY KEY, slug text, status text DEFAULT 'active', trial_ends_at timestamptz, custom_domain text, activity_type text, plan_id text, extra_features jsonb, owner_phone text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, name_en text, barcode text, style_code text, stock_qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0, credit_price numeric DEFAULT 0, consumer_price numeric DEFAULT 0, min_selling_price numeric DEFAULT 0, is_active boolean DEFAULT true, track_serials boolean DEFAULT false, default_location_id bigint, item_type text, metadata jsonb, updated_at timestamptz);
     CREATE TABLE product_offers (id bigint PRIMARY KEY, tenant_id text, product_id bigint, offer_type text, value numeric, min_qty numeric, start_date text, end_date text, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, happy_hour_start text, happy_hour_end text, days_of_week text, is_active boolean DEFAULT true);
