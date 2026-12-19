@@ -312,7 +312,7 @@ export async function applyCustomerSubledgerEntry(
   if (params.gpsLng !== undefined) validateOptionalCoord(params.gpsLng, 'gpsLng');
   let balanceUpdate = trx
     .updateTable('customers')
-    .set({ balance: sql`COALESCE(balance, 0) + ${base.amount}`, updated_at: sql`NOW()` })
+    .set({ balance: sql`COALESCE(balance, 0) + ${base.amount}` })
     .where('tenant_id', '=', base.tenantId)
     .where('id', '=', base.partnerId);
   if (params.requireCreditHeadroom) {
@@ -385,7 +385,7 @@ export async function applyCustomerStoreCreditEntry(
   const amount = normalizeZero(roundMoney(params.amount, params.moneyDigits ?? 3));
   let walletUpdate = trx
     .updateTable('customers')
-    .set({ store_credit_balance: sql`COALESCE(store_credit_balance, 0) + ${amount}`, updated_at: sql`NOW()` })
+    .set({ store_credit_balance: sql`COALESCE(store_credit_balance, 0) + ${amount}` })
     .where('tenant_id', '=', tenantId)
     .where('id', '=', customerId);
   if (params.requireSufficient) {
