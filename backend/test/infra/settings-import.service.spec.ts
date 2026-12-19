@@ -20,6 +20,8 @@ type DbState = {
   nextCategoryId: number;
   nextSupplierId: number;
   nextLocationId: number;
+  nextBalanceId: number;
+  nextMovementId: number;
 };
 
 function createState(): DbState {
@@ -38,6 +40,8 @@ function createState(): DbState {
     nextCategoryId: 1,
     nextSupplierId: 1,
     nextLocationId: 1,
+    nextBalanceId: 1,
+    nextMovementId: 1,
   };
 }
 
@@ -73,6 +77,19 @@ class FakeSelectBuilder {
         { id: 3100, code: '3100', is_active: true },
       ];
     }
+    if (this.table === 'product_location_stock') {
+      const productId = this.conditions.find((entry) => entry.column === 'product_id')?.value;
+      return this.state.product_location_stock.filter(
+        (row) => row.tenant_id === tenantId && (productId == null || row.product_id === Number(productId)),
+      );
+    }
+    if (this.table === 'products') {
+      const ids = this.conditions.find((entry) => entry.column === 'id')?.value;
+      const idList = Array.isArray(ids) ? ids.map(Number) : ids == null ? null : [Number(ids)];
+      return this.state.products.filter(
+        (row) => row.tenant_id === tenantId && (idList === null || idList.includes(Number(row.id))),
+      );
+    }
     return [];
   }
   async executeTakeFirst() {
@@ -90,8 +107,10 @@ class FakeSelectBuilder {
     if (this.table === 'products') {
       const barcode = this.conditions.find((entry) => entry.column === 'barcode')?.value;
       const loweredName = this.conditions.find((entry) => typeof entry.column !== 'string')?.value;
+      const id = this.conditions.find((entry) => entry.column === 'id')?.value;
       return this.state.products.find((row) => {
         if (row.tenant_id !== tenantId) return false;
+        if (id != null) return Number(row.id) === Number(id);
         if (typeof barcode === 'string' && barcode) return row.barcode === barcode;
         if (typeof loweredName === 'string') return String(row.name || '').toLowerCase() === loweredName;
         return false;
@@ -145,8 +164,15 @@ class FakeInsertBuilder {
       const id = this.state.nextUnitId++;
       this.state.product_units.push({ id, ...this.payload });
     } else if (this.table === 'product_location_stock') {
-      this.state.product_location_stock.push({ ...this.payload });
+      const id = this.state.nextBalanceId++;
+      this.state.product_location_stock.push({ id, ...this.payload });
     }
+  }
+  async executeTakeFirst() {
+    if (this.table === 'stock_movements') {
+      return { id: this.state.nextMovementId++ };
+    }
+    return this.executeTakeFirstOrThrow();
   }
   async executeTakeFirstOrThrow() {
     if (this.table === 'customers') {
@@ -177,6 +203,12 @@ class FakeInsertBuilder {
       this.state.stock_locations.push(row);
       return { id, branch_id: (row as any).branch_id ?? null };
     }
+    if (this.table === 'product_location_stock') {
+      const id = this.state.nextBalanceId++;
+      const row = { id, ...this.payload };
+      this.state.product_location_stock.push(row);
+      return row;
+    }
     throw new Error(`Unsupported insert table: ${this.table}`);
   }
 }
@@ -200,7 +232,12 @@ class FakeUpdateBuilder {
     return this;
   }
   private apply(): Record<string, unknown> | undefined {
-    const list = this.table === 'customers' ? this.state.customers : this.state.products;
+    const list =
+      this.table === 'customers'
+        ? this.state.customers
+        : this.table === 'product_location_stock'
+          ? this.state.product_location_stock
+          : this.state.products;
     const row = list.find((entry) => entry.id === this.id && entry.tenant_id === tenantId);
     if (!row) return undefined;
     for (const [key, value] of Object.entries(this.payload)) {
