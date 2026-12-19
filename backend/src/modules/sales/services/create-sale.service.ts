@@ -314,6 +314,15 @@ export class CreateSaleService {
       await this.insertSaleAndStock(ctx);
       await this.finalizeSale(ctx);
       ownerAlertVelocityMeta = ctx.ownerAlertVelocityMeta ?? null;
+      // The audit row is part of the same transaction: an audit failure
+      // rolls the sale back instead of reporting an error for a sale
+      // that already committed.
+      await this.audit.logWithExecutor(
+        trx,
+        'إنشاء فاتورة بيع',
+        `تم إنشاء الفاتورة S-${ctx.id} بواسطة ${auth.username}`,
+        auth,
+      );
       return ctx.id;
     });
     const transactionDurationMs = Date.now() - txStartedAt;
@@ -333,10 +342,7 @@ export class CreateSaleService {
       });
     }
 
-    const [, sale] = await Promise.all([
-      this.audit.log('إنشاء فاتورة بيع', `تم إنشاء الفاتورة S-${saleId} بواسطة ${auth.username}`, auth),
-      this.query.getSaleById(saleId, auth, { skipLinkedReturns: true }),
-    ]);
+    const sale = await this.query.getSaleById(saleId, auth, { skipLinkedReturns: true });
     const postTransactionReadsDurationMs = Date.now() - postReadsStartedAt;
     const totalRequestDurationMs = Date.now() - requestStartedAt;
 

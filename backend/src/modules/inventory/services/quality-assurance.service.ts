@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { insertBatchRow, updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { randomUUID } from 'node:crypto';
 import { Kysely, sql } from 'kysely';
 import { KYSELY_DB } from '../../../database/database.constants';
@@ -563,15 +564,10 @@ export class QualityAssuranceService {
       if (remaining <= 0) break;
       const deduct = Math.min(remaining, Number(row.quantity || 0));
       if (deduct <= 0) continue;
-      await trx
-        .updateTable(table)
-        .set({
-          quantity: Number((Number(row.quantity || 0) - deduct).toFixed(3)),
-          updated_at: sql`NOW()`,
-        })
-        .where('id', '=', Number(row.id))
-        .where('tenant_id', '=', args.tenantId)
-        .execute();
+      await updateBatchRow(trx, table, args.tenantId, Number(row.id), {
+        quantity: Number((Number(row.quantity || 0) - deduct).toFixed(3)),
+        updated_at: sql`NOW()`,
+      });
       remaining = Number((remaining - deduct).toFixed(4));
     }
 
@@ -591,16 +587,11 @@ export class QualityAssuranceService {
       (row: any) => (row.expiry_date ? String(row.expiry_date).slice(0, 10) : null) === sourceExpiry,
     );
     if (mergeTarget) {
-      await trx
-        .updateTable(table)
-        .set({
-          quantity: Number((Number(mergeTarget.quantity || 0) + args.releaseQty).toFixed(3)),
-          status: 'active',
-          updated_at: sql`NOW()`,
-        })
-        .where('id', '=', Number(mergeTarget.id))
-        .where('tenant_id', '=', args.tenantId)
-        .execute();
+      await updateBatchRow(trx, table, args.tenantId, Number(mergeTarget.id), {
+        quantity: Number((Number(mergeTarget.quantity || 0) + args.releaseQty).toFixed(3)),
+        status: 'active',
+        updated_at: sql`NOW()`,
+      });
       return;
     }
     const insertRow: Record<string, any> = {
@@ -617,7 +608,7 @@ export class QualityAssuranceService {
       notes: source.notes ?? null,
     };
     if (drug) insertRow.drug_id = source.drug_id ?? drug.id;
-    await trx.insertInto(table).values(insertRow).execute();
+    await insertBatchRow(trx, table, insertRow);
   }
 
   async getInspections(auth: AuthContext, params?: { status?: string; docType?: string }): Promise<any[]> {

@@ -111,7 +111,7 @@ export function PurchasePaymentScheduleCard({ purchase }: PurchasePaymentSchedul
       note: `تسجيل دفع دفعة ${row.installmentNo} من فاتورة ${purchase.docNo || purchase.id}`,
       branchId: Number(purchase.branchId || 0) || undefined,
       locationId: Number(purchase.locationId || 0) || undefined,
-    }),
+    }, String(row.supplierId || supplierId)),
     onSuccess: (nextRows) => {
       queryClient.setQueryData(queryKeys.purchasePaymentSchedule(purchaseId), nextRows);
       refreshFinancialQueries();

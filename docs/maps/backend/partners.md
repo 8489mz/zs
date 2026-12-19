@@ -23,5 +23,5 @@
 - **Outbound (2):** `accounting` (11), `delivery-reps` (2)
 - **Inbound (0):** none
 
-## Linked Critical Tests (14)
-- `api-docs.spec.ts`, `api-versioning.spec.ts`, `customer-phone-validation.spec.ts`, `customer-rep-balances-unassigned.spec.ts`, `customer-search-by-code.spec.ts`, `d6c-misc-book-digits.spec.ts`, `dto-tail-rest.spec.ts`, `duplicate-phone-warn.spec.ts`, `opening-balance-book-precision.spec.ts`, `party-payment-instapay-address.spec.ts`, `rep-product-edit-gate-f12.spec.ts`, `supplier-advance-overdraft.spec.ts` *(+2 more)*
+## Linked Critical Tests (15)
+- `api-docs.spec.ts`, `api-versioning.spec.ts`, `customer-phone-validation.spec.ts`, `customer-rep-balances-unassigned.spec.ts`, `customer-search-by-code.spec.ts`, `customer-subledger-round2.spec.ts`, `d6c-misc-book-digits.spec.ts`, `dto-tail-rest.spec.ts`, `duplicate-phone-warn.spec.ts`, `opening-balance-book-precision.spec.ts`, `party-payment-instapay-address.spec.ts`, `rep-product-edit-gate-f12.spec.ts` *(+3 more)*

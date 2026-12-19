@@ -65,6 +65,8 @@ export class SettingsImportService {
       tenantFields: (actor) => this.guards.tenantFields(actor),
       addCustomerOpeningBalance: (db, customerId, amount, actor) =>
         this.balances.addCustomerOpeningBalance(db, customerId, amount, actor),
+      addCustomerOpeningStoreCredit: (db, customerId, amount, actor) =>
+        this.balances.addCustomerOpeningStoreCredit(db, customerId, amount, actor),
     }));
   }
 

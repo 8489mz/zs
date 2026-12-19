@@ -91,7 +91,11 @@ export const salesApi = {
   },
   products: async () => unwrapArray<Product>(await http<Product[] | { products: Product[] }>('/api/products'), 'products'),
   getById: async (saleId: string) => unwrapEntity<Sale>(await http<Sale | SalesEnvelope>(`/api/sales/${saleId}`), 'sale'),
-  create: async (payload: unknown) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>('/api/sales', { method: 'POST', body: JSON.stringify(payload) }), 'sale'),
+  // Axis3: POS sale creation stays ungated on the backend (old
+  // Electron copies send no key; cashier never blocked), but every
+  // current caller supplies a stable action-scoped key so retries
+  // replay instead of double-posting.
+  create: async (payload: unknown, idempotencyKey?: string) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>('/api/sales', { method: 'POST', body: JSON.stringify(payload), headers: buildIdempotencyHeaders(idempotencyKey) }), 'sale'),
   cancel: async (saleId: string, reason: string, managerPin: string, idempotencyKey?: string) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>(`/api/sales/${saleId}/cancel`, { method: 'POST', body: JSON.stringify({ reason, managerPin }), headers: buildIdempotencyHeaders(idempotencyKey) }), 'sale'),
   update: async (saleId: string, payload: unknown, idempotencyKey?: string) => unwrapEntity<Sale>(await http<Sale | SalesMutationEnvelope>(`/api/sales/${saleId}`, { method: 'PUT', body: JSON.stringify(payload), headers: buildIdempotencyHeaders(idempotencyKey) }), 'sale'),
   // INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK: the ONLY writer of a posted

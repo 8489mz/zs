@@ -1,7 +1,7 @@
 import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
-import { recordCustomerLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
+import { applyCustomerSubledgerEntry, recordCustomerLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { AUDIT_EVENT_CODES, AuditService } from '../../../../core/audit/audit.service';
 import { AccountingPostingService } from '../../../accounting/accounting-posting.service';
@@ -614,20 +614,10 @@ export class ApproveFieldReturnSlice {
       }
 
       if (refundMethod === 'credit') {
-        const updatedCust = await trxAny
-          .updateTable('customers')
-          .set({ balance: sql`COALESCE(balance, 0) - ${totalAmount}`, updated_at: sql`NOW()` })
-          .where('id', '=', ret.customer_id)
-          .where('tenant_id', '=', tenantId)
-          .returning(['balance'])
-          .executeTakeFirst();
-        const balanceAfter = Number(updatedCust?.balance || 0);
-
-        await recordCustomerLedgerEntry(trx, {
+        await applyCustomerSubledgerEntry(trx, {
           customerId: Number(ret.customer_id),
           entryType: 'return',
           amount: -totalAmount,
-          balanceAfter,
           note: `مرتجع بضاعة ميداني معتمد (#${ret.doc_no}) - خصم من الحساب`,
           referenceType: 'van_field_return',
           referenceId: returnId,

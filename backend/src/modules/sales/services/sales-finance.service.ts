@@ -5,10 +5,10 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
-import { recordCustomerLedgerEntry } from '../../../common/utils/partner-ledger-writer';
+import { applyCustomerSubledgerEntry } from '../../../common/utils/partner-ledger-writer';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
-import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
+import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { formatCreditLimitExceededMessage } from './credit-limit-message';
 
 type DbOrTx = Kysely<Database> | Transaction<Database>;
@@ -65,36 +65,16 @@ export class SalesFinanceService {
         );
       }
     }
-    const updatedCustomer = await queryable
-      .updateTable('customers')
-      .set({ balance: sql`COALESCE(balance, 0) + ${amount}`, updated_at: sql`NOW()` })
-      .where('id', '=', customerId)
-      .where(this.tenantPredicate(auth))
-      .where(
-        sql<boolean>`(${amount}::numeric <= 0 OR (NOT COALESCE(is_credit_blocked, FALSE)
-        AND (COALESCE(credit_limit, 0) <= 0 OR COALESCE(balance, 0) + ${amount} <= credit_limit + 0.001)))`,
-      )
-      .returning(['balance'])
-      .executeTakeFirst();
-    if (!updatedCustomer) {
-      throw new AppError(
-        formatCreditLimitExceededMessage({
-          creditLimit: Number(customer.credit_limit || 0),
-          currentBalance: Number(customer.balance || 0),
-          requestedAmount: amount,
-          digits: moneyDigits,
-        }),
-        'CUSTOMER_CREDIT_LIMIT',
-        400,
-      );
-    }
-    const nextBalance = roundMoney(Number(updatedCustomer.balance), moneyDigits);
     const scope = this.tenantScope(auth);
-    await recordCustomerLedgerEntry(queryable, {
+    // Canonical single-owner move with the atomic credit-headroom
+    // guard: the limit/blocked check and the balance increment are
+    // one statement, and the ledger row carries the exact stored
+    // balance. A refused guard keeps the established limit message
+    // (the locked pre-read above supplies its numbers).
+    await applyCustomerSubledgerEntry(queryable, {
       customerId,
       entryType: amount >= 0 ? 'sale_credit' : 'sale_cancel_restore',
       amount,
-      balanceAfter: Number(nextBalance),
       note,
       referenceType: 'sale',
       referenceId,
@@ -102,6 +82,18 @@ export class SalesFinanceService {
       tenantId: scope.tenantId,
       accountId: scope.accountId,
       moneyDigits,
+      requireCreditHeadroom: true,
+      missingCustomerError: () =>
+        new AppError(
+          formatCreditLimitExceededMessage({
+            creditLimit: Number(customer.credit_limit || 0),
+            currentBalance: Number(customer.balance || 0),
+            requestedAmount: amount,
+            digits: moneyDigits,
+          }),
+          'CUSTOMER_CREDIT_LIMIT',
+          400,
+        ),
     });
   }
 
@@ -127,21 +119,12 @@ export class SalesFinanceService {
     auth: AuthContext,
   ): Promise<void> {
     if (!Number.isFinite(amount)) throw new AppError('Invalid customer ledger amount', 'INVALID_AMOUNT', 400);
-    const updatedCustomer = await queryable
-      .updateTable('customers')
-      .set({ balance: sql`COALESCE(balance, 0) + ${amount}`, updated_at: sql`NOW()` })
-      .where('id', '=', customerId)
-      .where(this.tenantPredicate(auth))
-      .returning(['balance'])
-      .executeTakeFirstOrThrow();
     const scope = this.tenantScope(auth);
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
-    const nextBalance = roundMoney(Number(updatedCustomer.balance), moneyDigits);
-    await recordCustomerLedgerEntry(queryable, {
+    await applyCustomerSubledgerEntry(queryable, {
       customerId,
       entryType,
       amount,
-      balanceAfter: Number(nextBalance),
       note,
       referenceType,
       referenceId,
@@ -188,21 +171,12 @@ export class SalesFinanceService {
     branchId?: number | null,
     locationId?: number | null,
   ): Promise<void> {
-    const updatedCustomer = await queryable
-      .updateTable('customers')
-      .set({ balance: sql`COALESCE(balance, 0) + ${amount}`, updated_at: sql`NOW()` })
-      .where('id', '=', customerId)
-      .where(this.tenantPredicate(auth))
-      .returning(['balance'])
-      .executeTakeFirstOrThrow();
     const scope = this.tenantScope(auth);
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
-    const nextBalance = roundMoney(Number(updatedCustomer.balance), moneyDigits);
-    await recordCustomerLedgerEntry(queryable, {
+    await applyCustomerSubledgerEntry(queryable, {
       customerId,
       entryType: 'customer_payment',
       amount,
-      balanceAfter: Number(nextBalance),
       note,
       referenceType,
       referenceId,

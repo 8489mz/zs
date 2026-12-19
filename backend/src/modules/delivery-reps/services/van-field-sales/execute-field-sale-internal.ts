@@ -1,7 +1,7 @@
 import { sql, type Kysely } from '../../../../database/kysely';
 import { AUDIT_EVENT_CODES, type AuditService } from '../../../../core/audit/audit.service';
 import { AppError } from '../../../../common/errors/app-error';
-import { recordCustomerLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
+import { applyCustomerSubledgerEntry } from '../../../../common/utils/partner-ledger-writer';
 import { assertBusinessAccountingDate } from '../../../accounting/accounting-boundaries';
 import { evaluateCreditLimitCheck, evaluateFieldCardPayment } from '../../van-trip-reconciliation.engine';
 import { resolveVanMoneyAuditActor } from '../van-common.util';
@@ -1375,20 +1375,10 @@ export class ExecuteFieldSaleInternalSlice {
           .execute();
 
         if (resolvedCustomerId) {
-          const updatedCust = await trxAny
-            .updateTable('customers')
-            .set({ balance: sql`COALESCE(balance, 0) + ${totalSale}`, updated_at: sql`NOW()` })
-            .where('id', '=', resolvedCustomerId)
-            .where('tenant_id', '=', tenantId)
-            .returning(['balance'])
-            .executeTakeFirst();
-          const balanceAfter = Number(updatedCust?.balance || 0);
-
-          await recordCustomerLedgerEntry(trx, {
+          await applyCustomerSubledgerEntry(trx, {
             customerId: resolvedCustomerId,
             entryType: 'sale_credit',
             amount: totalSale,
-            balanceAfter,
             note: `فاتورة بيع آجل ميدانية من المندوب (#${docNo})`,
             referenceType: 'sale',
             referenceId: createdSaleId,
@@ -1411,20 +1401,10 @@ export class ExecuteFieldSaleInternalSlice {
           .execute();
 
         if (resolvedCustomerId && creditOwed > 0) {
-          const updatedCust = await trxAny
-            .updateTable('customers')
-            .set({ balance: sql`COALESCE(balance, 0) + ${creditOwed}`, updated_at: sql`NOW()` })
-            .where('id', '=', resolvedCustomerId)
-            .where('tenant_id', '=', tenantId)
-            .returning(['balance'])
-            .executeTakeFirst();
-          const balanceAfter = Number(updatedCust?.balance || 0);
-
-          await recordCustomerLedgerEntry(trx, {
+          await applyCustomerSubledgerEntry(trx, {
             customerId: resolvedCustomerId,
             entryType: 'sale_credit',
             amount: creditOwed,
-            balanceAfter,
             note: `فاتورة بيع ميدانية مجزأة (#${docNo}) - مسدد نقداً: ${cashPaid.toFixed(2)}، متبقي آجل: ${creditOwed.toFixed(2)}`,
             referenceType: 'sale',
             referenceId: createdSaleId,

@@ -94,6 +94,8 @@ export class PartnersService {
       buildDuplicatePhoneWarning: (existing) => this.customerOpeningBalancesSlice.buildDuplicatePhoneWarning(existing),
       addCustomerOpeningBalance: (customerId, amount, actor, db) =>
         this.customerOpeningBalancesSlice.addCustomerOpeningBalance(customerId, amount, actor, db),
+      addCustomerOpeningStoreCredit: (customerId, amount, actor, db) =>
+        this.customerOpeningBalancesSlice.addCustomerOpeningStoreCredit(customerId, amount, actor, db),
       listCustomers: (query, actor) => this.customerListingSlice.listCustomers(query, actor),
     }));
   }

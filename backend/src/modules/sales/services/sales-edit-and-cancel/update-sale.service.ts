@@ -2,7 +2,8 @@ import { AppError } from '../../../../common/errors/app-error';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { UpsertSaleDto } from '../../dto/upsert-sale.dto';
 import { normalizeSalePayload } from '../../helpers/sales-payload.helper';
-import { buildPreparedSaleItem, calculateAllowedSaleUnitPrice, calculateCollectibleTotal, calculateStoreCreditBalance, computeSaleAllocationLegs, findBelowFloorSaleItems, paidAmountExceedsRecordedPayments, resolvePostedSalePaymentChannel, restoreFrozenSaleLineCosts, roundSaleInvoiceTotals, roundSaleResidual } from '../../helpers/sales-write.helper';
+import { buildPreparedSaleItem, calculateAllowedSaleUnitPrice, calculateCollectibleTotal, computeSaleAllocationLegs, findBelowFloorSaleItems, paidAmountExceedsRecordedPayments, resolvePostedSalePaymentChannel, restoreFrozenSaleLineCosts, roundSaleInvoiceTotals, roundSaleResidual } from '../../helpers/sales-write.helper';
+import { applyCustomerStoreCreditEntry } from '../../../../common/utils/partner-ledger-writer';
 import { assertPosSubmitGates } from '../../engines/pos-submit-gates.engine';
 import { allocateInvoiceDiscount } from '../../engines/invoice-discount.engine';
 import { resolveSaleTaxRate } from '../../engines/sale-tax-rate.engine';
@@ -531,18 +532,8 @@ export class UpdateSaleService {
       }
 
       if (Number(sale.store_credit_used || 0) > 0 && sale.customer_id) {
-        const customerBefore = await trx
-          .selectFrom('customers')
-          .select(['store_credit_balance'])
-          .where('id', '=', sale.customer_id)
-          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-          .executeTakeFirst();
-        if (customerBefore) {
-          await trx.updateTable('customers').set({
-            store_credit_balance: calculateStoreCreditBalance(Number(customerBefore.store_credit_balance || 0), Number(sale.store_credit_used || 0), moneyDigits),
-            updated_at: sql`NOW()`,
-          }).where('id', '=', sale.customer_id).where(sql<boolean>`tenant_id = ${scope.tenantId}`).execute();
-        }
+        // Canonical wallet owner: atomic restore of the old spend (edit journal re-posts the 2150 leg).
+        await applyCustomerStoreCreditEntry(trx, { tenantId: scope.tenantId, customerId: Number(sale.customer_id), amount: Number(sale.store_credit_used || 0), moneyDigits });
       }
 
       // Reconcile Customer Loyalty Points on Edit (ZS-078)
@@ -655,7 +646,7 @@ export class UpdateSaleService {
       // here would leave zero active journals, and postSaleEdit() would
       // then throw SALE_ALREADY_REVERSED (it cannot distinguish a reversal
       // made by this edit from one made by a cancellation, from counts alone).
-      // The edit reason is still recorded by the audit log after commit.
+      // The edit reason is recorded by the audit log inside this transaction.
 
       // INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK: the deleteFrom('sale_payments')
       // that used to sit here is deleted, not moved — the stored legs are
@@ -1287,10 +1278,7 @@ export class UpdateSaleService {
       }
 
       if (normalized.storeCreditUsed > 0 && customer) {
-        await trx.updateTable('customers').set({
-          store_credit_balance: calculateStoreCreditBalance(Number(customer.store_credit_balance || 0), -normalized.storeCreditUsed, moneyDigits),
-          updated_at: sql`NOW()`,
-        }).where('id', '=', customer.id).where(sql<boolean>`tenant_id = ${scope.tenantId}`).execute();
+        await applyCustomerStoreCreditEntry(trx, { tenantId: scope.tenantId, customerId: customer.id, amount: -normalized.storeCreditUsed, moneyDigits, requireSufficient: true, insufficientError: () => new AppError('Store credit exceeds available balance', 'STORE_CREDIT_EXCEEDED', 400) });
       }
 
       const remainingDebt = newDebt;
@@ -1342,10 +1330,11 @@ export class UpdateSaleService {
         rawItems: normalized.items, preparedItems, allocationByItem, manualPriceReductions,
         auth, approvedByName: editFloorApproval?.authorizedByName || null, branchName: branch?.name ? String(branch.name) : null, moneyDigits,
       });
+      // Audit inside the transaction: a failure rolls the edit back.
+      await this.audit.logWithExecutor(trx, 'تعديل فاتورة بيع', `تم تعديل الفاتورة S-${saleId} بواسطة ${auth.username} | السبب: ${editReason}${postCloseEdit ? ` | تعديل بعد إغلاق الوردية الأصلية #${postCloseShiftId}` : ''}`, auth);
     });
 
     recordSalePostCommitVelocity(this.ownerAlerts, { tenantId: scope.tenantId, accountId: scope.accountId, auth, meta: editVelocityMeta });
-    await this.audit.log('تعديل فاتورة بيع', `تم تعديل الفاتورة S-${saleId} بواسطة ${auth.username} | السبب: ${editReason}${postCloseEdit ? ` | تعديل بعد إغلاق الوردية الأصلية #${postCloseShiftId}` : ''}`, auth);
     const sale = await this.query.getSaleById(saleId, auth);
     return { ok: true, sale: sale.sale };
   }

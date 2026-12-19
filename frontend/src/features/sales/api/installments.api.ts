@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 
 export interface InstallmentPlanItem {
   id: number;
@@ -98,10 +99,16 @@ export const installmentsApi = {
     return http<{ plan: InstallmentPlanItem; installments: CustomerInstallmentItem[] }>(`/api/installments/plans/${id}`);
   },
 
-  createPlan: async (payload: CreateInstallmentPlanPayload): Promise<{ plan: InstallmentPlanItem; installments: CustomerInstallmentItem[] }> => {
+  // Core Pack 2 Axis3: plan creation and installment payment are
+  // fail-closed on the backend (@RequireIdempotencyKey); callers pass
+  // a stable action-scoped key (useStableIdempotencyKey) so a
+  // double-click / retry replays instead of double-posting a partial
+  // payment.
+  createPlan: async (payload: CreateInstallmentPlanPayload, idempotencyKey?: string): Promise<{ plan: InstallmentPlanItem; installments: CustomerInstallmentItem[] }> => {
     return http('/api/installments/plans', {
       method: 'POST',
       body: JSON.stringify(payload),
+      headers: buildIdempotencyHeaders(idempotencyKey),
     });
   },
 
@@ -129,6 +136,7 @@ export const installmentsApi = {
   payInstallment: async (
     id: number,
     payload: PayInstallmentPayload,
+    idempotencyKey?: string,
   ): Promise<{
     success: boolean;
     installment: CustomerInstallmentItem;
@@ -145,6 +153,7 @@ export const installmentsApi = {
     return http(`/api/installments/${id}/pay`, {
       method: 'POST',
       body: JSON.stringify(payload),
+      headers: buildIdempotencyHeaders(idempotencyKey),
     });
   },
 };

@@ -1,5 +1,6 @@
 /** PurchasesWriteCreateService — slice S3 of the purchases-write split (createPurchase + at-receipt helpers). */
 import { Injectable } from '@nestjs/common';
+import { insertBatchRow, updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { Kysely, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -748,36 +749,28 @@ export class PurchasesWriteCreateService {
                   );
                 }
                 const updatedQty = Number(existingBatch.quantity || 0) + increasedQty;
-                await trx
-                  .updateTable('pharmacy_batches')
-                  .set({
-                    quantity: updatedQty,
-                    unit_cost: netPurchaseUnitCost / item.unitMultiplier,
-                    status: 'active',
-                    expiry_date: expiryDate,
-                    updated_at: sql`NOW()`,
-                  })
-                  .where('id', '=', Number(existingBatch.id))
-                  .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-                  .execute();
+                await updateBatchRow(trx, 'pharmacy_batches', scope.tenantId, Number(existingBatch.id), {
+                  quantity: updatedQty,
+                  unit_cost: netPurchaseUnitCost / item.unitMultiplier,
+                  status: 'active',
+                  expiry_date: expiryDate,
+                  updated_at: sql`NOW()`,
+                });
               } else {
-                await trx
-                  .insertInto('pharmacy_batches')
-                  .values({
-                    tenant_id: scope.tenantId,
-                    account_id: scope.accountId,
-                    product_id: item.productId,
-                    drug_id: drug?.id || null,
-                    batch_number: batchNo,
-                    expiry_date: expiryDate,
-                    quantity: increasedQty,
-                    unit_cost: netPurchaseUnitCost / item.unitMultiplier,
-                    location_id: itemLocationId || null,
-                    supplier_name: supplier?.name || null,
-                    status: 'active',
-                    notes: `وارد فاتورة شراء PUR-${id}`,
-                  })
-                  .execute();
+                await insertBatchRow(trx, 'pharmacy_batches', {
+                  tenant_id: scope.tenantId,
+                  account_id: scope.accountId,
+                  product_id: item.productId,
+                  drug_id: drug?.id || null,
+                  batch_number: batchNo,
+                  expiry_date: expiryDate,
+                  quantity: increasedQty,
+                  unit_cost: netPurchaseUnitCost / item.unitMultiplier,
+                  location_id: itemLocationId || null,
+                  supplier_name: supplier?.name || null,
+                  status: 'active',
+                  notes: `وارد فاتورة شراء PUR-${id}`,
+                });
               }
             }
             if (batchNo && !drug) {

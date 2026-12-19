@@ -360,8 +360,8 @@ async function main(): Promise<void> {
       );
       assert.equal(
         countOccurrences(purchases, '@UseInterceptors(IdempotencyInterceptor)'),
-        8,
-        '7a: exactly 8 interceptor annotations on the purchases controller',
+        9,
+        '7a: exactly 9 interceptor annotations on the purchases controller',
       );
       for (const method of [
         'generateDraftPurchaseOrders',
@@ -372,6 +372,7 @@ async function main(): Promise<void> {
         'createSupplierPaymentSchedule',
         'applyPurchaseRepricing',
         'applyPurchaseLandedCosts',
+        'applySupplierAdvance',
       ]) {
         assertMethodAnnotated(purchases, method);
       }

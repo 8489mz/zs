@@ -1,4 +1,5 @@
 import { Kysely, sql, type Transaction } from '../../../database/kysely';
+import { insertBatchRow, updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import type { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
@@ -60,34 +61,26 @@ export async function upsertInventoryBatchFromReceipt(
         422,
       );
     }
-    await trx
-      .updateTable('inventory_batches')
-      .set({
-        quantity: Number((Number(existing.quantity) + params.qty).toFixed(3)),
-        expiry_date: expiryDate || null,
-        unit_cost: params.unitCost,
-        status: 'active',
-        updated_at: sql`NOW()`,
-      })
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', Number(existing.id))
-      .execute();
+    await updateBatchRow(trx, 'inventory_batches', tenantId, Number(existing.id), {
+      quantity: Number((Number(existing.quantity) + params.qty).toFixed(3)),
+      expiry_date: expiryDate || null,
+      unit_cost: params.unitCost,
+      status: 'active',
+      updated_at: sql`NOW()`,
+    });
   } else {
-    await trx
-      .insertInto('inventory_batches')
-      .values({
-        tenant_id: tenantId,
-        account_id: accountId,
-        product_id: productId,
-        batch_number: batchNumber,
-        expiry_date: expiryDate || null,
-        quantity: params.qty,
-        unit_cost: params.unitCost,
-        location_id: params.locationId,
-        supplier_name: params.supplierName,
-        status: 'active',
-        notes: params.notes,
-      })
-      .execute();
+    await insertBatchRow(trx, 'inventory_batches', {
+      tenant_id: tenantId,
+      account_id: accountId,
+      product_id: productId,
+      batch_number: batchNumber,
+      expiry_date: expiryDate || null,
+      quantity: params.qty,
+      unit_cost: params.unitCost,
+      location_id: params.locationId,
+      supplier_name: params.supplierName,
+      status: 'active',
+      notes: params.notes,
+    });
   }
 }

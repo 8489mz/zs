@@ -27,6 +27,7 @@ import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { Field } from '@/shared/ui/field';
 import { Button } from '@/shared/ui/button';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 function ApplyAdvanceRow({
   row,
@@ -40,6 +41,7 @@ function ApplyAdvanceRow({
   onApplied: () => void;
 }) {
   const { t } = useTranslation();
+  const idempotency = useStableIdempotencyKey();
   const remaining = Number(row.remainingAdvance || 0);
   const defaultAmount = Math.min(remaining, Math.max(0, supplierBalance));
   const [amount, setAmount] = useState(String(defaultAmount > 0 ? defaultAmount : ''));
@@ -50,9 +52,13 @@ function ApplyAdvanceRow({
       if (!(value > 0)) throw new Error('أدخل مبلغ التطبيق أولًا');
       if (value > remaining + 0.0001) throw new Error('المبلغ أكبر من المتبقي من الدفعة المقدمة.');
       const billId = Number(purchaseId || 0);
-      return accountsApi.applySupplierAdvance(row.id, {
+      const payload = {
         amount: value,
         purchaseId: billId > 0 ? billId : undefined,
+      };
+      return idempotency.run((key) => accountsApi.applySupplierAdvance(row.id, payload, key), {
+        scope: `supplier-advance:apply:${row.id}`,
+        fingerprint: JSON.stringify(payload),
       });
     },
     onSuccess: () => {

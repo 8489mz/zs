@@ -1,4 +1,5 @@
 import { Kysely, sql, type Transaction } from '../../../database/kysely';
+import { insertBatchRow, updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import type { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
@@ -133,45 +134,32 @@ export async function moveVanPharmacyBatchesHelper(
       throw new AppError('تاريخ صلاحية التشغيلة يختلف بين المخزنين', 'VAN_BATCH_DESTINATION_EXPIRY', 409);
     }
     if (destRows.length === 1) {
-      await trxAny
-        .updateTable('pharmacy_batches')
-        .set({
-          quantity: Number((Number(destRows[0].quantity) + take).toFixed(3)),
-          status: 'active',
-          updated_at: sql`NOW()`,
-        })
-        .where('tenant_id', '=', scope.tenantId)
-        .where('id', '=', Number(destRows[0].id))
-        .execute();
+      await updateBatchRow(trxAny, 'pharmacy_batches', scope.tenantId, Number(destRows[0].id), {
+        quantity: Number((Number(destRows[0].quantity) + take).toFixed(3)),
+        status: 'active',
+        updated_at: sql`NOW()`,
+      });
     } else {
-      await trxAny
-        .insertInto('pharmacy_batches')
-        .values({
-          tenant_id: scope.tenantId,
-          account_id: scope.accountId,
-          product_id: productId,
-          drug_id: batch.drug_id ?? null,
-          batch_number: batch.batch_number,
-          expiry_date: batch.expiry_date ?? null,
-          quantity: take,
-          unit_cost: batch.unit_cost,
-          location_id: toLocationId,
-          supplier_name: batch.supplier_name,
-          status: 'active',
-        })
-        .execute();
+      await insertBatchRow(trxAny, 'pharmacy_batches', {
+        tenant_id: scope.tenantId,
+        account_id: scope.accountId,
+        product_id: productId,
+        drug_id: batch.drug_id ?? null,
+        batch_number: batch.batch_number,
+        expiry_date: batch.expiry_date ?? null,
+        quantity: take,
+        unit_cost: batch.unit_cost,
+        location_id: toLocationId,
+        supplier_name: batch.supplier_name,
+        status: 'active',
+      });
     }
 
-    await trxAny
-      .updateTable('pharmacy_batches')
-      .set({
-        quantity: newQty,
-        status: newQty <= 0 ? 'depleted' : 'active',
-        updated_at: sql`NOW()`,
-      })
-      .where('id', '=', Number(batch.id))
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-      .execute();
+    await updateBatchRow(trxAny, 'pharmacy_batches', scope.tenantId, Number(batch.id), {
+      quantity: newQty,
+      status: newQty <= 0 ? 'depleted' : 'active',
+      updated_at: sql`NOW()`,
+    });
 
     remaining = Number((remaining - take).toFixed(3));
     moved = Number((moved + take).toFixed(3));
@@ -265,44 +253,31 @@ export async function moveVanInventoryBatches(
       throw new AppError('تاريخ صلاحية التشغيلة يختلف بين المخزنين', 'VAN_BATCH_DESTINATION_EXPIRY', 409);
     }
     if (destRows.length === 1) {
-      await trxAny
-        .updateTable('inventory_batches')
-        .set({
-          quantity: Number((Number(destRows[0].quantity) + take).toFixed(3)),
-          status: 'active',
-          updated_at: sql`NOW()`,
-        })
-        .where('tenant_id', '=', scope.tenantId)
-        .where('id', '=', Number(destRows[0].id))
-        .execute();
+      await updateBatchRow(trxAny, 'inventory_batches', scope.tenantId, Number(destRows[0].id), {
+        quantity: Number((Number(destRows[0].quantity) + take).toFixed(3)),
+        status: 'active',
+        updated_at: sql`NOW()`,
+      });
     } else {
-      await trxAny
-        .insertInto('inventory_batches')
-        .values({
-          tenant_id: scope.tenantId,
-          account_id: scope.accountId,
-          product_id: productId,
-          batch_number: batch.batch_number,
-          expiry_date: batch.expiry_date ?? null,
-          quantity: take,
-          unit_cost: batch.unit_cost,
-          location_id: toLocationId,
-          supplier_name: batch.supplier_name,
-          status: 'active',
-        })
-        .execute();
+      await insertBatchRow(trxAny, 'inventory_batches', {
+        tenant_id: scope.tenantId,
+        account_id: scope.accountId,
+        product_id: productId,
+        batch_number: batch.batch_number,
+        expiry_date: batch.expiry_date ?? null,
+        quantity: take,
+        unit_cost: batch.unit_cost,
+        location_id: toLocationId,
+        supplier_name: batch.supplier_name,
+        status: 'active',
+      });
     }
 
-    await trxAny
-      .updateTable('inventory_batches')
-      .set({
-        quantity: newQty,
-        status: newQty <= 0 ? 'depleted' : 'active',
-        updated_at: sql`NOW()`,
-      })
-      .where('id', '=', Number(batch.id))
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-      .execute();
+    await updateBatchRow(trxAny, 'inventory_batches', scope.tenantId, Number(batch.id), {
+      quantity: newQty,
+      status: newQty <= 0 ? 'depleted' : 'active',
+      updated_at: sql`NOW()`,
+    });
 
     remaining = Number((remaining - take).toFixed(3));
     moved = Number((moved + take).toFixed(3));
@@ -360,12 +335,11 @@ export async function deductVanSaleInventoryBatches(
     const newQty = Number((batchQty - alloc).toFixed(3));
     const nextStatus = newQty <= 0 ? 'depleted' : 'active';
 
-    await trxAny
-      .updateTable('inventory_batches')
-      .set({ quantity: newQty, status: nextStatus, updated_at: sql`NOW()` })
-      .where('id', '=', Number(batch.id))
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-      .execute();
+    await updateBatchRow(trxAny, 'inventory_batches', scope.tenantId, Number(batch.id), {
+      quantity: newQty,
+      status: nextStatus,
+      updated_at: sql`NOW()`,
+    });
     allocations.push({ inventoryBatchId: Number(batch.id), quantity: alloc });
 
     remaining = Number((remaining - alloc).toFixed(3));
@@ -442,16 +416,11 @@ export async function restoreReturnedInventoryBatches(
       .forUpdate()
       .executeTakeFirstOrThrow();
     const expired = isExpired(batch.expiry_date, today);
-    await trxAny
-      .updateTable('inventory_batches')
-      .set({
-        quantity: Number((Number(batch.quantity) + restore).toFixed(3)),
-        status: expired ? 'expired' : 'active',
-        updated_at: sql`NOW()`,
-      })
-      .where('tenant_id', '=', scope.tenantId)
-      .where('id', '=', Number(batch.id))
-      .execute();
+    await updateBatchRow(trxAny, 'inventory_batches', scope.tenantId, Number(batch.id), {
+      quantity: Number((Number(batch.quantity) + restore).toFixed(3)),
+      status: expired ? 'expired' : 'active',
+      updated_at: sql`NOW()`,
+    });
     remaining = Number((remaining - restore).toFixed(3));
     if (remaining <= 0) break;
   }

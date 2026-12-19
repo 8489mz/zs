@@ -1,4 +1,5 @@
 import { Kysely, sql } from '../../../database/kysely';
+import { insertBatchRow, updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { resolveBatchLedger } from './inventory-tracked-stock.helper';
@@ -269,19 +270,17 @@ export async function reconcileStockCountTrace(
       const newQty = normalized.get(Number(row.id)) || 0;
       if (Math.abs(Number(row.quantity || 0) - newQty) > 1e-7) {
         if (isGeneric) {
-          await trx
-            .updateTable('inventory_batches')
-            .set({ quantity: newQty, status: newQty > 0 ? 'active' : 'depleted', updated_at: sql`NOW()` })
-            .where('id', '=', Number(row.id))
-            .where('tenant_id', '=', scope.tenantId)
-            .execute();
+          await updateBatchRow(trx, 'inventory_batches', scope.tenantId, Number(row.id), {
+            quantity: newQty,
+            status: newQty > 0 ? 'active' : 'depleted',
+            updated_at: sql`NOW()`,
+          });
         } else {
-          await trx
-            .updateTable('pharmacy_batches')
-            .set({ quantity: newQty, status: newQty > 0 ? 'active' : 'depleted', updated_at: sql`NOW()` })
-            .where('id', '=', Number(row.id))
-            .where('tenant_id', '=', scope.tenantId)
-            .execute();
+          await updateBatchRow(trx, 'pharmacy_batches', scope.tenantId, Number(row.id), {
+            quantity: newQty,
+            status: newQty > 0 ? 'active' : 'depleted',
+            updated_at: sql`NOW()`,
+          });
         }
       }
     }
@@ -310,40 +309,34 @@ export async function reconcileStockCountTrace(
       const existingLot = stored.find((old) => old.batch_number === row.batchNumber?.trim());
       if (existingLot) throw new AppError('تشغيلة موجودة؛ استخدم رقمها الداخلي', 'COUNT_BATCH_EXISTING_LOT', 409);
       if (isGeneric) {
-        await trx
-          .insertInto('inventory_batches')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            product_id: input.productId,
-            batch_number: row.batchNumber.trim(),
-            expiry_date: expiryDate || null,
-            quantity: Number(row.countedQty),
-            unit_cost: input.unitCost,
-            location_id: input.locationId,
-            supplier_name: null,
-            status: 'active',
-            notes: `زيادة جرد جلسة ${input.sessionId} بند ${input.itemId}`,
-          })
-          .execute();
+        await insertBatchRow(trx, 'inventory_batches', {
+          tenant_id: scope.tenantId,
+          account_id: scope.accountId,
+          product_id: input.productId,
+          batch_number: row.batchNumber.trim(),
+          expiry_date: expiryDate || null,
+          quantity: Number(row.countedQty),
+          unit_cost: input.unitCost,
+          location_id: input.locationId,
+          supplier_name: null,
+          status: 'active',
+          notes: `زيادة جرد جلسة ${input.sessionId} بند ${input.itemId}`,
+        });
       } else {
-        await trx
-          .insertInto('pharmacy_batches')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            product_id: input.productId,
-            drug_id: drug?.id || null,
-            batch_number: row.batchNumber.trim(),
-            expiry_date: expiryDate,
-            quantity: Number(row.countedQty),
-            unit_cost: input.unitCost,
-            location_id: input.locationId,
-            supplier_name: null,
-            status: 'active',
-            notes: `زيادة جرد جلسة ${input.sessionId} بند ${input.itemId}`,
-          })
-          .execute();
+        await insertBatchRow(trx, 'pharmacy_batches', {
+          tenant_id: scope.tenantId,
+          account_id: scope.accountId,
+          product_id: input.productId,
+          drug_id: drug?.id || null,
+          batch_number: row.batchNumber.trim(),
+          expiry_date: expiryDate,
+          quantity: Number(row.countedQty),
+          unit_cost: input.unitCost,
+          location_id: input.locationId,
+          supplier_name: null,
+          status: 'active',
+          notes: `زيادة جرد جلسة ${input.sessionId} بند ${input.itemId}`,
+        });
       }
     }
   } else if (batchCounts.length) {

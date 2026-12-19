@@ -1,4 +1,5 @@
 import { sql } from 'kysely';
+import { insertBatchRowReturningAll, updateBatchRowReturningAll } from '../../../common/utils/batch-ledger-writer';
 import { Kysely } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -165,19 +166,13 @@ export class BatchesSlice {
             409,
           );
         }
-        return trx
-          .updateTable('pharmacy_batches')
-          .set({
-            expiry_date: dto.expiryDate,
-            supplier_name: dto.supplierName ?? old.supplier_name,
-            status: dto.status ?? old.status,
-            notes: dto.notes ?? old.notes,
-            updated_at: sql`now()`,
-          })
-          .where('tenant_id', '=', scope.tenantId)
-          .where('id', '=', dto.id)
-          .returningAll()
-          .executeTakeFirstOrThrow();
+        return updateBatchRowReturningAll(trx, 'pharmacy_batches', scope.tenantId, dto.id, {
+          expiry_date: dto.expiryDate,
+          supplier_name: dto.supplierName ?? old.supplier_name,
+          status: dto.status ?? old.status,
+          notes: dto.notes ?? old.notes,
+          updated_at: sql`now()`,
+        });
       }
       if (quantity !== 0 || unitCost !== 0) {
         throw new AppError(
@@ -211,24 +206,20 @@ export class BatchesSlice {
           422,
         );
       }
-      return trx
-        .insertInto('pharmacy_batches')
-        .values({
-          tenant_id: scope.tenantId,
-          account_id: scope.accountId,
-          product_id: dto.productId ?? null,
-          drug_id: dto.drugId ?? null,
-          batch_number: dto.batchNumber,
-          expiry_date: dto.expiryDate,
-          quantity: 0,
-          unit_cost: 0,
-          location_id: dto.locationId ?? null,
-          supplier_name: dto.supplierName ?? null,
-          status: createStatus,
-          notes: dto.notes ?? null,
-        })
-        .returningAll()
-        .executeTakeFirstOrThrow();
+      return insertBatchRowReturningAll(trx, 'pharmacy_batches', {
+        tenant_id: scope.tenantId,
+        account_id: scope.accountId,
+        product_id: dto.productId ?? null,
+        drug_id: dto.drugId ?? null,
+        batch_number: dto.batchNumber,
+        expiry_date: dto.expiryDate,
+        quantity: 0,
+        unit_cost: 0,
+        location_id: dto.locationId ?? null,
+        supplier_name: dto.supplierName ?? null,
+        status: createStatus,
+        notes: dto.notes ?? null,
+      });
     });
   }
 

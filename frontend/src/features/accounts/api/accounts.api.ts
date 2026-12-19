@@ -3,6 +3,7 @@ import { postIdempotentAccountPayment } from '@/lib/api/idempotent-account-payme
 import { unwrapArray } from '@/lib/api/contracts';
 import type { Customer, CustomerLedger, Supplier, SupplierLedger } from '@/types/domain';
 import { buildQueryString } from '@/lib/query-string';
+import { buildIdempotencyHeaders } from '@/lib/idempotency';
 
 export interface LedgerQueryParams {
   page?: number;
@@ -128,18 +129,19 @@ export const accountsApi = {
   supplierPaymentCreate: (payload: unknown) => postIdempotentAccountPayment('/api/supplier-payments', payload),
   /* INV-SUPPLIER-ADVANCE-UI-WIRING: the advances card's read + apply.
    * The list is filtered server-side by supplier (the list is
-   * paginated); apply posts to the #7 endpoint, which needs no
-   * idempotency key — it is a one-shot application, not a payment. */
+   * paginated). Axis3: apply now carries a stable action-scoped
+   * x-idempotency-key and the backend route is fail-closed without
+   * one — a double-click must not apply the same advance twice. */
   listSupplierPayments: async (params?: { supplierId?: string; page?: number; pageSize?: number }) => {
     const payload = await http<{ supplierPayments?: SupplierAdvanceRow[]; total?: number }>(
       `/api/supplier-payments${buildQueryString({ supplierId: params?.supplierId, page: params?.page, pageSize: params?.pageSize })}`,
     );
     return { supplierPayments: Array.isArray(payload.supplierPayments) ? payload.supplierPayments : [], total: Number(payload.total || 0) };
   },
-  applySupplierAdvance: (id: string, payload: { amount: number; purchaseId?: number }) =>
+  applySupplierAdvance: (id: string, payload: { amount: number; purchaseId?: number }, idempotencyKey?: string) =>
     http<{ ok: boolean; appliedAmount?: number; remainingAdvance?: number }>(
       `/api/supplier-payments/${id}/apply-advance`,
-      { method: 'POST', body: JSON.stringify(payload) },
+      { method: 'POST', body: JSON.stringify(payload), headers: buildIdempotencyHeaders(idempotencyKey) },
     ),
   listCustomersWithDebt: async (): Promise<Customer[]> => {
     const pageSize = 200;

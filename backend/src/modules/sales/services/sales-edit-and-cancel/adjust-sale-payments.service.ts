@@ -483,13 +483,15 @@ export class AdjustSalePaymentsService {
       if (postCloseEdit && postCloseShiftId) {
         await this.refreshClosedShiftForPostCloseChange(trx, postCloseShiftId, saleId, 'edit', reason, auth);
       }
+      // Audit inside the transaction: a failure rolls the adjustment
+      // back instead of erroring after it committed.
+      await this.audit.logWithExecutor(
+        trx,
+        'تعديل دفعات فاتورة بيع',
+        `تم تعديل دفعات الفاتورة S-${saleId} بواسطة ${auth.username} | السبب: ${reason}${postCloseEdit ? ` | تعديل بعد إغلاق الوردية الأصلية #${postCloseShiftId}` : ''}`,
+        auth,
+      );
     });
-
-    await this.audit.log(
-      'تعديل دفعات فاتورة بيع',
-      `تم تعديل دفعات الفاتورة S-${saleId} بواسطة ${auth.username} | السبب: ${reason}${postCloseEdit ? ` | تعديل بعد إغلاق الوردية الأصلية #${postCloseShiftId}` : ''}`,
-      auth,
-    );
     const sale = await this.query.getSaleById(saleId, auth);
     return { ok: true, sale: sale.sale, remainingReceivable };
   }

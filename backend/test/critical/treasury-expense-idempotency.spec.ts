@@ -2,16 +2,17 @@
 New file: backend/test/critical/treasury-expense-idempotency.spec.ts
 Pins INV-TREASURY-EXPENSE-IDEMPOTENCY: a mandatory client-supplied
 requestKey deduplicates retried expense posts, mirroring the transfer
-sibling (createTransfer), and a post-commit audit-log failure never
-turns a committed expense into an error response (which would invite
-the double-posting retry).
+sibling (createTransfer), and the audit row commits inside the same
+transaction (Core Pack 2 round 2 axis 4), so an audit failure rolls
+the expense back instead of erroring after it committed.
 
 WHAT THE AUDIT FEARED: createExpense had no idempotency key at all, so
 a retried POST /api/expenses created a second expense, a second
-treasury transaction, and a second journal. And the unguarded
-audit.log call AFTER the commit meant an audit failure surfaced as an
-error although the money was already posted -- the client retries, and
-the retry double-posts.
+treasury transaction, and a second journal. And the audit.log call
+AFTER the commit meant an audit failure surfaced as an error although
+the money was already posted -- the client retries, and only the key
+stood between it and a double post; the committed expense could also
+end up unaudited.
 
 WHAT THIS PINS, driving the REAL createExpense on PGlite:
 1. Same key twice -> one expense, one treasury transaction, one journal;
@@ -20,9 +21,11 @@ WHAT THIS PINS, driving the REAL createExpense on PGlite:
    and still one expense.
 3. A missing key and a 7-character key -> 400
    EXPENSE_REQUEST_KEY_REQUIRED; an 8-character key is accepted.
-4. A throwing audit.log still returns success with the expense and its
-   journal committed (the audit collaborator is shadowed on the service
-   instance for this case only, because the failure is injected).
+4. A throwing audit writer rejects and NOTHING commits -- no expense,
+   no journal -- so the same-key retry is safe and lands exactly once
+   with a working writer (the audit collaborator is shadowed on the
+   service instance for this case only, because the failure is
+   injected).
 5. The real migration up() on a pre-migration expenses table: adds the
    nullable request_key column and the partial unique index, allows
    duplicate NULL keys (legacy rows), rejects a duplicate non-null key
@@ -162,12 +165,26 @@ async function main(): Promise<void> {
     assert.equal(eight.ok, true);
     assert.equal(await countExpenses(db), 2);
 
-    // Case 4: audit failure after commit still returns success.
+    // Case 4: audit failure inside the transaction rolls everything
+    // back; the same-key retry then lands exactly once.
     (service as any).audit = {
       log: async () => {
         throw new Error('audit store down');
       },
+      logWithExecutor: async () => {
+        throw new Error('audit store down');
+      },
     };
+    await assert.rejects(
+      service.createExpense(
+        { title: 'Audit proof', amount: 7, date: DATE, requestKey: 'expense-key-002' } as never,
+        AUTH,
+      ),
+      /audit store down/,
+    );
+    assert.equal(await countExpenses(db), 2, 'expense rolled back with the audit failure');
+    assert.equal(await countJournals(db), 2, 'journal rolled back with the audit failure');
+    (service as any).audit = audit;
     const third = await service.createExpense(
       { title: 'Audit proof', amount: 7, date: DATE, requestKey: 'expense-key-002' } as never,
       AUTH,

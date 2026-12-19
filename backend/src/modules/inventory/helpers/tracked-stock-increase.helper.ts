@@ -1,4 +1,5 @@
 import { Kysely, sql } from '../../../database/kysely';
+import { insertBatchRow, updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { formatLocalCalendarDay } from '../../../common/utils/tenant-timezone.util';
@@ -221,29 +222,19 @@ export async function recordTrackedStockIncrease(
           .execute();
     const addToLot = async (lotId: number, currentQty: number, amount: number) => {
       if (isGeneric) {
-        await trx
-          .updateTable('inventory_batches')
-          .set({
-            quantity: roundQty(currentQty + amount),
-            unit_cost: input.unitCost,
-            status: 'active',
-            updated_at: sql`NOW()`,
-          })
-          .where('tenant_id', '=', scope.tenantId)
-          .where('id', '=', lotId)
-          .execute();
+        await updateBatchRow(trx, 'inventory_batches', scope.tenantId, lotId, {
+          quantity: roundQty(currentQty + amount),
+          unit_cost: input.unitCost,
+          status: 'active',
+          updated_at: sql`NOW()`,
+        });
       } else {
-        await trx
-          .updateTable('pharmacy_batches')
-          .set({
-            quantity: roundQty(currentQty + amount),
-            unit_cost: input.unitCost,
-            status: 'active',
-            updated_at: sql`NOW()`,
-          })
-          .where('tenant_id', '=', scope.tenantId)
-          .where('id', '=', lotId)
-          .execute();
+        await updateBatchRow(trx, 'pharmacy_batches', scope.tenantId, lotId, {
+          quantity: roundQty(currentQty + amount),
+          unit_cost: input.unitCost,
+          status: 'active',
+          updated_at: sql`NOW()`,
+        });
       }
     };
     for (const allocation of allocations) {
@@ -311,40 +302,34 @@ export async function recordTrackedStockIncrease(
           throw new AppError('تشغيلة موجودة؛ استخدم رقمها الداخلي', 'ADJUSTMENT_BATCH_EXISTING_LOT', 409);
         }
         if (isGeneric) {
-          await trx
-            .insertInto('inventory_batches')
-            .values({
-              tenant_id: scope.tenantId,
-              account_id: scope.accountId,
-              product_id: productId,
-              batch_number: batchNumber,
-              expiry_date: expiryDate || null,
-              quantity: amount,
-              unit_cost: input.unitCost,
-              location_id: locationId,
-              supplier_name: null,
-              status: 'active',
-              notes: `زيادة تسوية موثقة: ${input.reason}`,
-            })
-            .execute();
+          await insertBatchRow(trx, 'inventory_batches', {
+            tenant_id: scope.tenantId,
+            account_id: scope.accountId,
+            product_id: productId,
+            batch_number: batchNumber,
+            expiry_date: expiryDate || null,
+            quantity: amount,
+            unit_cost: input.unitCost,
+            location_id: locationId,
+            supplier_name: null,
+            status: 'active',
+            notes: `زيادة تسوية موثقة: ${input.reason}`,
+          });
         } else {
-          await trx
-            .insertInto('pharmacy_batches')
-            .values({
-              tenant_id: scope.tenantId,
-              account_id: scope.accountId,
-              product_id: productId,
-              drug_id: drug?.id || null,
-              batch_number: batchNumber,
-              expiry_date: expiryDate,
-              quantity: amount,
-              unit_cost: input.unitCost,
-              location_id: locationId,
-              supplier_name: null,
-              status: 'active',
-              notes: `زيادة تسوية موثقة: ${input.reason}`,
-            })
-            .execute();
+          await insertBatchRow(trx, 'pharmacy_batches', {
+            tenant_id: scope.tenantId,
+            account_id: scope.accountId,
+            product_id: productId,
+            drug_id: drug?.id || null,
+            batch_number: batchNumber,
+            expiry_date: expiryDate,
+            quantity: amount,
+            unit_cost: input.unitCost,
+            location_id: locationId,
+            supplier_name: null,
+            status: 'active',
+            notes: `زيادة تسوية موثقة: ${input.reason}`,
+          });
         }
       }
     }

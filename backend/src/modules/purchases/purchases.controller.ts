@@ -215,15 +215,25 @@ export class PurchasesController {
     return this.scheduleService.createForSupplier(id, payload, req.authContext!);
   }
 
+  // Axis3: both frontend settle paths now persist a stable key
+  // before sending (postIdempotentSupplierInstallment); service-keyed
+  // route, so the assert enforces and there is deliberately no
+  // interceptor (single reservation point in the schedule service).
   @Post(['supplier-payment-schedules/:id/settle', 'v1/supplier-payment-schedules/:id/settle'])
   @RequirePermissions('accounts')
+  @RequireIdempotencyKey()
   settleSupplierSchedule(
     @Param('id', ParseIntPipe) id: number,
     @Body() payload: PaySupplierScheduleInstallmentDto,
     @Req() req: RequestWithAuth,
     @Headers('x-idempotency-key') idempotencyKey?: string,
   ): Promise<Record<string, unknown>> {
-    return this.scheduleService.payInstallment(id, payload, req.authContext!, idempotencyKey);
+    return this.scheduleService.payInstallment(
+      id,
+      payload,
+      req.authContext!,
+      assertIdempotencyKeyPresent(idempotencyKey),
+    );
   }
 
   @Get(['purchases/:id/margin-analysis', 'v1/purchases/:id/margin-analysis'])
@@ -294,11 +304,15 @@ export class PurchasesController {
   /* INV-SUPPLIER-ADVANCE-ASSET-ACCOUNT: apply a supplier advance
    * (created with isAdvance) against a later bill — Dr 2110 /
    * Cr 1185, payable and outstanding advance both reduced. No cash
-   * moves at apply time. No UI calls this yet (open item); the
-   * endpoint is the posting-side apply the supplier payment form
-   * will call once it gains an advance toggle + apply action. */
+   * moves at apply time. The SupplierAdvancesCard apply form is
+   * the UI caller. */
+  // Axis3: the only caller (SupplierAdvancesCard) sends a stable
+  // action-scoped key; a missing key fails closed so an advance
+  // cannot be applied twice by a double-click/retry.
   @Post(['supplier-payments/:id/apply-advance', 'v1/supplier-payments/:id/apply-advance'])
   @RequirePermissions('accounts')
+  @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   applySupplierAdvance(
     @Param('id', ParseIntPipe) id: number,
     @Body() payload: ApplySupplierAdvanceDto,

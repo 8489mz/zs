@@ -244,6 +244,21 @@ export class ReturnsCreateService {
         });
       }
 
+      // Audit inside the transaction, naming the document read above:
+      // a failure rolls the return (and its idempotency commit) back
+      // instead of erroring after it committed.
+      const auditLabel = payload.type === 'purchase' ? 'purchase return' : 'sale return';
+      const auditTotalText = createdDoc ? Number(createdDoc.total || 0).toFixed(moneyDigits) : '';
+      const auditDocPart = createdDoc?.doc_no ? ` (${createdDoc.doc_no})` : '';
+      await this.audit.logWithExecutor(
+        trx,
+        'إنشاء مرتجع',
+        approvedByName
+          ? `Created ${auditLabel} #${returnIds[0]}${auditDocPart} — ${auditTotalText} by ${auth.username} (Approved by: ${approvedByName})`
+          : `Created ${auditLabel} #${returnIds[0]}${auditDocPart} — ${auditTotalText} by ${auth.username}`,
+        auth,
+      );
+
       return res;
     });
 
@@ -261,10 +276,8 @@ export class ReturnsCreateService {
     }
 
     const returnIds = result.createdIds;
-    const label = payload.type === 'purchase' ? 'purchase return' : 'sale return';
-    // The document row exists only after the commit above, so it is read
-    // here — before the audit entry — and not after it: the entry must
-    // name the real document number and total, never a bare sentence.
+    // Post-commit read only feeds the WhatsApp notification below; the
+    // audit row was written inside the transaction above.
     const doc = returnIds[0]
       ? await this.db
           .selectFrom('return_documents')
@@ -273,12 +286,6 @@ export class ReturnsCreateService {
           .where('tenant_id', '=', scope.tenantId)
           .executeTakeFirst()
       : undefined;
-    const totalText = doc ? Number(doc.total || 0).toFixed(moneyDigits) : '';
-    const docPart = doc?.doc_no ? ` (${doc.doc_no})` : '';
-    const auditText = approvedByName
-      ? `Created ${label} #${returnIds[0]}${docPart} — ${totalText} by ${auth.username} (Approved by: ${approvedByName})`
-      : `Created ${label} #${returnIds[0]}${docPart} — ${totalText} by ${auth.username}`;
-    await this.audit.log('إنشاء مرتجع', auditText, auth);
 
     // WhatsApp refund notification to owner (post-commit reliable notification)
     if (payload.type === 'sale' && this.whatsappService && returnIds[0]) {

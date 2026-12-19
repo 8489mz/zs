@@ -78,6 +78,40 @@ export interface ApplyCustomerSubledgerEntryParams extends Omit<RecordCustomerLe
    * AppError with code CUSTOMER_NOT_IN_TENANT.
    */
   missingCustomerError?: () => Error;
+  /**
+   * Atomic credit-headroom guard (POS sale debt): when true and the
+   * amount is positive, the balance increment itself refuses a
+   * credit-blocked customer or one whose balance would pass the
+   * credit limit (+0.001 tolerance, the established POS rule), so
+   * the check and the move are one statement — no read-then-write
+   * race. A refused guard throws `missingCustomerError` (the caller
+   * pre-reads the locked row and supplies its established limit
+   * message), exactly like a missing customer.
+   */
+  requireCreditHeadroom?: boolean;
+}
+
+export interface ApplyCustomerStoreCreditEntryParams {
+  tenantId: string;
+  customerId: number;
+  /** Signed wallet delta: positive grants/restores, negative spends/claws back. */
+  amount: number;
+  moneyDigits?: MoneyDigits;
+  /**
+   * Atomic sufficiency guard for a spend: the decrement itself
+   * refuses to drive the wallet below zero. Grant/restore paths
+   * leave it off so a historical wallet that already diverged is
+   * never made worse by a clawback refusal (prospective only; no
+   * historical balance is rewritten).
+   */
+  requireSufficient?: boolean;
+  missingCustomerError?: () => Error;
+  insufficientError?: () => Error;
+}
+
+export interface CustomerStoreCreditWriteResult {
+  amount: number;
+  storeCreditBalanceAfter: number;
 }
 
 export interface PartnerLedgerWriteResult {
@@ -276,13 +310,18 @@ export async function applyCustomerSubledgerEntry(
   const base = validateAndNormalizeBase(trx, params.customerId, { ...params, balanceAfter: 0 });
   if (params.gpsLat !== undefined) validateOptionalCoord(params.gpsLat, 'gpsLat');
   if (params.gpsLng !== undefined) validateOptionalCoord(params.gpsLng, 'gpsLng');
-  const updated = await trx
+  let balanceUpdate = trx
     .updateTable('customers')
     .set({ balance: sql`COALESCE(balance, 0) + ${base.amount}`, updated_at: sql`NOW()` })
     .where('tenant_id', '=', base.tenantId)
-    .where('id', '=', base.partnerId)
-    .returning('balance')
-    .executeTakeFirst();
+    .where('id', '=', base.partnerId);
+  if (params.requireCreditHeadroom) {
+    balanceUpdate = balanceUpdate.where(
+      sql<boolean>`(${base.amount}::numeric <= 0 OR (NOT COALESCE(is_credit_blocked, FALSE)
+        AND (COALESCE(credit_limit, 0) <= 0 OR COALESCE(balance, 0) + ${base.amount} <= credit_limit + 0.001)))`,
+    );
+  }
+  const updated = await balanceUpdate.returning('balance').executeTakeFirst();
   if (!updated) {
     throw (
       params.missingCustomerError?.() ??
@@ -294,4 +333,84 @@ export async function applyCustomerSubledgerEntry(
     amount: base.amount,
     balanceAfter: Number(updated.balance),
   });
+}
+
+/**
+ * The ONE canonical store-credit wallet move.
+ *
+ * `customers.store_credit_balance` is the subledger of GL account
+ * 2150 (Customer Advances / store credit): a grant credits 2150, a
+ * spend debits it. The wallet therefore moves ONLY through this
+ * owner, as one atomic tenant-scoped increment (never an absolute
+ * set computed from a stale read), inside the caller's transaction
+ * — the same transaction that posts the matching 2150 journal leg
+ * (sale use, return grant, sale cancel/edit restore, exchange
+ * clawback, opening store credit). Wallet and GL commit or roll
+ * back together; neither can land alone.
+ *
+ * It deliberately does NOT write a customer_ledger row and does
+ * NOT move customers.balance: that ledger/balance pair is the
+ * 1130 receivable subledger (sum(amount) = balance = 1130), and
+ * folding the 2150 wallet into it would net two different GL
+ * control accounts into one number and break credit-limit and
+ * statement semantics. Historical wallets/GL are untouched: this
+ * is prospective only, with no backfill or rewrite of past
+ * grants/spends whose GL leg may be missing.
+ */
+export async function applyCustomerStoreCreditEntry(
+  trx: PartnerLedgerExecutor,
+  params: ApplyCustomerStoreCreditEntryParams,
+): Promise<CustomerStoreCreditWriteResult> {
+  if (!trx || typeof trx.updateTable !== 'function') {
+    throw new AppError(
+      'Store credit write requires a valid database transaction executor',
+      'PARTNER_LEDGER_EXECUTOR_REQUIRED',
+      500,
+    );
+  }
+  const tenantId = String(params.tenantId ?? '').trim();
+  if (!tenantId) {
+    throw new AppError('Store credit write requires a non-empty tenantId', 'TENANT_SCOPE_REQUIRED', 500);
+  }
+  const customerId = Number(params.customerId);
+  if (!Number.isInteger(customerId) || customerId <= 0) {
+    throw new AppError('Store credit write requires a positive integer customerId', 'INVALID_PARTNER_ID', 400);
+  }
+  if (typeof params.amount !== 'number' || !Number.isFinite(params.amount)) {
+    throw new AppError('Store credit amount must be a finite number', 'INVALID_LEDGER_AMOUNT', 400);
+  }
+  if (params.moneyDigits !== undefined && params.moneyDigits !== 2 && params.moneyDigits !== 3) {
+    throw new AppError('Invalid book digits for store credit entry', 'INVALID_MONEY_DIGITS', 400);
+  }
+  const amount = normalizeZero(roundMoney(params.amount, params.moneyDigits ?? 3));
+  let walletUpdate = trx
+    .updateTable('customers')
+    .set({ store_credit_balance: sql`COALESCE(store_credit_balance, 0) + ${amount}`, updated_at: sql`NOW()` })
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', customerId);
+  if (params.requireSufficient) {
+    walletUpdate = walletUpdate.where(sql<boolean>`COALESCE(store_credit_balance, 0) + ${amount} >= 0`);
+  }
+  const updated = await walletUpdate.returning('store_credit_balance').executeTakeFirst();
+  if (!updated) {
+    if (params.requireSufficient) {
+      const existing = await trx
+        .selectFrom('customers')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', customerId)
+        .executeTakeFirst();
+      if (existing) {
+        throw (
+          params.insufficientError?.() ??
+          new AppError('Store credit exceeds available balance', 'STORE_CREDIT_EXCEEDED', 400)
+        );
+      }
+    }
+    throw (
+      params.missingCustomerError?.() ??
+      new AppError('Customer does not belong to this tenant', 'CUSTOMER_NOT_IN_TENANT', 400)
+    );
+  }
+  return { amount, storeCreditBalanceAfter: Number(updated.store_credit_balance) };
 }

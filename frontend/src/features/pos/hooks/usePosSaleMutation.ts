@@ -12,6 +12,25 @@ import {
   isElectronOrSelfContainedDesktop,
 } from '@/lib/runtime-environment';
 import { useAuthStore } from '@/stores/auth-store';
+import {
+  createStableIdempotencyKeyStore,
+  mayReleaseIdempotencyKeyOnError,
+  type StableIdempotencyKeyStore,
+} from '@/lib/idempotency';
+
+/**
+ * Axis3 POS action fingerprint: the sale-defining payload only.
+ * managerPin (added on a retry after a discount refusal),
+ * tenderedAmount (cashier recounts the cash) and guestCheckPrintedAt
+ * (a print timestamp) do not change WHAT is sold, so they must not
+ * rotate the key — rotating there would let a retry of an already
+ * committed sale post a second invoice. Any real data change
+ * (items, amounts, payments, customer, terms) renews the key.
+ */
+export function posSaleIdempotencyFingerprint(payload: Record<string, unknown>): string {
+  const { managerPin: _managerPin, tenderedAmount: _tenderedAmount, guestCheckPrintedAt: _guestCheckPrintedAt, ...saleDefining } = payload;
+  return JSON.stringify(saleDefining);
+}
 
 export function isNetworkOrOfflineError(error: unknown): boolean {
   // Constitutional Boundary: Electron / Portable Desktop talks to a local/LAN PostgreSQL backend
@@ -83,6 +102,18 @@ export function isNetworkOrOfflineError(error: unknown): boolean {
 export function usePosSaleMutation() {
   const queryClient = useQueryClient();
   const isInFlightRef = useRef(false);
+  // Axis3: ONE stable key per checkout action. The old code minted a
+  // fresh randomUUID on every mutation call, so a cashier retry after
+  // a timeout/5xx (response lost, sale maybe committed) posted a
+  // SECOND invoice. Now: double-click/retry of the same sale data
+  // reuses the key (server replays the committed sale), success or a
+  // definite 4xx refusal retires it, and changed sale data renews it.
+  // The backend route stays ungated — old Electron copies in the
+  // field send no key and the cashier is never blocked.
+  const idempotencyStoreRef = useRef<StableIdempotencyKeyStore | null>(null);
+  if (!idempotencyStoreRef.current) {
+    idempotencyStoreRef.current = createStableIdempotencyKeyStore();
+  }
 
   return useMutation({
     mutationFn: async (input: CreatePosSaleInput) => {
@@ -91,7 +122,11 @@ export function usePosSaleMutation() {
       try {
         const payload = buildPosSalePayload(input);
         const legacyPayload = buildLegacyPosSalePayload(input);
-        const idempotencyKey = crypto.randomUUID();
+        const idempotencyStore = idempotencyStoreRef.current!;
+        const idempotencyKey = idempotencyStore.getKey(
+          'pos:create-sale',
+          posSaleIdempotencyFingerprint(payload as Record<string, unknown>),
+        );
         const attemptTimestamp = new Date().toISOString();
 
         // 0ms Fast-Offline Circuit-Breaker Path (Cloud SaaS ONLY): when the browser is offline
@@ -99,6 +134,9 @@ export function usePosSaleMutation() {
         // In Electron / Portable Desktop, ALWAYS execute directly against the local PostgreSQL backend.
         if (isCloudSaasOfflineEligible() && isFastOfflineMode()) {
           const offlineSale = enqueueOfflineSale(input, idempotencyKey, attemptTimestamp);
+          // The offline queue now owns this key as the sale id; the
+          // next checkout is a new action and gets a fresh key.
+          idempotencyStore.clear('pos:create-sale');
           return {
             id: offlineSale.id,
             docNo: (offlineSale.payload as unknown as { docNo?: string })?.docNo || offlineSale.id,
@@ -108,19 +146,28 @@ export function usePosSaleMutation() {
         }
 
         try {
-          return await posApi.createSale(payload, legacyPayload, { 'x-idempotency-key': idempotencyKey });
+          const created = await posApi.createSale(payload, legacyPayload, { 'x-idempotency-key': idempotencyKey });
+          idempotencyStore.clear('pos:create-sale');
+          return created;
         } catch (error: unknown) {
           if (isCloudSaasOfflineEligible() && isNetworkOrOfflineError(error)) {
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent(APP_NETWORK_STATE_EVENT, { detail: { online: false } }));
             }
             const offlineSale = enqueueOfflineSale(input, idempotencyKey, attemptTimestamp);
+            idempotencyStore.clear('pos:create-sale');
             return {
               id: offlineSale.id,
               docNo: (offlineSale.payload as unknown as { docNo?: string })?.docNo || offlineSale.id,
               offline: true,
               ...input,
             };
+          }
+          // Definite 4xx refusal: nothing committed under this key,
+          // so the corrected sale must not replay the stored failure.
+          // Network/timeout/5xx/409 keep the key for the retry.
+          if (mayReleaseIdempotencyKeyOnError(error)) {
+            idempotencyStore.clear('pos:create-sale');
           }
           throw error;
         }

@@ -331,10 +331,16 @@ export class HeldSalesService {
           .execute();
       }
 
+      // Audit inside the transaction: a failure rolls the held sale
+      // back instead of erroring after it committed.
+      await this.audit.logWithExecutor(
+        trx,
+        'حفظ فاتورة معلقة',
+        `تم حفظ فاتورة معلقة #${id} بواسطة ${auth.username}`,
+        auth,
+      );
       return id;
     });
-
-    await this.audit.log('حفظ فاتورة معلقة', `تم حفظ فاتورة معلقة #${heldSaleId} بواسطة ${auth.username}`, auth);
     return { ok: true, heldSales: (await this.query.listHeldSales(auth)).heldSales };
   }
 
@@ -378,52 +384,57 @@ export class HeldSalesService {
       Math.max(0, subtotal - Number(heldSale.discount || 0) + Number(heldSale.delivery_fee || 0)),
     );
 
-    await this.db
-      .deleteFrom('held_sales')
-      .where('id', '=', id)
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-      .execute();
-
-    // Legitimate recall-to-cart removes the parked row so it is never billed twice;
-    // only genuine abandonment/deletion of a held draft is a security event.
-    if (options?.recalled === true) {
-      return { ok: true, heldSales: (await this.query.listHeldSales(auth)).heldSales };
-    }
-
-    if (snapshotItems.length > 0 && typeof (this.db as unknown as { insertInto?: unknown }).insertInto === 'function') {
-      await this.db
-        .insertInto('pos_audit_events')
-        .values({
-          tenant_id: scope.tenantId,
-          account_id: scope.accountId,
-          event_type: 'held_sale_delete',
-          user_id: auth.userId,
-          sale_id: null,
-          product_id: null,
-          amount: total,
-          reason: `حذف فاتورة معلقة #${id}`,
-          metadata: {
-            heldSaleId: id,
-            branchId: heldSale.branch_id,
-            tableNumber: heldSale.table_number || undefined,
-            cartItemsCount: snapshotItems.length,
-            items: snapshotItems,
-            username: auth.username,
-          },
-        })
+    // Delete, POS security event and audit row commit together: an
+    // audit failure rolls the deletion back instead of erroring after
+    // the held sale already disappeared unaudited.
+    await this.tx.runInTransaction(this.db, async (trx) => {
+      await trx
+        .deleteFrom('held_sales')
+        .where('id', '=', id)
+        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .execute();
-    }
 
-    const auditDetails = buildSnapshotAuditText(
-      [
-        `تم حذف فاتورة معلقة #${id} بواسطة ${auth.username}`,
-        `الإجمالي: ${total}`,
-        `عدد العناصر: ${snapshotItems.length}`,
-      ],
-      snapshotItems,
-    );
-    await this.audit.log('حدث أمني - حذف فاتورة معلقة', auditDetails, auth, {
-      eventCode: AUDIT_EVENT_CODES.POS_HELD_SALE_DELETED,
+      // Legitimate recall-to-cart removes the parked row so it is never billed twice;
+      // only genuine abandonment/deletion of a held draft is a security event.
+      if (options?.recalled === true) {
+        return;
+      }
+
+      if (snapshotItems.length > 0 && typeof (trx as unknown as { insertInto?: unknown }).insertInto === 'function') {
+        await trx
+          .insertInto('pos_audit_events')
+          .values({
+            tenant_id: scope.tenantId,
+            account_id: scope.accountId,
+            event_type: 'held_sale_delete',
+            user_id: auth.userId,
+            sale_id: null,
+            product_id: null,
+            amount: total,
+            reason: `حذف فاتورة معلقة #${id}`,
+            metadata: {
+              heldSaleId: id,
+              branchId: heldSale.branch_id,
+              tableNumber: heldSale.table_number || undefined,
+              cartItemsCount: snapshotItems.length,
+              items: snapshotItems,
+              username: auth.username,
+            },
+          })
+          .execute();
+      }
+
+      const auditDetails = buildSnapshotAuditText(
+        [
+          `تم حذف فاتورة معلقة #${id} بواسطة ${auth.username}`,
+          `الإجمالي: ${total}`,
+          `عدد العناصر: ${snapshotItems.length}`,
+        ],
+        snapshotItems,
+      );
+      await this.audit.logWithExecutor(trx, 'حدث أمني - حذف فاتورة معلقة', auditDetails, auth, {
+        eventCode: AUDIT_EVENT_CODES.POS_HELD_SALE_DELETED,
+      });
     });
     return { ok: true, heldSales: (await this.query.listHeldSales(auth)).heldSales };
   }
@@ -464,47 +475,52 @@ export class HeldSalesService {
     });
     const totalValue = roundMoneyToTwoDecimals(snapshotItems.reduce((sum, it) => sum + it.lineTotal, 0));
 
-    const result = await this.db
-      .deleteFrom('held_sales')
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-      .$if(!canManageHeldSales, (qb) => qb.where('created_by', '=', ownerUserId ?? -1))
-      .execute();
-    const deletedCount = Number(result?.[0]?.numDeletedRows ?? targetIds.length);
-    const scopeLabel = canManageHeldSales ? 'privileged broader management' : 'own held sales';
-    const countLabel = Number.isFinite(deletedCount) ? ` | deletedCount=${deletedCount}` : '';
-
-    if (targetIds.length > 0 && typeof (this.db as unknown as { insertInto?: unknown }).insertInto === 'function') {
-      await this.db
-        .insertInto('pos_audit_events')
-        .values({
-          tenant_id: scope.tenantId,
-          account_id: scope.accountId,
-          event_type: 'held_sale_delete',
-          user_id: auth.userId,
-          sale_id: null,
-          product_id: null,
-          amount: totalValue,
-          reason: `حذف كل الفواتير المعلقة (${targetIds.length} فاتورة)`,
-          metadata: {
-            deletedHeldSaleIds: targetIds,
-            cartItemsCount: snapshotItems.length,
-            items: snapshotItems.slice(0, 60),
-            username: auth.username,
-          },
-        })
+    // Delete, POS security event and audit row commit together: an
+    // audit failure rolls the clear back instead of erroring after
+    // the held sales already disappeared unaudited.
+    await this.tx.runInTransaction(this.db, async (trx) => {
+      const result = await trx
+        .deleteFrom('held_sales')
+        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+        .$if(!canManageHeldSales, (qb) => qb.where('created_by', '=', ownerUserId ?? -1))
         .execute();
-    }
+      const deletedCount = Number(result?.[0]?.numDeletedRows ?? targetIds.length);
+      const scopeLabel = canManageHeldSales ? 'privileged broader management' : 'own held sales';
+      const countLabel = Number.isFinite(deletedCount) ? ` | deletedCount=${deletedCount}` : '';
 
-    const auditDetails = buildSnapshotAuditText(
-      [
-        `تم حذف كل الفواتير المعلقة بواسطة ${auth.username} | scope=${scopeLabel}${countLabel}`,
-        `الإجمالي: ${totalValue}`,
-        `عدد العناصر: ${snapshotItems.length}`,
-      ],
-      snapshotItems,
-    );
-    await this.audit.log('حدث أمني - حذف كل الفواتير المعلقة', auditDetails, auth, {
-      eventCode: targetIds.length > 0 ? AUDIT_EVENT_CODES.POS_HELD_SALE_DELETED : undefined,
+      if (targetIds.length > 0 && typeof (trx as unknown as { insertInto?: unknown }).insertInto === 'function') {
+        await trx
+          .insertInto('pos_audit_events')
+          .values({
+            tenant_id: scope.tenantId,
+            account_id: scope.accountId,
+            event_type: 'held_sale_delete',
+            user_id: auth.userId,
+            sale_id: null,
+            product_id: null,
+            amount: totalValue,
+            reason: `حذف كل الفواتير المعلقة (${targetIds.length} فاتورة)`,
+            metadata: {
+              deletedHeldSaleIds: targetIds,
+              cartItemsCount: snapshotItems.length,
+              items: snapshotItems.slice(0, 60),
+              username: auth.username,
+            },
+          })
+          .execute();
+      }
+
+      const auditDetails = buildSnapshotAuditText(
+        [
+          `تم حذف كل الفواتير المعلقة بواسطة ${auth.username} | scope=${scopeLabel}${countLabel}`,
+          `الإجمالي: ${totalValue}`,
+          `عدد العناصر: ${snapshotItems.length}`,
+        ],
+        snapshotItems,
+      );
+      await this.audit.logWithExecutor(trx, 'حدث أمني - حذف كل الفواتير المعلقة', auditDetails, auth, {
+        eventCode: targetIds.length > 0 ? AUDIT_EVENT_CODES.POS_HELD_SALE_DELETED : undefined,
+      });
     });
     return { ok: true, heldSales: (await this.query.listHeldSales(auth)).heldSales };
   }

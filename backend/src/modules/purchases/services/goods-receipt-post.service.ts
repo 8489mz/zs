@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { insertBatchRow, updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { type Kysely, sql } from '../../../database/kysely';
 import { type Database } from '../../../database/database.types';
 import { type AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -370,36 +371,28 @@ export class GoodsReceiptPostService {
               if (String(existingBatch.expiry_date).slice(0, 10) !== expiryDate) {
                 throw new UnprocessableEntityException('تاريخ صلاحية التشغيلة المسجلة لا يطابق محضر الاستلام');
               }
-              await trx
-                .updateTable('pharmacy_batches')
-                .set({
-                  quantity: Number((Number(existingBatch.quantity) + accepted).toFixed(3)),
-                  expiry_date: expiryDate,
-                  unit_cost: lineUnitCost,
-                  status: 'active',
-                  updated_at: sql`NOW()`,
-                })
-                .where('tenant_id', '=', scope.tenantId)
-                .where('id', '=', Number(existingBatch.id))
-                .execute();
+              await updateBatchRow(trx, 'pharmacy_batches', scope.tenantId, Number(existingBatch.id), {
+                quantity: Number((Number(existingBatch.quantity) + accepted).toFixed(3)),
+                expiry_date: expiryDate,
+                unit_cost: lineUnitCost,
+                status: 'active',
+                updated_at: sql`NOW()`,
+              });
             } else {
-              await trx
-                .insertInto('pharmacy_batches')
-                .values({
-                  tenant_id: scope.tenantId,
-                  account_id: scope.accountId,
-                  product_id: Number(line.productId),
-                  drug_id: drug?.id || null,
-                  batch_number: batchNumber,
-                  expiry_date: expiryDate,
-                  quantity: accepted,
-                  unit_cost: lineUnitCost,
-                  location_id: targetLocationId,
-                  supplier_name: grn.supplierName || null,
-                  status: 'active',
-                  notes: `وارد ${grn.docNo}`,
-                })
-                .execute();
+              await insertBatchRow(trx, 'pharmacy_batches', {
+                tenant_id: scope.tenantId,
+                account_id: scope.accountId,
+                product_id: Number(line.productId),
+                drug_id: drug?.id || null,
+                batch_number: batchNumber,
+                expiry_date: expiryDate,
+                quantity: accepted,
+                unit_cost: lineUnitCost,
+                location_id: targetLocationId,
+                supplier_name: grn.supplierName || null,
+                status: 'active',
+                notes: `وارد ${grn.docNo}`,
+              });
             }
           }
           if (batchNumber && !drug) {

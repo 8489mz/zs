@@ -11,6 +11,7 @@ import { formatCurrency } from '@/lib/format';
 import { productsApi } from '@/features/products/api/products.api';
 import { customersApi } from '@/features/customers/api/customers.api';
 import { salesApi } from '@/features/sales/api/sales.api';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { CameraBarcodeScannerModal } from '@/shared/components/CameraBarcodeScannerModal';
 import { openWhatsAppChat, formatInvoiceShareMessage } from '@/lib/whatsapp';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
@@ -53,6 +54,7 @@ export function VanSaleNewInvoiceModal({
 }: VanSaleNewInvoiceModalProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
 
   // Mode: form or success
   const [completedSale, setCompletedSale] = useState<{
@@ -253,7 +255,10 @@ export function VanSaleNewInvoiceModal({
             : undefined,
       };
 
-      const res = await salesApi.create(payload);
+      const res = await idempotency.run((key) => salesApi.create(payload, key), {
+        scope: `van-sale:create:${repId}`,
+        fingerprint: JSON.stringify(payload),
+      });
       return {
         sale: res,
         customerName: effectiveCustomerName,

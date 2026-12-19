@@ -40,6 +40,15 @@ export interface CustomerCrudSliceBoundDeps {
     actor: AuthContext,
     db: Kysely<Database>,
   ) => Promise<void>;
+  // Optional only so older spec harnesses constructing this slice
+  // keep compiling; production wires it, and a non-zero opening
+  // wallet without it fails closed (no wallet without its GL leg).
+  addCustomerOpeningStoreCredit?: (
+    customerId: number,
+    amount: number,
+    actor: AuthContext,
+    db: Kysely<Database>,
+  ) => Promise<void>;
   listCustomers: (query: Record<string, unknown>, actor: AuthContext) => Promise<Record<string, unknown>>;
 }
 
@@ -85,6 +94,23 @@ export class CustomerCrudSlice {
     db: Kysely<Database>,
   ): Promise<void> {
     return this.bound.addCustomerOpeningBalance(customerId, amount, actor, db);
+  }
+
+  private async addCustomerOpeningStoreCredit(
+    customerId: number,
+    amount: number,
+    actor: AuthContext,
+    db: Kysely<Database>,
+  ): Promise<void> {
+    if (Math.abs(Number(amount || 0)) <= 0.0001) return;
+    if (!this.bound.addCustomerOpeningStoreCredit) {
+      throw new AppError(
+        'Accounting services are required for opening store credit',
+        'STORE_CREDIT_LEDGER_UNAVAILABLE',
+        500,
+      );
+    }
+    return this.bound.addCustomerOpeningStoreCredit(customerId, amount, actor, db);
   }
 
   private async listCustomers(query: Record<string, unknown>, actor: AuthContext): Promise<Record<string, unknown>> {
@@ -289,17 +315,22 @@ export class CustomerCrudSlice {
           customer_type: requestedCustomerType,
           price_list_id: priceListId,
           credit_limit: Number(payload.creditLimit || 0),
-          store_credit_balance: requestedStoreCredit,
+          // Opening wallet is NOT seeded here: it lands through
+          // addCustomerOpeningStoreCredit below so the wallet and
+          // its 2150 GL leg commit together.
+          store_credit_balance: 0,
           company_name: String(payload.companyName || '').trim(),
           tax_number: String(payload.taxNumber || '').trim(),
           metadata: payload.metadata ? JSON.stringify(payload.metadata) : null,
           is_active: true,
-          ...this.tenantFields(actor),
+          tenant_id: this.tenantFields(actor).tenant_id,
+          account_id: this.tenantFields(actor).account_id,
         } as any)
         .returning('id')
         .executeTakeFirstOrThrow();
 
       await this.addCustomerOpeningBalance(Number(inserted.id), Number(payload.balance || 0), actor, trx);
+      await this.addCustomerOpeningStoreCredit(Number(inserted.id), requestedStoreCredit, actor, trx);
 
       const customerCode = resolveEffectiveCustomerCode(typedCustomerCode, `C-${String(inserted.id).padStart(4, '0')}`);
       const initialMeta: any = {

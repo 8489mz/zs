@@ -10,11 +10,8 @@ import { AppError } from '../../../../common/errors/app-error';
 import { recordStockMovement } from '../../../../common/utils/stock-movement-writer';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
-import {
-  calculateRestoredStockQuantity,
-  calculateStoreCreditBalance,
-  roundSaleResidual,
-} from '../../helpers/sales-write.helper';
+import { calculateRestoredStockQuantity, roundSaleResidual } from '../../helpers/sales-write.helper';
+import { applyCustomerStoreCreditEntry } from '../../../../common/utils/partner-ledger-writer';
 import { assertSaleNotZatcaSigned } from '../../../tax-integration/services/zatca/zatca-invoice-status';
 import { negateContribution, tripSaleContribution } from '../../../../common/utils/van-trip-counters.engine';
 import { restoreImportLotsFromCancelledSale } from '../../../import-sales/helpers/import-lot-allocation.helper';
@@ -473,28 +470,15 @@ export class CancelSaleService {
       }
 
       if (Number(sale.store_credit_used || 0) > 0 && sale.customer_id) {
-        const customer = await trx
-          .selectFrom('customers')
-          .select(['store_credit_balance'])
-          .where('id', '=', sale.customer_id)
-          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-          .forUpdate()
-          .executeTakeFirst();
-        if (customer) {
-          await trx
-            .updateTable('customers')
-            .set({
-              store_credit_balance: calculateStoreCreditBalance(
-                Number(customer.store_credit_balance || 0),
-                Number(sale.store_credit_used || 0),
-                moneyDigits,
-              ),
-              updated_at: sql`NOW()`,
-            })
-            .where('id', '=', sale.customer_id)
-            .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-            .execute();
-        }
+        // Canonical wallet owner: atomic restore in this
+        // transaction (the sale journal reversal credits GL 2150
+        // back in the same transaction).
+        await applyCustomerStoreCreditEntry(trx, {
+          tenantId: scope.tenantId,
+          customerId: Number(sale.customer_id),
+          amount: Number(sale.store_credit_used || 0),
+          moneyDigits,
+        });
       }
 
       // Reconcile Customer Loyalty Points on Cancellation (ZS-078)
@@ -697,6 +681,14 @@ export class CancelSaleService {
         });
       }
       cancelAlertMeta = { docNo: cancelDocNo, total: cancelTotal, branchName: cancelBranchName, moneyDigits };
+      // Audit inside the transaction: a failure rolls the cancellation
+      // back instead of erroring after it committed.
+      await this.audit.logWithExecutor(
+        trx,
+        'إلغاء فاتورة بيع',
+        `تم إلغاء الفاتورة S-${saleId} بواسطة ${auth.username}`,
+        auth,
+      );
     });
 
     if (this.ownerAlerts && cancelAlertMeta) {
@@ -714,7 +706,6 @@ export class CancelSaleService {
       });
     }
 
-    await this.audit.log('إلغاء فاتورة بيع', `تم إلغاء الفاتورة S-${saleId} بواسطة ${auth.username}`, auth);
     return { ok: true, sales: (await this.query.listSales({}, auth)).sales };
   }
 }

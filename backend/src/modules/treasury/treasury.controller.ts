@@ -8,6 +8,23 @@ import { CancelExpenseDto } from './dto/cancel-expense.dto';
 import { CreateTreasuryTransferDto } from './dto/create-treasury-transfer.dto';
 import { TreasuryService } from './treasury.service';
 
+/*
+ * Axis3 treasury/bank transfers + expense vouchers: deliberately
+ * NOT @RequireIdempotencyKey-gated. These routes already fail
+ * closed on a mandatory client requestKey in the body (service
+ * rejects a missing/short key before any write and dedupes on the
+ * unique (tenant, request_key) row, returning the prior transfer /
+ * expense on retry; the frontend holds one stable attempt key per
+ * submission, renewed only when the data changes). Stacking the
+ * header interceptor on top would create a second reservation
+ * point: a finalize failure would answer recovery_required for a
+ * transfer that actually committed, the frontend would release its
+ * attempt key, and the next submit under a fresh requestKey could
+ * post the transfer twice. One reservation point, already
+ * fail-closed — pinned by idempotency-axis3-round2.spec.
+ * Expense cancel needs no key either: the locked cancelled marker
+ * makes a second cancel return alreadyCancelled without reposting.
+ */
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 export class TreasuryController {

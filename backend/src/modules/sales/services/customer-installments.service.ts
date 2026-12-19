@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -24,6 +24,7 @@ import {
 } from '../../accounting/engines/money-minor-units.engine';
 import { splitInstallmentSchedule } from '../../accounting/engines/installment-interest.engine';
 import { CreateInstallmentPlanDto, PayInstallmentDto, ListInstallmentsQueryDto } from '../dto/customer-installment.dto';
+import { AuditService } from '../../../core/audit/audit.service';
 
 /*
  * INV-INSTALLMENT-PAYMENT-CHANNEL: the channel a customer_payments
@@ -91,6 +92,9 @@ export class CustomerInstallmentsService {
     private readonly tx: TransactionHelper,
     private readonly salesFinance: SalesFinanceService,
     private readonly accountingPosting: AccountingPostingService,
+    // Optional so hand-built instances in older specs keep working;
+    // AuditModule is global, so Nest always supplies it in production.
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   private tenantScope(auth: AuthContext) {
@@ -351,6 +355,18 @@ export class CustomerInstallmentsService {
         // 3. General Ledger Double-Entry Posting
         const posting = await this.accountingPosting.postCustomerPayment(trx, paymentId, auth);
         if (!posting.journalEntryId) throw new Error(`Customer payment ${paymentId} has no journal entry`);
+      }
+
+      // Audit inside the transaction: plan creation previously wrote
+      // no audit row at all; a failure now rolls the plan back instead
+      // of leaving a committed plan unaudited.
+      if (this.audit) {
+        await this.audit.logWithExecutor(
+          trx,
+          'إنشاء خطة تقسيط',
+          `تم إنشاء خطة تقسيط #${planNumber} للعميل #${Number(dto.customerId)} بواسطة ${auth.username}`,
+          auth,
+        );
       }
 
       // Return plan with generated installments
@@ -823,6 +839,18 @@ export class CustomerInstallmentsService {
         .where('id', '=', Number(installment.customer_id))
         .where(this.tenantPredicate(auth))
         .executeTakeFirst();
+
+      // Audit inside the transaction: installment payment previously
+      // wrote no audit row at all; a failure rolls the payment, its
+      // ledger/treasury rows and journal back together.
+      if (this.audit) {
+        await this.audit.logWithExecutor(
+          trx,
+          'سداد قسط',
+          `تم سداد قسط #${installment.installment_number} بمبلغ ${payAmount} للعميل #${Number(installment.customer_id)} بواسطة ${auth.username}`,
+          auth,
+        );
+      }
 
       return {
         success: true,

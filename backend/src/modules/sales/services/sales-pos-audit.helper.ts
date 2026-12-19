@@ -117,7 +117,144 @@ export async function executeLogPosAuditEvent(
       }
       await authorizeManagerSecret(deps.db, auth, pin);
     }
-    await deps.tx.runInTransaction(deps.db, async (trx) => {
+  }
+
+  // The POS security event and its audit_logs row commit together
+  // below: branches only describe the audit entry, then one
+  // transaction writes both, so an audit failure cannot leave a
+  // committed POS event unaudited (or error after it committed).
+  let pendingAudit: { action: string; details: string; eventCode: string } | null = null;
+  let detailInfo = '';
+  if (payload.eventType === 'cart_remove') {
+    const headerParts = [
+      `تم حذف عنصر من السلة بواسطة ${auth.username}`,
+      payload.productName ? `الصنف: ${payload.productName}` : '',
+      payload.qty ? `الكمية: ${payload.qty}` : '',
+      eventAmount > 0 ? `القيمة: ${eventAmount}` : '',
+      typeof payload.total === 'number' ? `الإجمالي بعد الحذف: ${payload.total}` : '',
+      typeof payload.cartItemsCount === 'number' ? `المتبقي بالسلة: ${payload.cartItemsCount}` : '',
+      reason ? `ملاحظة: ${reason}` : '',
+    ];
+    pendingAudit = {
+      action: 'حدث أمني - حذف عنصر من السلة',
+      details: buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
+      eventCode: AUDIT_EVENT_CODES.POS_CART_ITEM_REMOVED,
+    };
+    detailInfo = payload.productName
+      ? `${payload.productName} (كمية: ${payload.qty || 1} — قيمة: ${eventAmount})`
+      : reason || 'حذف صنف من السلة';
+  } else if (payload.eventType === 'qty_decrease') {
+    const deltaQty =
+      payload.previousQty != null
+        ? Number((Number(payload.previousQty) - Number(payload.qty || 0)).toFixed(3))
+        : Number(payload.qty || 0);
+    const headerParts = [
+      `تم تنقيص كمية صنف بالسلة بواسطة ${auth.username}`,
+      payload.productName ? `الصنف: ${payload.productName}` : '',
+      payload.previousQty != null ? `الكمية: ${payload.previousQty} ← ${payload.qty}` : `الكمية: ${payload.qty}`,
+      eventAmount > 0 ? `القيمة: ${eventAmount}` : '',
+      reason ? `ملاحظة: ${reason}` : '',
+    ];
+    pendingAudit = {
+      action: 'حدث أمني - تنقيص كمية بالسلة',
+      details: buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
+      eventCode: AUDIT_EVENT_CODES.POS_CART_QTY_DECREASED,
+    };
+    detailInfo = `${payload.productName || 'صنف'} (-${deltaQty} — فارق: ${eventAmount})`;
+  } else if (payload.eventType === 'no_sale') {
+    detailInfo = reason || 'فتح درج بدون بيع';
+    pendingAudit = {
+      action: 'حدث أمني - فتح درج بدون بيع',
+      details: `فتح درج بدون بيع بواسطة ${auth.username} | السبب: ${detailInfo}`,
+      eventCode: AUDIT_EVENT_CODES.POS_NO_SALE_DRAWER_OPEN,
+    };
+  } else if (payload.eventType === 'receipt_reprint') {
+    const headerParts = [
+      `إعادة طباعة فاتورة بواسطة ${auth.username}`,
+      payload.saleDocNo ? `الفاتورة: ${payload.saleDocNo}` : payload.saleId ? `الفاتورة: #${payload.saleId}` : '',
+      eventAmount > 0 ? `الإجمالي: ${eventAmount}` : '',
+      reason ? `ملاحظة: ${reason}` : '',
+    ];
+    pendingAudit = {
+      action: 'حدث أمني - إعادة طباعة فاتورة',
+      details: buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
+      eventCode: AUDIT_EVENT_CODES.POS_RECEIPT_REPRINTED,
+    };
+    detailInfo = `إعادة طباعة ${payload.saleDocNo || `#${payload.saleId || ''}`} بقيمة ${eventAmount}`;
+  } else if (payload.eventType === 'weighted_barcode_replay') {
+    const headerParts = [
+      `تكرار مسح نفس باركود الميزان في نفس الوردية بواسطة ${auth.username}`,
+      payload.productName ? `الصنف: ${payload.productName}` : '',
+      payload.sourceBarcode ? `الباركود: ${payload.sourceBarcode}` : '',
+      eventAmount > 0 ? `القيمة: ${eventAmount}` : '',
+    ];
+    pendingAudit = {
+      action: 'حدث أمني - تكرار باركود ميزان',
+      details: buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
+      eventCode: AUDIT_EVENT_CODES.POS_WEIGHTED_BARCODE_REPLAY,
+    };
+    detailInfo = `تكرار باركود ميزان ${payload.sourceBarcode || ''} (${payload.productName || ''})`;
+  } else if (payload.eventType === 'unknown_barcode') {
+    const headerParts = [
+      `مسح باركود غير مسجل أو معطل بواسطة ${auth.username}`,
+      payload.sourceBarcode ? `الباركود الممسوح: ${payload.sourceBarcode}` : '',
+      typeof payload.cartItemsCount === 'number' ? `عناصر السلة الحالية: ${payload.cartItemsCount}` : '',
+      reason ? `ملاحظة: ${reason}` : '',
+    ];
+    pendingAudit = {
+      action: 'حدث أمني - مسح باركود غير معرف',
+      details: buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
+      eventCode: AUDIT_EVENT_CODES.POS_UNKNOWN_BARCODE_SCAN,
+    };
+    detailInfo = `مسح باركود غير معرف (${payload.sourceBarcode || '—'})`;
+  } else if (payload.eventType === 'draft_preview_print') {
+    const headerParts = [
+      `طباعة مسودة معاينة غير مسددة بواسطة ${auth.username}`,
+      `قيمة المسودة: ${eventAmount}`,
+      `عدد العناصر: ${payload.cartItemsCount ?? effectiveItems.length}`,
+      reason ? `ملاحظة: ${reason}` : '',
+    ];
+    pendingAudit = {
+      action: 'حدث أمني - طباعة مسودة غير مسددة',
+      details: buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
+      eventCode: AUDIT_EVENT_CODES.POS_DRAFT_PREVIEW_PRINTED,
+    };
+    detailInfo = `طباعة مسودة معاينة غير مسددة بقيمة ${eventAmount}`;
+  } else if (payload.eventType === 'held_sale_delete') {
+    const headerParts = [
+      `حذف فاتورة معلقة بواسطة ${auth.username}`,
+      `الإجمالي: ${eventAmount}`,
+      `عدد العناصر: ${payload.cartItemsCount ?? effectiveItems.length}`,
+      reason ? `ملاحظة: ${reason}` : '',
+    ];
+    pendingAudit = {
+      action: 'حدث أمني - حذف فاتورة معلقة',
+      details: buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
+      eventCode: AUDIT_EVENT_CODES.POS_HELD_SALE_DELETED,
+    };
+    detailInfo = `حذف فاتورة معلقة بقيمة ${eventAmount}`;
+  } else {
+    const cancelHeaderParts = [
+      `تم مسح/إلغاء السلة قبل الإرسال بواسطة ${auth.username}`,
+      `الإجمالي: ${eventAmount}`,
+      `عدد العناصر: ${payload.cartItemsCount ?? effectiveItems.length}`,
+      reason ? `ملاحظة: ${reason}` : '',
+    ];
+    pendingAudit = {
+      action: 'حدث أمني - إلغاء/مسح سلة الكاشير',
+      details: buildSnapshotAuditText(cancelHeaderParts, effectiveItems, moneyDigits),
+      eventCode: AUDIT_EVENT_CODES.POS_DRAFT_SALE_CANCELLED,
+    };
+    const previewNames = effectiveItems
+      .slice(0, 4)
+      .map((it) => `${it.productName} (${it.qty})`)
+      .join('، ');
+    detailInfo = `مسح سلة بقيمة ${eventAmount}${previewNames ? ` — [${previewNames}]` : ''}`;
+  }
+
+  await deps.tx.runInTransaction(deps.db, async (trx) => {
+    if (payload.eventType === 'no_sale') {
+      const branchId = Number(payload.branchId);
       if (!(await deps.authz.hasOpenCashierShift(trx, auth, branchId))) {
         throw new AppError('وردية كاشير مفتوحة مطلوبة لفتح الدرج', 'OPEN_SHIFT_REQUIRED', 400);
       }
@@ -135,165 +272,15 @@ export async function executeLogPosAuditEvent(
         .insertInto('pos_audit_events')
         .values({ ...event, metadata: { ...event.metadata, shiftId: Number(shift.id), username: auth.username } })
         .execute();
-    });
-  } else {
-    await deps.db.insertInto('pos_audit_events').values(event).execute();
-  }
-
-  let detailInfo = '';
-  if (payload.eventType === 'cart_remove') {
-    const headerParts = [
-      `تم حذف عنصر من السلة بواسطة ${auth.username}`,
-      payload.productName ? `الصنف: ${payload.productName}` : '',
-      payload.qty ? `الكمية: ${payload.qty}` : '',
-      eventAmount > 0 ? `القيمة: ${eventAmount}` : '',
-      typeof payload.total === 'number' ? `الإجمالي بعد الحذف: ${payload.total}` : '',
-      typeof payload.cartItemsCount === 'number' ? `المتبقي بالسلة: ${payload.cartItemsCount}` : '',
-      reason ? `ملاحظة: ${reason}` : '',
-    ];
-    await deps.audit.log(
-      'حدث أمني - حذف عنصر من السلة',
-      buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
-      auth,
-      {
-        eventCode: AUDIT_EVENT_CODES.POS_CART_ITEM_REMOVED,
-      },
-    );
-    detailInfo = payload.productName
-      ? `${payload.productName} (كمية: ${payload.qty || 1} — قيمة: ${eventAmount})`
-      : reason || 'حذف صنف من السلة';
-  } else if (payload.eventType === 'qty_decrease') {
-    const deltaQty =
-      payload.previousQty != null
-        ? Number((Number(payload.previousQty) - Number(payload.qty || 0)).toFixed(3))
-        : Number(payload.qty || 0);
-    const headerParts = [
-      `تم تنقيص كمية صنف بالسلة بواسطة ${auth.username}`,
-      payload.productName ? `الصنف: ${payload.productName}` : '',
-      payload.previousQty != null ? `الكمية: ${payload.previousQty} ← ${payload.qty}` : `الكمية: ${payload.qty}`,
-      eventAmount > 0 ? `القيمة: ${eventAmount}` : '',
-      reason ? `ملاحظة: ${reason}` : '',
-    ];
-    await deps.audit.log(
-      'حدث أمني - تنقيص كمية بالسلة',
-      buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
-      auth,
-      {
-        eventCode: AUDIT_EVENT_CODES.POS_CART_QTY_DECREASED,
-      },
-    );
-    detailInfo = `${payload.productName || 'صنف'} (-${deltaQty} — فارق: ${eventAmount})`;
-  } else if (payload.eventType === 'no_sale') {
-    detailInfo = reason || 'فتح درج بدون بيع';
-    await deps.audit.log(
-      'حدث أمني - فتح درج بدون بيع',
-      `فتح درج بدون بيع بواسطة ${auth.username} | السبب: ${detailInfo}`,
-      auth,
-      {
-        eventCode: AUDIT_EVENT_CODES.POS_NO_SALE_DRAWER_OPEN,
-      },
-    );
-  } else if (payload.eventType === 'receipt_reprint') {
-    const headerParts = [
-      `إعادة طباعة فاتورة بواسطة ${auth.username}`,
-      payload.saleDocNo ? `الفاتورة: ${payload.saleDocNo}` : payload.saleId ? `الفاتورة: #${payload.saleId}` : '',
-      eventAmount > 0 ? `الإجمالي: ${eventAmount}` : '',
-      reason ? `ملاحظة: ${reason}` : '',
-    ];
-    await deps.audit.log(
-      'حدث أمني - إعادة طباعة فاتورة',
-      buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
-      auth,
-      {
-        eventCode: AUDIT_EVENT_CODES.POS_RECEIPT_REPRINTED,
-      },
-    );
-    detailInfo = `إعادة طباعة ${payload.saleDocNo || `#${payload.saleId || ''}`} بقيمة ${eventAmount}`;
-  } else if (payload.eventType === 'weighted_barcode_replay') {
-    const headerParts = [
-      `تكرار مسح نفس باركود الميزان في نفس الوردية بواسطة ${auth.username}`,
-      payload.productName ? `الصنف: ${payload.productName}` : '',
-      payload.sourceBarcode ? `الباركود: ${payload.sourceBarcode}` : '',
-      eventAmount > 0 ? `القيمة: ${eventAmount}` : '',
-    ];
-    await deps.audit.log(
-      'حدث أمني - تكرار باركود ميزان',
-      buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
-      auth,
-      {
-        eventCode: AUDIT_EVENT_CODES.POS_WEIGHTED_BARCODE_REPLAY,
-      },
-    );
-    detailInfo = `تكرار باركود ميزان ${payload.sourceBarcode || ''} (${payload.productName || ''})`;
-  } else if (payload.eventType === 'unknown_barcode') {
-    const headerParts = [
-      `مسح باركود غير مسجل أو معطل بواسطة ${auth.username}`,
-      payload.sourceBarcode ? `الباركود الممسوح: ${payload.sourceBarcode}` : '',
-      typeof payload.cartItemsCount === 'number' ? `عناصر السلة الحالية: ${payload.cartItemsCount}` : '',
-      reason ? `ملاحظة: ${reason}` : '',
-    ];
-    await deps.audit.log(
-      'حدث أمني - مسح باركود غير معرف',
-      buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
-      auth,
-      {
-        eventCode: AUDIT_EVENT_CODES.POS_UNKNOWN_BARCODE_SCAN,
-      },
-    );
-    detailInfo = `مسح باركود غير معرف (${payload.sourceBarcode || '—'})`;
-  } else if (payload.eventType === 'draft_preview_print') {
-    const headerParts = [
-      `طباعة مسودة معاينة غير مسددة بواسطة ${auth.username}`,
-      `قيمة المسودة: ${eventAmount}`,
-      `عدد العناصر: ${payload.cartItemsCount ?? effectiveItems.length}`,
-      reason ? `ملاحظة: ${reason}` : '',
-    ];
-    await deps.audit.log(
-      'حدث أمني - طباعة مسودة غير مسددة',
-      buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
-      auth,
-      {
-        eventCode: AUDIT_EVENT_CODES.POS_DRAFT_PREVIEW_PRINTED,
-      },
-    );
-    detailInfo = `طباعة مسودة معاينة غير مسددة بقيمة ${eventAmount}`;
-  } else if (payload.eventType === 'held_sale_delete') {
-    const headerParts = [
-      `حذف فاتورة معلقة بواسطة ${auth.username}`,
-      `الإجمالي: ${eventAmount}`,
-      `عدد العناصر: ${payload.cartItemsCount ?? effectiveItems.length}`,
-      reason ? `ملاحظة: ${reason}` : '',
-    ];
-    await deps.audit.log(
-      'حدث أمني - حذف فاتورة معلقة',
-      buildSnapshotAuditText(headerParts, effectiveItems, moneyDigits),
-      auth,
-      {
-        eventCode: AUDIT_EVENT_CODES.POS_HELD_SALE_DELETED,
-      },
-    );
-    detailInfo = `حذف فاتورة معلقة بقيمة ${eventAmount}`;
-  } else {
-    const cancelHeaderParts = [
-      `تم مسح/إلغاء السلة قبل الإرسال بواسطة ${auth.username}`,
-      `الإجمالي: ${eventAmount}`,
-      `عدد العناصر: ${payload.cartItemsCount ?? effectiveItems.length}`,
-      reason ? `ملاحظة: ${reason}` : '',
-    ];
-    await deps.audit.log(
-      'حدث أمني - إلغاء/مسح سلة الكاشير',
-      buildSnapshotAuditText(cancelHeaderParts, effectiveItems, moneyDigits),
-      auth,
-      {
-        eventCode: AUDIT_EVENT_CODES.POS_DRAFT_SALE_CANCELLED,
-      },
-    );
-    const previewNames = effectiveItems
-      .slice(0, 4)
-      .map((it) => `${it.productName} (${it.qty})`)
-      .join('، ');
-    detailInfo = `مسح سلة بقيمة ${eventAmount}${previewNames ? ` — [${previewNames}]` : ''}`;
-  }
+    } else {
+      await trx.insertInto('pos_audit_events').values(event).execute();
+    }
+    if (pendingAudit) {
+      await deps.audit.logWithExecutor(trx, pendingAudit.action, pendingAudit.details, auth, {
+        eventCode: pendingAudit.eventCode,
+      });
+    }
+  });
 
   if (deps.fraudRadarService) {
     deps.fraudRadarService

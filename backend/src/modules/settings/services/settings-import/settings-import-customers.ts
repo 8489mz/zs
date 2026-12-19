@@ -26,6 +26,15 @@ export class SettingsImportCustomers {
         amount: number,
         actor: AuthContext,
       ) => Promise<void>;
+      // Optional only so older spec harnesses keep compiling;
+      // production wires it, and an explicit wallet change without
+      // it fails closed (no wallet move without its GL leg).
+      addCustomerOpeningStoreCredit?: (
+        db: DbExecutor,
+        customerId: number,
+        amount: number,
+        actor: AuthContext,
+      ) => Promise<void>;
     },
   ) {}
 
@@ -42,6 +51,22 @@ export class SettingsImportCustomers {
     actor: AuthContext,
   ): Promise<void> {
     return this.bound.addCustomerOpeningBalance(db, customerId, amount, actor);
+  }
+  private async addCustomerOpeningStoreCredit(
+    db: DbExecutor,
+    customerId: number,
+    amount: number,
+    actor: AuthContext,
+  ): Promise<void> {
+    if (Math.abs(Number(amount || 0)) <= 0.0001) return;
+    if (!this.bound.addCustomerOpeningStoreCredit) {
+      throw new AppError(
+        'Accounting services are required for imported store credit',
+        'STORE_CREDIT_LEDGER_UNAVAILABLE',
+        500,
+      );
+    }
+    return this.bound.addCustomerOpeningStoreCredit(db, customerId, amount, actor);
   }
 
   async importCustomers(rows: unknown[], actor: AuthContext): Promise<Record<string, unknown>> {
@@ -71,14 +96,14 @@ export class SettingsImportCustomers {
         const existing = phone
           ? await trx
               .selectFrom('customers')
-              .select(['id', 'balance', 'metadata'])
+              .select(['id', 'balance', 'store_credit_balance', 'metadata'])
               .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
               .where('phone', '=', phone)
               .where('is_active', '=', true)
               .executeTakeFirst()
           : await trx
               .selectFrom('customers')
-              .select(['id', 'balance', 'metadata'])
+              .select(['id', 'balance', 'store_credit_balance', 'metadata'])
               .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
               .where(sql`LOWER(name)`, '=', name.toLowerCase())
               .where('is_active', '=', true)
@@ -86,7 +111,18 @@ export class SettingsImportCustomers {
         const openingBalance = toNumber(
           normalizeNumberText(row.openingBalance || row.balance || row['رصيد افتتاحي'] || 0),
         );
-        const storeCreditBalance = toNumber(normalizeNumberText(row.storeCreditBalance || row['رصيد محفظة'] || 0));
+        // Wallet wipe guard: the wallet column is OPTIONAL in an
+        // import file. Absent/empty means "not managed by this
+        // import" and must preserve the stored wallet — the old
+        // code defaulted it to 0 and overwrote every existing
+        // customer's store credit on any re-import that lacked the
+        // column. Only an explicitly supplied value (including an
+        // explicit 0) is a target, applied as a signed delta
+        // through the wallet owner + GL, never an absolute set.
+        const rawStoreCredit = row.storeCreditBalance ?? row['رصيد محفظة'];
+        const hasStoreCredit =
+          rawStoreCredit !== undefined && rawStoreCredit !== null && String(rawStoreCredit).trim() !== '';
+        const storeCreditBalance = hasStoreCredit ? toNumber(normalizeNumberText(rawStoreCredit)) : 0;
 
         // Customer Type resolution
         const rawType = cleanString(row.type || row['نوع العميل'] || row['نوع العميل (نقدي / آجل)']).toLowerCase();
@@ -229,25 +265,48 @@ export class SettingsImportCustomers {
           await trx
             .updateTable('customers')
             .set({
-              ...payload,
-              store_credit_balance: storeCreditBalance,
+              name: payload.name,
+              phone: payload.phone,
+              address: payload.address,
+              customer_type: payload.customer_type,
+              credit_limit: payload.credit_limit,
+              company_name: payload.company_name,
+              tax_number: payload.tax_number,
               metadata: JSON.stringify(metaPayload),
               updated_at: sql`NOW()`,
             })
             .where('id', '=', Number(existing.id))
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
             .execute();
+          if (hasStoreCredit) {
+            await this.addCustomerOpeningStoreCredit(
+              trx,
+              Number(existing.id),
+              storeCreditBalance - Number(existing.store_credit_balance || 0),
+              actor,
+            );
+          }
           updated += 1;
         } else {
           const insertedRow = await trx
             .insertInto('customers')
             .values({
-              ...payload,
+              name: payload.name,
+              phone: payload.phone,
+              address: payload.address,
+              customer_type: payload.customer_type,
+              credit_limit: payload.credit_limit,
+              company_name: payload.company_name,
+              tax_number: payload.tax_number,
               balance: 0,
-              store_credit_balance: storeCreditBalance,
+              // Opening wallet lands through
+              // addCustomerOpeningStoreCredit below (wallet + GL
+              // together), never seeded silently on the insert.
+              store_credit_balance: 0,
               metadata: JSON.stringify(metaPayload),
               is_active: true,
-              ...this.tenantFields(actor),
+              tenant_id: this.tenantFields(actor).tenant_id,
+              account_id: this.tenantFields(actor).account_id,
             })
             .returning('id')
             .executeTakeFirstOrThrow();
@@ -266,6 +325,9 @@ export class SettingsImportCustomers {
           }
 
           await this.addCustomerOpeningBalance(trx, newId, openingBalance, actor);
+          if (hasStoreCredit) {
+            await this.addCustomerOpeningStoreCredit(trx, newId, storeCreditBalance, actor);
+          }
           inserted += 1;
         }
       }

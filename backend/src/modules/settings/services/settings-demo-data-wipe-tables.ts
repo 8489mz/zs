@@ -1,4 +1,5 @@
 import { sql } from '../../../database/kysely';
+import { deleteTenantBatchRows } from '../../../common/utils/batch-ledger-writer';
 
 /*
  * Factory-reset delete list (INV-TENANT-WIPE-FK-CLOSURE).
@@ -540,11 +541,7 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
     .where(sql<boolean>`tenant_id = ${tenantId}`)
     .execute()
     .catch(() => undefined);
-  await trx
-    .deleteFrom('pharmacy_batches')
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .execute()
-    .catch(() => undefined);
+  await deleteTenantBatchRows(trx, 'pharmacy_batches', tenantId).catch(() => undefined);
   await trx
     .deleteFrom('pharmacy_drugs')
     .where(sql<boolean>`tenant_id = ${tenantId}`)

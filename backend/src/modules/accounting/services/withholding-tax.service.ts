@@ -8,6 +8,7 @@ import { AccountingPostingService } from '../accounting-posting.service';
 import { tenantBaseCurrency } from '../accounting-currency';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../engines/money-minor-units.engine';
 import { readJournalEntryNo } from '../engines/journal-number.engine';
+import { applyCustomerSubledgerEntry, recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
 
 export interface WithholdingTaxRecord {
   id: number;
@@ -664,32 +665,50 @@ export class WithholdingTaxService {
     const amount = -this.toBookMoney(tx.tax_amount, digits);
     const partnerId = Number(tx.partner_id);
     const isSupplier = tx.direction === 'payable';
-    const table = isSupplier ? 'suppliers' : 'customers';
+    const note = `ضريبة خصم وإضافة - فاتورة #${tx.invoice_number}`;
+    if (!isSupplier) {
+      // Canonical single-owner move: balance + customer_ledger in
+      // this transaction, exact stored balance as balance_after.
+      await applyCustomerSubledgerEntry(trx, {
+        tenantId,
+        accountId,
+        customerId: partnerId,
+        entryType: 'withholding_tax',
+        amount,
+        note,
+        referenceType: 'withholding_tax',
+        referenceId: Number(tx.id),
+        createdBy: auth.userId ? Number(auth.userId) : null,
+        branchId: null,
+        locationId: null,
+        moneyDigits: digits,
+        missingCustomerError: () => new BadRequestException('الشريك المرتبط بمعاملة الخصم والإضافة غير موجود.'),
+      });
+      return;
+    }
     const updated = await trx
-      .updateTable(table)
+      .updateTable('suppliers')
       .set({ balance: sql`COALESCE(balance, 0) + ${amount}`, updated_at: sql`NOW()` })
       .where('id', '=', partnerId)
       .where('tenant_id', '=', tenantId)
       .returning(['balance'])
       .executeTakeFirst();
     if (!updated) throw new BadRequestException('الشريك المرتبط بمعاملة الخصم والإضافة غير موجود.');
-    await trx
-      .insertInto(isSupplier ? 'supplier_ledger' : 'customer_ledger')
-      .values({
-        [isSupplier ? 'supplier_id' : 'customer_id']: partnerId,
-        entry_type: 'withholding_tax',
-        amount,
-        balance_after: Number(updated.balance),
-        note: `ضريبة خصم وإضافة - فاتورة #${tx.invoice_number}`,
-        reference_type: 'withholding_tax',
-        reference_id: Number(tx.id),
-        created_by: auth.userId ? Number(auth.userId) : null,
-        branch_id: null,
-        location_id: null,
-        tenant_id: tenantId,
-        account_id: accountId,
-      })
-      .execute();
+    await recordSupplierLedgerEntry(trx, {
+      tenantId,
+      accountId,
+      supplierId: partnerId,
+      entryType: 'withholding_tax',
+      amount,
+      balanceAfter: Number(updated.balance),
+      note,
+      referenceType: 'withholding_tax',
+      referenceId: Number(tx.id),
+      createdBy: auth.userId ? Number(auth.userId) : null,
+      branchId: null,
+      locationId: null,
+      moneyDigits: digits,
+    });
   }
 
   /**

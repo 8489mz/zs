@@ -12,6 +12,7 @@ import {
   type CustomerInstallmentItem,
 } from '@/features/sales/api/installments.api';
 import { useCustomersListInstallmentsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { openWhatsAppChat, formatInstallmentReminderMessage } from '@/lib/whatsapp';
 import { InstallmentsScheduleTable } from '../components/InstallmentsScheduleTable';
 import { InstallmentPlansTable } from '../components/InstallmentPlansTable';
@@ -21,6 +22,7 @@ import { InstallmentModalsManager } from '../components/InstallmentModalsManager
 export function InstallmentsPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const idempotency = useStableIdempotencyKey();
   const [activeTab, setActiveTab] = useState<'schedule' | 'plans'>('schedule');
   const [scheduleStatusFilter, setScheduleStatusFilter] = useState<'all' | 'overdue' | 'due_now' | 'pending' | 'paid'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -93,7 +95,14 @@ export function InstallmentsPage() {
 
   // Mutations
   const createPlanMutation = useMutation({
-    mutationFn: (data: any) => installmentsApi.createPlan(data),
+    // Axis3: stable action-scoped key — same plan data reuses the
+    // key across double-click/retry, changed data renews it, success
+    // retires it (backend route is fail-closed without a key).
+    mutationFn: (data: any) =>
+      idempotency.run((key) => installmentsApi.createPlan(data, key), {
+        scope: 'installments:create-plan',
+        fingerprint: JSON.stringify(data ?? {}),
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['installments-metrics'] });
       queryClient.invalidateQueries({ queryKey: ['installments-plans'] });
@@ -105,11 +114,20 @@ export function InstallmentsPage() {
   const payMutation = useMutation({
     mutationFn: async () => {
       if (!payModalInstallment) return;
-      return await installmentsApi.payInstallment(payModalInstallment.id, {
+      const payload = {
         amount: Number(payAmount),
         paymentMethod: payMethod,
         notes: payNotes,
-      });
+      };
+      // Axis3: a partial payment retried after a lost response must
+      // replay under the same key, never post a second receipt.
+      return await idempotency.run(
+        (key) => installmentsApi.payInstallment(payModalInstallment.id, payload, key),
+        {
+          scope: `installments:pay:${payModalInstallment.id}`,
+          fingerprint: JSON.stringify(payload),
+        },
+      );
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['installments-metrics'] });

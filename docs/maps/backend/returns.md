@@ -16,12 +16,12 @@
 - `returns.controller.ts` (6): `GET /api/returns`, `GET /api/returns/:id`, `GET /api/returns/invoices/:type/:invoiceId/quantities`, `POST /api/returns`, `POST /api/returns/preview`, `POST /api/returns/sale/:invoiceId/reconcile-legacy`
 
 ## Kysely / SQL Table Footprint
-- **Writes (10):** `customer_loyalty_logs`, `customers`, `inventory_batches`, `pharmacy_batches`, `product_serials`, `return_documents`, `return_items`, `sale_items`, `suppliers`, `van_sales_trips`
+- **Writes (8):** `customer_loyalty_logs`, `customers`, `product_serials`, `return_documents`, `return_items`, `sale_items`, `suppliers`, `van_sales_trips`
 - **Reads (27):** `cashier_shifts`[FIN], `journal_entries`[FIN], `sales`[FIN], `branches`, `customer_loyalty_logs`, `customers`, `inventory_batches`, `pharmacy_batches`, `pharmacy_drugs`, `product_serials`, `products`, `purchase_items`, `purchases`, `return_documents`, `return_items`, `sale_inventory_batch_allocations`, `sale_items`, `sale_line_stock_allocations`, `sale_payments`, `sale_pharmacy_batch_allocations`, `settings`, `stock_locations`, `supplier_payment_schedules`, `suppliers` *(+3 more)*
 
 ## Module Neighbors
 - **Outbound (5):** `accounting` (26), `import-sales` (1), `inventory` (1), `sales` (5), `settings` (3)
 - **Inbound (0):** none
 
-## Linked Critical Tests (35)
-- `api-versioning.spec.ts`, `audit-log-general-emitter-details.spec.ts`, `business-date-display.spec.ts`, `canonical-rounding.spec.ts`, `cash-return-approval-threshold.spec.ts`, `customer-supplier-statements.spec.ts`, `d6c-misc-book-digits.spec.ts`, `delivery-cod-custody-gl.spec.ts`, `dispatch-state-guards-audit.spec.ts`, `large-cash-refund-approval.spec.ts`, `multi-channel-parity.spec.ts`, `operational-flows.spec.ts` *(+23 more)*
+## Linked Critical Tests (36)
+- `api-versioning.spec.ts`, `audit-log-general-emitter-details.spec.ts`, `business-date-display.spec.ts`, `canonical-rounding.spec.ts`, `cash-return-approval-threshold.spec.ts`, `customer-subledger-round2.spec.ts`, `customer-supplier-statements.spec.ts`, `d6c-misc-book-digits.spec.ts`, `delivery-cod-custody-gl.spec.ts`, `dispatch-state-guards-audit.spec.ts`, `large-cash-refund-approval.spec.ts`, `multi-channel-parity.spec.ts` *(+24 more)*

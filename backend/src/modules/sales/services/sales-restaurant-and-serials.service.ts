@@ -7,6 +7,7 @@
  * to the originals.
  */
 import { valueStockReceipt } from '../../accounting/inventory-valuation';
+import { updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { scaledBomOverhead } from '../../../common/utils/manufacturing-overhead.engine';
@@ -805,16 +806,11 @@ export class SalesRestaurantAndSerialsHelper {
         const newQty = Number((batchQty - alloc).toFixed(3));
         const nextStatus = newQty <= 0 ? 'depleted' : 'active';
 
-        await trx
-          .updateTable('pharmacy_batches')
-          .set({
-            quantity: newQty,
-            status: nextStatus,
-            updated_at: sql`NOW()`,
-          })
-          .where('id', '=', Number(batch.id))
-          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-          .execute();
+        await updateBatchRow(trx, 'pharmacy_batches', scope.tenantId, Number(batch.id), {
+          quantity: newQty,
+          status: nextStatus,
+          updated_at: sql`NOW()`,
+        });
         await trx
           .insertInto('sale_pharmacy_batch_allocations')
           .values({
@@ -884,16 +880,11 @@ export class SalesRestaurantAndSerialsHelper {
         .executeTakeFirstOrThrow();
       const expiry = String(batch.expiry_date || '').slice(0, 10);
       const expired = !expiry || (expiry.length === 7 ? expiry < today.slice(0, 7) : expiry < today);
-      await trx
-        .updateTable('pharmacy_batches')
-        .set({
-          quantity: Number((Number(batch.quantity) + Number(row.quantity)).toFixed(3)),
-          status: expired ? 'expired' : 'active',
-          updated_at: sql`NOW()`,
-        })
-        .where('tenant_id', '=', scope.tenantId)
-        .where('id', '=', Number(batch.id))
-        .execute();
+      await updateBatchRow(trx, 'pharmacy_batches', scope.tenantId, Number(batch.id), {
+        quantity: Number((Number(batch.quantity) + Number(row.quantity)).toFixed(3)),
+        status: expired ? 'expired' : 'active',
+        updated_at: sql`NOW()`,
+      });
     }
     if (removeAllocations && rows.length) {
       await trx
@@ -983,16 +974,11 @@ export class SalesRestaurantAndSerialsHelper {
         const newQty = Number((batchQty - alloc).toFixed(3));
         const nextStatus = newQty <= 0 ? 'depleted' : 'active';
 
-        await trx
-          .updateTable('inventory_batches')
-          .set({
-            quantity: newQty,
-            status: nextStatus,
-            updated_at: sql`NOW()`,
-          })
-          .where('id', '=', Number(batch.id))
-          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-          .execute();
+        await updateBatchRow(trx, 'inventory_batches', scope.tenantId, Number(batch.id), {
+          quantity: newQty,
+          status: nextStatus,
+          updated_at: sql`NOW()`,
+        });
         await trx
           .insertInto('sale_inventory_batch_allocations')
           .values({
@@ -1067,16 +1053,11 @@ export class SalesRestaurantAndSerialsHelper {
         .executeTakeFirstOrThrow();
       const expiry = String(batch.expiry_date || '').slice(0, 10);
       const expired = expiry ? (expiry.length === 7 ? expiry < today.slice(0, 7) : expiry < today) : false;
-      await trx
-        .updateTable('inventory_batches')
-        .set({
-          quantity: Number((Number(batch.quantity) + Number(row.quantity)).toFixed(3)),
-          status: expired ? 'expired' : 'active',
-          updated_at: sql`NOW()`,
-        })
-        .where('tenant_id', '=', scope.tenantId)
-        .where('id', '=', Number(batch.id))
-        .execute();
+      await updateBatchRow(trx, 'inventory_batches', scope.tenantId, Number(batch.id), {
+        quantity: Number((Number(batch.quantity) + Number(row.quantity)).toFixed(3)),
+        status: expired ? 'expired' : 'active',
+        updated_at: sql`NOW()`,
+      });
     }
     if (removeAllocations && rows.length) {
       await trx

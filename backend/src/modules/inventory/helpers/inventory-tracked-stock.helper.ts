@@ -1,4 +1,5 @@
 import { Kysely, sql } from '../../../database/kysely';
+import { updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 
@@ -237,18 +238,8 @@ export async function setBatchLotQuantity(
   quantity: number,
 ): Promise<void> {
   if (ledger === 'inventory') {
-    await trx
-      .updateTable('inventory_batches')
-      .set({ quantity, updated_at: sql`NOW()` })
-      .where('tenant_id', '=', scope.tenantId)
-      .where('id', '=', lotId)
-      .execute();
+    await updateBatchRow(trx, 'inventory_batches', scope.tenantId, lotId, { quantity, updated_at: sql`NOW()` });
     return;
   }
-  await trx
-    .updateTable('pharmacy_batches')
-    .set({ quantity, updated_at: sql`NOW()` })
-    .where('tenant_id', '=', scope.tenantId)
-    .where('id', '=', lotId)
-    .execute();
+  await updateBatchRow(trx, 'pharmacy_batches', scope.tenantId, lotId, { quantity, updated_at: sql`NOW()` });
 }

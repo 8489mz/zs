@@ -20,6 +20,7 @@ import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 import { AccountingAccessGuard } from '../../core/auth/guards/accounting-access.guard';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
+import { RequireIdempotencyKey } from '../../core/idempotency/require-idempotency-key.decorator';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AccountingService } from './accounting.service';
 import {
@@ -177,8 +178,12 @@ export class AccountingController {
     return this.accountingService.listJournalEntries(query, req.authContext!);
   }
 
+  // Axis3: journal/cheque voucher callers already send stable
+  // action-scoped keys (ManualJournalEntryDialog, journal reverse,
+  // PdcCheque create/action modals); a missing key fails closed.
   @Post('journal-entries')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   createJournalEntry(
     @Body() dto: CreateManualJournalEntryDto,
     @Req() req: RequestWithAuth,
@@ -196,6 +201,7 @@ export class AccountingController {
 
   @Post('journal-entries/:id/reverse')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   reverseJournalEntry(
     @Param('id', ParseIntPipe) id: number,
     @Body('reason') reason: string,
@@ -591,12 +597,14 @@ export class AccountingController {
 
   @Post('cheques')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   createCheque(@Body() dto: CreatePdcChequeDto, @Req() req: RequestWithAuth): Promise<any> {
     return this.pdcChequesService.createCheque(req.authContext!, dto);
   }
 
   @Patch('cheques/:id/status')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   updateChequeStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateChequeStatusDto,
@@ -668,12 +676,20 @@ export class AccountingController {
     return this.paymentAllocationService.getUnallocatedPayments(partnerType, partnerId, req.authContext!);
   }
 
+  // Axis3: voucher allocation (تخصيص سندات) — PaymentAllocationPage
+  // sends a stable action-scoped key for both manual and FIFO
+  // allocation; a missing key fails closed instead of allocating
+  // the same voucher twice on a double-click.
   @Post('payment-allocations/allocate')
+  @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   allocatePayment(@Body() dto: AllocatePaymentDto, @Req() req: RequestWithAuth) {
     return this.paymentAllocationService.allocatePayment(dto, req.authContext!);
   }
 
   @Post('payment-allocations/auto-fifo')
+  @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   autoAllocateFIFO(@Body() dto: AutoAllocateFifoDto, @Req() req: RequestWithAuth) {
     return this.paymentAllocationService.autoAllocateFIFO(
       dto.partnerType,

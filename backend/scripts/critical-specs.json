@@ -537,6 +537,10 @@
     "test/critical/customer-subledger-canonical-writer.spec.ts",
     "test/critical/purchase-batch-parity.spec.ts",
     "test/critical/idempotency-required-key.spec.ts",
+    "test/critical/batch-ledger-writer.spec.ts",
+    "test/critical/customer-subledger-round2.spec.ts",
+    "test/critical/idempotency-axis3-round2.spec.ts",
+    "test/critical/audit-in-transaction-r2.spec.ts",
     "test/critical/van-active-trip-rep-data-hygiene.spec.ts"
   ]
 }

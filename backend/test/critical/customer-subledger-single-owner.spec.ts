@@ -81,61 +81,19 @@ const PINNED: Record<string, Counts> = {
   // legacy one-off migration entities
   'backend/src/database/legacy-migration/entities/parties.migration.ts': { balance: 1, ledger: 0, dynamic: 0 },
   'backend/src/database/legacy-migration/entities/transactions.migration.ts': { balance: 0, ledger: 1, dynamic: 0 },
-  // bypass: withholding-tax syncs partner balance + ledger by hand (dynamic ternary table)
-  'backend/src/modules/accounting/services/withholding-tax.service.ts': { balance: 1, ledger: 1, dynamic: 0 },
-  // bypass: van / delivery-reps balance moves (ledger via canonical record, balance by hand)
-  'backend/src/modules/delivery-reps/services/van-collections-and-swaps/approve-damaged-swap.slice.ts': {
-    balance: 1,
-    ledger: 0,
-    dynamic: 0,
-  },
-  'backend/src/modules/delivery-reps/services/van-collections-and-swaps/record-field-collection.slice.ts': {
-    balance: 1,
-    ledger: 0,
-    dynamic: 0,
-  },
-  'backend/src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts': {
-    balance: 2,
-    ledger: 0,
-    dynamic: 0,
-  },
-  'backend/src/modules/delivery-reps/services/van-returns/approve-field-return.slice.ts': {
-    balance: 1,
-    ledger: 0,
-    dynamic: 0,
-  },
-  // bypass: import preorders balance move
-  'backend/src/modules/import-sales/services/import-container-preorders.service.ts': {
-    balance: 1,
-    ledger: 0,
-    dynamic: 0,
-  },
-  // reviewed spread: customer creation values({ balance: 0, ...tenantFields }) —
-  // the spread is uninspectable here, so it is pinned fail-closed.
-  'backend/src/modules/partners/partners/customer-crud.slice.ts': { balance: 1, ledger: 0, dynamic: 0 },
-  // bypass: opening balances set the balance absolutely by hand
-  'backend/src/modules/partners/partners/customer-opening-balances.slice.ts': { balance: 1, ledger: 0, dynamic: 0 },
-  'backend/src/modules/settings/services/settings-import/settings-import-opening-balances.ts': {
-    balance: 1,
-    ledger: 0,
-    dynamic: 0,
-  },
-  // bypass: returns helper writes ledger then balance by hand
-  'backend/src/modules/returns/returns-write-helpers.service.ts': { balance: 1, ledger: 0, dynamic: 0 },
-  // bypass: sales finance balance moves (POS core; route carefully)
-  'backend/src/modules/sales/services/sales-finance.service.ts': { balance: 3, ledger: 0, dynamic: 0 },
-  // bypass: admin reconcile rewrites balance from ledger sum (dynamic partner table)
+  // reviewed repair: admin reconcile rewrites balance from the
+  // ledger sum (dynamic partner table). Routing it through the
+  // owner would append a ledger row and change the very sum it
+  // reconciles to, so it stays a pinned absolute rewrite.
   'backend/src/modules/settings/services/settings-admin.service.ts': { balance: 1, ledger: 0, dynamic: 0 },
-  // reviewed spread: import creation values({ ...payload, balance: 0, ...tenantFields })
-  'backend/src/modules/settings/services/settings-import/settings-import-customers.ts': {
-    balance: 1,
-    ledger: 0,
-    dynamic: 0,
-  },
   // admin demo machinery
   'backend/src/modules/settings/services/demo-data/settings-demo-data-clear.ts': { balance: 1, ledger: 0, dynamic: 0 },
   'backend/src/modules/settings/services/demo-data/settings-demo-data-seed.ts': { balance: 1, ledger: 0, dynamic: 0 },
   'backend/src/modules/settings/services/settings-demo-data-wipe-tables.ts': { balance: 1, ledger: 1, dynamic: 0 },
+  // reviewed dynamic machinery: central batch writer; assertTable
+  // whitelists inventory_batches/pharmacy_batches at runtime, which
+  // the scanner cannot resolve, so its generic writes pin exact here.
+  'backend/src/common/utils/batch-ledger-writer.ts': { balance: 3, ledger: 0, dynamic: 4 },
   // dynamic generic machinery (can write both tables; reviewed sites only)
   'backend/src/core/tenant-transfer/tenant-package.ts': { balance: 0, ledger: 0, dynamic: 3 },
   'backend/src/modules/hr/services/hr-leave.service.ts': { balance: 0, ledger: 0, dynamic: 3 },
@@ -154,6 +112,19 @@ const ROUTED_ZERO = [
   'backend/src/modules/accounting/services/pdc-cheques/sync-sub-ledgers.slice.ts',
   'backend/src/modules/accounting/partner-subledger.ts',
   'backend/src/modules/maritime-freight/maritime-freight-invoicing.service.ts',
+  // Round 2: every remaining business bypass routed via the owner.
+  'backend/src/modules/accounting/services/withholding-tax.service.ts',
+  'backend/src/modules/delivery-reps/services/van-collections-and-swaps/approve-damaged-swap.slice.ts',
+  'backend/src/modules/delivery-reps/services/van-collections-and-swaps/record-field-collection.slice.ts',
+  'backend/src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts',
+  'backend/src/modules/delivery-reps/services/van-returns/approve-field-return.slice.ts',
+  'backend/src/modules/import-sales/services/import-container-preorders.service.ts',
+  'backend/src/modules/partners/partners/customer-crud.slice.ts',
+  'backend/src/modules/partners/partners/customer-opening-balances.slice.ts',
+  'backend/src/modules/settings/services/settings-import/settings-import-opening-balances.ts',
+  'backend/src/modules/settings/services/settings-import/settings-import-customers.ts',
+  'backend/src/modules/returns/returns-write-helpers.service.ts',
+  'backend/src/modules/sales/services/sales-finance.service.ts',
 ];
 
 function literalFragments(node: ts.Node, out: string[]): void {
@@ -617,7 +588,7 @@ function main(): void {
     { balance: 0, ledger: 0, dynamic: 0 },
   );
   assert.ok(
-    totals.balance >= 10 && totals.ledger >= 3 && totals.dynamic >= 10,
+    totals.balance >= 6 && totals.ledger >= 3 && totals.dynamic >= 15,
     `scanner totals suspiciously low: ${JSON.stringify(totals)}`,
   );
   assert.deepEqual(

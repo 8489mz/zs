@@ -11,6 +11,7 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { recordStockMovementRow } from '../../../common/utils/stock-movement-writer';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import { applyCustomerSubledgerEntry } from '../../../common/utils/partner-ledger-writer';
 
 /**
  * ImportContainerPreordersService — slice S12 of the import-sales split.
@@ -774,14 +775,27 @@ export class ImportContainerPreordersService {
       }
 
       if (balanceDue > 0 && preorder.customer_id) {
-        await trx
-          .updateTable('customers')
-          .set({
-            balance: sql`COALESCE(balance, 0) + ${balanceDue}`,
-          })
-          .where('id', '=', preorder.customer_id)
-          .where('tenant_id', '=', tenantId)
-          .execute();
+        // Canonical single-owner move: the receivable balance and
+        // its customer_ledger row land together in this transaction
+        // (the GL receivable leg below mirrors them). Before this,
+        // the balance moved with NO ledger row, so the customer
+        // statement and sum(customer_ledger) silently missed every
+        // converted preorder. Prospective only: already-converted
+        // preorders keep their historical (ledger-less) balance.
+        await applyCustomerSubledgerEntry(trx as any, {
+          tenantId,
+          accountId: product?.account_id || tenantId,
+          customerId: Number(preorder.customer_id),
+          entryType: 'sale_credit',
+          amount: balanceDue,
+          note: `فاتورة مبيعات حجز حاوية مستوردة #${docNo} - متبقي آجل`,
+          referenceType: 'sale',
+          referenceId: saleId,
+          branchId,
+          locationId,
+          createdBy: userId,
+          moneyDigits: currencyMoneyDigits(await tenantBaseCurrency(trx as any, tenantId)),
+        });
       }
 
       // Guarantee, part 2: the COGS pair is decoupled from the revenue

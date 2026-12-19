@@ -252,9 +252,12 @@ function createServices(db = new FakeDb()) {
   const query = new SalesQueryService(db as any, authz);
   const write = new SalesWriteService(
     db as any,
-    {} as any,
+    { runInTransaction: async (executor: unknown, fn: (trx: unknown) => Promise<unknown>) => fn(executor) } as any,
     {
       log: async (_action: string, details: string) => {
+        db.auditLogs.push(details);
+      },
+      logWithExecutor: async (_trx: unknown, _action: string, details: string) => {
         db.auditLogs.push(details);
       },
     } as any,

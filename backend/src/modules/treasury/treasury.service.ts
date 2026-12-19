@@ -411,26 +411,18 @@ export class TreasuryService {
           `Skipped expense journal posting for expense ${expenseId}; existing entry ${accountingResult.journalEntryId ?? 'none'}`,
         );
       }
+      // Audit inside the transaction (non-idempotent path only): a
+      // failure rolls the expense and its journal back, so the client
+      // retry the idempotency key guards against stays safe and no
+      // committed expense is left unaudited.
+      await this.audit.logWithExecutor(
+        trx,
+        'تسجيل مصروف',
+        `تم تسجيل مصروف #${expenseId} — ${title} — ${amount.toFixed(digits)} بواسطة ${auth.username}`,
+        auth,
+      );
       return { expenseId, idempotent: false };
     });
-
-    if (!result.idempotent) {
-      // The expense and its journal are already committed. An audit-log
-      // failure must NOT turn this into an error response: the client
-      // would retry, and the retry is exactly the double posting this
-      // idempotency key exists to prevent. Log the failure and succeed.
-      try {
-        await this.audit.log(
-          'تسجيل مصروف',
-          `تم تسجيل مصروف #${result.expenseId} — ${title} — ${amount.toFixed(digits)} بواسطة ${auth.username}`,
-          auth,
-        );
-      } catch (auditError) {
-        this.logger.error(
-          `Expense ${result.expenseId} committed but audit log failed: ${(auditError as Error)?.message || auditError}`,
-        );
-      }
-    }
     return { ok: true, ...(await this.listExpenses({}, auth)) };
   }
 
@@ -578,26 +570,17 @@ export class TreasuryService {
         });
       }
 
+      // Audit inside the transaction (first-cancel path only): a
+      // failure rolls the cancellation, reversal journal and
+      // compensating row back instead of leaving them unaudited.
+      await this.audit.logWithExecutor(
+        trx,
+        'إلغاء مصروف',
+        `تم إلغاء مصروف #${expenseId} — قيد عكسي #${reversal.journalEntryId} بواسطة ${auth.username}`,
+        auth,
+      );
       return { expenseId, journalEntryId: reversal.journalEntryId, alreadyCancelled: false };
     });
-
-    if (!result.alreadyCancelled) {
-      // The expense, its reversal journal and the compensating row are
-      // already committed. An audit-log failure must NOT turn this
-      // into an error response: the client would retry, and the retry
-      // is exactly the double posting this guard exists to prevent.
-      try {
-        await this.audit.log(
-          'إلغاء مصروف',
-          `تم إلغاء مصروف #${result.expenseId} — قيد عكسي #${result.journalEntryId} بواسطة ${auth.username}`,
-          auth,
-        );
-      } catch (auditError) {
-        this.logger.error(
-          `Expense ${result.expenseId} cancelled but audit log failed: ${(auditError as Error)?.message || auditError}`,
-        );
-      }
-    }
     return { ok: true, ...result, ...(await this.listExpenses({}, auth)) };
   }
 
@@ -831,12 +814,17 @@ export class TreasuryService {
         },
       ]);
 
+      // Audit inside the transaction (non-idempotent path only): a
+      // failure rolls the transfer back instead of erroring after it
+      // committed.
+      await this.audit.logWithExecutor(
+        trx,
+        'تحويل خزينة',
+        `تم تحويل مبلغ ${amount.toFixed(moneyDigits)} بين حسابين`,
+        auth,
+      );
       return { transferId, journalEntryId, idempotent: false };
     });
-
-    if (!result.idempotent) {
-      await this.audit.log('تحويل خزينة', `تم تحويل مبلغ ${amount.toFixed(moneyDigits)} بين حسابين`, auth);
-    }
     return { ok: true, ...result };
   }
 }

@@ -56,6 +56,9 @@ class FakeSelectBuilder {
   orderBy(): this {
     return this;
   }
+  forUpdate(): this {
+    return this;
+  }
   where(column: unknown, _op?: string, value?: unknown): this {
     this.conditions.push({ column, value });
     return this;
@@ -193,10 +196,33 @@ class FakeUpdateBuilder {
     if (column === 'id') this.id = Number(value || 0);
     return this;
   }
-  async execute() {
+  returning(): this {
+    return this;
+  }
+  private apply(): Record<string, unknown> | undefined {
     const list = this.table === 'customers' ? this.state.customers : this.state.products;
     const row = list.find((entry) => entry.id === this.id && entry.tenant_id === tenantId);
-    if (row) Object.assign(row, this.payload);
+    if (!row) return undefined;
+    for (const [key, value] of Object.entries(this.payload)) {
+      // Canonical subledger/wallet owners increment atomically via
+      // sql`COALESCE(<col>, 0) + ${delta}`; interpret that shape.
+      const node =
+        value && typeof value === 'object' && typeof (value as any).toOperationNode === 'function'
+          ? (value as any).toOperationNode()
+          : null;
+      if (node?.kind === 'RawNode' && String(node.sqlFragments?.[0] || '').includes('COALESCE')) {
+        row[key] = Number(row[key] || 0) + Number(node.parameters?.[0]?.value || 0);
+      } else {
+        row[key] = value;
+      }
+    }
+    return row;
+  }
+  async execute() {
+    this.apply();
+  }
+  async executeTakeFirst() {
+    return this.apply();
   }
 }
 

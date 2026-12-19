@@ -1,4 +1,5 @@
 import { sql, type Kysely } from '../../../../database/kysely';
+import { deleteTenantBatchRows } from '../../../../common/utils/batch-ledger-writer';
 import { executeWipeTables } from '../settings-demo-data-wipe-tables';
 import { resetTenantStockToZero } from '../../../../common/utils/location-stock-ledger';
 import type { Database } from '../../../../database/database.types';
@@ -467,11 +468,7 @@ export class SettingsDemoDataWipe {
         .where(sql<boolean>`tenant_id = ${tenantId}`)
         .execute()
         .catch(() => undefined);
-      await trx
-        .deleteFrom('pharmacy_batches')
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .execute()
-        .catch(() => undefined);
+      await deleteTenantBatchRows(trx, 'pharmacy_batches', tenantId).catch(() => undefined);
       await trx
         .deleteFrom('pharmacy_drugs')
         .where(sql<boolean>`tenant_id = ${tenantId}`)

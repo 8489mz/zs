@@ -1,4 +1,5 @@
 import { Kysely, sql } from '../../../database/kysely';
+import { insertBatchRow, updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { resolveBatchLedger } from './inventory-tracked-stock.helper';
@@ -110,34 +111,26 @@ export async function moveDirectTrackedStock(
         throw new AppError('تاريخ صلاحية التشغيلة يختلف بين المخزنين', 'DIRECT_TRANSFER_BATCH_EXPIRY', 409);
       }
       if (destRows.length) {
-        await trx
-          .updateTable('pharmacy_batches')
-          .set({
-            quantity: Number((Number(destRows[0].quantity) + Number(batch.quantity)).toFixed(3)),
-            status: 'active',
-            updated_at: sql`NOW()`,
-          })
-          .where('tenant_id', '=', scope.tenantId)
-          .where('id', '=', Number(destRows[0].id))
-          .execute();
+        await updateBatchRow(trx, 'pharmacy_batches', scope.tenantId, Number(destRows[0].id), {
+          quantity: Number((Number(destRows[0].quantity) + Number(batch.quantity)).toFixed(3)),
+          status: 'active',
+          updated_at: sql`NOW()`,
+        });
       } else {
-        await trx
-          .insertInto('pharmacy_batches')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            product_id: productId,
-            drug_id: batch.drug_id,
-            batch_number: batch.batch_number,
-            expiry_date: batch.expiry_date,
-            quantity: batch.quantity,
-            unit_cost: batch.unit_cost,
-            location_id: to.id,
-            supplier_name: batch.supplier_name,
-            status: 'active',
-            notes: `نقل مخزون فوري TR-${transferId}`,
-          })
-          .execute();
+        await insertBatchRow(trx, 'pharmacy_batches', {
+          tenant_id: scope.tenantId,
+          account_id: scope.accountId,
+          product_id: productId,
+          drug_id: batch.drug_id,
+          batch_number: batch.batch_number,
+          expiry_date: batch.expiry_date,
+          quantity: batch.quantity,
+          unit_cost: batch.unit_cost,
+          location_id: to.id,
+          supplier_name: batch.supplier_name,
+          status: 'active',
+          notes: `نقل مخزون فوري TR-${transferId}`,
+        });
       }
       batchTracking.push({
         sourceBatchId: Number(batch.id),
@@ -145,16 +138,11 @@ export async function moveDirectTrackedStock(
         qty: Number(batch.quantity),
         receivedQty: Number(batch.quantity),
       });
-      await trx
-        .updateTable('pharmacy_batches')
-        .set({
-          quantity: 0,
-          status: 'transferred',
-          updated_at: sql`NOW()`,
-        })
-        .where('tenant_id', '=', scope.tenantId)
-        .where('id', '=', Number(batch.id))
-        .execute();
+      await updateBatchRow(trx, 'pharmacy_batches', scope.tenantId, Number(batch.id), {
+        quantity: 0,
+        status: 'transferred',
+        updated_at: sql`NOW()`,
+      });
     }
   }
 
@@ -204,33 +192,25 @@ export async function moveDirectTrackedStock(
         throw new AppError('تاريخ صلاحية التشغيلة يختلف بين المخزنين', 'DIRECT_TRANSFER_BATCH_EXPIRY', 409);
       }
       if (destRows.length) {
-        await trx
-          .updateTable('inventory_batches')
-          .set({
-            quantity: Number((Number(destRows[0].quantity) + Number(batch.quantity)).toFixed(3)),
-            status: 'active',
-            updated_at: sql`NOW()`,
-          })
-          .where('tenant_id', '=', scope.tenantId)
-          .where('id', '=', Number(destRows[0].id))
-          .execute();
+        await updateBatchRow(trx, 'inventory_batches', scope.tenantId, Number(destRows[0].id), {
+          quantity: Number((Number(destRows[0].quantity) + Number(batch.quantity)).toFixed(3)),
+          status: 'active',
+          updated_at: sql`NOW()`,
+        });
       } else {
-        await trx
-          .insertInto('inventory_batches')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            product_id: productId,
-            batch_number: batch.batch_number,
-            expiry_date: batch.expiry_date ?? null,
-            quantity: batch.quantity,
-            unit_cost: batch.unit_cost,
-            location_id: to.id,
-            supplier_name: batch.supplier_name,
-            status: 'active',
-            notes: `نقل مخزون فوري TR-${transferId}`,
-          })
-          .execute();
+        await insertBatchRow(trx, 'inventory_batches', {
+          tenant_id: scope.tenantId,
+          account_id: scope.accountId,
+          product_id: productId,
+          batch_number: batch.batch_number,
+          expiry_date: batch.expiry_date ?? null,
+          quantity: batch.quantity,
+          unit_cost: batch.unit_cost,
+          location_id: to.id,
+          supplier_name: batch.supplier_name,
+          status: 'active',
+          notes: `نقل مخزون فوري TR-${transferId}`,
+        });
       }
       batchTracking.push({
         sourceBatchId: Number(batch.id),
@@ -238,16 +218,11 @@ export async function moveDirectTrackedStock(
         qty: Number(batch.quantity),
         receivedQty: Number(batch.quantity),
       });
-      await trx
-        .updateTable('inventory_batches')
-        .set({
-          quantity: 0,
-          status: 'transferred',
-          updated_at: sql`NOW()`,
-        })
-        .where('tenant_id', '=', scope.tenantId)
-        .where('id', '=', Number(batch.id))
-        .execute();
+      await updateBatchRow(trx, 'inventory_batches', scope.tenantId, Number(batch.id), {
+        quantity: 0,
+        status: 'transferred',
+        updated_at: sql`NOW()`,
+      });
     }
   }
   return { serialTracking, batchTracking };

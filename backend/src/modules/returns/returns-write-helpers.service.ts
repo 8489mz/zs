@@ -1,4 +1,5 @@
 import { resolveBusinessDateKey } from '../accounting/engines/accounting-date.engine';
+import { updateBatchRow } from '../../common/utils/batch-ledger-writer';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../accounting/engines/money-minor-units.engine';
 import { Injectable } from '@nestjs/common';
@@ -12,7 +13,11 @@ import { Database } from '../../database/database.types';
 import { resolveRequireCashierShiftForSales } from '../sales/services/sales-authorization.service';
 import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
-import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../common/utils/partner-ledger-writer';
+import {
+  applyCustomerStoreCreditEntry,
+  applyCustomerSubledgerEntry,
+  recordSupplierLedgerEntry,
+} from '../../common/utils/partner-ledger-writer';
 import { adjustCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
 import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 import { type ReturnDocumentInput } from './returns.types';
@@ -153,21 +158,14 @@ export class ReturnsWriteHelpersService {
     branchId: number | null,
     locationId: number | null,
   ): Promise<void> {
-    const customer = await trx
-      .selectFrom('customers')
-      .select(['balance'])
-      .where('id', '=', customerId)
-      .where(this.tenantPredicate(auth))
-      .forUpdate()
-      .executeTakeFirstOrThrow();
     const scope = this.scope(auth);
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
-    const balanceAfter = calculateNextLedgerBalance(customer.balance, amount, moneyDigits);
-    await recordCustomerLedgerEntry(trx, {
+    // Canonical single-owner move: balance + ledger together, exact
+    // stored balance as balance_after (no JS-computed absolute set).
+    await applyCustomerSubledgerEntry(trx, {
       customerId,
       entryType,
       amount,
-      balanceAfter,
       note,
       referenceType: 'return_document',
       referenceId: returnDocumentId,
@@ -179,12 +177,6 @@ export class ReturnsWriteHelpersService {
       accountId: scope.accountId,
       moneyDigits,
     });
-    await trx
-      .updateTable('customers')
-      .set({ balance: balanceAfter, updated_at: sql`NOW()` })
-      .where('id', '=', customerId)
-      .where(this.tenantPredicate(auth))
-      .execute();
   }
 
   async addSupplierLedgerEntry(
@@ -234,24 +226,15 @@ export class ReturnsWriteHelpersService {
   }
 
   async addStoreCredit(trx: Kysely<Database>, customerId: number, amount: number, auth: AuthContext): Promise<void> {
-    const customer = await trx
-      .selectFrom('customers')
-      .select(['store_credit_balance'])
-      .where('id', '=', customerId)
-      .where(this.tenantPredicate(auth))
-      .forUpdate()
-      .executeTakeFirstOrThrow();
-    const nextBalance = calculateNextLedgerBalance(
-      customer.store_credit_balance,
+    // Canonical wallet owner (2150 subledger): atomic increment in
+    // the caller's transaction, which also posts the matching
+    // 2150 GL leg (return grant / exchange clawback).
+    await applyCustomerStoreCreditEntry(trx, {
+      tenantId: this.scope(auth).tenantId,
+      customerId,
       amount,
-      currencyMoneyDigits(await tenantBaseCurrency(trx, this.scope(auth).tenantId)),
-    );
-    await trx
-      .updateTable('customers')
-      .set({ store_credit_balance: nextBalance, updated_at: sql`NOW()` })
-      .where('id', '=', customerId)
-      .where(this.tenantPredicate(auth))
-      .execute();
+      moneyDigits: currencyMoneyDigits(await tenantBaseCurrency(trx, this.scope(auth).tenantId)),
+    });
   }
 
   async restoreReturnedPharmacyBatches(
@@ -315,16 +298,11 @@ export class ReturnsWriteHelpersService {
         .executeTakeFirstOrThrow();
       const expiry = String(batch.expiry_date || '').slice(0, 10);
       const expired = !expiry || (expiry.length === 7 ? expiry < today.slice(0, 7) : expiry < today);
-      await trx
-        .updateTable('pharmacy_batches')
-        .set({
-          quantity: Number((Number(batch.quantity) + restore).toFixed(3)),
-          status: expired ? 'expired' : 'active',
-          updated_at: sql`NOW()`,
-        })
-        .where('tenant_id', '=', scope.tenantId)
-        .where('id', '=', Number(batch.id))
-        .execute();
+      await updateBatchRow(trx, 'pharmacy_batches', scope.tenantId, Number(batch.id), {
+        quantity: Number((Number(batch.quantity) + restore).toFixed(3)),
+        status: expired ? 'expired' : 'active',
+        updated_at: sql`NOW()`,
+      });
       remaining = Number((remaining - restore).toFixed(3));
       if (remaining <= 0) break;
     }
@@ -392,16 +370,11 @@ export class ReturnsWriteHelpersService {
         .executeTakeFirstOrThrow();
       const expiry = String(batch.expiry_date || '').slice(0, 10);
       const expired = expiry ? (expiry.length === 7 ? expiry < today.slice(0, 7) : expiry < today) : false;
-      await trx
-        .updateTable('inventory_batches')
-        .set({
-          quantity: Number((Number(batch.quantity) + restore).toFixed(3)),
-          status: expired ? 'expired' : 'active',
-          updated_at: sql`NOW()`,
-        })
-        .where('tenant_id', '=', scope.tenantId)
-        .where('id', '=', Number(batch.id))
-        .execute();
+      await updateBatchRow(trx, 'inventory_batches', scope.tenantId, Number(batch.id), {
+        quantity: Number((Number(batch.quantity) + restore).toFixed(3)),
+        status: expired ? 'expired' : 'active',
+        updated_at: sql`NOW()`,
+      });
       remaining = Number((remaining - restore).toFixed(3));
       if (remaining <= 0) break;
     }

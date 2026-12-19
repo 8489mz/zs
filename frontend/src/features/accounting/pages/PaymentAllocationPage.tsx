@@ -13,11 +13,13 @@ import {
   UnallocatedPaymentItem,
 } from '../api/accounting.api';
 import { PartnerSelectorBar } from '../components/payment-allocation/PartnerSelectorBar';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { UnallocatedPaymentsCard } from '../components/payment-allocation/UnallocatedPaymentsCard';
 import { OpenInvoicesCard } from '../components/payment-allocation/OpenInvoicesCard';
 
 export const PaymentAllocationPage: React.FC = () => {
   const { t } = useTranslation();
+  const idempotency = useStableIdempotencyKey();
   const [partnerType, setPartnerType] = useState<'customer' | 'supplier'>('customer');
   const [partnerId, setPartnerId] = useState<number | null>(null);
 
@@ -117,7 +119,15 @@ export const PaymentAllocationPage: React.FC = () => {
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await paymentAllocationApi.autoAllocateFIFO(partnerType, partnerId, selectedPaymentId);
+      const fifoPartnerId = partnerId;
+      const fifoPaymentId = selectedPaymentId;
+      const res = await idempotency.run(
+        (key) => paymentAllocationApi.autoAllocateFIFO(partnerType, fifoPartnerId, fifoPaymentId, key),
+        {
+          scope: `payment-allocation:auto-fifo:${partnerType}:${fifoPartnerId}:${fifoPaymentId}`,
+          fingerprint: JSON.stringify({ partnerType, partnerId: fifoPartnerId, selectedPaymentId: fifoPaymentId }),
+        },
+      );
       setFeedback({
         text: `تمت التسوية الآلية (FIFO) بنجاح! تم تخصيص ${formatCurrency(res.totalAllocated)} على ${res.count} فاتورة.`,
       });
@@ -149,14 +159,21 @@ export const PaymentAllocationPage: React.FC = () => {
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await paymentAllocationApi.allocatePayment({
+      const allocationPayload = {
         partnerType,
         partnerId,
-        paymentType: partnerType === 'customer' ? 'customer_payment' : 'supplier_payment',
+        paymentType: partnerType === 'customer' ? 'customer_payment' as const : 'supplier_payment' as const,
         paymentId: selectedPaymentId,
         allocations,
         notes: notes.trim() || undefined,
-      });
+      };
+      const res = await idempotency.run(
+        (key) => paymentAllocationApi.allocatePayment(allocationPayload, key),
+        {
+          scope: `payment-allocation:allocate:${partnerType}:${partnerId}:${selectedPaymentId ?? 'none'}`,
+          fingerprint: JSON.stringify(allocationPayload),
+        },
+      );
 
       setFeedback({
         text: `تم حفظ التخصيص والمطابقة بنجاح! تم تخصيص ${formatCurrency(res.totalAllocated)} على ${res.count} فاتورة.`,

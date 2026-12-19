@@ -1,9 +1,13 @@
 import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
-import { currencyMoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
+import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/money-minor-units.engine';
 import { stockMovementTotal } from '../../../../common/utils/stock-movement-total.engine';
-import { recordCustomerLedgerEntry, recordSupplierLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
+import {
+  applyCustomerStoreCreditEntry,
+  applyCustomerSubledgerEntry,
+  recordSupplierLedgerEntry,
+} from '../../../../common/utils/partner-ledger-writer';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import type { DbExecutor, TenantScope } from './settings-import-shared';
 
@@ -69,13 +73,13 @@ export class SettingsImportOpeningBalances {
     actor: AuthContext,
   ): Promise<void> {
     if (Math.abs(amount) <= 0.0001) return;
-    const scope = this.scope(actor);
     const tenantScope = this.tenantFields(actor);
-    await recordCustomerLedgerEntry(db, {
+    // Canonical single-owner move (imported customer: balance
+    // starts at 0, so the increment is the opening balance).
+    await applyCustomerSubledgerEntry(db, {
       customerId,
       entryType: 'opening_balance',
       amount,
-      balanceAfter: amount,
       note: 'رصيد أولي من الاستيراد',
       referenceType: 'customer',
       referenceId: customerId,
@@ -85,12 +89,88 @@ export class SettingsImportOpeningBalances {
       tenantId: tenantScope.tenant_id,
       accountId: tenantScope.account_id,
     });
-    await db
-      .updateTable('customers')
-      .set({ balance: amount, updated_at: sql`NOW()` })
-      .where('id', '=', customerId)
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+  }
+
+  /**
+   * Imported store-credit wallet delta: wallet (2150 subledger)
+   * and GL land in the import transaction together — Dr opening
+   * equity 3200 / Cr customer advances 2150 for an increase,
+   * mirrored for a decrease. `amount` is the SIGNED delta (the
+   * full opening wallet for a new customer, target-minus-stored
+   * for an explicit re-import), never an absolute set. Prospective
+   * only: wallets imported before this keep their historical GL
+   * gap (no backfill).
+   */
+  async addCustomerOpeningStoreCredit(
+    db: DbExecutor,
+    customerId: number,
+    amount: number,
+    actor: AuthContext,
+  ): Promise<void> {
+    const scope = this.scope(actor);
+    const digits = currencyMoneyDigits(await tenantBaseCurrency(db, scope.tenantId));
+    const delta = roundMoney(Number(amount || 0), digits);
+    if (Math.abs(delta) <= 0.0001) return;
+    if (!this.accountingPosting) {
+      throw new AppError(
+        'Accounting services are required for imported store credit',
+        'STORE_CREDIT_LEDGER_UNAVAILABLE',
+        500,
+      );
+    }
+    await this.accountingPosting.ensureTenantFoundationForScope?.(db, scope);
+    const accounts = await db
+      .selectFrom('accounting_accounts')
+      .select(['id', 'code'])
+      .where('tenant_id', '=', scope.tenantId)
+      .where('code', 'in', ['2150', '3200'])
+      .where('is_active', '=', true)
       .execute();
+    const byCode = new Map(accounts.map((account) => [account.code, Number(account.id)]));
+    if (!byCode.get('2150') || !byCode.get('3200')) {
+      throw new AppError('Store credit or opening equity account is unavailable', 'STORE_CREDIT_ACCOUNT_MISSING', 422);
+    }
+    await applyCustomerStoreCreditEntry(db, {
+      tenantId: scope.tenantId,
+      customerId,
+      amount: delta,
+      moneyDigits: digits,
+    });
+    const value = Math.abs(delta);
+    const grant = delta > 0;
+    await this.accountingPosting.postDomainJournal(db, {
+      sourceType: 'customer_opening_store_credit',
+      sourceId: customerId,
+      tenantId: scope.tenantId,
+      accountId: scope.accountId,
+      entryDate: new Date(),
+      description: `رصيد محفظة مستورد للعميل #${customerId}`,
+      branchId: null,
+      locationId: null,
+      createdBy: actor.userId,
+      lines: [
+        {
+          accountId: grant ? byCode.get('3200')! : byCode.get('2150')!,
+          debit: value,
+          credit: 0,
+          description: 'رصيد محفظة مستورد - مقابل حقوق الملكية الافتتاحية',
+          partnerType: grant ? 'none' : 'customer',
+          partnerId: grant ? null : customerId,
+          branchId: null,
+          locationId: null,
+        },
+        {
+          accountId: grant ? byCode.get('2150')! : byCode.get('3200')!,
+          debit: 0,
+          credit: value,
+          description: 'رصيد محفظة مستورد - دفعات مقدمة من العملاء',
+          partnerType: grant ? 'customer' : 'none',
+          partnerId: grant ? customerId : null,
+          branchId: null,
+          locationId: null,
+        },
+      ],
+    });
   }
 
   async addSupplierOpeningBalance(

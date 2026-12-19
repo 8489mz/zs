@@ -1,7 +1,7 @@
 import { sql } from '../../../../database/kysely';
 import { AUDIT_EVENT_CODES } from '../../../../core/audit/audit.service';
 import { AppError } from '../../../../common/errors/app-error';
-import { recordCustomerLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
+import { applyCustomerSubledgerEntry } from '../../../../common/utils/partner-ledger-writer';
 import { evaluateFieldCardPayment } from '../../van-trip-reconciliation.engine';
 import {
   getCustomerRepBalancesMap,
@@ -435,30 +435,10 @@ export class RecordFieldCollectionSlice {
       repPreviousBalance = validation.repPreviousBalance;
       repNewBalance = validation.repNewBalance;
 
-      const updatedCust = await trxAny
-        .updateTable('customers')
-        .set({ balance: sql`COALESCE(balance, 0) - ${amount}`, updated_at: sql`NOW()` })
-        .where('id', '=', payload.customerId)
-        .where('tenant_id', '=', tenantId)
-        .returning(['balance'])
-        .executeTakeFirst();
-      finalBalance = Number(updatedCust?.balance || 0);
-
-      // INV-REP-COLLECTION-TOTAL-BALANCE-CAP (defence in depth): the
-      // engine gate above refuses any collection above the customer's
-      // total debt, so this must never fire — but the write itself must
-      // never commit a negative customer balance even if a future
-      // caller reaches it without the gate. Throwing here rolls the
-      // whole collection transaction back. The comparison is at book
-      // digits so a sub-minor-unit residue in a legacy balance cannot
-      // refuse a collection the gate allowed.
-      if (roundMoney(finalBalance, moneyDigits) < 0) {
-        throw new AppError(
-          `لا يمكن تحصيل مبلغ (${amount} ج.م) من العميل "${lockedCust.name}" أكبر من مديونية العميل — الرصيد بعد التحصيل سالب (${finalBalance} ج.م)`,
-          'REP_COLLECTION_EXCEEDS_TOTAL_BALANCE',
-          422,
-        );
-      }
+      // The balance move itself happens at the ledger site below
+      // through the canonical owner (its note carries the receipt
+      // number generated from the payment row), still inside this
+      // transaction — payment, balance and ledger commit together.
 
       const isInstapayCollection =
         payload.paymentMethod === 'instapay' ||
@@ -511,7 +491,7 @@ export class RecordFieldCollectionSlice {
         .where('tenant_id', '=', tenantId)
         .execute();
 
-      await recordCustomerLedgerEntry(trxAny, {
+      const appliedCollection = await applyCustomerSubledgerEntry(trxAny, {
         customerId: payload.customerId,
         // INV-VAN-COLLECTION-LEDGER-CUSTOMER-COLLECTION: a van
         // collection is money FROM a customer — the generic
@@ -519,7 +499,6 @@ export class RecordFieldCollectionSlice {
         // the customer statement showed it as "سداد للمورد".
         entryType: 'customer_collection',
         amount: -amount,
-        balanceAfter: finalBalance,
         note: finalNote,
         referenceType: 'van_collection',
         referenceId: payload.tripId,
@@ -529,6 +508,23 @@ export class RecordFieldCollectionSlice {
         tenantId,
         accountId,
       });
+      finalBalance = appliedCollection.balanceAfter;
+
+      // INV-REP-COLLECTION-TOTAL-BALANCE-CAP (defence in depth): the
+      // engine gate above refuses any collection above the customer's
+      // total debt, so this must never fire — but the write itself must
+      // never commit a negative customer balance even if a future
+      // caller reaches it without the gate. Throwing here rolls the
+      // whole collection transaction back. The comparison is at book
+      // digits so a sub-minor-unit residue in a legacy balance cannot
+      // refuse a collection the gate allowed.
+      if (roundMoney(finalBalance, moneyDigits) < 0) {
+        throw new AppError(
+          `لا يمكن تحصيل مبلغ (${amount} ج.م) من العميل "${lockedCust.name}" أكبر من مديونية العميل — الرصيد بعد التحصيل سالب (${finalBalance} ج.م)`,
+          'REP_COLLECTION_EXCEEDS_TOTAL_BALANCE',
+          422,
+        );
+      }
 
       if (isInstapayCollection) {
         await trxAny

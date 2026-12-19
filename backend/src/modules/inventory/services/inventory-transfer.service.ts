@@ -1,4 +1,5 @@
 import { ForbiddenException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { updateBatchRowsByIds } from '../../../common/utils/batch-ledger-writer';
 import { Kysely, sql } from '../../../database/kysely';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
 import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings.util';
@@ -362,8 +363,7 @@ export class InventoryTransferService {
           }
           const destBatchIds = trace.batchTracking.map((entry) => entry.transitBatchId).filter((entryId): entryId is number => entryId != null);
           if (destBatchIds.length) {
-            await trx.updateTable('pharmacy_batches').set({ status: 'active', updated_at: sql`NOW()` })
-              .where('tenant_id', '=', scope.tenantId).where('id', 'in', destBatchIds).execute();
+            await updateBatchRowsByIds(trx, 'pharmacy_batches', scope.tenantId, destBatchIds, { status: 'active', updated_at: sql`NOW()` });
           }
           await syncImportLotsOnLocationTransfer(trx, { tenantId: scope.tenantId, productId: Number(item.productId), fromLocationId: from.id, toLocationId: finalIssueDest.id, qty: Number(item.qty || 0) });
         } else if (isFinalIssue) {

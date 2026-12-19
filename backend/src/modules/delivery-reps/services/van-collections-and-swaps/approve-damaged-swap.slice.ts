@@ -1,6 +1,6 @@
 import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
-import { recordCustomerLedgerEntry } from '../../../../common/utils/partner-ledger-writer';
+import { applyCustomerSubledgerEntry } from '../../../../common/utils/partner-ledger-writer';
 import { evaluateDamagedSwap } from '../../van-trip-reconciliation.engine';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
@@ -289,18 +289,7 @@ export class ApproveDamagedSwapSlice {
           .executeTakeFirst();
 
         if (custRecord) {
-          const updatedCust = await trxAny
-            .updateTable('customers')
-            .set({
-              balance: sql`coalesce(balance, 0) + ${priceDiff}`,
-              updated_at: sql`NOW()`,
-            })
-            .where('id', '=', swap.customer_id)
-            .where('tenant_id', '=', tenantId)
-            .returning(['balance'])
-            .executeTakeFirst();
-
-          await recordCustomerLedgerEntry(trx, {
+          await applyCustomerSubledgerEntry(trx, {
             customerId: Number(swap.customer_id),
             // 'sale_credit' mislabels this row as a credit sale (trip
             // counters read sale_credit rows as sales); a swap price
@@ -308,7 +297,6 @@ export class ApproveDamagedSwapSlice {
             // 1130 leg of the van_damaged_swap journal below.
             entryType: 'swap_price_adjustment',
             amount: priceDiff,
-            balanceAfter: Number(updatedCust?.balance || 0),
             note: `فارق سعر استبدال تالف #${swapId}: ${replacementProdName} بدلاً من ${damagedProdName}`,
             referenceType: 'van_swap',
             referenceId: swapId,

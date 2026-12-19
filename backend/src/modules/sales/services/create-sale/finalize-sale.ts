@@ -1,7 +1,8 @@
 import { sql } from '../../../../database/kysely';
 import { recordTreasuryTransaction } from '../../../../common/utils/treasury-transaction-writer';
 import { roundMoney } from '../../../accounting/engines/money-minor-units.engine';
-import { calculateStoreCreditBalance } from '../../helpers/sales-write.helper';
+import { applyCustomerStoreCreditEntry } from '../../../../common/utils/partner-ledger-writer';
+import { AppError } from '../../../../common/errors/app-error';
 import { emitSaleOwnerAlertsInTrx } from '../../helpers/sales-owner-alert.helper';
 import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
 
@@ -50,19 +51,17 @@ export class FinalizeSaleService {
       idemCtx,
     } = ctx;
     if (normalized.storeCreditUsed > 0 && customer) {
-      await trx
-        .updateTable('customers')
-        .set({
-          store_credit_balance: calculateStoreCreditBalance(
-            Number(customer.store_credit_balance || 0),
-            -normalized.storeCreditUsed,
-            moneyDigits,
-          ),
-          updated_at: sql`NOW()`,
-        })
-        .where('id', '=', customer.id)
-        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-        .execute();
+      // Canonical wallet owner: atomic spend with the sufficiency
+      // guard in the same statement (postSale below debits GL 2150
+      // in this transaction — wallet and GL land together).
+      await applyCustomerStoreCreditEntry(trx, {
+        tenantId: scope.tenantId,
+        customerId: customer.id,
+        amount: -normalized.storeCreditUsed,
+        moneyDigits,
+        requireSufficient: true,
+        insufficientError: () => new AppError('Store credit exceeds available balance', 'STORE_CREDIT_EXCEEDED', 400),
+      });
     }
 
     if (normalized.loyaltyPointsRedeemed > 0 && customer) {
