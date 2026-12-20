@@ -202,7 +202,7 @@ backup_and_rewrite_zs_env() {
 const fs = require('fs');
 const file = process.env.ZS_ENV_FILE;
 const updates = {};
-for (const key of ['DATABASE_USER','DATABASE_PASSWORD','MIGRATION_DATABASE_USER','MIGRATION_DATABASE_PASSWORD']) {
+for (const key of ['DATABASE_USER','DATABASE_PASSWORD','MIGRATION_DATABASE_USER','MIGRATION_DATABASE_PASSWORD','SESSION_COOKIE_SECURE']) {
   const v = process.env['ZS_ENV_' + key];
   if (v !== undefined && v !== '') updates[key] = v;
 }
@@ -336,7 +336,22 @@ fi
 ROLES_CONFIGURED=0
 if [ "$APP_CONFIGURED" = "1" ] && [ "$MIGRATOR_CONFIGURED" = "1" ]; then ROLES_CONFIGURED=1; fi
 echo "DB role state: app_user='${APP_DB_USER:-<unset>}' migrator_user='${MIGRATION_DB_USER:-<unset>}' migrator_password_set=${MIGRATION_DB_PASSWORD_SET:-no} require_flag=$REQUIRE_FLAG require_verified=$REQUIRE_VERIFIED roles_configured=$ROLES_CONFIGURED"
+# Deploy #623: provisioning succeeded, then migration:list died on
+# SESSION_COOKIE_SECURE=false in the zs .env (CLOUD_SAAS production
+# refuses it). Repair that one key to true, with the same backup,
+# before migration:list - never weaken the env guard.
+SESSION_COOKIE_REPAIR=0
+if [ "$(env_value NODE_ENV)" = "production" ] && [ "$(env_value APP_MODE)" = "CLOUD_SAAS" ] && [ "$(env_value SESSION_COOKIE_SECURE)" != "true" ]; then
+  SESSION_COOKIE_REPAIR=1
+  echo "::warning::SESSION_COOKIE_SECURE is not true in $APP_ENV_FILE for CLOUD_SAAS production; repairing it to true (backup first) so migration:list and the app boot pass env validation"
+fi
 if [ "$ROLES_CONFIGURED" = "1" ]; then
+  if [ "$SESSION_COOKIE_REPAIR" = "1" ]; then
+    if ! ZS_ENV_SESSION_COOKIE_SECURE="true" backup_and_rewrite_zs_env; then
+      echo "::error::could not back up and repair SESSION_COOKIE_SECURE in $APP_ENV_FILE; refusing to migrate or swap"
+      exit 1
+    fi
+  fi
   if ! verify_db_credential app || ! verify_db_credential migrator; then
     echo "::warning::configured DB role credentials do not verify yet; applying roles from env and re-checking"
     if ! apply_db_roles_from_env; then
@@ -392,14 +407,16 @@ else
     MIGRATION_DATABASE_PASSWORD="$ZS_ENV_MIGRATION_DATABASE_PASSWORD"
     export MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD
   fi
-  if [ -n "$ZS_ENV_DATABASE_USER" ] || [ -n "$ZS_ENV_MIGRATION_DATABASE_USER" ]; then
-    if ! ZS_ENV_DATABASE_USER="$ZS_ENV_DATABASE_USER" ZS_ENV_DATABASE_PASSWORD="$ZS_ENV_DATABASE_PASSWORD" ZS_ENV_MIGRATION_DATABASE_USER="$ZS_ENV_MIGRATION_DATABASE_USER" ZS_ENV_MIGRATION_DATABASE_PASSWORD="$ZS_ENV_MIGRATION_DATABASE_PASSWORD" backup_and_rewrite_zs_env; then
+  ZS_ENV_SESSION_COOKIE_SECURE=""
+  if [ "$SESSION_COOKIE_REPAIR" = "1" ]; then ZS_ENV_SESSION_COOKIE_SECURE="true"; fi
+  if [ -n "$ZS_ENV_DATABASE_USER" ] || [ -n "$ZS_ENV_MIGRATION_DATABASE_USER" ] || [ -n "$ZS_ENV_SESSION_COOKIE_SECURE" ]; then
+    if ! ZS_ENV_DATABASE_USER="$ZS_ENV_DATABASE_USER" ZS_ENV_DATABASE_PASSWORD="$ZS_ENV_DATABASE_PASSWORD" ZS_ENV_MIGRATION_DATABASE_USER="$ZS_ENV_MIGRATION_DATABASE_USER" ZS_ENV_MIGRATION_DATABASE_PASSWORD="$ZS_ENV_MIGRATION_DATABASE_PASSWORD" ZS_ENV_SESSION_COOKIE_SECURE="$ZS_ENV_SESSION_COOKIE_SECURE" backup_and_rewrite_zs_env; then
       echo "::error::could not back up and rewrite the explicit zs env file $APP_ENV_FILE for role provisioning; refusing to migrate or swap, the previous build keeps running"
       exit 1
     fi
     echo "Wrote provisioned DATABASE_*/MIGRATION_DATABASE_* entries to $APP_ENV_FILE (values never logged)"
   fi
-  unset ZS_ENV_DATABASE_USER ZS_ENV_DATABASE_PASSWORD ZS_ENV_MIGRATION_DATABASE_USER ZS_ENV_MIGRATION_DATABASE_PASSWORD
+  unset ZS_ENV_DATABASE_USER ZS_ENV_DATABASE_PASSWORD ZS_ENV_MIGRATION_DATABASE_USER ZS_ENV_MIGRATION_DATABASE_PASSWORD ZS_ENV_SESSION_COOKIE_SECURE
   APP_CONFIGURED=1
   MIGRATOR_CONFIGURED=1
   MIGRATION_DB_USER="zs_migrator"
