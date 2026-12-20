@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { SafeOutboundNetworkService, isBlockedIp } from '../../src/core/network/safe-outbound-network.service';
 import { probeZktecoLanDevice } from '../../src/modules/hr/services/zkteco-lan.client';
 import { PosTerminalCharges } from '../../src/modules/sales/services/pos-terminal/pos-terminal-charges';
@@ -83,40 +84,53 @@ async function main(): Promise<void> {
   await expectBlocked(guard.assertSafeOutboundUrl('https://metadata.google.internal/', local), 'local metadata');
 
   // Redirects are re-asserted hop by hop; credentials drop cross-origin.
+  // Transport is DNS-pinned (2026-12-20), so the redirect proof runs
+  // against real local servers whose hostnames resolve (via the lookup
+  // stub) to 127.0.0.1 — a global-fetch mock no longer intercepts it.
   const originalFetch = globalThis.fetch;
   const originalMode = process.env.APP_MODE;
+  const seen: Array<{ host: string; url: string; auth: string | null }> = [];
+  let redirectTarget = '';
+  const serverA = createServer((req, res) => {
+    seen.push({ host: String(req.headers.host), url: String(req.url), auth: req.headers.authorization || null });
+    res.writeHead(302, { location: redirectTarget });
+    res.end();
+  });
+  const serverB = createServer((req, res) => {
+    seen.push({ host: String(req.headers.host), url: String(req.url), auth: req.headers.authorization || null });
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end('ok');
+  });
+  await new Promise<void>((resolve) => serverA.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => serverB.listen(0, '127.0.0.1', resolve));
+  const portA = (serverA.address() as { port: number }).port;
+  const portB = (serverB.address() as { port: number }).port;
+  const pinnedGuard = new SafeOutboundNetworkService((async () => [
+    { address: '127.0.0.1', family: 4 },
+  ]) as any);
   try {
     process.env.APP_MODE = 'CLOUD_SAAS';
-    const calls: Array<{ url: string; auth: string | null }> = [];
-    globalThis.fetch = (async (url: any, init: any) => {
-      calls.push({ url: String(url), auth: new Headers(init?.headers).get('authorization') });
-      if (calls.length === 1) {
-        return new Response(null, { status: 302, headers: { location: 'https://169.254.169.254/latest/' } });
-      }
-      return new Response('ok', { status: 200 });
-    }) as any;
+    redirectTarget = 'https://169.254.169.254/latest/';
     await expectBlocked(
-      guard.fetchSafeOutbound('https://93.184.216.34/start', { headers: { Authorization: 'Bearer k' } }, cloud),
+      pinnedGuard.fetchSafeOutbound(
+        `http://a.local:${portA}/start`,
+        { headers: { Authorization: 'Bearer k' } },
+        { allowLan: true },
+      ),
       'redirect to IMDS',
     );
-    assert.equal(calls.length, 1, 'blocked redirect target must never be requested');
+    assert.equal(seen.length, 1, 'blocked redirect target must never be requested');
 
-    calls.length = 0;
-    globalThis.fetch = (async (url: any, init: any) => {
-      calls.push({ url: String(url), auth: new Headers(init?.headers).get('authorization') });
-      if (calls.length === 1) {
-        return new Response(null, { status: 302, headers: { location: 'https://8.8.8.8/final' } });
-      }
-      return new Response('ok', { status: 200 });
-    }) as any;
-    const res = await guard.fetchSafeOutbound(
-      'https://93.184.216.34/start',
+    seen.length = 0;
+    redirectTarget = `http://b.local:${portB}/final`;
+    const res = await pinnedGuard.fetchSafeOutbound(
+      `http://a.local:${portA}/start`,
       { headers: { Authorization: 'Bearer k' } },
-      cloud,
+      { allowLan: true },
     );
     assert.equal(res.status, 200);
-    assert.equal(calls.length, 2);
-    assert.equal(calls[1].auth, null, 'Authorization must not cross origins on redirect');
+    assert.equal(seen.length, 2);
+    assert.equal(seen[1].auth, null, 'Authorization must not cross origins on redirect');
 
     // ZKTeco probe in cloud mode refuses a LAN target without probing it.
     const probe = await probeZktecoLanDevice('192.168.1.50', 4370);
@@ -135,6 +149,8 @@ async function main(): Promise<void> {
     assert.equal(session.status, 'declined');
     assert.equal(fetchCalled, false);
   } finally {
+    serverA.close();
+    serverB.close();
     globalThis.fetch = originalFetch;
     if (originalMode === undefined) delete process.env.APP_MODE;
     else process.env.APP_MODE = originalMode;

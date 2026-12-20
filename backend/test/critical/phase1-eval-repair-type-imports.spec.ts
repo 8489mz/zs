@@ -178,18 +178,18 @@ async function main(): Promise<void> {
     assert.ok(found, `${fileName} must carry the corrected import line: ${line}`);
   }
 
-  // 2. van-common.util.ts imports money-minor-units.engine exactly
-  // once, and the single import carries both names.
+  // 2. van-common.util.ts imports the accounting door exactly once
+  // (2026-12-20 closure: money/currency primitives moved behind the
+  // door), and the single import carries both names.
   const van = fs.readFileSync(VAN_COMMON, 'utf8');
   const moneyImports =
-    van.match(/import\s*\{[\s\S]*?\}\s*from\s*['"]\.\.\/\.\.\/accounting\/engines\/money-minor-units\.engine['"]/g) ||
-    [];
-  assert.equal(moneyImports.length, 1, 'van-common must import money-minor-units.engine exactly once');
+    van.match(/import\s*\{[\s\S]*?\}\s*from\s*['"]\.\.\/\.\.\/accounting\/accounting-door['"]/g) || [];
+  assert.equal(moneyImports.length, 1, 'van-common must import the accounting door exactly once');
   assert.ok(
     van.includes(
-      "import { currencyMoneyDigits, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';",
+      "import { tenantBaseCurrency, currencyMoneyDigits, type MoneyDigits } from '../../accounting/accounting-door';",
     ),
-    'the single money-minor-units import must carry both currencyMoneyDigits and MoneyDigits',
+    'the single door import must carry both currencyMoneyDigits and MoneyDigits',
   );
 
   // 3. The INV entry exists exactly once in both places (never quote another INV id literally).

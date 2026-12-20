@@ -475,7 +475,7 @@ async function main(): Promise<void> {
     );
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('PINNED_POSTING_EXTERNAL,') && PINNED_POSTING_EXTERNAL === 98,
+      boundary.includes('PINNED_POSTING_EXTERNAL,') && PINNED_POSTING_EXTERNAL === 86,
       'module-boundary must pin the posting count from pins.ts',
     );
     console.log(`  ✓ §3 posting-service import count is exactly ${PINNED_POSTING_EXTERNAL}`);
@@ -664,7 +664,7 @@ async function main(): Promise<void> {
   {
     const boundary = fs.readFileSync(BOUNDARY_SPEC, 'utf8');
     assert.ok(
-      boundary.includes('PINNED_POSTING_EXTERNAL,') && PINNED_POSTING_EXTERNAL === 98,
+      boundary.includes('PINNED_POSTING_EXTERNAL,') && PINNED_POSTING_EXTERNAL === 86,
       'module-boundary must pin the posting count from pins.ts',
     );
     assert.ok(
