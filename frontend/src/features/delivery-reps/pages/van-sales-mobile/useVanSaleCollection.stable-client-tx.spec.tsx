@@ -19,8 +19,8 @@ import { act, renderHook } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestQueryClient } from '@/test/test-query-client';
-import { useVanSale } from './useVanSale';
-import { useVanCollection } from './useVanCollection';
+import { useVanSale } from '@/features/delivery-reps/pages/van-sales-mobile/useVanSale';
+import { useVanCollection } from '@/features/delivery-reps/pages/van-sales-mobile/useVanCollection';
 
 const { mockExecuteSale, mockRecordCollection } = vi.hoisted(() => ({
   mockExecuteSale: vi.fn(),

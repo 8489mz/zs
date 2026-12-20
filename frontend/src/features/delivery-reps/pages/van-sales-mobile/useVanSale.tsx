@@ -10,7 +10,6 @@ import { useMutation, type QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 import { useServerClock } from '@/shared/hooks/use-server-clock';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
-import { assertNoSupervisorPinForOffline } from '@/features/delivery-reps/offline/van-offline-serializers';
 import { applySaleToTripCache } from '@/features/delivery-reps/pages/van-sales-mobile/van-trip-kpi';
 import { convertCartQtyOnUnitSwitch, maxQtyInSaleUnit } from '@/features/delivery-reps/components/van-sale/van-cart-unit';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
@@ -29,6 +28,7 @@ import { VanSaleCheckoutModal } from '@/features/delivery-reps/components/VanSal
 import { VanSalesReceiptModal } from '@/features/delivery-reps/components/VanSalesReceiptModal';
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
+import { recordOfflineSaleFallback } from '@/features/delivery-reps/pages/van-sales-mobile/van-sale-offline-fallback';
 
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
@@ -388,68 +388,6 @@ export function useVanSale({
     return Math.max(0, cartSubtotal - cartTotal);
   }, [cartSubtotal, cartTotal]);
 
-  const recordOfflineSaleFallback = async (payload: Parameters<typeof vanSalesApi.executeSale>[0]) => {
-    assertNoSupervisorPinForOffline(payload); // supervisor PIN is online-only
-    const offRes = await vanOfflineDb.recordOfflineSale({
-      tripId: payload.tripId,
-      clientTxId: payload.clientTxId,
-      customerId: payload.customerId,
-      customerName: payload.customerName,
-      customerPhone: payload.customerPhone,
-      items: payload.items.map((it) => ({ ...it, unitPrice: Number(it.unitPrice ?? 0) })),
-      paymentMethod: payload.paymentMethod,
-      paidAmount: payload.paidAmount,
-      cashDiscountAmount: payload.cashDiscountAmount,
-      systemCashDiscountPercent: Number(data?.cashDiscountPercent || 0),
-      taxRate: Number(data?.taxRate || 0), taxMode: data?.taxMode,
-      subtotal: payload.subtotal,
-      discount: payload.discount,
-      notes: payload.notes,
-      deliveryGpsLat: payload.deliveryGpsLat,
-      deliveryGpsLng: payload.deliveryGpsLng,
-      gpsMissingReason: payload.gpsMissingReason,
-      deliveryProofPhoto: payload.deliveryProofPhoto,
-      cartonsCount: payload.packagingBreakdown?.cartonsCount,
-      packagingBreakdown: payload.packagingBreakdown,
-      supervisorOverrideReason: payload.supervisorOverrideReason,
-      transferReference: payload.transferReference,
-      transferReceiptUrl: payload.transferReceiptUrl,
-      recipientName: payload.recipientName,
-      recipientPhone: payload.recipientPhone,
-      recipientRole: payload.recipientRole,
-      recipientSignature: payload.recipientSignature,
-    });
-    const cashPaid =
-      offRes.cashPaid ??
-      (payload.paymentMethod === 'cash'
-        ? offRes.total
-        : payload.paymentMethod === 'split'
-          ? Number(payload.paidAmount || 0)
-          : 0);
-    const creditOwed =
-      offRes.creditAmount ??
-      (payload.paymentMethod === 'credit'
-        ? offRes.total
-        : payload.paymentMethod === 'split'
-          ? Math.max(0, offRes.total - cashPaid)
-          : 0);
-    return {
-      ok: true,
-      saleId: -Date.now(),
-      docNo: offRes.docNo,
-      total: offRes.total,
-      subtotal: offRes.subtotal,
-      discount: offRes.discount,
-      paymentMethod: payload.paymentMethod,
-      customerName: payload.customerName || 'عميل نقدي',
-      itemsCount: payload.items.length,
-      cashPaid,
-      creditOwed,
-      isOffline: true,
-      stockWarning: offRes.stockWarning,
-    };
-  };
-
   // Stable clientTxId (same pattern as useVanSettle's
   // useStableIdempotencyKey): a retry of the SAME basket after a
   // 502/503/504 — where the server may have committed but the
@@ -465,7 +403,7 @@ export function useVanSale({
   const executeSaleAttempt = async (payload: any) => {
     const isActuallyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
     if (isActuallyOffline) {
-      return recordOfflineSaleFallback(payload);
+      return recordOfflineSaleFallback(payload, data);
     }
 
     try {
@@ -478,7 +416,7 @@ export function useVanSale({
         err?.message?.includes('NetworkError');
 
       if (isNetworkErr) {
-        return recordOfflineSaleFallback(payload);
+        return recordOfflineSaleFallback(payload, data);
       }
       throw err;
     }
