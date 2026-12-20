@@ -58,7 +58,7 @@
     "@capacitor/core": "^7.6.9",
     "@capacitor/haptics": "^7.0.5",
     "@capacitor/network": "^7.0.4",
-    "@capacitor/preferences": "^7.0.4",
+    "@capacitor/preferences": "^9.0.2",
     "@capacitor/splash-screen": "^7.0.5",
     "@capacitor/status-bar": "^7.0.6",
     "@hookform/resolvers": "^5.2.2",
