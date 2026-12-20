@@ -278,7 +278,7 @@ export default function VanSalesAdminManagementPage() {
       {activeTab === 'radar' && <VanFraudRadarAdminTab />}
 
       {/* Tab 4: Targets */}
-      {activeTab === 'targets' && <VanRepTargetsAdminTab />}
+      {activeTab === 'targets' && <VanRepTargetsAdminTab autoCommissionEnabled={settingsQuery.data?.vanAutoCommissionEnabled === true} />}
 
       {/* Tab: FMCG Mix & Match Promotions */}
       {activeTab === 'promotions' && <VanPromotionsAdminTab />}

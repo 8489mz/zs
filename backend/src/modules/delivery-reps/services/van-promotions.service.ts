@@ -27,6 +27,7 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { formatLocalCalendarDay, getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { isVanFeatureEnabled } from './van-feature-lock.helper';
 
 /**
  * Converts a pg DATE column value to its YYYY-MM-DD calendar-day key.
@@ -369,6 +370,13 @@ export class VanPromotionsService {
     return this.updatePromotion(tenantId, id, { isActive });
   }
 
+  /** Driver-visible promotions: free-bonus hidden while BOGO is locked. */
+  async listDriverPromotions(tenantId: string): Promise<FmcgPromotion[]> {
+    const promotions = await this.listPromotions(tenantId, { isActive: true });
+    if (await isVanFeatureEnabled(this.anyDb, tenantId, 'bogo')) return promotions;
+    return promotions.filter((promo) => promo.applyType !== 'free_bonus');
+  }
+
   async evaluateCart(
     tenantId: string,
     payload: {
@@ -377,7 +385,13 @@ export class VanPromotionsService {
       customerType?: string | null;
     },
   ): Promise<CartPromotionEvaluationResult> {
-    const activePromotions = await this.listPromotions(tenantId, { isActive: true });
+    const listedPromotions = await this.listPromotions(tenantId, { isActive: true });
+    // Week-1 BOGO lock: free-bonus promotions never evaluate while
+    // vanBogoEnabled is off (the default); discount promotions stay.
+    const bogoEnabled = await isVanFeatureEnabled(this.anyDb, tenantId, 'bogo');
+    const activePromotions = bogoEnabled
+      ? listedPromotions
+      : listedPromotions.filter((promo) => promo.applyType !== 'free_bonus');
     // Pass the tenant's book digits into the pure engine: without this
     // the engine would default to 2 and cut a 3-decimal tenant's fils.
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));

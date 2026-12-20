@@ -1240,7 +1240,7 @@ async function runScenario4KwdThreeDecimalParity(): Promise<void> {
       tripId: 90,
       customerId: 502,
       paymentMethod: 'cash',
-      paidAmount: 35.92,
+      paidAmount: 37.716,
       cashDiscountAmount: 1.115,
       items: [{ productId: 102, qty: 3, unitPrice: 12.345 }],
       clientTxId: 'parity-s4-van-kwd',

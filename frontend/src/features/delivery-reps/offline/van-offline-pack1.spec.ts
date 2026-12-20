@@ -378,44 +378,20 @@ describe('Van offline Pack 1 (P0-01/02/03, P1-49/50/55)', () => {
     expect(empty.warehouses.some((w) => w.id === 1)).toBe(false);
   });
 
-  it('offline requisition without a real source warehouse is blocked; with one it persists clientTxId', async () => {
+  it('load request is online-only in week 1: explicit message, nothing queued', async () => {
     setDriverSession('tenant-alpha', 10);
-    await expect(
-      vanOfflineDb.recordOfflineRequisition({ items: [{ productId: 5, qty: 1 }] }),
-    ).rejects.toThrow(/مخزن مصدر حقيقي/);
-    // Empty catalog: even a carried id (stale/invented #1) is blocked.
-    await expect(
-      vanOfflineDb.recordOfflineRequisition({
-        sourceWarehouseId: 1,
-        items: [{ productId: 5, qty: 1, sourceWarehouseId: 1 }],
-      }),
-    ).rejects.toThrow(/مخزن مصدر حقيقي/);
-    expect(await vanOfflineDb.getPendingCount()).toBe(0);
-
     await vanOfflineDb.saveRequisitionCatalog(
       [{ id: 4, name: 'مخزن ألفا', code: 'WH-A', locationType: 'main' } as any],
       [],
     );
-    // Warehouse outside this rep catalog (e.g. the old invented #1) is blocked.
     await expect(
       vanOfflineDb.recordOfflineRequisition({
-        sourceWarehouseId: 1,
-        items: [{ productId: 5, qty: 1 }],
+        repId: 10,
+        sourceWarehouseId: 4,
+        items: [{ productId: 5, qty: 2, sourceWarehouseId: 4 }],
       }),
-    ).rejects.toThrow(/غير موجود في كتالوج/);
-
-    const created = await vanOfflineDb.recordOfflineRequisition({
-      repId: 10,
-      repName: 'مندوب',
-      vehiclePlate: 'أ ب ج 123',
-      sourceWarehouseId: 4,
-      items: [{ productId: 5, qty: 2, sourceWarehouseId: 4 }],
-    });
-    expect(created.ok).toBe(true);
-    const pending = await vanOfflineDb.getPendingOutbox();
-    expect(pending).toHaveLength(1);
-    expect(pending[0].payload.clientTxId).toBe(pending[0].clientTxId);
-    for (const key of FORBIDDEN) expect(key in pending[0].payload, key).toBe(false);
+    ).rejects.toThrow(/طلب التحميل يتطلب اتصالاً بالإنترنت/);
+    expect(await vanOfflineDb.getPendingCount()).toBe(0);
   });
 
   it('offline sale exceeding known van stock is blocked, duplicate lines aggregated', async () => {

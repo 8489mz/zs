@@ -7,7 +7,10 @@ import {
   isCloudBrowserWanOffline,
   isElectronOrSelfContainedDesktop,
 } from '@/lib/runtime-environment';
-import { vanOfflineDb } from '../offline/van-sales-offline.db';
+import {
+  VAN_RETURN_ONLINE_REQUIRED_MESSAGE,
+  resolveStableVanClientTxId,
+} from '../offline/van-offline-serializers';
 import type { CustomerOption } from './van-collection/van-collection-types';
 import { CollectionHeader } from './van-collection/collection-header';
 import { CollectionActiveBox, type VanCollectionPaymentMethod } from './van-collection/collection-active-box';
@@ -58,6 +61,9 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const [subMode, setSubMode] = useState<'collection' | 'return'>(initialSubMode || 'collection');
+  // Stable return clientTxId: a retry of the same return after a
+  // lost response reuses it, so the server cannot duplicate it.
+  const returnTxRef = useRef<{ fingerprint: string; clientTxId: string } | null>(null);
 
   // Return form state
   const [returnCustomerId, setReturnCustomerId] = useState<number | ''>(initialReturnCustomerId || '');
@@ -233,7 +239,7 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
       return;
     }
 
-    const payload = {
+    const basePayload = {
       tripId,
       customerId: Number(returnCustomerId),
       saleId: Number(selectedSaleId),
@@ -249,33 +255,20 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
       })),
       notes: returnNotes || undefined,
     };
+    const stable = resolveStableVanClientTxId(returnTxRef.current, JSON.stringify(basePayload));
+    returnTxRef.current = stable.next;
+    const payload = { ...basePayload, clientTxId: stable.clientTxId };
 
-    setIsSubmittingReturn(true);
-
-    // Fast check if offline (Cloud SaaS / Mobile Web ONLY — never in Electron Desktop)
+    // Week-1 lock: a field return is online-only — never queued.
     if (isCloudBrowserWanOffline()) {
-      try {
-        const offRes = await vanOfflineDb.recordOfflineReturn(payload);
-        setReturnResult({ docNo: offRes.docNo, total: offRes.totalAmount });
-        setReturnCart([]);
-        setReturnNotes('');
-        // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: the next return
-        // starts unchosen — a choice made for this return never
-        // carries over as a silent default for the next one.
-        setRefundMethod('');
-        setReturnReason('');
-        toast.success(`تم حفظ إذن المرتجع أوفلاين #${offRes.docNo} وسيتم ترحيله للسيرفر تلقائياً.`);
-        onReturnSuccess?.(offRes.docNo, offRes.totalAmount);
-      } catch (err: any) {
-        toast.error(err?.message || 'فشل حفظ إذن المرتجع محلياً');
-      } finally {
-        setIsSubmittingReturn(false);
-      }
+      toast.error(VAN_RETURN_ONLINE_REQUIRED_MESSAGE);
       return;
     }
 
+    setIsSubmittingReturn(true);
     try {
       const res = await vanSalesApi.submitFieldReturn(payload);
+      returnTxRef.current = null;
       setReturnResult({ docNo: res.returnDocNo, total: res.totalAmount });
       setReturnCart([]);
       setReturnNotes('');
@@ -292,27 +285,9 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
         (!err?.status ||
           err?.status === 0 ||
           err?.message?.toLowerCase().includes('failed to fetch'));
-
-      if (isNetworkErr) {
-        try {
-          const offRes = await vanOfflineDb.recordOfflineReturn(payload);
-          setReturnResult({ docNo: offRes.docNo, total: offRes.totalAmount });
-          setReturnCart([]);
-          setReturnNotes('');
-          // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: the next return
-          // starts unchosen — a choice made for this return never
-          // carries over as a silent default for the next one.
-          setRefundMethod('');
-          setReturnReason('');
-          toast.success(`تم حفظ إذن المرتجع أوفلاين #${offRes.docNo} وسيتم ترحيله للسيرفر تلقائياً.`);
-          onReturnSuccess?.(offRes.docNo, offRes.totalAmount);
-          return;
-        } catch (innerErr: any) {
-          toast.error(innerErr?.message || 'فشل حفظ إذن المرتجع محلياً');
-          return;
-        }
-      }
-      toast.error(err?.message || 'فشل إرسال إذن المرتجع');
+      // Online-only: a lost connection keeps the cart and the stable
+      // clientTxId, so resubmitting the same return is deduplicated.
+      toast.error(isNetworkErr ? VAN_RETURN_ONLINE_REQUIRED_MESSAGE : err?.message || 'فشل إرسال إذن المرتجع');
     } finally {
       setIsSubmittingReturn(false);
     }

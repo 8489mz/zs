@@ -92,7 +92,6 @@ export function buildVanCollectionSyncPayload(
   }
   putStr(out, raw, 'transferReference');
   putStr(out, raw, 'transferReceiptUrl');
-  putStr(out, raw, 'supervisorOverridePin');
   // DTO accepts `notes` only; the offline form historically stored `note`.
   const notes = typeof raw.notes === 'string' && raw.notes ? raw.notes : raw.note;
   if (typeof notes === 'string' && notes) out.notes = notes;
@@ -244,4 +243,92 @@ export function findVanOfflineOversell(
     if (requested > available + 1e-9) return { productId, requested, available };
   }
   return null;
+}
+
+/**
+ * INV-VAN-SUPERVISOR-PIN-NEVER-STORED: a supervisor approval PIN is
+ * verified by the server online only. It is never written to
+ * IndexedDB or localStorage, never queued in the offline outbox, and
+ * any legacy copy found on the device is purged (see
+ * purgeLegacySupervisorPins in van-offline-outbox.ts). An operation
+ * that needs supervisor approval therefore cannot be completed
+ * offline: it is refused with this explicit message instead of
+ * queueing the PIN for a later replay.
+ */
+export const VAN_OFFLINE_SUPERVISOR_PIN_MESSAGE =
+  'اعتماد المشرف برمز PIN يتطلب اتصالاً بالإنترنت للتحقق على السيرفر — لا يمكن إتمام هذه العملية دون اتصال، ولا يُحفظ رمز المشرف على الجهاز. اتصل بالإنترنت ثم حاول مرة أخرى.';
+
+export const VAN_RETURN_ONLINE_REQUIRED_MESSAGE =
+  'تسجيل المرتجع يتطلب اتصالاً بالإنترنت — لا يُحفظ المرتجع دون اتصال. اتصل بالإنترنت ثم أرسل المرتجع مرة أخرى.';
+
+export const VAN_LOAD_ONLINE_REQUIRED_MESSAGE =
+  'طلب التحميل يتطلب اتصالاً بالإنترنت — لا يُحفظ طلب التحميل دون اتصال. اتصل بالإنترنت ثم أرسل الطلب مرة أخرى.';
+
+/** Every spelling a supervisor/manager approval PIN travels under. */
+export const VAN_SUPERVISOR_PIN_FIELDS: ReadonlySet<string> = new Set([
+  'supervisorOverridePin',
+  'supervisorPin',
+  'managerPin',
+  'supervisor_override_pin',
+  'supervisor_pin',
+  'manager_pin',
+]);
+
+export function hasSupervisorPin(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.some((entry) => hasSupervisorPin(entry));
+  for (const [key, entry] of Object.entries(value as Raw)) {
+    if (VAN_SUPERVISOR_PIN_FIELDS.has(key) && typeof entry === 'string' && entry.trim() !== '') {
+      return true;
+    }
+    if (entry && typeof entry === 'object' && hasSupervisorPin(entry)) return true;
+  }
+  return false;
+}
+
+/**
+ * Deep copy with every supervisor PIN field removed. Returns the
+ * copy plus how many fields were removed, so the legacy purge only
+ * rewrites records that actually carried a PIN.
+ */
+export function stripSupervisorPinFields<T>(value: T): { value: T; removed: number } {
+  let removed = 0;
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map((entry) => walk(entry));
+    if (!node || typeof node !== 'object') return node;
+    const out: Raw = {};
+    for (const [key, entry] of Object.entries(node as Raw)) {
+      if (VAN_SUPERVISOR_PIN_FIELDS.has(key)) {
+        removed += 1;
+        continue;
+      }
+      out[key] = walk(entry);
+    }
+    return out;
+  };
+  return { value: walk(value) as T, removed };
+}
+
+/** Refuse to queue an offline operation carrying a supervisor PIN. */
+export function assertNoSupervisorPinForOffline(payload: unknown): void {
+  if (hasSupervisorPin(payload)) {
+    throw new Error(VAN_OFFLINE_SUPERVISOR_PIN_MESSAGE);
+  }
+}
+
+/**
+ * Stable clientTxId for an online-only submit (return / load
+ * request): retrying the SAME payload after a lost response reuses
+ * the id, so the server deduplicates instead of creating a second
+ * document; editing the payload mints a fresh id.
+ */
+export function resolveStableVanClientTxId(
+  current: { fingerprint: string; clientTxId: string } | null,
+  fingerprint: string,
+): { clientTxId: string; next: { fingerprint: string; clientTxId: string } } {
+  if (current && current.fingerprint === fingerprint && current.clientTxId) {
+    return { clientTxId: current.clientTxId, next: current };
+  }
+  const next = { fingerprint, clientTxId: generateVanClientTxId() };
+  return { clientTxId: next.clientTxId, next };
 }

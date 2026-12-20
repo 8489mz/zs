@@ -12,7 +12,9 @@ import { VanCheckoutWalletCard } from './van-sale-checkout/VanCheckoutWalletCard
 import { VanCheckoutPaymentBody } from './van-sale-checkout/VanCheckoutPaymentBody';
 import { VanCheckoutPinAlert } from './van-sale-checkout/VanCheckoutPinAlert';
 import { VanCheckoutOperationalCard } from './van-sale-checkout/VanCheckoutOperationalCard';
-import { roundMoney } from '../utils/van-money.utils';
+import { applyVanTax, roundMoney } from '../utils/van-money.utils';
+import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
+import { VAN_OFFLINE_SUPERVISOR_PIN_MESSAGE } from '../offline/van-offline-serializers';
 
 export type VanPaymentMethod = 'cash' | 'credit' | 'card' | 'split' | 'instapay' | 'vodafone_cash';
 
@@ -69,6 +71,11 @@ export interface VanSaleCheckoutModalProps {
   // the old behaviour: a bonus line demands a supervisor PIN.
   hasActiveBogoPromotion?: boolean;
   systemCashDiscountPercent?: number;
+  // INV-VAN-TAX-CASH-PAID-TOTAL: tenant tax from the active-trip
+  // response — the checkout charges and declares the tax-inclusive
+  // total (exclusive adds tax on top, inclusive keeps the total).
+  taxRate?: number;
+  taxMode?: 'inclusive' | 'exclusive';
   onConfirmCheckout: (data: {
     paymentMethod: VanPaymentMethod;
     paidAmount?: number;
@@ -150,6 +157,8 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   discountCapPercent,
   hasActiveBogoPromotion = false,
   systemCashDiscountPercent = 0,
+  taxRate = 0,
+  taxMode = 'exclusive',
   onConfirmCheckout,
 }) => {
   const { t } = useTranslation();
@@ -186,7 +195,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           ? roundMoney(cartTotal * (systemCashDiscountPercent / 100))
           : 0;
       const initNet = Math.max(0, roundMoney(cartTotal - (initSysDisc > 0 && initSysDisc < cartTotal ? initSysDisc : 0)));
-      setCashInput(initNet.toFixed(2));
+      setCashInput(applyVanTax(initNet, taxRate, taxMode).total.toFixed(2));
       setCashDiscountAmount(0);
       setShowCashDiscount(false);
       setShowItemsPreview(false);
@@ -227,7 +236,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         );
       }
     }
-  }, [open, cartTotal, propNotes, customer, systemCashDiscountPercent]);
+  }, [open, cartTotal, propNotes, customer, systemCashDiscountPercent, taxRate, taxMode]);
 
   const handleStartDraw = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -296,9 +305,21 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     return computed > 0 && computed < afterRepDiscount ? computed : 0;
   }, [paymentMethod, systemCashDiscountPercent, afterRepDiscount]);
 
-  const fullCashNetDue = useMemo(() => {
-    return Math.max(0, roundMoney(afterRepDiscount - eligibleSystemCashDiscount));
-  }, [afterRepDiscount, eligibleSystemCashDiscount]);
+  // INV-VAN-TAX-CASH-PAID-TOTAL: every due below is the tax-inclusive
+  // amount the customer pays or owes — tax resolves on the final net
+  // base (after rep + system cash discounts), exactly as the server
+  // gates the paidAmount declaration.
+  const dueAfterRepDiscount = useMemo(
+    () => applyVanTax(afterRepDiscount, taxRate, taxMode),
+    [afterRepDiscount, taxRate, taxMode],
+  );
+
+  const fullCashTax = useMemo(
+    () => applyVanTax(Math.max(0, roundMoney(afterRepDiscount - eligibleSystemCashDiscount)), taxRate, taxMode),
+    [afterRepDiscount, eligibleSystemCashDiscount, taxRate, taxMode],
+  );
+
+  const fullCashNetDue = fullCashTax.total;
 
   const isActuallySplit = useMemo(() => {
     return paymentMethod === 'cash' && cashPaid > 0 && cashPaid < fullCashNetDue - 0.001;
@@ -309,8 +330,8 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   }, [paymentMethod, isActuallySplit, eligibleSystemCashDiscount]);
 
   const netCashDue = useMemo(() => {
-    return paymentMethod === 'cash' && !isActuallySplit ? fullCashNetDue : afterRepDiscount;
-  }, [paymentMethod, isActuallySplit, fullCashNetDue, afterRepDiscount]);
+    return paymentMethod === 'cash' && !isActuallySplit ? fullCashNetDue : dueAfterRepDiscount.total;
+  }, [paymentMethod, isActuallySplit, fullCashNetDue, dueAfterRepDiscount]);
 
   const changeDue = useMemo(() => {
     if (paymentMethod !== 'cash' || isActuallySplit) return 0;
@@ -318,23 +339,23 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   }, [paymentMethod, isActuallySplit, cashPaid, fullCashNetDue]);
 
   const splitCreditDebt = useMemo(() => {
-    if (paymentMethod === 'credit') return afterRepDiscount;
+    if (paymentMethod === 'credit') return dueAfterRepDiscount.total;
     if (paymentMethod === 'cash' && isActuallySplit) {
-      return Math.max(0, roundMoney(afterRepDiscount - cashPaid));
+      return Math.max(0, roundMoney(dueAfterRepDiscount.total - cashPaid));
     }
     return 0;
-  }, [paymentMethod, isActuallySplit, cashPaid, afterRepDiscount]);
+  }, [paymentMethod, isActuallySplit, cashPaid, dueAfterRepDiscount]);
 
   const customerBalanceAfter = useMemo(() => {
     const curBal = Number(customer?.balance || 0);
     if (paymentMethod === 'credit') {
-      return curBal + afterRepDiscount;
+      return curBal + dueAfterRepDiscount.total;
     }
     if (paymentMethod === 'cash' && isActuallySplit) {
       return curBal + splitCreditDebt;
     }
     return curBal;
-  }, [customer?.balance, paymentMethod, afterRepDiscount, isActuallySplit, splitCreditDebt]);
+  }, [customer?.balance, paymentMethod, dueAfterRepDiscount, isActuallySplit, splitCreditDebt]);
 
   const isCreditOrSplitDebt = useMemo(() => {
     return paymentMethod === 'credit' || isActuallySplit;
@@ -479,6 +500,14 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       return;
     }
 
+    // Supervisor approval is verified by the server online only and
+    // the PIN is never stored on the device: a PIN sale cannot be
+    // queued offline.
+    if (supervisorPin.trim() && isCloudBrowserWanOffline()) {
+      setValidationError(VAN_OFFLINE_SUPERVISOR_PIN_MESSAGE);
+      return;
+    }
+
     const resolvedMethod = isElectronicWalletPayment
       ? paymentMethod
       : finalMethod;
@@ -486,10 +515,10 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     onConfirmCheckout({
       paymentMethod: resolvedMethod,
       paidAmount: isElectronicWalletPayment
-        ? afterRepDiscount
+        ? dueAfterRepDiscount.total
         : (finalMethod === 'cash'
           ? fullCashNetDue
-          : (finalMethod === 'split' ? cashPaid : (finalMethod === 'card' ? afterRepDiscount : 0))),
+          : (finalMethod === 'split' ? cashPaid : (finalMethod === 'card' ? dueAfterRepDiscount.total : 0))),
       cashDiscountAmount: cashDiscountAmount > 0 ? cashDiscountAmount : undefined,
       notes: localNotes,
       cartonsCount: Number(cartonsCount) || undefined,
@@ -619,7 +648,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         <VanCheckoutWalletCard
           paymentMethod={paymentMethod}
           t={t}
-          cartTotal={afterRepDiscount}
+          cartTotal={dueAfterRepDiscount.total}
           setPaymentMethod={setPaymentMethod}
           setWalletType={setWalletType}
           transferReference={transferReference}
@@ -649,6 +678,10 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           hasCustomer={hasCustomer}
           customer={customer}
           customerBalanceAfter={customerBalanceAfter}
+          taxRate={taxRate}
+          taxMode={taxMode}
+          taxAmount={paymentMethod === 'cash' && !isActuallySplit ? fullCashTax.taxAmount : dueAfterRepDiscount.taxAmount}
+          dueTotal={paymentMethod === 'cash' && !isActuallySplit ? fullCashNetDue : dueAfterRepDiscount.total}
           />
 
         <VanCheckoutPinAlert
@@ -698,7 +731,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           open={showSignatureModal}
           onClose={() => setShowSignatureModal(false)}
           customerName={customerDisplayName}
-          totalAmount={cartTotal}
+          totalAmount={dueAfterRepDiscount.total}
           initialData={recipientSignatureData || undefined}
           onConfirm={(sigData) => {
             setRecipientSignatureData(sigData);

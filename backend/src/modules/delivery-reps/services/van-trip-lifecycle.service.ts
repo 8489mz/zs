@@ -146,6 +146,8 @@ export class VanTripLifecycleService {
     serverTimezone: string;
     discountCapPercent: number;
     cashDiscountPercent: number;
+    taxRate: number;
+    taxMode: 'inclusive' | 'exclusive';
     priceLists: Array<{
       id: number;
       name: string;

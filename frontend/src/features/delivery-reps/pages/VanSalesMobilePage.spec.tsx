@@ -137,6 +137,7 @@ vi.mock('../offline/van-sales-offline.db', () => ({
     saveSnapshot: vi.fn().mockResolvedValue(undefined),
     saveItinerary: vi.fn().mockResolvedValue(undefined),
     saveRequisitionCatalog: vi.fn().mockResolvedValue(undefined),
+    purgeLegacySupervisorPins: vi.fn().mockResolvedValue({ outboxRecords: 0, metaRecords: 0, localStorageKeys: 0 }),
   },
 }));
 

@@ -8,10 +8,10 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 39 (20) |
-| `customer_ledger` | 1 | 1 (1) | 1 | 7 | 23 (20) |
+| `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 41 (21) |
+| `customer_ledger` | 1 | 1 (1) | 1 | 8 | 24 (21) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 20 | 206 (107) |
+| `sales` | 6 | 32 (20) | 6 | 20 | 207 (107) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 198 (76) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 8 | 70 (36) |
@@ -40,6 +40,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | --- | --- | ---: | --- |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 8 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/purchases-treasury-posting/post-trade-in-purchase.ts` | 1 | select |
+| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/post-sales-return.ts` | 1 | raw-sql |
 | `modules/ai-copilot` | `backend/src/modules/ai-copilot/ai-copilot/ai-copilot-ask.ts` | 1 | raw-sql |
 | `modules/ai-copilot` | `backend/src/modules/ai-copilot/services/ai-agent.service.ts` | 1 | raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-compute.service.ts` | 5 | raw-sql |
@@ -47,7 +48,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-write.service.ts` | 1 | raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-movement-reversal.helper.ts` | 2 | raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-transfer.helper.ts` | 1 | raw-sql |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 1 | select |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 2 | select, raw-sql |
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-profit-report.service.ts` | 1 | select |
 | `modules/maintenance` | `backend/src/modules/maintenance/maintenance/delete-ticket.slice.ts` | 1 | select |
 | `modules/maintenance` | `backend/src/modules/maintenance/maintenance/ticket-listing.slice.ts` | 1 | select |
@@ -62,7 +63,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 ## `customer_ledger`
 
 - **Business writer modules (1):** `common/utils`
-- **Business reader modules (7):** `common/utils`, `modules/accounting`, `modules/delivery-reps`, `modules/manager-actions`, `modules/partners`, `modules/reports`, `modules/sales`
+- **Business reader modules (8):** `common/utils`, `modules/accounting`, `modules/delivery-reps`, `modules/manager-actions`, `modules/partners`, `modules/reports`, `modules/returns`, `modules/sales`
 
 ### Business Writers
 
@@ -95,6 +96,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/manager-actions` | `backend/src/modules/manager-actions/manager-actions.service.ts` | 1 | select |
 | `modules/partners` | `backend/src/modules/partners/partners/customer-crud.slice.ts` | 1 | select |
 | `modules/reports` | `backend/src/modules/reports/reports.service.ts` | 3 | select |
+| `modules/returns` | `backend/src/modules/returns/helpers/van-custody-return.helper.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/adjust-sale-payments.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/cancel-sale.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/sales-edit-and-cancel-types.ts` | 1 | select |
@@ -221,7 +223,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-targets.service.ts` | 4 | select, join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/get-active-trip.service.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip-side-effects.helper.ts` | 1 | select |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 1 | select |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 2 | select, raw-sql |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/submit-settlement.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/trip-admin-reads.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-sales/field-sale.ts` | 1 | select |

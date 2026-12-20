@@ -65,12 +65,11 @@
  *   unresolved instead of pretending it healed.
  *
  * NOTE on the refund tender: a cash van sale books paid_amount 0
- * (the cash sits with the rep until settlement), so the return
- * reverses the recorded receivable — refundAllocations
- * [{receivable <amount>}] — rather than paying cash from the drawer.
- * That is the tender engine's existing treatment of this shape, not
- * something this package changes; the cases pin refundTotal and the
- * allocation as observed.
+ * (the cash sits with the rep until settlement), and the ordinary
+ * return recognizes that field-cash leg as paid cash — refund
+ * allocations [{cash <amount>}] sourced from trip custody on an
+ * open trip, never a receivable reversal and never the drawer.
+ * The cases pin refundTotal and the allocation as observed.
  */
 
 import 'reflect-metadata';
@@ -158,6 +157,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
         retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0, credit_price numeric DEFAULT 0,
         consumer_price numeric DEFAULT 0, half_wholesale_price numeric,
         is_active boolean DEFAULT true, track_serials boolean DEFAULT false, default_location_id bigint, updated_at timestamptz);
+      CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text, multiplier numeric, is_base_unit boolean DEFAULT false, is_sale_unit_default boolean DEFAULT false);
       CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint,
         branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, updated_at timestamptz);
       CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint,
@@ -497,7 +497,7 @@ async function main(): Promise<void> {
       });
       const result = await createReturn(returns, saleId, lineId, 1);
       assert.equal(result.refundTotal, 860);
-      assert.deepEqual(parseAllocations(result.refundAllocations), [{ tender: 'receivable', amount: 860 }]);
+      assert.deepEqual(parseAllocations(result.refundAllocations), [{ tender: 'cash', amount: 860 }]);
       const line = await saleLine(db, lineId);
       assert.equal(Number(line.net_line_total), 1720, 'the second return must leave the line backfilled, not NULL');
     } finally {
@@ -508,7 +508,7 @@ async function main(): Promise<void> {
   // Case 2 — first return on a legacy-priced line succeeds AND the
   // backfill persists exact net pricing: discount + tax sale
   // (2 x 100, 10% system cash discount, 15% tax: total 207, paid
-  // pre-tax 180). The backfilled allocation must sum to the invoice
+  // tax-inclusive 207). The backfilled allocation must sum to the invoice
   // discount (20) and tax (27), and the refund must be 103.50.
   {
     const { pg, db } = await makeDb();
@@ -519,7 +519,7 @@ async function main(): Promise<void> {
       await seedProduct(db, 101, 100, 50, 10);
       const van = buildVanService(db);
       const returns = buildReturnsService(db);
-      const { saleId, lineId } = await seedVanSale(db, van, 180);
+      const { saleId, lineId } = await seedVanSale(db, van, 207);
       const saleBefore = (await (db as any)
         .selectFrom('sales')
         .select(['discount', 'tax_amount', 'total'])
@@ -591,7 +591,7 @@ async function main(): Promise<void> {
       await seedProduct(db, 101, 860, 50, 10);
       const van = buildVanService(db);
       const returns = buildReturnsService(db);
-      const { saleId, lineId } = await seedVanSale(db, van, 1720);
+      const { saleId, lineId } = await seedVanSale(db, van, 1978);
       await seedPriorReturn(pg, saleId, lineId, {
         lineTotal: 989,
         allocatedTax: null,
@@ -643,7 +643,7 @@ async function main(): Promise<void> {
         const res = (await van.executeFieldSale(1, TENANT, ACCOUNT, {
           tripId: 1,
           paymentMethod: 'cash',
-          paidAmount: 100,
+          paidAmount: 115,
           items: [{ productId: 101, qty: 1 }],
         })) as { saleId: number; total: number };
         assert.equal(res.total, 115);

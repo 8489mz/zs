@@ -16,6 +16,11 @@ export interface VanActiveTripResponse {
   // discount cap % (default 5) — the checkout gates on this.
   discountCapPercent?: number;
   cashDiscountPercent?: number;
+  // INV-VAN-TAX-CASH-PAID-TOTAL: tenant tax for the driver checkout.
+  taxRate?: number;
+  taxMode?: 'inclusive' | 'exclusive';
+  // Week-1 feature lock flags (default off server-side).
+  vanFeatures?: { preSales: boolean; bogo: boolean; autoCommission: boolean };
   priceLists?: Array<{
     id: number;
     name: string;

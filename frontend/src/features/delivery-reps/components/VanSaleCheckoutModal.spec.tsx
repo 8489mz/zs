@@ -316,3 +316,58 @@ describe('VanSaleCheckoutModal zero-total bonus sale (INV-VAN-ZERO-TOTAL-SALE-BL
     expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('VanSaleCheckoutModal tenant tax (INV-VAN-TAX-CASH-PAID-TOTAL)', () => {
+  it('exclusive tax: cash declares the tax-inclusive total the server gates on', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 200,
+      cart: [{ productId: 1, name: 'صنف مدفوع', qty: 2, unitPrice: 100 }],
+      customer: customerNoPhone,
+      taxRate: 14,
+      taxMode: 'exclusive',
+    });
+    expect(screen.getByText(/ضريبة \(14% تضاف على الصافي\)/)).toBeTruthy();
+    expect(screen.getAllByText(/الإجمالي المستحق: 228\.00/).length).toBeGreaterThan(0);
+    const inputValues = Array.from(document.querySelectorAll('input')).map((i) => i.value);
+    expect(inputValues).toContain('228.00');
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+    expect(onConfirmCheckout.mock.calls[0][0].paymentMethod).toBe('cash');
+    expect(onConfirmCheckout.mock.calls[0][0].paidAmount).toBe(228);
+  });
+
+  it('inclusive tax: total unchanged, tax shown inside the shelf price', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 228,
+      cart: [{ productId: 1, name: 'صنف مدفوع', qty: 2, unitPrice: 114 }],
+      customer: customerNoPhone,
+      taxRate: 14,
+      taxMode: 'inclusive',
+    });
+    expect(screen.getByText(/ضريبة \(14% شاملة في السعر\)/)).toBeTruthy();
+    expect(screen.getAllByText(/28\.00/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout.mock.calls[0][0].paidAmount).toBe(228);
+  });
+
+  it('exclusive tax resolves after the system cash discount, like the server', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 200,
+      cart: [{ productId: 1, name: 'صنف مدفوع', qty: 2, unitPrice: 100 }],
+      customer: customerNoPhone,
+      taxRate: 14,
+      taxMode: 'exclusive',
+      systemCashDiscountPercent: 5,
+    });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    // net 190 after 5% system discount, tax 26.60 on top.
+    expect(onConfirmCheckout.mock.calls[0][0].paidAmount).toBe(216.6);
+  });
+
+  it('no tax configured: declaration is the plain net, unchanged', () => {
+    const { onConfirmCheckout } = renderModal({ customer: customerNoPhone });
+    expect(screen.queryByText(/ضريبة \(/)).toBeNull();
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout.mock.calls[0][0].paidAmount).toBe(72);
+  });
+});

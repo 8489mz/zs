@@ -16,5 +16,5 @@
 - **Outbound (4):** `customers` (1), `products` (1), `sales` (2), `settings` (2)
 - **Inbound (0):** none
 
-## Linked Feature Tests (39)
-- `api/van-sales/van-sales-admin-ops.spec.ts`, `components/VanCollectionTab.eligible-sales-error.spec.tsx`, `components/VanCollectionTab.spec.tsx`, `components/VanDamagedSwapModal.spec.tsx`, `components/VanDamagedSwapsAdminTab.spec.tsx`, `components/VanFieldReturnsAdminTab.spec.tsx`, `components/VanFleetTab.spec.tsx`, `components/VanInventoryTab.spec.tsx`, `components/VanLoadRequisitionsAdminTab.spec.tsx`, `components/VanPromotionsAdminTab.spec.tsx`, `components/VanRepTargetsAdminTab.spec.tsx`, `components/VanSaleCheckoutModal.spec.tsx` *(+27 more)*
+## Linked Feature Tests (40)
+- `api/van-sales/van-sales-admin-ops.spec.ts`, `components/VanCollectionTab.eligible-sales-error.spec.tsx`, `components/VanCollectionTab.spec.tsx`, `components/VanDamagedSwapModal.spec.tsx`, `components/VanDamagedSwapsAdminTab.spec.tsx`, `components/VanFieldReturnsAdminTab.spec.tsx`, `components/VanFleetTab.spec.tsx`, `components/VanInventoryTab.spec.tsx`, `components/VanLoadRequisitionsAdminTab.spec.tsx`, `components/VanPromotionsAdminTab.spec.tsx`, `components/VanRepTargetsAdminTab.spec.tsx`, `components/VanSaleCheckoutModal.spec.tsx` *(+28 more)*

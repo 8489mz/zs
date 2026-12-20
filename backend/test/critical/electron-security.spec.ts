@@ -31,6 +31,24 @@ assert.ok(
 const eta = read('tools/zs-eta-signer/server.js');
 assert.ok(!eta.includes("Allow-Origin', '*'"), 'eta signer must not use wildcard CORS');
 assert.ok(eta.includes('ZS_ETA_PAIRING_TOKEN'), 'eta signer pairing token must exist');
+// The shipped C# signer must enforce the same closure as server.js: the
+// invariant claim covers the exe source, not only the Node fallback.
+const etaCs = read('tools/zs-eta-signer/Program.cs');
+assert.ok(!etaCs.includes('"Access-Control-Allow-Origin", "*"'), 'eta signer exe must not use wildcard CORS');
+assert.ok(etaCs.includes('ZS_ETA_PAIRING_TOKEN'), 'eta signer exe pairing token must exist');
+assert.ok(etaCs.includes('ZS_ETA_ALLOWED_ORIGINS'), 'eta signer exe origin allowlist must exist');
+assert.ok(etaCs.includes('IsTrustedOrigin'), 'eta signer exe must gate on trusted origins');
+// No shipped default credentials / dev-machine paths (Axis3 leftovers).
+const firstRun = read('frontend/src/features/activation/hooks/useFirstRunSetupPageController.ts');
+assert.ok(!firstRun.includes('infoadmin'), 'first-run setup must not prefill a default admin password');
+for (const tpl of ['portable/config/.env.offline.template']) {
+  assert.ok(/^DB_PASSWORD=\s*$/m.test(read(tpl)), `${tpl} must ship a blank DB_PASSWORD`);
+}
+for (const tpl of ['backend/.env.example', 'backend/.env.development.example']) {
+  assert.ok(/^DATABASE_PASSWORD=\s*$/m.test(read(tpl)), `${tpl} must ship a blank DATABASE_PASSWORD`);
+}
+const applyPs1 = read('portable/tools/launcher/scripts/ApplyAndRestart.ps1');
+assert.ok(!applyPs1.includes('D:\\zn'), 'update apply must not fall back to a dev-machine path');
 const bridge = read('tools/z-systems-bridge/src/server/bridge-server.js');
 assert.ok(bridge.includes('ZS_BRIDGE_PAIRING_TOKEN'), 'bridge pairing token must exist');
 for (const f of ['android-app/build.ps1', 'android-app-lite/build.ps1']) {

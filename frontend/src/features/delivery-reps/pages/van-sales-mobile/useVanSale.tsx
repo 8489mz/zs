@@ -10,6 +10,7 @@ import { useMutation, type QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 import { useServerClock } from '@/shared/hooks/use-server-clock';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
+import { assertNoSupervisorPinForOffline } from '@/features/delivery-reps/offline/van-offline-serializers';
 import { applySaleToTripCache } from '@/features/delivery-reps/pages/van-sales-mobile/van-trip-kpi';
 import { convertCartQtyOnUnitSwitch, maxQtyInSaleUnit } from '@/features/delivery-reps/components/van-sale/van-cart-unit';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
@@ -387,6 +388,7 @@ export function useVanSale({
   }, [cartSubtotal, cartTotal]);
 
   const recordOfflineSaleFallback = async (payload: Parameters<typeof vanSalesApi.executeSale>[0]) => {
+    assertNoSupervisorPinForOffline(payload); // supervisor PIN is online-only
     const offRes = await vanOfflineDb.recordOfflineSale({
       tripId: payload.tripId,
       clientTxId: payload.clientTxId,
@@ -398,6 +400,7 @@ export function useVanSale({
       paidAmount: payload.paidAmount,
       cashDiscountAmount: payload.cashDiscountAmount,
       systemCashDiscountPercent: Number(data?.cashDiscountPercent || 0),
+      taxRate: Number(data?.taxRate || 0), taxMode: data?.taxMode,
       subtotal: payload.subtotal,
       discount: payload.discount,
       notes: payload.notes,
@@ -407,7 +410,6 @@ export function useVanSale({
       deliveryProofPhoto: payload.deliveryProofPhoto,
       cartonsCount: payload.packagingBreakdown?.cartonsCount,
       packagingBreakdown: payload.packagingBreakdown,
-      supervisorOverridePin: payload.supervisorOverridePin,
       supervisorOverrideReason: payload.supervisorOverrideReason,
       transferReference: payload.transferReference,
       transferReceiptUrl: payload.transferReceiptUrl,
@@ -879,6 +881,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
           hasActiveBogoPromotion={hasActiveBogoPromotion(promoEvaluation?.appliedPromotions)}
           discountCapPercent={data?.discountCapPercent}
           systemCashDiscountPercent={Number(data?.cashDiscountPercent || 0)}
+          taxRate={Number(data?.taxRate || 0)} taxMode={data?.taxMode}
           onConfirmCheckout={async (checkoutData) => {
             if (isCheckoutProcessingRef.current || executeSaleMutation.isPending) {
               return;

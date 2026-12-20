@@ -68,6 +68,16 @@ async function makeDb(): Promise<{ db: Kysely<Database> }> {
 }
 
 async function seedWorld(db: Kysely<Database>): Promise<void> {
+  // Week-1 feature lock defaults off; this spec drives the gated path, so enable explicitly.
+  await (db as any)
+    .insertInto('settings')
+    .values({ tenant_id: 't1', key: 'vanPreSalesEnabled', value: 'true' })
+    .execute();
+  await (db as any).insertInto('settings').values({ tenant_id: 't1', key: 'vanBogoEnabled', value: 'true' }).execute();
+  await (db as any)
+    .insertInto('settings')
+    .values({ tenant_id: 't1', key: 'vanAutoCommissionEnabled', value: 'true' })
+    .execute();
   await db
     .insertInto('delivery_representatives' as never)
     .values({

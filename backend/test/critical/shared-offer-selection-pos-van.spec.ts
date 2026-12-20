@@ -142,6 +142,13 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
 async function seedFoundation(db: Kysely<Database>, currency: string): Promise<void> {
   const anyDb = db as any;
   await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'currency', value: currency }).execute();
+  // Week-1 feature lock defaults off; this spec drives the gated path, so enable explicitly.
+  await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'vanPreSalesEnabled', value: 'true' }).execute();
+  await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'vanBogoEnabled', value: 'true' }).execute();
+  await anyDb
+    .insertInto('settings')
+    .values({ tenant_id: TENANT, key: 'vanAutoCommissionEnabled', value: 'true' })
+    .execute();
   // P7: the tenant zone is Asia/Kuwait — the offer windows below are
   // seeded around the Kuwait hour, proving the van writer evaluates
   // them in the tenant zone and not the host zone.

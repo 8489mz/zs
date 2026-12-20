@@ -69,6 +69,7 @@ async function makeDb(): Promise<{ db: Kysely<Database> }> {
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
+    INSERT INTO settings VALUES ('t1','vanPreSalesEnabled','true'),('t1','vanBogoEnabled','true'),('t1','vanAutoCommissionEnabled','true');
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, full_name text, is_active boolean, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
     CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, rep_id bigint, branch_id bigint, warehouse_location_id bigint, order_source text, payment_terms text, subtotal numeric, discount_amount numeric, tax_amount numeric, total_amount numeric, status text, notes text, delivery_date timestamptz, created_by bigint, sale_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(), supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, customer_address text);
     CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, sales_order_id bigint, product_id bigint, product_name text, unit_name text, quantity numeric, reserved_quantity numeric, delivered_quantity numeric, unit_multiplier numeric, unit_price numeric, discount numeric, created_at timestamptz DEFAULT NOW(), rejected_quantity numeric DEFAULT 0);
@@ -78,6 +79,19 @@ async function makeDb(): Promise<{ db: Kysely<Database> }> {
 }
 
 async function seedRep(db: Kysely<Database>): Promise<void> {
+  // Week-1 feature lock defaults off; this spec drives the gated path, so enable explicitly.
+  await (db as any)
+    .insertInto('settings')
+    .values({ tenant_id: TENANT, key: 'vanPreSalesEnabled', value: 'true' })
+    .execute();
+  await (db as any)
+    .insertInto('settings')
+    .values({ tenant_id: TENANT, key: 'vanBogoEnabled', value: 'true' })
+    .execute();
+  await (db as any)
+    .insertInto('settings')
+    .values({ tenant_id: TENANT, key: 'vanAutoCommissionEnabled', value: 'true' })
+    .execute();
   await (db as any)
     .insertInto('delivery_representatives')
     .values({ id: 7, tenant_id: TENANT, name: 'مندوب اختبار', full_name: 'مندوب اختبار', is_active: true })

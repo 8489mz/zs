@@ -111,6 +111,7 @@ async function makeServiceDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
     INSERT INTO settings VALUES ('t1','currency','EGP'), ('t1','timezone','Africa/Cairo');
+    INSERT INTO settings VALUES ('t1','vanPreSalesEnabled','true'),('t1','vanBogoEnabled','true'),('t1','vanAutoCommissionEnabled','true');
     CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
     INSERT INTO currency_exchange_rates VALUES ('t1','EGP',true,1);
     CREATE TABLE tenants (id text PRIMARY KEY);

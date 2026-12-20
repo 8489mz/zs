@@ -12,6 +12,7 @@ import { ensureReturnQtyWithinLimit } from '../../common/utils/financial-integri
 import { lockStockProducts } from '../../common/utils/location-stock-ledger';
 import { recordStockMovement } from '../../common/utils/stock-movement-writer';
 import { buildSaleReturnLine, calculateReturnDocumentTotal } from './helpers/returns-write.helper';
+import { computeCustodyCashRefund, resolveVanFieldCashLeg, syncVanTripReturnCounters } from './helpers/van-custody-return.helper';
 import { Database } from '../../database/database.types';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
@@ -175,7 +176,7 @@ export class ReturnsSaleReturnService {
       .select(['refund_method', 'settlement_mode', 'refund_allocations', 'total'])
       .where('return_type', '=', 'sale').where('invoice_id', '=', Number(sale.id))
       .where('tenant_id', '=', scope.tenantId).execute();
-    const originalPaid = originalPayments.length
+    let originalPaid = originalPayments.length
       ? originalPayments.reduce((sum, row) => sum + Number(row.amount || 0), 0) : Number(sale.paid_amount || 0);
     // INV-SALE-RETURN-CASH-ONLY: the original payment split is NOT
     // a cap on cash — the whole paid amount is cash-available, so
@@ -184,8 +185,17 @@ export class ReturnsSaleReturnService {
     // card money stays in the shop's bank account and is never
     // recorded as a card deduction. This also feeds the exchange
     // refundBase below, so exchange remainders are cash-only too.
-    const originalCashPaid = originalPaid;
+    let originalCashPaid = originalPaid;
     const originalNonCashPaid = 0;
+    // INV-VAN-OPEN-TRIP-RETURN-CUSTODY-ONCE: recognize the
+    // field-cash leg as paid cash once (helper), so the allocation
+    // emits a real cash leg for the custody portion instead of
+    // receivable-only while the rep still holds the money.
+    const fieldCashLeg = await resolveVanFieldCashLeg({ trx, tenantId: scope.tenantId, sale, originalPayments, linkedVanTripId, exchangePrepared, moneyDigits, roundBookMoney });
+    if (fieldCashLeg > 0) {
+      originalPaid = Math.max(originalPaid, fieldCashLeg);
+      originalCashPaid = Math.max(originalCashPaid, fieldCashLeg);
+    }
     const priorAllocations: Array<{ tender: RefundTender; amount: number }> = [];
     for (const previous of previousRefundRows) {
       if (previous.refund_allocations != null) {
@@ -599,9 +609,10 @@ export class ReturnsSaleReturnService {
     // collected cash in the field. The second arm is the live
     // bypass (ZR-261206-0631): a van field cash/split sale stamps
     // paid_amount 0 and writes NO sale_payments row (the cash sits
-    // in trip custody until settlement), so originalPaid reads 0
-    // and the allocation comes out receivable-only — an
-    // allocated-cash-only check never fires on the real shape.
+    // in trip custody until settlement). The field-cash leg is
+    // now recognized as paid cash above, so the allocation
+    // carries the cash leg itself; the marker arm stays as the
+    // fail-closed backstop for any shape the leg read misses.
     // payment_type/channel 'cash' or collection_status
     // 'prepaid_by_rep' (cash or split-with-cash collected by the
     // rep) is the stored evidence of that field cash. A pure
@@ -616,6 +627,7 @@ export class ReturnsSaleReturnService {
       (sale.payment_type === 'cash' ||
         sale.payment_channel === 'cash' ||
         sale.collection_status === 'prepaid_by_rep');
+    const custodyCashRefund = computeCustodyCashRefund({ linkedVanTripStatus, settlementMode, exchangePrepared, allocatedCashRefund, fieldCashLeg, priorCashRefunded: priorTotal('cash'), moneyDigits, roundBookMoney });
     if (
       linkedVanTripStatus === 'settled' &&
       settlementMode !== 'store_credit' &&
@@ -668,6 +680,7 @@ export class ReturnsSaleReturnService {
     for (const line of normalizedLines) await this.insertReturnItem(trx, { returnDocumentId, productId: line.productId, productName: line.productName, qty: line.qty, unitTotal: line.unitTotal, lineTotal: line.lineTotal, allocatedTax: line.allocatedTax, costPrice: line.costPrice, saleItemId: line.saleItemId }, auth);
     const customerId = sale.customer_id ? Number(sale.customer_id) : null;
     let postedReceivableLeg = false;
+    let custodyRefundRemaining = custodyCashRefund;
     for (const allocation of refundAllocations) {
       if (allocation.tender === 'store_credit' && customerId) await this.addStoreCredit(trx, customerId, allocation.amount, auth);
       else if (allocation.tender === 'receivable' && customerId) {
@@ -688,7 +701,16 @@ export class ReturnsSaleReturnService {
         }
         postedReceivableLeg = true;
       }
-      else if (allocation.tender === 'cash') await this.addTreasuryTransaction(trx, 'sale_return_refund', -allocation.amount, `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id, true);
+      else if (allocation.tender === 'cash') {
+        // Custody-sourced cash never touches the drawer: the rep
+        // pays it from the trip cash he holds and the trip
+        // counters below deduct it once. Only the remainder
+        // above the custody cap is a treasury payout.
+        const custodyPart = Math.min(custodyRefundRemaining, allocation.amount);
+        custodyRefundRemaining = roundBookMoney(custodyRefundRemaining - custodyPart, moneyDigits);
+        const treasuryPart = roundBookMoney(allocation.amount - custodyPart, moneyDigits);
+        if (treasuryPart > 0) await this.addTreasuryTransaction(trx, 'sale_return_refund', -treasuryPart, `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id, true);
+      }
     }
     // INV-CUSTOMER-SUPPLIER-STATEMENTS: a return of a fully-settled
     // sale allocates no 'receivable' tender (there is no recorded debt
@@ -829,25 +851,10 @@ export class ReturnsSaleReturnService {
       }
     }
 
-    // Sync open van trip return counter when a van-linked invoice is returned via /returns.
+    // Sync open van trip return counter + custody deduction when a
+    // van-linked invoice is returned via /returns.
     if (linkedVanTripId > 0 && total > 0 && !exchangePrepared) {
-      try {
-        const tripReg = await sql<{ tbl: string | null }>`select to_regclass('public.van_sales_trips')::text as tbl`.execute(trx);
-        if (tripReg.rows?.[0]?.tbl) {
-          await (trx as any)
-            .updateTable('van_sales_trips')
-            .set({
-              returns_amount: sql`COALESCE(returns_amount, 0) + ${total}`,
-              updated_at: sql`NOW()`,
-            })
-            .where('id', '=', linkedVanTripId)
-            .where('tenant_id', '=', scope.tenantId)
-            .where('status', '=', 'open')
-            .execute();
-        }
-      } catch {
-        // Minimal test schema without van_sales_trips
-      }
+      await syncVanTripReturnCounters({ trx, tenantId: scope.tenantId, linkedVanTripId, total, custodyCashRefund });
     }
 
     if (exchangePrepared) {

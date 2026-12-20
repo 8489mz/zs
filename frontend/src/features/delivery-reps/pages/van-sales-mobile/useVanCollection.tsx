@@ -60,18 +60,26 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
   const recordCollectionMutation = useMutation({
     networkMode: 'always',
     mutationFn: async (payload: any) => {
-      const isActuallyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
-      if (isActuallyOffline) {
+      const recordOffline = async () => {
         const cust = allAvailableCustomers.find((c) => Number(c.id) === Number(payload.customerId));
+        // The SAME clientTxId as the online attempt: if the server
+        // committed but the response was lost, the sync replay is
+        // deduplicated instead of collecting twice. A supervisor PIN
+        // makes the recorder refuse with the online-required message
+        // (approval is verified online only, never stored).
         const offRes = await vanOfflineDb.recordOfflineCollection({
+          clientTxId: payload.clientTxId,
           tripId: payload.tripId,
           customerId: payload.customerId,
           customerName: cust?.name || 'العميل',
           amount: payload.amount,
           note: payload.notes,
+          paymentMethod: payload.paymentMethod,
+          transferReference: payload.transferReference,
+          supervisorOverridePin: payload.supervisorOverridePin,
           gpsLat: payload.gpsLat,
           gpsLng: payload.gpsLng,
-        });
+        } as Parameters<typeof vanOfflineDb.recordOfflineCollection>[0]);
         return {
           ok: true,
           receiptNo: offRes.docNo,
@@ -80,8 +88,11 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
           newBalance: Math.max(0, (cust?.balance || 0) - payload.amount),
           isOffline: true,
         };
+      };
+      const isActuallyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+      if (isActuallyOffline) {
+        return recordOffline();
       }
-
       try {
         return await vanSalesApi.recordCollection(payload);
       } catch (err: any) {
@@ -90,24 +101,7 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
           err?.status === 0 ||
           err?.message?.toLowerCase().includes('failed to fetch');
         if (isNetworkErr) {
-          const cust = allAvailableCustomers.find((c) => Number(c.id) === Number(payload.customerId));
-          const offRes = await vanOfflineDb.recordOfflineCollection({
-            tripId: payload.tripId,
-            customerId: payload.customerId,
-            customerName: cust?.name || 'العميل',
-            amount: payload.amount,
-            note: payload.notes,
-            gpsLat: payload.gpsLat,
-            gpsLng: payload.gpsLng,
-          });
-          return {
-            ok: true,
-            receiptNo: offRes.docNo,
-            amount: payload.amount,
-            customerName: cust?.name || 'العميل',
-            newBalance: Math.max(0, (cust?.balance || 0) - payload.amount),
-            isOffline: true,
-          };
+          return recordOffline();
         }
         throw err;
       }

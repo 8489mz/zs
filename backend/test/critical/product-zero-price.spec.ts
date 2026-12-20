@@ -247,6 +247,16 @@ async function makeVanDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
 async function seedVanFoundation(db: Kysely<Database>): Promise<void> {
   const anyDb = db as any;
   await anyDb.insertInto('settings').values({ tenant_id: VAN_TENANT, key: 'currency', value: 'EGP' }).execute();
+  // Week-1 feature lock defaults off; this spec drives the gated BOGO path, so enable explicitly.
+  await anyDb
+    .insertInto('settings')
+    .values({ tenant_id: VAN_TENANT, key: 'vanPreSalesEnabled', value: 'true' })
+    .execute();
+  await anyDb.insertInto('settings').values({ tenant_id: VAN_TENANT, key: 'vanBogoEnabled', value: 'true' }).execute();
+  await anyDb
+    .insertInto('settings')
+    .values({ tenant_id: VAN_TENANT, key: 'vanAutoCommissionEnabled', value: 'true' })
+    .execute();
   await anyDb
     .insertInto('settings')
     .values({ tenant_id: VAN_TENANT, key: 'vanRepDiscountCapPercent', value: '100' })

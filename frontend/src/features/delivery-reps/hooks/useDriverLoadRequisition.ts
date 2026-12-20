@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   vanSalesApi,
@@ -11,6 +11,10 @@ import { driverPortalApi } from '@/shared/api/delivery-reps.api';
 import { toast } from '@/shared/components/system-alert';
 
 import { vanOfflineDb } from '../offline/van-sales-offline.db';
+import {
+  VAN_LOAD_ONLINE_REQUIRED_MESSAGE,
+  resolveStableVanClientTxId,
+} from '../offline/van-offline-serializers';
 
 export function useDriverLoadRequisition(selectedWarehouseFilter: string, options?: { enabled?: boolean }) {
   const isEnabled = options?.enabled ?? true;
@@ -115,32 +119,34 @@ export function useDriverLoadRequisition(selectedWarehouseFilter: string, option
     },
   });
 
-  // 5. Submit Requisition Mutation (with offline outbox auto-sync)
+  // 5. Submit Requisition Mutation — week-1 lock: online-only,
+  // never queued offline. The stable clientTxId makes a retry of
+  // the same request after a lost response deduplicate server-side.
+  const loadTxRef = useRef<{ fingerprint: string; clientTxId: string } | null>(null);
   const submitMutation = useMutation({
     mutationFn: async (payload: {
       sourceWarehouseId?: number;
       items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
       notes?: string;
+      clientTxId?: string;
     }) => {
+      const stable = resolveStableVanClientTxId(
+        loadTxRef.current,
+        JSON.stringify({ ...payload, clientTxId: undefined }),
+      );
+      loadTxRef.current = stable.next;
+      const body = { ...payload, clientTxId: payload.clientTxId || stable.clientTxId };
       const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
       if (isOffline) {
-        return await vanOfflineDb.recordOfflineRequisition({
-          repId: session?.rep?.id,
-          repName: driverName,
-          vehiclePlate: session?.rep?.vehiclePlate ?? undefined,
-          ...payload,
-        });
+        throw new Error(VAN_LOAD_ONLINE_REQUIRED_MESSAGE);
       }
       try {
-        return await vanSalesApi.submitLoadRequisition(payload);
+        const res = await vanSalesApi.submitLoadRequisition(body);
+        loadTxRef.current = null;
+        return res;
       } catch (err: any) {
         if (!navigator.onLine || err?.status === 0 || err?.message?.includes('fetch') || err?.message?.includes('network')) {
-          return await vanOfflineDb.recordOfflineRequisition({
-            repId: session?.rep?.id,
-            repName: driverName,
-            vehiclePlate: session?.rep?.vehiclePlate ?? undefined,
-            ...payload,
-          });
+          throw new Error(VAN_LOAD_ONLINE_REQUIRED_MESSAGE);
         }
         throw err;
       }

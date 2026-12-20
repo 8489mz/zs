@@ -106,7 +106,7 @@ export class VanSalesDriverFieldSlice {
 
   async listActivePromotions(authHeader: string) {
     const driver = await this.verifyDriver(authHeader);
-    const promotions = await this.vanPromotionsService.listPromotions(driver.tenantId, { isActive: true });
+    const promotions = await this.vanPromotionsService.listDriverPromotions(driver.tenantId);
     return { ok: true, promotions };
   }
 

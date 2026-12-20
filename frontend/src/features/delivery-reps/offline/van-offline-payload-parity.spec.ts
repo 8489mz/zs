@@ -134,7 +134,7 @@ describe('Van Offline vs Online Payload & Totals Parity (4B-2)', () => {
     setGlobalSystemCurrency('EGP');
   });
 
-  it('preserves invoice cashDiscountAmount, bonus zeroing, lineDiscount, supervisor PIN, and strict DTO whitelist on sync', async () => {
+  it('preserves invoice cashDiscountAmount, bonus zeroing, lineDiscount, and strict DTO whitelist on sync, with no supervisor PIN stored or sent', async () => {
     setDriverSession('t-van-parity', 10);
     const syncedPayloads: Array<Record<string, unknown>> = [];
     vi.spyOn(vanSalesApi, 'executeSale').mockImplementation(async (payload) => {
@@ -164,7 +164,6 @@ describe('Van Offline vs Online Payload & Totals Parity (4B-2)', () => {
       deliveryGpsLat: 30.0444,
       deliveryGpsLng: 31.2357,
       packagingBreakdown: { cartonsCount: 2, piecesCount: 4, itemsCount: 2 },
-      supervisorOverridePin: '4321',
       supervisorOverrideReason: 'اعتماد خصم وبونص',
       items: [
         {
@@ -212,7 +211,7 @@ describe('Van Offline vs Online Payload & Totals Parity (4B-2)', () => {
     expect(sent.paidAmount).toBe(255);
     expect(sent.deliveryGpsLat).toBe(30.0444);
     expect(sent.deliveryGpsLng).toBe(31.2357);
-    expect(sent.supervisorOverridePin).toBe('4321');
+    expect(sent.supervisorOverridePin).toBeUndefined();
     expect(sent.packagingBreakdown).toEqual({ cartonsCount: 2, piecesCount: 4, itemsCount: 2 });
 
     // Strict ExecuteSaleDto whitelist (forbidNonWhitelisted: true) — zero stray keys
@@ -268,7 +267,6 @@ describe('Van Offline vs Online Payload & Totals Parity (4B-2)', () => {
       paymentMethod: 'instapay',
       paidAmount: 200,
       transferReference: 'IPN-998877',
-      supervisorOverridePin: '1234',
       items: [{ productId: 103, qty: 2, unitPrice: 100 }],
     });
     expect(instapayRes.total).toBe(200);
@@ -321,6 +319,30 @@ describe('Van Offline vs Online Payload & Totals Parity (4B-2)', () => {
     expect(creditNoSystemDisc.systemCashDiscountAmount).toBe(0);
     expect(creditNoSystemDisc.total).toBe(59.97);
     expect(creditNoSystemDisc.creditAmount).toBe(59.97);
+
+    // INV-VAN-TAX-CASH-PAID-TOTAL: inclusive tax keeps the shelf total
+    // and reports the tax inside it; exclusive adds it on top. Cash
+    // paid is the tax-inclusive total in both modes.
+    const inclusive = computeVanSaleTotals({
+      items: [{ qty: 2, unitPrice: 114 }],
+      paymentMethod: 'cash',
+      taxRate: 14,
+      taxMode: 'inclusive',
+      bookDigits: 2,
+    });
+    expect(inclusive.total).toBe(228);
+    expect(inclusive.taxAmount).toBe(28);
+    expect(inclusive.cashPaid).toBe(228);
+    const exclusive = computeVanSaleTotals({
+      items: [{ qty: 2, unitPrice: 100 }],
+      paymentMethod: 'cash',
+      taxRate: 14,
+      taxMode: 'exclusive',
+      bookDigits: 2,
+    });
+    expect(exclusive.total).toBe(228);
+    expect(exclusive.taxAmount).toBe(28);
+    expect(exclusive.cashPaid).toBe(228);
   });
 
   it('sanitizes pre-upgrade legacy outbox items containing non-whitelisted keys during syncAll', async () => {

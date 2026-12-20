@@ -317,8 +317,7 @@ if ((-not [string]::IsNullOrWhiteSpace($localPatchPath)) -and (Test-Path $localP
     $fallbackLocal = @(
       (Join-Path $PortableRoot "..\updates\Z-ERP-Patch-v$version.zip"),
       (Join-Path $PortableRoot "updates\Z-ERP-Patch-v$version.zip"),
-      (Join-Path $PortableRoot "runtime\run\update-staging\manual-patch.zip"),
-      "D:\zn\release\updates\Z-ERP-Patch-v$version.zip"
+      (Join-Path $PortableRoot "runtime\run\update-staging\manual-patch.zip")
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
     if ($fallbackLocal) {

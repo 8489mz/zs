@@ -65,7 +65,7 @@ async function main(): Promise<void> {
       CREATE TABLE fleet_vehicles (id bigserial PRIMARY KEY, tenant_id text, account_id text, plate_number text, model_name text, vehicle_type text, current_odometer numeric DEFAULT 0, fuel_type text, license_expires_at timestamptz, status text, assigned_rep_id bigint, van_location_id bigint);
       CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, barcode text, metadata text, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0);
       CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, product_id bigint, location_id bigint, tenant_id text, qty numeric DEFAULT 0);
-      CREATE TABLE product_units (id bigserial PRIMARY KEY, product_id bigint, name text, multiplier numeric DEFAULT 1, is_base_unit boolean DEFAULT false);
+      CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text, multiplier numeric DEFAULT 1, is_base_unit boolean DEFAULT false);
       CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, location_id bigint, qty numeric DEFAULT 0, movement_type text);
       CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, batch_number text, expiry_date date, quantity numeric DEFAULT 0);
       CREATE TABLE product_offers (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, offer_type text, value numeric DEFAULT 0, start_date date, end_date date, min_qty numeric, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, is_active boolean DEFAULT true);

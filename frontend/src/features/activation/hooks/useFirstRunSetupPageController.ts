@@ -17,7 +17,7 @@ const INITIAL_STATE = {
   locationCode: '',
   adminDisplayName: 'مدير النظام',
   adminUsername: 'zs',
-  adminPassword: 'infoadmin',
+  adminPassword: '',
 };
 
 export function useFirstRunSetupPageController() {

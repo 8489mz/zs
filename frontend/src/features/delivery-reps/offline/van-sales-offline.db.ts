@@ -25,15 +25,17 @@ import {
   getScopedPendingOutbox,
   markOutboxItemSynced,
   openVanOfflineDb as openDb,
+  purgeLegacySupervisorPins,
   recordOutboxSyncFailure,
   resetVanOfflineDbHandle,
   retryScopedFailedOutboxItem,
 } from './van-offline-outbox';
 import {
+  VAN_LOAD_ONLINE_REQUIRED_MESSAGE,
+  VAN_RETURN_ONLINE_REQUIRED_MESSAGE,
   aggregateVanSaleBaseQty,
+  assertNoSupervisorPinForOffline,
   buildVanCollectionSyncPayload,
-  buildVanFieldReturnSyncPayload,
-  buildVanLoadRequisitionSyncPayload,
   findVanOfflineOversell,
   generateVanClientTxId as generateClientTxId,
   vanOfflineTodayYYMMDD as getTodayYYMMDD,
@@ -179,7 +181,7 @@ export const vanOfflineDb = {
   /**
    * Save session credentials for offline auto-login or PIN unlock.
    */
-  saveOfflineSession: async (session: { token: string; rep: DriverPortalUser }, phone?: string, pin?: string): Promise<void> => {
+  saveOfflineSession: async (session: { token: string; rep: DriverPortalUser }, phone?: string): Promise<void> => {
     try {
       const db = await openDb();
       const tx = db.transaction([STORE_META], 'readwrite');
@@ -188,7 +190,6 @@ export const vanOfflineDb = {
         key: 'offline_session',
         value: session,
         phone: phone || session.rep?.phone,
-        pin: pin || '',
         updatedAt: new Date().toISOString(),
       });
       await new Promise<void>((resolve, reject) => {
@@ -298,6 +299,7 @@ export const vanOfflineDb = {
     subtotal?: number;
     discount?: number;
     taxRate?: number;
+    taxMode?: 'inclusive' | 'exclusive' | string;
     bookDigits?: MoneyDigits;
     notes?: string;
     gpsLat?: number;
@@ -311,7 +313,6 @@ export const vanOfflineDb = {
     deliveryProofPhoto?: string;
     cartonsCount?: number;
     packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };
-    supervisorOverridePin?: string;
     supervisorOverrideReason?: string;
     transferReference?: string;
     transferReceiptUrl?: string;
@@ -331,6 +332,9 @@ export const vanOfflineDb = {
     creditAmount: number;
     stockWarning?: string;
   }> => {
+    // Supervisor approval is online-only: a PIN-carrying sale is
+    // refused here, never queued with the PIN stored on the device.
+    assertNoSupervisorPinForOffline(params);
     const scope = requireActiveScope();
     const db = await openDb();
     const tx = db.transaction([STORE_META, STORE_INVENTORY], 'readonly');
@@ -396,6 +400,7 @@ export const vanOfflineDb = {
       cashDiscountAmount: params.cashDiscountAmount,
       systemCashDiscountPercent: params.systemCashDiscountPercent,
       taxRate: params.taxRate,
+      taxMode: params.taxMode,
       bookDigits: params.bookDigits,
     });
     const { subtotal, discount, taxAmount, total, paidAmount, cashPaid, creditAmount } = computed;
@@ -476,8 +481,10 @@ export const vanOfflineDb = {
         subtotal,
         discount,
         clientTxId,
-        // Cash sales declare pre-tax net due (INV-VAN-CASH-PAID-AMOUNT); server adds tenant tax on sync.
-        paidAmount: params.paymentMethod === 'cash' ? computed.netBeforeTax : paidAmount,
+        // Cash sales declare the tax-inclusive total actually collected
+        // (INV-VAN-TAX-CASH-PAID-TOTAL); the server gates the declaration
+        // against that same total on sync, in both tax modes.
+        paidAmount: params.paymentMethod === 'cash' ? total : paidAmount,
         offlineCreatedAt: createdAt,
       }),
       createdAt,
@@ -502,6 +509,10 @@ export const vanOfflineDb = {
    * Record a collection receipt offline.
    */
   recordOfflineCollection: async (params: {
+    // Stable id from the online attempt, so a response lost after
+    // the server committed replays as the same collection, not a
+    // second one.
+    clientTxId?: string;
     tripId: number;
     customerId: number;
     customerName: string;
@@ -511,16 +522,16 @@ export const vanOfflineDb = {
     paymentMethod?: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
     transferReference?: string;
     transferReceiptUrl?: string;
-    supervisorOverridePin?: string;
     gpsLat?: number;
     gpsLng?: number;
   }): Promise<{ docNo: string; clientTxId: string }> => {
+    assertNoSupervisorPinForOffline(params);
     const scope = requireActiveScope();
     const db = await openDb();
     const tx = db.transaction([STORE_META], 'readonly');
     const metaStore = tx.objectStore(STORE_META);
 
-    const clientTxId = generateClientTxId();
+    const clientTxId = params.clientTxId || generateClientTxId();
     const dateStr = getTodayYYMMDD();
     // INV-VAN-OFFLINE-TIMESTAMPS: one instant for the record — the
     // outbox createdAt AND the payload's offlineCreatedAt.
@@ -611,17 +622,16 @@ export const vanOfflineDb = {
   },
 
   /**
-   * Record a field return offline:
-   * 1. Queues transaction in Outbox.
-   * 2. Increments local van inventory in IndexedDB.
-   * 3. Updates cached trip returns list.
+   * Week-1 lock: a field return is online-only. It is never queued
+   * offline; the rep gets an explicit online-required message and
+   * resubmits when connected (the online submit carries a stable
+   * clientTxId, so a retry after a lost response cannot duplicate
+   * it). Returns queued by an older build still replay through the
+   * sync engine with their persisted clientTxId.
    */
-  recordOfflineReturn: async (params: {
+  recordOfflineReturn: async (_params: {
     tripId: number;
     customerId: number;
-    // INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK: the original invoice is
-    // REQUIRED — the outbox record carries it so the sync replay
-    // submits a linked return (the server refuses unlinked ones).
     saleId: number;
     returnReason: string;
     refundMethod?: 'credit' | 'cash';
@@ -635,94 +645,7 @@ export const vanOfflineDb = {
     }>;
     notes?: string;
   }): Promise<{ docNo: string; clientTxId: string; totalAmount: number }> => {
-    const scope = requireActiveScope();
-    const db = await openDb();
-    const tx = db.transaction([STORE_META], 'readonly');
-    const metaStore = tx.objectStore(STORE_META);
-
-    const clientTxId = generateClientTxId();
-    const dateStr = getTodayYYMMDD();
-    // INV-VAN-OFFLINE-TIMESTAMPS: one instant for the record — the
-    // outbox createdAt AND the payload's offlineCreatedAt.
-    const createdAt = new Date().toISOString();
-
-    const seqKey = scopedMetaKey('offline_ret_seq', scope);
-    const snapKey = scopedMetaKey('active_trip_snapshot', scope);
-    const seqReq = metaStore.get(seqKey);
-    const snapReq = metaStore.get(snapKey);
-
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-
-    const currentSeq = Number(seqReq.result?.value || 0) + 1;
-    const docNo = `VR-${dateStr}-OFF-${String(currentSeq).padStart(4, '0')}`;
-    const totalAmount = params.items.reduce((s, it) => s + Number(it.qty || 0) * Number(it.unitPrice || 0), 0);
-
-    const tx2 = db.transaction([STORE_META, STORE_INVENTORY, STORE_OUTBOX], 'readwrite');
-    const metaStore2 = tx2.objectStore(STORE_META);
-    const invStore2 = tx2.objectStore(STORE_INVENTORY);
-    const outboxStore2 = tx2.objectStore(STORE_OUTBOX);
-
-    metaStore2.put({ key: seqKey, value: currentSeq });
-
-    for (const item of params.items) {
-      const getReq = invStore2.get(item.productId);
-      getReq.onsuccess = () => {
-        const existing = getReq.result as VanStockItem | undefined;
-        if (existing) {
-          invStore2.put({ ...existing, qty: Number(existing.qty || 0) + Number(item.qty || 0) });
-        }
-      };
-    }
-
-    const snapshot = snapReq.result?.value as VanActiveTripResponse | undefined;
-    if (snapshot?.trip) {
-      const newRetEntry = {
-        id: -Date.now(),
-        docNo,
-        totalAmount,
-        returnReason: params.returnReason,
-        status: 'pending_approval' as const,
-        createdAt: new Date().toISOString(),
-        customerName: 'عميل مرتجع',
-      };
-      const updatedReturns = [newRetEntry, ...(snapshot.returns || [])];
-      metaStore2.put({
-        key: snapKey,
-        value: {
-          ...snapshot,
-          returns: updatedReturns,
-        },
-      });
-    }
-
-    outboxStore2.put({
-      clientTxId,
-      type: 'return',
-      docNo,
-      // P0-02: DTO allowlist only (no returnDocNo/totalAmount); clientTxId
-      // is generated once here and persisted for every retry.
-      payload: buildVanFieldReturnSyncPayload(
-        { ...params, offlineCreatedAt: createdAt },
-        clientTxId,
-      ),
-      createdAt,
-      status: 'pending',
-      attempts: 0,
-      tenantId: scope.tenantId,
-      accountId: scope.accountId,
-      repId: scope.repId,
-      scopeKey: scope.scopeKey,
-    });
-
-    await new Promise<void>((resolve, reject) => {
-      tx2.oncomplete = () => resolve();
-      tx2.onerror = () => reject(tx2.error);
-    });
-
-    return { docNo, clientTxId, totalAmount };
+    throw new Error(VAN_RETURN_ONLINE_REQUIRED_MESSAGE);
   },
 
   getPendingOutbox: (explicitScope?: Partial<VanOfflineScope> | null): Promise<OfflineOutboxItem[]> =>
@@ -732,6 +655,8 @@ export const vanOfflineDb = {
     getScopedFailedOutbox(explicitScope),
 
   getLegacyUnscopedOutbox: (): Promise<OfflineOutboxItem[]> => getLegacyUnscopedOutboxItems(),
+
+  purgeLegacySupervisorPins,
 
   markSynced: (clientTxId: string, serverDocNo?: string): Promise<void> =>
     markOutboxItemSynced(clientTxId, serverDocNo),
@@ -888,9 +813,12 @@ export const vanOfflineDb = {
   },
 
   /**
-   * Save an offline load requisition to the outbox for subsequent auto-sync.
+   * Week-1 lock: a load request is online-only, exactly like the
+   * field return above. Load requests queued by an older build
+   * still replay through the sync engine with their persisted
+   * clientTxId.
    */
-  recordOfflineRequisition: async (payload: {
+  recordOfflineRequisition: async (_payload: {
     repId?: number;
     repName?: string;
     vehiclePlate?: string;
@@ -910,74 +838,6 @@ export const vanOfflineDb = {
     }>;
     notes?: string;
   }): Promise<{ ok: boolean; docNo: string; requisitionId: number; isOffline: boolean }> => {
-    const scope = requireActiveScope();
-    // P1-50: no real source warehouse, no offline requisition — the old
-    // invented warehouse #1 must never receive a load request.
-    const topWarehouseId = Number(payload.sourceWarehouseId || 0);
-    const itemWarehouseIds = (payload.items || []).map((it) => Number(it.sourceWarehouseId || 0));
-    const hasSource =
-      topWarehouseId >= 1 ||
-      (itemWarehouseIds.length > 0 && itemWarehouseIds.every((id) => id >= 1));
-    if (!hasSource) {
-      throw new Error(
-        'لا يوجد مخزن مصدر حقيقي لطلب التحميل — اتصل بالإنترنت أولاً لتحميل المخازن ثم حاول مرة أخرى',
-      );
-    }
-    const catalog = await vanOfflineDb.getRequisitionCatalog();
-    if (catalog.warehouses.length === 0) {
-      // Empty catalog = no verified source on this device. An id
-      // carried in UI state (e.g. a stale/invented #1) is not proof.
-      throw new Error(
-        'لا يوجد مخزن مصدر حقيقي لطلب التحميل — اتصل بالإنترنت أولاً لتحميل المخازن ثم حاول مرة أخرى',
-      );
-    }
-    const known = new Set(catalog.warehouses.map((w) => Number(w.id)));
-    const usedIds = [topWarehouseId, ...itemWarehouseIds].filter((id) => id >= 1);
-    if (usedIds.some((id) => !known.has(id))) {
-      throw new Error(
-        'مخزن المصدر المختار غير موجود في كتالوج هذا المندوب — حدّث البيانات بالاتصال بالإنترنت ثم حاول مرة أخرى',
-      );
-    }
-    const db = await openDb();
-    const tx = db.transaction([STORE_OUTBOX], 'readwrite');
-    const outboxStore = tx.objectStore(STORE_OUTBOX);
-
-    const now = new Date();
-    const yy = String(now.getFullYear()).slice(-2);
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
-    const randSeq = Math.floor(1000 + Math.random() * 9000);
-    const docNo = `REQ-OFF-${yy}${mm}${dd}-${randSeq}`;
-    const clientTxId = generateClientTxId();
-
-    const outboxItem: OfflineOutboxItem = {
-      clientTxId,
-      type: 'load_requisition',
-      docNo,
-      // P0-03: DTO allowlist only (no repId/repName/vehiclePlate);
-      // clientTxId generated once here and persisted for every retry.
-      payload: buildVanLoadRequisitionSyncPayload(payload, clientTxId),
-      createdAt: now.toISOString(),
-      status: 'pending',
-      attempts: 0,
-      tenantId: scope.tenantId,
-      accountId: scope.accountId,
-      repId: scope.repId,
-      scopeKey: scope.scopeKey,
-    };
-
-    outboxStore.put(outboxItem);
-
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-
-    return {
-      ok: true,
-      docNo,
-      requisitionId: -Date.now(),
-      isOffline: true,
-    };
+    throw new Error(VAN_LOAD_ONLINE_REQUIRED_MESSAGE);
   },
 };

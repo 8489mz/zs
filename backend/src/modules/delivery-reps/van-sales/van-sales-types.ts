@@ -88,6 +88,8 @@ export type GetActiveTripResult = {
   // discount cap % (default 5).
   discountCapPercent: number;
   cashDiscountPercent: number;
+  taxRate: number;
+  taxMode: 'inclusive' | 'exclusive';
   priceLists: Array<{
     id: number;
     name: string;

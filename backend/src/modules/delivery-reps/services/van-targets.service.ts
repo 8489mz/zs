@@ -6,6 +6,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { calculateRepTargetMetrics, calculateRepCommissionMetrics } from '../rep-target.engine';
 import { getMonthlyOfficialHolidayDates } from './van-common.util';
+import { assertVanFeatureEnabled } from './van-feature-lock.helper';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
@@ -754,6 +755,9 @@ export class VanTargetsService {
     commissionMonth: string;
     earnedAmount: number;
   }> {
+    // Week-1 lock: automatic commission payout is off by default;
+    // metrics stay readable and manual ledger commission stays open.
+    await assertVanFeatureEnabled(this.anyDb, tenantId, 'autoCommission');
     // Book digits resolved once, before the transaction below opens
     // (D4): the requested payout and remaining payable below round at
     // book digits.

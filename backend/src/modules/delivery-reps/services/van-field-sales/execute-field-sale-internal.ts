@@ -5,6 +5,7 @@ import { applyCustomerSubledgerEntry } from '../../../../common/utils/partner-le
 import { assertBusinessAccountingDate } from '../../../accounting/accounting-boundaries';
 import { evaluateCreditLimitCheck, evaluateFieldCardPayment } from '../../van-trip-reconciliation.engine';
 import { resolveVanMoneyAuditActor } from '../van-common.util';
+import { isVanFeatureEnabled } from '../van-feature-lock.helper';
 import { assertRouteGate } from '../../../../common/utils/rep-route-gate';
 import {
   extractCoordinatesFromCustomerLocation, evaluateGeofenceCompliance, isValidCoordinatePair,
@@ -279,8 +280,13 @@ export class ExecuteFieldSaleInternalSlice {
         .execute() : [];
 
       const saleUnitsByProduct = await fetchSaleUnitsByProduct(trxAny, tenantId, productIds);
+      // Week-1 feature lock: BOGO offers are inert while vanBogoEnabled
+      // is off (default) — a bonus line then needs online supervisor PIN
+      // approval like any other free line. Other offer types untouched.
+      const bogoEnabled = await isVanFeatureEnabled(trxAny, tenantId, 'bogo');
       const offersByProduct = new Map<number, any[]>();
       for (const off of rawOffers) {
+        if (!bogoEnabled && off.offer_type === 'bogo') continue;
         const pId = Number(off.product_id);
         if (!offersByProduct.has(pId)) offersByProduct.set(pId, []);
         offersByProduct.get(pId)!.push(off);
@@ -775,7 +781,7 @@ export class ExecuteFieldSaleInternalSlice {
         // INV-VAN-PRICE-LIST-WIRING: the SYSTEM cash discount — computed
         // server-side from the tenant cashDiscountPercent setting, applied
         // AFTER the rep-cap combined check above, on the net total (the
-        // same subtotal − discount base the tax block uses at :1123).
+        // same subtotal − discount base the tax block below uses).
         // It never travels through cashDiscountAmount (the rep-entered,
         // cap-gated channel): a rep already at the 5% cap still posts
         // with a 10% cash discount, and no supervisor PIN is required
@@ -789,19 +795,64 @@ export class ExecuteFieldSaleInternalSlice {
             discountSale = toBookMoney(discountSale + systemCashDiscountAmount);
           }
         }
-        // INV-VAN-CASH-PAID-AMOUNT: the rep's paidAmount declaration
-        // is cross-checked here, in the sale transaction, against the
-        // server-computed net cash due — never trusted, never ignored.
-        // Before this gate the branch below set cashPaid = totalSale
-        // unconditionally, so a direct-API or offline-synced call
-        // could declare 0 or -100 and still book a fully-paid cash
-        // sale. The declaration must be present and finite, at least
-        // 0, and equal to this pre-tax net due (after the rep invoice
-        // discount above and the system cash discount just applied —
-        // the amount the driver checkout computes, which never sends
-        // tax) within the codebase's 0.05 money-equality band, else
-        // 400. The tax block below still tops cashPaid up to the
-        // tax-inclusive total (pre-existing behaviour).
+      }
+
+      // INV-VAN-TAX-CASH-PAID-TOTAL: tenant tax is resolved BEFORE
+      // the payment split, on the final net base (subtotal minus
+      // every discount above, system cash discount included), so
+      // totalSale below is the FINAL amount the customer pays or
+      // owes in both tax modes — exclusive adds tax on top,
+      // inclusive strips it from the shelf price and the total is
+      // unchanged. The old order gated the cash declaration
+      // against the pre-tax due and then topped cashPaid up to
+      // the tax-inclusive total, inventing custody cash the rep
+      // never collected: on a tax-enabled tenant settlement
+      // expected the tax on top of the amount actually paid and
+      // charged the rep a phantom shortage of exactly the tax.
+      // Expected cash is now the total actually paid, by
+      // construction, and the credit-limit and card-evidence
+      // gates below also run on the final total instead of the
+      // pre-tax amount.
+      const taxSettingRows = await trxAny
+        .selectFrom('settings')
+        .select(['key', 'value'])
+        .where('tenant_id', '=', tenantId)
+        .where('key', 'in', ['taxRate', 'tax_rate', 'taxMode'])
+        .execute();
+      let configuredTaxRate: unknown;
+      let vanPricesIncludeTax = false;
+      for (const row of taxSettingRows) {
+        const rawValue = (row).value;
+        let parsedValue: unknown = rawValue;
+        try {
+          parsedValue = typeof rawValue === 'string' ? JSON.parse(rawValue) : rawValue;
+        } catch {
+          parsedValue = rawValue;
+        }
+        if ((row).key === 'taxMode') {
+          vanPricesIncludeTax = parsedValue === 'inclusive' || parsedValue === true;
+          continue;
+        }
+        if ((row).key === 'taxRate') {
+          configuredTaxRate = parsedValue;
+          continue;
+        }
+        if (configuredTaxRate === undefined) configuredTaxRate = parsedValue;
+      }
+      const vanTaxRate = resolveSaleTaxRate(configuredTaxRate, configuredTaxRate);
+      const vanTotals = computeInvoiceTotals(subtotalSale, discountSale, vanTaxRate, vanPricesIncludeTax, 0, 0, 0, bookDigits);
+      const vanTaxAmount = toBookMoney(vanTotals.taxAmount);
+      totalSale = toBookMoney(vanTotals.total);
+
+      if (isCash) {
+        // The rep's paidAmount declaration is cross-checked here,
+        // in the sale transaction, against the final tax-inclusive
+        // total — never trusted, never ignored, and never topped
+        // up afterwards. A missing declaration, a negative one,
+        // and any under- or over-payment beyond the codebase's
+        // 0.05 money-equality band are refused with 400, so a
+        // direct-API or offline-synced call cannot book a
+        // fully-paid cash sale for cash that was not collected.
         const declaredCash = payload.paidAmount;
         if (declaredCash == null || !Number.isFinite(Number(declaredCash))) {
           throw new AppError(
@@ -1089,65 +1140,6 @@ export class ExecuteFieldSaleInternalSlice {
           }
         }
       }
-
-      // INV-VAN-SALE-TAX-OPTIONAL: the van sale posts the tenant's
-      // configured tax rate, or 0 when the owner never enabled tax
-      // on sales (Tax F1: optional per business owner). The driver
-      // sends no tax rate, so the configured rate is both the
-      // payload and the configured value for resolveSaleTaxRate —
-      // an absent or unparseable setting resolves to 0, never a
-      // throw. Tax is added ON TOP of the price (prices_include_tax
-      // stays false): computeInvoiceTotals on the net base
-      // (subtotal - discount, cash discount already applied above)
-      // returns the tax and the tax-inclusive total, rounded once
-      // at book digits via toBookMoney. Placed here, directly
-      // before the insert, so the stored tax_rate/tax_amount, the
-      // paid_amount for card/InstaPay (totalSale), the trip totals,
-      // the customer balance and postSale (which reads
-      // sale.tax_amount only) all consume the same tax-inclusive
-      // total. The cash/credit split is topped up by the tax: cash
-      // collects the whole tax-inclusive total, credit owes it,
-      // and a split sale's unpaid remainder grows by the tax (cash
-      // already collected stays as collected). NOTE: the credit
-      // limit and card gates above ran on the pre-tax amount; the
-      // tax portion is added after them.
-      const taxSettingRows = await trxAny
-        .selectFrom('settings')
-        .select(['key', 'value'])
-        .where('tenant_id', '=', tenantId)
-        .where('key', 'in', ['taxRate', 'tax_rate', 'taxMode'])
-        .execute();
-      let configuredTaxRate: unknown;
-      let vanPricesIncludeTax = false;
-      for (const row of taxSettingRows) {
-        const rawValue = (row).value;
-        let parsedValue: unknown = rawValue;
-        try {
-          parsedValue = typeof rawValue === 'string' ? JSON.parse(rawValue) : rawValue;
-        } catch {
-          parsedValue = rawValue;
-        }
-        if ((row).key === 'taxMode') {
-          // INV-CORE5-VAN-INCLUSIVE-TAX: the tenant's taxMode setting
-          // governs van prices exactly as it governs POS. The old
-          // hardcoded exclusive mode added tax on top of already
-          // tax-inclusive shelf prices for inclusive tenants.
-          vanPricesIncludeTax = parsedValue === 'inclusive' || parsedValue === true;
-          continue;
-        }
-        if ((row).key === 'taxRate') {
-          configuredTaxRate = parsedValue;
-          continue;
-        }
-        if (configuredTaxRate === undefined) configuredTaxRate = parsedValue;
-      }
-      const vanTaxRate = resolveSaleTaxRate(configuredTaxRate, configuredTaxRate);
-      const vanTotals = computeInvoiceTotals(subtotalSale, discountSale, vanTaxRate, vanPricesIncludeTax, 0, 0, 0, bookDigits);
-      const vanTaxAmount = toBookMoney(vanTotals.taxAmount);
-      totalSale = toBookMoney(vanTotals.total);
-      if (isCash) cashPaid = totalSale;
-      else if (isCredit) creditOwed = totalSale;
-      else if (isSplit) creditOwed = toBookMoney(totalSale - cashPaid);
 
       // INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: price the lines
       // net at creation, with exactly the return backfill's inputs

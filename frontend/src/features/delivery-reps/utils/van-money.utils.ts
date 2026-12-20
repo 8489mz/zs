@@ -28,6 +28,25 @@ export function roundMoney(value: number): number {
   return Number(value.toFixed(2));
 }
 
+/** Tax on a final net amount, mirroring the server total the customer
+ * pays or owes: exclusive adds tax on top, inclusive keeps the total
+ * and reports the tax inside it (INV-VAN-TAX-CASH-PAID-TOTAL). */
+export function applyVanTax(
+  net: number,
+  taxRate?: number,
+  taxMode?: 'inclusive' | 'exclusive' | string,
+): { taxAmount: number; total: number } {
+  const rate = Number(taxRate || 0);
+  const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 0;
+  const safeNet = Math.max(0, roundMoney(Number(net || 0)));
+  if (safeRate === 0) return { taxAmount: 0, total: safeNet };
+  if (String(taxMode || 'exclusive') === 'inclusive') {
+    return { taxAmount: roundMoney(safeNet - safeNet / (1 + safeRate / 100)), total: safeNet };
+  }
+  const taxAmount = roundMoney(safeNet * (safeRate / 100));
+  return { taxAmount, total: roundMoney(safeNet + taxAmount) };
+}
+
 export type VanOfflinePaymentMethod = 'cash' | 'credit' | 'card' | 'split' | 'instapay' | 'vodafone_cash';
 
 export interface VanSaleTotalsItemInput {
@@ -45,6 +64,7 @@ export interface VanSaleTotalsInput {
   cashDiscountAmount?: number;
   systemCashDiscountPercent?: number;
   taxRate?: number;
+  taxMode?: 'inclusive' | 'exclusive' | string;
   bookDigits?: MoneyDigits;
 }
 
@@ -72,7 +92,9 @@ export interface VanSaleTotalsResult {
  * - Per-line `lineDiscount` is a TOTAL amount on the line, clamped to line gross.
  * - Invoice-level `cashDiscountAmount` applies across all payment methods when `< linesNetTotal`.
  * - System `systemCashDiscountPercent` applies on immediate full `cash` sales only.
- * - Optional exclusive `taxRate` applies on top of `netBeforeTax` (0 when deferred to server).
+ * - Tenant tax mirrors the server: exclusive `taxRate` applies on top of
+ *   `netBeforeTax`; inclusive strips the tax from the shelf price and the
+ *   total is unchanged (INV-VAN-TAX-CASH-PAID-TOTAL).
  * - Cash/card/wallet settle `total` (`cashPaid = total` for cash only; 0 for bank/wallet);
  *   credit settles 0 (`creditAmount = total`); split clamps `paidAmount` to `[0, total]`.
  */
@@ -133,8 +155,14 @@ export function computeVanSaleTotals(input: VanSaleTotalsInput): VanSaleTotalsRe
 
   const rawTaxRate = Number(input.taxRate || 0);
   const taxRate = Number.isFinite(rawTaxRate) && rawTaxRate > 0 ? rawTaxRate : 0;
-  const taxAmount = taxRate > 0 ? toBook(netBeforeTax * (taxRate / 100)) : 0;
-  const total = toBook(netBeforeTax + taxAmount);
+  const pricesIncludeTax = String(input.taxMode || 'exclusive') === 'inclusive';
+  const taxAmount =
+    taxRate > 0
+      ? pricesIncludeTax
+        ? toBook(netBeforeTax - netBeforeTax / (1 + taxRate / 100))
+        : toBook(netBeforeTax * (taxRate / 100))
+      : 0;
+  const total = pricesIncludeTax ? netBeforeTax : toBook(netBeforeTax + taxAmount);
 
   let paidAmount = 0;
   let cashPaid = 0;
@@ -256,9 +284,9 @@ export function buildVanExecuteSaleSyncPayload(raw: Record<string, unknown>): Re
   }
   if (raw.subtotal != null && Number.isFinite(Number(raw.subtotal))) payload.subtotal = Number(raw.subtotal);
   if (raw.discount != null && Number.isFinite(Number(raw.discount))) payload.discount = Number(raw.discount);
-  if (typeof raw.supervisorOverridePin === 'string' && raw.supervisorOverridePin) {
-    payload.supervisorOverridePin = raw.supervisorOverridePin;
-  }
+  // A supervisor PIN is never carried into an offline/sync payload:
+  // approval is verified by the server online only and the PIN is
+  // never stored on the device (see van-offline-serializers.ts).
   if (typeof raw.supervisorOverrideReason === 'string' && raw.supervisorOverrideReason) {
     payload.supervisorOverrideReason = raw.supervisorOverrideReason;
   }

@@ -22,11 +22,13 @@
  * total flows into paid_amount for card/InstaPay, the trip totals,
  * the customer balance and the journal, exactly like the shop sale.
  *
- * PLACEMENT: the tax block sits directly before the sale insert,
- * after the credit-limit / card gates (those gates therefore still
- * run on the pre-tax amount — recorded limitation, not fixed here).
- * It is deliberately NOT near the head of the function: lines
- * 1919-1936 belong to the parallel F3 package.
+ * PLACEMENT: tax is resolved BEFORE the payment split, on the
+ * final net base, so the cash declaration, the credit-limit gate
+ * and the card-evidence gate all run on the final tax-inclusive
+ * total the customer actually pays or owes. The old placement
+ * (tax after the split, cashPaid topped up to the tax-inclusive
+ * total) invented custody cash and charged the rep a phantom
+ * shortage of exactly the tax at settlement.
  *
  * HARNESS: the real VanSalesService + the real
  * AccountingPostingService on PGlite, following the
@@ -39,12 +41,11 @@
  *
  * LIMITS (recorded, not fixed here): the driver UI shows the
  * pre-submit basket total (qty x unitPrice) with no tax line, so
- * with tax enabled the total the driver sees before submitting is
- * lower than the server total returned after submit; the offline
- * queue records the same pre-tax total until sync replays the sale
- * through this server path. For a split sale the driver-entered
- * cash amount is capped at the pre-tax total, so the tax lands on
- * the unpaid (credit) remainder.
+ * with tax enabled the checkout must charge and declare the
+ * tax-inclusive total or the server refuses the cash sale as a
+ * paidAmount mismatch. For a split sale the driver-entered cash
+ * amount is the cash actually collected, so any tax not covered
+ * by it lands on the unpaid (credit) remainder.
  */
 
 import 'reflect-metadata';
@@ -285,7 +286,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
-        paidAmount: 200,
+        paidAmount: 230,
         items: [{ productId: 101, qty: 2 }],
       });
       assert.equal(res.total, 230);
@@ -347,7 +348,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
-        paidAmount: 100,
+        paidAmount: 110,
         items: [{ productId: 103, qty: 1 }],
       });
       assert.equal(res.total, 110);
@@ -371,7 +372,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
-        paidAmount: 10.125,
+        paidAmount: 11.644,
         items: [{ productId: 104, qty: 1 }],
       });
       assert.equal(res.total, 11.644);
@@ -479,8 +480,9 @@ async function main(): Promise<void> {
   }
 
   // 7. Source pin: the canonical engine + shared totals drive the
-  // insert, and the block sits directly before the insert (after
-  // the credit-limit gate), never near the head of the function.
+  // insert, and the tax block sits BEFORE the payment split and
+  // the credit-limit / card gates, so every gate runs on the
+  // final tax-inclusive total and cashPaid is never topped up.
   // P6 drift note: the implementation moved out of the
   // van-sales.service.ts facade into services/van-field-sales.service.ts
   // (the facade now only delegates), so the pin reads the
@@ -495,7 +497,7 @@ async function main(): Promise<void> {
     const start = source.indexOf('async executeFieldSaleInternal(');
     assert.ok(start > 0);
     const body = source.slice(start);
-    assert.ok(body.includes('INV-VAN-SALE-TAX-OPTIONAL'), 'tax block marker present');
+    assert.ok(body.includes('INV-VAN-TAX-CASH-PAID-TOTAL'), 'tax block marker present');
     assert.ok(
       body.includes('resolveSaleTaxRate(configuredTaxRate, configuredTaxRate)'),
       'configured rate resolved through the canonical engine',
@@ -508,10 +510,12 @@ async function main(): Promise<void> {
     );
     assert.ok(body.includes('tax_rate: vanTaxRate'), 'stored tax_rate comes from the resolved rate');
     assert.ok(body.includes('tax_amount: vanTaxAmount'), 'stored tax_amount comes from the shared totals');
-    const marker = body.indexOf('INV-VAN-SALE-TAX-OPTIONAL');
+    const marker = body.indexOf('INV-VAN-TAX-CASH-PAID-TOTAL');
     const insertAt = body.indexOf("insertInto('sales')");
     assert.ok(marker > 0 && insertAt > marker, 'tax block precedes the sale insert');
-    assert.ok(body.indexOf('evaluateCreditLimitCheck') < marker, 'credit-limit gate still runs before the tax block');
+    assert.ok(marker < body.indexOf('const declaredCash'), 'cash declaration gated after tax resolution');
+    assert.ok(marker < body.indexOf('evaluateCreditLimitCheck'), 'credit-limit gate runs on the tax-inclusive total');
+    assert.ok(marker < body.indexOf('evaluateFieldCardPayment'), 'card-evidence gate runs on the tax-inclusive total');
     assert.ok(!body.slice(0, marker).includes('resolveSaleTaxRate'), 'no tax resolution before the tax block');
   }
 

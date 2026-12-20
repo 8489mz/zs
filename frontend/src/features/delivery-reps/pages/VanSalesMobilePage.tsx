@@ -1,3 +1,4 @@
+import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { useTranslation } from 'react-i18next';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import {
@@ -100,6 +101,11 @@ export default function VanSalesMobilePage() {
   useEffect(() => {
     switchCartRef.current = { getItemCount: () => cart.length, clear: () => setCart([]) };
   });
+  // App-update purge: a supervisor PIN stored by an older build is
+  // removed on the first mount of the new build (and on login).
+  useEffect(() => {
+    void vanOfflineDb.purgeLegacySupervisorPins?.().catch(() => undefined);
+  }, []);
   const inv = useVanInventory({ data });
   const { setInventorySubMode } = inv;
   const collection = useVanCollection({ session, queryClient, setPendingSyncCount, showAlert, data, allAvailableCustomers, activeVisit });
@@ -510,8 +516,13 @@ export default function VanSalesMobilePage() {
                 setActiveTab={setActiveTab}
               />
             )}
-            {currentTab === 'pre-sales' && (
+            {currentTab === 'pre-sales' && data?.vanFeatures?.preSales === true && (
               <PreSalesTab sale={sale} activeVisit={activeVisit} handleStartVisit={handleStartVisit} session={session} />
+            )}
+            {currentTab === 'pre-sales' && data?.vanFeatures?.preSales !== true && (
+              <div dir="rtl" style={{ padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', fontSize: '13px', fontWeight: 700, color: '#334155' }}>
+                البيع المسبق (Pre-Sales) غير مفعّل لهذه الشركة حالياً — يتم البيع والتسليم من سيارة المندوب مباشرة.
+              </div>
             )}
             {currentTab === 'sales-history' && (
               <SalesHistoryTab sale={sale} data={data} setActiveTab={setActiveTab} />

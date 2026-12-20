@@ -17,7 +17,7 @@ function getCurrentMonthString() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
-export function VanRepTargetsAdminTab() {
+export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoCommissionEnabled?: boolean }) {
   const { t: __t } = useTranslation();
   const queryClient = useQueryClient();
   const idempotency = useStableIdempotencyKey();
@@ -37,6 +37,7 @@ export function VanRepTargetsAdminTab() {
   const [settlePaymentMethod, setSettlePaymentMethod] = useState<'cash' | 'bank_transfer'>('cash');
   const [settleNotesInput, setSettleNotesInput] = useState<string>('');
 
+  // Week-1 lock: automatic commission payout off by default (prop from admin page settings).
   const {
     data: targets = [],
     isLoading,
@@ -521,7 +522,7 @@ export function VanRepTargetsAdminTab() {
                           <SlidersIcon size={11} />
                           {__t('delivery_reps.van_rep_targets_admin_tab.s42', __t('delivery_reps.van_rep_targets_admin_tab.s42', "ضبط التارجت"))}
                         </Button>
-                        {(t.remainingCommissionPayable || 0) > 0 && (
+                        {autoCommissionEnabled && (t.remainingCommissionPayable || 0) > 0 && (
                           <Button
                             variant="primary"
                             style={{ fontSize: '10.5px', padding: '2px 7px', backgroundColor: '#170e5e', color: '#ffffff', whiteSpace: 'nowrap' }}

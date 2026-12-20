@@ -100,6 +100,7 @@ export class PostSalesReturnService {
             'delivery_fee_mode',
             'service_charge',
             'prices_include_tax',
+            sql<string | null>`to_jsonb(sales)->>'van_trip_id'`.as('van_trip_id'),
           ])
           .where('id', '=', Number(returnDocument.invoice_id))
           .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
@@ -393,6 +394,64 @@ export class PostSalesReturnService {
           `Refund tenders do not balance for return ${returnId}: allocated=${rawAllocated} total=${refundTarget}`,
         );
       }
+      // Open-trip ordinary return, custody-sourced cash leg: the
+      // returns writer paid the custody part out of the rep's
+      // trip cash (no treasury row) and only the remainder above
+      // the custody cap out of the drawer (one treasury row), so
+      // the stored cash allocation minus this document's treasury
+      // refund rows is exactly the custody part. It credits the
+      // pooled rep-custody receivable (1130, partner none, the
+      // same leg the field sale debited and settlement clears),
+      // never drawer cash 1110 — crediting 1110 while settlement
+      // also expects the amount from the rep deducts it twice.
+      // Only the current stored shape qualifies (allocations sum
+      // to the refund target): a legacy document whose stored
+      // allocations sum to the bare total and rely on the relief
+      // top-up above keeps the old single cash leg, as does any
+      // sale with no van trip.
+      let custodyCashAmount = 0;
+      const cashAllocated = toBookMoney(
+        effectiveAllocations
+          .filter((entry) => entry.tender === 'cash')
+          .reduce((sum, entry) => sum + Number(entry.amount || 0), 0),
+      );
+      const storedAllocated = refundAllocations
+        ? toBookMoney(refundAllocations.reduce((sum, entry) => sum + Number(entry.amount || 0), 0))
+        : 0;
+      if (
+        cashAllocated > 0 &&
+        Number((sale as { van_trip_id?: string | null } | null)?.van_trip_id || 0) > 0 &&
+        refundAllocations &&
+        Math.abs(storedAllocated - refundTarget) <= this.maxAllowedDifference(bookDigits)
+      ) {
+        try {
+          const treasuryReg = await sql<{
+            tbl: string | null;
+          }>`select to_regclass('public.treasury_transactions')::text as tbl`.execute(queryable);
+          const columnReg = treasuryReg.rows?.[0]?.tbl
+            ? await sql<{
+                col: string | null;
+              }>`select column_name as col from information_schema.columns where table_schema = 'public' and table_name = 'treasury_transactions' and column_name = 'return_document_id'`.execute(
+                queryable,
+              )
+            : null;
+          if (treasuryReg.rows?.[0]?.tbl && columnReg?.rows?.[0]?.col) {
+            const treasuryRow = await sql<{ total: string | number | null }>`
+              select coalesce(sum(abs(amount)), 0) as total
+              from treasury_transactions
+              where tenant_id = ${scope.tenantId}
+                and return_document_id = ${returnId}
+                and txn_type = 'sale_return_refund'
+                and amount < 0`.execute(queryable);
+            const treasuryRefund = toBookMoney(treasuryRow.rows?.[0]?.total || 0);
+            custodyCashAmount = toBookMoney(Math.min(cashAllocated, Math.max(0, cashAllocated - treasuryRefund)));
+          }
+        } catch {
+          // Minimal schema without treasury linkage: old cash leg.
+          custodyCashAmount = 0;
+        }
+      }
+      let custodyCashRemaining = custodyCashAmount;
       let allocatedTotalSoFar = 0;
       for (let i = 0; i < effectiveAllocations.length; i++) {
         const allocation = effectiveAllocations[i];
@@ -409,6 +468,37 @@ export class PostSalesReturnService {
                 : bankAccountId;
         const partner = allocation.tender === 'store_credit' || allocation.tender === 'receivable';
         const custodyReceivable = allocation.tender === 'receivable' && saleInCourierCustody;
+        if (allocation.tender === 'cash' && custodyCashRemaining > 0) {
+          const custodyPart = toBookMoney(Math.min(custodyCashRemaining, lineAmount));
+          custodyCashRemaining = toBookMoney(custodyCashRemaining - custodyPart);
+          if (custodyPart > 0) {
+            addBookLine({
+              accountId: customerAccountId,
+              description: `تسوية مرتجع فاتورة رقم ${invoiceNo} - عهدة مندوب`,
+              debit: 0,
+              credit: custodyPart,
+              partnerType: 'none',
+              partnerId: null,
+              branchId,
+              locationId,
+              controlAccountCustody: true,
+            });
+          }
+          const drawerPart = toBookMoney(lineAmount - custodyPart);
+          if (drawerPart > 0) {
+            addBookLine({
+              accountId: cashAccountId,
+              description: `تسوية مرتجع فاتورة رقم ${invoiceNo} - ${allocation.tender}`,
+              debit: 0,
+              credit: drawerPart,
+              partnerType: 'none',
+              partnerId: null,
+              branchId,
+              locationId,
+            });
+          }
+          continue;
+        }
         addBookLine({
           accountId,
           description: `تسوية مرتجع فاتورة رقم ${invoiceNo} - ${allocation.tender}`,

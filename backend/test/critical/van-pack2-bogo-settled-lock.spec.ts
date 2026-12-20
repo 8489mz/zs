@@ -139,6 +139,13 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
   const anyDb = db as any;
   await anyDb.insertInto('tenants').values({ id: TENANT }).execute();
   await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'currency', value: 'EGP' }).execute();
+  // Week-1 feature lock defaults off; this spec drives the gated path, so enable explicitly.
+  await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'vanPreSalesEnabled', value: 'true' }).execute();
+  await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'vanBogoEnabled', value: 'true' }).execute();
+  await anyDb
+    .insertInto('settings')
+    .values({ tenant_id: TENANT, key: 'vanAutoCommissionEnabled', value: 'true' })
+    .execute();
   await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'managerPin', value: '"1234"' }).execute();
   await anyDb
     .insertInto('currency_exchange_rates')

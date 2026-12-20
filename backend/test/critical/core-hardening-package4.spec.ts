@@ -384,6 +384,7 @@ async function testOperationalSellableStock(): Promise<void> {
         activity_type text, currency text DEFAULT 'EGP'
       );
       CREATE TABLE settings (tenant_id text, key text, value text);
+      INSERT INTO settings VALUES ('t1','vanPreSalesEnabled','true'),('t1','vanBogoEnabled','true'),('t1','vanAutoCommissionEnabled','true');
       CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
       CREATE TABLE branches (
         id bigint PRIMARY KEY, tenant_id text, name text,

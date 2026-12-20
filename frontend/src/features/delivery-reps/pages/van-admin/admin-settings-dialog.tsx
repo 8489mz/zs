@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import type { Dispatch, SetStateAction } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
 import { settingsApi } from '@/features/settings';
@@ -38,6 +38,46 @@ export function AdminSettingsDialog({
   // silent clamp anywhere: an out-of-range draft shows the range
   // error inline and the save button stays disabled until it is fixed.
   const capOutOfRange = !Number.isFinite(discountCapDraft) || discountCapDraft < 0 || discountCapDraft > 100;
+  // Week-1 feature lock toggles: default off; only an explicit admin
+  // save with the box ticked enables Pre-Sales / BOGO / auto
+  // commission. The backend enforces the same settings.
+  const { data: featureSettings } = useQuery({
+    queryKey: ['van-settlement-settings'],
+    queryFn: () => settingsApi.settings(),
+  });
+  const [preSalesDraft, setPreSalesDraft] = useState(false);
+  const [bogoDraft, setBogoDraft] = useState(false);
+  const [autoCommissionDraft, setAutoCommissionDraft] = useState(false);
+  useEffect(() => {
+    if (featureSettings) {
+      setPreSalesDraft(featureSettings.vanPreSalesEnabled === true);
+      setBogoDraft(featureSettings.vanBogoEnabled === true);
+      setAutoCommissionDraft(featureSettings.vanAutoCommissionEnabled === true);
+    }
+  }, [featureSettings]);
+  const featureToggles = [
+    {
+      key: 'preSales',
+      label: 'تفعيل البيع المسبق (Pre-Sales) والحجز والتسليم',
+      hint: 'معطل افتراضياً في الأسبوع الأول: البيع والتسليم من السيارة مباشرة فقط.',
+      checked: preSalesDraft,
+      onChange: setPreSalesDraft,
+    },
+    {
+      key: 'bogo',
+      label: 'تفعيل عروض البونص المجاني (BOGO)',
+      hint: 'معطل افتراضياً: أي بونص عيني يحتاج اعتماد المشرف برمز PIN أثناء الاتصال.',
+      checked: bogoDraft,
+      onChange: setBogoDraft,
+    },
+    {
+      key: 'autoCommission',
+      label: 'تفعيل صرف العمولة التلقائي',
+      hint: 'معطل افتراضياً: العمولات تُراجَع يدوياً وتُسجَّل من دفتر المندوب المالي.',
+      checked: autoCommissionDraft,
+      onChange: setAutoCommissionDraft,
+    },
+  ];
   return (
     <StandardDialog
       open={isSettingsModalOpen}
@@ -118,6 +158,35 @@ export function AdminSettingsDialog({
           ) : null}
         </div>
 
+        {featureToggles.map((toggle) => (
+          <div
+            key={toggle.key}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              padding: '12px 14px',
+              borderRadius: '10px',
+              border: '1px solid #e2e8f0',
+              backgroundColor: '#f8fafc',
+              gap: '12px',
+            }}
+          >
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', marginBottom: '3px' }}>
+                {toggle.label}
+              </div>
+              <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>{toggle.hint}</div>
+            </div>
+            <input
+              type="checkbox"
+              checked={toggle.checked}
+              onChange={(e) => toggle.onChange(e.target.checked)}
+              style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#170e5e', marginTop: '2px' }}
+            />
+          </div>
+        ))}
+
         {/* Manager Approval PIN: single place is Settings > Security.
             This modal no longer edits it; it only points there. */}
         <div
@@ -156,6 +225,9 @@ export function AdminSettingsDialog({
                 await settingsApi.update({
                   vanSettlementBlindMode: blindSettlementDraft,
                   vanRepDiscountCapPercent: discountCapDraft,
+                  vanPreSalesEnabled: preSalesDraft,
+                  vanBogoEnabled: bogoDraft,
+                  vanAutoCommissionEnabled: autoCommissionDraft,
                 });
                 await queryClient.invalidateQueries({ queryKey: ['van-settlement-settings'] });
                 await queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] });

@@ -21,6 +21,7 @@ import {
   MinusIcon,
 } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
+import { VAN_LOAD_ONLINE_REQUIRED_MESSAGE, resolveStableVanClientTxId } from '../offline/van-offline-serializers';
 
 interface RequisitionCartItem {
   lineId: string;
@@ -55,6 +56,7 @@ export function DriverLoadRequisitionModal({
   const [cart, setCart] = useState<RequisitionCartItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [notes, setNotes] = useState('');
+  const loadTxRef = useRef<{ fingerprint: string; clientTxId: string } | null>(null);
   const [submittedDocNo, setSubmittedDocNo] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -234,7 +236,7 @@ export function DriverLoadRequisitionModal({
           ? Number(selectedWarehouseFilter)
           : cart[0]?.sourceWarehouseId || undefined;
 
-      const payload = {
+      const basePayload = {
         sourceWarehouseId: headerWhId,
         items: cart.map((c) => ({
           productId: c.productId,
@@ -244,8 +246,20 @@ export function DriverLoadRequisitionModal({
         })),
         notes: notes.trim() || undefined,
       };
-
-      return vanSalesApi.submitLoadRequisition(payload);
+      // Week-1: online-only, stable clientTxId (no duplicate on retry).
+      if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error(VAN_LOAD_ONLINE_REQUIRED_MESSAGE);
+      const stable = resolveStableVanClientTxId(loadTxRef.current, JSON.stringify(basePayload));
+      loadTxRef.current = stable.next;
+      try {
+        const res = await vanSalesApi.submitLoadRequisition({ ...basePayload, clientTxId: stable.clientTxId });
+        loadTxRef.current = null;
+        return res;
+      } catch (err: any) {
+        if (!err?.status || err?.status === 0 || err?.message?.toLowerCase().includes('failed to fetch')) {
+          throw new Error(VAN_LOAD_ONLINE_REQUIRED_MESSAGE);
+        }
+        throw err;
+      }
     },
     onSuccess: (res) => {
       setSubmittedDocNo(res.docNo);

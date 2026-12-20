@@ -85,6 +85,7 @@ export const TopNav: React.FC<VanMobileNavProps> = ({
                   >
                     {__t('delivery_reps.van_sales_mobile_page.s60', __t('delivery_reps.van_sales_mobile_page.s60', "فاتورة بيع"))} {cart.length > 0 && `(${cart.length})`}
                   </button>
+                  {data?.vanFeatures?.preSales === true && (
                   <button
                     type="button"
                     onClick={() => setActiveTab('pre-sales')}
@@ -103,6 +104,7 @@ export const TopNav: React.FC<VanMobileNavProps> = ({
                   >
                     {__t('delivery_reps.van_sales_mobile_page.s61', __t('delivery_reps.van_sales_mobile_page.s61', "حجز من المخزن"))}
                   </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setActiveTab('sales-history')}
@@ -263,6 +265,7 @@ export const TopNav: React.FC<VanMobileNavProps> = ({
                   >
                     {__t('delivery_reps.van_sales_mobile_page.s69', __t('delivery_reps.van_sales_mobile_page.s69', "فاتورة بيع"))}
                   </button>
+                  {data?.vanFeatures?.preSales === true && (
                   <button
                     type="button"
                     onClick={() => setActiveTab('pre-sales')}
@@ -281,6 +284,7 @@ export const TopNav: React.FC<VanMobileNavProps> = ({
                   >
                     {__t('delivery_reps.van_sales_mobile_page.s70', __t('delivery_reps.van_sales_mobile_page.s70', "حجز من المخزن"))}
                   </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setActiveTab('sales-history')}
@@ -454,6 +458,7 @@ export const BottomNav: React.FC<VanMobileNavProps> = ({
               <span>{__t('delivery_reps.van_sales_mobile_page.s188', __t('delivery_reps.van_sales_mobile_page.s188', "فاتورة بيع"))}</span>
             </button>
 
+            {data?.vanFeatures?.preSales === true && (
             <button
               type="button"
               onClick={() => setActiveTab('pre-sales')}
@@ -492,6 +497,7 @@ export const BottomNav: React.FC<VanMobileNavProps> = ({
               </div>
               <span>{__t('delivery_reps.van_sales_mobile_page.s189', __t('delivery_reps.van_sales_mobile_page.s189', "طلبيات"))}</span>
             </button>
+            )}
 
             <button
               type="button"
@@ -690,6 +696,7 @@ export const BottomNav: React.FC<VanMobileNavProps> = ({
               <span>{__t('delivery_reps.van_sales_mobile_page.s194', __t('delivery_reps.van_sales_mobile_page.s194', "خط السير"))}</span>
             </button>
 
+            {data?.vanFeatures?.preSales === true && (
             <button
               type="button"
               onClick={() => setActiveTab('pre-sales')}
@@ -728,6 +735,7 @@ export const BottomNav: React.FC<VanMobileNavProps> = ({
               </div>
               <span>{__t('delivery_reps.van_sales_mobile_page.s195', __t('delivery_reps.van_sales_mobile_page.s195', "طلبيات"))}</span>
             </button>
+            )}
 
             <button
               type="button"

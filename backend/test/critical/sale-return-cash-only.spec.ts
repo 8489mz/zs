@@ -65,8 +65,11 @@ reuses):
   passes ([{store_credit 70}], treasury moves 0).
 - Case 7: an UNPAID sale on a settled trip passes receivable-only
   ([{receivable 100}], treasury moves 0).
-- Case 8: a paid sale on an OPEN trip still refunds cash in full
-  ([{cash 70}], treasury -70).
+- Case 8: a paid split sale (35 cash in rep custody + 35 card) on
+  an OPEN trip refunds cash in full ([{cash 70}]) sourced once:
+  the 35 custody leg deducts trip cash_collected (cash_refunds
+  +35, journal Cr 1130 custody 35) and only the 35 card share
+  leaves the drawer (treasury -35, journal Cr 1110 35).
 - Case 9: the REAL van field cash sale shape (sale_origin
   'van_sale', payment_type/channel 'cash', collection_status
   'prepaid_by_rep', paid_amount 0 and NO sale_payments row — the
@@ -79,7 +82,11 @@ reuses):
   never fired and the return minted live (ZR-261206-0631).
 - Case 10: the same settled van cash sale settled as
   store_credit passes; treasury moves 0.
-- Case 11: the same van cash sale on an OPEN trip passes.
+- Case 11: the same van cash sale on an OPEN trip passes as a
+  custody-sourced cash refund ([{cash 70}], treasury 0, trip
+  cash_collected 70 -> 0, cash_refunds 70, journal Cr 1130
+  custody 70 and no 1110 leg, customer balance unchanged) —
+  settlement then expects only what the rep still holds.
 - Case 12: a settled van SPLIT sale (payment_type 'split',
   channel 'mixed', collection_status 'prepaid_by_rep',
   paid_amount 0, no sale_payments) refunded in cash is refused.
@@ -174,7 +181,8 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       delivery_signature text, delivery_photo_url text, delivery_gps_lat numeric, delivery_gps_lng numeric,
       delivery_notes text, settled_at timestamptz, settled_by bigint, updated_at timestamptz, sale_origin text, van_trip_id bigint);
     CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, status text,
-      returns_amount numeric DEFAULT 0, updated_at timestamptz);
+      returns_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0,
+      cash_refunds numeric DEFAULT 0, updated_at timestamptz);
     CREATE TABLE sale_items (id bigint PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, product_id bigint,
       product_name text, qty numeric, unit_price numeric, line_total numeric, net_unit_price numeric,
       net_line_total numeric, allocated_discount numeric DEFAULT 0, allocated_tax numeric DEFAULT 0,
@@ -318,9 +326,20 @@ async function seedCreditSale(db: Kysely<Database>): Promise<number> {
 }
 
 /* Link sale 1 to van trip 7 in the given status. */
-async function attachTrip(db: Kysely<Database>, status: 'open' | 'settled'): Promise<void> {
-  await sql`INSERT INTO van_sales_trips VALUES (7, 't1', ${status}, 0, NOW())`.execute(db);
+async function attachTrip(db: Kysely<Database>, status: 'open' | 'settled', cashCollected = 0): Promise<void> {
+  await sql`INSERT INTO van_sales_trips (id, tenant_id, status, returns_amount, cash_collected, cash_refunds, updated_at)
+    VALUES (7, 't1', ${status}, 0, ${cashCollected}, 0, NOW())`.execute(db);
   await sql`UPDATE sales SET van_trip_id = 7 WHERE id = 1`.execute(db);
+}
+
+async function tripCounters(db: Kysely<Database>): Promise<Record<string, number>> {
+  const row = await sql<{ returns_amount: string; cash_collected: string; cash_refunds: string }>`
+    SELECT returns_amount, cash_collected, cash_refunds FROM van_sales_trips WHERE id = 7`.execute(db);
+  return {
+    returnsAmount: Number(row.rows[0].returns_amount),
+    cashCollected: Number(row.rows[0].cash_collected),
+    cashRefunds: Number(row.rows[0].cash_refunds),
+  };
 }
 
 /* A prior full return that already consumed sale line 10 (qty 1):
@@ -625,18 +644,22 @@ async function main(): Promise<void> {
     }
   }
 
-  // Case 8 — paid sale on an OPEN trip: cash refund in full,
-  // exactly as before; treasury moves -70.
+  // Case 8 — paid split sale on an OPEN trip: cash refund in
+  // full, sourced once — 35 from rep custody, 35 from the drawer.
   {
-    const { db } = await makeDb();
+    const { pg, db } = await makeDb();
     try {
       await seedBase(db);
       await seedSplitSale(db);
-      await attachTrip(db, 'open');
+      await attachTrip(db, 'open', 35);
       const returns = makeServices(db);
       const result = await createFullReturn(returns, 1, 70, 'cash');
       assert.deepEqual(parseAllocations(result.refundAllocations), [{ tender: 'cash', amount: 70 }]);
-      assert.equal(await treasurySum(db, 'sale_return_refund'), -70);
+      assert.equal(await treasurySum(db, 'sale_return_refund'), -35);
+      assert.deepEqual(await tripCounters(db), { returnsAmount: 70, cashCollected: 0, cashRefunds: 35 });
+      const journal = await journalBySource(pg, db, 'sales_return', Number(result.id));
+      assert.equal(journal.get('1130')?.credit, 35, 'custody leg credits pooled rep custody');
+      assert.equal(journal.get('1110')?.credit, 35, 'only the card share credits drawer cash');
     } finally {
       await db.destroy();
     }
@@ -683,9 +706,11 @@ async function main(): Promise<void> {
         ADMIN,
       )) as unknown as Record<string, unknown>;
       assert.equal(result.ok, true);
-      // paid_amount 0 makes the stored allocation receivable-only;
-      // the point pinned here is that store-credit settlement is
-      // not refused and no cash leaves the treasury.
+      // The field-cash leg is recognized as paid, so store-credit
+      // settlement allocates store credit (not a receivable
+      // reversal); it is not refused and no cash leaves the
+      // treasury or the settled trip custody.
+      assert.deepEqual(parseAllocations(result.refundAllocations), [{ tender: 'store_credit', amount: 70 }]);
       assert.equal(await treasurySum(db, 'sale_return_refund'), 0);
       assert.equal(await countRows(db, 'return_documents'), 1);
     } finally {
@@ -693,20 +718,29 @@ async function main(): Promise<void> {
     }
   }
 
-  // Case 11 — same van cash sale on an OPEN trip: passes.
+  // Case 11 — same van cash sale on an OPEN trip: custody-sourced
+  // cash refund, deducted exactly once.
   {
-    const { db } = await makeDb();
+    const { pg, db } = await makeDb();
     try {
       await seedBase(db);
       await seedVanFieldSale(db, 'cash');
-      await attachTrip(db, 'open');
+      await attachTrip(db, 'open', 70);
       const returns = makeServices(db);
       const result = (await returns.createReturn(
         supervisorReturnPayload('refund') as never,
         ADMIN,
       )) as unknown as Record<string, unknown>;
       assert.equal(result.ok, true);
+      assert.deepEqual(parseAllocations(result.refundAllocations), [{ tender: 'cash', amount: 70 }]);
       assert.equal(await countRows(db, 'return_documents'), 1);
+      assert.equal(await treasurySum(db, 'sale_return_refund'), 0, 'no drawer deduction');
+      assert.deepEqual(await tripCounters(db), { returnsAmount: 70, cashCollected: 0, cashRefunds: 70 });
+      const journal = await journalBySource(pg, db, 'sales_return', Number(result.id));
+      assert.equal(journal.get('1130')?.credit, 70, 'custody leg credits pooled rep custody');
+      assert.equal(journal.get('1110'), undefined, 'no drawer-cash leg');
+      const cust = await sql<{ balance: string }>`SELECT balance FROM customers WHERE id = 25`.execute(db);
+      assert.equal(Number(cust.rows[0].balance), 0, 'customer balance unchanged by a cash refund');
     } finally {
       await db.destroy();
     }

@@ -108,6 +108,10 @@ export const vanSyncEngine = {
     }
 
     isSyncInProgress = true;
+    // Purge any supervisor PIN an older build stored before replaying:
+    // a stripped PIN that was load-bearing fails closed on the server
+    // and quarantines, it never posts unapproved.
+    await vanOfflineDb.purgeLegacySupervisorPins?.().catch(() => undefined);
     const errors: string[] = [];
     let syncedCount = 0;
     let failedCount = 0;

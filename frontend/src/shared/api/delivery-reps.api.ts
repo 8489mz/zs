@@ -275,6 +275,16 @@ export interface DriverPortalUser {
   };
 }
 
+// Legacy supervisor-PIN purge on every successful driver login (and
+// PIN change): an older build may have stored a supervisor PIN in
+// the offline outbox/localStorage. Dynamic import keeps the offline
+// module out of this shared API's static graph.
+function purgeLegacySupervisorPinsOnLogin(): void {
+  void import('@/features/delivery-reps/offline/van-offline-outbox')
+    .then((m) => m.purgeLegacySupervisorPins())
+    .catch(() => undefined);
+}
+
 export const driverPortalApi = {
   // INV-DRIVER-PIN-FIRST-LOGIN-CHANGE: whether the stored session is still
   // on the default PIN. Persisted beside the token so a rep who closes the
@@ -304,6 +314,7 @@ export const driverPortalApi = {
         const mustChangePin = cached.pinCode === '1234';
         if (mustChangePin) localStorage.setItem('zs_driver_portal_must_change_pin', '1');
         else localStorage.removeItem('zs_driver_portal_must_change_pin');
+        purgeLegacySupervisorPinsOnLogin();
         return { token: cached.token, rep: cached.rep, mustChangePin, isOffline: true };
       }
       throw new Error('أنت غير متصل بالإنترنت حالياً، وبيانات الدخول لا تطابق الحساب المسجل سابقاً على هذا الجهاز.');
@@ -329,6 +340,7 @@ export const driverPortalApi = {
           }),
         );
       }
+      purgeLegacySupervisorPinsOnLogin();
       return res;
     } catch (err: any) {
       // If error is network drop / server unreachable, fallback to verified offline cache
@@ -346,7 +358,8 @@ export const driverPortalApi = {
           const mustChangePin = cached.pinCode === '1234';
           if (mustChangePin) localStorage.setItem('zs_driver_portal_must_change_pin', '1');
           else localStorage.removeItem('zs_driver_portal_must_change_pin');
-          return { token: cached.token, rep: cached.rep, mustChangePin, isOffline: true };
+          purgeLegacySupervisorPinsOnLogin();
+        return { token: cached.token, rep: cached.rep, mustChangePin, isOffline: true };
         }
       }
       throw err;
@@ -376,6 +389,7 @@ export const driverPortalApi = {
         );
       }
     }
+    purgeLegacySupervisorPinsOnLogin();
     return res;
   },
 

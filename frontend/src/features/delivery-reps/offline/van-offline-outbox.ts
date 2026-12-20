@@ -8,7 +8,7 @@ import {
   isUnscopedLegacyItem,
   resolveActiveVanOfflineScope,
 } from './van-offline-scope';
-import { sortVanOutboxByCreatedAt } from './van-offline-serializers';
+import { sortVanOutboxByCreatedAt, stripSupervisorPinFields } from './van-offline-serializers';
 
 export type VanQuarantineReason =
   | 'non_retryable_http'
@@ -247,6 +247,8 @@ export async function markOutboxItemSynced(clientTxId: string, serverDocNo?: str
       if (item) {
         outboxStore.put({
           ...item,
+          // Never retain a supervisor PIN in a synced record.
+          payload: stripSupervisorPinFields(item.payload).value,
           status: 'synced',
           docNo: serverDocNo || item.docNo,
         });
@@ -282,6 +284,7 @@ export async function recordOutboxSyncFailure(
       result = { quarantined, attempts, status: nextStatus };
       outboxStore.put({
         ...item,
+        payload: stripSupervisorPinFields(item.payload).value,
         attempts,
         lastError: options.errorMessage,
         errorMessage: options.errorMessage,
@@ -322,6 +325,7 @@ export async function retryScopedFailedOutboxItem(
       updated = true;
       outboxStore.put({
         ...item,
+        payload: stripSupervisorPinFields(item.payload).value,
         status: 'pending',
         attempts: 0,
         quarantineReason: undefined,
@@ -337,4 +341,97 @@ export async function retryScopedFailedOutboxItem(
     return false;
   }
   return updated;
+}
+
+export interface VanSupervisorPinPurgeResult {
+  outboxRecords: number;
+  metaRecords: number;
+  localStorageKeys: number;
+}
+
+/**
+ * Legacy purge: remove every supervisor PIN an older build stored on
+ * this device — IndexedDB outbox payloads (pending, failed and
+ * synced alike), IndexedDB meta rows (including the dead
+ * offline_session `pin` field), and any localStorage JSON value
+ * carrying a supervisor PIN field. Runs on driver login, on the van
+ * page mount after an app update, and before every sync pass, so a
+ * PIN stored by an old build cannot survive the upgrade. The rep's
+ * own login cache is untouched: it carries no supervisor field.
+ * Queued operations keep everything else; if a stripped PIN was
+ * load-bearing the server refuses the replay and the item is
+ * quarantined with that message — it never posts unapproved.
+ */
+export async function purgeLegacySupervisorPins(): Promise<VanSupervisorPinPurgeResult> {
+  const result: VanSupervisorPinPurgeResult = { outboxRecords: 0, metaRecords: 0, localStorageKeys: 0 };
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const keys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key) keys.push(key);
+      }
+      for (const key of keys) {
+        const raw = localStorage.getItem(key);
+        if (!raw || (!raw.includes('supervisor') && !raw.includes('managerPin') && !raw.includes('manager_pin'))) {
+          continue;
+        }
+        try {
+          const parsed = JSON.parse(raw);
+          const { value, removed } = stripSupervisorPinFields(parsed);
+          if (removed > 0) {
+            localStorage.setItem(key, JSON.stringify(value));
+            result.localStorageKeys += 1;
+          }
+        } catch {
+          // Not JSON — a supervisor PIN field cannot hide in it.
+        }
+      }
+    } catch {
+      // Storage unavailable — the IndexedDB purge below still runs.
+    }
+  }
+
+  try {
+    const db = await openVanOfflineDb();
+    const tx = db.transaction([STORE_OUTBOX, STORE_META], 'readwrite');
+    const outboxStore = tx.objectStore(STORE_OUTBOX);
+    const metaStore = tx.objectStore(STORE_META);
+    const outboxReq = outboxStore.getAll();
+    const metaReq = metaStore.getAll();
+    outboxReq.onsuccess = () => {
+      for (const item of (outboxReq.result || []) as OfflineOutboxItem[]) {
+        const { value, removed } = stripSupervisorPinFields(item.payload);
+        if (removed > 0) {
+          outboxStore.put({ ...item, payload: value });
+          result.outboxRecords += 1;
+        }
+      }
+    };
+    metaReq.onsuccess = () => {
+      for (const row of (metaReq.result || []) as Array<Record<string, unknown>>) {
+        const { value, removed } = stripSupervisorPinFields(row);
+        const hasLegacySessionPin =
+          typeof row.key === 'string' &&
+          row.key.includes('offline_session') &&
+          typeof row.pin === 'string' &&
+          row.pin !== '';
+        if (removed > 0 || hasLegacySessionPin) {
+          const clean = { ...(value as Record<string, unknown>) };
+          if (hasLegacySessionPin) delete clean.pin;
+          metaStore.put(clean);
+          result.metaRecords += 1;
+        }
+      }
+    };
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // IndexedDB unavailable — localStorage purge already applied.
+  }
+
+  return result;
 }

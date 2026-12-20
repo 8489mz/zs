@@ -17,6 +17,8 @@ import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/money-minor-units.engine';
 import { type VanTripLifecycleDeps, type VanStockItem, type VanTripSummary } from './van-trip-types';
 import { collectPackagingUnits, pickDefaultPackagingUnit } from '../../../../common/utils/packaging-units.util';
+import { getVanFeatureFlags, type VanFeatureFlags } from '../van-feature-lock.helper';
+import { getVanTenantTax, loadAssignedVehicle } from './active-trip-reads.helper';
 
 @Injectable()
 export class GetActiveTripService {
@@ -87,6 +89,12 @@ export class GetActiveTripService {
     // checkout gates on the same value the server enforces.
     discountCapPercent: number;
     cashDiscountPercent: number;
+    // INV-VAN-TAX-CASH-PAID-TOTAL: tenant tax resolved with the same
+    // keys/mode the field-sale writer enforces, so the driver
+    // checkout charges and declares the tax-inclusive total.
+    taxRate: number;
+    taxMode: 'inclusive' | 'exclusive';
+    vanFeatures: VanFeatureFlags;
     priceLists: Array<{
       id: number;
       name: string;
@@ -108,39 +116,11 @@ export class GetActiveTripService {
     const serverTime = new Date().toISOString();
     const discountCapPercent = await getVanRepDiscountCapPercent(this.anyDb, tenantId);
     const cashDiscountPercent = await getCashDiscountPercent(this.anyDb, tenantId);
+    const vanFeatures = await getVanFeatureFlags(this.anyDb, tenantId);
+    const { taxRate, taxMode } = await getVanTenantTax(this.anyDb, tenantId);
     const vanLoc = await this.getOrCreateVanLocation(repId, tenantId, accountId);
 
-    const assignedVehicleRow = await this.anyDb
-      .selectFrom('fleet_vehicles')
-      .select([
-        'id',
-        'plate_number as plateNumber',
-        'model_name as modelName',
-        'vehicle_type as vehicleType',
-        sql<number>`cast(coalesce(current_odometer, 0) as numeric)`.as('currentOdometer'),
-        'fuel_type as fuelType',
-        'license_expires_at as licenseExpiresAt',
-        'status',
-      ])
-      .where('tenant_id', '=', tenantId)
-      .where((eb: any) => eb.or([eb('assigned_rep_id', '=', repId), eb('van_location_id', '=', vanLoc.id)]))
-      .orderBy('id', 'desc')
-      .executeTakeFirst();
-
-    const assignedVehicle = assignedVehicleRow
-      ? {
-          id: Number(assignedVehicleRow.id),
-          plateNumber: String(assignedVehicleRow.plateNumber || ''),
-          modelName: assignedVehicleRow.modelName || '',
-          vehicleType: assignedVehicleRow.vehicleType || 'van',
-          currentOdometer: Number(assignedVehicleRow.currentOdometer || 0),
-          fuelType: assignedVehicleRow.fuelType || 'petrol_92',
-          licenseExpiresAt: assignedVehicleRow.licenseExpiresAt
-            ? String(assignedVehicleRow.licenseExpiresAt)
-            : undefined,
-          status: String(assignedVehicleRow.status || 'assigned'),
-        }
-      : null;
+    const assignedVehicle = await loadAssignedVehicle(this.anyDb, tenantId, repId, vanLoc.id);
 
     const tripRow = await this.anyDb
       .selectFrom('van_sales_trips as vt')
@@ -287,6 +267,7 @@ export class GetActiveTripService {
 
     const offersByProdId = new Map<number, any>();
     for (const off of activeOffers) {
+      if (!vanFeatures.bogo && off.offer_type === 'bogo') continue; // week-1 BOGO lock
       const pid = Number(off.product_id);
       if (!offersByProdId.has(pid)) {
         offersByProdId.set(pid, off);
@@ -938,6 +919,9 @@ export class GetActiveTripService {
         serverTimezone,
         discountCapPercent,
         cashDiscountPercent,
+        taxRate,
+        taxMode,
+        vanFeatures,
         priceLists,
       };
     }
@@ -989,6 +973,9 @@ export class GetActiveTripService {
       serverTimezone,
       discountCapPercent,
       cashDiscountPercent,
+      taxRate,
+      taxMode,
+      vanFeatures,
       priceLists,
     };
   }

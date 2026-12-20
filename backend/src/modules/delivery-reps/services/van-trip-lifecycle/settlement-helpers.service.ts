@@ -3,7 +3,7 @@ import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../../../common/utils/treasury-transaction-writer';
 import { bucketTripCashByDay, cashPortionOfSale, type DayBucket } from '../../van-settlement-split.engine';
-import { type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
+import { roundMoney, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 
 /**
  * Resolves the branchId for trip settlement from the van location first,
@@ -33,6 +33,85 @@ export async function resolveSettlementBranchId(
     if (srcLocRow?.branch_id) return Number(srcLocRow.branch_id);
   }
   return null;
+}
+
+/**
+ * Ordinary (/returns) cash refunds sourced from rep custody on an
+ * open trip: the returns writer deducts the custody part from
+ * trip cash_collected and writes NO treasury row for it (only the
+ * drawer remainder above the custody cap gets one), so a stored
+ * cash allocation minus the document's treasury refund rows is
+ * exactly the custody part. Those refunds reduce the rep's
+ * per-day due exactly like approved field cash refunds;
+ * drawer-sourced ordinary refunds (treasury row covers the whole
+ * cash allocation, including every pre-fix document) never enter
+ * the buckets, so the same money is never deducted twice.
+ * Minimal schemas without the linkage tables/columns return [].
+ */
+export async function loadOrdinaryCustodyRefundRows(
+  queryable: any,
+  tenantId: string,
+  scope: { tripId?: number; repId?: number },
+  bookDigits: MoneyDigits,
+): Promise<Array<{ id: number; createdAt: Date | string; cashAmount: number }>> {
+  try {
+    const regs = await sql<{ rd: string | null; tt: string | null; vt: string | null }>`
+      select to_regclass('public.return_documents')::text as rd,
+             to_regclass('public.treasury_transactions')::text as tt,
+             to_regclass('public.van_sales_trips')::text as vt`.execute(queryable);
+    const reg = regs.rows?.[0];
+    if (!reg?.rd || !reg?.tt || !reg?.vt) return [];
+    const cols = await sql<{ n: string }>`
+      select count(*)::text as n from information_schema.columns
+      where table_schema = 'public'
+        and ((table_name = 'return_documents' and column_name = 'refund_allocations')
+          or (table_name = 'treasury_transactions' and column_name = 'return_document_id'))`.execute(queryable);
+    if (Number(cols.rows?.[0]?.n || 0) < 2) return [];
+    const result = await sql<{
+      id: string | number;
+      created_at: Date | string;
+      refund_allocations: unknown;
+      treasury_refund: string | number | null;
+    }>`
+      select rd.id, rd.created_at, rd.refund_allocations,
+        coalesce((
+          select sum(abs(tt.amount)) from treasury_transactions tt
+          where tt.tenant_id = rd.tenant_id
+            and tt.return_document_id = rd.id
+            and tt.txn_type = 'sale_return_refund'
+            and tt.amount < 0
+        ), 0) as treasury_refund
+      from return_documents rd
+      inner join sales s
+        on s.id = rd.invoice_id and s.tenant_id = rd.tenant_id
+      inner join van_sales_trips vt
+        on vt.id = nullif(to_jsonb(s)->>'van_trip_id', '')::bigint
+       and vt.tenant_id = s.tenant_id
+      where rd.tenant_id = ${tenantId}
+        and rd.return_type = 'sale'
+        and rd.settlement_mode = 'refund'
+        and (${scope.tripId ?? null}::bigint is null or vt.id = ${scope.tripId ?? null})
+        and (${scope.repId ?? null}::bigint is null
+          or (nullif(to_jsonb(s)->>'delivery_rep_id', '')::bigint = ${scope.repId ?? null}
+              and vt.status <> 'settled'))
+      order by rd.created_at asc, rd.id asc`.execute(queryable);
+    const rows: Array<{ id: number; createdAt: Date | string; cashAmount: number }> = [];
+    for (const row of result.rows || []) {
+      const parsed: unknown =
+        typeof row.refund_allocations === 'string' ? JSON.parse(row.refund_allocations) : row.refund_allocations;
+      if (!Array.isArray(parsed)) continue;
+      const cashAllocated = parsed
+        .filter((entry: any) => entry && entry.tender === 'cash')
+        .reduce((sum: number, entry: any) => sum + Number(entry.amount || 0), 0);
+      const custodyPart = roundMoney(Math.max(0, cashAllocated - Number(row.treasury_refund || 0)), bookDigits);
+      if (custodyPart > 0) {
+        rows.push({ id: Number(row.id), createdAt: row.created_at, cashAmount: custodyPart });
+      }
+    }
+    return rows;
+  } catch {
+    return [];
+  }
 }
 
 @Injectable()
@@ -107,6 +186,7 @@ export class SettlementHelpersService {
         }
       }
     }
+    const ordinaryCustodyRefunds = await loadOrdinaryCustodyRefundRows(queryable, tenantId, { tripId }, bookDigits);
     const [payments, refunds, expenses] = await Promise.all([
       queryable
         .selectFrom('customer_payments')
@@ -183,6 +263,9 @@ export class SettlementHelpersService {
         createdAt: r.created_at as Date | string,
         cashAmount: Number(r.total_amount || 0),
       });
+    }
+    for (const r of ordinaryCustodyRefunds) {
+      rows.push({ kind: 'refund', id: r.id, createdAt: r.createdAt, cashAmount: r.cashAmount });
     }
     for (const e of expenses as Array<Record<string, unknown>>) {
       const amt = Number(e.amount || 0);

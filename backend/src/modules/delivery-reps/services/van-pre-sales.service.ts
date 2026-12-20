@@ -26,6 +26,7 @@ import { PreSalesOrderLifecycleSlice } from './van-pre-sales/pre-sales-order-lif
 import { ConsolidatePreSalesOrdersSlice } from './van-pre-sales/consolidate-pre-sales-orders';
 import { ConvertPreSalesOrderSlice } from './van-pre-sales/convert-pre-sales-order';
 import { DeliverPreSalesOrderSlice } from './van-pre-sales/deliver-pre-sales-order';
+import { assertVanFeatureEnabled } from './van-feature-lock.helper';
 
 export type { PreSalesCatalogItem, CreatePreSalesOrderDto } from './van-pre-sales/van-pre-sales-types';
 
@@ -123,6 +124,7 @@ export class VanPreSalesService {
     accountId: string,
     payload: CreatePreSalesOrderDto,
   ): Promise<CreatePreSalesOrderResult> {
+    await assertVanFeatureEnabled(this.anyDb, tenantId, 'preSales');
     return this.s2.createPreSalesOrder(repId, tenantId, accountId, payload);
   }
 
@@ -140,6 +142,7 @@ export class VanPreSalesService {
     tenantId: string,
     accountId: string,
   ): Promise<ApprovePreSalesOrderResult> {
+    await assertVanFeatureEnabled(this.anyDb, tenantId, 'preSales');
     return this.s4.approvePreSalesOrder(orderId, supervisorUserId, tenantId, accountId);
   }
 
@@ -150,6 +153,8 @@ export class VanPreSalesService {
     accountId: string,
     reason?: string,
   ): Promise<RejectPreSalesOrderResult> {
+    // Rejecting a legacy order stays allowed while Pre-Sales is
+    // locked: it is cleanup, never a new booking or delivery.
     return this.s4.rejectPreSalesOrder(orderId, supervisorUserId, tenantId, accountId, reason);
   }
 
@@ -159,6 +164,7 @@ export class VanPreSalesService {
     supervisorUserId: number,
     payload: ConsolidatePreSalesOrdersPayload,
   ): Promise<ConsolidatePreSalesOrdersResult> {
+    await assertVanFeatureEnabled(this.anyDb, tenantId, 'preSales');
     return this.s5.consolidatePreSalesOrdersToRequisition(tenantId, accountId, supervisorUserId, payload);
   }
 
@@ -177,6 +183,7 @@ export class VanPreSalesService {
     orderId: number,
     payload: DeliverPreSalesOrderPayload,
   ): Promise<DeliverPreSalesOrderResult> {
+    await assertVanFeatureEnabled(this.anyDb, tenantId, 'preSales');
     return this.s7.deliverPreSalesOrder(repId, tenantId, accountId, orderId, payload);
   }
 
@@ -185,6 +192,7 @@ export class VanPreSalesService {
     auth: AuthContext,
     payload?: ConvertPreSalesOrderPayload,
   ): Promise<ConvertPreSalesOrderResult> {
+    await assertVanFeatureEnabled(this.anyDb, String(auth.tenantId || ''), 'preSales');
     return this.s6.convertPreSalesOrderToInvoice(orderId, auth, payload);
   }
 }

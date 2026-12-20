@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { TFunction } from 'i18next';
 import { CreditCardIcon } from '@/shared/components/icons/AppIcons';
-import { roundMoney } from '../../utils/van-money.utils';
+import { applyVanTax, roundMoney } from '../../utils/van-money.utils';
 
 export interface VanCheckoutPaymentBodyProps {
   paymentMethod: 'cash' | 'credit' | 'card' | 'instapay' | 'vodafone_cash';
@@ -25,6 +25,10 @@ export interface VanCheckoutPaymentBodyProps {
   hasCustomer: boolean;
   customer?: { id: number; name: string; phone?: string; balance: number; creditLimit?: number; customerCode?: string; route?: string } | null;
   customerBalanceAfter: number;
+  taxRate?: number;
+  taxMode?: 'inclusive' | 'exclusive';
+  taxAmount?: number;
+  dueTotal?: number;
 }
 
 export function VanCheckoutPaymentBody({
@@ -49,6 +53,10 @@ export function VanCheckoutPaymentBody({
   hasCustomer,
   customer,
   customerBalanceAfter,
+  taxRate = 0,
+  taxMode = 'exclusive',
+  taxAmount = 0,
+  dueTotal,
 }: VanCheckoutPaymentBodyProps) {
   return (
     <>
@@ -64,6 +72,19 @@ export function VanCheckoutPaymentBody({
           gap: '8px',
         }}
       >
+        {/* Tenant tax line: the due the rep charges is tax-inclusive
+            (INV-VAN-TAX-CASH-PAID-TOTAL) — exclusive tax sits on top of
+            the net, inclusive tax is already inside the shelf price. */}
+        {taxRate > 0 && (
+          <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '6px', padding: '6px 10px', fontSize: '11.5px', color: '#92400e', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span>ضريبة ({taxRate}% {taxMode === 'inclusive' ? 'شاملة في السعر' : 'تضاف على الصافي'}):</span>
+            <strong style={{ fontSize: '12px' }}>
+              {taxAmount.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s38', "ج.م")}
+              {dueTotal != null ? ` — الإجمالي المستحق: ${dueTotal.toFixed(2)}` : ''}
+            </strong>
+          </div>
+        )}
+
         {/* 1. CASH / SMART SPLIT PAYMENT MODE */}
         {paymentMethod === 'cash' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -222,7 +243,7 @@ export function VanCheckoutPaymentBody({
                       const afterRep = Math.max(0, roundMoney(cartTotal - val));
                       const sysDisc = systemCashDiscountPercent > 0 ? roundMoney(afterRep * (systemCashDiscountPercent / 100)) : 0;
                       const net = Math.max(0, roundMoney(afterRep - (sysDisc > 0 && sysDisc < afterRep ? sysDisc : 0)));
-                      setCashInput(net.toFixed(2));
+                      setCashInput(applyVanTax(net, taxRate, taxMode).total.toFixed(2));
                     }}
                     placeholder="0.00"
                     style={{
@@ -247,7 +268,7 @@ export function VanCheckoutPaymentBody({
                           const afterRep = Math.max(0, roundMoney(cartTotal - discountVal));
                           const sysDisc = systemCashDiscountPercent > 0 ? roundMoney(afterRep * (systemCashDiscountPercent / 100)) : 0;
                           const net = Math.max(0, roundMoney(afterRep - (sysDisc > 0 && sysDisc < afterRep ? sysDisc : 0)));
-                          setCashInput(net.toFixed(2));
+                          setCashInput(applyVanTax(net, taxRate, taxMode).total.toFixed(2));
                         }}
                         style={{
                           padding: '2px 6px',
@@ -271,7 +292,7 @@ export function VanCheckoutPaymentBody({
                       setShowCashDiscount(false);
                       const sysDisc = systemCashDiscountPercent > 0 ? roundMoney(cartTotal * (systemCashDiscountPercent / 100)) : 0;
                       const net = Math.max(0, roundMoney(cartTotal - (sysDisc > 0 && sysDisc < cartTotal ? sysDisc : 0)));
-                      setCashInput(net.toFixed(2));
+                      setCashInput(applyVanTax(net, taxRate, taxMode).total.toFixed(2));
                     }}
                     style={{
                       background: 'none',
@@ -323,7 +344,7 @@ export function VanCheckoutPaymentBody({
                 {t('delivery_reps.van_sale_checkout_modal.s51', "الدفع عبر البطاقة البنكية / ماكينة الدفع")}
               </div>
               <div style={{ fontSize: '10.5px', color: '#0284c7' }}>
-                {t('delivery_reps.van_sale_checkout_modal.s52', "تسجيل الفاتورة كدفع إلكتروني بقيمة")} {cartTotal.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s53', "ج.م")}
+                {t('delivery_reps.van_sale_checkout_modal.s52', "تسجيل الفاتورة كدفع إلكتروني بقيمة")} {(dueTotal ?? cartTotal).toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s53', "ج.م")}
               </div>
             </div>
           </div>

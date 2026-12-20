@@ -97,16 +97,73 @@ namespace ZsEtaSigner
             }
         }
 
+        // Trusted origins only, mirroring server.js: loopback/LAN app origins
+        // plus the explicit ZS_ETA_ALLOWED_ORIGINS allowlist. A wildcard CORS
+        // on a signing bridge would let any website drive the USB token.
+        private static bool IsTrustedOrigin(string origin)
+        {
+            if (string.IsNullOrEmpty(origin)) return true; // native/local clients send no Origin
+            foreach (string trusted in (Environment.GetEnvironmentVariable("ZS_ETA_ALLOWED_ORIGINS") ?? "").Split(','))
+            {
+                if (!string.IsNullOrWhiteSpace(trusted) &&
+                    string.Equals(origin, trusted.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            Uri uri;
+            if (!Uri.TryCreate(origin, UriKind.Absolute, out uri)) return false;
+            if (uri.Scheme == "file") return true;
+            string host = uri.Host.ToLowerInvariant();
+            if (host == "localhost" || host == "127.0.0.1" || host.EndsWith(".local")) return true;
+            System.Net.IPAddress ip;
+            if (!System.Net.IPAddress.TryParse(host, out ip)) return false;
+            byte[] b = ip.GetAddressBytes();
+            if (b.Length != 4) return false;
+            return (b[0] == 192 && b[1] == 168)
+                || b[0] == 10
+                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31);
+        }
+
+        private static void SetCorsHeaders(HttpListenerContext context)
+        {
+            HttpListenerResponse response = context.Response;
+            string origin = context.Request.Headers["Origin"];
+            if (!string.IsNullOrEmpty(origin) && IsTrustedOrigin(origin))
+            {
+                response.Headers.Add("Access-Control-Allow-Origin", origin);
+                response.Headers.Add("Vary", "Origin");
+            }
+            response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+            response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept, X-Requested-With, X-ZS-Pairing-Token");
+            response.Headers.Add("Access-Control-Max-Age", "86400");
+        }
+
+        // Pairing token: when ZS_ETA_PAIRING_TOKEN is set, signing requires it.
+        private static bool PairingOk(HttpListenerRequest request)
+        {
+            string expected = Environment.GetEnvironmentVariable("ZS_ETA_PAIRING_TOKEN") ?? "";
+            if (expected.Length == 0) return true;
+            string provided = request.Headers["X-ZS-Pairing-Token"] ?? "";
+            if (provided.Length != expected.Length) return false;
+            int diff = 0;
+            for (int i = 0; i < expected.Length; i++) diff |= provided[i] ^ expected[i];
+            return diff == 0;
+        }
+
         private static void ProcessRequest(HttpListenerContext context)
         {
             HttpListenerRequest request = context.Request;
             HttpListenerResponse response = context.Response;
 
-            // Global CORS headers
-            response.Headers.Add("Access-Control-Allow-Origin", "*");
-            response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-            response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept, X-Requested-With");
-            response.Headers.Add("Access-Control-Max-Age", "86400");
+            SetCorsHeaders(context);
+            if (!IsTrustedOrigin(request.Headers["Origin"]))
+            {
+                SendJsonResponse(response, 403, new Dictionary<string, object>
+                {
+                    { "status", "error" },
+                    { "message", "Untrusted origin" }
+                });
+                return;
+            }
 
             if (request.HttpMethod.ToUpperInvariant() == "OPTIONS")
             {
@@ -130,6 +187,15 @@ namespace ZsEtaSigner
                 }
                 else if (request.HttpMethod.ToUpperInvariant() == "POST" && path == "/sign")
                 {
+                    if (!PairingOk(request))
+                    {
+                        SendJsonResponse(response, 401, new Dictionary<string, object>
+                        {
+                            { "status", "error" },
+                            { "message", "Pairing token required" }
+                        });
+                        return;
+                    }
                     HandleSign(request, response);
                 }
                 else

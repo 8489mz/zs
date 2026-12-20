@@ -132,6 +132,7 @@ export const vanDriverCoreApi = {
     transferReceiptUrl?: string;
     supervisorOverridePin?: string;
     notes?: string;
+    clientTxId?: string;
     gpsLat?: number;
     gpsLng?: number;
     // INV-VAN-OFFLINE-TIMESTAMPS: the instant the collection was made
@@ -233,6 +234,7 @@ export const vanDriverCoreApi = {
     refundMethod?: 'credit' | 'cash';
     items: { productId: number; qty: number; unitPrice: number; saleItemId?: number }[];
     notes?: string;
+    clientTxId?: string;
     // INV-VAN-OFFLINE-TIMESTAMPS: the instant the return was made
     // offline (outbox createdAt, ISO with offset).
     offlineCreatedAt?: string;
@@ -248,6 +250,7 @@ export const vanDriverCoreApi = {
     sourceWarehouseId?: number;
     items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
     notes?: string;
+    clientTxId?: string;
   }): Promise<{ ok: boolean; docNo: string; requisitionId: number }> => {
     return http('/api/driver-portal/van-sales/requisitions', {
       method: 'POST',

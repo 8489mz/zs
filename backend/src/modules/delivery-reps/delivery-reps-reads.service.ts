@@ -29,6 +29,7 @@ import { getBusinessDayBounds } from '../reports/helpers/reports-range.helper';
 // day buckets — the only difference from computeTripDayBuckets is
 // the row source: all the rep's trips instead of one).
 import { bucketTripCashByDay, cashPortionOfSale, type DayBucket } from './van-settlement-split.engine';
+import { loadOrdinaryCustodyRefundRows } from './services/van-trip-lifecycle/settlement-helpers.service';
 
 export interface DeliveryRepsReadsDeps {
   db: Kysely<Database>;
@@ -717,6 +718,11 @@ export class DeliveryRepsReadsService {
         createdAt: r.created_at as Date | string,
         cashAmount: Number(r.total_amount || 0),
       });
+    }
+    // Ordinary custody-sourced cash refunds reduce the due the
+    // same way approved field refunds do (see the shared loader).
+    for (const r of await loadOrdinaryCustodyRefundRows(this.db, tenantId, { repId }, bookDigits)) {
+      dueRows.push({ kind: 'refund', id: r.id, createdAt: r.createdAt, cashAmount: r.cashAmount });
     }
     for (const e of dueExpenses as Array<Record<string, unknown>>) {
       const amt = Number(e.amount || 0);

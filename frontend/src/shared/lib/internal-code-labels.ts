@@ -54,6 +54,7 @@ export const INTERNAL_CODE_LABELS: Record<string, InternalCodeLabel> = {
   contracting_subcontractor_payment: { ar: 'دفع مقاول باطن', en: 'Subcontractor Payment' },
   customer_installment_interest: { ar: 'فائدة تقسيط عميل', en: 'Customer Installment Interest' },
   customer_opening_balance: { ar: 'رصيد افتتاحي عميل', en: 'Customer Opening Balance' },
+  customer_opening_store_credit: { ar: 'رصيد افتتاحي دائن عميل', en: 'Customer Opening Store Credit' },
   customer_payment: { ar: 'تحصيل عميل', en: 'Customer Payment' },
   customer_payment_reversal: { ar: 'عكس تحصيل عميل', en: 'Customer Payment Reversal' },
   customer_return: { ar: 'مرتجع مبيعات', en: 'Customer Return' },

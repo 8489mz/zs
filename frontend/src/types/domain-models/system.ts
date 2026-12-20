@@ -231,6 +231,10 @@ export interface AppSettings {
   printDeliveryRepOnReceipt?: boolean;
   vanSettlementRequireSupervisorPin?: boolean;
   vanSettlementBlindMode?: boolean;
+  // Week-1 van feature lock: default off, admin enables explicitly.
+  vanPreSalesEnabled?: boolean;
+  vanBogoEnabled?: boolean;
+  vanAutoCommissionEnabled?: boolean;
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the ONE tenant-level rep discount
   // cap % (default 5, applies to all reps). The zod form schema and the backend
   // settings round-trip already carry this key; the response type was the only

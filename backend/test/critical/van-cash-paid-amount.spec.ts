@@ -14,8 +14,9 @@
  * server-side, in the sale transaction, against the server-computed
  * amount — never trusted, never ignored:
  * - cash: paidAmount must be present and finite, at least 0, and
- *   equal to the net cash due — the pre-tax total after the rep
- *   invoice discount and the system cash discount — within the
+ *   equal to the final cash due — the tax-inclusive total after
+ *   the rep invoice discount, the system cash discount and
+ *   tenant tax — within the
  *   codebase's 0.05 money-equality band (the same band the price
  *   integrity guard and the overdue gate use). A missing declaration
  *   is refused, a negative one is refused, and any other value
@@ -34,13 +35,12 @@
  *   cross-field rule, including direct service callers and the
  *   offline sync replay, which passes through this same path.
  *
- * WHY PRE-TAX: the driver checkout never sends tax — there is no tax
- * line in the checkout flow — so the declaration it sends is the
- * pre-tax net due. The tax block below the split still tops cashPaid
- * up to the tax-inclusive total (pre-existing behaviour, unchanged):
- * on a tax-enabled tenant the rep's custody at settlement includes
- * the tax. Comparing against the tax-inclusive total would refuse
- * every cash sale on such a tenant.
+ * WHY TAX-INCLUSIVE: tax is resolved before the payment split, so
+ * the declaration is the total the customer actually pays. The old
+ * pre-tax comparison plus the cashPaid top-up to the tax-inclusive
+ * total invented custody cash the rep never collected and charged
+ * him a phantom shortage of exactly the tax at settlement; the
+ * checkout must now charge and declare the tax-inclusive total.
  *
  * HARNESS: the real VanSalesService + the real
  * AccountingPostingService on PGlite, following the tax-optional
@@ -547,8 +547,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // 11. Tax 15%: the declaration is the PRE-TAX net due (100), the
-  // stored total is tax-inclusive (115), and the sale succeeds.
+  // 11. Tax 15%: the declaration is the tax-inclusive total (115)
+  // the customer actually pays, and the sale succeeds with
+  // cashPaid exactly the amount paid — no top-up.
   {
     const { pg, db } = await makeDb();
     try {
@@ -559,7 +560,7 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
-        paidAmount: 100,
+        paidAmount: 115,
         items: [{ productId: 101, qty: 1 }],
       });
       assert.equal(res.total, 115);
