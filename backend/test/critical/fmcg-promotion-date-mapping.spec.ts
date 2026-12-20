@@ -75,6 +75,8 @@ async function setup() {
   );
 
   await db.insertInto('settings').values({ tenant_id: TENANT, key: 'currency', value: '"EGP"' }).execute();
+  // Week-1 BOGO lock: free-bonus promos evaluate only when explicitly enabled.
+  await db.insertInto('settings').values({ tenant_id: TENANT, key: 'vanBogoEnabled', value: 'true' }).execute();
   await db
     .insertInto('currency_exchange_rates')
     .values({ tenant_id: TENANT, currency_code: 'EGP', exchange_rate: 1, is_base: true })

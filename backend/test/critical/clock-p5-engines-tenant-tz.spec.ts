@@ -233,6 +233,8 @@ async function main(): Promise<void> {
       );
       await db.insertInto('settings').values({ tenant_id: 't-kw', key: 'currency', value: '"EGP"' }).execute();
       await db.insertInto('settings').values({ tenant_id: 't-kw', key: 'timezone', value: 'Asia/Kuwait' }).execute();
+      // Week-1 BOGO lock: free-bonus promos evaluate only when explicitly enabled.
+      await db.insertInto('settings').values({ tenant_id: 't-kw', key: 'vanBogoEnabled', value: 'true' }).execute();
       await db
         .insertInto('currency_exchange_rates')
         .values({
