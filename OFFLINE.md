@@ -1,151 +1,41 @@
-# دستور وخارطة طريق العمل بدون إنترنت للمنظومة (Z-Systems Universal Offline Architecture)
+# Offline truth (2026-12-20)
 
-> 🔴 **دستور معماري حاكم:**
-> هذا الملف هو المرجع الأساسي الشامل لكافة العمليات الميدانية والمحطات التشغيلية التي تتطلب دعم العمل بدون إنترنت (**Offline-First**) في منظومة Z-Systems ERP. يحدد هذا الملف الحدود الفاصلة بدقة بين ما **يجب** أن يعمل أوفلاين، وما **يحظر** تشغيله أوفلاين لحماية النزاهة المالية والمحاسبية.
+This page describes what actually works offline today. It is not a roadmap
+and it closes no module: every enabled module stays enabled.
 
----
+## Desktop / local install (Electron, SELF_CONTAINED)
 
-## 1. الفلسفة المعمارية: ما يعمل أوفلاين وما يحظر تشغيله أوفلاين
+The desktop install runs the full backend against a local PostgreSQL
+database on the same machine (or the shop LAN). Because the database is
+local, **every enabled module works offline by construction** — POS,
+inventory, maintenance, accounting, HR and the rest — with no browser
+outbox involved. Internet is needed only for updates, cloud backup,
+license activation/refresh and external integrations (ETA/ZATCA,
+WhatsApp, AI providers).
 
-### أ. ما يحظر تشغيله أوفلاين (Strict Online Authoritative Core)
-1. **القيود المحاسبية المركزية ودفاتر اليومية (General Ledger & Double-Entry Ledgers):**
-   - حركات القيود المزدوجة الدائنة والمدينة وحسابات الأستاذ العام والتسويات البنكية يجب أن تظل خاضعة حصرياً لسيرفر أوراكل المركزي لضمان توازن ميزان المراجعة ومنع أي تلاعب أو تكرار.
-2. **اعتمادات الشراء وسلسلة الموافقات (Multi-Tier Purchase Approvals):**
-   - اعتمادات أوامر الشراء والميزانيات الكبرى تتطلب فحص الحدود الرقابية وصلاحيات المديرين لحظياً.
-3. **إدارة الصلاحيات والمستخدمين والمنشآت (Tenants & Roles Administration):**
-   - الصلاحيات والأمان وتهيئة النظام المركزية لا تُدار إلا عبر الاتصال المشفر المباشر بالسيرفر.
+## Cloud SaaS (CLOUD_SAAS / browser)
 
-### ب. ما يجب أن يعمل أوفلاين (Field & Workstation Operational Edge)
-كافة الأنشطة التي تتصل بالواقع الميداني، والتحرك الحر، ومحطات العمل المعرضة لانقطاع الإنترنت أو ضعف شبكات المحمول (الخرسانات، البدرومات، هناجر المستودعات، الطرق، التوصيل، نقاط البيع).
+In the cloud deployment the browser offline outbox/sync is deliberately
+scoped to the two surfaces that must survive a network drop mid-shift:
 
----
+- **POS / cashier** — sales queue locally and sync when the connection
+  returns.
+- **Van rep street screen** — field sales and collections queue with a
+  stable client transaction id and sync later; field returns and load
+  requests are online-only in week 1 and say so explicitly instead of
+  queueing.
 
-## 2. مصفوفة الحصر الشامل للموديولات الميدانية (Offline Capability Matrix)
+Management and ERP modules in the cloud (contracting, maritime,
+manufacturing, maintenance, inventory administration, accounting
+reports) run online against the cloud server. That is the intended
+cloud shape, not a missing feature: the same modules run fully offline
+in the desktop install above.
 
-| # | الموديول / البوابة | الشاشة / المسار | طبيعة العمل الميداني وسبب انقطاع الشبكة | الوظائف المطلوبة أوفلاين (Offline Scope) | الوضع الحالي | الأولوية |
-|---|---|---|---|---|:---:|:---:|
-| 1 | **مبيعات وتوزيع الفان الميداني** | `/van-sales` | سيارات الفان تجوب القرى والمناطق النائية ومحلات البقالة في أزقة ومناطق ضعيفة التغطية | - تسجيل الدخول بـ PIN<br>- البيع من مخزون السيارة وطباعة الفواتير<br>- التحصيل النقدي والآجل<br>- المرتجعات الميدانية<br>- طلبات أذونات التحميل من المستودع | **100%** (مكتمل) | تم الإنجاز |
-| 2 | **نقاط البيع ومحطات الكاشير** | `/pos` | محطات التجزئة والمطاعم؛ انقطاع راوتر المتجر أو كابل النت لا يجوز أن يوقف البيع للجمهور | - مسح الباركود والبيع السريع<br>- دعم قوائم الأسعار والعروض<br>- طباعة الإيصالات الحرارية وحفظ الطابور<br>- فتح درج النقدية ومتابعة الوردية | **85%** (قيد العمل) | مرحلة 1 |
-| 3 | **بوابة مندوب التوصيل (الدليفري)** | `/driver` | السائق يصعد مصاعد العمارات، ويدخل جراجات وبدرومات لتسليم الطلبات للعملاء | - عرض تفاصيل طلبات اليوم والعناوين والهواتف<br>- تحديث حالة الطلب إلى "تم التوصيل"<br>- تسجيل تحصيل الكاش (COD)<br>- توقيع العميل وملاحظات التسليم | **35%** (موجود جزئياً) | **عاجل جداً** (مرحلة 1) |
-| 4 | **المقاولات والمشاريع الإنشائية** | `/contracting/site` | مهندسو ومشرفو المواقع في الصحراء، الأنفاق، الكباري، الأساسات، والمباني تحت الإنشاء | - تصفح مقايسة المشروع (BOQ/SOV)<br>- دفتر الحصر ونسب الإنجاز الميداني<br>- استلام وتشوين مواد الموقع (MOS)<br>- يوميات الموقع (العمالة، المعدات، الطقس)<br>- التقاط وتوثيق صور الأعمال الميدانية | **0%** (مطلوب بناؤه) | **عاجل جداً** (مرحلة 1) |
-| 5 | **الجرد المخزني والباركود بالمستودعات** | `/inventory/audit` | المستودعات الكبرى والهناجر المعدنية وثلاجات الحفظ تنعدم فيها إشارات 4G والـ WiFi | - تحميل كتالوج أصناف المستودع مسبقاً<br>- مسح الباركود بكاميرا الهاتف أو القارئ<br>- العد الفعلي المستمر للكميات<br>- الجرد الأعمى (Blind Count)<br>- ترحيل فروقات الجرد فور الخروج للنت | **0%** (مطلوب بناؤه) | مرحلة 2 |
-| 6 | **بصمة الحضور والانصراف الميدانية** | `/punch` | فنيو الصيانة الخارجية، عمال المشاريع، وحراس الأمن في مواقع نائية بلا تغطية شبكة | - تسجيل بصمة الحضور والانصراف<br>- التقاط إحداثيات GPS والصورة الشخصية محلياً<br>- حماية توقيت الهاتف من التلاعب<br>- المزامنة التلقائية فور التقاط أي شبكة | **10%** (واجهة فقط) | مرحلة 2 |
-| 7 | **الصيانة الفنية وإصلاح الأعطال** | `/maintenance/field` | الفنيون يصلحون مصاعد، مولدات، ومعدات تكييف مركزية في غرف صيانة معزولة تحت الأرض | - تصفح تذاكر الصيانة المسندة للفني<br>- شطب خطوات قائمة الفحص (Checklist)<br>- تسجيل قطع الغيار المستهلكة من عهدة الفني<br>- توقيع العميل وصور ما قبل وبعد الإصلاح | **0%** (مطلوب بناؤه) | مرحلة 3 |
-| 8 | **صالة الإنتاج والتصنيع** | `/manufacturing/floor` | صالات المصانع (هياكل معدنية وموجات كهرومغناطيسية من الآلات تعيق إشارة الشبكة) | - استعراض أوامر الشغل المخصصة للوردية<br>- تسجيل بدء وإنهاء مراحل محطات العمل<br>- تسجيل الوحدات السليمة والوحدات التالفة (Scrap)<br>- تسجيل ساعات توقف الماكينات (Downtime) | **0%** (مطلوب بناؤه) | مرحلة 3 |
-| 9 | **الشحن والتخليص اللوجستي بالموانئ** | `/maritime-freight/port` | مندوبو التخليص والموانئ يتحركون بين ساحات الحاويات الحديدية المعزولة تماماً | - تسجيل أرقام السيل (Seal Numbers)<br>- فحص سلامة الحاويات وتوثيق الأضرار بالصور<br>- تسجيل أذونات الإفراج الجمركي الميدانية | **0%** (مطلوب بناؤه) | مرحلة 3 |
-| 10 | **شاشة المالك اللحظية (المتابعة الحية)** | `/owner-companion` | رجل الأعمال يسافر بالطائرة أو يتحرك في مناطق بلا شبكة ويريد مراجعة أرقام شركته | - تخزين لقطة ذكية شاملة لمبيعات وأرباح اليوم<br>- كشف حساب الخزينة والمتحصلات<br>- تنبيهات الرصيد والديون<br>- الفتح الفوري بعبارة: "آخر تحديث قبل ساعة" | **20%** (كاش واجهة فقط) | مرحلة 2 |
+## Rules that hold in both shapes
 
----
-
-## 3. التشريح الفني التفصيلي للموديولات المستهدفة
-
-### أولاً: موديول المقاولات الميداني (Contracting Field App)
-
-#### 1. السيناريو التشغيلي الواقعي:
-- المهندس "أحمد" في مشروع كوبري أو تجمع سكني جديد بالصحراء. لا توجد شبكة نهائياً.
-- الشاحنات تفرغ حديد تسليح وأسمنت في الموقع، وفرق المقاولين تنفذ أعمال نجارة مسلحة وحدادة وصب خرسانة.
-- يحتاج المهندس إلى:
-  - فتح مقايسة المشروع على هاتفه للتأكد من مواصفات صب الخرسانة وحديد التسليح لكل بند.
-  - إدخال حصر الكميات اليومي المنفذ (مثال: صب 140 م³ خرسانة مسلحة للأعمدة في بند رقم `C-04`).
-  - التقاط 3 صور لصب الخرسانة واختبار الهبوط (Slump test) وإرفاقها مع التقرير.
-  - استلام 40 طن حديد تسليح واردة من المورد "عز الدخيلة"، وتصوير البوليصة وتأكيد التشوين في الموقع (Material on Site - MOS).
-
-#### 2. الجداول المحلية في IndexedDB:
-- `contracting_projects`: بيانات المشاريع النشطة التي يشرف عليها المهندس.
-- `contracting_boq_items`: بنود المقايسة، المواصفات الفنية، والكمية التعاقدية والتراكمية السابقة.
-- `contracting_site_logs`: يوميات الموقع (العمالة، المعدات، الطقس).
-- `contracting_measurements_outbox`: حصر الكميات المنفذة اليومية المرفقة بالصور.
-- `contracting_materials_outbox`: أذونات استلام وتشوين المواد بالموقع.
-
-#### 3. آلية المزامنة:
-- عند عودة المهندس إلى كرفان المشروع أو التقاط إشارة 4G، يرسل التطبيق حزم القياسات وأذونات التوريد دفعة واحدة إلى خادم السيرفر.
-- تترجم هذه القياسات تلقائياً في السيرفر إلى مستخلصات مقاولي الباطن (Subcontractor IPCs) والمستخلصات الختامية للمالك.
-
----
-
-### ثانياً: بوابة مندوب التوصيل السريع (Delivery Driver Portal)
-
-#### 1. السيناريو التشغيلي الواقعي:
-- المندوب يستلم 12 طلباً صباحاً من المتجر أو المطعم.
-- يصل إلى برج سكني ويدخل المصعد أو البدروم لتسليم الطلب رقم `#ORD-1092` للعميل. الشبكة تختفي تماماً (No Service).
-- يجب ألا يتعطل المندوب أو يعتذر للعميل؛ فيفتح التطبيق ويظهر له تفاصيل الطلب والمبلغ المطلوب تحصيله (`340 ج.م`).
-- يسلم الطلب، ويضغط على زر "تم التسليم وتحصيل المبلغ نقداً"، ويأخذ توقيع العميل السريع على الشاشة.
-- يطبع إيصال تسليم من الطابعة المحمولة أو يعطي العميل إشعار التسليم.
-- بمجرد خروجه من البرج وعودة الشبكة، تُحدث حالة الطلب في شاشة الكاشير إلى "تم التسليم" ويُسجل الإيراد في عهدة المندوب.
-
-#### 2. الجداول المحلية في IndexedDB:
-- `driver_assigned_orders`: الطلبات المسندة للمندوب بكل تفاصيلها (العميل، العنوان، الأصناف، الإجمالي).
-- `driver_settlements_outbox`: حركات تسليم الطلبات وتحصيل المبالغ النقدية المعلقة.
-
----
-
-### ثالثاً: بصمة الحضور والانصراف الميدانية (Mobile Attendance Punch)
-
-#### 1. السيناريو التشغيلي الواقعي:
-- فني صيانة أو عامل بناء يبدأ مناوبته في موقع معزول في تمام الساعة 8:00 صباحاً.
-- يفتح هاتفه ويضغط "تسجيل حضور".
-- التطبيق يلتقط:
-  - التوقيت المحلي للهاتف مع فحص عدم التلاعب بالوقت (`device_time`).
-  - إحداثيات الـ GPS الميدانية الدقيقة (خط الطول ودائرة العرض ونسبة الدقة بالأمتار).
-  - صورة شخصية (Selfie) حية للتحقق من هوية الموظف.
-- تظهر رسالة خضراء فورية: *"تم تسجيل الحضور محلياً بنجاح (الساعة 08:02 ص)"*.
-- فور اتصال الهاتف بالإنترنت في أي وقت من اليوم، تُرفع البصمة مباشرة لسيرفر الـ HR وتُسجل كحضور رسمي دون أي غياب ظالم للموظف.
-
----
-
-### رابعاً: الجرد المخزني الباركودي بالمستودعات (Warehouse Stocktaking)
-
-#### 1. السيناريو التشغيلي الواقعي:
-- لجنة الجرد المالي والمخزني تدخل هناجر المستودع المركزي الكبرى أو ثلاجات الحفظ لحصر 5000 صنف.
-- الجدران المعدنية العازلة تمنع وصول أي شبكة 4G أو إشارة WiFi داخل الهنجر.
-- يفتح أمين المستودع شاشة "بدء الجرد الدوري".
-- التطبيق يقوم بمسح الباركودات بكاميرا الهاتف أو قارئ ليزر خارجي بدون توقف، مع عرض اسم الصنف وسعره وباركوده على الفور.
-- يدخل أمين الجرد الكميات الفعلية الموجودة على كل رف وطبلية.
-- عند الانتهاء والخروج من المستودع، يضغط "ترحيل ومطابقة الجرد"، فيقارن السيرفر بين الأرقام المحسوبة والفعلية ويصدر محضر العجز والزيادة المخزني آلياً.
-
----
-
-## 4. القواعد المعمارية الثابتة للأوفلاين (The 5 Inviolable Offline Invariants)
-
-1. **الترقيم التسلسلي المحلي الفريد (Local Collision-Proof Numbering):**
-   - كافة الوثائق التي يتم إنشاؤها أوفلاين تُعطى ترقيماً قياسياً فورياً:
-     `PREFIX-YYMMDD-OFF-XXXX` (مثال: `VAN-260929-OFF-0012`، `REQ-260929-OFF-0005`، `CNT-260929-OFF-0001`).
-   - هذا يمنع أي تضارب نهائياً عند رفع العمليات إلى قاعدة بيانات السيرفر المركزي.
-2. **مفتاح منع تكرار العمليات (Idempotency Key):**
-   - كل حركة تنشأ أوفلاين تُولد معرّفاً عالمياً فريداً `clientTxId: crypto.randomUUID()`.
-   - السيرفر يرفض معالجة نفس المعرّف أكثر من مرة واحدة حتى لو أرسله المتصفح عدة مرات عند تذبذب الشبكة.
-3. **صندوق الحفظ والترحيل المنفصل (Isolated Outbox Pattern):**
-   - العمليات غير المتزامنة تُحفظ في جدول مستقل `outbox` بحالة `pending`.
-   - لا يتم حذف أي حركة من الذاكرة المحلية إلا بعد استلام رد رسمي من السيرفر بنجاح الحفظ وتأكيد رقم الوثيقة السحابي.
-4. **المسار السريع الفوري (Zero-Delay Hydration):**
-   - التطبيق عند فتحه بدون إنترنت لا يجوز أن يظهر شاشات تحميل تدور في فراغ لأكثر من 5 أجزاء من الألف من الثانية (`<5ms`)، ويعتمد فوراً على الجلسة والكتالوج المخزنين محلياً.
-5. **المزامنة الصامتة في الخلفية (Silent Non-Blocking Sync):**
-   - تتم المزامنة في الخلفية عبر أحداث المتصفح (`window.addEventListener('online')`) بدون مقاطعة عمل المستخدم أو تعطيل شاشته الميدانية.
-
----
-
-## 5. خطة التنفيذ المرحلية (Execution Roadmap)
-
-- [x] **المرحلة 0 (مكتملة):** مبيعات وتوزيع الفان الميداني الكامل (`/van-sales`) + معالجة كاش PWA + حماية الدروب داون في الموبايل.
-- [ ] **المرحلة 1 (الأولوية العاجلة):**
-  - ترقية بوابة مندوب التوصيل السريع (`/driver`) لتعمل بـ IndexedDB بالكامل.
-  - بناء شاشة مهندس ومقاولات الموقع الميدانية الأوفلاين (`/contracting/site`).
-- [ ] **المرحلة 2:**
-  - بناء موديول الجرد المخزني الباركودي بالمستودعات (`/inventory/audit`).
-  - تفعيل بصمة الحضور والانصراف الميدانية أوفلاين (`/punch`).
-  - كاش شاشة المالك اللحظية (`/owner-companion`).
-- [ ] **المرحلة 3:**
-  - الصيانة الميدانية وتذاكر الأعطال (`/maintenance`).
-  - صالة التصنيع وأوامر الشغل (`/manufacturing`).
-  - ساحات الحاويات والشحن البحري بالموانئ (`/maritime-freight`).
-
----
-
-## Electron Windows customer release gate — 2026-10-26
-
-This is a separate **SELF_CONTAINED desktop** acceptance gate, not proof that the PWA IndexedDB offline workflows above and the bundled Electron PostgreSQL runtime are interchangeable.
-
-- Fixed `frontend/electron/runtime-config.cjs`: standalone/LAN mode changes persist via a temporary file and same-directory atomic rename, leaving the previous `runtime.json` intact on failed writes; a disk error now propagates instead of silently pretending a mode was saved. Implementation: `ca4ed1b2c30212aec3bed8055f91e70107d4b7f4`.
-- Added `scripts/test-electron-customer-config.cjs` (commit `bb44d0285a0ae5e07d9ee23b2b8bf9dd773265af`): actual temporary filesystem tests for persistence across relaunch, simulated failed rename and rejection of malformed/unsafe restored settings.
-- `.github/workflows/ci.yml` now includes a Windows runner on `fix/erp-customer-release-gates` to compile Electron renderer and run both this test and the existing updater/rollback *source contracts*. If the required external PostgreSQL executables are absent, it explicitly warns that **Windows EXE packaging and startup have not been validated**; it does not fabricate a packaged release.
-- Still mandatory before offline delivery: run a complete bundled EXE on a disposable Windows machine with customer-like historical data, go fully offline, create/return/exchange sales and close the cash shift, close/reopen twice, apply a real verified update, force rollback after a failed update, and compare preserved document counts, inventory, cash and GL before/after. Do not test on a production customer database.
+- Offline-queued money operations carry a stable idempotency key; a
+  retry after a lost response never posts twice.
+- A supervisor PIN is verified online only and is never stored on the
+  device.
+- The server clock stamps synced operations; device clocks are never
+  trusted for posting dates.

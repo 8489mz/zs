@@ -1,14 +1,13 @@
 import type { MaritimeJob } from '../../api/maritime-freight.api';
 import { escapeHtml, getTrackingQrCode } from './print-helpers';
+import { openSafePrintDocument } from '../../../../shared/utils/safe-print';
 
 /**
  * Generates and prints a standardized IATA Neutral Air Waybill (AWB)
  * conforming to IATA Cargo Services Conference Resolutions.
  */
 export function printAirWaybill(job: MaritimeJob, companyName = 'منظومة Z-Systems للشحن والخدمات اللوجستية') {
-  const printWindow = window.open('', '_blank', 'width=950,height=1000');
-  if (!printWindow) return;
-
+  
   const awbNumber = job.mawb_number || job.hawb_number || job.job_number;
   const grossWeight = Number(job.gross_weight_kg || 0);
   const chargeableWeight = Number(job.chargeable_weight_kg || job.gross_weight_kg || 0);
@@ -162,8 +161,8 @@ export function printAirWaybill(job: MaritimeJob, companyName = 'منظومة Z-
     </html>
   `;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printWindow = openSafePrintDocument(html, { windowFeatures: 'width=950,height=1000' });
+  if (!printWindow) return;
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();

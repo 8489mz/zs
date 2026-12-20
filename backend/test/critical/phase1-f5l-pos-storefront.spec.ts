@@ -613,22 +613,15 @@ async function main(): Promise<void> {
     'the storefront index must still re-export loadOnlineOrderIntoPosCart from its own lib file (public surface unchanged)',
   );
   const posOnlineOrdersModal = fs.readFileSync(POS_ONLINE_ORDERS_MODAL, 'utf8');
+  // 2026-12-20 closure: the four storefront imports collapse into the
+  // narrow pos-door (same symbols, one cross-feature statement).
   assert.ok(
-    posOnlineOrdersModal.includes("import { storefrontApi } from '@/features/storefront/api/storefront.api';"),
-    'PosOnlineOrdersModal must keep its storefrontApi import (the surviving direction)',
+    posOnlineOrdersModal.includes("from '@/features/storefront/pos-door';"),
+    'PosOnlineOrdersModal must import storefront symbols through the pos-door',
   );
-  assert.ok(
-    posOnlineOrdersModal.includes(
-      "import { loadOnlineOrderIntoPosCart } from '@/features/storefront/lib/storefront-pos-loader';",
-    ),
-    'PosOnlineOrdersModal must keep its loader import via the shim (the surviving direction)',
-  );
-  assert.ok(
-    posOnlineOrdersModal.includes(
-      "import { ConvertDeliveryModal } from '@/features/storefront/components/ConvertDeliveryModal';",
-    ),
-    'PosOnlineOrdersModal must keep its ConvertDeliveryModal import (the surviving direction)',
-  );
+  for (const symbol of ['storefrontApi', 'loadOnlineOrderIntoPosCart', 'ConvertDeliveryModal']) {
+    assert.ok(posOnlineOrdersModal.includes(symbol), `PosOnlineOrdersModal must keep ${symbol}`);
+  }
   const posWorkspaceHeader = fs.readFileSync(POS_WORKSPACE_HEADER, 'utf8');
   assert.ok(
     posWorkspaceHeader.includes("import { storefrontApi } from '@/features/storefront/api/storefront.api';"),
@@ -689,7 +682,7 @@ async function main(): Promise<void> {
     'the storefront->pos frontend edge (pinned at 5) must be gone from the edge table',
   );
   assert.ok(
-    boundary.includes("'pos->storefront': 11,"),
+    boundary.includes("'pos->storefront': 8,"),
     'the pos->storefront edge must stay pinned at 11 (the surviving direction, minus the QR dialog leg)',
   );
   assert.ok(
@@ -724,7 +717,7 @@ async function main(): Promise<void> {
   );
   assert.ok(
     featureBaseline.includes(
-      'pos/components/pos-workspace/PosOnlineOrdersModal.tsx imports @/features/storefront/lib/storefront-pos-loader',
+      'pos/components/pos-workspace/PosOnlineOrdersModal.tsx imports @/features/storefront/pos-door',
     ),
     'feature-boundary baseline must keep the surviving PosOnlineOrdersModal loader string',
   );
@@ -768,8 +761,8 @@ async function main(): Promise<void> {
     .filter((part) => part.endsWith('.spec.ts'));
   assert.equal(specs.length, chain.length);
   assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
-  assert.equal(specs[specs.length - 1], 'test/critical/van-axis1-cash-tax-settlement.spec.ts');
-  assert.equal(chain[chain.length - 1], 'test/critical/van-axis1-cash-tax-settlement.spec.ts');
+  assert.equal(specs[specs.length - 1], 'test/critical/closure-pack-2026-12-20.spec.ts');
+  assert.equal(chain[chain.length - 1], 'test/critical/closure-pack-2026-12-20.spec.ts');
   for (const [label, specPath] of [
     ['B1', B1_SPEC],
     ['B2', B2_SPEC],
@@ -803,7 +796,7 @@ async function main(): Promise<void> {
       `${label} spec wiring must derive the wiring count`,
     );
     assert.ok(
-      src.includes("specs[specs.length - 1], 'test/critical/van-axis1-cash-tax-settlement.spec.ts'"),
+      src.includes("specs[specs.length - 1], 'test/critical/closure-pack-2026-12-20.spec.ts'"),
       `${label} spec last-entry must re-pin to the F5l spec`,
     );
   }

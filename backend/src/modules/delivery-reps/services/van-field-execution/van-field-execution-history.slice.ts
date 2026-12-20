@@ -2,9 +2,8 @@ import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { FmcgVisitExecutionEngine } from '../../fmcg-visit-execution.engine';
 import { extractCoordinatesFromCustomerLocation } from '../../rep-target.engine';
-import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
+import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../../accounting/accounting-door';
 import { getTenantTimezone } from '../../../../common/utils/tenant-timezone.util';
-import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/money-minor-units.engine';
 
 export class VanFieldExecutionHistorySlice {
   constructor(private readonly db: Kysely<Database>) {}

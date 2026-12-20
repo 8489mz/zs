@@ -1,5 +1,6 @@
 import type { MaritimeJob } from '../../api/maritime-freight.api';
 import { escapeHtml } from './print-helpers';
+import { openSafePrintDocument } from '../../../../shared/utils/safe-print';
 
 /**
  * Generates and prints a Confidential Internal Job Profitability & Cost Center Audit Statement (PDF).
@@ -9,9 +10,7 @@ export function printJobProfitabilitySheet(
   ledgerEntries: any[] = [],
   companyName = 'منظومة Z-Systems للشحن الملاحي',
 ) {
-  const printWindow = window.open('', '_blank', 'width=950,height=1000');
-  if (!printWindow) return;
-
+  
   const revenue = Number(job.client_invoiced_total || 0);
   const carrierCost = Number(job.carrier_cost_total || 0);
   const otherCosts = Number(job.other_costs_total || 0);
@@ -118,8 +117,8 @@ export function printJobProfitabilitySheet(
     </html>
   `;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printWindow = openSafePrintDocument(html, { windowFeatures: 'width=950,height=1000' });
+  if (!printWindow) return;
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();

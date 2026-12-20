@@ -8,7 +8,7 @@
 
 | Module | Tier | SCC | Files | Routes | Tables W/R | FE Counterparts |
 | --- | --- | --- | ---: | ---: | --- | --- |
-| [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 130 | 95 | 31/81 | accounting |
+| [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 131 | 95 | 31/81 | accounting |
 | [`activation`](backend/activation.md) | Core (Tier 1) | DAG | 10 | 5 | 6/2 | activation |
 | [`addons`](backend/addons.md) | Secondary | DAG | 5 | 10 | 4/5 | pos, products |
 | [`ai-copilot`](backend/ai-copilot.md) | Secondary | DAG | 15 | 13 | 5/17 | ai-copilot |
@@ -84,7 +84,7 @@
 | [`sales`](frontend/sales.md) | DAG | 73 | 20 | 9 | 13 | sales |
 | [`services`](frontend/services.md) | DAG | 12 | 1 | 1 | 0 | services |
 | [`settings`](frontend/settings.md) | DAG | 185 | 7 | 6 | 22 | settings, tenant-subscription |
-| [`storefront`](frontend/storefront.md) | DAG | 134 | 15 | 4 | 7 | bosta, gcc-shipping, storefront |
+| [`storefront`](frontend/storefront.md) | DAG | 135 | 15 | 4 | 7 | bosta, gcc-shipping, storefront |
 | [`suppliers`](frontend/suppliers.md) | DAG | 22 | 3 | 4 | 4 | partners |
 | [`tax-integration`](frontend/tax-integration.md) | DAG | 3 | 0 | 0 | 0 | tax-integration |
 | [`tradein`](frontend/tradein.md) | DAG | 10 | 1 | 1 | 0 | tradein |

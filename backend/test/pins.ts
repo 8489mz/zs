@@ -17,10 +17,10 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-VAN-TAX-CASH-PAID-TOTAL';
+export const GUARD_TAIL_INV = 'INV-CLOSURE-PACK-2026-12-20';
 
-export const PINNED_BACKEND_TOTAL = 749;
-export const PINNED_FRONTEND_TOTAL = 106;
+export const PINNED_BACKEND_TOTAL = 699;
+export const PINNED_FRONTEND_TOTAL = 101;
 export const PINNED_POSTING_EXTERNAL = 98;
 export const PINNED_FOUNDATION_EXTERNAL = 21;
 export const PINNED_BACKEND_BIDIRECTIONAL_PAIRS: string[] = [];

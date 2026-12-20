@@ -3,10 +3,12 @@ import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { storefrontApi } from '@/features/storefront/api/storefront.api';
-import { ConvertDeliveryModal } from '@/features/storefront/components/ConvertDeliveryModal';
-import { loadOnlineOrderIntoPosCart } from '@/features/storefront/lib/storefront-pos-loader';
-import type { OnlineOrderRecord } from '@/features/storefront/types/storefront.types';
+import {
+  ConvertDeliveryModal,
+  loadOnlineOrderIntoPosCart,
+  storefrontApi,
+  type OnlineOrderRecord,
+} from '@/features/storefront/pos-door';
 import { Button } from '@/shared/ui/button';
 import {
   CheckCircleIcon,

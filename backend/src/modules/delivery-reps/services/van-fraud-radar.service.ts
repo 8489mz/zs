@@ -4,8 +4,7 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
 import { WhatsAppGatewayService } from '../../settings/services/whatsapp-gateway.service';
-import { tenantBaseCurrency } from '../../accounting/accounting-currency';
-import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
+import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../accounting/accounting-door';
 import { resolveRepLinkedUserId } from './van-common.util';
 
 export type VanSuspicionSeverity = 'medium' | 'high' | 'critical';

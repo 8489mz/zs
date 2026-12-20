@@ -1,6 +1,7 @@
 import type { MaritimeJob, MaritimeContainer } from '../../api/maritime-freight.api';
 import { escapeHtml, getTrackingQrCode } from './print-helpers';
 import { todayLocalDateKey } from '@/lib/format';
+import { openSafePrintDocument } from '../../../../shared/utils/safe-print';
 
 /**
  * Generates and prints an official SOLAS Verified Gross Mass (VGM) Certificate
@@ -22,9 +23,7 @@ export function printSolasVgmCertificate(
   },
   companyName = 'منظومة Z-Systems للشحن الملاحي الدولي',
 ) {
-  const printWindow = window.open('', '_blank', 'width=950,height=1000');
-  if (!printWindow) return;
-
+  
   const targetContainer = container || job.containers?.[0];
   const containerNo = targetContainer?.container_number || 'CONU0000000';
   const containerType = targetContainer?.container_type || "40' HC";
@@ -163,8 +162,8 @@ export function printSolasVgmCertificate(
     </html>
   `;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printWindow = openSafePrintDocument(html, { windowFeatures: 'width=950,height=1000' });
+  if (!printWindow) return;
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();

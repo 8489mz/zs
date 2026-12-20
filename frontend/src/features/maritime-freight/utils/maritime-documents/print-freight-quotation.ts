@@ -1,14 +1,13 @@
 import type { MaritimeQuotation } from '../../api/maritime-freight.api';
 import { escapeHtml, getTrackingQrCode } from './print-helpers';
+import { openSafePrintDocument } from '../../../../shared/utils/safe-print';
 
 /**
  * Generates and prints a Formal Freight Forwarding Quotation & Service Proposal (PDF)
  * conforming to international freight brokerage & forwarding standards.
  */
 export function printFreightQuotation(quote: MaritimeQuotation, companyName = 'منظومة Z-Systems للشحن والخدمات اللوجستية') {
-  const printWindow = window.open('', '_blank', 'width=950,height=1000');
-  if (!printWindow) return;
-
+  
   const modeLabel = quote.transport_mode === 'air' ? 'شحن جوي دولي (AIR FREIGHT)' : quote.transport_mode === 'road' ? 'شحن بري دولي (LAND FREIGHT)' : 'شحن بحري دولي (OCEAN FREIGHT)';
   const quoteDate = quote.created_at ? new Date(quote.created_at).toLocaleDateString('ar-EG') : new Date().toLocaleDateString('ar-EG');
   const validUntil = quote.valid_until || '14 يوماً من تاريخ الإصدار';
@@ -146,8 +145,8 @@ export function printFreightQuotation(quote: MaritimeQuotation, companyName = '�
     </html>
   `;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printWindow = openSafePrintDocument(html, { windowFeatures: 'width=950,height=1000' });
+  if (!printWindow) return;
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();

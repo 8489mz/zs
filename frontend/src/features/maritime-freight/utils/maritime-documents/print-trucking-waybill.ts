@@ -1,5 +1,6 @@
 import type { MaritimeJob } from '../../api/maritime-freight.api';
 import { escapeHtml, getTrackingQrCode } from './print-helpers';
+import { openSafePrintDocument } from '../../../../shared/utils/safe-print';
 
 /**
  * Generates and prints an Inland Trucking Dispatch Waybill / CMR Consignment Note (PDF)
@@ -10,9 +11,7 @@ export function printTruckingWaybill(
   container?: any,
   companyName = 'منظومة Z-Systems للخدمات اللوجستية والنقل البري',
 ) {
-  const printWindow = window.open('', '_blank', 'width=950,height=1000');
-  if (!printWindow) return;
-
+  
   const waybillNo = `TRK-${escapeHtml(job.job_number)}-${container?.container_number ? container.container_number.slice(-4) : '01'}`;
 
   const html = `
@@ -130,8 +129,8 @@ export function printTruckingWaybill(
     </html>
   `;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printWindow = openSafePrintDocument(html, { windowFeatures: 'width=950,height=1000' });
+  if (!printWindow) return;
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();

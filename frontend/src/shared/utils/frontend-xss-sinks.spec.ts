@@ -33,8 +33,10 @@ interface AllowlistEntry {
   reason: string;
 }
 
-/** Shrink-only ceiling: 39 allowlisted sinks at Axis 4 landing. Lower only. */
-const ALLOWLIST_CEILING = 39;
+/** Shrink-only ceiling: 39 at Axis 4 landing, 26 after the 2026-12-20
+ * closure pack migrated the 13 maritime print documents to
+ * openSafePrintDocument. Lower only. */
+const ALLOWLIST_CEILING = 26;
 
 const ALLOWLIST: Record<string, AllowlistEntry> = {
   // Not-yet-migrated print surfaces (follow-up migration queue).
@@ -56,32 +58,6 @@ const ALLOWLIST: Record<string, AllowlistEntry> = {
     count: 1,
     reason: LEGACY_PRINT,
   },
-  "src/features/maritime-freight/utils/maritime-documents/print-air-waybill.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-arrival-notice.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-cargo-insurance-certificate.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-carrier-dispute-note.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-delivery-order.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-freight-invoice.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-freight-quotation.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-job-profitability-sheet.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-ocean-bill-of-lading.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-shipping-instructions.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-solas-vgm-certificate.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-trucking-waybill.ts":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/maritime-freight/utils/maritime-documents/print-warehouse-receipt.ts":
-    { count: 1, reason: LEGACY_PRINT },
   "src/features/pharmacy/components/DoseStickerPrintModal.tsx": {
     count: 1,
     reason: LEGACY_PRINT,

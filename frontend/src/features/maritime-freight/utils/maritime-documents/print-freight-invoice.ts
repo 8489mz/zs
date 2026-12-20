@@ -1,5 +1,6 @@
 import type { MaritimeJob } from '../../api/maritime-freight.api';
 import { escapeHtml, getTrackingQrCode } from './print-helpers';
+import { openSafePrintDocument } from '../../../../shared/utils/safe-print';
 
 /**
  * Generates and prints a Formal Freight Commercial Invoice / Debit Note (PDF)
@@ -9,9 +10,7 @@ export function printFreightInvoice(
   job: MaritimeJob,
   options?: { invoiceNumber?: string; notes?: string; amount?: number; companyName?: string; charges?: any[] },
 ) {
-  const printWindow = window.open('', '_blank', 'width=950,height=1000');
-  if (!printWindow) return;
-
+  
   const companyName = options?.companyName || 'منظومة Z-Systems للشحن والخدمات اللوجستية';
   const invNumber = options?.invoiceNumber || `INV-${escapeHtml(job.job_number)}`;
   const totalAmount = Number(options?.amount ?? (Number(job.client_invoiced_total) || 0));
@@ -188,8 +187,8 @@ export function printFreightInvoice(
     </html>
   `;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printWindow = openSafePrintDocument(html, { windowFeatures: 'width=950,height=1000' });
+  if (!printWindow) return;
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();

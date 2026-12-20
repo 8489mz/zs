@@ -1,14 +1,13 @@
 import type { MaritimeJob } from '../../api/maritime-freight.api';
 import { escapeHtml } from './print-helpers';
+import { openSafePrintDocument } from '../../../../shared/utils/safe-print';
 
 /**
  * Generates and prints a Cargo Insurance Certificate
  * for marine, air, and multimodal cargo policies.
  */
 export function printCargoInsuranceCertificate(job: MaritimeJob, insurance: any, companyName = 'منظومة Z-Systems للشحن والتأمين الملاحي') {
-  const printWindow = window.open('', '_blank', 'width=900,height=950');
-  if (!printWindow) return;
-
+  
   const coverageLabels: Record<string, string> = {
     all_risks: 'تأمين شامل ضد كافة الأخطار (All Risks)',
     clauses_a: 'شروط مجمع مكتتبي التأمين - أ (Institute Cargo Clauses A)',
@@ -126,8 +125,8 @@ export function printCargoInsuranceCertificate(job: MaritimeJob, insurance: any,
     </html>
   `;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printWindow = openSafePrintDocument(html, { windowFeatures: 'width=900,height=950' });
+  if (!printWindow) return;
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();

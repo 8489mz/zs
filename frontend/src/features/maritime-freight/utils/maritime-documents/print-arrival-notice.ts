@@ -1,13 +1,12 @@
 import type { MaritimeJob, MaritimeContainer } from '../../api/maritime-freight.api';
 import { escapeHtml, getTrackingQrCode } from './print-helpers';
+import { openSafePrintDocument } from '../../../../shared/utils/safe-print';
 
 /**
  * Generates and prints an Arrival Notice & Cargo Manifest for the consignee.
  */
 export function printArrivalNotice(job: MaritimeJob, containers: MaritimeContainer[] = [], companyName = 'منظومة Z-Systems للشحن الملاحي') {
-  const printWindow = window.open('', '_blank', 'width=950,height=1000');
-  if (!printWindow) return;
-
+  
   const containersList = containers.length > 0 ? containers : (job.containers || []);
 
   const html = `
@@ -102,8 +101,8 @@ export function printArrivalNotice(job: MaritimeJob, containers: MaritimeContain
     </html>
   `;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printWindow = openSafePrintDocument(html, { windowFeatures: 'width=950,height=1000' });
+  if (!printWindow) return;
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();

@@ -97,3 +97,8 @@ scripts/i18n/auto-translator-bundle.cjs
 **/__pycache__/
 *.pyc
 
+
+# Private keys never enter the repo (activation keygen writes outside it)
+*.pem
+*.key
+activation-private*

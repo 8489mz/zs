@@ -6657,4 +6657,10 @@ export interface Database {
   import_documents: ImportDocumentTable;
   import_approval_requests: ImportApprovalRequestTable;
   import_reconciliation_exceptions: ImportReconciliationExceptionTable;
+  tenant_document_sequences: {
+    tenant_id: string;
+    scope_key: string;
+    last_value: Generated<string>;
+    updated_at: Generated<Date>;
+  };
 }

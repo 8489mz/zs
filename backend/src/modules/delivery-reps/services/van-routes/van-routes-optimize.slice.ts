@@ -1,8 +1,7 @@
 import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
-import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
-import { currencyMoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
+import { tenantBaseCurrency, currencyMoneyDigits } from '../../../accounting/accounting-door';
 import { normalizeCustomerCode, getCustomerRepBalancesMap } from '../van-common.util';
 import {
   extractAssignedRepIds,

@@ -631,6 +631,7 @@
     "test/van-sales-simulation.spec.ts",
     "test/critical/van-week1-feature-lock.spec.ts",
     "test/critical/core-pack6-schema-scale-nginx.spec.ts",
-    "test/critical/van-axis1-cash-tax-settlement.spec.ts"
+    "test/critical/van-axis1-cash-tax-settlement.spec.ts",
+    "test/critical/closure-pack-2026-12-20.spec.ts"
   ]
 }

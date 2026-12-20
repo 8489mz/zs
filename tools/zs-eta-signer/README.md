@@ -1,4 +1,12 @@
 # ZS Local ETA USB Token Signer Bridge
+
+> **REBUILD REQUIRED BEFORE SHIPPING (2026-12-20):** `Program.cs` was
+> hardened (trusted origins + `ZS_ETA_PAIRING_TOKEN` pairing) after the
+> committed `zs-eta-signer.exe` was built, so the exe in this folder is
+> STALE and must not ship to a client. On a Windows machine run
+> `build.bat` in this folder to rebuild `zs-eta-signer.exe` from the
+> current `Program.cs`, then set `ZS_ETA_PAIRING_TOKEN` and
+> `ZS_ETA_ALLOWED_ORIGINS` in the environment before starting it.
 > **أداة التوقيع والختم الإلكتروني المحلي لمنظومة الفواتير المصرية (ETA)**  
 > **الإصدار:** 1.0.0 | **المنفذ الافتراضي:** `http://127.0.0.1:8585`
 

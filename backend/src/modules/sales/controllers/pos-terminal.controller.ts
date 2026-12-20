@@ -1,4 +1,16 @@
-import { Controller, Get, Post, Body, Param, Req, UseGuards, Headers, BadRequestException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  Req,
+  UseGuards,
+  Headers,
+  BadRequestException,
+  UseInterceptors,
+} from '@nestjs/common';
+import { IdempotencyInterceptor } from '../../../core/idempotency/idempotency.interceptor';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
 import { RequirePermissions, RequireAnyPermission } from '../../../core/auth/decorators/permissions.decorator';
@@ -9,6 +21,7 @@ import { RequireFeature } from '../../../core/auth/decorators/feature.decorator'
 
 @Controller(['api/sales/pos/terminals', 'api/v1/sales/pos/terminals'])
 @RequireFeature('posTerminal')
+@UseInterceptors(IdempotencyInterceptor)
 export class PosTerminalController {
   constructor(private readonly terminalService: PosTerminalService) {}
 

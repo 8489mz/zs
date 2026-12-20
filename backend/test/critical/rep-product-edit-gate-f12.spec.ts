@@ -1025,7 +1025,7 @@ async function main(): Promise<void> {
       'module-boundary must still pin the backend total 740',
     );
     assert.ok(
-      boundary.includes("'delivery-reps->accounting': 116,"),
+      boundary.includes("'delivery-reps->accounting': 66,"),
       'module-boundary must still pin delivery-reps->accounting 109',
     );
     assert.ok(

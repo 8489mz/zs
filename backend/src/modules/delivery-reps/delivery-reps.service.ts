@@ -10,8 +10,7 @@ import { AppError } from '../../common/errors/app-error';
 import { resolveRepIdForUser, resolveRestrictedRepId } from '../../common/utils/rep-linked-user.util';
 import { UpsertDeliveryRepDto } from './dto/upsert-delivery-rep.dto';
 
-import { AccountingPostingService } from '../accounting/accounting-posting.service';
-import { type MoneyDigits } from '../accounting/engines/money-minor-units.engine';
+import { AccountingPostingService, type MoneyDigits } from '../accounting/accounting-door';
 import { SalesFinanceService } from '../sales/services/sales-finance.service';
 import { DeliveryRepsAdminService } from './delivery-reps-admin.service';
 import { DeliveryRepsReadsService } from './delivery-reps-reads.service';

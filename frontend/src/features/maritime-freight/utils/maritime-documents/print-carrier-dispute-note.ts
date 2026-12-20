@@ -1,5 +1,6 @@
 import type { MaritimeJob } from '../../api/maritime-freight.api';
 import { escapeHtml } from './print-helpers';
+import { openSafePrintDocument } from '../../../../shared/utils/safe-print';
 
 /**
  * Generates and prints a formal Carrier Rate Dispute Notice (مذكرة نزاع مالي مع الخط الملاحي)
@@ -11,9 +12,7 @@ export function printCarrierDisputeNote(
   dispute: any,
   companyName = 'منظومة Z-Systems للشحن الملاحي',
 ) {
-  const printWindow = window.open('', '_blank', 'width=950,height=1000');
-  if (!printWindow) return;
-
+  
   const disputeNo = dispute?.disputeNumber || dispute?.dispute_number || `DISP-${escapeHtml(job.job_number)}`;
   const invNo = invoice?.invoiceNumber || invoice?.invoice_number || '—';
   const carrier = invoice?.carrierName || invoice?.carrier_name || job.shipping_line_name || 'Shipping Line';
@@ -135,8 +134,8 @@ export function printCarrierDisputeNote(
     </html>
   `;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printWindow = openSafePrintDocument(html, { windowFeatures: 'width=950,height=1000' });
+  if (!printWindow) return;
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();

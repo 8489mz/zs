@@ -1,14 +1,12 @@
 import type { MaritimeJob } from '../../api/maritime-freight.api';
 import { escapeHtml } from './print-helpers';
+import { openSafePrintDocument } from '../../../../shared/utils/safe-print';
 
 /**
  * Generates and prints a Transit & Bonded Warehouse Intake / Storage Receipt
  * (إذن استلام وإيداع مستودع بضائع ترانزيت / إيداع جمركي)
  */
 export function printWarehouseReceipt(job: MaritimeJob, receipt: any, companyName = 'منظومة Z-Systems للمستودعات اللوجستية') {
-  const printWindow = window.open('', '_blank', 'width=900,height=950');
-  if (!printWindow) return;
-
   const html = `
     <!DOCTYPE html>
     <html dir="rtl" lang="ar">
@@ -127,8 +125,8 @@ export function printWarehouseReceipt(job: MaritimeJob, receipt: any, companyNam
     </html>
   `;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
+  const printWindow = openSafePrintDocument(html, { windowFeatures: 'width=900,height=950' });
+  if (!printWindow) return;
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();

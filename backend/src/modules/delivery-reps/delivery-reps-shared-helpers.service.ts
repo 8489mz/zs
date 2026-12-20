@@ -12,10 +12,9 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely } from '../../database/kysely';
 import { type RawBuilder } from 'kysely';
-import { AccountingPostingService } from '../accounting/accounting-posting.service';
+import { AccountingPostingService, roundMoney, type MoneyDigits } from '../accounting/accounting-door';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { Database } from '../../database/database.types';
-import { roundMoney, type MoneyDigits } from '../accounting/engines/money-minor-units.engine';
 
 export interface DeliveryRepsSharedHelpersDeps {
   db: Kysely<Database>;

@@ -14,15 +14,18 @@ import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { type RawBuilder } from 'kysely';
 import { AuditService } from '../../core/audit/audit.service';
-import { AccountingPostingService } from '../accounting/accounting-posting.service';
+import {
+  AccountingPostingService,
+  tenantBaseCurrency,
+  currencyMoneyDigits,
+  roundMoney,
+} from '../accounting/accounting-door';
 import { SalesFinanceService } from '../sales/services/sales-finance.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 import { Database } from '../../database/database.types';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
-import { tenantBaseCurrency } from '../accounting/accounting-currency';
-import { currencyMoneyDigits, roundMoney } from '../accounting/engines/money-minor-units.engine';
 
 export interface DeliveryRepsSettlementsDeps {
   db: Kysely<Database>;

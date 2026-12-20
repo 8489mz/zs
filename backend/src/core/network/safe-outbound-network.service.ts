@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 import { promisify } from 'node:util';
 import { isDesktopRuntimeMode } from '../../config/app-mode';
@@ -25,11 +27,16 @@ import { isDesktopRuntimeMode } from '../../config/app-mode';
  * - Redirects are never followed unchecked: fetchSafeOutbound follows at
  *   most 3 hops manually and re-asserts every Location before requesting it.
  *
- * Residual risk (documented, not hidden): DNS is re-resolved by the HTTP
- * stack at connect time, so a hostile authoritative server could still
- * rebind between check and connect (TOCTOU). Pinning the validated address
- * would need a custom agent per call site; the check closes the direct and
- * stored-config SSRF paths.
+ * DNS pinning (2026-12-20 closure): fetchSafeOutbound resolves and
+ * validates the host itself, then connects through a lookup override
+ * that can only return those validated addresses, so a hostile
+ * authoritative server cannot rebind between check and connect
+ * (TOCTOU). The hostname stays in the request, so the Host header and
+ * TLS SNI/certificate verification still use the real name. Bare-host
+ * asserts (LAN printers/ZKTeco/POS terminals) remain check-only: those
+ * call sites open raw sockets to a device the operator configured, and
+ * pinning there is documented as accepted residual risk in
+ * ARCHITECTURE_INVARIANTS.md.
  */
 
 export interface SafeOutboundOptions {
@@ -244,6 +251,118 @@ export class SafeOutboundNetworkService {
   }
 
   /**
+   * Resolve a hostname and validate every answer, returning the exact
+   * addresses a pinned connection may use. IP literals pin to
+   * themselves; LAN-allowed local mode still pins to the resolved
+   * answers so the connect step cannot drift to another host.
+   */
+  async resolvePinnedAddresses(hostname: string, options?: SafeOutboundOptions): Promise<LookupAddress[]> {
+    const host = String(hostname || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^\[|\]$/g, '');
+    await this.assertSafeOutboundHost(host, options);
+    const family = isIP(host);
+    if (family) return [{ address: host, family }];
+    let addresses: LookupAddress[];
+    try {
+      addresses = await this.lookupAll(host);
+    } catch {
+      throw new SafeOutboundError(`Outbound host ${host} could not be resolved`);
+    }
+    if (!addresses.length) {
+      throw new SafeOutboundError(`Outbound host ${host} could not be resolved`);
+    }
+    if (!this.lanAllowed(options) && addresses.some((a) => isBlockedIp(a.address))) {
+      throw new SafeOutboundError(`Outbound host ${host} resolves to a blocked address`);
+    }
+    if (addresses.some((a) => METADATA_IPS.has(a.address))) {
+      throw new SafeOutboundError(`Outbound host ${host} resolves to a cloud metadata address`);
+    }
+    return addresses;
+  }
+
+  /** One pinned HTTP(S) request: lookup can only return validated IPs. */
+  private async pinnedFetch(url: URL, init: RequestInit, options?: SafeOutboundOptions): Promise<Response> {
+    const addresses = await this.resolvePinnedAddresses(url.hostname, options);
+    const body = init.body;
+    let payload: Buffer | undefined;
+    if (typeof body === 'string') payload = Buffer.from(body);
+    else if (body instanceof Uint8Array) payload = Buffer.from(body);
+    else if (body instanceof URLSearchParams) payload = Buffer.from(body.toString());
+    else if (body !== undefined && body !== null) {
+      throw new SafeOutboundError('Outbound pinned fetch supports string/bytes bodies only');
+    }
+    const headers = new Headers(init.headers);
+    if (payload && !headers.has('content-length')) {
+      headers.set('content-length', String(payload.length));
+    }
+    const headerRecord: Record<string, string> = {};
+    headers.forEach((value, key) => {
+      headerRecord[key] = value;
+    });
+    const requestFn = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    return new Promise<Response>((resolve, reject) => {
+      const req = requestFn(
+        {
+          protocol: url.protocol,
+          hostname: url.hostname,
+          port: url.port ? Number(url.port) : undefined,
+          path: `${url.pathname}${url.search}`,
+          method: String(init.method || 'GET').toUpperCase(),
+          headers: headerRecord,
+          // No pooled/proxy agent: the socket must go directly to the
+          // pinned address (an env proxy would re-resolve the name and
+          // defeat the pin).
+          agent: false,
+          // TLS SNI + certificate name stay the real hostname while the
+          // socket connects to a validated, pinned address.
+          servername: isIP(url.hostname) ? undefined : url.hostname,
+          lookup: (_hostname, lookupOptions, callback) => {
+            if ((lookupOptions as { all?: boolean })?.all) {
+              callback(null, addresses);
+            } else {
+              callback(null, addresses[0].address, addresses[0].family);
+            }
+          },
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => {
+            const responseHeaders = new Headers();
+            for (const [key, value] of Object.entries(res.headers)) {
+              if (Array.isArray(value)) value.forEach((v) => responseHeaders.append(key, v));
+              else if (value !== undefined) responseHeaders.set(key, value);
+            }
+            const status = res.statusCode || 502;
+            const nullBody = status === 204 || status === 304 || (status >= 100 && status < 200);
+            resolve(
+              new Response(nullBody ? null : Buffer.concat(chunks), {
+                status,
+                statusText: res.statusMessage || '',
+                headers: responseHeaders,
+              }),
+            );
+          });
+        },
+      );
+      req.on('error', reject);
+      if (init.signal) {
+        if (init.signal.aborted) {
+          req.destroy(new Error('Outbound request aborted'));
+          return;
+        }
+        init.signal.addEventListener('abort', () => req.destroy(new Error('Outbound request aborted')), {
+          once: true,
+        });
+      }
+      if (payload) req.write(payload);
+      req.end();
+    });
+  }
+
+  /**
    * fetch with the guard applied to the initial URL and to every redirect
    * hop (manual redirects, max 3). Authorization is dropped when a redirect
    * crosses origins so a tenant endpoint cannot bounce a credential to a
@@ -253,7 +372,7 @@ export class SafeOutboundNetworkService {
     let url = await this.assertSafeOutboundUrl(rawUrl, options);
     let currentInit: RequestInit = { ...init, redirect: 'manual' };
     for (let hop = 0; hop <= 3; hop += 1) {
-      const res = await fetch(url, currentInit);
+      const res = await this.pinnedFetch(url, currentInit, options);
       if (![301, 302, 303, 307, 308].includes(res.status)) return res;
       const location = res.headers.get('location');
       if (!location) return res;

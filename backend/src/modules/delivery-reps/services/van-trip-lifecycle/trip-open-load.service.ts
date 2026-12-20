@@ -3,7 +3,13 @@ import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../../core/audit/audit.service';
 import { AppError } from '../../../../common/errors/app-error';
-import { AccountingPostingService } from '../../../accounting/accounting-posting.service';
+import {
+  AccountingPostingService,
+  tenantBaseCurrency,
+  currencyMoneyDigits,
+  roundMoney,
+  type MoneyDigits,
+} from '../../../accounting/accounting-door';
 import { resolveVanMoneyAuditActor, getOrCreateVanLocation as getOrCreateVanLocationWithDb } from '../van-common.util';
 import {
   assertVanLoadBranchScope,
@@ -14,12 +20,6 @@ import {
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { computeVanLoadAvailableQty, getLocationAvailability } from '../../../../common/utils/location-stock-ledger';
 import { parseRequisitionItems, pendingHoldQtyFor } from '../van-load-availability.helper';
-import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
-import {
-  currencyMoneyDigits,
-  roundMoney,
-  type MoneyDigits,
-} from '../../../accounting/engines/money-minor-units.engine';
 import { type VanTripLifecycleDeps } from './van-trip-types';
 import { assertVanLoadBatchCover } from '../van-inventory-batches.helper';
 

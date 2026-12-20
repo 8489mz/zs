@@ -1,4 +1,18 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { IdempotencyInterceptor } from '../../../core/idempotency/idempotency.interceptor';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
 import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
@@ -12,6 +26,7 @@ import { FeatureGuard } from '../../../core/auth/guards/feature.guard';
 @UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
 @RequirePermissions('sales')
 @RequireFeature('sales')
+@UseInterceptors(IdempotencyInterceptor)
 export class QuotationsController {
   constructor(private readonly quotationsService: QuotationsService) {}
 
