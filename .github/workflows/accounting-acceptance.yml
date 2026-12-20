@@ -1,18 +1,43 @@
 name: Accounting PostgreSQL acceptance
 
+# Runs automatically on main pushes and pull requests that touch
+# accounting/migration code, so a journal/migration regression is caught
+# by real-PostgreSQL acceptance before it can deploy — not only when
+# someone remembers to dispatch it. The historical fix branches stay
+# listed; the same path filter applies to them.
 on:
   push:
-    branches: [fix/accounting-core-commercial-integrity, fix/cross-module-accounting-inventory-20261025, fix/p0c-safe-main-integration, fix/foundation-kernel-p0p1, fix/foundation-final-integration, fix/erp-final-system-validation, fix/erp-customer-release-gates, merge/erp-release-safe]
+    branches: [main, fix/accounting-core-commercial-integrity, fix/cross-module-accounting-inventory-20261025, fix/p0c-safe-main-integration, fix/foundation-kernel-p0p1, fix/foundation-final-integration, fix/erp-final-system-validation, fix/erp-customer-release-gates, merge/erp-release-safe]
+    paths:
+      - 'backend/src/modules/accounting/**'
+      - 'backend/src/modules/treasury/**'
+      - 'backend/src/modules/cash-drawer/**'
+      - 'backend/src/database/migrations/**'
+      - 'backend/src/database/migration-runner.ts'
+      - 'backend/test/acceptance/**'
+      - 'backend/test/critical/core-integrity-audit.spec.ts'
+      - '.github/workflows/accounting-acceptance.yml'
+  pull_request:
+    # Duplicated, not a YAML anchor: GitHub Actions does not support anchors.
+    paths:
+      - 'backend/src/modules/accounting/**'
+      - 'backend/src/modules/treasury/**'
+      - 'backend/src/modules/cash-drawer/**'
+      - 'backend/src/database/migrations/**'
+      - 'backend/src/database/migration-runner.ts'
+      - 'backend/test/acceptance/**'
+      - 'backend/test/critical/core-integrity-audit.spec.ts'
+      - '.github/workflows/accounting-acceptance.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # Only superseded development-branch push runs may be cancelled.
-  # Main pushes, PR checks and Oracle production deploys are never cancelled here.
+  # Only superseded development-branch/PR runs may be cancelled.
+  # Main pushes and Oracle production deploys are never cancelled here.
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   accounting-postgres:

@@ -69,6 +69,7 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # actions: read is for the last-green lookup in scripts/ci-changes.mjs.
     permissions:
       contents: read
@@ -94,6 +95,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.frontend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # CI runner Node heap (~2 GB) is too small for this frontend's `tsc -b`:
     # the build dies with "JavaScript heap out of memory", exit 134, while
     # the same build passes on a dev machine in 43 s. Raise the heap for
@@ -158,6 +160,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.frontend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       # Every shard reports even when a sibling fails: both failures
       # surface in the same run, and the summary job needs all 4 results
@@ -202,6 +205,7 @@ jobs:
     needs: [changes, frontend-gates, frontend-tests]
     if: ${{ always() && needs.changes.result == 'success' && (needs.changes.outputs.frontend == 'true' || github.event_name != 'push') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -250,6 +254,7 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.backend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       # Every shard reports even when a sibling fails (see frontend-tests).
       fail-fast: false
@@ -360,6 +365,7 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.backend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16-alpine
@@ -572,6 +578,7 @@ jobs:
     needs: [changes, backend-specs, backend-e2e]
     if: ${{ always() && needs.changes.result == 'success' && (needs.changes.outputs.backend == 'true' || github.event_name != 'push') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
