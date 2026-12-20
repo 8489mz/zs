@@ -505,8 +505,11 @@ async function main(): Promise<void> {
       assert.ok(reversals[0].total_cost !== null && Number(reversals[0].total_cost) === 0);
       assert.equal(rededucts.length, 1, `update must write exactly 1 re-deduct row, got ${rededucts.length}`);
       assert.equal(Number(rededucts[0].qty), -2, 're-deduct takes the new quantity');
-      assert.ok(rededucts[0].unit_cost !== null && Number(rededucts[0].unit_cost) === 0);
-      assert.ok(rededucts[0].total_cost !== null && Number(rededucts[0].total_cost) === 0);
+      // Core Pack 5 (INV-CORE5-SALE-MOVEMENT-BASE-UNIT-COST): the
+      // re-deduct movement carries the frozen base-unit cost (Widget
+      // cost_price 10, multiplier 1), not the old omitted-cost 0.
+      assert.ok(rededucts[0].unit_cost !== null && Number(rededucts[0].unit_cost) === 10);
+      assert.ok(rededucts[0].total_cost !== null && Number(rededucts[0].total_cost) === 20);
       assert.equal(await locationQtyFor(db, 101), 98, 'edited sale leaves 2 units deducted');
     } finally {
       await db.destroy();
