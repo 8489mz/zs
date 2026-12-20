@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-WHT-BOOK-CURRENCY-CANONICAL';
+export const GUARD_TAIL_INV = 'INV-DEPLOY-STAGE-DIAGNOSTICS';
 
 export const PINNED_BACKEND_TOTAL = 699;
 export const PINNED_FRONTEND_TOTAL = 101;
