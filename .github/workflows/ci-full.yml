@@ -213,7 +213,7 @@ jobs:
           node-version: 22
       - name: Download vitest shard results
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: frontend-vitest-results-*
           path: shard-results
@@ -586,7 +586,7 @@ jobs:
           node-version: 22
       - name: Download backend shard results
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: backend-spec-results-*
           path: shard-results
