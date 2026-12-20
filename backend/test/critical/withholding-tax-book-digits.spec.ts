@@ -48,12 +48,12 @@ import { migration as widenMigration } from '../../src/database/migrations/20400
  *     resolutions cannot disagree.
  *
  * DELIBERATELY UNCHANGED, as separate scope:
- * - extractFromPurchases keeps its raw-settings digits resolution
- *   (currencyMoneyDigits on the raw settings value). Its spec has
- *   no currency_exchange_rates table; switching it would break that
- *   spec unchanged. The JSON-quoted settings.currency question
- *   stays open pending one live check. The consistency case below
- *   proves extraction and creation agree on the same inputs.
+ * - extractFromPurchases resolves digits through the same canonical
+ *   reader as creation (tenantBaseCurrency + currencyMoneyDigits,
+ *   INV-WHT-BOOK-CURRENCY-CANONICAL): settings.currency is
+ *   JSON-quoted in production rows and a raw settings read crashes
+ *   currencyMoneyDigits. The consistency case below proves
+ *   extraction and creation agree on the same inputs.
  * - Return/report records keep 2dp display shaping (this.toMoney);
  *   the pins below read STORED rows back from the table, never the
  *   returned records.
@@ -395,7 +395,7 @@ async function main(): Promise<void> {
   }
 
   // Case 6: source pin — the create/post/sync slice uses book digits,
-  // and the extraction path is untouched.
+  // and extraction resolves through the same canonical reader.
   {
     const source = readFileSync(
       resolve(__dirname, '../../src/modules/accounting/services/withholding-tax.service.ts'),
@@ -432,8 +432,12 @@ async function main(): Promise<void> {
     assert.ok(!syncBody.includes('this.toMoney(tx.tax_amount)'), 'sync must not use the 2dp helper');
     const extractBody = source.slice(extractStart, source.indexOf('Update transaction status'));
     assert.ok(
-      extractBody.includes('currencyMoneyDigits(currencyRow'),
-      'extraction keeps its raw-settings digits resolution',
+      extractBody.includes('currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId))'),
+      'extraction must resolve book digits through the canonical tenant base-currency reader',
+    );
+    assert.ok(
+      !extractBody.includes('currencyRow'),
+      'extraction must not read settings.currency raw (JSON-quoted in production rows)',
     );
     const migrationSource = readFileSync(
       resolve(__dirname, '../../src/database/migrations/2040000000276_withholding_tax_minor_unit_precision.ts'),
