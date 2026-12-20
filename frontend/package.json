@@ -60,7 +60,7 @@
     "@capacitor/network": "^7.0.4",
     "@capacitor/preferences": "^7.0.4",
     "@capacitor/splash-screen": "^7.0.5",
-    "@capacitor/status-bar": "^7.0.6",
+    "@capacitor/status-bar": "^9.0.2",
     "@hookform/resolvers": "^5.2.2",
     "@sentry/react": "^10.64.0",
     "@tanstack/react-query": "^5.90.5",
