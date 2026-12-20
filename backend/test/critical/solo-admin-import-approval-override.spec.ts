@@ -225,20 +225,17 @@ async function main(): Promise<void> {
     }
   });
 
-  // 4. Second active admin present -> self-decision now allowed, stamped.
-  await run('4 second admin present, self-decision now allowed and stamped', async () => {
-    const { pg, db, service, requestId } = await makeDb({ secondAdmin: 'active' });
+  // 4. Second active admin present -> self-decision MUST be refused (maker-checker).
+  await run('4 second active admin present, self-decision refused', async () => {
+    const { db, service, requestId } = await makeDb({ secondAdmin: 'active' });
     try {
-      const out = await service.decideApprovalRequest(TENANT, 1, requestId, { decision: 'approved' });
-      assert.equal(out.status, 'approved');
-      assert.equal(Number(out.approved_by), 1, 'approved_by must be the requester');
-      assert.ok(out.decided_at, 'decided_at must be set');
-      assert.equal(Number(out.requested_by), Number(out.approved_by), 'requester == decider must be on the row');
-      const stamp = String(out.rejection_reason || '');
-      assert.ok(stamp.includes(STAMP_HEAD), 'the override stamp must be on the row');
-      assert.ok(stamp.includes('صاحب الطلب 1'), 'the stamp must name the requester');
-      assert.ok(stamp.includes('(approved)'), 'the stamp must record the decision');
-      assert.ok(!stamp.includes('ثانٍ'), 'the stamp must carry no second-manager reference at all');
+      await assert.rejects(
+        service.decideApprovalRequest(TENANT, 1, requestId, { decision: 'approved' }),
+        (e: Error) => e.message === OLD_MSG,
+      );
+      const row = await requestRow(db, requestId);
+      assert.equal(row.status, 'pending', 'refused self-decision must leave request pending');
+      assert.equal(row.rejection_reason, null, 'no override stamp on refused self-decision');
     } finally {
       await db.destroy();
     }

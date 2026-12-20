@@ -296,16 +296,16 @@ export async function hasOtherActiveAdmin(queryable: DbOrTx, tenantId: string, u
 }
 
 /**
- * INV-SECOND-MANAGER-PASSWORD-REMOVED: true when the actor is an
- * admin/super_admin — no second-manager approval is ever required,
- * so there is no tenant-size check: whether or not another active
- * admin exists in the tenant, an admin may act alone with a logged
- * override. A non-admin actor is never a solo override. Same rule
- * as the private helper in approval-workflow.service.ts (P4);
- * shared here so later second-admin fixes reuse one copy instead
- * of growing a third. The `_queryable` / `_tenantId` parameters
- * are retained (unused) so the seven call sites keep their shape.
+ * Solo-admin maker-checker override: true ONLY when the actor is an
+ * admin/super_admin AND no other active admin/super_admin exists in
+ * the tenant (`hasOtherActiveAdmin` === false). A single-admin tenant
+ * can still complete operations with a logged override instead of
+ * deadlocking, while multi-admin tenants enforce separation of duties
+ * (maker != checker). A non-admin actor is never a solo override.
  */
-export async function isSoloAdminOverride(_queryable: DbOrTx, _tenantId: string, auth: AuthContext): Promise<boolean> {
-  return auth.role === 'admin' || auth.role === 'super_admin';
+export async function isSoloAdminOverride(queryable: DbOrTx, tenantId: string, auth: AuthContext): Promise<boolean> {
+  if (auth.role !== 'admin' && auth.role !== 'super_admin') return false;
+  const actorUserId = Number(auth.userId || 0);
+  if (!Number.isFinite(actorUserId) || actorUserId <= 0) return false;
+  return !(await hasOtherActiveAdmin(queryable, tenantId, actorUserId));
 }

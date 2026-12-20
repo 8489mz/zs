@@ -168,6 +168,7 @@ export class ComputeTotalsAndGatesService {
         .selectFrom('users')
         .selectAll()
         .where('id', '=', Number(auth.userId))
+        .where('tenant_id', '=', scope.tenantId)
         .executeTakeFirst();
       for (const value of [actingUser?.phone, actingUser?.username]) {
         const trimmed = String(value || '').trim();

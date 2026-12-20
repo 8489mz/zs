@@ -20,6 +20,7 @@ import { generatePhoneSearchVariants } from '../../utils/phone-utils';
 import { AuthCacheService } from './auth-cache.service';
 import { getIndustryProfile, resolvePillarScopedFeatures } from '../../tenant/industry-profiles';
 import { getFallbackPlanFeatures } from '../../tenant/plan-tier.util';
+import { runWithoutTenantScope } from '../../tenant/tenant-scope.storage';
 
 function safeJsonArray(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
@@ -446,11 +447,10 @@ export class SessionService {
         .where('u.is_active', '=', true)
         .where('u.role', 'in', ['admin', 'super_admin']);
 
-      if (resolvedTenantId) {
-        query = query.where('u.tenant_id', '=', resolvedTenantId);
-      }
-
-      const matchedByEmail = await query.orderBy('u.id', 'asc').execute();
+      if (resolvedTenantId) query = query.where('u.tenant_id', '=', resolvedTenantId);
+      const matchedByEmail = resolvedTenantId
+        ? await query.orderBy('u.id', 'asc').execute()
+        : await runWithoutTenantScope('login:email-lookup', () => query.orderBy('u.id', 'asc').execute());
 
       if (matchedByEmail.length > 1) {
         throw new UnauthorizedException('تم العثور على أكثر من حساب بهذا البريد. يرجى تسجيل الدخول برقم الهاتف أو اسم المستخدم.');
@@ -484,11 +484,8 @@ export class SessionService {
           .where('is_active', '=', true)
           .where('phone', 'in', variants);
 
-        if (resolvedTenantId) {
-          phoneQuery = phoneQuery.where('tenant_id', '=', resolvedTenantId);
-        }
-
-        candidates = await phoneQuery.execute();
+        if (resolvedTenantId) phoneQuery = phoneQuery.where('tenant_id', '=', resolvedTenantId);
+        candidates = resolvedTenantId ? await phoneQuery.execute() : await runWithoutTenantScope('login:phone-lookup', () => phoneQuery.execute());
 
         if (candidates.length === 0 && isDesktop && resolvedTenantId) {
           candidates = await this.db
@@ -535,11 +532,8 @@ export class SessionService {
           .where(sql<boolean>`LOWER(username) = LOWER(${normalized})`)
           .where('is_active', '=', true);
 
-        if (resolvedTenantId) {
-          userQuery = userQuery.where('tenant_id', '=', resolvedTenantId);
-        }
-
-        candidates = await userQuery.execute();
+        if (resolvedTenantId) userQuery = userQuery.where('tenant_id', '=', resolvedTenantId);
+        candidates = resolvedTenantId ? await userQuery.execute() : await runWithoutTenantScope('login:username-lookup', () => userQuery.execute());
 
         if (candidates.length === 0 && isDesktop && resolvedTenantId) {
           candidates = await this.db
@@ -894,7 +888,7 @@ export class SessionService {
       query = query.where(sql<boolean>`tenant_id = ${tenantId}`);
       await this.audit.log('تسجيل الخروج', `تم تسجيل الخروج للمستخدم ${auth.username}`, auth, { targetTenantId: auth.tenantId });
     }
-    await query.execute();
+    await (auth ? query.execute() : runWithoutTenantScope('logout:session-delete-without-auth', () => query.execute()));
   }
 
   async listSessions(auth: AuthContext, userId: number = auth.userId): Promise<Array<Record<string, unknown>>> {

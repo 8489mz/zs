@@ -89,7 +89,7 @@ const TENANT_TABLES = new Set(
     'k_count_sessions stock_locations stock_movements stock_transfer_items stock_transfers storefront_abandoned_car',
     'ts storefront_coupons storefront_delivery_zones storefront_media style_code_counters supplier_bill_lines suppl',
     'ier_bills supplier_ledger supplier_payment_schedule_logs supplier_payment_schedules supplier_payments supplier',
-    's tamper_audit_logs tenant_feature_overrides tenant_subscription_payments tenant_subscriptions tenant_tax_sett',
+    's tamper_audit_logs tenant_document_sequences tenant_feature_overrides tenant_subscription_payments tenant_subscriptions tenant_tax_sett',
     'ings trade_in_transactions treasury_transactions treasury_transfers trial_signups user_branches user_mfa users',
     ' van_damaged_swaps van_field_returns van_load_requisitions van_rep_financial_settlements van_rep_live_breadcru',
     'mbs van_sales_trips van_store_visits van_trade_marketing_surveys van_trip_expenses van_trip_packaging_movement',

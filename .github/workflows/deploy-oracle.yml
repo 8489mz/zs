@@ -262,6 +262,15 @@ jobs:
           bash "$TARGET_DIR/deploy/scripts/zsystems-backup.sh" hourly
 
           echo "=== 4b. Record pre-deploy schema state (for the failure trap) ==="
+          # Optional dedicated DDL role credentials for migrations (zs_migrator)
+          # when backend/.env uses least-privilege DATABASE_USER=zs_app.
+          # Unset before reloading PM2 so the app process never inherits them.
+          if [ -r /etc/zsystems/migrator.env ]; then
+            set -a
+            # shellcheck disable=SC1091
+            . /etc/zsystems/migrator.env
+            set +a
+          fi
           # Kysely runs a whole `migration:run` batch in ONE transaction (kysely
           # 0.28 Migrator wraps the run when the adapter supports transactional
           # DDL, and this repo never sets disableTransactions), so a failed
@@ -324,11 +333,11 @@ jobs:
               if [ -f "$f" ]; then env_file="$f"; break; fi
             done
             if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
-              pm2 reload "$BACKEND_PM2_NAME" --update-env || pm2 restart "$BACKEND_PM2_NAME" --update-env || true
+              (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload "$BACKEND_PM2_NAME" --update-env || pm2 restart "$BACKEND_PM2_NAME" --update-env || true)
             elif [ -n "$env_file" ]; then
-              pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" --node-args="--env-file=$env_file" || true
+              (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" --node-args="--env-file=$env_file" || true)
             else
-              pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true
+              (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true)
             fi
           }
 
@@ -460,11 +469,11 @@ jobs:
             if [ -f "$f" ]; then ENV_FILE="$f"; break; fi
           done
           if pm2 describe zsystems-backend > /dev/null 2>&1; then
-            pm2 reload zsystems-backend --update-env
+            (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload zsystems-backend --update-env)
           elif [ -n "$ENV_FILE" ]; then
-            pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend" --node-args="--env-file=$ENV_FILE"
+            (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend" --node-args="--env-file=$ENV_FILE")
           else
-            pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend"
+            (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend")
           fi
 
           echo "=== 7. Health check ==="

@@ -34,13 +34,15 @@ function setCorsHeaders(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-Requested-With, X-ZS-Pairing-Token');
   res.setHeader('Access-Control-Max-Age', '86400');
 }
-// Pairing token: when ZS_ETA_PAIRING_TOKEN is set, signing requires it.
+// Pairing token (fail-closed): signing requires ZS_ETA_PAIRING_TOKEN to be
+// configured and matched in X-ZS-Pairing-Token. Unset/blank refuses.
 function pairingOk(req) {
-  const expected = process.env.ZS_ETA_PAIRING_TOKEN || '';
-  if (!expected) return true;
+  const expected = String(process.env.ZS_ETA_PAIRING_TOKEN || '').trim();
+  if (!expected) return false;
   const provided = String(req.headers['x-zs-pairing-token'] || '');
-  return provided.length === expected.length &&
-    crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  return providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf);
 }
 
 const server = http.createServer((req, res) => {

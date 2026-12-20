@@ -441,8 +441,6 @@ const BASELINE: Record<string, number> = {
   'src/modules/saas-admin/saas-admin/saas-admin-tenants.ts:unscoped': 1,
   'src/modules/saas-admin/trial-tenant-provisioning.service.ts:unscoped': 2,
   'src/modules/sales/services/cashier-fraud-radar.service.ts:join3': 2,
-  'src/modules/sales/services/create-sale/compute-totals-and-gates.ts:unscoped': 1,
-  'src/modules/sales/services/create-sale/resolve-pos-trip-attribution.ts:unscoped': 1,
   'src/modules/sales/services/customer-installments.service.ts:unscoped': 14,
   'src/modules/sales/services/delivery-aggregators.service.ts:join3': 1,
   'src/modules/sales/services/kds.service.ts:join3': 1,

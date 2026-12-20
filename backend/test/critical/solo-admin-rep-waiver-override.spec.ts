@@ -583,39 +583,29 @@ async function main(): Promise<void> {
     },
   );
 
-  // 2. Second admin present: the settler waiving his own trip's
-  // shortage is now allowed, stamped + audited (a cash-shortage
-  // waiver posts no reversal journal — only stock shortages do).
-  await check('S4 second admin present: settler self-waiver now allowed, stamped + audited', async () => {
-    const { pg, db } = await makeDb();
+  // 2. Second active admin present: the settler waiving his own trip's
+  // shortage MUST be refused with REP_WAIVER_MAKER_CHECKER (solo override
+  // only applies when no other active admin exists in the tenant).
+  await check('S4 second active admin present: settler self-waiver refused REP_WAIVER_MAKER_CHECKER', async () => {
+    const { db } = await makeDb();
     try {
       await seedFoundation(db, true);
       await seedShift(db, 1, 1);
       await seedTrip(db);
       const { controller } = buildServices(db);
       await seedSettlementItem(db, 402, 'cash_shortage', 25);
-      const result: any = await controller.settleRepFinancialItem(controllerReqFor(adminOneAuth), 402, {
-        method: 'waiver',
-        notes: REASON,
-      });
-      assert.equal(result.status, 'waived');
-      assert.equal((await itemRow(db, 402)).status, 'waived');
-      const notes = String((await itemRow(db, 402)).notes || '');
-      assert.ok(notes.includes(REASON), 'the reason is recorded on the item');
-      assert.ok(notes.includes(stampFor(25)), 'the solo-override stamp is on the item');
-      assert.equal(await journalCount(db, 'rep_shortage_waiver'), 0, 'a cash-shortage waiver posts no journal');
-      const overrides = await overrideAuditRows(db);
-      assert.equal(overrides.length, 1, 'exactly one solo-override audit row');
-      assert.equal(Number(overrides[0].created_by), 1, 'the audit row attributes the solo admin');
-      assert.ok(
-        String(overrides[0].details || '').includes('admin-one'),
-        'the audit row names who settled and approved',
+      await assert.rejects(
+        () =>
+          controller.settleRepFinancialItem(controllerReqFor(adminOneAuth), 402, {
+            method: 'waiver',
+            notes: REASON,
+          }),
+        (err: any) => err && err.code === 'REP_WAIVER_MAKER_CHECKER',
+        'settler self-waiver must fail closed when a second active admin exists',
       );
-      assert.ok(String(overrides[0].details || '').includes('25'), 'the audit row names the shortage amount');
-      assert.ok(
-        !String(overrides[0].details || '').includes('ثانٍ'),
-        'the audit row must carry no second-manager reference at all',
-      );
+      assert.equal((await itemRow(db, 402)).status, 'pending', 'the row stays pending');
+      assert.equal(await journalCount(db, 'rep_shortage_waiver'), 0, 'no waiver journal posted');
+      assert.equal((await overrideAuditRows(db)).length, 0, 'no solo-override audit row on refusal');
     } finally {
       await db.destroy();
     }

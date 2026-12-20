@@ -32,6 +32,7 @@ import {
   verifyPortalToken,
 } from '../../core/auth/utils/portal-token';
 import { DRIVER_TOKEN_ERRORS, repPinVersion, withPinVersion } from './delivery-reps.helpers';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 
 export interface DeliveryRepsDriverAuthDeps {
   db: Kysely<Database>;
@@ -114,7 +115,9 @@ export class DeliveryRepsDriverAuthService {
       repsQuery = repsQuery.where('tenant_id', '=', resolvedTenantId);
     }
 
-    const reps = await repsQuery.execute();
+    const reps = resolvedTenantId
+      ? await repsQuery.execute()
+      : await runWithoutTenantScope('driver-login:phone-lookup', () => repsQuery.execute());
 
     // الهاتف يُرشَّح أولاً (مقارنة نصية رخيصة)، ثم يُتحقق من الـPIN بالتجزئة على
     // المرشحين الباقين فقط — bcrypt مكلف ولا يصح تشغيله على كل المناديب.

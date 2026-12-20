@@ -265,56 +265,25 @@ async function main() {
       'a second-admin decision must not carry the solo-override stamp',
     );
 
-    // ---------- Self-decision when a second admin EXISTS is now allowed (approve). ----------
-    const approved5 = await approvals.approveRequest('req-5', '', admin1);
-    assert.equal(
-      approved5.status,
-      'approved',
-      'a requester approving their own request with a second admin present must now succeed',
+    // ---------- Self-decision when a second active admin EXISTS must be refused (approve). ----------
+    await expectForbidden(
+      approvals.approveRequest('req-5', '', admin1),
+      SELF_APPROVE_MSG,
+      'a requester approving their own request with a second active admin present must be refused',
     );
-    assert.equal(
-      approved5.isFullyApproved,
-      true,
-      'a single-tier approval with a second admin present must fully approve',
-    );
-    assert.equal((await requestRow('req-5')).status, 'approved', 'the request must be approved');
-    assert.equal(await poStatus(105), 'confirmed', 'the purchase order must move to confirmed');
-    const logs5 = await logsFor('req-5');
-    assert.equal(logs5.length, 1, 'exactly one decision log row must be written');
-    assert.equal(logs5[0].action, 'approved', 'the log action must be approved');
-    assert.equal(Number(logs5[0].action_by), 1, 'the log must record the requester as the decider');
-    assert.ok(
-      String(logs5[0].notes || '').includes('اعتماد منفرد بقرار إداري'),
-      'the log must carry the solo-admin override stamp',
-    );
-    assert.ok(String(logs5[0].notes || '').includes('admin1'), 'the override stamp must name who decided');
-    assert.ok(
-      !String(logs5[0].notes || '').includes('ثانٍ'),
-      'the override stamp must carry no second-manager reference at all',
-    );
+    assert.equal((await requestRow('req-5')).status, 'pending', 'a refused self-approval must leave req-5 pending');
+    assert.equal(await poStatus(105), 'pending_approval', 'PO 105 must remain pending_approval');
+    assert.equal((await logsFor('req-5')).length, 0, 'a refused self-approval must log nothing');
 
-    // ---------- Self-decision when a second admin EXISTS is now allowed (reject). ----------
-    const rejected6 = await approvals.rejectRequest('req-6', 'لا أحتاجه', admin1);
-    assert.equal(
-      rejected6.status,
-      'rejected',
-      'a requester rejecting their own request with a second admin present must now succeed',
+    // ---------- Self-decision when a second active admin EXISTS must be refused (reject). ----------
+    await expectForbidden(
+      approvals.rejectRequest('req-6', 'لا أحتاجه', admin1),
+      SELF_REJECT_MSG,
+      'a requester rejecting their own request with a second active admin present must be refused',
     );
-    assert.equal((await requestRow('req-6')).status, 'rejected', 'the request must be rejected');
-    assert.equal(await poStatus(106), 'draft', 'the purchase order must return to draft');
-    const logs6 = await logsFor('req-6');
-    assert.equal(logs6.length, 1, 'exactly one decision log row must be written');
-    assert.equal(logs6[0].action, 'rejected', 'the log action must be rejected');
-    assert.equal(Number(logs6[0].action_by), 1, 'the log must record the requester as the decider');
-    assert.ok(String(logs6[0].notes || '').includes('لا أحتاجه'), 'the rejection reason must stay in the log');
-    assert.ok(
-      String(logs6[0].notes || '').includes('رفض منفرد بقرار إداري'),
-      'the log must carry the solo-admin override stamp',
-    );
-    assert.ok(
-      !String(logs6[0].notes || '').includes('ثانٍ'),
-      'the override stamp must carry no second-manager reference at all',
-    );
+    assert.equal((await requestRow('req-6')).status, 'pending', 'a refused self-rejection must leave req-6 pending');
+    assert.equal(await poStatus(106), 'pending_approval', 'PO 106 must remain pending_approval');
+    assert.equal((await logsFor('req-6')).length, 0, 'a refused self-rejection must log nothing');
 
     // ---------- Wiring: this spec is in both critical lists, in identical order (the purchases-writer spec is the last entry). ----------
     {

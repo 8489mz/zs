@@ -49,6 +49,12 @@ namespace ZsEtaSigner
             Console.WriteLine("[ONLINE] Signer Service listening on http://127.0.0.1:{0}/", Port);
             Console.WriteLine("[READY] Waiting for requests from Z-Systems ERP Web App...");
             Console.ResetColor();
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ZS_ETA_PAIRING_TOKEN")))
+            {
+                Console.ForegroundColor = ConsoleColor.Yellow;
+                Console.WriteLine("[WARN] ZS_ETA_PAIRING_TOKEN is not set. POST /sign will fail closed (401) until configured.");
+                Console.ResetColor();
+            }
 
             // Scan tokens at startup
             ScanAndReportTokens();
@@ -137,11 +143,12 @@ namespace ZsEtaSigner
             response.Headers.Add("Access-Control-Max-Age", "86400");
         }
 
-        // Pairing token: when ZS_ETA_PAIRING_TOKEN is set, signing requires it.
+        // Pairing token (fail-closed): signing requires ZS_ETA_PAIRING_TOKEN
+        // to be configured and sent via X-ZS-Pairing-Token. Unset/blank refuses.
         private static bool PairingOk(HttpListenerRequest request)
         {
-            string expected = Environment.GetEnvironmentVariable("ZS_ETA_PAIRING_TOKEN") ?? "";
-            if (expected.Length == 0) return true;
+            string expected = (Environment.GetEnvironmentVariable("ZS_ETA_PAIRING_TOKEN") ?? "").Trim();
+            if (string.IsNullOrEmpty(expected)) return false;
             string provided = request.Headers["X-ZS-Pairing-Token"] ?? "";
             if (provided.Length != expected.Length) return false;
             int diff = 0;

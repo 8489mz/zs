@@ -124,11 +124,19 @@ export function resolveDatabaseConfigFromEnv(): ResolvedDbConfig {
         ? true
         : parsed.DATABASE_SSL_REJECT_UNAUTHORIZED;
 
+  const explicitMigrationUser = process.env.MIGRATION_DATABASE_USER?.trim() || '';
+  const explicitMigrationPassword = process.env.MIGRATION_DATABASE_PASSWORD?.trim() || '';
+  if (explicitMigrationUser && !explicitMigrationPassword) {
+    throw new Error('MIGRATION_DATABASE_PASSWORD must be set whenever MIGRATION_DATABASE_USER is configured');
+  }
+  const user = explicitMigrationUser || parsed.DATABASE_USER;
+  const password = explicitMigrationUser ? explicitMigrationPassword : parsed.DATABASE_PASSWORD;
+
   return {
     host: parsed.DATABASE_HOST,
     port: parsed.DATABASE_PORT,
-    user: parsed.DATABASE_USER,
-    password: parsed.DATABASE_PASSWORD,
+    user,
+    password,
     name: parsed.DATABASE_NAME,
     schema: parsed.DATABASE_SCHEMA,
     ssl,

@@ -220,47 +220,24 @@ async function main(): Promise<void> {
     const journals1 = await sql<{ n: string }>`SELECT COUNT(*) AS n FROM journal_entries`.execute(db);
     assert.equal(Number(journals1.rows[0].n), 0);
 
-    // Case 2 (post-cancellation, INV-TRANSFER-SHORTAGE-SPEC-POST-CANCELLATION):
-    // shortfall + reason, NO approval secret -> ACCEPTED by an admin
-    // receiver via the logged solo override (commit 3b45aff2d,
-    // INV-SECOND-MANAGER-PASSWORD-REMOVED: isSoloAdminOverride is
-    // role-only, so no second approval is required even though a
-    // second admin exists in this tenant). The transfer becomes
-    // 'received', the shrinkage posts at the frozen dispatch cost,
-    // and the movement note carries the override stamp.
+    // Case 2: two active admins exist in this tenant (users 1 and 2), so a
+    // shortfall with NO approvalSecret MUST be refused (solo override is
+    // strictly limited to single-admin tenants).
     await seedProduct(db, 3, 100, 10);
     const t2 = await makeTransfer(service, [{ productId: 3, qty: 10 }]);
     const t2item = await transferItemId(db, t2, 3);
-    await service.receiveStockTransfer(t2, AUTH, {
-      items: [{ itemId: t2item, receivedQty: 8 }],
-      varianceReason: REASON,
-    } as never);
-    assert.equal(await transferStatus(db, t2), 'received');
-    assert.equal(await lossCount(db, t2), 1);
-    const loss2 = await sql<{
-      unit_cost: string;
-      total_cost: string;
-      note: string;
-    }>`SELECT unit_cost, total_cost, note FROM stock_movements WHERE reference_id = ${t2} AND movement_type = 'transfer_transit_loss'`.execute(
-      db,
+    await assert.rejects(
+      service.receiveStockTransfer(t2, AUTH, {
+        items: [{ itemId: t2item, receivedQty: 8 }],
+        varianceReason: REASON,
+      } as never),
+      /TRANSFER_SHORTAGE_APPROVAL_REQUIRED/,
     );
-    assert.equal(Number(loss2.rows[0].unit_cost), 10);
-    assert.equal(Number(loss2.rows[0].total_cost), 20);
-    assert.ok(
-      String(loss2.rows[0].note || '').includes('اعتماد منفرد بقرار إداري'),
-      'shrinkage note must carry the solo-override stamp',
-    );
-    const dest2 = await sql<{
-      qty: string;
-    }>`SELECT qty FROM product_location_stock WHERE product_id = 3 AND location_id = 2`.execute(db);
-    assert.equal(Number(dest2.rows[0].qty), 8);
-    const glob2 = await sql<{ stock_qty: string }>`SELECT stock_qty FROM products WHERE id = 3`.execute(db);
-    assert.equal(Number(glob2.rows[0].stock_qty), 98);
-    assert.equal(await transitQty(db, 3), 0);
+    assert.equal(await transferStatus(db, t2), 'sent');
+    assert.equal(await lossCount(db, t2), 0);
+    assert.equal(await transitQty(db, 3), 10);
 
-    // Cases 3-5 share one fresh transfer: case 2 ACCEPTED t2 above,
-    // so it can no longer be re-received. Each rejection below leaves
-    // this transfer 'sent' with nothing moved.
+    // Cases 3-5 share a fresh transfer t2b (leaving t2 untouched above).
     const t2b = await makeTransfer(service, [{ productId: 3, qty: 10 }]);
     const t2bitem = await transferItemId(db, t2b, 3);
 

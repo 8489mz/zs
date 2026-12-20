@@ -307,32 +307,17 @@ async function main(): Promise<void> {
     }
   });
 
-  // 3. Second active admin present -> self-approval now allowed, stamped.
-  await run('3 second admin present, self-approval now allowed and stamped', async () => {
-    const { pg, db, service } = await makeDb({ secondUser: 'active-admin' });
+  // 3. Second active admin present -> self-approval MUST be refused (maker-checker).
+  await run('3 second active admin present, self-approval refused', async () => {
+    const { db, service } = await makeDb({ secondUser: 'active-admin' });
     try {
-      const out = await service.overrideCarrierInvoice(authFor(1, 'admin'), '1', { reason: REASON });
-      assert.equal(out.success, true, 'the override must succeed');
-      assert.equal(out.invoice.audit_status, 'approved_override', 'the invoice must move to approved_override');
-      assert.equal(Number(out.invoice.override_approved_by), 1, 'override_approved_by must be the creator');
-      assert.equal(
-        Number(out.invoice.created_by),
-        Number(out.invoice.override_approved_by),
-        'creator == approver must be on the row',
+      await assert.rejects(
+        service.overrideCarrierInvoice(authFor(1, 'admin'), '1', { reason: REASON }),
+        (e: Error) => e.message === OLD_MSG,
       );
-      assert.ok(out.invoice.override_approved_at, 'override_approved_at must be set');
-      assert.equal(
-        Number(out.invoice.journal_entry_id),
-        77,
-        'the pre-existing journal entry must be kept, no new posting',
-      );
-      const stored = String(out.invoice.override_reason || '');
-      assert.ok(stored.startsWith(REASON), 'the supplied reason must be preserved in front of the stamp');
-      assert.ok(stored.includes(STAMP_HEAD), 'the override stamp must be on the invoice row');
-      assert.ok(stored.includes('من سجل الفاتورة 1'), 'the stamp must name the creator');
-      assert.ok(stored.includes('اعتمد التجاوز بنفسه'), 'the stamp must record self-approval');
-      assert.ok(stored.includes(`الزيادة ${VARIANCE}`), 'the stamp must record the overcharge amount');
-      assert.ok(!stored.includes('ثانٍ'), 'the stamp must carry no second-manager reference at all');
+      const row = await invoiceRow(db);
+      assert.equal(row.audit_status, 'overcharge', 'refused self-approval must keep invoice in overcharge');
+      assert.equal(row.override_reason, null, 'no override stamp on refused self-approval');
     } finally {
       await db.destroy();
     }

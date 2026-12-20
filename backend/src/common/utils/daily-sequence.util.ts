@@ -22,8 +22,11 @@ import { getTenantTimezone } from './tenant-timezone.util';
 // Migration 0371 creates the counter table; ensuring it here keeps
 // minimal-schema deployments (desktop first boot before migrations,
 // test harnesses) numbering instead of failing on a missing table.
-// CREATE TABLE IF NOT EXISTS on an existing table is a no-op notice.
+// In production, least-privilege app roles (zs_app) have no CREATE
+// privilege on schema public, and PostgreSQL checks schema CREATE
+// before evaluating IF NOT EXISTS — so skip runtime DDL in production.
 async function ensureSequenceTable(executor: any): Promise<void> {
+  if (process.env.NODE_ENV === 'production') return;
   await sql`
     CREATE TABLE IF NOT EXISTS tenant_document_sequences (
       tenant_id TEXT NOT NULL,

@@ -5,6 +5,7 @@ import { Kysely, Transaction, sql } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
+import { isSoloAdminOverride } from '../../common/utils/manager-approval';
 import { WhatsAppGatewayService } from '../settings/services/whatsapp-gateway.service';
 
 /*
@@ -429,7 +430,7 @@ export class ApprovalWorkflowService {
       // is still refused.
       let soloOverride = false;
       if (Number(request.requested_by) === auth.userId) {
-        soloOverride = await this.isSoloAdminOverride(trx, tenantId, auth);
+        soloOverride = await isSoloAdminOverride(trx, tenantId, auth);
         if (!soloOverride) throw new ForbiddenException('لا يجوز لصاحب الطلب اعتماد مستنده.');
       }
 
@@ -497,7 +498,7 @@ export class ApprovalWorkflowService {
       // override is stamped into the rejection log row.
       let soloOverride = false;
       if (Number(request.requested_by) === auth.userId) {
-        soloOverride = await this.isSoloAdminOverride(trx, tenantId, auth);
+        soloOverride = await isSoloAdminOverride(trx, tenantId, auth);
         if (!soloOverride) throw new ForbiddenException('لا يجوز لصاحب الطلب رفض مستنده.');
       }
       await this.assertApprover(trx, tenantId, request, auth);
@@ -525,24 +526,6 @@ export class ApprovalWorkflowService {
         .execute();
       return { ok: true, status: 'rejected' };
     });
-  }
-
-  /**
-   * INV-SECOND-MANAGER-PASSWORD-REMOVED: true when the decider is an
-   * admin/super_admin — no second-manager approval is ever
-   * required, so there is no tenant-size check: whether or not
-   * another active admin exists in the tenant, an admin may decide
-   * alone with a logged override. A non-admin decider is never a
-   * solo override (they are refused by the caller). The `_trx` /
-   * `_tenantId` parameters are retained (unused) so the call sites
-   * keep their shape.
-   */
-  private async isSoloAdminOverride(
-    _trx: Transaction<Database>,
-    _tenantId: string,
-    auth: AuthContext,
-  ): Promise<boolean> {
-    return auth.role === 'admin' || auth.role === 'super_admin';
   }
 
   private async assertApprover(

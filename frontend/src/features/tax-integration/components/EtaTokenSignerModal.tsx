@@ -60,6 +60,13 @@ export function EtaTokenSignerModal({ open, onClose, saleId, docNo }: EtaTokenSi
   const [canonicalHash, setCanonicalHash] = useState('');
   const [cadesSignature, setCadesSignature] = useState('');
   const [tokenPin, setTokenPin] = useState('');
+  const [pairingToken, setPairingToken] = useState(() => {
+    try {
+      return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('zs_eta_pairing_token') || '' : '';
+    } catch {
+      return '';
+    }
+  });
 
   // Local Signer Bridge state
   const [bridgeStatus, setBridgeStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
@@ -127,10 +134,17 @@ export function EtaTokenSignerModal({ open, onClose, saleId, docNo }: EtaTokenSi
       const hash = canData.data.canonicalHashBase64;
       setCanonicalHash(hash);
 
-      // 2. Sign via local USB bridge microservice
+      // 2. Sign via local USB bridge microservice (fail-closed pairing token)
+      const trimmedPairingToken = pairingToken.trim();
+      if (!trimmedPairingToken) {
+        throw new Error('يرجى إدخال رمز الاقتران (ZS_ETA_PAIRING_TOKEN) المطابق لأداة التوقيع المحلي.');
+      }
       const signRes = await fetch('http://127.0.0.1:8585/sign', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-ZS-Pairing-Token': trimmedPairingToken,
+        },
         body: JSON.stringify({
           canonicalHash: hash,
           pin: tokenPin || undefined,
@@ -390,6 +404,42 @@ export function EtaTokenSignerModal({ open, onClose, saleId, docNo }: EtaTokenSi
 
         {step === 'prepare' && bridgeStatus === 'connected' && (
           <div style={{ display: 'grid', gap: 14 }}>
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: '0.8125rem',
+                  fontWeight: 600,
+                  marginBottom: 6,
+                  color: '#1e293b',
+                }}
+              >
+                رمز الاقتران الأمني (Pairing Token)
+              </label>
+              <input
+                type="password"
+                value={pairingToken}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setPairingToken(next);
+                  try {
+                    if (next.trim()) sessionStorage.setItem('zs_eta_pairing_token', next);
+                    else sessionStorage.removeItem('zs_eta_pairing_token');
+                  } catch {
+                    // ignore storage restrictions
+                  }
+                }}
+                placeholder="أدخل قيمة ZS_ETA_PAIRING_TOKEN..."
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #e2e8f0',
+                  fontSize: '0.875rem',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
             <div>
               <label
                 style={{
