@@ -32,6 +32,20 @@ async function main() {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'offline-passcode-'));
   process.env.ELECTRON_EXE_PATH = path.join(tmpRoot, 'electron.exe');
 
+  // The apply path never fake-succeeds: it requires the real launcher
+  // script under the portable root and spawns powershell.exe. Provide a
+  // dummy script (and, off Windows, a stub powershell.exe on PATH) so the
+  // positive control exercises the real handoff instead of the refusal.
+  const launcherScripts = path.join(tmpRoot, 'tools', 'launcher', 'scripts');
+  fs.mkdirSync(launcherScripts, { recursive: true });
+  fs.writeFileSync(path.join(launcherScripts, 'ApplyAndRestart.ps1'), '');
+  if (process.platform !== 'win32') {
+    const stubBin = path.join(tmpRoot, 'stub-bin');
+    fs.mkdirSync(stubBin, { recursive: true });
+    fs.writeFileSync(path.join(stubBin, 'powershell.exe'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    process.env.PATH = `${stubBin}${path.delimiter}${process.env.PATH ?? ''}`;
+  }
+
   const exitOrig = process.exit;
   (process as any).exit = () => undefined;
 
