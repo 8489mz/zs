@@ -1,4 +1,6 @@
 # دستور عقل كلود: المنهج المعرفي للتحليل والتشريح والنقد المعماري
+
+> **Owner decisions:** [OWNER_DECISIONS.md](OWNER_DECISIONS.md) (ADR-01–ADR-05, 20 December 2026).
 ## (Claude's Cognitive Operating System: Methodology of Critical Thought, Analysis & Forensic Auditing)
 
 > **الوثيقة المنهجية السيادية:** هذا الملف لا يوثق أخطاء عابرة ولا يسرد مشاكل موديول بعينه؛ بل يوثق **«طريقة التفكير، وزوايا النقد، وفلسفة الشك المنهجي»** التي ينتهجها كلود أوبوس (Claude Opus - High Rigor).

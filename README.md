@@ -1,10 +1,12 @@
 # zs-main
 
+> **Owner decisions:** [docs/OWNER_DECISIONS.md](docs/OWNER_DECISIONS.md) (ADR-01–ADR-05, 20 December 2026) · **Offline truth:** [OFFLINE.md](OFFLINE.md) · **Methodology:** [docs/CLAUDE_BRAIN.md](docs/CLAUDE_BRAIN.md)
+
 ## System documentation
 
 Start with [SYSTEM_BLUEPRINT.md](SYSTEM_BLUEPRINT.md) for architecture and [SYSTEM_CAPABILITIES.md](SYSTEM_CAPABILITIES.md) for the domain capability index. Update capabilities in their owning domain files following the [documentation protocol](docs/capabilities/README.md).
 
-نظام إدارة مبيعات ومخازن متكامل، يدعم العمل كسحابة (SaaS) أو نسخة أوفلاين (Portable).
+نظام إدارة مبيعات ومخازن وERP متكامل بشكلين من نفس الكود: **Cloud SaaS** متعدد المنشآت (multi-tenant) على السيرفر — الأوفلاين فيه للكاشير POS ومندوب الفان فقط وباقي وحدات ERP أونلاين — و**Desktop / Electron (Windows Portable)** بقاعدة بيانات محلية تعمل فيه كل الوحدات المفعّلة أوفلاين. التفاصيل في [OFFLINE.md](OFFLINE.md).
 **[📚 حالة جاهزية المنتج (Product Readiness Status)](docs/PRODUCT_READINESS_STATUS.md)**
 
 ## المكونات
@@ -26,11 +28,11 @@ Start with [SYSTEM_BLUEPRINT.md](SYSTEM_BLUEPRINT.md) for architecture and [SYST
 - `APP_MODE=SELF_CONTAINED` لنسخة Windows Portable.
 - `APP_MODE=CLOUD_SAAS` لنسخة الاستضافة بقاعدة بيانات مستضافة.
 - التبديل بين الأوضاع يتم من خلال ملفات البيئة فقط.
-- التفاصيل الكاملة في: `MODE_CONTRACT.md`.
+- التفاصيل الكاملة في: [docs/archive/MODE_CONTRACT.md](docs/archive/MODE_CONTRACT.md) (أرشيفي؛ الحقيقة الحالية في [OFFLINE.md](OFFLINE.md) و[docs/OWNER_DECISIONS.md](docs/OWNER_DECISIONS.md)).
 
-## نسخة العميل الحالية: Windows Portable بدون Docker
+## نسخة العميل المحلية: Desktop / Electron (Windows Portable) بدون Docker
 
-هذه هي نسخة التسليم الحالية للعميل، وتعتمد على مسار `portable/` فقط.
+هذه نسخة التسليم المحلية الكاملة (كل الوحدات أوفلاين)، وتعتمد على مسار `portable/` فقط. نسخة Cloud SaaS متعددة المنشآت تُسلَّم من السيرفر، والأوفلاين فيها POS + Van فقط (انظر [OFFLINE.md](OFFLINE.md)).
 
 راجع التفاصيل الكاملة في:
 
@@ -51,12 +53,12 @@ portable/tools/launcher/Stop-ZS.bat
 
 - نسخ احتياطي:
 ```text
-portable/tools/launcher/Backup-ZS.bat
+portable/tools/launcher/shortcuts/Backup-ZS.bat
 ```
 
 - استرجاع نسخة احتياطية:
 ```text
-portable/tools/launcher/Restore-ZS.bat
+portable/tools/launcher/shortcuts/Restore-ZS.bat
 ```
 
 - فحص وتشخيص:
@@ -82,9 +84,9 @@ npm run compose:up
 الخدمات الافتراضية:
 - Backend: `http://localhost:3001`
 - Frontend: `http://localhost:5173`
-- Health: `http://localhost:3001/health`
-- Readiness: `http://localhost:3001/health/ready`
-- Liveness: `http://localhost:3001/health/live`
+- Health: `http://localhost:3001/api/health`
+- Readiness: `http://localhost:3001/api/health/ready`
+- Liveness: `http://localhost:3001/api/health/live`
 
 لإيقاف البيئة:
 
@@ -164,7 +166,7 @@ npm run qa:sale-ready
 راجع أيضًا:
 
 ```text
-SALE_READY_CHECKLIST.md
+docs/archive/SALE_READY_CHECKLIST.md
 ```
 
 ## تجهيز حزمة Portable
@@ -182,7 +184,7 @@ npm run customer:portable
 
 ```text
 portable/README.md
-SALE_READY_CHECKLIST.md
+docs/archive/SALE_READY_CHECKLIST.md
 ```
 
 ## ما الذي تحسن في هذه النسخة
@@ -196,7 +198,7 @@ SALE_READY_CHECKLIST.md
 - إضافة مسار Windows Portable بدون Docker لتسليم العميل بشكل أبسط وأكثر استقلالًا.
 
 ## ملاحظات مهمة
-- مسار العميل الحالي هو Windows Portable بدون Docker.
+- مسارا التسليم: Cloud SaaS متعدد المنشآت من السيرفر، وDesktop / Electron (Windows Portable) بدون Docker بقاعدة محلية.
 - Docker ما زال مفيدًا للتطوير، CI، و`qa:sale-ready`.
-- المشروع مناسب أكثر حاليًا لتشغيل deployment مستقل لكل عميل، وليس SaaS متعدد العملاء من نفس النسخة.
+- نفس الكود يخدم SaaS متعدد المنشآت من نسخة السيرفر، ونسخة Desktop مستقلة لكل عميل؛ الفرق في `APP_MODE` وحدود الأوفلاين في [OFFLINE.md](OFFLINE.md).
 - اختبارات E2E ما زالت تعتمد على وجود PostgreSQL وBackend شغالين.

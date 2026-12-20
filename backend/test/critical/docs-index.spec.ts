@@ -87,8 +87,8 @@ async function main(): Promise<void> {
   const files = topLevelDocs();
   assert.equal(
     files.length,
-    23,
-    'docs/ must hold 23 top-level .md files (re-pin this spec + the index if a doc is added or removed)',
+    24,
+    'docs/ must hold 24 top-level .md files (re-pin this spec + the index if a doc is added or removed)',
   );
   for (const file of files) {
     assert.ok(isLinked(indexText, file), `docs/README.md is missing the link for docs/${file}`);

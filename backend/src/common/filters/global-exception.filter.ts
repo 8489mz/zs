@@ -208,15 +208,21 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       const alertWebhookUrl = process.env.CRITICAL_ALERT_WEBHOOK_URL || process.env.ALERT_WEBHOOK_URL;
       if (alertWebhookUrl) {
         try {
-          const alertMsg = exception instanceof Error ? exception.message : String(exception);
+          // Same redaction as the Telegram path: never send the raw
+          // exception message to an external alert webhook.
+          const alertMsg = this.sanitizeAlertText(String(sanitizedError.message || 'Unknown error'), 240);
+          const alertRequestId =
+            typeof requestId === 'string' && requestId.trim().length > 0
+              ? this.sanitizeAlertText(requestId, 80)
+              : requestId;
           safeFetch(alertWebhookUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              content: `🚨 **Critical Server Error (500)**\n**Path:** \`${request.method} ${safePath}\`\n**Error:** \`${alertMsg}\`\n**RequestId:** \`${requestId}\`\n**Timestamp:** ${new Date().toISOString()}`,
+              content: `🚨 **Critical Server Error (${status})**\n**Path:** \`${request.method} ${safePath}\`\n**Error:** \`${alertMsg}\`\n**RequestId:** \`${alertRequestId}\`\n**Timestamp:** ${new Date().toISOString()}`,
               path: safePath,
               method: request.method,
-              requestId,
+              requestId: alertRequestId,
               error: alertMsg,
             }),
           }).catch(() => undefined);
