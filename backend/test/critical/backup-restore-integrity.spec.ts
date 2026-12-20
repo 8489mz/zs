@@ -159,7 +159,30 @@ function testTopologicalOrderAndCircularResolution(): void {
   );
 }
 
+function testDesktopBackupFilesAndPreRestore(): void {
+  const service =
+    readFileSync(join(__dirname, '../../src/modules/settings/services/settings-backup.service.ts'), 'utf8') +
+    readFileSync(join(__dirname, '../../src/modules/settings/services/settings-backup-desktop.ts'), 'utf8');
+  for (const needle of [
+    'collectBackupFiles',
+    'restoreBackupFiles',
+    'uploads/',
+    'diagnostics/',
+    'manufacturing_boms',
+    'pre-restore',
+    'savePreMutationBackup(actor',
+  ]) {
+    assert.ok(service.includes(needle), `backup service must include ${needle}`);
+  }
+  const runner = readFileSync(join(__dirname, '../../src/database/migration-runner.ts'), 'utf8');
+  assert.ok(
+    runner.includes('hasPendingMigrations') && runner.includes("'-Fc'"),
+    'pre-migration pg_dump -Fc must exist',
+  );
+}
+
 function run(): void {
+  testDesktopBackupFilesAndPreRestore();
   testAccountIdFkIsRemapped();
   testOriginalIdsAreKeptWhenFree();
   testOrphanGateRunsBeforeCommit();

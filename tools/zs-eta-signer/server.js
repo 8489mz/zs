@@ -8,15 +8,48 @@ const crypto = require('crypto');
 
 const PORT = 8585;
 
-function setCorsHeaders(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+// Trusted origins only: loopback app origins + explicit allowlist env.
+// A wildcard CORS on a signing bridge lets any website drive the token.
+const allowedOrigins = new Set(
+  String(process.env.ZS_ETA_ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),
+);
+function isTrustedOrigin(origin) {
+  if (!origin) return true; // native/local clients send no Origin
+  if (allowedOrigins.has(origin)) return true;
+  try {
+    const { hostname, protocol } = new URL(origin);
+    return protocol === 'file:' || hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.local') ||
+      /^192\.168\./.test(hostname) || /^10\./.test(hostname) || /^172\.(1[6-9]|2\d|3[01])\./.test(hostname);
+  } catch {
+    return false;
+  }
+}
+function setCorsHeaders(req, res) {
+  const origin = req.headers.origin;
+  if (origin && isTrustedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-Requested-With');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-Requested-With, X-ZS-Pairing-Token');
   res.setHeader('Access-Control-Max-Age', '86400');
+}
+// Pairing token: when ZS_ETA_PAIRING_TOKEN is set, signing requires it.
+function pairingOk(req) {
+  const expected = process.env.ZS_ETA_PAIRING_TOKEN || '';
+  if (!expected) return true;
+  const provided = String(req.headers['x-zs-pairing-token'] || '');
+  return provided.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
 }
 
 const server = http.createServer((req, res) => {
-  setCorsHeaders(res);
+  setCorsHeaders(req, res);
+  if (!isTrustedOrigin(req.headers.origin)) {
+    res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ status: 'error', message: 'Untrusted origin' }));
+    return;
+  }
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -64,6 +97,11 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'POST' && path === '/sign') {
+    if (!pairingOk(req)) {
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ status: 'error', message: 'Pairing token required' }));
+      return;
+    }
     let body = '';
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { desktopIntervalMs } from '../../config/scheduler-eligibility';
 import { Kysely, sql } from 'kysely';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
@@ -74,7 +75,7 @@ export class DatabaseMaintenanceService implements OnApplicationBootstrap, OnMod
           this.logger.error('Periodic database cleanup failed', err);
         });
       },
-      10 * 60 * 1000,
+      desktopIntervalMs(10 * 60 * 1000, 60 * 60 * 1000),
     );
     if (typeof this.intervalTimer?.unref === 'function') {
       this.intervalTimer.unref();

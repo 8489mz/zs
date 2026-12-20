@@ -9,6 +9,19 @@ import { isDesktopRuntimeMode } from '../../../../config/app-mode';
 import { getPortableRoot } from './offline-releases-portable-root';
 import { expectedPasscodeOrFail } from './offline-releases-passcode';
 
+export const STRICT_VERSION_REGEX = /^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?$/;
+
+/** Actual backend port written by Electron (runtime/run/.backend_port). */
+export function resolveActualBackendPort(portableRoot: string): string {
+  try {
+    const fromFile = fs.readFileSync(path.join(portableRoot, 'runtime', 'run', '.backend_port'), 'utf8').trim();
+    if (/^\d{2,5}$/.test(fromFile)) return fromFile;
+  } catch {
+    // No port file yet; fall back to env.
+  }
+  return process.env.APP_PORT ?? process.env.BACKEND_PORT ?? '3001';
+}
+
 export class OfflineReleasesApply {
   constructor(private readonly db: Kysely<Database>) {}
 
@@ -55,7 +68,7 @@ export class OfflineReleasesApply {
       nodeExe: process.execPath,
       backendCwd: process.cwd(),
       backendEntry: process.argv[1] ?? 'dist/main.js',
-      backendPort: process.env.APP_PORT ?? process.env.BACKEND_PORT ?? '3001',
+      backendPort: resolveActualBackendPort(portableRoot),
       electronExePath: process.env.ELECTRON_EXE_PATH || '',
       electronMainPid: Number(process.env.ELECTRON_MAIN_PID || '0'),
     };
@@ -99,13 +112,30 @@ export class OfflineReleasesApply {
   /**
    * Called by the local desktop client to apply an update downloaded from SaaS.
    */
-  async applyLocalUpdate(body: { version: string; patchUrl: string; changelog?: string; passcode?: string }) {
+  async applyLocalUpdate(body: {
+    version: string;
+    patchUrl: string;
+    changelog?: string;
+    passcode?: string;
+    requiresFullInstaller?: boolean;
+  }) {
     if (!isDesktopRuntimeMode(process.env.APP_MODE)) {
       throw new BadRequestException('Updates can only be applied in Desktop/Offline mode');
     }
 
     if (!body.version || !body.patchUrl) {
       throw new BadRequestException('version and patchUrl are required');
+    }
+    if (!STRICT_VERSION_REGEX.test(body.version.trim())) {
+      throw new BadRequestException('Invalid version format');
+    }
+    if (body.requiresFullInstaller) {
+      return {
+        ok: false,
+        requiresFullInstaller: true,
+        version: body.version,
+        message: 'هذا الإصدار يحتاج تثبيتاً كاملاً جديداً ولا يمكن تطبيقه كتحديث جزئي',
+      };
     }
 
     // Validate passcode
@@ -163,7 +193,7 @@ export class OfflineReleasesApply {
       nodeExe: process.execPath,
       backendCwd: process.cwd(),
       backendEntry: process.argv[1] ?? 'dist/main.js',
-      backendPort: process.env.APP_PORT ?? process.env.BACKEND_PORT ?? '3001',
+      backendPort: resolveActualBackendPort(portableRoot),
       electronExePath: process.env.ELECTRON_EXE_PATH || '',
       electronMainPid: Number(process.env.ELECTRON_MAIN_PID || '0'),
     };
@@ -171,13 +201,6 @@ export class OfflineReleasesApply {
 
     const applyScript = path.join(portableRoot, 'tools', 'launcher', 'scripts', 'ApplyAndRestart.ps1');
     if (!fs.existsSync(applyScript)) {
-      if (process.env.APP_MODE !== 'SELF_CONTAINED' || process.env.NODE_ENV !== 'production') {
-        return {
-          ok: true,
-          message: `تم فحص وتجهيز التحديث (الإصدار v${body.version}) بنجاح!`,
-          version: body.version,
-        };
-      }
       throw new BadRequestException('ApplyAndRestart.ps1 not found at: ' + applyScript);
     }
 

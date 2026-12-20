@@ -32,11 +32,14 @@ export class DiagnosticsSchedulerService implements OnApplicationBootstrap, OnMo
     this.logger.log('Starting automated monthly diagnostics scheduler (Scheduled day: 15th of every month)...');
 
     // Run first check 15 seconds after app startup (after database & services are warmed up)
-    setTimeout(() => {
-      this.checkAndProcessDiagnostics().catch((err) => {
-        this.logger.warn(`Initial diagnostics check failed: ${err?.message}`);
-      });
-    }, 15000);
+    setTimeout(
+      () => {
+        this.checkAndProcessDiagnostics().catch((err) => {
+          this.logger.warn(`Initial diagnostics check failed: ${err?.message}`);
+        });
+      },
+      5 * 60 * 1000,
+    ); // lighter on desktop: first check after 5 minutes, not 15s
 
     // Then check every 30 minutes
     this.timer = setInterval(
@@ -45,7 +48,7 @@ export class DiagnosticsSchedulerService implements OnApplicationBootstrap, OnMo
           this.logger.warn(`Routine diagnostics check failed: ${err?.message}`);
         });
       },
-      30 * 60 * 1000,
+      6 * 60 * 60 * 1000, // lighter on desktop: every 6h (monthly job)
     );
     this.timer.unref?.(); // INV-CORE6-INTERVAL-GUARD
   }

@@ -40,6 +40,11 @@ async function main() {
         throw new Error('Cannot produce offline customer build: required bundled runtime file missing: ' + relative);
       }
     }
+    // Prune staged backend (devDeps/maps/d.ts) before packaging.
+    const stagedBackend = path.join(__dirname, '../frontend/electron/backend');
+    if (fs.existsSync(stagedBackend)) {
+      execSync(`node "${path.join(__dirname, 'prune-desktop-runtime.cjs')}" "${stagedBackend}"`, { stdio: 'inherit' });
+    }
     // We execute it in the frontend directory where the electron builder config is
     execSync('npx electron-builder --publish never', { 
         cwd: path.join(__dirname, '../frontend'), 
@@ -99,6 +104,12 @@ async function main() {
     const missingOutput = requiredOutput.filter((p) => !fs.existsSync(path.join(targetDir, p)));
     if (missingOutput.length) {
       throw new Error('Electron release is incomplete. Missing: ' + missingOutput.join(', '));
+    }
+    // Build output check: heavy Postgres extras must never ship.
+    const forbiddenOutput = ['runtime/postgres/pgAdmin', 'runtime/postgres/StackBuilder', 'runtime/postgres/include', 'runtime/postgres/doc', 'runtime/postgres/symbols'];
+    const shippedForbidden = forbiddenOutput.filter((p) => fs.existsSync(path.join(targetDir, p)));
+    if (shippedForbidden.length) {
+      throw new Error('Electron release ships forbidden Postgres extras: ' + shippedForbidden.join(', '));
     }
     console.log(`[build-electron-release] ✅ Validated customer release at: release/${targetDirName}`);
   } catch (error) {

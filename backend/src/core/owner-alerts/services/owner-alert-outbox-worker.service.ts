@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { isCloudOnlySchedulerEligible } from '../../../config/scheduler-eligibility';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
@@ -57,6 +58,7 @@ export class OwnerAlertOutboxWorkerService implements OnModuleInit, OnModuleDest
   }
 
   onModuleInit(): void {
+    if (!isCloudOnlySchedulerEligible('owner-alert-outbox-worker')) return; // desktop: cloud-only scheduler stays off
     if (!this.isWorkerEnabled()) return;
     this.logger.log('Starting Owner Alerts Telegram outbox worker (interval: 5s, Cloud SaaS only)...');
     this.intervalTimer = setInterval(() => {

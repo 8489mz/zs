@@ -497,6 +497,12 @@ jobs:
 
           pm2 save || true
           rm -rf "$STAGE_DIR" "$RELEASE_TGZ"
+          # Mahmoud 2026-12-20: do NOT apply nginx live in the same
+          # batch as migration 0371. Code + DB go green/stable first;
+          # nginx apply is a later explicit batch (ZS_APPLY_NGINX=1).
+          if [ "${ZS_APPLY_NGINX:-0}" != "1" ]; then
+            echo "Skipping live nginx apply (ZS_APPLY_NGINX not 1) - deferred after 0371 stability"
+          else
           # INV-CORE6-NGINX-SAFE-RELOAD: install the security-headers
           # snippet first, keep the previous site config, and only
           # reload after nginx -t passes. A failed test restores the
@@ -519,6 +525,7 @@ jobs:
             fi
           else
             sudo nginx -t && sudo systemctl reload nginx || echo "WARNING: nginx test/reload skipped or failed"
+          fi
           fi
           echo "Deployed $DEPLOY_SHA successfully"
           REMOTE

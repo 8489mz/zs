@@ -1,4 +1,5 @@
-const { spawn, execSync } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
+const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
@@ -163,7 +164,8 @@ class PostgresManager {
       const logFile = path.join(this.postgresLogsDir, 'postgresql.log');
       
       try {
-        execSync(`"${pgCtlExe}" -D "${this.postgresDataDir}" -l "${logFile}" -o "-p ${this.dbPort} -h 127.0.0.1" start`, { stdio: 'ignore' });
+      this.clearStalePostmasterPid();
+        execFileSync(pgCtlExe, ['-D', this.postgresDataDir, '-l', logFile, '-o', `-p ${this.dbPort} -h 127.0.0.1`, 'start'], { stdio: 'ignore', windowsHide: true });
         resolve();
       } catch (err) {
         console.log(`pg_ctl start returned an error (might already be running). Err: ${err.message}`);
@@ -172,7 +174,7 @@ class PostgresManager {
     });
   }
 
-  async waitForReady(retries = 60) {
+  async waitForReady(timeoutMs = 60000) {
     console.log('Waiting for PostgreSQL to accept connections...');
     const psqlExe = path.join(this.postgresBinDir, 'psql.exe');
     
@@ -194,20 +196,21 @@ class PostgresManager {
       sock.connect(Number(this.dbPort), '127.0.0.1');
     });
 
-    for (let i = 0; i < retries; i++) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
       const portOpen = await checkPort();
       if (portOpen) {
         try {
           for (const password of [this.dbPass, this.pendingDbPass].filter(Boolean)) {
             try {
-              const actualDataDir = execSync(`"${psqlExe}" -h 127.0.0.1 -p ${this.dbPort} -U ${this.dbUser} -d postgres -tAc "SHOW data_directory;"`, {
+              const actualDataDir = execFileSync(psqlExe, ['-h', '127.0.0.1', '-p', this.dbPort, '-U', this.dbUser, '-d', 'postgres', '-tAc', 'SHOW data_directory;'], {
                 env: { ...process.env, PGPASSWORD: password },
                 encoding: 'utf8',
                 timeout: 1500
               }).trim();
               // The port may belong to an unrelated database; never connect to or stop it.
               if (path.resolve(actualDataDir).toLowerCase() !== path.resolve(this.postgresDataDir).toLowerCase()) {
-                throw new Error('Port 5444 belongs to a different PostgreSQL cluster');
+                throw new Error(`Port ${this.dbPort} belongs to a different PostgreSQL cluster`);
               }
               if (password !== this.dbPass) {
                 this.dbPass = password;
@@ -224,7 +227,7 @@ class PostgresManager {
           // Port is open but server is still initializing
         }
       }
-      await new Promise(res => setTimeout(res, 100));
+      await new Promise(res => setTimeout(res, 250));
     }
     throw new Error('PostgreSQL did not become ready in time.');
   }
@@ -241,12 +244,11 @@ class PostgresManager {
 
       try {
         // Check if database exists
-        const checkCmd = `"${psqlExe}" -h 127.0.0.1 -p ${this.dbPort} -U ${this.dbUser} -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='${this.dbName}';"`;
-        const exists = execSync(checkCmd, { env: { ...process.env, PGPASSWORD: this.dbPass } }).toString().trim();
+        const exists = execFileSync(psqlExe, ['-h', '127.0.0.1', '-p', this.dbPort, '-U', this.dbUser, '-d', 'postgres', '-tAc', `SELECT 1 FROM pg_database WHERE datname='${this.dbName}';`], { env: { ...process.env, PGPASSWORD: this.dbPass }, windowsHide: true }).toString().trim();
         
         if (exists !== '1') {
           console.log(`Creating database '${this.dbName}' with UTF8 encoding.`);
-          execSync(`"${createdbExe}" -h 127.0.0.1 -p ${this.dbPort} -U ${this.dbUser} -E UTF8 -T template0 ${this.dbName}`, {
+          execFileSync(createdbExe, ['-h', '127.0.0.1', '-p', this.dbPort, '-U', this.dbUser, '-E', 'UTF8', '-T', 'template0', this.dbName], {
             env: { ...process.env, PGPASSWORD: this.dbPass },
             stdio: 'inherit'
           });
@@ -267,8 +269,19 @@ class PostgresManager {
     }
     
     this.applyPerformanceTuning();
-    await this.startServer();
-    await this.waitForReady();
+    // Free port from 5444 upward: if an unrelated cluster owns the port,
+    // move to the next one instead of failing the whole desktop boot.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await this.startServer();
+      try {
+        await this.waitForReady();
+        break;
+      } catch (error) {
+        if (!String(error.message).includes('different PostgreSQL cluster') || attempt === 19) throw error;
+        this.dbPort = String(Number(this.dbPort) + 1);
+        console.log(`[PostgresManager] Port busy by another cluster; trying ${this.dbPort}`);
+      }
+    }
     await this.ensureDatabaseExists();
     if (!fs.existsSync(this.authPath)) {
       if (fs.existsSync(this.legacyAuthPath)) {
@@ -325,20 +338,28 @@ class PostgresManager {
         currentContent = fs.readFileSync(autoConfPath, 'utf8');
       }
 
-      // If our tuning block already exists, skip
+      // Rewrite our block every boot so RAM-based values stay current.
       if (currentContent.includes(marker)) {
-        console.log('[PostgresManager] Performance tuning already applied.');
-        return;
+        const start = currentContent.indexOf(marker);
+        const endMarker = marker + ' END';
+        const end = currentContent.indexOf(endMarker, start);
+        if (end >= 0) {
+          currentContent = (currentContent.slice(0, start) + currentContent.slice(end + endMarker.length)).trim();
+          fs.writeFileSync(autoConfPath, currentContent ? currentContent + '\n' : '', 'utf8');
+        }
       }
+      const lowRam = os.totalmem() / (1024 ** 3) <= 6;
 
       const tuningBlock = [
         '',
         marker,
         "# Optimized for desktop/portable use on SSD/NVMe drives",
         "random_page_cost = 1.1",
-        "effective_cache_size = '512MB'",
-        "work_mem = '16MB'",
-        "maintenance_work_mem = '128MB'",
+        lowRam ? "shared_buffers = '128MB'" : "shared_buffers = '256MB'",
+        lowRam ? "effective_cache_size = '512MB'" : "effective_cache_size = '1GB'", 
+        lowRam ? "work_mem = '8MB'" : "work_mem = '16MB'", 
+        lowRam ? "maintenance_work_mem = '64MB'" : "maintenance_work_mem = '128MB'",
+        lowRam ? 'max_connections = 30' : 'max_connections = 50',
         "checkpoint_completion_target = 0.9",
         "max_wal_size = '256MB'",
         "# Aggressive autovacuum for tables with frequent updates",
@@ -356,11 +377,29 @@ class PostgresManager {
     }
   }
 
+  /** Remove postmaster.pid only when its pid is provably dead. */
+  clearStalePostmasterPid() {
+    const pidFile = path.join(this.postgresDataDir, 'postmaster.pid');
+    try {
+      if (!fs.existsSync(pidFile)) return;
+      const pid = Number(String(fs.readFileSync(pidFile, 'utf8')).split(/\r?\n/)[0]);
+      if (!Number.isInteger(pid) || pid <= 0) return;
+      try {
+        process.kill(pid, 0);
+        return; // alive: a real postmaster owns this data dir, never touch it
+      } catch (error) {
+        if (error.code !== 'ESRCH') return;
+      }
+      fs.unlinkSync(pidFile);
+      console.log('[PostgresManager] Removed stale postmaster.pid (dead pid).');
+    } catch {}
+  }
+
   stopServer() {
     console.log('Stopping PostgreSQL runtime.');
     const pgCtlExe = path.join(this.postgresBinDir, 'pg_ctl.exe');
     try {
-      execSync(`"${pgCtlExe}" -D "${this.postgresDataDir}" stop -m fast`);
+      execFileSync(pgCtlExe, ['-D', this.postgresDataDir, 'stop', '-m', 'fast'], { windowsHide: true });
     } catch (err) {
       console.error('Failed to stop postgres properly:', err.message);
     }

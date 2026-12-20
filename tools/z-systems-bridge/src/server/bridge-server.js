@@ -282,6 +282,16 @@ const trustedOrigins = new Set([
 function isTrustedBrowserOrigin(origin) {
   return !origin || trustedOrigins.has(origin);
 }
+// LAN pairing token: when ZS_BRIDGE_PAIRING_TOKEN is set, mutating requests
+// must carry it (x-zs-pairing-token). Required before any LAN exposure.
+function pairingOk(req) {
+  const expected = process.env.ZS_BRIDGE_PAIRING_TOKEN || '';
+  if (!expected) return true;
+  if (req.method === 'GET' || req.method === 'OPTIONS') return true;
+  const provided = String(req.headers['x-zs-pairing-token'] || '');
+  return provided.length === expected.length &&
+    require('crypto').timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+}
 function setCorsHeaders(req, res) {
   const origin = req.headers.origin;
   if (origin && trustedOrigins.has(origin)) {
@@ -319,6 +329,11 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
     res.end();
+    return;
+  }
+  if (!pairingOk(req)) {
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: false, error: 'Pairing token required' }));
     return;
   }
 

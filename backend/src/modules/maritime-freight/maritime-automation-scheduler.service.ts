@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { isCloudOnlySchedulerEligible } from '../../config/scheduler-eligibility';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Kysely, sql } from '../../database/kysely';
 import { Database } from '../../database/database.types';
@@ -23,6 +24,7 @@ export class MaritimeAutomationSchedulerService implements OnApplicationBootstra
   ) {}
 
   onApplicationBootstrap() {
+    if (!isCloudOnlySchedulerEligible('maritime-automation-scheduler')) return; // desktop: cloud-only scheduler stays off
     this.logger.log('Starting Maritime Automation Background Services (IMAP Sync & Demurrage Radar)...');
 
     // 1. Initial IMAP bids check 45 seconds after application boot

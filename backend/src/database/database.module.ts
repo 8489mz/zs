@@ -7,6 +7,7 @@ import { Database } from './database.types';
 import { TransactionHelper } from './helpers/transaction.helper';
 import { resolvePgSslConfig } from './ssl.util';
 import { TenantGuardKyselyPlugin } from './tenant-guard-kysely.plugin';
+import { isDesktopRuntimeMode } from '../config/app-mode';
 
 @Global()
 @Module({
@@ -35,9 +36,12 @@ import { TenantGuardKyselyPlugin } from './tenant-guard-kysely.plugin';
             caCert: sslCaCert,
           }),
           application_name: 'backend-new',
+          // Desktop (SELF_CONTAINED) shop PCs: pool 8 is plenty for one shop
+          // and keeps embedded Postgres memory bounded; cloud keeps 25.
           max: positiveBounded(
-            process.env.DATABASE_POOL_MAX || configService.get<number>('database.poolMax', 25),
-            25,
+            process.env.DATABASE_POOL_MAX ||
+              configService.get<number>('database.poolMax', isDesktopRuntimeMode(process.env.APP_MODE) ? 8 : 25),
+            isDesktopRuntimeMode(process.env.APP_MODE) ? 8 : 25,
             40,
           ),
           idleTimeoutMillis: positiveBounded(

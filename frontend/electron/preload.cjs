@@ -45,6 +45,13 @@ contextBridge.exposeInMainWorld('electronRuntime', {
     ipcRenderer.on('show-custom-close-dialog', callback);
     return () => ipcRenderer.removeListener('show-custom-close-dialog', callback);
   },
+  chooseBackupFolder: () => ipcRenderer.invoke('choose-backup-folder'),
+  allowLanFirewall: () => ipcRenderer.invoke('allow-lan-firewall'),
+  onBackendWatchdog: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('backend-watchdog', handler);
+    return () => ipcRenderer.removeListener('backend-watchdog', handler);
+  },
   onBackendReady: (callback) => {
     const handler = () => callback();
     ipcRenderer.on('backend-ready', handler);
