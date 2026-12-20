@@ -233,6 +233,17 @@ jobs:
           ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$ORACLE_PORT" "$ORACLE_USER@$ORACLE_HOST" \
             "DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=$ZS_APPLY_NGINX bash -s" << 'REMOTE'
           set -euo pipefail
+          # Stage diagnostics (Deploy #617): every pre-swap step names
+          # itself, and an ERR trap names the stage, line and command of
+          # any unguarded set -e death, so a failed log always says WHERE
+          # it died instead of ending mid-step. BASH_COMMAND is the
+          # unexpanded command text, so no secret value can leak through
+          # it. Explicit exit-1 paths keep their own ::error:: messages;
+          # commands tested in if/|| conditions do not fire ERR.
+          DEPLOY_STAGE="0-init"
+          stage() { DEPLOY_STAGE="$1"; echo "=== deploy-stage: $DEPLOY_STAGE ==="; }
+          trap 'rc=$?; echo "::error::deploy failed at stage=$DEPLOY_STAGE line=$LINENO rc=$rc command=$BASH_COMMAND" >&2' ERR
+          stage "0-init"
           echo "Deploying $DEPLOY_SHA at $(date)"
 
           TARGET_DIR="/var/www/zsystems/app"
@@ -241,41 +252,103 @@ jobs:
           STAGE_DIR="/var/www/zsystems/.deploy-stage"
           cd "$TARGET_DIR"
 
+          stage "1-source-update"
           echo "=== 1. Source update (needed for migrations) ==="
           git config --global --add safe.directory "$TARGET_DIR" 2>/dev/null || true
           git fetch origin main
           git reset --hard "$DEPLOY_SHA"
 
+          stage "2-backend-dependencies"
           echo "=== 2. Backend dependencies (only when the lockfile changed) ==="
           cd "$TARGET_DIR/backend"
+          echo "server node=$(node --version 2>/dev/null || echo missing) npm=$(npm --version 2>/dev/null || echo missing)"
+          if [ ! -f package-lock.json ]; then
+            echo "::error::backend/package-lock.json missing after source update; refusing to deploy"
+            exit 1
+          fi
           LOCK_HASH=$(sha256sum package-lock.json | cut -d' ' -f1)
           if [ ! -d node_modules ] || [ "$(cat node_modules/.zs-lock-hash 2>/dev/null || true)" != "$LOCK_HASH" ]; then
-            npm ci --no-audit --no-fund
+            echo "package-lock.json changed - running npm ci on the server (lock hash $LOCK_HASH)"
+            if ! npm ci --no-audit --no-fund; then
+              echo "::error::npm ci failed at stage 2 (server node/npm versions above; the previous build keeps serving, but node_modules may be incomplete - do not restart the backend until a deploy succeeds)"
+              exit 1
+            fi
             echo "$LOCK_HASH" > node_modules/.zs-lock-hash
           else
             echo "package-lock.json unchanged - skipping npm ci"
           fi
 
+          stage "3-unpack-release"
           echo "=== 3. Unpack prebuilt release ==="
           rm -rf "$STAGE_DIR"
           mkdir -p "$STAGE_DIR"
           tar -xzf "$RELEASE_TGZ" -C "$STAGE_DIR"
-          test -f "$STAGE_DIR/backend/dist/main.js"
-          test -f "$STAGE_DIR/frontend/dist/index.html"
+          if [ ! -f "$STAGE_DIR/backend/dist/main.js" ] || [ ! -f "$STAGE_DIR/frontend/dist/index.html" ]; then
+            echo "::error::release tarball $RELEASE_TGZ is missing backend/dist/main.js or frontend/dist/index.html; refusing to deploy"
+            exit 1
+          fi
 
+          stage "4-pre-migration-backup"
           echo "=== 4. Encrypted pre-migration backup ==="
-          test -s /etc/zsystems/backup-passphrase
+          if [ ! -s /etc/zsystems/backup-passphrase ]; then
+            echo "::error::/etc/zsystems/backup-passphrase is missing or empty; refusing to migrate without an encrypted pre-migration backup"
+            exit 1
+          fi
           bash "$TARGET_DIR/deploy/scripts/zsystems-backup.sh" hourly
 
+          stage "4b-pre-deploy-state"
           echo "=== 4b. Record pre-deploy schema state (for the failure trap) ==="
-          # Optional dedicated DDL role credentials for migrations (zs_migrator)
-          # when backend/.env uses least-privilege DATABASE_USER=zs_app.
-          # Unset before reloading PM2 so the app process never inherits them.
+          stage "4b-env-parse"
+          # Env files are parsed with dotenv - the exact parser the app
+          # and the migration runner use - never sourced as shell, and
+          # not scraped with sed except as a node-down fallback. Sourcing /etc/zsystems/migrator.env
+          # died under set -e on dotenv-style spacing ("KEY = value" is
+          # "command not found", Deploy #617 audit), kept a trailing CR
+          # inside CRLF values (user "zs_migrator\r" never equals
+          # zs_migrator, so self-heal skipped its password sync and the
+          # re-verify failed), and expanded $/# inside passwords. The
+          # sed scrape disagreed with dotenv on export prefixes, spacing
+          # and inline comments, so deploy could read "unconfigured"
+          # while the migration runner connected as zs_app. Only the
+          # two MIGRATION_* keys are read from migrator.env, exported
+          # for the migration runner; values are never printed.
+          APP_ENV_FILE=""
+          for f in "$TARGET_DIR/backend/.env" "$TARGET_DIR/.env" "/var/www/zsystems/.env"; do
+            if [ -f "$f" ]; then APP_ENV_FILE="$f"; break; fi
+          done
+          echo "app env file: ${APP_ENV_FILE:-<none found>}"
+          env_value_from() {
+            # $1 = file, $2 = key; prints the dotenv-parsed value, or
+            # nothing when the file/key is absent. Never fails the
+            # deploy: a node/dotenv problem falls back to a plain
+            # KEY=value scrape so role detection still works.
+            [ -n "$1" ] && [ -r "$1" ] || return 0
+            local parsed
+            if parsed=$(ZS_ENV_FILE="$1" ZS_ENV_KEY="$2" node -e "const fs=require('fs');const file=require('dotenv').parse(fs.readFileSync(process.env.ZS_ENV_FILE));const key=process.env.ZS_ENV_KEY;if(!(key in file))process.exit(3);process.stdout.write(file[key]);" 2>/dev/null); then
+              printf '%s' "$parsed"
+              return 0
+            fi
+            sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -1 | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" -e 's/[[:space:]]*$//' || true
+          }
+          env_value() {
+            # $1 = key in the app env file
+            env_value_from "$APP_ENV_FILE" "$1"
+          }
           if [ -r /etc/zsystems/migrator.env ]; then
-            set -a
-            # shellcheck disable=SC1091
-            . /etc/zsystems/migrator.env
-            set +a
+            MIGRATOR_ENV_USER="$(env_value_from /etc/zsystems/migrator.env MIGRATION_DATABASE_USER)"
+            MIGRATOR_ENV_PASSWORD="$(env_value_from /etc/zsystems/migrator.env MIGRATION_DATABASE_PASSWORD)"
+            if [ -n "$MIGRATOR_ENV_USER" ]; then
+              MIGRATION_DATABASE_USER="$MIGRATOR_ENV_USER"
+              export MIGRATION_DATABASE_USER
+            fi
+            if [ -n "$MIGRATOR_ENV_PASSWORD" ]; then
+              MIGRATION_DATABASE_PASSWORD="$MIGRATOR_ENV_PASSWORD"
+              export MIGRATION_DATABASE_PASSWORD
+            fi
+            unset MIGRATOR_ENV_USER MIGRATOR_ENV_PASSWORD
+            echo "migrator.env present; MIGRATION_DATABASE_USER ${MIGRATION_DATABASE_USER:+parsed}${MIGRATION_DATABASE_USER:-<absent>}"
+          else
+            echo "migrator.env absent or unreadable; no dedicated migrator credentials loaded"
           fi
           # Least-privilege DB roles: the app must connect as zs_app (never
           # the postgres superuser, which bypasses row-level tenant guards)
@@ -293,21 +366,12 @@ jobs:
           # marker. Marker present but env reverted -> fail-closed.
           # Neither configured -> loud warning, deploy continues.
           # Values other than user names are never printed.
-          APP_ENV_FILE=""
-          for f in "$TARGET_DIR/backend/.env" "$TARGET_DIR/.env" "/var/www/zsystems/.env"; do
-            if [ -f "$f" ]; then APP_ENV_FILE="$f"; break; fi
-          done
-          env_value() {
-            # $1 = key; prints the value from $APP_ENV_FILE (quotes/CR stripped)
-            [ -n "$APP_ENV_FILE" ] || return 0
-            sed -n "s/^$1=//p" "$APP_ENV_FILE" | tail -1 | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" -e 's/[[:space:]]*$//'
-          }
           env_password() {
             # $1 = key; prints the password exactly as dotenv parses it
             # (captured by the caller, never logged). MIGRATION_* already
-            # sourced from /etc/zsystems/migrator.env wins, mirroring the
+            # loaded from /etc/zsystems/migrator.env wins, mirroring the
             # migration runner; DATABASE_* comes from the app env file.
-            ZS_PW_KEY="$1" ZS_VERIFY_ENV_FILE="$APP_ENV_FILE" node -e "const fs=require('fs');const key=process.env.ZS_PW_KEY;let file={};try{if(process.env.ZS_VERIFY_ENV_FILE){file=require('dotenv').parse(fs.readFileSync(process.env.ZS_VERIFY_ENV_FILE));}}catch(e){}const v=(key.indexOf('MIGRATION_')===0&&process.env[key])?process.env[key]:(file[key]||process.env[key]||'');process.stdout.write(v);"
+            ZS_PW_KEY="$1" ZS_VERIFY_ENV_FILE="$APP_ENV_FILE" node -e "const fs=require('fs');const key=process.env.ZS_PW_KEY;let file={};try{if(process.env.ZS_VERIFY_ENV_FILE){file=require('dotenv').parse(fs.readFileSync(process.env.ZS_VERIFY_ENV_FILE));}}catch(e){}const v=(key.indexOf('MIGRATION_')===0&&process.env[key])?process.env[key]:(file[key]||process.env[key]||'');process.stdout.write(v);" 2>/dev/null || true
           }
           verify_db_credential() {
             # $1 = app|migrator; connects with the env credentials and
@@ -332,7 +396,13 @@ jobs:
           const ssl = !local && file.DATABASE_SSL === 'true'
             ? { rejectUnauthorized: file.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true' }
             : false;
-          const { Client } = require('pg');
+          let Client;
+          try {
+            ({ Client } = require('pg'));
+          } catch (err) {
+            console.error('credential check failed (' + mode + ' user=' + user + '): cannot load pg module: ' + err.message);
+            process.exit(1);
+          }
           const client = new Client({
             host,
             port: Number(file.DATABASE_PORT || 5432),
@@ -389,7 +459,7 @@ jobs:
             fi
             if [ "$MIGRATION_DB_USER" = "zs_migrator" ]; then
               sync_role_password zs_migrator "$(env_password MIGRATION_DATABASE_PASSWORD)" || return 1
-              sudo -n docker exec -i zsystems-postgres psql -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" -q <<'SQL'
+              sudo -n docker exec -i zsystems-postgres psql -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" -q <<'SQL' || return 1
           DO $$
           DECLARE r record;
           BEGIN
@@ -442,6 +512,7 @@ jobs:
           SQL
             fi
           }
+          stage "4b-db-roles"
           APP_DB_USER="$(env_value DATABASE_USER)"
           MIGRATION_DB_USER="${MIGRATION_DATABASE_USER:-$(env_value MIGRATION_DATABASE_USER)}"
           MIGRATION_DB_PASSWORD_SET="${MIGRATION_DATABASE_PASSWORD:+yes}"
@@ -455,6 +526,9 @@ jobs:
           if [ -f /etc/zsystems/require-db-roles ]; then
             REQUIRE_FLAG=1
             if grep -q '^verified ' /etc/zsystems/require-db-roles 2>/dev/null; then REQUIRE_VERIFIED=1; fi
+            if [ ! -r /etc/zsystems/require-db-roles ]; then
+              echo "::warning::/etc/zsystems/require-db-roles exists but is not readable by the deploy user; treating it as unverified"
+            fi
           fi
           APP_CONFIGURED=0
           if [ "$APP_DB_USER" = "zs_app" ]; then APP_CONFIGURED=1; fi
@@ -522,6 +596,7 @@ jobs:
           # verifies that instead of assuming it: a migration that escapes the
           # transaction, or a healthy migrate followed by an unhealthy build,
           # is what the revert loop and the backup restore are for.
+          stage "4b-migration-list"
           PRE_MIGRATIONS_FILE="/tmp/zsystems-pre-deploy-migrations-$DEPLOY_SHA.txt"
           PRE_MIGRATIONS_ERR="/tmp/zsystems-pre-deploy-migrations-$DEPLOY_SHA.err"
           if ! npm run --silent migration:list > "$PRE_MIGRATIONS_FILE" 2> "$PRE_MIGRATIONS_ERR"; then
@@ -532,7 +607,7 @@ jobs:
             tail -n 30 "$PRE_MIGRATIONS_ERR" || true
             exit 1
           fi
-          PRE_MIGRATION_COUNT=$(grep -c ': applied$' "$PRE_MIGRATIONS_FILE" || true)
+          PRE_MIGRATION_COUNT=$(grep -c ': applied$' "$PRE_MIGRATIONS_FILE" 2>/dev/null || true)
           if [ "${PRE_MIGRATION_COUNT:-0}" -le 0 ]; then
             echo "Pre-deploy migration list is empty - refusing to deploy without a known pre-deploy schema"
             exit 1
@@ -544,12 +619,18 @@ jobs:
           # after the first line, sort gets SIGPIPE on its next write, and
           # under `set -euo pipefail` the deploy dies with 141 (deploy #186).
           # sort writes to a file instead; head reads the file.
+          stage "4b-backup-locate"
           HOURLY_BACKUP_LIST=$(mktemp /tmp/zs-hourly-backup-list-XXXXXX)
-          find /var/backups/zsystems -maxdepth 1 -type f -name 'zsystems_hourly_*.sql.gz.enc' -printf '%T@ %p\n' 2>/dev/null | sort -nr > "$HOURLY_BACKUP_LIST"
-          HOURLY_BACKUP=$(head -1 "$HOURLY_BACKUP_LIST" | cut -d' ' -f2-)
+          # find exits non-zero when the backup dir is missing or an
+          # entry is unreadable; under pipefail + set -e that killed
+          # the deploy silently right after the migration count
+          # (stderr was discarded). Guard the pipeline and let the
+          # explicit empty check below name the failure instead.
+          find /var/backups/zsystems -maxdepth 1 -type f -name 'zsystems_hourly_*.sql.gz.enc' -printf '%T@ %p\n' 2>/dev/null | sort -nr > "$HOURLY_BACKUP_LIST" || true
+          HOURLY_BACKUP=$(head -1 "$HOURLY_BACKUP_LIST" | cut -d' ' -f2- || true)
           rm -f "$HOURLY_BACKUP_LIST"
           if [ -z "$HOURLY_BACKUP" ] || [ ! -r "$HOURLY_BACKUP" ]; then
-            echo "No readable hourly backup from step 4 - refusing to deploy without a restore source"
+            echo "::error::No readable hourly backup from step 4 in /var/backups/zsystems - refusing to deploy without a restore source"
             exit 1
           fi
           echo "Restore source if the schema cannot be reverted: $HOURLY_BACKUP"
@@ -568,7 +649,7 @@ jobs:
             local list_output count
             list_output=$(npm run --silent migration:list 2>/dev/null) || return 1
             [ -n "$list_output" ] || return 1
-            count=$(printf '%s\n' "$list_output" | grep -c ': applied$' || true)
+            count=$(printf '%s\n' "$list_output" | grep -c ': applied$' 2>/dev/null || true)
             printf '%s\n' "$count"
           }
 
@@ -656,7 +737,7 @@ jobs:
             sudo docker exec zsystems-postgres psql -U postgres -d postgres -q -c "DROP DATABASE IF EXISTS zsystems_db WITH (FORCE)" || { echo "Failed to drop the live database - manual recovery needed"; restart_backend; rm -rf "$work_dir"; return 1; }
             sudo docker exec zsystems-postgres psql -U postgres -d postgres -q -c "CREATE DATABASE zsystems_db" || { echo "Failed to recreate the live database - manual recovery needed"; restart_backend; rm -rf "$work_dir"; return 1; }
             gzip -cd "$sql_gz" | sudo docker exec -i zsystems-postgres psql -U postgres -d zsystems_db -q > "$restore_log" 2>&1 || true
-            errors=$(grep -c "^ERROR" "$restore_log" || true)
+            errors=$(grep -c "^ERROR" "$restore_log" 2>/dev/null || true)
             if [ "${errors:-0}" -gt 0 ]; then
               echo "Restore finished with $errors ERROR lines - first: $(grep -m1 -A1 '^ERROR' "$restore_log" | tr '\n' ' ' | cut -c1-300)"
               restart_backend
@@ -689,6 +770,7 @@ jobs:
             restore_database_from_hourly_backup
           }
 
+          stage "5-migrations"
           echo "=== 5. Database migrations (before the new code goes live) ==="
           if ! npm run migration:run; then
             echo "Migration failed - restoring the database to the pre-deploy schema"
@@ -698,6 +780,7 @@ jobs:
             exit 1
           fi
 
+          stage "6-swap"
           echo "=== 6. Swap in the new build ==="
           swap_in() {
             local live="$1" fresh="$2"
@@ -712,6 +795,7 @@ jobs:
           swap_in "$TARGET_DIR/backend/dist" "$STAGE_DIR/backend/dist"
           swap_in "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist"
 
+          stage "6-reload-backend"
           echo "=== 6. Reload backend ==="
           ENV_FILE=""
           for f in "$TARGET_DIR/backend/.env" "$TARGET_DIR/.env" "/var/www/zsystems/.env"; do
@@ -725,6 +809,7 @@ jobs:
             (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend")
           fi
 
+          stage "7-health-check"
           echo "=== 7. Health check ==="
           check_health() {
             for i in $(seq 1 20); do
@@ -753,6 +838,7 @@ jobs:
             exit 1
           fi
 
+          stage "8-cleanup-nginx"
           pm2 save || true
           rm -rf "$STAGE_DIR" "$RELEASE_TGZ"
           # Wave2 2026-12-20: nginx apply is its own sequential batch
@@ -825,6 +911,7 @@ jobs:
             fi
           fi
           fi
+          stage "9-done"
           echo "Deployed $DEPLOY_SHA successfully"
           REMOTE
 

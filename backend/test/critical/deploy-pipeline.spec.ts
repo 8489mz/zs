@@ -682,6 +682,81 @@ function testMainNeverCancelledAndNoEmptyDeploy(): void {
   assert.deepEqual(cases.docsOnly, { backend: false, frontend: false }, 'docs-only must force neither side');
 }
 
+// Deploy #617: pre-swap failures must name their stage, and env files must
+// be parsed the way the app parses them. The remote script died silently
+// under set -e (old build still serving, log naming no cause): sourcing
+// migrator.env as shell breaks on dotenv spacing and keeps CR inside CRLF
+// values, the sed env scrape disagreed with dotenv (export prefix, spacing,
+// inline comments), and the hourly-backup find pipeline killed the deploy
+// under pipefail when the backup dir was missing/unreadable.
+function testDeployStageDiagnosticsAndEnvParsing(): void {
+  const remote = remoteScript();
+  assert.ok(
+    /DEPLOY_STAGE="0-init"/.test(remote) && /stage\(\) \{ DEPLOY_STAGE="\$1"/.test(remote),
+    'remote script must track the current deploy stage',
+  );
+  assert.ok(
+    /trap '[^']*deploy failed at stage=\$DEPLOY_STAGE line=\$LINENO rc=\$rc command=\$BASH_COMMAND[^']*' ERR/.test(
+      remote,
+    ),
+    'an ERR trap must name stage, line, rc and command of any unguarded set -e death',
+  );
+  const swapAt = remote.indexOf('stage "6-swap"');
+  assert.ok(swapAt > -1, 'swap stage marker must exist');
+  for (const marker of [
+    '1-source-update',
+    '2-backend-dependencies',
+    '3-unpack-release',
+    '4-pre-migration-backup',
+    '4b-env-parse',
+    '4b-db-roles',
+    '4b-migration-list',
+    '4b-backup-locate',
+    '5-migrations',
+  ]) {
+    const at = remote.indexOf(`stage "${marker}"`);
+    assert.ok(at > -1 && at < swapAt, `pre-swap stage marker ${marker} must run before the swap`);
+  }
+  // Env parsing is dotenv (the app/migration-runner parser), never shell
+  // sourcing of migrator.env.
+  assert.ok(
+    !/^\s*\.\s+\/etc\/zsystems\/migrator\.env/m.test(remote),
+    'migrator.env must never be sourced as shell (dotenv spacing/CRLF/$ in passwords)',
+  );
+  assert.ok(
+    /env_value_from\(\) \{[\s\S]*?require\('dotenv'\)\.parse/.test(remote),
+    'env values must be read through dotenv parse, matching the migration runner',
+  );
+  assert.ok(
+    /env_value_from \/etc\/zsystems\/migrator\.env MIGRATION_DATABASE_USER/.test(remote),
+    'migrator credentials must be loaded through the dotenv parser',
+  );
+  // The backup-locate find pipeline must not kill the deploy silently
+  // under pipefail; the explicit empty check names the failure.
+  assert.ok(
+    /find \/var\/backups\/zsystems[^\n]*\| sort -nr > "\$HOURLY_BACKUP_LIST" \|\| true/.test(remote),
+    'hourly-backup find pipeline must be guarded against pipefail silent death',
+  );
+  assert.ok(
+    /::error::No readable hourly backup from step 4/.test(remote),
+    'a missing hourly backup must fail with a named error',
+  );
+  assert.ok(
+    /::error::\/etc\/zsystems\/backup-passphrase is missing or empty/.test(remote),
+    'a missing backup passphrase must fail with a named error, not a bare test',
+  );
+  assert.ok(
+    /server node=/.test(remote) && /::error::npm ci failed at stage 2/.test(remote),
+    'npm ci must log server node/npm versions and fail with a named error',
+  );
+  // Retention cleanup in the backup script must never fail the backup
+  // (and with it the pre-migration deploy step).
+  assert.ok(
+    !/find "\$BACKUP_DIR"[^\n]*-delete\s*$/m.test(backupScript),
+    'backup retention find -delete must be guarded with a warning fallback',
+  );
+}
+
 function run(): void {
   testNoBuildOnServer();
   testNoLiveDistDeletion();
@@ -697,6 +772,7 @@ function run(): void {
   testAutoDeploy();
   testBackupAndWatchAlertHardening();
   testMainNeverCancelledAndNoEmptyDeploy();
+  testDeployStageDiagnosticsAndEnvParsing();
   console.log('deploy-pipeline.spec: all deploy and backup invariants hold (DEPLOY-1..DEPLOY-13 + Core Pack 1 Axis 4)');
 }
 

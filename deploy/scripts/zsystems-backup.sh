@@ -145,7 +145,9 @@ if [ "$MODE" = "hourly" ]; then
     exit 1
   fi
 
-  find "$BACKUP_DIR" -type f -name "zsystems_hourly_*" -mtime +"$HOURLY_KEEP_DAYS" -delete
+  # Retention cleanup must never fail the backup (or the deploy that
+  # runs it pre-migration): an undeletable old file is a warning.
+  find "$BACKUP_DIR" -type f -name "zsystems_hourly_*" -mtime +"$HOURLY_KEEP_DAYS" -delete || echo "[$(ts_now)] WARNING: hourly retention cleanup incomplete" >&2
 
   if command -v rclone > /dev/null && rclone listremotes --contimeout 10s --timeout 15s 2>/dev/null | grep -qx "$GDRIVE_REMOTE:"; then
     # Background upload so that neither the deployment pipeline nor crontab blocks indefinitely on Google Drive network latency.
@@ -223,7 +225,7 @@ else
   record_error "bundle failed (exit $BUNDLE_STATUS) - uploading encrypted full-database fallback"
 fi
 
-find "$BACKUP_DIR" -type f \( -name "zsystems_db_*.sql.gz*" -o -name "zsystems_backup_*" \) -mtime +"$KEEP_DAYS" -delete
+find "$BACKUP_DIR" -type f \( -name "zsystems_db_*.sql.gz*" -o -name "zsystems_backup_*" \) -mtime +"$KEEP_DAYS" -delete || echo "[$(ts_now)] WARNING: daily retention cleanup incomplete" >&2
 
 OBJECT_NAME=$(basename "$UPLOAD_FILE")
 
