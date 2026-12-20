@@ -128,6 +128,32 @@ async function main(): Promise<void> {
     deploy.includes('require-db-roles'),
     'DB-role proof is fail-closed only after roles are provisioned on the server',
   );
+  // Deploy #615: enforcement gates on the verified server state, not on
+  // a flag file alone - a premature flag must not freeze deploys, env
+  // naming zs_app + migrator must prove both credentials connect as
+  // non-superuser/no-bypass roles (self-healed from env when they do
+  // not), and only deploy itself writes the verified marker.
+  for (const needle of [
+    'ROLES_CONFIGURED',
+    'REQUIRE_VERIFIED',
+    'verify_db_credential',
+    'apply_db_roles_from_env',
+    'sync_role_password',
+    'treating the flag as premature',
+    'Recorded verified DB-role enforcement marker',
+    'PRE_MIGRATIONS_ERR',
+    'nginx config already matches repo',
+  ]) {
+    assert.ok(deploy.includes(needle), `deploy role/nginx gating ${needle}`);
+  }
+  assert.ok(
+    !deploy.includes("if: ${{ vars.ZS_APPLY_NGINX == '1' }}"),
+    'public CSP/HSTS proof runs on every deploy; only nginx apply is gated',
+  );
+  assert.ok(
+    !deploy.includes('migration:list > "$PRE_MIGRATIONS_FILE" 2>/dev/null'),
+    'migration:list stderr is surfaced, never swallowed (Deploy #615 named no cause)',
+  );
   assert.ok(deploy.includes('nginx apply verified'), 'post-reload health proof with rollback');
   assert.ok(deploy.includes('zsystemai-subdomains.prev'), 'previous config kept');
   assert.ok(deploy.includes('max-memory-restart 3G'));

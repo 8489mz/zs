@@ -271,13 +271,22 @@ jobs:
             . /etc/zsystems/migrator.env
             set +a
           fi
-          # Least-privilege DB roles are mandatory in production: the app
-          # must connect as zs_app (never the postgres superuser, which
-          # bypasses row-level tenant guards) and migrations must run
-          # under a separately configured MIGRATION_DATABASE_USER (from
-          # /etc/zsystems/migrator.env or backend/.env). Fail the deploy
-          # BEFORE migrating when either is wrong; values other than the
-          # user names are never printed.
+          # Least-privilege DB roles: the app must connect as zs_app (never
+          # the postgres superuser, which bypasses row-level tenant guards)
+          # and migrations must run under a dedicated migrator role (from
+          # /etc/zsystems/migrator.env or backend/.env). Enforcement is
+          # gated on the VERIFIED state of the server, not on a flag file
+          # alone: making the proof mandatory before provisioning froze
+          # deploys (Deploy #612), and a premature /etc/zsystems/
+          # require-db-roles flag with env still unswitched froze them
+          # again (Deploy #615) while the old build kept serving. So:
+          # env names zs_app + migrator -> credentials must actually
+          # connect as non-superuser/no-bypass roles (self-healed from
+          # env via db-roles.sql + password sync + migrator ownership
+          # when they do not), then deploy itself writes the verified
+          # marker. Marker present but env reverted -> fail-closed.
+          # Neither configured -> loud warning, deploy continues.
+          # Values other than user names are never printed.
           APP_ENV_FILE=""
           for f in "$TARGET_DIR/backend/.env" "$TARGET_DIR/.env" "/var/www/zsystems/.env"; do
             if [ -f "$f" ]; then APP_ENV_FILE="$f"; break; fi
@@ -287,45 +296,218 @@ jobs:
             [ -n "$APP_ENV_FILE" ] || return 0
             sed -n "s/^$1=//p" "$APP_ENV_FILE" | tail -1 | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" -e 's/[[:space:]]*$//'
           }
-          APP_DB_USER="$(env_value DATABASE_USER)"
-          # Enforcement switch: /etc/zsystems/require-db-roles is created
-          # on the server only after db-roles.sql has been applied and
-          # backend/.env + /etc/zsystems/migrator.env carry the new
-          # credentials. Until then the proof warns loudly but does not
-          # block deploys (making it mandatory before provisioning
-          # froze production deploys entirely - Deploy #612). Once the
-          # flag exists, every check below is fail-closed.
-          REQUIRE_DB_ROLES=0
-          if [ -f /etc/zsystems/require-db-roles ]; then REQUIRE_DB_ROLES=1; fi
-          if [ "$APP_DB_USER" != "zs_app" ]; then
-            if [ "$REQUIRE_DB_ROLES" = "1" ]; then
-              echo "::error::backend DATABASE_USER must be zs_app in production (found '${APP_DB_USER:-<unset>}'); refusing to deploy as a privileged role"
-              exit 1
+          env_password() {
+            # $1 = key; prints the password exactly as dotenv parses it
+            # (captured by the caller, never logged). MIGRATION_* already
+            # sourced from /etc/zsystems/migrator.env wins, mirroring the
+            # migration runner; DATABASE_* comes from the app env file.
+            ZS_PW_KEY="$1" ZS_VERIFY_ENV_FILE="$APP_ENV_FILE" node -e "const fs=require('fs');const key=process.env.ZS_PW_KEY;let file={};try{if(process.env.ZS_VERIFY_ENV_FILE){file=require('dotenv').parse(fs.readFileSync(process.env.ZS_VERIFY_ENV_FILE));}}catch(e){}const v=(key.indexOf('MIGRATION_')===0&&process.env[key])?process.env[key]:(file[key]||process.env[key]||'');process.stdout.write(v);"
+          }
+          verify_db_credential() {
+            # $1 = app|migrator; connects with the env credentials and
+            # proves the role is neither superuser nor RLS-bypassing.
+            ZS_VERIFY_MODE="$1" ZS_VERIFY_ENV_FILE="$APP_ENV_FILE" node <<'NODE'
+          const fs = require('fs');
+          const mode = process.env.ZS_VERIFY_MODE;
+          let file = {};
+          try {
+            if (process.env.ZS_VERIFY_ENV_FILE) {
+              file = require('dotenv').parse(fs.readFileSync(process.env.ZS_VERIFY_ENV_FILE));
+            }
+          } catch (e) { /* fall through to process.env */ }
+          const user = mode === 'migrator'
+            ? (process.env.MIGRATION_DATABASE_USER || file.MIGRATION_DATABASE_USER || '')
+            : (file.DATABASE_USER || '');
+          const password = mode === 'migrator'
+            ? (process.env.MIGRATION_DATABASE_PASSWORD || file.MIGRATION_DATABASE_PASSWORD || '')
+            : (file.DATABASE_PASSWORD || '');
+          const host = file.DATABASE_HOST || '127.0.0.1';
+          const local = ['postgres', 'localhost', '127.0.0.1', '::1'].includes(String(host).toLowerCase());
+          const ssl = !local && file.DATABASE_SSL === 'true'
+            ? { rejectUnauthorized: file.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true' }
+            : false;
+          const { Client } = require('pg');
+          const client = new Client({
+            host,
+            port: Number(file.DATABASE_PORT || 5432),
+            database: file.DATABASE_NAME || 'zsystems_db',
+            user,
+            password,
+            ssl,
+            connectionTimeoutMillis: 5000,
+          });
+          client.connect()
+            .then(() => client.query('SELECT current_user AS u, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user'))
+            .then((res) => {
+              const row = res.rows[0] || {};
+              if (row.rolsuper || row.rolbypassrls) {
+                console.error('credential check failed (' + mode + ' user=' + user + '): role is superuser or bypasses RLS');
+                process.exit(3);
+              }
+              console.log('credential verified: mode=' + mode + ' user=' + row.u + ' superuser=false bypassrls=false');
+              return client.end();
+            })
+            .catch((err) => {
+              console.error('credential check failed (' + mode + ' user=' + user + '): ' + err.message);
+              process.exit(1);
+            });
+          NODE
+          }
+          sync_role_password() {
+            # $1 = role, $2 = password from env files. The password travels
+            # base64-encoded on psql stdin only - never argv, never logged.
+            local role="$1" pw="$2" b64
+            if [ "${#pw}" -lt 12 ]; then
+              echo "::error::password for $role in the env files is shorter than 12 characters; refusing to sync it to the database role"
+              return 1
             fi
-            echo "::warning::backend DATABASE_USER is '${APP_DB_USER:-<unset>}', not zs_app; least-privilege roles not provisioned yet (deploy/scripts/db-roles.sql), continuing deploy"
-          fi
+            b64="$(printf '%s' "$pw" | base64 | tr -d '\n')"
+            printf "DO \$\$ BEGIN EXECUTE format('ALTER ROLE %%I WITH LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD %%L', '%s', convert_from(decode('%s', 'base64'), 'UTF8')); END \$\$;\n" "$role" "$b64" \
+              | sudo -n docker exec -i zsystems-postgres psql -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" -q
+          }
+          apply_db_roles_from_env() {
+            # Idempotent provisioning, only ever called after env already
+            # names zs_app and/or zs_migrator (operator intent to switch):
+            # db-roles.sql grants, role passwords synced from env, and
+            # public-schema ownership moved to zs_migrator so its DDL
+            # migrations can ALTER tables created by postgres (GRANT ALL
+            # alone cannot). It never switches env by itself.
+            echo "Applying DB roles from env configuration (db-roles.sql + password sync + migrator ownership)..."
+            if ! sudo -n docker exec zsystems-postgres psql -U postgres -d "$DB_NAME" -tAc 'SELECT 1' > /dev/null 2>&1; then
+              echo "::warning::superuser path (sudo docker exec zsystems-postgres) unavailable; cannot apply DB roles from env"
+              return 1
+            fi
+            sudo -n docker exec -i zsystems-postgres psql -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" -q < "$TARGET_DIR/deploy/scripts/db-roles.sql" || return 1
+            if [ "$APP_CONFIGURED" = "1" ]; then
+              sync_role_password zs_app "$(env_password DATABASE_PASSWORD)" || return 1
+            fi
+            if [ "$MIGRATION_DB_USER" = "zs_migrator" ]; then
+              sync_role_password zs_migrator "$(env_password MIGRATION_DATABASE_PASSWORD)" || return 1
+              sudo -n docker exec -i zsystems-postgres psql -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" -q <<'SQL'
+          DO $$
+          DECLARE r record;
+          BEGIN
+            FOR r IN
+              SELECT c.relname, c.relkind FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'S', 'v', 'm')
+                AND pg_get_userbyid(c.relowner) <> 'zs_migrator'
+                -- Serial/identity sequences follow their table owner and
+                -- refuse a separate ALTER SEQUENCE OWNER; skip linked ones.
+                AND NOT (c.relkind = 'S' AND EXISTS (
+                  SELECT 1 FROM pg_depend d
+                  WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid
+                    AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a', 'i')
+                ))
+            LOOP
+              IF r.relkind IN ('r', 'p') THEN
+                EXECUTE format('ALTER TABLE public.%I OWNER TO zs_migrator', r.relname);
+              ELSIF r.relkind = 'S' THEN
+                EXECUTE format('ALTER SEQUENCE public.%I OWNER TO zs_migrator', r.relname);
+              ELSIF r.relkind = 'v' THEN
+                EXECUTE format('ALTER VIEW public.%I OWNER TO zs_migrator', r.relname);
+              ELSIF r.relkind = 'm' THEN
+                EXECUTE format('ALTER MATERIALIZED VIEW public.%I OWNER TO zs_migrator', r.relname);
+              END IF;
+            END LOOP;
+            FOR r IN
+              SELECT p.proname, p.prokind, pg_get_function_identity_arguments(p.oid) AS args
+              FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'public'
+                AND pg_get_userbyid(p.proowner) <> 'zs_migrator'
+                AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+            LOOP
+              IF r.prokind = 'p' THEN
+                EXECUTE format('ALTER PROCEDURE public.%I(%s) OWNER TO zs_migrator', r.proname, r.args);
+              ELSE
+                EXECUTE format('ALTER FUNCTION public.%I(%s) OWNER TO zs_migrator', r.proname, r.args);
+              END IF;
+            END LOOP;
+            FOR r IN
+              SELECT t.typname FROM pg_type t
+              JOIN pg_namespace n ON n.oid = t.typnamespace
+              WHERE n.nspname = 'public' AND t.typtype = 'e'
+                AND pg_get_userbyid(t.typowner) <> 'zs_migrator'
+            LOOP
+              EXECUTE format('ALTER TYPE public.%I OWNER TO zs_migrator', r.typname);
+            END LOOP;
+          END $$;
+          SQL
+            fi
+          }
+          APP_DB_USER="$(env_value DATABASE_USER)"
           MIGRATION_DB_USER="${MIGRATION_DATABASE_USER:-$(env_value MIGRATION_DATABASE_USER)}"
           MIGRATION_DB_PASSWORD_SET="${MIGRATION_DATABASE_PASSWORD:+yes}"
           if [ -z "$MIGRATION_DB_PASSWORD_SET" ] && [ -n "$(env_value MIGRATION_DATABASE_PASSWORD)" ]; then
             MIGRATION_DB_PASSWORD_SET="yes"
           fi
-          if [ -z "$MIGRATION_DB_USER" ] || [ -z "$MIGRATION_DB_PASSWORD_SET" ]; then
-            if [ "$REQUIRE_DB_ROLES" = "1" ]; then
-              echo "::error::MIGRATION_DATABASE_USER/MIGRATION_DATABASE_PASSWORD are not configured (expected in /etc/zsystems/migrator.env); refusing to migrate as zs_app or postgres"
-              exit 1
-            fi
-            echo "::warning::MIGRATION_DATABASE_USER/MIGRATION_DATABASE_PASSWORD not configured yet; migrations run with the app credentials until roles are provisioned"
-          elif [ "$MIGRATION_DB_USER" = "zs_app" ] || [ "$MIGRATION_DB_USER" = "postgres" ]; then
-            if [ "$REQUIRE_DB_ROLES" = "1" ]; then
-              echo "::error::MIGRATION_DATABASE_USER must be the dedicated migrator role, not '$MIGRATION_DB_USER'; refusing to deploy"
-              exit 1
-            fi
-            echo "::warning::MIGRATION_DATABASE_USER is '$MIGRATION_DB_USER', not the dedicated migrator role; continuing until roles are provisioned"
+          DB_NAME="$(env_value DATABASE_NAME)"
+          DB_NAME="${DB_NAME:-zsystems_db}"
+          REQUIRE_FLAG=0
+          REQUIRE_VERIFIED=0
+          if [ -f /etc/zsystems/require-db-roles ]; then
+            REQUIRE_FLAG=1
+            if grep -q '^verified ' /etc/zsystems/require-db-roles 2>/dev/null; then REQUIRE_VERIFIED=1; fi
           fi
-          if [ "$REQUIRE_DB_ROLES" = "1" ]; then
-            echo "DB roles verified: app=zs_app, migrator configured"
+          APP_CONFIGURED=0
+          if [ "$APP_DB_USER" = "zs_app" ]; then APP_CONFIGURED=1; fi
+          MIGRATOR_CONFIGURED=0
+          if [ -n "$MIGRATION_DB_USER" ] && [ "$MIGRATION_DB_USER" != "zs_app" ] && [ "$MIGRATION_DB_USER" != "postgres" ] && [ -n "$MIGRATION_DB_PASSWORD_SET" ]; then
+            MIGRATOR_CONFIGURED=1
+          fi
+          ROLES_CONFIGURED=0
+          if [ "$APP_CONFIGURED" = "1" ] && [ "$MIGRATOR_CONFIGURED" = "1" ]; then ROLES_CONFIGURED=1; fi
+          echo "DB role state: app_user='${APP_DB_USER:-<unset>}' migrator_user='${MIGRATION_DB_USER:-<unset>}' migrator_password_set=${MIGRATION_DB_PASSWORD_SET:-no} require_flag=$REQUIRE_FLAG require_verified=$REQUIRE_VERIFIED roles_configured=$ROLES_CONFIGURED"
+          if [ "$ROLES_CONFIGURED" = "1" ]; then
+            if ! verify_db_credential app || ! verify_db_credential migrator; then
+              echo "::warning::configured DB role credentials do not verify yet; applying roles from env and re-checking"
+              if ! apply_db_roles_from_env; then
+                echo "::error::DB roles are configured in env (app=zs_app, migrator='$MIGRATION_DB_USER') but could not be applied on the server; refusing to migrate or swap, the previous build keeps running. Fix the role passwords in backend/.env + /etc/zsystems/migrator.env or run deploy/scripts/db-roles.sql as postgres, then redeploy."
+                exit 1
+              fi
+            else
+              apply_db_roles_from_env || echo "::warning::db-roles grant/ownership refresh failed; credentials verified, continuing (a future DDL migration may still need the ownership transfer)"
+            fi
+            if ! verify_db_credential app || ! verify_db_credential migrator; then
+              echo "::error::DB role credentials still do not verify after applying roles from env; refusing to migrate or swap, the previous build keeps running. Check backend/.env DATABASE_USER=zs_app password and /etc/zsystems/migrator.env against the database roles."
+              exit 1
+            fi
+            echo "DB roles verified: app=zs_app, migrator=$MIGRATION_DB_USER (both connect, non-superuser, no RLS bypass)"
+            if printf 'verified %s %s\n' "$DEPLOY_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | sudo -n tee /etc/zsystems/require-db-roles > /dev/null 2>&1; then
+              echo "Recorded verified DB-role enforcement marker /etc/zsystems/require-db-roles"
+            else
+              echo "::warning::could not write the /etc/zsystems/require-db-roles verified marker; enforcement still applies whenever env names zs_app + migrator"
+            fi
+          elif [ "$REQUIRE_VERIFIED" = "1" ]; then
+            echo "::error::DB roles were verified on this server before (marker /etc/zsystems/require-db-roles) but env no longer names zs_app + a dedicated migrator (app='${APP_DB_USER:-<unset>}', migrator='${MIGRATION_DB_USER:-<unset>}'); refusing to deploy as a privileged role. Restore backend/.env DATABASE_USER=zs_app and /etc/zsystems/migrator.env."
+            exit 1
+          elif [ "$APP_CONFIGURED" = "1" ] || [ "$MIGRATOR_CONFIGURED" = "1" ]; then
+            echo "::warning::DB roles only partially configured (app_configured=$APP_CONFIGURED migrator_configured=$MIGRATOR_CONFIGURED); verifying and applying the configured side, enforcement completes once both sides are switched"
+            PARTIAL_OK=1
+            if [ "$APP_CONFIGURED" = "1" ] && ! verify_db_credential app; then PARTIAL_OK=0; fi
+            if [ "$MIGRATOR_CONFIGURED" = "1" ] && ! verify_db_credential migrator; then PARTIAL_OK=0; fi
+            if [ "$PARTIAL_OK" != "1" ]; then
+              if ! apply_db_roles_from_env; then
+                echo "::error::partially configured DB roles could not be applied on the server; refusing to migrate or swap, the previous build keeps running."
+                exit 1
+              fi
+              if [ "$APP_CONFIGURED" = "1" ] && ! verify_db_credential app; then
+                echo "::error::zs_app credential still does not verify after applying roles from env; refusing to migrate or swap, the previous build keeps running."
+                exit 1
+              fi
+              if [ "$MIGRATOR_CONFIGURED" = "1" ] && ! verify_db_credential migrator; then
+                echo "::error::migrator credential still does not verify after applying roles from env; refusing to migrate or swap, the previous build keeps running."
+                exit 1
+              fi
+            else
+              apply_db_roles_from_env || echo "::warning::db-roles grant/ownership refresh failed; configured credential verified, continuing"
+            fi
           else
-            echo "DB role proof in warn-only mode (no /etc/zsystems/require-db-roles flag on server)"
+            if [ "$REQUIRE_FLAG" = "1" ]; then
+              echo "::warning::/etc/zsystems/require-db-roles exists but carries no verified marker and env does not name zs_app + migrator yet; treating the flag as premature and continuing in warn-only mode. Enforcement starts automatically once env is switched and credentials verify; deploy then writes the verified marker itself."
+            fi
+            echo "::warning::least-privilege DB roles not provisioned yet (app='${APP_DB_USER:-<unset>}', migrator='${MIGRATION_DB_USER:-<unset>}'); continuing deploy. To provision: run deploy/scripts/db-roles.sql as postgres, set strong role passwords, switch backend/.env to zs_app and /etc/zsystems/migrator.env to zs_migrator - deploy then verifies, self-heals grants/ownership and enforces fail-closed."
           fi
           # Kysely runs a whole `migration:run` batch in ONE transaction (kysely
           # 0.28 Migrator wraps the run when the adapter supports transactional
@@ -335,8 +517,13 @@ jobs:
           # transaction, or a healthy migrate followed by an unhealthy build,
           # is what the revert loop and the backup restore are for.
           PRE_MIGRATIONS_FILE="/tmp/zsystems-pre-deploy-migrations-$DEPLOY_SHA.txt"
-          if ! npm run --silent migration:list > "$PRE_MIGRATIONS_FILE" 2>/dev/null; then
-            echo "Cannot list migrations - refusing to deploy without a known pre-deploy schema"
+          PRE_MIGRATIONS_ERR="/tmp/zsystems-pre-deploy-migrations-$DEPLOY_SHA.err"
+          if ! npm run --silent migration:list > "$PRE_MIGRATIONS_FILE" 2> "$PRE_MIGRATIONS_ERR"; then
+            # Never swallow this error: Deploy #615 failed at this step
+            # with stderr discarded, so the log named no cause at all.
+            echo "::error::Cannot list migrations - refusing to deploy without a known pre-deploy schema. migration:list output:"
+            cat "$PRE_MIGRATIONS_FILE" || true
+            tail -n 30 "$PRE_MIGRATIONS_ERR" || true
             exit 1
           fi
           PRE_MIGRATION_COUNT=$(grep -c ': applied$' "$PRE_MIGRATIONS_FILE" || true)
@@ -566,8 +753,22 @@ jobs:
           # after Wave1 code+DB deployed green (0371 long stable).
           # ZS_APPLY_NGINX comes from the repo variable of the same name
           # (default 0): set it to 1 only for the deliberate nginx batch.
+          # The public CSP/HSTS proof after this step runs on EVERY
+          # deploy regardless; only the apply/reload is gated. When the
+          # live config already matches the repo byte-for-byte the apply
+          # is skipped even if the variable was left at 1, so a stale
+          # variable cannot fail every deploy on a needless reload.
           if [ "${ZS_APPLY_NGINX:-0}" != "1" ]; then
             echo "Skipping live nginx apply (ZS_APPLY_NGINX not 1) - deferred after 0371 stability"
+            if [ -f /etc/nginx/sites-available/zsystemai-subdomains ] \
+               && ! sudo -n cmp -s "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" /etc/nginx/sites-available/zsystemai-subdomains; then
+              echo "::warning::live nginx site config differs from repo deploy/nginx/zsystemai-subdomains.conf and ZS_APPLY_NGINX is not 1; not applying (deliberate nginx batch). Public CSP/HSTS proof still runs."
+            fi
+          elif [ -f /etc/nginx/snippets/zs-security-headers.conf ] \
+               && [ -f /etc/nginx/sites-available/zsystemai-subdomains ] \
+               && sudo -n cmp -s "$TARGET_DIR/deploy/nginx/security-headers.conf" /etc/nginx/snippets/zs-security-headers.conf \
+               && sudo -n cmp -s "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" /etc/nginx/sites-available/zsystemai-subdomains; then
+            echo "nginx config already matches repo (security-headers snippet + site); skipping reload, public header proof still runs"
           else
           # INV-CORE6-NGINX-SAFE-RELOAD: install the security-headers
           # snippet first, keep the previous site config, and only
@@ -621,12 +822,14 @@ jobs:
           echo "Deployed $DEPLOY_SHA successfully"
           REMOTE
 
-      # Public proof from outside the server: the SPA shell must actually
-      # carry CSP + HSTS after the deploy. The on-server nginx step can
-      # pass while a CDN/proxy or a stale vhost strips the headers, so a
-      # missing header here fails the job instead of going green.
+      # Public proof from outside the server, on EVERY deploy: the SPA
+      # shell must actually carry CSP + HSTS. The on-server nginx step
+      # can pass while a CDN/proxy or a stale vhost strips the headers,
+      # so a missing header here fails the job instead of going green.
+      # Only the nginx apply/reload is gated on vars.ZS_APPLY_NGINX;
+      # this read-only proof is not (live already serves both headers,
+      # verified 2026-12-20, so gating it only hid regressions).
       - name: Verify public CSP and HSTS headers
-        if: ${{ vars.ZS_APPLY_NGINX == '1' }}
         run: |
           set -euo pipefail
           for attempt in 1 2 3 4 5; do
