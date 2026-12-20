@@ -1,0 +1,372 @@
+#!/usr/bin/env bash
+# Oracle server-side deploy script, streamed over SSH by
+# .github/workflows/deploy-oracle.yml (bash -s < scripts/deploy/oracle-remote.sh)
+# from the exact CI-verified checkout. Extracted from the workflow YAML
+# 2026-12-21 so the YAML stays far under GitHub's 21,000-char
+# compiled-expression cap and this script is bash -n checkable.
+# Requires env: DEPLOY_SHA, ZS_APPLY_NGINX. Never prints secrets.
+set -euo pipefail
+# Stage diagnostics (Deploy #617): every pre-swap step names
+# itself, and an ERR trap names the stage, line and command of
+# any unguarded set -e death, so a failed log always says WHERE
+# it died instead of ending mid-step. BASH_COMMAND is the
+# unexpanded command text, so no secret value can leak through
+# it. Explicit exit-1 paths keep their own ::error:: messages;
+# commands tested in if/|| conditions do not fire ERR.
+DEPLOY_STAGE="0-init"
+stage() { DEPLOY_STAGE="$1"; echo "=== deploy-stage: $DEPLOY_STAGE ==="; }
+trap 'rc=$?; echo "::error::deploy failed at stage=$DEPLOY_STAGE line=$LINENO rc=$rc command=$BASH_COMMAND" >&2' ERR
+stage "0-init"
+echo "Deploying $DEPLOY_SHA at $(date)"
+TARGET_DIR="/var/www/zsystems/app"
+[ -d "$TARGET_DIR" ] || TARGET_DIR="/var/www/zsystems"
+RELEASE_TGZ="/tmp/zsystems-release-$DEPLOY_SHA.tgz"
+STAGE_DIR="/var/www/zsystems/.deploy-stage"
+cd "$TARGET_DIR"
+stage "1-source-update"
+echo "=== 1. Source update (needed for migrations) ==="
+git config --global --add safe.directory "$TARGET_DIR" 2>/dev/null || true
+git fetch origin main
+git reset --hard "$DEPLOY_SHA"
+stage "2-backend-dependencies"
+echo "=== 2. Backend dependencies (only when the lockfile changed) ==="
+cd "$TARGET_DIR/backend"
+echo "server node=$(node --version 2>/dev/null || echo missing) npm=$(npm --version 2>/dev/null || echo missing)"
+if [ ! -f package-lock.json ]; then
+  echo "::error::backend/package-lock.json missing after source update; refusing to deploy"
+  exit 1
+fi
+LOCK_HASH=$(sha256sum package-lock.json | cut -d' ' -f1)
+if [ ! -d node_modules ] || [ "$(cat node_modules/.zs-lock-hash 2>/dev/null || true)" != "$LOCK_HASH" ]; then
+  echo "package-lock.json changed - running npm ci on the server (lock hash $LOCK_HASH)"
+  if ! npm ci --no-audit --no-fund; then
+    echo "::error::npm ci failed at stage 2 (server node/npm versions above; the previous build keeps serving, but node_modules may be incomplete - do not restart the backend until a deploy succeeds)"
+    exit 1
+  fi
+  echo "$LOCK_HASH" > node_modules/.zs-lock-hash
+else
+  echo "package-lock.json unchanged - skipping npm ci"
+fi
+stage "3-unpack-release"
+echo "=== 3. Unpack prebuilt release ==="
+rm -rf "$STAGE_DIR"
+mkdir -p "$STAGE_DIR"
+tar -xzf "$RELEASE_TGZ" -C "$STAGE_DIR"
+if [ ! -f "$STAGE_DIR/backend/dist/main.js" ] || [ ! -f "$STAGE_DIR/frontend/dist/index.html" ]; then
+  echo "::error::release tarball $RELEASE_TGZ is missing backend/dist/main.js or frontend/dist/index.html; refusing to deploy"
+  exit 1
+fi
+stage "4-pre-migration-backup"
+echo "=== 4. Encrypted pre-migration backup ==="
+if [ ! -s /etc/zsystems/backup-passphrase ]; then
+  echo "::error::/etc/zsystems/backup-passphrase is missing or empty; refusing to migrate without an encrypted pre-migration backup"
+  exit 1
+fi
+bash "$TARGET_DIR/deploy/scripts/zsystems-backup.sh" hourly
+stage "4b-pre-deploy-state"
+echo "=== 4b. Record pre-deploy schema state (for the failure trap) ==="
+stage "4b-env-parse"
+# Explicit zs env path only - never searched for (multi-project server).
+APP_ENV_FILE="$TARGET_DIR/backend/.env"
+echo "app env file: $APP_ENV_FILE"
+# shellcheck disable=SC1091
+. "$TARGET_DIR/scripts/deploy/ensure-db-roles.sh"
+stage "4b-migration-list"
+PRE_MIGRATIONS_FILE="/tmp/zsystems-pre-deploy-migrations-$DEPLOY_SHA.txt"
+# stdout+stderr together (2>&1): empty stdout must never hide the
+# cause again (Deploy #617/#619/#620). On any failure the last 40
+# lines print with password-bearing lines redacted.
+if ! npm run --silent migration:list > "$PRE_MIGRATIONS_FILE" 2>&1; then
+  echo "::error::Cannot list migrations - refusing to deploy without a known pre-deploy schema. migration:list output (last 40 lines, redacted): $(annotation_tail "$PRE_MIGRATIONS_FILE")"
+  print_redacted_tail40 "$PRE_MIGRATIONS_FILE"
+  exit 1
+fi
+PRE_MIGRATION_COUNT=$(grep -c ': applied$' "$PRE_MIGRATIONS_FILE" 2>/dev/null || true)
+if [ "${PRE_MIGRATION_COUNT:-0}" -le 0 ]; then
+  echo "::error::Pre-deploy migration list is empty - refusing to deploy without a known pre-deploy schema. migration:list output (last 40 lines, redacted): $(annotation_tail "$PRE_MIGRATIONS_FILE")"
+  print_redacted_tail40 "$PRE_MIGRATIONS_FILE"
+  exit 1
+fi
+echo "Pre-deploy applied migrations: $PRE_MIGRATION_COUNT"
+# The step-4 backup is the restore source of last resort. It must be
+# the file this deploy just took, not an older one.
+# sort must not write into a pipe read by `head -1`: head exits
+# after the first line, sort gets SIGPIPE on its next write, and
+# under `set -euo pipefail` the deploy dies with 141 (deploy #186).
+# sort writes to a file instead; head reads the file.
+stage "4b-backup-locate"
+HOURLY_BACKUP_LIST=$(mktemp /tmp/zs-hourly-backup-list-XXXXXX)
+# find exits non-zero when the backup dir is missing or an
+# entry is unreadable; under pipefail + set -e that killed
+# the deploy silently right after the migration count
+# (stderr was discarded). Guard the pipeline and let the
+# explicit empty check below name the failure instead.
+find /var/backups/zsystems -maxdepth 1 -type f -name 'zsystems_hourly_*.sql.gz.enc' -printf '%T@ %p\n' 2>/dev/null | sort -nr > "$HOURLY_BACKUP_LIST" || true
+HOURLY_BACKUP=$(head -1 "$HOURLY_BACKUP_LIST" | cut -d' ' -f2- || true)
+rm -f "$HOURLY_BACKUP_LIST"
+if [ -z "$HOURLY_BACKUP" ] || [ ! -r "$HOURLY_BACKUP" ]; then
+  echo "::error::No readable hourly backup from step 4 in /var/backups/zsystems - refusing to deploy without a restore source"
+  exit 1
+fi
+echo "Restore source if the schema cannot be reverted: $HOURLY_BACKUP"
+# --- Failure trap: bring the database back to the pre-deploy schema ---
+# NOTE: the helpers below never spell out the step-6 reload command
+# literally (they use $BACKEND_PM2_NAME): the deploy guard pins the
+# step-6 reload to its position after the folder swap, and a second
+# literal occurrence would move that pin.
+BACKEND_PM2_NAME="zsystems-backend"
+applied_migration_count() {
+  # Prints the applied count, or nothing when the list cannot be read
+  # (callers must treat "no number" as "state unknown", never as 0:
+  # 0 would make the revert loop try to undo every migration).
+  local list_output count
+  list_output=$(npm run --silent migration:list 2>&1) || return 1
+  [ -n "$list_output" ] || return 1
+  count=$(printf '%s\n' "$list_output" | grep -c ': applied$' 2>/dev/null || true)
+  printf '%s\n' "$count"
+}
+restart_backend() {
+  # Same start-or-reload decision as step 6, usable after a rollback
+  # that may have stopped the backend (the restore path does).
+  # `pm2 reload` on a stopped process fails, so it falls through to
+  # `pm2 restart`, which starts a stopped process.
+  local env_file="$APP_ENV_FILE"
+  if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
+    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload "$BACKEND_PM2_NAME" --update-env || pm2 restart "$BACKEND_PM2_NAME" --update-env || true)
+  elif [ -n "$env_file" ]; then
+    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" --node-args="--env-file=$env_file" || true)
+  else
+    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true)
+  fi
+}
+revert_migrations_to_pre_deploy() {
+  # Undoes, one `down` per migration, until the applied list is the
+  # pre-deploy list again. Returns:
+  #   0 — schema is back at the pre-deploy list
+  #   1 — schema is verified ahead AND the revert cannot proceed
+  #       (a failed `down`, or a migration without a `down`: Kysely's
+  #       migrateDown silently skips it and still exits 0, so the
+  #       applied count not dropping is the only signal) — the caller
+  #       must fall back to the backup restore
+  #   2 — the schema state cannot be read at all — the caller must
+  #       NOT restore on an unverified state (dropping the database
+  #       on a guess loses data); it must alert and stop instead
+  local current next attempts=0
+  current=$(applied_migration_count) || return 2
+  while [ "$current" -gt "$PRE_MIGRATION_COUNT" ] && [ "$attempts" -lt 100 ]; do
+    attempts=$((attempts + 1))
+    echo "Reverting one migration (applied $current, pre-deploy $PRE_MIGRATION_COUNT, attempt $attempts)..."
+    if ! npm run migration:revert; then
+      echo "migration:revert failed - falling back to backup restore"
+      return 1
+    fi
+    next=$(applied_migration_count) || return 2
+    if [ "$next" -ge "$current" ]; then
+      echo "migration:revert did not reduce the applied count ($current -> $next) - the last migration has no down step; falling back to backup restore"
+      return 1
+    fi
+    current="$next"
+  done
+  if [ "$current" -eq "$PRE_MIGRATION_COUNT" ]; then
+    echo "Schema is back at the pre-deploy migration list ($PRE_MIGRATION_COUNT applied)"
+    return 0
+  fi
+  echo "Revert loop stopped with $current applied migrations (pre-deploy $PRE_MIGRATION_COUNT) - falling back to backup restore"
+  return 1
+}
+restore_database_from_hourly_backup() {
+  # LAST RESORT ONLY: drops the live database and restores the step-4
+  # hourly dump. Everything written after the backup is lost (hourly
+  # RPO: up to one hour of data), so this runs only when the revert
+  # loop demonstrably cannot restore the pre-deploy list.
+  # zsystems-restore.sh cannot do this: it only restores daily
+  # bundles, and its `full` mode refuses a non-empty database. The
+  # decrypt + verify + restore steps below are the recipe proven by
+  # the weekly restore drill (zsystems-restore-drill.sh §2-§3).
+  local work_dir sql_gz restore_log errors restored_count
+  [ -n "${HOURLY_BACKUP:-}" ] && [ -r "$HOURLY_BACKUP" ] || { echo "No hourly backup file to restore from"; return 1; }
+  work_dir=$(mktemp -d /tmp/zs-deploy-restore-XXXXXX) || return 1
+  sql_gz="$work_dir/dump.sql.gz"
+  restore_log="$work_dir/restore.log"
+  echo "Restoring the database from hourly backup $(basename "$HOURLY_BACKUP") - data written after the backup is lost"
+  if ! { openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -in "$HOURLY_BACKUP" -out "$sql_gz" -pass "file:/etc/zsystems/backup-passphrase" 2>/dev/null && gzip -t "$sql_gz" 2>/dev/null; } \
+    && ! { openssl enc -d -aes-256-cbc -pbkdf2 -in "$HOURLY_BACKUP" -out "$sql_gz" -pass "file:/etc/zsystems/backup-passphrase" 2>/dev/null && gzip -t "$sql_gz" 2>/dev/null; }; then
+    echo "Failed to decrypt the hourly backup - manual recovery needed (docs/DISASTER_RECOVERY.md)"
+    rm -rf "$work_dir"
+    return 1
+  fi
+  if ! gzip -cd "$sql_gz" | tail -n 5 | grep -q "PostgreSQL database dump complete"; then
+    echo "Hourly backup is truncated - refusing to restore it; manual recovery needed"
+    rm -rf "$work_dir"
+    return 1
+  fi
+  pm2 stop "$BACKEND_PM2_NAME" || true
+  sudo docker exec zsystems-postgres psql -U postgres -d postgres -q -c "DROP DATABASE IF EXISTS zsystems_db WITH (FORCE)" || { echo "Failed to drop the live database - manual recovery needed"; restart_backend; rm -rf "$work_dir"; return 1; }
+  sudo docker exec zsystems-postgres psql -U postgres -d postgres -q -c "CREATE DATABASE zsystems_db" || { echo "Failed to recreate the live database - manual recovery needed"; restart_backend; rm -rf "$work_dir"; return 1; }
+  gzip -cd "$sql_gz" | sudo docker exec -i zsystems-postgres psql -U postgres -d zsystems_db -q > "$restore_log" 2>&1 || true
+  errors=$(grep -c "^ERROR" "$restore_log" 2>/dev/null || true)
+  if [ "${errors:-0}" -gt 0 ]; then
+    echo "Restore finished with $errors ERROR lines - first: $(grep -m1 -A1 '^ERROR' "$restore_log" | tr '\n' ' ' | cut -c1-300)"
+    restart_backend
+    rm -rf "$work_dir"
+    return 1
+  fi
+  restored_count=$(applied_migration_count) || { echo "Restored the backup but cannot verify the migration list - manual check needed"; restart_backend; rm -rf "$work_dir"; return 1; }
+  rm -rf "$work_dir"
+  if [ "$restored_count" -ne "$PRE_MIGRATION_COUNT" ]; then
+    echo "Restored backup has $restored_count applied migrations, expected pre-deploy $PRE_MIGRATION_COUNT - manual check needed"
+    restart_backend
+    return 1
+  fi
+  echo "Database restored from the hourly backup ($PRE_MIGRATION_COUNT applied migrations)"
+  restart_backend
+  return 0
+}
+restore_db_to_pre_deploy() {
+  # One decision for both failure modes (failed migrate, failed
+  # health check): revert first, restore only when revert cannot.
+  # Returns 0 when the schema is back at the pre-deploy list.
+  local rc=0
+  revert_migrations_to_pre_deploy || rc=$?
+  if [ "$rc" -eq 0 ]; then return 0; fi
+  if [ "$rc" -eq 2 ]; then
+    echo "WARNING: cannot read the migration list - NOT restoring on an unverified state; manual recovery needed"
+    return 2
+  fi
+  restore_database_from_hourly_backup
+}
+stage "5-migrations"
+echo "=== 5. Database migrations (before the new code goes live) ==="
+if ! npm run migration:run; then
+  echo "Migration failed - restoring the database to the pre-deploy schema"
+  if ! restore_db_to_pre_deploy; then
+    echo "WARNING: the database could not be brought back to the pre-deploy schema - manual recovery needed (docs/DISASTER_RECOVERY.md)"
+  fi
+  exit 1
+fi
+stage "6-swap"
+echo "=== 6. Swap in the new build ==="
+swap_in() {
+  local live="$1" fresh="$2"
+  rm -rf "$live.prev"
+  if [ -d "$live" ]; then mv "$live" "$live.prev"; fi
+  mv "$fresh" "$live"
+}
+swap_back() {
+  local live="$1"
+  if [ -d "$live.prev" ]; then rm -rf "$live"; mv "$live.prev" "$live"; fi
+}
+swap_in "$TARGET_DIR/backend/dist" "$STAGE_DIR/backend/dist"
+swap_in "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist"
+stage "6-reload-backend"
+echo "=== 6. Reload backend ==="
+ENV_FILE="$APP_ENV_FILE"
+if pm2 describe zsystems-backend > /dev/null 2>&1; then
+  (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload zsystems-backend --update-env)
+elif [ -n "$ENV_FILE" ]; then
+  (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend" --node-args="--env-file=$ENV_FILE")
+else
+  (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend")
+fi
+stage "7-health-check"
+echo "=== 7. Health check ==="
+check_health() {
+  for i in $(seq 1 20); do
+    sleep 3
+    LIVE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health/live || true)
+    READY=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health/ready || true)
+    echo "Probe #$i -> live: $LIVE, ready: $READY"
+    if [ "$LIVE" = "200" ] && [ "$READY" = "200" ]; then return 0; fi
+  done
+  return 1
+}
+if ! check_health; then
+  echo "New build is unhealthy - rolling back to the previous build"
+  pm2 logs zsystems-backend --nostream --lines 50 || true
+  swap_back "$TARGET_DIR/backend/dist"
+  swap_back "$TARGET_DIR/frontend/dist"
+  # Folder-only rollback is not enough: the migrations already ran,
+  # so the old build would run against the new schema. Bring the
+  # database back to the pre-deploy list first, then re-check.
+  if ! restore_db_to_pre_deploy; then
+    echo "WARNING: the database could not be brought back to the pre-deploy schema - the old build is running against the new schema; manual recovery needed (docs/DISASTER_RECOVERY.md)"
+  fi
+  restart_backend
+  check_health || echo "WARNING: previous build is not healthy either"
+  exit 1
+fi
+stage "8-cleanup-nginx"
+pm2 save || true
+rm -rf "$STAGE_DIR" "$RELEASE_TGZ"
+# Wave2 2026-12-20: nginx apply is its own sequential batch
+# after Wave1 code+DB deployed green (0371 long stable).
+# ZS_APPLY_NGINX comes from the repo variable of the same name
+# (default 0): set it to 1 only for the deliberate nginx batch.
+# The public CSP/HSTS proof after this step runs on EVERY
+# deploy regardless; only the apply/reload is gated. When the
+# live config already matches the repo byte-for-byte the apply
+# is skipped even if the variable was left at 1, so a stale
+# variable cannot fail every deploy on a needless reload.
+if [ "${ZS_APPLY_NGINX:-0}" != "1" ]; then
+  echo "Skipping live nginx apply (ZS_APPLY_NGINX not 1) - deferred after 0371 stability"
+  if [ -f /etc/nginx/sites-available/zsystemai-subdomains ] \
+     && ! sudo -n cmp -s "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" /etc/nginx/sites-available/zsystemai-subdomains; then
+    echo "::warning::live nginx site config differs from repo deploy/nginx/zsystemai-subdomains.conf and ZS_APPLY_NGINX is not 1; not applying (deliberate nginx batch). Public CSP/HSTS proof still runs."
+  fi
+elif [ -f /etc/nginx/snippets/zs-security-headers.conf ] \
+     && [ -f /etc/nginx/sites-available/zsystemai-subdomains ] \
+     && sudo -n cmp -s "$TARGET_DIR/deploy/nginx/security-headers.conf" /etc/nginx/snippets/zs-security-headers.conf \
+     && sudo -n cmp -s "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" /etc/nginx/sites-available/zsystemai-subdomains; then
+  echo "nginx config already matches repo (security-headers snippet + site); skipping reload, public header proof still runs"
+else
+# INV-CORE6-NGINX-SAFE-RELOAD: install the security-headers
+# snippet first, keep the previous site config, and only
+# reload after nginx -t passes. A failed test restores the
+# previous config byte-for-byte and never reloads, so a bad
+# config can neither take the site down nor poison the next
+# manual reload.
+# A failed nginx test, reload or post-reload health proof FAILS
+# the deploy job (after restoring the previous config): the old
+# WARNING-and-continue path let a deploy go green with the
+# security headers silently never applied.
+if [ -f "$TARGET_DIR/deploy/nginx/security-headers.conf" ]; then
+  sudo mkdir -p /etc/nginx/snippets
+  sudo cp "$TARGET_DIR/deploy/nginx/security-headers.conf" /etc/nginx/snippets/zs-security-headers.conf
+fi
+if [ -f "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" ] && [ -f /etc/nginx/sites-available/zsystemai-subdomains ]; then
+  sudo cp /etc/nginx/sites-available/zsystemai-subdomains /etc/nginx/sites-available/zsystemai-subdomains.prev
+  sudo cp "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" /etc/nginx/sites-available/zsystemai-subdomains
+  if sudo nginx -t; then
+    if ! sudo systemctl reload nginx; then
+      echo "::error::nginx reload failed; restoring previous config"
+      sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains
+      sudo nginx -t && sudo systemctl reload nginx || true
+      exit 1
+    fi
+    # Post-reload proof with immediate rollback: the app must
+    # still answer health and serve the SPA through nginx.
+    sleep 2
+    if curl -sk --max-time 10 --resolve app.zsystemai.com:443:127.0.0.1 https://app.zsystemai.com/api/health/ready | grep -q '"status":"ok"' \
+       && curl -sk --max-time 10 --resolve app.zsystemai.com:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://app.zsystemai.com/ | grep -q '^200$'; then
+      echo "nginx apply verified: health ready + SPA 200"
+    else
+      echo "::error::post-nginx health check failed; restoring previous config and reloading"
+      sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains
+      sudo nginx -t && sudo systemctl reload nginx || true
+      exit 1
+    fi
+  else
+    echo "::error::nginx -t failed for the new site config; restoring previous config, not reloading"
+    sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains
+    sudo nginx -t || echo "::error::previous nginx config also fails nginx -t; manual check needed"
+    exit 1
+  fi
+else
+  if ! sudo nginx -t || ! sudo systemctl reload nginx; then
+    echo "::error::nginx -t/reload failed (site config files not both present to apply); failing the deploy"
+    exit 1
+  fi
+fi
+fi
+stage "9-done"
+echo "Deployed $DEPLOY_SHA successfully"

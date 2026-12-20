@@ -79,7 +79,9 @@ async function main(): Promise<void> {
   const backupScript = fs.readFileSync(BACKUP_SCRIPT, 'utf8');
   const restoreScript = fs.readFileSync(RESTORE_SCRIPT, 'utf8');
   const drillScript = fs.readFileSync(DRILL_SCRIPT, 'utf8');
-  const deployWorkflow = fs.readFileSync(DEPLOY_WORKFLOW, 'utf8');
+  const deployWorkflow =
+    fs.readFileSync(DEPLOY_WORKFLOW, 'utf8') +
+    fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'deploy', 'oracle-remote.sh'), 'utf8');
   const healthController = fs.readFileSync(HEALTH_CONTROLLER, 'utf8');
   const disasterRecovery = fs.readFileSync(DISASTER_RECOVERY, 'utf8');
 

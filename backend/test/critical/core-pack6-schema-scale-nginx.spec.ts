@@ -117,7 +117,9 @@ async function main(): Promise<void> {
     assert.ok(conf.includes('well-known'), `${f} dotfiles denied`);
   }
   assert.ok(read('deploy/nginx/zsystemai-subdomains.conf').includes('X-Forwarded-Host'));
-  const deploy = read('.github/workflows/deploy-oracle.yml');
+  const deployWorkflowOnly = read('.github/workflows/deploy-oracle.yml');
+  const deploy =
+    deployWorkflowOnly + read('scripts/deploy/oracle-remote.sh') + read('scripts/deploy/ensure-db-roles.sh');
   assert.ok(deploy.includes('INV-CORE6-NGINX-SAFE-RELOAD'));
   assert.ok(deploy.includes('ZS_APPLY_NGINX:-0'), 'nginx apply stays explicitly gated');
   assert.ok(
@@ -137,7 +139,7 @@ async function main(): Promise<void> {
   // belong in env:; any run block still holding one stays far under the
   // cap (compiled form is longer than the raw text, hence 15000).
   {
-    const lines = deploy.split('\n');
+    const lines = deployWorkflowOnly.split('\n');
     for (let i = 0; i < lines.length; i += 1) {
       const m = /^(\s*)run: \|\s*$/.exec(lines[i]);
       if (!m) continue;
@@ -173,9 +175,9 @@ async function main(): Promise<void> {
     'verify_db_credential',
     'apply_db_roles_from_env',
     'sync_role_password',
-    'treating the flag as premature',
+    'auto-provisioning zs_app + zs_migrator via the admin connection',
     'Recorded verified DB-role enforcement marker',
-    'PRE_MIGRATIONS_ERR',
+    'print_redacted_tail40',
     'nginx config already matches repo',
   ]) {
     assert.ok(deploy.includes(needle), `deploy role/nginx gating ${needle}`);

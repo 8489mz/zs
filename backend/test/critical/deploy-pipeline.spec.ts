@@ -29,9 +29,37 @@ const drillScript = read('deploy/scripts/zsystems-restore-drill.sh');
 const watchScript = read('deploy/scripts/zsystems-watch.sh');
 
 function remoteScript(): string {
-  const match = workflow.match(/<< 'REMOTE'\n([\s\S]*?)\n\s*REMOTE\n/);
-  assert.ok(match, "deploy-oracle.yml must run its server steps in a single << 'REMOTE' heredoc");
-  return match[1];
+  // Extracted 2026-12-21: server logic lives in scripts/deploy/
+  // (oracle-remote.sh streamed over SSH, ensure-db-roles.sh sourced by
+  // it at stage 4b) so the YAML stays far under GitHub's 21,000-char
+  // compiled-expression cap and both scripts are bash -n checkable.
+  assert.ok(
+    workflow.startsWith('name: Deploy to Oracle SaaS Server\n'),
+    'workflow name line 1 must be Deploy to Oracle SaaS Server',
+  );
+  assert.ok(
+    workflow.includes(
+      '"DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=$ZS_APPLY_NGINX bash -s" < scripts/deploy/oracle-remote.sh',
+    ),
+    'workflow must stream scripts/deploy/oracle-remote.sh over SSH',
+  );
+  assert.ok(!workflow.includes("<< 'REMOTE'"), 'server script must not live in a YAML heredoc again');
+  assert.ok(workflow.length < 21000, `workflow YAML is ${workflow.length} chars; must stay under the 21000 cap`);
+  const oracleRemote = read('scripts/deploy/oracle-remote.sh');
+  const ensureRoles = read('scripts/deploy/ensure-db-roles.sh');
+  assert.ok(
+    oracleRemote.includes('. "$TARGET_DIR/scripts/deploy/ensure-db-roles.sh"'),
+    'oracle-remote.sh must source ensure-db-roles.sh at stage 4b',
+  );
+  assert.ok(
+    oracleRemote.includes('APP_ENV_FILE="$TARGET_DIR/backend/.env"'),
+    'zs env path must be the explicit $TARGET_DIR/backend/.env, never searched for',
+  );
+  assert.ok(
+    !/for f in[^\n]*\.env/.test(oracleRemote + ensureRoles),
+    'env file must never be located by searching candidate paths (multi-project server)',
+  );
+  return ensureRoles + '\n' + oracleRemote;
 }
 
 // DEPLOY-1: nothing is built on the production server.
@@ -775,12 +803,14 @@ function testDeployStageDiagnosticsAndEnvParsing(): void {
 // superuser-created tables to the migrator, without granting zs_app DDL.
 function testPartialDbRolesAutoProvisionMigrator(): void {
   const remote = remoteScript();
-  const autoAt = remote.indexOf('auto-provisioning zs_migrator via the admin connection');
+  const autoAt = remote.indexOf('auto-provisioning zs_app + zs_migrator via the admin connection');
   const listAt = remote.indexOf('npm run --silent migration:list');
   assert.ok(autoAt > -1 && listAt > -1 && autoAt < listAt, 'migrator auto-provisioning must precede migration:list');
   assert.ok(
-    /elif \[ "\$APP_CONFIGURED" = "1" \] && \[ "\$MIGRATOR_CONFIGURED" != "1" \]; then/.test(remote),
-    'auto-provisioning gates on app=zs_app with the migrator not configured (any invalid state, Deploy #620)',
+    remote.includes(
+      'DB roles only partially configured (app_configured=$APP_CONFIGURED migrator_configured=$MIGRATOR_CONFIGURED',
+    ),
+    'auto-provisioning handles every partial state (1/0, 0/1, 0/0), never only app=zs_app',
   );
   assert.ok(
     /if \[ "\$MIGRATION_DB_USER" = "zs_migrator" \] && \[ -n "\$MIGRATION_DB_PASSWORD_SET" \]; then[\s\S]*?MIGRATOR_CONFIGURED=1/.test(
@@ -803,26 +833,34 @@ function testPartialDbRolesAutoProvisionMigrator(): void {
   );
   for (const needle of [
     'annotation_tail() {',
-    'auto-provisioning zs_migrator failed: $(annotation_tail "$AUTO_PROVISION_LOG")',
-    'do not verify after auto-provisioning zs_migrator: $(annotation_tail "$AUTO_PROVISION_LOG")',
-    'migration:list stderr: $(annotation_tail "$PRE_MIGRATIONS_ERR") stdout: $(annotation_tail "$PRE_MIGRATIONS_FILE")',
+    'print_redacted_log() {',
+    "grep -vE 'decode\\(|ALTER ROLE|PASSWORD'",
+    'auto-provisioning zs_app/zs_migrator failed: $(annotation_tail "$AUTO_PROVISION_LOG")',
+    'do not verify after auto-provisioning: $(annotation_tail "$AUTO_PROVISION_LOG")',
+    'migration:list output (last 40 lines, redacted): $(annotation_tail "$PRE_MIGRATIONS_FILE")',
     '::error::Pre-deploy migration list is empty',
     "migrator_user='${MIGRATION_DB_USER:-<unset>}'",
   ]) {
     assert.ok(remote.includes(needle), `stderr-in-annotation must include: ${needle}`);
   }
+  assert.ok(
+    !remote.includes('cat "$AUTO_PROVISION_LOG"'),
+    'auto-provision log must be printed redacted, never raw (password-bearing error context)',
+  );
   assert.equal(
-    (remote.match(/migration:list stderr: \$\(annotation_tail/g) || []).length,
+    (remote.match(/migration:list output \(last 40 lines, redacted\): \$\(annotation_tail/g) || []).length,
     2,
-    'both migration:list refusals (failed and empty) embed the stderr tail in the annotation',
+    'both migration:list refusals (failed and empty) embed the combined-output tail in the annotation',
   );
   for (const needle of [
-    'openssl rand -hex 32',
+    'openssl rand -hex 24',
+    'backup_and_rewrite_zs_env() {',
+    'Backed up zs env file to $backup before role provisioning',
     'sudo -n tee /etc/zsystems/migrator.env',
     'sudo -n chmod 600 /etc/zsystems/migrator.env',
-    'MIGRATOR_PERSISTED=1',
-    'auto-provisioning zs_migrator failed',
-    'refusing to migrate or swap as zs_app',
+    'auto-provisioning zs_app/zs_migrator failed',
+    'print_redacted_tail40() {',
+    'migration:list > "$PRE_MIGRATIONS_FILE" 2>&1',
     'DB roles verified: app=zs_app, migrator=zs_migrator (auto-provisioned',
   ]) {
     assert.ok(remote.includes(needle), `partial DB-role auto-provisioning must include: ${needle}`);
@@ -835,8 +873,8 @@ function testPartialDbRolesAutoProvisionMigrator(): void {
     'auto-provisioning must apply roles and prove both credentials, never weaken the proof',
   );
   assert.ok(
-    /if \[ "\$MIGRATOR_PERSISTED" = "1" \]; then[\s\S]*?require-db-roles/.test(autoBlock),
-    'verified marker only for a persisted migrator credential (ephemeral must not brick the next deploy)',
+    /backup_and_rewrite_zs_env[\s\S]*?require-db-roles/.test(autoBlock),
+    'verified marker only after credentials are persisted in the explicit zs .env (backup first)',
   );
   const roles = read('deploy/scripts/db-roles.sql');
   for (const needle of [

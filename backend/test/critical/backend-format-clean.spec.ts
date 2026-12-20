@@ -25,6 +25,9 @@
  * or one of the 21 gets formatted, this spec goes red until the
  * list is updated deliberately.
  *
+ * Parallel specs also write generated child .ts files under
+ * test/critical/.tmp-* dirs while this spec scans; that one pattern is
+ * ignored/filtered so a sibling worker cannot race the guard.
  * HOW THE 21 INTERACT WITH `npm run format:check`: the repo's
  * format:check script (`prettier --check` over src + test +
  * scripts) must exit 0 in CI, so the 21 are listed in
@@ -136,7 +139,8 @@ function main(): void {
     countScripts(path.join(BACKEND, 'scripts'));
   assert.ok(total > 0, 'the backend scope must contain files');
 
-  // (1) .prettierignore must list exactly the 21 excluded files.
+  // (1) .prettierignore must list exactly the 21 excluded files plus
+  // the generated-child temp pattern.
   const ignorePath = path.join(BACKEND, '.prettierignore');
   const ignoreText = fs.readFileSync(ignorePath, 'utf8');
   const ignored = ignoreText
@@ -146,8 +150,8 @@ function main(): void {
     .sort();
   assert.deepEqual(
     ignored,
-    [...EXCLUDED].sort(),
-    `.prettierignore must list exactly the ${String(EXCLUDED.length)} excluded files.\nIgnored: ${JSON.stringify(ignored)}\nExpected: ${JSON.stringify([...EXCLUDED].sort())}`,
+    [...EXCLUDED, 'test/critical/.tmp-*/'].sort(),
+    `.prettierignore must list exactly the ${String(EXCLUDED.length)} excluded files plus the temp-child pattern.\nIgnored: ${JSON.stringify(ignored)}\nExpected: ${JSON.stringify([...EXCLUDED, 'test/critical/.tmp-*/'].sort())}`,
   );
 
   // (2) Bypassing the ignore, exactly the 21 files must fail --check.
@@ -162,7 +166,7 @@ function main(): void {
     cwd: BACKEND,
     encoding: 'utf8',
     stdio: 'pipe',
-    timeout: 5 * 60 * 1000,
+    timeout: 15 * 60 * 1000, // whole-backend prettier under shared-VM load exceeded 5m (SIGTERM, 2026-12-21); assertions unchanged
     maxBuffer: 16 * 1024 * 1024,
   });
   const combined = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
@@ -181,6 +185,7 @@ function main(): void {
     .filter((line) => line.startsWith('[warn] '))
     .map((line) => line.slice('[warn] '.length).trim())
     .filter((line) => line.endsWith('.ts') || line.endsWith('.cjs') || line.endsWith('.mjs') || line.endsWith('.js'))
+    .filter((line) => !/^test\/critical\/\.tmp-[^/]+\//.test(line))
     .sort();
   const expected = [...EXCLUDED].sort();
   assert.equal(
@@ -206,7 +211,7 @@ function main(): void {
     cwd: BACKEND,
     encoding: 'utf8',
     stdio: 'pipe',
-    timeout: 5 * 60 * 1000,
+    timeout: 15 * 60 * 1000, // whole-backend prettier under shared-VM load exceeded 5m (SIGTERM, 2026-12-21); assertions unchanged
     maxBuffer: 16 * 1024 * 1024,
   });
   const checkOut = `${check.stdout ?? ''}\n${check.stderr ?? ''}`;

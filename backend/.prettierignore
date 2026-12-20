@@ -4,6 +4,8 @@
 # database.types.ts, is generated churn) purely by breaking very long
 # lines, so they stay unformatted and `npm run format:check` skips them.
 # Do NOT add a file here without updating the global spec's EXCLUDED list
+# The one non-file entry is test/critical/.tmp-*/: parallel specs write
+# generated child .ts files there while format-clean scans the tree.
 # in the same package: the spec asserts this file lists EXACTLY the 21
 # files below, and that exactly those 21 fail `prettier --check` when the
 # ignore is bypassed — so the exception set cannot silently grow.
@@ -31,3 +33,6 @@ src/modules/users/users.service.ts
 # L6's 2 (core/database):
 src/core/auth/services/session.service.ts
 src/database/database.types.ts
+
+# Generated child scripts from parallel critical specs (race guard).
+test/critical/.tmp-*/
