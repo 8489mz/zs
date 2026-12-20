@@ -23,5 +23,5 @@
 - **Outbound (1):** `activation` (2)
 - **Inbound (0):** none
 
-## Linked Critical Tests (6)
-- `api-versioning.spec.ts`, `password-reset.spec.ts`, `phase1-final-s12-sessions-baseline.spec.ts`, `phase1-final-s13-mfa-begin-setup.spec.ts`, `session-logout-both-sessions.spec.ts`, `session-ttl-sliding.spec.ts`
+## Linked Critical Tests (7)
+- `api-versioning.spec.ts`, `password-reset.spec.ts`, `phase1-final-s12-sessions-baseline.spec.ts`, `phase1-final-s13-mfa-begin-setup.spec.ts`, `session-cookie-secure-default.spec.ts`, `session-logout-both-sessions.spec.ts`, `session-ttl-sliding.spec.ts`

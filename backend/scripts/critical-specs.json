@@ -632,11 +632,11 @@
     "test/critical/van-week1-feature-lock.spec.ts",
     "test/critical/core-pack6-schema-scale-nginx.spec.ts",
     "test/critical/van-axis1-cash-tax-settlement.spec.ts",
-    "test/critical/closure-pack-2026-12-20.spec.ts",
     "test/critical/tenant-guard-tables.spec.ts",
     "test/critical/cluster-guard.spec.ts",
     "test/critical/electron-offline-erp.spec.ts",
     "test/critical/global-exception-alert-redaction.spec.ts",
-    "test/critical/session-cookie-secure-default.spec.ts"
+    "test/critical/session-cookie-secure-default.spec.ts",
+    "test/critical/closure-pack-2026-12-20.spec.ts"
   ]
 }
