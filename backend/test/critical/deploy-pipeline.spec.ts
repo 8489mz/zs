@@ -758,7 +758,12 @@ function testDeployStageDiagnosticsAndEnvParsing(): void {
 }
 
 // INV-DEPLOY-PARTIAL-DB-ROLES: app switched to zs_app with the migrator
-// never configured (Deploy #619: app_configured=1 migrator_configured=0)
+// not configured - empty, zs_app, postgres, an unknown name, or
+// zs_migrator without a password (Deploys #619/#620:
+// app_configured=1 migrator_configured=0; empty-only gating let the
+// non-empty invalid states fall through to generic partial handling).
+// Failure annotations embed the captured stderr tail, so the cause is
+// visible in the annotation itself, not only in the full log.
 // must not let migration:list/run fall back to zs_app - it has no CREATE
 // on schema public and does not own the tables, so list died with empty
 // stdout and run could never apply DDL. Deploy auto-provisions
@@ -774,8 +779,42 @@ function testPartialDbRolesAutoProvisionMigrator(): void {
   const listAt = remote.indexOf('npm run --silent migration:list');
   assert.ok(autoAt > -1 && listAt > -1 && autoAt < listAt, 'migrator auto-provisioning must precede migration:list');
   assert.ok(
-    /elif \[ "\$APP_CONFIGURED" = "1" \] && \[ -z "\$MIGRATION_DB_USER" \]; then/.test(remote),
-    'auto-provisioning gates on app=zs_app with no migrator user configured',
+    /elif \[ "\$APP_CONFIGURED" = "1" \] && \[ "\$MIGRATOR_CONFIGURED" != "1" \]; then/.test(remote),
+    'auto-provisioning gates on app=zs_app with the migrator not configured (any invalid state, Deploy #620)',
+  );
+  assert.ok(
+    /if \[ "\$MIGRATION_DB_USER" = "zs_migrator" \] && \[ -n "\$MIGRATION_DB_PASSWORD_SET" \]; then[\s\S]*?MIGRATOR_CONFIGURED=1/.test(
+      remote,
+    ),
+    'only zs_migrator with a password counts as a configured migrator; any other name is partial',
+  );
+  assert.ok(
+    !/\[ -z "\$MIGRATION_DB_USER" \]; then/.test(remote),
+    'auto-provisioning must never gate on an empty migrator user alone (Deploy #620 fell through)',
+  );
+  // The annotation itself carries the stderr: admin-connection failure
+  // is captured (never swallowed to /dev/null), apply/verify output is
+  // captured and its tail embedded in the ::error:: line, and both
+  // migration:list refusals embed stderr+stdout tails.
+  assert.ok(
+    /admin_err="\$\(sudo -n docker exec zsystems-postgres psql[^\n]*2>&1 >\/dev\/null\)"/.test(remote) &&
+      !/SELECT 1' > \/dev\/null 2>&1/.test(remote),
+    'admin docker failure stderr must be captured and named, never swallowed silently',
+  );
+  for (const needle of [
+    'annotation_tail() {',
+    'auto-provisioning zs_migrator failed: $(annotation_tail "$AUTO_PROVISION_LOG")',
+    'do not verify after auto-provisioning zs_migrator: $(annotation_tail "$AUTO_PROVISION_LOG")',
+    'migration:list stderr: $(annotation_tail "$PRE_MIGRATIONS_ERR") stdout: $(annotation_tail "$PRE_MIGRATIONS_FILE")',
+    '::error::Pre-deploy migration list is empty',
+    "migrator_user='${MIGRATION_DB_USER:-<unset>}'",
+  ]) {
+    assert.ok(remote.includes(needle), `stderr-in-annotation must include: ${needle}`);
+  }
+  assert.equal(
+    (remote.match(/migration:list stderr: \$\(annotation_tail/g) || []).length,
+    2,
+    'both migration:list refusals (failed and empty) embed the stderr tail in the annotation',
   );
   for (const needle of [
     'openssl rand -hex 32',
