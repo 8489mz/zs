@@ -721,42 +721,47 @@ async function bootstrapPgliteSchema(db: Kysely<Database>): Promise<void> {
 }
 
 async function cleanup(db: Kysely<Database>): Promise<void> {
-  const dbAny = db as any;
-  await sql`DELETE FROM journal_entry_lines WHERE journal_entry_id IN (SELECT id FROM journal_entries WHERE tenant_id = ${TENANT})`.execute(
-    db,
-  );
-  const tables = [
-    'journal_entries',
-    'accounting_posting_failures',
-    'audit_logs',
-    'settlement_allocations',
-    'van_rep_financial_settlements',
-    'van_field_visits',
-    'van_trip_expenses',
-    'van_field_returns',
-    'customer_payments',
-    'customer_ledger',
-    'sale_items',
-    'sales',
-    'van_sales_trips',
-    'stock_movements',
-    'product_location_stock',
-    'customers',
-    'products',
-    'delivery_representatives',
-    'stock_locations',
-    'accounting_settings',
-    'accounting_accounts',
-    'users',
-    'branches',
-  ];
-  for (const table of tables) {
-    try {
-      await dbAny.deleteFrom(table).where('tenant_id', '=', TENANT).execute();
-    } catch {
-      // Ignore if optional table doesn't exist
+  // INV-CORE6-HISTORY-DELETE-IMMUTABILITY: disposable e2e tenant only;
+  // explicit wipe bypass inside this cleanup transaction.
+  await db.transaction().execute(async (trx) => {
+    await sql`SET LOCAL app.allow_demo_wipe = 'on'`.execute(trx);
+    const dbAny = trx as any;
+    await sql`DELETE FROM journal_entry_lines WHERE journal_entry_id IN (SELECT id FROM journal_entries WHERE tenant_id = ${TENANT})`.execute(
+      trx,
+    );
+    const tables = [
+      'journal_entries',
+      'accounting_posting_failures',
+      'audit_logs',
+      'settlement_allocations',
+      'van_rep_financial_settlements',
+      'van_field_visits',
+      'van_trip_expenses',
+      'van_field_returns',
+      'customer_payments',
+      'customer_ledger',
+      'sale_items',
+      'sales',
+      'van_sales_trips',
+      'stock_movements',
+      'product_location_stock',
+      'customers',
+      'products',
+      'delivery_representatives',
+      'stock_locations',
+      'accounting_settings',
+      'accounting_accounts',
+      'users',
+      'branches',
+    ];
+    for (const table of tables) {
+      try {
+        await dbAny.deleteFrom(table).where('tenant_id', '=', TENANT).execute();
+      } catch {
+        // Ignore if optional table doesn't exist
+      }
     }
-  }
+  });
 }
 
 async function main(): Promise<void> {

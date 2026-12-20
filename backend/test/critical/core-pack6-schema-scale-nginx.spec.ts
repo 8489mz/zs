@@ -40,6 +40,18 @@ async function main(): Promise<void> {
   assert.ok(mig.includes('numeric_scale = 2') && mig.includes('NUMERIC(${precision}, 3)'));
   const wipe = read('backend/src/modules/settings/services/demo-data/settings-demo-data-wipe.ts');
   assert.ok(wipe.includes("SET LOCAL app.allow_demo_wipe = 'on'"), 'wipe bypass explicit');
+  for (const f of [
+    'backend/test/e2e/van-sales-field-flow.e2e.ts',
+    'backend/test/e2e/van-field-returns.e2e.ts',
+    'backend/test/e2e/fleet-vehicle-reassignment.e2e.ts',
+    'backend/test/e2e/van-distribution-comprehensive.e2e.ts',
+    'backend/test/e2e/van-sales-rogue-rep-and-multi-rep.e2e.ts',
+  ]) {
+    assert.ok(
+      read(f).includes("SET LOCAL app.allow_demo_wipe = 'on'"),
+      `${f} disposable-tenant cleanup uses explicit wipe bypass`,
+    );
+  }
   const quot = read('backend/src/modules/sales/services/quotations.service.ts');
   assert.ok(quot.includes('INV-CORE6-DOCUMENT-STATE-DELETE'));
 
