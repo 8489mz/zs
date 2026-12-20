@@ -105,9 +105,7 @@ async function main(): Promise<void> {
   await new Promise<void>((resolve) => serverB.listen(0, '127.0.0.1', resolve));
   const portA = (serverA.address() as { port: number }).port;
   const portB = (serverB.address() as { port: number }).port;
-  const pinnedGuard = new SafeOutboundNetworkService((async () => [
-    { address: '127.0.0.1', family: 4 },
-  ]) as any);
+  const pinnedGuard = new SafeOutboundNetworkService((async () => [{ address: '127.0.0.1', family: 4 }]) as any);
   try {
     process.env.APP_MODE = 'CLOUD_SAAS';
     redirectTarget = 'https://169.254.169.254/latest/';
