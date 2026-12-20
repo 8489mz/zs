@@ -364,6 +364,11 @@ jobs:
           # env via db-roles.sql + password sync + migrator ownership
           # when they do not), then deploy itself writes the verified
           # marker. Marker present but env reverted -> fail-closed.
+          # App switched to zs_app but migrator never configured ->
+          # deploy auto-provisions zs_migrator through the admin
+          # connection (Deploy #619: the migration runner fell back to
+          # zs_app, which has no CREATE/DDL rights, so migration:list
+          # died with empty stdout and migration:run could never work).
           # Neither configured -> loud warning, deploy continues.
           # Values other than user names are never printed.
           env_password() {
@@ -562,6 +567,61 @@ jobs:
           elif [ "$REQUIRE_VERIFIED" = "1" ]; then
             echo "::error::DB roles were verified on this server before (marker /etc/zsystems/require-db-roles) but env no longer names zs_app + a dedicated migrator (app='${APP_DB_USER:-<unset>}', migrator='${MIGRATION_DB_USER:-<unset>}'); refusing to deploy as a privileged role. Restore backend/.env DATABASE_USER=zs_app and /etc/zsystems/migrator.env."
             exit 1
+          elif [ "$APP_CONFIGURED" = "1" ] && [ -z "$MIGRATION_DB_USER" ]; then
+            # Deploy #619 exact state: app=zs_app, migrator unconfigured.
+            # The migration runner falls back to DATABASE_USER when no
+            # MIGRATION_* is set, so list/run ran as zs_app: list dies
+            # on kysely_migration when grants are stale (empty stdout,
+            # deploy refused) and run can never create the Kysely lock
+            # table or apply DDL (no CREATE on schema public, tables
+            # owned by postgres). Granting zs_app DDL would weaken the
+            # least-privilege split, so deploy completes the switch
+            # itself through the admin connection it already uses for
+            # self-heal: generate a strong migrator password, persist
+            # it to /etc/zsystems/migrator.env (mode 600, value never
+            # logged or in argv), apply db-roles + password sync +
+            # ownership, then prove BOTH credentials exactly like the
+            # fully-configured branch. Any failure refuses the deploy
+            # named, before migration:list - never a silent fallback
+            # to zs_app. The verified marker is written only when the
+            # credential was persisted; an ephemeral credential (file
+            # not writable) serves this deploy only and the next deploy
+            # re-provisions, so the marker can never brick a later
+            # deploy whose env still lacks the migrator.
+            echo "::warning::DB roles only partially configured (app_configured=1 migrator_configured=0); auto-provisioning zs_migrator via the admin connection so migration:list/run never fall back to zs_app"
+            MIGRATOR_GENERATED_PASSWORD="$(openssl rand -hex 32)"
+            MIGRATION_DATABASE_USER="zs_migrator"
+            MIGRATION_DATABASE_PASSWORD="$MIGRATOR_GENERATED_PASSWORD"
+            export MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD
+            MIGRATION_DB_USER="zs_migrator"
+            MIGRATION_DB_PASSWORD_SET="yes"
+            MIGRATOR_CONFIGURED=1
+            MIGRATOR_PERSISTED=0
+            if sudo -n mkdir -p /etc/zsystems 2>/dev/null \
+              && printf 'MIGRATION_DATABASE_USER=zs_migrator\nMIGRATION_DATABASE_PASSWORD=%s\n' "$MIGRATOR_GENERATED_PASSWORD" | sudo -n tee /etc/zsystems/migrator.env > /dev/null 2>&1 \
+              && sudo -n chmod 600 /etc/zsystems/migrator.env 2>/dev/null; then
+              MIGRATOR_PERSISTED=1
+              echo "Persisted auto-provisioned migrator credentials to /etc/zsystems/migrator.env (mode 600)"
+            else
+              echo "::warning::could not persist /etc/zsystems/migrator.env; using the auto-provisioned migrator credential for this deploy only and not recording the verified marker (the next deploy re-provisions)"
+            fi
+            unset MIGRATOR_GENERATED_PASSWORD
+            if ! apply_db_roles_from_env; then
+              echo "::error::auto-provisioning zs_migrator failed (admin connection sudo docker exec zsystems-postgres unavailable, or db-roles/password-sync/ownership apply failed); refusing to migrate or swap as zs_app, the previous build keeps running. Provision /etc/zsystems/migrator.env manually (MIGRATION_DATABASE_USER=zs_migrator with a strong password), then redeploy."
+              exit 1
+            fi
+            if ! verify_db_credential app || ! verify_db_credential migrator; then
+              echo "::error::DB role credentials do not verify after auto-provisioning zs_migrator; refusing to migrate or swap, the previous build keeps running. Check backend/.env DATABASE_USER=zs_app password against the database role."
+              exit 1
+            fi
+            echo "DB roles verified: app=zs_app, migrator=zs_migrator (auto-provisioned; both connect, non-superuser, no RLS bypass)"
+            if [ "$MIGRATOR_PERSISTED" = "1" ]; then
+              if printf 'verified %s %s\n' "$DEPLOY_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | sudo -n tee /etc/zsystems/require-db-roles > /dev/null 2>&1; then
+                echo "Recorded verified DB-role enforcement marker /etc/zsystems/require-db-roles"
+              else
+                echo "::warning::could not write the /etc/zsystems/require-db-roles verified marker; enforcement still applies whenever env names zs_app + migrator"
+              fi
+            fi
           elif [ "$APP_CONFIGURED" = "1" ] || [ "$MIGRATOR_CONFIGURED" = "1" ]; then
             echo "::warning::DB roles only partially configured (app_configured=$APP_CONFIGURED migrator_configured=$MIGRATOR_CONFIGURED); verifying and applying the configured side, enforcement completes once both sides are switched"
             PARTIAL_OK=1

@@ -757,6 +757,70 @@ function testDeployStageDiagnosticsAndEnvParsing(): void {
   );
 }
 
+// INV-DEPLOY-PARTIAL-DB-ROLES: app switched to zs_app with the migrator
+// never configured (Deploy #619: app_configured=1 migrator_configured=0)
+// must not let migration:list/run fall back to zs_app - it has no CREATE
+// on schema public and does not own the tables, so list died with empty
+// stdout and run could never apply DDL. Deploy auto-provisions
+// zs_migrator through the admin connection, persists the generated
+// credential mode 600, applies roles/ownership, and proves BOTH
+// credentials before the pre-deploy migration list; the verified marker
+// is written only for a persisted credential. db-roles.sql re-grants the
+// Kysely bookkeeping tables explicitly and default-privileges future
+// superuser-created tables to the migrator, without granting zs_app DDL.
+function testPartialDbRolesAutoProvisionMigrator(): void {
+  const remote = remoteScript();
+  const autoAt = remote.indexOf('auto-provisioning zs_migrator via the admin connection');
+  const listAt = remote.indexOf('npm run --silent migration:list');
+  assert.ok(autoAt > -1 && listAt > -1 && autoAt < listAt, 'migrator auto-provisioning must precede migration:list');
+  assert.ok(
+    /elif \[ "\$APP_CONFIGURED" = "1" \] && \[ -z "\$MIGRATION_DB_USER" \]; then/.test(remote),
+    'auto-provisioning gates on app=zs_app with no migrator user configured',
+  );
+  for (const needle of [
+    'openssl rand -hex 32',
+    'sudo -n tee /etc/zsystems/migrator.env',
+    'sudo -n chmod 600 /etc/zsystems/migrator.env',
+    'MIGRATOR_PERSISTED=1',
+    'auto-provisioning zs_migrator failed',
+    'refusing to migrate or swap as zs_app',
+    'DB roles verified: app=zs_app, migrator=zs_migrator (auto-provisioned',
+  ]) {
+    assert.ok(remote.includes(needle), `partial DB-role auto-provisioning must include: ${needle}`);
+  }
+  const autoBlock = remote.slice(autoAt, listAt);
+  assert.ok(
+    /apply_db_roles_from_env/.test(autoBlock) &&
+      /verify_db_credential app/.test(autoBlock) &&
+      /verify_db_credential migrator/.test(autoBlock),
+    'auto-provisioning must apply roles and prove both credentials, never weaken the proof',
+  );
+  assert.ok(
+    /if \[ "\$MIGRATOR_PERSISTED" = "1" \]; then[\s\S]*?require-db-roles/.test(autoBlock),
+    'verified marker only for a persisted migrator credential (ephemeral must not brick the next deploy)',
+  );
+  const roles = read('deploy/scripts/db-roles.sql');
+  for (const needle of [
+    "to_regclass('public.kysely_migration')",
+    'GRANT ALL ON TABLE public.kysely_migration TO zs_migrator',
+    'GRANT SELECT ON TABLE public.kysely_migration TO zs_app',
+    "to_regclass('public.kysely_migration_lock')",
+    'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO zs_migrator',
+    'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO zs_migrator',
+  ]) {
+    assert.ok(roles.includes(needle), `db-roles.sql must include: ${needle}`);
+  }
+  assert.ok(
+    !/GRANT CREATE ON SCHEMA public TO zs_app/.test(roles),
+    'zs_app must never gain CREATE/DDL to make migrations work',
+  );
+  assert.equal(
+    (invariants.match(/INV-DEPLOY-PARTIAL-DB-ROLES/g) || []).length,
+    1,
+    'the partial DB-role invariant must appear exactly once in ARCHITECTURE_INVARIANTS.md',
+  );
+}
+
 function run(): void {
   testNoBuildOnServer();
   testNoLiveDistDeletion();
@@ -773,6 +837,7 @@ function run(): void {
   testBackupAndWatchAlertHardening();
   testMainNeverCancelledAndNoEmptyDeploy();
   testDeployStageDiagnosticsAndEnvParsing();
+  testPartialDbRolesAutoProvisionMigrator();
   console.log('deploy-pipeline.spec: all deploy and backup invariants hold (DEPLOY-1..DEPLOY-13 + Core Pack 1 Axis 4)');
 }
 
