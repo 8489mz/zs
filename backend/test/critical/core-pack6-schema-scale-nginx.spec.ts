@@ -121,9 +121,43 @@ async function main(): Promise<void> {
   assert.ok(deploy.includes('INV-CORE6-NGINX-SAFE-RELOAD'));
   assert.ok(deploy.includes('ZS_APPLY_NGINX:-0'), 'nginx apply stays explicitly gated');
   assert.ok(
-    deploy.includes("ZS_APPLY_NGINX=${{ vars.ZS_APPLY_NGINX || '0' }} bash -s"),
-    'nginx gate comes from the repo variable, default off until the deliberate nginx batch',
+    deploy.includes("ZS_APPLY_NGINX: ${{ vars.ZS_APPLY_NGINX || '0' }}"),
+    'nginx gate comes from the repo variable via step env, default off until the deliberate nginx batch',
   );
+  assert.ok(
+    deploy.includes('"DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=$ZS_APPLY_NGINX bash -s"'),
+    'nginx gate reaches the remote script as a plain shell variable',
+  );
+  // Deploy #616: GitHub compiles any string containing a ${{ }} expression
+  // into ONE expression capped at 21000 characters. The migrate step's run
+  // script grew past that (20217 -> 32110 chars in 52d4c2d) while still
+  // holding an inline vars expression, so GitHub refused the whole
+  // workflow file: the run was named after the file and had zero jobs,
+  // even though YAML parsing and actionlint both passed. Expressions
+  // belong in env:; any run block still holding one stays far under the
+  // cap (compiled form is longer than the raw text, hence 15000).
+  {
+    const lines = deploy.split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      const m = /^(\s*)run: \|\s*$/.exec(lines[i]);
+      if (!m) continue;
+      const indent = m[1].length;
+      const block: string[] = [];
+      for (let j = i + 1; j < lines.length; j += 1) {
+        const line = lines[j];
+        if (line.trim() !== '' && line.length - line.trimStart().length <= indent) break;
+        block.push(line);
+      }
+      const script = block.join('\n');
+      if (script.includes('${{')) {
+        assert.ok(
+          script.length < 15000,
+          `run block at line ${i + 1} holds an inline expression and is ${script.length} chars; ` +
+            'move the expression to env: before GitHub refuses the workflow file (21000 cap)',
+        );
+      }
+    }
+  }
   assert.ok(
     deploy.includes('require-db-roles'),
     'DB-role proof is fail-closed only after roles are provisioned on the server',

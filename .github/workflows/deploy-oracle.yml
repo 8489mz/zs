@@ -223,9 +223,15 @@ jobs:
           ORACLE_HOST: ${{ secrets.ORACLE_HOST || '92.5.178.54' }}
           ORACLE_USER: ${{ secrets.ORACLE_USER || 'ubuntu' }}
           ORACLE_PORT: ${{ secrets.ORACLE_PORT || '22' }}
+          # Via env, NEVER inline in the run script below: GitHub compiles
+          # any string containing an expression into ONE expression capped
+          # at 21000 characters, and this script is longer than that, so
+          # an inline expression makes GitHub refuse the whole workflow
+          # file (Deploy #616: run named after the file, zero jobs).
+          ZS_APPLY_NGINX: ${{ vars.ZS_APPLY_NGINX || '0' }}
         run: |
           ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$ORACLE_PORT" "$ORACLE_USER@$ORACLE_HOST" \
-            "DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=${{ vars.ZS_APPLY_NGINX || '0' }} bash -s" << 'REMOTE'
+            "DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=$ZS_APPLY_NGINX bash -s" << 'REMOTE'
           set -euo pipefail
           echo "Deploying $DEPLOY_SHA at $(date)"
 
