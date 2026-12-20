@@ -23,6 +23,7 @@ import { buildCorsOriginCallback } from './common/utils/cors-options.util';
 import { TelegramAlertsService } from './core/alerts/telegram-alerts.service';
 import { LoggerService } from './core/logging/logger.service';
 import { isDesktopRuntimeMode } from './config/app-mode';
+import { assertClusterGuard } from './config/cluster-guard';
 import { JSON_BODY_LIMIT, MARKETPLACE_WEBHOOK_BODY_LIMIT } from './config/http-limits';
 import { setupSwagger } from './config/swagger';
 import { isSpaFallbackPath, resolveFrontendDistDir, shouldServeFrontendDist } from './config/desktop-static-frontend';
@@ -43,6 +44,9 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 
 async function bootstrap(): Promise<void> {
+  // ADR04: refuse/warn before any state is built when a second instance
+  // would split in-process auth cache, login limiter and job queue.
+  assertClusterGuard();
   if (process.env.ERROR_TRACKING_ENABLED === 'true' && process.env.SENTRY_DSN) {
     Sentry.init({
       dsn: process.env.SENTRY_DSN,
