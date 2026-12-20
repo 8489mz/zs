@@ -190,7 +190,7 @@ jobs:
         working-directory: frontend
       - name: Upload vitest shard results
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-vitest-results-${{ matrix.shard }}
           path: frontend/vitest-results-shard-${{ matrix.shard }}.json
@@ -346,7 +346,7 @@ jobs:
         working-directory: backend
       - name: Upload backend shard results
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-spec-results-${{ matrix.shard }}
           path: backend/test-runner-logs/results-*-shard-${{ matrix.shard }}.json
@@ -354,7 +354,7 @@ jobs:
           retention-days: 7
       - name: Upload backend shard test-runner logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-test-runner-logs-shard-${{ matrix.shard }}
           path: backend/test-runner-logs
@@ -566,7 +566,7 @@ jobs:
           done
       - name: Upload backend log on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-log
           path: /tmp/backend.log

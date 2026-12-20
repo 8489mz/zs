@@ -51,7 +51,7 @@ jobs:
           node scripts/release/test-windows-offline-runtime.cjs $packageDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload clean and validated Windows customer candidate
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zs-clothing-offline-windows-x64
           path: release/Z-ERP-Offline-*-win-x64/
