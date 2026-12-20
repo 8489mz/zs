@@ -746,18 +746,19 @@ async function main(): Promise<void> {
     },
   );
 
-  // 7. Admin settler waiving alone (Mahmoud's decision 2026-12-19,
-  // per the 2026-11-25 no-second-admin rule): below threshold, the
-  // trip settler (admin 1) waives with a reason and no PIN — ALLOWED
-  // alone, never silently: the item is stamped with the logged
-  // solo-admin override and one audit_logs row records it. A second
-  // admin exists in this fixture (admin 2) and that changes nothing.
+  // 7. Admin settler waiving alone (Wave-2 solo-admin hardening):
+  // when NO other active admin exists in the tenant (admin 2 is
+  // deactivated), the trip settler (admin 1) waives below threshold
+  // with a reason and no PIN — allowed with a logged solo-admin
+  // override stamp and one audit_logs row. Multi-admin refusal is
+  // verified by solo-admin-rep-waiver-override.spec.ts.
   await check(
     'M5 waiver by the admin trip settler alone passes with a logged override: stamp + audit row',
     async () => {
       const { pg, db } = await makeDb();
       try {
         await seedFoundation(db);
+        await (db as any).updateTable('users').set({ is_active: false }).where('id', '=', 2).execute();
         await seedShift(db, 1, 1);
         await seedTrip(db);
         const { controller } = buildServices(db);
