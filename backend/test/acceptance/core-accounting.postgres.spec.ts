@@ -214,6 +214,12 @@ async function main() {
       .insertInto('settings')
       .values({ tenant_id: tenantId, account_id: tenantId, key: 'currency', value: '"EGP"' } as any)
       .execute();
+    // Tax F1: sale tax rate must equal the tenant-configured rate (or
+    // 0 exempt); the sale helper below sends 14, so configure it.
+    await db
+      .insertInto('settings')
+      .values({ tenant_id: tenantId, account_id: tenantId, key: 'taxRate', value: '14' } as any)
+      .execute();
     await foundation.ensureForAuth(db, auth);
     const accounts = await db
       .selectFrom('accounting_accounts')
@@ -239,6 +245,21 @@ async function main() {
       where l.tenant_id=${f.auth.tenantId} and a.code=${code} and j.status='posted'`.execute(db);
     return Number(Number(rows.rows[0].amount).toFixed(digits));
   };
+  // Treasury overdraft guard is mandatory for new tenants: fixtures
+  // that pay out of cash/bank fund opening capital first.
+  const fundOpening = async (f: Fixture, amount: number, code = '1110') =>
+    accounting.createManualJournalEntry(
+      {
+        entryDate: new Date().toISOString(),
+        description: 'Opening capital',
+        cashFlowCategory: 'financing',
+        lines: [
+          { accountId: f.accounts.get(code)!, debit: amount, credit: 0 },
+          { accountId: f.accounts.get('3100')!, debit: 0, credit: amount },
+        ],
+      },
+      f.auth,
+    );
   const purchase = (f: Fixture, cost: number, qty = 10, key = randomUUID()) =>
     purchases.createPurchase(
       {
@@ -1263,11 +1284,14 @@ async function main() {
     );
     assert.equal(await postingAmount(f, '1130'), 52.6);
     assert.equal(await postingAmount(f, '2110'), -300.6);
-    assert.equal(await postingAmount(f, '1140'), 240);
+    // Purchase return credits inventory at the original line cost
+    // (10), not current WAC (15): 300 - 60 + 15 - 10 = 245, WAC
+    // re-blends to 245/16 = 15.3125, and no 5190 variance arises.
+    assert.equal(await postingAmount(f, '1140'), 245);
     assert.equal(await postingAmount(f, '1110'), 20);
     assert.equal(await postingAmount(f, '1150'), 40.6);
     assert.equal(await postingAmount(f, '2120'), -12.6);
-    assert.equal(await postingAmount(f, '5190'), 5);
+    assert.equal(await postingAmount(f, '5190'), 0);
     assert.equal(await postingAmount(f, '5100'), 45);
     await reconciliation(f);
     pass('complete purchase / credit-sale / both returns / collection / payment / WAC / GL / balance-sheet journey');
@@ -1809,6 +1833,7 @@ async function main() {
     );
 
     const traded = await fixture('tradein_guard');
+    await fundOpening(traded, 100);
     const deviceSerial = `ACCEPT-${tag}-001`;
     const intake = {
       sellerName: 'Acceptance Seller',
@@ -1851,7 +1876,7 @@ async function main() {
     assert.equal(cashRecorded.length, 1);
     assert.equal(money(cashRecorded[0].amount), -37.25);
     assert.equal(await postingAmount(traded, '1140'), 37.25);
-    assert.equal(await postingAmount(traded, '1110'), -37.25);
+    assert.equal(await postingAmount(traded, '1110'), 62.75);
     const acquired = await db
       .selectFrom('trade_in_transactions')
       .select('created_product_id')
@@ -2024,6 +2049,7 @@ async function main() {
       .where('tenant_id', '=', bankTradeFixture.auth.tenantId!)
       .where('is_base', '=', true)
       .execute();
+    await fundOpening(bankTradeFixture, 1, '1120');
     const bankSerial = `BANK-${tag}`;
     const bankPayload = {
       ...intake,
@@ -2046,7 +2072,7 @@ async function main() {
     assert.equal(bankPayouts[0].txn_type, 'expense');
     assert.equal(Number(bankPayouts[0].amount), -0.001);
     assert.equal(await postingAmount(bankTradeFixture, '1110', 3), 0, 'bank transfer never credits cash');
-    assert.equal(await postingAmount(bankTradeFixture, '1120', 3), -0.001, 'bank credits exactly one fil');
+    assert.equal(await postingAmount(bankTradeFixture, '1120', 3), 0.999, 'bank credits exactly one fil');
     assert.equal(await postingAmount(bankTradeFixture, '1140', 3), 0.001, 'stock debited exactly one fil');
     const bankReceipt = await db
       .selectFrom('stock_movements')
@@ -2520,6 +2546,7 @@ async function main() {
       .where('tenant_id', '=', kwdPayments.auth.tenantId!)
       .where('is_base', '=', true)
       .execute();
+    await fundOpening(kwdPayments, 1);
     const paymentPurchase = await purchases.createPurchase(
       {
         supplierId: kwdPayments.supplierId,
@@ -3771,6 +3798,7 @@ async function main() {
     const moving = await fixture('kwd_stock_transfers');
     // INV-TRANSFER-RECEIPT-SHORTAGE-APPROVAL: a shortfall receipt needs
     // approval by a different admin user than the receiver (user 1).
+    const approverSecret = await createPasswordRecord('ApproverAcceptance!2026#Only');
     await db
       .insertInto('users')
       .values({
@@ -3778,8 +3806,8 @@ async function main() {
         account_id: moving.auth.tenantId,
         username: `${moving.auth.tenantId}_approver`,
         phone: tag + 'kwd_stock_transfers_approver',
-        password_hash: secret.hash,
-        password_salt: secret.salt,
+        password_hash: approverSecret.hash,
+        password_salt: approverSecret.salt,
         role: 'admin',
         is_active: true,
         must_change_password: false,
@@ -3907,19 +3935,22 @@ async function main() {
       .where('tenant_id', '=', moving.auth.tenantId!)
       .where('reference_type', '=', 'transfer')
       .where('reference_id', '=', issueId)
-      .where('movement_type', '=', 'transfer_final_issue')
+      .where('movement_type', '=', 'transfer_send')
       .executeTakeFirstOrThrow();
     assert.equal(Number(issueMovement.unit_cost), 0.001);
     assert.equal(Number(issueMovement.total_cost), 0.001, 'final issue source cost retains fil');
-    assert.equal(await postingAmount(moving, '6900', 3), 0.001, 'final issue debits operating supplies expense');
-    assert.equal(await postingAmount(moving, '1140', 3), 0.002);
-    await assertTransferStock('after KWD final issue', 2);
+    // F19: final issue TO a warehouse is a move, not consumption:
+    // no expense journal, inventory GL and global stock unchanged.
+    assert.equal(await postingAmount(moving, '6900', 3), 0, 'final issue to warehouse posts no expense');
+    assert.equal(await postingAmount(moving, '1140', 3), 0.003);
+    await assertTransferStock('after KWD final issue', 3);
     await assert.rejects(
       transfers.createStockTransfer(
         {
           ...issuePayload,
           fromLocationId: Number(destination.id),
           toLocationId: moving.locationId,
+          items: [{ productId: moving.productId, qty: 2 }],
         },
         moving.auth,
       ),
@@ -3941,18 +3972,18 @@ async function main() {
       .where('transfer_id', '=', outboundId)
       .executeTakeFirstOrThrow();
     assert.equal(Number(outboundItem.dispatched_qty), 1, 'dispatch must persist actual quantity, never zero default');
-    assert.equal(await postingAmount(moving, '1140', 3), 0.002, 'transfer in transit does not change global GL asset');
-    await assertTransferStock('after KWD transit dispatch', 2);
+    assert.equal(await postingAmount(moving, '1140', 3), 0.003, 'transfer in transit does not change global GL asset');
+    await assertTransferStock('after KWD transit dispatch', 3);
     const received = await Promise.allSettled([
       transfers.receiveStockTransfer(outboundId, moving.auth, {
         items: [{ itemId: Number(outboundItem.id), receivedQty: 0 }],
         varianceReason: 'entire shipment lost in transit',
-        approvalSecret: 'DisposableAcceptance!2026#Only',
+        approvalSecret: 'ApproverAcceptance!2026#Only',
       }),
       transfers.receiveStockTransfer(outboundId, moving.auth, {
         items: [{ itemId: Number(outboundItem.id), receivedQty: 0 }],
         varianceReason: 'entire shipment lost in transit',
-        approvalSecret: 'DisposableAcceptance!2026#Only',
+        approvalSecret: 'ApproverAcceptance!2026#Only',
       }),
     ]);
     assert.equal(
@@ -4007,7 +4038,7 @@ async function main() {
     }
     assert.equal(Number(loss.total_cost), 0.001, 'transit shrinkage immutable source retains fil');
     assert.equal(await postingAmount(moving, '5300', 3), 0.001, 'GL shrinkage expense retains fil');
-    assert.equal(await postingAmount(moving, '1140', 3), 0.001, 'GL inventory equals one remaining unit');
+    assert.equal(await postingAmount(moving, '1140', 3), 0.002, 'GL inventory equals two remaining units');
     assert.equal(
       Number(
         (
@@ -4019,7 +4050,7 @@ async function main() {
             .executeTakeFirstOrThrow()
         ).stock_qty,
       ),
-      1,
+      2,
     );
     assert.equal(
       (
@@ -4079,7 +4110,7 @@ async function main() {
       ).has_transit_variance,
       false,
     );
-    assert.equal(await postingAmount(moving, '1140', 3), 0.001, 'lossless transfer preserves global inventory WAC');
+    assert.equal(await postingAmount(moving, '1140', 3), 0.002, 'lossless transfer preserves global inventory WAC');
     assert.equal(
       Number(
         (
@@ -4092,7 +4123,7 @@ async function main() {
             .executeTakeFirstOrThrow()
         ).qty,
       ),
-      1,
+      2,
     );
 
     // No cross-tenant location may be selected, even for an otherwise valid product.
@@ -4120,6 +4151,7 @@ async function main() {
     // Approval-policy calculation itself has separate HR critical tests; this
     // probes the immutable approved-document payment/posting boundary.
     const hrTenant = await fixture('egp_hr_money');
+    await fundOpening(hrTenant, 200);
     const hr = app.get(HrService);
     const createdEmployee = await sql<{ id: number }>`
       INSERT INTO hr_employees
@@ -4192,7 +4224,7 @@ async function main() {
     assert.equal(payrollRace.filter((r) => r.status === 'fulfilled').length, 1, 'a payroll can be paid only once');
     assert.equal(payrollRace.filter((r) => r.status === 'rejected').length, 1);
     assert.equal(await postingAmount(hrTenant, '2140'), 0, 'payroll liability settles exactly');
-    assert.equal(await postingAmount(hrTenant, '1110'), -100, 'cash GL reflects payroll disbursement');
+    assert.equal(await postingAmount(hrTenant, '1110'), 100, 'cash GL reflects payroll disbursement');
     const payrollTreasury = await db
       .selectFrom('treasury_transactions')
       .select('amount')
@@ -4250,7 +4282,7 @@ async function main() {
     assert.equal(loanRace.filter((x) => x.status === 'fulfilled').length, 1);
     assert.equal(loanRace.filter((x) => x.status === 'rejected').length, 1);
     assert.equal(await postingAmount(hrTenant, '1160'), 10, 'staff advance asset GL equals outstanding loan');
-    assert.equal(await postingAmount(hrTenant, '1110'), -110, 'payroll+advance cash GL exact');
+    assert.equal(await postingAmount(hrTenant, '1110'), 90, 'payroll+advance cash GL exact');
     const loanTreasury = await db
       .selectFrom('treasury_transactions')
       .select('amount')
@@ -4288,13 +4320,17 @@ async function main() {
       .where('is_base', '=', true)
       .execute();
     const { requirePayrollMonetaryCurrency } = await import('../../src/modules/hr/engines/hr-payroll-run.engine');
-    assert.throws(
+    assert.doesNotThrow(
       () => requirePayrollMonetaryCurrency('KWD', 'KWD'),
-      /3 منازل/,
-      'unsupported 3-digit payroll must fail closed',
+      '3-digit payroll currency is supported at book precision',
+    );
+    assert.throws(
+      () => requirePayrollMonetaryCurrency('KWD', 'EGP'),
+      /لا تطابق/,
+      'contract currency mismatch must fail closed',
     );
     pass(
-      'EGP payroll and employee advance: source-to-treasury-to-GL, double-entry, locked-period rollback, parallel retries and cross-tenant refusal; KWD payroll fail-closed',
+      'EGP payroll and employee advance: source-to-treasury-to-GL, double-entry, locked-period rollback, parallel retries and cross-tenant refusal; KWD payroll at book precision, mismatch fail-closed',
     );
 
     // 255 depends on the composite tenant keys introduced by 253.

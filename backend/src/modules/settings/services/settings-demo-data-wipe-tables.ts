@@ -38,6 +38,13 @@ export async function withWipeSavepoint(trx: any, fn: () => Promise<void>): Prom
 }
 
 export async function executeWipeTables(trx: any, tenantId: string, preservedUserId: any): Promise<void> {
+  // INV-CORE6-HISTORY-DELETE-IMMUTABILITY: history tables
+  // (stock_movements, journals, ledgers, treasury) refuse DELETE
+  // unless this transaction explicitly opts in. Set it here, at the
+  // single choke point both wipe paths share, so no caller can
+  // forget it (wipeTenantData did: wipe-data answered 500 on the
+  // stock_movements delete). SET LOCAL dies with the transaction.
+  await sql`SET LOCAL app.allow_demo_wipe = 'on'`.execute(trx);
   // 0. Child rows that block the earliest deletes (INV-TENANT-WIPE-FK-CLOSURE):
   // instalment interest blocks plans/installments/journals, supplier links
   // block suppliers, marketplace settlements block journals, partner payouts

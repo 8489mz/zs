@@ -64,19 +64,38 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.package }}/package-lock.json
       # High/critical findings fail the job, with one documented
-      # allowlist (frontend only):
-      #   - xlsx@0.18.5: last release published to npm (SheetJS moved
-      #     distribution off npm); its known high advisories
-      #     (prototype pollution / ReDoS in parsing) have no fixed npm
-      #     version to upgrade to. Mitigation: xlsx is lazy-loaded for
-      #     import/export of merchant spreadsheets only; replacing it
-      #     is tracked separately, not by silently dropping the audit.
-      #   - electron@30 (devDependency): desktop shell, not shipped in
-      #     the web bundle; major upgrades are a deliberate Electron
-      #     release task with offline-client testing, not an audit fix.
-      # Anything else at high/critical — including a new advisory on a
-      # transitive dependency of the two above under its own name —
-      # fails. An audit endpoint error also fails (no silent pass).
+      # allowlist. Only a package carrying a DIRECT high/critical
+      # advisory counts: npm also flags every ancestor of a vulnerable
+      # leaf at the leaf's severity, and failing those too would make
+      # the allowlist useless (e.g. tar's ancestors app-builder-lib,
+      # @capacitor/cli, node-gyp). Chain-only ancestors are skipped
+      # because their leaf is already counted; a non-allowlisted leaf
+      # still fails, including under an allowlisted ancestor.
+      # Allowlist (each with expiry/revisit trigger):
+      #   - xlsx@0.18.5 (frontend runtime): last release published to
+      #     npm (SheetJS moved distribution off npm); known high
+      #     advisories (prototype pollution / ReDoS in parsing) have
+      #     no fixed npm version. Mitigation: lazy-loaded for
+      #     import/export of merchant spreadsheets only.
+      #     Revisit by 2027-03-31 or when a maintained replacement is
+      #     adopted, whichever comes first.
+      #   - electron@30 (frontend devDependency): desktop shell, not
+      #     shipped in the web bundle; major upgrades are a deliberate
+      #     Electron release task with offline-client testing, not an
+      #     audit fix. Revisit by 2027-03-31 or at the next Electron
+      #     major upgrade, whichever comes first.
+      #   - tar@7 (frontend devDependency, via @capacitor/cli,
+      #     app-builder-lib/electron-builder, node-gyp): the Dec 2026
+      #     high advisories are fixed only in tar 8, whose API
+      #     (promise/stream-only, no callbacks/sync) breaks all three
+      #     consumers; their latest releases still pin tar ^7.5.x.
+      #     Updated to the last 7.x (7.5.24). Dev-only build tooling:
+      #     it extracts trusted toolchain artifacts on build machines,
+      #     never untrusted archives in the product runtime.
+      #     Revisit by 2027-03-31 or when capacitor/electron-builder/
+      #     node-gyp ship tar 8, whichever comes first.
+      # Anything else with a direct high/critical advisory fails. An
+      # audit endpoint error also fails (no silent pass).
       - name: npm audit --audit-level=high (documented allowlist)
         working-directory: ${{ matrix.package }}
         run: |
@@ -84,7 +103,7 @@ jobs:
           npm audit --package-lock-only --audit-level=high --json > audit.json || true
           node <<'NODE'
           const fs = require('fs');
-          const ALLOWLIST = new Set(['xlsx', 'electron']);
+          const ALLOWLIST = new Set(['xlsx', 'electron', 'tar']);
           let report;
           try {
             report = JSON.parse(fs.readFileSync('audit.json', 'utf8'));
@@ -99,7 +118,10 @@ jobs:
           const bad = [];
           const allowed = [];
           for (const [name, vuln] of Object.entries(report.vulnerabilities)) {
-            if (vuln.severity !== 'high' && vuln.severity !== 'critical') continue;
+            const direct = (vuln.via || []).some(
+              (via) => via && typeof via === 'object' && (via.severity === 'high' || via.severity === 'critical'),
+            );
+            if (!direct) continue;
             (ALLOWLIST.has(name) ? allowed : bad).push(`${name} (${vuln.severity})`);
           }
           if (allowed.length) {

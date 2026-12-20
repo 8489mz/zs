@@ -63,6 +63,10 @@ export async function assertBranchGrantWithinActorScope(
     }
   }
   if (grantedDefault !== undefined && Number.isInteger(grantedDefault) && grantedDefault > 0) {
+    // Tenant ownership first: a foreign/nonexistent default branch must
+    // refuse as cross-tenant (CORE-007), not be masked by the
+    // branchIds-membership refusal below.
+    await assertValidDefaultBranch(trx, grantedDefault, tenantId, trx);
     let effectiveBranchIds = grantedBranchIds;
     if (effectiveBranchIds === undefined && targetUserId) {
       const targetRows = await trx

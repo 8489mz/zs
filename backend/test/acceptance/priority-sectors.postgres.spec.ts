@@ -1186,6 +1186,7 @@ async function main(): Promise<void> {
     await db
       .insertInto('manufacturing_bom_lines')
       .values({
+        tenant_id: recipe.auth.tenantId!,
         bom_id: Number(bom.id),
         component_product_id: recipeMeat,
         quantity: 2,
@@ -1204,7 +1205,7 @@ async function main(): Promise<void> {
     const bomSale = await checkout(
       recipe,
       [{ productId: recipeDish, name: 'Fresh burger BOM', qty: 1, price: 60, unitMultiplier: 1 }],
-      { orderType: 'dine_in' },
+      { orderType: 'dine_in', tableNumber: 'T-1' },
     );
     const bomSaleId = Number((bomSale.sale as { id: string }).id);
     const rawAfter = await db
@@ -1273,7 +1274,7 @@ async function main(): Promise<void> {
       checkout(
         recipe,
         [{ productId: recipeDish, name: 'Second burger shortage', qty: 1, price: 60, unitMultiplier: 1 }],
-        { orderType: 'dine_in' },
+        { orderType: 'dine_in', tableNumber: 'T-1' },
       ),
     );
     assert.equal(
@@ -1351,7 +1352,7 @@ async function main(): Promise<void> {
           modifiers: [{ productId: cheese, name: 'Cheese', qty: 0.2, price: 0 }],
         },
       ],
-      { orderType: 'dine_in' },
+      { orderType: 'dine_in', tableNumber: 'T-1' },
     );
     const cookedId = Number((cookedSale.sale as { id: string }).id);
     await kds.setTicketStatus(rest.auth, cookedId, 'cooking');
@@ -1424,7 +1425,7 @@ async function main(): Promise<void> {
           modifiers: [{ productId: cheese, name: 'Cheese', qty: 0.1, price: 0 }],
         },
       ],
-      { orderType: 'dine_in' },
+      { orderType: 'dine_in', tableNumber: 'T-1' },
     );
     const prePrepId = Number((prePrep.sale as { id: string }).id);
     await sales.cancelSale(prePrepId, 'Before preparation', PASSWORD, rest.auth);

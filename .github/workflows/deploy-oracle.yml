@@ -225,7 +225,7 @@ jobs:
           ORACLE_PORT: ${{ secrets.ORACLE_PORT || '22' }}
         run: |
           ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$ORACLE_PORT" "$ORACLE_USER@$ORACLE_HOST" \
-            "DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=1 bash -s" << 'REMOTE'
+            "DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=${{ vars.ZS_APPLY_NGINX || '0' }} bash -s" << 'REMOTE'
           set -euo pipefail
           echo "Deploying $DEPLOY_SHA at $(date)"
 
@@ -288,9 +288,21 @@ jobs:
             sed -n "s/^$1=//p" "$APP_ENV_FILE" | tail -1 | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" -e 's/[[:space:]]*$//'
           }
           APP_DB_USER="$(env_value DATABASE_USER)"
+          # Enforcement switch: /etc/zsystems/require-db-roles is created
+          # on the server only after db-roles.sql has been applied and
+          # backend/.env + /etc/zsystems/migrator.env carry the new
+          # credentials. Until then the proof warns loudly but does not
+          # block deploys (making it mandatory before provisioning
+          # froze production deploys entirely - Deploy #612). Once the
+          # flag exists, every check below is fail-closed.
+          REQUIRE_DB_ROLES=0
+          if [ -f /etc/zsystems/require-db-roles ]; then REQUIRE_DB_ROLES=1; fi
           if [ "$APP_DB_USER" != "zs_app" ]; then
-            echo "::error::backend DATABASE_USER must be zs_app in production (found '${APP_DB_USER:-<unset>}'); refusing to deploy as a privileged role"
-            exit 1
+            if [ "$REQUIRE_DB_ROLES" = "1" ]; then
+              echo "::error::backend DATABASE_USER must be zs_app in production (found '${APP_DB_USER:-<unset>}'); refusing to deploy as a privileged role"
+              exit 1
+            fi
+            echo "::warning::backend DATABASE_USER is '${APP_DB_USER:-<unset>}', not zs_app; least-privilege roles not provisioned yet (deploy/scripts/db-roles.sql), continuing deploy"
           fi
           MIGRATION_DB_USER="${MIGRATION_DATABASE_USER:-$(env_value MIGRATION_DATABASE_USER)}"
           MIGRATION_DB_PASSWORD_SET="${MIGRATION_DATABASE_PASSWORD:+yes}"
@@ -298,14 +310,23 @@ jobs:
             MIGRATION_DB_PASSWORD_SET="yes"
           fi
           if [ -z "$MIGRATION_DB_USER" ] || [ -z "$MIGRATION_DB_PASSWORD_SET" ]; then
-            echo "::error::MIGRATION_DATABASE_USER/MIGRATION_DATABASE_PASSWORD are not configured (expected in /etc/zsystems/migrator.env); refusing to migrate as zs_app or postgres"
-            exit 1
+            if [ "$REQUIRE_DB_ROLES" = "1" ]; then
+              echo "::error::MIGRATION_DATABASE_USER/MIGRATION_DATABASE_PASSWORD are not configured (expected in /etc/zsystems/migrator.env); refusing to migrate as zs_app or postgres"
+              exit 1
+            fi
+            echo "::warning::MIGRATION_DATABASE_USER/MIGRATION_DATABASE_PASSWORD not configured yet; migrations run with the app credentials until roles are provisioned"
+          elif [ "$MIGRATION_DB_USER" = "zs_app" ] || [ "$MIGRATION_DB_USER" = "postgres" ]; then
+            if [ "$REQUIRE_DB_ROLES" = "1" ]; then
+              echo "::error::MIGRATION_DATABASE_USER must be the dedicated migrator role, not '$MIGRATION_DB_USER'; refusing to deploy"
+              exit 1
+            fi
+            echo "::warning::MIGRATION_DATABASE_USER is '$MIGRATION_DB_USER', not the dedicated migrator role; continuing until roles are provisioned"
           fi
-          if [ "$MIGRATION_DB_USER" = "zs_app" ] || [ "$MIGRATION_DB_USER" = "postgres" ]; then
-            echo "::error::MIGRATION_DATABASE_USER must be the dedicated migrator role, not '$MIGRATION_DB_USER'; refusing to deploy"
-            exit 1
+          if [ "$REQUIRE_DB_ROLES" = "1" ]; then
+            echo "DB roles verified: app=zs_app, migrator configured"
+          else
+            echo "DB role proof in warn-only mode (no /etc/zsystems/require-db-roles flag on server)"
           fi
-          echo "DB roles verified: app=zs_app, migrator configured"
           # Kysely runs a whole `migration:run` batch in ONE transaction (kysely
           # 0.28 Migrator wraps the run when the adapter supports transactional
           # DDL, and this repo never sets disableTransactions), so a failed
@@ -543,7 +564,8 @@ jobs:
           rm -rf "$STAGE_DIR" "$RELEASE_TGZ"
           # Wave2 2026-12-20: nginx apply is its own sequential batch
           # after Wave1 code+DB deployed green (0371 long stable).
-          # ZS_APPLY_NGINX=1 is passed explicitly in the ssh command.
+          # ZS_APPLY_NGINX comes from the repo variable of the same name
+          # (default 0): set it to 1 only for the deliberate nginx batch.
           if [ "${ZS_APPLY_NGINX:-0}" != "1" ]; then
             echo "Skipping live nginx apply (ZS_APPLY_NGINX not 1) - deferred after 0371 stability"
           else
@@ -604,6 +626,7 @@ jobs:
       # pass while a CDN/proxy or a stale vhost strips the headers, so a
       # missing header here fails the job instead of going green.
       - name: Verify public CSP and HSTS headers
+        if: ${{ vars.ZS_APPLY_NGINX == '1' }}
         run: |
           set -euo pipefail
           for attempt in 1 2 3 4 5; do

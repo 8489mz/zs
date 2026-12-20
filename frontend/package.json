@@ -74,10 +74,10 @@
     "react-dom": "^19.2.0",
     "react-hook-form": "^7.66.0",
     "react-i18next": "^17.0.8",
-    "react-router-dom": "^7.9.4",
+    "react-router-dom": "^7.18.8",
     "recharts": "^3.8.1",
     "xlsx": "^0.18.5",
-    "zod": "^4.1.11",
+    "zod": "^4.6.7",
     "zustand": "^5.0.8"
   },
   "devDependencies": {
@@ -103,9 +103,9 @@
     "ts-morph": "^28.0.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.58.0",
-    "vite": "^7.1.12",
+    "vite": "^7.3.8",
     "vite-plugin-pwa": "^1.3.0",
-    "vitest": "^4.1.4"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=22 <23"
@@ -181,5 +181,9 @@
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false
     }
+  },
+  "overrides": {
+    "minimatch@9": "11.0.19",
+    "minimatch@10": "11.0.19"
   }
 }

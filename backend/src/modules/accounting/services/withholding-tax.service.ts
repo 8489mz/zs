@@ -447,13 +447,9 @@ export class WithholdingTaxService {
       // bills; exclusive bills already store subtotal pre-VAT.
       // Amounts round at the tenant's book digits, never a
       // hard-coded 2 (a KWD 0.001 of withholding survives).
-      const currencyRow = await trx
-        .selectFrom('settings')
-        .select('value')
-        .where('tenant_id', '=', tenantId)
-        .where('key', '=', 'currency')
-        .executeTakeFirst();
-      const bookDigits = currencyMoneyDigits(currencyRow?.value ?? '');
+      // Canonical reader: settings.currency is JSON-quoted ('"EGP"')
+      // in production rows; a raw read crashes currencyMoneyDigits.
+      const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
       const toBookMoney = (value: number): number => roundMoney(value, bookDigits);
 
       // Fetch purchases that exceed 300 EGP and are not cancelled

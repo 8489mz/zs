@@ -120,7 +120,14 @@ async function main(): Promise<void> {
   const deploy = read('.github/workflows/deploy-oracle.yml');
   assert.ok(deploy.includes('INV-CORE6-NGINX-SAFE-RELOAD'));
   assert.ok(deploy.includes('ZS_APPLY_NGINX:-0'), 'nginx apply stays explicitly gated');
-  assert.ok(deploy.includes('ZS_APPLY_NGINX=1 bash -s'), 'Wave2 passes the nginx gate explicitly');
+  assert.ok(
+    deploy.includes("ZS_APPLY_NGINX=${{ vars.ZS_APPLY_NGINX || '0' }} bash -s"),
+    'nginx gate comes from the repo variable, default off until the deliberate nginx batch',
+  );
+  assert.ok(
+    deploy.includes('require-db-roles'),
+    'DB-role proof is fail-closed only after roles are provisioned on the server',
+  );
   assert.ok(deploy.includes('nginx apply verified'), 'post-reload health proof with rollback');
   assert.ok(deploy.includes('zsystemai-subdomains.prev'), 'previous config kept');
   assert.ok(deploy.includes('max-memory-restart 3G'));

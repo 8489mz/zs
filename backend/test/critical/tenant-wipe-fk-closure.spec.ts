@@ -516,11 +516,36 @@ async function main(): Promise<void> {
     await db.insertInto('sales').values({ id: 9, tenant_id: OTHER }).execute();
     await db.insertInto('customers').values({ id: 9, tenant_id: OTHER }).execute();
 
+    // History immutability trigger (migration 0371): a plain DELETE on
+    // stock_movements is refused; only the wipe transaction's explicit
+    // SET LOCAL app.allow_demo_wipe = 'on' may delete. wipeTenantData
+    // forgot the opt-in and wipe-data answered 500.
+    await sql`
+      CREATE OR REPLACE FUNCTION zs_block_history_delete() RETURNS trigger AS $$
+      BEGIN
+        IF current_setting('app.allow_demo_wipe', true) = 'on' OR current_setting('app.allow_tenant_purge', true) = 'on' THEN
+          RETURN OLD;
+        END IF;
+        RAISE EXCEPTION 'history table % is immutable: DELETE refused', TG_TABLE_NAME USING ERRCODE = '23001';
+      END;
+      $$ LANGUAGE plpgsql
+    `.execute(db);
+    await sql`
+      CREATE TRIGGER trg_zs_history_immutable BEFORE DELETE ON stock_movements
+      FOR EACH ROW EXECUTE FUNCTION zs_block_history_delete()
+    `.execute(db);
+    await assert.rejects(
+      db.deleteFrom('stock_movements').where('tenant_id', '=', TENANT).execute(),
+      /immutable: DELETE refused/,
+      'plain stock_movements DELETE must stay refused',
+    );
+
     // Drive the REAL wipe. On the old code this throws a Postgres FK
     // violation (23503) and the transaction rolls back.
     await db.transaction().execute(async (trx) => {
       await executeWipeTables(trx, TENANT, PRESERVED_USER);
     });
+    assert.equal(await count(db, 'stock_movements', TENANT), 0, 'wipe must delete stock_movements');
 
     // Every operational table is empty for the wiped tenant.
     for (const table of [...PLAIN_WIPED, ...PLAIN_ADDED]) {
