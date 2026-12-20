@@ -119,7 +119,9 @@ async function main(): Promise<void> {
   assert.ok(read('deploy/nginx/zsystemai-subdomains.conf').includes('X-Forwarded-Host'));
   const deploy = read('.github/workflows/deploy-oracle.yml');
   assert.ok(deploy.includes('INV-CORE6-NGINX-SAFE-RELOAD'));
-  assert.ok(deploy.includes('ZS_APPLY_NGINX:-0'), 'nginx live apply gated off by default (not with 0371)');
+  assert.ok(deploy.includes('ZS_APPLY_NGINX:-0'), 'nginx apply stays explicitly gated');
+  assert.ok(deploy.includes('ZS_APPLY_NGINX=1 bash -s'), 'Wave2 passes the nginx gate explicitly');
+  assert.ok(deploy.includes('nginx apply verified'), 'post-reload health proof with rollback');
   assert.ok(deploy.includes('zsystemai-subdomains.prev'), 'previous config kept');
   assert.ok(deploy.includes('max-memory-restart 3G'));
   assert.ok(read('backend/Dockerfile').includes('USER node'));

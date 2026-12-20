@@ -225,7 +225,7 @@ jobs:
           ORACLE_PORT: ${{ secrets.ORACLE_PORT || '22' }}
         run: |
           ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$ORACLE_PORT" "$ORACLE_USER@$ORACLE_HOST" \
-            "DEPLOY_SHA=$DEPLOY_SHA bash -s" << 'REMOTE'
+            "DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=1 bash -s" << 'REMOTE'
           set -euo pipefail
           echo "Deploying $DEPLOY_SHA at $(date)"
 
@@ -497,9 +497,9 @@ jobs:
 
           pm2 save || true
           rm -rf "$STAGE_DIR" "$RELEASE_TGZ"
-          # Mahmoud 2026-12-20: do NOT apply nginx live in the same
-          # batch as migration 0371. Code + DB go green/stable first;
-          # nginx apply is a later explicit batch (ZS_APPLY_NGINX=1).
+          # Wave2 2026-12-20: nginx apply is its own sequential batch
+          # after Wave1 code+DB deployed green (0371 long stable).
+          # ZS_APPLY_NGINX=1 is passed explicitly in the ssh command.
           if [ "${ZS_APPLY_NGINX:-0}" != "1" ]; then
             echo "Skipping live nginx apply (ZS_APPLY_NGINX not 1) - deferred after 0371 stability"
           else
@@ -518,6 +518,17 @@ jobs:
             sudo cp "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" /etc/nginx/sites-available/zsystemai-subdomains || true
             if sudo nginx -t; then
               sudo systemctl reload nginx || true
+              # Post-reload proof with immediate rollback: the app must
+              # still answer health and serve the SPA through nginx.
+              sleep 2
+              if curl -sk --max-time 10 --resolve app.zsystemai.com:443:127.0.0.1 https://app.zsystemai.com/api/health/ready | grep -q '"status":"ok"' \
+                 && curl -sk --max-time 10 --resolve app.zsystemai.com:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://app.zsystemai.com/ | grep -q '^200$'; then
+                echo "nginx apply verified: health ready + SPA 200"
+              else
+                echo "WARNING: post-nginx health check failed; restoring previous config and reloading"
+                sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains || true
+                sudo nginx -t && sudo systemctl reload nginx || true
+              fi
             else
               echo "WARNING: nginx -t failed for the new site config; restoring previous config, not reloading"
               sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains || true
