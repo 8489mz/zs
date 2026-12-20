@@ -29,6 +29,7 @@ lives under `docs/` itself.
 | [LIVE_SAAS_OPERATIONS_CHECKLIST.md](LIVE_SAAS_OPERATIONS_CHECKLIST.md) | Live SaaS operations: production safety, monitoring, and emergency procedures on Oracle. |
 | [LOAD_TESTING.md](LOAD_TESTING.md) | k6 load and stress testing guide (deadlock-free under maximum load). |
 | [MAINTENANCE_REFACTORING_REPORT.md](MAINTENANCE_REFACTORING_REPORT.md) | Historical maintenance and refactoring report (2026-08-17, v1.1.12). |
+| [OWNER_DECISIONS.md](OWNER_DECISIONS.md) | Owner decisions ADR-01–ADR-05 (20 December 2026): offline scope, van week-1 review, forward-only migrations, PM2/no-Redis, solo-admin. |
 | [MODULE_DOORS.md](MODULE_DOORS.md) | Public-door inventory: what each backend module and frontend feature exposes to others. |
 | [PILOT_UAT_CHECKLIST.md](PILOT_UAT_CHECKLIST.md) | Pilot-customer UAT checklist (first-run delivery checks). |
 | [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) | Production readiness: safe setup and pre-sale checks (SaaS + tenant lifecycle). |

@@ -635,6 +635,8 @@
     "test/critical/closure-pack-2026-12-20.spec.ts",
     "test/critical/tenant-guard-tables.spec.ts",
     "test/critical/cluster-guard.spec.ts",
-    "test/critical/electron-offline-erp.spec.ts"
+    "test/critical/electron-offline-erp.spec.ts",
+    "test/critical/global-exception-alert-redaction.spec.ts",
+    "test/critical/session-cookie-secure-default.spec.ts"
   ]
 }

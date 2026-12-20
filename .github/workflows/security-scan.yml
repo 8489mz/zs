@@ -1,0 +1,113 @@
+name: Security scan
+
+# Secret scanning (gitleaks), static analysis (CodeQL JS/TS) and
+# dependency auditing (npm audit, high+) on every push to main and
+# every pull request. This workflow is a signal, not a deploy gate:
+# deploys still require ci-fast + ci-full + Documentation on the SHA.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  gitleaks:
+    name: gitleaks secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  codeql:
+    name: CodeQL (javascript-typescript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          build-mode: none
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:javascript-typescript
+
+  npm-audit:
+    name: npm audit (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.package }}/package-lock.json
+      # High/critical findings fail the job, with one documented
+      # allowlist (frontend only):
+      #   - xlsx@0.18.5: last release published to npm (SheetJS moved
+      #     distribution off npm); its known high advisories
+      #     (prototype pollution / ReDoS in parsing) have no fixed npm
+      #     version to upgrade to. Mitigation: xlsx is lazy-loaded for
+      #     import/export of merchant spreadsheets only; replacing it
+      #     is tracked separately, not by silently dropping the audit.
+      #   - electron@30 (devDependency): desktop shell, not shipped in
+      #     the web bundle; major upgrades are a deliberate Electron
+      #     release task with offline-client testing, not an audit fix.
+      # Anything else at high/critical — including a new advisory on a
+      # transitive dependency of the two above under its own name —
+      # fails. An audit endpoint error also fails (no silent pass).
+      - name: npm audit --audit-level=high (documented allowlist)
+        working-directory: ${{ matrix.package }}
+        run: |
+          set -uo pipefail
+          npm audit --package-lock-only --audit-level=high --json > audit.json || true
+          node <<'NODE'
+          const fs = require('fs');
+          const ALLOWLIST = new Set(['xlsx', 'electron']);
+          let report;
+          try {
+            report = JSON.parse(fs.readFileSync('audit.json', 'utf8'));
+          } catch {
+            console.error('::error::npm audit produced no parseable JSON; failing closed');
+            process.exit(1);
+          }
+          if (!report.vulnerabilities || typeof report.vulnerabilities !== 'object') {
+            console.error(`::error::npm audit errored (${report.message || 'no vulnerabilities field'}); failing closed`);
+            process.exit(1);
+          }
+          const bad = [];
+          const allowed = [];
+          for (const [name, vuln] of Object.entries(report.vulnerabilities)) {
+            if (vuln.severity !== 'high' && vuln.severity !== 'critical') continue;
+            (ALLOWLIST.has(name) ? allowed : bad).push(`${name} (${vuln.severity})`);
+          }
+          if (allowed.length) {
+            console.log(`Allowlisted high/critical (see workflow comment): ${allowed.join(', ')}`);
+          }
+          if (bad.length) {
+            console.error(`::error::npm audit high/critical findings outside the allowlist: ${bad.join(', ')}`);
+            process.exit(1);
+          }
+          console.log('npm audit: no high/critical findings outside the documented allowlist');
+          NODE

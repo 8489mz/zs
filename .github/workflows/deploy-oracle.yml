@@ -271,6 +271,41 @@ jobs:
             . /etc/zsystems/migrator.env
             set +a
           fi
+          # Least-privilege DB roles are mandatory in production: the app
+          # must connect as zs_app (never the postgres superuser, which
+          # bypasses row-level tenant guards) and migrations must run
+          # under a separately configured MIGRATION_DATABASE_USER (from
+          # /etc/zsystems/migrator.env or backend/.env). Fail the deploy
+          # BEFORE migrating when either is wrong; values other than the
+          # user names are never printed.
+          APP_ENV_FILE=""
+          for f in "$TARGET_DIR/backend/.env" "$TARGET_DIR/.env" "/var/www/zsystems/.env"; do
+            if [ -f "$f" ]; then APP_ENV_FILE="$f"; break; fi
+          done
+          env_value() {
+            # $1 = key; prints the value from $APP_ENV_FILE (quotes/CR stripped)
+            [ -n "$APP_ENV_FILE" ] || return 0
+            sed -n "s/^$1=//p" "$APP_ENV_FILE" | tail -1 | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" -e 's/[[:space:]]*$//'
+          }
+          APP_DB_USER="$(env_value DATABASE_USER)"
+          if [ "$APP_DB_USER" != "zs_app" ]; then
+            echo "::error::backend DATABASE_USER must be zs_app in production (found '${APP_DB_USER:-<unset>}'); refusing to deploy as a privileged role"
+            exit 1
+          fi
+          MIGRATION_DB_USER="${MIGRATION_DATABASE_USER:-$(env_value MIGRATION_DATABASE_USER)}"
+          MIGRATION_DB_PASSWORD_SET="${MIGRATION_DATABASE_PASSWORD:+yes}"
+          if [ -z "$MIGRATION_DB_PASSWORD_SET" ] && [ -n "$(env_value MIGRATION_DATABASE_PASSWORD)" ]; then
+            MIGRATION_DB_PASSWORD_SET="yes"
+          fi
+          if [ -z "$MIGRATION_DB_USER" ] || [ -z "$MIGRATION_DB_PASSWORD_SET" ]; then
+            echo "::error::MIGRATION_DATABASE_USER/MIGRATION_DATABASE_PASSWORD are not configured (expected in /etc/zsystems/migrator.env); refusing to migrate as zs_app or postgres"
+            exit 1
+          fi
+          if [ "$MIGRATION_DB_USER" = "zs_app" ] || [ "$MIGRATION_DB_USER" = "postgres" ]; then
+            echo "::error::MIGRATION_DATABASE_USER must be the dedicated migrator role, not '$MIGRATION_DB_USER'; refusing to deploy"
+            exit 1
+          fi
+          echo "DB roles verified: app=zs_app, migrator configured"
           # Kysely runs a whole `migration:run` batch in ONE transaction (kysely
           # 0.28 Migrator wraps the run when the adapter supports transactional
           # DDL, and this repo never sets disableTransactions), so a failed
@@ -518,15 +553,24 @@ jobs:
           # previous config byte-for-byte and never reloads, so a bad
           # config can neither take the site down nor poison the next
           # manual reload.
+          # A failed nginx test, reload or post-reload health proof FAILS
+          # the deploy job (after restoring the previous config): the old
+          # WARNING-and-continue path let a deploy go green with the
+          # security headers silently never applied.
           if [ -f "$TARGET_DIR/deploy/nginx/security-headers.conf" ]; then
             sudo mkdir -p /etc/nginx/snippets
-            sudo cp "$TARGET_DIR/deploy/nginx/security-headers.conf" /etc/nginx/snippets/zs-security-headers.conf || true
+            sudo cp "$TARGET_DIR/deploy/nginx/security-headers.conf" /etc/nginx/snippets/zs-security-headers.conf
           fi
           if [ -f "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" ] && [ -f /etc/nginx/sites-available/zsystemai-subdomains ]; then
-            sudo cp /etc/nginx/sites-available/zsystemai-subdomains /etc/nginx/sites-available/zsystemai-subdomains.prev || true
-            sudo cp "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" /etc/nginx/sites-available/zsystemai-subdomains || true
+            sudo cp /etc/nginx/sites-available/zsystemai-subdomains /etc/nginx/sites-available/zsystemai-subdomains.prev
+            sudo cp "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" /etc/nginx/sites-available/zsystemai-subdomains
             if sudo nginx -t; then
-              sudo systemctl reload nginx || true
+              if ! sudo systemctl reload nginx; then
+                echo "::error::nginx reload failed; restoring previous config"
+                sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains
+                sudo nginx -t && sudo systemctl reload nginx || true
+                exit 1
+              fi
               # Post-reload proof with immediate rollback: the app must
               # still answer health and serve the SPA through nginx.
               sleep 2
@@ -534,21 +578,50 @@ jobs:
                  && curl -sk --max-time 10 --resolve app.zsystemai.com:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://app.zsystemai.com/ | grep -q '^200$'; then
                 echo "nginx apply verified: health ready + SPA 200"
               else
-                echo "WARNING: post-nginx health check failed; restoring previous config and reloading"
-                sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains || true
+                echo "::error::post-nginx health check failed; restoring previous config and reloading"
+                sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains
                 sudo nginx -t && sudo systemctl reload nginx || true
+                exit 1
               fi
             else
-              echo "WARNING: nginx -t failed for the new site config; restoring previous config, not reloading"
-              sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains || true
-              sudo nginx -t || echo "WARNING: previous nginx config also fails nginx -t; manual check needed"
+              echo "::error::nginx -t failed for the new site config; restoring previous config, not reloading"
+              sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains
+              sudo nginx -t || echo "::error::previous nginx config also fails nginx -t; manual check needed"
+              exit 1
             fi
           else
-            sudo nginx -t && sudo systemctl reload nginx || echo "WARNING: nginx test/reload skipped or failed"
+            if ! sudo nginx -t || ! sudo systemctl reload nginx; then
+              echo "::error::nginx -t/reload failed (site config files not both present to apply); failing the deploy"
+              exit 1
+            fi
           fi
           fi
           echo "Deployed $DEPLOY_SHA successfully"
           REMOTE
+
+      # Public proof from outside the server: the SPA shell must actually
+      # carry CSP + HSTS after the deploy. The on-server nginx step can
+      # pass while a CDN/proxy or a stale vhost strips the headers, so a
+      # missing header here fails the job instead of going green.
+      - name: Verify public CSP and HSTS headers
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if HEADERS=$(curl -fsSI --max-time 15 https://app.zsystemai.com); then
+              printf '%s\n' "$HEADERS"
+              if printf '%s' "$HEADERS" | grep -qi '^content-security-policy:' \
+                 && printf '%s' "$HEADERS" | grep -qi '^strict-transport-security:'; then
+                echo "Public headers verified: CSP + HSTS present on https://app.zsystemai.com"
+                exit 0
+              fi
+              echo "Attempt $attempt: CSP and/or HSTS missing from the public response"
+            else
+              echo "Attempt $attempt: curl -fsSI https://app.zsystemai.com failed"
+            fi
+            sleep 10
+          done
+          echo "::error::https://app.zsystemai.com does not serve both Content-Security-Policy and Strict-Transport-Security after deploy"
+          exit 1
 
       # Telegram is for critical alerts only: a failed or rolled-back deploy can mean production is
       # affected. Successful deploys are visible in GitHub and would only flood the chat.

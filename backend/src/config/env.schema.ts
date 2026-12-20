@@ -190,6 +190,16 @@ export function validateEnv(config: Record<string, unknown>): AppEnv {
     throw new Error('SESSION_COOKIE_SECURE must be true when SESSION_COOKIE_SAME_SITE is none');
   }
 
+  // Cloud production session cookies are Secure + HttpOnly by default
+  // (unset SESSION_COOKIE_SECURE already defaults to true in
+  // production); an explicit false is refused rather than silently
+  // downgrading every tenant session. The LAN/Desktop exception is
+  // SELF_CONTAINED/LOCAL_PILOT plus the per-host relaxation in
+  // auth-cookie-cleanup, never CLOUD_SAAS.
+  if (parsed.NODE_ENV === 'production' && parsed.APP_MODE === 'CLOUD_SAAS' && !parsed.SESSION_COOKIE_SECURE) {
+    throw new Error('SESSION_COOKIE_SECURE must be true in CLOUD_SAAS production mode');
+  }
+
   if (
     (parsed.APP_MODE === 'LOCAL_PILOT' || parsed.APP_MODE === 'SELF_CONTAINED') &&
     !isLocalDatabaseHost(parsed.DATABASE_HOST)

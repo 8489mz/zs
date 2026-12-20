@@ -57,6 +57,7 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # actions: read is for the last-green lookup in scripts/ci-changes.mjs.
     permissions:
       contents: read
@@ -81,6 +82,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.backend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       NODE_ENV: test
       APP_MODE: CLOUD_SAAS
@@ -154,6 +156,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.frontend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # CI runner Node heap (~2 GB) is too small for this frontend's `tsc -b`:
     # the build dies with "JavaScript heap out of memory", exit 134, while
     # the same build passes on a dev machine in 43 s. Raise the heap for

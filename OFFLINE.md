@@ -1,5 +1,7 @@
 # Offline truth (2026-12-20)
 
+> **Owner decisions:** [docs/OWNER_DECISIONS.md](docs/OWNER_DECISIONS.md) (ADR-01–ADR-05, 20 December 2026) — ADR-01 records this offline scope.
+
 This page describes what actually works offline today. It is not a roadmap
 and it closes no module: every enabled module stays enabled.
 
