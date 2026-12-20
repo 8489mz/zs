@@ -1,4 +1,5 @@
 import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 
 /**
  * Pure Engine for Semantic Chunking, Embeddings, and Cosine Similarity.
@@ -135,7 +136,7 @@ export class AiEmbeddingEngine {
   static async getGeminiEmbedding(text: string, apiKey: string): Promise<number[] | null> {
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key=${apiKey}`;
-      const res = await fetch(url, {
+      const res = await safeFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         redirect: 'error',

@@ -3,6 +3,7 @@ import type { Database } from '../../../database/database.types';
 import { buildStorePublicBase } from '../../../common/utils/store-public-url.engine';
 import type { AiProvider } from './ai-copilot-types';
 import type { Logger } from '@nestjs/common';
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 
 export class AiCopilotSalesBot {
   constructor(
@@ -224,7 +225,7 @@ ${businessInfo.customPrompt ? `تعليمات التاجر الإضافية: ${b
 
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-        const res = await fetch(url, {
+        const res = await safeFetch(url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

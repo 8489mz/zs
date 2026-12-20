@@ -75,7 +75,7 @@ function testRootScopedSessionCookieIsRefused(): void {
     DATABASE_NAME: 'zs',
     DATABASE_USER: 'zs',
     DATABASE_PASSWORD: 'zs',
-    SESSION_CSRF_SECRET: '1234567890123456',
+    SESSION_CSRF_SECRET: '12345678901234567890123456789012',
     STOREFRONT_ROOT_DOMAIN: 'zsystemai.com',
   };
   for (const domain of ['.zsystemai.com', 'zsystemai.com', 'ZSystemAI.com']) {

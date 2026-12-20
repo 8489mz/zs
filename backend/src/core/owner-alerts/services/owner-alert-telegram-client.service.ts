@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 
 export type TelegramSendResult =
   | { ok: true }
@@ -111,7 +112,7 @@ export class OwnerAlertTelegramClientService {
     const url = `https://api.telegram.org/bot${token}/${method}`;
     const chatId = String(payload.chat_id ?? '');
     try {
-      const response = await fetch(url, {
+      const response = await safeFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

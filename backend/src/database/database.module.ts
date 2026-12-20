@@ -52,7 +52,10 @@ import { TenantGuardKyselyPlugin } from './tenant-guard-kysely.plugin';
             30000,
           ),
           statement_timeout: positiveBounded(process.env.DATABASE_STATEMENT_TIMEOUT_MS || 15000, 15000, 30000),
-          options: '-c idle_in_transaction_session_timeout=60000',
+          // INV-CORE6-POOL-TIMEOUTS: a lock wait or a runaway query must
+          // fail in seconds, never pin a pool slot behind a stuck writer.
+          options: '-c idle_in_transaction_session_timeout=60000 -c lock_timeout=5000',
+          query_timeout: 20000,
           keepAlive: true,
           keepAliveInitialDelayMillis: 10000,
         });

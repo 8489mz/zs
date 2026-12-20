@@ -6,6 +6,7 @@ import { KYSELY_DB } from '../../../../database/database.constants';
 import { Database } from '../../../../database/database.types';
 import { TaxSettingsService } from '../tax-settings/tax-settings.service';
 import { createPkcs10Csr } from './pkcs10-csr';
+import { safeFetch } from '../../../../common/utils/safe-fetch.util';
 
 /*
  * D9 — CreateEgsUnitDto + RequestComplianceDto are converted from
@@ -162,7 +163,7 @@ export class ZatcaOnboardingService {
       let complianceRequestId = '';
 
       // Live request to ZATCA Compliance endpoint
-      const response = await fetch(`${baseUrl}/compliance`, {
+      const response = await safeFetch(`${baseUrl}/compliance`, {
         method: 'POST',
         headers: {
           OTP: dto.otp.trim(),
@@ -244,7 +245,7 @@ export class ZatcaOnboardingService {
       let productionCsid = '';
       let productionSecret = '';
 
-      const response = await fetch(`${baseUrl}/production/csids`, {
+      const response = await safeFetch(`${baseUrl}/production/csids`, {
         method: 'POST',
         headers: {
           'Accept-Version': 'V2',

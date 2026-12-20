@@ -5,6 +5,7 @@ import { Database } from '../../../../database/database.types';
 import { EtaAuthService } from '../eta-auth/eta-auth.service';
 import { EtaSerializerService } from '../eta-serializer/eta-serializer.service';
 import { TaxSettingsService } from '../tax-settings/tax-settings.service';
+import { safeFetch } from '../../../../common/utils/safe-fetch.util';
 
 @Injectable()
 export class EtaSubmissionService {
@@ -65,7 +66,7 @@ export class EtaSubmissionService {
     // Real API submission
     let submissionData: any = null;
     try {
-      const response = await fetch(`${baseUrl}/api/v1/documentsubmissions`, {
+      const response = await safeFetch(`${baseUrl}/api/v1/documentsubmissions`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -173,7 +174,7 @@ export class EtaSubmissionService {
         : 'https://api.preprod.invoicing.eta.gov.eg';
 
     try {
-      const response = await fetch(`${baseUrl}/api/v1/documentsubmissions/${submissionId}`, {
+      const response = await safeFetch(`${baseUrl}/api/v1/documentsubmissions/${submissionId}`, {
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json',
@@ -226,7 +227,7 @@ export class EtaSubmissionService {
         : 'https://api.preprod.invoicing.eta.gov.eg';
 
     try {
-      const response = await fetch(`${baseUrl}/api/v1/documents/${uuid}/raw`, {
+      const response = await safeFetch(`${baseUrl}/api/v1/documents/${uuid}/raw`, {
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json',

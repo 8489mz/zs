@@ -11,7 +11,7 @@ import { Database } from '../../../database/database.types';
 import * as crypto from 'crypto';
 import AdmZip from 'adm-zip';
 import { findOrphanedReferences, listTenantTables, PLATFORM_TENANT_TABLES } from '../../../core/tenant-transfer/tenant-package';
-import { encryptBundle } from '../../../core/tenant-transfer/backup-bundle';
+import { encryptBundleAsync } from '../../../core/tenant-transfer/backup-bundle';
 import { AuthCacheService } from '../../../core/auth/services/auth-cache.service';
 import { SettingsService } from '../settings.service';
 import { isDesktopRuntimeMode } from '../../../config/app-mode';
@@ -347,7 +347,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
       const folder = '/var/backups/zsystems';
       await fs.mkdir(folder, { recursive: true, mode: 0o700 });
       filePath = path.join(folder, `pre-mutation-${scope.tenantId.replace(/[^A-Za-z0-9_-]/g, '-')}-${now.getTime()}-${crypto.randomBytes(4).toString('hex')}.zip.enc`);
-      await fs.writeFile(filePath, encryptBundle(zipBuffer, passphrase), { mode: 0o600, flag: 'wx' });
+      await fs.writeFile(filePath, await encryptBundleAsync(zipBuffer, passphrase), { mode: 0o600, flag: 'wx' });
     } else {
       const state = await this.getBackupConfigState(actor);
       const effectiveFolder = await this.resolveAutomatedBackupFolder(state.folderPath);

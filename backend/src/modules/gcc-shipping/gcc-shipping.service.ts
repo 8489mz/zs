@@ -1,3 +1,4 @@
+import { safeFetch } from '../../common/utils/safe-fetch.util';
 import { Inject, Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Kysely, sql } from '../../database/kysely';
@@ -208,7 +209,7 @@ export class GccShippingService {
 
         try {
           // Aramex REST/JSON API endpoint
-          const res = await fetch(
+          const res = await safeFetch(
             'https://ws.aramex.net/ShippingAPI.V2/Shipping/Service_1_0.svc/json/CreateShipments',
             {
               method: 'POST',
@@ -297,7 +298,7 @@ export class GccShippingService {
         }
 
         try {
-          const res = await fetch('https://track.smsaexpress.com/SecomEPASClean/SMSAwebService.asmx/addShipment', {
+          const res = await safeFetch('https://track.smsaexpress.com/SecomEPASClean/SMSAwebService.asmx/addShipment', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({

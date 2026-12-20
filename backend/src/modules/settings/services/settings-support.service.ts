@@ -10,6 +10,7 @@ import * as fsSync from 'fs';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
 import { resolveLogsDir } from '../../../core/logging/logs-dir';
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 
 @Injectable()
 export class SettingsSupportService {
@@ -219,7 +220,7 @@ export class SettingsSupportService {
     formData.append('logPeriod', logPeriod);
 
     try {
-      const response = await fetch(centralUrl, {
+      const response = await safeFetch(centralUrl, {
         method: 'POST',
         body: formData,
         signal: AbortSignal.timeout(20000), // 20s timeout

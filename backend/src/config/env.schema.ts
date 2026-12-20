@@ -223,6 +223,22 @@ export function validateEnv(config: Record<string, unknown>): AppEnv {
       throw new Error('SMTP_HOST and MAIL_FROM_EMAIL must be configured for CLOUD_SAAS production mode');
     }
 
+    // INV-CORE6-ENV-SECRETS: cloud production secrets are long and
+    // real, never a copied placeholder from an example file.
+    const placeholder = /^(change[-_ ]?me|placeholder|example|secret|password|test|dev)[-_a-z0-9]*$/i;
+    if (parsed.SESSION_CSRF_SECRET.length < 32 || placeholder.test(parsed.SESSION_CSRF_SECRET)) {
+      throw new Error(
+        'SESSION_CSRF_SECRET must be at least 32 characters and not a placeholder in CLOUD_SAAS production mode',
+      );
+    }
+    if (
+      parsed.OWNER_ALERTS_TELEGRAM_WEBHOOK_SECRET &&
+      (parsed.OWNER_ALERTS_TELEGRAM_WEBHOOK_SECRET.length < 32 ||
+        placeholder.test(parsed.OWNER_ALERTS_TELEGRAM_WEBHOOK_SECRET))
+    ) {
+      throw new Error('OWNER_ALERTS_TELEGRAM_WEBHOOK_SECRET must be at least 32 characters and not a placeholder');
+    }
+
     if (parsed.ERROR_TRACKING_ENABLED && !parsed.SENTRY_DSN) {
       throw new Error('SENTRY_DSN must be configured when ERROR_TRACKING_ENABLED=true');
     }

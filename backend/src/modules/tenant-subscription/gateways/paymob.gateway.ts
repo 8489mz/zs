@@ -9,6 +9,7 @@ import * as crypto from 'crypto';
 import { platformNoReplyEmail } from '../../storefront/engines/store-public-url.engine';
 import { assertSubscriptionSandboxAllowed } from './subscription-sandbox-policy';
 import { toGatewayMinorUnits } from '../../../common/utils/gateway-amount.engine';
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 
 @Injectable()
 export class PaymobGatewayService implements IPaymentGateway {
@@ -37,7 +38,7 @@ export class PaymobGatewayService implements IPaymentGateway {
     if (this.apiKey && this.integrationId) {
       try {
         // Step 1: Authentication request
-        const authRes = await fetch('https://accept.paymob.com/api/auth/tokens', {
+        const authRes = await safeFetch('https://accept.paymob.com/api/auth/tokens', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ api_key: this.apiKey }),
@@ -48,7 +49,7 @@ export class PaymobGatewayService implements IPaymentGateway {
           const token = authData?.token;
 
           // Step 2: Order registration
-          const orderRes = await fetch('https://accept.paymob.com/api/ecommerce/orders', {
+          const orderRes = await safeFetch('https://accept.paymob.com/api/ecommerce/orders', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -66,7 +67,7 @@ export class PaymobGatewayService implements IPaymentGateway {
             const orderId = orderData?.id;
 
             // Step 3: Payment key request
-            const keyRes = await fetch('https://accept.paymob.com/api/acceptance/payment_keys', {
+            const keyRes = await safeFetch('https://accept.paymob.com/api/acceptance/payment_keys', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({

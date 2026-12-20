@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-CORE5-FX-REVALUATION-LIVE-RATE';
+export const GUARD_TAIL_INV = 'INV-CORE6-DB-LEAST-PRIVILEGE';
 
 export const PINNED_BACKEND_TOTAL = 749;
 export const PINNED_FRONTEND_TOTAL = 106;
@@ -32,5 +32,5 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * tail (last) migration name equal these literals. Adding a migration
  * = bump both here in the same package.
  */
-export const MIGRATION_COUNT = 469;
-export const MIGRATION_TAIL = '2040000000370_core_pack5_uom_multiplier_columns';
+export const MIGRATION_COUNT = 470;
+export const MIGRATION_TAIL = '2040000000371_core_pack6_sequences_immutability_scale';

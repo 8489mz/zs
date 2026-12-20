@@ -82,6 +82,7 @@ export class MarketplaceSyncRepricingService {
       },
       20 * 60 * 1000,
     );
+    this.repricingTimer.unref?.(); // INV-CORE6-INTERVAL-GUARD
   }
 
   onModuleDestroy() {

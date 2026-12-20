@@ -53,6 +53,7 @@ export class StorefrontReservationSchedulerService implements OnApplicationBoots
       },
       2 * 60 * 1000,
     );
+    this.timer.unref?.(); // INV-CORE6-INTERVAL-GUARD
   }
 
   onModuleDestroy(): void {

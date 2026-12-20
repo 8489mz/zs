@@ -6,6 +6,7 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
+import { nextTenantSequence } from '../../../common/utils/daily-sequence.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { HrService } from '../hr.service';
 import { AuditService } from '../../../core/audit/audit.service';
@@ -50,7 +51,12 @@ export class RecruitmentAtsService {
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
 
-    const seq = Number(countRes?.count || 0) + 1;
+    const seq = await nextTenantSequence(
+      this.db,
+      tenantId,
+      'recruitment_job_openings:JOB',
+      Number(countRes?.count || 0),
+    );
     const jobCode = formatDailyDocumentNumber('JOB', seq, new Date(), 4, await getTenantTimezone(this.db, tenantId));
     const id = `job_${randomUUID()}`;
 
@@ -144,7 +150,7 @@ export class RecruitmentAtsService {
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
 
-    const seq = Number(countRes?.count || 0) + 1;
+    const seq = await nextTenantSequence(this.db, tenantId, 'recruitment_applicants:APP', Number(countRes?.count || 0));
     const applicantNumber = formatDailyDocumentNumber(
       'APP',
       seq,

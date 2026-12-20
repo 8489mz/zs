@@ -23,7 +23,7 @@ function run(): void {
     DATABASE_NAME: 'app',
     DATABASE_USER: 'user',
     DATABASE_PASSWORD: 'password',
-    SESSION_CSRF_SECRET: 'explicit-test-secret-for-csrf',
+    SESSION_CSRF_SECRET: 'explicit-test-secret-for-csrf-32chars',
     TENANT_ID: 'zs',
     ACCOUNT_ID: 'zs',
     CORS_ORIGINS: 'https://app.example.com',

@@ -13,6 +13,7 @@
 # قبل أي استرجاع لعميل تُؤخذ نسخة أمان كاملة من القاعدة في /var/backups/zsystems/pre-restore-*.
 # الملف المشفّر يُفك تلقائياً بـ /etc/zsystems/backup-passphrase (PBKDF2 200,000 iter مع توافق خلفي للنسخ الأقدم).
 set -euo pipefail
+umask 077 # INV-CORE6-BACKUP-UMASK: dumps/keys never world-readable
 
 APP_BACKEND="/var/www/zsystems/app/backend"
 PASSPHRASE_FILE="/etc/zsystems/backup-passphrase"

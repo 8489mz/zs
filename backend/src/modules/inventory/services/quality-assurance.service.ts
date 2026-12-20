@@ -8,6 +8,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
+import { nextTenantSequence } from '../../../common/utils/daily-sequence.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import {
   CreateQCPointDto,
@@ -229,7 +230,12 @@ export class QualityAssuranceService {
           .where('tenant_id', '=', tenantId)
           .executeTakeFirst();
 
-        const seq = Number(countRes?.count || 0) + 1;
+        const seq = await nextTenantSequence(
+          trx,
+          tenantId,
+          'quality_non_conformance_reports:NCR',
+          Number(countRes?.count || 0),
+        );
         autoNcrNumber = formatDailyDocumentNumber('NCR', seq, new Date(), 4, await getTenantTimezone(trx, tenantId));
 
         const severity = suggestNCRSeverity(dto.rejectedQty, dto.inspectedQty);
@@ -682,7 +688,12 @@ export class QualityAssuranceService {
       { table: 'quality_inspections', ids: [dto.inspectionId] },
     ]);
 
-    const seq = Number(countRes?.count || 0) + 1;
+    const seq = await nextTenantSequence(
+      this.db,
+      tenantId,
+      'quality_non_conformance_reports:NCR',
+      Number(countRes?.count || 0),
+    );
     const ncrNumber = formatDailyDocumentNumber('NCR', seq, new Date(), 4, await getTenantTimezone(this.db, tenantId));
     const id = `ncr_${randomUUID()}`;
 

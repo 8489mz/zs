@@ -104,6 +104,7 @@ export function verifyTelegramWebhookSecret(providedHeader: unknown, expectedSec
 @Injectable()
 export class OwnerAlertWebhookService {
   private readonly logger = new Logger(OwnerAlertWebhookService.name);
+  private readonly seenUpdateIds = new Map<number, true>();
   private readonly queryCache: OwnerAlertQueryCacheService;
   private readonly queries: OwnerAlertQueriesService;
   private readonly stockQueries: OwnerAlertStockQueriesService;
@@ -130,6 +131,21 @@ export class OwnerAlertWebhookService {
     const parsed = telegramUpdateSchema.safeParse(rawBody);
     if (!parsed.success) {
       return { ok: true, action: 'ignored_malformed' };
+    }
+
+    // INV-CORE6-TELEGRAM-UPDATE-DEDUPE: Telegram retries deliveries;
+    // a replayed update_id must not re-run commands/toggles. Bounded
+    // LRU (insertion-ordered Map), process-local like the auth cache.
+    const updateId = parsed.data.update_id;
+    if (typeof updateId === 'number') {
+      if (this.seenUpdateIds.has(updateId)) {
+        return { ok: true, action: 'ignored_duplicate_update' };
+      }
+      this.seenUpdateIds.set(updateId, true);
+      if (this.seenUpdateIds.size > 1000) {
+        const oldest = this.seenUpdateIds.keys().next().value;
+        if (oldest !== undefined) this.seenUpdateIds.delete(oldest);
+      }
     }
 
     if (parsed.data.callback_query) {

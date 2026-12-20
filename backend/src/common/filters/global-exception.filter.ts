@@ -5,6 +5,7 @@ import { escapeHtml } from '../utils/escape-html';
 import { TelegramAlertsService } from '../../core/alerts/telegram-alerts.service';
 import { LoggerService } from '../../core/logging/logger.service';
 import * as Sentry from '@sentry/node';
+import { safeFetch } from '../utils/safe-fetch.util';
 
 interface ThrottleEntry {
   lastSentAt: number;
@@ -208,7 +209,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       if (alertWebhookUrl) {
         try {
           const alertMsg = exception instanceof Error ? exception.message : String(exception);
-          fetch(alertWebhookUrl, {
+          safeFetch(alertWebhookUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

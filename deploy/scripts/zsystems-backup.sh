@@ -34,6 +34,7 @@
 #
 # لو فشل تجميع الحزم لأي سبب، تُرفع نسخة pg_dump مشفرة بدلاً منها؛ لا يُسمح برفع dump خام.
 set -euo pipefail
+umask 077 # INV-CORE6-BACKUP-UMASK: dumps/keys never world-readable
 
 MODE="${1:-daily}"
 case "$MODE" in
@@ -79,7 +80,7 @@ send_telegram() {
       # shellcheck disable=SC1090
       source "$TELEGRAM_FILE"
       if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
-        curl -s -m 15 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+        printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TELEGRAM_BOT_TOKEN" | curl -s -m 15 -K - -X POST \
           --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
           --data-urlencode "text=${text}" > /dev/null 2>&1 || true
       fi

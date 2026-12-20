@@ -9,15 +9,15 @@
 -- ----------------------------------------------------------------------------
 -- Apply via ALTER SYSTEM or edit postgresql.conf on the Oracle Cloud VPS:
 
--- 1.1 Memory Configuration (Assumes 16GB - 32GB RAM VPS)
+-- 1.1 Memory Configuration (12GB RAM Oracle profile, Core Pack 6: shared 2GB, cache 6GB, work 16MB, maintenance 256MB)
 -- shared_buffers: 25% of total system RAM
-ALTER SYSTEM SET shared_buffers = '4GB';
+ALTER SYSTEM SET shared_buffers = '2GB';
 -- effective_cache_size: 75% of total system RAM (hints planner on kernel cache)
-ALTER SYSTEM SET effective_cache_size = '12GB';
+ALTER SYSTEM SET effective_cache_size = '6GB';
 -- work_mem: Memory per sort/hash operation (prevents temp disk spill on GROUP BY)
-ALTER SYSTEM SET work_mem = '64MB';
+ALTER SYSTEM SET work_mem = '16MB';
 -- maintenance_work_mem: Memory for VACUUM, CREATE INDEX, and ALTER TABLE
-ALTER SYSTEM SET maintenance_work_mem = '1GB';
+ALTER SYSTEM SET maintenance_work_mem = '256MB';
 
 -- 1.2 Storage & IO Optimization (Oracle Cloud NVMe Block Storage)
 -- Fast SSD / NVMe seek cost

@@ -123,6 +123,8 @@ export class SettingsDemoDataWipe {
     await this.takeAutoBackup(actor, 'before_wipe');
 
     await this.db.transaction().execute(async (trx) => {
+      // INV-CORE6-HISTORY-DELETE-IMMUTABILITY: explicit wipe bypass, this transaction only.
+      await sql`SET LOCAL app.allow_demo_wipe = 'on'`.execute(trx);
       await executeWipeTables(trx, scope.tenantId, actor.userId);
     });
 
@@ -148,6 +150,8 @@ export class SettingsDemoDataWipe {
 
     let productsCount = 0;
     await this.db.transaction().execute(async (trx) => {
+      // INV-CORE6-HISTORY-DELETE-IMMUTABILITY: explicit wipe bypass, this transaction only.
+      await sql`SET LOCAL app.allow_demo_wipe = 'on'`.execute(trx);
       // This administrative reset deletes location balances; take the product locks first.
       await trx
         .selectFrom('products')
@@ -352,6 +356,8 @@ export class SettingsDemoDataWipe {
     await this.takeAutoBackup(actor, 'before_catalog_wipe');
 
     await this.db.transaction().execute(async (trx) => {
+      // INV-CORE6-HISTORY-DELETE-IMMUTABILITY: explicit wipe bypass, this transaction only.
+      await sql`SET LOCAL app.allow_demo_wipe = 'on'`.execute(trx);
       // Axis 5: snapshot on-hand value BEFORE any delete so it can be
       // reversed through the accounting gate (journals never deleted).
       const stockSnapshot = await this.snapshotStockedProducts(trx, tenantId);

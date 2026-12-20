@@ -41,6 +41,7 @@ export class MaritimeAutomationSchedulerService implements OnApplicationBootstra
       },
       15 * 60 * 1000,
     );
+    this.syncTimer.unref?.(); // INV-CORE6-INTERVAL-GUARD
 
     // 3. Demurrage expiry scan every 6 hours
     this.demurrageTimer = setInterval(
@@ -51,6 +52,7 @@ export class MaritimeAutomationSchedulerService implements OnApplicationBootstra
       },
       6 * 60 * 60 * 1000,
     );
+    this.demurrageTimer.unref?.(); // INV-CORE6-INTERVAL-GUARD
   }
 
   onModuleDestroy() {

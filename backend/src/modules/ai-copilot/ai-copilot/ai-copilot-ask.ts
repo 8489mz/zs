@@ -1,3 +1,4 @@
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 import { sql, type Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -514,7 +515,7 @@ ${JSON.stringify(snapshot, null, 2)}
 
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-        const res = await fetch(url, {
+        const res = await safeFetch(url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

@@ -8,6 +8,7 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 import { formatDailyDocumentNumber, getDailyDocumentPrefix } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { nextTenantSequence } from '../../../common/utils/daily-sequence.util';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
@@ -90,7 +91,12 @@ export class CommercialSubscriptionService {
         .select(sql<number>`COUNT(*)`.as('count'))
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
-      const seq = Number(countRes?.count || 0) + 1;
+      const seq = await nextTenantSequence(
+        this.db,
+        tenantId,
+        'commercial_subscriptions:SUB',
+        Number(countRes?.count || 0),
+      );
       contractNumber = formatDailyDocumentNumber('SUB', seq, new Date(), 4, await getTenantTimezone(this.db, tenantId));
     }
 

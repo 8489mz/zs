@@ -35,6 +35,7 @@ export class FixedAssetsSchedulerService implements OnApplicationBootstrap, OnMo
       },
       12 * 60 * 60 * 1000,
     );
+    this.timer.unref?.(); // INV-CORE6-INTERVAL-GUARD
   }
 
   onModuleDestroy() {

@@ -123,6 +123,7 @@ export class SubmitSupplierBidDto {
 
 import { getDailyDocumentPrefix } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { nextTenantSequence } from '../../../common/utils/daily-sequence.util';
 
 @Injectable()
 export class PurchaseRfqsService {
@@ -132,14 +133,24 @@ export class PurchaseRfqsService {
 
   private async generateRfqNumber(tenantId: string): Promise<string> {
     const prefix = getDailyDocumentPrefix('RFQ', undefined, await getTenantTimezone(this.db, tenantId));
-    const countResult = await this.db
+    // INV-CORE6-DOCUMENT-SEQUENCE-ATOMIC: never COUNT(*) + 1.
+    const maxResult = await this.db
       .selectFrom('purchase_rfqs')
-      .select([sql<number>`count(*)::int`.as('count')])
+      .select([
+        sql<number>`COALESCE(MAX(CASE WHEN rfq_number ~ ${'^' + prefix + '[0-9]+$'} THEN CAST(SUBSTRING(rfq_number FROM '([0-9]+)$') AS INTEGER) ELSE 0 END), 0)`.as(
+          'count',
+        ),
+      ])
       .where('tenant_id', '=', tenantId)
       .where('rfq_number', 'like', `${prefix}%`)
       .executeTakeFirst();
 
-    const seq = (countResult?.count || 0) + 1;
+    const seq = await nextTenantSequence(
+      this.db,
+      tenantId,
+      `purchase_rfqs.rfq_number:${prefix}`,
+      maxResult?.count || 0,
+    );
     return `${prefix}${String(seq).padStart(4, '0')}`;
   }
 
@@ -481,7 +492,12 @@ export class PurchaseRfqsService {
         .select([sql<number>`count(*)::int`.as('count')])
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
-      const poSeq = (poCountRes?.count || 0) + 1;
+      const poSeq = await nextTenantSequence(
+        trx,
+        tenantId,
+        `purchase_orders.order_number:${year}`,
+        poCountRes?.count || 0,
+      );
       const poNumber = `PO-${year}-${String(poSeq).padStart(4, '0')}`;
 
       // 4. Create Purchase Order

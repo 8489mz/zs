@@ -14,6 +14,7 @@ import * as path from 'path';
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import AdmZip from 'adm-zip';
+import { safeFetch } from '../../common/utils/safe-fetch.util';
 
 /** O36: everything the public upload may keep on disk, across all clients. */
 export const DIAGNOSTICS_STORAGE_CAP_BYTES = 2 * 1024 * 1024 * 1024;
@@ -313,7 +314,7 @@ export class SaasDiagnosticsService {
           `⏰ *التوقيت:* ${new Date().toLocaleString('ar-EG')}${sampleText}\n\n` +
           `🔗 [فتح لوحة الساس للمعاينة](https://app.zsystemai.com/saas-admin/diagnostics)`;
 
-        fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+        safeFetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -337,7 +338,7 @@ export class SaasDiagnosticsService {
             : '';
         const content = `🚨 **تقرير تشخيصي يحتوي على أخطاء من عميل!**\n- **العميل:** ${payload.clientName}\n- **المعرف:** \`${payload.clientIdentifier}\`\n- **الإصدار:** \`${payload.appVersion}\`\n- **فترة التقرير:** \`${payload.logPeriod}\`\n- **عدد أخطاء 500:** **${payload.errorCount500}**${sampleText}\n- **التوقيت:** ${new Date().toISOString()}`;
 
-        fetch(webhookUrl, {
+        safeFetch(webhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ content }),

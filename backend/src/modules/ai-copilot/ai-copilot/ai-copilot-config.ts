@@ -4,6 +4,7 @@ import type { AuthContext } from '../../../core/auth/interfaces/auth-context.int
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { ForbiddenException, type Logger } from '@nestjs/common';
 import type { AiProvider } from './ai-copilot-types';
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 
 export class AiCopilotConfig {
   constructor(
@@ -222,7 +223,7 @@ export class AiCopilotConfig {
     if (provider === 'gemini' && keyToUse) {
       for (const apiVer of ['v1beta', 'v1']) {
         try {
-          const listRes = await fetch(`https://generativelanguage.googleapis.com/${apiVer}/models?pageSize=100`, {
+          const listRes = await safeFetch(`https://generativelanguage.googleapis.com/${apiVer}/models?pageSize=100`, {
             headers: { 'x-goog-api-key': keyToUse },
             redirect: 'error',
           });

@@ -128,6 +128,18 @@ export function decryptBundle(buffer: Buffer, passphrase: string): Buffer {
   }
 }
 
+// INV-CORE6-ASYNC-PBKDF2 (see transfer-package-codec).
+export async function encryptBundleAsync(buffer: Buffer, passphrase: string): Promise<Buffer> {
+  const salt = crypto.randomBytes(8);
+  const material = await new Promise<Buffer>((resolve, reject) => {
+    crypto.pbkdf2(Buffer.from(passphrase, 'utf8'), salt, PBKDF2_ITERATIONS, 48, 'sha256', (err, key) =>
+      err ? reject(err) : resolve(key),
+    );
+  });
+  const cipher = crypto.createCipheriv('aes-256-cbc', material.subarray(0, 32), material.subarray(32, 48));
+  return Buffer.concat([OPENSSL_MAGIC, salt, cipher.update(buffer), cipher.final()]);
+}
+
 export function readBundle(buffer: Buffer): { manifest: BundleManifest; entry: (name: string) => Buffer } {
   let zip: AdmZip;
   try {

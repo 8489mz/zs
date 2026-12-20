@@ -18,6 +18,23 @@ import { getTenantTimezone } from './tenant-timezone.util';
  * document is never numbered without its lock. Test doubles must support
  * the advisory-lock query; there is no silent fallback for mocks.
  */
+
+// Migration 0371 creates the counter table; ensuring it here keeps
+// minimal-schema deployments (desktop first boot before migrations,
+// test harnesses) numbering instead of failing on a missing table.
+// CREATE TABLE IF NOT EXISTS on an existing table is a no-op notice.
+async function ensureSequenceTable(executor: any): Promise<void> {
+  await sql`
+    CREATE TABLE IF NOT EXISTS tenant_document_sequences (
+      tenant_id TEXT NOT NULL,
+      scope_key TEXT NOT NULL,
+      last_value BIGINT NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (tenant_id, scope_key)
+    )
+  `.execute(executor);
+}
+
 export async function generateDailySequenceNumber(
   trxOrDb: any,
   db: Kysely<Database>,
@@ -55,8 +72,8 @@ export async function generateDailySequenceNumber(
       .selectFrom('customer_payments')
       .select(
         sql<number>`COALESCE(MAX(
-          CASE WHEN note ~ ${'#' + dailyPrefix + '[0-9]{1,4}\\)'}
-               THEN CAST(SUBSTRING(note FROM ${'#' + dailyPrefix + '([0-9]{1,4})\\)'}) AS INTEGER)
+          CASE WHEN note ~ ${'#' + dailyPrefix + '[0-9]+\\)'}
+               THEN CAST(SUBSTRING(note FROM ${'#' + dailyPrefix + '([0-9]+)\\)'}) AS INTEGER)
                ELSE 0 END
         ), 0)`.as('last_seq'),
       )
@@ -69,8 +86,8 @@ export async function generateDailySequenceNumber(
       .selectFrom(tableName)
       .select(
         sql<number>`COALESCE(MAX(
-          CASE WHEN ${sql.ref(columnName)} ~ ${'^' + dailyPrefix + '[0-9]{1,4}$'}
-               THEN CAST(SPLIT_PART(${sql.ref(columnName)}, '-', 3) AS INTEGER)
+          CASE WHEN ${sql.ref(columnName)} ~ ${'^' + dailyPrefix + '[0-9]+$'}
+               THEN CAST(SUBSTRING(${sql.ref(columnName)} FROM '([0-9]+)$') AS INTEGER)
                ELSE 0 END
         ), 0)`.as('last_seq'),
       )
@@ -80,6 +97,61 @@ export async function generateDailySequenceNumber(
     lastSeq = Number(res?.last_seq || 0);
   }
 
-  const nextSeq = lastSeq + 1;
+  // INV-CORE6-DOCUMENT-SEQUENCE-ATOMIC: the counter lives in
+  // tenant_document_sequences and advances with one atomic
+  // INSERT .. ON CONFLICT .. RETURNING, seeded from the highest
+  // number already issued today so a pre-existing document (restore,
+  // manual insert, >9999 day) is never reissued. The advisory lock
+  // above still serializes same-prefix callers; the row lock makes
+  // the increment itself race-proof even across prefixes sharing a
+  // scope. Sequence values past 9999 keep growing ([0-9]+ above),
+  // never wrap or collide with the 4-digit form.
+  const scopeKey = `${tableName}.${columnName}:${dailyPrefix}`;
+  await ensureSequenceTable(trxOrDb);
+  const issued = await sql<{ last_value: string }>`
+    INSERT INTO tenant_document_sequences (tenant_id, scope_key, last_value, updated_at)
+    VALUES (${tenantId}, ${scopeKey}, ${lastSeq + 1}, NOW())
+    ON CONFLICT (tenant_id, scope_key)
+    DO UPDATE SET last_value = GREATEST(tenant_document_sequences.last_value + 1, EXCLUDED.last_value),
+                  updated_at = NOW()
+    RETURNING last_value
+  `.execute(trxOrDb);
+  const nextSeq = Number(issued.rows[0]?.last_value ?? 0);
+  if (!Number.isSafeInteger(nextSeq) || nextSeq <= 0) {
+    throw new AppError('Daily sequence counter did not issue a value', 'SEQUENCE_COUNTER_FAILED', 500);
+  }
   return formatDailyDocumentNumber(prefix, nextSeq, date, 4, businessTz);
+}
+
+/**
+ * INV-CORE6-DOCUMENT-SEQUENCE-ATOMIC (non-daily scopes): atomic
+ * tenant counter for document families that used COUNT(*) + 1,
+ * which duplicates under concurrency and reissues numbers after a
+ * delete. `seed` is the highest value already issued (MAX of the
+ * existing numbers, or COUNT as a floor for legacy rows); the
+ * counter never goes below seed + 1 and never repeats.
+ * The executor may be a transaction or the pool: the single
+ * INSERT .. ON CONFLICT statement is atomic either way.
+ */
+export async function nextTenantSequence(
+  executor: any,
+  tenantId: string,
+  scopeKey: string,
+  seed: number,
+): Promise<number> {
+  const floor = Number.isSafeInteger(seed) && seed > 0 ? seed : 0;
+  await ensureSequenceTable(executor);
+  const issued = await sql<{ last_value: string }>`
+    INSERT INTO tenant_document_sequences (tenant_id, scope_key, last_value, updated_at)
+    VALUES (${tenantId}, ${scopeKey}, ${floor + 1}, NOW())
+    ON CONFLICT (tenant_id, scope_key)
+    DO UPDATE SET last_value = GREATEST(tenant_document_sequences.last_value + 1, EXCLUDED.last_value),
+                  updated_at = NOW()
+    RETURNING last_value
+  `.execute(executor);
+  const value = Number(issued.rows[0]?.last_value ?? 0);
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new AppError('Document sequence counter did not issue a value', 'SEQUENCE_COUNTER_FAILED', 500);
+  }
+  return value;
 }

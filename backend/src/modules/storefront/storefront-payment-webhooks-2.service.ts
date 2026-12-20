@@ -1,3 +1,4 @@
+import { safeFetch } from '../../common/utils/safe-fetch.util';
 import { BadRequestException, UnauthorizedException, Injectable, Logger } from '@nestjs/common';
 import { type Kysely, sql, type Transaction, type Selectable } from 'kysely';
 import { type Database, type TenantTable, type OnlineOrderTable } from '../../database/database.types';
@@ -279,7 +280,7 @@ export class StorefrontPaymentWebhooks2Service {
     // 2. If not verified by hash header, verify by fetching the charge directly from Tap API
     if (!isVerified && chargeId) {
       try {
-        const tapCheckRes = await fetch(`https://api.tap.company/v2/charges/${encodeURIComponent(chargeId)}`, {
+        const tapCheckRes = await safeFetch(`https://api.tap.company/v2/charges/${encodeURIComponent(chargeId)}`, {
           method: 'GET',
           headers: {
             Authorization: `Bearer ${config.tapSecretKey.trim()}`,

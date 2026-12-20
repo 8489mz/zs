@@ -25,6 +25,7 @@ export class InstallmentInterestSchedulerService implements OnApplicationBootstr
       },
       60 * 60 * 1000,
     );
+    this.timer.unref?.(); // INV-CORE6-INTERVAL-GUARD
   }
   onModuleDestroy(): void {
     if (this.timer) clearInterval(this.timer);

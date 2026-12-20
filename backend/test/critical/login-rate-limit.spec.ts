@@ -89,14 +89,19 @@ function runEnvGuards(): void {
 
   assert.throws(() => validateEnv(base), /SESSION_CSRF_SECRET must be explicitly configured in production/);
   assert.throws(
-    () => validateEnv({ ...base, SESSION_CSRF_SECRET: '1234567890123456', ALLOW_SESSION_ID_HEADER: 'true' }),
+    () =>
+      validateEnv({
+        ...base,
+        SESSION_CSRF_SECRET: '12345678901234567890123456789012',
+        ALLOW_SESSION_ID_HEADER: 'true',
+      }),
     /ALLOW_SESSION_ID_HEADER must remain disabled in production/,
   );
   assert.throws(
     () =>
       validateEnv({
         ...base,
-        SESSION_CSRF_SECRET: '1234567890123456',
+        SESSION_CSRF_SECRET: '12345678901234567890123456789012',
         SESSION_COOKIE_SECURE: 'false',
         SESSION_COOKIE_SAME_SITE: 'none',
       }),
@@ -109,7 +114,7 @@ function runEnvGuards(): void {
         ...base,
         APP_MODE: 'SELF_CONTAINED',
         DATABASE_HOST: 'db.example.com',
-        SESSION_CSRF_SECRET: '1234567890123456',
+        SESSION_CSRF_SECRET: '12345678901234567890123456789012',
       }),
     /DATABASE_HOST must be local-only when APP_MODE is LOCAL_PILOT or SELF_CONTAINED/,
   );
@@ -121,7 +126,7 @@ function runEnvGuards(): void {
         DATABASE_SSL: 'false',
         TENANT_ID: 'tenant-a',
         ACCOUNT_ID: 'account-a',
-        SESSION_CSRF_SECRET: '1234567890123456',
+        SESSION_CSRF_SECRET: '12345678901234567890123456789012',
       }),
     /DATABASE_SSL and DATABASE_SSL_REJECT_UNAUTHORIZED must be true for CLOUD_SAAS production mode/,
   );
@@ -133,7 +138,7 @@ function runEnvGuards(): void {
         CORS_ORIGINS: 'http://localhost:5173,https://app.example.com',
         TENANT_ID: 'tenant-a',
         ACCOUNT_ID: 'account-a',
-        SESSION_CSRF_SECRET: '1234567890123456',
+        SESSION_CSRF_SECRET: '12345678901234567890123456789012',
       }),
     /CORS_ORIGINS cannot include localhost, 127.0.0.1, or "\*" in CLOUD_SAAS production mode/,
   );
@@ -145,7 +150,7 @@ function runEnvGuards(): void {
       DATABASE_HOST: 'db.example.com',
       TENANT_ID: 'tenant-a',
       ACCOUNT_ID: 'account-a',
-      SESSION_CSRF_SECRET: '1234567890123456',
+      SESSION_CSRF_SECRET: '12345678901234567890123456789012',
     }),
   );
 
@@ -157,7 +162,7 @@ function runEnvGuards(): void {
         DATABASE_HOST: 'db.example.com',
         TENANT_ID: 'default',
         ACCOUNT_ID: 'account-a',
-        SESSION_CSRF_SECRET: '1234567890123456',
+        SESSION_CSRF_SECRET: '12345678901234567890123456789012',
       }),
     /TENANT_ID must be explicitly configured for CLOUD_SAAS production mode/,
   );
@@ -170,7 +175,7 @@ function runEnvGuards(): void {
         DATABASE_HOST: 'db.example.com',
         TENANT_ID: 'tenant-a',
         ACCOUNT_ID: 'replace-me-account-id',
-        SESSION_CSRF_SECRET: '1234567890123456',
+        SESSION_CSRF_SECRET: '12345678901234567890123456789012',
       }),
     /ACCOUNT_ID must be explicitly configured for CLOUD_SAAS production mode/,
   );

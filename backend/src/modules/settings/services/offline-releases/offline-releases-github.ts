@@ -1,3 +1,4 @@
+import { safeFetch } from '../../../../common/utils/safe-fetch.util';
 import {
   offlineUpdateManifestUrl,
   offlineUpdateReleasesApiUrl,
@@ -18,7 +19,7 @@ export class OfflineReleasesGitHub {
     try {
       // 1. Try raw manifest-latest.json from the update-channel repo
       const rawUrl = offlineUpdateManifestUrl();
-      const rawRes = await fetch(rawUrl, {
+      const rawRes = await safeFetch(rawUrl, {
         headers: { 'User-Agent': 'Z-ERP-Desktop-Client', Accept: 'application/json' },
         signal: AbortSignal.timeout(2500),
       });
@@ -46,7 +47,7 @@ export class OfflineReleasesGitHub {
     try {
       // 2. Fallback to GitHub Releases API
       const apiUrl = offlineUpdateReleasesApiUrl();
-      const apiRes = await fetch(apiUrl, {
+      const apiRes = await safeFetch(apiUrl, {
         headers: {
           Accept: 'application/vnd.github.v3+json',
           'User-Agent': 'Z-ERP-Desktop-Client',

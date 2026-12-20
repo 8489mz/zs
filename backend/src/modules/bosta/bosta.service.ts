@@ -6,6 +6,7 @@ import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { canManageShippingConfig, canOperateShipping } from '../../core/auth/utils/commerce-operation-guards';
 import { BostaSettings, BostaCreateDeliveryDto, BostaDeliveryResponse, BostaTrackingResponse } from './bosta.types';
+import { safeFetch } from '../../common/utils/safe-fetch.util';
 
 @Injectable()
 export class BostaService {
@@ -166,7 +167,7 @@ export class BostaService {
           notes: dto.notes || order.customer_notes || '',
         };
 
-        const res = await fetch(`${baseUrl}/deliveries`, {
+        const res = await safeFetch(`${baseUrl}/deliveries`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -238,7 +239,7 @@ export class BostaService {
 
     if (!isSandbox && rawApiKey) {
       try {
-        const res = await fetch(`https://app.bosta.co/api/v1/deliveries/track/${trackingNumber}`, {
+        const res = await safeFetch(`https://app.bosta.co/api/v1/deliveries/track/${trackingNumber}`, {
           headers: { Authorization: rawApiKey },
         });
         const data = await res.json();
@@ -284,7 +285,7 @@ export class BostaService {
 
     if (rawApiKey && !deliveryId.startsWith('bst_mock_')) {
       try {
-        await fetch(`https://app.bosta.co/api/v1/deliveries/${deliveryId}`, {
+        await safeFetch(`https://app.bosta.co/api/v1/deliveries/${deliveryId}`, {
           method: 'DELETE',
           headers: { Authorization: rawApiKey },
         });

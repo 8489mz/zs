@@ -5,6 +5,7 @@ import { buildPaymentReturnUrl, buildGatewayWebhookUrl } from './engines/online-
 import { platformNoReplyEmail } from './engines/store-public-url.engine';
 import { resolveGatewayCurrency, toGatewayMajorAmount, toGatewayMinorAmount } from './engines/gateway-amount.engine';
 import { type TenantPaymentConfig } from './storefront-payment.types';
+import { safeFetch } from '../../common/utils/safe-fetch.util';
 
 /**
  * StorefrontPaymentSessionService — slice S2 of the storefront payment split.
@@ -166,7 +167,7 @@ export class StorefrontPaymentSessionService {
     // Try Live Paymob Flow if provider is paymob and API key & Integration ID are present
     if (config.provider === 'paymob' && !config.testMode && config.apiKey && config.integrationId) {
       try {
-        const authRes = await fetch('https://accept.paymob.com/api/auth/tokens', {
+        const authRes = await safeFetch('https://accept.paymob.com/api/auth/tokens', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ api_key: config.apiKey }),
@@ -178,7 +179,7 @@ export class StorefrontPaymentSessionService {
 
           const merchantOrderId = `${tenant.id}__${order.order_number}`;
 
-          const orderRes = await fetch('https://accept.paymob.com/api/ecommerce/orders', {
+          const orderRes = await safeFetch('https://accept.paymob.com/api/ecommerce/orders', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -195,7 +196,7 @@ export class StorefrontPaymentSessionService {
             const orderData: any = await orderRes.json();
             const paymobOrderId = orderData?.id;
 
-            const keyRes = await fetch('https://accept.paymob.com/api/acceptance/payment_keys', {
+            const keyRes = await safeFetch('https://accept.paymob.com/api/acceptance/payment_keys', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -268,7 +269,7 @@ export class StorefrontPaymentSessionService {
           const phone = order.customer_phone || '01000000000';
           const formattedPhone = phone.startsWith('+') ? phone : phone.startsWith('0') ? `+2${phone}` : `+20${phone}`;
 
-          const xpayRes = await fetch(`${xpayBase}/api/v1/payments/pay/variable-amount`, {
+          const xpayRes = await safeFetch(`${xpayBase}/api/v1/payments/pay/variable-amount`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -427,7 +428,7 @@ export class StorefrontPaymentSessionService {
             },
           };
 
-          const tapRes = await fetch('https://api.tap.company/v2/charges', {
+          const tapRes = await safeFetch('https://api.tap.company/v2/charges', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -529,7 +530,7 @@ export class StorefrontPaymentSessionService {
           params.append('success_url', successUrl);
           params.append('cancel_url', cancelUrl);
 
-          const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+          const stripeRes = await safeFetch('https://api.stripe.com/v1/checkout/sessions', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/x-www-form-urlencoded',

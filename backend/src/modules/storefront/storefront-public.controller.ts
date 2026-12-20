@@ -49,6 +49,8 @@ export class StorefrontPublicController {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    // INV-CORE6-ACAO-CREDENTIALS: wildcard origin must never pair with credentials.
+    res.removeHeader('Access-Control-Allow-Credentials');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.end(media.content);
   }

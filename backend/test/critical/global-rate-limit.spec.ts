@@ -164,7 +164,7 @@ function runEnvDefaults(): void {
     MAIL_FROM_EMAIL: 'no-reply@example.com',
     TENANT_ID: 'tenant-a',
     ACCOUNT_ID: 'account-a',
-    SESSION_CSRF_SECRET: '1234567890123456',
+    SESSION_CSRF_SECRET: '12345678901234567890123456789012',
   };
 
   const parsed = validateEnv(base);

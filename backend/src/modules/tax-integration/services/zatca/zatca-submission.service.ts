@@ -4,6 +4,7 @@ import { KYSELY_DB } from '../../../../database/database.constants';
 import { Database } from '../../../../database/database.types';
 import { TaxSettingsService } from '../tax-settings/tax-settings.service';
 import { ZatcaPhase2Service, ZatcaPhase2Result } from './zatca-phase2.service';
+import { safeFetch } from '../../../../common/utils/safe-fetch.util';
 
 export interface ZatcaSubmissionResult {
   success: boolean;
@@ -195,7 +196,7 @@ export class ZatcaSubmissionService {
 
     // 5. Execute API Transmission
     try {
-      const response = await fetch(endpoint, {
+      const response = await safeFetch(endpoint, {
         method: 'POST',
         headers: requestHeaders,
         body: JSON.stringify(requestBody),

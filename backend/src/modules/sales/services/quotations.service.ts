@@ -274,6 +274,13 @@ export class QuotationsService {
       throw new NotFoundException('عرض السعر غير موجود');
     }
 
+    // INV-CORE6-DOCUMENT-STATE-DELETE: a converted quotation is the
+    // audit trail behind its sale; a converting one is mid-claim.
+    // Neither may be hard-deleted (draft/sent still can).
+    if (existing.status === 'converted' || (existing.status as string) === 'converting') {
+      throw new BadRequestException('لا يمكن حذف عرض سعر تم تحويله إلى فاتورة');
+    }
+
     await this.db.transaction().execute(async (trx) => {
       await trx
         .deleteFrom('quotation_items')

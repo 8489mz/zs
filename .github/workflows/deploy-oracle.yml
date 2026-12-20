@@ -326,9 +326,9 @@ jobs:
             if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
               pm2 reload "$BACKEND_PM2_NAME" --update-env || pm2 restart "$BACKEND_PM2_NAME" --update-env || true
             elif [ -n "$env_file" ]; then
-              pm2 start dist/main.js --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" --node-args="--env-file=$env_file" || true
+              pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" --node-args="--env-file=$env_file" || true
             else
-              pm2 start dist/main.js --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true
+              pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true
             fi
           }
 
@@ -462,9 +462,9 @@ jobs:
           if pm2 describe zsystems-backend > /dev/null 2>&1; then
             pm2 reload zsystems-backend --update-env
           elif [ -n "$ENV_FILE" ]; then
-            pm2 start dist/main.js --name zsystems-backend --cwd "$TARGET_DIR/backend" --node-args="--env-file=$ENV_FILE"
+            pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend" --node-args="--env-file=$ENV_FILE"
           else
-            pm2 start dist/main.js --name zsystems-backend --cwd "$TARGET_DIR/backend"
+            pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend"
           fi
 
           echo "=== 7. Health check ==="
@@ -497,11 +497,28 @@ jobs:
 
           pm2 save || true
           rm -rf "$STAGE_DIR" "$RELEASE_TGZ"
+          # INV-CORE6-NGINX-SAFE-RELOAD: install the security-headers
+          # snippet first, keep the previous site config, and only
+          # reload after nginx -t passes. A failed test restores the
+          # previous config byte-for-byte and never reloads, so a bad
+          # config can neither take the site down nor poison the next
+          # manual reload.
+          if [ -f "$TARGET_DIR/deploy/nginx/security-headers.conf" ]; then
+            sudo mkdir -p /etc/nginx/snippets
+            sudo cp "$TARGET_DIR/deploy/nginx/security-headers.conf" /etc/nginx/snippets/zs-security-headers.conf || true
+          fi
           if [ -f "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" ] && [ -f /etc/nginx/sites-available/zsystemai-subdomains ]; then
-            sudo cp "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" /etc/nginx/sites-available/zsystemai-subdomains 2>/dev/null || true
-            sudo nginx -t 2>/dev/null && sudo systemctl reload nginx 2>/dev/null || true
+            sudo cp /etc/nginx/sites-available/zsystemai-subdomains /etc/nginx/sites-available/zsystemai-subdomains.prev || true
+            sudo cp "$TARGET_DIR/deploy/nginx/zsystemai-subdomains.conf" /etc/nginx/sites-available/zsystemai-subdomains || true
+            if sudo nginx -t; then
+              sudo systemctl reload nginx || true
+            else
+              echo "WARNING: nginx -t failed for the new site config; restoring previous config, not reloading"
+              sudo cp /etc/nginx/sites-available/zsystemai-subdomains.prev /etc/nginx/sites-available/zsystemai-subdomains || true
+              sudo nginx -t || echo "WARNING: previous nginx config also fails nginx -t; manual check needed"
+            fi
           else
-            sudo systemctl reload nginx 2>/dev/null || true
+            sudo nginx -t && sudo systemctl reload nginx || echo "WARNING: nginx test/reload skipped or failed"
           fi
           echo "Deployed $DEPLOY_SHA successfully"
           REMOTE

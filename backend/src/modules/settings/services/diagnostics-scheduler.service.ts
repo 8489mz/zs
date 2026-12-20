@@ -3,6 +3,7 @@ import { SettingsSupportService } from './settings-support.service';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 
 interface DiagnosticsQueueMeta {
   lastGeneratedPeriod?: string;
@@ -46,6 +47,7 @@ export class DiagnosticsSchedulerService implements OnApplicationBootstrap, OnMo
       },
       30 * 60 * 1000,
     );
+    this.timer.unref?.(); // INV-CORE6-INTERVAL-GUARD
   }
 
   onModuleDestroy() {
@@ -183,7 +185,7 @@ export class DiagnosticsSchedulerService implements OnApplicationBootstrap, OnMo
 
     try {
       // 1. First probe central endpoint or ping with HEAD
-      const res = await fetch(centralUrl, {
+      const res = await safeFetch(centralUrl, {
         method: 'HEAD',
         signal: AbortSignal.timeout(4000),
       }).catch(() => null);
@@ -193,7 +195,7 @@ export class DiagnosticsSchedulerService implements OnApplicationBootstrap, OnMo
       }
 
       // 2. Fallback check: Google DNS or Cloudflare
-      const ping = await fetch('https://1.1.1.1', {
+      const ping = await safeFetch('https://1.1.1.1', {
         method: 'HEAD',
         signal: AbortSignal.timeout(3000),
       }).catch(() => null);

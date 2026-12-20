@@ -7,6 +7,7 @@ import {
   WebhookValidationResult,
 } from './payment-gateway.interface';
 import { toGatewayMinorUnits } from '../../../common/utils/gateway-amount.engine';
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 
 function subscriptionPageUrl(): string {
   const base = String(process.env.APP_PUBLIC_URL || '')
@@ -50,7 +51,7 @@ export class StripeGatewayService implements IPaymentGateway {
           'metadata[duration_months]': String(input.durationMonths),
         });
 
-        const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+        const response = await safeFetch('https://api.stripe.com/v1/checkout/sessions', {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${this.secretKey}`,

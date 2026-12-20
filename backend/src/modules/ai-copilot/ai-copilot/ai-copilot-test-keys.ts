@@ -1,6 +1,7 @@
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import type { AiProvider } from './ai-copilot-types';
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 
 export class AiCopilotTestKeys {
   constructor(
@@ -125,7 +126,7 @@ export class AiCopilotTestKeys {
 
     for (const apiVer of ['v1beta', 'v1']) {
       try {
-        const listRes = await fetch(`https://generativelanguage.googleapis.com/${apiVer}/models?pageSize=100`, {
+        const listRes = await safeFetch(`https://generativelanguage.googleapis.com/${apiVer}/models?pageSize=100`, {
           headers: { 'x-goog-api-key': keyToTest },
           redirect: 'error',
         });
@@ -171,7 +172,7 @@ export class AiCopilotTestKeys {
         const timeout = setTimeout(() => controller.abort(), 7000);
         try {
           const url = `https://generativelanguage.googleapis.com/${apiVer}/models/${cleanRequested}:generateContent`;
-          const res = await fetch(url, {
+          const res = await safeFetch(url, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -240,7 +241,7 @@ export class AiCopilotTestKeys {
 
         try {
           const url = `https://generativelanguage.googleapis.com/${apiVer}/models/${model}:generateContent`;
-          const res = await fetch(url, {
+          const res = await safeFetch(url, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',

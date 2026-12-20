@@ -7,6 +7,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { nextTenantSequence } from '../../../common/utils/daily-sequence.util';
 import { CreateWarehousePackageDto, UnpackPackageDto, UpdatePackageStatusDto } from '../dto/warehouse-package.dto';
 import {
   calculatePackageGrossWeight,
@@ -98,7 +99,12 @@ export class WarehousePackagesService {
         .where('tenant_id', '=', tenantId)
         .where('package_type', '=', dto.packageType)
         .executeTakeFirst();
-      const seq = Number(countRes?.count || 0) + 1;
+      const seq = await nextTenantSequence(
+        this.db,
+        tenantId,
+        `warehouse_packages:${dto.packageType}`,
+        Number(countRes?.count || 0),
+      );
       packageNumber = formatDailyDocumentNumber(prefix, seq, new Date(), 4, await getTenantTimezone(this.db, tenantId));
     }
 

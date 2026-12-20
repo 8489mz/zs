@@ -8,6 +8,7 @@ import {
 import * as crypto from 'crypto';
 import { platformNoReplyEmail } from '../../storefront/engines/store-public-url.engine';
 import { assertSubscriptionSandboxAllowed } from './subscription-sandbox-policy';
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 
 @Injectable()
 export class XPayGatewayService implements IPaymentGateway {
@@ -36,7 +37,7 @@ export class XPayGatewayService implements IPaymentGateway {
     // If live API keys are configured, call the XPay API
     if (this.apiKey && this.communityId) {
       try {
-        const response = await fetch(`${this.baseUrl}/api/v1/payments/pay/variable-amount`, {
+        const response = await safeFetch(`${this.baseUrl}/api/v1/payments/pay/variable-amount`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

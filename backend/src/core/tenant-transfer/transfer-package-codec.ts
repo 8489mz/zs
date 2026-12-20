@@ -108,6 +108,45 @@ export function decryptPackageGcm(buffer: Buffer, passphrase: string): Buffer {
   }
 }
 
+// INV-CORE6-ASYNC-PBKDF2: 200k-iteration key derivation must not
+// block the event loop on a live server; async variants run on the
+// libuv threadpool. Sync variants remain for CLI/tools only.
+function pbkdf2Async(passphrase: string, salt: Buffer, iterations: number, keylen: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.pbkdf2(Buffer.from(passphrase, 'utf8'), salt, iterations, keylen, 'sha256', (err, key) =>
+      err ? reject(err) : resolve(key),
+    );
+  });
+}
+
+export async function encryptPackageGcmAsync(buffer: Buffer, passphrase: string): Promise<Buffer> {
+  if (!passphrase) throw new TenantPackageError('BACKUP_PASSPHRASE', 'Passphrase is required for encryption');
+  const salt = crypto.randomBytes(GCM_SALT_BYTES);
+  const iv = crypto.randomBytes(GCM_IV_BYTES);
+  const key = await pbkdf2Async(passphrase, salt, GCM_PBKDF2_ITERATIONS, 32);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(buffer), cipher.final()]);
+  return Buffer.concat([GCM_MAGIC, salt, iv, cipher.getAuthTag(), encrypted]);
+}
+
+export async function decryptPackageGcmAsync(buffer: Buffer, passphrase: string): Promise<Buffer> {
+  if (!isGcmEncrypted(buffer)) return buffer;
+  if (!passphrase)
+    throw new TenantPackageError('BACKUP_PASSPHRASE', 'This package is encrypted: passphrase is required');
+  const saltStart = GCM_MAGIC.length;
+  const ivStart = saltStart + GCM_SALT_BYTES;
+  const tagStart = ivStart + GCM_IV_BYTES;
+  const dataStart = tagStart + GCM_TAG_BYTES;
+  const key = await pbkdf2Async(passphrase, buffer.subarray(saltStart, ivStart), GCM_PBKDF2_ITERATIONS, 32);
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, buffer.subarray(ivStart, tagStart));
+    decipher.setAuthTag(buffer.subarray(tagStart, dataStart));
+    return Buffer.concat([decipher.update(buffer.subarray(dataStart)), decipher.final()]);
+  } catch {
+    throw new TenantPackageError('BACKUP_PASSPHRASE', 'Wrong backup passphrase, or the package is damaged');
+  }
+}
+
 export function splitOnce(line: string): [string, string] {
   const at = line.indexOf('\t');
   return at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at + 1)];

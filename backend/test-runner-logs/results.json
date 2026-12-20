@@ -1,0 +1,432 @@
+{
+  "kind": "run-critical",
+  "list": "../../../../../../tmp/zs-neighbour-specs.json",
+  "shard": null,
+  "generatedAt": "2026-12-20T00:55:10.920Z",
+  "total": 60,
+  "passed": 60,
+  "failed": 0,
+  "wallSeconds": 220.64,
+  "specs": [
+    {
+      "spec": "test/critical/purchase-stock-integrity.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.64,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/super-admin-role.guard.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.56,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/tenant-context.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.4,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/tenant-boundary.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 4.37,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/tenant-scoped-reads.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.39,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/no-hardcoded-auth-secrets.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.72,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/payroll-loan-allocation.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.41,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/webhook-order-resolution.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.43,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/subscription-grant-idempotency.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.41,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/sandbox-checkout-render.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.36,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/impersonation-audit-trail.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.66,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/bootstrap-admin-safety.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 1.72,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/login-rate-limit.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.88,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/reports-financial-summary.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 1.67,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/phase6-hr-eos.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.52,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/phase7-pricing-crm.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.4,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/phase8-logistics.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.38,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/phase9-sectoral.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.42,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/phase10-governance-assets.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.43,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/phase12-billing-security-hardening.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.76,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/storefront-payment-webhooks.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 5.35,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/storefront-gateway-amounts.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 1.81,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/storefront-paymob-capture.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 1.73,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/storefront-order-access.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.46,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/storefront-order-entitlement.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 5.12,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/store-public-url.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.65,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/diagnostics-upload-hardening.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 2.27,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/performance-hot-paths.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 5.38,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/deploy-pipeline.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 1.79,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/backup-restore-integrity.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 2.06,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/tenant-transfer.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 7.62,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/tenant-transfer-schema-coverage.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 17.76,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/tenant-transfer-roundtrip-e2e.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 40.49,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/subwarehouse-stock-reservation.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 2.14,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/zatca-transmission.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 2.8,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/accounting-foundation.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.56,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/branch-sellable-locations.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.44,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/rep-target-engine.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.6,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/multi-tenant-1000-scale.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 1.12,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/storefront-stock-reaper.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.41,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/van-trip-reconciliation-engine.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.65,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/restaurant-fnb-workflow.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.77,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/van-sales-adversarial-sabotage.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.79,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/van-sales-deep-adversarial-all-modes.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.74,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/van-sales-claude-audit.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.82,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/van-fmcg-master-commercial-flow.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.99,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/van-egypt-market-fmcg.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.74,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/updates-cors.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.45,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/fiscal-close-integrity.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 2.82,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/arch02-accounting-engines.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.64,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/accounting-commercial-posting.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 10.76,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/architecture-guard.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 2.88,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/admin-discount-authority.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 14.36,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/pdc-subledger-balance-after.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 8.12,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/balance-repair-book-digits.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 6.28,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/codebase-map.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 0.4,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/driver-requisition-dto-whitelist.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 14.04,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/van-trip-started-audit.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 11.95,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/van-field-sale-wholesale-price.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 13.4,
+      "reason": ""
+    },
+    {
+      "spec": "test/critical/van-field-noncash-evidence.spec.ts",
+      "status": "pass",
+      "exit": 0,
+      "durationSeconds": 11.89,
+      "reason": ""
+    }
+  ]
+}

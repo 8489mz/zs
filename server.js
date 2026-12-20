@@ -1,1 +1,1 @@
-﻿require('./hostinger-api-entry.cjs');
+require('./backend/dist/main.js');

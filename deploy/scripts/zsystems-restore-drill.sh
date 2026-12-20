@@ -16,6 +16,7 @@
 # وحدها، وكل استعلاماته على قاعدة الإنتاج قراءة (SELECT) فقط. هذا مفروض بالحارس
 # backend/test/critical/deploy-pipeline.spec.ts.
 set -uo pipefail
+umask 077 # INV-CORE6-BACKUP-UMASK: dumps/keys never world-readable
 
 BACKUP_DIR="/var/backups/zsystems"
 PASSPHRASE_FILE="/etc/zsystems/backup-passphrase"

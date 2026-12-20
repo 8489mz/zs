@@ -73,7 +73,8 @@ async function makeDb(): Promise<Kysely<Database>> {
   const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
-    CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text NOT NULL, account_id text NOT NULL, doc_no text NOT NULL);
+    CREATE TABLE tenant_document_sequences (tenant_id text NOT NULL, scope_key text NOT NULL, last_value bigint NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT NOW(), PRIMARY KEY (tenant_id, scope_key));
+      CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text NOT NULL, account_id text NOT NULL, doc_no text NOT NULL);
     CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text NOT NULL, account_id text NOT NULL, doc_no text NOT NULL);
     CREATE TABLE van_stock_transfers (id bigserial PRIMARY KEY, tenant_id text NOT NULL, account_id text NOT NULL, transfer_no text NOT NULL);
   `);

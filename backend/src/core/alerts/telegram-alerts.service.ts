@@ -4,6 +4,7 @@ import { Kysely, sql } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { AuthContext } from '../auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../auth/utils/tenant-boundary';
+import { safeFetch } from '../../common/utils/safe-fetch.util';
 
 export interface TelegramAlertSettings {
   enabled: boolean;
@@ -104,7 +105,7 @@ export class TelegramAlertsService {
 
     try {
       const url = `https://api.telegram.org/bot${token}/sendMessage`;
-      const res = await fetch(url, {
+      const res = await safeFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

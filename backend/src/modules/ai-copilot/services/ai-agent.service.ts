@@ -1,3 +1,4 @@
+import { safeFetch } from '../../../common/utils/safe-fetch.util';
 import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
@@ -668,7 +669,7 @@ ${JSON.stringify(reasoningSteps, null, 2)}
         }
         contents.push({ role: 'user', parts: [{ text: userMessage }] });
 
-        const res = await fetch(url, {
+        const res = await safeFetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

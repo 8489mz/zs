@@ -232,6 +232,13 @@ async function bootstrap(): Promise<void> {
     logger.log('API docs mounted at /api/docs (API_DOCS_ENABLED=true, non-production).');
   }
 
+  // INV-CORE6-HTTP-KEEPALIVE: behind nginx/Cloudflare the backend
+  // keep-alive must outlive the proxy idle timeout (65s) and
+  // headersTimeout sit just above it, or reused sockets reset.
+  const httpServer = app.getHttpServer();
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
+
   await app.listen(port, host);
   logger.log(`API bootstrap complete on ${host}:${port}`);
   console.log(`API bootstrap complete on ${host}:${port}`);

@@ -677,7 +677,7 @@ async function main(): Promise<void> {
       assert.equal(specs.length, chain.length);
       assert.deepEqual(chain, specs);
       assert.ok(specs.includes('test/critical/inventory-transfers-writer.spec.ts'));
-      assert.equal(specs[specs.length - 1], 'test/critical/core-pack5-money-tax-uom.spec.ts');
+      assert.equal(specs[specs.length - 1], 'test/critical/core-pack6-schema-scale-nginx.spec.ts');
       console.log('  evidence spec wired into both critical lists (identical order), passed');
     }
     console.log('  block 13 (source pins + wiring) passed');

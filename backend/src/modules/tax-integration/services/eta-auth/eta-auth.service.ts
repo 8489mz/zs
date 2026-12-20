@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { TaxSettingsService } from '../tax-settings/tax-settings.service';
+import { safeFetch } from '../../../../common/utils/safe-fetch.util';
 
 @Injectable()
 export class EtaAuthService {
@@ -17,7 +18,7 @@ export class EtaAuthService {
         : 'https://id.preprod.eta.gov.eg/connect/token';
 
     try {
-      const response = await fetch(authUrl, {
+      const response = await safeFetch(authUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',

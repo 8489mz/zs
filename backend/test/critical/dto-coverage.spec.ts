@@ -145,19 +145,19 @@
  *     service persists the RAW payload first (a 400 validation
  *     failure is the ACK-and-dropped mode
  *     INV-MARKETPLACE-WEBHOOK-PERSISTENCE was written to kill).
- *   - storefront-public.controller.ts:254: POST webhooks/paymob —
+ *   - storefront-public.controller.ts:256: POST webhooks/paymob —
  *     `body?.obj || body` + ~20 fields under obj + custom_fields;
  *     HMAC-SHA512 over concatenated field values.
- *   - storefront-public.controller.ts:264: POST webhooks/xpay —
+ *   - storefront-public.controller.ts:266: POST webhooks/xpay —
  *     `body?.data || body`, transaction fields under data or root.
- *   - storefront-public.controller.ts:274: POST webhooks/tap —
+ *   - storefront-public.controller.ts:276: POST webhooks/tap —
  *     body.id/status/metadata/reference/amount/currency/
  *     gateway?.reference/payment_reference/created; HMAC over a
  *     concatenated string of those fields.
- *   - storefront-public.controller.ts:284: POST webhooks/stripe —
+ *   - storefront-public.controller.ts:286: POST webhooks/stripe —
  *     body.type + body.data.object; the stripe-signature header is
  *     verified over rawBody, which the service requires.
- *   - storefront-public.controller.ts:303: POST webhooks/marketplace/
+ *   - storefront-public.controller.ts:305: POST webhooks/marketplace/
  *     :marketplace — same receive path as the :179 webhook.
  *
  * THE PIN IS FAIL-CLOSED: a new unvalidated @Body() site moves the count
@@ -219,11 +219,11 @@ const PINNED_EXCLUSIONS: Array<{ file: string; line: number }> = [
   { file: 'src/modules/settings/settings.controller.ts', line: 52 },
   { file: 'src/modules/tenant-subscription/tenant-subscription.controller.ts', line: 401 },
   { file: 'src/modules/storefront/controllers/marketplace-sync.controller.ts', line: 178 },
-  { file: 'src/modules/storefront/storefront-public.controller.ts', line: 254 },
-  { file: 'src/modules/storefront/storefront-public.controller.ts', line: 264 },
-  { file: 'src/modules/storefront/storefront-public.controller.ts', line: 274 },
-  { file: 'src/modules/storefront/storefront-public.controller.ts', line: 284 },
-  { file: 'src/modules/storefront/storefront-public.controller.ts', line: 303 },
+  { file: 'src/modules/storefront/storefront-public.controller.ts', line: 256 },
+  { file: 'src/modules/storefront/storefront-public.controller.ts', line: 266 },
+  { file: 'src/modules/storefront/storefront-public.controller.ts', line: 276 },
+  { file: 'src/modules/storefront/storefront-public.controller.ts', line: 286 },
+  { file: 'src/modules/storefront/storefront-public.controller.ts', line: 305 },
 ];
 
 interface CoverageSite {

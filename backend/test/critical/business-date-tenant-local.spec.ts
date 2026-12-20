@@ -92,6 +92,7 @@ async function main(): Promise<void> {
       CREATE TABLE accounting_settings (id bigint, tenant_id text, sales_tax_account_id bigint, purchase_tax_account_id bigint,
         lock_date_all date, lock_date_non_adviser date, lock_date_tax date);
       CREATE TABLE accounting_fiscal_periods (id bigserial PRIMARY KEY, tenant_id text, status text, name text, period_number int, start_date date, end_date date);
+      CREATE TABLE tenant_document_sequences (tenant_id text NOT NULL, scope_key text NOT NULL, last_value bigint NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT NOW(), PRIMARY KEY (tenant_id, scope_key));
       CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, doc_no text);
     `);
 

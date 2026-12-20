@@ -63,6 +63,7 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
         this.logger.warn(`Journal retry pass failed: ${error instanceof Error ? error.message : String(error)}`);
       });
     }, AccountingRecoveryService.RETRY_INTERVAL_MS);
+    this.retryTimer.unref?.(); // INV-CORE6-INTERVAL-GUARD
   }
 
   onModuleDestroy(): void {
