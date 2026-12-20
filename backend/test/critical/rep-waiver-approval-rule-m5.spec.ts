@@ -227,6 +227,11 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
   const anyDb = db as any;
   await anyDb.insertInto('tenants').values({ id: TENANT }).execute();
   await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'currency', value: 'EGP' }).execute();
+  // The voucher day is the tenant business day; without this row
+  // getTenantTimezone falls back to BUSINESS_TIMEZONE (UTC in CI), so
+  // the Africa/Cairo voucher assertion below failed 22:00-24:00 UTC
+  // when the Cairo day is already tomorrow (ci-full #636 shard 1).
+  await anyDb.insertInto('settings').values({ tenant_id: TENANT, key: 'timezone', value: '"Africa/Cairo"' }).execute();
   await anyDb
     .insertInto('currency_exchange_rates')
     .values({ tenant_id: TENANT, currency_code: 'EGP', exchange_rate: 1, is_base: true })
