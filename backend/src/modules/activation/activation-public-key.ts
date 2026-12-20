@@ -6,4 +6,5 @@
  * ACTIVATION_PUBLIC_KEY env, when set, overrides this for key
  * rotation/testing. Empty = fail closed when ACTIVATION_ENFORCED=true.
  */
-export const EMBEDDED_ACTIVATION_PUBLIC_KEY = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEApiYSJGI79DE23VVyRNmCctYzhxd/tWK04M/gh+hYy4M=\n-----END PUBLIC KEY-----\n";
+export const EMBEDDED_ACTIVATION_PUBLIC_KEY =
+  '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEApiYSJGI79DE23VVyRNmCctYzhxd/tWK04M/gh+hYy4M=\n-----END PUBLIC KEY-----\n';
