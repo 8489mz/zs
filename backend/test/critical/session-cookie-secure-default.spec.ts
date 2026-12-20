@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { validateEnv } from '../../src/config/env.schema';
+import { resolveDatabaseConfigFromEnv } from '../../src/database/migration-runner';
 import { SessionsController } from '../../src/modules/sessions/sessions.controller';
 
 /*
@@ -54,6 +55,56 @@ function main(): void {
     () => validateEnv({ ...cloudProdBase, SESSION_COOKIE_SECURE: 'false' }),
     /SESSION_COOKIE_SECURE must be true in CLOUD_SAAS production mode/,
   );
+
+  // Deploy #623: that same explicit false must NOT kill
+  // migration:list - the migration runner mints no cookies, so
+  // resolving its DB config ignores the cookie flag (validation
+  // copy only) while app startup above still refuses it. The
+  // deploy script separately repairs the server .env to true.
+  const migrationEnv: Record<string, string> = {
+    ...cloudProdBase,
+    SESSION_COOKIE_SECURE: 'false',
+    SESSION_COOKIE_SAME_SITE: 'none',
+    MIGRATION_DATABASE_USER: 'zs_migrator',
+    MIGRATION_DATABASE_PASSWORD: 'migrator-password-value',
+  };
+  const clearedKeys = [
+    'PORT',
+    'HOST',
+    'PORTABLE_MODE',
+    'IS_ELECTRON',
+    'ALLOW_SESSION_ID_HEADER',
+    'SESSION_COOKIE_DOMAIN',
+    'STOREFRONT_ROOT_DOMAIN',
+    'DATABASE_SSL_MODE',
+    'PGSSLMODE',
+    'ERROR_TRACKING_ENABLED',
+    'OWNER_ALERTS_TELEGRAM_WEBHOOK_SECRET',
+  ];
+  const savedEnv = new Map<string, string | undefined>();
+  for (const key of [...Object.keys(migrationEnv), ...clearedKeys]) savedEnv.set(key, process.env[key]);
+  try {
+    for (const key of clearedKeys) delete process.env[key];
+    Object.assign(process.env, migrationEnv);
+    const dbConfig = resolveDatabaseConfigFromEnv();
+    assert.equal(dbConfig.host, 'db.example.com');
+    assert.equal(dbConfig.user, 'zs_migrator', 'migration config resolves despite SESSION_COOKIE_SECURE=false');
+    assert.equal(
+      process.env.SESSION_COOKIE_SECURE,
+      'false',
+      'migration config must not mutate the real env - app startup still sees and refuses false',
+    );
+    assert.throws(
+      () => validateEnv({ ...process.env }),
+      /SESSION_COOKIE_SECURE must be true/,
+      'app startup validation still refuses the unrepaired env',
+    );
+  } finally {
+    for (const [key, value] of savedEnv) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 
   // LAN/Desktop exception at the env level: SELF_CONTAINED production
   // may run non-Secure for plain-HTTP shop LANs.

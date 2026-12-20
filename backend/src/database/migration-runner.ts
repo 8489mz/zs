@@ -98,6 +98,16 @@ export function resolveDatabaseConfigFromEnv(): ResolvedDbConfig {
   if (sslMode === 'no-verify') {
     validationEnv.DATABASE_SSL_REJECT_UNAUTHORIZED = 'true';
   }
+  // Deploy #623: migration:list died before listing anything because
+  // the server .env carried SESSION_COOKIE_SECURE=false, which
+  // CLOUD_SAAS production rightly refuses. The migration process
+  // mints no session cookies, so that app-only flag must not gate
+  // resolving the DB connection: pin it in this validation COPY
+  // only (process.env and the .env file are untouched here). App
+  // startup still validates the real env and refuses explicit
+  // false; the deploy script repairs the .env to true (with backup)
+  // before migration:list so the app can boot after the swap.
+  validationEnv.SESSION_COOKIE_SECURE = 'true';
 
   const parsed = validateEnv(validationEnv);
 
