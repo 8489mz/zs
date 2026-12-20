@@ -15,9 +15,13 @@ import { PreSalesRejectDialog } from './van-presales/pre-sales-reject-dialog';
 
 interface VanPreSalesAdminTabProps {
   reps: Array<{ id: number; name: string }>;
+  // Week-1 feature lock: while Pre-Sales is not explicitly enabled
+  // in settings, this tab renders a locked notice only — no orders,
+  // no approve/reject/consolidate/convert actions, no admin query.
+  preSalesEnabled?: boolean;
 }
 
-export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps }) => {
+export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps, preSalesEnabled = false }) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
@@ -63,12 +67,13 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps }
         dateTo: dateTo || undefined,
         search: searchQuery.trim() || undefined,
       }),
+    enabled: preSalesEnabled,
   });
 
   const { data: inspectedOrder, isLoading: isInspectingLoading } = useQuery({
     queryKey: ['van-admin-presales-order-details', inspectingOrderId],
     queryFn: () => (inspectingOrderId ? vanSalesApi.getAdminPreSalesOrderDetails(inspectingOrderId) : null),
-    enabled: inspectingOrderId != null,
+    enabled: preSalesEnabled && inspectingOrderId != null,
   });
 
   // Approve Order Mutation
@@ -333,6 +338,27 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps }
         );
     }
   };
+
+  if (!preSalesEnabled) {
+    return (
+      <div
+        style={{
+          backgroundColor: '#ffffff',
+          borderRadius: '16px',
+          border: '1px solid #e2e8f0',
+          padding: '36px 20px',
+          textAlign: 'center',
+        }}
+      >
+        <h3 style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', margin: '0 0 6px' }}>
+          البيع المسبق (Pre-Sales) معطّل حالياً
+        </h3>
+        <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 auto', maxWidth: '420px', lineHeight: 1.5 }}>
+          في الأسبوع الأول البيع والتسليم من السيارة مباشرة فقط. لتفعيل الحجز والبيع المسبق، فعّله من إعدادات الرقابة وتصفية رحلات الفان.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>

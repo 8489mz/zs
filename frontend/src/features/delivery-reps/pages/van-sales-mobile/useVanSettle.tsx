@@ -21,6 +21,22 @@ import { VanSettlementReceiptData } from '@/features/delivery-reps/utils/van-set
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
+// Settlement is online-only: a network failure must read as a plain
+// Arabic instruction, never the raw browser "Failed to fetch".
+export const VAN_SETTLE_OFFLINE_MESSAGE =
+  'التصفية تتطلب اتصالاً بالإنترنت — تحقّق من الشبكة وأعد المحاولة';
+
+export function vanSettleErrorMessage(err: any): string {
+  const message = typeof err?.message === 'string' ? err.message : '';
+  const isOffline =
+    err instanceof TypeError ||
+    err?.status === 0 ||
+    err?.code === 'network_error' ||
+    /failed to fetch|networkerror|load failed/i.test(message);
+  if (isOffline) return VAN_SETTLE_OFFLINE_MESSAGE;
+  return message || 'فشل تصفية الرحلة';
+}
+
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
 export interface UseVanSettleDeps {
@@ -136,7 +152,7 @@ export function useVanSettle({
       };
       setLastSettlementReceipt(receiptData);
     },
-    onError: (err: any) => showAlert('error', err?.message || 'فشل تصفية الرحلة'),
+    onError: (err: any) => showAlert('error', vanSettleErrorMessage(err)),
   });
 
   return {

@@ -77,14 +77,14 @@ const adminProducts = [
   { id: 2, name: 'صنف ب', barcode: '622000000002', sku: 'B1', retailPrice: 80, unit: 'قطعة', totalStock: 40, warehouseStocks: [] },
 ];
 
-function renderTab() {
+function renderTab(bogoEnabled = true) {
   const queryClient = createTestQueryClient();
   mockFetchPromotions.mockResolvedValue({ promotions: [] });
   mockGetAdminProducts.mockResolvedValue(adminProducts);
   mockGetDriverProducts.mockResolvedValue([]);
   render(
     <QueryClientProvider client={queryClient}>
-      <VanPromotionsAdminTab />
+      <VanPromotionsAdminTab bogoEnabled={bogoEnabled} />
     </QueryClientProvider>,
   );
 }
@@ -110,5 +110,24 @@ describe('VanPromotionsAdminTab product pickers', () => {
     fireEvent.click(screen.getByDisplayValue('اختر الصنف المطلوب...'));
     await waitFor(() => expect(screen.getByText('صنف أ (50 ج.م)')).toBeTruthy());
     expect(screen.getByText('صنف ب (80 ج.م)')).toBeTruthy();
+  });
+
+  it('week-1 lock: free_bonus is disabled and the form stays on a discount reward', async () => {
+    renderTab(false);
+    fireEvent.click(screen.getByText('إضافة عرض ترويجي'));
+    // Locked default is a discount reward, not free_bonus: no bonus
+    // item picker is rendered.
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('خصم نسبة مئوية (%)')).toBeTruthy();
+    });
+    expect(screen.queryByDisplayValue('اختر صنف البونص المجاني...')).toBeNull();
+    // Picking free_bonus from the reward-type list is refused.
+    fireEvent.click(screen.getByDisplayValue('خصم نسبة مئوية (%)'));
+    await waitFor(() => expect(screen.getByText('بونص عيني مجاني (0.00 ج.م)')).toBeTruthy());
+    fireEvent.click(screen.getByText('بونص عيني مجاني (0.00 ج.م)'));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('خصم نسبة مئوية (%)')).toBeTruthy();
+    });
+    expect(screen.queryByDisplayValue('اختر صنف البونص المجاني...')).toBeNull();
   });
 });

@@ -27,7 +27,7 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { formatLocalCalendarDay, getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
-import { isVanFeatureEnabled } from './van-feature-lock.helper';
+import { assertVanFeatureEnabled, isVanFeatureEnabled } from './van-feature-lock.helper';
 
 /**
  * Converts a pg DATE column value to its YYYY-MM-DD calendar-day key.
@@ -295,6 +295,16 @@ export class VanPromotionsService {
       throw new AppError('اسم العرض الترويجي إلزامي', 'INVALID_PROMOTION_NAME', 400);
     }
 
+    // Week-1 BOGO lock: a free-bonus promotion cannot even be
+    // created while vanBogoEnabled is off (the default) — the
+    // omitted-applyType default is free_bonus, so it is gated too.
+    // Discount promotions stay creatable. Existing free-bonus rows
+    // remain inert via listDriverPromotions / evaluateCart.
+    const applyType = dto.applyType || 'free_bonus';
+    if (applyType === 'free_bonus') {
+      await assertVanFeatureEnabled(this.anyDb, tenantId, 'bogo');
+    }
+
     const code =
       dto.code && dto.code.trim()
         ? dto.code.trim().toUpperCase()
@@ -307,7 +317,7 @@ export class VanPromotionsService {
         name: dto.name.trim(),
         code,
         promo_type: dto.promoType || 'mix_and_match',
-        apply_type: dto.applyType || 'free_bonus',
+        apply_type: applyType,
         buy_conditions: JSON.stringify(dto.buyConditions || []),
         reward: JSON.stringify(dto.reward || {}),
         customer_types: JSON.stringify(dto.customerTypes || ['all']),

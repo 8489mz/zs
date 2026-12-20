@@ -98,6 +98,22 @@ export default function VanSalesAdminManagementPage() {
   });
   const pendingShortagesCount = ledgerBadgeQuery.data?.items?.length || 0;
 
+  // Week-1 feature lock (default off server-side): Pre-Sales and
+  // free-bonus BOGO stay hidden/disabled in this console until an
+  // admin explicitly enables them in the settings dialog. While
+  // settings load, both read as locked — never flash enabled.
+  const preSalesEnabled = settingsQuery.data?.vanPreSalesEnabled === true;
+  const bogoEnabled = settingsQuery.data?.vanBogoEnabled === true;
+
+  // A ?tab=presales deep link must not land on a working Pre-Sales
+  // tab while the lock is on: fall back to trips once settings load.
+  useEffect(() => {
+    if (settingsQuery.data && !preSalesEnabled && activeTab === 'presales') {
+      setActiveTab('trips');
+      setSearchParams({ tab: 'trips' });
+    }
+  }, [settingsQuery.data, preSalesEnabled, activeTab, setSearchParams]);
+
   const vanDrivers = useMemo(() => {
     return reps.filter((r) => r.is_van_rep || r.rep_type === 'van' || r.rep_type === 'both' || !r.rep_type);
   }, [reps]);
@@ -251,6 +267,7 @@ export default function VanSalesAdminManagementPage() {
         suspicionEventsCount={suspicionEventsCount}
         isRepsLoading={isRepsLoading}
         vanDrivers={vanDrivers}
+        preSalesEnabled={preSalesEnabled}
       />
 
       {/* Tab 1: Trips */}
@@ -263,7 +280,7 @@ export default function VanSalesAdminManagementPage() {
       {activeTab === 'requisitions' && <VanLoadRequisitionsAdminTab />}
 
       {/* Tab: Pre-Sales Orders & Bookings */}
-      {activeTab === 'presales' && <VanPreSalesAdminTab reps={vanDrivers.map((d) => ({ id: d.id, name: d.name }))} />}
+      {activeTab === 'presales' && <VanPreSalesAdminTab reps={vanDrivers.map((d) => ({ id: d.id, name: d.name }))} preSalesEnabled={preSalesEnabled} />}
 
       {/* Tab: Routes & Field Supervision KPIs */}
       {activeTab === 'routes_kpis' && <VanRoutesKpiAdminTab />}
@@ -281,7 +298,7 @@ export default function VanSalesAdminManagementPage() {
       {activeTab === 'targets' && <VanRepTargetsAdminTab autoCommissionEnabled={settingsQuery.data?.vanAutoCommissionEnabled === true} />}
 
       {/* Tab: FMCG Mix & Match Promotions */}
-      {activeTab === 'promotions' && <VanPromotionsAdminTab />}
+      {activeTab === 'promotions' && <VanPromotionsAdminTab bogoEnabled={bogoEnabled} />}
 
       {/* Tab: FMCG Visits, Strike Rate & Breadcrumbs Live Tracking */}
       {activeTab === 'visits_tracking' && <VanVisitsTrackingAdminTab />}

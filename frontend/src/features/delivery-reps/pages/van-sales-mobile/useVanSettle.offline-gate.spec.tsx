@@ -186,6 +186,43 @@ describe('P1-48 settlement gate fails closed on offline-queue read failure', () 
     expect(mockSettleTrip).not.toHaveBeenCalled();
   });
 
+  it('case 5: settle network failure shows the Arabic offline message, never "Failed to fetch"', async () => {
+    mockGetPendingOutbox.mockResolvedValue([]);
+    mockGetFailedOutbox.mockResolvedValue([]);
+    mockSettleTrip.mockRejectedValue(new TypeError('Failed to fetch'));
+    const showAlert = vi.fn<UseVanSettleDeps['showAlert']>();
+    render(<SettleHarness showAlert={showAlert} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'تصفية الرحلة' }));
+
+    await waitFor(() => {
+      expect(showAlert).toHaveBeenCalledWith(
+        'error',
+        'التصفية تتطلب اتصالاً بالإنترنت — تحقّق من الشبكة وأعد المحاولة',
+      );
+    });
+    expect(showAlert).not.toHaveBeenCalledWith(
+      'error',
+      expect.stringContaining('Failed to fetch'),
+    );
+  });
+
+  it('case 6: a non-network settle refusal keeps its server message', async () => {
+    mockGetPendingOutbox.mockResolvedValue([]);
+    mockGetFailedOutbox.mockResolvedValue([]);
+    mockSettleTrip.mockRejectedValue(
+      Object.assign(new Error('لا يمكن التصفية قبل اعتماد العجز'), { status: 422 }),
+    );
+    const showAlert = vi.fn<UseVanSettleDeps['showAlert']>();
+    render(<SettleHarness showAlert={showAlert} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'تصفية الرحلة' }));
+
+    await waitFor(() => {
+      expect(showAlert).toHaveBeenCalledWith('error', 'لا يمكن التصفية قبل اعتماد العجز');
+    });
+  });
+
   it('case 4: retry after the failure settles once the outbox reads clean', async () => {
     mockGetPendingOutbox.mockRejectedValueOnce(new Error('IndexedDB unavailable')).mockResolvedValue([]);
     mockGetFailedOutbox.mockResolvedValue([]);

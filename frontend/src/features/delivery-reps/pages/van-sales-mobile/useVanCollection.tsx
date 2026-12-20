@@ -18,6 +18,7 @@ import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline
 import { VanCollectionTab } from '@/features/delivery-reps/components/VanCollectionTab';
 import { VanCollectionReceiptModal } from '@/features/delivery-reps/components/VanCollectionReceiptModal';
 import { VanCollectionReceiptData } from '@/features/delivery-reps/utils/van-collection-receipt.utils';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 export type VanActiveVisit = {
   customerId: number;
@@ -57,55 +58,83 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
   const [isCollectionProcessing, setIsCollectionProcessing] = useState<boolean>(false);
   const isCollectionProcessingRef = useRef<boolean>(false);
 
-  const recordCollectionMutation = useMutation({
-    networkMode: 'always',
-    mutationFn: async (payload: any) => {
-      const recordOffline = async () => {
-        const cust = allAvailableCustomers.find((c) => Number(c.id) === Number(payload.customerId));
-        // The SAME clientTxId as the online attempt: if the server
-        // committed but the response was lost, the sync replay is
-        // deduplicated instead of collecting twice. A supervisor PIN
-        // makes the recorder refuse with the online-required message
-        // (approval is verified online only, never stored).
-        const offRes = await vanOfflineDb.recordOfflineCollection({
-          clientTxId: payload.clientTxId,
-          tripId: payload.tripId,
-          customerId: payload.customerId,
-          customerName: cust?.name || 'العميل',
-          amount: payload.amount,
-          note: payload.notes,
-          paymentMethod: payload.paymentMethod,
-          transferReference: payload.transferReference,
-          supervisorOverridePin: payload.supervisorOverridePin,
-          gpsLat: payload.gpsLat,
-          gpsLng: payload.gpsLng,
-        } as Parameters<typeof vanOfflineDb.recordOfflineCollection>[0]);
-        return {
-          ok: true,
-          receiptNo: offRes.docNo,
-          amount: payload.amount,
-          customerName: cust?.name || 'العميل',
-          newBalance: Math.max(0, (cust?.balance || 0) - payload.amount),
-          isOffline: true,
-        };
+  // Stable clientTxId (same pattern as useVanSettle's
+  // useStableIdempotencyKey): a retry of the SAME collection after a
+  // 502/503/504 — where the server may have committed but the
+  // gateway lost the response — reuses the exact clientTxId, so the
+  // backend deduplicates instead of collecting twice. The key
+  // resets only on success (run() clears it, including the
+  // offline-queue success) or when the amount/customer/method
+  // fingerprint changes; releaseOnClientError stays off so no error
+  // path mints a fresh id for the same amount. GPS/PIN are excluded
+  // from the fingerprint: they can legitimately differ on a retry
+  // and must not rotate the id.
+  const collectionIdempotency = useStableIdempotencyKey();
+  const recordCollectionAttempt = async (payload: any) => {
+    const recordOffline = async () => {
+      const cust = allAvailableCustomers.find((c) => Number(c.id) === Number(payload.customerId));
+      // The SAME clientTxId as the online attempt: if the server
+      // committed but the response was lost, the sync replay is
+      // deduplicated instead of collecting twice. A supervisor PIN
+      // makes the recorder refuse with the online-required message
+      // (approval is verified online only, never stored).
+      const offRes = await vanOfflineDb.recordOfflineCollection({
+        clientTxId: payload.clientTxId,
+        tripId: payload.tripId,
+        customerId: payload.customerId,
+        customerName: cust?.name || 'العميل',
+        amount: payload.amount,
+        note: payload.notes,
+        paymentMethod: payload.paymentMethod,
+        transferReference: payload.transferReference,
+        supervisorOverridePin: payload.supervisorOverridePin,
+        gpsLat: payload.gpsLat,
+        gpsLng: payload.gpsLng,
+      } as Parameters<typeof vanOfflineDb.recordOfflineCollection>[0]);
+      return {
+        ok: true,
+        receiptNo: offRes.docNo,
+        amount: payload.amount,
+        customerName: cust?.name || 'العميل',
+        newBalance: Math.max(0, (cust?.balance || 0) - payload.amount),
+        isOffline: true,
       };
-      const isActuallyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
-      if (isActuallyOffline) {
+    };
+    const isActuallyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (isActuallyOffline) {
+      return recordOffline();
+    }
+    try {
+      return await vanSalesApi.recordCollection(payload);
+    } catch (err: any) {
+      const isNetworkErr =
+        !err?.status ||
+        err?.status === 0 ||
+        err?.message?.toLowerCase().includes('failed to fetch');
+      if (isNetworkErr) {
         return recordOffline();
       }
-      try {
-        return await vanSalesApi.recordCollection(payload);
-      } catch (err: any) {
-        const isNetworkErr =
-          !err?.status ||
-          err?.status === 0 ||
-          err?.message?.toLowerCase().includes('failed to fetch');
-        if (isNetworkErr) {
-          return recordOffline();
-        }
-        throw err;
-      }
-    },
+      throw err;
+    }
+  };
+
+  const recordCollectionMutation = useMutation({
+    networkMode: 'always',
+    mutationFn: async (payload: any) =>
+      collectionIdempotency.run(
+        (key) => recordCollectionAttempt({ ...payload, clientTxId: `van_col_${key}` }),
+        {
+          scope: `van-collection:${payload.tripId}`,
+          fingerprint: JSON.stringify({
+            tripId: payload.tripId,
+            customerId: payload.customerId,
+            amount: payload.amount,
+            paymentMethod: payload.paymentMethod,
+            transferReference: payload.transferReference,
+          }),
+          releaseOnClientError: false,
+        },
+      ),
     onSuccess: (res: any) => {
       vanOfflineDb.getPendingCount().then(setPendingSyncCount);
       if (res?.isOffline) {
@@ -165,7 +194,9 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
     isCollectionProcessingRef.current = true;
     setIsCollectionProcessing(true);
 
-    const clientTxId = `van_col_${data.trip.id}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    // No clientTxId minted here: recordCollectionMutation owns the
+    // stable one (reused on a 502/503/504 retry of the same amount,
+    // reset only on success/amount change).
 
     // INV-VAN-COLLECTION-GPS: the capture failure is surfaced, never
     // swallowed — the old `catch {}` turned a desktop geolocation
@@ -217,7 +248,6 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
     try {
       recordCollectionMutation.mutate({
         tripId: data.trip.id,
-        clientTxId,
         customerId: Number(colCustomerId),
         amount: Number(colAmount),
         paymentMethod: colPaymentMethod,

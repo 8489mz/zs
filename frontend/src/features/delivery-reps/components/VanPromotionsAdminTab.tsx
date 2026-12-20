@@ -8,7 +8,10 @@ import { PromotionsTable } from './van-promotions/promotions-table';
 import { PromotionsUpsertModal } from './van-promotions/promotions-upsert-modal';
 
 
-export function VanPromotionsAdminTab() {
+export function VanPromotionsAdminTab({ bogoEnabled = false }: { bogoEnabled?: boolean }) {
+  // Week-1 feature lock: free-bonus (BOGO) promotions cannot be
+  // created, edited into, or activated while bogoEnabled is off
+  // (default). Discount promotions stay available.
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -23,7 +26,9 @@ export function VanPromotionsAdminTab() {
   const [formName, setFormName] = useState('');
   const [formCode, setFormCode] = useState('');
   const [formPromoType, setFormPromoType] = useState<'mix_and_match' | 'tiered_qty' | 'invoice_threshold'>('mix_and_match');
-  const [formApplyType, setFormApplyType] = useState<'free_bonus' | 'discount_percent' | 'discount_amount'>('free_bonus');
+  const [formApplyType, setFormApplyType] = useState<'free_bonus' | 'discount_percent' | 'discount_amount'>(
+    bogoEnabled ? 'free_bonus' : 'discount_percent',
+  );
   const [formStartDate, setFormStartDate] = useState('');
   const [formEndDate, setFormEndDate] = useState('');
   const [formMaxApps, setFormMaxApps] = useState('1');
@@ -153,7 +158,7 @@ export function VanPromotionsAdminTab() {
     setFormName('');
     setFormCode('');
     setFormPromoType('mix_and_match');
-    setFormApplyType('free_bonus');
+    setFormApplyType(bogoEnabled ? 'free_bonus' : 'discount_percent');
     setFormStartDate('');
     setFormEndDate('');
     setFormMaxApps('1');
@@ -170,6 +175,13 @@ export function VanPromotionsAdminTab() {
   };
 
   const openEditDialog = (promo: FmcgPromotion) => {
+    // Week-1 lock: an existing free-bonus promotion is not editable
+    // while BOGO is disabled — editing must never silently convert
+    // its reward type, and it cannot be re-saved as free_bonus.
+    if (!bogoEnabled && promo.applyType === 'free_bonus') {
+      toast.warning('عروض البونص المجاني (BOGO) معطّلة حالياً من إعدادات الفان — فعّلها أولاً لتعديل هذا العرض.');
+      return;
+    }
     setEditingPromo(promo);
     setFormName(promo.name);
     setFormCode(promo.code);
@@ -241,6 +253,10 @@ export function VanPromotionsAdminTab() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!bogoEnabled && formApplyType === 'free_bonus') {
+      toast.error('عروض البونص المجاني (BOGO) معطّلة حالياً من إعدادات الفان.');
+      return;
+    }
     if (!formName.trim()) {
       toast.error('يرجى إدخال اسم العرض الترويجي');
       return;
@@ -333,6 +349,34 @@ export function VanPromotionsAdminTab() {
   const mixMatchCount = promotions.filter((p) => p.promoType === 'mix_and_match').length;
   const tieredCount = promotions.filter((p) => p.promoType === 'tiered_qty' || p.promoType === 'invoice_threshold').length;
 
+  // The upsert modal's reward-type picker goes through this setter:
+  // picking free_bonus while the week-1 lock is on is refused and
+  // the form stays on a discount reward.
+  const handleSetFormApplyType: React.Dispatch<
+    React.SetStateAction<'free_bonus' | 'discount_percent' | 'discount_amount'>
+  > = (val) => {
+    const next = typeof val === 'function' ? val(formApplyType) : val;
+    if (!bogoEnabled && next === 'free_bonus') {
+      toast.warning('عروض البونص المجاني (BOGO) معطّلة حالياً من إعدادات الفان.');
+      setFormApplyType('discount_percent');
+      return;
+    }
+    setFormApplyType(next);
+  };
+
+  // Activating an existing free-bonus promotion is also disabled
+  // while the lock is on (deactivating stays allowed).
+  const guardedToggleActiveMutation = {
+    mutate: ({ id, isActive }: { id: number; isActive: boolean }) => {
+      const promo = promotions.find((p) => p.id === id);
+      if (!bogoEnabled && isActive && promo?.applyType === 'free_bonus') {
+        toast.warning('عروض البونص المجاني (BOGO) معطّلة حالياً من إعدادات الفان — لا يمكن تفعيل هذا العرض.');
+        return;
+      }
+      toggleActiveMutation.mutate({ id, isActive });
+    },
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* 1. KPI Ribbon */}
@@ -360,7 +404,7 @@ export function VanPromotionsAdminTab() {
       <PromotionsTable
         isLoading={isLoading}
         filteredPromotions={filteredPromotions}
-        toggleActiveMutation={toggleActiveMutation}
+        toggleActiveMutation={guardedToggleActiveMutation}
         openEditDialog={openEditDialog}
         handleDelete={handleDelete}
       />
@@ -379,7 +423,7 @@ export function VanPromotionsAdminTab() {
           formPromoType={formPromoType}
           setFormPromoType={setFormPromoType}
           formApplyType={formApplyType}
-          setFormApplyType={setFormApplyType}
+          setFormApplyType={handleSetFormApplyType}
           thresholdAmount={thresholdAmount}
           setThresholdAmount={setThresholdAmount}
           conditionItems={conditionItems}

@@ -18,6 +18,9 @@ export interface AdminNavTabsProps {
   suspicionEventsCount: number;
   isRepsLoading: boolean;
   vanDrivers: DeliveryRep[];
+  // Week-1 feature lock: Pre-Sales is hidden until an admin
+  // explicitly enables it in settings (default off server-side).
+  preSalesEnabled?: boolean;
 }
 
 export function AdminNavTabs({
@@ -31,6 +34,7 @@ export function AdminNavTabs({
   suspicionEventsCount,
   isRepsLoading,
   vanDrivers,
+  preSalesEnabled = false,
 }: AdminNavTabsProps) {
   const { t } = useTranslation();
   return (
@@ -79,11 +83,16 @@ export function AdminNavTabs({
             badgeColor: '#b45309',
             icon: <TruckIcon size={14} />,
           },
-          {
-            key: 'presales' as const,
-            label: t('delivery_reps.van_sales_admin_management_page.s7', "طلبيات وحجوزات الميدان"),
-            icon: <FileTextIcon size={14} />,
-          },
+          // Week-1 lock: no Pre-Sales tab at all while disabled.
+          ...(preSalesEnabled
+            ? [
+                {
+                  key: 'presales' as const,
+                  label: t('delivery_reps.van_sales_admin_management_page.s7', "طلبيات وحجوزات الميدان"),
+                  icon: <FileTextIcon size={14} />,
+                },
+              ]
+            : []),
           {
             key: 'returns' as const,
             label: t('delivery_reps.van_sales_admin_management_page.s8', "مرتجعات الميدان"),

@@ -28,6 +28,7 @@ import { VanSalesHistoryTab } from '@/features/delivery-reps/components/VanSales
 import { VanSaleCheckoutModal } from '@/features/delivery-reps/components/VanSaleCheckoutModal';
 import { VanSalesReceiptModal } from '@/features/delivery-reps/components/VanSalesReceiptModal';
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
+import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
@@ -449,29 +450,61 @@ export function useVanSale({
     };
   };
 
-  const executeSaleMutation = useMutation({
-    networkMode: 'always',
-    mutationFn: async (payload: any) => {
-      const isActuallyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
-      if (isActuallyOffline) {
+  // Stable clientTxId (same pattern as useVanSettle's
+  // useStableIdempotencyKey): a retry of the SAME basket after a
+  // 502/503/504 — where the server may have committed but the
+  // gateway lost the response — reuses the exact clientTxId, so the
+  // backend deduplicates instead of issuing a second invoice. The
+  // key resets only on success (run() clears it, including the
+  // offline-queue success) or when the basket/money fingerprint
+  // changes; releaseOnClientError stays off so no error path mints a
+  // fresh id for the same basket. GPS/PIN/photo are excluded from
+  // the fingerprint: they can legitimately differ on a retry of the
+  // same sale and must not rotate the id.
+  const saleIdempotency = useStableIdempotencyKey();
+  const executeSaleAttempt = async (payload: any) => {
+    const isActuallyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (isActuallyOffline) {
+      return recordOfflineSaleFallback(payload);
+    }
+
+    try {
+      return await vanSalesApi.executeSale(payload);
+    } catch (err: any) {
+      const isNetworkErr =
+        !err?.status ||
+        err?.status === 0 ||
+        err?.message?.toLowerCase().includes('failed to fetch') ||
+        err?.message?.includes('NetworkError');
+
+      if (isNetworkErr) {
         return recordOfflineSaleFallback(payload);
       }
+      throw err;
+    }
+  };
 
-      try {
-        return await vanSalesApi.executeSale(payload);
-      } catch (err: any) {
-        const isNetworkErr =
-          !err?.status ||
-          err?.status === 0 ||
-          err?.message?.toLowerCase().includes('failed to fetch') ||
-          err?.message?.includes('NetworkError');
-
-        if (isNetworkErr) {
-          return recordOfflineSaleFallback(payload);
-        }
-        throw err;
-      }
-    },
+  const executeSaleMutation = useMutation({
+    networkMode: 'always',
+    mutationFn: async (payload: any) =>
+      saleIdempotency.run(
+        (key) => executeSaleAttempt({ ...payload, clientTxId: `van_sale_${key}` }),
+        {
+          scope: `van-sale:${payload.tripId}`,
+          fingerprint: JSON.stringify({
+            tripId: payload.tripId,
+            customerId: payload.customerId,
+            customerName: payload.customerName,
+            paymentMethod: payload.paymentMethod,
+            paidAmount: payload.paidAmount,
+            cashDiscountAmount: payload.cashDiscountAmount,
+            subtotal: payload.subtotal,
+            discount: payload.discount,
+            items: payload.items,
+          }),
+          releaseOnClientError: false,
+        },
+      ),
     onSuccess: (res: any) => {
       // INV-VAN-PORTAL-KPI-STRIP-LAG: apply the just-completed sale
       // to the cached trip row at once, before the invalidation
@@ -890,7 +923,9 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
             setIsCheckoutProcessing(true);
             pendingAutoShareWhatsAppRef.current = Boolean(checkoutData.autoShareWhatsApp);
 
-            const clientTxId = `van_sale_${data.trip!.id}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+            // No clientTxId minted here: executeSaleMutation owns
+            // the stable one (reused on a 502/503/504 retry of the
+            // same basket, reset only on success/basket change).
 
             let gpsLat: number | undefined;
             let gpsLng: number | undefined;
@@ -918,7 +953,6 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
             try {
               executeSaleMutation.mutate({
                 tripId: data.trip!.id,
-                clientTxId,
                 customerId: selectedCustomerId ? Number(selectedCustomerId) : undefined,
                 customerName: newCustomerName || undefined,
                 paymentMethod: checkoutData.paymentMethod,
