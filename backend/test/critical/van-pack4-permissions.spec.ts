@@ -716,7 +716,10 @@ async function main(): Promise<void> {
     );
     // foreign/nonexistent default branch refuses as cross-tenant first,
     // never masked by the branchIds-membership refusal (CORE-007).
-    await expectCode(grant({ defaultBranchId: 999999, permissions: [], role: 'cashier' }, admin), 'CROSS_TENANT_BRANCH_FORBIDDEN');
+    await expectCode(
+      grant({ defaultBranchId: 999999, permissions: [], role: 'cashier' }, admin),
+      'CROSS_TENANT_BRANCH_FORBIDDEN',
+    );
     // unrestricted admin may grant any branch.
     await grant({ branchIds: [2], defaultBranchId: 2, permissions: [], role: 'cashier' }, admin);
 
