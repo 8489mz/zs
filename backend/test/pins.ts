@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-CORE5-FX-REVALUATION-LIVE-RATE';
+export const GUARD_TAIL_INV = 'INV-DESKTOP-HARDWARE-PAIRING-SIZE';
 
 export const PINNED_BACKEND_TOTAL = 749;
 export const PINNED_FRONTEND_TOTAL = 106;

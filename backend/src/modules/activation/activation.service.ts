@@ -4,16 +4,24 @@ import {
   Inject,
   Injectable,
   Logger,
+  OnModuleInit,
   Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHash, createVerify } from 'crypto';
+import { createVerify, verify as cryptoVerify } from 'crypto';
+import { execFileSync } from 'child_process';
 import { Kysely, Transaction, sql } from '../../database/kysely';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { AppError } from '../../common/errors/app-error';
-import { getMachineFingerprint } from './utils/machine-fingerprint';
+import {
+  componentHashesPresent,
+  countMatchingComponents,
+  getMachineFingerprint,
+  type MachineComponentHashes,
+} from './utils/machine-fingerprint';
+import { EMBEDDED_ACTIVATION_PUBLIC_KEY } from './activation-public-key';
 import { ActivateAppDto } from './dto/activate-app.dto';
 import { InitializeAppDto } from './dto/initialize-app.dto';
 import { createPasswordRecord } from '../../core/auth/utils/password-hasher';
@@ -34,10 +42,15 @@ import {
 interface LicensePayload {
   machineId: string;
   machineHash?: string;
+  componentHashes?: Partial<MachineComponentHashes>;
   customerName: string;
   issuedAt: string;
   expiresAt?: string | null;
   mode?: 'desktop' | 'server';
+  plan?: string | null;
+  features?: string[];
+  maxBranches?: number | null;
+  maxDevices?: number | null;
 }
 
 interface ActivationRecord {
@@ -48,13 +61,38 @@ interface ActivationRecord {
   expiresAt: string | null;
   mode: 'desktop' | 'server';
   signature: string;
+  // Signed payload kept verbatim so every boot/guard check re-verifies the
+  // signature instead of trusting a stored 'activated' flag.
+  payloadBase64?: string;
+  plan?: string | null;
+  features?: string[];
+  maxBranches?: number | null;
+  maxDevices?: number | null;
+  monotonicLastSeenAt?: string | null;
 }
+
+const MONOTONIC_SETTING_KEY = 'activation.monotonicLastSeenAt';
+const CLOCK_ROLLBACK_TOLERANCE_MS = 5 * 60 * 1000;
 
 type DbOrTx = Kysely<Database> | Transaction<Database>;
 type PortableScope = { tenantId: string; accountId: string };
 
 @Injectable()
-export class ActivationService {
+export class ActivationService implements OnModuleInit {
+  /** Verify the stored license at every boot (signature + live HWID + monotonic clock). */
+  async onModuleInit(): Promise<void> {
+    if (this.isCloudSaasMode || !this.activationEnforced) return;
+    try {
+      const status = await this.getStatus();
+      if (!status.activated) {
+        this.logger.warn('Desktop activation check failed at boot; login stays blocked until activated.');
+      }
+    } catch (error) {
+      // Tables may not exist before first migration; the login guard re-checks.
+      this.logger.warn(`Desktop activation boot check deferred: ${(error as Error)?.message || error}`);
+    }
+  }
+
   private readonly logger = new Logger(ActivationService.name);
   private readonly columnExistsCache = new Map<string, boolean>();
 
@@ -194,23 +232,55 @@ export class ActivationService {
     return this.parseActivationRecord(await this.getSetting('activation.license'));
   }
 
+  private resolvePublicKey(): string {
+    return (
+      (this.configService.get<string>('ACTIVATION_PUBLIC_KEY') || '').trim() || EMBEDDED_ACTIVATION_PUBLIC_KEY.trim()
+    );
+  }
+
+  private verifySignature(payloadBase64: string, signatureBase64: string): boolean {
+    const publicKey = this.resolvePublicKey();
+    if (!publicKey) return false;
+    const signature = Buffer.from(signatureBase64, 'base64url');
+    try {
+      const verify = createVerify('RSA-SHA256');
+      verify.update(payloadBase64);
+      verify.end();
+      if (verify.verify(publicKey, signature)) return true;
+    } catch {
+      // Not an RSA key/signature; fall through to Ed25519.
+    }
+    try {
+      return cryptoVerify(null, Buffer.from(payloadBase64, 'utf8'), publicKey, signature);
+    } catch {
+      return false;
+    }
+  }
+
+  private machineMatchesPayload(payload: LicensePayload): boolean {
+    const machine = getMachineFingerprint();
+    // New licenses: 2-of-3 live components (MachineGuid / Board-BIOS / Disk).
+    if (componentHashesPresent(payload.componentHashes) >= 2) {
+      return countMatchingComponents(payload.componentHashes, machine.componentHashes) >= 2;
+    }
+    // Legacy licenses: exact machine id + fingerprint hash.
+    const machineMatches = payload.machineId === machine.machineId;
+    const hashMatches = !payload.machineHash || payload.machineHash === machine.fingerprintHash;
+    return machineMatches && hashMatches;
+  }
+
   private verifyCode(activationCode: string): ActivationRecord {
     const [payloadBase64, signatureBase64] = String(activationCode || '')
       .trim()
       .split('.');
     if (!payloadBase64 || !signatureBase64) throw new BadRequestException('كود التفعيل غير صالح.');
-    const publicKey = (this.configService.get<string>('ACTIVATION_PUBLIC_KEY') || '').trim();
-    if (!publicKey) throw new BadRequestException('المفتاح العام للتفعيل غير مضبوط.');
-    const verify = createVerify('RSA-SHA256');
-    verify.update(payloadBase64);
-    verify.end();
-    const ok = verify.verify(publicKey, Buffer.from(signatureBase64, 'base64url'));
-    if (!ok) throw new BadRequestException('تعذر التحقق من كود التفعيل.');
+    if (!this.resolvePublicKey()) throw new BadRequestException('المفتاح العام للتفعيل غير مضبوط.');
+    if (!this.verifySignature(payloadBase64, signatureBase64)) {
+      throw new BadRequestException('تعذر التحقق من كود التفعيل.');
+    }
     const payload = JSON.parse(Buffer.from(payloadBase64, 'base64url').toString('utf8')) as LicensePayload;
     const machine = getMachineFingerprint();
-    const machineMatches = payload.machineId === machine.machineId;
-    const hashMatches = !payload.machineHash || payload.machineHash === machine.fingerprintHash;
-    if (!machineMatches || !hashMatches) {
+    if (!this.machineMatchesPayload(payload)) {
       throw new ForbiddenException('كود التفعيل لا يخص هذا الجهاز او تم تغيير بصمة ويندوز او الجهاز.');
     }
     return {
@@ -221,7 +291,84 @@ export class ActivationService {
       expiresAt: payload.expiresAt || null,
       mode: payload.mode === 'server' ? 'server' : 'desktop',
       signature: signatureBase64,
+      payloadBase64,
+      plan: payload.plan || null,
+      features: Array.isArray(payload.features) ? payload.features.map(String) : [],
+      maxBranches: typeof payload.maxBranches === 'number' ? payload.maxBranches : null,
+      maxDevices: typeof payload.maxDevices === 'number' ? payload.maxDevices : null,
+      monotonicLastSeenAt: new Date().toISOString(),
     };
+  }
+
+  /**
+   * Re-verify the stored license on every boot/guard check: signature, live
+   * HWID (2-of-3), expiry against monotonic time. A tampered settings row or
+   * a rolled-back clock must not resurrect an expired/moved license.
+   */
+  private verifyStoredRecord(record: ActivationRecord | null, effectiveNowMs: number): boolean {
+    if (!record) return false;
+    if (record.expiresAt && new Date(record.expiresAt).getTime() < effectiveNowMs) return false;
+    if (record.payloadBase64) {
+      if (!this.verifySignature(record.payloadBase64, record.signature)) return false;
+      try {
+        const payload = JSON.parse(Buffer.from(record.payloadBase64, 'base64url').toString('utf8')) as LicensePayload;
+        return this.machineMatchesPayload(payload);
+      } catch {
+        return false;
+      }
+    }
+    // Legacy record without the signed payload: live machine id must match.
+    return record.machineId === getMachineFingerprint().machineId;
+  }
+
+  private readRegistryMonotonic(): number {
+    if (process.platform !== 'win32') return 0;
+    try {
+      const out = execFileSync('reg', ['query', 'HKCU\\Software\\ZSystems\\Activation', '/v', 'monotonicLastSeenAt'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 1500,
+      });
+      const match = out.match(/monotonicLastSeenAt\s+REG_SZ\s+(\S+)/i);
+      const parsed = match ? Date.parse(match[1]) : NaN;
+      return Number.isFinite(parsed) ? parsed : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  private writeRegistryMonotonic(iso: string): void {
+    if (process.platform !== 'win32') return;
+    try {
+      execFileSync(
+        'reg',
+        ['add', 'HKCU\\Software\\ZSystems\\Activation', '/v', 'monotonicLastSeenAt', '/t', 'REG_SZ', '/d', iso, '/f'],
+        { stdio: 'ignore', timeout: 1500 },
+      );
+    } catch {
+      // Registry mirror is best-effort; the DB setting is the primary store.
+    }
+  }
+
+  /** Monotonic last-seen across DB + Windows Registry; advances when due. */
+  private async resolveMonotonicNow(
+    record: ActivationRecord | null,
+  ): Promise<{ effectiveNowMs: number; clockRolledBack: boolean }> {
+    const nowMs = Date.now();
+    const storedDb = Date.parse((await this.getSetting(MONOTONIC_SETTING_KEY).catch(() => null)) || '');
+    const storedRecord = Date.parse(record?.monotonicLastSeenAt || '');
+    const monotonicMs = Math.max(
+      Number.isFinite(storedDb) ? storedDb : 0,
+      Number.isFinite(storedRecord) ? storedRecord : 0,
+      this.readRegistryMonotonic(),
+    );
+    const clockRolledBack = monotonicMs > 0 && nowMs < monotonicMs - CLOCK_ROLLBACK_TOLERANCE_MS;
+    if (nowMs > monotonicMs + 60_000) {
+      const iso = new Date(nowMs).toISOString();
+      await this.setSetting(MONOTONIC_SETTING_KEY, iso).catch(() => undefined);
+      this.writeRegistryMonotonic(iso);
+    }
+    return { effectiveNowMs: Math.max(nowMs, monotonicMs), clockRolledBack };
   }
 
   private isLicenseExpired(record: ActivationRecord | null): boolean {
@@ -240,13 +387,22 @@ export class ActivationService {
         customerName: null,
         activatedAt: null,
         expiresAt: null,
+        plan: null,
+        features: [] as string[],
+        maxBranches: null,
+        maxDevices: null,
+        clockRolledBack: false,
       };
     }
 
     const machine = getMachineFingerprint();
     const record = await this.readActivationRecord();
     const users = await this.getUserCount();
-    const activated = !this.activationEnforced || (!!record && !this.isLicenseExpired(record));
+    const { effectiveNowMs, clockRolledBack } = this.activationEnforced
+      ? await this.resolveMonotonicNow(record)
+      : { effectiveNowMs: Date.now(), clockRolledBack: false };
+    const licenseValid = !!record && !clockRolledBack && this.verifyStoredRecord(record, effectiveNowMs);
+    const activated = !this.activationEnforced || licenseValid;
     return {
       deploymentMode: this.deploymentMode,
       activationRequired: this.activationEnforced,
@@ -256,6 +412,11 @@ export class ActivationService {
       customerName: record?.customerName || null,
       activatedAt: record?.activatedAt || null,
       expiresAt: record?.expiresAt || null,
+      plan: record?.plan || null,
+      features: record?.features || [],
+      maxBranches: record?.maxBranches ?? null,
+      maxDevices: record?.maxDevices ?? null,
+      clockRolledBack,
     };
   }
 

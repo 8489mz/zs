@@ -61,4 +61,6 @@ for (const subDir of criticalSubDirs) {
     console.log(`[REPAIR] Force-copied missing subdirectory: ${subDir}`);
   }
 }
+// 4. Prune devDependencies + maps/d.ts from the staged copy (size).
+execSync(`node "${path.join(__dirname, 'prune-desktop-runtime.cjs')}" "${electronBackendRoot}"`, { stdio: 'inherit' });
 console.log('[sync-electron-backend] Backend sync verified successfully.');

@@ -12,13 +12,29 @@ export function isLocalAuthCookieHost(appMode: unknown, hostHeader: unknown): bo
     .trim()
     .toLowerCase()
     .split(':')[0];
-  return (
+  if (
     ['localhost', '127.0.0.1', '0.0.0.0'].includes(host) ||
     String(hostHeader || '')
       .trim()
       .toLowerCase()
       .startsWith('[::1]')
-  );
+  ) {
+    return true;
+  }
+  // LAN server mode: shop PCs reach the desktop backend over plain HTTP on a
+  // private address or mDNS name. A Secure cookie would never be sent back,
+  // so login loops forever. Desktop-only (guarded above); cloud never relaxes.
+  if (host.endsWith('.local')) return true;
+  const octets = host.split('.').map((part) => (/^\d{1,3}$/.test(part) ? Number(part) : NaN));
+  if (octets.length !== 4 || octets.some((n) => !Number.isFinite(n) || n > 255)) return false;
+  const [a, b] = octets;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+/** Cookie options for a local/LAN desktop host: HttpOnly, Lax, not Secure. */
+export function localDesktopCookieSameSite(isLocal: boolean, configured: unknown): 'lax' | 'strict' | 'none' {
+  if (isLocal) return 'lax';
+  return configured === 'strict' || configured === 'none' ? configured : 'lax';
 }
 
 /** HttpOnly cookie carrying the platform session to return to after

@@ -10,9 +10,10 @@ async function main() {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
     const version = process.argv[2] || pkg.version;
     
-    if (!version) {
-      throw new Error('Could not read version from package.json');
+    if (!version || !/^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?$/.test(version)) {
+      throw new Error('Invalid version (strict semver required): ' + version);
     }
+    const requiresFullInstaller = process.argv.includes('--full-installer');
 
     console.log(`[build-update-patch] Target version: ${version}`);
 
@@ -136,6 +137,7 @@ async function main() {
       generatedAt: new Date().toISOString(),
       passcode: generateReleasePasscode(version),
       requiresPasscode: true,
+      requiresFullInstaller,
       files: manifestFiles,
       expectedFolders: ['backend/dist', 'frontend/dist']
     };
@@ -179,6 +181,7 @@ async function main() {
       generatedAt: manifest.generatedAt,
       passcode: manifest.passcode,
       requiresPasscode: true,
+      requiresFullInstaller,
       changelog: `• ترقية شاملة لواجهة التحديثات بالتصميم الملكي.\n• إعادة بناء شاشة الإقلاع والفتح (Splash Screen) بهوية Z-ERP Enterprise ومراحل التحميل التفاعلية.\n• إضافة نظام كود التفعيل المنبثق وأرشيف الإصدارات السابقة القابل للطي.\n• تحسينات عامة على استقرار النظام ومزامنة قواعد البيانات.`,
       patchUrl: `https://github.com/8489mx/zs/releases/download/v${version}/Z-ERP-Patch-v${version}.zip`,
       sha256: crypto.createHash('sha256').update(fs.readFileSync(zipPath)).digest('hex'),

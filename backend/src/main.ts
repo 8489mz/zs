@@ -25,6 +25,7 @@ import { LoggerService } from './core/logging/logger.service';
 import { isDesktopRuntimeMode } from './config/app-mode';
 import { JSON_BODY_LIMIT, MARKETPLACE_WEBHOOK_BODY_LIMIT } from './config/http-limits';
 import { setupSwagger } from './config/swagger';
+import { isSpaFallbackPath, resolveFrontendDistDir, shouldServeFrontendDist } from './config/desktop-static-frontend';
 
 function formatErrorDetails(error: unknown): string {
   if (error instanceof Error) {
@@ -232,12 +233,51 @@ async function bootstrap(): Promise<void> {
     logger.log('API docs mounted at /api/docs (API_DOCS_ENABLED=true, non-production).');
   }
 
+  // LAN server: serve the built frontend same-origin (cookies stay Lax/HttpOnly).
+  if (shouldServeFrontendDist(configService.get<string>('app.mode'), process.env.ELECTRON_RUNTIME_MODE)) {
+    const frontendDist = resolveFrontendDistDir();
+    if (frontendDist) {
+      app.useStaticAssets(frontendDist, { index: false, maxAge: '1h' });
+      app.use((req: Request, res: Response, next: NextFunction) => {
+        if (isSpaFallbackPath(req.method, req.path)) {
+          res.sendFile(join(frontendDist, 'index.html'));
+          return;
+        }
+        next();
+      });
+      logger.log(`Serving frontend dist same-origin for LAN server: ${frontendDist}`);
+    } else {
+      logger.warn('LAN server mode but frontend dist not found; browsers will only reach the API.');
+    }
+  }
+
   await app.listen(port, host);
   logger.log(`API bootstrap complete on ${host}:${port}`);
   console.log(`API bootstrap complete on ${host}:${port}`);
 
   if (typeof process.send === 'function') {
     process.send('ready');
+  }
+
+  // Electron clean shutdown: run the due safety backup, then exit so the
+  // launcher can stop Postgres after us (never before the backup finishes).
+  if (typeof process.send === 'function') {
+    process.on('message', async (message: unknown) => {
+      if ((message as { type?: string })?.type !== 'zs-shutdown-backup') return;
+      try {
+        const { SettingsBackupService } = await import('./modules/settings/services/settings-backup.service');
+        const backupService = app.get(SettingsBackupService, { strict: false });
+        await Promise.race([
+          backupService.runShutdownSafetyBackup(),
+          new Promise((resolve) => setTimeout(resolve, 25_000)),
+        ]);
+      } catch (error) {
+        logger.warn(`Shutdown safety backup failed: ${(error as Error)?.message || error}`);
+      } finally {
+        process.send?.('zs-shutdown-backup-done');
+        process.exit(0);
+      }
+    });
   }
 }
 

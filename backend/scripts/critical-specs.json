@@ -558,6 +558,12 @@
     "test/critical/tenant-lifecycle-cleanup.spec.ts",
     "test/critical/subledger-gl-coupling-core4-a1.spec.ts",
     "test/critical/core-pack4-axis2-treasury-overdraft.spec.ts",
-    "test/critical/core-pack5-money-tax-uom.spec.ts"
+    "test/critical/core-pack5-money-tax-uom.spec.ts",
+    "test/critical/desktop-licensing-hardening.spec.ts",
+    "test/critical/desktop-auto-backup.spec.ts",
+    "test/critical/lan-auth-cookie-compat.spec.ts",
+    "test/critical/electron-lifecycle-cleanup.spec.ts",
+    "test/critical/desktop-schedulers-isolation.spec.ts",
+    "test/critical/electron-security.spec.ts"
   ]
 }

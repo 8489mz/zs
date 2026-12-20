@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { isCloudOnlySchedulerEligible } from '../../../config/scheduler-eligibility';
 import { StorefrontService } from '../storefront.service';
 
 /**
@@ -41,6 +42,7 @@ export class StorefrontReservationSchedulerService implements OnApplicationBoots
   }
 
   onApplicationBootstrap(): void {
+    if (!isCloudOnlySchedulerEligible('storefront-reservation-scheduler')) return; // desktop: cloud-only scheduler stays off
     // Initial sweep 30s after startup to clean any reservations left over from server restart
     this.startup = setTimeout(() => {
       void this.sweepExpiredReservations();

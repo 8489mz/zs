@@ -25,6 +25,7 @@
  * new Date().toISOString(); no instant comparison, no UTC normalizer.
  */
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { isCloudOnlySchedulerEligible } from '../../../config/scheduler-eligibility';
 import { Kysely } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -71,6 +72,7 @@ export class MarketplaceSyncRepricingService {
   }
 
   onModuleInit() {
+    if (!isCloudOnlySchedulerEligible('marketplace-sync-repricing')) return; // desktop: cloud-only scheduler stays off
     // Run background scheduled repricer every 20 minutes safely
     this.repricingTimer = setInterval(
       async () => {

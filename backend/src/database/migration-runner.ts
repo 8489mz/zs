@@ -1,9 +1,11 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Kysely, Migrator, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { Database } from './database.types';
 import { FileMigrationProvider } from './migration-provider';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import { validateEnv } from '../config/env.schema';
 import { resolvePgSslConfig } from './ssl.util';
 import { isDesktopRuntimeMode } from '../config/app-mode';
@@ -421,6 +423,62 @@ async function reconcileRenamedMigrations(db: Kysely<Database>): Promise<void> {
   }
 }
 
+const execFileAsync = promisify(execFile);
+
+export async function hasPendingMigrations(db: Kysely<Database>): Promise<boolean> {
+  const migrator = new Migrator({
+    db,
+    provider: new FileMigrationProvider(getMigrationsPath()),
+    migrationTableSchema: process.env.DATABASE_SCHEMA ?? 'public',
+    allowUnorderedMigrations: true,
+  });
+  const migrations = await migrator.getMigrations();
+  return migrations.some((migration) => !migration.executedAt);
+}
+
+function resolvePgDumpBinary(): string | null {
+  const exe = process.platform === 'win32' ? 'pg_dump.exe' : 'pg_dump';
+  const candidates = [
+    process.env.PG_DUMP_PATH || '',
+    process.env.Z_DATA_DIR ? join(process.env.Z_DATA_DIR, '..', 'postgres', 'bin', exe) : '',
+    join(process.cwd(), '..', 'runtime', 'postgres', 'bin', exe),
+    join(process.cwd(), 'runtime', 'postgres', 'bin', exe),
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+/**
+ * SELF_CONTAINED pre-migration safety dump (pg_dump -Fc). Runs only when
+ * migrations are actually pending; a present-but-failing pg_dump aborts the
+ * migration (fail closed), a missing binary only warns so old portable
+ * layouts without pg_dump can still update.
+ */
+export async function runPreMigrationBackupIfNeeded(db: Kysely<Database>): Promise<void> {
+  if (!isDesktopRuntimeMode(process.env.APP_MODE)) return;
+  if (!(await hasPendingMigrations(db))) return;
+  const pgDump = resolvePgDumpBinary();
+  if (!pgDump) {
+    process.stdout.write('[migrations] pg_dump not found; skipping pre-migration backup.\n');
+    return;
+  }
+  const config = resolveDatabaseConfigFromEnv();
+  const backupDir = process.env.Z_DATA_DIR
+    ? join(process.env.Z_DATA_DIR, '..', 'backups')
+    : join(process.cwd(), 'backups');
+  mkdirSync(backupDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const outFile = join(backupDir, `pre-migration-${stamp}.dump`);
+  await execFileAsync(
+    pgDump,
+    ['-Fc', '-h', config.host, '-p', String(config.port), '-U', config.user, '-d', config.name, '-f', outFile],
+    { env: { ...process.env, PGPASSWORD: config.password }, timeout: 10 * 60 * 1000 },
+  );
+  process.stdout.write(`[migrations] Pre-migration backup written: ${outFile}\n`);
+}
+
 export async function runMigrationCommand(command: MigrationCommand): Promise<void> {
   const db = createDb();
   await reconcileRenamedMigrations(db);
@@ -440,6 +498,7 @@ export async function runMigrationCommand(command: MigrationCommand): Promise<vo
     return;
   }
 
+  if (command === 'up') await runPreMigrationBackupIfNeeded(db);
   const result = command === 'down' ? await migrator.migrateDown() : await migrator.migrateToLatest();
 
   for (const migration of result.results ?? []) {

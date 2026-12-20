@@ -22,7 +22,7 @@ try {
 
   $dbPort = Get-EnvValue -EnvMap $envMap -Key 'DB_PORT' -Default '5432'
   $dbUser = Get-EnvValue -EnvMap $envMap -Key 'DB_USER' -Default 'postgres'
-  $dbPass = Get-EnvValue -EnvMap $envMap -Key 'DB_PASSWORD' -Default 'postgres'
+  $dbPass = Get-EnvValue -EnvMap $envMap -Key 'DB_PASSWORD' -Default ''
   $dbName = Get-EnvValue -EnvMap $envMap -Key 'DB_NAME' -Default 'zs_offline'
 
   # Electron's bundled PostgreSQL rotates the legacy default password on first boot.
@@ -39,7 +39,11 @@ try {
     $dbPass = [string]$electronAuth.password
   }
 
+  if ([string]::IsNullOrWhiteSpace($dbPass)) {
+    throw 'Database password not found: start the desktop app once (creates .postgres-auth.json) or set DB_PASSWORD in the env file'
+  }
   $psql = Join-Path $paths.PostgresBinDir 'psql.exe'
+  $pgRestore = Join-Path $paths.PostgresBinDir 'pg_restore.exe'
   $createdb = Join-Path $paths.PostgresBinDir 'createdb.exe'
 
   $env:PGPASSWORD = $dbPass
@@ -55,14 +59,24 @@ try {
     }
   }
 
-  & $psql -h 127.0.0.1 -p $dbPort -U $dbUser -d $dbName -f $BackupFile
-  if ($LASTEXITCODE -ne 0) {
-    throw "psql restore failed with exit code $LASTEXITCODE"
+  if ($BackupFile -like '*.dump') {
+    if (-not (Test-Path $pgRestore)) { throw "PostgreSQL runtime binary missing: $pgRestore" }
+    & $pgRestore --clean --if-exists --no-owner -h 127.0.0.1 -p $dbPort -U $dbUser -d $dbName $BackupFile
+    if ($LASTEXITCODE -ne 0) {
+      throw "pg_restore failed with exit code $LASTEXITCODE"
+    }
+  } else {
+    & $psql -h 127.0.0.1 -p $dbPort -U $dbUser -d $dbName -f $BackupFile
+    if ($LASTEXITCODE -ne 0) {
+      throw "psql restore failed with exit code $LASTEXITCODE"
+    }
   }
 
   Write-LauncherLog -Paths $paths -Name $logName -Message "Restore completed from: $BackupFile"
   Write-Host "Restore completed successfully from: $BackupFile"
+  Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
 } catch {
+  Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
   Write-LauncherLog -Paths $paths -Name $logName -Message ("Restore failed: " + $_.Exception.Message)
   Write-Error $_.Exception.Message
   exit 1

@@ -6,10 +6,10 @@ try {
   }
 } catch {}
 
-const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, shell, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { execFile, execSync } = require('child_process');
+const { execFile, execFileSync } = require('child_process');
 
 // Enforce single application instance lock
 const gotTheLock = app.requestSingleInstanceLock();
@@ -309,6 +309,8 @@ const createMainWindow = (customLoadHandler, autoLoad = true) => {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
+      devTools: process.env.NODE_ENV === 'development',
       additionalArguments: [`--electron-runtime-config=${JSON.stringify(currentConfig)}`]
     },
     show: false
@@ -383,6 +385,13 @@ const createMainWindow = (customLoadHandler, autoLoad = true) => {
   });
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
+    const isDevToolsShortcut =
+      input.key === 'F12' ||
+      ((input.control || input.meta) && input.shift && ['I', 'J', 'C'].includes(String(input.key).toUpperCase()));
+    if (isDevToolsShortcut && process.env.NODE_ENV !== 'development') {
+      event.preventDefault();
+      return;
+    }
     if (input.key === 'F11' && input.type === 'keyDown') {
       toggleFullScreen(mainWindow);
       event.preventDefault();
@@ -506,200 +515,73 @@ app.whenReady().then(async () => {
     }
   }
 
-  // ─── Multi-Layer Persistent License & Instant Hardware ID ───────────────────
-  let inMemoryCachedHwId = null;
-  let inMemoryCachedLicense = null;
-
-  const cleanHwStr = (s) => (s || '').replace(/[^A-Za-z0-9_-]/g, '').trim().toUpperCase();
-
-  const isInvalidHwVal = (val) => {
-    if (!val) return true;
-    const lower = val.toLowerCase().trim();
-    return lower === '' || 
-           lower.includes('default string') || 
-           lower.includes('to be filled by o.e.m') || 
-           lower.includes('ffffffff') || 
-           lower === 'none' ||
-           lower === '00000000' ||
-           lower === '0000000000000000';
-  };
-
-  const getProgramDataLicensePath = () => {
-    const base = process.env.PROGRAMDATA || (process.env.APPDATA ? path.dirname(process.env.APPDATA) : null) || app.getPath('userData');
-    const dir = path.join(base, 'ZSystemsLicense');
-    try { if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true }); } catch {}
-    return path.join(dir, 'license.json');
-  };
-
-  const getUserDataLicensePath = () => path.join(app.getPath('userData'), 'license.json');
-
-  const readRegistryLicense = () => {
-    if (process.platform !== 'win32') return null;
-    try {
-      const out = execSync('reg query "HKCU\\Software\\ZSystems\\ERP"', { encoding: 'utf8', timeout: 1200 });
-      const keyMatch = out.match(/LicenseKey\s+REG_SZ\s+(\S+)/i);
-      const hwMatch = out.match(/HardwareId\s+REG_SZ\s+(\S+)/i);
-      const actMatch = out.match(/ActivatedAt\s+REG_SZ\s+([^\r\n]+)/i);
-      if (keyMatch && keyMatch[1]) {
-        return {
-          licenseKey: keyMatch[1].trim(),
-          hardwareId: hwMatch && hwMatch[1] ? hwMatch[1].trim() : '',
-          activatedAt: actMatch && actMatch[1] ? actMatch[1].trim() : new Date().toISOString(),
-        };
-      }
-    } catch {}
-    return null;
-  };
-
-  const writeRegistryLicense = (licenseKey, hardwareId) => {
-    if (process.platform !== 'win32') return;
-    try {
-      if (licenseKey) {
-        execSync(`reg add "HKCU\\Software\\ZSystems\\ERP" /v LicenseKey /t REG_SZ /d "${licenseKey.trim()}" /f`, { timeout: 1500 });
-      }
-      if (hardwareId) {
-        execSync(`reg add "HKCU\\Software\\ZSystems\\ERP" /v HardwareId /t REG_SZ /d "${hardwareId.trim()}" /f`, { timeout: 1500 });
-      }
-      execSync(`reg add "HKCU\\Software\\ZSystems\\ERP" /v ActivatedAt /t REG_SZ /d "${new Date().toISOString()}" /f`, { timeout: 1500 });
-    } catch (e) {
-      console.warn('[ELECTRON] Failed to write to Registry:', e);
-    }
-  };
-
-  const readLicenseFile = () => {
-    if (inMemoryCachedLicense && inMemoryCachedLicense.licenseKey) {
-      return inMemoryCachedLicense;
-    }
-
-    // 1. Check Windows Registry (Primary Immune Layer)
-    const regData = readRegistryLicense();
-    if (regData && regData.licenseKey) {
-      inMemoryCachedLicense = regData;
-      return regData;
-    }
-
-    // 2. Check ProgramData global file
-    try {
-      const progPath = getProgramDataLicensePath();
-      if (fs.existsSync(progPath)) {
-        const raw = fs.readFileSync(progPath, 'utf8');
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.licenseKey) {
-          inMemoryCachedLicense = parsed;
-          return parsed;
-        }
-      }
-    } catch {}
-
-    // 3. Check AppData / userData local file
-    try {
-      const userPath = getUserDataLicensePath();
-      if (fs.existsSync(userPath)) {
-        const raw = fs.readFileSync(userPath, 'utf8');
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.licenseKey) {
-          inMemoryCachedLicense = parsed;
-          return parsed;
-        }
-      }
-    } catch {}
-
-    return null;
-  };
-
-  const writeLicenseFile = (data) => {
-    try {
-      const existing = readLicenseFile() || {};
-      const updated = { ...existing, ...data, updatedAt: new Date().toISOString() };
-      inMemoryCachedLicense = updated;
-
-      // 1. Save to Registry
-      if (updated.licenseKey || updated.hardwareId) {
-        writeRegistryLicense(updated.licenseKey, updated.hardwareId);
-      }
-
-      // 2. Save to ProgramData
-      try {
-        const progPath = getProgramDataLicensePath();
-        fs.writeFileSync(progPath, JSON.stringify(updated, null, 2), 'utf8');
-      } catch {}
-
-      // 3. Save to UserData
-      try {
-        const userPath = getUserDataLicensePath();
-        fs.writeFileSync(userPath, JSON.stringify(updated, null, 2), 'utf8');
-      } catch {}
-
-      return true;
-    } catch (e) {
-      console.error('[ELECTRON] Failed to write license files:', e);
-      return false;
-    }
-  };
-
+  // ─── Live hardware id (Desktop Pack) ────────────────────────────────────
+  // Activation is verified ONLY by the backend ActivationService. Electron
+  // never stores a hardwareId or license key (no registry/file copies to
+  // clone); it only reports the live machine id for the activation screen.
+  const LICENSE_CODE_REGEX = /^[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}$/;
   const computeHardwareId = () => {
-    if (inMemoryCachedHwId && inMemoryCachedHwId.length > 3) {
-      return inMemoryCachedHwId;
-    }
-
-    // 1. Check if already in Registry or cached file
-    const cached = readLicenseFile();
-    if (cached && cached.hardwareId && typeof cached.hardwareId === 'string' && cached.hardwareId.trim().length > 3) {
-      inMemoryCachedHwId = cached.hardwareId.trim();
-      return inMemoryCachedHwId;
-    }
-
-    // 2. Primary on Windows: Synchronous Fast MachineGuid query (< 10ms)
-    let generatedHwId = '';
+    const crypto = require('crypto');
+    const os = require('os');
+    const parts = [os.platform(), os.arch()];
     if (process.platform === 'win32') {
       try {
-        const regOutput = execSync('reg query HKLM\\SOFTWARE\\Microsoft\\Cryptography /v MachineGuid', { encoding: 'utf8', timeout: 1200 });
-        const match = regOutput.match(/MachineGuid\s+REG_SZ\s+(\S+)/i);
-        if (match && match[1] && !isInvalidHwVal(match[1])) {
-          generatedHwId = `WIN-${cleanHwStr(match[1])}`;
-        }
+        const out = execFileSync(
+          'reg',
+          ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'],
+          { encoding: 'utf8', timeout: 1500, windowsHide: true },
+        );
+        const line = out.split(/\r?\n/).map((x) => x.trim()).find((x) => /^MachineGuid\s+/i.test(x));
+        if (line) parts.push(line.split(/\s+/).pop() || '');
       } catch {}
-
-      if (!generatedHwId) {
-        try {
-          const ps = `(Get-CimInstance Win32_ComputerSystemProduct -ErrorAction SilentlyContinue).UUID`;
-          const uuidOut = execSync(`powershell.exe -NoProfile -NonInteractive -Command "${ps}"`, { encoding: 'utf8', timeout: 2500 }).trim();
-          if (uuidOut && !isInvalidHwVal(uuidOut) && uuidOut !== '03000200040005000006000700080009') {
-            generatedHwId = `UUID-${cleanHwStr(uuidOut)}`;
-          }
-        } catch {}
-      }
-    }
-
-    // 3. Fallback OS Hostname & Username
-    if (!generatedHwId) {
       try {
-        const os = require('os');
-        generatedHwId = `HOST-${cleanHwStr(os.hostname())}-${cleanHwStr(os.userInfo() ? os.userInfo().username : 'USER')}`;
-      } catch {
-        generatedHwId = 'WIN-SYSTEM-DEVICE-01';
-      }
+        const uuid = execFileSync(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_ComputerSystemProduct).UUID'],
+          { encoding: 'utf8', timeout: 2500, windowsHide: true },
+        ).trim();
+        if (uuid) parts.push(uuid);
+      } catch {}
     }
-
-    inMemoryCachedHwId = generatedHwId;
-    writeLicenseFile({ hardwareId: generatedHwId });
-    return generatedHwId;
+    if (parts.length <= 2) parts.push(os.hostname());
+    const digest = crypto.createHash('sha256').update(parts.join('|')).digest('hex').toUpperCase();
+    return digest.slice(0, 24).match(/.{1,4}/g).join('-');
   };
 
-  // Register all critical IPC handlers IMMEDIATELY before creating any browser window
-  ipcMain.handle('get-hardware-id', () => {
-    return computeHardwareId();
+  ipcMain.handle('get-hardware-id', () => computeHardwareId());
+  // Legacy IPC kept for compatibility; nothing is stored on disk/registry.
+  ipcMain.handle('get-saved-license', () => null);
+  ipcMain.handle('save-license-key', (_event, key) => {
+    const trimmed = typeof key === 'string' ? key.trim() : '';
+    if (!LICENSE_CODE_REGEX.test(trimmed)) return { ok: false, error: 'Invalid license code format' };
+    return { ok: false, error: 'Activation is handled by the backend activation screen' };
   });
 
-  ipcMain.handle('get-saved-license', () => {
-    return readLicenseFile();
+  // Optional secondary backup folder picker (dialog IPC).
+  ipcMain.handle('choose-backup-folder', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openDirectory', 'createDirectory'],
+      title: 'اختيار مجلد النسخ الاحتياطي الثاني',
+    });
+    if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
+    return { ok: true, folderPath: result.filePaths[0] };
   });
 
-  ipcMain.handle('save-license-key', (event, key) => {
-    const trimmedKey = (key || '').trim();
-    const id = computeHardwareId();
-    writeLicenseFile({ hardwareId: id, licenseKey: trimmedKey, activatedAt: new Date().toISOString() });
-    return { ok: true };
+  // LAN server firewall rule (Private profile only), added on user request.
+  ipcMain.handle('allow-lan-firewall', async () => {
+    if (process.platform !== 'win32') return { ok: false, error: 'Windows only' };
+    const port = Number(currentConfig.port || 3001);
+    const args = [
+      'advfirewall', 'firewall', 'add', 'rule',
+      'name=ZSystems LAN Server', 'dir=in', 'action=allow',
+      'protocol=TCP', `localport=${port}`, 'profile=private',
+    ];
+    return new Promise((resolve) => {
+      execFile('netsh', args, { timeout: 10000, windowsHide: true }, (error, stdout, stderr) => {
+        if (error) resolve({ ok: false, error: String(stderr || error.message) });
+        else resolve({ ok: true, port, profile: 'private' });
+      });
+    });
   });
 
   ipcMain.handle('get-runtime-config', () => currentConfig);
@@ -768,15 +650,42 @@ app.whenReady().then(async () => {
     'main.js'
   );
   
-  // Load or generate session secrets securely
+  // Load or generate session secrets securely.
+  // Data dir: Z_DATA_DIR override, else portable runtime/data; when the app
+  // is installed under Program Files (not writable), fall back to
+  // ProgramData/ZSystems/data so first run never fails on permissions.
   const fsLib = require('fs');
   const cryptoLib = require('crypto');
-  const dataDir = app.isPackaged ? path.join(path.dirname(process.execPath), 'runtime', 'data') : path.join(process.cwd(), 'portable_data');
+  const resolveWritableDataDir = () => {
+    const candidates = [
+      process.env.Z_DATA_DIR,
+      app.isPackaged ? path.join(path.dirname(process.execPath), 'runtime', 'data') : path.join(process.cwd(), 'portable_data'),
+      process.env.PROGRAMDATA ? path.join(process.env.PROGRAMDATA, 'ZSystems', 'data') : null,
+      path.join(app.getPath('userData'), 'data'),
+    ].filter(Boolean);
+    for (const candidate of candidates) {
+      try {
+        fsLib.mkdirSync(candidate, { recursive: true });
+        const probe = path.join(candidate, '.zs-write-test');
+        fsLib.writeFileSync(probe, 'ok');
+        fsLib.unlinkSync(probe);
+        return candidate;
+      } catch {}
+    }
+    return candidates[candidates.length - 1];
+  };
+  const dataDir = resolveWritableDataDir();
   const secretsPath = path.join(dataDir, 'secrets.json');
   let sessionSecret, csrfSecret, developerMasterPassword;
   try {
     if (fsLib.existsSync(secretsPath)) {
-      const secretsData = JSON.parse(fsLib.readFileSync(secretsPath, 'utf8'));
+      const raw = fsLib.readFileSync(secretsPath, 'utf8');
+      const parsed = JSON.parse(raw);
+      // safeStorage (DPAPI on Windows) encrypted form; legacy plain form is
+      // read once and re-saved encrypted below.
+      const secretsData = parsed && parsed.encrypted && safeStorage.isEncryptionAvailable()
+        ? JSON.parse(safeStorage.decryptString(Buffer.from(parsed.encrypted, 'base64')))
+        : parsed;
       sessionSecret = secretsData.sessionSecret;
       csrfSecret = secretsData.csrfSecret;
       developerMasterPassword = secretsData.developerMasterPassword;
@@ -784,25 +693,36 @@ app.whenReady().then(async () => {
   } catch (err) {
     console.error('Error reading secrets.json', err);
   }
-  // The developer panel unlocks every paid module, and in lan_server mode the backend
-  // listens on 0.0.0.0 — so this must be per-installation, never a constant shipped in
-  // the build. It joins the existing secrets file rather than getting its own mechanism.
+  // The developer panel unlocks every paid module, and in lan_server mode the
+  // backend listens on 0.0.0.0 — per-installation random secret only, never a
+  // fixed fallback shipped in the build.
   if (!sessionSecret || !csrfSecret || !developerMasterPassword) {
     sessionSecret = sessionSecret || cryptoLib.randomBytes(32).toString('hex');
     csrfSecret = csrfSecret || cryptoLib.randomBytes(32).toString('hex');
-    developerMasterPassword = developerMasterPassword || 'infoadmin';
-    try {
-      if (!fsLib.existsSync(dataDir)) {
-        fsLib.mkdirSync(dataDir, { recursive: true });
-      }
+    developerMasterPassword = developerMasterPassword || cryptoLib.randomBytes(24).toString('hex');
+  }
+  try {
+    fsLib.mkdirSync(dataDir, { recursive: true });
+    const payload = JSON.stringify({ sessionSecret, csrfSecret, developerMasterPassword });
+    if (safeStorage.isEncryptionAvailable()) {
       fsLib.writeFileSync(
         secretsPath,
-        JSON.stringify({ sessionSecret, csrfSecret, developerMasterPassword }),
-        { mode: 0o600 }
+        JSON.stringify({ encrypted: safeStorage.encryptString(payload).toString('base64') }),
+        { mode: 0o600 },
       );
-    } catch (err) {
-      console.error('Error writing secrets.json', err);
+    } else {
+      fsLib.writeFileSync(secretsPath, payload, { mode: 0o600 });
+      if (process.platform === 'win32') {
+        // Fallback when DPAPI is unavailable: ACL the file to the current user.
+        try {
+          execFileSync('icacls', [secretsPath, '/inheritance:r', '/grant:r', `${process.env.USERNAME || ''}:F`], {
+            timeout: 5000, windowsHide: true, stdio: 'ignore',
+          });
+        } catch {}
+      }
     }
+  } catch (err) {
+    console.error('Error writing secrets.json', err);
   }
 
   // Always run migrations on startup to handle manual data folder replacements
@@ -815,6 +735,11 @@ app.whenReady().then(async () => {
   } catch {}
 
   // Provide environment variables for the backend
+  try {
+    const runDir = path.join(dataDir, '..', 'run');
+    fsLib.mkdirSync(runDir, { recursive: true });
+    fsLib.writeFileSync(path.join(runDir, '.backend_port'), String(currentConfig.port || 3001), 'utf8');
+  } catch {}
   const backendEnv = {
     ...process.env,
     ...pgManager.getEnvironmentVariables(),
@@ -837,6 +762,10 @@ app.whenReady().then(async () => {
     ELECTRON_MAIN_PID: String(process.pid),
     SKIP_MIGRATIONS: 'false',
     ELECTRON_RUNTIME_MODE: currentConfig.runtimeMode,
+    NODE_OPTIONS: '--max-old-space-size=512',
+    FRONTEND_DIST_DIR: path.join(__dirname.includes('app.asar') ? __dirname.replace('app.asar', 'app.asar.unpacked') : __dirname, '../dist'),
+    ...(process.env.ACTIVATION_ENFORCED ? { ACTIVATION_ENFORCED: process.env.ACTIVATION_ENFORCED } : {}),
+    ...(process.env.ACTIVATION_PUBLIC_KEY ? { ACTIVATION_PUBLIC_KEY: process.env.ACTIVATION_PUBLIC_KEY } : {}),
     DEVELOPER_MASTER_PASSWORD: developerMasterPassword,
   };
 
@@ -869,7 +798,10 @@ app.whenReady().then(async () => {
 
   let lastBackendError = '';
 
-  if (currentConfig.runtimeMode !== 'lan_client' && currentConfig.runtimeMode !== 'invalid') {
+  // Backend watchdog: a runtime crash restarts the backend up to 3 times in
+  // 5 minutes with backoff and a banner; startup failures still show the dialog.
+  const backendRestartTimes = [];
+  const startBackend = () => {
     backendProcess = fork(backendPath, [], {
       env: backendEnv,
       stdio: 'pipe'
@@ -932,9 +864,22 @@ app.whenReady().then(async () => {
         isForceClosing = true;
         app.quit();
       } else if (code !== 0 && !isQuitting) {
-        backendStartupFailed = true;
         console.error(`[ELECTRON] Backend crashed with code ${code} and signal ${signal}`);
         writeBackendLog(`\n--- Backend crashed with code ${code} (signal=${signal}) ---\n`);
+        const now = Date.now();
+        while (backendRestartTimes.length && now - backendRestartTimes[0] > 5 * 60 * 1000) backendRestartTimes.shift();
+        if (isBackendReady && backendRestartTimes.length < 3) {
+          backendRestartTimes.push(now);
+          const attempt = backendRestartTimes.length;
+          const backoffMs = attempt * 3000;
+          writeBackendLog(`--- Backend watchdog restart ${attempt}/3 in ${backoffMs}ms ---\n`);
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('backend-watchdog', { attempt, maxAttempts: 3, backoffMs });
+          }
+          setTimeout(() => { if (!isQuitting) startBackend(); }, backoffMs);
+          return;
+        }
+        backendStartupFailed = true;
         updateLoadingProgress(100, 'توقف السيرفر الداخلي بشكل غير متوقع', 'error');
         dialog.showErrorBox(
           'فشل تشغيل السيرفر الداخلي',
@@ -945,35 +890,59 @@ app.whenReady().then(async () => {
         );
       }
     });
+  };
+  if (currentConfig.runtimeMode !== 'lan_client' && currentConfig.runtimeMode !== 'invalid') {
+    startBackend();
   }
 
   // Ensure backend shuts down cleanly when Electron closes
+  let cleanShutdownPromise = null;
   const cleanShutdown = () => {
-    if (isQuitting) return;
+    if (cleanShutdownPromise) return cleanShutdownPromise;
     isQuitting = true;
-    try { shutdownThermalSpooler(); } catch {}
-    try {
-      if (sharedChromiumPrintWin && !sharedChromiumPrintWin.isDestroyed()) {
-        sharedChromiumPrintWin.destroy();
-      }
-      sharedChromiumPrintWin = null;
-    } catch {}
-    if (backendProcess && backendProcess.pid && !backendProcess.killed) {
-      try { backendProcess.kill(); } catch (err) {
-        console.error('[ELECTRON] Backend graceful shutdown failed:', err);
-      }
-    }
-    if (currentConfig.runtimeMode !== 'lan_client' && currentConfig.runtimeMode !== 'invalid') {
+    cleanShutdownPromise = (async () => {
+      try { shutdownThermalSpooler(); } catch {}
       try {
-        pgManager.stopServer();
-      } catch (err) {
-        console.error('Failed to stop postgres on quit', err);
+        if (sharedChromiumPrintWin && !sharedChromiumPrintWin.isDestroyed()) {
+          sharedChromiumPrintWin.destroy();
+        }
+        sharedChromiumPrintWin = null;
+      } catch {}
+      if (backendProcess && backendProcess.pid && !backendProcess.killed) {
+        // Ask the backend to run its due safety backup, then exit; only kill
+        // after a bounded wait so Postgres never stops under a live backup.
+        const exited = new Promise((resolve) => backendProcess.once('exit', resolve));
+        try { backendProcess.send({ type: 'zs-shutdown-backup' }); } catch {}
+        const timedOut = await Promise.race([
+          exited.then(() => false),
+          new Promise((resolve) => setTimeout(() => resolve(true), 30000)),
+        ]);
+        if (timedOut && backendProcess && !backendProcess.killed) {
+          try { backendProcess.kill(); } catch (err) {
+            console.error('[ELECTRON] Backend graceful shutdown failed:', err);
+          }
+        }
       }
-    }
+      if (currentConfig.runtimeMode !== 'lan_client' && currentConfig.runtimeMode !== 'invalid') {
+        try {
+          pgManager.stopServer();
+        } catch (err) {
+          console.error('Failed to stop postgres on quit', err);
+        }
+      }
+    })();
+    return cleanShutdownPromise;
   };
 
-  app.on('before-quit', cleanShutdown);
-  app.on('will-quit', cleanShutdown);
+  let quitAfterCleanShutdown = false;
+  app.on('before-quit', (event) => {
+    if (quitAfterCleanShutdown) return;
+    event.preventDefault();
+    cleanShutdown().finally(() => {
+      quitAfterCleanShutdown = true;
+      app.quit();
+    });
+  });
 
   // Handle IPC for LAN Modes
   ipcMain.on('force-close-app', async () => {
@@ -1108,7 +1077,7 @@ app.whenReady().then(async () => {
         if (!sharedChromiumPrintWin || sharedChromiumPrintWin.isDestroyed()) {
           sharedChromiumPrintWin = new BrowserWindow({
             show: false,
-            webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
+            webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, javascript: false }
           });
         }
         sharedChromiumPrintWin.webContents.once('did-fail-load', onFail);
@@ -1132,10 +1101,19 @@ app.whenReady().then(async () => {
       if (deviceName && (deviceName.includes(':') || /^\d+\.\d+\.\d+\.\d+$/.test(deviceName))) {
         try {
           const net = require('net');
-          const [host, port = 9100] = deviceName.split(':');
+          const [host, rawPort] = deviceName.split(':');
+          const port = rawPort === undefined ? 9100 : Number(rawPort);
+          const octets = String(host).split('.').map(Number);
+          const isPrivateLan =
+            octets.length === 4 && octets.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) &&
+            (octets[0] === 10 || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
+             (octets[0] === 192 && octets[1] === 168) || host === '127.0.0.1');
+          if (!isPrivateLan || !Number.isInteger(port) || port < 1 || port > 65535) {
+            return resolve({ ok: false, error: 'Drawer printer must be a LAN address (private IP, port 9100 by default)' });
+          }
           const client = new net.Socket();
           client.setTimeout(2500);
-          client.connect(Number(port), host, () => {
+          client.connect(port, host, () => {
             const kickBytes = Buffer.from([27, 112, 0, 25, 250, 27, 112, 1, 25, 250, 7]);
             client.write(kickBytes, () => {
               client.end();
@@ -1173,8 +1151,9 @@ app.whenReady().then(async () => {
       });
     });
   });
-  ipcMain.handle('switch-to-standalone', () => {
+  ipcMain.handle('switch-to-standalone', async () => {
     runtimeConfigInstance.switchToStandalone();
+    await cleanShutdown();
     app.relaunch();
     app.exit();
   });
@@ -1189,13 +1168,15 @@ app.whenReady().then(async () => {
     }
   });
 
-  ipcMain.handle('switch-to-lan-server', () => {
+  ipcMain.handle('switch-to-lan-server', async () => {
     runtimeConfigInstance.switchToLanServer();
+    await cleanShutdown();
     app.relaunch();
     app.exit();
   });
-  ipcMain.handle('switch-to-lan-client', (e, { serverUrl, port }) => {
+  ipcMain.handle('switch-to-lan-client', async (e, { serverUrl, port }) => {
     runtimeConfigInstance.switchToLanClient(serverUrl, port);
+    await cleanShutdown();
     app.relaunch();
     app.exit();
   });

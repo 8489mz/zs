@@ -129,7 +129,14 @@
           "!data",
           "!data/**",
           "!logs",
-          "!logs/**"
+          "!logs/**",
+          "!postgres/pgAdmin/**",
+          "!postgres/doc/**",
+          "!postgres/include/**",
+          "!postgres/StackBuilder/**",
+          "!postgres/symbols/**",
+          "!**/*.pdb",
+          "!**/*.map"
         ]
       },
       {
@@ -155,11 +162,24 @@
     ],
     "files": [
       "dist/**/*",
-      "electron/**/*"
+      "electron/**/*",
+      "!electron/**/*.map",
+      "!electron/**/*.d.ts",
+      "!electron/backend/test-*.js",
+      "!electron/backend/pglite.data"
     ],
     "win": {
       "target": "dir",
-      "icon": "public/logo_cropped.png"
+      "icon": "public/logo_cropped.png",
+      "signingHashAlgorithms": [
+        "sha256"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
     }
   }
 }

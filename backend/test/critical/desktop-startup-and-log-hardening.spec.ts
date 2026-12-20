@@ -31,6 +31,7 @@ async function testAutoBackupInternalActorAndMissingDrive(): Promise<void> {
         },
         orderBy: () => ({
           executeTakeFirst: async () => ({ id: 1, username: 'admin', role: 'admin' }),
+          execute: async () => [{ id: 1, username: 'admin', role: 'admin' }],
         }),
       }),
     }),

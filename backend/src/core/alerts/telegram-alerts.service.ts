@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { isCloudOnlySchedulerEligible } from '../../config/scheduler-eligibility';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Kysely, sql } from '../../database/kysely';
 import { Database } from '../../database/database.types';
@@ -94,6 +95,8 @@ export class TelegramAlertsService {
     customToken?: string,
     customChatId?: string,
   ): Promise<{ ok: boolean; message?: string }> {
+    if (!isCloudOnlySchedulerEligible('telegram-alerts'))
+      return { ok: false, message: 'Telegram alerts are disabled in desktop mode' };
     const token = customToken || process.env.TELEGRAM_BOT_TOKEN;
     const chatId = customChatId || process.env.TELEGRAM_CHAT_ID;
 

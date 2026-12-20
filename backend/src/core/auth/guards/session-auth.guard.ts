@@ -106,7 +106,9 @@ export class SessionAuthGuard implements CanActivate {
     clearKnownAuthCookies(response, {
       sessionCookieName: this.configService.get<string>('SESSION_COOKIE_NAME')?.trim() || 'session_id',
       csrfCookieName: this.configService.get<string>('SESSION_CSRF_COOKIE_NAME')?.trim() || 'csrf_token',
-      sameSite: this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax',
+      sameSite: isLoopback
+        ? 'lax'
+        : (this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax'),
       secure: isLoopback ? false : this.configService.get<boolean>('SESSION_COOKIE_SECURE') === true,
       domain: isLoopback ? undefined : this.configService.get<string>('SESSION_COOKIE_DOMAIN')?.trim() || undefined,
     });

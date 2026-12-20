@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { isCloudOnlySchedulerEligible } from '../../../config/scheduler-eligibility';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
@@ -89,6 +90,7 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
   }
 
   onModuleInit(): void {
+    if (!isCloudOnlySchedulerEligible('owner-alert-scheduler')) return; // desktop: cloud-only scheduler stays off
     if (!this.isSchedulerEnabled()) return;
     this.logger.log(
       `Starting Owner Radar staggered scheduler (interval: ${POLL_INTERVAL_MS / 1000}s, batch: ${DEFAULT_BATCH_LIMIT})...`,

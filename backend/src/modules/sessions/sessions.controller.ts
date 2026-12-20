@@ -94,7 +94,9 @@ export class SessionsController {
 
     return {
       httpOnly: true,
-      sameSite: this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax',
+      sameSite: isLoopback
+        ? 'lax'
+        : (this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax'),
       secure,
       expires: expiresAt,
       path: '/',
@@ -112,7 +114,9 @@ export class SessionsController {
 
     return {
       httpOnly: false,
-      sameSite: this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax',
+      sameSite: isLoopback
+        ? 'lax'
+        : (this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax'),
       secure,
       expires: expiresAt,
       path: '/',
@@ -157,7 +161,9 @@ export class SessionsController {
     clearKnownAuthCookies(res, {
       sessionCookieName: this.getSessionCookieName(),
       csrfCookieName: this.getCsrfCookieName(),
-      sameSite: this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax',
+      sameSite: isLoopback
+        ? 'lax'
+        : (this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax'),
       secure: isLoopback ? false : this.configService.get<boolean>('SESSION_COOKIE_SECURE') === true,
       domain: isLoopback ? undefined : this.sharedCookieDomain(req),
     });
@@ -344,11 +350,17 @@ export class SessionsController {
     }
 
     this.clearAuthCookies(res, req);
+    const isLoopback = isLocalAuthCookieHost(
+      this.configService.get('APP_MODE') || process.env.APP_MODE,
+      req.headers['x-forwarded-host'] || req.headers.host,
+    );
     // A stale impersonation return cookie must not survive logout.
     for (const path of ['/api/saas-admin', '/api/v1/saas-admin']) {
       res.clearCookie(IMPERSONATION_RETURN_COOKIE, {
         httpOnly: true,
-        sameSite: this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax',
+        sameSite: isLoopback
+          ? 'lax'
+          : (this.configService.get<'lax' | 'strict' | 'none'>('SESSION_COOKIE_SAME_SITE') ?? 'lax'),
         secure: this.configService.get<boolean>('SESSION_COOKIE_SECURE') === true,
         path,
       });

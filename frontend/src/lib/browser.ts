@@ -10,6 +10,7 @@ import {
   type BridgePrinterRole,
 } from '@/lib/printer-preferences';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
+import { enqueueReprint } from '@/lib/pos-printing/reprint-queue';
 import type { AppSettings } from '@/types/domain';
 
 export function escapeHtml(value: unknown) {
@@ -691,13 +692,26 @@ export function printHtmlDocument(titleOrBody: string, bodyOrTitle: string, opti
     )
       .then((res: any) => {
         if (res && res.ok === false) {
-          console.warn('Silent Electron print reported failure, falling back to print dialog:', res.error);
-          printViaDialog();
+          // Failure path only: queue for reprint + toast, never a modal dialog.
+          console.warn('Silent Electron print reported failure, queued for reprint:', res.error);
+          enqueueReprint(title || 'document', async () => {
+            const retryRes: any = await (window as any).electronPrinter.printHtmlSilent({ html, deviceName: effectiveElectronDeviceName, pageSize, receiptWidthMm: effectiveReceiptWidthMm, pageSizeMm, orientation });
+            return Boolean(retryRes?.ok);
+          });
+          void import('@/shared/components/system-alert').then(({ toast }) =>
+            toast.error('فشلت الطباعة وتمت إضافة المستند لقائمة إعادة الطباعة'),
+          ).catch(() => undefined);
         }
       })
       .catch((err: any) => {
-        console.error('Silent print failed:', err);
-        printViaDialog();
+        console.error('Silent print failed, queued for reprint:', err);
+        enqueueReprint(title || 'document', async () => {
+          const retryRes: any = await (window as any).electronPrinter.printHtmlSilent({ html, deviceName: effectiveElectronDeviceName, pageSize, receiptWidthMm: effectiveReceiptWidthMm, pageSizeMm, orientation });
+          return Boolean(retryRes?.ok);
+        });
+        void import('@/shared/components/system-alert').then(({ toast }) =>
+          toast.error('فشلت الطباعة وتمت إضافة المستند لقائمة إعادة الطباعة'),
+        ).catch(() => undefined);
       });
     return;
   }

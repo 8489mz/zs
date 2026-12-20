@@ -43,19 +43,22 @@ Write-Host "6. Aligning APK with zipalign..."
 & "$BUILD_TOOLS\zipalign.exe" -v -f 4 "$APP_DIR\bin\app.unaligned.apk" "$APP_DIR\bin\app.aligned.apk"
 
 Write-Host "7. Signing APK..."
+if (-not $env:ZS_ANDROID_KEYSTORE_PASSWORD -or -not $env:ZS_ANDROID_KEY_PASSWORD) {
+    throw "Set ZS_ANDROID_KEYSTORE_PASSWORD and ZS_ANDROID_KEY_PASSWORD environment variables before signing (keystore is kept, password is never hardcoded)"
+}
 $KEYSTORE = "$APP_DIR\release.keystore"
 if (-not (Test-Path $KEYSTORE)) {
     & "$JAVA_HOME\bin\keytool.exe" -genkeypair -v `
         -keystore $KEYSTORE -alias zsystems `
         -keyalg RSA -keysize 2048 -validity 10000 `
-        -storepass zsystems123 -keypass zsystems123 `
+        -storepass $env:ZS_ANDROID_KEYSTORE_PASSWORD -keypass $env:ZS_ANDROID_KEY_PASSWORD `
         -dname "CN=Z-Systems, OU=ERP, O=ZSystems, L=Cairo, C=EG"
 }
 
 & "$JAVA_HOME\bin\java.exe" -jar "$BUILD_TOOLS\lib\apksigner.jar" sign `
     --ks $KEYSTORE `
-    --ks-pass pass:zsystems123 `
-    --key-pass pass:zsystems123 `
+    --ks-pass env:ZS_ANDROID_KEYSTORE_PASSWORD `
+    --key-pass env:ZS_ANDROID_KEY_PASSWORD `
     --out "d:\zn\zf.apk" `
     "$APP_DIR\bin\app.aligned.apk"
 
