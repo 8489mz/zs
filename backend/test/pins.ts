@@ -32,5 +32,5 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * tail (last) migration name equal these literals. Adding a migration
  * = bump both here in the same package.
  */
-export const MIGRATION_COUNT = 470;
-export const MIGRATION_TAIL = '2040000000371_core_pack6_sequences_immutability_scale';
+export const MIGRATION_COUNT = 471;
+export const MIGRATION_TAIL = '2040000000372_tenant_reset_delete_bypass';
