@@ -10,6 +10,7 @@ import { AppError } from '../../../common/errors/app-error';
 import type { AccountingIntegrityPort } from '../../../common/utils/accounting-integrity.port';
 import { resolveTenantPackage } from '../../../core/tenant-transfer/backup-bundle';
 import {
+  exportTenantPackage,
   importTenantPackage,
   previewTenantPackage,
   TenantPackageError,
@@ -18,7 +19,6 @@ import {
   type TransferStrategy,
 } from '../../../core/tenant-transfer/tenant-package';
 import { writeTenantSnapshot } from './tenant-snapshot.helper';
-import { exportTenantPackage } from '../../../core/tenant-transfer/tenant-package';
 import type {
   SaasImportExistingTenantPackageDto,
   SaasImportNewTenantPackageDto,
