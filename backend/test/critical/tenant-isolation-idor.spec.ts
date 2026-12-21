@@ -237,9 +237,9 @@ async function main(): Promise<void> {
     CREATE TABLE manufacturing_work_orders (id bigint PRIMARY KEY, tenant_id text NOT NULL DEFAULT '', account_id text);
     CREATE TABLE manufacturing_wo_consumptions (tenant_id text, id bigint PRIMARY KEY, work_order_id bigint);
     INSERT INTO manufacturing_boms VALUES (1,'t-a'),(2,'');
-    INSERT INTO manufacturing_bom_lines VALUES (1,1),(2,2),(3,999);
+    INSERT INTO manufacturing_bom_lines (tenant_id, id, bom_id) VALUES (NULL,1,1),(NULL,2,2),(NULL,3,999);
     INSERT INTO manufacturing_work_orders VALUES (1,'t-a','t-a');
-    INSERT INTO manufacturing_wo_consumptions VALUES (1,1);
+    INSERT INTO manufacturing_wo_consumptions (tenant_id, id, work_order_id) VALUES (NULL,1,1);
     CREATE TABLE accounting_fiscal_years (
       id bigserial PRIMARY KEY, tenant_id text NOT NULL, name text,
       start_date date NOT NULL, end_date date NOT NULL, status varchar NOT NULL DEFAULT 'open'
