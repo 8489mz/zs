@@ -113,8 +113,9 @@ export class SettingsDemoDataService {
     password: string,
     platformActor: AuthContext,
     skipPasswordCheck = false,
+    slugConfirmation?: string,
   ): Promise<{ ok: boolean; message: string }> {
-    return this.tenant.wipeTenantData(tenantId, password, platformActor, skipPasswordCheck);
+    return this.tenant.wipeTenantData(tenantId, password, platformActor, skipPasswordCheck, slugConfirmation);
   }
   async seedTenantDemoData(
     tenantId: string,

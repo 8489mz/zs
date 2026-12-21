@@ -17,7 +17,13 @@ export class DeleteTenantDto {
   @IsString()
   @IsNotEmpty()
   superAdminPassword!: string;
+
+  @IsOptional()
+  @IsString()
+  slugConfirmation?: string;
 }
+
+export class ArchiveTenantDto extends DeleteTenantDto {}
 
 export class ExitImpersonationDto {
   // No fields by design: exit reads the HttpOnly return cookie only.
@@ -45,4 +51,8 @@ export class WipeTenantDataDto {
   @IsString()
   @IsNotEmpty()
   superAdminPassword!: string;
+
+  @IsOptional()
+  @IsString()
+  slugConfirmation?: string;
 }

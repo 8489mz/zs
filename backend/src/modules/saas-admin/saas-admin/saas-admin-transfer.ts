@@ -17,6 +17,8 @@ import {
   type PreviewReport,
   type TransferStrategy,
 } from '../../../core/tenant-transfer/tenant-package';
+import { writeTenantSnapshot } from './tenant-snapshot.helper';
+import { exportTenantPackage } from '../../../core/tenant-transfer/tenant-package';
 import type {
   SaasImportExistingTenantPackageDto,
   SaasImportNewTenantPackageDto,
@@ -113,6 +115,32 @@ export class SaasAdminTransfer {
     private readonly bound: SaasAdminTransferBoundDeps,
     private readonly accountingIntegrity?: AccountingIntegrityPort,
   ) {}
+
+  async exportTenantPackageForAdmin(
+    targetTenantId: string,
+    auth: AuthContext,
+  ): Promise<{ buffer: Buffer; fileName: string }> {
+    this.bound.assertPlatformAccess(auth);
+    const cleanId = String(targetTenantId || '').trim();
+    this.bound.assertNotPlatformTenantTarget(cleanId);
+    const tenant = await this.db
+      .selectFrom('tenants')
+      .select(['id', 'slug'])
+      .where('id', '=', cleanId)
+      .executeTakeFirst();
+    if (!tenant) throw new NotFoundException('المنشأة المستهدفة غير موجودة.');
+    const { buffer } = await exportTenantPackage(this.db as unknown as Kysely<any>, tenant.id, {
+      source: 'cloud:saas-admin:export',
+      allocateOfflineBlock: false,
+    });
+    const day = new Date().toISOString().slice(0, 10);
+    await this.audit
+      .log('تصدير نسخة احتياطية لمشترك', `تم تصدير حزمة ${tenant.slug} (${tenant.id}) بواسطة السوبر أدمن`, auth, {
+        targetTenantId: tenant.id,
+      })
+      .catch(() => undefined);
+    return { buffer, fileName: `ZERP-tenant-${tenant.slug}-${day}.zsbak` };
+  }
 
   async previewPackage(
     file: Buffer,
@@ -312,6 +340,7 @@ export class SaasAdminTransfer {
     if (!tenant) throw new NotFoundException('المنشأة المستهدفة غير موجودة.');
 
     const packageBuffer = unwrapPackage(file, { passphrase: dto.passphrase, pick: dto.pick });
+    const snapshot = await writeTenantSnapshot(this.db, tenant, 'before-import');
     try {
       const report = await importTenantPackage(this.db as unknown as Kysely<any>, packageBuffer, {
         tenantId: tenant.id,
@@ -331,13 +360,13 @@ export class SaasAdminTransfer {
       await this.audit
         .log(
           'استيراد حزمة بيانات لمنشأة قائمة (.zsbak)',
-          `تم استيراد ${report.rows} سجل للمنشأة ${tenant.slug} (${tenant.id}) بواسطة السوبر أدمن (استراتيجية: ${report.strategyUsed})`,
+          `تم استيراد ${report.rows} سجل للمنشأة ${tenant.slug} (${tenant.id}) بواسطة السوبر أدمن (استراتيجية: ${report.strategyUsed})؛ لقطة قبل الاستيراد: ${snapshot.fileName}`,
           auth,
           { targetTenantId: tenant.id },
         )
         .catch(() => undefined);
 
-      return { ok: true, tenantId: tenant.id, report };
+      return { ok: true, tenantId: tenant.id, report, snapshotFile: snapshot.fileName };
     } catch (error) {
       rethrowMapped(error);
     }

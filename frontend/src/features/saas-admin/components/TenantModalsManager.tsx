@@ -9,7 +9,7 @@ import { TenantDetailsModal } from './TenantDetailsModal';
 import { UpdateTenantPlanModal } from './UpdateTenantPlanModal';
 import { TenantSubscriptionsModal } from './TenantSubscriptionsModal';
 import { TenantWelcomeShareModal } from './TenantWelcomeShareModal';
-import { TenantActionHubModal } from './TenantActionHubModal';
+import { TenantActionHubModal, TENANT_SUSPEND_REASONS } from './TenantActionHubModal';
 import { EditTenantSlugModal } from './EditTenantSlugModal';
 import { SeedTenantDemoModal } from './SeedTenantDemoModal';
 import { WipeTenantDataModal } from './WipeTenantDataModal';
@@ -247,17 +247,22 @@ export const TenantModalsManager: React.FC<TenantModalsManagerProps> = ({ vm }) 
             vm.setActionHubTenant(null);
             vm.tenantActionMutation.mutate({ action: 'unlockOwner', tenantId: id });
           }}
-          onSuspend={async (id) => {
+          onSuspend={async (id, reason) => {
             vm.setActionHubTenant(null);
+            // systemConfirm has no select input, so the reason is chosen in
+            // the action hub and only echoed here before it is sent to the API.
+            const reasonLabel = reason
+              ? TENANT_SUSPEND_REASONS.find((item) => item.value === reason)?.label
+              : undefined;
             const confirmed = await systemConfirm({
               title: t('saas_admin.tenant_modals_manager.s3', "إيقاف النسخة مؤقتاً"),
-              message: t('saas_admin.tenant_modals_manager.s4', "هل تريد إيقاف هذه النسخة مؤقتاً؟ لن يتمكن المستخدمون من الدخول حتى إعادة التفعيل."),
+              message: `${t('saas_admin.tenant_modals_manager.s4', "هل تريد إيقاف هذه النسخة مؤقتاً؟ لن يتمكن المستخدمون من الدخول حتى إعادة التفعيل.")}${reasonLabel ? ` ${t('saas_admin.tenant_modals_manager.suspend_reason_prefix', "سبب الإيقاف:")} ${reasonLabel}.` : ''}`,
               variant: 'warning',
               confirmText: t('saas_admin.tenant_modals_manager.s5', "إيقاف مؤقت"),
               cancelText: t('saas_admin.tenant_modals_manager.s6', "تراجع"),
             });
             if (confirmed) {
-              vm.tenantActionMutation.mutate({ action: 'suspend', tenantId: id });
+              vm.tenantActionMutation.mutate({ action: 'suspend', tenantId: id, reason });
             }
           }}
           onExpire={(id) => {
@@ -271,6 +276,14 @@ export const TenantModalsManager: React.FC<TenantModalsManagerProps> = ({ vm }) 
           onDelete={(r) => {
             vm.setActionHubTenant(null);
             vm.setDeleteTenant(r);
+          }}
+          onArchive={(r) => {
+            vm.setActionHubTenant(null);
+            vm.setDeleteTenant(r);
+          }}
+          onExportPackage={(r) => {
+            vm.setActionHubTenant(null);
+            vm.exportPackageMutation.mutate(r);
           }}
           onSeedDemo={(r) => {
             vm.setActionHubTenant(null);

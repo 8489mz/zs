@@ -40,6 +40,7 @@ import { SaasAdminService } from './saas-admin.service';
 import { resolveClientIp } from '../../common/middleware/storefront-public-rate-limit.middleware';
 import { IMPERSONATION_RETURN_COOKIE } from '../../core/auth/utils/auth-cookie-cleanup';
 import {
+  ArchiveTenantDto,
   DeleteTenantDto,
   ExitImpersonationDto,
   SeedTenantDemoDto,
@@ -185,9 +186,28 @@ export class SaasAdminController {
     return this.service.resetOwnerPassword(id, body, req.authContext!);
   }
 
+  @Post('tenants/:id/archive')
+  archiveTenant(@Param('id') id: string, @Body() body: ArchiveTenantDto, @Req() req: RequestWithAuth) {
+    return this.service.archiveTenant(id, body, req.authContext!);
+  }
+
+  // Legacy route kept for old clients: it archives, never purges.
   @Post('tenants/:id/delete')
   deleteTenant(@Param('id') id: string, @Body() body: DeleteTenantDto, @Req() req: RequestWithAuth) {
-    return this.service.deleteTenant(id, body?.superAdminPassword || '', req.authContext!);
+    return this.service.archiveTenant(id, body, req.authContext!);
+  }
+
+  @Get('tenants/:id/export-package')
+  async exportTenantPackage(
+    @Param('id') id: string,
+    @Req() req: RequestWithAuth,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { buffer, fileName } = await this.service.exportTenantPackage(id, req.authContext!);
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Content-Length', String(buffer.length));
+    return buffer;
   }
 
   @Post('tenants/:id/plan')
@@ -265,6 +285,6 @@ export class SaasAdminController {
 
   @Post('tenants/:id/wipe-data')
   wipeTenantData(@Param('id') id: string, @Body() body: WipeTenantDataDto, @Req() req: RequestWithAuth) {
-    return this.service.wipeTenantData(id, body?.superAdminPassword || '', req.authContext!);
+    return this.service.wipeTenantData(id, body?.superAdminPassword || '', req.authContext!, body?.slugConfirmation);
   }
 }

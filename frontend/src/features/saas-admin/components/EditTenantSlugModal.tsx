@@ -41,9 +41,12 @@ export function EditTenantSlugModal({ tenant, onClose, onSuccess }: EditTenantSl
 
   if (!tenant) return null;
 
+  // An active tenant's slug is locked: changing it would break every live
+  // store/login link the customer already shared.
+  const isActiveTenant = tenant.status === 'active';
   const currentSlug = tenant.slug || '';
   const cleanInput = newSlug.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-  const hasChanged = cleanInput !== currentSlug && cleanInput.length >= 3;
+  const hasChanged = !isActiveTenant && cleanInput !== currentSlug && cleanInput.length >= 3;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,6 +82,13 @@ export function EditTenantSlugModal({ tenant, onClose, onSuccess }: EditTenantSl
           </div>
         )}
 
+        {isActiveTenant && (
+          <div className="p-3 bg-rose-50 text-rose-800 text-xs rounded-xl border border-rose-200 leading-relaxed">
+            <strong>{t('saas_admin.edit_tenant_slug_modal.active_locked_title', 'المعرّف مقفل:')}</strong>{' '}
+            {t('saas_admin.edit_tenant_slug_modal.active_locked', 'لا يمكن تغيير معرّف نسخة مفعلة وتعمل فعلياً، لأن تغييره يكسر روابط المتجر والدخول التي يستخدمها العميل وزبائنه الآن. أوقف النسخة مؤقتاً أولاً إذا كان التغيير ضرورياً.')}
+          </div>
+        )}
+
         <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2 text-sm">
           <div className="flex items-center justify-between">
             <span className="text-slate-500 font-medium">{t('saas_admin.edit_tenant_slug_modal.s4', "المعرّف الحالي:")}</span>
@@ -104,6 +114,7 @@ export function EditTenantSlugModal({ tenant, onClose, onSuccess }: EditTenantSl
                 setError('');
               }}
               placeholder={t('saas_admin.edit_tenant_slug_modal.s8', "مثال: al-mohandes")}
+              disabled={isActiveTenant}
               className="w-full text-left font-mono font-bold tracking-wide rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-600 focus:outline-none focus:ring-1 focus:ring-indigo-600"
               dir="ltr"
               autoFocus
@@ -121,7 +132,7 @@ export function EditTenantSlugModal({ tenant, onClose, onSuccess }: EditTenantSl
         )}
 
         <div className="p-3 bg-amber-50 text-amber-800 text-xs rounded-xl border border-amber-200 leading-relaxed">
-          <strong>{t('saas_admin.edit_tenant_slug_modal.s10', "تنبيه:")}</strong> {t('saas_admin.edit_tenant_slug_modal.s11', "تغيير المعرّف سيؤدي إلى تغيير رابط المتجر الإلكتروني للعميل فوراً. أي روابط قديمة أرسلها العميل لزبائنه ستحتاج إلى التحديث للرابط الجديد.")}
+          <strong>{t('saas_admin.edit_tenant_slug_modal.s10', "تنبيه:")}</strong> {t('saas_admin.edit_tenant_slug_modal.links_break_warning', "تغيير المعرّف يكسر الروابط القديمة فوراً: رابط المتجر الإلكتروني، وروابط الدخول، وأي رابط أرسله العميل لزبائنه سيتوقف عن العمل ولن يصل للنسخة بعد التغيير.")}
         </div>
 
         <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">

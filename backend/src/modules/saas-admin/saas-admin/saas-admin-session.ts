@@ -282,10 +282,10 @@ export class SaasAdminSession {
     return this.demoDataService.seedTenantDemoData(tenant.id, body, auth);
   }
 
-  async wipeTenantData(tenantId: string, superAdminPassword: string, auth: AuthContext) {
+  async wipeTenantData(tenantId: string, superAdminPassword: string, auth: AuthContext, slugConfirmation?: string) {
     this.assertPlatformAccess(auth);
     const tenant = await this.getTenantForMutation(tenantId);
     this.assertNotPlatformTenantTarget(tenant.id);
-    return this.demoDataService.wipeTenantData(tenant.id, superAdminPassword, auth);
+    return this.demoDataService.wipeTenantData(tenant.id, superAdminPassword, auth, false, slugConfirmation);
   }
 }

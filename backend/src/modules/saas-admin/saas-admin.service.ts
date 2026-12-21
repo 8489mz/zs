@@ -388,6 +388,14 @@ export class SaasAdminService {
     return this.lifecycle.deleteTenant(id, superAdminPasswordOrAuth, maybeAuth);
   }
 
+  async archiveTenant(id: string, body: { superAdminPassword?: string; slugConfirmation?: string }, auth: AuthContext) {
+    return this.lifecycle.archiveTenant(id, body, auth);
+  }
+
+  async exportTenantPackage(id: string, auth: AuthContext) {
+    return this.transfer.exportTenantPackageForAdmin(id, auth);
+  }
+
   async updateTenantPlan(
     id: string,
     dto: {
@@ -491,8 +499,8 @@ export class SaasAdminService {
     return this.session.seedTenantDemo(tenantId, body, auth);
   }
 
-  async wipeTenantData(tenantId: string, superAdminPassword: string, auth: AuthContext) {
-    return this.session.wipeTenantData(tenantId, superAdminPassword, auth);
+  async wipeTenantData(tenantId: string, superAdminPassword: string, auth: AuthContext, slugConfirmation?: string) {
+    return this.session.wipeTenantData(tenantId, superAdminPassword, auth, slugConfirmation);
   }
 
   async previewTenantPackage(file: Buffer, dto: SaasPreviewPackageDto, auth: AuthContext) {

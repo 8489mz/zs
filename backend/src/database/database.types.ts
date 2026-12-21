@@ -124,6 +124,9 @@ export interface TenantTable {
   plan_id: string | null;
   custom_domain: string | null;
   extra_features: any; // JSONB
+  archived_at: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
+  archive_purge_after: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
+  archive_backup_file: string | null;
   created_at: ColumnType<Date, string | undefined, never>;
   updated_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;
 }

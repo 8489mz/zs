@@ -207,3 +207,11 @@
 - Suspend/expire delete sessions and invalidate tenant caches; tenant deletion cleans manufacturing child rows and disk purchase attachments post-commit; trial SMTP-failure cleanup removes accounting foundation rows atomically.
 - Transfer manifests cannot grant plan/extra features without explicit super-admin/activation opt-in.
 - Evidence: `saas-entitlement-coverage.spec.ts`, `tenant-quota-concurrency.spec.ts`, `tenant-lifecycle-cleanup.spec.ts` (targeted run 2026-12-19, all passed; integrator owns commit/CI).
+
+## Tenant action safety redesign (2026-12-21)
+
+- Hub grouped: subscription/billing (merged renew/plan/payment, payments & receipts, trial extension only for trial tenants), account/support (details, reset password + WhatsApp beside it, suspend/reactivate with reason, unlock only when locked, export .zsbak), collapsed red danger zone (demo seed trial-empty only, import replacement, slug, factory reset, archive).
+- Archive replaces immediate delete in UI and on the legacy delete route: super-admin password + exact slug, mandatory .zsbak snapshot first, tenant suspended, sessions killed, 30-day retention (migration 0373 `archived_at`/`archive_purge_after`/`archive_backup_file`); purge engine refuses before retention expires. Limitation: final purge after retention is server/CLI only, no UI button by design.
+- Backend locks: factory reset refused on active tenants + slug confirmation; demo seed trial-only and refused with real sales/journals; slug edit locked on active tenants; import over existing tenant writes mandatory pre-import snapshot; reset password forces change at first login.
+- Implementation: `saas-admin-lifecycle.ts` (archive), `tenant-snapshot.helper.ts`, `saas-admin-transfer.ts` (export/import snapshot), `settings-demo-data-tenant.ts` (demo/factory locks), `saas-admin-plan-mutations.ts` (slug lock), routes `POST tenants/:id/archive`, `GET tenants/:id/export-package`.
+- Evidence: `backend/test/critical/saas-tenant-action-safety.spec.ts` (wired in critical-specs.json + serial tail), backend tsc clean 2026-12-21; commit/CI recorded by integrator.

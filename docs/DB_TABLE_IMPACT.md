@@ -286,6 +286,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
 | `modules/settings` | `backend/src/modules/settings/services/demo-data/settings-demo-data-status.ts` | 1 | select |
+| `modules/settings` | `backend/src/modules/settings/services/demo-data/settings-demo-data-tenant.ts` | 1 | select |
 
 ## `cashier_shifts`
 
@@ -454,6 +455,12 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/settings` | `backend/src/modules/settings/settings/settings-save.ts` | 1 | select |
 | `modules/storefront` | `backend/src/modules/storefront/services/marketplace-sync-settlements.service.ts` | 1 | select |
 | `modules/treasury` | `backend/src/modules/treasury/treasury.service.ts` | 2 | raw-sql |
+
+### Admin / Demo-Wipe Readers
+
+| Owner | File | Sites | Ops |
+| --- | --- | ---: | --- |
+| `modules/settings` | `backend/src/modules/settings/services/demo-data/settings-demo-data-tenant.ts` | 1 | select |
 
 ## `journal_entry_lines`
 

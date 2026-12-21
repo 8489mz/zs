@@ -38,17 +38,20 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
   const isSlugMatched = slugConfirmation.trim().toLowerCase() === targetSlug;
   const isFormValid = isSlugMatched && password.trim().length > 0;
 
-  const deleteMutation = useMutation({
-    mutationFn: () => saasAdminApi.deleteTenant(tenant.id, {
+  // Archive (not hard delete): tenant is disabled immediately and its data
+  // is retained for 30 days before permanent removal.
+  const archiveMutation = useMutation({
+    mutationFn: () => saasAdminApi.archiveTenant(tenant.id, {
       superAdminPassword: password.trim(),
+      slugConfirmation: slugConfirmation.trim(),
     }),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['saas-admin-tenants'] });
-      onSuccess(res.message || t('saas_admin.delete_tenant_modal.success_msg', 'تم حذف النسخة وجميع بياناتها وسجلاتها نهائياً بنجاح!'));
+      onSuccess(res.message || t('saas_admin.delete_tenant_modal.archive_success_msg', 'تمت أرشفة النسخة وتعطيلها. سيتم الاحتفاظ ببياناتها 30 يوماً قبل الحذف النهائي.'));
       onClose();
     },
     onError: (err) => {
-      setErrorMessage(getFriendlyApiErrorMessage(err, t('saas_admin.delete_tenant_modal.error_msg', 'فشل حذف النسخة. تأكد من صحة كلمة مرور السوبر أدمن.')));
+      setErrorMessage(getFriendlyApiErrorMessage(err, t('saas_admin.delete_tenant_modal.archive_error_msg', 'فشلت أرشفة النسخة. تأكد من معرّف النسخة وكلمة مرور السوبر أدمن.')));
     },
   });
 
@@ -56,8 +59,8 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
     <StandardDialog
       open={true}
       onClose={onClose}
-      title={t('saas_admin.delete_tenant_modal.title', "حذف النسخة نهائياً")}
-      subtitle={t('saas_admin.delete_tenant_modal.subtitle', "إجراء أمني فائق الحساسية لإسقاط نسخة المشترك وقواعد بياناتها")}
+      title={t('saas_admin.delete_tenant_modal.archive_title', "أرشفة النسخة")}
+      subtitle={t('saas_admin.delete_tenant_modal.archive_subtitle', "تعطيل نسخة المشترك فوراً مع الاحتفاظ ببياناتها 30 يوماً قبل الحذف النهائي")}
       width="min(580px, 95vw)"
       minHeight="auto"
       bodyStyle={{
@@ -74,7 +77,7 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
             type="button"
             variant="secondary"
             onClick={onClose}
-            disabled={deleteMutation.isPending}
+            disabled={archiveMutation.isPending}
             style={{ minWidth: '85px', height: '36px' }}
           >
             {t('common.cancel', "تراجع")}
@@ -82,18 +85,18 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
 
           <button
             type="button"
-            onClick={() => deleteMutation.mutate()}
-            disabled={deleteMutation.isPending || !isFormValid}
+            onClick={() => archiveMutation.mutate()}
+            disabled={archiveMutation.isPending || !isFormValid}
             style={{
               height: '36px',
               padding: '0 18px',
               borderRadius: '7px',
               border: 'none',
-              background: isFormValid && !deleteMutation.isPending ? '#dc2626' : '#94a3b8',
+              background: isFormValid && !archiveMutation.isPending ? '#dc2626' : '#94a3b8',
               color: '#ffffff',
               fontSize: '12.5px',
               fontWeight: 800,
-              cursor: isFormValid && !deleteMutation.isPending ? 'pointer' : 'not-allowed',
+              cursor: isFormValid && !archiveMutation.isPending ? 'pointer' : 'not-allowed',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
@@ -102,9 +105,9 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
           >
             <LockIcon size={14} />
             <span>
-              {deleteMutation.isPending
-                ? t('saas_admin.delete_tenant_modal.deleting', "جاري الحذف النهائي وقواعد البيانات...")
-                : t('saas_admin.delete_tenant_modal.confirm_btn', "تأكيد الحذف النهائي وإسقاط النسخة")}
+              {archiveMutation.isPending
+                ? t('saas_admin.delete_tenant_modal.archiving', "جاري أرشفة النسخة...")
+                : t('saas_admin.delete_tenant_modal.archive_confirm_btn', "تأكيد أرشفة النسخة")}
             </span>
           </button>
         </div>
@@ -146,10 +149,10 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
       }}>
         <div style={{ fontSize: '13px', color: '#9f1239', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
           <AlertTriangleIcon size={16} />
-          <span>{t('saas_admin.delete_tenant_modal.warning_title', "تحذير أمني صارم: هذا الإجراء لا يمكن التراجع عنه مطلقاً!")}</span>
+          <span>{t('saas_admin.delete_tenant_modal.archive_warning_title', "تحذير: سيتم تعطيل النسخة فوراً ولن يتمكن المستخدمون من الدخول")}</span>
         </div>
         <p style={{ margin: 0, fontSize: '12px', color: '#be123c', lineHeight: 1.55 }}>
-          {t('saas_admin.delete_tenant_modal.warning_body', "سيتم مسح النسخة بالكامل وإسقاط قاعدة بياناتها، السجلات المحاسبية، الفواتير، المخزون، وحسابات المستخدمين نهائياً.")}
+          {t('saas_admin.delete_tenant_modal.archive_warning_body', "لن تُحذف البيانات الآن: سيتم الاحتفاظ بقاعدة البيانات والسجلات المحاسبية والفواتير والمخزون وحسابات المستخدمين لمدة 30 يوماً، ثم تُحذف نهائياً بعد انتهاء فترة الاحتفاظ.")}
         </p>
       </div>
 
@@ -231,7 +234,7 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
         </label>
 
         <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-          {t('saas_admin.delete_tenant_modal.step1_subtext', "لتأكيد نية الحذف، اكتب المعرّف التالي بالضبط:")}{' '}
+          {t('saas_admin.delete_tenant_modal.archive_step1_subtext', "لتأكيد نية الأرشفة، اكتب المعرّف التالي بالضبط:")}{' '}
           <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>{tenant.slug}</strong>
         </div>
 
@@ -304,7 +307,7 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
         </label>
 
         <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-          {t('saas_admin.delete_tenant_modal.step2_subtext', "أدخل كلمة مرور حساب السوبر أدمن لتفويض عملية الحذف نهائياً (محظور التعبئة التلقائية).")}
+          {t('saas_admin.delete_tenant_modal.archive_step2_subtext', "أدخل كلمة مرور حساب السوبر أدمن لتفويض عملية الأرشفة (محظور التعبئة التلقائية).")}
         </div>
 
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>

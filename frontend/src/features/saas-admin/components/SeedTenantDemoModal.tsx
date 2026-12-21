@@ -47,6 +47,43 @@ export function SeedTenantDemoModal({ tenant, onClose, onSuccess }: SeedTenantDe
     },
   });
 
+  // Demo data may only ever be seeded into a trial tenant; a live tenant
+  // must never receive demo products/sales.
+  if (tenant.status !== 'trial') {
+    return (
+      <DialogShell
+        open={true}
+        onClose={onClose}
+        width="520px"
+        ariaLabel={t('saas_admin.seed_tenant_demo_modal.s0', "سكب بيانات تجريبية للمشترك")}
+      >
+        <div className="dialog-card" dir="rtl" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
+            <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
+              {t('saas_admin.seed_tenant_demo_modal.s1', "سكب بيانات تجريبية للمشترك")}
+            </h3>
+            <button
+              type="button"
+              className="dialog-shell-close-btn"
+              onClick={onClose}
+              style={{ width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '6px', border: 'none', background: '#f1f5f9', cursor: 'pointer', color: '#64748b' }}
+            >
+              <XIcon size={14} />
+            </button>
+          </div>
+          <div style={{ padding: '12px 14px', background: '#fffbeb', border: '1px solid #fde68a', borderRight: '4px solid #d97706', borderRadius: '8px', color: '#92400e', fontSize: '12.5px', fontWeight: 700, lineHeight: 1.6 }}>
+            {t('saas_admin.seed_tenant_demo_modal.trial_only_guard', 'سكب البيانات التجريبية متاح للنسخ التجريبية فقط. هذه النسخة ليست تجريبية، ولن يتم سكب أي بيانات تجريبية عليها حماية لبيانات العميل الفعلية.')}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+            <Button type="button" variant="secondary" onClick={onClose}>
+              {t('saas_admin.seed_tenant_demo_modal.s7', "إلغاء")}
+            </Button>
+          </div>
+        </div>
+      </DialogShell>
+    );
+  }
+
   return (
     <DialogShell
       open={true}

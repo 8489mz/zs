@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-SECURITY-SCAN-AUDIT-ALLOWLIST';
+export const GUARD_TAIL_INV = 'INV-SAAS-TENANT-ACTION-SAFETY';
 
 export const PINNED_BACKEND_TOTAL = 699;
 export const PINNED_FRONTEND_TOTAL = 101;

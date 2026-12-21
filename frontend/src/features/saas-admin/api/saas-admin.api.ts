@@ -1,4 +1,4 @@
-import { http, resolveRequestUrl } from '@/lib/http';
+import { ApiError, getElectronSessionFallback, http, resolveRequestUrl } from '@/lib/http';
 import type { TenantImportReport, TenantPackagePreviewReport } from '@/shared/api/settings.api';
 
 // Long-running tenant lifecycle mutations (deleteTenant / wipeTenantData / seedTenantDemo)
@@ -145,7 +145,7 @@ export const saasAdminApi = {
       body: JSON.stringify(payload),
     }),
   activateTenant: (id: string, payload: { durationMonths?: number; planId?: number; paymentAmount?: number; paymentMethod?: string; paymentReference?: string }) => http<{ ok: boolean }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/activate`, { method: 'POST', body: JSON.stringify(payload) }),
-  suspendTenant: (id: string, notes?: string) => http<{ ok: boolean }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/suspend`, { method: 'POST', body: JSON.stringify({ notes: notes || '' }) }),
+  suspendTenant: (id: string, reason?: string) => http<{ ok: boolean }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/suspend`, { method: 'POST', body: JSON.stringify({ reason: reason || '', notes: reason || '' }) }),
   expireTenant: (id: string, notes?: string) => http<{ ok: boolean }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/expire`, { method: 'POST', body: JSON.stringify({ notes: notes || '' }) }),
   updateTenantPlan: (id: string, payload: { planId?: string; extraFeatures?: string[]; activityType?: string; featureOverrides?: Array<{ featureCode: string; granted: boolean | null; reason?: string }> }) => http<{ ok: boolean }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/plan`, { method: 'POST', body: JSON.stringify(payload) }),
   extendTrial: (id: string, days: number) =>
@@ -161,6 +161,14 @@ export const saasAdminApi = {
     ),
   deleteTenant: (id: string, payload: { superAdminPassword: string }) =>
     http<{ ok: boolean; message?: string }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/delete`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS,
+    }),
+  // Archive replaces hard delete in the UI: the tenant is disabled at once
+  // and its data is retained for 30 days before permanent removal.
+  archiveTenant: (id: string, payload: { superAdminPassword: string; slugConfirmation: string }) =>
+    http<{ ok: boolean; message?: string }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/archive`, {
       method: 'POST',
       body: JSON.stringify(payload),
       timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS,
@@ -207,7 +215,7 @@ export const saasAdminApi = {
       `/api/saas-admin/tenants/${encodeURIComponent(id)}/seed-demo`,
       { method: 'POST', body: JSON.stringify(payload), timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS },
     ),
-  wipeTenantData: (id: string, payload: { superAdminPassword: string }) =>
+  wipeTenantData: (id: string, payload: { superAdminPassword: string; slugConfirmation: string }) =>
     http<{ ok: boolean; message: string }>(
       `/api/saas-admin/tenants/${encodeURIComponent(id)}/wipe-data`,
       { method: 'POST', body: JSON.stringify(payload), timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS },
@@ -292,6 +300,66 @@ export const saasAdminApi = {
       `/api/saas-admin/tenants/${encodeURIComponent(tenantId)}/import-package`,
       { method: 'POST', body: formData, timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS * 3 },
     );
+  },
+  // Export downloads the tenant backup package (.zsbak) as a blob. The
+  // shared http() helper reads responses as text, so this uses fetch
+  // directly (same pattern as the settings backup download) and triggers
+  // the browser download itself. Resolves with the saved file name.
+  exportTenantPackage: async (id: string, slug?: string): Promise<{ fileName: string }> => {
+    const headers = new Headers();
+    const localSessionId = getElectronSessionFallback();
+    if (localSessionId) headers.set('x-session-id', localSessionId);
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), TENANT_LIFECYCLE_TIMEOUT_MS * 3);
+    let response: Response;
+    try {
+      response = await fetch(
+        resolveRequestUrl(`/api/saas-admin/tenants/${encodeURIComponent(id)}/export-package`),
+        { method: 'GET', credentials: 'include', headers, signal: controller.signal },
+      );
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw new ApiError('انتهت مهلة تصدير النسخة الاحتياطية. حاول مرة أخرى.', 408, { code: 'timeout' });
+      }
+      throw new ApiError('تعذر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.', 0, {
+        code: 'network_error',
+        details: error,
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+
+    if (!response.ok) {
+      const raw = await response.text().catch(() => '');
+      let message = 'تعذر تصدير النسخة الاحتياطية لهذه النسخة.';
+      try {
+        const parsed = raw ? JSON.parse(raw) : null;
+        const serverMessage = parsed?.message || parsed?.error?.message;
+        if (typeof serverMessage === 'string' && serverMessage.trim()) message = serverMessage;
+      } catch {
+        if (raw.trim()) message = raw.trim();
+      }
+      throw new ApiError(message, response.status);
+    }
+
+    const disposition = response.headers.get('content-disposition') || '';
+    const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    const plainMatch = disposition.match(/filename="?([^";]+)"?/i);
+    const fileName =
+      (utf8Match ? decodeURIComponent(utf8Match[1]) : plainMatch?.[1]?.trim()) ||
+      `${slug || id}.zsbak`;
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { fileName };
   },
 };
 

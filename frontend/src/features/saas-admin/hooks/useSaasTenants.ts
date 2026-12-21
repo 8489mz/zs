@@ -137,16 +137,21 @@ export function useSaasTenants() {
 
   // Mutations
   const tenantActionMutation = useMutation({
-    mutationFn: async (input: { action: TenantActionKey; tenantId: string; durationMonths?: number; planId?: number; paymentAmount?: number; paymentMethod?: string }) => {
+    mutationFn: async (input: { action: TenantActionKey; tenantId: string; durationMonths?: number; planId?: number; paymentAmount?: number; paymentMethod?: string; reason?: string; superAdminPassword?: string; slugConfirmation?: string }) => {
       if (input.action === 'activate') return saasAdminApi.activateTenant(input.tenantId, {
         durationMonths: input.durationMonths,
         planId: input.planId,
         paymentAmount: input.paymentAmount,
         paymentMethod: input.paymentMethod,
       });
-      if (input.action === 'suspend') return saasAdminApi.suspendTenant(input.tenantId);
+      if (input.action === 'suspend') return saasAdminApi.suspendTenant(input.tenantId, input.reason);
       if (input.action === 'unlockOwner') return saasAdminApi.unlockOwner(input.tenantId);
-      if (input.action === 'delete') return saasAdminApi.deleteTenant(input.tenantId, { superAdminPassword: (input as any).superAdminPassword || '' });
+      // 'delete' is kept as the action key for compatibility; it now archives
+      // (30-day retention) instead of hard-deleting the tenant.
+      if (input.action === 'delete') return saasAdminApi.archiveTenant(input.tenantId, {
+        superAdminPassword: input.superAdminPassword || '',
+        slugConfirmation: input.slugConfirmation || '',
+      });
       return saasAdminApi.expireTenant(input.tenantId);
     },
     onSuccess: async () => {
@@ -204,6 +209,12 @@ export function useSaasTenants() {
     onError: (error) => setFeedback(getFriendlyApiErrorMessage(error, 'تعذر إعادة تعيين كلمة مرور مالك النسخة.')),
   });
 
+  const exportPackageMutation = useMutation({
+    mutationFn: (row: SaasTenantRow) => saasAdminApi.exportTenantPackage(row.id, row.slug),
+    onSuccess: ({ fileName }) => setFeedback(`تم تنزيل النسخة الاحتياطية (${fileName}) بنجاح.`),
+    onError: (error) => setFeedback(getFriendlyApiErrorMessage(error, 'تعذر تصدير النسخة الاحتياطية.')),
+  });
+
   const clearSession = useAuthStore((state) => state.clearSession);
 
   const impersonateMutation = useMutation({
@@ -258,6 +269,7 @@ export function useSaasTenants() {
     extendTrialMutation,
     resetOwnerPasswordMutation,
     impersonateMutation,
+    exportPackageMutation,
     // Modals state & handlers
     resetTenant,
     setResetTenant,

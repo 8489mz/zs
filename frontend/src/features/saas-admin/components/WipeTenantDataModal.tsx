@@ -18,12 +18,19 @@ export function WipeTenantDataModal({ tenant, onClose, onSuccess }: WipeTenantDa
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [password, setPassword] = useState('');
+  const [slugConfirmation, setSlugConfirmation] = useState('');
+  // An active (live) tenant can never be factory-reset from here: it must be
+  // suspended first so a running shop is never wiped by mistake.
+  const isActiveTenant = tenant.status === 'active';
+  const isSlugMatched = slugConfirmation.trim().toLowerCase() === String(tenant.slug || '').trim().toLowerCase();
+  const canSubmit = !isActiveTenant && isSlugMatched && password.trim().length > 0;
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const wipeMutation = useMutation({
     mutationFn: () => saasAdminApi.wipeTenantData(tenant.id, {
       superAdminPassword: password.trim(),
+      slugConfirmation: slugConfirmation.trim(),
     }),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['saas-admin-tenants'] });
@@ -74,6 +81,12 @@ export function WipeTenantDataModal({ tenant, onClose, onSuccess }: WipeTenantDa
           </div>
         )}
 
+        {isActiveTenant && (
+          <div style={{ padding: '12px 14px', background: '#fef2f2', border: '1px solid #fca5a5', borderRight: '4px solid #dc2626', borderRadius: '8px', color: '#991b1b', fontSize: '12.5px', fontWeight: 700, lineHeight: 1.6 }}>
+            {t('saas_admin.wipe_tenant_data_modal.active_locked', 'هذه النسخة مفعلة وتعمل فعلياً، والتصفير مقفل عليها لحماية بيانات العميل. أوقف النسخة مؤقتاً أولاً ثم أعد المحاولة.')}
+          </div>
+        )}
+
         {/* Warning Banner */}
         <div style={{ background: '#fffbeb', border: '1px solid #fef3c7', borderRadius: '10px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <strong style={{ fontSize: '13px', color: '#92400e', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -88,6 +101,36 @@ export function WipeTenantDataModal({ tenant, onClose, onSuccess }: WipeTenantDa
           </div>
         </div>
 
+        {/* Slug Confirmation Field */}
+        <div>
+          <Field label={t('saas_admin.wipe_tenant_data_modal.slug_label', 'اكتب معرّف النسخة (Slug) للتأكيد *')}>
+            <input
+              type="text"
+              value={slugConfirmation}
+              onChange={(e) => setSlugConfirmation(e.target.value)}
+              placeholder={tenant.slug}
+              autoComplete="off"
+              spellCheck={false}
+              dir="ltr"
+              disabled={isActiveTenant}
+              style={{
+                width: '100%',
+                padding: '9px 12px',
+                borderRadius: '8px',
+                border: isSlugMatched ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
+                fontSize: '13px',
+                fontFamily: 'monospace',
+                textAlign: 'left',
+                boxSizing: 'border-box',
+                background: isActiveTenant ? '#f1f5f9' : '#ffffff',
+              }}
+            />
+          </Field>
+          <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
+            {t('saas_admin.wipe_tenant_data_modal.slug_hint', 'للتأكيد اكتب المعرّف بالضبط:')} <strong style={{ color: '#0f172a', fontFamily: 'monospace' }}>{tenant.slug}</strong>
+          </div>
+        </div>
+
         {/* Super Admin Password Field */}
         <div>
           <Field label={t('saas_admin.wipe_tenant_data_modal.s6', "أدخل كلمة مرور السوبر أدمن لتأكيد الإجراء *")}>
@@ -98,6 +141,7 @@ export function WipeTenantDataModal({ tenant, onClose, onSuccess }: WipeTenantDa
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={t('saas_admin.wipe_tenant_data_modal.s7', "كلمة مرور حساب السوبر أدمن للمنصة")}
                 required
+                disabled={isActiveTenant}
                 style={{
                   width: '100%',
                   padding: '9px 12px',
@@ -134,7 +178,7 @@ export function WipeTenantDataModal({ tenant, onClose, onSuccess }: WipeTenantDa
           <Button
             type="button"
             onClick={() => wipeMutation.mutate()}
-            disabled={wipeMutation.isPending || !password.trim()}
+            disabled={wipeMutation.isPending || !canSubmit}
             style={{ background: '#dc2626', color: '#ffffff', fontWeight: 800 }}
           >
             {wipeMutation.isPending ? t('saas_admin.wipe_tenant_data_modal.s11', "جاري تصفير البيانات...") : t('saas_admin.wipe_tenant_data_modal.s12', "تأكيد تصفير المتجر")}

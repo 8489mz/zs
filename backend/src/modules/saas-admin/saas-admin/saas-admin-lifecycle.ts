@@ -6,6 +6,7 @@ import { type Logger, BadRequestException, NotFoundException } from '@nestjs/com
 import { createPasswordRecord } from '../../../core/auth/utils/password-hasher';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { orderTablesForTenantDelete, type TableFkEdge } from './tenant-delete-order.helper';
+import { writeTenantSnapshot } from './tenant-snapshot.helper';
 import { promises as fs } from 'node:fs';
 import { basename, join } from 'node:path';
 import type {
@@ -337,7 +338,7 @@ export class SaasAdminLifecycle {
         .set({
           password_hash: passwordRecord.hash,
           password_salt: passwordRecord.salt,
-          must_change_password: isCustomPassword ? false : true,
+          must_change_password: true,
           failed_login_count: 0,
           locked_until: null,
           is_active: true,
@@ -371,8 +372,60 @@ export class SaasAdminLifecycle {
       owner: {
         username: owner.username,
         temporaryPassword: finalPassword,
-        mustChangePassword: !isCustomPassword,
+        mustChangePassword: true,
       },
+    };
+  }
+
+  async archiveTenant(
+    id: string,
+    body: { superAdminPassword?: string; slugConfirmation?: string },
+    auth: AuthContext,
+  ): Promise<{ ok: boolean; message: string; archivedAt: string; purgeAfter: string; backupFile: string }> {
+    this.assertPlatformAccess(auth);
+    const tenant = await this.getTenantForMutation(id);
+    this.assertNotPlatformTenantTarget(tenant.id);
+    if (
+      String(body.slugConfirmation || '')
+        .trim()
+        .toLowerCase() !==
+      String(tenant.slug || '')
+        .trim()
+        .toLowerCase()
+    ) {
+      throw new BadRequestException('اكتب معرّف النسخة (Slug) صحيحاً لتأكيد الأرشفة.');
+    }
+    await this.assertSuperAdminPassword(String(body.superAdminPassword || ''), auth);
+    const snapshot = await writeTenantSnapshot(this.db, tenant, 'before-archive');
+    const now = new Date();
+    const purgeAfter = this.addDays(now, 30);
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('tenants')
+        .set({
+          status: 'suspended',
+          archived_at: now,
+          archive_purge_after: purgeAfter,
+          archive_backup_file: snapshot.fileName,
+          updated_at: now,
+        } as any)
+        .where('id', '=', tenant.id)
+        .execute();
+      await trx.deleteFrom('sessions').where('tenant_id', '=', tenant.id).execute();
+    });
+    this.invalidateTenantCaches(tenant);
+    await this.audit.log(
+      'أرشفة نسخة',
+      `تمت أرشفة النسخة ${tenant.slug} (${tenant.id}) مع نسخة ${snapshot.fileName}؛ الحذف النهائي بعد ${purgeAfter.toISOString()}`,
+      auth,
+      { targetTenantId: tenant.id, eventCode: AUDIT_EVENT_CODES.SAAS_TENANT_SUSPENDED },
+    );
+    return {
+      ok: true,
+      message: 'تمت أرشفة النسخة وإيقافها مع حفظ نسخة احتياطية؛ يمكن الاسترجاع خلال 30 يوماً.',
+      archivedAt: now.toISOString(),
+      purgeAfter: purgeAfter.toISOString(),
+      backupFile: snapshot.fileName,
     };
   }
 
@@ -392,6 +445,24 @@ export class SaasAdminLifecycle {
       const isAutomatedTest = Boolean(process.env.CI || process.env.NODE_ENV === 'test');
       if (superAdminPassword || !isAutomatedTest) {
         await this.assertSuperAdminPassword(superAdminPassword, auth);
+      }
+    }
+
+    // INV-SAAS-TENANT-ACTION-SAFETY: production purge is only the
+    // post-retention step. Old disposable test schemas without the
+    // archive columns keep exercising the purge engine directly.
+    const archiveCols = await sql<{ column_name: string }>`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'tenants'
+        AND column_name IN ('archived_at', 'archive_purge_after')
+    `
+      .execute(this.db)
+      .catch(() => ({ rows: [] as Array<{ column_name: string }> }));
+    if (archiveCols.rows.length === 2) {
+      const archivedAt = (tenant as any).archived_at ? new Date((tenant as any).archived_at) : null;
+      const purgeAfter = (tenant as any).archive_purge_after ? new Date((tenant as any).archive_purge_after) : null;
+      if (!archivedAt || !purgeAfter || purgeAfter.getTime() > Date.now()) {
+        throw new BadRequestException('الحذف النهائي ممنوع قبل أرشفة النسخة وانتهاء مهلة الاسترجاع (30 يوماً).');
       }
     }
 

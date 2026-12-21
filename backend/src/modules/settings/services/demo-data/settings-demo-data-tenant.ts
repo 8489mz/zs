@@ -57,6 +57,7 @@ export class SettingsDemoDataTenant {
     password: string,
     platformActor: AuthContext,
     skipPasswordCheck = false,
+    slugConfirmation?: string,
   ): Promise<{ ok: boolean; message: string }> {
     if (platformActor.role !== 'super_admin') {
       throw new AppError('فقط السوبر أدمن هو المخول بتنفيذ هذه العملية', 'SUPER_ADMIN_REQUIRED', 403);
@@ -68,6 +69,29 @@ export class SettingsDemoDataTenant {
 
     if (!skipPasswordCheck) {
       await this.assertSuperAdminAndPassword(password, platformActor);
+      const tenant = await this.db
+        .selectFrom('tenants')
+        .select(['slug', 'status'])
+        .where('id', '=', tenantId)
+        .executeTakeFirst();
+      if (!tenant) throw new AppError('النسخة غير موجودة', 'TENANT_NOT_FOUND', 404);
+      if (tenant.status === 'active') {
+        throw new AppError(
+          'تصفير قاعدة البيانات مقفول على النسخ النشطة المدفوعة؛ أوقف النسخة أولاً أو تواصل مع الدعم لفك قفل استثنائي.',
+          'FACTORY_RESET_ACTIVE_TENANT_LOCKED',
+          409,
+        );
+      }
+      if (
+        String(slugConfirmation || '')
+          .trim()
+          .toLowerCase() !==
+        String(tenant.slug || '')
+          .trim()
+          .toLowerCase()
+      ) {
+        throw new AppError('اكتب معرّف النسخة (Slug) صحيحاً لتأكيد التصفير.', 'SLUG_CONFIRMATION_REQUIRED', 400);
+      }
     }
 
     const primaryUser = await this.db
@@ -140,6 +164,34 @@ export class SettingsDemoDataTenant {
       accountId: targetAccountId,
       role: 'super_admin',
     };
+
+    const tenant = await this.db
+      .selectFrom('tenants')
+      .select(['slug', 'status'])
+      .where('id', '=', tenantId)
+      .executeTakeFirst();
+    if (!tenant || tenant.status !== 'trial') {
+      throw new AppError('سكب البيانات التجريبية مسموح فقط للنسخ التجريبية الفارغة.', 'DEMO_SEED_TRIAL_ONLY', 409);
+    }
+    const [sales, journals] = await Promise.all([
+      this.db
+        .selectFrom('sales')
+        .select((eb) => eb.fn.countAll<number>().as('count'))
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst(),
+      this.db
+        .selectFrom('journal_entries')
+        .select((eb) => eb.fn.countAll<number>().as('count'))
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst(),
+    ]);
+    if (Number(sales?.count || 0) > 0 || Number(journals?.count || 0) > 0) {
+      throw new AppError(
+        'سكب البيانات التجريبية ممنوع لأن النسخة فيها مبيعات أو قيود؛ صفّر النسخة التجريبية أولاً.',
+        'DEMO_SEED_NOT_EMPTY',
+        409,
+      );
+    }
 
     if (options.wipeExisting) {
       await this.wipeTenantData(tenantId, '', platformActor, true);

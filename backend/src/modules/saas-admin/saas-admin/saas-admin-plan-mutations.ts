@@ -208,11 +208,16 @@ export class SaasAdminPlanMutations {
 
     const tenant = await this.db
       .selectFrom('tenants')
-      .select(['id', 'slug', 'business_name'])
+      .select(['id', 'slug', 'business_name', 'status'])
       .where('id', '=', id)
       .executeTakeFirst();
 
     if (!tenant) throw new NotFoundException('النسخة غير موجودة');
+    if (tenant.status === 'active') {
+      throw new BadRequestException(
+        'تعديل معرّف النسخة مقفول على النسخ النشطة حتى لا تنكسر روابط المناديب والكاشير والتكاملات.',
+      );
+    }
 
     const cleanSlug = String(newSlug || '')
       .trim()
