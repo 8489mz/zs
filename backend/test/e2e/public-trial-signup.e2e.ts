@@ -32,10 +32,19 @@ async function main(): Promise<void> {
 
     const duplicate = await visitor.request('POST', '/api/public/trial-signup', payload);
     assert.equal(duplicate.response.status, 400, 'same email or phone must not create another trial');
+
+    // Archive contract: without slug confirmation the delete route refuses.
+    const noSlug = await admin.request('POST', `/api/saas-admin/tenants/${found.tenants[0].id}/delete`, {
+      superAdminPassword,
+    });
+    assert.equal(noSlug.response.status, 400, 'archive without slug confirmation must be refused');
   } finally {
     const found = await admin.get(`/api/saas-admin/tenants?search=${encodeURIComponent(email)}`);
     for (const tenant of found.tenants || []) {
-      await admin.post(`/api/saas-admin/tenants/${tenant.id}/delete`, { superAdminPassword, slugConfirmation: tenant.slug });
+      await admin.post(`/api/saas-admin/tenants/${tenant.id}/delete`, {
+        superAdminPassword,
+        slugConfirmation: tenant.slug,
+      });
     }
   }
 

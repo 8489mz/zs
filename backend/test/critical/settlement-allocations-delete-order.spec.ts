@@ -525,7 +525,23 @@ async function main(): Promise<void> {
       {} as SettingsService,
       new AuthCacheService(),
     );
-    // Post-retention purge only: archived + suspended + purgeAfter past.
+    const rootAuth = {
+      userId: 1,
+      sessionId: 'sess-root',
+      username: 'zs',
+      role: 'super_admin',
+      permissions: ['*'],
+      tenantId: 'zs',
+      accountId: 'zs',
+    } as unknown as AuthContext;
+    // Retention guard: hard delete before archive + 30 days is refused.
+    await assert.rejects(
+      () => saasAdmin.deleteTenant('t-delete-tenant', PASS, rootAuth),
+      /30/,
+      'deleteTenant must refuse before archive retention expires',
+    );
+    // Post-retention purge only: archived + suspended + purgeAfter past
+    // (backdated 31 days in the test DB only; no production bypass).
     await anyDb.updateTable('tenants').set({ status: 'suspended' }).where('id', '=', 't-delete-tenant').execute();
     await anyDb
       .insertInto('settings')
@@ -534,21 +550,13 @@ async function main(): Promise<void> {
         account_id: 't-delete-tenant:main',
         key: 'tenantArchiveRetention',
         value: JSON.stringify({
-          archivedAt: '2026-11-01T00:00:00.000Z',
-          purgeAfter: '2026-12-01T00:00:00.000Z',
+          archivedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString(),
+          purgeAfter: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
           backupFile: 'test.zsbak',
         }),
       })
       .execute();
-    const delRes = await saasAdmin.deleteTenant('t-delete-tenant', PASS, {
-      userId: 1,
-      sessionId: 'sess-root',
-      username: 'zs',
-      role: 'super_admin',
-      permissions: ['*'],
-      tenantId: 'zs',
-      accountId: 'zs',
-    } as unknown as AuthContext);
+    const delRes = await saasAdmin.deleteTenant('t-delete-tenant', PASS, rootAuth);
     assert.equal(delRes.ok, true);
     assert.equal(
       (
