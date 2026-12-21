@@ -55,7 +55,6 @@ const ALLOW = [
   'src/modules/activation/',
   'src/modules/storefront/',
   'src/core/owner-alerts/services/owner-alert-webhook.service.ts',
-  'src/modules/maritime-freight/maritime-customer-portal.service.ts:331',
   'insertInto',
   'raw sales as s',
   'raw sale_items as si',

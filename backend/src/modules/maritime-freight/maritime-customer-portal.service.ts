@@ -4,6 +4,7 @@ import { Kysely, sql } from '../../database/kysely';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { AuditService } from '../../core/audit/audit.service';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { AppError } from '../../common/errors/app-error';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { assertPortalTenantAllowed, assertTenantFeature } from '../../core/auth/utils/portal-tenant-status';
@@ -27,7 +28,6 @@ const CUSTOMER_PORTAL_TOKEN_ERRORS: PortalTokenErrorSpec = {
   signature: { message: 'رمز الدخول للبوابة غير صالح أو مزور', code: 'INVALID_CUSTOMER_TOKEN' },
   expired: { message: 'انتهت صلاحية جلسة بوابة العملاء، يرجى إعادة تسجيل الدخول', code: 'CUSTOMER_SESSION_EXPIRED' },
 };
-
 export interface CustomerPortalContext {
   customerId: number;
   tenantId: string;
@@ -35,7 +35,6 @@ export interface CustomerPortalContext {
   name: string;
   phone: string;
 }
-
 // Converted interface -> class in D4 (INV-DTO-MARITIME-FREIGHT-28): the
 // global requestValidationPipe does nothing for an interface, so the
 // portal quote request was unvalidated. The form
@@ -48,7 +47,6 @@ export interface CustomerPortalContext {
 export class CreatePortalQuoteRequestDto {
   @IsIn(['sea', 'air', 'road', 'multimodal'])
   transportMode!: 'sea' | 'air' | 'road' | 'multimodal';
-
   @IsIn(['import', 'export', 'cross_trade'])
   @IsOptional()
   direction?: 'import' | 'export' | 'cross_trade';
@@ -326,12 +324,14 @@ export class MaritimeCustomerPortalService {
       throw new AppError('رمز الرابط مطلوب', 'INVALID_CREDENTIALS', 400);
     }
 
-    const matched = await this.db
-      .selectFrom('customers')
-      .selectAll()
-      .where('portal_token', '=', rawToken)
-      .where('is_active', '=', true)
-      .executeTakeFirst();
+    const matched = await runWithoutTenantScope('portal:customer-token-lookup', () =>
+      this.db
+        .selectFrom('customers')
+        .selectAll()
+        .where('portal_token', '=', rawToken)
+        .where('is_active', '=', true)
+        .executeTakeFirst(),
+    );
 
     if (!matched) {
       throw new AppError('رابط الوصول للبوابة غير صالح أو منتهي', 'UNAUTHORIZED_CUSTOMER', 401);
