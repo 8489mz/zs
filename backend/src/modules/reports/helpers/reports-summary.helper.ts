@@ -889,7 +889,10 @@ export async function buildReportSummaryAggregates(args: {
   const totalsOverride = {
     salesTotal: Number(salesAggRow?.sales_total || 0),
     salesTaxTotal: Number(salesAggRow?.sales_tax_total || 0),
-    salesReturnTaxTotal: Number(salesReturnTaxRow?.tax_total || 0),
+    // Ordinary return tax (allocated_tax) plus the approved van
+    // field returns' proportional tax share — without the van part
+    // the before-tax net deducted tax-inclusive van returns.
+    salesReturnTaxTotal: Number(salesReturnTaxRow?.tax_total || 0) + vanFieldReturnsSummary.taxTotal,
     servicesTotal: Number(servicesAggRow?.services_total || 0),
     purchasesTotal: Number(purchasesAggRow?.purchases_total || 0),
     expensesTotal: Number(expensesAggRow?.expenses_total || 0) + Number(operatingMaterialsRow?.materials_total || 0),

@@ -344,11 +344,30 @@ export const MANAGER_PIN_READ_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Archive-retention bookkeeping keys. The 30-day tenant archive
+ * record lives in the settings table under tenantArchiveRetention
+ * (written only by the SaaS-admin archive flow); the snake_case
+ * spellings are the names a crafted payload would use to fake an
+ * archive/purge state. These keys are platform bookkeeping, never
+ * tenant settings: getSettings never returns them (so a settings
+ * round-trip can never carry one back) and saveSettings refuses
+ * any payload that tries to write one.
+ */
+export const ARCHIVE_RETENTION_SETTING_KEYS: ReadonlySet<string> = new Set([
+  'tenantArchiveRetention',
+  'archiveRetention',
+  'archived_at',
+  'archive_purge_after',
+  'archive_backup_file',
+]);
+
+/**
  * Whether one stored settings row may leave through getSettings.
  * Secrets: nobody. Non-secret keys: settings managers always,
  * everyone else only when explicitly allowlisted.
  */
 export function isSettingKeyReadable(key: string, canManageSettings: boolean): boolean {
+  if (ARCHIVE_RETENTION_SETTING_KEYS.has(key)) return false;
   if (isSecretSettingKey(key)) return false;
   if (canManageSettings) return true;
   return PUBLIC_OPERATIONAL_SETTING_KEYS.has(key);

@@ -103,8 +103,8 @@ export function useVanSettle({
   const idempotency = useStableIdempotencyKey();
 
   const settleTripMutation = useMutation({
-    mutationFn: (payload: Parameters<typeof vanSalesApi.settleTrip>[0]) =>
-      idempotency.run((key) => vanSalesApi.settleTrip(payload, key), {
+    mutationFn: (payload: Omit<Parameters<typeof vanSalesApi.settleTrip>[0], 'clientTxId'>) =>
+      idempotency.run((key) => vanSalesApi.settleTrip({ ...payload, clientTxId: `van_settle_${key}` }, key), {
         scope: `van-trip:driver-settle:${payload.tripId}`,
         fingerprint: JSON.stringify(payload),
       }),

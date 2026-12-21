@@ -22,7 +22,7 @@
 | [`gcc-shipping`](backend/gcc-shipping.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
 | [`hr`](backend/hr.md) | Tier-2 Quarantine | DAG | 50 | 136 | 28/35 | hr |
 | [`import-sales`](backend/import-sales.md) | Primary (Tier 1) | DAG | 44 | 89 | 42/54 | import-sales |
-| [`inventory`](backend/inventory.md) | Core (Tier 1) | DAG | 46 | 57 | 19/39 | inventory, products |
+| [`inventory`](backend/inventory.md) | Core (Tier 1) | DAG | 47 | 57 | 19/39 | inventory, products |
 | [`maintenance`](backend/maintenance.md) | Primary (Tier 1) | DAG | 13 | 9 | 2/9 | maintenance |
 | [`manager-actions`](backend/manager-actions.md) | Primary (Tier 1) | DAG | 5 | 2 | 0/16 | approvals |
 | [`manufacturing`](backend/manufacturing.md) | Primary (Tier 1) | DAG | 4 | 16 | 7/7 | manufacturing |

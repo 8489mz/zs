@@ -58,7 +58,9 @@ export const vanDriverCoreApi = {
     gpsMissingReason?: 'timeout' | 'denied' | 'unavailable';
     deliveryProofPhoto?: string;
     packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };
-    clientTxId?: string;
+    // Required by the backend DTO: stable per-attempt id, minted by
+    // useVanSale's useStableIdempotencyKey (retry reuses it).
+    clientTxId: string;
     cashDiscountAmount?: number;
     // INV-DRIVER-EXECUTE-SALE-TOTALS: the checkout always sends the
     // client-computed totals alongside the items; the DTO accepts
@@ -132,7 +134,9 @@ export const vanDriverCoreApi = {
     transferReceiptUrl?: string;
     supervisorOverridePin?: string;
     notes?: string;
-    clientTxId?: string;
+    // Required by the backend DTO: stable per-attempt id, minted by
+    // useVanCollection's useStableIdempotencyKey (retry reuses it).
+    clientTxId: string;
     gpsLat?: number;
     gpsLng?: number;
     // INV-VAN-OFFLINE-TIMESTAMPS: the instant the collection was made
@@ -319,6 +323,10 @@ export const vanDriverCoreApi = {
     nightStockApproved?: boolean;
     endOdometer?: number;
     activeVisitCustomerId?: number;
+    // Required by the backend DTO: the same stable key useVanSettle
+    // sends as the x-idempotency-key header, carried in the body so
+    // the settlement is deduplicatable even if the header is lost.
+    clientTxId: string;
     notes?: string;
     supervisorPin?: string;
   }, idempotencyKey?: string): Promise<{

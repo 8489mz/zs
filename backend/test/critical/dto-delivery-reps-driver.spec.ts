@@ -200,6 +200,7 @@ async function main(): Promise<void> {
       unloadRemainingToWarehouse: true,
       countedStock: [{ productId: 10, countedQty: 3 }],
       nightStockApproved: false,
+      clientTxId: 'van_settle_tx-1',
       notes: 'settled',
       supervisorPin: '1234',
     });
@@ -210,6 +211,7 @@ async function main(): Promise<void> {
       tripId: 12,
       countedCash: 8500,
       unloadRemainingToWarehouse: true,
+      clientTxId: 'van_settle_tx-2',
       chargeStockVarianceToRep: true,
     });
     assert.equal(
@@ -239,6 +241,7 @@ async function main(): Promise<void> {
       tripId: 12,
       countedCash: 8500,
       unloadRemainingToWarehouse: true,
+      clientTxId: 'van_settle_tx-3',
       notes: 'submit',
     });
     assert.equal(transformed.tripId, 12, 'the trip survives the pipe');
@@ -280,7 +283,12 @@ async function main(): Promise<void> {
     assert.equal(transformed.items[0].qty, 2, 'the item qty survives the pipe');
     assert.equal(transformed.subtotal, 860, 'the subtotal survives the pipe');
     assert.equal(transformed.discount, 0, 'the discount survives the pipe');
-    const emptyItems = await pipeOk(ExecuteSaleDto, { tripId: 12, paymentMethod: 'cash', items: [] });
+    const emptyItems = await pipeOk(ExecuteSaleDto, {
+      tripId: 12,
+      paymentMethod: 'cash',
+      items: [],
+      clientTxId: 'tx-empty',
+    });
     assert.deepEqual(emptyItems.items, [], 'an empty items list passes the pipe (service never throws on it)');
     await pipeRejects(
       ExecuteSaleDto,

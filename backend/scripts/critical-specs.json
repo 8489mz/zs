@@ -640,6 +640,7 @@
     "test/critical/session-cookie-secure-default.spec.ts",
     "test/critical/closure-pack-2026-12-20.spec.ts",
     "test/critical/saas-tenant-action-safety.spec.ts",
+    "test/critical/stage2-van-reports-followup.spec.ts",
     "test/critical/tenant-guard-assert.spec.ts"
   ]
 }

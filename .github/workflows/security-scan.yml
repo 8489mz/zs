@@ -1,14 +1,14 @@
 name: Security scan
 
 # Secret scanning (gitleaks), static analysis (CodeQL JS/TS) and
-# dependency auditing (npm audit, high+) monthly, aligned with the
-# monthly Dependabot library updates, plus manual dispatch — not on
+# dependency auditing (npm audit, high+) weekly (Sunday 03:00 UTC),
+# plus manual dispatch — not on
 # every push (Actions minutes). This workflow is a signal, not a
 # deploy gate: deploys still require ci-fast + ci-full +
 # Documentation on the SHA.
 on:
   schedule:
-    - cron: '0 3 1 * *'
+    - cron: '0 3 * * 0'
   workflow_dispatch:
 
 permissions:

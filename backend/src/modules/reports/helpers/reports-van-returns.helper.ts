@@ -7,6 +7,8 @@ import { ReportRangeQueryDto } from '../dto/report-query.dto';
 export interface ApprovedVanFieldReturnsSummary {
   count: number;
   total: number;
+  /** Proportional tax share of the approved returns (see below). */
+  taxTotal: number;
   returnedCogs: number;
   byDay: Array<{ bucket: string; total: number }>;
 }
@@ -56,7 +58,7 @@ export async function fetchApprovedVanFieldReturnsSummary(args: {
   timezone?: string;
 }): Promise<ApprovedVanFieldReturnsSummary> {
   const { db, tenantId, fromDate, toDate, query, timezone } = args;
-  const empty: ApprovedVanFieldReturnsSummary = { count: 0, total: 0, returnedCogs: 0, byDay: [] };
+  const empty: ApprovedVanFieldReturnsSummary = { count: 0, total: 0, taxTotal: 0, returnedCogs: 0, byDay: [] };
   const anyDb = db as unknown as Kysely<Record<string, Record<string, unknown>>> & { executeQuery?: unknown };
   if (typeof anyDb?.executeQuery !== 'function') return empty;
 
@@ -90,6 +92,8 @@ export async function fetchApprovedVanFieldReturnsSummary(args: {
       'vfr.id',
       'vfr.sale_id',
       'vfr.total_amount',
+      's.total as sale_total',
+      's.tax_amount as sale_tax_amount',
       'vfr.items_json',
       sql<Date>`coalesce(vfr.approved_at, vfr.created_at)`.as('effective_at'),
     ])
@@ -118,6 +122,8 @@ export async function fetchApprovedVanFieldReturnsSummary(args: {
     id: unknown;
     sale_id: unknown;
     total_amount: unknown;
+    sale_total: unknown;
+    sale_tax_amount: unknown;
     items_json: unknown;
     effective_at: Date | string;
   }>;
@@ -125,6 +131,7 @@ export async function fetchApprovedVanFieldReturnsSummary(args: {
   if (!rows.length) return empty;
 
   let total = 0;
+  let taxTotal = 0;
   const dayMap = new Map<string, number>();
   const parsedByRow: Array<{ saleId: number | null; items: VanFieldReturnItemJson[] }> = [];
   const saleIds = new Set<number>();
@@ -133,6 +140,15 @@ export async function fetchApprovedVanFieldReturnsSummary(args: {
   for (const r of rows) {
     const amt = Number(r.total_amount || 0);
     total += amt;
+    // Same proportional tax share the van-return journal reverses
+    // and Van Reports V1 reads (return total x sale tax / sale
+    // total, zero without a linked taxable sale), so the general
+    // reports' net-before-tax matches V1 to the millime instead of
+    // deducting the tax-inclusive return total from a before-tax
+    // figure.
+    const saleTotal = Number(r.sale_total || 0);
+    const saleTax = Number(r.sale_tax_amount || 0);
+    if (saleTotal > 0 && saleTax > 0) taxTotal += (amt * saleTax) / saleTotal;
     if (timezone && r.effective_at) {
       const dt = r.effective_at instanceof Date ? r.effective_at : new Date(r.effective_at);
       if (!Number.isNaN(dt.getTime())) {
@@ -219,6 +235,7 @@ export async function fetchApprovedVanFieldReturnsSummary(args: {
   return {
     count: rows.length,
     total,
+    taxTotal,
     returnedCogs,
     byDay: [...dayMap.entries()].map(([bucket, dayTotal]) => ({ bucket, total: dayTotal })),
   };

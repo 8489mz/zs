@@ -37,9 +37,11 @@ WHAT THIS PINS, driving the REAL InventoryTransferService on PGlite:
   refused; a sent transfer cannot be reversed.
 - transferCategory / internalTransferProducts / internalTransferCategory:
   send + receive rows through the writer, balances moved exactly.
-- unassigned link (fromLocationId -1): exactly ONE stock_assign row
-  (reference location_assign, reference_id = the destination location),
-  no send row — the unassigned deduct stays a row-less delta by design.
+- unassigned link (fromLocationId -1): TWO paired stock_assign rows
+  (reference location_assign, reference_id = the destination location):
+  the pool source leg (-qty, location NULL) through the writer and the
+  destination leg (+qty) — Stage 2 closed the row-less pool deduct so
+  custody/drift reports see both sides.
   Package 3: the source is an EXPLICIT pool balance row; a global-only
   discrepancy is drift, never minted pool units, so linking drift
   alone refuses INSUFFICIENT_STOCK with nothing written.
@@ -561,25 +563,34 @@ async function main(): Promise<void> {
     assert.equal(await globalQty(db, 9), 100);
     console.log('  block 9 (internalTransferProducts) passed');
 
-    // 10. Unassigned link (fromLocationId -1): exactly ONE stock_assign row
-    // (reference location_assign, reference_id = the destination location);
-    // the unassigned deduct stays a row-less delta by design.
+    // 10. Unassigned link (fromLocationId -1): paired stock_assign rows —
+    // pool source leg (-qty, no location) then destination leg (+qty),
+    // both reference location_assign / the destination location.
     await seedUnassigned(db, 10, 100, 10);
     await service.internalTransferProducts(
       { items: [{ productId: 10, qty: 10 }], fromLocationId: -1, toLocationId: 2 },
       AUTH,
     );
     const mov10 = await productMovements(db, 10);
-    assert.equal(mov10.length, 1);
+    assert.equal(mov10.length, 2);
     assert.equal(mov10[0].movement_type, 'stock_assign');
-    assert.equal(Number(mov10[0].qty), 10);
-    assert.equal(Number(mov10[0].before_qty), 0);
-    assert.equal(Number(mov10[0].after_qty), 10);
+    assert.equal(Number(mov10[0].qty), -10);
+    assert.equal(Number(mov10[0].before_qty), 100);
+    assert.equal(Number(mov10[0].after_qty), 90);
     assert.equal(mov10[0].reason, 'unassigned_stock_link');
     assert.equal(mov10[0].reference_type, 'location_assign');
     assert.equal(mov10[0].reference_id, 2);
-    assert.equal(mov10[0].branch_id, 2);
-    assert.equal(mov10[0].location_id, 2);
+    assert.equal(mov10[0].branch_id, null);
+    assert.equal(mov10[0].location_id, null);
+    assert.equal(mov10[1].movement_type, 'stock_assign');
+    assert.equal(Number(mov10[1].qty), 10);
+    assert.equal(Number(mov10[1].before_qty), 0);
+    assert.equal(Number(mov10[1].after_qty), 10);
+    assert.equal(mov10[1].reason, 'unassigned_stock_link');
+    assert.equal(mov10[1].reference_type, 'location_assign');
+    assert.equal(mov10[1].reference_id, 2);
+    assert.equal(mov10[1].branch_id, 2);
+    assert.equal(mov10[1].location_id, 2);
     assert.equal(await locationQty(db, 10, 2), 10);
     assert.equal(await poolQty(db, 10), 90, 'explicit pool source drained by exactly the linked qty');
     assert.equal(await globalQty(db, 10), 100);
@@ -649,7 +660,7 @@ async function main(): Promise<void> {
     console.log('  block 12 (rollback) passed');
 
     // 13. Source pins: no direct stock_movements insert left in the
-    // transfer service; exactly 13 writer call sites (15 migrated rows
+    // transfer service; exactly 13 writer call sites in the service (the Stage 2 pool-source leg lives in unassigned-pool-link.helper.ts) (15 migrated rows
     // minus the two duplicated category-bulk legs Package 3 unified
     // into one shared pair — blocks 8/11 above pin both routes);
     // wiring 358 in both critical lists, identical order.

@@ -691,6 +691,7 @@ async function main(): Promise<void> {
         tripId: 6,
         countedCash: 100,
         unloadRemainingToWarehouse: false,
+        clientTxId: 'm18-submit-6',
       });
       assert.equal(res.ok, true);
       assert.equal(res.status, 'submitted_by_rep');
@@ -726,6 +727,7 @@ async function main(): Promise<void> {
         tripId: 7,
         countedCash: 50,
         unloadRemainingToWarehouse: false,
+        clientTxId: 'm18-settle-7',
         countedStock: [{ productId: 1, countedQty: stockQty }],
         nightStockApproved: true,
         supervisorPin: SUPERVISOR_PIN,
@@ -770,6 +772,7 @@ async function main(): Promise<void> {
         tripId: 8,
         countedCash: 0,
         unloadRemainingToWarehouse: false,
+        clientTxId: 'm18-settle-8',
         countedStock: [{ productId: 1, countedQty: stockQty }],
         nightStockApproved: true,
         supervisorPin: SUPERVISOR_PASSWORD,
@@ -845,6 +848,7 @@ async function main(): Promise<void> {
         tripId: 10,
         countedCash: 0,
         unloadRemainingToWarehouse: false,
+        clientTxId: 'm18-settle-10',
         countedStock: [{ productId: 1, countedQty: stockQty }],
         nightStockApproved: true,
         supervisorPin: REP_PASSWORD,

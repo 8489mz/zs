@@ -233,7 +233,11 @@ const serviceRequirements = [
     'src/modules/inventory/services/inventory-count.service.ts',
     ['recordStockMovement', 'applyStockDelta', 'previewAssignedLocationStockQty'],
   ],
-  ['src/modules/inventory/services/inventory-transfer.service.ts', ['applyStockDelta']],
+  // Stage 2: the transfer service's last direct applyStockDelta call
+  // (unassigned-pool deduct) moved to the unified movement writer,
+  // which runs the delta through applyStockDelta internally — the
+  // token follows the real call, same as the count service above.
+  ['src/modules/inventory/services/inventory-transfer.service.ts', ['recordStockMovement']],
   ['src/modules/settings/services/settings-import.service.ts', ['applyStockDelta']],
 ];
 

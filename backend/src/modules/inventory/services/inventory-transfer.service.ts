@@ -18,7 +18,7 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
 import { boundedPage } from '../../../common/utils/bounded-page';
 import { ensureNonNegativeStock, ensureUniqueFlowItems } from '../../../common/utils/financial-integrity';
-import { applyStockDelta, lockStockProducts, previewAssignedLocationStockQty } from '../../../common/utils/location-stock-ledger';
+import { lockStockProducts, previewAssignedLocationStockQty } from '../../../common/utils/location-stock-ledger';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
@@ -37,6 +37,7 @@ import { syncImportLotsOnLocationTransfer, syncImportLotsOnStockDeduction } from
 import { authorizeManagerSecret, isSoloAdminOverride } from '../../../common/utils/manager-approval';
 import { dispatchTrackedStock, receiveTrackedStock, cancelTrackedStock, type TransferReceiptTraceRequest } from '../helpers/stock-transfer-trace.helper';
 import { moveDirectTrackedStock } from '../helpers/direct-tracked-stock-move.helper';
+import { recordUnassignedPoolDeduct } from '../helpers/unassigned-pool-link.helper';
 import { CATEGORY_BULK_LOCATION_TYPES, isCategoryBulkBatchDispatchable, planCategoryBulkTransfer } from '../helpers/category-bulk-transfer.helper';
 
 @Injectable()
@@ -1133,9 +1134,8 @@ export class InventoryTransferService {
             moneyDigits,
           });
         } else {
-          // Deduct from unassigned explicitly
-          const fromScope = { tenantId: scope.tenantId, accountId: scope.accountId, productId: item.productId, branchId: null, locationId: null };
-          await applyStockDelta(trx, { ...fromScope, delta: -qty, skipGlobalUpdate: true, errorCode: 'INSUFFICIENT_STOCK', errorMessage: `الرصيد غير كافٍ للصنف ${product.name}` });
+          // Paired pool-source leg via the unified writer (helper) — never row-less.
+          await recordUnassignedPoolDeduct(trx, scope, product, qty, to, payload.note, auth.userId, moneyDigits);
         }
 
         // Add to destination location

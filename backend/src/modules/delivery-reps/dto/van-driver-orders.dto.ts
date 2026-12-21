@@ -5,6 +5,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsPositive,
@@ -50,6 +51,13 @@ import { CountedStockDto, PerDayCashDto } from './van-trips.dto';
  * - submitTripSettlement has NO frontend caller in the tree; its DTO
  *   mirrors the controller type exactly (no countedStock, no
  *   supervisor PIN fields, no activeVisitCustomerId).
+ * - clientTxId is REQUIRED on the three van posting paths (field
+ *   sale, field collection, trip settlement incl. submit-settlement):
+ *   the rep UI mints a stable id per attempt (retry reuses it, so a
+ *   lost response never double-posts) and a request without one is
+ *   refused 400 at the pipe instead of posting un-deduplicatable
+ *   money. Field return / damaged swap keep it optional (outside
+ *   this package's closed scope).
  */
 export class OpenTripItemDto {
   @IsInt()
@@ -131,6 +139,10 @@ export class SettleTripDriverDto {
   @IsString()
   notes?: string;
 
+  @IsString()
+  @IsNotEmpty()
+  clientTxId!: string;
+
   @IsOptional()
   @IsString()
   supervisorPin?: string;
@@ -161,6 +173,10 @@ export class SubmitTripSettlementDto {
 
   @IsBoolean()
   unloadRemainingToWarehouse!: boolean;
+
+  @IsString()
+  @IsNotEmpty()
+  clientTxId!: string;
 
   @IsOptional()
   @IsString()
@@ -279,9 +295,9 @@ export class ExecuteSaleDto {
   @Type(() => PackagingBreakdownDto)
   packagingBreakdown?: PackagingBreakdownDto;
 
-  @IsOptional()
   @IsString()
-  clientTxId?: string;
+  @IsNotEmpty()
+  clientTxId!: string;
 
   @IsOptional()
   @IsNumber()
@@ -378,9 +394,9 @@ export class RecordCollectionDto {
   @IsNumber()
   gpsLng?: number;
 
-  @IsOptional()
   @IsString()
-  clientTxId?: string;
+  @IsNotEmpty()
+  clientTxId!: string;
 
   @IsOptional()
   @IsString()

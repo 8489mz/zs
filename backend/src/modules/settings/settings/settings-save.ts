@@ -14,6 +14,7 @@ import { filterProtectedModuleKeysForActor } from '../settings-module-entitlemen
 import { PLAN_MANAGED_MODULES_SETTING_KEY } from '../../../common/constants/platform-settings-keys';
 import { hashManagerPin, isBcryptHash, MANAGER_PIN_SETTING_KEYS } from '../../../common/utils/manager-approval';
 import { VAN_REP_DISCOUNT_CAP_SETTING_KEYS } from '../../../common/utils/rep-settings.slice';
+import { ARCHIVE_RETENTION_SETTING_KEYS } from './settings-read-allowlist';
 
 export class SettingsSave {
   constructor(
@@ -52,6 +53,17 @@ export class SettingsSave {
   async saveSettings(payload: Record<string, unknown>, actor: AuthContext): Promise<Record<string, unknown>> {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload))
       throw new AppError('Settings payload must be an object', 'SETTINGS_INVALID', 400);
+    // Archive-retention bookkeeping is platform-owned: only the
+    // SaaS-admin archive flow writes tenantArchiveRetention, and
+    // the purge engine trusts it. An ordinary settings save must
+    // never create, move or clear it (a crafted purgeAfter in the
+    // past would unlock final purge), so the whole save is refused
+    // loudly instead of silently dropping the key.
+    for (const key of Object.keys(payload)) {
+      if (ARCHIVE_RETENTION_SETTING_KEYS.has(key)) {
+        throw new AppError('مفاتيح أرشفة المنشأة لا تُعدَّل من الإعدادات', 'ARCHIVE_RETENTION_SETTING_FORBIDDEN', 400);
+      }
+    }
     const scope = this.scope(actor);
     const currentBranchIdRaw = String(payload.currentBranchId ?? '').trim();
     const currentLocationIdRaw = String(payload.currentLocationId ?? '').trim();

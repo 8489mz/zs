@@ -246,7 +246,8 @@ async function main() {
 
   // Idempotency wiring pins (week-1 paths).
   const driverDto = read('../../src/modules/delivery-reps/dto/van-driver-orders.dto.ts');
-  assert.ok((driverDto.match(/clientTxId\?: string/g) || []).length >= 3);
+  assert.ok((driverDto.match(/clientTxId\?: string/g) || []).length >= 2);
+  assert.ok((driverDto.match(/clientTxId!: string/g) || []).length >= 4);
   const loadDto = read('../../src/modules/delivery-reps/dto/submit-load-requisition.dto.ts');
   assert.ok(loadDto.includes('clientTxId?: string'));
   const adminController = read('../../src/modules/delivery-reps/van-sales-admin.controller.ts');

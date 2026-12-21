@@ -90,6 +90,9 @@ export class VanSalesDriverTripsSettleSlice {
       // approval.
       nightStockApproved?: boolean;
       activeVisitCustomerId?: number;
+      // Required by SettleTripDriverDto: the stable per-attempt id
+      // the rep UI mints; it is the idempotency key below.
+      clientTxId: string;
       notes?: string;
       // Accepted for older phone builds and ignored — no PIN is read
       // or verified on the driver settle path anymore.
@@ -144,12 +147,18 @@ export class VanSalesDriverTripsSettleSlice {
         notes: body.notes,
       });
 
-    if (idempotencyKey && this.idempotencyService) {
+    // The body's clientTxId is the idempotency key (the header is
+    // the same stable key from the rep UI; a header-only older build
+    // is refused by the DTO before it gets here). Resending the
+    // same clientTxId returns the stored settlement instead of
+    // settling twice.
+    const effectiveKey = body.clientTxId || idempotencyKey;
+    if (effectiveKey && this.idempotencyService) {
       return this.idempotencyService.executeIdempotent(
         {
           tenantId: driver.tenantId,
           accountId: driver.accountId,
-          idempotencyKey,
+          idempotencyKey: effectiveKey,
           operationType: 'POST:/api/driver-portal/van-sales/trips/settle',
           payload: { ...body, repId: driver.repId },
         },
@@ -168,6 +177,7 @@ export class VanSalesDriverTripsSettleSlice {
       perDayCash?: { businessDay: string; countedCash: number }[];
       endOdometer?: number;
       unloadRemainingToWarehouse: boolean;
+      clientTxId: string;
       notes?: string;
     },
     idempotencyKey?: string,
@@ -177,12 +187,13 @@ export class VanSalesDriverTripsSettleSlice {
     const driver = await this.deliveryRepsService.verifyDriverTokenForSettlement(authHeader);
     await this.deliveryRepsService.assertDriverPinChanged(driver);
     const run = () => this.vanSalesService.submitTripSettlement(driver.repId, driver.tenantId, driver.accountId, body);
-    if (idempotencyKey && this.idempotencyService) {
+    const effectiveKey = body.clientTxId || idempotencyKey;
+    if (effectiveKey && this.idempotencyService) {
       return this.idempotencyService.executeIdempotent(
         {
           tenantId: driver.tenantId,
           accountId: driver.accountId,
-          idempotencyKey,
+          idempotencyKey: effectiveKey,
           operationType: 'POST:/api/driver-portal/van-sales/trips/submit-settlement',
           payload: { ...body, repId: driver.repId },
         },
