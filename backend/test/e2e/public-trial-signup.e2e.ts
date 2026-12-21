@@ -35,7 +35,7 @@ async function main(): Promise<void> {
   } finally {
     const found = await admin.get(`/api/saas-admin/tenants?search=${encodeURIComponent(email)}`);
     for (const tenant of found.tenants || []) {
-      await admin.post(`/api/saas-admin/tenants/${tenant.id}/delete`, { superAdminPassword });
+      await admin.post(`/api/saas-admin/tenants/${tenant.id}/delete`, { superAdminPassword, slugConfirmation: tenant.slug });
     }
   }
 

@@ -275,7 +275,7 @@ async function main() {
 
   // Cleanup
   console.log(`Cleaning up tenant ${tenantId}`);
-  await superAdminClient.post(`/api/saas-admin/tenants/${tenantId}/delete`, { superAdminPassword: devPassword });
+  await superAdminClient.post(`/api/saas-admin/tenants/${tenantId}/delete`, { superAdminPassword: devPassword, slugConfirmation: tenantSlug });
   console.log('Test completed.');
 }
 

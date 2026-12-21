@@ -569,7 +569,7 @@ async function runTest() {
     try {
       await superAdminClient.post(
         `/api/saas-admin/tenants/${newTenantId}/delete`,
-        { superAdminPassword: devPassword },
+        { superAdminPassword: devPassword, slugConfirmation: slug },
         201,
       );
       console.log(`✅ Tenant ${newTenantId} deleted.`);
