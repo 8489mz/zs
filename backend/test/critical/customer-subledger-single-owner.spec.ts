@@ -90,6 +90,8 @@ const PINNED: Record<string, Counts> = {
   'backend/src/modules/settings/services/demo-data/settings-demo-data-clear.ts': { balance: 1, ledger: 0, dynamic: 0 },
   'backend/src/modules/settings/services/demo-data/settings-demo-data-seed.ts': { balance: 1, ledger: 0, dynamic: 0 },
   'backend/src/modules/settings/services/settings-demo-data-wipe-tables.ts': { balance: 1, ledger: 1, dynamic: 0 },
+  // factory-reset sweep: dynamic tenant-scoped delete of operational tables only
+  'backend/src/modules/settings/services/settings-demo-data-wipe-sweep.ts': { balance: 0, ledger: 0, dynamic: 1 },
   // reviewed dynamic machinery: central batch writer; assertTable
   // whitelists inventory_batches/pharmacy_batches at runtime, which
   // the scanner cannot resolve, so its generic writes pin exact here.
