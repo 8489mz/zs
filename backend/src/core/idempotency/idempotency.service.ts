@@ -134,9 +134,13 @@ export interface IdempotencyReviewItem {
  * the operation may succeed on retry, so they must never be stored as
  * a permanent failure. Deterministic 4xx refusals are recorded. */
 export function isTransientIdempotencyError(err: unknown): boolean {
-  const e = err as { getStatus?: () => number; status?: number; statusCode?: number } | null;
+  const e = err as { getStatus?: () => number; status?: number; statusCode?: number; code?: unknown } | null;
   const status = typeof e?.getStatus === 'function' ? e.getStatus() : Number(e?.status ?? e?.statusCode ?? NaN);
-  if (!Number.isFinite(status)) return true;
+  if (!Number.isFinite(status)) {
+    // A status-less error carrying a business code is a deterministic
+    // refusal (recorded); a bare unknown crash is transient (released).
+    return !(typeof e?.code === 'string' && e.code.length > 0);
+  }
   return status >= 500 || status === 408 || status === 429;
 }
 

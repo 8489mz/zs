@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-STAGE2-ARCHIVE-RETENTION-SETTINGS-LOCK';
+export const GUARD_TAIL_INV = 'INV-PROMPT1-USER-RANK-AND-LAST-MANAGER';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;

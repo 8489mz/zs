@@ -14,7 +14,7 @@ async function main() {
   const uniqueStr = Date.now().toString();
   const tenantSlug = `trial-tenant-${uniqueStr}`;
   const ownerUsername = `owner-${uniqueStr}`;
-  const ownerPassword = `Pass@${uniqueStr}`;
+  let ownerPassword = `Pass@${uniqueStr}`;
 
   console.log(`Creating trial tenant: ${tenantSlug}...`);
   const createTenantPayload = {
@@ -41,6 +41,17 @@ async function main() {
     // 5. Login as the new owner
     console.log(`Logging in as new tenant owner: ${ownerUsername}...`);
     await newTenantOwner.login(ownerUsername, ownerPassword);
+
+    // Prompt1: a provisioned owner must change the initial password
+    // before any other API path opens (must_change_password gate).
+    const blockedRes = await newTenantOwner.post('/api/categories', { name: 'Blocked Category' }, 403);
+    assert.strictEqual(blockedRes.statusCode, 403, 'API must stay closed until the initial password changes');
+    const rotatedPassword = `Rotated@${uniqueStr}`;
+    await newTenantOwner.post('/api/auth/change-password', {
+      currentPassword: ownerPassword,
+      newPassword: rotatedPassword,
+    });
+    ownerPassword = rotatedPassword;
 
     // 6. Verify Owner access to own tenant data
     const profile = await newTenantOwner.get('/api/auth/me');
