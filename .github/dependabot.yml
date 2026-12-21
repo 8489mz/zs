@@ -1,4 +1,5 @@
-# Weekly dependency update PRs. Version updates only — security updates
+# Monthly dependency update PRs (monthly, not weekly, to save
+# GitHub Actions minutes once the repo is private). Version updates only — security updates
 # are opened by Dependabot automatically when alerts are enabled.
 # PRs are never auto-merged: each one goes through ci-fast/ci-full and a
 # human merge, so a bad bump cannot reach production on its own.
@@ -7,8 +8,7 @@ updates:
   - package-ecosystem: npm
     directory: /backend
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     cooldown:
       default-days: 7
     open-pull-requests-limit: 2
@@ -48,8 +48,7 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     cooldown:
       default-days: 7
     open-pull-requests-limit: 2
@@ -70,8 +69,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     cooldown:
       default-days: 7
     open-pull-requests-limit: 2
