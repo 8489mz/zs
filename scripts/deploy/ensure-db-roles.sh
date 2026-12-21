@@ -202,7 +202,7 @@ backup_and_rewrite_zs_env() {
 const fs = require('fs');
 const file = process.env.ZS_ENV_FILE;
 const updates = {};
-for (const key of ['DATABASE_USER','DATABASE_PASSWORD','MIGRATION_DATABASE_USER','MIGRATION_DATABASE_PASSWORD','SESSION_COOKIE_SECURE']) {
+for (const key of ['DATABASE_USER','DATABASE_PASSWORD','MIGRATION_DATABASE_USER','MIGRATION_DATABASE_PASSWORD','SESSION_COOKIE_SECURE','SESSION_CSRF_SECRET','ALLOW_SESSION_ID_HEADER','CORS_ORIGINS','TENANT_ID','ACCOUNT_ID','DATABASE_SSL','DATABASE_SSL_REJECT_UNAUTHORIZED','ERROR_TRACKING_ENABLED']) {
   const v = process.env['ZS_ENV_' + key];
   if (v !== undefined && v !== '') updates[key] = v;
 }
@@ -338,19 +338,90 @@ if [ "$APP_CONFIGURED" = "1" ] && [ "$MIGRATOR_CONFIGURED" = "1" ]; then ROLES_C
 echo "DB role state: app_user='${APP_DB_USER:-<unset>}' migrator_user='${MIGRATION_DB_USER:-<unset>}' migrator_password_set=${MIGRATION_DB_PASSWORD_SET:-no} require_flag=$REQUIRE_FLAG require_verified=$REQUIRE_VERIFIED roles_configured=$ROLES_CONFIGURED"
 # Deploy #623: provisioning succeeded, then migration:list died on
 # SESSION_COOKIE_SECURE=false in the zs .env (CLOUD_SAAS production
-# refuses it). Repair that one key to true, with the same backup,
-# before migration:list - never weaken the env guard.
-SESSION_COOKIE_REPAIR=0
-if [ "$(env_value NODE_ENV)" = "production" ] && [ "$(env_value APP_MODE)" = "CLOUD_SAAS" ] && [ "$(env_value SESSION_COOKIE_SECURE)" != "true" ]; then
-  SESSION_COOKIE_REPAIR=1
-  echo "::warning::SESSION_COOKIE_SECURE is not true in $APP_ENV_FILE for CLOUD_SAAS production; repairing it to true (backup first) so migration:list and the app boot pass env validation"
-fi
-if [ "$ROLES_CONFIGURED" = "1" ]; then
-  if [ "$SESSION_COOKIE_REPAIR" = "1" ]; then
-    if ! ZS_ENV_SESSION_COOKIE_SECURE="true" backup_and_rewrite_zs_env; then
-      echo "::error::could not back up and repair SESSION_COOKIE_SECURE in $APP_ENV_FILE; refusing to migrate or swap"
-      exit 1
+# refuses it). Sweep the whole validateEnv CLOUD_SAAS-production class
+# the same idempotent way (backup first, only missing/false/unsafe
+# values, secrets generated on the server and never printed), so the
+# next deploy does not die on the next missing key. Keys that cannot
+# be derived safely (SMTP_HOST, MAIL_FROM_EMAIL) refuse named below.
+ZS_ENV_SESSION_COOKIE_SECURE=""
+ZS_ENV_SESSION_CSRF_SECRET=""
+ZS_ENV_ALLOW_SESSION_ID_HEADER=""
+ZS_ENV_CORS_ORIGINS=""
+ZS_ENV_TENANT_ID=""
+ZS_ENV_ACCOUNT_ID=""
+ZS_ENV_DATABASE_SSL=""
+ZS_ENV_DATABASE_SSL_REJECT_UNAUTHORIZED=""
+ZS_ENV_ERROR_TRACKING_ENABLED=""
+ENV_REPAIR_KEYS=""
+if [ "$(env_value NODE_ENV)" = "production" ] && [ "$(env_value APP_MODE)" = "CLOUD_SAAS" ]; then
+  if [ "$(env_value SESSION_COOKIE_SECURE)" != "true" ]; then
+    ZS_ENV_SESSION_COOKIE_SECURE="true"; ENV_REPAIR_KEYS="$ENV_REPAIR_KEYS SESSION_COOKIE_SECURE"
+  fi
+  CSRF_EXISTING="$(env_value SESSION_CSRF_SECRET)"
+  if [ "${#CSRF_EXISTING}" -lt 32 ] || printf '%s' "$CSRF_EXISTING" | grep -qiE '^(change[-_ ]?me|placeholder|example|secret|password|test|dev)[-_a-z0-9]*$'; then
+    ZS_ENV_SESSION_CSRF_SECRET="$(openssl rand -hex 32)"; ENV_REPAIR_KEYS="$ENV_REPAIR_KEYS SESSION_CSRF_SECRET"
+  fi
+  unset CSRF_EXISTING
+  if [ "$(env_value ALLOW_SESSION_ID_HEADER)" = "true" ]; then
+    ZS_ENV_ALLOW_SESSION_ID_HEADER="false"; ENV_REPAIR_KEYS="$ENV_REPAIR_KEYS ALLOW_SESSION_ID_HEADER"
+  fi
+  CORS_EXISTING="$(env_value CORS_ORIGINS)"
+  if [ -z "$CORS_EXISTING" ] || printf '%s' "$CORS_EXISTING" | grep -qiE '(^|,)[[:space:]]*(\*|https?://(localhost|127\.0\.0\.1))'; then
+    ZS_ENV_CORS_ORIGINS="https://app.zsystemai.com"; ENV_REPAIR_KEYS="$ENV_REPAIR_KEYS CORS_ORIGINS"
+  fi
+  unset CORS_EXISTING
+  TENANT_EXISTING="$(env_value TENANT_ID)"
+  case "$TENANT_EXISTING" in ""|default|replace-me|replace-me-tenant-id)
+    PLATFORM_TENANT_EXISTING="$(env_value PLATFORM_TENANT_ID)"
+    if [ -n "$PLATFORM_TENANT_EXISTING" ]; then
+      ZS_ENV_TENANT_ID="$PLATFORM_TENANT_EXISTING"; TENANT_EXISTING="$PLATFORM_TENANT_EXISTING"; ENV_REPAIR_KEYS="$ENV_REPAIR_KEYS TENANT_ID"
     fi
+    unset PLATFORM_TENANT_EXISTING ;;
+  esac
+  ACCOUNT_EXISTING="$(env_value ACCOUNT_ID)"
+  case "$ACCOUNT_EXISTING" in ""|default|replace-me|replace-me-account-id)
+    if [ -n "$TENANT_EXISTING" ]; then
+      ZS_ENV_ACCOUNT_ID="$TENANT_EXISTING:main"; ENV_REPAIR_KEYS="$ENV_REPAIR_KEYS ACCOUNT_ID"
+    fi ;;
+  esac
+  unset TENANT_EXISTING ACCOUNT_EXISTING
+  DB_HOST_EXISTING="$(env_value DATABASE_HOST)"
+  case "$DB_HOST_EXISTING" in postgres|localhost|127.0.0.1|::1|"") ;;
+    *)
+      if [ "$(env_value DATABASE_SSL)" != "true" ]; then
+        ZS_ENV_DATABASE_SSL="true"; ENV_REPAIR_KEYS="$ENV_REPAIR_KEYS DATABASE_SSL"
+      fi
+      if [ "$(env_value DATABASE_SSL_REJECT_UNAUTHORIZED)" != "true" ]; then
+        ZS_ENV_DATABASE_SSL_REJECT_UNAUTHORIZED="true"; ENV_REPAIR_KEYS="$ENV_REPAIR_KEYS DATABASE_SSL_REJECT_UNAUTHORIZED"
+      fi ;;
+  esac
+  unset DB_HOST_EXISTING
+  if [ "$(env_value ERROR_TRACKING_ENABLED)" = "true" ] && [ -z "$(env_value SENTRY_DSN)" ]; then
+    ZS_ENV_ERROR_TRACKING_ENABLED="false"; ENV_REPAIR_KEYS="$ENV_REPAIR_KEYS ERROR_TRACKING_ENABLED"
+  fi
+  MISSING_ENV_KEYS=""
+  if [ -z "$(env_value SMTP_HOST)" ]; then MISSING_ENV_KEYS="$MISSING_ENV_KEYS SMTP_HOST"; fi
+  if [ -z "$(env_value MAIL_FROM_EMAIL)" ]; then MISSING_ENV_KEYS="$MISSING_ENV_KEYS MAIL_FROM_EMAIL"; fi
+  if [ -z "$ZS_ENV_TENANT_ID" ]; then
+    case "$(env_value TENANT_ID)" in ""|default|replace-me|replace-me-tenant-id) MISSING_ENV_KEYS="$MISSING_ENV_KEYS TENANT_ID" ;; esac
+  fi
+  if [ -n "$MISSING_ENV_KEYS" ]; then
+    echo "::error::zs env file $APP_ENV_FILE is missing CLOUD_SAAS production keys that cannot be derived safely:$MISSING_ENV_KEYS ; refusing to migrate or swap. Set them in $APP_ENV_FILE, then redeploy."
+    exit 1
+  fi
+  unset MISSING_ENV_KEYS
+fi
+if [ -n "$ENV_REPAIR_KEYS" ]; then
+  echo "::warning::repairing CLOUD_SAAS production env keys in $APP_ENV_FILE (backup first, values never logged):$ENV_REPAIR_KEYS"
+fi
+apply_env_repairs() {
+  [ -n "$ENV_REPAIR_KEYS" ] || return 0
+  ZS_ENV_SESSION_COOKIE_SECURE="$ZS_ENV_SESSION_COOKIE_SECURE" ZS_ENV_SESSION_CSRF_SECRET="$ZS_ENV_SESSION_CSRF_SECRET" ZS_ENV_ALLOW_SESSION_ID_HEADER="$ZS_ENV_ALLOW_SESSION_ID_HEADER" ZS_ENV_CORS_ORIGINS="$ZS_ENV_CORS_ORIGINS" ZS_ENV_TENANT_ID="$ZS_ENV_TENANT_ID" ZS_ENV_ACCOUNT_ID="$ZS_ENV_ACCOUNT_ID" ZS_ENV_DATABASE_SSL="$ZS_ENV_DATABASE_SSL" ZS_ENV_DATABASE_SSL_REJECT_UNAUTHORIZED="$ZS_ENV_DATABASE_SSL_REJECT_UNAUTHORIZED" ZS_ENV_ERROR_TRACKING_ENABLED="$ZS_ENV_ERROR_TRACKING_ENABLED" backup_and_rewrite_zs_env
+}
+if [ "$ROLES_CONFIGURED" = "1" ]; then
+  if ! apply_env_repairs; then
+    echo "::error::could not back up and repair CLOUD_SAAS production env keys in $APP_ENV_FILE; refusing to migrate or swap"
+    exit 1
   fi
   if ! verify_db_credential app || ! verify_db_credential migrator; then
     echo "::warning::configured DB role credentials do not verify yet; applying roles from env and re-checking"
@@ -407,10 +478,8 @@ else
     MIGRATION_DATABASE_PASSWORD="$ZS_ENV_MIGRATION_DATABASE_PASSWORD"
     export MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD
   fi
-  ZS_ENV_SESSION_COOKIE_SECURE=""
-  if [ "$SESSION_COOKIE_REPAIR" = "1" ]; then ZS_ENV_SESSION_COOKIE_SECURE="true"; fi
-  if [ -n "$ZS_ENV_DATABASE_USER" ] || [ -n "$ZS_ENV_MIGRATION_DATABASE_USER" ] || [ -n "$ZS_ENV_SESSION_COOKIE_SECURE" ]; then
-    if ! ZS_ENV_DATABASE_USER="$ZS_ENV_DATABASE_USER" ZS_ENV_DATABASE_PASSWORD="$ZS_ENV_DATABASE_PASSWORD" ZS_ENV_MIGRATION_DATABASE_USER="$ZS_ENV_MIGRATION_DATABASE_USER" ZS_ENV_MIGRATION_DATABASE_PASSWORD="$ZS_ENV_MIGRATION_DATABASE_PASSWORD" ZS_ENV_SESSION_COOKIE_SECURE="$ZS_ENV_SESSION_COOKIE_SECURE" backup_and_rewrite_zs_env; then
+  if [ -n "$ZS_ENV_DATABASE_USER" ] || [ -n "$ZS_ENV_MIGRATION_DATABASE_USER" ] || [ -n "$ENV_REPAIR_KEYS" ]; then
+    if ! ZS_ENV_DATABASE_USER="$ZS_ENV_DATABASE_USER" ZS_ENV_DATABASE_PASSWORD="$ZS_ENV_DATABASE_PASSWORD" ZS_ENV_MIGRATION_DATABASE_USER="$ZS_ENV_MIGRATION_DATABASE_USER" ZS_ENV_MIGRATION_DATABASE_PASSWORD="$ZS_ENV_MIGRATION_DATABASE_PASSWORD" ZS_ENV_SESSION_COOKIE_SECURE="$ZS_ENV_SESSION_COOKIE_SECURE" ZS_ENV_SESSION_CSRF_SECRET="$ZS_ENV_SESSION_CSRF_SECRET" ZS_ENV_ALLOW_SESSION_ID_HEADER="$ZS_ENV_ALLOW_SESSION_ID_HEADER" ZS_ENV_CORS_ORIGINS="$ZS_ENV_CORS_ORIGINS" ZS_ENV_TENANT_ID="$ZS_ENV_TENANT_ID" ZS_ENV_ACCOUNT_ID="$ZS_ENV_ACCOUNT_ID" ZS_ENV_DATABASE_SSL="$ZS_ENV_DATABASE_SSL" ZS_ENV_DATABASE_SSL_REJECT_UNAUTHORIZED="$ZS_ENV_DATABASE_SSL_REJECT_UNAUTHORIZED" ZS_ENV_ERROR_TRACKING_ENABLED="$ZS_ENV_ERROR_TRACKING_ENABLED" backup_and_rewrite_zs_env; then
       echo "::error::could not back up and rewrite the explicit zs env file $APP_ENV_FILE for role provisioning; refusing to migrate or swap, the previous build keeps running"
       exit 1
     fi

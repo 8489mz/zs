@@ -861,8 +861,10 @@ function testPartialDbRolesAutoProvisionMigrator(): void {
     'auto-provisioning zs_app/zs_migrator failed',
     'print_redacted_tail40() {',
     'migration:list > "$PRE_MIGRATIONS_FILE" 2>&1',
-    'SESSION_COOKIE_REPAIR=1',
-    'ZS_ENV_SESSION_COOKIE_SECURE="true" backup_and_rewrite_zs_env',
+    'ENV_REPAIR_KEYS',
+    'apply_env_repairs() {',
+    'ZS_ENV_SESSION_CSRF_SECRET="$(openssl rand -hex 32)"',
+    'missing CLOUD_SAAS production keys that cannot be derived safely',
     'DB roles verified: app=zs_app, migrator=zs_migrator (auto-provisioned',
   ]) {
     assert.ok(remote.includes(needle), `partial DB-role auto-provisioning must include: ${needle}`);
