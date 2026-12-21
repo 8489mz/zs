@@ -114,6 +114,7 @@ export class PrepareSaleItemsService {
             )
             .select(['l.bom_id', 'p.name as component_name'])
             .where('l.bom_id', 'in', bomIds)
+            .where('l.tenant_id', '=', scope.tenantId)
             .execute()
         : [];
     const bomNamesByBomId = new Map<number, string[]>();

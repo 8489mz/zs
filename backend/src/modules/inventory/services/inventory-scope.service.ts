@@ -200,6 +200,7 @@ export class InventoryScopeService {
               .selectFrom('product_location_stock as s')
               .select('s.id')
               .whereRef('s.location_id', '=', 'l.id')
+              .whereRef('s.tenant_id', '=', 'l.tenant_id')
               .where('s.qty', '>', 0),
           ),
         ]),
@@ -341,9 +342,14 @@ export class InventoryScopeService {
     const { tenantId, accountId } = requireTenantScope(auth);
     const rows = await this.db
       .selectFrom('product_categories as c')
-      .leftJoin('products as p', 'p.category_id', 'c.id')
+      .leftJoin('products as p', (join) =>
+        join.onRef('p.category_id', '=', 'c.id').onRef('p.tenant_id', '=', 'c.tenant_id'),
+      )
       .leftJoin('product_location_stock as s', (join) =>
-        join.onRef('s.product_id', '=', 'p.id').on('s.location_id', '=', locationId),
+        join
+          .onRef('s.product_id', '=', 'p.id')
+          .onRef('s.tenant_id', '=', 'p.tenant_id')
+          .on('s.location_id', '=', locationId),
       )
       .select([
         'c.id',
@@ -377,7 +383,9 @@ export class InventoryScopeService {
     const { tenantId, accountId } = requireTenantScope(auth);
     let query = this.db
       .selectFrom('products as p')
-      .innerJoin('product_location_stock as s', 's.product_id', 'p.id')
+      .innerJoin('product_location_stock as s', (join) =>
+        join.onRef('s.product_id', '=', 'p.id').onRef('s.tenant_id', '=', 'p.tenant_id'),
+      )
       .select(['p.id', 'p.name', 'p.barcode', 's.qty', 'p.stock_qty'])
       .where('s.location_id', '=', locationId)
       .where('p.is_active', '=', true)
@@ -416,6 +424,7 @@ export class InventoryScopeService {
               .selectFrom('product_location_stock as s')
               .select('s.id')
               .whereRef('s.location_id', '=', 'l.id')
+              .whereRef('s.tenant_id', '=', 'l.tenant_id')
               .where('s.qty', '>', 0),
           ),
         ]),
@@ -444,7 +453,9 @@ export class InventoryScopeService {
 
     const stockCounts = await this.db
       .selectFrom('product_location_stock as pls')
-      .innerJoin('products as p', 'p.id', 'pls.product_id')
+      .innerJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+      )
       .select([
         'pls.location_id',
         'p.category_id',

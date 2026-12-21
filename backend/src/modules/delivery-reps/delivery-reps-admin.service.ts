@@ -165,7 +165,7 @@ export class DeliveryRepsAdminService {
         sql<string | null>`coalesce(
           (SELECT fv.plate_number
            FROM fleet_vehicle_drivers fvd
-           JOIN fleet_vehicles fv ON fv.id = fvd.vehicle_id
+           JOIN fleet_vehicles fv ON fv.id = fvd.vehicle_id AND fv.tenant_id = fvd.tenant_id
            WHERE fvd.rep_id = dr.id AND fvd.tenant_id = dr.tenant_id AND fvd.is_active = true
            ORDER BY fvd.id DESC LIMIT 1),
           (SELECT fv2.plate_number
@@ -177,7 +177,7 @@ export class DeliveryRepsAdminService {
         sql<number | null>`coalesce(
           (SELECT fv.van_location_id
            FROM fleet_vehicle_drivers fvd
-           JOIN fleet_vehicles fv ON fv.id = fvd.vehicle_id
+           JOIN fleet_vehicles fv ON fv.id = fvd.vehicle_id AND fv.tenant_id = fvd.tenant_id
            WHERE fvd.rep_id = dr.id AND fvd.tenant_id = dr.tenant_id AND fvd.is_active = true
            ORDER BY fvd.id DESC LIMIT 1),
           (SELECT fv2.van_location_id

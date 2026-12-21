@@ -548,9 +548,15 @@ export class EmployeePortalService {
     // 1. Employee Profile
     const employee = await this.anyDb
       .selectFrom('hr_employees as e')
-      .leftJoin('branches as b', 'b.id', 'e.branch_id')
-      .leftJoin('hr_departments as d', 'd.id', 'e.department_id')
-      .leftJoin('hr_positions as pos', 'pos.id', 'e.position_id')
+      .leftJoin('branches as b', (join) =>
+        join.onRef('b.id', '=', 'e.branch_id').onRef('b.tenant_id', '=', 'e.tenant_id'),
+      )
+      .leftJoin('hr_departments as d', (join) =>
+        join.onRef('d.id', '=', 'e.department_id').onRef('d.tenant_id', '=', 'e.tenant_id'),
+      )
+      .leftJoin('hr_positions as pos', (join) =>
+        join.onRef('pos.id', '=', 'e.position_id').onRef('pos.tenant_id', '=', 'e.tenant_id'),
+      )
       .select([
         'e.id',
         'e.employee_no',

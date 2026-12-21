@@ -556,7 +556,9 @@ export class KdsService {
     // Ingest live aggregator delivery orders (Jahez, Hungerstation, Talabat, Keeta, Deliveroo)
     const aggOrders = await this.db
       .selectFrom('pos_aggregator_orders as o')
-      .innerJoin('pos_delivery_aggregators as a', 'a.id', 'o.aggregator_id')
+      .innerJoin('pos_delivery_aggregators as a', (join) =>
+        join.onRef('a.id', '=', 'o.aggregator_id').onRef('a.tenant_id', '=', 'o.tenant_id'),
+      )
       .select([
         'o.id',
         'o.display_number',

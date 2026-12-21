@@ -105,7 +105,9 @@ export class ImportCommercialService {
   async listQuotations(tenantId: string, projectId?: string, supplierId?: string) {
     let q = this.db
       .selectFrom('import_quotations as q')
-      .leftJoin('suppliers as s', 's.id', 'q.supplier_id')
+      .leftJoin('suppliers as s', (join) =>
+        join.onRef('s.id', '=', 'q.supplier_id').onRef('s.tenant_id', '=', 'q.tenant_id'),
+      )
       .selectAll('q')
       .select(['s.name as supplier_name'])
       .where('q.tenant_id', '=', tenantId);
@@ -233,7 +235,9 @@ export class ImportCommercialService {
   async listSampleOrders(tenantId: string, projectId?: string) {
     let q = this.db
       .selectFrom('import_sample_orders as s')
-      .leftJoin('suppliers as sup', 'sup.id', 's.supplier_id')
+      .leftJoin('suppliers as sup', (join) =>
+        join.onRef('sup.id', '=', 's.supplier_id').onRef('sup.tenant_id', '=', 's.tenant_id'),
+      )
       .selectAll('s')
       .select(['sup.name as supplier_name'])
       .where('s.tenant_id', '=', tenantId);
@@ -420,8 +424,12 @@ export class ImportCommercialService {
   async getProformaInvoices(tenantId: string, projectId?: string, supplierId?: string) {
     let q = this.db
       .selectFrom('import_proforma_invoices as p')
-      .leftJoin('suppliers as s', 's.id', 'p.supplier_id')
-      .leftJoin('import_projects as pr', 'pr.id', 'p.project_id')
+      .leftJoin('suppliers as s', (join) =>
+        join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
+      )
+      .leftJoin('import_projects as pr', (join) =>
+        join.onRef('pr.id', '=', 'p.project_id').onRef('pr.tenant_id', '=', 'p.tenant_id'),
+      )
       .selectAll('p')
       .select(['s.name as supplier_name', 'pr.title as project_title', 'pr.project_no'])
       .where('p.tenant_id', '=', tenantId);
@@ -433,7 +441,9 @@ export class ImportCommercialService {
   async getProformaById(tenantId: string, id: string) {
     return await this.db
       .selectFrom('import_proforma_invoices as p')
-      .leftJoin('suppliers as s', 's.id', 'p.supplier_id')
+      .leftJoin('suppliers as s', (join) =>
+        join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
+      )
       .selectAll('p')
       .select(['s.name as supplier_name'])
       .where('p.id', '=', id)

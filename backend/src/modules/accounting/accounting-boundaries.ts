@@ -52,7 +52,7 @@ export async function assertHierarchyParent(
     throw new BadRequestException('الأب غير صالح أو يسبب دورة في الشجرة.');
   const result = await sql<{ id: number; parent_id: number | null }>`
     with recursive ancestors as (
-      select id, parent_id, array[id] as visited from ${sql.table(table)} where tenant_id = ${tenantId} and id = ${parentId}
+      select id, parent_id, array[id] as visited from ${sql.table(table)} t0 where t0.tenant_id = ${tenantId} and t0.id = ${parentId}
       union all
       select p.id, p.parent_id, a.visited || p.id from ${sql.table(table)} p join ancestors a on p.id = a.parent_id
       where p.tenant_id = ${tenantId} and not p.id = any(a.visited)

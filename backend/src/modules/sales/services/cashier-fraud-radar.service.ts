@@ -495,7 +495,9 @@ export class CashierFraudRadarService {
     const [auditRows, cancelledRows] = await Promise.all([
       this.db
         .selectFrom('audit_logs as a')
-        .leftJoin('users as u', 'u.id', 'a.created_by')
+        .leftJoin('users as u', (join) =>
+          join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
+        )
         .select([
           'a.id',
           'a.action',
@@ -527,7 +529,9 @@ export class CashierFraudRadarService {
         .execute(),
       this.db
         .selectFrom('sales as s')
-        .leftJoin('users as u', 'u.id', 's.created_by')
+        .leftJoin('users as u', (join) =>
+          join.onRef('u.id', '=', 's.created_by').onRef('u.tenant_id', '=', 's.tenant_id'),
+        )
         .select(['s.id', 's.doc_no', 's.total', 's.created_by', 's.created_at', 'u.username as cashier_name'])
         .where('s.tenant_id', '=', scope.tenantId)
         .where('s.status', '=', 'cancelled')

@@ -107,7 +107,7 @@ export class VatDeclarationService {
       left join lateral (
         select count(*) as item_count, count(*) filter (where allocated_tax is null) as missing,
                coalesce(sum(allocated_tax), 0) as tax
-        from return_items where tenant_id = ${tenantId} and return_document_id = d.id
+        from return_items ri where ri.tenant_id = ${tenantId} and ri.return_document_id = d.id
       ) i on true
       where d.tenant_id = ${tenantId} and d.return_type = ${type} and d.created_at >= ${from} and d.created_at < ${to}
     `.execute(this.db);

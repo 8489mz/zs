@@ -338,7 +338,9 @@ export class SettingsAdminService {
     const partnerIdColumn = kind === 'customer' ? 'customer_id' : 'supplier_id';
     const rows = await (db as any)
       .selectFrom(`${partnerTable} as p`)
-      .leftJoin(`${ledgerTable} as l`, `l.${partnerIdColumn}`, 'p.id')
+      .leftJoin(`${ledgerTable} as l`, (join: any) =>
+        join.onRef(`l.${partnerIdColumn}`, '=', 'p.id').onRef('l.tenant_id', '=', 'p.tenant_id'),
+      )
       .select(['p.id', 'p.balance'])
       .select((eb: any) => sql<number>`coalesce(sum(l.amount), 0)`.as('ledger_balance'))
       .select((eb: any) => sql<number>`count(l.id)`.as('ledger_rows'))

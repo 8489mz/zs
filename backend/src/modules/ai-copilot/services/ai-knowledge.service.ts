@@ -167,7 +167,9 @@ export class AiKnowledgeService {
     // 2. Fetch candidate chunks for tenant
     const rows = await this.db
       .selectFrom('ai_knowledge_chunks as c')
-      .innerJoin('ai_knowledge_sources as s', 's.id', 'c.source_id')
+      .innerJoin('ai_knowledge_sources as s', (join) =>
+        join.onRef('s.id', '=', 'c.source_id').onRef('s.tenant_id', '=', 'c.tenant_id'),
+      )
       .select([
         'c.id as chunk_id',
         'c.source_id',
@@ -273,7 +275,9 @@ export class AiKnowledgeService {
 
     const products = await this.db
       .selectFrom('products as p')
-      .leftJoin('product_categories as pc', 'pc.id', 'p.category_id')
+      .leftJoin('product_categories as pc', (join) =>
+        join.onRef('pc.id', '=', 'p.category_id').onRef('pc.tenant_id', '=', 'p.tenant_id'),
+      )
       .select(['p.id', 'p.name', 'p.barcode', 'pc.name as category', 'p.stock_qty', 'p.retail_price', 'p.notes'])
       .where('p.tenant_id', '=', tenantId)
       .where('p.is_active', '=', true)

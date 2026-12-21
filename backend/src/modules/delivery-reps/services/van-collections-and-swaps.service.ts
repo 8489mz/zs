@@ -170,10 +170,18 @@ export class VanCollectionsAndSwapsService {
   ) {
     let query = this.anyDb
       .selectFrom('van_damaged_swaps as vds')
-      .leftJoin('products as dp', 'dp.id', 'vds.damaged_product_id')
-      .leftJoin('products as rp', 'rp.id', 'vds.replacement_product_id')
-      .leftJoin('customers as c', 'c.id', 'vds.customer_id')
-      .leftJoin('delivery_representatives as dr', 'dr.id', 'vds.rep_id')
+      .leftJoin('products as dp', (join) =>
+        join.onRef('dp.id', '=', 'vds.damaged_product_id').onRef('dp.tenant_id', '=', 'vds.tenant_id'),
+      )
+      .leftJoin('products as rp', (join) =>
+        join.onRef('rp.id', '=', 'vds.replacement_product_id').onRef('rp.tenant_id', '=', 'vds.tenant_id'),
+      )
+      .leftJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 'vds.customer_id').onRef('c.tenant_id', '=', 'vds.tenant_id'),
+      )
+      .leftJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 'vds.rep_id').onRef('dr.tenant_id', '=', 'vds.tenant_id'),
+      )
       .select([
         'vds.id',
         'vds.trip_id as tripId',

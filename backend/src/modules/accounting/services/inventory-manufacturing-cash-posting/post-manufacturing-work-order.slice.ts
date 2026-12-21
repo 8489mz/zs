@@ -90,7 +90,9 @@ export class PostManufacturingWorkOrderSlice {
 
     const wo = await queryable
       .selectFrom('manufacturing_work_orders as wo')
-      .innerJoin('manufacturing_boms as bom', 'bom.id', 'wo.bom_id')
+      .innerJoin('manufacturing_boms as bom', (join) =>
+        join.onRef('bom.id', '=', 'wo.bom_id').onRef('bom.tenant_id', '=', 'wo.tenant_id'),
+      )
       .select([
         'wo.total_cost',
         'wo.quantity_to_produce',
@@ -112,7 +114,9 @@ export class PostManufacturingWorkOrderSlice {
     const fgCost = toBookMoney(Number(wo.total_cost || 0));
     const consumed = await queryable
       .selectFrom('manufacturing_wo_consumptions as c')
-      .innerJoin('manufacturing_work_orders as w', 'w.id', 'c.work_order_id')
+      .innerJoin('manufacturing_work_orders as w', (join) =>
+        join.onRef('w.id', '=', 'c.work_order_id').onRef('w.tenant_id', '=', 'c.tenant_id'),
+      )
       .select(sql<number>`coalesce(sum(c.line_total), 0)`.as('amount'))
       .where('w.tenant_id', '=', scope.tenantId)
       .where('w.id', '=', workOrderId)

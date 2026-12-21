@@ -205,7 +205,9 @@ export class MaritimeFreightRateCardsService {
     const { tenantId } = requireTenantScope(auth);
     const bid = await this.db
       .selectFrom('maritime_rfq_bids as b')
-      .innerJoin('maritime_rfqs as r', 'r.id', 'b.rfq_id')
+      .innerJoin('maritime_rfqs as r', (join) =>
+        join.onRef('r.id', '=', 'b.rfq_id').onRef('r.tenant_id', '=', 'b.tenant_id'),
+      )
       .select([
         'b.id',
         'b.shipping_line_id',

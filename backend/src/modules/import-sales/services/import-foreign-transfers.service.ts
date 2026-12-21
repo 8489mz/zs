@@ -80,7 +80,11 @@ export class ImportForeignTransfersService {
     // decide visibility. Tenant scoping is the only filter.
     const rows = await this.db
       .selectFrom('supplier_payments')
-      .leftJoin('suppliers', 'suppliers.id', 'supplier_payments.supplier_id')
+      .leftJoin('suppliers', (join) =>
+        join
+          .onRef('suppliers.id', '=', 'supplier_payments.supplier_id')
+          .onRef('suppliers.tenant_id', '=', 'supplier_payments.tenant_id'),
+      )
       .select([
         'supplier_payments.id',
         'supplier_payments.doc_no',

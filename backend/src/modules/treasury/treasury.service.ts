@@ -682,7 +682,7 @@ export class TreasuryService {
       const sourceHint = await sql<{ code: string; cash_account_id: number | null }>`
         SELECT a.code,
                (SELECT cash_account_id FROM accounting_settings
-                 WHERE tenant_id = ${scope.tenantId} LIMIT 1) AS cash_account_id
+                 WHERE accounting_settings.tenant_id = ${scope.tenantId} LIMIT 1) AS cash_account_id
         FROM accounting_accounts a
         WHERE a.tenant_id = ${scope.tenantId} AND a.id = ${fromAccountId}
       `.execute(trx);

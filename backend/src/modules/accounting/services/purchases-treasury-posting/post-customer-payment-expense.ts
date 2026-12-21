@@ -272,7 +272,9 @@ export class PostCustomerPaymentExpenseService {
 
     const payment = await queryable
       .selectFrom('customer_payments as cp')
-      .leftJoin('customers as c', 'c.id', 'cp.customer_id')
+      .leftJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 'cp.customer_id').onRef('c.tenant_id', '=', 'cp.tenant_id'),
+      )
       .select([
         'cp.id',
         'cp.customer_id',

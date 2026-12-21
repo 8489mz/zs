@@ -191,7 +191,9 @@ export class DailyDigestService {
       // Top 3 sold items
       const topItems = await this.db
         .selectFrom('sale_items as si')
-        .innerJoin('sales as s', 's.id', 'si.sale_id')
+        .innerJoin('sales as s', (join) =>
+          join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+        )
         .select(['si.product_name', sql<number>`SUM(si.qty)`.as('qty_sold')])
         .where('s.tenant_id', '=', tenantId)
         .where('s.status', '!=', 'cancelled')
@@ -220,9 +222,15 @@ export class DailyDigestService {
     if (includeTransfers) {
       const transfers = await this.db
         .selectFrom('stock_transfers as t')
-        .leftJoin('stock_locations as fl', 'fl.id', 't.from_location_id')
-        .leftJoin('stock_locations as tl', 'tl.id', 't.to_location_id')
-        .leftJoin('users as u', 'u.id', 't.created_by')
+        .leftJoin('stock_locations as fl', (join) =>
+          join.onRef('fl.id', '=', 't.from_location_id').onRef('fl.tenant_id', '=', 't.tenant_id'),
+        )
+        .leftJoin('stock_locations as tl', (join) =>
+          join.onRef('tl.id', '=', 't.to_location_id').onRef('tl.tenant_id', '=', 't.tenant_id'),
+        )
+        .leftJoin('users as u', (join) =>
+          join.onRef('u.id', '=', 't.created_by').onRef('u.tenant_id', '=', 't.tenant_id'),
+        )
         .select([
           't.id',
           't.doc_no',
@@ -286,7 +294,9 @@ export class DailyDigestService {
           // Calculate past 7 days velocity
           const pastWeekSales = await this.db
             .selectFrom('sale_items as si')
-            .innerJoin('sales as s', 's.id', 'si.sale_id')
+            .innerJoin('sales as s', (join) =>
+              join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+            )
             .select(sql<number>`COALESCE(SUM(si.qty), 0)`.as('sold_qty'))
             .where('s.tenant_id', '=', tenantId)
             .where('s.status', '!=', 'cancelled')

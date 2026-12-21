@@ -56,7 +56,11 @@ export class ImportClosureAuditService {
   async getProjectPartners(tenantId: string, projectId: string) {
     return await this.db
       .selectFrom('import_project_partners')
-      .innerJoin('import_partners', 'import_partners.id', 'import_project_partners.partner_id')
+      .innerJoin('import_partners', (join) =>
+        join
+          .onRef('import_partners.id', '=', 'import_project_partners.partner_id')
+          .onRef('import_partners.tenant_id', '=', 'import_project_partners.tenant_id'),
+      )
       .select([
         'import_project_partners.id as allocation_id',
         'import_project_partners.partner_id',
@@ -95,7 +99,9 @@ export class ImportClosureAuditService {
       // Freeze edits when financial execution has started to protect prior earnings.
       const postedReceipt = await trx
         .selectFrom('import_shipments as shipment')
-        .innerJoin('import_inventory_receipts as receipt', 'receipt.shipment_id', 'shipment.id')
+        .innerJoin('import_inventory_receipts as receipt', (join) =>
+          join.onRef('receipt.shipment_id', '=', 'shipment.id').onRef('receipt.tenant_id', '=', 'shipment.tenant_id'),
+        )
         .select('shipment.id')
         .where('shipment.project_id', '=', projectId)
         .where('shipment.tenant_id', '=', tenantId)
@@ -507,8 +513,12 @@ export class ImportClosureAuditService {
     // silent 100% match.
     let receiptQ = this.db
       .selectFrom('import_inventory_receipts as r')
-      .leftJoin('journal_entries as je', 'je.id', 'r.journal_entry_id')
-      .leftJoin('import_shipments as s', 's.id', 'r.shipment_id')
+      .leftJoin('journal_entries as je', (join) =>
+        join.onRef('je.id', '=', 'r.journal_entry_id').onRef('je.tenant_id', '=', 'r.tenant_id'),
+      )
+      .leftJoin('import_shipments as s', (join) =>
+        join.onRef('s.id', '=', 'r.shipment_id').onRef('s.tenant_id', '=', 'r.tenant_id'),
+      )
       .select([
         'r.id as receipt_id',
         'r.shipment_id as shipment_id',
@@ -549,7 +559,9 @@ export class ImportClosureAuditService {
     // wrong project, so unlinked payments are not traced here.
     const payments = await this.db
       .selectFrom('supplier_payments as sp')
-      .innerJoin('import_proforma_invoices as pi', 'pi.id', 'sp.proforma_invoice_id')
+      .innerJoin('import_proforma_invoices as pi', (join) =>
+        join.onRef('pi.id', '=', 'sp.proforma_invoice_id').onRef('pi.tenant_id', '=', 'sp.tenant_id'),
+      )
       .select([
         'sp.id as payment_id',
         'sp.doc_no as doc_no',

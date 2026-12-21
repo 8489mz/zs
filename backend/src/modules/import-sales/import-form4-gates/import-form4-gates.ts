@@ -90,7 +90,11 @@ export class ImportForm4GatesSlice {
     if (shipment.project_id) {
       funding = await executor
         .selectFrom('supplier_payments')
-        .innerJoin('import_proforma_invoices', 'import_proforma_invoices.id', 'supplier_payments.proforma_invoice_id')
+        .innerJoin('import_proforma_invoices', (join) =>
+          join
+            .onRef('import_proforma_invoices.id', '=', 'supplier_payments.proforma_invoice_id')
+            .onRef('import_proforma_invoices.tenant_id', '=', 'supplier_payments.tenant_id'),
+        )
         .select([
           'supplier_payments.payment_method as payment_method',
           'supplier_payments.form4_number as form4_number',

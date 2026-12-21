@@ -462,7 +462,9 @@ export class TenantSubscriptionService {
     // 3. Payment receipts & history
     const payments = await this.db
       .selectFrom('tenant_subscription_payments as p')
-      .leftJoin('tenant_subscriptions as s', 'p.subscription_id', 's.id')
+      .leftJoin('tenant_subscriptions as s', (join) =>
+        join.onRef('p.subscription_id', '=', 's.id').onRef('s.tenant_id', '=', 'p.tenant_id'),
+      )
       .leftJoin('saas_plans as pl', 's.plan_id', 'pl.id')
       .select([
         'p.id',

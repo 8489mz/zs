@@ -313,7 +313,9 @@ export class VanExpensesPackagingCustomersService {
     }
     const rows = await this.anyDb
       .selectFrom('van_trip_expenses as te')
-      .leftJoin('users as u', 'u.id', 'te.created_by_user_id')
+      .leftJoin('users as u', (join) =>
+        join.onRef('u.id', '=', 'te.created_by_user_id').onRef('u.tenant_id', '=', 'te.tenant_id'),
+      )
       .select([
         'te.id',
         'te.trip_id as tripId',
@@ -661,7 +663,9 @@ export class VanExpensesPackagingCustomersService {
 
     const saleItems = await this.anyDb
       .selectFrom('sale_items as si')
-      .leftJoin('products as p', 'p.id', 'si.product_id')
+      .leftJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'),
+      )
       .select([
         'si.product_id as productId',
         sql<string>`coalesce(si.product_name, p.name, '')`.as('productName'),
@@ -729,7 +733,9 @@ export class VanExpensesPackagingCustomersService {
     }
     const lastSales = await this.anyDb
       .selectFrom('sale_items as si')
-      .innerJoin('sales as s', 's.id', 'si.sale_id')
+      .innerJoin('sales as s', (join) =>
+        join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+      )
       .select([
         'si.product_id as productId',
         sql<number>`cast(si.unit_price as numeric)`.as('lastPrice'),

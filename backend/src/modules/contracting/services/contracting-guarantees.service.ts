@@ -132,9 +132,15 @@ export class ContractingGuaranteesService {
     const { tenantId } = requireTenantScope(auth);
     let q = this.db
       .selectFrom('contracting_guarantees as g')
-      .leftJoin('contracting_projects as p', 'p.id', 'g.project_id')
-      .leftJoin('contracting_subcontracts as s', 's.id', 'g.subcontract_id')
-      .leftJoin('contracting_subcontractors as sub', 'sub.id', 'g.subcontractor_id')
+      .leftJoin('contracting_projects as p', (join) =>
+        join.onRef('p.id', '=', 'g.project_id').onRef('p.tenant_id', '=', 'g.tenant_id'),
+      )
+      .leftJoin('contracting_subcontracts as s', (join) =>
+        join.onRef('s.id', '=', 'g.subcontract_id').onRef('s.tenant_id', '=', 'g.tenant_id'),
+      )
+      .leftJoin('contracting_subcontractors as sub', (join) =>
+        join.onRef('sub.id', '=', 'g.subcontractor_id').onRef('sub.tenant_id', '=', 'g.tenant_id'),
+      )
       .select([
         'g.id',
         'g.tenant_id',
@@ -519,7 +525,9 @@ export class ContractingGuaranteesService {
     const { tenantId } = requireTenantScope(auth);
     let query = this.db
       .selectFrom('contracting_indirect_expenses as ie')
-      .innerJoin('contracting_cost_pools as cp', 'cp.id', 'ie.pool_id')
+      .innerJoin('contracting_cost_pools as cp', (join) =>
+        join.onRef('cp.id', '=', 'ie.pool_id').onRef('cp.tenant_id', '=', 'ie.tenant_id'),
+      )
       .select([
         'ie.id',
         'ie.project_id',

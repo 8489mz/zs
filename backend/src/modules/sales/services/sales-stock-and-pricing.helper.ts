@@ -283,6 +283,7 @@ export class SalesStockAndPricingHelper {
           'in',
           boms.map((bom) => Number(bom.id)),
         )
+        .where('l.tenant_id', '=', scope.tenantId)
         .execute();
       frontier = lines.map((line) => Number(line.component_product_id)).filter((id) => id > 0);
       frontier.forEach((id) => productIds.add(id));

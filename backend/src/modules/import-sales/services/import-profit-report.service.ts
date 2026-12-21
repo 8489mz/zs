@@ -753,13 +753,15 @@ export class ImportProfitReportService {
     const shipmentExpenses = await this.db
       .selectFrom('import_shipments')
       .innerJoin('expenses', (join) =>
-        join.on((eb) =>
-          eb.or([
-            eb('expenses.id', '=', eb.ref('import_shipments.shipping_expense_id')),
-            eb('expenses.id', '=', eb.ref('import_shipments.customs_expense_id')),
-            eb('expenses.id', '=', eb.ref('import_shipments.transport_expense_id')),
-          ]),
-        ),
+        join
+          .on((eb) =>
+            eb.or([
+              eb('expenses.id', '=', eb.ref('import_shipments.shipping_expense_id')),
+              eb('expenses.id', '=', eb.ref('import_shipments.customs_expense_id')),
+              eb('expenses.id', '=', eb.ref('import_shipments.transport_expense_id')),
+            ]),
+          )
+          .onRef('expenses.tenant_id', '=', 'import_shipments.tenant_id'),
       )
       .select([sql<number>`coalesce(sum(expenses.amount), 0)`.as('total_shipment_costs')])
       .where('import_shipments.tenant_id', '=', tenantId)

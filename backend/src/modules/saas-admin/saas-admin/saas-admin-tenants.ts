@@ -321,10 +321,14 @@ export class SaasAdminTenants {
 
     const events = await this.db
       .selectFrom('audit_logs as a')
-      .leftJoin('users as u', 'u.id', 'a.created_by')
+      .leftJoin('users as u', (join) =>
+        join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
+      )
       // The impersonator is a platform user, so it is a second, separate join — not the
       // same row as the acting identity.
-      .leftJoin('users as imp', 'imp.id', 'a.impersonated_by')
+      .leftJoin('users as imp', (join) =>
+        join.onRef('imp.id', '=', 'a.impersonated_by').on('imp.tenant_id', '=', this.getPlatformTenantId()),
+      )
       .select([
         'a.id',
         'a.action',

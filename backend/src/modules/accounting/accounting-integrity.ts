@@ -156,13 +156,13 @@ export async function inspectAccountingIntegrity(
   await check(
     'CUSTOMER_LEDGER_CACHE',
     sql`SELECT c.id,c.balance,coalesce(l.amount,0) AS ledger_balance FROM customers c
-    LEFT JOIN (SELECT customer_id,sum(amount) AS amount FROM customer_ledger WHERE tenant_id=${tenantId} GROUP BY customer_id) l ON l.customer_id=c.id
+    LEFT JOIN (SELECT customer_id,sum(amount) AS amount FROM customer_ledger WHERE customer_ledger.tenant_id=${tenantId} GROUP BY customer_id) l ON l.customer_id=c.id
     WHERE c.tenant_id=${tenantId} AND abs(coalesce(c.balance,0)-coalesce(l.amount,0))>${tolerance}`,
   );
   await check(
     'SUPPLIER_LEDGER_CACHE',
     sql`SELECT s.id,s.balance,coalesce(l.amount,0) AS ledger_balance FROM suppliers s
-    LEFT JOIN (SELECT supplier_id,sum(amount) AS amount FROM supplier_ledger WHERE tenant_id=${tenantId} GROUP BY supplier_id) l ON l.supplier_id=s.id
+    LEFT JOIN (SELECT supplier_id,sum(amount) AS amount FROM supplier_ledger WHERE supplier_ledger.tenant_id=${tenantId} GROUP BY supplier_id) l ON l.supplier_id=s.id
     WHERE s.tenant_id=${tenantId} AND abs(coalesce(s.balance,0)-coalesce(l.amount,0))>${tolerance}`,
   );
   await check(
@@ -192,13 +192,13 @@ export async function inspectAccountingIntegrity(
   await check(
     'STOCK_LOCATION_QUANTITIES',
     sql`SELECT p.id,p.stock_qty,coalesce(s.qty,0) AS location_qty FROM products p
-    LEFT JOIN (SELECT product_id,sum(qty) AS qty FROM product_location_stock WHERE tenant_id=${tenantId} GROUP BY product_id) s ON s.product_id=p.id
+    LEFT JOIN (SELECT product_id,sum(qty) AS qty FROM product_location_stock WHERE product_location_stock.tenant_id=${tenantId} GROUP BY product_id) s ON s.product_id=p.id
     WHERE p.tenant_id=${tenantId} AND abs(coalesce(p.stock_qty,0)-coalesce(s.qty,0))>0.0005`,
   );
   await check(
     'INVENTORY_GL_VALUATION',
     sql`WITH stock AS (
-    SELECT coalesce(sum(stock_qty*cost_price),0) AS amount FROM products WHERE tenant_id=${tenantId}
+    SELECT coalesce(sum(stock_qty*cost_price),0) AS amount FROM products WHERE products.tenant_id=${tenantId}
   ), book AS (SELECT coalesce(sum(l.debit-l.credit),0) AS amount FROM journal_entry_lines l
     JOIN journal_entries j ON j.id=l.journal_entry_id AND j.tenant_id=l.tenant_id
     JOIN accounting_accounts a ON a.id=l.account_id AND a.tenant_id=l.tenant_id

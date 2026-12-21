@@ -290,12 +290,16 @@ export class ManagerDashboardService {
   private productStockRows(last30Start: Date, oneYearAgo: Date, tenantId: string): Promise<Row[]> {
     return this.db
       .selectFrom('products as p')
-      .leftJoin('product_categories as c', 'c.id', 'p.category_id')
+      .leftJoin('product_categories as c', (join) =>
+        join.onRef('c.id', '=', 'p.category_id').onRef('c.tenant_id', '=', 'p.tenant_id'),
+      )
       .leftJoin(
         (eb) =>
           eb
             .selectFrom('sale_items as si')
-            .innerJoin('sales as s', 's.id', 'si.sale_id')
+            .innerJoin('sales as s', (join) =>
+              join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+            )
             .select([
               'si.product_id',
               sql<Date>`max(s.created_at)`.as('last_sold_at'),

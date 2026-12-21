@@ -456,7 +456,9 @@ export class SettleTripService {
       const vanLocationId = Number(lockedTrip.van_location_id);
       const remainingStocks = await trxAny
         .selectFrom('product_location_stock as pls')
-        .innerJoin('products as p', 'p.id', 'pls.product_id')
+        .innerJoin('products as p', (join) =>
+          join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+        )
         .select([
           'pls.id as stockLocationRecordId',
           'pls.product_id as productId',
@@ -591,7 +593,9 @@ export class SettleTripService {
         // Query remaining stock after any shortage deductions, sorted by product_id
         const postAuditStocks = await trxAny
           .selectFrom('product_location_stock as pls')
-          .innerJoin('products as p', 'p.id', 'pls.product_id')
+          .innerJoin('products as p', (join) =>
+            join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+          )
           .select([
             'pls.product_id as productId',
             sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),

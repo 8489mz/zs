@@ -361,7 +361,9 @@ export class AiAgentService {
         const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
         const rows = await this.db
           .selectFrom('sale_items as si')
-          .innerJoin('sales as s', 's.id', 'si.sale_id')
+          .innerJoin('sales as s', (join) =>
+            join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+          )
           .select(['si.product_name', sql<number>`COALESCE(SUM(si.qty), 0)`.as('total_qty')])
           .where('s.tenant_id', '=', tenantId)
           .where('s.created_at', '>=', thirtyDaysAgo)
@@ -400,7 +402,9 @@ export class AiAgentService {
         // High stock items with retail price
         const slowMovers = await this.db
           .selectFrom('products as p')
-          .leftJoin('product_categories as pc', 'pc.id', 'p.category_id')
+          .leftJoin('product_categories as pc', (join) =>
+            join.onRef('pc.id', '=', 'p.category_id').onRef('pc.tenant_id', '=', 'p.tenant_id'),
+          )
           .select(['p.id', 'p.name', 'p.stock_qty', 'p.retail_price', 'p.cost_price', 'pc.name as category'])
           .where('p.tenant_id', '=', tenantId)
           .where('p.is_active', '=', true)
@@ -547,10 +551,10 @@ export class AiAgentService {
         const tenderRows = await sql<{ payment_channel: string; total: number }>`
         SELECT payment_channel, COALESCE(SUM(amount), 0) as total
         FROM sale_payments
-        WHERE tenant_id = ${tenantId}
+        WHERE sale_payments.tenant_id = ${tenantId}
           AND sale_id IN (
             SELECT id FROM sales
-            WHERE tenant_id = ${tenantId}
+            WHERE sales.tenant_id = ${tenantId}
               AND created_at >= ${startOfToday}
               AND status != 'cancelled'
           )

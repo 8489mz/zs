@@ -17,8 +17,12 @@ export class PreSalesOrderReadsSlice {
   public async listPreSalesOrders(tenantId: string, filters?: ListPreSalesOrdersFilters) {
     let qb = this.anyDb
       .selectFrom('sales_orders as so')
-      .leftJoin('delivery_representatives as dr', 'dr.id', 'so.rep_id')
-      .leftJoin('customers as c', 'c.id', 'so.customer_id')
+      .leftJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 'so.rep_id').onRef('dr.tenant_id', '=', 'so.tenant_id'),
+      )
+      .leftJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 'so.customer_id').onRef('c.tenant_id', '=', 'so.tenant_id'),
+      )
       .select([
         'so.id',
         'so.order_number as orderNumber',
@@ -112,8 +116,12 @@ export class PreSalesOrderReadsSlice {
   public async getPreSalesOrderDetails(orderId: number, tenantId: string, repId?: number) {
     const order = await this.anyDb
       .selectFrom('sales_orders as so')
-      .leftJoin('delivery_representatives as dr', 'dr.id', 'so.rep_id')
-      .leftJoin('stock_locations as sl', 'sl.id', 'so.warehouse_location_id')
+      .leftJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 'so.rep_id').onRef('dr.tenant_id', '=', 'so.tenant_id'),
+      )
+      .leftJoin('stock_locations as sl', (join) =>
+        join.onRef('sl.id', '=', 'so.warehouse_location_id').onRef('sl.tenant_id', '=', 'so.tenant_id'),
+      )
       .select([
         'so.id',
         'so.order_number as orderNumber',

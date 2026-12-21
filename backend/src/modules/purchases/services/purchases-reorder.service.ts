@@ -307,7 +307,7 @@ export class PurchasesReorderService {
         const salesRes = await sql<Record<string, unknown>>`
           SELECT si.product_id, COALESCE(SUM(si.qty), 0) AS qty_sold
           FROM sales s
-          INNER JOIN sale_items si ON si.sale_id = s.id
+          INNER JOIN sale_items si ON si.sale_id = s.id AND si.tenant_id = s.tenant_id
           WHERE s.tenant_id = ${tenantId}
             AND s.status = 'posted'
             AND s.created_at >= ${startDate}

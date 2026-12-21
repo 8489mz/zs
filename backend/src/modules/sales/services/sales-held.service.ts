@@ -161,6 +161,7 @@ export class HeldSalesService {
             )
             .select('p.name')
             .where('l.bom_id', '=', Number(product.bom_id))
+            .where('l.tenant_id', '=', scope.tenantId)
             .execute();
 
           if (bomLines.length > 0) {

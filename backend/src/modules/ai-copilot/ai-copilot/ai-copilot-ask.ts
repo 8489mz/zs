@@ -137,7 +137,9 @@ export class AiCopilotAsk {
         // Top 5 selling products today (column in sale_items is 'qty' and 'line_total')
         const rows = await this.db
           .selectFrom('sale_items as si')
-          .innerJoin('sales as s', 's.id', 'si.sale_id')
+          .innerJoin('sales as s', (join) =>
+            join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+          )
           .select([
             'si.product_name',
             sql<number>`COALESCE(SUM(si.qty), 0)`.as('total_qty'),
@@ -166,7 +168,9 @@ export class AiCopilotAsk {
         // Top 5 selling products of last 30 days
         const rows = await this.db
           .selectFrom('sale_items as si')
-          .innerJoin('sales as s', 's.id', 'si.sale_id')
+          .innerJoin('sales as s', (join) =>
+            join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+          )
           .select(['si.product_name', sql<number>`COALESCE(SUM(si.qty), 0)`.as('total_qty')])
           .where('s.tenant_id', '=', tenantId)
           .where('s.created_at', '>=', thirtyDaysAgo)

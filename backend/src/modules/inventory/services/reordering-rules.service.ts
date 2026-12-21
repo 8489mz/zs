@@ -238,6 +238,7 @@ export class ReorderingRulesService {
         ),
       ])
       .where('po.tenant_id', '=', scope.tenantId)
+      .where('poi.tenant_id', '=', scope.tenantId)
       .where('po.status', 'in', REORDER_INCOMING_STATUSES)
       .groupBy(['poi.product_id', 'po.warehouse_id'])
       .execute();
@@ -553,6 +554,7 @@ export class ReorderingRulesService {
         )
         .select(['poi.product_id', 'po.warehouse_id'])
         .where('po.tenant_id', '=', scope.tenantId)
+        .where('poi.tenant_id', '=', scope.tenantId)
         .where('po.status', '=', 'draft')
         .execute();
       const draftKeys = new Set(draftRows.map((row: any) => `${row.product_id}__${row.warehouse_id ?? '*'}`));

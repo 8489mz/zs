@@ -746,6 +746,7 @@ export class MaritimeCustomerPortalService {
         .updateTable('maritime_inquiries')
         .set({ inquiry_number: finalNumber })
         .where('id', '=', inquiry.id)
+        .where('tenant_id', '=', auth.tenantId)
         .execute();
 
       return {

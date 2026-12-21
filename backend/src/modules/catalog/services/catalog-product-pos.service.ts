@@ -555,7 +555,9 @@ export class CatalogProductPosService {
 
     const bomLines = await this.db
       .selectFrom('manufacturing_bom_lines as bl')
-      .innerJoin('products as p', 'p.id', 'bl.component_product_id')
+      .innerJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'bl.component_product_id').onRef('p.tenant_id', '=', 'bl.tenant_id'),
+      )
       .select([
         'bl.bom_id',
         'bl.component_product_id',

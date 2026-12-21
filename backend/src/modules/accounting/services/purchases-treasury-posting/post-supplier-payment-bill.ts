@@ -37,7 +37,9 @@ export class PostSupplierPaymentBillService {
 
     const payment = await queryable
       .selectFrom('supplier_payments as sp')
-      .leftJoin('suppliers as s', 's.id', 'sp.supplier_id')
+      .leftJoin('suppliers as s', (join) =>
+        join.onRef('s.id', '=', 'sp.supplier_id').onRef('s.tenant_id', '=', 'sp.tenant_id'),
+      )
       .select([
         'sp.id',
         'sp.doc_no',
@@ -221,7 +223,9 @@ export class PostSupplierPaymentBillService {
 
     const bill = await queryable
       .selectFrom('supplier_bills as sb')
-      .leftJoin('suppliers as s', 's.id', 'sb.supplier_id')
+      .leftJoin('suppliers as s', (join) =>
+        join.onRef('s.id', '=', 'sb.supplier_id').onRef('s.tenant_id', '=', 'sb.tenant_id'),
+      )
       .select([
         'sb.id',
         'sb.doc_no',

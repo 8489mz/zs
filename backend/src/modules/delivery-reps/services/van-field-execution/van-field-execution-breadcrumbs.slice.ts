@@ -65,7 +65,9 @@ export class VanFieldExecutionBreadcrumbsSlice {
     // Fetch trip sales with recorded GPS to attach operational details to waypoints
     const salesWaypoints = await (this.db as any)
       .selectFrom('sales as s')
-      .leftJoin('customers as c', 'c.id', 's.customer_id')
+      .leftJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
+      )
       .select([
         's.id',
         's.doc_no',

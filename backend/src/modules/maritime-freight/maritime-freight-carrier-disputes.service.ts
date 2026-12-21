@@ -324,8 +324,12 @@ export class MaritimeFreightCarrierDisputesService {
 
     const invoices = await this.db
       .selectFrom('maritime_carrier_invoices as mci')
-      .leftJoin('maritime_carrier_disputes as mcd', 'mcd.invoice_id', 'mci.id')
-      .leftJoin('maritime_rate_cards as mrc', 'mrc.id', 'mci.rate_card_id')
+      .leftJoin('maritime_carrier_disputes as mcd', (join) =>
+        join.onRef('mcd.invoice_id', '=', 'mci.id').onRef('mcd.tenant_id', '=', 'mci.tenant_id'),
+      )
+      .leftJoin('maritime_rate_cards as mrc', (join) =>
+        join.onRef('mrc.id', '=', 'mci.rate_card_id').onRef('mrc.tenant_id', '=', 'mci.tenant_id'),
+      )
       .select([
         'mci.id',
         'mci.tenant_id',
@@ -430,9 +434,15 @@ export class MaritimeFreightCarrierDisputesService {
 
     let query = this.db
       .selectFrom('maritime_carrier_invoices as mci')
-      .leftJoin('maritime_carrier_disputes as mcd', 'mcd.invoice_id', 'mci.id')
-      .leftJoin('maritime_rate_cards as mrc', 'mrc.id', 'mci.rate_card_id')
-      .leftJoin('maritime_jobs as j', 'j.id', 'mci.job_id')
+      .leftJoin('maritime_carrier_disputes as mcd', (join) =>
+        join.onRef('mcd.invoice_id', '=', 'mci.id').onRef('mcd.tenant_id', '=', 'mci.tenant_id'),
+      )
+      .leftJoin('maritime_rate_cards as mrc', (join) =>
+        join.onRef('mrc.id', '=', 'mci.rate_card_id').onRef('mrc.tenant_id', '=', 'mci.tenant_id'),
+      )
+      .leftJoin('maritime_jobs as j', (join) =>
+        join.onRef('j.id', '=', 'mci.job_id').onRef('j.tenant_id', '=', 'mci.tenant_id'),
+      )
       .select([
         'mci.id',
         'mci.tenant_id',

@@ -96,7 +96,7 @@ export class RestaurantFnbStampsCostingSlice {
         COALESCE(
           (SELECT SUM(l.quantity * COALESCE(comp.cost_price, 0))
            FROM manufacturing_boms b
-           JOIN manufacturing_bom_lines l ON l.bom_id = b.id
+           JOIN manufacturing_bom_lines l ON l.bom_id = b.id AND l.tenant_id = b.tenant_id
            JOIN products comp ON comp.id = l.component_product_id AND comp.tenant_id = b.tenant_id
            WHERE b.product_id = p.id AND b.tenant_id = ${scope.tenantId} AND b.is_active = true
            LIMIT 1),

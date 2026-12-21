@@ -31,10 +31,18 @@ export class ListDriverSalesSlice {
   async listDriverSales(tenantId: string, repId: number, filters?: ListDriverSalesFilters) {
     let query = this.anyDb
       .selectFrom('sales as s')
-      .leftJoin('customers as c', 'c.id', 's.customer_id')
-      .leftJoin('delivery_representatives as dr', 'dr.id', 's.delivery_rep_id')
-      .leftJoin('van_sales_trips as vt', 'vt.id', 's.van_trip_id')
-      .leftJoin('fleet_vehicles as fv', 'fv.id', 'vt.vehicle_id')
+      .leftJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
+      )
+      .leftJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 's.delivery_rep_id').onRef('dr.tenant_id', '=', 's.tenant_id'),
+      )
+      .leftJoin('van_sales_trips as vt', (join) =>
+        join.onRef('vt.id', '=', 's.van_trip_id').onRef('vt.tenant_id', '=', 's.tenant_id'),
+      )
+      .leftJoin('fleet_vehicles as fv', (join) =>
+        join.onRef('fv.id', '=', 'vt.vehicle_id').onRef('fv.tenant_id', '=', 'vt.tenant_id'),
+      )
       .select([
         's.id',
         's.doc_no as docNo',

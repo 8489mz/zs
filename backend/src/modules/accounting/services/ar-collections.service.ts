@@ -130,9 +130,15 @@ export class ArCollectionsService {
 
     let baseQuery = (this.db as any)
       .selectFrom('ar_collection_cases as c')
-      .innerJoin('customers as cust', 'cust.id', 'c.customer_id')
-      .leftJoin('ar_dunning_levels as lvl', 'lvl.id', 'c.current_level_id')
-      .leftJoin('users as u', 'u.id', 'c.assigned_collector_id')
+      .innerJoin('customers as cust', (join) =>
+        join.onRef('cust.id', '=', 'c.customer_id').onRef('cust.tenant_id', '=', 'c.tenant_id'),
+      )
+      .leftJoin('ar_dunning_levels as lvl', (join) =>
+        join.onRef('lvl.id', '=', 'c.current_level_id').onRef('lvl.tenant_id', '=', 'c.tenant_id'),
+      )
+      .leftJoin('users as u', (join) =>
+        join.onRef('u.id', '=', 'c.assigned_collector_id').onRef('u.tenant_id', '=', 'c.tenant_id'),
+      )
       .select([
         'c.id',
         'c.tenant_id',
@@ -238,9 +244,15 @@ export class ArCollectionsService {
 
     const caseRecord = await (this.db as any)
       .selectFrom('ar_collection_cases as c')
-      .innerJoin('customers as cust', 'cust.id', 'c.customer_id')
-      .leftJoin('ar_dunning_levels as lvl', 'lvl.id', 'c.current_level_id')
-      .leftJoin('users as u', 'u.id', 'c.assigned_collector_id')
+      .innerJoin('customers as cust', (join) =>
+        join.onRef('cust.id', '=', 'c.customer_id').onRef('cust.tenant_id', '=', 'c.tenant_id'),
+      )
+      .leftJoin('ar_dunning_levels as lvl', (join) =>
+        join.onRef('lvl.id', '=', 'c.current_level_id').onRef('lvl.tenant_id', '=', 'c.tenant_id'),
+      )
+      .leftJoin('users as u', (join) =>
+        join.onRef('u.id', '=', 'c.assigned_collector_id').onRef('u.tenant_id', '=', 'c.tenant_id'),
+      )
       .select([
         'c.id',
         'c.tenant_id',
@@ -295,7 +307,9 @@ export class ArCollectionsService {
     // Fetch interaction logs
     const logs = await (this.db as any)
       .selectFrom('ar_collection_logs as l')
-      .leftJoin('users as u', 'u.id', 'l.created_by')
+      .leftJoin('users as u', (join) =>
+        join.onRef('u.id', '=', 'l.created_by').onRef('u.tenant_id', '=', 'l.tenant_id'),
+      )
       .select([
         'l.id',
         'l.interaction_type',

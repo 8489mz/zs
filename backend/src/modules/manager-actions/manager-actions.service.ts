@@ -133,7 +133,9 @@ export class ManagerActionsService {
     oneYearAgo.setUTCFullYear(oneYearAgo.getUTCFullYear() - 1);
     return this.db
       .selectFrom('sale_items as si')
-      .innerJoin('sales as s', 's.id', 'si.sale_id')
+      .innerJoin('sales as s', (join) =>
+        join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+      )
       .select(['si.product_id', sql<Date>`max(s.created_at)`.as('last_sold_at')])
       .where('s.status', '=', 'posted')
       .where('s.created_at', '>=', oneYearAgo)
@@ -158,7 +160,9 @@ export class ManagerActionsService {
   private loadSaleMargins(tenantId: string): Promise<ManagerActionSaleMarginRow[]> {
     return this.db
       .selectFrom('sale_items as si')
-      .innerJoin('sales as s', 's.id', 'si.sale_id')
+      .innerJoin('sales as s', (join) =>
+        join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+      )
       .select([
         'si.sale_id',
         's.doc_no',
@@ -201,7 +205,9 @@ export class ManagerActionsService {
   private loadPharmacyBatches(tenantId: string): Promise<ManagerActionPharmacyBatchRow[]> {
     return this.db
       .selectFrom('pharmacy_batches as pb')
-      .leftJoin('products as p', 'p.id', 'pb.product_id')
+      .leftJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'pb.product_id').onRef('p.tenant_id', '=', 'pb.tenant_id'),
+      )
       .select(['pb.id', 'p.name as product_name', 'pb.batch_number', 'pb.expiry_date', 'pb.quantity'])
       .where(sql<boolean>`pb.tenant_id = ${tenantId}`)
       .where('pb.status', '=', 'active')
@@ -214,7 +220,9 @@ export class ManagerActionsService {
   private loadOverdueInstallments(tenantId: string): Promise<ManagerActionInstallmentRow[]> {
     return this.db
       .selectFrom('customer_installments as ci')
-      .leftJoin('customers as c', 'c.id', 'ci.customer_id')
+      .leftJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 'ci.customer_id').onRef('c.tenant_id', '=', 'ci.tenant_id'),
+      )
       .select([
         'ci.id',
         'c.name as customer_name',

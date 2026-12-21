@@ -652,8 +652,12 @@ export class VanTransfersService {
   async listInterVanTransfers(tenantId: string, filters?: { repId?: number; status?: string }) {
     let query = this.anyDb
       .selectFrom('van_stock_transfers as vst')
-      .innerJoin('delivery_representatives as from_rep', 'from_rep.id', 'vst.from_rep_id')
-      .innerJoin('delivery_representatives as to_rep', 'to_rep.id', 'vst.to_rep_id')
+      .innerJoin('delivery_representatives as from_rep', (join) =>
+        join.onRef('from_rep.id', '=', 'vst.from_rep_id').on('from_rep.tenant_id', '=', tenantId),
+      )
+      .innerJoin('delivery_representatives as to_rep', (join) =>
+        join.onRef('to_rep.id', '=', 'vst.to_rep_id').on('to_rep.tenant_id', '=', tenantId),
+      )
       .select([
         'vst.id',
         'vst.transfer_no as transferNo',
@@ -687,7 +691,9 @@ export class VanTransfersService {
     if (transferIds.length > 0) {
       const items = await this.anyDb
         .selectFrom('van_stock_transfer_items as vsti')
-        .innerJoin('products as p', 'p.id', 'vsti.product_id')
+        .innerJoin('products as p', (join) =>
+          join.onRef('p.id', '=', 'vsti.product_id').on('p.tenant_id', '=', tenantId),
+        )
         .select([
           'vsti.transfer_id as transferId',
           'vsti.product_id as productId',

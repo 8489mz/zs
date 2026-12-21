@@ -75,7 +75,9 @@ export class WarehouseCatalogSlice {
     if (productIds && productIds.length > 0) {
       const locWithStock = await this.anyDb
         .selectFrom('product_location_stock as pls')
-        .innerJoin('stock_locations as sl', 'sl.id', 'pls.location_id')
+        .innerJoin('stock_locations as sl', (join) =>
+          join.onRef('sl.id', '=', 'pls.location_id').onRef('sl.tenant_id', '=', 'pls.tenant_id'),
+        )
         .select(['sl.id', sql<number>`sum(coalesce(pls.qty, 0))`.as('total_qty')])
         .where('pls.product_id', 'in', productIds)
         .where('pls.tenant_id', '=', tenantId)
@@ -103,7 +105,9 @@ export class WarehouseCatalogSlice {
     // 3. Branch's default stock location
     const branchDefault = await this.anyDb
       .selectFrom('branches as b')
-      .innerJoin('stock_locations as sl', 'sl.id', 'b.default_stock_location_id')
+      .innerJoin('stock_locations as sl', (join) =>
+        join.onRef('sl.id', '=', 'b.default_stock_location_id').onRef('sl.tenant_id', '=', 'b.tenant_id'),
+      )
       .select(['sl.id'])
       .where('b.tenant_id', '=', tenantId)
       .where('sl.is_active', '=', true)
@@ -157,8 +161,12 @@ export class WarehouseCatalogSlice {
 
     let qb = this.anyDb
       .selectFrom('products as p')
-      .leftJoin('suppliers as s', 's.id', 'p.supplier_id')
-      .leftJoin('product_categories as pc', 'pc.id', 'p.category_id')
+      .leftJoin('suppliers as s', (join) =>
+        join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
+      )
+      .leftJoin('product_categories as pc', (join) =>
+        join.onRef('pc.id', '=', 'p.category_id').onRef('pc.tenant_id', '=', 'p.tenant_id'),
+      )
       .select([
         'p.id',
         'p.name',

@@ -349,6 +349,7 @@ export class SessionService {
         .updateTable('sessions')
         .set({ expires_at: effectiveExpiresAt, last_seen_at: now })
         .where('id', '=', sessionId)
+        .where('tenant_id', '=', row.session_tenant_id)
         .execute();
     }
 

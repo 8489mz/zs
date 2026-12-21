@@ -348,7 +348,9 @@ export class TripOpenLoadService {
         // Start trip with existing stock already in van
         const existingStock = await trxAny
           .selectFrom('product_location_stock as pls')
-          .innerJoin('products as p', 'p.id', 'pls.product_id')
+          .innerJoin('products as p', (join) =>
+            join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+          )
           .select([
             sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
             sql<number>`cast(coalesce(p.retail_price, 0) as numeric)`.as('retailPrice'),

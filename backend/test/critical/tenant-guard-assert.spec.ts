@@ -8,7 +8,12 @@
  *     short aliases (po) never count as table touches; raw tables are
  *     matched in table context only (FROM/JOIN/INTO/UPDATE/DELETE FROM),
  *     and a raw tenant_id in the SELECT list does not scope anything.
- *  3. Live paths under TenantGuardKyselyPlugin('assert') on PGlite:
+ *  3. Dashboard/home core paths (compile-only): the fixed reports raw
+ *     CTE (sales_src qualified + sale_payments/return_documents),
+ *     inventory locations EXISTS, location categories/products joins
+ *     and manager customers/products joins pass with zero violations,
+ *     while each unscoped variant fails on exactly the dropped table.
+ *  4. Live paths under TenantGuardKyselyPlugin('assert') on PGlite:
  *     bootstrap-admin initialized check, the five Oracle-log schedulers
  *     (all-tenant fetch wrapped, per-tenant work tenant_id-bound),
  *     public RFQ token lookup, marketplace webhook relay.
@@ -213,7 +218,353 @@ async function main(): Promise<void> {
     'comma-join tenant table needs its own scope',
   );
 
-  // ---- 3. Live paths under assert on PGlite ----
+  // ---- 3. Dashboard/home core paths: fixed shapes pass, unscoped fail ----
+  // 3a. Reports dashboard payment-breakdown raw CTE (reports.service):
+  // sales is aliased sales_src with a qualified tenant predicate, and
+  // sale_payments / return_documents each carry their own sp./rd. scope.
+  const reportsCte = sql`
+    with scoped_sales as (
+      select id, total, paid_amount, payment_type, payment_channel, customer_id,
+        case when payment_type = 'cash' and payment_channel = 'cash'
+          and (van_trip_id is not null or collection_status = 'prepaid_by_rep')
+          then total else 0 end as van_cash_amount
+      from sales as sales_src
+      where sales_src.tenant_id = ${'t1'} and sales_src.status = 'posted'
+        and created_at >= ${new Date('2026-12-01T00:00:00Z')}
+        and created_at <= ${new Date('2026-12-21T00:00:00Z')}
+    ), tenders as (
+      select sp.sale_id, sum(sp.amount) as paid
+      from sale_payments sp
+      join scoped_sales s on s.id = sp.sale_id
+      where sp.tenant_id = ${'t1'}
+      group by sp.sale_id
+    ), return_liability as (
+      select rd.invoice_id, sum(rd.total) as reversed
+      from return_documents rd
+      join scoped_sales s on s.id = rd.invoice_id
+      where rd.tenant_id = ${'t1'} and rd.return_type = 'sale'
+      group by rd.invoice_id
+    )
+    select coalesce(sum(t.paid), 0) as cash, coalesce(sum(r.reversed), 0) as credit
+    from scoped_sales s
+    left join tenders t on t.sale_id = s.id
+    left join return_liability r on r.invoice_id = s.id
+  `;
+  assert.deepEqual(rawTablesOf(reportsCte), [], 'fixed reports raw CTE has zero violations');
+  assert.doesNotThrow(
+    () =>
+      runWithTenantScope({ tenantId: 't1' }, () =>
+        assertPlugin.transformQuery({ node: reportsCte.toOperationNode() } as never),
+      ),
+    'assert mode accepts the fixed reports raw CTE',
+  );
+  // Pre-fix shape: unqualified tenant_id on unaliased sales scopes nothing
+  // once sale_payments/return_documents join the same raw statement.
+  assert.deepEqual(
+    rawTablesOf(sql`
+      with scoped_sales as (
+        select id, total from sales where tenant_id = ${'t1'} and status = 'posted'
+      ), tenders as (
+        select sp.sale_id, sum(sp.amount) as paid from sale_payments sp
+        join scoped_sales s on s.id = sp.sale_id where sp.tenant_id = ${'t1'} group by sp.sale_id
+      ), return_liability as (
+        select rd.invoice_id, sum(rd.total) as reversed from return_documents rd
+        join scoped_sales s on s.id = rd.invoice_id
+        where rd.tenant_id = ${'t1'} and rd.return_type = 'sale' group by rd.invoice_id
+      )
+      select * from scoped_sales s
+      left join tenders t on t.sale_id = s.id
+      left join return_liability r on r.invoice_id = s.id
+    `),
+    ['sales'],
+    'unqualified tenant_id on sales in the reports CTE fails on sales',
+  );
+  assert.deepEqual(
+    rawTablesOf(sql`
+      with scoped_sales as (
+        select id, total from sales as sales_src
+        where sales_src.tenant_id = ${'t1'} and sales_src.status = 'posted'
+      ), tenders as (
+        select sp.sale_id, sum(sp.amount) as paid from sale_payments sp
+        join scoped_sales s on s.id = sp.sale_id group by sp.sale_id
+      )
+      select * from scoped_sales s left join tenders t on t.sale_id = s.id
+    `),
+    ['sale_payments'],
+    'reports CTE without sp.tenant_id fails on sale_payments',
+  );
+  assert.deepEqual(
+    rawTablesOf(sql`
+      with scoped_sales as (
+        select id, total from sales as sales_src
+        where sales_src.tenant_id = ${'t1'} and sales_src.status = 'posted'
+      ), return_liability as (
+        select rd.invoice_id, sum(rd.total) as reversed from return_documents rd
+        join scoped_sales s on s.id = rd.invoice_id where rd.return_type = 'sale' group by rd.invoice_id
+      )
+      select * from scoped_sales s left join return_liability r on r.invoice_id = s.id
+    `),
+    ['return_documents'],
+    'reports CTE without rd.tenant_id fails on return_documents',
+  );
+
+  // 3b. Inventory locations (listLocations / getAdvancedOverview share the
+  // EXISTS shape): product_location_stock inside EXISTS is tenant-bound to
+  // the outer stock_locations row, branches is scoped in the JOIN ON.
+  const locationsFixed = compileDb
+    .selectFrom('stock_locations as l')
+    .leftJoin('branches as b', (join) => join.onRef('b.id', '=', 'l.branch_id').on(sql<boolean>`b.tenant_id = ${'t1'}`))
+    .select(['l.id', 'l.name', 'l.code', 'l.branch_id', 'b.name as branch_name', 'l.is_active', 'l.location_type'])
+    .where(sql<boolean>`l.tenant_id = ${'t1'}`)
+    .where((eb) =>
+      eb.or([
+        eb('l.is_active', '=', true),
+        eb.exists(
+          eb
+            .selectFrom('product_location_stock as s')
+            .select('s.id')
+            .whereRef('s.location_id', '=', 'l.id')
+            .whereRef('s.tenant_id', '=', 'l.tenant_id')
+            .where('s.qty', '>', 0),
+        ),
+      ]),
+    )
+    .orderBy('l.id', 'asc');
+  assert.deepEqual(tablesOf(locationsFixed as never), [], 'fixed inventory locations EXISTS has zero violations');
+  assert.doesNotThrow(
+    () =>
+      runWithTenantScope({ tenantId: 't1' }, () =>
+        assertPlugin.transformQuery({ node: locationsFixed.compile().query } as never),
+      ),
+    'assert mode accepts the fixed inventory locations query',
+  );
+  const locationsUnscopedExists = compileDb
+    .selectFrom('stock_locations as l')
+    .select(['l.id', 'l.name'])
+    .where(sql<boolean>`l.tenant_id = ${'t1'}`)
+    .where((eb) =>
+      eb.or([
+        eb('l.is_active', '=', true),
+        eb.exists(
+          eb
+            .selectFrom('product_location_stock as s')
+            .select('s.id')
+            .whereRef('s.location_id', '=', 'l.id')
+            .where('s.qty', '>', 0),
+        ),
+      ]),
+    );
+  assert.deepEqual(
+    tablesOf(locationsUnscopedExists as never),
+    ['product_location_stock'],
+    'locations EXISTS without s.tenant_id fails on product_location_stock',
+  );
+
+  // 3c. Location categories: product_categories -> products ->
+  // product_location_stock, each JOIN tenant-bound via onRef.
+  const locationCategoriesFixed = compileDb
+    .selectFrom('product_categories as c')
+    .leftJoin('products as p', (join) =>
+      join.onRef('p.category_id', '=', 'c.id').onRef('p.tenant_id', '=', 'c.tenant_id'),
+    )
+    .leftJoin('product_location_stock as s', (join) =>
+      join.onRef('s.product_id', '=', 'p.id').onRef('s.tenant_id', '=', 'p.tenant_id').on('s.location_id', '=', 1),
+    )
+    .select([
+      'c.id',
+      'c.name',
+      sql<number>`COUNT(s.product_id)`.as('assignedProductCount'),
+      sql<number>`SUM(CASE WHEN s.qty > 0 THEN 1 ELSE 0 END)`.as('positiveStockProductCount'),
+    ])
+    .where('c.is_active', '=', true)
+    .where('c.tenant_id', '=', 't1')
+    .where('c.account_id', '=', 't1')
+    .groupBy(['c.id', 'c.name'])
+    .orderBy('c.name');
+  assert.deepEqual(
+    tablesOf(locationCategoriesFixed as never),
+    [],
+    'fixed location categories joins have zero violations',
+  );
+  const locationCategoriesUnscoped = compileDb
+    .selectFrom('product_categories as c')
+    .leftJoin('products as p', 'p.category_id', 'c.id')
+    .leftJoin('product_location_stock as s', (join) =>
+      join.onRef('s.product_id', '=', 'p.id').on('s.location_id', '=', 1),
+    )
+    .select(['c.id', 'c.name'])
+    .where('c.is_active', '=', true)
+    .where('c.tenant_id', '=', 't1')
+    .groupBy(['c.id', 'c.name']);
+  assert.deepEqual(
+    tablesOf(locationCategoriesUnscoped as never),
+    ['product_location_stock', 'products'],
+    'location categories joins without tenant onRefs fail on both joined tables',
+  );
+  // Sibling fixed inventory joins on the same home paths.
+  const locationCategoryProductsFixed = compileDb
+    .selectFrom('products as p')
+    .innerJoin('product_location_stock as s', (join) =>
+      join.onRef('s.product_id', '=', 'p.id').onRef('s.tenant_id', '=', 'p.tenant_id'),
+    )
+    .select(['p.id', 'p.name', 'p.barcode', 's.qty', 'p.stock_qty'])
+    .where('s.location_id', '=', 1)
+    .where('p.is_active', '=', true)
+    .where('p.tenant_id', '=', 't1')
+    .where('p.account_id', '=', 't1');
+  assert.deepEqual(
+    tablesOf(locationCategoryProductsFixed as never),
+    [],
+    'fixed location category products join has zero violations',
+  );
+  const advancedStockCountsFixed = compileDb
+    .selectFrom('product_location_stock as pls')
+    .innerJoin('products as p', (join) =>
+      join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+    )
+    .select([
+      'pls.location_id',
+      'p.category_id',
+      sql<number>`count(distinct p.id)`.as('productCount'),
+      sql<number>`sum(pls.qty * p.cost_price)`.as('inventoryValue'),
+    ])
+    .where('pls.qty', '>', 0)
+    .where('pls.location_id', 'in', [1, 2])
+    .where('pls.tenant_id', '=', 't1')
+    .where('p.tenant_id', '=', 't1')
+    .where('p.account_id', '=', 't1')
+    .groupBy(['pls.location_id', 'p.category_id']);
+  assert.deepEqual(
+    tablesOf(advancedStockCountsFixed as never),
+    [],
+    'fixed advanced-overview stock counts join has zero violations',
+  );
+
+  // 3d. Manager actions/dashboard joins: customers and products are
+  // tenant-bound in the JOIN ON, not just via the driving table's filter.
+  const managerInstallmentsFixed = compileDb
+    .selectFrom('customer_installments as ci')
+    .leftJoin('customers as c', (join) =>
+      join.onRef('c.id', '=', 'ci.customer_id').onRef('c.tenant_id', '=', 'ci.tenant_id'),
+    )
+    .select(['ci.id', 'c.name as customer_name', 'ci.customer_id', 'ci.amount', 'ci.due_date', 'ci.installment_number'])
+    .where(sql<boolean>`ci.tenant_id = ${'t1'}`)
+    .where(sql<boolean>`ci.status in ('pending', 'partially_paid')`)
+    .orderBy('ci.due_date', 'asc')
+    .limit(30);
+  assert.deepEqual(
+    tablesOf(managerInstallmentsFixed as never),
+    [],
+    'fixed manager overdue-installments customers join has zero violations',
+  );
+  const managerInstallmentsUnscoped = compileDb
+    .selectFrom('customer_installments as ci')
+    .leftJoin('customers as c', 'c.id', 'ci.customer_id')
+    .select(['ci.id', 'c.name as customer_name'])
+    .where(sql<boolean>`ci.tenant_id = ${'t1'}`);
+  assert.deepEqual(
+    tablesOf(managerInstallmentsUnscoped as never),
+    ['customers'],
+    'manager installments join without c.tenant_id fails on customers',
+  );
+  const managerPharmacyFixed = compileDb
+    .selectFrom('pharmacy_batches as pb')
+    .leftJoin('products as p', (join) =>
+      join.onRef('p.id', '=', 'pb.product_id').onRef('p.tenant_id', '=', 'pb.tenant_id'),
+    )
+    .select(['pb.id', 'p.name as product_name', 'pb.batch_number', 'pb.expiry_date', 'pb.quantity'])
+    .where(sql<boolean>`pb.tenant_id = ${'t1'}`)
+    .where('pb.status', '=', 'active')
+    .orderBy('pb.expiry_date', 'asc')
+    .limit(30);
+  assert.deepEqual(
+    tablesOf(managerPharmacyFixed as never),
+    [],
+    'fixed manager pharmacy-batches products join has zero violations',
+  );
+  const managerPharmacyUnscoped = compileDb
+    .selectFrom('pharmacy_batches as pb')
+    .leftJoin('products as p', 'p.id', 'pb.product_id')
+    .select(['pb.id', 'p.name as product_name'])
+    .where(sql<boolean>`pb.tenant_id = ${'t1'}`);
+  assert.deepEqual(
+    tablesOf(managerPharmacyUnscoped as never),
+    ['products'],
+    'manager pharmacy join without p.tenant_id fails on products',
+  );
+  // Manager dashboard product-stock rows: products -> product_categories
+  // plus a sale_items/sales activity subquery, all tenant-bound.
+  const managerProductStockFixed = compileDb
+    .selectFrom('products as p')
+    .leftJoin('product_categories as c', (join) =>
+      join.onRef('c.id', '=', 'p.category_id').onRef('c.tenant_id', '=', 'p.tenant_id'),
+    )
+    .leftJoin(
+      (eb) =>
+        eb
+          .selectFrom('sale_items as si')
+          .innerJoin('sales as s', (join) =>
+            join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+          )
+          .select([
+            'si.product_id',
+            sql<Date>`max(s.created_at)`.as('last_sold_at'),
+            sql<number>`coalesce(sum(case when s.created_at >= ${new Date('2026-11-21T00:00:00Z')} then si.qty * si.unit_multiplier else 0 end), 0)`.as(
+              'sold_qty_30',
+            ),
+          ])
+          .where('s.status', '=', 'posted')
+          .where('s.created_at', '>=', new Date('2025-12-21T00:00:00Z'))
+          .where('si.product_id', 'is not', null)
+          .where(sql<boolean>`${sql.ref('s.tenant_id')} = ${'t1'}`)
+          .where(sql<boolean>`${sql.ref('si.tenant_id')} = ${'t1'}`)
+          .groupBy('si.product_id')
+          .as('sales_activity'),
+      (join) => join.onRef('sales_activity.product_id', '=', 'p.id'),
+    )
+    .select([
+      'p.id',
+      'p.name',
+      'c.name as category_name',
+      'p.stock_qty',
+      'p.min_stock_qty',
+      'p.cost_price',
+      'p.retail_price',
+      'sales_activity.last_sold_at',
+      'sales_activity.sold_qty_30',
+    ])
+    .where('p.is_active', '=', true)
+    .where(sql<boolean>`${sql.ref('p.tenant_id')} = ${'t1'}`);
+  assert.deepEqual(
+    tablesOf(managerProductStockFixed as never),
+    [],
+    'fixed manager dashboard product-stock joins have zero violations',
+  );
+  const managerProductStockUnscoped = compileDb
+    .selectFrom('products as p')
+    .leftJoin('product_categories as c', 'c.id', 'p.category_id')
+    .leftJoin(
+      (eb) =>
+        eb
+          .selectFrom('sale_items as si')
+          .innerJoin('sales as s', 's.id', 'si.sale_id')
+          .select(['si.product_id', sql<Date>`max(s.created_at)`.as('last_sold_at')])
+          .where('s.status', '=', 'posted')
+          .where(sql<boolean>`${sql.ref('si.tenant_id')} = ${'t1'}`)
+          .groupBy('si.product_id')
+          .as('sales_activity'),
+      (join) => join.onRef('sales_activity.product_id', '=', 'p.id'),
+    )
+    .select(['p.id', 'p.name', 'c.name as category_name', 'sales_activity.last_sold_at'])
+    .where('p.is_active', '=', true)
+    .where(sql<boolean>`${sql.ref('p.tenant_id')} = ${'t1'}`);
+  assert.deepEqual(
+    tablesOf(managerProductStockUnscoped as never),
+    ['product_categories', 'sales'],
+    'manager product-stock joins without tenant scopes fail on categories and sales',
+  );
+
+  // ---- 4. Live paths under assert on PGlite ----
   const pg = await freshPGlite();
   const assertDb = new Kysely<Database>({
     dialect: new PGliteDialect(pg),
@@ -368,7 +719,9 @@ async function main(): Promise<void> {
     await compileDb.destroy();
   }
 
-  console.log('tenant-guard-assert.spec.ts OK (JOIN depth, raw table-context, schedulers/bootstrap under assert)');
+  console.log(
+    'tenant-guard-assert.spec.ts OK (JOIN depth, raw table-context, dashboard/home core paths, schedulers/bootstrap under assert)',
+  );
 }
 
 main().catch((error) => {

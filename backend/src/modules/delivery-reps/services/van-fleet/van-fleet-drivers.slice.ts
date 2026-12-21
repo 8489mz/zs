@@ -13,7 +13,9 @@ export class VanFleetDriversSlice {
   async listVehicleDrivers(tenantId: string, vehicleId: number) {
     const rows = await this.anyDb
       .selectFrom('fleet_vehicle_drivers as fvd')
-      .innerJoin('delivery_representatives as dr', 'dr.id', 'fvd.rep_id')
+      .innerJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 'fvd.rep_id').on('dr.tenant_id', '=', tenantId),
+      )
       .select([
         'fvd.id',
         'fvd.vehicle_id as vehicleId',
@@ -127,7 +129,9 @@ export class VanFleetDriversSlice {
     if (assignment) {
       const otherAssignment = await this.anyDb
         .selectFrom('fleet_vehicle_drivers as fvd')
-        .innerJoin('fleet_vehicles as fv', 'fv.id', 'fvd.vehicle_id')
+        .innerJoin('fleet_vehicles as fv', (join) =>
+          join.onRef('fv.id', '=', 'fvd.vehicle_id').on('fv.tenant_id', '=', tenantId),
+        )
         .select(['fv.plate_number', 'fv.van_location_id'])
         .where('fvd.tenant_id', '=', tenantId)
         .where('fvd.rep_id', '=', assignment.rep_id)

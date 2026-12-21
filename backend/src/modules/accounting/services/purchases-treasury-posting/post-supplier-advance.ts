@@ -56,7 +56,9 @@ export class PostSupplierAdvanceService {
 
     const payment = await queryable
       .selectFrom('supplier_payments as sp')
-      .leftJoin('suppliers as s', 's.id', 'sp.supplier_id')
+      .leftJoin('suppliers as s', (join) =>
+        join.onRef('s.id', '=', 'sp.supplier_id').onRef('s.tenant_id', '=', 'sp.tenant_id'),
+      )
       .select([
         'sp.id',
         'sp.doc_no',
@@ -212,8 +214,12 @@ export class PostSupplierAdvanceService {
 
     const settlement = await queryable
       .selectFrom('supplier_payment_schedule_logs as l')
-      .leftJoin('supplier_payment_schedules as sch', 'sch.id', 'l.schedule_id')
-      .leftJoin('suppliers as s', 's.id', 'l.supplier_id')
+      .leftJoin('supplier_payment_schedules as sch', (join) =>
+        join.onRef('sch.id', '=', 'l.schedule_id').onRef('sch.tenant_id', '=', 'l.tenant_id'),
+      )
+      .leftJoin('suppliers as s', (join) =>
+        join.onRef('s.id', '=', 'l.supplier_id').onRef('s.tenant_id', '=', 'l.tenant_id'),
+      )
       .select([
         'l.id',
         'l.schedule_id',

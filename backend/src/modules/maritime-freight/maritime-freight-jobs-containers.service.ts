@@ -88,7 +88,9 @@ export class MaritimeFreightJobsContainersService {
     const { tenantId } = requireTenantScope(auth);
     let query = this.db
       .selectFrom('maritime_containers as c')
-      .innerJoin('maritime_jobs as j', 'j.id', 'c.job_id')
+      .innerJoin('maritime_jobs as j', (join) =>
+        join.onRef('j.id', '=', 'c.job_id').onRef('j.tenant_id', '=', 'c.tenant_id'),
+      )
       .select([
         'c.id',
         'c.job_id',

@@ -102,7 +102,9 @@ export class BalanceSheetService {
     // 2. Fetch posted debit and credit sums per account up to targetDate
     let mainQuery = (this.db as any)
       .selectFrom('journal_entry_lines as jel')
-      .innerJoin('journal_entries as je', 'je.id', 'jel.journal_entry_id')
+      .innerJoin('journal_entries as je', (join) =>
+        join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
+      )
       .select([
         'jel.account_id',
         sql<number>`COALESCE(SUM(jel.debit), 0)`.as('total_debit'),
@@ -132,7 +134,9 @@ export class BalanceSheetService {
     if (hasCompare && compareExclusive) {
       let compQuery = (this.db as any)
         .selectFrom('journal_entry_lines as jel')
-        .innerJoin('journal_entries as je', 'je.id', 'jel.journal_entry_id')
+        .innerJoin('journal_entries as je', (join) =>
+          join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
+        )
         .select([
           'jel.account_id',
           sql<number>`COALESCE(SUM(jel.debit), 0)`.as('total_debit'),

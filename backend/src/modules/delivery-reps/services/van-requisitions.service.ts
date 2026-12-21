@@ -289,9 +289,15 @@ export class VanRequisitionsService {
   async listLoadRequisitions(tenantId: string, filters: { status?: string; repId?: number } = {}) {
     let q = this.anyDb
       .selectFrom('van_load_requisitions as vlr')
-      .leftJoin('delivery_representatives as dr', 'dr.id', 'vlr.rep_id')
-      .leftJoin('stock_locations as src', 'src.id', 'vlr.source_warehouse_id')
-      .leftJoin('users as u', 'u.id', 'vlr.reviewed_by')
+      .leftJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 'vlr.rep_id').onRef('dr.tenant_id', '=', 'vlr.tenant_id'),
+      )
+      .leftJoin('stock_locations as src', (join) =>
+        join.onRef('src.id', '=', 'vlr.source_warehouse_id').onRef('src.tenant_id', '=', 'vlr.tenant_id'),
+      )
+      .leftJoin('users as u', (join) =>
+        join.onRef('u.id', '=', 'vlr.reviewed_by').onRef('u.tenant_id', '=', 'vlr.tenant_id'),
+      )
       .select([
         'vlr.id',
         'vlr.doc_no as docNo',
@@ -301,7 +307,7 @@ export class VanRequisitionsService {
           dr.vehicle_plate,
           (SELECT fv.plate_number 
            FROM fleet_vehicle_drivers fvd 
-           JOIN fleet_vehicles fv ON fv.id = fvd.vehicle_id 
+           JOIN fleet_vehicles fv ON fv.id = fvd.vehicle_id AND fv.tenant_id = fvd.tenant_id
            WHERE fvd.rep_id = vlr.rep_id AND fvd.tenant_id = vlr.tenant_id AND fvd.is_active = true 
            ORDER BY fvd.id DESC LIMIT 1),
           (SELECT fv2.plate_number 
@@ -566,7 +572,9 @@ export class VanRequisitionsService {
     const allocatedCredit = new Map<string, number>();
     const allocatedRows = await this.anyDb
       .selectFrom('sales_order_items as soi')
-      .innerJoin('sales_orders as so', 'so.id', 'soi.sales_order_id')
+      .innerJoin('sales_orders as so', (join) =>
+        join.onRef('so.id', '=', 'soi.sales_order_id').onRef('so.tenant_id', '=', 'soi.tenant_id'),
+      )
       .select([
         'soi.product_id as productId',
         'soi.reserved_quantity as qty',

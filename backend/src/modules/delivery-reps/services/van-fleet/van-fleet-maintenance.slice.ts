@@ -50,7 +50,9 @@ export class VanFleetMaintenanceSlice {
 
     let vehicleQuery = this.anyDb
       .selectFrom('fleet_vehicles as fv')
-      .leftJoin('delivery_representatives as dr', 'dr.id', 'fv.assigned_rep_id')
+      .leftJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 'fv.assigned_rep_id').onRef('dr.tenant_id', '=', 'fv.tenant_id'),
+      )
       .select([
         'fv.id',
         'fv.plate_number as plateNumber',

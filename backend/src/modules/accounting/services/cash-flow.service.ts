@@ -90,7 +90,9 @@ export class CashFlowService {
     // 2. Beginning cash balance (posted up to before fromDate)
     let begQuery = (this.db as any)
       .selectFrom('journal_entry_lines as jel')
-      .innerJoin('journal_entries as je', 'je.id', 'jel.journal_entry_id')
+      .innerJoin('journal_entries as je', (join) =>
+        join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
+      )
       .select([
         sql<number>`COALESCE(SUM(jel.debit), 0)`.as('debit_sum'),
         sql<number>`COALESCE(SUM(jel.credit), 0)`.as('credit_sum'),
@@ -114,7 +116,9 @@ export class CashFlowService {
     // 3. Ending cash balance (posted up to toDate)
     let endQuery = (this.db as any)
       .selectFrom('journal_entry_lines as jel')
-      .innerJoin('journal_entries as je', 'je.id', 'jel.journal_entry_id')
+      .innerJoin('journal_entries as je', (join) =>
+        join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
+      )
       .select([
         sql<number>`COALESCE(SUM(jel.debit), 0)`.as('debit_sum'),
         sql<number>`COALESCE(SUM(jel.credit), 0)`.as('credit_sum'),

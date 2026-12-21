@@ -88,8 +88,12 @@ export class ContractingQualityService {
     const { tenantId } = requireTenantScope(auth);
     let q = this.db
       .selectFrom('contracting_inspection_requests as w')
-      .leftJoin('contracting_boq_items as b', 'b.id', 'w.boq_item_id')
-      .leftJoin('contracting_subcontracts as s', 's.id', 'w.subcontract_id')
+      .leftJoin('contracting_boq_items as b', (join) =>
+        join.onRef('b.id', '=', 'w.boq_item_id').on('b.tenant_id', '=', tenantId),
+      )
+      .leftJoin('contracting_subcontracts as s', (join) =>
+        join.onRef('s.id', '=', 'w.subcontract_id').on('s.tenant_id', '=', tenantId),
+      )
       .select([
         'w.id',
         'w.project_id',
@@ -242,8 +246,12 @@ export class ContractingQualityService {
     const { tenantId } = requireTenantScope(auth);
     let q = this.db
       .selectFrom('contracting_snag_items as s')
-      .leftJoin('contracting_boq_items as b', 'b.id', 's.boq_item_id')
-      .leftJoin('suppliers as sup', 'sup.id', 's.subcontractor_id')
+      .leftJoin('contracting_boq_items as b', (join) =>
+        join.onRef('b.id', '=', 's.boq_item_id').on('b.tenant_id', '=', tenantId),
+      )
+      .leftJoin('suppliers as sup', (join) =>
+        join.onRef('sup.id', '=', 's.subcontractor_id').on('sup.tenant_id', '=', tenantId),
+      )
       .select([
         's.id',
         's.project_id',
@@ -734,8 +742,12 @@ export class ContractingQualityService {
     const { tenantId } = requireTenantScope(auth);
     const rows = await this.db
       .selectFrom('contracting_subcontractor_backcharges as cb')
-      .leftJoin('contracting_subcontracts as cs', 'cs.id', 'cb.subcontract_id')
-      .leftJoin('contracting_subcontracts as ben', 'ben.id', 'cb.beneficiary_subcontract_id')
+      .leftJoin('contracting_subcontracts as cs', (join) =>
+        join.onRef('cs.id', '=', 'cb.subcontract_id').on('cs.tenant_id', '=', tenantId),
+      )
+      .leftJoin('contracting_subcontracts as ben', (join) =>
+        join.onRef('ben.id', '=', 'cb.beneficiary_subcontract_id').on('ben.tenant_id', '=', tenantId),
+      )
       .select([
         'cb.id',
         'cb.project_id',

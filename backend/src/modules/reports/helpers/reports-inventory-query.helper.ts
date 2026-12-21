@@ -139,7 +139,7 @@ export async function executeInventoryReport(
       const cutoffDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
       const deadCondition = sql<boolean>`NOT EXISTS (
         SELECT 1 FROM sale_items si
-        INNER JOIN sales sa ON sa.id = si.sale_id
+        INNER JOIN sales sa ON sa.id = si.sale_id AND si.tenant_id = sa.tenant_id
         WHERE si.product_id = p.id
           AND sa.status = 'posted'
           AND sa.created_at >= ${cutoffDate}

@@ -1,15 +1,5 @@
-import {
-  Injectable,
-  NotFoundException,
-  BadRequestException,
-  ConflictException,
-} from '@nestjs/common';
-import {
-  Kysely,
-  sql,
-  Transaction,
-  Updateable,
-} from 'kysely';
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Kysely, sql, Transaction, Updateable } from 'kysely';
 import { Database, ImportShipmentTable } from '../../../database/database.types';
 import { requireImportNumber } from '../import-inventory-cost.engine';
 import { CreateShipmentDto, UpdateShipmentCostsDto, AddShipmentItemDto } from '../dto/import-sales.dto';
@@ -93,20 +83,24 @@ export class ImportShipmentsService {
       .where('import_shipments.tenant_id', '=', tenantId)
       .orderBy('import_shipments.created_at', 'desc')
       .execute();
-      
+
     const stats = {
-      sea: rows.filter(r => r.status === 'Pending').length,
-      customs: rows.filter(r => r.status === 'In Customs').length,
-      arrived: rows.filter(r => r.status === 'Arrived').length,
+      sea: rows.filter((r) => r.status === 'Pending').length,
+      customs: rows.filter((r) => r.status === 'In Customs').length,
+      arrived: rows.filter((r) => r.status === 'Arrived').length,
     };
-    
+
     return { rows, stats };
   }
 
   async createShipment(tenantId: string, dto: CreateShipmentDto) {
     if (dto.supplierId) {
-      const supplier = await this.db.selectFrom('suppliers').select('id')
-        .where('tenant_id', '=', tenantId).where('id', '=', Number(dto.supplierId)).executeTakeFirst();
+      const supplier = await this.db
+        .selectFrom('suppliers')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', Number(dto.supplierId))
+        .executeTakeFirst();
       if (!supplier) throw new BadRequestException('المورد لا ينتمي لهذه المنشأة.');
     }
     // INV-IMPORT-LANDED-COST-DUTY-VAT: when the shipment is
@@ -124,12 +118,18 @@ export class ImportShipmentsService {
     let carriedVatRate: number | undefined;
     let carriedInsuranceUsd: number | undefined;
     if (dto.projectId) {
-      const project = await this.db.selectFrom('import_projects').select(['id', 'status', 'feasibility_data'])
-        .where('tenant_id', '=', tenantId).where('id', '=', dto.projectId).executeTakeFirst();
-      if (!project || project.status === 'closed') throw new BadRequestException('مشروع الاستيراد غير متاح لهذه المنشأة.');
-      const feas = typeof project.feasibility_data === 'string'
-        ? JSON.parse(project.feasibility_data || '{}')
-        : (project.feasibility_data || {});
+      const project = await this.db
+        .selectFrom('import_projects')
+        .select(['id', 'status', 'feasibility_data'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', dto.projectId)
+        .executeTakeFirst();
+      if (!project || project.status === 'closed')
+        throw new BadRequestException('مشروع الاستيراد غير متاح لهذه المنشأة.');
+      const feas =
+        typeof project.feasibility_data === 'string'
+          ? JSON.parse(project.feasibility_data || '{}')
+          : project.feasibility_data || {};
       const studyRate = (value: unknown, fallback: number): number => {
         const n = Number(value);
         return Number.isFinite(n) && n >= 0 ? n : fallback;
@@ -157,57 +157,61 @@ export class ImportShipmentsService {
         .where(sql<boolean>`btrim(bill_of_lading) = ${bolNo}`)
         .executeTakeFirst();
       if (duplicate) {
-        throw new ConflictException(`الحاوية (${containerNo}) مسجلة بالفعل على نفس بوليصة الشحن (${bolNo}) لهذه المنشأة.`);
+        throw new ConflictException(
+          `الحاوية (${containerNo}) مسجلة بالفعل على نفس بوليصة الشحن (${bolNo}) لهذه المنشأة.`,
+        );
       }
     }
     let result;
     try {
       result = await this.db
         .insertInto('import_shipments')
-      .values({
-        tenant_id: tenantId,
-        container_number: dto.containerNumber,
-        arrival_date: dto.arrivalDate,
-        shipped_date: dto.shippingDate,
-        supplier_id: dto.supplierId ? Number(dto.supplierId) : null,
-        bill_of_lading: dto.billOfLading,
-        project_id: dto.projectId,
-        freight_type: dto.freightType,
-        container_size: dto.containerSize,
-        port_of_loading: dto.portOfLoading,
-        port_of_discharge: dto.portOfDischarge,
-        cbm_volume: dto.cbmVolume,
-        gross_weight_kg: dto.grossWeightKg,
-        carrier_name: dto.carrierName,
-        free_demurrage_days: dto.freeDemurrageDays,
-        demurrage_start_date: dto.demurrageStartDate,
-        demurrage_rate_per_day: dto.demurrageRatePerDay,
-        customs_declaration_no: dto.customsDeclarationNo,
-        vat_refundable_egp: dto.vatRefundableEgp,
-        // INV-IMPORT-LANDED-COST-DUTY-VAT: explicit DTO values
-        // win; otherwise the feasibility carry above; otherwise
-        // the column DEFAULT 0 (no project, no tax).
-        customs_duty_rate_percent: dto.customsDutyRatePercent ?? carriedDutyRate ?? 0,
-        vat_rate_percent: dto.vatRatePercent ?? carriedVatRate ?? 0,
-        insurance_cost_usd: dto.insuranceCostUsd ?? carriedInsuranceUsd ?? 0,
-        is_consolidated: dto.isConsolidated,
-        cost_allocation_method: dto.costAllocationMethod,
-        exchange_rate_at_arrival: dto.exchangeRateAtArrival !== undefined
-          ? requireImportNumber(dto.exchangeRateAtArrival, 'سعر الصرف عند الوصول', Number.MIN_VALUE)
-          : undefined,
-        pricing_exchange_rate: dto.pricingExchangeRate !== undefined
-          ? requireImportNumber(dto.pricingExchangeRate, 'سعر صرف التسعير', Number.MIN_VALUE)
-          : undefined,
-        // INV-IMPORT-FORM4-CLEARANCE-GATE: persist the funding
-        // type, defaulting to bank_transfer — the gate keys on
-        // this column, so a shipment must never be stored
-        // without one. Spread, not a direct key: funding_type
-        // joins the ImportShipmentTable type at merge (the
-        // column itself is created by this package's migration).
-        ...({ funding_type: dto.fundingType ?? 'bank_transfer' }),
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+        .values({
+          tenant_id: tenantId,
+          container_number: dto.containerNumber,
+          arrival_date: dto.arrivalDate,
+          shipped_date: dto.shippingDate,
+          supplier_id: dto.supplierId ? Number(dto.supplierId) : null,
+          bill_of_lading: dto.billOfLading,
+          project_id: dto.projectId,
+          freight_type: dto.freightType,
+          container_size: dto.containerSize,
+          port_of_loading: dto.portOfLoading,
+          port_of_discharge: dto.portOfDischarge,
+          cbm_volume: dto.cbmVolume,
+          gross_weight_kg: dto.grossWeightKg,
+          carrier_name: dto.carrierName,
+          free_demurrage_days: dto.freeDemurrageDays,
+          demurrage_start_date: dto.demurrageStartDate,
+          demurrage_rate_per_day: dto.demurrageRatePerDay,
+          customs_declaration_no: dto.customsDeclarationNo,
+          vat_refundable_egp: dto.vatRefundableEgp,
+          // INV-IMPORT-LANDED-COST-DUTY-VAT: explicit DTO values
+          // win; otherwise the feasibility carry above; otherwise
+          // the column DEFAULT 0 (no project, no tax).
+          customs_duty_rate_percent: dto.customsDutyRatePercent ?? carriedDutyRate ?? 0,
+          vat_rate_percent: dto.vatRatePercent ?? carriedVatRate ?? 0,
+          insurance_cost_usd: dto.insuranceCostUsd ?? carriedInsuranceUsd ?? 0,
+          is_consolidated: dto.isConsolidated,
+          cost_allocation_method: dto.costAllocationMethod,
+          exchange_rate_at_arrival:
+            dto.exchangeRateAtArrival !== undefined
+              ? requireImportNumber(dto.exchangeRateAtArrival, 'سعر الصرف عند الوصول', Number.MIN_VALUE)
+              : undefined,
+          pricing_exchange_rate:
+            dto.pricingExchangeRate !== undefined
+              ? requireImportNumber(dto.pricingExchangeRate, 'سعر صرف التسعير', Number.MIN_VALUE)
+              : undefined,
+          // INV-IMPORT-FORM4-CLEARANCE-GATE: persist the funding
+          // type, defaulting to bank_transfer — the gate keys on
+          // this column, so a shipment must never be stored
+          // without one. Spread, not a direct key: funding_type
+          // joins the ImportShipmentTable type at merge (the
+          // column itself is created by this package's migration).
+          ...{ funding_type: dto.fundingType ?? 'bank_transfer' },
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
     } catch (err: any) {
       if (err?.code === '23505') {
         throw new ConflictException(`رقم الحاوية (${containerNo || dto.containerNumber}) مسجل بالفعل لهذه المنشأة.`);
@@ -239,7 +243,11 @@ export class ImportShipmentsService {
 
     const items = await this.db
       .selectFrom('import_shipment_items')
-      .leftJoin('products', 'products.id', 'import_shipment_items.product_id')
+      .leftJoin('products', (join) =>
+        join
+          .onRef('products.id', '=', 'import_shipment_items.product_id')
+          .onRef('products.tenant_id', '=', 'import_shipment_items.tenant_id'),
+      )
       .select([
         'import_shipment_items.id',
         'import_shipment_items.product_id',
@@ -259,9 +267,12 @@ export class ImportShipmentsService {
       .orderBy('import_shipment_items.created_at', 'asc')
       .execute();
 
-    const receipt = await this.inventoryDb.selectFrom('import_inventory_receipts')
+    const receipt = await this.inventoryDb
+      .selectFrom('import_inventory_receipts')
       .select(['id', 'state', 'posted_at', 'review_reason', 'journal_entry_id'])
-      .where('tenant_id', '=', tenantId).where('shipment_id', '=', id).executeTakeFirst();
+      .where('tenant_id', '=', tenantId)
+      .where('shipment_id', '=', id)
+      .executeTakeFirst();
 
     const demurrageRisk = calculateDemurrageRisk({
       arrivalDate: shipment.arrival_date,
@@ -272,7 +283,7 @@ export class ImportShipmentsService {
       freeDays: shipment.free_demurrage_days,
       ratePerDayUsd: shipment.demurrage_rate_per_day,
       exchangeRate: shipment.exchange_rate_at_arrival,
-      status: shipment.container_status === 'empty_returned' ? 'empty_returned' : (shipment.status || 'Pending'),
+      status: shipment.container_status === 'empty_returned' ? 'empty_returned' : shipment.status || 'Pending',
       // Book digits for the estimated fee (U4 W1 canonical wiring).
       moneyDigits: currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId)),
     });
@@ -286,21 +297,36 @@ export class ImportShipmentsService {
       this.assertShipmentEditable(state);
       const productId = requireImportNumber(dto.productId, 'الصنف', 1);
       if (!Number.isSafeInteger(productId)) throw new BadRequestException('معرف الصنف غير صالح');
-      const product = await trx.selectFrom('products').select('id')
-        .where('tenant_id', '=', tenantId).where('id', '=', productId).executeTakeFirst();
+      const product = await trx
+        .selectFrom('products')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', productId)
+        .executeTakeFirst();
       if (!product) throw new NotFoundException('الصنف غير موجود في المنشأة');
       requireImportNumber(dto.quantity, 'الكمية', 1);
       requireImportNumber(dto.factoryUnitPriceUsd, 'سعر المصنع');
       if (!Number.isInteger(dto.quantity)) throw new BadRequestException('الكمية يجب أن تكون عددًا صحيحًا');
-      const item = await trx.insertInto('import_shipment_items').values({
-        tenant_id: tenantId, shipment_id: shipmentId, product_id: productId,
-        quantity: dto.quantity, factory_unit_price_usd: dto.factoryUnitPriceUsd,
-        gross_weight_kg_unit: requireImportNumber(dto.unitWeightKg ?? 0, 'وزن الوحدة'),
-        cbm_unit: requireImportNumber(dto.unitCbm ?? 0, 'حجم الوحدة'),
-      }).returningAll().executeTakeFirstOrThrow();
+      const item = await trx
+        .insertInto('import_shipment_items')
+        .values({
+          tenant_id: tenantId,
+          shipment_id: shipmentId,
+          product_id: productId,
+          quantity: dto.quantity,
+          factory_unit_price_usd: dto.factoryUnitPriceUsd,
+          gross_weight_kg_unit: requireImportNumber(dto.unitWeightKg ?? 0, 'وزن الوحدة'),
+          cbm_unit: requireImportNumber(dto.unitCbm ?? 0, 'حجم الوحدة'),
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
       await this.calculateLandedCostInTransaction(trx, state.shipment);
-      return trx.selectFrom('import_shipment_items').selectAll()
-        .where('tenant_id', '=', tenantId).where('id', '=', item.id).executeTakeFirstOrThrow();
+      return trx
+        .selectFrom('import_shipment_items')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', item.id)
+        .executeTakeFirstOrThrow();
     });
   }
 
@@ -325,13 +351,17 @@ export class ImportShipmentsService {
         throw new NotFoundException('مشروع الاستيراد المرتبط بالحاوية غير موجود.');
       }
 
-      const feas = typeof project.feasibility_data === 'string'
-        ? JSON.parse(project.feasibility_data || '{}')
-        : (project.feasibility_data || {});
+      const feas =
+        typeof project.feasibility_data === 'string'
+          ? JSON.parse(project.feasibility_data || '{}')
+          : project.feasibility_data || {};
 
-      const items = Array.isArray(feas.items) && feas.items.length > 0
-        ? feas.items
-        : (Array.isArray((project as any).items) ? (project as any).items : []);
+      const items =
+        Array.isArray(feas.items) && feas.items.length > 0
+          ? feas.items
+          : Array.isArray((project as any).items)
+            ? (project as any).items
+            : [];
 
       if (items.length === 0) {
         throw new BadRequestException('دراسة جدوى المشروع لا تحتوي على أصناف مسجلة لاستيرادها.');
@@ -345,14 +375,20 @@ export class ImportShipmentsService {
         .execute();
 
       if (existingItems.length > 0) {
-        throw new BadRequestException('الحاوية تحتوي بالفعل على أصناف مسجلة. قم بحذفها أولاً أو أضف الأصناف يدوياً لمنع التكرار.');
+        throw new BadRequestException(
+          'الحاوية تحتوي بالفعل على أصناف مسجلة. قم بحذفها أولاً أو أضف الأصناف يدوياً لمنع التكرار.',
+        );
       }
 
       let scopeAccountId = tenantId;
-      const rawShipmentSupplier = (shipment)?.supplier_id;
+      const rawShipmentSupplier = shipment?.supplier_id;
       if (rawShipmentSupplier) {
-        const sup = await trx.selectFrom('suppliers').select('account_id')
-          .where('tenant_id', '=', tenantId).where('id', '=', Number(rawShipmentSupplier)).executeTakeFirst();
+        const sup = await trx
+          .selectFrom('suppliers')
+          .select('account_id')
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', Number(rawShipmentSupplier))
+          .executeTakeFirst();
         if (sup?.account_id) scopeAccountId = sup.account_id;
       }
 
@@ -360,7 +396,7 @@ export class ImportShipmentsService {
       // when the project chose a preset. A generic project gets
       // no category, no OEM map, no invented identifiers and no
       // markup; an unknown stored key fails closed.
-      const presetKey = (project)?.sector_preset;
+      const presetKey = project?.sector_preset;
       const preset = resolveSectorPreset(presetKey ? String(presetKey) : null);
       if (presetKey && String(presetKey).trim() && !preset) {
         throw new BadRequestException(
@@ -397,7 +433,7 @@ export class ImportShipmentsService {
       // No silent || 50: the import needs a real rate — arrival
       // first, then the feasibility commercial rate — or it fails
       // closed, the same rule as every other money path.
-      const arrivalRate = Number((shipment).exchange_rate_at_arrival);
+      const arrivalRate = Number(shipment.exchange_rate_at_arrival);
       const feasRate = Number(feas?.exchangeRateCommercial);
       const exchangeRate =
         Number.isFinite(arrivalRate) && arrivalRate > 0
@@ -431,10 +467,15 @@ export class ImportShipmentsService {
           ? suppliedOem || preset.oemMap[itemName] || `TRK-OEM-${String(itemIndex).padStart(4, '0')}`
           : suppliedOem;
         const sku = preset
-          ? it.sku || oemNumber || `TRK-${project.project_no?.replace('IMP-', '') || '2610'}-${String(itemIndex).padStart(3, '0')}`
+          ? it.sku ||
+            oemNumber ||
+            `TRK-${project.project_no?.replace('IMP-', '') || '2610'}-${String(itemIndex).padStart(3, '0')}`
           : it.sku || null;
         const barcode = preset
-          ? it.barcode || `200${String(project.project_no || '').replace(/\D/g, '').slice(-4)}${String(itemIndex).padStart(4, '0')}`
+          ? it.barcode ||
+            `200${String(project.project_no || '')
+              .replace(/\D/g, '')
+              .slice(-4)}${String(itemIndex).padStart(4, '0')}`
           : it.barcode || null;
         const metadata: Record<string, any> = {
           ...(oemNumber ? { oemNumber, partNumber: oemNumber } : {}),
@@ -482,12 +523,8 @@ export class ImportShipmentsService {
             // generic path prices a new product at its estimated
             // cost (retail/wholesale columns are NOT NULL) —
             // no silent margin is invented.
-            const retailPrice = preset
-              ? Number((estimatedCost * preset.retailMarkup).toFixed(3))
-              : estimatedCost;
-            const wholesalePrice = preset
-              ? Number((estimatedCost * preset.wholesaleMarkup).toFixed(3))
-              : estimatedCost;
+            const retailPrice = preset ? Number((estimatedCost * preset.retailMarkup).toFixed(3)) : estimatedCost;
+            const wholesalePrice = preset ? Number((estimatedCost * preset.wholesaleMarkup).toFixed(3)) : estimatedCost;
             product = await trx
               .insertInto('products')
               .values({
@@ -601,18 +638,19 @@ export class ImportShipmentsService {
     // broker capitalisation, instead of failing them on a table
     // they never needed.
     const needsFolded =
-      effective.customsCostEgp > 0 ||
-      effective.internalTransportCostEgp > 0 ||
-      effective.actualDemurrageFees > 0;
+      effective.customsCostEgp > 0 || effective.internalTransportCostEgp > 0 || effective.actualDemurrageFees > 0;
     const foldedByBucket = new Map<string, number>();
     if (needsFolded) {
-      const foldedRows = await trx.selectFrom('import_broker_capitalizations')
+      const foldedRows = await trx
+        .selectFrom('import_broker_capitalizations')
         .select(['cost_bucket', sql<number>`coalesce(sum(amount_egp), 0)`.as('folded_total')])
-        .where('tenant_id', '=', tenantId).where('shipment_id', '=', shipmentId).where('state', '=', 'folded')
+        .where('tenant_id', '=', tenantId)
+        .where('shipment_id', '=', shipmentId)
+        .where('state', '=', 'folded')
         .groupBy('cost_bucket')
         .execute();
       for (const row of foldedRows) {
-        foldedByBucket.set(String((row).cost_bucket || ''), Number((row).folded_total || 0));
+        foldedByBucket.set(String(row.cost_bucket || ''), Number(row.folded_total || 0));
       }
     }
     const rate = effective.exchangeRateAtArrival;
@@ -625,9 +663,10 @@ export class ImportShipmentsService {
         // cost — the rate itself is guarded separately before arrival.
         // INV-IMPORT-LANDED-COST-DUTY-VAT: the CIF insurance
         // rides with the freight (same forwarder, same payee).
-        netAmount: rate !== null && Number.isFinite(rate) && rate > 0
-          ? (effective.shippingCostUsd + effective.insuranceCostUsd) * rate
-          : effective.shippingCostUsd + effective.insuranceCostUsd,
+        netAmount:
+          rate !== null && Number.isFinite(rate) && rate > 0
+            ? (effective.shippingCostUsd + effective.insuranceCostUsd) * rate
+            : effective.shippingCostUsd + effective.insuranceCostUsd,
         payeeId: effective.freightSupplierId,
       },
       {
@@ -637,7 +676,10 @@ export class ImportShipmentsService {
       },
       {
         label: 'نقل داخلي',
-        netAmount: Math.max(0, effective.internalTransportCostEgp - (foldedByBucket.get('internal_transport_cost_egp') || 0)),
+        netAmount: Math.max(
+          0,
+          effective.internalTransportCostEgp - (foldedByBucket.get('internal_transport_cost_egp') || 0),
+        ),
         payeeId: effective.transportSupplierId,
       },
       {
@@ -649,13 +691,21 @@ export class ImportShipmentsService {
     for (const component of components) {
       if (!(component.netAmount > 0)) continue;
       if (Number.isSafeInteger(component.payeeId) && component.payeeId > 0) {
-        const supplier = await trx.selectFrom('suppliers').select('id')
-          .where('tenant_id', '=', tenantId).where('id', '=', component.payeeId).executeTakeFirst();
+        const supplier = await trx
+          .selectFrom('suppliers')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', component.payeeId)
+          .executeTakeFirst();
         if (supplier) continue;
-        throw new BadRequestException(`مورد بند التكلفة (${component.label}) غير موجود في هذه المنشأة؛ حدد مورداً حقيقياً قبل الترحيل. [IMPORT_COMPONENT_PAYEE_REQUIRED]`);
+        throw new BadRequestException(
+          `مورد بند التكلفة (${component.label}) غير موجود في هذه المنشأة؛ حدد مورداً حقيقياً قبل الترحيل. [IMPORT_COMPONENT_PAYEE_REQUIRED]`,
+        );
       }
       if (effective.unallocableCostReason) continue;
-      throw new BadRequestException(`لا يمكن ترحيل بند التكلفة (${component.label}) بلا مورد محدد: حدد مورد البند أو سجل سبب عدم قابلية التخصيص قبل الترحيل. [IMPORT_COMPONENT_PAYEE_REQUIRED]`);
+      throw new BadRequestException(
+        `لا يمكن ترحيل بند التكلفة (${component.label}) بلا مورد محدد: حدد مورد البند أو سجل سبب عدم قابلية التخصيص قبل الترحيل. [IMPORT_COMPONENT_PAYEE_REQUIRED]`,
+      );
     }
     // INV-IMPORT-LANDED-COST-DUTY-VAT: duty/VAT are customs dues
     // even when the flat customs fee is zero, so the flat-fee
@@ -666,13 +716,21 @@ export class ImportShipmentsService {
     // rate), so this pre-flight keys on the rates.
     if (effective.customsDutyRatePercent > 0 || effective.vatRatePercent > 0) {
       if (Number.isSafeInteger(effective.customsSupplierId) && effective.customsSupplierId > 0) {
-        const supplier = await trx.selectFrom('suppliers').select('id')
-          .where('tenant_id', '=', tenantId).where('id', '=', effective.customsSupplierId).executeTakeFirst();
+        const supplier = await trx
+          .selectFrom('suppliers')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', effective.customsSupplierId)
+          .executeTakeFirst();
         if (!supplier) {
-          throw new BadRequestException(`مورد بند التكلفة (ضريبة جمركية وقيمة مضافة) غير موجود في هذه المنشأة؛ حدد مورداً حقيقياً قبل الترحيل. [IMPORT_COMPONENT_PAYEE_REQUIRED]`);
+          throw new BadRequestException(
+            `مورد بند التكلفة (ضريبة جمركية وقيمة مضافة) غير موجود في هذه المنشأة؛ حدد مورداً حقيقياً قبل الترحيل. [IMPORT_COMPONENT_PAYEE_REQUIRED]`,
+          );
         }
       } else if (!effective.unallocableCostReason) {
-        throw new BadRequestException(`لا يمكن ترحيل بند التكلفة (ضريبة جمركية وقيمة مضافة) بلا مورد محدد: حدد مورد البند أو سجل سبب عدم قابلية التخصيص قبل الترحيل. [IMPORT_COMPONENT_PAYEE_REQUIRED]`);
+        throw new BadRequestException(
+          `لا يمكن ترحيل بند التكلفة (ضريبة جمركية وقيمة مضافة) بلا مورد محدد: حدد مورد البند أو سجل سبب عدم قابلية التخصيص قبل الترحيل. [IMPORT_COMPONENT_PAYEE_REQUIRED]`,
+        );
       }
     }
   }
@@ -682,7 +740,8 @@ export class ImportShipmentsService {
       const state = await this.lockShipment(trx, tenantId, shipmentId);
       const { shipment, receipt } = state;
       const numericFields = [
-        ['shippingCostUsd', 'shipping_cost_usd'], ['customsCostEgp', 'customs_cost_egp'],
+        ['shippingCostUsd', 'shipping_cost_usd'],
+        ['customsCostEgp', 'customs_cost_egp'],
         ['internalTransportCostEgp', 'internal_transport_cost_egp'],
         ['exchangeRateAtArrival', 'exchange_rate_at_arrival'],
         // INV-IMPORT-LANDED-COST-DUTY-VAT: itemized tax rates (%
@@ -696,7 +755,11 @@ export class ImportShipmentsService {
       let financialChange = false;
       for (const [input, column] of numericFields) {
         if (dto[input] !== undefined) {
-          const value = requireImportNumber(dto[input], input, input === 'exchangeRateAtArrival' ? Number.MIN_VALUE : 0);
+          const value = requireImportNumber(
+            dto[input],
+            input,
+            input === 'exchangeRateAtArrival' ? Number.MIN_VALUE : 0,
+          );
           const scale = input === 'exchangeRateAtArrival' ? 4 : 2;
           if (value !== Number(value.toFixed(scale))) throw new BadRequestException(`دقة غير صالحة: ${input}`);
           payload[column] = value;
@@ -704,10 +767,16 @@ export class ImportShipmentsService {
         }
       }
       if (dto.status !== undefined) {
-        if (!['Pending', 'In Customs', 'Arrived'].includes(dto.status)) throw new BadRequestException('حالة الشحنة غير صالحة');
+        if (!['Pending', 'In Customs', 'Arrived'].includes(dto.status))
+          throw new BadRequestException('حالة الشحنة غير صالحة');
         payload.status = dto.status;
       }
-      if (dto.pricingExchangeRate !== undefined) payload.pricing_exchange_rate = requireImportNumber(dto.pricingExchangeRate, 'سعر صرف التسعير', Number.MIN_VALUE);
+      if (dto.pricingExchangeRate !== undefined)
+        payload.pricing_exchange_rate = requireImportNumber(
+          dto.pricingExchangeRate,
+          'سعر صرف التسعير',
+          Number.MIN_VALUE,
+        );
       if (dto.shippedDate !== undefined) payload.shipped_date = dto.shippedDate;
       if (dto.etaDate !== undefined) payload.eta_date = dto.etaDate;
       if (dto.clearanceDate !== undefined) payload.clearance_date = dto.clearanceDate;
@@ -722,8 +791,12 @@ export class ImportShipmentsService {
       if (dto.fundingType !== undefined) (payload as any).funding_type = dto.fundingType;
       if (dto.projectId !== undefined) {
         if (dto.projectId) {
-          const matchingProject = await trx.selectFrom('import_projects').select('id')
-            .where('tenant_id', '=', tenantId).where('id', '=', dto.projectId).executeTakeFirst();
+          const matchingProject = await trx
+            .selectFrom('import_projects')
+            .select('id')
+            .where('tenant_id', '=', tenantId)
+            .where('id', '=', dto.projectId)
+            .executeTakeFirst();
           if (!matchingProject) throw new BadRequestException('مشروع الاستيراد غير موجود في هذه المنشأة.');
         }
         payload.project_id = dto.projectId || null;
@@ -760,14 +833,20 @@ export class ImportShipmentsService {
       for (const [input, column] of payeeFields) {
         if (dto[input] !== undefined) {
           const supplierId = Number(dto[input]);
-          if (supplierId !== Number((shipment)[column])) {
-            const supplier = await trx.selectFrom('suppliers').select('id')
-              .where('tenant_id', '=', tenantId).where('id', '=', supplierId).executeTakeFirst();
+          if (supplierId !== Number(shipment[column])) {
+            const supplier = await trx
+              .selectFrom('suppliers')
+              .select('id')
+              .where('tenant_id', '=', tenantId)
+              .where('id', '=', supplierId)
+              .executeTakeFirst();
             if (!supplier) {
-              throw new BadRequestException(`مورد بند التكلفة (${input}) غير موجود في هذه المنشأة؛ حدد مورداً حقيقياً قبل الترحيل. [IMPORT_COMPONENT_PAYEE_REQUIRED]`);
+              throw new BadRequestException(
+                `مورد بند التكلفة (${input}) غير موجود في هذه المنشأة؛ حدد مورداً حقيقياً قبل الترحيل. [IMPORT_COMPONENT_PAYEE_REQUIRED]`,
+              );
             }
           }
-          (payload)[column] = supplierId;
+          payload[column] = supplierId;
         }
       }
       if (dto.unallocableCostReason !== undefined) payload.unallocable_cost_reason = dto.unallocableCostReason || null;
@@ -788,29 +867,44 @@ export class ImportShipmentsService {
           const n = Number(value ?? 0);
           return Number.isFinite(n) ? n : 0;
         };
-        const storedRate = shipment.exchange_rate_at_arrival === null || shipment.exchange_rate_at_arrival === undefined
-          ? null
-          : numOrZero(shipment.exchange_rate_at_arrival);
+        const storedRate =
+          shipment.exchange_rate_at_arrival === null || shipment.exchange_rate_at_arrival === undefined
+            ? null
+            : numOrZero(shipment.exchange_rate_at_arrival);
         const costTouched =
-          (dto.shippingCostUsd !== undefined && numOrZero(dto.shippingCostUsd) !== numOrZero(shipment.shipping_cost_usd)) ||
-          (dto.customsCostEgp !== undefined && numOrZero(dto.customsCostEgp) !== numOrZero(shipment.customs_cost_egp)) ||
-          (dto.internalTransportCostEgp !== undefined && numOrZero(dto.internalTransportCostEgp) !== numOrZero(shipment.internal_transport_cost_egp)) ||
-          (dto.actualDemurrageFees !== undefined && numOrZero(dto.actualDemurrageFees) !== numOrZero(shipment.actual_demurrage_fees)) ||
-          (dto.customsDutyRatePercent !== undefined && numOrZero(dto.customsDutyRatePercent) !== numOrZero(shipment.customs_duty_rate_percent)) ||
-          (dto.vatRatePercent !== undefined && numOrZero(dto.vatRatePercent) !== numOrZero(shipment.vat_rate_percent)) ||
-          (dto.insuranceCostUsd !== undefined && numOrZero(dto.insuranceCostUsd) !== numOrZero(shipment.insurance_cost_usd)) ||
-          (dto.exchangeRateAtArrival !== undefined && (storedRate === null || numOrZero(dto.exchangeRateAtArrival) !== storedRate)) ||
-          (dto.freightSupplierId !== undefined && numOrZero(dto.freightSupplierId) !== numOrZero((shipment).freight_supplier_id)) ||
-          (dto.customsSupplierId !== undefined && numOrZero(dto.customsSupplierId) !== numOrZero((shipment).customs_supplier_id)) ||
-          (dto.transportSupplierId !== undefined && numOrZero(dto.transportSupplierId) !== numOrZero((shipment).transport_supplier_id)) ||
-          (dto.demurrageSupplierId !== undefined && numOrZero(dto.demurrageSupplierId) !== numOrZero((shipment).demurrage_supplier_id)) ||
-          (dto.unallocableCostReason !== undefined && String(dto.unallocableCostReason ?? '').trim() !== String((shipment).unallocable_cost_reason ?? '').trim());
+          (dto.shippingCostUsd !== undefined &&
+            numOrZero(dto.shippingCostUsd) !== numOrZero(shipment.shipping_cost_usd)) ||
+          (dto.customsCostEgp !== undefined &&
+            numOrZero(dto.customsCostEgp) !== numOrZero(shipment.customs_cost_egp)) ||
+          (dto.internalTransportCostEgp !== undefined &&
+            numOrZero(dto.internalTransportCostEgp) !== numOrZero(shipment.internal_transport_cost_egp)) ||
+          (dto.actualDemurrageFees !== undefined &&
+            numOrZero(dto.actualDemurrageFees) !== numOrZero(shipment.actual_demurrage_fees)) ||
+          (dto.customsDutyRatePercent !== undefined &&
+            numOrZero(dto.customsDutyRatePercent) !== numOrZero(shipment.customs_duty_rate_percent)) ||
+          (dto.vatRatePercent !== undefined &&
+            numOrZero(dto.vatRatePercent) !== numOrZero(shipment.vat_rate_percent)) ||
+          (dto.insuranceCostUsd !== undefined &&
+            numOrZero(dto.insuranceCostUsd) !== numOrZero(shipment.insurance_cost_usd)) ||
+          (dto.exchangeRateAtArrival !== undefined &&
+            (storedRate === null || numOrZero(dto.exchangeRateAtArrival) !== storedRate)) ||
+          (dto.freightSupplierId !== undefined &&
+            numOrZero(dto.freightSupplierId) !== numOrZero(shipment.freight_supplier_id)) ||
+          (dto.customsSupplierId !== undefined &&
+            numOrZero(dto.customsSupplierId) !== numOrZero(shipment.customs_supplier_id)) ||
+          (dto.transportSupplierId !== undefined &&
+            numOrZero(dto.transportSupplierId) !== numOrZero(shipment.transport_supplier_id)) ||
+          (dto.demurrageSupplierId !== undefined &&
+            numOrZero(dto.demurrageSupplierId) !== numOrZero(shipment.demurrage_supplier_id)) ||
+          (dto.unallocableCostReason !== undefined &&
+            String(dto.unallocableCostReason ?? '').trim() !== String(shipment.unallocable_cost_reason ?? '').trim());
         if (dto.status === 'Arrived' || costTouched) {
           if (dto.status === 'Arrived') {
             // The arrival rate keeps precedence over the payee
             // check: an Arrived call without a rate must still fail
             // on the rate, exactly as before.
-            const effectiveRate = dto.exchangeRateAtArrival !== undefined ? numOrZero(dto.exchangeRateAtArrival) : storedRate;
+            const effectiveRate =
+              dto.exchangeRateAtArrival !== undefined ? numOrZero(dto.exchangeRateAtArrival) : storedRate;
             if (effectiveRate === null || !Number.isFinite(effectiveRate) || effectiveRate <= 0) {
               throw new BadRequestException(
                 'لا يمكن تمييز الشحنة كواصلة بلا سعر صرف وصول حقيقي وموجب؛ حدد سعر الصرف عند الوصول أولاً. [IMPORT_ARRIVAL_RATE_REQUIRED]',
@@ -818,19 +912,52 @@ export class ImportShipmentsService {
             }
           }
           await this.assertCostComponentPayees(trx, tenantId, shipmentId, {
-            shippingCostUsd: dto.shippingCostUsd !== undefined ? numOrZero(dto.shippingCostUsd) : numOrZero(shipment.shipping_cost_usd),
-            customsCostEgp: dto.customsCostEgp !== undefined ? numOrZero(dto.customsCostEgp) : numOrZero(shipment.customs_cost_egp),
-            internalTransportCostEgp: dto.internalTransportCostEgp !== undefined ? numOrZero(dto.internalTransportCostEgp) : numOrZero(shipment.internal_transport_cost_egp),
-            actualDemurrageFees: dto.actualDemurrageFees !== undefined ? numOrZero(dto.actualDemurrageFees) : numOrZero(shipment.actual_demurrage_fees),
-            exchangeRateAtArrival: dto.exchangeRateAtArrival !== undefined ? numOrZero(dto.exchangeRateAtArrival) : storedRate,
-            freightSupplierId: dto.freightSupplierId !== undefined ? numOrZero(dto.freightSupplierId) : numOrZero((shipment).freight_supplier_id),
-            customsSupplierId: dto.customsSupplierId !== undefined ? numOrZero(dto.customsSupplierId) : numOrZero((shipment).customs_supplier_id),
-            transportSupplierId: dto.transportSupplierId !== undefined ? numOrZero(dto.transportSupplierId) : numOrZero((shipment).transport_supplier_id),
-            demurrageSupplierId: dto.demurrageSupplierId !== undefined ? numOrZero(dto.demurrageSupplierId) : numOrZero((shipment).demurrage_supplier_id),
-            unallocableCostReason: dto.unallocableCostReason !== undefined ? String(dto.unallocableCostReason ?? '').trim() : String((shipment).unallocable_cost_reason ?? '').trim(),
-            customsDutyRatePercent: dto.customsDutyRatePercent !== undefined ? numOrZero(dto.customsDutyRatePercent) : numOrZero(shipment.customs_duty_rate_percent),
-            vatRatePercent: dto.vatRatePercent !== undefined ? numOrZero(dto.vatRatePercent) : numOrZero(shipment.vat_rate_percent),
-            insuranceCostUsd: dto.insuranceCostUsd !== undefined ? numOrZero(dto.insuranceCostUsd) : numOrZero(shipment.insurance_cost_usd),
+            shippingCostUsd:
+              dto.shippingCostUsd !== undefined
+                ? numOrZero(dto.shippingCostUsd)
+                : numOrZero(shipment.shipping_cost_usd),
+            customsCostEgp:
+              dto.customsCostEgp !== undefined ? numOrZero(dto.customsCostEgp) : numOrZero(shipment.customs_cost_egp),
+            internalTransportCostEgp:
+              dto.internalTransportCostEgp !== undefined
+                ? numOrZero(dto.internalTransportCostEgp)
+                : numOrZero(shipment.internal_transport_cost_egp),
+            actualDemurrageFees:
+              dto.actualDemurrageFees !== undefined
+                ? numOrZero(dto.actualDemurrageFees)
+                : numOrZero(shipment.actual_demurrage_fees),
+            exchangeRateAtArrival:
+              dto.exchangeRateAtArrival !== undefined ? numOrZero(dto.exchangeRateAtArrival) : storedRate,
+            freightSupplierId:
+              dto.freightSupplierId !== undefined
+                ? numOrZero(dto.freightSupplierId)
+                : numOrZero(shipment.freight_supplier_id),
+            customsSupplierId:
+              dto.customsSupplierId !== undefined
+                ? numOrZero(dto.customsSupplierId)
+                : numOrZero(shipment.customs_supplier_id),
+            transportSupplierId:
+              dto.transportSupplierId !== undefined
+                ? numOrZero(dto.transportSupplierId)
+                : numOrZero(shipment.transport_supplier_id),
+            demurrageSupplierId:
+              dto.demurrageSupplierId !== undefined
+                ? numOrZero(dto.demurrageSupplierId)
+                : numOrZero(shipment.demurrage_supplier_id),
+            unallocableCostReason:
+              dto.unallocableCostReason !== undefined
+                ? String(dto.unallocableCostReason ?? '').trim()
+                : String(shipment.unallocable_cost_reason ?? '').trim(),
+            customsDutyRatePercent:
+              dto.customsDutyRatePercent !== undefined
+                ? numOrZero(dto.customsDutyRatePercent)
+                : numOrZero(shipment.customs_duty_rate_percent),
+            vatRatePercent:
+              dto.vatRatePercent !== undefined ? numOrZero(dto.vatRatePercent) : numOrZero(shipment.vat_rate_percent),
+            insuranceCostUsd:
+              dto.insuranceCostUsd !== undefined
+                ? numOrZero(dto.insuranceCostUsd)
+                : numOrZero(shipment.insurance_cost_usd),
           });
         }
       }
@@ -844,35 +971,47 @@ export class ImportShipmentsService {
       if (receipt?.state === 'posted') {
         // Valuation and provenance become immutable when the inventory receipt is posted.
         const frozenFields: Array<[keyof UpdateShipmentCostsDto, keyof ImportShipmentTable]> = [
-          ['actualDemurrageFees','actual_demurrage_fees'], ['vatRefundableEgp','vat_refundable_egp'],
-          ['costAllocationMethod','cost_allocation_method'], ['projectId','project_id'],
+          ['actualDemurrageFees', 'actual_demurrage_fees'],
+          ['vatRefundableEgp', 'vat_refundable_egp'],
+          ['costAllocationMethod', 'cost_allocation_method'],
+          ['projectId', 'project_id'],
           // INV-IMPORT-LANDED-COST-DUTY-VAT: the tax rates and
           // the CIF insurance freeze with the receipt — the
           // receipt journal was posted on them.
-          ['customsDutyRatePercent','customs_duty_rate_percent'], ['vatRatePercent','vat_rate_percent'],
-          ['insuranceCostUsd','insurance_cost_usd'],
-          ['freightType','freight_type'], ['containerSize','container_size'],
-          ['portOfLoading','port_of_loading'], ['portOfDischarge','port_of_discharge'],
-          ['cbmVolume','cbm_volume'], ['grossWeightKg','gross_weight_kg'],
-          ['carrierName','carrier_name'], ['freeDemurrageDays','free_demurrage_days'],
-          ['demurrageStartDate','demurrage_start_date'], ['demurrageRatePerDay','demurrage_rate_per_day'],
-          ['customsDeclarationNo','customs_declaration_no'], ['isConsolidated','is_consolidated'],
+          ['customsDutyRatePercent', 'customs_duty_rate_percent'],
+          ['vatRatePercent', 'vat_rate_percent'],
+          ['insuranceCostUsd', 'insurance_cost_usd'],
+          ['freightType', 'freight_type'],
+          ['containerSize', 'container_size'],
+          ['portOfLoading', 'port_of_loading'],
+          ['portOfDischarge', 'port_of_discharge'],
+          ['cbmVolume', 'cbm_volume'],
+          ['grossWeightKg', 'gross_weight_kg'],
+          ['carrierName', 'carrier_name'],
+          ['freeDemurrageDays', 'free_demurrage_days'],
+          ['demurrageStartDate', 'demurrage_start_date'],
+          ['demurrageRatePerDay', 'demurrage_rate_per_day'],
+          ['customsDeclarationNo', 'customs_declaration_no'],
+          ['isConsolidated', 'is_consolidated'],
           // Attribution is part of the posted record: payees and
           // the unallocable reason freeze with the receipt.
-          ['freightSupplierId','freight_supplier_id'], ['customsSupplierId','customs_supplier_id'],
-          ['transportSupplierId','transport_supplier_id'], ['demurrageSupplierId','demurrage_supplier_id'],
-          ['unallocableCostReason','unallocable_cost_reason'],
+          ['freightSupplierId', 'freight_supplier_id'],
+          ['customsSupplierId', 'customs_supplier_id'],
+          ['transportSupplierId', 'transport_supplier_id'],
+          ['demurrageSupplierId', 'demurrage_supplier_id'],
+          ['unallocableCostReason', 'unallocable_cost_reason'],
         ];
         for (const [input, column] of frozenFields) {
           const submitted = dto[input];
           const stored = shipment[column];
-          const unchanged = typeof submitted === 'number' && Number.isFinite(Number(stored))
-            ? submitted === Number(stored)
-            : String(submitted ?? '') === String(stored ?? '');
+          const unchanged =
+            typeof submitted === 'number' && Number.isFinite(Number(stored))
+              ? submitted === Number(stored)
+              : String(submitted ?? '') === String(stored ?? '');
           if (submitted !== undefined && !unchanged) {
             this.assertShipmentEditable(state);
           }
-          delete (payload)[column];
+          delete payload[column];
         }
         // INV-IMPORT-FORM4-CLEARANCE-GATE: the funding type
         // freezes with the posted receipt too — the gate decision
@@ -881,7 +1020,7 @@ export class ImportShipmentsService {
         // frozenFields above: funding_type joins the
         // ImportShipmentTable type at merge.)
         if (dto.fundingType !== undefined) {
-          const storedFundingType = (shipment).funding_type || 'bank_transfer';
+          const storedFundingType = shipment.funding_type || 'bank_transfer';
           if (dto.fundingType !== storedFundingType) {
             this.assertShipmentEditable(state);
           }
@@ -890,8 +1029,15 @@ export class ImportShipmentsService {
         for (const [accountId, expenseId, cost] of expenseInputs) {
           if (accountId === undefined) continue;
           if (expenseId === null && Number(cost) === 0) continue;
-          const expense = expenseId === null ? undefined : await trx.selectFrom('expenses').select('account_id')
-            .where('tenant_id', '=', tenantId).where('id', '=', expenseId).executeTakeFirst();
+          const expense =
+            expenseId === null
+              ? undefined
+              : await trx
+                  .selectFrom('expenses')
+                  .select('account_id')
+                  .where('tenant_id', '=', tenantId)
+                  .where('id', '=', expenseId)
+                  .executeTakeFirst();
           if (accountId !== expense?.account_id) financialChange = true;
         }
         if (financialChange || (dto.status !== undefined && dto.status !== 'Arrived')) {
@@ -908,30 +1054,67 @@ export class ImportShipmentsService {
         delete payload.status;
       } else {
         this.assertShipmentEditable(state);
-        const handleExpense = async (cost: number, accountId: string | undefined, existingId: number | null, title: string) => {
+        const handleExpense = async (
+          cost: number,
+          accountId: string | undefined,
+          existingId: number | null,
+          title: string,
+        ) => {
           if (!accountId || cost <= 0) return existingId;
           if (existingId !== null) {
-            await trx.updateTable('expenses').set({ amount: cost, account_id: accountId })
-              .where('tenant_id', '=', tenantId).where('id', '=', existingId).execute();
+            await trx
+              .updateTable('expenses')
+              .set({ amount: cost, account_id: accountId })
+              .where('tenant_id', '=', tenantId)
+              .where('id', '=', existingId)
+              .execute();
             return existingId;
           }
-          const expense = await trx.insertInto('expenses').values({
-            tenant_id: tenantId, account_id: accountId, title: `${title} للحاوية ${shipment.container_number}`,
-            amount: cost, expense_date: await resolveBusinessDateKey(trx, tenantId, new Date()), created_by: userId,
-            note: '', branch_id: null, location_id: null,
-          }).returning('id').executeTakeFirstOrThrow();
+          const expense = await trx
+            .insertInto('expenses')
+            .values({
+              tenant_id: tenantId,
+              account_id: accountId,
+              title: `${title} للحاوية ${shipment.container_number}`,
+              amount: cost,
+              expense_date: await resolveBusinessDateKey(trx, tenantId, new Date()),
+              created_by: userId,
+              note: '',
+              branch_id: null,
+              location_id: null,
+            })
+            .returning('id')
+            .executeTakeFirstOrThrow();
           return expense.id;
         };
         if (dto.shippingCostUsd !== undefined || dto.shippingAccountId !== undefined) {
           payload.shipping_expense_id = await handleExpense(
-            Number(dto.shippingCostUsd ?? shipment.shipping_cost_usd ?? 0) * requireImportNumber(dto.exchangeRateAtArrival ?? shipment.exchange_rate_at_arrival, 'سعر الصرف', Number.MIN_VALUE),
-            dto.shippingAccountId, shipment.shipping_expense_id, 'مصاريف شحن');
+            Number(dto.shippingCostUsd ?? shipment.shipping_cost_usd ?? 0) *
+              requireImportNumber(
+                dto.exchangeRateAtArrival ?? shipment.exchange_rate_at_arrival,
+                'سعر الصرف',
+                Number.MIN_VALUE,
+              ),
+            dto.shippingAccountId,
+            shipment.shipping_expense_id,
+            'مصاريف شحن',
+          );
         }
         if (dto.customsCostEgp !== undefined || dto.customsAccountId !== undefined) {
-          payload.customs_expense_id = await handleExpense(Number(dto.customsCostEgp ?? shipment.customs_cost_egp ?? 0), dto.customsAccountId, shipment.customs_expense_id, 'مصاريف جمارك');
+          payload.customs_expense_id = await handleExpense(
+            Number(dto.customsCostEgp ?? shipment.customs_cost_egp ?? 0),
+            dto.customsAccountId,
+            shipment.customs_expense_id,
+            'مصاريف جمارك',
+          );
         }
         if (dto.internalTransportCostEgp !== undefined || dto.transportAccountId !== undefined) {
-          payload.transport_expense_id = await handleExpense(Number(dto.internalTransportCostEgp ?? shipment.internal_transport_cost_egp ?? 0), dto.transportAccountId, shipment.transport_expense_id, 'مصاريف نقل داخلي');
+          payload.transport_expense_id = await handleExpense(
+            Number(dto.internalTransportCostEgp ?? shipment.internal_transport_cost_egp ?? 0),
+            dto.transportAccountId,
+            shipment.transport_expense_id,
+            'مصاريف نقل داخلي',
+          );
         }
       }
       // Broker-capitalisation floor (INV-IMPORT-BROKER-CAPITALISATION):
@@ -941,29 +1124,46 @@ export class ImportShipmentsService {
       // against the broker advance. Post-receipt the buckets are
       // frozen above, so this floor only binds pre-receipt writes.
       const bucketFloorColumns = ['customs_cost_egp', 'actual_demurrage_fees', 'internal_transport_cost_egp'] as const;
-      const flooredBuckets = bucketFloorColumns.filter((column) => (payload)[column] !== undefined);
+      const flooredBuckets = bucketFloorColumns.filter((column) => payload[column] !== undefined);
       if (flooredBuckets.length > 0) {
-        const foldedSums = await trx.selectFrom('import_broker_capitalizations')
+        const foldedSums = await trx
+          .selectFrom('import_broker_capitalizations')
           .select(['cost_bucket', sql<number>`coalesce(sum(amount_egp), 0)`.as('folded_total')])
-          .where('tenant_id', '=', tenantId).where('shipment_id', '=', shipmentId).where('state', '=', 'folded')
+          .where('tenant_id', '=', tenantId)
+          .where('shipment_id', '=', shipmentId)
+          .where('state', '=', 'folded')
           .groupBy('cost_bucket')
           .execute();
         for (const column of flooredBuckets) {
           const folded = Number(foldedSums.find((row) => row.cost_bucket === column)?.folded_total || 0);
-          if (Number((payload)[column]) < folded - 0.001) {
-            throw new BadRequestException(`لا يمكن تخفيض بند التكلفة (${column}) دون إجمالي مصروفات المخلص المرسملة فيه (${folded.toFixed(2)} ج.م). [IMPORT_BROKER_CAPITALIZATION_FLOOR]`);
+          if (Number(payload[column]) < folded - 0.001) {
+            throw new BadRequestException(
+              `لا يمكن تخفيض بند التكلفة (${column}) دون إجمالي مصروفات المخلص المرسملة فيه (${folded.toFixed(2)} ج.م). [IMPORT_BROKER_CAPITALIZATION_FLOOR]`,
+            );
           }
         }
       }
-      const updated = Object.keys(payload).length ? await trx.updateTable('import_shipments').set(payload)
-        .where('tenant_id', '=', tenantId).where('id', '=', shipmentId).returningAll().executeTakeFirstOrThrow() : shipment;
+      const updated = Object.keys(payload).length
+        ? await trx
+            .updateTable('import_shipments')
+            .set(payload)
+            .where('tenant_id', '=', tenantId)
+            .where('id', '=', shipmentId)
+            .returningAll()
+            .executeTakeFirstOrThrow()
+        : shipment;
       // Marking Arrived requires a real arrival rate on the stored
       // row (set in this same call or earlier): the recalculation
       // below would catch a missing rate only when items exist, so
       // the transition itself is guarded explicitly.
       if (dto.status === 'Arrived') {
         const effectiveArrivalRate = dto.exchangeRateAtArrival ?? updated.exchange_rate_at_arrival;
-        if (effectiveArrivalRate === null || effectiveArrivalRate === undefined || !Number.isFinite(Number(effectiveArrivalRate)) || Number(effectiveArrivalRate) <= 0) {
+        if (
+          effectiveArrivalRate === null ||
+          effectiveArrivalRate === undefined ||
+          !Number.isFinite(Number(effectiveArrivalRate)) ||
+          Number(effectiveArrivalRate) <= 0
+        ) {
           throw new BadRequestException(
             'لا يمكن تمييز الشحنة كواصلة بلا سعر صرف وصول حقيقي وموجب؛ حدد سعر الصرف عند الوصول أولاً. [IMPORT_ARRIVAL_RATE_REQUIRED]',
           );
@@ -975,12 +1175,17 @@ export class ImportShipmentsService {
       // any landed-cost recalculation or inventory posting. The
       // gate reads the updated row (Form 4 supplied in this same
       // call satisfies it) and the project-linked funding.
-      if (dto.status !== undefined && dto.status !== shipment.status && (dto.status === 'In Customs' || dto.status === 'Arrived')) {
+      if (
+        dto.status !== undefined &&
+        dto.status !== shipment.status &&
+        (dto.status === 'In Customs' || dto.status === 'Arrived')
+      ) {
         await this.assertForm4ClearanceGate(trx, tenantId, updated);
       }
       if (!receipt) {
         await this.calculateLandedCostInTransaction(trx, updated);
-        if (dto.status === 'Arrived') await this.postShipmentToInventory(trx, tenantId, shipmentId, userId, dto.receiptLocationId);
+        if (dto.status === 'Arrived')
+          await this.postShipmentToInventory(trx, tenantId, shipmentId, userId, dto.receiptLocationId);
       }
     });
     return this.getShipmentById(tenantId, shipmentId);

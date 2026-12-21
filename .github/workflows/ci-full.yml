@@ -334,6 +334,10 @@ jobs:
       # so the 4 shards together run every infra + critical spec exactly
       # once. The `backend` summary job re-asserts that partition from
       # the uploaded results JSON; a missing/duplicated spec fails it.
+      - name: TenantGuard static sweep (all GET routes + tenant-table touches)
+        if: matrix.shard == 1
+        run: npm run test:tenant-sweep
+        working-directory: backend
       - name: Backend regression guards shard ${{ matrix.shard }}/4 (invariants + security specs)
         run: |
           rc=0

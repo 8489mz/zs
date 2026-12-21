@@ -512,6 +512,7 @@ export class SalesRestaurantAndSerialsHelper {
           'p.name as component_name',
         ])
         .where('l.bom_id', '=', item.bomId)
+        .where('l.tenant_id', '=', scope.tenantId)
         .execute();
       if (!bomLines.length) {
         throw new AppError('وصفة الوجبة لا تحتوي على خامات', 'RESTAURANT_BOM_EMPTY', 409);

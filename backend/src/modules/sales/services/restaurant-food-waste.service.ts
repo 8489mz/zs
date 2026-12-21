@@ -364,8 +364,12 @@ export class RestaurantFoodWasteService {
       // INV-REST-FNB-TRUTH-2 (R-I9): left join — a log whose product
       // was later deleted must still appear in the list (the old
       // inner join dropped it silently).
-      .leftJoin('products as p', 'p.id', 'w.product_id')
-      .leftJoin('branches as b', 'b.id', 'w.branch_id')
+      .leftJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'w.product_id').onRef('p.tenant_id', '=', 'w.tenant_id'),
+      )
+      .leftJoin('branches as b', (join) =>
+        join.onRef('b.id', '=', 'w.branch_id').onRef('b.tenant_id', '=', 'w.tenant_id'),
+      )
       .select([
         'w.id',
         'w.branch_id',

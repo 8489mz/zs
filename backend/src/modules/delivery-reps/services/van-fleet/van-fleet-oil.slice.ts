@@ -128,8 +128,12 @@ export class VanFleetOilSlice {
   async listOilChanges(tenantId: string, vehicleId?: number) {
     let query = this.anyDb
       .selectFrom('fleet_oil_changes as foc')
-      .innerJoin('fleet_vehicles as fv', 'fv.id', 'foc.vehicle_id')
-      .leftJoin('delivery_representatives as dr', 'dr.id', 'foc.rep_id')
+      .innerJoin('fleet_vehicles as fv', (join) =>
+        join.onRef('fv.id', '=', 'foc.vehicle_id').on('fv.tenant_id', '=', tenantId),
+      )
+      .leftJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 'foc.rep_id').on('dr.tenant_id', '=', tenantId),
+      )
       .select([
         'foc.id',
         'foc.vehicle_id as vehicleId',

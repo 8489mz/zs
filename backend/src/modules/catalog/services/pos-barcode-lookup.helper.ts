@@ -101,7 +101,9 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
 
   let productMatches = (await db
     .selectFrom('products as p')
-    .leftJoin('manufacturing_boms as b', (join) => join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true))
+    .leftJoin('manufacturing_boms as b', (join) =>
+      join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
+    )
     .select([...POS_PRODUCT_BASE_COLS])
     .where('p.is_active', '=', true)
     .where(sql<boolean>`LOWER(p.barcode) = ${exactLower}`)
@@ -115,7 +117,7 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
     productMatches = (await db
       .selectFrom('products as p')
       .leftJoin('manufacturing_boms as b', (join) =>
-        join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true),
+        join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
       )
       .select([...POS_PRODUCT_BASE_COLS])
       .where('p.is_active', '=', true)
@@ -133,9 +135,11 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
   if (remaining > 0) {
     const serialRows = (await db
       .selectFrom('product_serials as ps')
-      .innerJoin('products as p', 'p.id', 'ps.product_id')
+      .innerJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'ps.product_id').onRef('p.tenant_id', '=', 'ps.tenant_id'),
+      )
       .leftJoin('manufacturing_boms as b', (join) =>
-        join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true),
+        join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
       )
       .select([...POS_PRODUCT_BASE_COLS, 'ps.serial_number as matched_serial_number'])
       .where('p.is_active', '=', true)
@@ -155,9 +159,11 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
   if (remaining > 0) {
     let unitQuery = db
       .selectFrom('product_units as pu')
-      .innerJoin('products as p', 'p.id', 'pu.product_id')
+      .innerJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'pu.product_id').onRef('p.tenant_id', '=', 'pu.tenant_id'),
+      )
       .leftJoin('manufacturing_boms as b', (join) =>
-        join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true),
+        join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
       )
       .select([
         ...POS_PRODUCT_BASE_COLS,
@@ -186,7 +192,9 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
 
   const fallbackBarcodeMatches = (await db
     .selectFrom('products as p')
-    .leftJoin('manufacturing_boms as b', (join) => join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true))
+    .leftJoin('manufacturing_boms as b', (join) =>
+      join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
+    )
     .select([...POS_PRODUCT_BASE_COLS])
     .where('p.is_active', '=', true)
     .where(sql<boolean>`LOWER(TRIM(p.barcode)) IN (${candidateSql})`)
@@ -198,7 +206,9 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
 
   const fallbackSkuMatches = (await db
     .selectFrom('products as p')
-    .leftJoin('manufacturing_boms as b', (join) => join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true))
+    .leftJoin('manufacturing_boms as b', (join) =>
+      join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
+    )
     .select([...POS_PRODUCT_BASE_COLS])
     .where('p.is_active', '=', true)
     .where(sql<boolean>`LOWER(TRIM(p.sku)) IN (${candidateSql})`)
@@ -210,8 +220,12 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
 
   const fallbackUnitMatches = (await db
     .selectFrom('product_units as pu')
-    .innerJoin('products as p', 'p.id', 'pu.product_id')
-    .leftJoin('manufacturing_boms as b', (join) => join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true))
+    .innerJoin('products as p', (join) =>
+      join.onRef('p.id', '=', 'pu.product_id').onRef('p.tenant_id', '=', 'pu.tenant_id'),
+    )
+    .leftJoin('manufacturing_boms as b', (join) =>
+      join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
+    )
     .select([
       ...POS_PRODUCT_BASE_COLS,
       'pu.id as matched_unit_id',
@@ -229,7 +243,9 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
 
   return (await db
     .selectFrom('products as p')
-    .leftJoin('manufacturing_boms as b', (join) => join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true))
+    .leftJoin('manufacturing_boms as b', (join) =>
+      join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
+    )
     .select([...POS_PRODUCT_BASE_COLS])
     .where('p.is_active', '=', true)
     .where(sql<boolean>`LOWER(TRIM(p.style_code)) IN (${candidateSql})`)

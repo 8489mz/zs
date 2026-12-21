@@ -182,7 +182,9 @@ export class PartnerContactsLoyaltySlice {
 
     const customers = await this.db
       .selectFrom('customers as c')
-      .leftJoin('sales as s', (join) => join.onRef('s.customer_id', '=', 'c.id').on('s.status', '=', 'posted'))
+      .leftJoin('sales as s', (join) =>
+        join.onRef('s.customer_id', '=', 'c.id').onRef('s.tenant_id', '=', 'c.tenant_id').on('s.status', '=', 'posted'),
+      )
       .select([
         'c.id',
         'c.name',

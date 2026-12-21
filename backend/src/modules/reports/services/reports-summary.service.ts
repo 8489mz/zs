@@ -255,7 +255,9 @@ export class ReportsSummaryService {
 
     const recentSales = await this.db
       .selectFrom('sale_items as si')
-      .innerJoin('sales as s', 's.id', 'si.sale_id')
+      .innerJoin('sales as s', (join) =>
+        join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+      )
       .select([
         'si.product_id',
         sql<number>`SUM(si.qty)`.as('qty_sold_30d'),
@@ -350,14 +352,20 @@ export class ReportsSummaryService {
 
     let baseQuery: any = this.db
       .selectFrom('products as p')
-      .leftJoin('product_categories as c', 'c.id', 'p.category_id')
-      .leftJoin('suppliers as s', 's.id', 'p.supplier_id')
+      .leftJoin('product_categories as c', (join) =>
+        join.onRef('c.id', '=', 'p.category_id').onRef('c.tenant_id', '=', 'p.tenant_id'),
+      )
+      .leftJoin('suppliers as s', (join) =>
+        join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
+      )
       .where('p.is_active', '=', true)
       .where(this.tenantPredicate(auth, 'p'));
 
     if (query.locationId) {
       baseQuery = baseQuery
-        .innerJoin('product_location_stock as pls', 'pls.product_id', 'p.id')
+        .innerJoin('product_location_stock as pls', (join) =>
+          join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'),
+        )
         .where('pls.location_id', '=', query.locationId)
         .where('pls.qty', '>', 0);
     } else {
@@ -366,7 +374,7 @@ export class ReportsSummaryService {
 
     baseQuery = baseQuery.where(sql<boolean>`NOT EXISTS (
       SELECT 1 FROM sale_items si
-      INNER JOIN sales sa ON sa.id = si.sale_id
+      INNER JOIN sales sa ON sa.id = si.sale_id AND si.tenant_id = sa.tenant_id
       WHERE si.product_id = p.id
         AND sa.status = 'posted'
         AND sa.created_at >= ${cutoffDate}
@@ -400,7 +408,7 @@ export class ReportsSummaryService {
         's.name as supplier_name',
         sql<string | null>`(
           SELECT max(sa.created_at) FROM sale_items si
-          INNER JOIN sales sa ON sa.id = si.sale_id
+          INNER JOIN sales sa ON sa.id = si.sale_id AND si.tenant_id = sa.tenant_id
           WHERE si.product_id = p.id
             AND sa.status = 'posted'
             AND sa.tenant_id = ${scope.tenantId}
@@ -475,7 +483,9 @@ export class ReportsSummaryService {
 
     let baseQuery = this.db
       .selectFrom('sales as s')
-      .innerJoin('customers as c', 'c.id', 's.customer_id')
+      .innerJoin('customers as c', (join) =>
+        join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
+      )
       .select([
         'c.id as customerId',
         'c.name as customerName',

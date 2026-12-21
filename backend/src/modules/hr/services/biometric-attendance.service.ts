@@ -368,6 +368,7 @@ export class BiometricAttendanceService {
         updated_at: new Date(),
       })
       .where('id', '=', device.id)
+      .where('tenant_id', '=', device.tenant_id)
       .execute();
 
     if (rawAttlogLines.length === 0) {

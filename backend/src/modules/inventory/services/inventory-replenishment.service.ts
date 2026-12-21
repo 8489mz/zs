@@ -121,7 +121,9 @@ export class InventoryReplenishmentService {
     const intervalString = `${coverageHours} hours`;
     const salesVelocityRows = await this.db
       .selectFrom('sale_items as si')
-      .innerJoin('sales as s', 's.id', 'si.sale_id')
+      .innerJoin('sales as s', (join) =>
+        join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+      )
       .select(['si.product_id', sql<number>`SUM(si.qty)`.as('sold_qty')])
       .where('s.tenant_id', '=', tenantId)
       .where((eb) =>

@@ -30,8 +30,12 @@ export class PushRepShortagesToPayrollSlice {
 
     const rawItems = await this.anyDb
       .selectFrom('van_rep_financial_settlements as fs')
-      .innerJoin('delivery_representatives as dr', 'dr.id', 'fs.rep_id')
-      .leftJoin('hr_employees as emp', 'emp.id', 'dr.employee_id')
+      .innerJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 'fs.rep_id').onRef('dr.tenant_id', '=', 'fs.tenant_id'),
+      )
+      .leftJoin('hr_employees as emp', (join) =>
+        join.onRef('emp.id', '=', 'dr.employee_id').onRef('emp.tenant_id', '=', 'dr.tenant_id'),
+      )
       .select([
         'fs.id',
         'fs.rep_id as repId',

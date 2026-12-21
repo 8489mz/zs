@@ -429,7 +429,11 @@ export class ImportProjectsPartnersService {
 
     const partners = await this.db
       .selectFrom('import_project_partners')
-      .innerJoin('import_partners', 'import_partners.id', 'import_project_partners.partner_id')
+      .innerJoin('import_partners', (join) =>
+        join
+          .onRef('import_partners.id', '=', 'import_project_partners.partner_id')
+          .onRef('import_partners.tenant_id', '=', 'import_project_partners.tenant_id'),
+      )
       .select([
         'import_project_partners.id',
         'import_project_partners.partner_id',
@@ -653,7 +657,11 @@ export class ImportProjectsPartnersService {
       if (currentKey !== nextPresetKey) {
         const hasItems = await this.db
           .selectFrom('import_shipment_items')
-          .innerJoin('import_shipments', 'import_shipments.id', 'import_shipment_items.shipment_id')
+          .innerJoin('import_shipments', (join) =>
+            join
+              .onRef('import_shipments.id', '=', 'import_shipment_items.shipment_id')
+              .onRef('import_shipments.tenant_id', '=', 'import_shipment_items.tenant_id'),
+          )
           .select('import_shipment_items.id')
           .where('import_shipments.tenant_id', '=', tenantId)
           .where('import_shipments.project_id', '=', projectId)

@@ -710,6 +710,7 @@ export class UpdateSaleService {
             .innerJoin('products as p', (join) => join.onRef('p.id', '=', 'l.component_product_id').on('p.tenant_id', '=', scope.tenantId))
             .select('p.name')
             .where('l.bom_id', '=', Number(product.bom_id))
+            .where('l.tenant_id', '=', scope.tenantId)
             .execute();
           
           if (bomLines.length > 0) {

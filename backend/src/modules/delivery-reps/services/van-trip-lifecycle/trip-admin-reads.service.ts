@@ -142,10 +142,18 @@ export class TripAdminReadsService {
   ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }> {
     let query = this.anyDb
       .selectFrom('van_sales_trips as vt')
-      .leftJoin('stock_locations as src', 'src.id', 'vt.source_warehouse_id')
-      .leftJoin('stock_locations as van', 'van.id', 'vt.van_location_id')
-      .leftJoin('delivery_representatives as dr', 'dr.id', 'vt.rep_id')
-      .leftJoin('fleet_vehicles as fv', 'fv.id', 'vt.vehicle_id')
+      .leftJoin('stock_locations as src', (join) =>
+        join.onRef('src.id', '=', 'vt.source_warehouse_id').onRef('src.tenant_id', '=', 'vt.tenant_id'),
+      )
+      .leftJoin('stock_locations as van', (join) =>
+        join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'),
+      )
+      .leftJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
+      )
+      .leftJoin('fleet_vehicles as fv', (join) =>
+        join.onRef('fv.id', '=', 'vt.vehicle_id').onRef('fv.tenant_id', '=', 'vt.tenant_id'),
+      )
       .select([
         'vt.id',
         'vt.rep_id as repId',
@@ -237,10 +245,18 @@ export class TripAdminReadsService {
     const { page, pageSize, offset } = boundedPage(pagination?.page, pagination?.pageSize);
     const trip = await this.anyDb
       .selectFrom('van_sales_trips as vt')
-      .leftJoin('stock_locations as src', 'src.id', 'vt.source_warehouse_id')
-      .leftJoin('stock_locations as van', 'van.id', 'vt.van_location_id')
-      .leftJoin('delivery_representatives as dr', 'dr.id', 'vt.rep_id')
-      .leftJoin('fleet_vehicles as fv', 'fv.id', 'vt.vehicle_id')
+      .leftJoin('stock_locations as src', (join) =>
+        join.onRef('src.id', '=', 'vt.source_warehouse_id').onRef('src.tenant_id', '=', 'vt.tenant_id'),
+      )
+      .leftJoin('stock_locations as van', (join) =>
+        join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'),
+      )
+      .leftJoin('delivery_representatives as dr', (join) =>
+        join.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
+      )
+      .leftJoin('fleet_vehicles as fv', (join) =>
+        join.onRef('fv.id', '=', 'vt.vehicle_id').onRef('fv.tenant_id', '=', 'vt.tenant_id'),
+      )
       .select([
         'vt.id',
         'vt.rep_id as repId',
@@ -352,7 +368,9 @@ export class TripAdminReadsService {
     // Inventory currently on van location
     const vanStock = await this.anyDb
       .selectFrom('product_location_stock as pls')
-      .innerJoin('products as p', 'p.id', 'pls.product_id')
+      .innerJoin('products as p', (join) =>
+        join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+      )
       .select([
         'p.id as productId',
         'p.name as productName',

@@ -53,18 +53,30 @@ export class ReportsAdminService {
 
       let countQuery = db
         .selectFrom('treasury_transactions as t')
-        .leftJoin('branches as b', 'b.id', 't.branch_id')
-        .leftJoin('stock_locations as l', 'l.id', 't.location_id')
-        .leftJoin('users as u', 'u.id', 't.created_by')
+        .leftJoin('branches as b', (join) =>
+          join.onRef('b.id', '=', 't.branch_id').onRef('b.tenant_id', '=', 't.tenant_id'),
+        )
+        .leftJoin('stock_locations as l', (join) =>
+          join.onRef('l.id', '=', 't.location_id').onRef('l.tenant_id', '=', 't.tenant_id'),
+        )
+        .leftJoin('users as u', (join) =>
+          join.onRef('u.id', '=', 't.created_by').onRef('u.tenant_id', '=', 't.tenant_id'),
+        )
         .where('t.created_at', '>=', fromDate!)
         .where('t.created_at', '<=', toDate!)
         .where(this.tenantPredicate(auth, 't'));
 
       let rowsQuery = db
         .selectFrom('treasury_transactions as t')
-        .leftJoin('branches as b', 'b.id', 't.branch_id')
-        .leftJoin('stock_locations as l', 'l.id', 't.location_id')
-        .leftJoin('users as u', 'u.id', 't.created_by')
+        .leftJoin('branches as b', (join) =>
+          join.onRef('b.id', '=', 't.branch_id').onRef('b.tenant_id', '=', 't.tenant_id'),
+        )
+        .leftJoin('stock_locations as l', (join) =>
+          join.onRef('l.id', '=', 't.location_id').onRef('l.tenant_id', '=', 't.tenant_id'),
+        )
+        .leftJoin('users as u', (join) =>
+          join.onRef('u.id', '=', 't.created_by').onRef('u.tenant_id', '=', 't.tenant_id'),
+        )
         .select([
           't.id',
           't.txn_type',
@@ -86,9 +98,15 @@ export class ReportsAdminService {
 
       let summaryQuery = db
         .selectFrom('treasury_transactions as t')
-        .leftJoin('branches as b', 'b.id', 't.branch_id')
-        .leftJoin('stock_locations as l', 'l.id', 't.location_id')
-        .leftJoin('users as u', 'u.id', 't.created_by')
+        .leftJoin('branches as b', (join) =>
+          join.onRef('b.id', '=', 't.branch_id').onRef('b.tenant_id', '=', 't.tenant_id'),
+        )
+        .leftJoin('stock_locations as l', (join) =>
+          join.onRef('l.id', '=', 't.location_id').onRef('l.tenant_id', '=', 't.tenant_id'),
+        )
+        .leftJoin('users as u', (join) =>
+          join.onRef('u.id', '=', 't.created_by').onRef('u.tenant_id', '=', 't.tenant_id'),
+        )
         .where('t.created_at', '>=', fromDate!)
         .where('t.created_at', '<=', toDate!)
         .where(this.tenantPredicate(auth, 't'));
@@ -171,26 +189,34 @@ export class ReportsAdminService {
 
       let countQuery = db
         .selectFrom('audit_logs as a')
-        .leftJoin('users as u', 'u.id', 'a.created_by')
+        .leftJoin('users as u', (join) =>
+          join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
+        )
         .where('a.created_at', '>=', fromDate!)
         .where('a.created_at', '<=', toDate!)
         .where(this.tenantPredicate(auth, 'a'));
       let rowsQuery = db
         .selectFrom('audit_logs as a')
-        .leftJoin('users as u', 'u.id', 'a.created_by')
+        .leftJoin('users as u', (join) =>
+          join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
+        )
         .select(['a.id', 'a.action', 'a.details', 'a.created_at', 'u.username'])
         .where('a.created_at', '>=', fromDate!)
         .where('a.created_at', '<=', toDate!)
         .where(this.tenantPredicate(auth, 'a'));
       let distinctUsersQuery = db
         .selectFrom('audit_logs as a')
-        .leftJoin('users as u', 'u.id', 'a.created_by')
+        .leftJoin('users as u', (join) =>
+          join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
+        )
         .where('a.created_at', '>=', fromDate!)
         .where('a.created_at', '<=', toDate!)
         .where(this.tenantPredicate(auth, 'a'));
       let todayCountQuery = db
         .selectFrom('audit_logs as a')
-        .leftJoin('users as u', 'u.id', 'a.created_by')
+        .leftJoin('users as u', (join) =>
+          join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
+        )
         .where('a.created_at', '>=', todayBounds.start)
         .where('a.created_at', '<=', todayBounds.end)
         .where(this.tenantPredicate(auth, 'a'));
@@ -312,14 +338,14 @@ export class ReportsAdminService {
           )`;
 
       const baseMetricsCte = sql`
-        with sales_agg as (select created_by as user_id, count(*)::int as sales_count, coalesce(sum(total), 0)::numeric as sales_total, coalesce(sum(coalesce(tax_amount, 0)), 0)::numeric as sales_tax_total, max(created_at) as last_sales_at from sales where tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' group by created_by),
-        purchases_agg as (select created_by as user_id, count(*)::int as purchases_count, coalesce(sum(total), 0)::numeric as purchases_total, max(created_at) as last_purchases_at from purchases where tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' group by created_by),
-        returns_agg as (select created_by as user_id, count(*)::int as returns_count, coalesce(sum(total), 0)::numeric as returns_total, max(created_at) as last_returns_at from return_documents where tenant_id = ${tenantId} and return_type = 'sale' and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null group by created_by),
+        with sales_agg as (select created_by as user_id, count(*)::int as sales_count, coalesce(sum(total), 0)::numeric as sales_total, coalesce(sum(coalesce(tax_amount, 0)), 0)::numeric as sales_tax_total, max(created_at) as last_sales_at from sales where sales.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' group by created_by),
+        purchases_agg as (select created_by as user_id, count(*)::int as purchases_count, coalesce(sum(total), 0)::numeric as purchases_total, max(created_at) as last_purchases_at from purchases where purchases.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' group by created_by),
+        returns_agg as (select created_by as user_id, count(*)::int as returns_count, coalesce(sum(total), 0)::numeric as returns_total, max(created_at) as last_returns_at from return_documents where return_documents.tenant_id = ${tenantId} and return_type = 'sale' and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null group by created_by),
         returns_tax_agg as (select rd.created_by as user_id, coalesce(sum(coalesce(ri.allocated_tax, 0)), 0)::numeric as returns_tax_total from return_items ri inner join return_documents rd on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id where rd.tenant_id = ${tenantId} and rd.return_type = 'sale' and rd.created_at >= ${fromDate!} and rd.created_at <= ${toDate!} and rd.created_by is not null group by rd.created_by),
         ${vanReturnsAggCte},
-        expenses_agg as (select created_by as user_id, count(*)::int as expenses_count, coalesce(sum(amount), 0)::numeric as expenses_total, max(expense_date) as last_expenses_at from expenses where tenant_id = ${tenantId} and nullif(to_jsonb(expenses)->>'cancelled_at', '') is null and expense_date >= ${fromDate!} and expense_date <= ${toDate!} and created_by is not null group by created_by),
-        audit_agg as (select created_by as user_id, count(*)::int as audit_count, max(created_at) as last_audit_at from audit_logs where tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null group by created_by),
-        shifts_agg as (select opened_by as user_id, count(*)::int as shifts_count, sum(case when status = 'open' then 1 else 0 end)::int as open_shifts, max(created_at) as last_shift_at from cashier_shifts where tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} group by opened_by),
+        expenses_agg as (select created_by as user_id, count(*)::int as expenses_count, coalesce(sum(amount), 0)::numeric as expenses_total, max(expense_date) as last_expenses_at from expenses where expenses.tenant_id = ${tenantId} and nullif(to_jsonb(expenses)->>'cancelled_at', '') is null and expense_date >= ${fromDate!} and expense_date <= ${toDate!} and created_by is not null group by created_by),
+        audit_agg as (select created_by as user_id, count(*)::int as audit_count, max(created_at) as last_audit_at from audit_logs where audit_logs.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null group by created_by),
+        shifts_agg as (select opened_by as user_id, count(*)::int as shifts_count, sum(case when status = 'open' then 1 else 0 end)::int as open_shifts, max(created_at) as last_shift_at from cashier_shifts where cashier_shifts.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} group by opened_by),
         -- F13 + Wave 3 #16: per-user sales COGS and net profit deduct sales VAT
         -- and approved van field returns (net of VAT & returned COGS) so VAT and
         -- field returns never inflate employee profit.
