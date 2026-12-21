@@ -709,8 +709,7 @@ export class UpdateSaleService {
             .innerJoin('manufacturing_boms as b', (join) => join.onRef('b.id', '=', 'l.bom_id').on('b.tenant_id', '=', scope.tenantId))
             .innerJoin('products as p', (join) => join.onRef('p.id', '=', 'l.component_product_id').on('p.tenant_id', '=', scope.tenantId))
             .select('p.name')
-            .where('l.bom_id', '=', Number(product.bom_id))
-            .where('l.tenant_id', '=', scope.tenantId)
+            .where('l.bom_id', '=', Number(product.bom_id)).where('l.tenant_id', '=', scope.tenantId)
             .execute();
           
           if (bomLines.length > 0) {

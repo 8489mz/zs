@@ -23,7 +23,6 @@ import { isPaymentMethod } from '../engines/import-payment-method.engine';
 import { assertContractExchangeRate } from '../engines/import-contract-rate.engine';
 import { isSoloAdminOverride } from '../../../common/utils/manager-approval';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
-
 /**
  * ImportCommercialService — slice S7 of the import-sales split
  * (quotations, samples, conversion/proforma/PO, documents,
@@ -31,24 +30,20 @@ import type { AuthContext } from '../../../core/auth/interfaces/auth-context.int
  * with the same names and signatures; cross-slice profit reporting
  * is bound from the facade, never a direct slice import.
  */
-
 export interface ImportCommercialDeps {
   db: Kysely<any>;
   // Bound facade delegate into S6's profit-report slice (used only by
   // listProjectProfitAttribution).
   generatePeriodProfitReport: (...args: any[]) => any;
 }
-
 @Injectable()
 export class ImportCommercialService {
   private readonly db: Kysely<any>;
   private readonly generatePeriodProfitReport: (...args: any[]) => any;
-
   constructor(deps: ImportCommercialDeps) {
     this.db = deps.db;
     this.generatePeriodProfitReport = deps.generatePeriodProfitReport;
   }
-
   async createQuotation(tenantId: string, dto: CreateQuotationDto) {
     // INV-IMPORT-ESTIMATES-HONEST + INV-IMPORT-FX-RESOLVER (F1): the
     // estimate basis is recorded, never silent — and the rate itself
@@ -71,7 +66,6 @@ export class ImportCommercialService {
       Number(dto.unitPriceForeign) * commRate +
       Number(dto.estimatedFreightUsd || 0) * commRate +
       Number(dto.unitPriceForeign) * commRate * (Number(dto.estimatedCustomsRatePercent || 5) / 100);
-
     return await this.db
       .insertInto('import_quotations')
       .values({
@@ -101,7 +95,6 @@ export class ImportCommercialService {
       .returningAll()
       .executeTakeFirstOrThrow();
   }
-
   async listQuotations(tenantId: string, projectId?: string, supplierId?: string) {
     let q = this.db
       .selectFrom('import_quotations as q')
@@ -115,7 +108,6 @@ export class ImportCommercialService {
     if (supplierId) q = q.where('q.supplier_id', '=', Number(supplierId));
     return await q.orderBy('q.created_at', 'desc').execute();
   }
-
   async selectQuotation(tenantId: string, quotationId: string, dto: SelectQuotationDto) {
     return await this.db.transaction().execute(async (trx) => {
       // INV-IMPORT-QUOTATION-LOCK: the candidate row is locked
@@ -128,7 +120,6 @@ export class ImportCommercialService {
         .where('tenant_id', '=', tenantId)
         .forUpdate()
         .executeTakeFirstOrThrow();
-
       // Re-selecting the same already-selected quotation is an
       // idempotent no-op: it succeeds unchanged and never
       // re-rejects siblings (a new round's candidates stay).
@@ -140,7 +131,6 @@ export class ImportCommercialService {
           `لا يمكن اعتماد عرض سعر غير معلق (الحالة الحالية: ${quote.status})؛ الاعتماد متاح فقط للعروض المعلقة. [IMPORT_QUOTATION_NOT_SELECTABLE]`,
         );
       }
-
       // An expired quotation can never be selected.
       const toDateOnly = (v: any): string | null => {
         if (v === null || v === undefined || v === '') return null;

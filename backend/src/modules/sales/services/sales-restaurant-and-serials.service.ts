@@ -27,7 +27,6 @@ import { AccountingPostingService } from '../../accounting/accounting-posting.se
 import { PlanFeatureService } from '../../../core/auth/services/plan-feature.service';
 import { KdsService } from './kds.service';
 import { isAnomalousImportLotShortfall } from '../../import-sales/helpers/import-lot-allocation.helper';
-
 export type SalesRestaurantAndSerialsDeps = {
   kdsService?: KdsService;
   accountingPosting: AccountingPostingService;

@@ -30,7 +30,6 @@ import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../.
 import type { VanTripLifecycleDeps } from './van-trip-types';
 import { resolveSettlementBranchId, type SettlementHelpersService } from './settlement-helpers.service';
 import { finishActiveVisitOnSettlement, updateSettledVehicleOdometer } from './settle-trip-side-effects.helper';
-
 @Injectable()
 export class SettleTripService {
   constructor(
@@ -47,11 +46,9 @@ export class SettleTripService {
     private readonly computeTripDayBuckets: SettlementHelpersService['computeTripDayBuckets'],
     private readonly insertRepCashRemittanceRow: SettlementHelpersService['insertRepCashRemittanceRow'],
   ) {}
-
   private get anyDb(): any {
     return this.db;
   }
-
   /**
    * Final audit and settlement of a van trip.
    * Can be executed by supervisor/cashier (with Maker-Checker check against the rep).
@@ -138,7 +135,6 @@ export class SettleTripService {
       .where('vt.rep_id', '=', repId)
       .where('vt.status', '!=', 'settled')
       .executeTakeFirst();
-
     if (!trip) {
       throw new AppError('الرحلة غير موجودة أو تم تصفيتها واعتمادها بالفعل', 'TRIP_NOT_FOUND', 404);
     }

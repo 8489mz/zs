@@ -23,14 +23,12 @@ import {
   verifyPortalToken,
   type PortalTokenErrorSpec,
 } from '../../core/auth/utils/portal-token';
-
 const PORTAL_TOKEN_ERRORS: PortalTokenErrorSpec = {
   missing: { message: 'يرجى تسجيل الدخول إلى بوابة الموظف', code: 'UNAUTHORIZED' },
   invalid: { message: 'رمز الجلسة غير صالح', code: 'INVALID_TOKEN' },
   signature: { message: 'رمز الجلسة غير صالح أو تم التلاعب به', code: 'INVALID_SIGNATURE' },
   expired: { message: 'انتهت صلاحية الجلسة، يرجى إعادة تسجيل الدخول', code: 'TOKEN_EXPIRED' },
 };
-
 export interface PortalEmployeeUser {
   employeeId: number;
   employeeNo: string;
@@ -45,20 +43,16 @@ export interface PortalEmployeeUser {
   tenantId: string;
   accountId: string;
 }
-
 @Injectable()
 export class EmployeePortalService {
   private readonly loginLimiter = new LoginAttemptLimiter();
-
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     @Optional() private readonly authCache: AuthCacheService = new AuthCacheService(),
   ) {}
-
   private get anyDb(): any {
     return this.db;
   }
-
   /**
    * Generates a tamper-proof session token for the employee portal
    */

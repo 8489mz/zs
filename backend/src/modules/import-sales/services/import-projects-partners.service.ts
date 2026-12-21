@@ -18,7 +18,6 @@ import {
   recordTreasuryTransaction,
   treasuryChannelForAccountCode,
 } from '../../../common/utils/treasury-transaction-writer';
-
 /**
  * ImportProjectsPartnersService — slice S1 of the import-sales split.
  * Pure move of 12 methods from ImportSalesService (projects (4) +
@@ -42,7 +41,6 @@ import {
  * the facade public surface is unchanged. Its only callers
  * (createPartner, recordCapitalTransaction) move with it.
  */
-
 export interface ImportProjectsPartnersDeps {
   db: Kysely<any>;
   // Optional posting service (same fallback as the facade: the moved
@@ -59,7 +57,6 @@ export interface ImportProjectsPartnersDeps {
   verifyAndConsumeApprovalRequest: (...args: any[]) => any;
   generatePeriodProfitReport: (...args: any[]) => any;
 }
-
 @Injectable()
 export class ImportProjectsPartnersService {
   private readonly db: Kysely<any>;
@@ -67,7 +64,6 @@ export class ImportProjectsPartnersService {
   private readonly resolveTenantAccount: (...args: any[]) => any;
   private readonly verifyAndConsumeApprovalRequest: (...args: any[]) => any;
   private readonly generatePeriodProfitReport: (...args: any[]) => any;
-
   constructor(deps: ImportProjectsPartnersDeps) {
     this.db = deps.db;
     this.accountingPosting = deps.accountingPosting;
@@ -75,7 +71,6 @@ export class ImportProjectsPartnersService {
     this.verifyAndConsumeApprovalRequest = deps.verifyAndConsumeApprovalRequest;
     this.generatePeriodProfitReport = deps.generatePeriodProfitReport;
   }
-
   async postPartnerCapitalMovement(
     trx: any,
     tenantId: string,
@@ -95,10 +90,8 @@ export class ImportProjectsPartnersService {
       .where('tenant_id', '=', tenantId)
       .where('id', '=', cashAccountId)
       .executeTakeFirstOrThrow();
-
     const equityAccountId = await this.resolveTenantAccount(trx, tenantId, 'equity');
     const cashIsDebit = type === 'DEPOSIT';
-
     const posted = await recordTreasuryTransaction(
       trx,
       {
@@ -118,7 +111,6 @@ export class ImportProjectsPartnersService {
       },
       { returningId: true },
     );
-
     const postingService =
       this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
     await postingService.postDomainJournal(trx, {
