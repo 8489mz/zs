@@ -17,16 +17,16 @@ export class ListFieldReturnsSlice {
   ) {
     let q = this.anyDb
       .selectFrom('van_field_returns as vfr')
-      .leftJoin('delivery_representatives as dr', (join) =>
+      .leftJoin('delivery_representatives as dr', (join: any) =>
         join.onRef('dr.id', '=', 'vfr.rep_id').onRef('dr.tenant_id', '=', 'vfr.tenant_id'),
       )
-      .leftJoin('customers as c', (join) =>
+      .leftJoin('customers as c', (join: any) =>
         join.onRef('c.id', '=', 'vfr.customer_id').onRef('c.tenant_id', '=', 'vfr.tenant_id'),
       )
-      .leftJoin('sales as s', (join) =>
+      .leftJoin('sales as s', (join: any) =>
         join.onRef('s.id', '=', 'vfr.sale_id').onRef('s.tenant_id', '=', 'vfr.tenant_id'),
       )
-      .leftJoin('users as u', (join) =>
+      .leftJoin('users as u', (join: any) =>
         join.onRef('u.id', '=', 'vfr.approved_by').onRef('u.tenant_id', '=', 'vfr.tenant_id'),
       )
       .select([

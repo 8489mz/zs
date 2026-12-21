@@ -180,7 +180,7 @@ export class InventoryScopeService {
     if (!this.canAccessEveryBranch(auth) && !scope.length) return { locations: [] };
     let query = this.db
       .selectFrom('stock_locations as l')
-      .leftJoin('branches as b', (join) =>
+      .leftJoin('branches as b', (join: any) =>
         join.onRef('b.id', '=', 'l.branch_id').on(sql<boolean>`b.tenant_id = ${tenantId}`),
       )
       .select(['l.id', 'l.name', 'l.code', 'l.branch_id', 'b.name as branch_name', 'l.is_active', 'l.location_type'])
@@ -233,7 +233,7 @@ export class InventoryScopeService {
     const scope = requireTenantScope(auth);
     let query = this.db
       .selectFrom('inventory_batches as ib')
-      .leftJoin('products as p', (join) =>
+      .leftJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 'ib.product_id').onRef('p.tenant_id', '=', 'ib.tenant_id'),
       )
       .where(sql<boolean>`ib.tenant_id = ${scope.tenantId}`);
@@ -301,10 +301,10 @@ export class InventoryScopeService {
     if (!this.canAccessEveryBranch(auth) && !scope.length) return { stocks: [] };
     let query = this.db
       .selectFrom('product_location_stock as s')
-      .leftJoin('products as p', (join) =>
+      .leftJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 's.product_id').onRef('p.tenant_id', '=', 's.tenant_id'),
       )
-      .innerJoin('stock_locations as l', (join) =>
+      .innerJoin('stock_locations as l', (join: any) =>
         join.onRef('l.id', '=', 's.location_id').onRef('l.tenant_id', '=', 's.tenant_id'),
       )
       .select(['s.product_id', 's.location_id', 's.qty', sql<number>`COALESCE(s.reserved_qty, 0)`.as('reserved_qty')])
@@ -342,10 +342,10 @@ export class InventoryScopeService {
     const { tenantId, accountId } = requireTenantScope(auth);
     const rows = await this.db
       .selectFrom('product_categories as c')
-      .leftJoin('products as p', (join) =>
+      .leftJoin('products as p', (join: any) =>
         join.onRef('p.category_id', '=', 'c.id').onRef('p.tenant_id', '=', 'c.tenant_id'),
       )
-      .leftJoin('product_location_stock as s', (join) =>
+      .leftJoin('product_location_stock as s', (join: any) =>
         join
           .onRef('s.product_id', '=', 'p.id')
           .onRef('s.tenant_id', '=', 'p.tenant_id')
@@ -383,7 +383,7 @@ export class InventoryScopeService {
     const { tenantId, accountId } = requireTenantScope(auth);
     let query = this.db
       .selectFrom('products as p')
-      .innerJoin('product_location_stock as s', (join) =>
+      .innerJoin('product_location_stock as s', (join: any) =>
         join.onRef('s.product_id', '=', 'p.id').onRef('s.tenant_id', '=', 'p.tenant_id'),
       )
       .select(['p.id', 'p.name', 'p.barcode', 's.qty', 'p.stock_qty'])
@@ -453,7 +453,7 @@ export class InventoryScopeService {
 
     const stockCounts = await this.db
       .selectFrom('product_location_stock as pls')
-      .innerJoin('products as p', (join) =>
+      .innerJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
       )
       .select([

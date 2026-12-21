@@ -90,7 +90,7 @@ export class CashFlowService {
     // 2. Beginning cash balance (posted up to before fromDate)
     let begQuery = (this.db as any)
       .selectFrom('journal_entry_lines as jel')
-      .innerJoin('journal_entries as je', (join) =>
+      .innerJoin('journal_entries as je', (join: any) =>
         join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
       )
       .select([
@@ -116,7 +116,7 @@ export class CashFlowService {
     // 3. Ending cash balance (posted up to toDate)
     let endQuery = (this.db as any)
       .selectFrom('journal_entry_lines as jel')
-      .innerJoin('journal_entries as je', (join) =>
+      .innerJoin('journal_entries as je', (join: any) =>
         join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
       )
       .select([

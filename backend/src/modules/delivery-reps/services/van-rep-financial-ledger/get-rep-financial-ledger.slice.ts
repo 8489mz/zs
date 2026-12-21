@@ -35,16 +35,16 @@ export class GetRepFinancialLedgerSlice {
     const moneyDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
     let query = this.anyDb
       .selectFrom('van_rep_financial_settlements as fs')
-      .innerJoin('delivery_representatives as dr', (join) =>
+      .innerJoin('delivery_representatives as dr', (join: any) =>
         join.onRef('dr.id', '=', 'fs.rep_id').onRef('dr.tenant_id', '=', 'fs.tenant_id'),
       )
-      .leftJoin('van_sales_trips as vt', (join) =>
+      .leftJoin('van_sales_trips as vt', (join: any) =>
         join.onRef('vt.id', '=', 'fs.trip_id').onRef('vt.tenant_id', '=', 'fs.tenant_id'),
       )
-      .leftJoin('users as u', (join) =>
+      .leftJoin('users as u', (join: any) =>
         join.onRef('u.id', '=', 'fs.settled_by').onRef('u.tenant_id', '=', 'fs.tenant_id'),
       )
-      .leftJoin('hr_employees as emp', (join) =>
+      .leftJoin('hr_employees as emp', (join: any) =>
         join.onRef('emp.id', '=', 'dr.employee_id').onRef('emp.tenant_id', '=', 'dr.tenant_id'),
       )
       .select([

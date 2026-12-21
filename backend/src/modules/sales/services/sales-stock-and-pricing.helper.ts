@@ -271,10 +271,10 @@ export class SalesStockAndPricingHelper {
       if (!boms.length) break;
       const lines = await trx
         .selectFrom('manufacturing_bom_lines as l')
-        .innerJoin('manufacturing_boms as b', (join) =>
+        .innerJoin('manufacturing_boms as b', (join: any) =>
           join.onRef('b.id', '=', 'l.bom_id').on('b.tenant_id', '=', scope.tenantId),
         )
-        .innerJoin('products as p', (join) =>
+        .innerJoin('products as p', (join: any) =>
           join.onRef('p.id', '=', 'l.component_product_id').on('p.tenant_id', '=', scope.tenantId),
         )
         .select('l.component_product_id')
@@ -353,7 +353,7 @@ export class SalesStockAndPricingHelper {
 
     let otherLocationsQuery = trx
       .selectFrom('product_location_stock as pls')
-      .innerJoin('stock_locations as sl', (join) =>
+      .innerJoin('stock_locations as sl', (join: any) =>
         join.onRef('sl.id', '=', 'pls.location_id').onRef('sl.tenant_id', '=', 'pls.tenant_id'),
       )
       .select(['sl.name as locationName', 'pls.qty'])

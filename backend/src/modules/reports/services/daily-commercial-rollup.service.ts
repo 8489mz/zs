@@ -97,7 +97,7 @@ export class DailyCommercialRollupService {
     // 2. COGS Aggregate directly in SQL
     let cogsQuery = this.db
       .selectFrom('sale_items as si')
-      .innerJoin('sales as s', (join) =>
+      .innerJoin('sales as s', (join: any) =>
         join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
       )
       .select(sql<number>`COALESCE(SUM(si.qty * COALESCE(si.cost_price, 0)), 0)`.as('cogs_total'))

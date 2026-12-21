@@ -47,10 +47,10 @@ export async function executeInventoryReport(
 
     let countQuery: any = db
       .selectFrom('products as p')
-      .leftJoin('product_categories as c', (join) =>
+      .leftJoin('product_categories as c', (join: any) =>
         join.onRef('c.id', '=', 'p.category_id').onRef('c.tenant_id', '=', 'p.tenant_id'),
       )
-      .leftJoin('suppliers as s', (join) =>
+      .leftJoin('suppliers as s', (join: any) =>
         join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
       )
       .where('p.is_active', '=', true)
@@ -58,10 +58,10 @@ export async function executeInventoryReport(
 
     let rowsQuery: any = db
       .selectFrom('products as p')
-      .leftJoin('product_categories as c', (join) =>
+      .leftJoin('product_categories as c', (join: any) =>
         join.onRef('c.id', '=', 'p.category_id').onRef('c.tenant_id', '=', 'p.tenant_id'),
       )
-      .leftJoin('suppliers as s', (join) =>
+      .leftJoin('suppliers as s', (join: any) =>
         join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
       )
       .select([
@@ -173,10 +173,10 @@ export async function executeInventoryReport(
       } else {
         let locationBreakdownQuery = db
           .selectFrom('product_location_stock as pls')
-          .leftJoin('stock_locations as l', (join) =>
+          .leftJoin('stock_locations as l', (join: any) =>
             join.onRef('l.id', '=', 'pls.location_id').onRef('l.tenant_id', '=', 'pls.tenant_id'),
           )
-          .leftJoin('branches', (join) =>
+          .leftJoin('branches', (join: any) =>
             join.onRef('branches.id', '=', 'pls.branch_id').onRef('branches.tenant_id', '=', 'pls.tenant_id'),
           )
           .select([

@@ -136,7 +136,7 @@ export class HeldSalesService {
         let finalProductName = item.productName;
         const product = await trx
           .selectFrom('products as p')
-          .leftJoin('manufacturing_boms as b', (join) =>
+          .leftJoin('manufacturing_boms as b', (join: any) =>
             join
               .onRef('b.product_id', '=', 'p.id')
               .onRef('b.tenant_id', '=', 'p.tenant_id')
@@ -153,10 +153,10 @@ export class HeldSalesService {
         if (product.bom_id) {
           const bomLines = await trx
             .selectFrom('manufacturing_bom_lines as l')
-            .innerJoin('manufacturing_boms as b', (join) =>
+            .innerJoin('manufacturing_boms as b', (join: any) =>
               join.onRef('b.id', '=', 'l.bom_id').on('b.tenant_id', '=', scope.tenantId),
             )
-            .innerJoin('products as p', (join) =>
+            .innerJoin('products as p', (join: any) =>
               join.onRef('p.id', '=', 'l.component_product_id').on('p.tenant_id', '=', scope.tenantId),
             )
             .select('p.name')

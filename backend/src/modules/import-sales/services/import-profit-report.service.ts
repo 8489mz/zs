@@ -329,7 +329,7 @@ export class ImportProfitReportService {
         const candidateLines = projectProductIds.length
           ? await qb
               .selectFrom('sale_items as si')
-              .innerJoin('sales as sa', (join) =>
+              .innerJoin('sales as sa', (join: any) =>
                 join.onRef('sa.id', '=', 'si.sale_id').onRef('sa.tenant_id', '=', 'si.tenant_id'),
               )
               .select(['si.id', 'si.qty'])
@@ -363,7 +363,7 @@ export class ImportProfitReportService {
         const possibleSale = projectProductIds.length
           ? await qb
               .selectFrom('sale_items as si')
-              .innerJoin('sales as sa', (join) =>
+              .innerJoin('sales as sa', (join: any) =>
                 join.onRef('sa.id', '=', 'si.sale_id').onRef('sa.tenant_id', '=', 'si.tenant_id'),
               )
               .select('si.sale_id')
@@ -410,7 +410,7 @@ export class ImportProfitReportService {
         if (projectProductIds.length > 0) {
           const salesRows = await qb
             .selectFrom('sales')
-            .innerJoin('sale_items', (join) =>
+            .innerJoin('sale_items', (join: any) =>
               join.onRef('sale_items.sale_id', '=', 'sales.id').onRef('sale_items.tenant_id', '=', 'sales.tenant_id'),
             )
             .select([
@@ -447,7 +447,7 @@ export class ImportProfitReportService {
 
           const returnRows = await qb
             .selectFrom('return_documents')
-            .innerJoin('return_items', (join) =>
+            .innerJoin('return_items', (join: any) =>
               join
                 .onRef('return_items.return_document_id', '=', 'return_documents.id')
                 .onRef('return_items.tenant_id', '=', 'return_documents.tenant_id'),
@@ -484,7 +484,7 @@ export class ImportProfitReportService {
       // General company-wide period report
       const salesData = await qb
         .selectFrom('sales')
-        .innerJoin('sale_items', (join) =>
+        .innerJoin('sale_items', (join: any) =>
           join.onRef('sale_items.sale_id', '=', 'sales.id').onRef('sale_items.tenant_id', '=', 'sales.tenant_id'),
         )
         .select([
@@ -504,7 +504,7 @@ export class ImportProfitReportService {
 
       const returnData = await qb
         .selectFrom('return_documents')
-        .innerJoin('return_items', (join) =>
+        .innerJoin('return_items', (join: any) =>
           join
             .onRef('return_items.return_document_id', '=', 'return_documents.id')
             .onRef('return_items.tenant_id', '=', 'return_documents.tenant_id'),
@@ -662,7 +662,7 @@ export class ImportProfitReportService {
     if (projectId) {
       partners = await qb
         .selectFrom('import_project_partners')
-        .innerJoin('import_partners', (join) =>
+        .innerJoin('import_partners', (join: any) =>
           join
             .onRef('import_partners.id', '=', 'import_project_partners.partner_id')
             .onRef('import_partners.tenant_id', '=', 'import_project_partners.tenant_id'),
@@ -752,7 +752,7 @@ export class ImportProfitReportService {
 
     const shipmentExpenses = await this.db
       .selectFrom('import_shipments')
-      .innerJoin('expenses', (join) =>
+      .innerJoin('expenses', (join: any) =>
         join
           .on((eb) =>
             eb.or([
@@ -818,7 +818,7 @@ export class ImportProfitReportService {
 
     const foreignDebts = await this.db
       .selectFrom('suppliers')
-      .leftJoin('import_suppliers_meta', (join) =>
+      .leftJoin('import_suppliers_meta', (join: any) =>
         join
           .onRef('import_suppliers_meta.supplier_id', '=', 'suppliers.id')
           .onRef('import_suppliers_meta.tenant_id', '=', 'suppliers.tenant_id'),

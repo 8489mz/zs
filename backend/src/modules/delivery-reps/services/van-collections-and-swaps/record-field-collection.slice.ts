@@ -124,7 +124,7 @@ export class RecordFieldCollectionSlice {
 
     const trip = await this.anyDb
       .selectFrom('van_sales_trips as vt')
-      .leftJoin('stock_locations as van', (join) =>
+      .leftJoin('stock_locations as van', (join: any) =>
         join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'),
       )
       .select(['vt.id', 'vt.status', 'vt.settlement_status', 'vt.van_location_id', 'van.branch_id as vanBranchId'])

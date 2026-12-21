@@ -36,7 +36,7 @@ export async function buildFoodCostVarianceReport(
   // 2. Fetch BOM recipes for sold products
   const bomLines = await db
     .selectFrom('manufacturing_boms as b')
-    .innerJoin('manufacturing_bom_lines as bl', (join) =>
+    .innerJoin('manufacturing_bom_lines as bl', (join: any) =>
       join.onRef('bl.bom_id', '=', 'b.id').onRef('bl.tenant_id', '=', 'b.tenant_id'),
     )
     .select([

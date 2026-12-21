@@ -195,7 +195,7 @@ export class RecruitmentAtsService {
 
     let query = this.db
       .selectFrom('recruitment_applicants as a')
-      .leftJoin('recruitment_job_openings as j', (join) =>
+      .leftJoin('recruitment_job_openings as j', (join: any) =>
         join.onRef('j.id', '=', 'a.job_id').onRef('j.tenant_id', '=', 'a.tenant_id'),
       )
       .select([

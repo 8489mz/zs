@@ -302,10 +302,10 @@ export class CatalogProductPosService {
     const tokens = normalized.split(/\s+/).filter(Boolean);
     let productQuery = this.db
       .selectFrom('products as p')
-      .leftJoin('product_units as pu', (join) =>
+      .leftJoin('product_units as pu', (join: any) =>
         join.onRef('pu.product_id', '=', 'p.id').on(this.tenantPredicate(actor, 'pu')),
       )
-      .leftJoin('manufacturing_boms as b', (join) =>
+      .leftJoin('manufacturing_boms as b', (join: any) =>
         join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).on(this.tenantPredicate(actor, 'b')),
       )
       .select([
@@ -555,7 +555,7 @@ export class CatalogProductPosService {
 
     const bomLines = await this.db
       .selectFrom('manufacturing_bom_lines as bl')
-      .innerJoin('products as p', (join) =>
+      .innerJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 'bl.component_product_id').onRef('p.tenant_id', '=', 'bl.tenant_id'),
       )
       .select([

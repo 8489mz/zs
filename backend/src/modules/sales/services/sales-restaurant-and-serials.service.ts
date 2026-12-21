@@ -499,7 +499,7 @@ export class SalesRestaurantAndSerialsHelper {
 
       const bomLines = await trx
         .selectFrom('manufacturing_bom_lines as l')
-        .innerJoin('products as p', (join) =>
+        .innerJoin('products as p', (join: any) =>
           join.onRef('p.id', '=', 'l.component_product_id').on('p.tenant_id', '=', scope.tenantId),
         )
         .select([

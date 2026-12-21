@@ -56,7 +56,7 @@ export class ImportClosureAuditService {
   async getProjectPartners(tenantId: string, projectId: string) {
     return await this.db
       .selectFrom('import_project_partners')
-      .innerJoin('import_partners', (join) =>
+      .innerJoin('import_partners', (join: any) =>
         join
           .onRef('import_partners.id', '=', 'import_project_partners.partner_id')
           .onRef('import_partners.tenant_id', '=', 'import_project_partners.tenant_id'),
@@ -99,7 +99,7 @@ export class ImportClosureAuditService {
       // Freeze edits when financial execution has started to protect prior earnings.
       const postedReceipt = await trx
         .selectFrom('import_shipments as shipment')
-        .innerJoin('import_inventory_receipts as receipt', (join) =>
+        .innerJoin('import_inventory_receipts as receipt', (join: any) =>
           join.onRef('receipt.shipment_id', '=', 'shipment.id').onRef('receipt.tenant_id', '=', 'shipment.tenant_id'),
         )
         .select('shipment.id')
@@ -513,10 +513,10 @@ export class ImportClosureAuditService {
     // silent 100% match.
     let receiptQ = this.db
       .selectFrom('import_inventory_receipts as r')
-      .leftJoin('journal_entries as je', (join) =>
+      .leftJoin('journal_entries as je', (join: any) =>
         join.onRef('je.id', '=', 'r.journal_entry_id').onRef('je.tenant_id', '=', 'r.tenant_id'),
       )
-      .leftJoin('import_shipments as s', (join) =>
+      .leftJoin('import_shipments as s', (join: any) =>
         join.onRef('s.id', '=', 'r.shipment_id').onRef('s.tenant_id', '=', 'r.tenant_id'),
       )
       .select([
@@ -559,7 +559,7 @@ export class ImportClosureAuditService {
     // wrong project, so unlinked payments are not traced here.
     const payments = await this.db
       .selectFrom('supplier_payments as sp')
-      .innerJoin('import_proforma_invoices as pi', (join) =>
+      .innerJoin('import_proforma_invoices as pi', (join: any) =>
         join.onRef('pi.id', '=', 'sp.proforma_invoice_id').onRef('pi.tenant_id', '=', 'sp.tenant_id'),
       )
       .select([

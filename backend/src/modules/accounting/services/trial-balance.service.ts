@@ -54,7 +54,7 @@ export class TrialBalanceService {
     // 2. Posted debit/credit sums per account up to the target date.
     let sumsQuery = this.db
       .selectFrom('journal_entry_lines as jel')
-      .innerJoin('journal_entries as je', (join) =>
+      .innerJoin('journal_entries as je', (join: any) =>
         join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
       )
       .select([
@@ -84,7 +84,7 @@ export class TrialBalanceService {
     if (receivableAccount) {
       let legsQuery = this.db
         .selectFrom('journal_entry_lines as jel')
-        .innerJoin('journal_entries as je', (join) =>
+        .innerJoin('journal_entries as je', (join: any) =>
           join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
         )
         .select(sql<number>`COALESCE(SUM(jel.debit - jel.credit), 0)`.as('customer_net'))

@@ -130,13 +130,13 @@ export class ArCollectionsService {
 
     let baseQuery = (this.db as any)
       .selectFrom('ar_collection_cases as c')
-      .innerJoin('customers as cust', (join) =>
+      .innerJoin('customers as cust', (join: any) =>
         join.onRef('cust.id', '=', 'c.customer_id').onRef('cust.tenant_id', '=', 'c.tenant_id'),
       )
-      .leftJoin('ar_dunning_levels as lvl', (join) =>
+      .leftJoin('ar_dunning_levels as lvl', (join: any) =>
         join.onRef('lvl.id', '=', 'c.current_level_id').onRef('lvl.tenant_id', '=', 'c.tenant_id'),
       )
-      .leftJoin('users as u', (join) =>
+      .leftJoin('users as u', (join: any) =>
         join.onRef('u.id', '=', 'c.assigned_collector_id').onRef('u.tenant_id', '=', 'c.tenant_id'),
       )
       .select([
@@ -244,13 +244,13 @@ export class ArCollectionsService {
 
     const caseRecord = await (this.db as any)
       .selectFrom('ar_collection_cases as c')
-      .innerJoin('customers as cust', (join) =>
+      .innerJoin('customers as cust', (join: any) =>
         join.onRef('cust.id', '=', 'c.customer_id').onRef('cust.tenant_id', '=', 'c.tenant_id'),
       )
-      .leftJoin('ar_dunning_levels as lvl', (join) =>
+      .leftJoin('ar_dunning_levels as lvl', (join: any) =>
         join.onRef('lvl.id', '=', 'c.current_level_id').onRef('lvl.tenant_id', '=', 'c.tenant_id'),
       )
-      .leftJoin('users as u', (join) =>
+      .leftJoin('users as u', (join: any) =>
         join.onRef('u.id', '=', 'c.assigned_collector_id').onRef('u.tenant_id', '=', 'c.tenant_id'),
       )
       .select([
@@ -307,7 +307,7 @@ export class ArCollectionsService {
     // Fetch interaction logs
     const logs = await (this.db as any)
       .selectFrom('ar_collection_logs as l')
-      .leftJoin('users as u', (join) =>
+      .leftJoin('users as u', (join: any) =>
         join.onRef('u.id', '=', 'l.created_by').onRef('u.tenant_id', '=', 'l.tenant_id'),
       )
       .select([

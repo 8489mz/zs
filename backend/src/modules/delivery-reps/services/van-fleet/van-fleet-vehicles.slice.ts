@@ -92,13 +92,13 @@ export class VanFleetVehiclesSlice {
   async listFleetVehicles(tenantId: string) {
     const rows = await this.anyDb
       .selectFrom('fleet_vehicles as fv')
-      .leftJoin('delivery_representatives as dr', (join) =>
+      .leftJoin('delivery_representatives as dr', (join: any) =>
         join.onRef('dr.id', '=', 'fv.assigned_rep_id').onRef('dr.tenant_id', '=', 'fv.tenant_id'),
       )
-      .leftJoin('stock_locations as loc', (join) =>
+      .leftJoin('stock_locations as loc', (join: any) =>
         join.onRef('loc.id', '=', 'fv.van_location_id').onRef('loc.tenant_id', '=', 'fv.tenant_id'),
       )
-      .leftJoin('branches as b', (join) =>
+      .leftJoin('branches as b', (join: any) =>
         join.onRef('b.id', '=', 'fv.branch_id').onRef('b.tenant_id', '=', 'fv.tenant_id'),
       )
       .select([

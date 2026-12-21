@@ -120,7 +120,7 @@ export class FiscalYearCloseService {
     // 3. Query debit and credit sums per account in this fiscal year period
     const balances = await (db as any)
       .selectFrom('journal_entry_lines as jel')
-      .innerJoin('journal_entries as je', (join) =>
+      .innerJoin('journal_entries as je', (join: any) =>
         join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
       )
       .select([

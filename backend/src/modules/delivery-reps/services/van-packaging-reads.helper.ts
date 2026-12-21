@@ -25,7 +25,7 @@ export async function getTripPackagingMovements(
   }
   const rows = await deps.db
     .selectFrom('van_trip_packaging_movements as pm')
-    .leftJoin('customers as c', (join) =>
+    .leftJoin('customers as c', (join: any) =>
       join.onRef('c.id', '=', 'pm.customer_id').onRef('c.tenant_id', '=', 'pm.tenant_id'),
     )
     .select([

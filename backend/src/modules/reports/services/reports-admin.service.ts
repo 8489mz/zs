@@ -53,13 +53,13 @@ export class ReportsAdminService {
 
       let countQuery = db
         .selectFrom('treasury_transactions as t')
-        .leftJoin('branches as b', (join) =>
+        .leftJoin('branches as b', (join: any) =>
           join.onRef('b.id', '=', 't.branch_id').onRef('b.tenant_id', '=', 't.tenant_id'),
         )
-        .leftJoin('stock_locations as l', (join) =>
+        .leftJoin('stock_locations as l', (join: any) =>
           join.onRef('l.id', '=', 't.location_id').onRef('l.tenant_id', '=', 't.tenant_id'),
         )
-        .leftJoin('users as u', (join) =>
+        .leftJoin('users as u', (join: any) =>
           join.onRef('u.id', '=', 't.created_by').onRef('u.tenant_id', '=', 't.tenant_id'),
         )
         .where('t.created_at', '>=', fromDate!)
@@ -68,13 +68,13 @@ export class ReportsAdminService {
 
       let rowsQuery = db
         .selectFrom('treasury_transactions as t')
-        .leftJoin('branches as b', (join) =>
+        .leftJoin('branches as b', (join: any) =>
           join.onRef('b.id', '=', 't.branch_id').onRef('b.tenant_id', '=', 't.tenant_id'),
         )
-        .leftJoin('stock_locations as l', (join) =>
+        .leftJoin('stock_locations as l', (join: any) =>
           join.onRef('l.id', '=', 't.location_id').onRef('l.tenant_id', '=', 't.tenant_id'),
         )
-        .leftJoin('users as u', (join) =>
+        .leftJoin('users as u', (join: any) =>
           join.onRef('u.id', '=', 't.created_by').onRef('u.tenant_id', '=', 't.tenant_id'),
         )
         .select([
@@ -98,13 +98,13 @@ export class ReportsAdminService {
 
       let summaryQuery = db
         .selectFrom('treasury_transactions as t')
-        .leftJoin('branches as b', (join) =>
+        .leftJoin('branches as b', (join: any) =>
           join.onRef('b.id', '=', 't.branch_id').onRef('b.tenant_id', '=', 't.tenant_id'),
         )
-        .leftJoin('stock_locations as l', (join) =>
+        .leftJoin('stock_locations as l', (join: any) =>
           join.onRef('l.id', '=', 't.location_id').onRef('l.tenant_id', '=', 't.tenant_id'),
         )
-        .leftJoin('users as u', (join) =>
+        .leftJoin('users as u', (join: any) =>
           join.onRef('u.id', '=', 't.created_by').onRef('u.tenant_id', '=', 't.tenant_id'),
         )
         .where('t.created_at', '>=', fromDate!)
@@ -189,7 +189,7 @@ export class ReportsAdminService {
 
       let countQuery = db
         .selectFrom('audit_logs as a')
-        .leftJoin('users as u', (join) =>
+        .leftJoin('users as u', (join: any) =>
           join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
         )
         .where('a.created_at', '>=', fromDate!)
@@ -197,7 +197,7 @@ export class ReportsAdminService {
         .where(this.tenantPredicate(auth, 'a'));
       let rowsQuery = db
         .selectFrom('audit_logs as a')
-        .leftJoin('users as u', (join) =>
+        .leftJoin('users as u', (join: any) =>
           join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
         )
         .select(['a.id', 'a.action', 'a.details', 'a.created_at', 'u.username'])
@@ -206,7 +206,7 @@ export class ReportsAdminService {
         .where(this.tenantPredicate(auth, 'a'));
       let distinctUsersQuery = db
         .selectFrom('audit_logs as a')
-        .leftJoin('users as u', (join) =>
+        .leftJoin('users as u', (join: any) =>
           join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
         )
         .where('a.created_at', '>=', fromDate!)
@@ -214,7 +214,7 @@ export class ReportsAdminService {
         .where(this.tenantPredicate(auth, 'a'));
       let todayCountQuery = db
         .selectFrom('audit_logs as a')
-        .leftJoin('users as u', (join) =>
+        .leftJoin('users as u', (join: any) =>
           join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
         )
         .where('a.created_at', '>=', todayBounds.start)

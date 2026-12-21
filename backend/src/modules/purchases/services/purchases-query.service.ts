@@ -403,13 +403,13 @@ export class PurchasesQueryService {
     const supplierFilter = Number(query?.supplierId || 0);
     let listQuery = this.db
       .selectFrom('supplier_payments as sp')
-      .leftJoin('branches as b', (join) =>
+      .leftJoin('branches as b', (join: any) =>
         join.onRef('b.id', '=', 'sp.branch_id').onRef('b.tenant_id', '=', 'sp.tenant_id'),
       )
-      .leftJoin('stock_locations as l', (join) =>
+      .leftJoin('stock_locations as l', (join: any) =>
         join.onRef('l.id', '=', 'sp.location_id').onRef('l.tenant_id', '=', 'sp.tenant_id'),
       )
-      .leftJoin('users as u', (join) =>
+      .leftJoin('users as u', (join: any) =>
         join.onRef('u.id', '=', 'sp.created_by').onRef('u.tenant_id', '=', 'sp.tenant_id'),
       )
       .select([

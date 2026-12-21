@@ -45,10 +45,10 @@ export async function getDriverAvailableProducts(db: any, tenantId: string, ware
 
   const products = await db
     .selectFrom('products as p')
-    .leftJoin('suppliers as s', (join) =>
+    .leftJoin('suppliers as s', (join: any) =>
       join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
     )
-    .leftJoin('product_categories as pc', (join) =>
+    .leftJoin('product_categories as pc', (join: any) =>
       join.onRef('pc.id', '=', 'p.category_id').onRef('pc.tenant_id', '=', 'p.tenant_id'),
     )
     .select([
@@ -72,7 +72,7 @@ export async function getDriverAvailableProducts(db: any, tenantId: string, ware
 
   let stockQuery = db
     .selectFrom('product_location_stock as pls')
-    .innerJoin('stock_locations as sl', (join) =>
+    .innerJoin('stock_locations as sl', (join: any) =>
       join.onRef('sl.id', '=', 'pls.location_id').onRef('sl.tenant_id', '=', 'pls.tenant_id'),
     )
     .select([
@@ -180,7 +180,7 @@ export async function getDriverAvailableProducts(db: any, tenantId: string, ware
         .catch(() => []),
       db
         .selectFrom('van_load_requisitions as vlr')
-        .leftJoin('delivery_representatives as dr', (join) =>
+        .leftJoin('delivery_representatives as dr', (join: any) =>
           join.onRef('dr.id', '=', 'vlr.rep_id').onRef('dr.tenant_id', '=', 'vlr.tenant_id'),
         )
         .select([

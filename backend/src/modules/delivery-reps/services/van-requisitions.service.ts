@@ -289,13 +289,13 @@ export class VanRequisitionsService {
   async listLoadRequisitions(tenantId: string, filters: { status?: string; repId?: number } = {}) {
     let q = this.anyDb
       .selectFrom('van_load_requisitions as vlr')
-      .leftJoin('delivery_representatives as dr', (join) =>
+      .leftJoin('delivery_representatives as dr', (join: any) =>
         join.onRef('dr.id', '=', 'vlr.rep_id').onRef('dr.tenant_id', '=', 'vlr.tenant_id'),
       )
-      .leftJoin('stock_locations as src', (join) =>
+      .leftJoin('stock_locations as src', (join: any) =>
         join.onRef('src.id', '=', 'vlr.source_warehouse_id').onRef('src.tenant_id', '=', 'vlr.tenant_id'),
       )
-      .leftJoin('users as u', (join) =>
+      .leftJoin('users as u', (join: any) =>
         join.onRef('u.id', '=', 'vlr.reviewed_by').onRef('u.tenant_id', '=', 'vlr.tenant_id'),
       )
       .select([
@@ -572,7 +572,7 @@ export class VanRequisitionsService {
     const allocatedCredit = new Map<string, number>();
     const allocatedRows = await this.anyDb
       .selectFrom('sales_order_items as soi')
-      .innerJoin('sales_orders as so', (join) =>
+      .innerJoin('sales_orders as so', (join: any) =>
         join.onRef('so.id', '=', 'soi.sales_order_id').onRef('so.tenant_id', '=', 'soi.tenant_id'),
       )
       .select([

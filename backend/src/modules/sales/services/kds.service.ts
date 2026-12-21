@@ -354,10 +354,10 @@ export class KdsService {
 
     let salesQuery = this.db
       .selectFrom('sales as s')
-      .leftJoin('users as u', (join) =>
+      .leftJoin('users as u', (join: any) =>
         join.onRef('u.id', '=', 's.created_by').onRef('u.tenant_id', '=', 's.tenant_id'),
       )
-      .leftJoin('customers as c', (join) =>
+      .leftJoin('customers as c', (join: any) =>
         join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
       )
       .select([
@@ -398,12 +398,12 @@ export class KdsService {
       saleIds.length > 0
         ? await this.db
             .selectFrom('sale_items as si')
-            .leftJoin('products as p', (join) =>
+            .leftJoin('products as p', (join: any) =>
               join.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'),
             )
             // R4-E I15: the category station is a real configured value
             // (product_categories.kitchen_station) and must be read, not guessed.
-            .leftJoin('product_categories as pc', (join) =>
+            .leftJoin('product_categories as pc', (join: any) =>
               join.onRef('pc.id', '=', 'p.category_id').onRef('pc.tenant_id', '=', 'si.tenant_id'),
             )
             .select([
@@ -556,7 +556,7 @@ export class KdsService {
     // Ingest live aggregator delivery orders (Jahez, Hungerstation, Talabat, Keeta, Deliveroo)
     const aggOrders = await this.db
       .selectFrom('pos_aggregator_orders as o')
-      .innerJoin('pos_delivery_aggregators as a', (join) =>
+      .innerJoin('pos_delivery_aggregators as a', (join: any) =>
         join.onRef('a.id', '=', 'o.aggregator_id').onRef('a.tenant_id', '=', 'o.tenant_id'),
       )
       .select([

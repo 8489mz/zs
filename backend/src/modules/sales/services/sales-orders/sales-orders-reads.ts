@@ -99,7 +99,7 @@ export class SalesOrdersReads {
 
     const items = await this.db
       .selectFrom('sales_order_items as soi')
-      .leftJoin('products as p', (join) =>
+      .leftJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 'soi.product_id').onRef('p.tenant_id', '=', 'soi.tenant_id'),
       )
       .select([

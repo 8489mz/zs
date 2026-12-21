@@ -263,7 +263,7 @@ export class CashierFraudRadarService {
         .execute(),
       this.db
         .selectFrom('sale_items as si')
-        .innerJoin('sales as s', (join) =>
+        .innerJoin('sales as s', (join: any) =>
           join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
         )
         .select(['s.created_by', sql<number>`COUNT(si.id)::int`.as('line_items_count')])
@@ -495,7 +495,7 @@ export class CashierFraudRadarService {
     const [auditRows, cancelledRows] = await Promise.all([
       this.db
         .selectFrom('audit_logs as a')
-        .leftJoin('users as u', (join) =>
+        .leftJoin('users as u', (join: any) =>
           join.onRef('u.id', '=', 'a.created_by').onRef('u.tenant_id', '=', 'a.tenant_id'),
         )
         .select([
@@ -529,7 +529,7 @@ export class CashierFraudRadarService {
         .execute(),
       this.db
         .selectFrom('sales as s')
-        .leftJoin('users as u', (join) =>
+        .leftJoin('users as u', (join: any) =>
           join.onRef('u.id', '=', 's.created_by').onRef('u.tenant_id', '=', 's.tenant_id'),
         )
         .select(['s.id', 's.doc_no', 's.total', 's.created_by', 's.created_at', 'u.username as cashier_name'])

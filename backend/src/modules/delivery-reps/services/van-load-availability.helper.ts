@@ -240,7 +240,7 @@ export async function queryReservedHoldsGrouped(
   if (!productIds || productIds.length === 0) return new Map();
   const rows = await anyDb
     .selectFrom('sales_order_items as soi')
-    .innerJoin('sales_orders as so', (join) =>
+    .innerJoin('sales_orders as so', (join: any) =>
       join.onRef('so.id', '=', 'soi.sales_order_id').onRef('so.tenant_id', '=', 'soi.tenant_id'),
     )
     .select([

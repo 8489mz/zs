@@ -140,8 +140,8 @@ export class ReportsService {
       const expensesQuery = applyReportScopeFilter(db.selectFrom('expenses').select(['id', 'amount', 'branch_id', 'location_id', 'created_by', 'expense_date']).where(sql<boolean>`nullif(to_jsonb(expenses)->>'cancelled_at', '') is null`).where('expense_date', '>=', fromDate).where('expense_date', '<=', toDate).where(this.tenantPredicate(auth)), query);
       const returnsQuery = applyDiscountedOnlyReturnsFilter(applyDeliveryRepReturnsFilter(applyReportScopeFilter(db.selectFrom('return_documents').select(['id', 'return_type', 'total', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query), query), query);
       const treasuryQuery = applyReportScopeFilter(db.selectFrom('treasury_transactions').select(['amount', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query);
-      const saleItemsQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(db.selectFrom('sale_items as si').innerJoin('sales as s', (join) => join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id')).select(['si.product_id', 'si.product_name', 'si.qty', 'si.line_total', 'si.cost_price', 'si.unit_multiplier', 's.branch_id', 's.location_id', 's.created_by', 's.created_at']).where('s.status', '=', 'posted').where('s.created_at', '>=', fromDate).where('s.created_at', '<=', toDate).where(this.tenantPredicate(auth, 's')).where(this.tenantPredicate(auth, 'si')), query, 's'), query, 's'), query, 's');
-      const returnedSaleItemsQuery = applyDiscountedOnlyReturnsFilter(applyDeliveryRepReturnsFilter(applyReportScopeFilter(db.selectFrom('return_items as ri').innerJoin('return_documents as rd', (join) => join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id')).leftJoin('sale_items as si', (join) => join.onRef('si.id', '=', 'ri.sale_item_id').onRef('si.tenant_id', '=', 'ri.tenant_id')).leftJoin('products as p', (join) => join.onRef('p.id', '=', 'ri.product_id').onRef('p.tenant_id', '=', 'ri.tenant_id')).select(['ri.qty', 'ri.allocated_tax', (eb) => eb.fn.coalesce('ri.cost_price', 'si.cost_price', 'p.cost_price').as('cost_price'), 'rd.branch_id', 'rd.location_id', 'rd.created_by', 'rd.created_at']).where('rd.return_type', '=', 'sale').where('rd.created_at', '>=', fromDate!).where('rd.created_at', '<=', toDate!).where(this.tenantPredicate(auth, 'rd')).where(this.tenantPredicate(auth, 'ri')), query, 'rd'), query, 'rd'), query, 'rd');
+      const saleItemsQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(db.selectFrom('sale_items as si').innerJoin('sales as s', (join: any) => join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id')).select(['si.product_id', 'si.product_name', 'si.qty', 'si.line_total', 'si.cost_price', 'si.unit_multiplier', 's.branch_id', 's.location_id', 's.created_by', 's.created_at']).where('s.status', '=', 'posted').where('s.created_at', '>=', fromDate).where('s.created_at', '<=', toDate).where(this.tenantPredicate(auth, 's')).where(this.tenantPredicate(auth, 'si')), query, 's'), query, 's'), query, 's');
+      const returnedSaleItemsQuery = applyDiscountedOnlyReturnsFilter(applyDeliveryRepReturnsFilter(applyReportScopeFilter(db.selectFrom('return_items as ri').innerJoin('return_documents as rd', (join: any) => join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id')).leftJoin('sale_items as si', (join: any) => join.onRef('si.id', '=', 'ri.sale_item_id').onRef('si.tenant_id', '=', 'ri.tenant_id')).leftJoin('products as p', (join: any) => join.onRef('p.id', '=', 'ri.product_id').onRef('p.tenant_id', '=', 'ri.tenant_id')).select(['ri.qty', 'ri.allocated_tax', (eb) => eb.fn.coalesce('ri.cost_price', 'si.cost_price', 'p.cost_price').as('cost_price'), 'rd.branch_id', 'rd.location_id', 'rd.created_by', 'rd.created_at']).where('rd.return_type', '=', 'sale').where('rd.created_at', '>=', fromDate!).where('rd.created_at', '<=', toDate!).where(this.tenantPredicate(auth, 'rd')).where(this.tenantPredicate(auth, 'ri')), query, 'rd'), query, 'rd'), query, 'rd');
       // INV-REPORTS-OPERATING-MATERIALS-6900: row-path twin of the
       // aggregate operating-materials query — without it this path
       // dropped the final-issue 6900 amount from expenses entirely.
@@ -475,7 +475,7 @@ export class ReportsService {
         .selectFrom('customers as c')
         .leftJoin(
           (eb) => eb.selectFrom('customer_ledger').select(['customer_id', sql<number>`coalesce(sum(amount), 0)`.as('bal')]).where(this.tenantPredicate(auth)).groupBy('customer_id').as('l'),
-          (join) => join.onRef('l.customer_id', '=', 'c.id'),
+          (join: any) => join.onRef('l.customer_id', '=', 'c.id'),
         )
         .select([
           sql<number>`count(*) filter (where coalesce(l.bal, 0) >= c.credit_limit * 0.8 and coalesce(l.bal, 0) <= c.credit_limit)`.as('near'),
@@ -489,7 +489,7 @@ export class ReportsService {
         .selectFrom('suppliers as s')
         .leftJoin(
           (eb) => eb.selectFrom('supplier_ledger').select(['supplier_id', sql<number>`coalesce(sum(amount), 0)`.as('bal')]).where(this.tenantPredicate(auth)).groupBy('supplier_id').as('l'),
-          (join) => join.onRef('l.supplier_id', '=', 's.id'),
+          (join: any) => join.onRef('l.supplier_id', '=', 's.id'),
         )
         .select(sql<number>`count(*) filter (where coalesce(l.bal, 0) >= 1000)`.as('n'))
         .where('s.is_active', '=', true)
@@ -499,7 +499,7 @@ export class ReportsService {
         .selectFrom('customers as c')
         .innerJoin(
           (eb) => eb.selectFrom('customer_ledger').select(['customer_id', sql<number>`coalesce(sum(amount), 0)`.as('bal')]).where(this.tenantPredicate(auth)).groupBy('customer_id').as('l'),
-          (join) => join.onRef('l.customer_id', '=', 'c.id'),
+          (join: any) => join.onRef('l.customer_id', '=', 'c.id'),
         )
         .select(['c.id as id', 'c.name as name', 'l.bal as balance'])
         .where('c.is_active', '=', true)
@@ -512,7 +512,7 @@ export class ReportsService {
         .selectFrom('suppliers as s')
         .innerJoin(
           (eb) => eb.selectFrom('supplier_ledger').select(['supplier_id', sql<number>`coalesce(sum(amount), 0)`.as('bal')]).where(this.tenantPredicate(auth)).groupBy('supplier_id').as('l'),
-          (join) => join.onRef('l.supplier_id', '=', 's.id'),
+          (join: any) => join.onRef('l.supplier_id', '=', 's.id'),
         )
         .select(['s.id as id', 's.name as name', 'l.bal as balance'])
         .where('s.is_active', '=', true)
@@ -565,7 +565,7 @@ export class ReportsService {
         .execute(),
       db
         .selectFrom('sale_items as si')
-        .innerJoin('sales as s', (join) => join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'))
+        .innerJoin('sales as s', (join: any) => join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'))
         .select([
           'si.product_id',
           'si.product_name',
@@ -750,8 +750,8 @@ export class ReportsService {
     return executeInventoryReport(this.db, query, auth, async (db, productIds) => {
       let locationBreakdownQuery = db
         .selectFrom('product_location_stock as pls')
-        .leftJoin('stock_locations as l', (join) => join.onRef('l.id', '=', 'pls.location_id').onRef('l.tenant_id', '=', 'pls.tenant_id'))
-        .leftJoin('branches', (join) => join.onRef('branches.id', '=', 'pls.branch_id').onRef('branches.tenant_id', '=', 'pls.tenant_id'))
+        .leftJoin('stock_locations as l', (join: any) => join.onRef('l.id', '=', 'pls.location_id').onRef('l.tenant_id', '=', 'pls.tenant_id'))
+        .leftJoin('branches', (join: any) => join.onRef('branches.id', '=', 'pls.branch_id').onRef('branches.tenant_id', '=', 'pls.tenant_id'))
         .select([
           'pls.product_id', 'pls.location_id', 'pls.branch_id', 'pls.qty', 'l.name as location_name',
           sql<string | null>`NULLIF(to_jsonb(l)->>'location_type', '')`.as('location_type'),

@@ -83,7 +83,7 @@ export class ImportShipmentsService {
     // never leak its name into this tenant's list.
     const rows = await this.db
       .selectFrom('import_shipments')
-      .leftJoin('suppliers', (join) =>
+      .leftJoin('suppliers', (join: any) =>
         join
           .onRef('suppliers.id', '=', 'import_shipments.supplier_id')
           .onRef('suppliers.tenant_id', '=', 'import_shipments.tenant_id'),
@@ -224,7 +224,7 @@ export class ImportShipmentsService {
     // persisted. Tenant-scoped join, same as the list.
     const shipment = await this.db
       .selectFrom('import_shipments')
-      .leftJoin('suppliers', (join) =>
+      .leftJoin('suppliers', (join: any) =>
         join
           .onRef('suppliers.id', '=', 'import_shipments.supplier_id')
           .onRef('suppliers.tenant_id', '=', 'import_shipments.tenant_id'),
@@ -239,7 +239,7 @@ export class ImportShipmentsService {
 
     const items = await this.db
       .selectFrom('import_shipment_items')
-      .leftJoin('products', (join) => join.onRef('products.id', '=', 'import_shipment_items.product_id').onRef('products.tenant_id', '=', 'import_shipment_items.tenant_id'))
+      .leftJoin('products', (join: any) => join.onRef('products.id', '=', 'import_shipment_items.product_id').onRef('products.tenant_id', '=', 'import_shipment_items.tenant_id'))
       .select([
         'import_shipment_items.id',
         'import_shipment_items.product_id',

@@ -141,7 +141,7 @@ export class ApproveFieldReturnSlice {
 
       const trip = await trxAny
         .selectFrom('van_sales_trips as vt')
-        .leftJoin('stock_locations as van', (join) =>
+        .leftJoin('stock_locations as van', (join: any) =>
           join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'),
         )
         .select([

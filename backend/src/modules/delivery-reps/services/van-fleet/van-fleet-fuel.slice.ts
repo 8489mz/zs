@@ -141,10 +141,10 @@ export class VanFleetFuelSlice {
   ) {
     let query = this.anyDb
       .selectFrom('fleet_fuel_logs as fl')
-      .innerJoin('fleet_vehicles as fv', (join) =>
+      .innerJoin('fleet_vehicles as fv', (join: any) =>
         join.onRef('fv.id', '=', 'fl.vehicle_id').on('fv.tenant_id', '=', tenantId),
       )
-      .leftJoin('delivery_representatives as dr', (join) =>
+      .leftJoin('delivery_representatives as dr', (join: any) =>
         join.onRef('dr.id', '=', 'fl.rep_id').on('dr.tenant_id', '=', tenantId),
       )
       .select([

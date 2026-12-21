@@ -65,7 +65,7 @@ export class GetCustomerEligibleSalesSlice {
     const saleIds = sales.map((s: any) => Number(s.id));
     const items = await this.anyDb
       .selectFrom('sale_items as si')
-      .innerJoin('products as p', (join) =>
+      .innerJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'),
       )
       .select([

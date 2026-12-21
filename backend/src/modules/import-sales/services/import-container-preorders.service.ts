@@ -324,10 +324,10 @@ export class ImportContainerPreordersService {
   async listContainerPreorders(tenantId: string, shipmentId?: string, customerId?: string) {
     let q = this.db
       .selectFrom('import_container_preorders as po')
-      .leftJoin('customers as c', (join) =>
+      .leftJoin('customers as c', (join: any) =>
         join.onRef('c.id', '=', 'po.customer_id').onRef('c.tenant_id', '=', 'po.tenant_id'),
       )
-      .leftJoin('products as p', (join) =>
+      .leftJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 'po.product_id').onRef('p.tenant_id', '=', 'po.tenant_id'),
       )
       .selectAll('po')

@@ -313,7 +313,7 @@ export class VanExpensesPackagingCustomersService {
     }
     const rows = await this.anyDb
       .selectFrom('van_trip_expenses as te')
-      .leftJoin('users as u', (join) =>
+      .leftJoin('users as u', (join: any) =>
         join.onRef('u.id', '=', 'te.created_by_user_id').onRef('u.tenant_id', '=', 'te.tenant_id'),
       )
       .select([
@@ -663,7 +663,7 @@ export class VanExpensesPackagingCustomersService {
 
     const saleItems = await this.anyDb
       .selectFrom('sale_items as si')
-      .leftJoin('products as p', (join) =>
+      .leftJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'),
       )
       .select([
@@ -733,7 +733,7 @@ export class VanExpensesPackagingCustomersService {
     }
     const lastSales = await this.anyDb
       .selectFrom('sale_items as si')
-      .innerJoin('sales as s', (join) =>
+      .innerJoin('sales as s', (join: any) =>
         join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
       )
       .select([

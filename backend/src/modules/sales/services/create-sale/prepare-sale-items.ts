@@ -44,7 +44,7 @@ export class PrepareSaleItemsService {
       productIds.length > 0
         ? await trx
             .selectFrom('products as p')
-            .leftJoin('manufacturing_boms as b', (join) =>
+            .leftJoin('manufacturing_boms as b', (join: any) =>
               join
                 .onRef('b.product_id', '=', 'p.id')
                 .onRef('b.tenant_id', '=', 'p.tenant_id')
@@ -109,7 +109,7 @@ export class PrepareSaleItemsService {
       bomIds.length > 0
         ? await trx
             .selectFrom('manufacturing_bom_lines as l')
-            .innerJoin('products as p', (join) =>
+            .innerJoin('products as p', (join: any) =>
               join.onRef('p.id', '=', 'l.component_product_id').on('p.tenant_id', '=', scope.tenantId),
             )
             .select(['l.bom_id', 'p.name as component_name'])

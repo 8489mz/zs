@@ -199,7 +199,7 @@ export class VanRoutesVisitsSlice {
 
     const todayVisits = await this.anyDb
       .selectFrom('van_field_visits as vfv')
-      .leftJoin('sales as s', (join) => join.onRef('s.id', '=', 'vfv.sale_id').on('s.tenant_id', '=', tenantId))
+      .leftJoin('sales as s', (join: any) => join.onRef('s.id', '=', 'vfv.sale_id').on('s.tenant_id', '=', tenantId))
       .select([
         'vfv.id',
         'vfv.customer_id as customerId',
@@ -495,11 +495,11 @@ export class VanRoutesVisitsSlice {
   ) {
     let query = this.anyDb
       .selectFrom('van_field_visits as vfv')
-      .leftJoin('customers as c', (join) => join.onRef('c.id', '=', 'vfv.customer_id').on('c.tenant_id', '=', tenantId))
-      .leftJoin('delivery_representatives as dr', (join) =>
+      .leftJoin('customers as c', (join: any) => join.onRef('c.id', '=', 'vfv.customer_id').on('c.tenant_id', '=', tenantId))
+      .leftJoin('delivery_representatives as dr', (join: any) =>
         join.onRef('dr.id', '=', 'vfv.rep_id').on('dr.tenant_id', '=', tenantId),
       )
-      .leftJoin('sales as s', (join) => join.onRef('s.id', '=', 'vfv.sale_id').on('s.tenant_id', '=', tenantId))
+      .leftJoin('sales as s', (join: any) => join.onRef('s.id', '=', 'vfv.sale_id').on('s.tenant_id', '=', tenantId))
       .select([
         'vfv.id',
         'vfv.trip_id as tripId',
@@ -535,10 +535,10 @@ export class VanRoutesVisitsSlice {
       const linkedSaleIds = rows.map((r: any) => r.saleId).filter(Boolean);
       let sq = this.anyDb
         .selectFrom('sales as s')
-        .leftJoin('customers as c', (join) =>
+        .leftJoin('customers as c', (join: any) =>
           join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
         )
-        .leftJoin('delivery_representatives as dr', (join) =>
+        .leftJoin('delivery_representatives as dr', (join: any) =>
           join.onRef('dr.id', '=', 's.delivery_rep_id').onRef('dr.tenant_id', '=', 's.tenant_id'),
         )
         .select([

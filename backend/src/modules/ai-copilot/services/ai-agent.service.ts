@@ -361,7 +361,7 @@ export class AiAgentService {
         const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
         const rows = await this.db
           .selectFrom('sale_items as si')
-          .innerJoin('sales as s', (join) =>
+          .innerJoin('sales as s', (join: any) =>
             join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
           )
           .select(['si.product_name', sql<number>`COALESCE(SUM(si.qty), 0)`.as('total_qty')])
@@ -402,7 +402,7 @@ export class AiAgentService {
         // High stock items with retail price
         const slowMovers = await this.db
           .selectFrom('products as p')
-          .leftJoin('product_categories as pc', (join) =>
+          .leftJoin('product_categories as pc', (join: any) =>
             join.onRef('pc.id', '=', 'p.category_id').onRef('pc.tenant_id', '=', 'p.tenant_id'),
           )
           .select(['p.id', 'p.name', 'p.stock_qty', 'p.retail_price', 'p.cost_price', 'pc.name as category'])
@@ -498,7 +498,7 @@ export class AiAgentService {
                 .where('tenant_id', '=', tenantId)
                 .groupBy('supplier_id')
                 .as('l'),
-            (join) => join.onRef('l.supplier_id', '=', 's.id'),
+            (join: any) => join.onRef('l.supplier_id', '=', 's.id'),
           )
           .select(['s.id as id', 's.name as name', 'l.bal as balance'])
           .where('s.is_active', '=', true)

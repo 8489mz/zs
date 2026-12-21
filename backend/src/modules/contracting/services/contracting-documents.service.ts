@@ -512,7 +512,7 @@ export class ContractingDocumentsService {
     const { tenantId } = requireTenantScope(auth);
     const rows = await (this.db as any)
       .selectFrom('contracting_equipment_fuel_logs as fl')
-      .leftJoin('contracting_boq_items as bi', (join) =>
+      .leftJoin('contracting_boq_items as bi', (join: any) =>
         join.onRef('bi.id', '=', 'fl.boq_item_id').on('bi.tenant_id', '=', tenantId),
       )
       .select([

@@ -112,7 +112,7 @@ export class MarginProtectionService {
 
     const purchase = await this.db
       .selectFrom('purchases as p')
-      .leftJoin('suppliers as s', (join) =>
+      .leftJoin('suppliers as s', (join: any) =>
         join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
       )
       .select(['p.id', 'p.doc_no', 's.name as supplier_name'])
@@ -126,7 +126,7 @@ export class MarginProtectionService {
 
     const items: RawPurchaseItemRow[] = (await this.db
       .selectFrom('purchase_items as pi')
-      .innerJoin('products as pr', (join) =>
+      .innerJoin('products as pr', (join: any) =>
         join.onRef('pr.id', '=', 'pi.product_id').onRef('pr.tenant_id', '=', 'pi.tenant_id'),
       )
       .select([

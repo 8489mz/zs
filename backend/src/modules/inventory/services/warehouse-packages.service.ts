@@ -211,7 +211,7 @@ export class WarehousePackagesService {
 
     let query = this.db
       .selectFrom('warehouse_packages as p')
-      .leftJoin('warehouse_packages as parent', (join) =>
+      .leftJoin('warehouse_packages as parent', (join: any) =>
         join.onRef('parent.id', '=', 'p.parent_package_id').onRef('parent.tenant_id', '=', 'p.tenant_id'),
       )
       .select([
@@ -300,7 +300,7 @@ export class WarehousePackagesService {
     const buildNode = async (packageRecord: any): Promise<PackageHierarchyNode> => {
       const items = await (this.db as any)
         .selectFrom('warehouse_package_items as pi')
-        .leftJoin('products as pr', (join) =>
+        .leftJoin('products as pr', (join: any) =>
           join.onRef('pr.id', '=', 'pi.product_id').onRef('pr.tenant_id', '=', 'pi.tenant_id'),
         )
         .select([

@@ -101,7 +101,7 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
 
   let productMatches = (await db
     .selectFrom('products as p')
-    .leftJoin('manufacturing_boms as b', (join) =>
+    .leftJoin('manufacturing_boms as b', (join: any) =>
       join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
     )
     .select([...POS_PRODUCT_BASE_COLS])
@@ -116,7 +116,7 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
   if (!productMatches.length) {
     productMatches = (await db
       .selectFrom('products as p')
-      .leftJoin('manufacturing_boms as b', (join) =>
+      .leftJoin('manufacturing_boms as b', (join: any) =>
         join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
       )
       .select([...POS_PRODUCT_BASE_COLS])
@@ -135,10 +135,10 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
   if (remaining > 0) {
     const serialRows = (await db
       .selectFrom('product_serials as ps')
-      .innerJoin('products as p', (join) =>
+      .innerJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 'ps.product_id').onRef('p.tenant_id', '=', 'ps.tenant_id'),
       )
-      .leftJoin('manufacturing_boms as b', (join) =>
+      .leftJoin('manufacturing_boms as b', (join: any) =>
         join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
       )
       .select([...POS_PRODUCT_BASE_COLS, 'ps.serial_number as matched_serial_number'])
@@ -159,10 +159,10 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
   if (remaining > 0) {
     let unitQuery = db
       .selectFrom('product_units as pu')
-      .innerJoin('products as p', (join) =>
+      .innerJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 'pu.product_id').onRef('p.tenant_id', '=', 'pu.tenant_id'),
       )
-      .leftJoin('manufacturing_boms as b', (join) =>
+      .leftJoin('manufacturing_boms as b', (join: any) =>
         join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
       )
       .select([
@@ -192,7 +192,7 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
 
   const fallbackBarcodeMatches = (await db
     .selectFrom('products as p')
-    .leftJoin('manufacturing_boms as b', (join) =>
+    .leftJoin('manufacturing_boms as b', (join: any) =>
       join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
     )
     .select([...POS_PRODUCT_BASE_COLS])
@@ -206,7 +206,7 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
 
   const fallbackSkuMatches = (await db
     .selectFrom('products as p')
-    .leftJoin('manufacturing_boms as b', (join) =>
+    .leftJoin('manufacturing_boms as b', (join: any) =>
       join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
     )
     .select([...POS_PRODUCT_BASE_COLS])
@@ -220,10 +220,10 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
 
   const fallbackUnitMatches = (await db
     .selectFrom('product_units as pu')
-    .innerJoin('products as p', (join) =>
+    .innerJoin('products as p', (join: any) =>
       join.onRef('p.id', '=', 'pu.product_id').onRef('p.tenant_id', '=', 'pu.tenant_id'),
     )
-    .leftJoin('manufacturing_boms as b', (join) =>
+    .leftJoin('manufacturing_boms as b', (join: any) =>
       join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
     )
     .select([
@@ -243,7 +243,7 @@ export async function findPosProductsByBarcodeWithDb<Row = Record<string, unknow
 
   return (await db
     .selectFrom('products as p')
-    .leftJoin('manufacturing_boms as b', (join) =>
+    .leftJoin('manufacturing_boms as b', (join: any) =>
       join.onRef('b.product_id', '=', 'p.id').on('b.is_active', '=', true).onRef('b.tenant_id', '=', 'p.tenant_id'),
     )
     .select([...POS_PRODUCT_BASE_COLS])

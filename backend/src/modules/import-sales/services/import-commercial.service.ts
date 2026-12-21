@@ -98,7 +98,7 @@ export class ImportCommercialService {
   async listQuotations(tenantId: string, projectId?: string, supplierId?: string) {
     let q = this.db
       .selectFrom('import_quotations as q')
-      .leftJoin('suppliers as s', (join) =>
+      .leftJoin('suppliers as s', (join: any) =>
         join.onRef('s.id', '=', 'q.supplier_id').onRef('s.tenant_id', '=', 'q.tenant_id'),
       )
       .selectAll('q')
@@ -225,7 +225,7 @@ export class ImportCommercialService {
   async listSampleOrders(tenantId: string, projectId?: string) {
     let q = this.db
       .selectFrom('import_sample_orders as s')
-      .leftJoin('suppliers as sup', (join) =>
+      .leftJoin('suppliers as sup', (join: any) =>
         join.onRef('sup.id', '=', 's.supplier_id').onRef('sup.tenant_id', '=', 's.tenant_id'),
       )
       .selectAll('s')
@@ -414,10 +414,10 @@ export class ImportCommercialService {
   async getProformaInvoices(tenantId: string, projectId?: string, supplierId?: string) {
     let q = this.db
       .selectFrom('import_proforma_invoices as p')
-      .leftJoin('suppliers as s', (join) =>
+      .leftJoin('suppliers as s', (join: any) =>
         join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
       )
-      .leftJoin('import_projects as pr', (join) =>
+      .leftJoin('import_projects as pr', (join: any) =>
         join.onRef('pr.id', '=', 'p.project_id').onRef('pr.tenant_id', '=', 'p.tenant_id'),
       )
       .selectAll('p')
@@ -431,7 +431,7 @@ export class ImportCommercialService {
   async getProformaById(tenantId: string, id: string) {
     return await this.db
       .selectFrom('import_proforma_invoices as p')
-      .leftJoin('suppliers as s', (join) =>
+      .leftJoin('suppliers as s', (join: any) =>
         join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
       )
       .selectAll('p')

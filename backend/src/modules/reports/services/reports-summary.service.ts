@@ -255,7 +255,7 @@ export class ReportsSummaryService {
 
     const recentSales = await this.db
       .selectFrom('sale_items as si')
-      .innerJoin('sales as s', (join) =>
+      .innerJoin('sales as s', (join: any) =>
         join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
       )
       .select([
@@ -352,10 +352,10 @@ export class ReportsSummaryService {
 
     let baseQuery: any = this.db
       .selectFrom('products as p')
-      .leftJoin('product_categories as c', (join) =>
+      .leftJoin('product_categories as c', (join: any) =>
         join.onRef('c.id', '=', 'p.category_id').onRef('c.tenant_id', '=', 'p.tenant_id'),
       )
-      .leftJoin('suppliers as s', (join) =>
+      .leftJoin('suppliers as s', (join: any) =>
         join.onRef('s.id', '=', 'p.supplier_id').onRef('s.tenant_id', '=', 'p.tenant_id'),
       )
       .where('p.is_active', '=', true)
@@ -363,7 +363,7 @@ export class ReportsSummaryService {
 
     if (query.locationId) {
       baseQuery = baseQuery
-        .innerJoin('product_location_stock as pls', (join) =>
+        .innerJoin('product_location_stock as pls', (join: any) =>
           join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'),
         )
         .where('pls.location_id', '=', query.locationId)
@@ -483,7 +483,7 @@ export class ReportsSummaryService {
 
     let baseQuery = this.db
       .selectFrom('sales as s')
-      .innerJoin('customers as c', (join) =>
+      .innerJoin('customers as c', (join: any) =>
         join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
       )
       .select([

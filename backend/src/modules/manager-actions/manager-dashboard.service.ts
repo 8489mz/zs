@@ -228,7 +228,7 @@ export class ManagerDashboardService {
   private saleReturnTax(from: Date, to: Date, tenantId: string): Promise<Row | undefined> {
     return this.db
       .selectFrom('return_items as ri')
-      .innerJoin('return_documents as rd', (join) =>
+      .innerJoin('return_documents as rd', (join: any) =>
         join.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id'),
       )
       .select(sql<number>`coalesce(sum(ri.allocated_tax), 0)`.as('tax'))
@@ -290,14 +290,14 @@ export class ManagerDashboardService {
   private productStockRows(last30Start: Date, oneYearAgo: Date, tenantId: string): Promise<Row[]> {
     return this.db
       .selectFrom('products as p')
-      .leftJoin('product_categories as c', (join) =>
+      .leftJoin('product_categories as c', (join: any) =>
         join.onRef('c.id', '=', 'p.category_id').onRef('c.tenant_id', '=', 'p.tenant_id'),
       )
       .leftJoin(
         (eb) =>
           eb
             .selectFrom('sale_items as si')
-            .innerJoin('sales as s', (join) =>
+            .innerJoin('sales as s', (join: any) =>
               join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
             )
             .select([
@@ -314,7 +314,7 @@ export class ManagerDashboardService {
             .where(this.tenantClause(tenantId, 'si'))
             .groupBy('si.product_id')
             .as('sales_activity'),
-        (join) => join.onRef('sales_activity.product_id', '=', 'p.id'),
+        (join: any) => join.onRef('sales_activity.product_id', '=', 'p.id'),
       )
       .select([
         'p.id',
