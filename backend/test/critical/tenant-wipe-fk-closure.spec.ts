@@ -523,7 +523,7 @@ async function main(): Promise<void> {
     await sql`
       CREATE OR REPLACE FUNCTION zs_block_history_delete() RETURNS trigger AS $$
       BEGIN
-        IF current_setting('app.allow_demo_wipe', true) = 'on' OR current_setting('app.allow_tenant_purge', true) = 'on' THEN
+        IF current_setting('app.allow_demo_wipe', true) = 'on' OR current_setting('app.allow_tenant_purge', true) = 'on' OR current_setting('app.allow_tenant_reset_delete', true) = 'on' THEN
           RETURN OLD;
         END IF;
         RAISE EXCEPTION 'history table % is immutable: DELETE refused', TG_TABLE_NAME USING ERRCODE = '23001';
@@ -546,6 +546,14 @@ async function main(): Promise<void> {
       await executeWipeTables(trx, TENANT, PRESERVED_USER);
     });
     assert.equal(await count(db, 'stock_movements', TENANT), 0, 'wipe must delete stock_movements');
+    // Lock returns after the wipe transaction: set_config(..., true)
+    // is transaction-local, so a fresh plain DELETE is refused again.
+    await db.insertInto('stock_movements').values({ id: 99, tenant_id: TENANT }).execute();
+    await assert.rejects(
+      db.deleteFrom('stock_movements').where('tenant_id', '=', TENANT).execute(),
+      /immutable: DELETE refused/,
+      'history lock must return after the wipe transaction ends',
+    );
 
     // Every operational table is empty for the wiped tenant.
     for (const table of [...PLAIN_WIPED, ...PLAIN_ADDED]) {
