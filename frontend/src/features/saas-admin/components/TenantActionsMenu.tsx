@@ -98,12 +98,16 @@ export function TenantActionsMenu({
         type="button"
         className="tenant-action-hub-btn"
         onClick={() => onOpenActionHub(row)}
-        title={t('saas_admin.tenant_actions_menu.s8', "فتح مركز الإجراءات والخيارات الكاملة")}
+        title={t('saas_admin.tenant_actions_menu.s8', "إجراءات المشترك")}
+        aria-label={t('saas_admin.tenant_actions_menu.s8', "إجراءات المشترك")}
         style={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: '5px',
-          padding: '5px 11px',
+          justifyContent: 'center',
+          width: '30px',
+          height: '30px',
+          padding: 0,
+          flexShrink: 0,
           background: '#ffffff',
           color: '#475569',
           borderRadius: '7px',
@@ -125,7 +129,7 @@ export function TenantActionsMenu({
           e.currentTarget.style.borderColor = '#e2e8f0';
         }}
       >
-        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <line x1="4" y1="21" x2="4" y2="14"/>
           <line x1="4" y1="10" x2="4" y2="3"/>
           <line x1="12" y1="21" x2="12" y2="12"/>
@@ -136,7 +140,6 @@ export function TenantActionsMenu({
           <line x1="9" y1="8" x2="15" y2="8"/>
           <line x1="17" y1="16" x2="23" y2="16"/>
         </svg>
-        <span>إجراءات المشترك</span>
       </button>
     </div>
   );
