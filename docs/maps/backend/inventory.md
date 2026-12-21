@@ -27,5 +27,5 @@
 - **Outbound (2):** `accounting` (19), `import-sales` (3)
 - **Inbound (4):** `catalog` (7), `manufacturing` (1), `purchases` (3), `returns` (1)
 
-## Linked Critical Tests (47)
-- `api-versioning.spec.ts`, `audit-log-general-stock-count-names.spec.ts`, `clock-b5-driver-visits-batch-expiry.spec.ts`, `controller-permissions-coverage.spec.ts`, `core-hardening-package4.spec.ts`, `core-integrity-audit.spec.ts`, `drawer-disbursement-gate-boundary.spec.ts`, `dto-purchases-inventory.spec.ts`, `fashion-rows-ledger-return.spec.ts`, `final-issue-paired-movement.spec.ts`, `grn-quarantine.spec.ts`, `inventory-adjustment-single-basis.spec.ts` *(+35 more)*
+## Linked Critical Tests (48)
+- `api-versioning.spec.ts`, `audit-log-general-stock-count-names.spec.ts`, `clock-b5-driver-visits-batch-expiry.spec.ts`, `controller-permissions-coverage.spec.ts`, `core-hardening-package4.spec.ts`, `core-integrity-audit.spec.ts`, `drawer-disbursement-gate-boundary.spec.ts`, `dto-purchases-inventory.spec.ts`, `fashion-rows-ledger-return.spec.ts`, `final-issue-paired-movement.spec.ts`, `grn-quarantine.spec.ts`, `inventory-adjustment-single-basis.spec.ts` *(+36 more)*
