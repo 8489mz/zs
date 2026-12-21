@@ -172,6 +172,7 @@ const baseSettingsMutationValues = {
   uiLanguage: 'ar' as const,
   currency: 'EGP',
   timezone: 'Africa/Cairo',
+  weekStartDay: 'saturday' as const,
   dateFormat: 'dd/MM/yyyy' as const,
   timeFormat: '12h' as const,
   whatsappLinkMode: 'wa_me' as const,

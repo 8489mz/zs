@@ -5950,6 +5950,24 @@ export interface FmcgPromotionTable {
   updated_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;
 }
 
+export interface VanFieldVisitTable {
+  id: Generated<number>;
+  tenant_id: ColumnType<string, string | undefined, string | undefined>;
+  account_id: ColumnType<string, string | undefined, string | undefined>;
+  trip_id: number;
+  rep_id: number;
+  customer_id: number;
+  visit_type: 'positive' | 'negative' | string;
+  sale_id: number | null;
+  negative_reason: string | null;
+  postponed_to_date: ColumnType<string | null, string | null | undefined, string | null | undefined>;
+  gps_lat: number | null;
+  gps_lng: number | null;
+  notes: string | null;
+  visited_at: ColumnType<Date, string | undefined, string | undefined>;
+  created_at: ColumnType<Date, string | undefined, never>;
+}
+
 export interface VanStoreVisitTable {
   id: Generated<number>;
   tenant_id: string;
@@ -6062,6 +6080,7 @@ export interface Database {
   restaurant_table_layouts: RestaurantTableLayoutTable;
   fmcg_promotions: FmcgPromotionTable;
   van_store_visits: VanStoreVisitTable;
+  van_field_visits: VanFieldVisitTable;
   van_trade_marketing_surveys: VanTradeMarketingSurveyTable;
   van_rep_live_breadcrumbs: VanRepLiveBreadcrumbTable;
   van_damaged_swaps: VanDamagedSwapTable;

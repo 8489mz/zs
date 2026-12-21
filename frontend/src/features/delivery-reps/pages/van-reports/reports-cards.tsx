@@ -1,0 +1,239 @@
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  AlertTriangleIcon,
+  BarChartIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  CreditCardIcon,
+  FileTextIcon,
+  MapPinIcon,
+  TruckIcon,
+  UsersIcon,
+} from '@/shared/components/icons/AppIcons';
+import type { VanReportCards, VanReportExceptions } from '../../api/van-reports.api';
+import { money, pct, ratePct } from './reports-format';
+
+const cardStyle: React.CSSProperties = {
+  background: '#ffffff',
+  border: '1px solid #e2e8f0',
+  borderRadius: '12px',
+  padding: '14px',
+  boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+  minWidth: 0,
+  boxSizing: 'border-box',
+};
+
+const cardTitle: React.CSSProperties = {
+  fontSize: '12px',
+  fontWeight: 700,
+  color: '#475569',
+  display: 'flex',
+  alignItems: 'center',
+  gap: '6px',
+};
+
+const cardValue: React.CSSProperties = {
+  fontSize: '21px',
+  fontWeight: 800,
+  color: '#0f172a',
+  display: 'block',
+  marginTop: '6px',
+  lineHeight: 1.25,
+};
+
+const detailLine: React.CSSProperties = {
+  fontSize: '11.5px',
+  color: '#64748b',
+  display: 'block',
+  marginTop: '4px',
+  lineHeight: 1.6,
+};
+
+function Detail({ children, color }: { children: ReactNode; color?: string }) {
+  return <span style={{ ...detailLine, ...(color ? { color, fontWeight: 700 } : {}) }}>{children}</span>;
+}
+
+export function ExceptionsStrip({ exceptions }: { exceptions: VanReportExceptions }) {
+  const { t } = useTranslation();
+  const chips: Array<{ key: string; icon: ReactNode; title: string; value: string; detail: string; tone: string; bg: string }> = [
+    {
+      key: 'unsettled',
+      icon: <TruckIcon size={15} />,
+      title: t('delivery_reps.van_reports.ex_unsettled', 'رحلات غير مسوّاة'),
+      value: String(exceptions.unsettledTrips.total),
+      detail: `${t('delivery_reps.van_reports.ex_submitted', 'قيد التسوية')}: ${exceptions.unsettledTrips.submitted} • ${t('delivery_reps.van_reports.ex_running_today', 'جارية اليوم')}: ${exceptions.unsettledTrips.runningToday} • ${t('delivery_reps.van_reports.ex_overdue', 'متأخرة')}: ${exceptions.unsettledTrips.overdue}`,
+      tone: exceptions.unsettledTrips.overdue > 0 ? '#b91c1c' : '#92400e',
+      bg: exceptions.unsettledTrips.overdue > 0 ? '#fef2f2' : '#fffbeb',
+    },
+    {
+      key: 'pending-returns',
+      icon: <FileTextIcon size={15} />,
+      title: t('delivery_reps.van_reports.ex_pending_returns', 'مرتجعات قيد الاعتماد'),
+      value: `${exceptions.pendingReturns.count} — ${money(exceptions.pendingReturns.amount)}`,
+      detail: t('delivery_reps.van_reports.ex_pending_returns_hint', 'لا تدخل في صافي البيع قبل اعتمادها'),
+      tone: '#92400e',
+      bg: '#fffbeb',
+    },
+    {
+      key: 'shortage',
+      icon: <AlertTriangleIcon size={15} />,
+      title: t('delivery_reps.van_reports.ex_shortage', 'عجز قائم على المناديب'),
+      value: `${exceptions.outstandingShortage.repCount} ${t('delivery_reps.van_reports.rep_unit', 'مندوب')} — ${money(exceptions.outstandingShortage.amount)}`,
+      detail: `${t('delivery_reps.van_reports.ex_pushed_payroll', 'محوّل للرواتب')}: ${exceptions.outstandingShortage.pushedToPayrollCount}`,
+      tone: '#b91c1c',
+      bg: '#fef2f2',
+    },
+  ];
+  if (exceptions.inactiveRepsToday) {
+    chips.push({
+      key: 'inactive',
+      icon: <UsersIcon size={15} />,
+      title: t('delivery_reps.van_reports.ex_inactive_today', 'مناديب بلا نشاط اليوم'),
+      value: String(exceptions.inactiveRepsToday.count),
+      detail: exceptions.inactiveRepsToday.repNames.join('، ') || '—',
+      tone: '#475569',
+      bg: '#f8fafc',
+    });
+  }
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '10px' }}>
+      {chips.map((chip) => (
+        <div key={chip.key} style={{ ...cardStyle, background: chip.bg, padding: '10px 12px' }}>
+          <span style={{ ...cardTitle, color: chip.tone }}>
+            {chip.icon}
+            {chip.title}
+          </span>
+          <span style={{ ...cardValue, fontSize: '17px', color: chip.tone }}>{chip.value}</span>
+          <Detail>{chip.detail}</Detail>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ReportsCards({ cards }: { cards: VanReportCards }) {
+  const { t } = useTranslation();
+  const mix = cards.paymentMix;
+  const mixTotal = mix.cashSales + mix.creditSales + mix.electronicSales;
+  const receipts = cards.receipts;
+  const handover = cards.cashToHandOver;
+  const visits = cards.visits;
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(215px, 1fr))', gap: '12px' }}>
+      <div style={cardStyle}>
+        <span style={cardTitle}>
+          <BarChartIcon size={15} color="#170e5e" />
+          {t('delivery_reps.van_reports.card_net_sales', 'صافي البيع شامل الضريبة')}
+        </span>
+        <span style={cardValue}>{money(cards.netSales.netSalesInclTax)}</span>
+        <Detail>
+          {t('delivery_reps.van_reports.before_tax', 'قبل الضريبة')}: {money(cards.netSales.netBeforeTax)} •{' '}
+          {t('delivery_reps.van_reports.tax', 'الضريبة')}: {money(cards.netSales.taxAmount)}
+        </Detail>
+        <Detail>
+          {t('delivery_reps.van_reports.gross', 'إجمالي البيع')}: {money(cards.netSales.grossSales)} •{' '}
+          {t('delivery_reps.van_reports.approved_returns', 'مرتجع معتمد')}: {money(cards.netSales.approvedReturns)} •{' '}
+          {cards.netSales.invoiceCount} {t('delivery_reps.van_reports.invoice_unit', 'فاتورة')}
+        </Detail>
+        {cards.netSales.unverifiedSplitAmount > 0 && (
+          <Detail color="#92400e">
+            {t('delivery_reps.van_reports.unverified_split', 'تقسيمة دفع غير مثبتة')}: {money(cards.netSales.unverifiedSplitAmount)}
+          </Detail>
+        )}
+      </div>
+
+      <div style={cardStyle}>
+        <span style={cardTitle}>
+          <CreditCardIcon size={15} color="#170e5e" />
+          {t('delivery_reps.van_reports.card_payment_mix', 'كاش مقابل آجل')}
+        </span>
+        <span style={cardValue}>
+          {money(mix.cashSales)} <span style={{ fontSize: '13px', color: '#64748b' }}>({pct(mix.cashSales, mixTotal)})</span>
+        </span>
+        <Detail>
+          {t('delivery_reps.van_reports.credit_sales', 'بيع آجل')}: {money(mix.creditSales)} ({pct(mix.creditSales, mixTotal)})
+        </Detail>
+        <Detail>
+          {t('delivery_reps.van_reports.electronic_sales', 'بيع إلكتروني')}: {money(mix.electronicSales)} ({pct(mix.electronicSales, mixTotal)})
+        </Detail>
+        {mix.unverifiedSplitAmount > 0 && (
+          <Detail color="#92400e">
+            {t('delivery_reps.van_reports.unverified_split', 'تقسيمة دفع غير مثبتة')}: {money(mix.unverifiedSplitAmount)}
+          </Detail>
+        )}
+      </div>
+
+      <div style={cardStyle}>
+        <span style={cardTitle}>
+          <CheckCircleIcon size={15} color="#170e5e" />
+          {t('delivery_reps.van_reports.card_receipts', 'إجمالي المقبوضات')}
+        </span>
+        <span style={cardValue}>{money(receipts.total)}</span>
+        <Detail>
+          {t('delivery_reps.van_reports.cash_in_hand', 'نقدي في اليد')}: {money(receipts.cashInHand)} •{' '}
+          {t('delivery_reps.van_reports.electronic', 'إلكتروني')}: {money(receipts.electronic)}
+        </Detail>
+        <Detail>
+          {t('delivery_reps.van_reports.from_cash_sales', 'من بيع نقدي')}: {money(receipts.cashSales)} •{' '}
+          {t('delivery_reps.van_reports.from_electronic_sales', 'من بيع إلكتروني')}: {money(receipts.electronicSales)}
+        </Detail>
+        <Detail>
+          {t('delivery_reps.van_reports.credit_collections', 'تحصيل آجل')}: {money(receipts.creditCollectionsCash + receipts.creditCollectionsElectronic)}{' '}
+          ({t('delivery_reps.van_reports.cash', 'نقدي')} {money(receipts.creditCollectionsCash)} /{' '}
+          {t('delivery_reps.van_reports.electronic', 'إلكتروني')} {money(receipts.creditCollectionsElectronic)})
+        </Detail>
+      </div>
+
+      <div style={cardStyle}>
+        <span style={cardTitle}>
+          <ClockIcon size={15} color="#170e5e" />
+          {t('delivery_reps.van_reports.card_handover', 'الكاش المتوقع تسليمه من رحلات الفترة')}
+        </span>
+        <span style={cardValue}>{money(handover.expectedCashToHandOver)}</span>
+        <Detail>
+          {t('delivery_reps.van_reports.handover_note', 'من عدّاد الرحلات، وقد يختلف عن حركة مستندات الفترة في الرحلات الممتدة')}
+        </Detail>
+        {handover.expenseReimbursementDue > 0 && (
+          <Detail color="#92400e">
+            {t('delivery_reps.van_reports.reimbursement_due', 'مستحق للمندوب (مصروفات من جيبه)')}: {money(handover.expenseReimbursementDue)}
+          </Detail>
+        )}
+        <Detail>
+          {t('delivery_reps.van_reports.expenses', 'المصروفات')}: {money(handover.expenses)}
+        </Detail>
+        <Detail>
+          <span style={{ color: '#b91c1c', fontWeight: 700 }}>
+            {t('delivery_reps.van_reports.shortage', 'العجز')}: {money(handover.shortage)}
+          </span>{' '}
+          •{' '}
+          <span style={{ color: '#15803d', fontWeight: 700 }}>
+            {t('delivery_reps.van_reports.overage', 'الزيادة')}: {money(handover.overage)}
+          </span>{' '}
+          {t('delivery_reps.van_reports.by_settlement_date', '(بتاريخ التسوية)')}
+        </Detail>
+      </div>
+
+      <div style={cardStyle}>
+        <span style={cardTitle}>
+          <MapPinIcon size={15} color="#170e5e" />
+          {t('delivery_reps.van_reports.card_visits', 'أداء الزيارات')}
+        </span>
+        <span style={cardValue}>
+          {visits.total} <span style={{ fontSize: '13px', color: '#64748b' }}>{t('delivery_reps.van_reports.visit_unit', 'زيارة')}</span>
+        </span>
+        <Detail>
+          {t('delivery_reps.van_reports.visit_sale', 'بيع')}: {visits.sale} •{' '}
+          {t('delivery_reps.van_reports.visit_collection', 'تحصيل فقط')}: {visits.collectionOnly} •{' '}
+          {t('delivery_reps.van_reports.visit_negative', 'سلبية')}: {visits.negative}
+        </Detail>
+        <Detail>
+          {t('delivery_reps.van_reports.sale_rate', 'نسبة البيع')}: {ratePct(visits.saleRate)} •{' '}
+          {t('delivery_reps.van_reports.productive_rate', 'النسبة المنتجة')}: {ratePct(visits.productiveRate)}
+        </Detail>
+      </div>
+    </div>
+  );
+}

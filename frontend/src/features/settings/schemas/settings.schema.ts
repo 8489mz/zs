@@ -190,6 +190,7 @@ export const settingsFormSchema = z.object({
   country: z.string().trim().optional().default('EG'),
   currency: z.string().trim().min(2).default('EGP'),
   timezone: z.string().trim().min(2).default('Africa/Cairo'),
+  weekStartDay: z.enum(['saturday', 'sunday', 'monday']).default('saturday'),
   dateFormat: z.enum(['yyyy-MM-dd', 'dd/MM/yyyy']).default('dd/MM/yyyy'),
   timeFormat: z.enum(['24h', '12h']).default('12h'),
   whatsappLinkMode: z.enum(['wa_me', 'web', 'app']).default('wa_me'),

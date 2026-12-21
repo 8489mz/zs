@@ -18,6 +18,7 @@ export const SETTINGS_FIELD_METADATA: Record<
   country: { tab: 'general', label: 'دولة المقر والنشاط' },
   currency: { tab: 'general', label: 'العملة الافتراضية' },
   timezone: { tab: 'general', label: 'المنطقة الزمنية' },
+  weekStartDay: { tab: 'general', label: 'بداية الأسبوع' },
   dateFormat: { tab: 'general', label: 'تنسيق التاريخ' },
   timeFormat: { tab: 'general', label: 'تنسيق الوقت' },
   uiLanguage: { tab: 'general', label: 'لغة النظام' },

@@ -630,6 +630,7 @@
     "test/infra/van-sales-admin-feature-gate.spec.ts",
     "test/van-sales-simulation.spec.ts",
     "test/critical/van-week1-feature-lock.spec.ts",
+    "test/critical/van-reports-v1.spec.ts",
     "test/critical/core-pack6-schema-scale-nginx.spec.ts",
     "test/critical/van-axis1-cash-tax-settlement.spec.ts",
     "test/critical/tenant-guard-tables.spec.ts",

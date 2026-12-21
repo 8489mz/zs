@@ -71,6 +71,7 @@ export function useVisibleNavigationItems({
       customers: t('sidebar.customers', 'العملاء'),
       'delivery-reps': t('sidebar.delivery-reps', 'مناديب التوصيل والدليفري'),
       'van-sales-admin': t('sidebar.van-sales-admin', 'مبيعات وتوزيع الفان'),
+      'van-sales-reports': t('sidebar.van-sales-reports', 'تقارير التوزيع والفان'),
       'tax-dispatcher': t('sidebar.tax-dispatcher', 'الفاتورة الإلكترونية'),
       installments: t('sidebar.installments', 'مبيعات التقسيط'),
       'vat-declaration': t('sidebar.vat-declaration', 'الإقرار الضريبي'),
@@ -380,6 +381,7 @@ export function useVisibleNavigationItems({
           (settings?.deliveryFleetModuleEnabled === true && isWholesaleVanVertical)
         );
         if (item.key === 'van-sales-admin' && (!isVanSalesEnabled || (!hasFeature('deliveryReps') && !isWholesaleVanVertical))) return false;
+        if (item.key === 'van-sales-reports' && (!isVanSalesEnabled || (!hasFeature('deliveryReps') && !isWholesaleVanVertical))) return false;
         if (item.key === 'kds' && (settings?.restaurantModuleEnabled !== true || !hasFeature('restaurant'))) return false;
         if (item.key === 'product-modifiers' && (settings?.restaurantModuleEnabled !== true || !hasFeature('restaurant'))) return false;
         // kds and signage are accessed via /displays portal - hide them as direct sidebar items

@@ -278,6 +278,8 @@ export const PUBLIC_OPERATIONAL_SETTING_KEYS: ReadonlySet<string> = new Set([
   'vanSettlementRequireSupervisorPin',
   'walletNumber',
   'walletProviderName',
+  'weekStartDay',
+  'week_start_day',
   'weeklyPulseEnabled',
   'weightedBarcodeEnabled',
   'weightedBarcodePrefix',

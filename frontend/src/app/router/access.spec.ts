@@ -285,6 +285,39 @@ describe('router access guards', () => {
       useAuthStore.setState({ user: null, tenant: null });
     }
   });
+
+  it('van reports: deliveryRepsAdmin OR reports opens the report, reports alone never opens the van center', () => {
+    const reportsUser: AuthUser = { ...adminUser, id: 'u-reports', username: 'reports', role: 'admin', permissions: ['dashboard', 'reports'] };
+    const supervisorUser: AuthUser = { ...adminUser, id: 'u-sup2', username: 'supervisor2', role: 'admin', permissions: ['dashboard', 'deliveryRepsAdmin'] };
+    const repUser: AuthUser = { ...adminUser, id: 'u-rep2', username: 'rep2', role: 'cashier', permissions: ['dashboard', 'sales', 'deliveryReps'] };
+    const vanTenant = {
+      id: 't-van-reports',
+      name: 'Van Client',
+      activityType: 'wholesale_van',
+      plan_id: 'plan_ultimate',
+      features: ['deliveryReps', 'sales', 'catalog', 'inventory', 'reports'],
+    } as any;
+    const reportsNavItem = { key: 'van-sales-reports', label: 'تقارير التوزيع والفان', to: '/inventory/van-sales/reports' };
+
+    try {
+      useAuthStore.setState({ user: reportsUser, tenant: vanTenant });
+      expect(canAccessPath(reportsUser, '/inventory/van-sales/reports')).toBe(true);
+      expect(canAccessNavigationItem(reportsUser, reportsNavItem)).toBe(true);
+      // The reports key must not widen into the supervisor console.
+      expect(canAccessPath(reportsUser, '/inventory/van-sales')).toBe(false);
+      expect(canAccessPath(reportsUser, '/van-sales/admin')).toBe(false);
+
+      useAuthStore.setState({ user: supervisorUser, tenant: vanTenant });
+      expect(canAccessPath(supervisorUser, '/inventory/van-sales/reports')).toBe(true);
+      expect(canAccessNavigationItem(supervisorUser, reportsNavItem)).toBe(true);
+
+      useAuthStore.setState({ user: repUser, tenant: vanTenant });
+      expect(canAccessPath(repUser, '/inventory/van-sales/reports')).toBe(false);
+      expect(canAccessNavigationItem(repUser, reportsNavItem)).toBe(false);
+    } finally {
+      useAuthStore.setState({ user: null, tenant: null });
+    }
+  });
 });
 
 // INV-IMPORT-FX-RATE-REGISTRATION (I9-E): the R11 search failure —

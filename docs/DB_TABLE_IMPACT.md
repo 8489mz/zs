@@ -9,9 +9,9 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 41 (21) |
-| `customer_ledger` | 1 | 1 (1) | 1 | 8 | 24 (21) |
+| `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 20 | 207 (107) |
+| `sales` | 6 | 32 (20) | 6 | 20 | 211 (110) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 198 (76) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 8 | 70 (36) |
@@ -93,6 +93,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/get-active-trip.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/trip-admin-reads.service.ts` | 1 | select |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-reports/van-reports-query.helper.ts` | 1 | raw-sql |
 | `modules/manager-actions` | `backend/src/modules/manager-actions/manager-actions.service.ts` | 1 | select |
 | `modules/partners` | `backend/src/modules/partners/partners/customer-crud.slice.ts` | 1 | select |
 | `modules/reports` | `backend/src/modules/reports/reports.service.ts` | 3 | select |
@@ -226,6 +227,9 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 2 | select, raw-sql |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/submit-settlement.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/trip-admin-reads.service.ts` | 1 | select |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-reports/van-reports-overview.service.ts` | 1 | raw-sql |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-reports/van-reports-query.helper.ts` | 2 | select |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-reports/van-reports-query2.helper.ts` | 1 | join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-sales/field-sale.ts` | 1 | select |
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-profit-report.service.ts` | 4 | select, join |
 | `modules/inventory` | `backend/src/modules/inventory/services/inventory-replenishment.service.ts` | 1 | join |

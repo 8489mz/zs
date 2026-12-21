@@ -438,6 +438,9 @@ export function buildSettingsUpdatePayload(
     timezone: values.timezone !== undefined
       ? cleanText(values.timezone, 'Africa/Cairo')
       : cleanText(current?.timezone, 'Africa/Cairo'),
+    weekStartDay: ['saturday', 'sunday', 'monday'].includes(values.weekStartDay)
+      ? values.weekStartDay
+      : (['saturday', 'sunday', 'monday'].includes(current?.weekStartDay) ? current?.weekStartDay : 'saturday'),
     dateFormat: values.dateFormat !== undefined
       ? (values.dateFormat === 'yyyy-MM-dd' ? 'yyyy-MM-dd' : 'dd/MM/yyyy')
       : (current?.dateFormat === 'yyyy-MM-dd' ? 'yyyy-MM-dd' : 'dd/MM/yyyy'),

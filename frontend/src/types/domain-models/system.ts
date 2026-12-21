@@ -359,6 +359,7 @@ export interface AppSettings {
   country?: string;
   currency?: string;
   timezone?: string;
+  weekStartDay?: 'saturday' | 'sunday' | 'monday' | string;
   dateFormat?: string;
   timeFormat?: '12h' | '24h' | string;
   whatsappLinkMode?: 'web' | 'app' | 'wa_me' | string;

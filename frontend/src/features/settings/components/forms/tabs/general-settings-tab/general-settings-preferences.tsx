@@ -152,6 +152,20 @@ export function GeneralSettingsPreferences({ t, form, disabled }: GeneralSetting
         </div>
 
         <div className="field">
+          <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px', display: 'block' }}>{t('settings.forms.tabs.general_settings_tab.week_start_day', "بداية الأسبوع")}</label>
+          <CustomSelect
+            value={form.watch('weekStartDay') || 'saturday'}
+            onChange={(val) => form.setValue('weekStartDay', val as 'saturday' | 'sunday' | 'monday', { shouldDirty: true, shouldValidate: true })}
+            options={[
+              { value: 'saturday', label: t('settings.forms.tabs.general_settings_tab.week_start_saturday', "السبت") },
+              { value: 'sunday', label: t('settings.forms.tabs.general_settings_tab.week_start_sunday', "الأحد") },
+              { value: 'monday', label: t('settings.forms.tabs.general_settings_tab.week_start_monday', "الاثنين") },
+            ]}
+            disabled={disabled}
+          />
+        </div>
+
+        <div className="field">
           <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px', display: 'block' }}>{t('settings.forms.tabs.general_settings_tab.s80', "صيغة التاريخ")}</label>
           <CustomSelect
             value={form.watch('dateFormat') || 'dd/MM/yyyy'}

@@ -403,7 +403,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'reports-group',
           label: 'تقارير التوزيع والأسطول',
-          itemKeys: ['reports-overview', 'reports-sales', 'reports-purchases', 'reports-inventory', 'reports-treasury', 'reports-balances', 'reports-employees'],
+          itemKeys: ['van-sales-reports', 'reports-overview', 'reports-sales', 'reports-purchases', 'reports-inventory', 'reports-treasury', 'reports-balances', 'reports-employees'],
           iconKey: 'reports',
         },
         ...(isPlatformAdminUser ? [{
@@ -549,8 +549,8 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         itemKeys: isWholesaleVanVertical
           ? ['sales', 'returns', ...(settings?.deliveryRepsModuleEnabled ? ['delivery-reps'] : []), 'customers', 'quotations']
           : isEnterpriseCommerceActive
-          ? ['sales', 'quotations', 'returns', ...(settings?.installmentsModuleEnabled ? ['installments'] : []), 'customers', 'delivery-reps', 'van-sales-admin', 'tax-dispatcher']
-          : ['sales', 'returns', ...(settings?.installmentsModuleEnabled ? ['installments'] : []), 'customers', 'delivery-reps', 'van-sales-admin', 'tax-dispatcher'],
+          ? ['sales', 'quotations', 'returns', ...(settings?.installmentsModuleEnabled ? ['installments'] : []), 'customers', 'delivery-reps', 'van-sales-admin', 'van-sales-reports', 'tax-dispatcher']
+          : ['sales', 'returns', ...(settings?.installmentsModuleEnabled ? ['installments'] : []), 'customers', 'delivery-reps', 'van-sales-admin', 'van-sales-reports', 'tax-dispatcher'],
         iconKey: 'sales',
       }] : []),
       ...((settings?.purchasesModuleEnabled !== false && hasPurchases) ? [{
@@ -604,7 +604,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         itemKeys: ['manufacturing-work-orders', 'manufacturing-boms', 'manufacturing-components', 'manufacturing-work-centers', 'manufacturing-settings'],
         iconKey: 'manufacturing',
       }] : []),
-      { key: 'reports-group', label: t('sidebar.reports-group', 'التقارير والتحليلات'), itemKeys: ['reports-overview', 'reports-sales', 'reports-purchases', 'reports-inventory', 'reports-treasury', 'reports-balances', 'reports-employees'], iconKey: 'reports' },
+      { key: 'reports-group', label: t('sidebar.reports-group', 'التقارير والتحليلات'), itemKeys: ['reports-overview', 'reports-sales', 'reports-purchases', 'reports-inventory', 'reports-treasury', 'reports-balances', 'reports-employees', 'van-sales-reports'], iconKey: 'reports' },
       ...(isPlatformAdminUser ? [{
         key: 'saas-group',
         label: 'إدارة المنصة والساس',

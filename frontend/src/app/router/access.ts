@@ -55,6 +55,13 @@ export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   '/van-sales/management': 'deliveryRepsAdmin',
   'inventory/van-sales': 'deliveryRepsAdmin',
   '/inventory/van-sales': 'deliveryRepsAdmin',
+  // Van reports V1: the read-only distribution report is the ONE
+  // van-center surface a 'reports' holder may open. It must not
+  // widen into the supervisor console above — every other van path
+  // stays deliveryRepsAdmin-only.
+  'van-sales-reports': ['deliveryRepsAdmin', 'reports'],
+  'inventory/van-sales/reports': ['deliveryRepsAdmin', 'reports'],
+  '/inventory/van-sales/reports': ['deliveryRepsAdmin', 'reports'],
   purchases: 'purchases',
   '/purchases': 'purchases',
   'purchases-orders': 'purchases',
@@ -469,6 +476,9 @@ export const routeFeatureMap: Record<string, string | null> = {
   'van-sales-admin': 'deliveryReps',
   '/van-sales/admin': 'deliveryReps',
   '/inventory/van-sales': 'deliveryReps',
+  'van-sales-reports': 'deliveryReps',
+  'inventory/van-sales/reports': 'deliveryReps',
+  '/inventory/van-sales/reports': 'deliveryReps',
 
   // Tax & Reference
   'tax-dispatcher': 'taxIntegration',

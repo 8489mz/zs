@@ -17,9 +17,9 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-TENANT-WIPE-ASSERT-CLOSURE';
+export const GUARD_TAIL_INV = 'INV-VAN-REPORTS-V1-NUMBERS';
 
-export const PINNED_BACKEND_TOTAL = 699;
+export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;
 export const PINNED_POSTING_EXTERNAL = 86;
 export const PINNED_FOUNDATION_EXTERNAL = 20;

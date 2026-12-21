@@ -385,7 +385,9 @@ const PINNED_BACKEND_EDGES: Record<string, number> = {
   'contracting->accounting': 21,
   'delivery-reps->accounting': 66,
   'delivery-reps->cash-drawer': 6,
-  'delivery-reps->reports': 1,
+  // Van reports V1 (2026-12-21): 1 -> 2 — one consolidated re-export of
+  // dateKey/resolveTenantDayRange for tenant-timezone period presets.
+  'delivery-reps->reports': 2,
   'delivery-reps->sales': 12,
   'delivery-reps->settings': 2,
   'hr->accounting': 29,

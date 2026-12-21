@@ -154,6 +154,7 @@ export interface AppSettings {
   currency?: string;
   timezone?: string;
   dateFormat?: string;
+  weekStartDay?: 'saturday' | 'sunday' | 'monday' | string;
   timeFormat?: '12h' | '24h' | string;
   defaultBranchIssueMode?: 'final_issue' | 'transfer_to_branch_stock';
   hrSalesCommissionType?: 'none' | 'percentage' | 'target_bonus' | string;

@@ -143,6 +143,21 @@ export class SettingsSave {
       }
       normalizedPayload.timezone = tz;
     }
+    // Van reports V1: week_start_day drives the current_week preset.
+    // Only saturday/sunday/monday are storable; anything else is
+    // refused loudly instead of silently defaulting at read time.
+    // Both spellings are accepted and normalized to the stored key.
+    for (const key of ['week_start_day', 'weekStartDay']) {
+      if (!(key in normalizedPayload)) continue;
+      const raw = normalizedPayload[key];
+      if (raw === null || raw === undefined || raw === '') continue;
+      const candidate = String(raw).trim().toLowerCase();
+      if (!['saturday', 'sunday', 'monday'].includes(candidate)) {
+        throw new AppError('بداية الأسبوع يجب أن تكون السبت أو الأحد أو الاثنين', 'INVALID_WEEK_START_DAY', 400);
+      }
+      normalizedPayload.week_start_day = candidate;
+      if (key !== 'week_start_day') delete normalizedPayload[key];
+    }
 
     // INV-VAN-REP-DISCOUNT-CAP-RANGE: the tenant rep discount cap is a
     // percent, 0–100. A stored 100 lets a rep discount 100% (free

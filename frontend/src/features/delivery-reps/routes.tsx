@@ -7,6 +7,7 @@ const DeliveryDriverMobilePage = lazy(() =>
 );
 const VanSalesMobilePage = lazy(() => import('./pages/VanSalesMobilePage'));
 const VanSalesAdminManagementPage = lazy(() => import('./pages/VanSalesAdminManagementPage'));
+const VanReportsPage = lazy(() => import('./pages/van-reports/VanReportsPage'));
 
 export const deliveryRepsRoutes: FeatureRouteModule = {
   routes: [
@@ -38,6 +39,10 @@ export const deliveryRepsRoutes: FeatureRouteModule = {
       path: 'inventory/van-sales',
       element: <VanSalesAdminManagementPage />,
     },
+    {
+      path: 'inventory/van-sales/reports',
+      element: <VanReportsPage />,
+    },
   ],
   navigation: [
     {
@@ -49,6 +54,12 @@ export const deliveryRepsRoutes: FeatureRouteModule = {
     { key: 'driver-mobile', label: 'شاشة المندوب', to: '/driver-mobile' },
     { key: 'van-sales-mobile', label: 'البيع الميداني (موبايل)', to: '/van-sales/mobile' },
     { key: 'van-sales-admin', label: 'سيارات التوزيع (الفان)', to: '/inventory/van-sales' },
+    {
+      key: 'van-sales-reports',
+      label: 'تقارير التوزيع والفان',
+      to: '/inventory/van-sales/reports',
+      keywords: ['تقارير الفان', 'تقارير التوزيع', 'تقارير المناديب', 'عجز المناديب', 'تسوية المناديب'],
+    },
   ]
 };
 
