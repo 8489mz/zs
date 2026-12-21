@@ -372,6 +372,7 @@ async function seedBomSetup(db: Kysely<Database>): Promise<void> {
   await anyDb
     .insertInto('manufacturing_bom_lines')
     .values({
+      tenant_id: TENANT,
       bom_id: 1,
       component_product_id: 102,
       quantity: 1,
