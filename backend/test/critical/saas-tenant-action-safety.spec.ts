@@ -9,7 +9,6 @@ import { freshPGlite } from '../helpers/pglite-clone';
 import type { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 import { SaasAdminLifecycle } from '../../src/modules/saas-admin/saas-admin/saas-admin-lifecycle';
 import { SettingsDemoDataTenant } from '../../src/modules/settings/services/demo-data/settings-demo-data-tenant';
-import { up } from '../../src/database/migrations/2040000000373_tenant_archive_retention';
 
 /* INV-SAAS-TENANT-ACTION-SAFETY */
 const AUTH: AuthContext = {
@@ -30,17 +29,12 @@ async function main(): Promise<void> {
       CREATE TABLE tenants (id TEXT PRIMARY KEY, slug TEXT, business_name TEXT, status TEXT, updated_at TIMESTAMPTZ DEFAULT now());
       CREATE TABLE sessions (id TEXT PRIMARY KEY, tenant_id TEXT, user_id BIGINT);
       CREATE TABLE users (id BIGINT PRIMARY KEY, username TEXT, account_id TEXT, tenant_id TEXT, created_at TIMESTAMPTZ DEFAULT now());
+      CREATE TABLE settings (tenant_id TEXT, account_id TEXT, key TEXT, value TEXT, UNIQUE(tenant_id, key));
       CREATE TABLE sales (id BIGINT PRIMARY KEY, tenant_id TEXT);
       CREATE TABLE journal_entries (id BIGINT PRIMARY KEY, tenant_id TEXT);
       INSERT INTO tenants VALUES ('t-active','active-shop','Active','active',now()), ('t-trial','trial-shop','Trial','trial',now());
       INSERT INTO users VALUES (1,'owner','t-active:main','t-active',now()), (2,'owner2','t-trial:main','t-trial',now());
     `);
-    await up(db as never);
-    const cols = await sql<{ column_name: string }>`
-      SELECT column_name FROM information_schema.columns
-      WHERE table_name='tenants' AND column_name LIKE 'archive%'
-    `.execute(db);
-    assert.equal(cols.rows.length, 3, '0373 archive columns');
 
     const tenantSvc = new SettingsDemoDataTenant(db as never, { log: async () => undefined } as never, {
       assertSuperAdminAndPassword: async () => undefined,
@@ -95,6 +89,16 @@ async function main(): Promise<void> {
       () => lifecycle.deleteTenant('t-trial', 'x', AUTH),
       /الأرشفة|مهلة الاسترجاع/,
       'purge blocked before archive retention expires',
+    );
+    await sql`
+      INSERT INTO settings VALUES ('t-trial','t-trial:main','tenantArchiveRetention',
+        ${JSON.stringify({ archivedAt: new Date().toISOString(), purgeAfter: new Date(Date.now() + 86400000).toISOString(), backupFile: 'x.zsbak' })})
+    `.execute(db);
+    await sql`UPDATE tenants SET status='suspended' WHERE id='t-trial'`.execute(db);
+    await assert.rejects(
+      () => lifecycle.deleteTenant('t-trial', 'x', AUTH),
+      /الأرشفة|مهلة الاسترجاع/,
+      'purge blocked while retention record is in the future',
     );
 
     const controller = readFileSync(

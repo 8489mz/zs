@@ -195,17 +195,24 @@ async function main() {
     const subscriptions = await saasAdmin.get(`/api/saas-admin/tenants/${tenantId}/subscriptions`);
     assert.ok(subscriptions.subscriptions.length > 0, 'Subscriptions should have records');
 
-    // 13. Delete Tenant (isolated cleanup)
-    console.log('Deleting isolated tenant...');
-    const deleteRes = await saasAdmin.post(`/api/saas-admin/tenants/${tenantId}/delete`, { superAdminPassword });
-    assert.ok(deleteRes.ok, 'Delete tenant should succeed');
+    // 13. Archive Tenant (INV-SAAS-TENANT-ACTION-SAFETY): the delete
+    // route archives with 30-day retention, never hard-deletes.
+    console.log('Archiving isolated tenant...');
+    const noSlugRes = await saasAdmin.post(`/api/saas-admin/tenants/${tenantId}/delete`, { superAdminPassword }, 400);
+    assert.ok(noSlugRes, 'Archive without slug confirmation must be refused with 400');
+    const deleteRes = await saasAdmin.post(`/api/saas-admin/tenants/${tenantId}/delete`, {
+      superAdminPassword,
+      slugConfirmation: tenantSlug,
+    });
+    assert.ok(deleteRes.ok, 'Archive tenant should succeed');
+    assert.ok(deleteRes.purgeAfter, 'Archive must return the retention purge-after date');
     deleted = true;
 
     // Ensure owner login fails now
     console.log('Verifying deleted tenant access...');
     try {
       await newTenantOwner.login(ownerUsername, ownerPassword);
-      assert.fail('Should not be able to login to a deleted tenant');
+      assert.fail('Should not be able to login to an archived tenant');
     } catch (e: any) {
       assert.ok(e.message.includes('401') || e.message.includes('Login failed'), 'Login should fail');
     }
@@ -214,7 +221,10 @@ async function main() {
   } finally {
     if (!deleted) {
       try {
-        await saasAdmin.post(`/api/saas-admin/tenants/${tenantId}/delete`, { superAdminPassword });
+        await saasAdmin.post(`/api/saas-admin/tenants/${tenantId}/delete`, {
+          superAdminPassword,
+          slugConfirmation: tenantSlug,
+        });
       } catch (cleanupError) {
         console.error('Could not remove the temporary SaaS tenant after test failure:', cleanupError);
       }

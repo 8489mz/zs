@@ -133,7 +133,7 @@ export class SaasAdminTransfer {
       source: 'cloud:saas-admin:export',
       allocateOfflineBlock: false,
     });
-    const day = new Date().toISOString().slice(0, 10);
+    const day = Date.now();
     await this.audit
       .log('تصدير نسخة احتياطية لمشترك', `تم تصدير حزمة ${tenant.slug} (${tenant.id}) بواسطة السوبر أدمن`, auth, {
         targetTenantId: tenant.id,

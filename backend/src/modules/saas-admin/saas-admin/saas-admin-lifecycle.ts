@@ -119,8 +119,23 @@ export class SaasAdminLifecycle {
       updateData.trial_ends_at = trialEndsAt;
     }
 
+    const hasSettings = await sql<{ table_name: string }>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name = 'settings'
+    `
+      .execute(this.db)
+      .then((r) => r.rows.length === 1)
+      .catch(() => false);
     await this.db.transaction().execute(async (trx) => {
       await trx.updateTable('tenants').set(updateData).where('id', '=', tenant.id).execute();
+      if (hasSettings) {
+        // Reactivation cancels any archive retention record.
+        await trx
+          .deleteFrom('settings')
+          .where('tenant_id', '=', tenant.id)
+          .where('key', '=', 'tenantArchiveRetention')
+          .execute();
+      }
 
       if (body.planId) {
         const plan = await trx.selectFrom('saas_plans').selectAll().where('id', '=', body.planId).executeTakeFirst();
@@ -399,17 +414,29 @@ export class SaasAdminLifecycle {
     const snapshot = await writeTenantSnapshot(this.db, tenant, 'before-archive');
     const now = new Date();
     const purgeAfter = this.addDays(now, 30);
+    const archiveRecord = JSON.stringify({
+      archivedAt: now.toISOString(),
+      purgeAfter: purgeAfter.toISOString(),
+      backupFile: snapshot.fileName,
+    });
     await this.db.transaction().execute(async (trx) => {
       await trx
         .updateTable('tenants')
-        .set({
-          status: 'suspended',
-          archived_at: now,
-          archive_purge_after: purgeAfter,
-          archive_backup_file: snapshot.fileName,
-          updated_at: now,
-        } as any)
+        .set({ status: 'suspended', updated_at: now })
         .where('id', '=', tenant.id)
+        .execute();
+      // Retention record lives in the existing settings table (no new
+      // migration): purge refuses until purgeAfter, and reactivation
+      // deletes the record so an active tenant can never be purged.
+      await trx
+        .insertInto('settings')
+        .values({
+          tenant_id: tenant.id,
+          account_id: `${tenant.id}:main`,
+          key: 'tenantArchiveRetention',
+          value: archiveRecord,
+        })
+        .onConflict((oc) => oc.columns(['tenant_id', 'key']).doUpdateSet({ value: archiveRecord }))
         .execute();
       await trx.deleteFrom('sessions').where('tenant_id', '=', tenant.id).execute();
     });
@@ -449,19 +476,36 @@ export class SaasAdminLifecycle {
     }
 
     // INV-SAAS-TENANT-ACTION-SAFETY: production purge is only the
-    // post-retention step. Old disposable test schemas without the
-    // archive columns keep exercising the purge engine directly.
-    const archiveCols = await sql<{ column_name: string }>`
-      SELECT column_name FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = 'tenants'
-        AND column_name IN ('archived_at', 'archive_purge_after')
+    // post-retention step. The archive record lives in the existing
+    // settings table; disposable test schemas without settings keep
+    // exercising the purge engine directly.
+    const settingsTable = await sql<{ table_name: string }>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name = 'settings'
     `
       .execute(this.db)
-      .catch(() => ({ rows: [] as Array<{ column_name: string }> }));
-    if (archiveCols.rows.length === 2) {
-      const archivedAt = (tenant as any).archived_at ? new Date((tenant as any).archived_at) : null;
-      const purgeAfter = (tenant as any).archive_purge_after ? new Date((tenant as any).archive_purge_after) : null;
-      if (!archivedAt || !purgeAfter || purgeAfter.getTime() > Date.now()) {
+      .catch(() => ({ rows: [] as Array<{ table_name: string }> }));
+    if (settingsTable.rows.length === 1) {
+      const record = await this.db
+        .selectFrom('settings')
+        .select(['value'])
+        .where('tenant_id', '=', tenant.id)
+        .where('key', '=', 'tenantArchiveRetention')
+        .executeTakeFirst()
+        .catch(() => undefined);
+      let purgeAfter: Date | null = null;
+      if (record?.value) {
+        try {
+          const parsed: unknown = JSON.parse(record.value);
+          if (parsed && typeof parsed === 'object' && 'purgeAfter' in parsed) {
+            const raw = (parsed as { purgeAfter: unknown }).purgeAfter;
+            if (typeof raw === 'string') purgeAfter = new Date(raw);
+          }
+        } catch {
+          purgeAfter = null;
+        }
+      }
+      if (tenant.status !== 'suspended' || !purgeAfter || purgeAfter.getTime() > Date.now()) {
         throw new BadRequestException('الحذف النهائي ممنوع قبل أرشفة النسخة وانتهاء مهلة الاسترجاع (30 يوماً).');
       }
     }
