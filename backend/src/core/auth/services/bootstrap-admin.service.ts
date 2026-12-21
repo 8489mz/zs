@@ -7,6 +7,7 @@ import { createPasswordRecord, verifyPassword } from '../utils/password-hasher';
 import { assertStrongPassword } from '../utils/password-policy';
 import { resolveTenantContext } from '../utils/tenant-context';
 import { getPlatformTenantIds } from '../utils/tenant-boundary';
+import { runWithoutTenantScope } from '../../tenant/tenant-scope.storage';
 
 import { SUPER_ADMIN_PERMISSIONS } from '../constants/super-admin-permissions';
 
@@ -50,10 +51,12 @@ export class BootstrapAdminService implements OnApplicationBootstrap {
     permissions: string[];
   }): Promise<void> {
     const scope = resolveTenantContext(this.configService);
+    const platformTenantIdForCheck = String(this.configService.get<string>('PLATFORM_TENANT_ID') || 'zs').trim();
     const existing = await this.db
       .selectFrom('users')
       .select('id')
       .where('username', '=', input.username)
+      .where('tenant_id', '=', input.role === 'super_admin' ? platformTenantIdForCheck : scope.tenantId)
       .limit(1)
       .executeTakeFirst();
 
@@ -198,6 +201,7 @@ export class BootstrapAdminService implements OnApplicationBootstrap {
               .updateTable('users')
               .set({ must_change_password: true })
               .where('id', '=', userZs.id)
+              .where('tenant_id', '=', targetTenantId)
               .execute()
               .catch(() => undefined);
           }
@@ -213,6 +217,7 @@ export class BootstrapAdminService implements OnApplicationBootstrap {
             locked_until: null,
           })
           .where('id', '=', userZs.id)
+          .where('tenant_id', '=', targetTenantId)
           .execute()
           .catch(() => undefined);
       }
@@ -253,7 +258,11 @@ export class BootstrapAdminService implements OnApplicationBootstrap {
       return;
     }
 
-    const existingUser = await this.db.selectFrom('users').select('id').limit(1).executeTakeFirst();
+    // Pre-tenant existence probe over ALL tenants: legitimately cross-tenant
+    // bootstrap work, wrapped explicitly (never a single-tenant shortcut).
+    const existingUser = await runWithoutTenantScope('bootstrap:check-initialized', () =>
+      this.db.selectFrom('users').select('id').limit(1).executeTakeFirst(),
+    );
 
     if (existingUser) {
       this.logger.log('Bootstrap admin seeding is skipped because the system is already initialized');

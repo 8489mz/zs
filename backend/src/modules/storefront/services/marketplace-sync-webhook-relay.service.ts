@@ -161,6 +161,7 @@ export class MarketplaceSyncWebhookRelayService {
             .selectFrom('marketplace_webhook_events')
             .selectAll()
             .where('id', '=', candidate.id)
+            .where('tenant_id', '=', scope.tenantId)
             .forUpdate()
             .executeTakeFirst();
           if (!row || row.status !== 'pending' || row.tenant_id !== scope.tenantId) {
@@ -187,6 +188,7 @@ export class MarketplaceSyncWebhookRelayService {
               .updateTable('marketplace_webhook_events')
               .set({ status: 'rejected' })
               .where('id', '=', row.id)
+              .where('tenant_id', '=', scope.tenantId)
               .execute();
             return { outcome: 'rejected' as const };
           }
@@ -212,6 +214,7 @@ export class MarketplaceSyncWebhookRelayService {
             .updateTable('marketplace_webhook_events')
             .set({ status: 'processed', processed_at: new Date() })
             .where('id', '=', row.id)
+            .where('tenant_id', '=', scope.tenantId)
             .execute();
           return { outcome: 'processed' as const, actionTaken: handled.actionTaken };
         });

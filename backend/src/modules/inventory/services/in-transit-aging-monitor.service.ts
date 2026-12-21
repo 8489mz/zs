@@ -9,6 +9,7 @@ import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings
 import { roundMoneyToTwoDecimals } from '../../../common/utils/financial-integrity';
 import { WhatsAppAlertPort } from '../../../common/utils/whatsapp-alert.port';
 import { evaluateTransferAging } from '../engines/shrinkage-reconciliation.engine';
+import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 
 export interface InTransitCustodyItem {
   transferId: string;
@@ -76,13 +77,16 @@ export class InTransitAgingMonitorService implements OnApplicationBootstrap, OnM
     this.isRunning = true;
     let totalAlerted = 0;
     try {
-      const tenants = await this.db
-        .selectFrom('stock_transfers')
-        .select('tenant_id')
-        .distinct()
-        .where('status', '=', 'sent')
-        .where('in_transit_alerted_at', 'is', null)
-        .execute();
+      // All-tenant fetch only; per-tenant checks stay tenant_id-bound.
+      const tenants = await runWithoutTenantScope('cron:in-transit-aging:tenants', () =>
+        this.db
+          .selectFrom('stock_transfers')
+          .select('tenant_id')
+          .distinct()
+          .where('status', '=', 'sent')
+          .where('in_transit_alerted_at', 'is', null)
+          .execute(),
+      );
 
       for (const row of tenants) {
         if (!row.tenant_id) continue;

@@ -4,6 +4,7 @@ import { Kysely } from 'kysely';
 import { Database } from '../../../database/database.types';
 import { ReorderingRulesService } from './reordering-rules.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 
 @Injectable()
 export class ReorderingSchedulerService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -64,12 +65,10 @@ export class ReorderingSchedulerService implements OnApplicationBootstrap, OnMod
 
     try {
       // Find all distinct tenants that have active reordering rules
-      const activeTenants = await this.db
-        .selectFrom('reordering_rules')
-        .select('tenant_id')
-        .distinct()
-        .where('is_active', '=', true)
-        .execute();
+      // All-tenant fetch only; per-tenant evaluation stays tenant_id-bound.
+      const activeTenants = await runWithoutTenantScope('cron:reordering:active-tenants', () =>
+        this.db.selectFrom('reordering_rules').select('tenant_id').distinct().where('is_active', '=', true).execute(),
+      );
 
       if (!activeTenants || activeTenants.length === 0) {
         return;

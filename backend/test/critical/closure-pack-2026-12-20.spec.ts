@@ -80,7 +80,7 @@ async function main(): Promise<void> {
   // 1a. tenant-guard: default stays 'warn'; assert mode refuses unscoped
   // tenant tables (including tenant_document_sequences from 0371), passes
   // tenant-scoped queries and explicit runWithoutTenantScope bypasses.
-  assert.equal(resolveTenantGuardMode(undefined), 'warn');
+  assert.equal(resolveTenantGuardMode(''), 'warn'); // unset/blank env stays warn (env-independent under assert gate)
   assert.equal(resolveTenantGuardMode('assert'), 'assert');
   assert.equal(resolveTenantGuardMode('garbage'), 'warn');
   const assertPlugin = new TenantGuardKyselyPlugin('assert');

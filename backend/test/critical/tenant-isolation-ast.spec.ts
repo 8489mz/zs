@@ -291,7 +291,7 @@ const CONTROLLER_ALLOWLIST_CAP = 23;
 /** Shrink-only ratchet: exact counts per `file:rule`. */
 const BASELINE: Record<string, number> = {
   'src/core/audit/audit.service.ts:unscoped': 1,
-  'src/core/auth/services/bootstrap-admin.service.ts:unscoped': 4,
+  'src/core/auth/services/bootstrap-admin.service.ts:unscoped': 1,
   'src/core/auth/services/session.service.ts:join3': 1,
   'src/core/auth/services/session.service.ts:unscoped': 2,
   'src/core/health/db-maintenance.service.ts:unscoped': 3,
@@ -458,7 +458,6 @@ const BASELINE: Record<string, number> = {
   'src/modules/settings/settings/settings-locations-admin.ts:unscoped': 14,
   'src/modules/settings/settings/settings-reads.ts:unscoped': 1,
   'src/modules/settings/settings/settings-save.ts:unscoped': 3,
-  'src/modules/storefront/services/marketplace-sync-webhook-relay.service.ts:unscoped': 3,
   'src/modules/storefront/services/marketplace-sync-webhooks-receive.service.ts:unscoped': 1,
   'src/modules/storefront/storefront-media.service.ts:unscoped': 1,
   'src/modules/storefront/storefront-payment-webhooks.service.ts:unscoped': 1,

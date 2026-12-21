@@ -148,6 +148,18 @@ jobs:
           npm run lint
           npm run format:check
         working-directory: backend
+      # Prompt 2 permanent gate: TenantGuard readiness under assert mode.
+      # The full test:critical + test:auth + closure sweep under assert
+      # runs in ci-full (sharded); this fast step proves the guard itself,
+      # the table census, and the closure live paths on every backend push.
+      - name: TenantGuard assert readiness
+        env:
+          TENANT_GUARD_MODE: assert
+        run: |
+          npx ts-node --transpile-only test/critical/tenant-guard-tables.spec.ts
+          npx ts-node --transpile-only test/critical/tenant-guard-assert.spec.ts
+          npx ts-node --transpile-only test/critical/closure-pack-2026-12-20.spec.ts
+        working-directory: backend
       # No architecture-guard spec here: it runs in ci-full's backend
       # spec shards (critical-specs.json), so running it in the fast
       # stage too was pure duplication.

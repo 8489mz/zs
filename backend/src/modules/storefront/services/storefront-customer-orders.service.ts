@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { Kysely, sql, type Transaction, type Selectable } from 'kysely';
 import { Database } from '../../../database/database.types';
+import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 import { CreateOnlineOrderDto } from '../dto/create-online-order.dto';
 import { CustomerOrderRefDto } from '../dto/customer-order-lookup.dto';
 import { resolveOrderLinePrice, formatVariantLineName } from '../engines/online-order-pricing.engine';
@@ -663,7 +664,10 @@ export class StorefrontCustomerOrdersService {
     const onlineTimeout = options?.onlineTimeoutMs ?? DEFAULT_ONLINE_PAYMENT_TIMEOUT_MS;
     const cutoffDate = new Date(now.getTime() - onlineTimeout);
 
-    const candidates = await this.db
+    // All-tenant candidate fetch (scheduler sweep) is wrapped; a
+    // tenant-scoped reap stays tenant_id-bound and unwrapped. Per-order
+    // processing below is tenant_id-bound either way.
+    const candidateQuery = this.db
       .selectFrom('online_orders')
       .select([
         'id',
@@ -696,8 +700,10 @@ export class StorefrontCustomerOrdersService {
       // the selector must do the same, or NULL-timestamp rows can never be reaped.
       .where(sql<boolean>`COALESCE(stock_reserved_at, created_at) < ${cutoffDate}`)
       .orderBy(sql`COALESCE(stock_reserved_at, created_at)`, 'asc')
-      .limit(batchLimit)
-      .execute();
+      .limit(batchLimit);
+    const candidates = options?.tenantId
+      ? await candidateQuery.execute()
+      : await runWithoutTenantScope('cron:storefront-reservation:expired-candidates', () => candidateQuery.execute());
 
     const reapedOrderNumbers: string[] = [];
     const scannedCount = candidates.length;

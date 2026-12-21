@@ -314,6 +314,9 @@ jobs:
       E2E_PASSWORD: OwnerBootstrap2026!
       MAIL_DELIVERY_MODE: console
       PUBLIC_TRIAL_DEBUG_CREDENTIALS: 'false'
+      # Prompt 2 final gate: full critical+auth+closure sweep under
+      # TenantGuard assert (zero violations). Production flip is separate.
+      TENANT_GUARD_MODE: assert
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

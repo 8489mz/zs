@@ -159,7 +159,7 @@ function selectNode(table: string, withPredicate: boolean): never {
   } as never;
 }
 
-assert.equal(resolveTenantGuardMode(undefined), 'warn', 'warn stays the default mode');
+assert.equal(resolveTenantGuardMode(''), 'warn', 'warn stays the default mode (blank env, assert-gate safe)');
 const assertPlugin = new TenantGuardKyselyPlugin('assert');
 for (const table of ['sale_items', 'suppliers']) {
   assert.deepEqual(

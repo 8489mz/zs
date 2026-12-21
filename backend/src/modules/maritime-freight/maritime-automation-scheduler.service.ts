@@ -7,6 +7,7 @@ import { MaritimeFreightService } from './maritime-freight.service';
 import { MaritimeMailService } from './maritime-mail.service';
 import { WhatsAppGatewayService } from '../settings/services/whatsapp-gateway.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 
 @Injectable()
 export class MaritimeAutomationSchedulerService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -78,11 +79,14 @@ export class MaritimeAutomationSchedulerService implements OnApplicationBootstra
 
     try {
       // Find tenants that have configured maritime mail settings
-      const settingsRows = await this.db
-        .selectFrom('settings')
-        .select(['tenant_id', 'value'])
-        .where('key', '=', 'maritime_mail_config')
-        .execute();
+      // All-tenant fetch only; per-tenant sync stays tenant_id-bound.
+      const settingsRows = await runWithoutTenantScope('cron:maritime-automation:mail-settings', () =>
+        this.db
+          .selectFrom('settings')
+          .select(['tenant_id', 'value'])
+          .where('key', '=', 'maritime_mail_config')
+          .execute(),
+      );
 
       for (const row of settingsRows) {
         if (!row.value || !row.tenant_id) continue;
@@ -112,13 +116,15 @@ export class MaritimeAutomationSchedulerService implements OnApplicationBootstra
       }
 
       // Also process open RFQs for any tenant that has active bidding sessions
-      const openRfqTenants = await this.db
-        .selectFrom('maritime_rfqs')
-        .select('tenant_id')
-        .distinct()
-        .where('status', 'in', ['sent', 'bids_received'])
-        .where('auto_awarded', '=', false)
-        .execute();
+      const openRfqTenants = await runWithoutTenantScope('cron:maritime-automation:open-rfq-tenants', () =>
+        this.db
+          .selectFrom('maritime_rfqs')
+          .select('tenant_id')
+          .distinct()
+          .where('status', 'in', ['sent', 'bids_received'])
+          .where('auto_awarded', '=', false)
+          .execute(),
+      );
 
       for (const t of openRfqTenants) {
         if (!t.tenant_id) continue;
@@ -157,12 +163,15 @@ export class MaritimeAutomationSchedulerService implements OnApplicationBootstra
       today.setHours(0, 0, 0, 0);
 
       // Find active containers that have not been returned yet
-      const activeContainers = await this.db
-        .selectFrom('maritime_containers')
-        .selectAll()
-        .where('empty_returned_at', 'is', null)
-        .where('return_deadline', 'is not', null)
-        .execute();
+      // All-tenant fetch only; per-container updates stay tenant_id-bound.
+      const activeContainers = await runWithoutTenantScope('cron:maritime-automation:demurrage-containers', () =>
+        this.db
+          .selectFrom('maritime_containers')
+          .selectAll()
+          .where('empty_returned_at', 'is', null)
+          .where('return_deadline', 'is not', null)
+          .execute(),
+      );
 
       for (const c of activeContainers) {
         if (!c.return_deadline) continue;

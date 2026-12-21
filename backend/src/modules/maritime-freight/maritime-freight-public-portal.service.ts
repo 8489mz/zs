@@ -2,6 +2,7 @@ import { NotFoundException, BadRequestException, Injectable } from '@nestjs/comm
 import { sql, type Kysely } from '../../database/kysely';
 import { type Database } from '../../database/database.types';
 import { DCSA_STANDARD_MILESTONES } from './maritime-freight.types';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 
 /**
  * MaritimeFreightPublicPortalService — slice S9 of the maritime-freight split.
@@ -50,11 +51,11 @@ export class MaritimeFreightPublicPortalService {
 
     // The random tracking token is the capability credential. Business references
     // are guessable and must never be accepted on this public route.
-    const job = await this.db
-      .selectFrom('maritime_jobs')
-      .selectAll()
-      .where('tracking_token', '=', cleanToken)
-      .executeTakeFirst();
+    // Pre-tenant capability-token lookup: the tenant is derived FROM
+    // this row, so the lookup itself is legitimately cross-tenant.
+    const job = await runWithoutTenantScope('public-portal:tracking-token-lookup', () =>
+      this.db.selectFrom('maritime_jobs').selectAll().where('tracking_token', '=', cleanToken).executeTakeFirst(),
+    );
 
     if (!job) {
       throw new NotFoundException('الشحنة المطلوبة غير موجودة أو انتهت صلاحية الرابط');
@@ -171,7 +172,15 @@ export class MaritimeFreightPublicPortalService {
   }
 
   async getPublicRfqForQuote(rfqId: string, token: string, carrierCode?: string) {
-    const rfq = await this.db.selectFrom('maritime_rfqs').selectAll().where('id', '=', rfqId).executeTakeFirst();
+    // Pre-tenant magic-link lookup, bound by id + secret token in SQL.
+    const rfq = await runWithoutTenantScope('public-portal:rfq-token-lookup', () =>
+      this.db
+        .selectFrom('maritime_rfqs')
+        .selectAll()
+        .where('id', '=', rfqId)
+        .where('public_quote_token', '=', String(token || '').trim())
+        .executeTakeFirst(),
+    );
 
     this.assertValidPublicQuoteToken(rfq, token);
 
@@ -240,7 +249,14 @@ export class MaritimeFreightPublicPortalService {
   }
 
   async submitPublicCarrierBid(rfqId: string, dto: any) {
-    const rfq = await this.db.selectFrom('maritime_rfqs').selectAll().where('id', '=', rfqId).executeTakeFirst();
+    const rfq = await runWithoutTenantScope('public-portal:rfq-token-lookup', () =>
+      this.db
+        .selectFrom('maritime_rfqs')
+        .selectAll()
+        .where('id', '=', rfqId)
+        .where('public_quote_token', '=', String(dto?.token || '').trim())
+        .executeTakeFirst(),
+    );
 
     this.assertValidPublicQuoteToken(rfq, dto?.token);
 

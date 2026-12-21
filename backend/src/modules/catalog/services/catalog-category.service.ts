@@ -35,7 +35,10 @@ export class CatalogCategoryService {
     const categories = await this.db
       .selectFrom('product_categories')
       .leftJoin('products', (join) =>
-        join.onRef('products.category_id', '=', 'product_categories.id').on('products.is_active', '=', true),
+        join
+          .onRef('products.category_id', '=', 'product_categories.id')
+          .on('products.is_active', '=', true)
+          .on('products.tenant_id', '=', this.tenantId(actor)),
       )
       .select([
         'product_categories.id',

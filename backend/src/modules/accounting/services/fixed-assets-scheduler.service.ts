@@ -4,6 +4,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AccountingService } from '../accounting.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 
 @Injectable()
 export class FixedAssetsSchedulerService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -54,11 +55,14 @@ export class FixedAssetsSchedulerService implements OnApplicationBootstrap, OnMo
 
     try {
       // Find all tenants that have fixed_assets_auto_depreciate_enabled = 'true'
-      const enabledSettings = await this.db
-        .selectFrom('settings')
-        .select(['tenant_id', 'value'])
-        .where('key', '=', 'fixed_assets_auto_depreciate_enabled')
-        .execute();
+      // All-tenant fetch only; per-tenant work below stays tenant_id-bound.
+      const enabledSettings = await runWithoutTenantScope('cron:fixed-assets:enabled-tenants', () =>
+        this.db
+          .selectFrom('settings')
+          .select(['tenant_id', 'value'])
+          .where('key', '=', 'fixed_assets_auto_depreciate_enabled')
+          .execute(),
+      );
 
       const now = new Date();
       // Check if today is the end of the month or within the last 2 days of the month
