@@ -361,7 +361,7 @@ async function main(): Promise<void> {
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`
-        CREATE TABLE withholding_tax_transactions (id bigserial PRIMARY KEY, base_amount numeric(15, 2) NOT NULL, tax_amount numeric(15, 2) NOT NULL);
+        CREATE TABLE withholding_tax_transactions (tenant_id text, id bigserial PRIMARY KEY, base_amount numeric(15, 2) NOT NULL, tax_amount numeric(15, 2) NOT NULL);
         INSERT INTO withholding_tax_transactions (base_amount, tax_amount) VALUES (1000.12, 10.00);
       `);
       await widenMigration.up(db as any);

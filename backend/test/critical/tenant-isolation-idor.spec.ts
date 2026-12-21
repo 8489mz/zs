@@ -233,9 +233,9 @@ async function main(): Promise<void> {
     CREATE UNIQUE INDEX idx_hr_biometric_devices_serial_unique ON hr_biometric_devices (serial_number);
     INSERT INTO hr_biometric_devices (tenant_id, serial_number) VALUES ('t-a','abc'),('t-a','ABC');
     CREATE TABLE manufacturing_boms (id bigint PRIMARY KEY, tenant_id text NOT NULL DEFAULT '');
-    CREATE TABLE manufacturing_bom_lines (id bigint PRIMARY KEY, bom_id bigint);
+    CREATE TABLE manufacturing_bom_lines (tenant_id text, id bigint PRIMARY KEY, bom_id bigint);
     CREATE TABLE manufacturing_work_orders (id bigint PRIMARY KEY, tenant_id text NOT NULL DEFAULT '', account_id text);
-    CREATE TABLE manufacturing_wo_consumptions (id bigint PRIMARY KEY, work_order_id bigint);
+    CREATE TABLE manufacturing_wo_consumptions (tenant_id text, id bigint PRIMARY KEY, work_order_id bigint);
     INSERT INTO manufacturing_boms VALUES (1,'t-a'),(2,'');
     INSERT INTO manufacturing_bom_lines VALUES (1,1),(2,2),(3,999);
     INSERT INTO manufacturing_work_orders VALUES (1,'t-a','t-a');

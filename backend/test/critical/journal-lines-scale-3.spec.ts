@@ -124,7 +124,7 @@ async function main(): Promise<void> {
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`
-        CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, debit numeric(14, 2) NOT NULL DEFAULT 0, credit numeric(14, 2) NOT NULL DEFAULT 0);
+        CREATE TABLE journal_entry_lines (tenant_id text, id bigserial PRIMARY KEY, debit numeric(14, 2) NOT NULL DEFAULT 0, credit numeric(14, 2) NOT NULL DEFAULT 0);
         INSERT INTO journal_entry_lines (debit, credit) VALUES (100.00, 0), (0, 10.00);
       `);
       await widenMigration.up(db as any);

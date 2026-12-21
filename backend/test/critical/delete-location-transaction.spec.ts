@@ -71,7 +71,7 @@ async function makeDb(): Promise<{
     CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, product_id bigint, branch_id bigint, location_id bigint, qty numeric, reserved_qty numeric, tenant_id text, account_id text);
     CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, movement_type text, qty numeric, before_qty numeric, after_qty numeric, reason text, note text, reference_type text, reference_id bigint, created_by bigint, branch_id bigint, location_id bigint, unit_cost numeric, total_cost numeric, import_receipt_id bigint, serial_tracking jsonb, batch_tracking jsonb, created_at timestamptz NOT NULL DEFAULT NOW());
     CREATE TABLE audit_logs (id bigserial PRIMARY KEY, action text, details text, event_code text, target_tenant_id text, created_by bigint, impersonated_by bigint, tenant_id text, account_id text, idempotency_key text, created_at timestamptz NOT NULL DEFAULT NOW());
-    CREATE TABLE stock_transfers (id bigserial PRIMARY KEY, from_location_id bigint NOT NULL REFERENCES stock_locations(id), to_location_id bigint NOT NULL REFERENCES stock_locations(id));
+    CREATE TABLE stock_transfers (tenant_id text, id bigserial PRIMARY KEY, from_location_id bigint NOT NULL REFERENCES stock_locations(id), to_location_id bigint NOT NULL REFERENCES stock_locations(id));
   `);
   const invalidated: string[] = [];
   const audit = new AuditService(db as never);

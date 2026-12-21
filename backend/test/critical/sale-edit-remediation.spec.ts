@@ -269,7 +269,7 @@ async function testDiscoveryIntegration() {
       CREATE TABLE sale_items (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, qty numeric, cost_price numeric);
       CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, source_type text, source_id bigint,
         status text, entry_no text, entry_date timestamptz, reversed_by_entry_id bigint, reversal_of_entry_id bigint);
-      CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, journal_entry_id bigint, account_id bigint, debit numeric, credit numeric);
+      CREATE TABLE journal_entry_lines (tenant_id text, id bigserial PRIMARY KEY, journal_entry_id bigint, account_id bigint, debit numeric, credit numeric);
 
       INSERT INTO accounting_accounts VALUES
         (1,'t1','4100'), (2,'t1','4300'), (3,'t1','2120'), (4,'t1','1110'),

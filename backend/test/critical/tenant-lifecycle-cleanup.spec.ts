@@ -111,7 +111,7 @@ async function testDeleteTenant(db: Kysely<any>, pg: { exec: (s: string) => Prom
   await pg.exec(`
     CREATE TABLE products (id BIGINT PRIMARY KEY, tenant_id TEXT);
     CREATE TABLE manufacturing_boms (id BIGINT PRIMARY KEY, tenant_id TEXT, product_id BIGINT REFERENCES products(id));
-    CREATE TABLE manufacturing_bom_lines (id BIGINT PRIMARY KEY, bom_id BIGINT REFERENCES manufacturing_boms(id) ON DELETE CASCADE,
+    CREATE TABLE manufacturing_bom_lines (tenant_id text, id BIGINT PRIMARY KEY, bom_id BIGINT REFERENCES manufacturing_boms(id) ON DELETE CASCADE,
       component_product_id BIGINT REFERENCES products(id) ON DELETE RESTRICT);
     CREATE TABLE manufacturing_work_orders (id BIGINT PRIMARY KEY, tenant_id TEXT, bom_id BIGINT);
     CREATE TABLE manufacturing_wo_consumptions (id BIGINT PRIMARY KEY, tenant_id TEXT,

@@ -199,7 +199,7 @@ async function main(): Promise<void> {
         )
       `.execute(db);
       await sql`
-        CREATE TABLE sales (
+        CREATE TABLE sales (tenant_id text, 
           id SERIAL PRIMARY KEY,
           settled_at TIMESTAMP
         )

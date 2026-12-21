@@ -56,7 +56,7 @@ async function makeDb(): Promise<Kysely<Database>> {
   await pg.exec(`
     CREATE TABLE tenants (id TEXT PRIMARY KEY);
     CREATE TABLE accounting_accounts (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT, code TEXT NOT NULL, name_ar TEXT NOT NULL, name_en TEXT, account_type TEXT, account_group TEXT, parent_id BIGINT, normal_balance TEXT NOT NULL DEFAULT 'debit', is_active BOOLEAN NOT NULL DEFAULT true, is_system BOOLEAN NOT NULL DEFAULT false, allow_manual_entries BOOLEAN NOT NULL DEFAULT true, is_control_account BOOLEAN NOT NULL DEFAULT false, is_cash_bank BOOLEAN NOT NULL DEFAULT false, is_receivable BOOLEAN NOT NULL DEFAULT false, is_payable BOOLEAN NOT NULL DEFAULT false, is_inventory BOOLEAN NOT NULL DEFAULT false, is_tax BOOLEAN NOT NULL DEFAULT false, description_ar TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(tenant_id, code));
-    CREATE TABLE journal_entry_lines (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, account_id BIGINT);
+    CREATE TABLE journal_entry_lines (tenant_id text, id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, account_id BIGINT);
     INSERT INTO tenants VALUES ('t1'), ('t2'), ('t3');
     INSERT INTO accounting_accounts (tenant_id, account_id, code, name_ar, name_en, account_type, account_group, parent_id, normal_balance, is_active, is_system, sort_order) VALUES
       ('t1', 't1', '1100', 'الأصول المتداولة', 'Current Assets', 'asset', 'current_assets', NULL, 'debit', true, true, 1100),

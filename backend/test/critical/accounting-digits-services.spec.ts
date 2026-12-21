@@ -176,7 +176,7 @@ async function main() {
         CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, balance numeric, credit_limit numeric, is_credit_blocked boolean, credit_block_reason text, credit_blocked_at timestamptz, credit_blocked_by bigint, is_active boolean, metadata text, customer_type text);
         CREATE TABLE ar_collection_cases (id text PRIMARY KEY, tenant_id text, customer_id bigint, current_level_id text, total_overdue numeric, oldest_overdue_days int, status text, promised_payment_date date, promised_amount numeric, last_contact_date timestamptz, next_followup_date date, notes text, updated_at timestamptz, created_at timestamptz, assigned_collector_id bigint);
         CREATE TABLE ar_dunning_levels (id text PRIMARY KEY, tenant_id text, level_order int, level_name text, days_past_due int, auto_block_sales boolean, action_type text, template_text text);
-        CREATE TABLE users (id bigint PRIMARY KEY, name text);
+        CREATE TABLE users (tenant_id text, id bigint PRIMARY KEY, name text);
         INSERT INTO customers VALUES (1, 't1', 'Cust A', '0100', null, 10.125, 100.125, false, null, null, null, true);
         INSERT INTO ar_collection_cases (id, tenant_id, customer_id, total_overdue, oldest_overdue_days, status, promised_payment_date, promised_amount, updated_at)
           VALUES ('case_1', 't1', 1, 10.125, 5, 'open', null, null, now());

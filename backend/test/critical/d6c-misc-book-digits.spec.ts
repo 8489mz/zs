@@ -727,7 +727,7 @@ async function main(): Promise<void> {
       await pg.exec(`
         CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, barcode text, stock_qty numeric, min_stock_qty numeric, cost_price numeric, retail_price numeric, supplier_id bigint, category_id bigint, default_location_id bigint, is_active boolean);
         CREATE TABLE product_categories (id bigint PRIMARY KEY, tenant_id text, name text);
-        CREATE TABLE sale_items (id bigint PRIMARY KEY, sale_id bigint, product_id bigint, qty numeric);
+        CREATE TABLE sale_items (tenant_id text, id bigint PRIMARY KEY, sale_id bigint, product_id bigint, qty numeric);
         CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, status text, created_at timestamptz);
         CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, metadata jsonb, is_active boolean, supplier_type text, overdraft_limit numeric);
         INSERT INTO products VALUES (1, 't1', 'Widget', 'W-1', 0, 3, 33.375, 50, 5, NULL, NULL, true), (2, 't3', 'Widget', 'W-1', 0, 3, 33.375, 50, 6, NULL, NULL, true);

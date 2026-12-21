@@ -93,8 +93,8 @@ async function main(): Promise<void> {
       CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, account_id text, plate_number text, model_name text, current_odometer numeric DEFAULT 0, license_expires_at timestamptz, status text, assigned_rep_id bigint, van_location_id bigint);
       CREATE TABLE fleet_vehicle_drivers (id bigserial PRIMARY KEY, tenant_id text, account_id text, vehicle_id bigint, rep_id bigint, shift_name text, is_active boolean DEFAULT true);
       CREATE TABLE fleet_oil_changes (id bigserial PRIMARY KEY, tenant_id text, vehicle_id bigint, next_due_odometer numeric DEFAULT 0, alert_km_before numeric DEFAULT 500, oil_type text, with_filter boolean DEFAULT false, status text, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE suppliers (id bigint PRIMARY KEY, name text);
-      CREATE TABLE product_categories (id bigint PRIMARY KEY, name text);
+      CREATE TABLE suppliers (tenant_id text, id bigint PRIMARY KEY, name text);
+      CREATE TABLE product_categories (tenant_id text, id bigint PRIMARY KEY, name text);
       CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, name text, barcode text, metadata text, stock_qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0, credit_price numeric DEFAULT 0, consumer_price numeric DEFAULT 0, category_id bigint, supplier_id bigint, is_active boolean DEFAULT true);
       CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, product_id bigint, location_id bigint, tenant_id text, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0);
       CREATE TABLE product_units (id bigserial PRIMARY KEY, product_id bigint, tenant_id text, name text, multiplier numeric DEFAULT 1, is_base_unit boolean DEFAULT false, is_sale_unit_default boolean DEFAULT false);

@@ -91,8 +91,8 @@ async function main(): Promise<void> {
         gross_profit numeric, returns_count bigint, returns_total numeric, expenses_total numeric, net_profit numeric, updated_at timestamptz,
         UNIQUE (tenant_id, rollup_date, branch_key));
 
-      CREATE TABLE suppliers (id bigint PRIMARY KEY, name text);
-      CREATE TABLE products (id bigint PRIMARY KEY, name text, barcode text, cost_price numeric, retail_price numeric, wholesale_price numeric);
+      CREATE TABLE suppliers (tenant_id text, id bigint PRIMARY KEY, name text);
+      CREATE TABLE products (tenant_id text, id bigint PRIMARY KEY, name text, barcode text, cost_price numeric, retail_price numeric, wholesale_price numeric);
       CREATE TABLE purchases (id bigint PRIMARY KEY, doc_no text, supplier_id bigint, tenant_id text, status text,
         created_at timestamptz, subtotal numeric, discount numeric, tax_amount numeric, total numeric, tax_rate numeric, prices_include_tax boolean);
       CREATE TABLE purchase_items (id bigint PRIMARY KEY, purchase_id bigint, product_id bigint, tenant_id text,

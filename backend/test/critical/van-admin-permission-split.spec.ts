@@ -294,7 +294,7 @@ async function main(): Promise<void> {
     const anyDb = db as any;
     try {
       await pg.exec(`
-        CREATE TABLE users (id bigint PRIMARY KEY, role text NOT NULL, permissions_json jsonb NOT NULL DEFAULT '[]'::jsonb);
+        CREATE TABLE users (tenant_id text, id bigint PRIMARY KEY, role text NOT NULL, permissions_json jsonb NOT NULL DEFAULT '[]'::jsonb);
       `);
       await anyDb
         .insertInto('users')

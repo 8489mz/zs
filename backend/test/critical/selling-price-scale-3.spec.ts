@@ -96,12 +96,12 @@ async function main(): Promise<void> {
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`
-        CREATE TABLE products (id bigserial PRIMARY KEY, credit_price numeric(14, 2), consumer_price numeric(14, 2), min_selling_price numeric(14, 2));
-        CREATE TABLE sale_items (id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2));
-        CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2), rejected_quantity numeric DEFAULT 0, delivered_quantity numeric, reserved_quantity numeric);
-        CREATE TABLE held_sales (id bigserial PRIMARY KEY, paid_amount numeric(14, 2), cash_amount numeric(14, 2), card_amount numeric(14, 2), discount numeric(14, 2), paid_online_amount numeric(15, 2));
-        CREATE TABLE held_sale_items (id bigserial PRIMARY KEY, unit_price numeric(14, 2));
-        CREATE TABLE online_orders (id bigserial PRIMARY KEY, subtotal numeric(15, 2), delivery_fee numeric(15, 2), total_amount numeric(15, 2));
+        CREATE TABLE products (tenant_id text, id bigserial PRIMARY KEY, credit_price numeric(14, 2), consumer_price numeric(14, 2), min_selling_price numeric(14, 2));
+        CREATE TABLE sale_items (tenant_id text, id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2));
+        CREATE TABLE sales_order_items (tenant_id text, id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2), rejected_quantity numeric DEFAULT 0, delivered_quantity numeric, reserved_quantity numeric);
+        CREATE TABLE held_sales (tenant_id text, id bigserial PRIMARY KEY, paid_amount numeric(14, 2), cash_amount numeric(14, 2), card_amount numeric(14, 2), discount numeric(14, 2), paid_online_amount numeric(15, 2));
+        CREATE TABLE held_sale_items (tenant_id text, id bigserial PRIMARY KEY, unit_price numeric(14, 2));
+        CREATE TABLE online_orders (tenant_id text, id bigserial PRIMARY KEY, subtotal numeric(15, 2), delivery_fee numeric(15, 2), total_amount numeric(15, 2));
         INSERT INTO products (credit_price, consumer_price, min_selling_price) VALUES (10.12, 20.12, 5.12);
         INSERT INTO online_orders (subtotal, delivery_fee, total_amount) VALUES (100.12, 2.12, 102.24);
       `);
@@ -149,12 +149,12 @@ async function main(): Promise<void> {
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     try {
       await pg.exec(`
-        CREATE TABLE products (id bigserial PRIMARY KEY, credit_price numeric(14, 2), consumer_price numeric(14, 2), min_selling_price numeric(14, 2));
-        CREATE TABLE sale_items (id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2));
-        CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2), rejected_quantity numeric DEFAULT 0, delivered_quantity numeric, reserved_quantity numeric);
-        CREATE TABLE held_sales (id bigserial PRIMARY KEY, paid_amount numeric(14, 2), cash_amount numeric(14, 2), card_amount numeric(14, 2), discount numeric(14, 2), paid_online_amount numeric(15, 2));
-        CREATE TABLE held_sale_items (id bigserial PRIMARY KEY, unit_price numeric(14, 2));
-        CREATE TABLE online_orders (id bigserial PRIMARY KEY, subtotal numeric(15, 2), delivery_fee numeric(15, 2), total_amount numeric(15, 2));
+        CREATE TABLE products (tenant_id text, id bigserial PRIMARY KEY, credit_price numeric(14, 2), consumer_price numeric(14, 2), min_selling_price numeric(14, 2));
+        CREATE TABLE sale_items (tenant_id text, id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2));
+        CREATE TABLE sales_order_items (tenant_id text, id bigserial PRIMARY KEY, consumer_price numeric(14, 2), unit_offer_savings numeric(14, 2), rejected_quantity numeric DEFAULT 0, delivered_quantity numeric, reserved_quantity numeric);
+        CREATE TABLE held_sales (tenant_id text, id bigserial PRIMARY KEY, paid_amount numeric(14, 2), cash_amount numeric(14, 2), card_amount numeric(14, 2), discount numeric(14, 2), paid_online_amount numeric(15, 2));
+        CREATE TABLE held_sale_items (tenant_id text, id bigserial PRIMARY KEY, unit_price numeric(14, 2));
+        CREATE TABLE online_orders (tenant_id text, id bigserial PRIMARY KEY, subtotal numeric(15, 2), delivery_fee numeric(15, 2), total_amount numeric(15, 2));
       `);
       await widenMigration.up(db as any);
       assert.deepEqual(await columnScales(pg, 'held_sales', ['paid_amount']), [['paid_amount', 15, 3]]);

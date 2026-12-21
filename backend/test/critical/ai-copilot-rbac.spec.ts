@@ -49,7 +49,7 @@ async function setup() {
   await sql`CREATE TABLE sales (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50), total NUMERIC DEFAULT 0, paid_amount NUMERIC DEFAULT 0, status TEXT DEFAULT 'posted', payment_type TEXT DEFAULT 'cash', payment_channel TEXT DEFAULT 'cash', created_at TIMESTAMPTZ DEFAULT now())`.execute(
     db,
   );
-  await sql`CREATE TABLE sale_items (id SERIAL PRIMARY KEY, sale_id INTEGER, product_name TEXT, qty NUMERIC DEFAULT 0, line_total NUMERIC DEFAULT 0)`.execute(
+  await sql`CREATE TABLE sale_items (tenant_id text, id SERIAL PRIMARY KEY, sale_id INTEGER, product_name TEXT, qty NUMERIC DEFAULT 0, line_total NUMERIC DEFAULT 0)`.execute(
     db,
   );
   await sql`CREATE TABLE sale_payments (id SERIAL PRIMARY KEY, tenant_id VARCHAR(50), sale_id INTEGER, payment_channel TEXT, amount NUMERIC DEFAULT 0)`.execute(
