@@ -9,6 +9,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     commit-message:
       prefix: chore(deps)
@@ -16,11 +18,29 @@ updates:
       - dependencies
       - backend
     groups:
-      backend-minor-patch:
+      backend-patch:
         update-types:
-          - minor
           - patch
     ignore:
+      # kysely is 0.x: minor bumps break compatibility like majors
+      # (0.29 broke the build with 85 type errors). Upgrade it only in a
+      # dedicated PR with migration/serialization testing.
+      - dependency-name: "kysely"
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
+      - dependency-name: "@nestjs/*"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "pg"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "typescript"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "electron"
+        update-types:
+          - version-update:semver-major
       - dependency-name: "*"
         update-types:
           - version-update:semver-major
@@ -30,6 +50,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     commit-message:
       prefix: chore(deps)
@@ -37,9 +59,8 @@ updates:
       - dependencies
       - frontend
     groups:
-      frontend-minor-patch:
+      frontend-patch:
         update-types:
-          - minor
           - patch
     ignore:
       - dependency-name: "*"
@@ -51,6 +72,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     commit-message:
       prefix: chore(ci)
@@ -58,9 +81,8 @@ updates:
       - dependencies
       - ci
     groups:
-      actions-minor-patch:
+      actions-patch:
         update-types:
-          - minor
           - patch
     ignore:
       - dependency-name: "*"

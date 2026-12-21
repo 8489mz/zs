@@ -82,7 +82,7 @@
     "class-validator": "^0.15.1",
     "compression": "^1.8.1",
     "dotenv": "^16.4.5",
-    "kysely": "^0.29.10",
+    "kysely": "^0.28.8",
     "kysely-pglite-dialect": "^1.4.0",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.8",
