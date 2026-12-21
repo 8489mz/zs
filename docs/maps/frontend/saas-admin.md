@@ -16,5 +16,5 @@
 - **Outbound (1):** `settings` (1)
 - **Inbound (0):** none
 
-## Linked Feature Tests (1)
-- `__tests__/ImportTenantPackageModal.spec.tsx`
+## Linked Feature Tests (2)
+- `__tests__/ImportTenantPackageModal.spec.tsx`, `components/TenantActionsMenu.spec.tsx`
