@@ -513,15 +513,15 @@ export class SaasAdminLifecycle {
       const manufacturingChildDeletes: Array<[string, ReturnType<typeof sql>]> = [
         [
           'manufacturing_bom_lines',
-          sql`DELETE FROM manufacturing_bom_lines WHERE bom_id IN (SELECT id FROM manufacturing_boms WHERE tenant_id = ${tenant.id})`,
+          sql`DELETE FROM manufacturing_bom_lines WHERE tenant_id = ${tenant.id} AND bom_id IN (SELECT id FROM manufacturing_boms WHERE tenant_id = ${tenant.id})`,
         ],
         [
           'manufacturing_wo_consumptions',
-          sql`DELETE FROM manufacturing_wo_consumptions WHERE work_order_id IN (SELECT id FROM manufacturing_work_orders WHERE tenant_id = ${tenant.id})`,
+          sql`DELETE FROM manufacturing_wo_consumptions WHERE tenant_id = ${tenant.id} AND work_order_id IN (SELECT id FROM manufacturing_work_orders WHERE tenant_id = ${tenant.id})`,
         ],
         [
           'manufacturing_wo_operations',
-          sql`DELETE FROM manufacturing_wo_operations WHERE work_order_id IN (SELECT id FROM manufacturing_work_orders WHERE tenant_id = ${tenant.id})`,
+          sql`DELETE FROM manufacturing_wo_operations WHERE tenant_id = ${tenant.id} AND work_order_id IN (SELECT id FROM manufacturing_work_orders WHERE tenant_id = ${tenant.id})`,
         ],
       ];
       for (const [childTable, statement] of manufacturingChildDeletes) {

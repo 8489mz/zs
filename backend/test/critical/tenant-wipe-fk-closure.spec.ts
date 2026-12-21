@@ -7,6 +7,7 @@ import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { executeWipeTables } from '../../src/modules/settings/services/settings-demo-data-wipe-tables';
+import { TenantGuardKyselyPlugin } from '../../src/database/tenant-guard-kysely.plugin';
 
 /*
  * Tenant factory reset must not die with a 500 (INV-TENANT-WIPE-FK-CLOSURE).
@@ -227,7 +228,7 @@ const PLAIN_ADDED = [
 
 async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<any> }> {
   const pg = await freshPGlite();
-  const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
+  const db = new Kysely<any>({ dialect: new PGliteDialect(pg), plugins: [new TenantGuardKyselyPlugin('assert')] });
   const ddl: string[] = [
     `CREATE TABLE users (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT, created_at TIMESTAMPTZ, username TEXT)`,
     `CREATE TABLE stock_locations (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
@@ -289,6 +290,10 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<a
     `CREATE TABLE stock_movements (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, product_id BIGINT REFERENCES products(id), import_receipt_id BIGINT REFERENCES import_inventory_receipts(id) ON DELETE RESTRICT)`,
     `CREATE TABLE manufacturing_wo_consumptions (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, work_order_id BIGINT)`,
     `CREATE TABLE manufacturing_bom_lines (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, bom_id BIGINT)`,
+    `CREATE TABLE manufacturing_wo_operations (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, work_order_id BIGINT)`,
+    `CREATE TABLE purchase_orders (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, supplier_id BIGINT REFERENCES suppliers(id) ON DELETE RESTRICT)`,
+    `CREATE TABLE product_serials (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, product_id BIGINT REFERENCES products(id) ON DELETE RESTRICT)`,
+    `CREATE TABLE accounting_posting_failures (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, journal_entry_id BIGINT REFERENCES journal_entries(id) ON DELETE RESTRICT)`,
   ];
   for (const statement of ddl) await pg.exec(statement);
   const created = new Set(ddl.map((s) => s.match(/CREATE TABLE (\w+)/)?.[1]).filter(Boolean));
@@ -505,6 +510,13 @@ async function main(): Promise<void> {
       .execute();
     await db.insertInto('manufacturing_boms').values({ id: 1, tenant_id: TENANT }).execute();
     await db.insertInto('manufacturing_bom_lines').values({ id: 1, tenant_id: TENANT, bom_id: 1 }).execute();
+    await db.insertInto('manufacturing_wo_operations').values({ id: 1, tenant_id: TENANT, work_order_id: 1 }).execute();
+    await db.insertInto('purchase_orders').values({ id: 1, tenant_id: TENANT, supplier_id: 1 }).execute();
+    await db.insertInto('product_serials').values({ id: 1, tenant_id: TENANT, product_id: 1 }).execute();
+    await db
+      .insertInto('accounting_posting_failures')
+      .values({ id: 1, tenant_id: TENANT, journal_entry_id: 1 })
+      .execute();
     await db.insertInto('audit_logs').values({ id: 1, tenant_id: TENANT, created_by: EXTRA_USER }).execute();
     await db
       .insertInto('tenant_subscription_payments')
@@ -546,6 +558,24 @@ async function main(): Promise<void> {
       await executeWipeTables(trx, TENANT, PRESERVED_USER);
     });
     assert.equal(await count(db, 'stock_movements', TENANT), 0, 'wipe must delete stock_movements');
+    assert.equal(
+      await count(db, 'manufacturing_wo_consumptions', TENANT),
+      0,
+      'wipe must delete manufacturing consumptions under assert',
+    );
+    assert.equal(
+      await count(db, 'manufacturing_bom_lines', TENANT),
+      0,
+      'wipe must delete manufacturing BOM lines under assert',
+    );
+    for (const table of [
+      'manufacturing_wo_operations',
+      'purchase_orders',
+      'product_serials',
+      'accounting_posting_failures',
+    ]) {
+      assert.equal(await count(db, table, TENANT), 0, `${table} must be swept under assert`);
+    }
     // Lock returns after the wipe transaction: set_config(..., true)
     // is transaction-local, so a fresh plain DELETE is refused again.
     await db.insertInto('stock_movements').values({ id: 99, tenant_id: TENANT }).execute();

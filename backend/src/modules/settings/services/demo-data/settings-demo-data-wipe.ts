@@ -483,6 +483,7 @@ export class SettingsDemoDataWipe {
       // Manufacturing & Work Orders (must be deleted before products/stock)
       await trx
         .deleteFrom('manufacturing_wo_consumptions')
+        .where(sql<boolean>`tenant_id = ${tenantId}`)
         .where(
           'work_order_id',
           'in',
@@ -492,6 +493,12 @@ export class SettingsDemoDataWipe {
             .where(sql<boolean>`tenant_id = ${tenantId}`),
         )
         .execute();
+      await withWipeSavepoint(trx, async () => {
+        await trx
+          .deleteFrom('manufacturing_wo_operations')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .execute();
+      });
       await trx
         .deleteFrom('manufacturing_work_orders')
         .where(sql<boolean>`tenant_id = ${tenantId}`)
@@ -499,6 +506,7 @@ export class SettingsDemoDataWipe {
 
       await trx
         .deleteFrom('manufacturing_bom_lines')
+        .where(sql<boolean>`tenant_id = ${tenantId}`)
         .where(
           'bom_id',
           'in',
