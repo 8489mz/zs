@@ -50,7 +50,7 @@ function run(): void {
     "join.onRef('jl.journal_entry_id', '=', 'je.id').onRef('jl.tenant_id', '=', 'je.tenant_id')",
   ]);
   check('contracting/services/contracting-documents.service.ts', [
-    "trx.selectFrom('contracting_documents').selectAll().where('id', '=', documentId).where('tenant_id', '=', tenantId)",
+    ".selectFrom('contracting_documents')\n      .selectAll()\n      .where('tenant_id', '=', tenantId)\n      .where('id', '=', documentId)",
   ]);
 }
 run();
