@@ -51,13 +51,18 @@
  *    FILTERED count. The role filter is EXACT (case-sensitive);
  *    includeInactive defaults true; the search is trim().toLowerCase()
  *    over username/name/phone. Sanitization for non-managers stays in
- *    JS on the page rows (permissions [], mustChangePassword false,
- *    failedLoginCount 0, lockedUntil/lastLoginAt null). The branch map
- *    is fetched only for the page ids.
+ *    JS on the page rows — Prompt 1 picker-only: the row carries ONLY
+ *    id/name/role/isActive/branchIds/defaultBranchId; permissions,
+ *    phone, username (login id), mustChangePassword, failedLoginCount
+ *    and lockedUntil/lastLoginAt are ABSENT (undefined), not emptied.
+ *    The branch map is fetched only for the page ids.
  * 8. USERS — the five internal callers (create/update/bulk/delete/
  *    unlock) need the FULL list for the frontend refresh, so they page
  *    through listUsers (50-page safety bound) instead of silently
  *    shrinking to 200: unlocking one user out of 250 returns all 250.
+ *    Prompt 1 peer guard: an admin unlocking a super_admin is refused
+ *    (UNLOCK_TARGET_RANK_FORBIDDEN, row untouched), so the refresh
+ *    proof unlocks a locked lower-rank cashier instead.
  *
  * Prospective only; PGlite only.
  */
@@ -880,27 +885,64 @@ async function main(): Promise<void> {
 
   const uSanitized = (await usersService.listUsers({ page: 1 }, CASHIER)) as {
     users: Array<{
-      permissions: string[];
-      mustChangePassword: boolean;
-      failedLoginCount: number;
-      lockedUntil: string | null;
-      lastLoginAt: string | null;
+      id: string;
+      name: string;
+      username?: string;
+      phone?: string | null;
+      permissions?: string[];
+      mustChangePassword?: boolean;
+      failedLoginCount?: number;
+      lockedUntil?: string | null;
+      lastLoginAt?: string | null;
     }>;
     summary: { total: number };
   };
-  assert.deepEqual(uSanitized.users[0].permissions, [], 'non-manager sees no permissions');
-  assert.equal(uSanitized.users[0].mustChangePassword, false);
-  assert.equal(uSanitized.users[0].failedLoginCount, 0);
-  assert.equal(uSanitized.users[0].lockedUntil, null);
-  assert.equal(uSanitized.users[0].lastLoginAt, null);
+  // Prompt 1 picker-only row: id/name present, every sensitive field
+  // ABSENT (undefined) — stronger than the old emptied []/false/0/null.
+  assert.equal(uSanitized.users[0].id, '1', 'non-manager picker row keeps the id');
+  assert.equal(uSanitized.users[0].name, 'Admin One', 'non-manager picker row keeps the name');
+  assert.equal(uSanitized.users[0].permissions, undefined, 'non-manager sees no permissions field at all');
+  assert.equal(uSanitized.users[0].phone, undefined, 'non-manager sees no phone field at all');
+  assert.equal(uSanitized.users[0].username, undefined, 'non-manager sees no username (login id) field at all');
+  assert.equal(uSanitized.users[0].mustChangePassword, undefined);
+  assert.equal(uSanitized.users[0].failedLoginCount, undefined);
+  assert.equal(uSanitized.users[0].lockedUntil, undefined);
+  assert.equal(uSanitized.users[0].lastLoginAt, undefined);
+  assert.deepEqual(
+    Object.keys(uSanitized.users[0]).sort(),
+    ['branchIds', 'defaultBranchId', 'id', 'isActive', 'name', 'role'],
+    'non-manager row is picker-only: exactly id/name/role/isActive/branchIds/defaultBranchId, nothing else',
+  );
   assert.equal(uSanitized.summary.total, 250, 'summary stays over ALL users even when sanitized');
 
-  // The internal refresh callers page through instead of shrinking to 200.
-  const unlocked = (await usersService.unlockUser(4, ADMIN)) as {
-    users: Array<{ id: string; failedLoginCount: number }>;
+  // Prompt 1 peer guard: ADMIN (admin) may not unlock user 4
+  // (super_admin, above their rank) — refused, lock state untouched.
+  await assert.rejects(
+    usersService.unlockUser(4, ADMIN),
+    (err: any) => err && err.code === 'UNLOCK_TARGET_RANK_FORBIDDEN' && err.statusCode === 403,
+    'unlocking a user at or above your rank must be refused',
+  );
+  const stillLocked = await db
+    .selectFrom('users')
+    .select(['failed_login_count'])
+    .where('id', '=', 4 as never)
+    .executeTakeFirstOrThrow();
+  assert.equal(Number(stillLocked.failed_login_count), 6, 'a refused unlock must leave the lock state unchanged');
+
+  // The internal refresh callers page through instead of shrinking to
+  // 200 — proven on a locked lower-rank cashier (id 6), whom ADMIN may
+  // legitimately unlock.
+  await db
+    .updateTable('users')
+    .set({ failed_login_count: 6, locked_until: tomorrowIso } as never)
+    .where('id', '=', 6 as never)
+    .execute();
+  const unlocked = (await usersService.unlockUser(6, ADMIN)) as {
+    users: Array<{ id: string; failedLoginCount: number; lockedUntil: string | null }>;
   };
   assert.equal(unlocked.users.length, 250, 'unlock refresh returns ALL 250 users (old code: 200)');
-  assert.equal(unlocked.users.find((u) => u.id === '4')?.failedLoginCount, 0);
+  assert.equal(unlocked.users.find((u) => u.id === '6')?.failedLoginCount, 0);
+  assert.equal(unlocked.users.find((u) => u.id === '6')?.lockedUntil, null);
 
   await db.destroy();
   console.log('PASS returns-services-users-sql-pagination');

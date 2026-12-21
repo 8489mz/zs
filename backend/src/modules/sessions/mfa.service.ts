@@ -219,18 +219,25 @@ export class MfaService {
 
     const row = await this.db
       .selectFrom('user_mfa')
-      .select(['secret_encrypted', 'recovery_codes', 'confirmed_at'])
+      .select(['secret_encrypted', 'recovery_codes', 'confirmed_at', 'last_used_step'])
       .where('user_id', '=', auth.userId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
     if (!row || !row.confirmed_at) throw new AppError('المصادقة الثنائية غير مفعّلة.', 'MFA_NOT_ENABLED', 400);
 
-    const byTotp = verifyTotpCode(decryptMfaSecret(row.secret_encrypted), code) !== null;
+    const step = verifyTotpCode(decryptMfaSecret(row.secret_encrypted), code);
+    // A TOTP step already consumed (e.g. at login) must not be replayed here.
+    const byTotp = step !== null && step > Number(row.last_used_step || 0);
     const stored = Array.isArray(row.recovery_codes) ? row.recovery_codes.map(String) : [];
     const byRecovery = stored.includes(hashRecoveryCode(code));
     if (!byTotp && !byRecovery) throw new AppError('رمز التحقق غير صحيح.', 'MFA_CODE_INVALID', 400);
 
-    await this.db.deleteFrom('user_mfa').where('user_id', '=', auth.userId).where('tenant_id', '=', tenantId).execute();
+    let deletion = this.db.deleteFrom('user_mfa').where('user_id', '=', auth.userId).where('tenant_id', '=', tenantId);
+    if (byTotp && step !== null) deletion = deletion.where('last_used_step', '<', step);
+    const deleted = await deletion.executeTakeFirst();
+    if (!Number(deleted.numDeletedRows ?? 0)) {
+      throw new AppError('رمز التحقق مستخدم من قبل. انتظر رمزاً جديداً ثم أعد المحاولة.', 'MFA_CODE_REPLAYED', 400);
+    }
 
     await this.audit.log('إيقاف المصادقة الثنائية', `أوقف المستخدم ${auth.username} المصادقة الثنائية`, auth, {
       targetTenantId: tenantId,
@@ -245,22 +252,37 @@ export class MfaService {
 
     const row = await this.db
       .selectFrom('user_mfa')
-      .select(['secret_encrypted', 'confirmed_at'])
+      .select(['secret_encrypted', 'confirmed_at', 'last_used_step'])
       .where('user_id', '=', auth.userId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
     if (!row || !row.confirmed_at) throw new AppError('المصادقة الثنائية غير مفعّلة.', 'MFA_NOT_ENABLED', 400);
-    if (verifyTotpCode(decryptMfaSecret(row.secret_encrypted), code) === null) {
-      throw new AppError('رمز التحقق غير صحيح.', 'MFA_CODE_INVALID', 400);
+    const step = verifyTotpCode(decryptMfaSecret(row.secret_encrypted), code);
+    if (step === null || step <= Number(row.last_used_step || 0)) {
+      throw new AppError(
+        'رمز التحقق غير صحيح أو مستخدم من قبل. انتظر رمزاً جديداً ثم أعد المحاولة.',
+        'MFA_CODE_INVALID',
+        400,
+      );
     }
 
     const recoveryCodes = generateRecoveryCodes();
-    await this.db
+    // Consume the step atomically with the regeneration: a concurrent
+    // replay of the same code updates zero rows and is refused.
+    const updated = await this.db
       .updateTable('user_mfa')
-      .set({ recovery_codes: JSON.stringify(recoveryCodes.map(hashRecoveryCode)), updated_at: new Date() })
+      .set({
+        recovery_codes: JSON.stringify(recoveryCodes.map(hashRecoveryCode)),
+        last_used_step: step,
+        updated_at: new Date(),
+      })
       .where('user_id', '=', auth.userId)
       .where('tenant_id', '=', tenantId)
-      .execute();
+      .where('last_used_step', '<', step)
+      .executeTakeFirst();
+    if (!Number(updated.numUpdatedRows ?? 0)) {
+      throw new AppError('رمز التحقق مستخدم من قبل. انتظر رمزاً جديداً ثم أعد المحاولة.', 'MFA_CODE_REPLAYED', 400);
+    }
 
     await this.audit.log('تجديد رموز استرداد المصادقة الثنائية', `جدّد المستخدم ${auth.username} رموز الاسترداد`, auth, {
       targetTenantId: tenantId,

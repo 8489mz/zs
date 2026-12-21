@@ -14,6 +14,11 @@ export interface IdempotencyReservation {
   requestHash: string;
   /** INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP (migration 0347): the user who reserved the operation, stamped by the interceptor; absent for service-level reservations. */
   createdByUserId?: number;
+  /** C15: pre-fingerprint hash (body+params only) accepted for rows
+   * reserved before query/userId joined the fingerprint, so an
+   * in-flight retry across the deploy is not refused as a payload
+   * change. New reservations always store the full fingerprint. */
+  legacyRequestHash?: string;
 }
 
 export interface IdempotencyResult {
@@ -125,6 +130,16 @@ export interface IdempotencyReviewItem {
   updatedAt: Date;
 }
 
+/** C16: 5xx, 408/429, and status-less (unknown) errors are transient —
+ * the operation may succeed on retry, so they must never be stored as
+ * a permanent failure. Deterministic 4xx refusals are recorded. */
+export function isTransientIdempotencyError(err: unknown): boolean {
+  const e = err as { getStatus?: () => number; status?: number; statusCode?: number } | null;
+  const status = typeof e?.getStatus === 'function' ? e.getStatus() : Number(e?.status ?? e?.statusCode ?? NaN);
+  if (!Number.isFinite(status)) return true;
+  return status >= 500 || status === 408 || status === 429;
+}
+
 @Injectable()
 export class IdempotencyService {
   private readonly logger = new Logger(IdempotencyService.name);
@@ -134,14 +149,34 @@ export class IdempotencyService {
   /**
    * Generates a deterministic hash of the payload, including path parameters and ignoring volatile fields.
    */
-  generateRequestHash(payload: any, pathParams?: any): string {
+  generateRequestHash(payload: any, pathParams?: any, scope?: { query?: any; userId?: number }): string {
     const cleanPayload = this.stripVolatileFields(payload || {});
     const cleanParams =
       pathParams && typeof pathParams === 'object' && Object.keys(pathParams).length > 0
         ? this.sortKeysRecursively(pathParams)
         : undefined;
+    // C15: query string and reserving user are part of the fingerprint
+    // when the caller supplies them (interceptor / executeIdempotent),
+    // so the same key+body under a different query or user can never
+    // replay another request's stored response. Omitted scope keeps
+    // the historical body(+params) hash byte-identical for the
+    // service-level callers that reserve without a request.
+    const cleanScope =
+      scope && (scope.query !== undefined || scope.userId !== undefined)
+        ? {
+            ...(scope.query !== undefined ? { query: this.stripVolatileFields(scope.query || {}) } : {}),
+            ...(scope.userId !== undefined ? { userId: scope.userId } : {}),
+          }
+        : undefined;
 
-    const dataToHash = cleanParams ? { body: cleanPayload, params: cleanParams } : cleanPayload;
+    const dataToHash =
+      cleanParams || cleanScope
+        ? {
+            body: cleanPayload,
+            ...(cleanParams ? { params: cleanParams } : {}),
+            ...(cleanScope ? { scope: cleanScope } : {}),
+          }
+        : cleanPayload;
     // Sort keys recursively for deterministic serialization regardless of insertion order
     const serialized = JSON.stringify(this.sortKeysRecursively(dataToHash)) || '{}';
     return crypto.createHash('sha256').update(serialized).digest('hex');
@@ -204,7 +239,8 @@ export class IdempotencyService {
         );
       }
 
-      if (matchingOp.request_hash !== params.requestHash) {
+      this.assertReservationOwner(matchingOp, params);
+      if (!this.requestHashMatches(matchingOp.request_hash, params)) {
         throw new AppError(
           'Idempotency key reused with different payload',
           'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD',
@@ -265,7 +301,8 @@ export class IdempotencyService {
           );
         }
 
-        if (match.request_hash !== params.requestHash) {
+        this.assertReservationOwner(match, params);
+        if (!this.requestHashMatches(match.request_hash, params)) {
           throw new AppError(
             'Idempotency key reused with different payload',
             'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD',
@@ -290,6 +327,44 @@ export class IdempotencyService {
       }
       throw error;
     }
+  }
+
+  private requestHashMatches(storedHash: string, params: IdempotencyReservation): boolean {
+    return storedHash === params.requestHash || (!!params.legacyRequestHash && storedHash === params.legacyRequestHash);
+  }
+
+  /** C15: a key reserved by one user must never replay (or block on)
+   * another user's request in the same tenant/account. Unattributed
+   * rows and internal service-level callers (no user) keep the
+   * historical behaviour — the route's own permission gate already ran. */
+  private assertReservationOwner(row: { created_by_user_id?: number | null }, params: IdempotencyReservation): void {
+    const owner = row.created_by_user_id ?? null;
+    if (owner !== null && params.createdByUserId !== undefined && Number(owner) !== Number(params.createdByUserId)) {
+      throw new AppError(
+        'Idempotency key belongs to an operation reserved by another user',
+        'IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_USER',
+        403,
+      );
+    }
+  }
+
+  /** C16: a transient failure (5xx / unknown) must not become a
+   * permanent 'failed' row that blocks retry for the 30-day
+   * retention window. Release the reservation so the same key can
+   * re-execute; guarded to a still-processing row with no document,
+   * so work that actually committed is never un-recorded. */
+  async releaseTransientFailure(
+    params: Pick<IdempotencyReservation, 'tenantId' | 'accountId' | 'idempotencyKey' | 'operationType'>,
+  ): Promise<void> {
+    await this.db
+      .deleteFrom('operation_executions')
+      .where('tenant_id', '=', params.tenantId)
+      .where('account_id', '=', params.accountId)
+      .where('idempotency_key', '=', params.idempotencyKey)
+      .where('operation_type', '=', params.operationType)
+      .where('status', '=', 'processing')
+      .where('document_id', 'is', null)
+      .execute();
   }
 
   /**
@@ -544,14 +619,23 @@ export class IdempotencyService {
   async listOperationsNeedingReview(
     scope: { tenantId: string; accountId: string },
     limit = 50,
+    viewer?: { userId: number; isManagerOrAdmin: boolean },
   ): Promise<IdempotencyReviewItem[]> {
     const capped = Math.min(100, Math.max(1, Math.floor(limit) || 50));
     const stuckCutoff = new Date(Date.now() - IDEMPOTENCY_STUCK_PROCESSING_MS);
-    const rows = await this.db
+    let query = this.db
       .selectFrom('operation_executions')
       .selectAll()
       .where('tenant_id', '=', scope.tenantId)
-      .where('account_id', '=', scope.accountId)
+      .where('account_id', '=', scope.accountId);
+    // C14: a non-manager sees only operations they reserved;
+    // unattributed rows are manager-only (same rule as reset-failed).
+    // The controller always passes a viewer; omitting it is the
+    // internal/manager-equivalent call.
+    if (viewer && !viewer.isManagerOrAdmin) {
+      query = query.where('created_by_user_id', '=', viewer.userId);
+    }
+    const rows = await query
       .where((eb) =>
         eb.or([
           eb('status', '=', 'recovery_required'),
@@ -668,7 +752,8 @@ export class IdempotencyService {
       accountId: params.accountId || '',
       idempotencyKey: cleanKey,
       operationType: params.operationType,
-      requestHash: this.generateRequestHash(params.payload, params.pathParams),
+      requestHash: this.generateRequestHash(params.payload, params.pathParams, { userId: params.createdByUserId }),
+      legacyRequestHash: this.generateRequestHash(params.payload, params.pathParams),
       createdByUserId: params.createdByUserId,
     };
 
@@ -724,7 +809,13 @@ export class IdempotencyService {
               ? { ...rawPayload, code: rawPayload.code || errorCode }
               : { message: String(rawPayload), code: errorCode };
           try {
-            await this.recordFailure(reservation, errorCode, errorPayload);
+            // C16: transient 5xx/unknown releases the reservation for
+            // retry instead of recording a permanent failure.
+            if (isTransientIdempotencyError(err)) {
+              await this.releaseTransientFailure(reservation);
+            } else {
+              await this.recordFailure(reservation, errorCode, errorPayload);
+            }
           } catch {
             // Keep the original error visible to the caller.
           }

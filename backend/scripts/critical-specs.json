@@ -641,6 +641,9 @@
     "test/critical/closure-pack-2026-12-20.spec.ts",
     "test/critical/saas-tenant-action-safety.spec.ts",
     "test/critical/stage2-van-reports-followup.spec.ts",
-    "test/critical/tenant-guard-assert.spec.ts"
+    "test/critical/tenant-guard-assert.spec.ts",
+    "test/critical/prompt1-sessions-idempotency.spec.ts",
+    "test/critical/prompt1-hr-employees-advances.spec.ts",
+    "test/critical/prompt1-users-auth-guards.spec.ts"
   ]
 }

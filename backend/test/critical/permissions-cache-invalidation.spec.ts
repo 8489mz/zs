@@ -70,6 +70,13 @@
  * behavioural test fails (resolveAuthContext keeps returning
  * 'oldname' from the cache); with it present it passes. Proven by
  * running this spec against the unpatched service before the fix.
+ *
+ * Prompt 1 update: updateProfile now requires the current password
+ * when the username (or phone) actually changes, so user 1 is seeded
+ * with a real password record; the behavioural test first pins that a
+ * missing/wrong current password is refused with nothing changed,
+ * then renames with the correct password and keeps every cache-
+ * invalidation assertion below at full strength.
  */
 
 import { strict as assert } from 'node:assert';
@@ -91,6 +98,7 @@ import { AuthFoundationModule } from '../../src/core/auth/auth.module';
 import { UsersModule } from '../../src/modules/users/users.module';
 import { SessionService } from '../../src/core/auth/services/session.service';
 import { UsersService } from '../../src/modules/users/users.service';
+import { createPasswordRecord } from '../../src/core/auth/utils/password-hasher';
 import type { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -218,14 +226,19 @@ async function main(): Promise<void> {
         country_code: 'EG',
       })
       .execute();
+    // Prompt 1: changing the username (login identifier) through
+    // updateProfile requires the current password, so user 1 is seeded
+    // with a REAL password record the service can verify.
+    const profilePassword = 'Oldname!Pass9';
+    const profilePasswordRecord = await createPasswordRecord(profilePassword);
     await db
       .insertInto('users')
       .values({
         id: 1,
         username: 'oldname',
         phone: null,
-        password_hash: 'hash-1',
-        password_salt: 'salt-1',
+        password_hash: profilePasswordRecord.hash,
+        password_salt: profilePasswordRecord.salt,
         role: 'admin',
         is_active: true,
         permissions_json: JSON.stringify(['pos', 'sales']),
@@ -349,7 +362,36 @@ async function main(): Promise<void> {
       assert.ok(other, 'the second user session must resolve');
       assert.equal(other.username, 'other', 'second resolve must carry the other username');
 
-      await usersService.updateProfile({ username: 'newname', name: 'New Name' }, actor);
+      // Prompt 1: a username change without the current password — or
+      // with a wrong one — is refused and changes nothing (a stolen
+      // session alone must not rename the login identifier).
+      await assert.rejects(
+        usersService.updateProfile({ username: 'newname', name: 'New Name' }, actor),
+        (err: any) => err && err.code === 'CURRENT_USER_PASSWORD_REQUIRED' && err.statusCode === 400,
+        'updateProfile username change without currentPassword must be refused',
+      );
+      await assert.rejects(
+        usersService.updateProfile({ username: 'newname', name: 'New Name', currentPassword: 'Wrong!Pass9' }, actor),
+        (err: any) => err && err.code === 'CURRENT_USER_PASSWORD_INVALID' && err.statusCode === 400,
+        'updateProfile username change with a wrong currentPassword must be refused',
+      );
+      const unrenamed = await db
+        .selectFrom('users')
+        .select(['username', 'display_name'])
+        .where('id', '=', 1)
+        .executeTakeFirstOrThrow();
+      assert.equal(unrenamed.username, 'oldname', 'a refused rename must leave the username unchanged');
+      assert.equal(unrenamed.display_name, 'Old Name', 'a refused rename must leave the display name unchanged');
+      assert.equal(
+        cache.getSession('sess-1')?.username,
+        'oldname',
+        'a refused rename must not disturb the cached session',
+      );
+
+      await usersService.updateProfile(
+        { username: 'newname', name: 'New Name', currentPassword: profilePassword },
+        actor,
+      );
 
       assert.equal(
         cache.getSession('sess-1'),

@@ -574,6 +574,10 @@ export class HrPayrollPostingService {
       }
     }
     await this.tx.runInTransaction(this.db, async (trx) => {
+      // Same coordination lock the quick cash wage payout takes, first:
+      // payroll payment and quick payout for one tenant never settle
+      // the same approved item in parallel.
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${'hr-payroll:' + auth.tenantId}))`.execute(trx);
       const status = await this.getPayrollRunStatusForUpdate(trx, id, auth.tenantId || '');
       if (!['approved', 'partially_paid'].includes(status)) {
         throw new AppError('Only approved or partially paid payroll runs can be paid', 'HR_PAYROLL_PAY_LOCKED', 400);
@@ -588,6 +592,8 @@ export class HrPayrollPostingService {
         .where('i.run_id', '=', id)
         .where('i.tenant_id', '=', auth.tenantId || '')
         .where('i.status', '=', 'approved')
+        .orderBy('i.id', 'asc')
+        .forUpdate()
         .execute();
 
       const totalNetPay = remainingItems.reduce((acc, row) => acc + Number(row.net_pay || 0), 0);
@@ -690,7 +696,7 @@ export class HrPayrollPostingService {
       }
 
       // Update remaining approved items to paid
-      await sql`
+      const settledItems = await sql`
         UPDATE hr_payroll_run_items
         SET status = 'paid',
             paid_by = ${auth.userId},
@@ -703,6 +709,9 @@ export class HrPayrollPostingService {
             updated_at = NOW()
         WHERE run_id = ${id} AND tenant_id = ${auth.tenantId} AND status = 'approved'
       `.execute(trx);
+      if (Number(settledItems.numAffectedRows || 0) !== remainingItems.length) {
+        throw new AppError('تم صرف بعض بنود هذا المسير بالفعل مسبقاً', 'HR_PAYROLL_ITEM_ALREADY_PAID', 400);
+      }
 
       // Record in employee ledger for each employee
       for (const item of remainingItems) {
@@ -718,7 +727,7 @@ export class HrPayrollPostingService {
         `.execute(trx);
       }
 
-      await sql`
+      const settledRun = await sql`
         UPDATE hr_payroll_runs
         SET status = 'paid',
             paid_by = ${auth.userId},
@@ -727,8 +736,11 @@ export class HrPayrollPostingService {
             payment_reference = ${paymentReference || null},
             payment_notes = ${payload.notes || ''},
             updated_at = NOW()
-        WHERE id = ${id} AND tenant_id = ${auth.tenantId}
+        WHERE id = ${id} AND tenant_id = ${auth.tenantId} AND status IN ('approved', 'partially_paid')
       `.execute(trx);
+      if (Number(settledRun.numAffectedRows || 0) !== 1) {
+        throw new AppError('تم صرف هذا المسير بالفعل مسبقاً', 'HR_PAYROLL_RUN_ALREADY_PAID', 400);
+      }
     });
     await this.audit.log(
       'Pay HR payroll run',
@@ -758,6 +770,8 @@ export class HrPayrollPostingService {
 
     let runId = 0;
     await this.tx.runInTransaction(this.db, async (trx) => {
+      // Same coordination lock the quick cash wage payout takes, first.
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${'hr-payroll:' + auth.tenantId}))`.execute(trx);
       const item = await trx
         .selectFrom('hr_payroll_run_items as i')
         .innerJoin('hr_employees as e', (join) =>
@@ -892,8 +906,9 @@ export class HrPayrollPostingService {
         { employeeName: item.display_name, branchId, locationId },
       );
 
-      // Update item to paid
-      await sql`
+      // Update item to paid — explicit status condition, so a parallel
+      // quick payout that already settled it can never be overwritten.
+      const settledItem = await sql`
         UPDATE hr_payroll_run_items
         SET status = 'paid',
             paid_at = NOW(),
@@ -904,8 +919,11 @@ export class HrPayrollPostingService {
             journal_entry_id = ${journalEntryId || null},
             notes = CASE WHEN ${Boolean(payload.notes)} THEN COALESCE(NULLIF(notes, ''), '') || ' | ' || ${clean(payload.notes)} ELSE notes END,
             updated_at = NOW()
-        WHERE id = ${itemId} AND tenant_id = ${auth.tenantId}
+        WHERE id = ${itemId} AND tenant_id = ${auth.tenantId} AND status = 'approved'
       `.execute(trx);
+      if (Number(settledItem.numAffectedRows || 0) !== 1) {
+        throw new AppError('تم صرف مستحقات هذا الموظف بالفعل مسبقاً', 'HR_PAYROLL_ITEM_ALREADY_PAID', 400);
+      }
 
       // Record in employee ledger
       await sql`
@@ -936,14 +954,14 @@ export class HrPayrollPostingService {
               payment_channel = ${payload.paymentChannel},
               payment_reference = ${paymentReference || null},
               updated_at = NOW()
-          WHERE id = ${runId} AND tenant_id = ${auth.tenantId}
+          WHERE id = ${runId} AND tenant_id = ${auth.tenantId} AND status IN ('approved', 'partially_paid')
         `.execute(trx);
       } else {
         await sql`
           UPDATE hr_payroll_runs
           SET status = 'partially_paid',
               updated_at = NOW()
-          WHERE id = ${runId} AND tenant_id = ${auth.tenantId}
+          WHERE id = ${runId} AND tenant_id = ${auth.tenantId} AND status IN ('approved', 'partially_paid')
         `.execute(trx);
       }
     });

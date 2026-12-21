@@ -14,10 +14,10 @@ import { verifyTotpCode } from '../utils/totp';
 import { decryptMfaSecret, hashRecoveryCode } from '../utils/mfa-secret-cipher';
 import { resolveTenantContext } from '../utils/tenant-context';
 import { isPlatformTenantId, requireTenantScope } from '../utils/tenant-boundary';
-import { isDesktopRuntimeMode } from '../../../config/app-mode';
 import { SUPER_ADMIN_PERMISSIONS } from '../constants/super-admin-permissions';
 import { generatePhoneSearchVariants } from '../../utils/phone-utils';
 import { AuthCacheService } from './auth-cache.service';
+import { assertTenantLoginAllowed as assertTenantLoginAllowedHelper } from './tenant-login-allowed.helper';
 import { getIndustryProfile, resolvePillarScopedFeatures } from '../../tenant/industry-profiles';
 import { getFallbackPlanFeatures } from '../../tenant/plan-tier.util';
 import { runWithoutTenantScope } from '../../tenant/tenant-scope.storage';
@@ -63,6 +63,13 @@ const MFA_CHALLENGE_ERRORS: PortalTokenErrorSpec = {
   signature: { message: 'انتهت جلسة التحقق. أعد تسجيل الدخول.', code: 'MFA_CHALLENGE_INVALID' },
   expired: { message: 'انتهت مهلة التحقق. أعد تسجيل الدخول.', code: 'MFA_CHALLENGE_EXPIRED' },
 };
+
+/** C5: public handle for a session row — a one-way hash of the raw
+ * session id (the cookie value). Safe to return in GET sessions and to
+ * accept back for revocation; useless as a cookie/header credential. */
+export function sessionPublicId(sessionId: string): string {
+  return createHash('sha256').update(String(sessionId)).digest('hex');
+}
 
 export type MfaChallengeResult = { mfaRequired: true; mfaToken: string; username: string };
 export type AuthenticatedSessionResult = { sessionId: string; auth: AuthContext; expiresAt: Date };
@@ -110,72 +117,7 @@ export class SessionService {
   }
 
   private async assertTenantLoginAllowed(tenantId: string): Promise<void> {
-    const normalizedTenantId = toNonEmpty(tenantId);
-    if (!normalizedTenantId) return;
-
-    if (isPlatformTenantId(normalizedTenantId) || isDesktopRuntimeMode(this.configService.get<string>('APP_MODE') || process.env.APP_MODE)) {
-      this.authCache.setTenantAllowed(normalizedTenantId, true);
-      return;
-    }
-
-    // 1. Fast Cache Check: If tenant was recently verified as allowed, skip all DB queries!
-    const cachedAllowed = this.authCache.isTenantAllowed(normalizedTenantId);
-    if (cachedAllowed === true) return;
-    if (cachedAllowed === false) throw new UnauthorizedException('تم إيقاف أو انتهاء اشتراك هذه النسخة.');
-
-    const tenant = await this.db.selectFrom('tenants').select(['id', 'slug', 'status', 'trial_ends_at']).where('id', '=', normalizedTenantId).executeTakeFirst();
-    if (!tenant) {
-      this.authCache.setTenantAllowed(normalizedTenantId, true);
-      return;
-    }
-    if (tenant.status === 'suspended') {
-      this.authCache.setTenantAllowed(normalizedTenantId, false);
-      throw new UnauthorizedException('تم إيقاف هذه النسخة. تواصل مع الدعم لتفعيلها.');
-    }
-    if (tenant.status === 'expired') {
-      this.authCache.setTenantAllowed(normalizedTenantId, false);
-      throw new UnauthorizedException('انتهى اشتراك هذه النسخة. تواصل معنا لتفعيل الاشتراك.');
-    }
-    
-    const now = new Date();
-    if (tenant.status === 'trial' && tenant.trial_ends_at <= now) {
-      await this.db.updateTable('tenants').set({ status: 'expired', updated_at: now.toISOString() }).where('id', '=', tenant.id).execute();
-      this.authCache.setTenantAllowed(normalizedTenantId, false);
-      throw new UnauthorizedException('انتهت الفترة التجريبية لهذه النسخة. تواصل معنا لتفعيل الاشتراك.');
-    }
-
-    if (tenant.status === 'active') {
-      const subscription = await this.db
-        .selectFrom('tenant_subscriptions')
-        .selectAll()
-        .where('tenant_id', '=', tenant.id)
-        .where('status', 'in', ['active', 'past_due'])
-        .orderBy('created_at', 'desc')
-        .executeTakeFirst();
-
-      if (!subscription) {
-        await this.db.updateTable('tenants').set({ status: 'expired', updated_at: now.toISOString() }).where('id', '=', tenant.id).execute();
-        this.authCache.setTenantAllowed(normalizedTenantId, false);
-        throw new UnauthorizedException('لا يوجد اشتراك فعال لهذه النسخة. تواصل معنا لتفعيل الاشتراك.');
-      }
-
-      if (subscription.ends_at <= now) {
-        const graceEndsAt = subscription.grace_ends_at ? new Date(subscription.grace_ends_at) : subscription.ends_at;
-        if (graceEndsAt <= now) {
-          await this.db.transaction().execute(async (trx) => {
-            await trx.updateTable('tenant_subscriptions').set({ status: 'expired', updated_at: now.toISOString() }).where('id', '=', subscription.id).where('tenant_id', '=', tenant.id).execute();
-            await trx.updateTable('tenants').set({ status: 'expired', updated_at: now.toISOString() }).where('id', '=', tenant.id).execute();
-          });
-          this.authCache.setTenantAllowed(normalizedTenantId, false);
-          throw new UnauthorizedException('انتهى اشتراك هذه النسخة وانتهت فترة السماح. تواصل معنا لتفعيل الاشتراك.');
-        } else if (subscription.status === 'active') {
-          await this.db.updateTable('tenant_subscriptions').set({ status: 'past_due', updated_at: now.toISOString() }).where('id', '=', subscription.id).where('tenant_id', '=', tenant.id).execute();
-        }
-      }
-    }
-
-    // Cache success: tenant is verified and active!
-    this.authCache.setTenantAllowed(normalizedTenantId, true);
+    return assertTenantLoginAllowedHelper(this.db, this.authCache, this.configService, tenantId);
   }
 
   /**
@@ -303,7 +245,7 @@ export class SessionService {
       .selectFrom('sessions as s')
       .innerJoin('users as u', 'u.id', 's.user_id')
       .leftJoin('tenants as t', 't.id', 's.tenant_id')
-      .select(['s.id as session_id', 's.user_id as session_user_id', 's.tenant_id as session_tenant_id', 's.account_id as session_account_id', 's.expires_at', 's.impersonated_by as session_impersonated_by', 'u.id as user_id', 'u.username', 'u.role', 'u.permissions_json', 'u.is_active', 'u.locked_until', 'u.tenant_id', 'u.account_id', 't.plan_id', 't.extra_features', 't.activity_type'])
+      .select(['s.id as session_id', 's.user_id as session_user_id', 's.tenant_id as session_tenant_id', 's.account_id as session_account_id', 's.expires_at', 's.impersonated_by as session_impersonated_by', 'u.id as user_id', 'u.username', 'u.role', 'u.permissions_json', 'u.is_active', 'u.locked_until', 'u.must_change_password', 'u.tenant_id', 'u.account_id', 't.plan_id', 't.extra_features', 't.activity_type'])
       .where('s.id', '=', sessionId)
       .executeTakeFirst();
     if (!row) return null;
@@ -334,6 +276,7 @@ export class SessionService {
       // Comes from the session row, never from the request: this is what makes an action
       // taken during impersonation attributable to the platform admin (O34).
       impersonatedBy: row.session_impersonated_by ?? null,
+      mustChangePassword: Boolean(row.must_change_password),
       ...tenantContext,
     };
 
@@ -894,13 +837,31 @@ export class SessionService {
 
   async listSessions(auth: AuthContext, userId: number = auth.userId): Promise<Array<Record<string, unknown>>> {
     const { tenantId } = this.scope(auth);
-    return this.db.selectFrom('sessions').select(['id', 'created_at', 'expires_at', 'last_seen_at', 'ip_address', 'user_agent']).where('user_id', '=', userId).where(sql<boolean>`tenant_id = ${tenantId}`).orderBy('created_at', 'desc').execute();
+    const rows = await this.db.selectFrom('sessions').select(['id', 'created_at', 'expires_at', 'last_seen_at', 'ip_address', 'user_agent']).where('user_id', '=', userId).where(sql<boolean>`tenant_id = ${tenantId}`).orderBy('created_at', 'desc').execute();
+    // C5: never return the raw session id — it IS the cookie value.
+    // The public id is its hash; isCurrent marks the caller's own row.
+    return rows.map((row) => ({
+      id: sessionPublicId(String(row.id)),
+      isCurrent: String(row.id) === String(auth.sessionId || ''),
+      created_at: row.created_at,
+      expires_at: row.expires_at,
+      last_seen_at: row.last_seen_at,
+      ip_address: row.ip_address,
+      user_agent: row.user_agent,
+    }));
   }
 
-  async revokeSessionForUser(sessionId: string, auth: AuthContext, userId: number = auth.userId): Promise<number> {
-    this.authCache.invalidateSession(sessionId);
+  /** Revokes by the public id from listSessions (C5). A raw session id
+   * is deliberately NOT accepted here, so a leaked list response can
+   * never be replayed as a credential and this endpoint cannot be used
+   * to test guessed cookie values. */
+  async revokeSessionForUser(publicId: string, auth: AuthContext, userId: number = auth.userId): Promise<number> {
     const { tenantId } = this.scope(auth);
-    const result = await this.db.deleteFrom('sessions').where('id', '=', sessionId).where('user_id', '=', userId).where(sql<boolean>`tenant_id = ${tenantId}`).executeTakeFirst();
+    const rows = await this.db.selectFrom('sessions').select(['id']).where('user_id', '=', userId).where(sql<boolean>`tenant_id = ${tenantId}`).execute();
+    const target = rows.find((row) => sessionPublicId(String(row.id)) === String(publicId || '').trim());
+    if (!target) return 0;
+    this.authCache.invalidateSession(String(target.id));
+    const result = await this.db.deleteFrom('sessions').where('id', '=', target.id).where('user_id', '=', userId).where(sql<boolean>`tenant_id = ${tenantId}`).executeTakeFirst();
     return Number(result.numDeletedRows ?? 0);
   }
 
@@ -960,10 +921,6 @@ export class SessionService {
     this.authCache.invalidateUserSessions(auth.userId);
   }
 
-  async dismissPasswordChange(auth: AuthContext): Promise<void> {
-    const { tenantId } = this.scope(auth);
-    await this.db.updateTable('users').set({ must_change_password: false }).where('id', '=', auth.userId).where(sql<boolean>`tenant_id = ${tenantId}`).execute();
-  }
 
   async buildMePayload(auth: AuthContext): Promise<Record<string, unknown>> {
     const { tenantId } = this.scope(auth);

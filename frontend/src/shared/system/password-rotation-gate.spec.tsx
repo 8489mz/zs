@@ -4,15 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { PasswordRotationGate } from '@/shared/system/password-rotation-gate';
 import { useAuthStore } from '@/stores/auth-store';
 
-const { changePasswordMock, dismissPasswordChangeMock } = vi.hoisted(() => ({
+const { changePasswordMock } = vi.hoisted(() => ({
   changePasswordMock: vi.fn(),
-  dismissPasswordChangeMock: vi.fn(),
 }));
 
 vi.mock('@/shared/api/auth', () => ({
   authApi: {
     changePassword: changePasswordMock,
-    dismissPasswordChange: dismissPasswordChangeMock,
   },
 }));
 
@@ -109,19 +107,11 @@ describe('PasswordRotationGate', () => {
     });
   });
 
-  it('closes dialog and calls dismiss API when user clicks continue with current password', async () => {
+  it('offers no skip path: the flag clears only by a real password change', async () => {
     seedBootstrapUser({ mustChangePassword: true });
-    dismissPasswordChangeMock.mockResolvedValueOnce(undefined);
-    const user = userEvent.setup();
     render(<PasswordRotationGate />);
-
     expect(screen.getByRole('dialog', { name: 'تغيير كلمة المرور قبل المتابعة' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'المتابعة بكلمة المرور الحالية (تخطي)' }));
-
-    await waitFor(() => {
-      expect(dismissPasswordChangeMock).toHaveBeenCalledTimes(1);
-      expect(useAuthStore.getState().user?.mustChangePassword).toBe(false);
-    });
-    expect(screen.queryByRole('dialog', { name: 'تغيير كلمة المرور قبل المتابعة' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'المتابعة بكلمة المرور الحالية (تخطي)' })).not.toBeInTheDocument();
+    expect(useAuthStore.getState().user?.mustChangePassword).toBe(true);
   });
 });

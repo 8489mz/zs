@@ -15,7 +15,7 @@ import { createPasswordRecord, verifyPassword } from '../../src/core/auth/utils/
 import { generateTotpCode, generateTotpSecret } from '../../src/core/auth/utils/totp';
 import { encryptMfaSecret } from '../../src/core/auth/utils/mfa-secret-cipher';
 import { MfaService } from '../../src/modules/sessions/mfa.service';
-import { SessionService } from '../../src/core/auth/services/session.service';
+import { SessionService, sessionPublicId } from '../../src/core/auth/services/session.service';
 import { PasswordResetService, buildPasswordResetUrl } from '../../src/modules/sessions/password-reset.service';
 import { PasswordResetMailService } from '../../src/modules/sessions/password-reset-mail.service';
 
@@ -28,7 +28,10 @@ import { PasswordResetMailService } from '../../src/modules/sessions/password-re
  *   getStatus reads user_mfa; confirmSetup verifies the TOTP code
  *   against the stored secret and issues 10 recovery codes once;
  *   disable needs the current password AND a valid TOTP (or recovery
- *   code); regenerateRecoveryCodes invalidates the old codes.
+ *   code); regenerateRecoveryCodes invalidates the old codes. Prompt1:
+ *   confirm/regenerate/disable each consume their TOTP step
+ *   (last_used_step), so replaying a consumed step is refused — Part A
+ *   ladders steps S-1/S/S+1 and asserts both replays are rejected.
  *   S12 FINDING 1 (recorded, not fixed here): beginSetup is NOT
  *   driven by this spec because it throws on ANY Postgres —
  *   `column reference "tenant_id" is ambiguous` (42702) at parse
@@ -231,7 +234,19 @@ async function main(): Promise<void> {
 
         await assertAppError(mfa.confirmSetup(auth, '000000'), 'MFA_CODE_INVALID', 400);
 
-        const code = generateTotpCode(secret);
+        // Prompt1: every accepted TOTP step is consumed (last_used_step),
+        // so replaying the same step is refused. Ladder three consecutive
+        // steps inside the verifier's drift window (-1, 0, +1): confirm
+        // consumes S-1, regeneration S, disable S+1. Start early enough in
+        // a step that the whole ladder runs before the window slides.
+        const msIntoStep = Date.now() % 30_000;
+        if (msIntoStep > 20_000) {
+          await new Promise((resolve) => setTimeout(resolve, 30_000 - msIntoStep + 50));
+        }
+        const stepBaseMs = Math.floor(Date.now() / 30_000) * 30_000 + 15_000;
+        const codeAtStep = (offset: number): string => generateTotpCode(secret, { atMs: stepBaseMs + offset * 30_000 });
+
+        const code = codeAtStep(-1);
         const confirmed = await mfa.confirmSetup(auth, code);
         assert.equal(confirmed.recoveryCodes.length, 10, 'confirming issues exactly 10 recovery codes');
         const after = await mfa.getStatus(auth);
@@ -241,21 +256,25 @@ async function main(): Promise<void> {
 
         await assertAppError(mfa.confirmSetup(auth, code), 'MFA_ALREADY_ENABLED', 400);
 
-        const fresh = await mfa.regenerateRecoveryCodes(auth, generateTotpCode(secret));
+        // The step consumed by confirmSetup must not be replayable.
+        await assertAppError(mfa.regenerateRecoveryCodes(auth, code), 'MFA_CODE_INVALID', 400);
+
+        const regenerateCode = codeAtStep(0);
+        const fresh = await mfa.regenerateRecoveryCodes(auth, regenerateCode);
         assert.equal(fresh.recoveryCodes.length, 10, 'regeneration issues 10 fresh codes');
         assert.ok(
           !fresh.recoveryCodes.some((c) => confirmed.recoveryCodes.includes(c)),
           'the regenerated codes differ from the old ones',
         );
+        // The step consumed by regeneration must not be replayable either.
+        await assertAppError(mfa.regenerateRecoveryCodes(auth, regenerateCode), 'MFA_CODE_INVALID', 400);
+        await assertAppError(mfa.disable(auth, PASSWORD, regenerateCode), 'MFA_CODE_INVALID', 400);
+
         const oldCode = confirmed.recoveryCodes[0];
         await assertAppError(mfa.disable(auth, PASSWORD, oldCode), 'MFA_CODE_INVALID', 400);
-        await assertAppError(
-          mfa.disable(auth, 'WrongPass123!', generateTotpCode(secret)),
-          'CURRENT_PASSWORD_INVALID',
-          400,
-        );
+        await assertAppError(mfa.disable(auth, 'WrongPass123!', codeAtStep(1)), 'CURRENT_PASSWORD_INVALID', 400);
 
-        const disabled = await mfa.disable(auth, PASSWORD, generateTotpCode(secret));
+        const disabled = await mfa.disable(auth, PASSWORD, codeAtStep(1));
         assert.equal(disabled.ok, true, 'disable succeeds with password + valid code');
         const gone = await mfa.getStatus(auth);
         assert.equal(gone.enabled, false, 'MFA is disabled again');
@@ -290,13 +309,31 @@ async function main(): Promise<void> {
         }
         const listed = await sessions.listSessions(auth);
         assert.equal(listed.length, 2, 'the list is tenant-scoped (the t2 session stays out)');
+        // C5: listed ids are public hashes, never the raw session ids.
         assert.ok(
-          listed.every((s) => s.id === 's1' || s.id === 's2'),
-          'only this tenant sessions are listed',
+          listed.every((s) => s.id !== 's1' && s.id !== 's2' && s.id !== 's3'),
+          'only this tenant sessions are listed, by public id',
+        );
+        assert.ok(
+          listed.some((s) => s.id === sessionPublicId('s2')),
+          's2 is listed under its public id',
         );
 
-        assert.equal(await sessions.revokeSessionForUser('s2', auth), 1, 'revoking an existing session removes 1 row');
-        assert.equal(await sessions.revokeSessionForUser('s2', auth), 0, 'revoking again removes 0 rows');
+        assert.equal(
+          await sessions.revokeSessionForUser('s2', auth),
+          0,
+          'a raw session id is not accepted for revocation',
+        );
+        assert.equal(
+          await sessions.revokeSessionForUser(sessionPublicId('s2'), auth),
+          1,
+          'revoking by public id removes 1 row',
+        );
+        assert.equal(
+          await sessions.revokeSessionForUser(sessionPublicId('s2'), auth),
+          0,
+          'revoking again removes 0 rows',
+        );
         assert.equal((await sessions.listSessions(auth)).length, 1, 'one session remains');
 
         await pg.query(
@@ -309,11 +346,9 @@ async function main(): Promise<void> {
           1,
           'revoke-others removes every session but the kept one',
         );
-        assert.deepEqual(
-          (await sessions.listSessions(auth)).map((s) => s.id),
-          ['s1'],
-          'only the kept session remains',
-        );
+        const remaining = await sessions.listSessions(auth);
+        assert.equal(remaining.length, 1, 'only the kept session remains');
+        assert.notEqual(remaining[0].id, 's1', 'the kept session is listed by public id, not raw id');
 
         await sessions.logout('s1', auth);
         assert.equal((await sessions.listSessions(auth)).length, 0, 'logout deletes the session row');

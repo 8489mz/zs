@@ -382,3 +382,8 @@
 
 
 
+
+## Prompt 1 HR financial gate (2026-12-22)
+
+- Employee financial fields (base salary, commission, insurance, bank account) require the explicit payroll-management permission on create/edit; salary/bank/national-id are hidden on single-employee fetch as on the list for non-holders; user/department/branch/warehouse/job references must belong to the same tenant. Quick cash wage payout shares the payroll coordination lock with row lock and explicit status condition against double payment; advance-cap override needs finance/HR permission and an attempt-limited, locking manager PIN (sales permission cannot override).
+- Evidence: `prompt1-hr-employees-advances.spec.ts` (local targeted run 2026-12-22 passed; commit/CI recorded by integrator).

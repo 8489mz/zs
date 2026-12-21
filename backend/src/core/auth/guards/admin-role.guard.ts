@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { RequestWithAuth } from '../interfaces/request-with-auth.interface';
+import { isPlatformTenantId } from '../utils/tenant-boundary';
 
 @Injectable()
 export class AdminRoleGuard implements CanActivate {
@@ -11,10 +12,11 @@ export class AdminRoleGuard implements CanActivate {
       throw new ForbiddenException('Authentication required');
     }
 
+    const permissions = auth.permissions ?? [];
     const canManage =
-      auth.role === 'super_admin' ||
-      auth.permissions.includes('settings') ||
-      auth.permissions.includes('canManageSettings');
+      (auth.role === 'super_admin' && isPlatformTenantId(auth.tenantId)) ||
+      permissions.includes('settings') ||
+      permissions.includes('canManageSettings');
 
     if (!canManage) {
       throw new ForbiddenException('Missing required permissions');

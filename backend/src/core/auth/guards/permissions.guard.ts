@@ -52,6 +52,18 @@ export class PermissionsGuard implements CanActivate {
     // SessionAuthGuard. Never allow @AllowAuthenticated without an identity.
     if (!auth) throw new ForbiddenException('Authentication required');
 
+    // An explicitly empty @RequirePermissions()/@RequireAnyPermission()
+    // is a wiring bug, not @AllowAuthenticated: fail closed for everyone
+    // (including super_admin) unless AllowAuthenticated was also declared.
+    const hasEmptyMarker =
+      (required !== undefined && required.length === 0) || (requiredAny !== undefined && requiredAny.length === 0);
+    const hasRealRequirement = (required?.length ?? 0) > 0 || (requiredAny?.length ?? 0) > 0;
+    if (hasEmptyMarker && !hasRealRequirement && !allowAuth) {
+      throw new ForbiddenException(
+        'EMPTY_PERMISSION_REQUIREMENT: endpoint declares an empty permission list; access denied',
+      );
+    }
+
     // Role alone cannot grant platform-wide access outside the platform tenant.
     const isSuperAdmin = auth.role === 'super_admin' && isPlatformTenantId(auth.tenantId);
 

@@ -16,4 +16,9 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   countryCode?: string;
+
+  /** Required by the service when username or phone actually changes. */
+  @IsOptional()
+  @IsString()
+  currentPassword?: string;
 }

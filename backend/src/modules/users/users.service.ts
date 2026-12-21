@@ -20,35 +20,13 @@ import { getPermissionArabicLabel } from './permission-labels';
 import { UsersPlanLimitService } from './users-plan-limit.service';
 import { TenantQuotaEnforcerService } from '../../core/tenant/tenant-quota-enforcer.service';
 import { assertBranchGrantWithinActorScope, assertNoSelfBranchGrant, assertValidDefaultBranch } from './users-branch-grant.helper';
-
-function parseStoredPermissions(raw: unknown): string[] {
-  if (Array.isArray(raw)) return raw.map(String);
-  if (typeof raw !== 'string' || !raw.trim()) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map(String) : [];
-  } catch {
-    return [];
-  }
-}
-
-function samePermissionSet(a: string[], b: string[]): boolean {
-  if (a.length !== b.length) return false;
-  const set = new Set(a);
-  return b.every((item) => set.has(item));
-}
-
-// INV-USER-GRANT-SUBSET: role rank for the grant ceiling. The DTO allows
-// exactly three roles; the ordering is evidenced by the existing
-// super_admin-to-admin demotion outside the platform tenant and by the
-// demotion/session-revocation handling of super_admin/admin as the
-// elevated roles. Unknown role strings rank 0 (fail closed).
-function roleRank(role: unknown): number {
-  if (role === 'super_admin') return 3;
-  if (role === 'admin') return 2;
-  if (role === 'cashier') return 1;
-  return 0;
-}
+import {
+  actorRoleRank,
+  assertNotLastActiveManager,
+  parseStoredPermissions,
+  roleRank,
+  samePermissionSet,
+} from './users-rank-guard.helper';
 
 @Injectable()
 export class UsersService {
@@ -83,8 +61,8 @@ export class UsersService {
     if (!passwordCheck.valid) throw new AppError('كلمة المرور غير صحيحة، يرجى المحاولة مرة أخرى', 'CURRENT_USER_PASSWORD_INVALID', 400);
   }
 
-  private async ensureUniqueUsername(username: string, actor: AuthContext, excludeId?: number): Promise<void> {
-    const row = await this.db
+  private async ensureUniqueUsername(username: string, actor: AuthContext, excludeId?: number, executor: Kysely<Database> = this.db): Promise<void> {
+    const row = await executor
       .selectFrom('users')
       .select(['id'])
       .where(sql`LOWER(username)`, '=', username.toLowerCase())
@@ -104,10 +82,10 @@ export class UsersService {
     return result.normalized;
   }
 
-  private async ensureUniquePhone(phone: string | null, actor: AuthContext, excludeId?: number): Promise<void> {
+  private async ensureUniquePhone(phone: string | null, actor: AuthContext, excludeId?: number, executor: Kysely<Database> = this.db): Promise<void> {
     if (!phone) return;
     const variants = generatePhoneSearchVariants(phone);
-    const row = await this.db
+    const row = await executor
       .selectFrom('users')
       .select(['id', 'username', 'phone'])
       .where('phone', 'in', variants)
@@ -258,19 +236,15 @@ export class UsersService {
     const sanitizedUsers = canManageUsers
       ? mapped
       : mapped.map((u) => ({
+          // Non-managers get a picker row only: id + name (role/active/
+          // branch keep existing pickers working). Username (login id),
+          // phone, permissions and lock/login state never leave here.
           id: u.id,
-          username: u.username,
-          phone: u.phone || null,
           name: u.name,
           role: u.role,
           isActive: u.isActive,
           branchIds: u.branchIds,
           defaultBranchId: u.defaultBranchId,
-          permissions: [],
-          mustChangePassword: false,
-          failedLoginCount: 0,
-          lockedUntil: null,
-          lastLoginAt: null,
         }));
 
     return {
@@ -368,19 +342,6 @@ export class UsersService {
     });
   }
 
-  // INV-USER-PEER-ADMIN-ACTIONS: the actor's stored role rank (same
-  // authoritative read as the grant guard; the AuthContext role is only
-  // the fallback when no actor row exists).
-  private async actorRoleRank(trx: Kysely<Database>, actor: AuthContext): Promise<number> {
-    const actorRow = await trx
-      .selectFrom('users')
-      .select('role')
-      .where('id', '=', actor.userId)
-      .where(this.tenantPredicate(actor))
-      .executeTakeFirst();
-    return roleRank(actorRow ? String(actorRow.role) : actor.role);
-  }
-
   // INV-USER-PEER-ADMIN-ACTIONS: an actor may reset the password of, or
   // change the active state of, only a user whose stored role ranks
   // strictly BELOW their own. A peer-or-higher target fails closed
@@ -392,7 +353,7 @@ export class UsersService {
   // here — downward grants stay governed by INV-USER-GRANT-SUBSET.
   private async assertPeerAdminActionAllowed(
     trx: Kysely<Database>,
-    existing: { role: unknown; is_active: unknown },
+    existing: { role: unknown; is_active: unknown; permissions_json?: unknown },
     payload: UpsertUserDto,
     actor: AuthContext,
   ): Promise<void> {
@@ -400,15 +361,27 @@ export class UsersService {
     const writtenActive = payload.isActive !== false;
     const storedActive = existing.is_active !== false && existing.is_active !== 0;
     const isStatusChange = writtenActive !== storedActive;
-    if (!isPasswordReset && !isStatusChange) return;
-    if (roleRank(existing.role) >= (await this.actorRoleRank(trx, actor))) {
-      throw new AppError(
-        isPasswordReset
-          ? 'You cannot reset the password of a user at your rank or above'
-          : 'You cannot change the active state of a user at your rank or above',
-        isPasswordReset ? 'PASSWORD_RESET_TARGET_RANK_FORBIDDEN' : 'STATUS_CHANGE_TARGET_RANK_FORBIDDEN',
-        403,
-      );
+    const scope = this.scope(actor);
+    const effectiveRole =
+      payload.role === 'super_admin' && !isPlatformTenantId(scope.tenantId) ? 'admin' : payload.role;
+    const isRoleChange = Boolean(effectiveRole) && effectiveRole !== existing.role;
+    const writtenPermissions = new Set(payload.permissions ?? []);
+    const isPermissionDowngrade = parseStoredPermissions(existing.permissions_json).some(
+      (permission) => !writtenPermissions.has(permission),
+    );
+    if (!isPasswordReset && !isStatusChange && !isRoleChange && !isPermissionDowngrade) return;
+    if (roleRank(existing.role) >= (await actorRoleRank(trx, actor, scope.tenantId))) {
+      const [message, code] = isPasswordReset
+        ? ['You cannot reset the password of a user at your rank or above', 'PASSWORD_RESET_TARGET_RANK_FORBIDDEN']
+        : isStatusChange
+          ? ['You cannot change the active state of a user at your rank or above', 'STATUS_CHANGE_TARGET_RANK_FORBIDDEN']
+          : isRoleChange
+            ? ['You cannot change the role of a user at your rank or above', 'ROLE_CHANGE_TARGET_RANK_FORBIDDEN']
+            : [
+                'You cannot remove permissions from a user at your rank or above',
+                'PERMISSION_DOWNGRADE_TARGET_RANK_FORBIDDEN',
+              ];
+      throw new AppError(message, code, 403);
     }
   }
 
@@ -419,12 +392,12 @@ export class UsersService {
       throw new AppError('Password is required', 'PASSWORD_REQUIRED', 400);
     }
 
-    await this.ensureUniqueUsername(payload.username, actor);
+    await this.ensureUniqueUsername(payload.username, actor, undefined, trx);
     if (!payload.phone || !String(payload.phone).trim()) {
       throw new AppError('رقم الهاتف المحمول مطلوب', 'PHONE_REQUIRED', 400);
     }
     const cleanPhone = this.normalizePhone(payload.phone, payload.countryCode);
-    await this.ensureUniquePhone(cleanPhone, actor);
+    await this.ensureUniquePhone(cleanPhone, actor, undefined, trx);
     assertStrongPassword(payload.password, { role: payload.role });
 
     const isPlatformTenant = isPlatformTenantId(scope.tenantId);
@@ -549,14 +522,24 @@ export class UsersService {
       await this.assertPeerAdminActionAllowed(trx, existing, payload, actor);
     }
 
-    await this.ensureUniqueUsername(payload.username, actor, id);
+    {
+      const lmScope = this.scope(actor);
+      const lmRole = payload.role === 'super_admin' && !isPlatformTenantId(lmScope.tenantId) ? 'admin' : payload.role;
+      await assertNotLastActiveManager(
+        trx,
+        existing,
+        { role: lmRole ?? String(existing.role), isActive: payload.isActive !== false },
+        lmScope.tenantId,
+      );
+    }
+    await this.ensureUniqueUsername(payload.username, actor, id, trx);
     let updatedPhone: string | null | undefined = undefined;
     if (payload.phone !== undefined) {
       if (!payload.phone || !String(payload.phone).trim()) {
         throw new AppError('رقم الهاتف المحمول مطلوب ولا يمكن تركه فارغاً', 'PHONE_REQUIRED', 400);
       }
       updatedPhone = this.normalizePhone(payload.phone, payload.countryCode);
-      await this.ensureUniquePhone(updatedPhone, actor, id);
+      await this.ensureUniquePhone(updatedPhone, actor, id, trx);
     }
 
     const scope = this.scope(actor);
@@ -719,39 +702,41 @@ export class UsersService {
     if (!existing) {
       throw new AppError('User not found', 'USER_NOT_FOUND', 404);
     }
-
-    const updates: Record<string, unknown> = {};
-    if (payload.username) {
-      await this.ensureUniqueUsername(payload.username, actor, id);
-      updates.username = payload.username.trim();
-    }
-    if (payload.name !== undefined) {
-      updates.display_name = payload.name.trim() || (payload.username || existing.username).trim();
-    }
+    const nextUsername = payload.username ? payload.username.trim() : undefined;
+    const usernameChanges =
+      nextUsername !== undefined && nextUsername.toLowerCase() !== String(existing.username).toLowerCase();
+    let cleanPhone: string | undefined;
     if (payload.phone !== undefined) {
       if (!payload.phone || !String(payload.phone).trim()) {
         throw new AppError('رقم الهاتف المحمول مطلوب ولا يمكن تركه فارغاً', 'PHONE_REQUIRED', 400);
       }
-      const cleanPhone = this.normalizePhone(payload.phone, payload.countryCode);
-      await this.ensureUniquePhone(cleanPhone, actor, id);
-      updates.phone = cleanPhone;
+      cleanPhone = this.normalizePhone(payload.phone, payload.countryCode);
     }
-
+    const phoneChanges = cleanPhone !== undefined && cleanPhone !== (existing.phone || null);
+    // Changing the login identifier or the phone is account-takeover
+    // material: a stolen session alone must not be enough.
+    if (usernameChanges || phoneChanges) {
+      await this.assertCurrentUserPassword(payload.currentPassword || '', actor);
+    }
+    const updates: Record<string, unknown> = {};
+    if (nextUsername !== undefined) updates.username = nextUsername;
+    if (payload.name !== undefined) {
+      updates.display_name = payload.name.trim() || (payload.username || existing.username).trim();
+    }
+    if (cleanPhone !== undefined) updates.phone = cleanPhone;
     if (Object.keys(updates).length > 0) {
-      await this.db.updateTable('users').set(updates).where('id', '=', id).where(this.tenantPredicate(actor)).execute();
-
-      // Invalidate cached authorization immediately on commit (CORE-005):
-      // updateProfile can rename the user, and username lives in the cached
-      // AuthContext — without this the next request keeps serving the old
-      // username (audit attribution, guards) for up to the 60s TTL.
+      // Uniqueness check and the write share one transaction, so a
+      // concurrent claim of the same username/phone cannot slip between.
+      await this.tx.runInTransaction(this.db, async (trx) => {
+        if (nextUsername !== undefined) await this.ensureUniqueUsername(nextUsername, actor, id, trx);
+        if (cleanPhone !== undefined) await this.ensureUniquePhone(cleanPhone, actor, id, trx);
+        await trx.updateTable('users').set(updates).where('id', '=', id).where(this.tenantPredicate(actor)).execute();
+      });
       this.authCache.invalidateUserSessions(id);
-
       await this.audit.log('تعديل الملف الشخصي', `المستخدم ${existing.username} قام بتعديل بيانات ملفه الشخصي`, actor);
     }
-
     const updated = await this.db.selectFrom('users').selectAll().where('id', '=', id).where(this.tenantPredicate(actor)).executeTakeFirstOrThrow();
     const branchMap = await this.loadBranchMap([id], actor);
-    
     return {
       ok: true,
       user: mapUserRow(updated, branchMap.get(id) ?? []),
@@ -805,6 +790,13 @@ export class UsersService {
     if (Number(existing.id) === Number(actor.userId)) {
       throw new AppError('Cannot delete current user', 'CURRENT_USER_DELETE_FORBIDDEN', 400);
     }
+    if (roleRank(existing.role) >= (await actorRoleRank(this.db, actor, this.scope(actor).tenantId))) {
+      throw new AppError(
+        'You cannot disable a user at your rank or above',
+        'STATUS_CHANGE_TARGET_RANK_FORBIDDEN',
+        403,
+      );
+    }
 
     const { tenantId } = this.scope(actor);
     // Axis 5: DELETE disables, never deletes. The user row, branch
@@ -814,6 +806,7 @@ export class UsersService {
     // plus session revocation removes access while every record the
     // user ever touched keeps its actor.
     await this.tx.runInTransaction(this.db, async (trx) => {
+      await assertNotLastActiveManager(trx, existing, { role: String(existing.role), isActive: false }, tenantId);
       await trx
         .updateTable('users')
         .set({ is_active: false })
@@ -844,6 +837,9 @@ export class UsersService {
     const existing = await this.db.selectFrom('users').selectAll().where('id', '=', id).where(this.tenantPredicate(actor)).executeTakeFirst();
     if (!existing) {
       throw new AppError('User not found', 'USER_NOT_FOUND', 404);
+    }
+    if (Number(id) !== Number(actor.userId) && roleRank(existing.role) >= (await actorRoleRank(this.db, actor, this.scope(actor).tenantId))) {
+      throw new AppError('You cannot unlock a user at your rank or above', 'UNLOCK_TARGET_RANK_FORBIDDEN', 403);
     }
 
     await this.db
@@ -902,13 +898,7 @@ export class UsersService {
     // which selected rows may be disabled at all (same authoritative
     // read as the update-path guard; the AuthContext role is only the
     // fallback when no actor row exists).
-    const bulkActorRow = await this.db
-      .selectFrom('users')
-      .select('role')
-      .where('id', '=', actor.userId)
-      .where(this.tenantPredicate(actor))
-      .executeTakeFirst();
-    const bulkActorRank = roleRank(bulkActorRow ? String(bulkActorRow.role) : actor.role);
+    const bulkActorRank = await actorRoleRank(this.db, actor, this.scope(actor).tenantId);
 
     const activePrivilegedIds = new Set(
       allTenantUsers

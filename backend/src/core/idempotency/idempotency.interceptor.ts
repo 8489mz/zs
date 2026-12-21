@@ -11,7 +11,7 @@ import {
 import { Observable, from, of, throwError } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { Reflector } from '@nestjs/core';
-import { IdempotencyService } from './idempotency.service';
+import { IdempotencyService, isTransientIdempotencyError } from './idempotency.service';
 import { RequestWithAuth } from '../auth/interfaces/request-with-auth.interface';
 import { idempotencyStorage } from './idempotency.context';
 import { REQUIRE_IDEMPOTENCY_KEY, idempotencyKeyRequiredError } from './require-idempotency-key.decorator';
@@ -108,7 +108,12 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const { tenantId, accountId } = request.authContext;
     const routePath = request.route?.path || request.path || '';
     const operationType = `${request.method}:${routePath}`;
-    const requestHash = this.idempotencyService.generateRequestHash(request.body, request.params);
+    // C15: fingerprint covers body + params + query + reserving user.
+    const requestHash = this.idempotencyService.generateRequestHash(request.body, request.params, {
+      query: request.query,
+      userId: request.authContext.userId,
+    });
+    const legacyRequestHash = this.idempotencyService.generateRequestHash(request.body, request.params);
 
     const reservation = {
       tenantId: tenantId || '',
@@ -116,6 +121,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
       idempotencyKey,
       operationType,
       requestHash,
+      legacyRequestHash,
       // INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP: stamp the
       // reserving user so a later reset can check ownership.
       createdByUserId: request.authContext.userId,
@@ -174,7 +180,13 @@ export class IdempotencyInterceptor implements NestInterceptor {
                       ? { ...rawPayload, code: rawPayload.code || errorCode }
                       : { message: String(rawPayload), code: errorCode };
 
-                  return from(this.idempotencyService.recordFailure(reservation, errorCode, errorPayload)).pipe(
+                  // C16: transient 5xx/unknown releases the reservation
+                  // so the same key can retry; only deterministic 4xx
+                  // refusals are stored as permanent failures.
+                  const settleFailure = isTransientIdempotencyError(err)
+                    ? this.idempotencyService.releaseTransientFailure(reservation)
+                    : this.idempotencyService.recordFailure(reservation, errorCode, errorPayload);
+                  return from(settleFailure).pipe(
                     switchMap(() => throwError(() => err)),
                     catchError(() => throwError(() => err)),
                   );

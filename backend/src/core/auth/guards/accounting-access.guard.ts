@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { RequestWithAuth } from '../interfaces/request-with-auth.interface';
+import { isPlatformTenantId } from '../utils/tenant-boundary';
 
 /**
  * دفاتر المنشأة المالية لا يفتحها إلا من يملك `accounting` صراحةً — أو المالك.
@@ -34,7 +35,9 @@ export class AccountingAccessGuard implements CanActivate {
     }
 
     const allowed =
-      auth.role === 'super_admin' || auth.role === 'admin' || (auth.permissions || []).includes('accounting');
+      (auth.role === 'super_admin' && isPlatformTenantId(auth.tenantId)) ||
+      auth.role === 'admin' ||
+      (auth.permissions || []).includes('accounting');
 
     if (!allowed) {
       throw new ForbiddenException('Missing required permissions');

@@ -339,6 +339,24 @@ class SessionsDeleteBuilder {
   }
 }
 
+/**
+ * Prompt1 C6: login/session for a tenant with no `tenants` row is refused
+ * fail-closed (desktop/platform exempt). Every fixture tenant that is meant
+ * to log in therefore seeds a real trial row with a future `trial_ends_at`
+ * (trial needs no subscription row); a tenant deliberately left unseeded must
+ * be refused — asserted at the end of `run()`.
+ */
+function seedTrialTenant(db: FakeDb, id: string): void {
+  db.tenants.push({
+    id,
+    slug: id,
+    business_name: id,
+    status: 'trial',
+    trial_ends_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    created_at: new Date(),
+  });
+}
+
 async function run(): Promise<void> {
   const salt = 'salt-1';
   const password = 'AdminStrong123!';
@@ -369,6 +387,10 @@ async function run(): Promise<void> {
       { user_id: 1, branch_id: 9, tenant_id: 'default' },
     ],
   );
+  // Real tenant rows for every tenant that logs in below (Prompt1 C6).
+  for (const tenantId of ['default', 'tenant-customer-99', 'tenant-ragab', 'tenant-mahmoud']) {
+    seedTrialTenant(db, tenantId);
+  }
 
   const service = new SessionService(
     db as any,
@@ -514,6 +536,30 @@ async function run(): Promise<void> {
   assert.ok(scopedRagab);
   assert.equal(scopedRagab?.auth.tenantId, 'tenant-ragab');
   assert.equal(scopedRagab?.auth.userId, 101);
+
+  // 5. Prompt1 C6: a correct password for a user whose tenant has NO
+  // `tenants` row must be refused fail-closed, with no session created.
+  db.users.push({
+    id: 103,
+    username: 'ghost_owner',
+    password_hash: hashPassword(password, salt),
+    password_salt: salt,
+    role: 'admin',
+    permissions_json: '["sales"]',
+    is_active: true,
+    locked_until: null,
+    failed_login_count: 0,
+    tenant_id: 'tenant-does-not-exist',
+    account_id: 'account-ghost',
+  });
+  await assert.rejects(async () => {
+    await service.authenticate('ghost_owner', password);
+  }, /هذه النسخة غير موجودة/);
+  assert.equal(
+    db.sessions.filter((row) => row.user_id === 103).length,
+    0,
+    'a nonexistent-tenant login must not create a session',
+  );
 }
 
 /**
@@ -546,6 +592,7 @@ async function runMfaGate(): Promise<void> {
       account_id: 'default',
     },
   ]);
+  seedTrialTenant(db, 'default');
   const service = new SessionService(
     db as any,
     new FakeConfigService({ LOGIN_MAX_ATTEMPTS: 3, LOGIN_LOCKOUT_MINUTES: 15 }) as any,

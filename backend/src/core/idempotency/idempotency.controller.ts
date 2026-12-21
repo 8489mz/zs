@@ -8,6 +8,12 @@ import { Database } from '../../database/database.types';
 import { KYSELY_DB } from '../../database/database.constants';
 import { IdempotencyService, IDEMPOTENCY_STUCK_PROCESSING_MS } from './idempotency.service';
 
+/** Same manager list as reset-failed (INV-OFFLINE-RESET-FAILED-AUDIT-OWNERSHIP);
+ * inside a tenant ADMIN = super_admin, both are listed. */
+function isManagerOrAdmin(role: string | undefined): boolean {
+  return ['admin', 'super_admin', 'manager'].includes(String(role || '').trim());
+}
+
 @Controller(['api/operations', 'api/v1/operations'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
 export class IdempotencyController {
@@ -27,9 +33,13 @@ export class IdempotencyController {
     if (!tenantId || !accountId) {
       throw new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
     }
+    const auth = req.authContext!;
+    // C14: manager/admin sees the whole queue; anyone else only
+    // operations they reserved themselves.
     const items = await this.idempotencyService.listOperationsNeedingReview(
       { tenantId, accountId },
       limit === undefined ? 50 : Number(limit),
+      { userId: auth.userId, isManagerOrAdmin: isManagerOrAdmin(auth.role) },
     );
     return { items };
   }
@@ -73,6 +83,23 @@ export class IdempotencyController {
 
     if (!execution) {
       return { status: 'not_found' };
+    }
+
+    // C14: status + stored response_payload belong to the reserving
+    // user or a manager/admin. Unattributed rows (legacy / service-
+    // level reservations) are manager-only, same rule as reset-failed.
+    // A specific 403, never 'not_found': the frontend releases its
+    // stable key on not_found, which would invite a duplicate resend.
+    const auth = req.authContext!;
+    const ownerUserId = execution.created_by_user_id ?? null;
+    if (!isManagerOrAdmin(auth.role) && ownerUserId !== auth.userId) {
+      throw new HttpException(
+        {
+          message: 'لا يمكن قراءة حالة عملية لمستخدم آخر إلا بصلاحية مدير',
+          code: 'IDEMPOTENCY_OPERATION_NOT_OWNER',
+        },
+        HttpStatus.FORBIDDEN,
+      );
     }
 
     const response = {
@@ -122,7 +149,7 @@ export class IdempotencyController {
       // manager/admin list as CashDrawerAuthService
       // .canReviewPendingShift — an admin (or super_admin /
       // manager) may reset another cashier's row.
-      isManagerOrAdmin: ['admin', 'super_admin', 'manager'].includes(String(auth.role || '').trim()),
+      isManagerOrAdmin: isManagerOrAdmin(auth.role),
     });
   }
 }

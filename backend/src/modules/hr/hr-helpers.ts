@@ -168,6 +168,60 @@ export function hasHrPermission(auth: AuthContext, permission: string): boolean 
   return auth.role === 'super_admin' || auth.permissions.includes('*') || auth.permissions.includes(permission);
 }
 
+/**
+ * Explicit payroll-management permission for employee financial fields
+ * (base salary, hourly rate, commission, insurance, bank account).
+ * Employee-directory permission (hrEmployees) alone must never set or
+ * change them. A tenant admin/super_admin passes by role, matching the
+ * recruitment salary gate; everyone else needs hrSalaryManage or
+ * hrPayrollManage (or '*').
+ */
+export function canManageEmployeeFinancials(auth: AuthContext): boolean {
+  return (
+    auth.role === 'admin' ||
+    auth.role === 'super_admin' ||
+    auth.permissions.includes('*') ||
+    auth.permissions.includes('hrSalaryManage') ||
+    auth.permissions.includes('hrPayrollManage')
+  );
+}
+
+/**
+ * Bank details + national id are payroll/identity data: visible only to
+ * salary/payroll holders (and tenant admin), never to a plain
+ * hrEmployees/hrAttendance holder. Bank-details export already needs
+ * payroll-manage; the employee list/profile reads follow the same rule.
+ */
+export function canViewEmployeeBankDetails(auth: AuthContext): boolean {
+  return (
+    auth.role === 'admin' ||
+    canViewSalary(auth) ||
+    auth.permissions.includes('hrPayrollView') ||
+    auth.permissions.includes('hrPayrollManage') ||
+    auth.permissions.includes('hrPayrollApprove')
+  );
+}
+
+/**
+ * Advance-cap override (over direct cap / overdraft / early wage
+ * payout) needs a finance or HR permission on the CALLER, on top of
+ * the manager secret. A sales/cashDrawer-only caller must not push an
+ * HR exception through, even holding the manager PIN.
+ */
+export function canOverrideAdvanceCap(auth: AuthContext): boolean {
+  return (
+    auth.role === 'admin' ||
+    auth.role === 'super_admin' ||
+    auth.permissions.includes('*') ||
+    auth.permissions.includes('hrLoans') ||
+    auth.permissions.includes('hrPayrollManage') ||
+    auth.permissions.includes('hrPayrollApprove') ||
+    auth.permissions.includes('hrSalaryManage') ||
+    auth.permissions.includes('accounting') ||
+    auth.permissions.includes('treasury')
+  );
+}
+
 export const attendanceStatuses = ['present', 'absent', 'late', 'half_day', 'leave', 'excused', 'early_leave'] as const;
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
 export type PayrollOperationalReview = {

@@ -19,7 +19,7 @@ import {
   resolveDirectAdvanceCashCap,
   type EmployeeWithdrawalBalanceResult,
 } from '../engines/employee-withdrawal-balance.engine';
-import { verifyPassword } from '../../../core/auth/utils/password-hasher';
+import { authorizeManagerSecret } from '../../../common/utils/manager-approval';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import {
   clean,
@@ -29,6 +29,7 @@ import {
   normalizePayrollMonth,
   monthRange,
   tenantCurrencyCode,
+  canOverrideAdvanceCap,
 } from '../hr-helpers';
 
 /**
@@ -562,6 +563,18 @@ export class HrAdvancesService {
         ? `[صرف وتصفية مستحقات أجر الفترة (المصروف: ${amount})]`
         : `[مسحوب من الرصيد المباشر (المتاح: ${withdrawalBalance.netAvailableBalance} - سقف الكاشير: ${withdrawalBalance.maxDirectAdvance})]`;
     } else {
+      // Over-cap / overdraft / early payout is an HR exception: the
+      // CALLER needs a finance/HR permission before any manager secret
+      // is even checked. A sales/cashDrawer-only caller must not push
+      // it through with the manager PIN, and must not get a PIN
+      // guessing oracle either.
+      if (!canOverrideAdvanceCap(auth)) {
+        throw new AppError(
+          'تجاوز سقف السلفة أو الصرف المبكر يحتاج صلاحية مالية أو موارد بشرية (السلف والقروض أو إدارة الرواتب أو الخزينة)؛ صلاحية المبيعات أو وردية الكاشير لا تكفي',
+          'HR_ADVANCE_OVERRIDE_PERMISSION_REQUIRED',
+          403,
+        );
+      }
       // Overdraft advance, advance exceeding cashier cap, or early wage payout: requires manager password or admin caller
       if (isCallerAdmin) {
         managerApprovalTag = isEarlyWagePayout
@@ -595,44 +608,13 @@ export class HrAdvancesService {
           );
         }
 
-        // Verify manager password
-        let authorizedByName = '';
-        const managerPinSetting = await sql<{ value: string }>`
-          SELECT value FROM settings WHERE tenant_id = ${tenantId} AND key = 'pos_manager_pin' LIMIT 1
-        `.execute(this.db);
-        const pin = clean(managerPinSetting.rows[0]?.value).replace(/^"|"$/g, '');
-
-        if (pin && enteredPassword === pin) {
-          authorizedByName = 'رمز المدير (PIN)';
-        } else {
-          const adminUsers = await sql<{
-            id: number;
-            username: string;
-            display_name: string;
-            password_hash: string;
-            password_salt: string;
-          }>`
-            SELECT id, username, display_name, password_hash, password_salt
-            FROM users
-            WHERE tenant_id = ${tenantId} AND is_active = true AND role IN ('admin', 'super_admin')
-          `.execute(this.db);
-
-          for (const admin of adminUsers.rows) {
-            const check = await verifyPassword(
-              enteredPassword,
-              String(admin.password_hash || ''),
-              String(admin.password_salt || ''),
-            );
-            if (check.valid) {
-              authorizedByName = clean(admin.display_name) || clean(admin.username) || 'المدير';
-              break;
-            }
-          }
-        }
-
-        if (!authorizedByName) {
-          throw new AppError('كلمة مرور المدير غير صحيحة', 'HR_ADVANCE_MANAGER_PASSWORD_INVALID', 400);
-        }
+        // The one shared manager-secret check: hashed manager PIN
+        // (Settings > Security) or an active admin password, with the
+        // attempt limit + lockout (5 failures / 15 min) and security
+        // audit. The old local copy compared a plaintext
+        // pos_manager_pin with unlimited guesses.
+        const approval = await authorizeManagerSecret(this.db, auth, enteredPassword);
+        const authorizedByName = approval.mode === 'pin' ? 'رمز المدير (PIN)' : approval.authorizedByName;
 
         managerApprovalTag = isEarlyWagePayout
           ? `[تسوية وصرف أجر مبكر معتمد برمز المدير: ${authorizedByName}]`
@@ -672,6 +654,10 @@ export class HrAdvancesService {
       // before the drawer is touched.
       let wageItem: { id: number; run_id: number; net_pay: number } | null = null;
       if (isWagePayout) {
+        // Row-lock the run + item (the hr-payroll advisory lock above
+        // is the same coordination lock the payroll pay paths take):
+        // a parallel payroll payment must not settle this item while
+        // the quick payout is moving drawer cash for it.
         const approvedItem = await sql<{ id: number; run_id: number; net_pay: number }>`
           SELECT i.id, i.run_id, i.net_pay
           FROM hr_payroll_run_items i
@@ -679,6 +665,7 @@ export class HrAdvancesService {
           WHERE i.employee_id = ${employeeId} AND i.tenant_id = ${tenantId}
             AND r.status IN ('approved', 'partially_paid') AND i.status = 'approved'
           ORDER BY r.id DESC LIMIT 1
+          FOR UPDATE OF i, r
         `.execute(trx);
         if (!approvedItem.rows.length) {
           throw new AppError('لا يوجد بند أجر معتمد لصرف مستحقاته', 'HR_WAGE_PAYOUT_NO_APPROVED_ITEM', 400);
@@ -879,14 +866,17 @@ export class HrAdvancesService {
           { employeeName: employee.display_name, branchId: payoutBranchId, locationId: payoutLocationId },
         );
         wageJournalEntryId = journalEntryId;
-        await sql`
+        const settled = await sql`
           UPDATE hr_payroll_run_items
           SET status = 'paid', paid_at = NOW(), paid_by = ${auth.userId},
             payment_channel = 'drawer', payment_reference = NULL,
             shift_id = ${payoutShiftId}, journal_entry_id = ${journalEntryId || null},
             updated_at = NOW()
-          WHERE id = ${wageItem.id} AND tenant_id = ${tenantId}
+          WHERE id = ${wageItem.id} AND tenant_id = ${tenantId} AND status = 'approved'
         `.execute(trx);
+        if (Number(settled.numAffectedRows || 0) !== 1) {
+          throw new AppError('تم صرف مستحقات هذا الموظف بالفعل مسبقاً', 'HR_PAYROLL_ITEM_ALREADY_PAID', 400);
+        }
         await sql`
           INSERT INTO hr_employee_ledger (
             employee_id, entry_type, amount, balance_after, note, reference_type, reference_id,

@@ -34,4 +34,10 @@ export interface AuthContext {
    * actually took it rather than to the owner whose identity was borrowed (O34).
    */
   impersonatedBy?: number | null;
+  /**
+   * Set from users.must_change_password at session resolution. While true,
+   * SessionAuthGuard refuses every API path except change-password (and
+   * me/logout, so the change screen stays reachable after a reload).
+   */
+  mustChangePassword?: boolean;
 }

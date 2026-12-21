@@ -139,6 +139,19 @@ export class SessionAuthGuard implements CanActivate {
 
     assertTenantScopeHeadersMatchAuth(request, auth);
 
+    if (auth.mustChangePassword) {
+      const path = String(request.url || request.originalUrl || '').split('?')[0];
+      const method = String(request.method || '').toUpperCase();
+      const allowedWhileMustChange =
+        /\/api\/(?:v1\/)?auth\/change-password$/.test(path) ||
+        /\/api\/(?:v1\/)?users\/me\/password$/.test(path) ||
+        (method === 'GET' && /\/api\/(?:v1\/)?auth\/me$/.test(path)) ||
+        (method === 'POST' && /\/api\/(?:v1\/)?auth\/logout$/.test(path));
+      if (!allowedWhileMustChange) {
+        throw new ForbiddenException('MUST_CHANGE_PASSWORD: يجب تغيير كلمة المرور الحالية أولاً قبل استخدام النظام.');
+      }
+    }
+
     if (isUnsafeHttpMethod(request.method)) {
       const csrfSecret = this.configService.get<string>('SESSION_CSRF_SECRET') || '';
       const csrfCookie = parseCookie(request, csrfCookieName);

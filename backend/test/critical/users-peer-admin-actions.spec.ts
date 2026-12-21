@@ -33,14 +33,14 @@ role):
    403 PASSWORD_RESET_TARGET_RANK_FORBIDDEN.
 8. Bulk disable by an admin: the peer admin is skipped with a reason
    and stays active; the cashier is disabled (disabledCount 1).
-9. Boundary, deliberately unchanged: an admin demoting a peer admin
-   to cashier (no password, no status change) still succeeds — downward
-   grants stay governed by INV-USER-GRANT-SUBSET, not by this guard.
+9. Prompt 1: an admin demoting a peer admin to cashier is now refused
+   (ROLE_CHANGE_TARGET_RANK_FORBIDDEN) — role change on a peer-or-higher
+   target joined password/status under this guard.
 10. A status-neutral edit of a peer admin (same active state, no
     password) is not blocked by this guard.
 
 Deliberately NOT driven here: user deletion (own-password
-re-authentication, unchanged), unlock (lock counters only, unchanged),
+re-authentication), unlock,
 and self password change via PUT me/password (old password required,
 unchanged).
 */
@@ -237,10 +237,12 @@ async function main(): Promise<void> {
     assert.equal((await readUser(2)).is_active, true);
     assert.equal((await readUser(3)).is_active, false);
 
-    // 9. Boundary: demoting a peer admin (no password, no status change) is unchanged.
-    const demote = await service.updateUser(2, payload('admin-two', 'cashier', [], { isActive: true }), adminActor);
-    assert.equal((demote as any).ok, true);
-    assert.equal((await readUser(2)).role, 'cashier');
+    // 9. Prompt 1: demoting a peer admin is refused; role unchanged.
+    await assert.rejects(
+      () => service.updateUser(2, payload('admin-two', 'cashier', [], { isActive: true }), adminActor),
+      /ROLE_CHANGE_TARGET_RANK_FORBIDDEN/,
+    );
+    assert.equal((await readUser(2)).role, 'admin');
 
     // 10. Status-neutral edit of a peer admin is not blocked by this guard.
     await anyDb

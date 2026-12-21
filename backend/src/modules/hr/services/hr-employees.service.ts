@@ -29,10 +29,18 @@ import {
   tenantBookDigits,
   hasHrPermission,
   canViewSalary,
+  canViewEmployeeBankDetails,
   normalizeTimeOnly,
   type CompensationType,
   type OvertimePolicy,
 } from '../hr-helpers';
+import {
+  assertCanWriteFinancialFields,
+  assertEmployeeRefsBelongToTenant,
+  changedFinancialFields,
+  createdFinancialFields,
+  maskEmployeeRow,
+} from './hr-employee-financial-gate.helper';
 
 /**
  * HrEmployeesService — slice H1 of the hr split.
@@ -206,6 +214,7 @@ export class HrEmployeesService {
     const search = clean(query.search).toLowerCase();
     const canViewEmployeeFiles = hasHrPermission(auth, 'hrEmployees') || auth.permissions.includes('*');
     const canViewSalaryFields = canViewSalary(auth) || auth.permissions.includes('*');
+    const canViewBankFields = canViewEmployeeBankDetails(auth);
     const tenant = this.tenantPredicate(auth, 'e');
     // INV-HR-EMPLOYEES-SQL-PAGINATION: the search predicate is pushed
     // to SQL — the same six fields the in-memory filter checked
@@ -282,65 +291,25 @@ export class HrEmployeesService {
       ...new Set(result.rows.map((row) => Number(row.user_id)).filter((n) => Number.isSafeInteger(n) && n > 0)),
     ];
     const linkedUsers = await linkedUserPhonesById(this.db, String(auth.tenantId || ''), pageUserIds);
-    const rows = result.rows.map((row) => ({
-      id: String(row.id),
-      employeeNo: clean(row.employee_no),
-      nationalId: canViewEmployeeFiles ? clean(row.national_id) : '',
-      // الرمز نفسه لا يُعاد أبداً — حالة وجوده فقط (البند O20)
-      hasPinCode:
-        Boolean(row.pin_hash) ||
-        employeeHasLinkedRepPin(
-          [row.primary_phone, linkedUsers.get(Number(row.user_id))?.phone, row.username],
-          repPhones,
+    const rows = result.rows.map((row) =>
+      maskEmployeeRow(row, {
+        canViewEmployeeFiles,
+        canViewSalaryFields,
+        canViewBankFields,
+        hasPinCode:
+          Boolean(row.pin_hash) ||
+          employeeHasLinkedRepPin(
+            [row.primary_phone, linkedUsers.get(Number(row.user_id))?.phone, row.username],
+            repPhones,
+          ),
+        // INV-LEAVE-BALANCE-NOT-DEDUCTING: reconciled against the
+        // approved requests — never the stored counter raw.
+        usedAnnualLeaves: Math.max(
+          row.used_annual_leaves == null ? 0 : Number(row.used_annual_leaves),
+          reconciledUsedByEmployee.get(Number(row.id)) || 0,
         ),
-      firstName: clean(row.first_name),
-      lastName: clean(row.last_name),
-      displayName: clean(row.display_name) || `${clean(row.first_name)} ${clean(row.last_name)}`.trim(),
-      status: clean(row.status) || 'active',
-      phone: canViewEmployeeFiles ? clean(row.primary_phone) : '',
-      mobile: canViewEmployeeFiles ? clean(row.primary_phone) : '',
-      userId: row.user_id ? String(row.user_id) : '',
-      username: clean(row.username),
-      departmentId: row.department_id ? String(row.department_id) : '',
-      departmentName: clean(row.department_name),
-      jobTitleId: row.job_title_id ? String(row.job_title_id) : '',
-      jobTitleName: clean(row.job_title_name),
-      positionId: row.position_id ? String(row.position_id) : '',
-      positionName: clean(row.position_name),
-      branchId: row.branch_id ? String(row.branch_id) : '',
-      branchName: clean(row.branch_name),
-      locationId: row.location_id ? String(row.location_id) : '',
-      locationName: clean(row.location_name),
-      hireDate: clean(row.hire_date_text),
-      compensationType: clean(row.compensation_type) || 'monthly',
-      payFrequency: clean(row.pay_frequency) || 'monthly',
-      hourlyRate: canViewSalaryFields && row.hourly_rate != null ? Number(row.hourly_rate) : null,
-      expectedDailyHours: row.expected_daily_hours != null ? Number(row.expected_daily_hours) : null,
-      scheduledCheckInTime: clean(row.scheduled_check_in_time),
-      scheduledCheckOutTime: clean(row.scheduled_check_out_time),
-      graceMinutes: Number(row.grace_minutes || 0),
-      overtimePolicy: clean(row.overtime_policy) || 'review_only',
-      attendancePolicy: clean(row.attendance_policy) || 'strict',
-      commissionType: canViewSalaryFields ? clean(row.commission_type) || 'inherit' : 'inherit',
-      commissionValue: canViewSalaryFields && row.commission_value != null ? Number(row.commission_value) : null,
-      commissionTarget: canViewSalaryFields && row.commission_target != null ? Number(row.commission_target) : null,
-      delayPolicy: clean(row.delay_policy) || 'inherit',
-      hasSocialInsurance: canViewSalaryFields ? row.has_social_insurance === true : false,
-      insuranceSalary: canViewSalaryFields && row.insurance_salary != null ? Number(row.insurance_salary) : null,
-      hasIncomeTax: canViewSalaryFields ? row.has_income_tax === true : false,
-      bankName: canViewEmployeeFiles ? clean(row.bank_name) : '',
-      bankAccountNumber: canViewEmployeeFiles ? clean(row.bank_account_number) : '',
-      iban: canViewEmployeeFiles ? clean(row.iban) : '',
-      bankSwiftCode: canViewEmployeeFiles ? clean(row.bank_swift_code) : '',
-      annualLeaveBalance: row.annual_leave_balance == null ? 21 : Number(row.annual_leave_balance),
-      // INV-LEAVE-BALANCE-NOT-DEDUCTING: reconciled against the
-      // approved requests — never the stored counter raw.
-      usedAnnualLeaves: Math.max(
-        row.used_annual_leaves == null ? 0 : Number(row.used_annual_leaves),
-        reconciledUsedByEmployee.get(Number(row.id)) || 0,
-      ),
-      notes: canViewEmployeeFiles ? clean(row.notes) : '',
-    }));
+      }),
+    );
     return {
       employees: rows,
       pagination: { page: safePage, pageSize, totalItems, totalPages },
@@ -385,55 +354,20 @@ export class HrEmployeesService {
     const hasPinCode =
       Boolean(row.pin_hash) ||
       employeeHasLinkedRepPin([row.primary_phone, linkedUsers.get(linkedUserId)?.phone, row.username], repPhones);
-    const employee = {
-      id: String(row.id),
-      employeeNo: clean(row.employee_no),
-      nationalId: clean(row.national_id),
-      // الرمز نفسه لا يُعاد أبداً — حالة وجوده فقط (البند O20)
+    // Same masking as listEmployees: salary/commission/insurance need a
+    // salary-view permission, bank + national id need a salary/payroll
+    // holder, phone/notes need the employee-file permission. The
+    // single fetch used to return every field unmasked.
+    const canViewEmployeeFiles = hasHrPermission(auth, 'hrEmployees') || auth.permissions.includes('*');
+    const canViewSalaryFields = canViewSalary(auth) || auth.permissions.includes('*');
+    const canViewBankFields = canViewEmployeeBankDetails(auth);
+    const employee = maskEmployeeRow(row, {
+      canViewEmployeeFiles,
+      canViewSalaryFields,
+      canViewBankFields,
       hasPinCode,
-      firstName: clean(row.first_name),
-      lastName: clean(row.last_name),
-      displayName: clean(row.display_name) || `${clean(row.first_name)} ${clean(row.last_name)}`.trim(),
-      status: clean(row.status) || 'active',
-      phone: clean(row.primary_phone),
-      mobile: clean(row.primary_phone),
-      userId: row.user_id ? String(row.user_id) : '',
-      username: clean(row.username),
-      departmentId: row.department_id ? String(row.department_id) : '',
-      departmentName: clean(row.department_name),
-      jobTitleId: row.job_title_id ? String(row.job_title_id) : '',
-      jobTitleName: clean(row.job_title_name),
-      positionId: row.position_id ? String(row.position_id) : '',
-      positionName: clean(row.position_name),
-      branchId: row.branch_id ? String(row.branch_id) : '',
-      branchName: clean(row.branch_name),
-      locationId: row.location_id ? String(row.location_id) : '',
-      locationName: clean(row.location_name),
-      hireDate: clean(row.hire_date_text),
-      compensationType: clean(row.compensation_type) || 'monthly',
-      payFrequency: clean(row.pay_frequency) || 'monthly',
-      hourlyRate: row.hourly_rate != null ? Number(row.hourly_rate) : null,
-      expectedDailyHours: row.expected_daily_hours != null ? Number(row.expected_daily_hours) : null,
-      scheduledCheckInTime: clean(row.scheduled_check_in_time),
-      scheduledCheckOutTime: clean(row.scheduled_check_out_time),
-      graceMinutes: Number(row.grace_minutes || 0),
-      overtimePolicy: clean(row.overtime_policy) || 'review_only',
-      attendancePolicy: clean(row.attendance_policy) || 'strict',
-      commissionType: clean(row.commission_type) || 'inherit',
-      commissionValue: row.commission_value == null ? null : Number(row.commission_value),
-      commissionTarget: row.commission_target == null ? null : Number(row.commission_target),
-      delayPolicy: clean(row.delay_policy) || 'inherit',
-      hasSocialInsurance: row.has_social_insurance === true,
-      insuranceSalary: row.insurance_salary == null ? null : Number(row.insurance_salary),
-      hasIncomeTax: row.has_income_tax === true,
-      bankName: clean(row.bank_name),
-      bankAccountNumber: clean(row.bank_account_number),
-      iban: clean(row.iban),
-      bankSwiftCode: clean(row.bank_swift_code),
-      annualLeaveBalance: row.annual_leave_balance == null ? 21 : Number(row.annual_leave_balance),
       usedAnnualLeaves,
-      notes: clean(row.notes),
-    };
+    });
 
     const [contacts, documents] = await Promise.all([this.listContacts(id, auth), this.listDocuments(id, auth)]);
 
@@ -804,6 +738,9 @@ export class HrEmployeesService {
     if (id && payload.initialContractBaseSalary !== undefined) {
       throw new AppError('لا يمكن إنشاء عقد أولي عند تعديل موظف قائم', 'HR_INITIAL_CONTRACT_CREATE_ONLY', 400);
     }
+    if (!id) {
+      assertCanWriteFinancialFields(createdFinancialFields(payload), auth);
+    }
 
     const cleanPhone = String(payload.mobile || payload.phone || '').trim();
     const cleanPin = String(payload.pinCode || '').trim();
@@ -821,11 +758,19 @@ export class HrEmployeesService {
           // Without it salary/attendance/insurance profile fields could change
           // between a reviewed snapshot recalculation and final ledger posting.
           await sql`SELECT pg_advisory_xact_lock(hashtext(${'hr-payroll:' + auth.tenantId}))`.execute(trx);
-          const existingStatus = await sql<{ status: string }>`
-            SELECT status FROM hr_employees
+          const existingStatus = await sql<Record<string, unknown>>`
+            SELECT status, compensation_type, hourly_rate, commission_type, commission_value, commission_target,
+              has_social_insurance, insurance_salary, has_income_tax, bank_name, bank_account_number, iban,
+              bank_swift_code
+            FROM hr_employees
             WHERE id = ${id} AND tenant_id = ${auth.tenantId} FOR UPDATE
           `.execute(trx);
           if (!existingStatus.rows.length) throw new NotFoundException('Employee not found');
+          assertCanWriteFinancialFields(
+            changedFinancialFields(payload, existingStatus.rows[0], compensationType, hourlyRate),
+            auth,
+          );
+          await assertEmployeeRefsBelongToTenant(trx, payload, auth.tenantId || '');
           if (existingStatus.rows[0].status === 'terminated' && payload.status && payload.status !== 'terminated') {
             throw new AppError(
               'لا يمكن إعادة تفعيل موظف انتهت خدمته بمجرد تعديل ملفه',
@@ -897,6 +842,7 @@ export class HrEmployeesService {
           // with approval, then ATS/other employee number allocations.
           await sql`SELECT pg_advisory_xact_lock(hashtext(${'hr-payroll:' + auth.tenantId}))`.execute(trx);
           await sql`SELECT pg_advisory_xact_lock(hashtext(${'hr-employee:' + auth.tenantId}))`.execute(trx);
+          await assertEmployeeRefsBelongToTenant(trx, payload, auth.tenantId || '');
           const businessTz = await getTenantTimezone(trx, auth.tenantId || '');
           const nextEmployeeNo = employeeNo || (await this.nextAvailableEmployeeNo(trx, auth));
           await this.ensureEmployeeNoAvailable(trx, nextEmployeeNo, null, auth);

@@ -47,7 +47,6 @@ export function PasswordRotationGate() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isDismissing, setIsDismissing] = useState(false);
   const successTimerRef = useRef<number | null>(null);
 
   const shouldEnforceRotation = user?.mustChangePassword === true;
@@ -55,7 +54,7 @@ export function PasswordRotationGate() {
 
   const helperText = useMemo(() => {
     if (!shouldEnforceRotation) return '';
-    return 'يمكنك تعيين كلمة مرور جديدة لحسابك الآن، أو اختيار المتابعة بكلمة المرور الحالية.';
+    return 'عيّن كلمة مرور جديدة لحسابك الآن للمتابعة.';
   }, [shouldEnforceRotation]);
 
   useEffect(() => {
@@ -68,22 +67,10 @@ export function PasswordRotationGate() {
 
   if (!shouldEnforceRotation && !shouldShowSuccessState) return null;
 
-  async function handleDismiss() {
-    if (isDismissing || isSubmitting) return;
-    setIsDismissing(true);
-    try {
-      await authApi.dismissPasswordChange();
-    } catch {
-      // Ignored if offline or unsupported
-    } finally {
-      updateUser({ mustChangePassword: false });
-      setIsDismissing(false);
-    }
-  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting || isDismissing) return;
+    if (isSubmitting) return;
     setError('');
     setSuccess('');
 
@@ -310,7 +297,7 @@ export function PasswordRotationGate() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
             <Button
               type="submit"
-              disabled={isSubmitting || isDismissing}
+              disabled={isSubmitting}
               style={{
                 width: '100%',
                 height: '40px',
@@ -325,25 +312,6 @@ export function PasswordRotationGate() {
               {isSubmitting ? t('shared.system.password_rotation_gate.s8', "جارٍ التحديث...") : t('shared.system.password_rotation_gate.s9', "تحديث كلمة المرور")}
             </Button>
 
-            <button
-              type="button"
-              onClick={handleDismiss}
-              disabled={isSubmitting || isDismissing}
-              style={{
-                width: '100%',
-                height: '38px',
-                fontWeight: 600,
-                fontSize: '0.84rem',
-                background: '#f8fafc',
-                color: '#475569',
-                border: '1px solid #cbd5e1',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              {isDismissing ? t('shared.system.password_rotation_gate.s10', "جارٍ المتابعة...") : t('shared.system.password_rotation_gate.s11', "المتابعة بكلمة المرور الحالية (تخطي)")}
-            </button>
           </div>
         </form>
       </div>
