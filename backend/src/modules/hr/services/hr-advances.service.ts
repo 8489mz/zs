@@ -189,7 +189,7 @@ export class HrAdvancesService {
       LEFT JOIN (
         SELECT loan_id, MAX(paid_at) AS latest_paid_at
         FROM hr_employee_loan_installments
-        WHERE paid_at IS NOT NULL AND tenant_id = ${tenantId}
+        WHERE paid_at IS NOT NULL AND hr_employee_loan_installments.tenant_id = ${tenantId}
         GROUP BY loan_id
       ) latest_paid ON latest_paid.loan_id = l.id
       WHERE l.employee_id = ${employeeId} AND l.tenant_id = ${tenantId}
@@ -911,7 +911,7 @@ export class HrAdvancesService {
         const activeRuns = await sql<{ id: number; status: string }>`
           SELECT id, status
           FROM hr_payroll_runs
-          WHERE tenant_id = ${tenantId}
+          WHERE hr_payroll_runs.tenant_id = ${tenantId}
             AND status IN ('draft', 'reviewed')
             AND end_date >= ${localLoanDate}::date
             AND EXISTS (

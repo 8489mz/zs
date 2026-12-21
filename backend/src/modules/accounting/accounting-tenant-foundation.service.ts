@@ -265,7 +265,7 @@ export class AccountingTenantFoundationService extends TenantAccountingFoundatio
       await sql`
         UPDATE accounting_settings
         SET ${sql.raw(column)} = ${value}, updated_at = NOW()
-        WHERE accounting_accounts.tenant_id = ${target.tenantId} AND id = 1 AND ${sql.raw(column)} IS NULL
+        WHERE accounting_settings.tenant_id = ${target.tenantId} AND id = 1 AND ${sql.raw(column)} IS NULL
       `.execute(queryable);
     }
   }

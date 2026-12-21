@@ -102,10 +102,15 @@ for (const file of files) {
     const occ = [];
     for (const tm of body.matchAll(/\b(?:from|join|into|update|delete from)\s+([a-z_]+)(?:\s+(?:as\s+)?([a-z_]+))?/g)) {
       const table = tm[1];
-      const alias = tm[2] || table;
       if (!TENANT_TABLES.has(table)) continue;
-      if (['where', 'on', 'join', 'left', 'inner', 'group', 'order', 'limit', 'union', 'set', 'values'].includes(alias))
-        continue;
+      // A keyword after the table (WHERE/GROUP/...) is not an alias: the
+      // occurrence still counts, scoped by the table name itself. Skipping
+      // it hid unqualified tenant_id in multi-table raw SQL (HR summary).
+      const alias =
+        tm[2] &&
+        !['where', 'on', 'join', 'left', 'inner', 'group', 'order', 'limit', 'union', 'set', 'values'].includes(tm[2])
+          ? tm[2]
+          : table;
       occ.push([table, alias]);
     }
     if (!occ.length) continue;
@@ -116,7 +121,10 @@ for (const file of files) {
         (occ.length === 1 && /(?<![a-z_.])tenant_id\s*(=|in|is)/.test(body)) ||
         // nested ${where} fragment carrying the predicate (services list)
         body.includes('where ${') ||
-        body.includes('${where}');
+        body.includes('${where}') ||
+        body.includes('tenantpredicate(') ||
+        // all-tenant scheduler/bootstrap fetch wrapped with a reason
+        text.slice(Math.max(0, m.index - 6000), m.index).includes('runWithoutTenantScope');
       const entry = `${rel}:${lineOf(m.index)} raw ${table} as ${alias}`;
       if (!scoped && !ALLOW.some((a) => entry.includes(a))) violations.push(entry);
     }

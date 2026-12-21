@@ -7,6 +7,7 @@ import { TelegramAlertsService } from '../../../core/alerts/telegram-alerts.serv
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AccountingPostingService } from '../accounting-posting.service';
 import { AccountingTenantFoundationService } from '../accounting-tenant-foundation.service';
+import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 
 /**
  * حارسان دوريّان على الدفاتر: أن تكون **أسس كل منشأة مكتملة**، وأن لا يبقى **قيدٌ فاشل** بلا
@@ -121,24 +122,28 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
     this.isRetrying = true;
     try {
       const permanentPattern = `${AccountingRecoveryService.PERMANENT_ERROR_PREFIX}%`;
-      const pending = await this.db
-        .selectFrom('accounting_posting_failures')
-        .select(['id', 'tenant_id', 'account_id', 'source_type', 'source_id', 'attempts'])
-        .where('resolved_at', 'is', null)
-        .where('attempts', '<', AccountingRecoveryService.MAX_AUTO_RETRY_ATTEMPTS)
-        .where(sql<boolean>`error_message NOT LIKE ${permanentPattern}`)
-        .where(
-          sql<boolean>`(
-            attempts < ${AccountingRecoveryService.ALERT_ATTEMPT_THRESHOLD}
-            OR (attempts < 6 AND last_attempt_at <= NOW() - INTERVAL '30 minutes')
-            OR (attempts >= 6 AND last_attempt_at <= NOW() - INTERVAL '6 hours')
-          )`,
-        )
-        .orderBy('attempts', 'asc')
-        .orderBy('first_failed_at', 'asc')
-        .orderBy('last_attempt_at', 'asc')
-        .limit(AccountingRecoveryService.RETRY_BATCH)
-        .execute();
+      // All-tenant scheduler fetch: each row is then replayed inside its
+      // own tenant scope (systemAuthFor(row.tenant_id) below).
+      const pending = await runWithoutTenantScope('accounting-recovery:fetch-failed-postings', () =>
+        this.db
+          .selectFrom('accounting_posting_failures')
+          .select(['id', 'tenant_id', 'account_id', 'source_type', 'source_id', 'attempts'])
+          .where('resolved_at', 'is', null)
+          .where('attempts', '<', AccountingRecoveryService.MAX_AUTO_RETRY_ATTEMPTS)
+          .where(sql<boolean>`error_message NOT LIKE ${permanentPattern}`)
+          .where(
+            sql<boolean>`(
+              attempts < ${AccountingRecoveryService.ALERT_ATTEMPT_THRESHOLD}
+              OR (attempts < 6 AND last_attempt_at <= NOW() - INTERVAL '30 minutes')
+              OR (attempts >= 6 AND last_attempt_at <= NOW() - INTERVAL '6 hours')
+            )`,
+          )
+          .orderBy('attempts', 'asc')
+          .orderBy('first_failed_at', 'asc')
+          .orderBy('last_attempt_at', 'asc')
+          .limit(AccountingRecoveryService.RETRY_BATCH)
+          .execute(),
+      );
 
       let recovered = 0;
       for (const row of pending) {
