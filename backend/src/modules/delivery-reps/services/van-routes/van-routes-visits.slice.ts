@@ -495,7 +495,9 @@ export class VanRoutesVisitsSlice {
   ) {
     let query = this.anyDb
       .selectFrom('van_field_visits as vfv')
-      .leftJoin('customers as c', (join: any) => join.onRef('c.id', '=', 'vfv.customer_id').on('c.tenant_id', '=', tenantId))
+      .leftJoin('customers as c', (join: any) =>
+        join.onRef('c.id', '=', 'vfv.customer_id').on('c.tenant_id', '=', tenantId),
+      )
       .leftJoin('delivery_representatives as dr', (join: any) =>
         join.onRef('dr.id', '=', 'vfv.rep_id').on('dr.tenant_id', '=', tenantId),
       )

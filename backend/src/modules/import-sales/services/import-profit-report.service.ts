@@ -754,7 +754,7 @@ export class ImportProfitReportService {
       .selectFrom('import_shipments')
       .innerJoin('expenses', (join: any) =>
         join
-          .on((eb) =>
+          .on((eb: any) =>
             eb.or([
               eb('expenses.id', '=', eb.ref('import_shipments.shipping_expense_id')),
               eb('expenses.id', '=', eb.ref('import_shipments.customs_expense_id')),

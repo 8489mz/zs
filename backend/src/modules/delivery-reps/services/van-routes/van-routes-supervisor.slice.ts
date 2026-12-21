@@ -26,7 +26,9 @@ export class VanRoutesSupervisorSlice {
   async getSupervisorRouteKpis(tenantId: string, dateFrom?: string, dateTo?: string) {
     let visitQuery = this.anyDb
       .selectFrom('van_field_visits as vfv')
-      .leftJoin('customers as c', (join: any) => join.onRef('c.id', '=', 'vfv.customer_id').on('c.tenant_id', '=', tenantId))
+      .leftJoin('customers as c', (join: any) =>
+        join.onRef('c.id', '=', 'vfv.customer_id').on('c.tenant_id', '=', tenantId),
+      )
       .select([
         'vfv.id',
         'vfv.visit_type as visitType',
