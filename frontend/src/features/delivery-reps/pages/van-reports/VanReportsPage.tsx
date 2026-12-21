@@ -11,12 +11,12 @@ import {
   type VanReportQuery,
   type VanReportTabKey,
 } from '../../api/van-reports.api';
-import { TAB_OPTIONS } from './reports-format';
-import { ReportsFilters } from './reports-filters';
-import { ExceptionsStrip, ReportsCards } from './reports-cards';
-import { RepsTable } from './reps-table';
-import { ReportsTabs } from './reports-tabs';
-import { downloadVanReportsExcel } from './reports-export';
+import { TAB_OPTIONS } from '../../components/van-reports/reports-format';
+import { ReportsFilters } from '../../components/van-reports/reports-filters';
+import { ExceptionsStrip, ReportsCards } from '../../components/van-reports/reports-cards';
+import { RepsTable } from '../../components/van-reports/reps-table';
+import { ReportsTabs } from '../../components/van-reports/reports-tabs';
+import { downloadVanReportsExcel } from '../../components/van-reports/reports-export';
 
 // تقارير التوزيع والفان V1 — read-only reporting over the van module.
 // Access: deliveryRepsAdmin (supervisor) OR reports, on top of the
