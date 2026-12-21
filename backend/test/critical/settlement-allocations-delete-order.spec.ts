@@ -525,6 +525,21 @@ async function main(): Promise<void> {
       {} as SettingsService,
       new AuthCacheService(),
     );
+    // Post-retention purge only: archived + suspended + purgeAfter past.
+    await anyDb.updateTable('tenants').set({ status: 'suspended' }).where('id', '=', 't-delete-tenant').execute();
+    await anyDb
+      .insertInto('settings')
+      .values({
+        tenant_id: 't-delete-tenant',
+        account_id: 't-delete-tenant:main',
+        key: 'tenantArchiveRetention',
+        value: JSON.stringify({
+          archivedAt: '2026-11-01T00:00:00.000Z',
+          purgeAfter: '2026-12-01T00:00:00.000Z',
+          backupFile: 'test.zsbak',
+        }),
+      })
+      .execute();
     const delRes = await saasAdmin.deleteTenant('t-delete-tenant', PASS, {
       userId: 1,
       sessionId: 'sess-root',
