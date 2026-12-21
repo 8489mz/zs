@@ -187,7 +187,7 @@ async function main(): Promise<void> {
   assert.equal(moneyImports.length, 1, 'van-common must import the accounting door exactly once');
   assert.ok(
     van.includes(
-      "import { tenantBaseCurrency, currencyMoneyDigits, type MoneyDigits } from '../../accounting/accounting-door';",
+      "import {\n  tenantBaseCurrency,\n  currencyMoneyDigits,\n  roundMoney,\n  type MoneyDigits,\n} from '../../accounting/accounting-door';",
     ),
     'the single door import must carry both currencyMoneyDigits and MoneyDigits',
   );

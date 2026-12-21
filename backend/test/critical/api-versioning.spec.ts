@@ -145,6 +145,7 @@ import { ContractingPlanningController } from '../../src/modules/contracting/con
 import { CrmController } from '../../src/modules/crm/crm.controller';
 import { DeliveryRepsController } from '../../src/modules/delivery-reps/delivery-reps.controller';
 import { DriverPortalController } from '../../src/modules/delivery-reps/driver-portal.controller';
+import { VanReportsController } from '../../src/modules/delivery-reps/van-reports/van-reports.controller';
 import { VanSalesAdminController } from '../../src/modules/delivery-reps/van-sales-admin.controller';
 import { VanSalesController } from '../../src/modules/delivery-reps/van-sales.controller';
 import { GccShippingController } from '../../src/modules/gcc-shipping/gcc-shipping.controller';
@@ -256,6 +257,7 @@ const CONTROLLERS = [
   CrmController,
   DeliveryRepsController,
   DriverPortalController,
+  VanReportsController,
   VanSalesAdminController,
   VanSalesController,
   GccShippingController,
@@ -338,7 +340,10 @@ const CONTROLLERS = [
 // Repinned 2026-12-21 tenant action safety: POST tenants/:id/archive and
 // GET tenants/:id/export-package added — deliberate route-set change,
 // 1759 legacy routes.
-const LEGACY_SHA256 = 'aa668ac03b898fa555f84042f0ed1b2259d0ac6c293ae035d6a79da2d16221f2';
+// Repinned 2026-12-21 van reports V1: VanReportsController GET routes
+// under api/van-sales/reports added — deliberate route-set change,
+// 1763 legacy routes.
+const LEGACY_SHA256 = '66fbcf2d55449b1382bb7b40b714c9299b8e812435a878ffcb9621e509b41462';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

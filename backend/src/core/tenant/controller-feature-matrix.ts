@@ -91,6 +91,7 @@ export const CONTROLLER_FEATURE_MATRIX: Record<string, string> = {
   MobileAttendanceController: 'hr',
   // Delivery / shipping integrations
   DeliveryRepsController: 'deliveryReps',
+  VanReportsController: 'deliveryReps',
   VanSalesAdminController: 'deliveryReps',
   BostaController: 'deliveryReps',
   GccShippingController: 'deliveryReps',
