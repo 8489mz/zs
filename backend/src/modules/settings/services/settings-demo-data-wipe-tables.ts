@@ -45,6 +45,7 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
   // forget it (wipeTenantData did: wipe-data answered 500 on the
   // stock_movements delete). SET LOCAL dies with the transaction.
   await sql`SET LOCAL app.allow_demo_wipe = 'on'`.execute(trx);
+  await sql`SELECT set_config('app.allow_tenant_reset_delete', 'on', true)`.execute(trx);
   // 0. Child rows that block the earliest deletes (INV-TENANT-WIPE-FK-CLOSURE):
   // instalment interest blocks plans/installments/journals, supplier links
   // block suppliers, marketplace settlements block journals, partner payouts
