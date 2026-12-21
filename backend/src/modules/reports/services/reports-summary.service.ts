@@ -571,7 +571,7 @@ export class ReportsSummaryService {
       from ${sql.table(table)} p
       left join (
         select ${sql.ref(partnerIdCol)} as partner_id, sum(amount) as balance_total
-        from ${sql.table(ledgerTable)} where tenant_id = ${tenantId}
+        from ${sql.table(ledgerTable)} lt where lt.tenant_id = ${tenantId}
         group by ${sql.ref(partnerIdCol)}
       ) l on l.partner_id = p.id
       where p.tenant_id = ${tenantId} and p.is_active = true

@@ -140,8 +140,8 @@ export class HrAttendanceExceptionsService {
         e.expected_daily_hours,
         e.tenant_id
       FROM hr_attendance_records a
-      JOIN hr_employees e ON e.id = a.employee_id
-      WHERE a.employee_id = ${employeeId}
+      JOIN hr_employees e ON e.id = a.employee_id AND e.tenant_id = a.tenant_id
+      WHERE a.tenant_id = ${tenantId} AND a.employee_id = ${employeeId}
         AND a.work_date = ${workDate}::date
       LIMIT 1
     `.execute(db);
@@ -501,7 +501,7 @@ export class HrAttendanceExceptionsService {
             ORDER BY ex.work_date ASC, ex.id ASC
           ) AS incident_index_in_month
         FROM hr_attendance_exceptions ex
-        JOIN hr_employees e ON e.id = ex.employee_id
+        JOIN hr_employees e ON e.id = ex.employee_id AND e.tenant_id = ex.tenant_id
         LEFT JOIN LATERAL (
           SELECT c.base_salary, c.status
           FROM hr_employment_contracts c

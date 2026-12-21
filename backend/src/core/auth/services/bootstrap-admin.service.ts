@@ -223,13 +223,13 @@ export class BootstrapAdminService implements OnApplicationBootstrap {
       }
 
       // 3. Rename any rogue user with username 'zs' in other tenants to avoid collision
-      await sql`
-        UPDATE users
-        SET username = CONCAT(tenant_id, '_admin')
-        WHERE LOWER(TRIM(username)) = 'zs' AND LOWER(TRIM(tenant_id)) NOT IN (${sql.join(getPlatformTenantIds(appMode, platformTenantId))});
-      `
-        .execute(this.db)
-        .catch(() => undefined);
+      await runWithoutTenantScope('bootstrap:rename-rogue-zs-users', () =>
+        sql`
+          UPDATE users
+          SET username = CONCAT(tenant_id, '_admin')
+          WHERE LOWER(TRIM(username)) = 'zs' AND LOWER(TRIM(tenant_id)) NOT IN (${sql.join(getPlatformTenantIds(appMode, platformTenantId))});
+        `.execute(this.db),
+      ).catch(() => undefined);
 
       // 4. Sanitize rogue super_admin roles
       await this.sanitizeSuperAdminRoles();

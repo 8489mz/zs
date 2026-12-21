@@ -189,7 +189,7 @@ export async function buildRemapContext(
     const res = await sql<{ token: string }>`
       select portal_token as token from customers
       where portal_token = any(${[...incomingPortalTokens]}::text[])
-        and tenant_id <> ${params.targetTenantId}
+        and customers.tenant_id <> ${params.targetTenantId}
     `.execute(trx);
     for (const r of res.rows) takenPortalTokens.add(r.token);
   }
@@ -198,7 +198,7 @@ export async function buildRemapContext(
     const res = await sql<{ token: string }>`
       select public_quote_token as token from maritime_rfqs
       where public_quote_token = any(${[...incomingQuoteTokens]}::text[])
-        and tenant_id <> ${params.targetTenantId}
+        and maritime_rfqs.tenant_id <> ${params.targetTenantId}
     `.execute(trx);
     for (const r of res.rows) takenQuoteTokens.add(r.token);
   }

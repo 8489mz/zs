@@ -225,10 +225,10 @@ export class HrReportsService {
       outstanding_amount: string;
     }>`
       SELECT
-        (SELECT COUNT(*) FROM hr_employees WHERE tenant_id = ${auth.tenantId}) AS employee_count,
-        (SELECT COUNT(*) FROM hr_employees WHERE tenant_id = ${auth.tenantId} AND status = 'active') AS active_count,
-        (SELECT COUNT(*) FROM hr_employee_loans WHERE tenant_id = ${auth.tenantId} AND status IN ('paid','partially_repaid','disbursed') AND remaining_amount > 0) AS open_loans,
-        (SELECT COALESCE(SUM(remaining_amount), 0) FROM hr_employee_loans WHERE tenant_id = ${auth.tenantId} AND status IN ('paid','partially_repaid','disbursed')) AS outstanding_amount
+        (SELECT COUNT(*) FROM hr_employees WHERE hr_employees.tenant_id = ${auth.tenantId}) AS employee_count,
+        (SELECT COUNT(*) FROM hr_employees WHERE hr_employees.tenant_id = ${auth.tenantId} AND status = 'active') AS active_count,
+        (SELECT COUNT(*) FROM hr_employee_loans WHERE hr_employee_loans.tenant_id = ${auth.tenantId} AND status IN ('paid','partially_repaid','disbursed') AND remaining_amount > 0) AS open_loans,
+        (SELECT COALESCE(SUM(remaining_amount), 0) FROM hr_employee_loans WHERE hr_employee_loans.tenant_id = ${auth.tenantId} AND status IN ('paid','partially_repaid','disbursed')) AS outstanding_amount
     `.execute(this.db);
     const row = result.rows[0];
     const canSeeLoans = hasHrPermission(auth, 'hrLoans');
@@ -284,7 +284,7 @@ export class HrReportsService {
           COALESCE(SUM(CASE WHEN lr.status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_count,
           COALESCE(SUM(CASE WHEN lr.status = 'approved' AND (COALESCE(lt.is_paid, TRUE) = FALSE OR LOWER(COALESCE(lt.code, '')) = 'unpaid' OR LOWER(COALESCE(lr.leave_type, '')) = 'unpaid') THEN lr.days_count ELSE 0 END), 0) AS unpaid_leave_days
         FROM hr_leave_requests lr
-        JOIN hr_employees e ON e.id = lr.employee_id
+        JOIN hr_employees e ON e.id = lr.employee_id AND e.tenant_id = lr.tenant_id
         LEFT JOIN hr_leave_types lt ON lt.id = lr.leave_type_id AND lt.tenant_id = lr.tenant_id
         WHERE e.tenant_id = ${auth.tenantId}
           AND lr.start_date <= ${range.to}::date
@@ -312,7 +312,7 @@ export class HrReportsService {
           COUNT(DISTINCT r.id) FILTER (WHERE r.status = 'approved') AS approved_run_count,
           COALESCE(SUM(i.net_pay), 0) AS total_net_pay
         FROM hr_payroll_runs r
-        LEFT JOIN hr_payroll_run_items i ON i.run_id = r.id AND i.status <> 'excluded'
+        LEFT JOIN hr_payroll_run_items i ON i.run_id = r.id AND i.tenant_id = r.tenant_id AND i.status <> 'excluded'
         WHERE r.tenant_id = ${auth.tenantId}
           AND r.period_month >= ${fromMonth}
           AND r.period_month <= ${toMonth}

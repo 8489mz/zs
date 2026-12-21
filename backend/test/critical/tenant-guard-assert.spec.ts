@@ -308,6 +308,55 @@ async function main(): Promise<void> {
     'reports CTE without rd.tenant_id fails on return_documents',
   );
 
+  // 3a2. Live warn inventory after PR #22 (2026-12-21): unqualified
+  // tenant_id inside scalar subqueries / ledger subquery scopes nothing
+  // in a multi-table raw statement; qualified per-table predicates pass,
+  // and the unqualified shapes still fail (leak refusal unchanged).
+  assert.deepEqual(
+    rawTablesOf(sql`
+      select (select count(*) from hr_employees where tenant_id = ${'t1'}) as a,
+             (select count(*) from hr_employee_loans where tenant_id = ${'t1'}) as b
+    `),
+    ['hr_employee_loans', 'hr_employees'],
+    'unqualified tenant_id in HR summary subqueries fails',
+  );
+  assert.deepEqual(
+    rawTablesOf(sql`
+      select (select count(*) from hr_employees where hr_employees.tenant_id = ${'t1'}) as a,
+             (select count(*) from hr_employee_loans where hr_employee_loans.tenant_id = ${'t1'}) as b
+    `),
+    [],
+    'qualified tenant_id in HR summary subqueries passes',
+  );
+  assert.deepEqual(
+    rawTablesOf(sql`
+      select p.id from customers p
+      left join (select customer_id, sum(amount) as bal from customer_ledger lt
+                 where lt.tenant_id = ${'t1'} group by customer_id) l on l.customer_id = p.id
+      where p.tenant_id = ${'t1'}
+    `),
+    [],
+    'partner balances ledger subquery qualified by alias passes',
+  );
+  assert.deepEqual(
+    rawTablesOf(sql`
+      select ex.id from hr_attendance_exceptions ex
+      join hr_employees e on e.id = ex.employee_id and e.tenant_id = ex.tenant_id
+      where e.tenant_id = ${'t1'}
+    `),
+    [],
+    'attendance exceptions join tenant-bound on both sides passes',
+  );
+  assert.deepEqual(
+    rawTablesOf(sql`
+      select r.id from hr_payroll_runs r
+      left join hr_payroll_run_items i on i.run_id = r.id and i.status <> 'excluded'
+      where r.tenant_id = ${'t1'}
+    `),
+    ['hr_payroll_run_items'],
+    'payroll items join without i.tenant_id fails',
+  );
+
   // 3b. Inventory locations (listLocations / getAdvancedOverview share the
   // EXISTS shape): product_location_stock inside EXISTS is tenant-bound to
   // the outer stock_locations row, branches is scoped in the JOIN ON.

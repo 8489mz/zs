@@ -163,7 +163,7 @@ export class HrLoansService {
       LEFT JOIN (
         SELECT loan_id, MAX(paid_at) AS latest_paid_at
         FROM hr_employee_loan_installments
-        WHERE paid_at IS NOT NULL AND tenant_id = ${tenantId}
+        WHERE paid_at IS NOT NULL AND hr_employee_loan_installments.tenant_id = ${tenantId}
         GROUP BY loan_id
       ) latest_paid ON latest_paid.loan_id = l.id
       WHERE l.tenant_id = ${tenantId}
