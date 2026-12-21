@@ -94,6 +94,14 @@ jobs:
       #     never untrusted archives in the product runtime.
       #     Revisit by 2027-03-31 or when capacitor/electron-builder/
       #     node-gyp ship tar 8, whichever comes first.
+      #   - extract-zip@2.0.1 (frontend devDependency, only via
+      #     electron@30's own dependency): symlink path-traversal
+      #     advisories (GHSA-7pqw-9j4j-h8q3 / GHSA-jmr9-qjv8-65gv) have
+      #     no patched release (2.0.1 is still latest) and electron 30
+      #     pins ^2.0.1. Dev-only: it extracts the Electron binary on
+      #     build machines, never untrusted archives in the product.
+      #     Revisit by 2027-03-31 or at the next Electron major
+      #     upgrade, whichever comes first.
       # Anything else with a direct high/critical advisory fails. An
       # audit endpoint error also fails (no silent pass).
       - name: npm audit --audit-level=high (documented allowlist)
@@ -103,7 +111,7 @@ jobs:
           npm audit --package-lock-only --audit-level=high --json > audit.json || true
           node <<'NODE'
           const fs = require('fs');
-          const ALLOWLIST = new Set(['xlsx', 'electron', 'tar']);
+          const ALLOWLIST = new Set(['xlsx', 'electron', 'tar', 'extract-zip']);
           let report;
           try {
             report = JSON.parse(fs.readFileSync('audit.json', 'utf8'));
