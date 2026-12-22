@@ -73,8 +73,8 @@ export class E2EClient {
       // Prompt 4 S5: sale create/payment-adjustment require an
       // idempotency key; mirror the frontend and key every mutation
       // unless the caller pinned its own key.
-      if (!Object.keys(headers).some((name) => name.toLowerCase() === 'idempotency-key')) {
-        headers['idempotency-key'] =
+      if (!Object.keys(headers).some((name) => name.toLowerCase() === 'x-idempotency-key')) {
+        headers['x-idempotency-key'] =
           `e2e-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
       }
     }
