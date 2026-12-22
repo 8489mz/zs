@@ -12,7 +12,7 @@ import {
 import { buildQrSvg } from '@/lib/qrcode';
 import { buildStorePublicUrl } from '@/lib/store-public-url';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
-import { useStorefrontAdminSettingsQuery } from '@/shared/hooks/use-storefront-admin-settings-query';
+import { useStorefrontAdminSettingsQuery, useTablesQrQuery } from '@/shared/hooks/use-storefront-admin-settings-query';
 import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 interface TableQrPrintDialogProps {
@@ -66,13 +66,29 @@ export function TableQrPrintDialog({
     return buildStorePublicUrl(activeSlug);
   }, [activeSlug]);
 
+  // Prompt 9 SA13: the printed QR must carry the signed table-bill
+  // token, which only the staff route can mint. Fetch the signed urls
+  // for the clamped range; a tokenless local QR would open the menu
+  // but the bill read would (correctly) refuse it.
+  const qrRange = buildQrRange(fromTable, toTable, configuredCount);
+  const tablesQrQuery = useTablesQrQuery(activeSlug, qrRange.from, qrRange.to, {
+    enabled: open && !isSlugUnconfigured,
+  });
+  const signedUrlByTable = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const row of tablesQrQuery.data?.tables || []) {
+      if (row.tableToken) map.set(row.tableNumber, row.url);
+    }
+    return map;
+  }, [tablesQrQuery.data]);
+
   const tablesList = useMemo(() => {
     // R-I57: the range is clamped to the configured table count —
     // never print QR cards for tables that do not exist.
     const range = buildQrRange(fromTable, toTable, configuredCount);
     const items = [];
     for (const i of range.tables) {
-      const tableUrl = `${baseUrl}?table=${i}`;
+      const tableUrl = signedUrlByTable.get(i) || `${baseUrl}?table=${i}`;
       const qrSvg = buildQrSvg(tableUrl, { size: cardType === 'tent' ? 160 : 130, color: '#170e5e' });
       items.push({
         num: i,
@@ -81,11 +97,17 @@ export function TableQrPrintDialog({
       });
     }
     return items;
-  }, [fromTable, toTable, baseUrl, cardType, configuredCount]);
+  }, [fromTable, toTable, baseUrl, cardType, configuredCount, signedUrlByTable]);
 
   const handlePrint = () => {
     if (isSlugUnconfigured) {
       toast.error('لم يتم ضبط رابط المتجر (slug) بعد — اضبطه أولاً قبل طباعة كروت الـ QR حتى لا تشير لمتجر خاطئ.');
+      return;
+    }
+    // Prompt 9 SA13: never print a tokenless QR — its bill read would
+    // be refused at the table. Wait for the signed urls instead.
+    if (tablesList.some((tbl) => !signedUrlByTable.has(tbl.num))) {
+      toast.error('جاري تجهيز روابط QR الموقعة للطاولات — انتظر لحظة ثم حاول الطباعة مجدداً.');
       return;
     }
 

@@ -97,7 +97,7 @@ export class GoodsReceiptService {
   }
 
   async listGoodsReceipts(
-    filter: { supplierId?: number; status?: string; search?: string },
+    filter: { supplierId?: number; status?: string; search?: string; page?: unknown; pageSize?: unknown },
     auth: AuthContext,
   ): Promise<any> {
     return this.create.listGoodsReceipts(filter, auth);

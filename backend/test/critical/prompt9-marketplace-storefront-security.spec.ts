@@ -55,6 +55,19 @@ async function main(): Promise<void> {
 
   const qr = read('../../src/modules/storefront/services/storefront-settings.service.ts');
   assert.ok(qr.includes('issueTableBillToken'), 'printed QR carries the signed token');
+  assert.ok(qr.includes('actorTenantId'), 'QR minting is bound to the caller tenant');
+
+  // The token-carrying QR list must never be public: a slug guesser
+  // fetching it would harvest every table token and defeat SA13.
+  const pub = read('../../src/modules/storefront/storefront-public.controller.ts');
+  assert.ok(!pub.includes("tables-qr')"), 'public controller exposes no tables-qr route');
+  const merchant = read('../../src/modules/storefront/storefront-merchant.controller.ts');
+  assert.ok(merchant.includes("@Get('tables-qr')"), 'tables-qr lives on the staff merchant controller');
+  assert.ok(merchant.includes('SessionAuthGuard'), 'merchant controller is session guarded');
+
+  const dialog = fe('shared/components/TableQrPrintDialog.tsx');
+  assert.ok(dialog.includes('useTablesQrQuery'), 'print dialog fetches signed QR urls');
+  assert.ok(dialog.includes('signedUrlByTable'), 'print dialog prints the signed url, not a local guess');
   console.log('prompt9-marketplace-storefront-security.spec: ok');
 }
 

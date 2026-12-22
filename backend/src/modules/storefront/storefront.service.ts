@@ -402,8 +402,14 @@ export class StorefrontService {
     return this.couponsService.deleteDeliveryZone(id, actor);
   }
 
-  async getTablesQrCodes(slug: string, fromTable: number = 1, toTable: number = 20, baseUrl?: string) {
-    return this.settingsService.getTablesQrCodes(slug, fromTable, toTable, baseUrl);
+  async getTablesQrCodes(
+    slug: string,
+    fromTable: number = 1,
+    toTable: number = 20,
+    baseUrl?: string,
+    actorTenantId?: string,
+  ) {
+    return this.settingsService.getTablesQrCodes(slug, fromTable, toTable, baseUrl, actorTenantId);
   }
 
   // --- Abandoned Carts & Recovery ---

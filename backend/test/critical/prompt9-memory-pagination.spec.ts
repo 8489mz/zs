@@ -43,10 +43,13 @@ async function main(): Promise<void> {
   const rollup = read('../../src/modules/reports/services/daily-commercial-rollup.service.ts');
   assert.ok(rollup.includes('assertReportRangeWithinCap(from, to)'), 'recompute-range cap');
   const manager = read('../../src/modules/manager-actions/manager-actions.service.ts');
-  assert.ok(
-    !/loadProducts[\s\S]{0,400}\.execute\(\)/.test(manager.replace(/\.limit\(\d+\)/g, '')),
-    'manager loaders bounded',
-  );
+  // Every loader query in the file carries a ceiling before it executes.
+  const managerExecutes = [...manager.matchAll(/\.execute\(\)/g)];
+  assert.ok(managerExecutes.length > 0, 'manager loaders present');
+  for (const match of managerExecutes) {
+    const before = manager.slice(Math.max(0, match.index - 300), match.index);
+    assert.ok(before.includes('.limit('), 'manager loader execute without a preceding limit');
+  }
   for (const rel of [
     '../../src/modules/partners/partners/customer-listing.slice.ts',
     '../../src/modules/partners/partners/supplier-crud.slice.ts',

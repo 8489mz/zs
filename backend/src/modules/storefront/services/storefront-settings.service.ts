@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { type Selectable, Kysely, sql } from 'kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -488,8 +488,20 @@ export class StorefrontSettingsService {
     return { success: true, categoryId, imageUrl };
   }
 
-  async getTablesQrCodes(slug: string, fromTable: number = 1, toTable: number = 20, baseUrl?: string) {
+  async getTablesQrCodes(
+    slug: string,
+    fromTable: number = 1,
+    toTable: number = 20,
+    baseUrl?: string,
+    actorTenantId?: string,
+  ) {
     const tenant = await this.getTenantBySlug(slug);
+    // Prompt 9 SA13: the QR list carries signed bill tokens, so only
+    // staff of the slug's own tenant may mint it — never another tenant
+    // and never an unauthenticated slug guesser.
+    if (!actorTenantId || String(tenant.id) !== String(actorTenantId)) {
+      throw new ForbiddenException('روابط QR الطاولات متاحة لموظفي نفس المتجر فقط');
+    }
     const origin = baseUrl || process.env.APP_URL || 'http://localhost:5173';
     const start = Math.max(1, Number(fromTable || 1));
     const end = Math.min(100, Math.max(start, Number(toTable || 20)));

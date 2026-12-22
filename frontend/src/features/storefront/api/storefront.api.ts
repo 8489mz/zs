@@ -123,6 +123,8 @@ export const storefrontApi = {
     return withResolvedInfoMedia(res);
   },
 
+  // Prompt 9 SA13: staff-only route — the QR urls carry signed
+  // table-bill tokens, so they are never fetched from a public route.
   getTablesQr: (slug: string, from = 1, to = 20) =>
     http<{
       ok: boolean;
@@ -133,10 +135,11 @@ export const storefrontApi = {
         tableNumber: number;
         tableName: string;
         url: string;
+        tableToken: string;
         slug: string;
         tenantName: string;
       }>;
-    }>(`/api/storefront/${encodeURIComponent(slug)}/tables-qr?from=${from}&to=${to}`),
+    }>(`/api/storefront/admin/tables-qr?slug=${encodeURIComponent(slug)}&from=${from}&to=${to}`),
 
   getTableBill: async (slug: string, tableNumber: string, tableToken?: string) => {
     // Prompt 9 SA13/F3: signed QR token required; failures surface as

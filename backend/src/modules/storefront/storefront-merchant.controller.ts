@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Param,
   ParseIntPipe,
   Patch,
@@ -117,6 +118,27 @@ export class StorefrontMerchantController {
   @Post('orders/:id/prepare-pos')
   prepareOrderForPos(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
     return this.service.prepareOrderForPos(id, req.authContext!);
+  }
+
+  // Prompt 9 SA13: the table QR list carries signed bill tokens, so it
+  // is staff-only (class guard: storefront/sales session) and the slug
+  // must belong to the caller's tenant. It was a public route before
+  // tokens existed; leaving it public would leak every table token.
+  @Get('tables-qr')
+  getTablesQr(
+    @Query('slug') slug: string,
+    @Query('from') from: string | undefined,
+    @Query('to') to: string | undefined,
+    @Headers('host') host: string | undefined,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.service.getTablesQrCodes(
+      slug,
+      Number(from || 1),
+      Number(to || 20),
+      host ? `http://${host}` : undefined,
+      String(req.authContext!.tenantId),
+    );
   }
 
   @Get('settings')

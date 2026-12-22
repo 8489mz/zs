@@ -140,16 +140,9 @@ export class StorefrontPublicController {
     return this.service.getProductDetails(slug, Number(productId));
   }
 
-  @Get(':slug/tables-qr')
-  getTablesQr(
-    @Param('slug') slug: string,
-    @Query('from') from?: string,
-    @Query('to') to?: string,
-    @Headers('host') host?: string,
-  ) {
-    const baseUrl = host ? `http://${host}` : undefined;
-    return this.service.getTablesQrCodes(slug, Number(from || 1), Number(to || 20), baseUrl);
-  }
+  // Prompt 9 SA13: tables-qr is NOT public — the QR list now carries the
+  // signed table-bill tokens, so it lives on the merchant controller
+  // (session + tenant-bound slug) and never leaks tokens to a slug guesser.
 
   @Post(':slug/products/:productId/reviews')
   submitProductReview(
