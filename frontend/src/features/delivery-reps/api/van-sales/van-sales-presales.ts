@@ -23,12 +23,13 @@ export const vanPreSalesApi = {
     warehouseLocationId?: number;
     notes?: string;
     deliveryDate?: string;
+    clientTxId?: string;
     items: PreSalesOrderItemInput[];
   }): Promise<{ ok: boolean; orderId: number; orderNumber: string; totalAmount: number; status: string }> => {
     return http('/api/driver-portal/van-sales/pre-sales/orders', {
       method: 'POST',
       headers: getDriverAuthHeaders(),
-      body: JSON.stringify({ ...payload, clientTxId: (payload as any).clientTxId || crypto.randomUUID() }),
+      body: JSON.stringify({ ...payload, clientTxId: payload.clientTxId || crypto.randomUUID() }),
     });
   },
 

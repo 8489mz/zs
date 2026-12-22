@@ -8,8 +8,8 @@ export const vanExpensesPackagingApi = {
   // =========================================================================
 
   recordTripExpense: async (
-    payloadOrTripId: number | { tripId: number; expenseType: string; amount: number; notes?: string; description?: string; receiptPhotoUrl?: string; receiptPhoto?: string; supervisorOverridePin?: string },
-    extraPayload?: { expenseType: string; amount: number; notes?: string; description?: string; receiptPhotoUrl?: string; receiptPhoto?: string; supervisorOverridePin?: string },
+    payloadOrTripId: number | { tripId: number; expenseType: string; amount: number; notes?: string; description?: string; receiptPhotoUrl?: string; receiptPhoto?: string; supervisorOverridePin?: string; clientTxId?: string },
+    extraPayload?: { expenseType: string; amount: number; notes?: string; description?: string; receiptPhotoUrl?: string; receiptPhoto?: string; supervisorOverridePin?: string; clientTxId?: string },
   ): Promise<{ ok: boolean; expenseId: number; totalTripExpenses: number }> => {
     let tripId: number;
     let body: any;
@@ -22,7 +22,7 @@ export const vanExpensesPackagingApi = {
         notes: extraPayload?.notes || extraPayload?.description,
         receiptPhotoUrl: extraPayload?.receiptPhotoUrl || extraPayload?.receiptPhoto,
         supervisorOverridePin: extraPayload?.supervisorOverridePin,
-        clientTxId: (extraPayload as any)?.clientTxId || crypto.randomUUID(),
+        clientTxId: extraPayload?.clientTxId || crypto.randomUUID(),
       };
     } else {
       tripId = payloadOrTripId.tripId;
@@ -33,7 +33,7 @@ export const vanExpensesPackagingApi = {
         notes: payloadOrTripId.notes || payloadOrTripId.description,
         receiptPhotoUrl: payloadOrTripId.receiptPhotoUrl || payloadOrTripId.receiptPhoto,
         supervisorOverridePin: payloadOrTripId.supervisorOverridePin,
-        clientTxId: (payloadOrTripId as any).clientTxId || crypto.randomUUID(),
+        clientTxId: payloadOrTripId.clientTxId || crypto.randomUUID(),
       };
     }
     return http(`/api/driver-portal/van-sales/trips/${tripId}/expenses`, {

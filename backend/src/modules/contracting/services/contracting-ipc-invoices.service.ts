@@ -114,11 +114,11 @@ export class ContractingIpcInvoicesService {
     if (!dto.requestKey || !/^[A-Za-z0-9_-]{8,128}$/.test(dto.requestKey)) {
       throw new BadRequestException('يلزم مفتاح طلب ثابت (requestKey) لمنع تكرار إنشاء المستخلص');
     }
-    const replay = await (this.db as any)
+    const replay = await this.db
       .selectFrom('contracting_invoices')
       .select(['id'])
       .where('tenant_id', '=', tenantId)
-      .where(sql<boolean>`to_jsonb(contracting_invoices) ->> 'request_key' = ${dto.requestKey}`)
+      .where('request_key', '=', dto.requestKey)
       .executeTakeFirst();
     if (replay) return this.getInvoiceById(auth, replay.id);
 
@@ -460,7 +460,7 @@ export class ContractingIpcInvoicesService {
         status: 'draft',
         request_key: dto.requestKey,
         notes: dto.notes || null,
-      } as any)
+      })
       .returningAll()
       .execute();
 

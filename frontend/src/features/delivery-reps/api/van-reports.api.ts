@@ -333,7 +333,10 @@ export const vanReportsApi = {
     };
   },
 
-  exportData: async (query: VanReportQuery & Partial<VanReportTabQuery>, tab: VanReportTabKey): Promise<VanReportExport> => {
+  exportData: async (
+    query: VanReportQuery & Partial<VanReportTabQuery>,
+    tab: VanReportTabKey,
+  ): Promise<VanReportExport> => {
     const params = buildParams(query);
     params.set('tab', tab);
     // Tab filters travel to the export summary + tab sheet alike.

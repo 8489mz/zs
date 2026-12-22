@@ -119,11 +119,12 @@ export const vanDriverFleetApi = {
     toTripId?: number;
     items: { productId: number; qty: number }[];
     notes?: string;
+    clientTxId?: string;
   }): Promise<{ ok: boolean; transferId: number; transferNo: string; status: string }> => {
     return http('/api/driver-portal/van-sales/transfers', {
       method: 'POST',
       headers: getDriverAuthHeaders(),
-      body: JSON.stringify({ ...payload, clientTxId: (payload as any).clientTxId || crypto.randomUUID() }),
+      body: JSON.stringify({ ...payload, clientTxId: payload.clientTxId || crypto.randomUUID() }),
     });
   },
 

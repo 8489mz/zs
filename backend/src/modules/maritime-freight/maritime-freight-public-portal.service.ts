@@ -172,7 +172,7 @@ export class MaritimeFreightPublicPortalService {
          WHERE rfq_id = ${Number(rfqId)} AND token_hash = ${hashCarrierToken(token)}
          LIMIT 1
       `.execute(this.db),
-    ).catch(() => ({ rows: [] as any[] }));
+    ).catch(() => ({ rows: [] as Array<{ tenant_id: string; shipping_line_id: number }> }));
     const binding = rows.rows?.[0];
     if (!binding) throw new NotFoundException('RFQ not found or invalid link');
     const rfq = await this.db

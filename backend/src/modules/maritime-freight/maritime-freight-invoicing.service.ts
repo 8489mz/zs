@@ -136,7 +136,7 @@ export class MaritimeFreightInvoicingService {
        WHERE tenant_id = ${tenantId} AND request_key = ${dto.requestKey} LIMIT 1
     `
       .execute(this.db)
-      .catch(() => ({ rows: [] as any[] }));
+      .catch(() => ({ rows: [] as Array<{ journal_entry_id: number | null; job_id: number }> }));
     if (prior.rows?.[0]?.journal_entry_id) {
       const priorJob = await this.getJobById(auth, String(prior.rows[0].job_id));
       return {
@@ -212,7 +212,7 @@ export class MaritimeFreightInvoicingService {
              AS ceiling
     `
       .execute(this.db)
-      .catch(() => ({ rows: [{ ceiling: 0 }] as any[] }));
+      .catch(() => ({ rows: [{ ceiling: 0 }] }));
     const ceiling = Number(ceilingRow.rows?.[0]?.ceiling || 0);
     if (ceiling <= 0) {
       throw new BadRequestException('لا توجد بنود رسوم أو عرض سعر لهذه الشحنة؛ لا يمكن إصدار فاتورة بمبلغ حر');

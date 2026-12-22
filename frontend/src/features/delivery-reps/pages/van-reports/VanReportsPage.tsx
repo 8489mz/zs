@@ -186,7 +186,14 @@ export default function VanReportsPage() {
             selectedRepId={query.repId}
             onSelectRep={(repId) => setQuery((current) => ({ ...current, repId }))}
           />
-          <ReportsTabs meta={metaQuery.data} query={query} timezone={timezone} activeTab={activeTab} onTabChange={setActiveTab} onFiltersChange={handleTabFilters} />
+          <ReportsTabs
+            meta={metaQuery.data}
+            query={query}
+            timezone={timezone}
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            onFiltersChange={handleTabFilters}
+          />
         </>
       )}
     </div>
