@@ -122,7 +122,7 @@ async function main(): Promise<void> {
         return undefined;
       },
     });
-    const controller = new DeveloperController(service as never, envConfig('EnvSecret123!') as never);
+    const controller = new DeveloperController(service as never, envConfig('EnvSecret123!456') as never);
 
     // 1. No hash exists yet: fixed password rejected, env secret works.
     await assert.rejects(
@@ -130,43 +130,43 @@ async function main(): Promise<void> {
       UnauthorizedException,
       'the removed fixed password must be rejected even in desktop mode',
     );
-    await assert.rejects(() => controller.updatePlan({ masterPassword: 'wrong-password' }), UnauthorizedException);
-    const before = await controller.updatePlan({ masterPassword: 'EnvSecret123!' });
+    await assert.rejects(() => controller.updatePlan({ masterPassword: 'wrong-password-123' }), UnauthorizedException);
+    const before = await controller.updatePlan({ masterPassword: 'EnvSecret123!456' });
     assert.equal((before as { ok?: boolean }).ok, true, 'env secret must work until a hash is set');
 
     // 2. Super_admin sets the master password: bcrypt hash stored, never plaintext.
-    const setResult = await controller.setMasterPassword({ newMasterPassword: 'SuperSecret123!' }, {
+    const setResult = await controller.setMasterPassword({ newMasterPassword: 'SuperSecret123!456' }, {
       authContext: superAdminAuth(),
     } as never);
     assert.equal((setResult as { ok?: boolean }).ok, true);
     const storedHash = await service.getDeveloperMasterPasswordHash();
     assert.ok(storedHash, 'a hash must be stored after setting');
     assert.match(storedHash!, /^\$2[aby]\$/, 'stored value must be a bcrypt hash');
-    assert.ok(!storedHash!.includes('SuperSecret123!'), 'plaintext must never be stored');
+    assert.ok(!storedHash!.includes('SuperSecret123!456'), 'plaintext must never be stored');
     const hashRow = await anyDb
       .selectFrom('settings')
       .selectAll()
       .where('key', '=', DEVELOPER_MASTER_PASSWORD_HASH_KEY)
       .executeTakeFirst();
     assert.equal(hashRow?.tenant_id, TENANT, 'hash is scoped to the first-created tenant');
-    assert.ok(!hashRow?.value?.includes('SuperSecret123!'));
+    assert.ok(!hashRow?.value?.includes('SuperSecret123!456'));
 
     // 3. Hash wins: env secret no longer authenticates, hash secret does.
     await assert.rejects(
-      () => controller.updatePlan({ masterPassword: 'EnvSecret123!' }),
+      () => controller.updatePlan({ masterPassword: 'EnvSecret123!456' }),
       UnauthorizedException,
       'once a hash is set, the env value alone must never authenticate',
     );
     await assert.rejects(() => controller.updatePlan({ masterPassword: 'infoadmin' }), UnauthorizedException);
-    const after = await controller.updatePlan({ masterPassword: 'SuperSecret123!' });
+    const after = await controller.updatePlan({ masterPassword: 'SuperSecret123!456' });
     assert.equal((after as { ok?: boolean }).ok, true);
 
     // 4. Rotation replaces the secret; the old one stops working.
-    await controller.setMasterPassword({ newMasterPassword: 'RotatedSecret99!' }, {
+    await controller.setMasterPassword({ newMasterPassword: 'RotatedSecret99!456' }, {
       authContext: superAdminAuth(),
     } as never);
-    await assert.rejects(() => controller.updatePlan({ masterPassword: 'SuperSecret123!' }), UnauthorizedException);
-    const rotated = await controller.updatePlan({ masterPassword: 'RotatedSecret99!' });
+    await assert.rejects(() => controller.updatePlan({ masterPassword: 'SuperSecret123!456' }), UnauthorizedException);
+    const rotated = await controller.updatePlan({ masterPassword: 'RotatedSecret99!456' });
     assert.equal((rotated as { ok?: boolean }).ok, true);
 
     // 5. Admin floor: 11 characters rejected, 12 accepted (DTO + endpoint).
@@ -177,8 +177,8 @@ async function main(): Promise<void> {
     await assert.rejects(
       () =>
         controller.setMasterPassword({ newMasterPassword: 'ElevenChars' }, { authContext: superAdminAuth() } as never),
-      (error: unknown) => (error as { code?: string }).code === 'PASSWORD_TOO_WEAK',
-      '11-char set must be rejected by the role-aware minimum',
+      ForbiddenException,
+      '11-char set must be rejected by the 16-character developer secret floor',
     );
 
     // 6. The setter is guarded: only the platform super_admin may call it.
@@ -206,7 +206,7 @@ async function main(): Promise<void> {
     await anyDb.deleteFrom('settings').where('key', '=', DEVELOPER_MASTER_PASSWORD_HASH_KEY).execute();
     const disabled = new DeveloperController(service as never, envConfig('') as never);
     await assert.rejects(
-      () => disabled.updatePlan({ masterPassword: 'anything' }),
+      () => disabled.updatePlan({ masterPassword: 'anything-long-enough' }),
       ForbiddenException,
       'unset env with no hash must disable the panel',
     );

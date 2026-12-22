@@ -51,6 +51,17 @@ export const USER_ACTOR_COLUMN_NAMES = new Set<string>([
  * `transfer-schema.ts`, and `USER_ACTOR_COLUMN_NAMES` which default to `users.id`).
  */
 export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
+  // Subscription payment orders (Prompt 2): gateway identifiers are
+  // external references, plan_id points at the platform plan catalog.
+  'subscription_payment_orders.merchant_order_id': {
+    mode: 'exempt',
+    reason: 'Server-minted gateway merchant order id, not a DB row reference',
+  },
+  'subscription_payment_orders.gateway_order_id': {
+    mode: 'exempt',
+    reason: 'External Paymob order id, not a DB row reference',
+  },
+  'subscription_payment_orders.plan_id': { mode: 'remap', targetTable: 'saas_plans' },
   // Accounting & Treasury
   'accounting_cheques.partner_id': { mode: 'polymorphic', handler: 'partner_type_customer_supplier' },
   'accounting_cheques.deposit_bank_id': { mode: 'remap', targetTable: 'accounting_accounts' },

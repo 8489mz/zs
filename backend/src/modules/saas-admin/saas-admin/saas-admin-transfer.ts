@@ -212,6 +212,7 @@ export class SaasAdminTransfer {
         mode: 'cloud',
         allowTenantMismatch: true,
         allowTenantPlanUpdate: true,
+        allowCredentialImport: true,
         applyManifestPlan: dto.applyManifestPlan === true,
         strategy: dto.strategy ?? 'auto',
         accountingIntegrity: this.accountingIntegrity
@@ -348,6 +349,7 @@ export class SaasAdminTransfer {
         mode: 'cloud',
         allowTenantMismatch: true,
         allowTenantPlanUpdate: true,
+        allowCredentialImport: true,
         applyManifestPlan: dto.applyManifestPlan === true,
         strategy: dto.strategy ?? 'auto',
         accountingIntegrity: this.accountingIntegrity

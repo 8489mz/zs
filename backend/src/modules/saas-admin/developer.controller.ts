@@ -30,6 +30,10 @@ import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/pass
 // authenticates. Runtime isolation is enforced before checking any
 // password.
 
+export const DEVELOPER_SECRET_MIN_LENGTH = 16;
+const DEVELOPER_LOCKOUT_MAX_FAILURES = 5;
+const DEVELOPER_LOCKOUT_MS = 15 * 60 * 1000;
+
 function safeCompare(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
@@ -39,6 +43,8 @@ function safeCompare(a: string, b: string): boolean {
 
 @Controller(['api/developer', 'api/v1/developer'])
 export class DeveloperController {
+  private readonly failures = new Map<string, { count: number; lockedUntil: number }>();
+
   constructor(
     private readonly saasAdminService: SaasAdminService,
     private readonly configService: ConfigService,
@@ -67,15 +73,16 @@ export class DeveloperController {
    * is the transition fallback only: once a super_admin-set hash exists,
    * updatePlan verifies against the hash and never reaches this value.
    * The env floor is unchanged (1) so existing operator setups keep
-   * working until a hash is set; the hash path enforces 12 (see
-   * setMasterPassword). Cloud never reaches password verification.
+   * working until a hash is set. Prompt 2 (SA11) raises every path
+   * to a strong secret of at least 16 characters. Cloud never
+   * reaches password verification.
    */
   private resolveMasterPassword(): string {
     const configured = String(
       this.configService.get<string>('DEVELOPER_MASTER_PASSWORD') || process.env.DEVELOPER_MASTER_PASSWORD || '',
     ).trim();
 
-    if (configured.length < 1) {
+    if (configured.length < DEVELOPER_SECRET_MIN_LENGTH) {
       throw new ForbiddenException(
         'لوحة المطورين معطّلة: DEVELOPER_MASTER_PASSWORD غير مضبوط أو أقصر من الحد الأدنى على هذا الخادم.',
       );
@@ -91,10 +98,20 @@ export class DeveloperController {
   }
 
   @Post('update-plan')
-  async updatePlan(@Body() body: DeveloperUpdatePlanDto) {
+  @UseGuards(SessionAuthGuard, SuperAdminRoleGuard)
+  async updatePlan(@Body() body: DeveloperUpdatePlanDto, @Req() req?: RequestWithAuth) {
     this.assertDeveloperAccessAllowed();
+    // Session + strong secret (Prompt 2, SA11): a logged-in platform
+    // super admin AND the separate master secret (>=16), with a
+    // dedicated lockout so the secret cannot be brute-forced.
+    const lockKey = `${String((req as any)?.ip || 'local')}:${String(req?.authContext?.username || 'unknown')}`;
+    const lock = this.failures.get(lockKey);
+    if (lock && lock.lockedUntil > Date.now()) {
+      throw new ForbiddenException('Developer panel is temporarily locked after repeated failed attempts');
+    }
     const candidate = String(body.masterPassword || '').trim();
-    if (!candidate) {
+    if (candidate.length < DEVELOPER_SECRET_MIN_LENGTH) {
+      this.recordFailure(lockKey);
       throw new UnauthorizedException('Invalid master password');
     }
     // A super_admin-set hash, when present, is the ONLY accepted
@@ -104,9 +121,22 @@ export class DeveloperController {
       ? (await verifyPassword(candidate, storedHash, '')).valid
       : safeCompare(candidate, this.resolveMasterPassword());
     if (!isMatch) {
+      this.recordFailure(lockKey);
       throw new UnauthorizedException('Invalid master password');
     }
+    this.failures.delete(lockKey);
     return this.saasAdminService.developerUpdateTenantPlan(body);
+  }
+
+  private recordFailure(lockKey: string): void {
+    const now = Date.now();
+    const entry = this.failures.get(lockKey) ?? { count: 0, lockedUntil: 0 };
+    entry.count += 1;
+    if (entry.count >= DEVELOPER_LOCKOUT_MAX_FAILURES) {
+      entry.lockedUntil = now + DEVELOPER_LOCKOUT_MS;
+      entry.count = 0;
+    }
+    this.failures.set(lockKey, entry);
   }
 
   /**
@@ -119,6 +149,11 @@ export class DeveloperController {
   @UseGuards(SessionAuthGuard, SuperAdminRoleGuard)
   async setMasterPassword(@Body() body: SetDeveloperMasterPasswordDto, @Req() req: RequestWithAuth) {
     this.assertDeveloperAccessAllowed();
+    if (String(body.newMasterPassword || '').length < DEVELOPER_SECRET_MIN_LENGTH) {
+      throw new ForbiddenException(
+        `Developer master password must be at least ${DEVELOPER_SECRET_MIN_LENGTH} characters`,
+      );
+    }
     assertStrongPassword(body.newMasterPassword, { role: 'super_admin' });
     const record = await createPasswordRecord(body.newMasterPassword);
     await this.saasAdminService.setDeveloperMasterPasswordHash(record.hash, req.authContext!);

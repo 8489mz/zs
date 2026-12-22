@@ -155,7 +155,19 @@ function selectNode(table: string, withPredicate: boolean): never {
         },
       ],
     },
-    ...(withPredicate ? { where: { kind: 'WhereNode', where: { kind: 'IdentifierNode', name: 'tenant_id' } } } : {}),
+    ...(withPredicate
+      ? {
+          where: {
+            kind: 'WhereNode',
+            where: {
+              kind: 'BinaryOperationNode',
+              operator: { kind: 'OperatorNode', operator: '=' },
+              leftOperand: { kind: 'IdentifierNode', name: 'tenant_id' },
+              rightOperand: { kind: 'ValueNode', value: 't1' },
+            },
+          },
+        }
+      : {}),
   } as never;
 }
 

@@ -5,7 +5,7 @@ import { Database } from '../../database/database.types';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { AuditService } from '../../core/audit/audit.service';
 import { RequestRenewalDto } from './dto/tenant-subscription.dto';
-import { PricingCatalogService } from './pricing/pricing-catalog.service';
+import { isCatalogBillingPeriodMonths, PricingCatalogService } from './pricing/pricing-catalog.service';
 
 /**
  * كانت هنا قائمة باقات بأسعار مكتوبة في الكود (3500/7500/15000/24000) تُعرض حين
@@ -608,6 +608,9 @@ export class TenantSubscriptionService {
       throw new NotFoundException('الخطة غير موجودة.');
     }
 
+    if (dto.billingPeriodMonths !== undefined && !isCatalogBillingPeriodMonths(dto.billingPeriodMonths)) {
+      throw new NotFoundException('مدة الاشتراك المطلوبة غير موجودة في كتالوج التسعير (شهري أو سنوي فقط).');
+    }
     const renewalScope = await this.readPricingScope(tenant.id);
     const renewalLevelId = this.pricing.levelIdForLegacyPlanCode(plan.code);
     const renewalPrice = renewalLevelId
@@ -651,6 +654,9 @@ export class TenantSubscriptionService {
     if (!plan) throw new NotFoundException('الخطة غير موجودة.');
 
     const durationMonths = dto.billingPeriodMonths || plan.billing_period_months || 12;
+    if (!isCatalogBillingPeriodMonths(durationMonths)) {
+      throw new NotFoundException('مدة الاشتراك المطلوبة غير موجودة في كتالوج التسعير (شهري أو سنوي فقط).');
+    }
 
     /*
      * البند C9: كان المبلغ يُحسب من `saas_plans.price` بينما الشاشة تعرض رقماً من

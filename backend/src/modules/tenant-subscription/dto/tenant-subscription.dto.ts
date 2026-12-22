@@ -1,11 +1,13 @@
-import { IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsIn, IsNumber, IsOptional, IsString } from 'class-validator';
+import { CATALOG_BILLING_PERIOD_MONTHS } from '../pricing/pricing-catalog.service';
 
 export class RequestRenewalDto {
   @IsNumber()
   planId!: number;
 
+  // Catalog-only durations (Prompt 2, SA1): monthly or annual.
   @IsOptional()
-  @IsNumber()
+  @IsIn([...CATALOG_BILLING_PERIOD_MONTHS])
   billingPeriodMonths?: number;
 
   @IsOptional()
@@ -21,8 +23,9 @@ export class InitiateOnlinePaymentDto {
   @IsNumber()
   planId!: number;
 
+  // Catalog-only durations (Prompt 2, SA1): monthly or annual.
   @IsOptional()
-  @IsNumber()
+  @IsIn([...CATALOG_BILLING_PERIOD_MONTHS])
   billingPeriodMonths?: number;
 
   @IsOptional()

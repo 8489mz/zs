@@ -1,4 +1,6 @@
 import * as crypto from 'crypto';
+import { createReadStream, createWriteStream } from 'fs';
+import { pipeline } from 'stream/promises';
 import AdmZip from 'adm-zip';
 import type { PackageManifest } from './tenant-package';
 import { decryptPackageGcm, isGcmEncrypted } from './transfer-package-codec';
@@ -199,4 +201,18 @@ export function resolveTenantPackage(
 function requirePassphrase(passphrase?: string): string {
   if (!passphrase) throw new Error('This backup is encrypted: the backup passphrase is required');
   return passphrase;
+}
+
+/** Streaming twin of encryptBundleAsync: same OpenSSL Salted__ format, file to file. */
+export async function encryptBundleFile(plainPath: string, encryptedPath: string, passphrase: string): Promise<void> {
+  const salt = crypto.randomBytes(8);
+  const material = await new Promise<Buffer>((resolve, reject) => {
+    crypto.pbkdf2(Buffer.from(passphrase, 'utf8'), salt, PBKDF2_ITERATIONS, 48, 'sha256', (err, key) =>
+      err ? reject(err) : resolve(key),
+    );
+  });
+  const cipher = crypto.createCipheriv('aes-256-cbc', material.subarray(0, 32), material.subarray(32, 48));
+  const out = createWriteStream(encryptedPath, { flags: 'wx', mode: 0o600 });
+  out.write(Buffer.concat([OPENSSL_MAGIC, salt]));
+  await pipeline(createReadStream(plainPath), cipher, out);
 }

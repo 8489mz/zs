@@ -162,10 +162,10 @@ if ($pending.PSObject.Properties['expectedSha256'] -and $pending.expectedSha256)
 }
 if ([string]::IsNullOrWhiteSpace($localPatchPath)) {
   try {
-    $trusted = Invoke-RestMethod -Uri "https://raw.githubusercontent.com/8489mx/zs/main/releases/manifest-$version.json" -TimeoutSec 20
+    $trusted = Invoke-RestMethod -Uri "https://raw.githubusercontent.com/8489mx/zsupdates/main/releases/manifest-$version.json" -TimeoutSec 20
     if ([string]$trusted.version -ne [string]$version) { throw 'Trusted version mismatch' }
     $trustedUrl = [string]$trusted.patchUrl
-    if ($trustedUrl -notmatch '^https://github[.]com/8489mx/zs/releases/download/') { throw 'Untrusted release URL' }
+    if ($trustedUrl -notmatch '^https://github[.]com/8489mx/zsupdates/releases/download/') { throw 'Untrusted release URL' }
     if ($patchUrl -and $patchUrl -ne $trustedUrl) { throw 'Release URL mismatch' }
     $patchUrl = $trustedUrl
     $expectedSha256 = ([string]$trusted.sha256).Trim().ToLowerInvariant()
@@ -271,17 +271,11 @@ if ((-not [string]::IsNullOrWhiteSpace($localPatchPath)) -and (Test-Path $localP
   Write-Log "Attempting to retrieve patch for v$version..."
   $downloadSuccess = $false
 
-  if (-not [string]::IsNullOrWhiteSpace($patchUrl)) {
-    if ($patchUrl -match '8489mx/zs') {
-      $patchUrl = $patchUrl -replace '8489mx/zs', '8489mx/zs'
-      Write-Log "Auto-corrected repository URL to: $patchUrl"
-    }
-  } else {
-    $patchUrl = "https://github.com/8489mx/zs/releases/download/v$version/Z-ERP-Patch-v$version.zip"
-    Write-Log "Using official release URL: $patchUrl"
+  # Registry-only: download exactly the verified registry URL, no fallback.
+  if ($patchUrl -notmatch '^https://github[.]com/8489mx/zsupdates/releases/download/') {
+    Abort-BeforeApply 'Patch URL is not on the approved update channel'
   }
-
-  $urlsToTry = @($patchUrl, "https://github.com/8489mx/zs/releases/download/v$version/Z-ERP-Patch-v$version.zip") | Select-Object -Unique
+  $urlsToTry = @($patchUrl)
 
   foreach ($currentUrl in $urlsToTry) {
     if ($downloadSuccess) { break }

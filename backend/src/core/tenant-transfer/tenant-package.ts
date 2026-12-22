@@ -4,6 +4,7 @@ import { isProtectedTenantDataTarget } from './protected-tenant-target';
 import {
   CROSS_ENV_CLEAR_TABLES,
   DESKTOP_LOCAL_SETTING_KEYS,
+  IMPORT_BLOCKED_SETTING_KEYS,
   latestMigration,
   listAppliedMigrations,
   listTenantTables,
@@ -43,6 +44,7 @@ import {
   type AccountingIntegrityRunner,
   type PostImportIntegrityResult,
 } from './transfer-integrity-gate';
+import { findForeignSoftReferences } from './transfer-soft-ref-gate';
 
 // Bidirectional tenant package engine (.zsbak v1 & v2):
 // Dual strategy (TRANSFER-2 v2):
@@ -62,6 +64,7 @@ export {
   REMAP_SKIP_TABLES,
   CROSS_ENV_CLEAR_TABLES,
   DESKTOP_LOCAL_SETTING_KEYS,
+  IMPORT_BLOCKED_SETTING_KEYS,
   TenantPackageError,
   listTenantTables,
   readPackage,
@@ -105,6 +108,14 @@ export interface ImportTarget {
    * package manifest grant itself a plan or extra features.
    */
   allowTenantPlanUpdate?: boolean;
+  /**
+   * Credential boundary (Prompt 2): only a platform super-admin
+   * import (SaaS-admin transfer, licensed first-run desktop import,
+   * operator CLI) may replace users/roles/password_hash. A tenant
+   * self-import preserves existing users; imported users land only
+   * as new rows with capped role and an unusable password hash.
+   */
+  allowCredentialImport?: boolean;
   /** Optional in-transaction accounting integrity runner (`inspectAccountingIntegrity`). */
   accountingIntegrity?: AccountingIntegrityRunner;
   /** Strict check: abort if package contains columns absent on target instead of warning. */
@@ -348,7 +359,7 @@ export async function exportTenantPackage(
         for (;;) {
           const extraFilter =
             spec.name === 'settings'
-              ? sql`and ${sql.table(spec.name)}.key not in (${sql.join([...DESKTOP_LOCAL_SETTING_KEYS].map((k) => sql`${k}`))})`
+              ? sql`and ${sql.table(spec.name)}.key not in (${sql.join([...IMPORT_BLOCKED_SETTING_KEYS].map((k) => sql`${k}`))})`
               : sql``;
           const batch = await sql<{ j: string }>`
             select to_jsonb(x)::text as j
@@ -468,6 +479,44 @@ export async function previewTenantPackage(
   };
 }
 
+/**
+ * Largest serial id a package may keep verbatim. Cloud ids must stay
+ * below the reserved offline block; desktop ids must leave a million
+ * ids of sequence headroom below the int4 ceiling.
+ */
+export function serialIdPoisonBound(mode: 'desktop' | 'cloud'): number {
+  return mode === 'cloud' ? RESERVED_OFFLINE_ID_BASE : INT4_MAX - OFFLINE_ID_BLOCK_SIZE;
+}
+
+function scanSerialPoison(
+  chunks: ReadonlyArray<PackageChunk>,
+  specs: Map<string, TableSpec>,
+  mode: 'desktop' | 'cloud',
+): string | null {
+  const bound = serialIdPoisonBound(mode);
+  for (const chunk of chunks) {
+    const spec = specs.get(chunk.table);
+    if (!spec || !spec.serialColumns.length) continue;
+    let rows: Array<Record<string, unknown>>;
+    try {
+      rows = JSON.parse(chunk.json) as Array<Record<string, unknown>>;
+    } catch {
+      continue;
+    }
+    for (const row of rows) {
+      for (const serial of spec.serialColumns) {
+        const raw = row[serial.name];
+        if (raw == null) continue;
+        const value = Number(raw);
+        if (!Number.isSafeInteger(value) || value <= 0 || value >= bound) {
+          return `${chunk.table}.${serial.name}=${String(raw)}`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 export async function importTenantPackage(
   db: Kysely<any>,
   buffer: Buffer,
@@ -527,8 +576,18 @@ export async function importTenantPackage(
       );
     }
 
-    // Decide preserve vs remap strategy
+    // Decide preserve vs remap strategy. Sequence-poisoning guard: a
+    // fabricated huge serial id kept verbatim would drag the global
+    // sequence to the int4 ceiling and brick every future insert, so
+    // such packages are remapped (auto) or refused (explicit preserve).
+    const serialPoison = scanSerialPoison(chunks, specs, target.mode);
     const requestedStrategy: TransferStrategy = target.strategy ?? 'auto';
+    if (serialPoison && requestedStrategy === 'preserve') {
+      throw new TenantPackageError(
+        'SEQUENCE_POISON',
+        `Package carries fabricated serial ids (${serialPoison}); preserve would poison global sequences`,
+      );
+    }
     const collisions = await detectIdCollisionsWithOtherTenants(trx, chunks, specs, target.tenantId);
     let strategyUsed: 'preserve' | 'remap';
     if (requestedStrategy === 'preserve') {
@@ -543,7 +602,10 @@ export async function importTenantPackage(
     } else if (requestedStrategy === 'remap') {
       strategyUsed = 'remap';
     } else {
-      strategyUsed = collisions.hasCollisions ? 'remap' : 'preserve';
+      strategyUsed = collisions.hasCollisions || serialPoison ? 'remap' : 'preserve';
+    }
+    if (serialPoison && strategyUsed === 'remap') {
+      warnings.push(`Serial ids remapped instead of preserved (${serialPoison}).`);
     }
 
     const isCrossEnv =
@@ -564,6 +626,16 @@ export async function importTenantPackage(
       }
     }
 
+    const allowCredentials = target.allowCredentialImport === true;
+    const preservedCredentialTables = new Set(allowCredentials ? [] : ['users', 'user_branches', 'user_mfa']);
+    const existingUsernames = new Set<string>();
+    if (!allowCredentials && specs.has('users')) {
+      const existing = await sql<{ username: string }>`
+        select username from users where tenant_id = ${target.tenantId}
+      `.execute(trx);
+      for (const row of existing.rows) existingUsernames.add(String(row.username).trim().toLowerCase());
+    }
+
     await sql`set local session_replication_role = 'replica'`.execute(trx);
     await sql`set local statement_timeout = 0`.execute(trx);
 
@@ -582,6 +654,7 @@ export async function importTenantPackage(
     const fks = await (await import('./transfer-schema')).loadForeignKeys(trx);
     const { insertOrder, deleteOrder } = orderTablesTopologically(specs, fks);
     for (const tableName of deleteOrder) {
+      if (preservedCredentialTables.has(tableName)) continue;
       const spec = specs.get(tableName)!;
       await sql`delete from ${sql.table(spec.name)} where ${ownedRows(spec, target.tenantId)}`.execute(trx);
     }
@@ -611,7 +684,14 @@ export async function importTenantPackage(
         if (!tableChunks?.length) continue;
         const spec = specs.get(tableName)!;
         const packageColumns = new Set(manifest.tables[tableName]?.columns ?? []);
-        const cols = spec.columns.filter((c) => packageColumns.has(c.name));
+        // tenant_id/account_id are forced onto every imported row even
+        // when the manifest omits them (Prompt 2): a row must never
+        // land tenant-less or under a foreign tenant by omission.
+        const cols = spec.columns.filter(
+          (c) =>
+            packageColumns.has(c.name) ||
+            (spec.kind === 'tenant' && (c.name === 'tenant_id' || c.name === 'account_id')),
+        );
         const exprs = cols.map((c) => {
           if (c.name === 'tenant_id' && spec.kind === 'tenant') return sql`${target.tenantId}`;
           if (c.name === 'account_id' && spec.kind === 'tenant') {
@@ -621,19 +701,33 @@ export async function importTenantPackage(
               return sql`${Number.isFinite(n) && Number.isSafeInteger(n) ? n : 0}`;
             }
           }
-          // Privilege sanitization even in preserve mode on Cloud SaaS
-          if (tableName === 'users' && target.mode === 'cloud' && c.name === 'role') {
+          // Privilege sanitization: cloud imports never mint a
+          // super_admin or a 'zs' user; below platform super-admin,
+          // imported users additionally lose their password hash and
+          // must reset (existing users are preserved untouched via
+          // ON CONFLICT DO NOTHING below).
+          if (tableName === 'users' && c.name === 'role' && (target.mode === 'cloud' || !allowCredentials)) {
             return sql`case when p.role = 'super_admin' then 'admin' else p.role end`;
           }
-          if (tableName === 'users' && target.mode === 'cloud' && c.name === 'username') {
+          if (tableName === 'users' && c.name === 'username' && (target.mode === 'cloud' || !allowCredentials)) {
             return sql`case when lower(trim(p.username)) = 'zs' then ${target.tenantId + '_admin'} else p.username end`;
+          }
+          if (tableName === 'users' && !allowCredentials && c.name === 'password_hash') {
+            return sql`${'!imported-' + crypto.randomBytes(24).toString('hex')}`;
+          }
+          if (tableName === 'users' && !allowCredentials && c.name === 'must_change_password') {
+            return sql`true`;
           }
           return sql`p.${sql.ref(c.name)}`;
         });
         const overriding = cols.some((c) => c.identityAlways) ? sql`overriding system value` : sql``;
         const settingsFilter =
           tableName === 'settings'
-            ? sql`where p.key not in (${sql.join([...DESKTOP_LOCAL_SETTING_KEYS].map((k) => sql`${k}`))})`
+            ? sql`where p.key not in (${sql.join([...IMPORT_BLOCKED_SETTING_KEYS].map((k) => sql`${k}`))})`
+            : sql``;
+        const conflictClause =
+          !allowCredentials && (tableName === 'users' || tableName === 'user_branches' || tableName === 'user_mfa')
+            ? sql`on conflict do nothing`
             : sql``;
 
         for (const chunk of tableChunks) {
@@ -642,6 +736,7 @@ export async function importTenantPackage(
               insert into ${sql.table(spec.name)} (${sql.join(cols.map((c) => sql.ref(c.name)))}) ${overriding}
               select ${sql.join(exprs)} from jsonb_populate_recordset(null::${sql.table(spec.name)}, ${chunk.json}::jsonb) as p
               ${settingsFilter}
+              ${conflictClause}
             `.execute(trx);
             const insertedRows = Number(inserted.numAffectedRows ?? 0);
             rows += insertedRows;
@@ -665,6 +760,8 @@ export async function importTenantPackage(
         targetAccountId: target.accountId,
         mode: target.mode,
         skipTables,
+        allowCredentialImport: allowCredentials,
+        existingUsernames,
       });
       remappedUserIdMap = remapCtx.idMaps.get('users');
 
@@ -674,9 +771,16 @@ export async function importTenantPackage(
         if (!tableChunks?.length) continue;
         const spec = specs.get(tableName)!;
         const packageColumns = new Set(manifest.tables[tableName]?.columns ?? []);
-        const cols = spec.columns.filter((c) => packageColumns.has(c.name));
+        const cols = spec.columns.filter(
+          (c) =>
+            packageColumns.has(c.name) ||
+            (spec.kind === 'tenant' && (c.name === 'tenant_id' || c.name === 'account_id')),
+        );
         const overriding = cols.some((c) => c.identityAlways) ? sql`overriding system value` : sql``;
-        const usedCloudUsernames = tableName === 'users' && target.mode === 'cloud' ? new Set<string>() : undefined;
+        const usedCloudUsernames =
+          tableName === 'users' && (target.mode === 'cloud' || !allowCredentials)
+            ? new Set<string>(existingUsernames)
+            : undefined;
 
         for (const chunk of tableChunks) {
           const parsedRows = JSON.parse(chunk.json) as Record<string, unknown>[];
@@ -716,6 +820,12 @@ export async function importTenantPackage(
       if (table === 'settings') {
         if (actual > info.rows) {
           throw new TenantPackageError('PACKAGE_INCOMPLETE', 'Imported row count exceeds manifest for settings');
+        }
+        continue;
+      }
+      if (!allowCredentials && preservedCredentialTables.has(table)) {
+        if (actual > info.rows) {
+          throw new TenantPackageError('PACKAGE_INCOMPLETE', 'Imported row count exceeds manifest for ' + table);
         }
         continue;
       }
@@ -762,7 +872,10 @@ export async function importTenantPackage(
           `.execute(trx);
         } else if (target.mode === 'desktop') {
           await sql`
-            select setval(${sc.sequenceName}::regclass, coalesce((select max(${sql.ref(sc.name)}) from ${sql.table(spec.name)}), 0) + 1, false)
+            select setval(${sc.sequenceName}::regclass, least(
+              coalesce((select max(${sql.ref(sc.name)}) from ${sql.table(spec.name)}), 0) + 1,
+              ${serialIdPoisonBound('desktop')}
+            ), false)
           `.execute(trx);
         } else {
           await sql`
@@ -888,6 +1001,13 @@ export async function importTenantPackage(
     );
     if (problems.length) {
       throw new TenantPackageError('ORPHANED_REFERENCES', `Import cancelled, nothing changed: ${problems.join(' | ')}`);
+    }
+    const softProblems = await findForeignSoftReferences(trx, specs, target.tenantId);
+    if (softProblems.length) {
+      throw new TenantPackageError(
+        'ORPHANED_REFERENCES',
+        `Import cancelled, nothing changed: soft references point at another tenant (${softProblems.join(' | ')})`,
+      );
     }
 
     // Gate 2: verify tamper_audit_logs hash chain + full AccountingIntegrityService (0 drifts!) before commit

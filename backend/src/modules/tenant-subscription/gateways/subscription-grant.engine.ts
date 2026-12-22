@@ -19,7 +19,7 @@
  */
 
 export type SubscriptionGrantDecision =
-  | { action: 'refuse'; reason: 'missing_reference' }
+  | { action: 'refuse'; reason: 'missing_reference' | 'invalid_duration' }
   | { action: 'duplicate'; reference: string }
   | { action: 'grant'; reference: string; startsAt: Date; endsAt: Date };
 
@@ -46,8 +46,13 @@ export function decideSubscriptionGrant(input: SubscriptionGrantInput): Subscrip
     return { action: 'duplicate', reference };
   }
 
+  // Catalog-only durations (Prompt 2, SA1): anything but monthly or
+  // annual refuses instead of flooring/defaulting into a grant.
   const months = Number(input.durationMonths);
-  const safeMonths = Number.isFinite(months) && months > 0 ? Math.floor(months) : 12;
+  if (months !== 1 && months !== 12) {
+    return { action: 'refuse', reason: 'invalid_duration' };
+  }
+  const safeMonths = months;
 
   // Unused remaining time carries over, but only from a period that is still live.
   let startsAt = input.now;

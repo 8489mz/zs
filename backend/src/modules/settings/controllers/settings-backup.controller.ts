@@ -22,7 +22,10 @@ import {
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { AdminRoleGuard } from '../../../core/auth/guards/admin-role.guard';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
+import { createReadStream } from 'fs';
+import * as os from 'os';
 import { SettingsBackupService } from '../services/settings-backup.service';
+import { backupTempPath, removeQuietly } from '../services/settings-backup-stream';
 import { CloudBackupService, CloudBackupConfig } from '../services/cloud-backup.service';
 import { BackupEnvelopeDto } from '../dto/backup-envelope.dto';
 import { CloudBackupConfigDto } from '../dto/settings-write.dto';
@@ -37,7 +40,16 @@ export class SettingsBackupController {
 
   @Get(['backup', 'v1/backup'])
   async getBackup(@Req() req: RequestWithAuth, @Res({ passthrough: true }) res: any): Promise<StreamableFile> {
-    const { zipBuffer } = await this.backupService.exportBackup(req.authContext!);
+    // Stream from disk (Prompt 2, 6-1): the archive is written to a
+    // temp file entry by entry and streamed to the client; it is
+    // never assembled in RAM. The temp file is removed on close.
+    const tempPath = backupTempPath(os.tmpdir(), 'download');
+    try {
+      await this.backupService.exportBackupToFile(req.authContext!, tempPath);
+    } catch (error) {
+      await removeQuietly(tempPath);
+      throw error;
+    }
     const now = new Date();
     const pad = (v: number) => String(v).padStart(2, '0');
     const fileName = `ZERP-backup-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.zip`;
@@ -45,7 +57,9 @@ export class SettingsBackupController {
       'Content-Type': 'application/zip',
       'Content-Disposition': `attachment; filename="${fileName}"`,
     });
-    return new StreamableFile(zipBuffer);
+    const stream = createReadStream(tempPath);
+    stream.on('close', () => void removeQuietly(tempPath));
+    return new StreamableFile(stream);
   }
 
   @Get(['backup-snapshots', 'v1/backup-snapshots'])

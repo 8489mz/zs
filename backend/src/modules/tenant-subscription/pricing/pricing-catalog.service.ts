@@ -21,6 +21,13 @@ import type {
  *     المنتجات منصة واحدة، وكشف المضاعف الجغرافي يفضح سبب اختلاف السعر بين بلد وبلد.
  *  4. **يُعرض للمنشأة نطاقها وحده.** لا تُعرض أسعار قطاع آخر ولا ميزاته (PRICE-S1/S3).
  */
+/** The only durations the catalog sells (Prompt 2, SA1). */
+export const CATALOG_BILLING_PERIOD_MONTHS = [1, 12] as const;
+
+export function isCatalogBillingPeriodMonths(value: unknown): value is 1 | 12 {
+  return value === 1 || value === 12;
+}
+
 @Injectable()
 export class PricingCatalogService {
   private readonly catalog = PRICING_CATALOG;
@@ -274,7 +281,8 @@ export class PricingCatalogService {
     const { code } = this.resolveCountry(input.countryCode);
     const price = this.catalog.bands[product.band]?.levels?.[input.levelId]?.prices?.[code];
     if (!price) return null;
-    const amount = input.billingPeriodMonths >= 12 ? price.annual : price.monthly;
+    if (!isCatalogBillingPeriodMonths(input.billingPeriodMonths)) return null;
+    const amount = input.billingPeriodMonths === 12 ? price.annual : price.monthly;
     return { currency: price.currency, amount };
   }
 }

@@ -317,8 +317,11 @@ export class ActivationService implements OnModuleInit {
         return false;
       }
     }
-    // Legacy record without the signed payload: live machine id must match.
-    return record.machineId === getMachineFingerprint().machineId;
+    // Unsigned legacy record (no signed payload): closed. The machine
+    // id is exposed by the status endpoint, so a planted settings row
+    // naming it must never activate the install; the operator
+    // re-activates with a signed code instead.
+    return false;
   }
 
   private readRegistryMonotonic(): number {
@@ -702,6 +705,9 @@ export class ActivationService implements OnModuleInit {
         mode: 'desktop',
         allowTenantMismatch: true,
         allowTenantPlanUpdate: true,
+        // Licensed first-run import into an empty install: the
+        // package users ARE the owner logins being moved.
+        allowCredentialImport: true,
         strategy: 'auto',
         accountingIntegrity: this.accountingIntegrity
           ? (trx, tid) => this.accountingIntegrity!.inspectInTransaction(trx, tid)

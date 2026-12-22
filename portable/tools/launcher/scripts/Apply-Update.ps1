@@ -52,6 +52,22 @@ if ([string]::IsNullOrWhiteSpace($patchUrl)) {
   exit 1
 }
 
+# Registry-only (SA4): approved channel URL + SHA-256 pin required.
+if ($patchUrl -notmatch '^https://github[.]com/8489mx/zsupdates/releases/download/') {
+  Write-UpdateLog 'ERROR: patchUrl is not on the approved update channel. Removing marker.'
+  Remove-Item -Path $pendingFile -Force -ErrorAction SilentlyContinue
+  exit 1
+}
+$expectedSha256 = ''
+if ($pending.PSObject.Properties['expectedSha256'] -and $pending.expectedSha256) {
+  $expectedSha256 = ([string]$pending.expectedSha256).Trim().ToLowerInvariant()
+}
+if ($expectedSha256 -notmatch '^[0-9a-f]{64}$') {
+  Write-UpdateLog 'ERROR: No trusted SHA256 digest in .update_pending. Removing marker.'
+  Remove-Item -Path $pendingFile -Force -ErrorAction SilentlyContinue
+  exit 1
+}
+
 Write-UpdateLog "Applying update to v$version from: $patchUrl"
 
 # ── Staging directory ─────────────────────────────────────────────────────
@@ -73,6 +89,15 @@ try {
   Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue
   exit 1
 }
+
+# Verify every byte before extracting.
+$receivedSha256 = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($receivedSha256 -ne $expectedSha256) {
+  Write-UpdateLog 'ERROR: SHA256 mismatch. Refusing to extract.'
+  Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue
+  exit 1
+}
+Write-UpdateLog 'SHA256 of downloaded release verified.'
 
 # ── Extract ───────────────────────────────────────────────────────────────
 Write-UpdateLog "Extracting ZIP to: $extractPath"

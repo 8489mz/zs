@@ -202,10 +202,13 @@ async function main(): Promise<void> {
     ['sales'],
     'raw insert without tenant_id fails',
   );
+  // Prompt 2 (C1): NOT IN / inequality is not a tenant scope. The
+  // bootstrap rogue-user cleanup that uses this shape runs inside an
+  // explicit runWithoutTenantScope bypass, never as a scoped query.
   assert.deepEqual(
     rawTablesOf(sql`update users set role = 'admin' where role = 'super_admin' and tenant_id not in (${'zs'})`),
-    [],
-    'raw update with tenant_id predicate passes',
+    ['users'],
+    'raw update with tenant_id NOT IN does not scope',
   );
   assert.deepEqual(
     rawTablesOf(sql`delete from sessions where expires_at < now()`),

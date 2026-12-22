@@ -27,6 +27,7 @@ export function OfflineReleasesPage() {
   const [version, setVersion] = useState('');
   const [changelog, setChangelog] = useState('');
   const [patchUrl, setPatchUrl] = useState('');
+  const [sha256, setSha256] = useState('');
   const [formError, setFormError] = useState('');
 
   // ── Data ────────────────────────────────────────────────────────────────
@@ -44,6 +45,7 @@ export function OfflineReleasesPage() {
       setVersion('');
       setChangelog('');
       setPatchUrl('');
+      setSha256('');
       setFormError('');
     },
     onError: (err: any) => setFormError(err?.message || 'حدث خطأ عند الإنشاء'),
@@ -65,8 +67,9 @@ export function OfflineReleasesPage() {
     e.preventDefault();
     if (!version.trim()) return setFormError('رقم الإصدار مطلوب');
     if (!patchUrl.trim()) return setFormError('رابط ملف التحديث مطلوب');
+    if (!/^[a-f0-9]{64}$/i.test(sha256.trim())) return setFormError('بصمة SHA-256 مطلوبة (64 حرفاً)');
     setFormError('');
-    createMutation.mutate({ version: version.trim(), changelog: changelog.trim(), patchUrl: patchUrl.trim() });
+    createMutation.mutate({ version: version.trim(), changelog: changelog.trim(), patchUrl: patchUrl.trim(), sha256: sha256.trim() });
   }
 
   return (
@@ -117,6 +120,16 @@ export function OfflineReleasesPage() {
               dir="ltr"
             />
             <small className="muted">{t('settings.offline_releases_page.s10', "رابط مباشر لتحميل ملف zip يحتوي backend/dist و frontend/dist")}</small>
+          </Field>
+          <Field label="SHA-256">
+            <input
+              value={sha256}
+              onChange={(e) => setSha256(e.target.value)}
+              placeholder="64 hex characters"
+              disabled={createMutation.isPending}
+              dir="ltr"
+              style={{ fontFamily: 'monospace' }}
+            />
           </Field>
           <Field label={t('settings.offline_releases_page.s11', "ملاحظات الإصدار (Changelog)")}>
             <textarea

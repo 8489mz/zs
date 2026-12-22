@@ -353,13 +353,8 @@ export const MANAGER_PIN_READ_KEYS: ReadonlySet<string> = new Set([
  * round-trip can never carry one back) and saveSettings refuses
  * any payload that tries to write one.
  */
-export const ARCHIVE_RETENTION_SETTING_KEYS: ReadonlySet<string> = new Set([
-  'tenantArchiveRetention',
-  'archiveRetention',
-  'archived_at',
-  'archive_purge_after',
-  'archive_backup_file',
-]);
+export { ARCHIVE_RETENTION_SETTING_KEYS } from '../../../core/tenant-transfer/protected-setting-keys';
+import { ARCHIVE_RETENTION_SETTING_KEYS } from '../../../core/tenant-transfer/protected-setting-keys';
 
 /**
  * Whether one stored settings row may leave through getSettings.

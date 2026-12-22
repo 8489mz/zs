@@ -1,4 +1,5 @@
 import { sql, type Kysely, type RawBuilder } from 'kysely';
+import { BLOCKED_SETTING_WRITE_KEYS } from './protected-setting-keys';
 
 // Platform/server-owned or ephemeral security tables that carry tenant_id:
 // never exported, never overwritten by a tenant-controlled import.
@@ -32,6 +33,16 @@ export const DESKTOP_LOCAL_SETTING_KEYS = new Set<string>([
   'backupAutomation',
   'autoBackup',
   'tenant_package_origin',
+]);
+
+/**
+ * Settings keys a package may never carry into a target, for any
+ * role: desktop-local keys plus the platform-owned archive/license
+ * lock (tenantArchiveRetention & friends, activation.license).
+ */
+export const IMPORT_BLOCKED_SETTING_KEYS: ReadonlySet<string> = new Set([
+  ...DESKTOP_LOCAL_SETTING_KEYS,
+  ...BLOCKED_SETTING_WRITE_KEYS,
 ]);
 
 // Numeric account_id columns that store a numeric tenant scope (`Number(accountId) || 0`) rather than

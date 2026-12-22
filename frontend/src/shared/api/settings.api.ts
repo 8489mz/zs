@@ -455,7 +455,7 @@ export const settingsApi = {
   // ─── Offline Releases ────────────────────────────────────────────────────
   offlineReleases: {
     list: () => http<OfflineRelease[]>('/api/admin/offline-releases'),
-    create: (body: { version: string; changelog: string; patchUrl: string }) =>
+    create: (body: { version: string; changelog: string; patchUrl: string; sha256: string }) =>
       http<{ ok: boolean }>('/api/admin/offline-releases', { method: 'POST', body: JSON.stringify(body) }),
     promote: (id: number) =>
       http<{ ok: boolean; message: string }>(`/api/admin/offline-releases/${id}/promote`, { method: 'POST' }),
@@ -471,6 +471,7 @@ export interface OfflineRelease {
   version: string;
   changelog: string;
   patchUrl: string;
+  sha256: string | null;
   isActive: boolean;
   promotedBy: string | null;
   promotedAt: string | null;

@@ -8,6 +8,7 @@ import { spawn } from 'child_process';
 import { isDesktopRuntimeMode } from '../../../../config/app-mode';
 import { getPortableRoot } from './offline-releases-portable-root';
 import { expectedPasscodeOrFail } from './offline-releases-passcode';
+import { assertRegistryRelease } from './offline-releases-channel';
 
 export const STRICT_VERSION_REGEX = /^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?$/;
 
@@ -45,6 +46,12 @@ export class OfflineReleasesApply {
     if (!active) {
       throw new BadRequestException('لا يوجد إصدار مفعّل حالياً');
     }
+    let registry: { patchUrl: string; sha256: string };
+    try {
+      registry = assertRegistryRelease(active);
+    } catch (error: any) {
+      throw new BadRequestException(error.message);
+    }
 
     // Resolve paths
     const portableRoot = getPortableRoot();
@@ -60,7 +67,8 @@ export class OfflineReleasesApply {
     const pendingFile = path.join(runtimeRunDir, '.update_pending');
     const payload = {
       version: active.version,
-      patchUrl: active.patch_url,
+      patchUrl: registry.patchUrl,
+      expectedSha256: registry.sha256,
       changelog: active.changelog,
       triggeredBy: auth.username ?? auth.role,
       triggeredAt: new Date().toISOString(),
@@ -114,7 +122,7 @@ export class OfflineReleasesApply {
    */
   async applyLocalUpdate(body: {
     version: string;
-    patchUrl: string;
+    patchUrl?: string;
     changelog?: string;
     passcode?: string;
     requiresFullInstaller?: boolean;
@@ -123,8 +131,8 @@ export class OfflineReleasesApply {
       throw new BadRequestException('Updates can only be applied in Desktop/Offline mode');
     }
 
-    if (!body.version || !body.patchUrl) {
-      throw new BadRequestException('version and patchUrl are required');
+    if (!body.version) {
+      throw new BadRequestException('version is required');
     }
     if (!STRICT_VERSION_REGEX.test(body.version.trim())) {
       throw new BadRequestException('Invalid version format');
@@ -138,12 +146,24 @@ export class OfflineReleasesApply {
       };
     }
 
-    // Validate passcode
+    // Registry-only (Prompt 2, SA4): the release row must exist with
+    // an approved-channel URL and a SHA-256 pin. A caller-supplied
+    // patchUrl is never used; when present as a URL it must match
+    // the registry exactly.
     const release = await this.db
       .selectFrom('offline_releases')
       .selectAll()
       .where('version', '=', body.version)
       .executeTakeFirst();
+    let registry: { patchUrl: string; sha256: string };
+    try {
+      registry = assertRegistryRelease(release);
+    } catch (error: any) {
+      throw new BadRequestException(error.message);
+    }
+    if (body.patchUrl && /^https?:\/\//i.test(body.patchUrl) && body.patchUrl.trim() !== registry.patchUrl) {
+      throw new BadRequestException('patchUrl does not match the releases registry');
+    }
 
     // Fail closed when no code was ever provisioned for this release.
     if (release?.requires_passcode !== false) {
@@ -167,7 +187,7 @@ export class OfflineReleasesApply {
     }
 
     let resolvedLocalPatchPath = '';
-    const isOnlineUrl = /^https?:\/\//i.test(body.patchUrl);
+    const isOnlineUrl = /^https?:\/\//i.test(body.patchUrl || '');
     if (!isOnlineUrl) {
       const possibleLocalPatchPaths = [
         path.join(portableRoot, 'updates', `Z-ERP-Patch-v${body.version}.zip`),
@@ -185,7 +205,8 @@ export class OfflineReleasesApply {
     const pendingFile = path.join(runtimeRunDir, '.update_pending');
     const payload = {
       version: body.version,
-      patchUrl: body.patchUrl,
+      patchUrl: registry.patchUrl,
+      expectedSha256: registry.sha256,
       localPatchPath: resolvedLocalPatchPath,
       changelog: body.changelog || '',
       triggeredBy: 'Local User',
@@ -231,7 +252,7 @@ export class OfflineReleasesApply {
           scriptPath: applyScript,
           pendingFilePath: pendingFile,
           localPatchPath: resolvedLocalPatchPath,
-          patchUrl: body.patchUrl,
+          patchUrl: registry.patchUrl,
           cwd: process.cwd(),
           command: psCommand + ' ' + psArgs.join(' '),
         },

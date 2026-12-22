@@ -290,3 +290,11 @@ Automated controller inventory: `docs/reviews/PLATFORM_CORE_SECURITY_P0A_ROUTE_I
 
 
 <!-- migrated:cap-200:end -->
+
+## Prompt 2 security closure (2026-12-22)
+
+- Tenant guard scopes only on guaranteed tenant_id equality to the session tenant (structured + raw UNION/subquery/INSERT-SELECT); owned-ids assertion compares sets. Evidence: `backend/test/critical/prompt2-tenant-guard-value.spec.ts`.
+- Backup/transfer: tenant-folder uploads/logs isolation, streaming export, decompression caps, sub-platform credential preservation, protected archive/activation setting keys, unsigned legacy activation closed, soft-reference and sequence-poisoning gates. Evidence: `backend/test/critical/prompt2-backup-transfer-isolation.spec.ts`.
+- Subscriptions: catalog-only billing durations (1/12), persisted Paymob payment orders matched exactly on webhook (order.data never trusted), developer update-plan session + secret >=16 + lockout. Migration `2040000000373_prompt2_payment_orders_release_sha`. Evidence: `backend/test/critical/prompt2-subscriptions-paymob-developer.spec.ts`.
+- Offline releases: registry-only approved-channel URL + SHA-256 pin at create/promote/apply and in both PowerShell appliers. Evidence: `backend/test/critical/prompt2-offline-releases-registry.spec.ts`.
+- Limitation: legacy offline releases without a SHA-256 pin stay non-applyable until an operator provisions URL + digest; legacy unsigned activation records require re-activation with a signed code.

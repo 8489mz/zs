@@ -66,12 +66,15 @@ export async function assertTenantOwnsIds(
       throw new AppError('Invalid tenant reference', 'TENANT_REF_INVALID', 400);
     }
     const rows = await sql<{ id: number | string }>`
-      SELECT ${sql.ref(column)} AS id
+      SELECT DISTINCT ${sql.ref(column)} AS id
       FROM ${sql.table(ref.table)}
       WHERE tenant_id = ${cleanTenantId}
         AND ${sql.ref(column)} IN (${sql.join(ids)})
     `.execute(trx);
-    if (rows.rows.length !== ids.length) {
+    // Set comparison, never row count: duplicate rows for one id must
+    // not mask a second id that is missing or foreign (C27).
+    const found = new Set(rows.rows.map((row) => String(row.id)));
+    if (ids.some((id) => !found.has(String(id)))) {
       // Same answer for "does not exist" and "belongs to another tenant".
       throw new AppError('Referenced record not found', 'TENANT_REF_NOT_FOUND', 404, {
         table: ref.table,

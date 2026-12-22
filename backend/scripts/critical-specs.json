@@ -644,6 +644,10 @@
     "test/critical/tenant-guard-assert.spec.ts",
     "test/critical/prompt1-sessions-idempotency.spec.ts",
     "test/critical/prompt1-hr-employees-advances.spec.ts",
-    "test/critical/prompt1-users-auth-guards.spec.ts"
+    "test/critical/prompt1-users-auth-guards.spec.ts",
+    "test/critical/prompt2-tenant-guard-value.spec.ts",
+    "test/critical/prompt2-backup-transfer-isolation.spec.ts",
+    "test/critical/prompt2-subscriptions-paymob-developer.spec.ts",
+    "test/critical/prompt2-offline-releases-registry.spec.ts"
   ]
 }

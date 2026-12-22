@@ -11,6 +11,7 @@ export class OfflineReleasesCheck {
         version: string;
         changelog: string;
         patchUrl: string;
+        sha256: string;
         passcode?: string;
       } | null>;
     },
@@ -23,6 +24,7 @@ export class OfflineReleasesCheck {
     version: string;
     changelog: string;
     patchUrl: string;
+    sha256: string;
     passcode?: string;
   } | null> {
     return this.bound.fetchGitHubLatestRelease();
@@ -67,6 +69,7 @@ export class OfflineReleasesCheck {
               version: ghRelease.version,
               changelog: ghRelease.changelog,
               patch_url: ghRelease.patchUrl,
+              sha256: ghRelease.sha256,
               passcode: passcode,
               requires_passcode: true,
               is_active: true,
@@ -85,11 +88,13 @@ export class OfflineReleasesCheck {
           const activationValues: {
             is_active: boolean;
             patch_url: string;
+            sha256: string;
             changelog: string;
             passcode?: string | null;
           } = {
             is_active: true,
             patch_url: ghRelease.patchUrl,
+            sha256: ghRelease.sha256,
             changelog: ghRelease.changelog,
           };
           if (ghRelease.passcode) activationValues.passcode = ghRelease.passcode;
@@ -157,6 +162,7 @@ export class OfflineReleasesCheck {
       currentVersion,
       latestVersion: active.version,
       patchUrl: active.patch_url,
+      sha256: active.sha256 ?? null,
       changelog: active.changelog,
       cumulativeChangelog: cumulativeChangelog || active.changelog,
       requiresPasscode: active.requires_passcode ?? true,
@@ -181,6 +187,7 @@ export class OfflineReleasesCheck {
       version: r.version,
       changelog: r.changelog,
       patchUrl: r.patch_url,
+      sha256: r.sha256 ?? null,
       promotedAt: r.promoted_at || r.created_at,
       requiresPasscode: r.requires_passcode ?? true,
     }));

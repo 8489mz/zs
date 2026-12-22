@@ -12,6 +12,20 @@ const GCM_IV_BYTES = 12;
 const GCM_TAG_BYTES = 16;
 const GCM_PBKDF2_ITERATIONS = 200_000;
 
+/**
+ * Decompression caps (Prompt 2, SA9/C20): a package upload is at most
+ * 500MB compressed, but gzip expands ~1000x, so every reader bounds
+ * decompressed bytes, line length/count, table count and declared
+ * rows before allocating. Export chunks are <=4MB lines, so a 16MB
+ * line cap never rejects a package this system produced.
+ */
+export const PACKAGE_MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024;
+export const PACKAGE_MAX_LINE_BYTES = 16 * 1024 * 1024;
+export const PACKAGE_MAX_LINES = 2_000_000;
+export const PACKAGE_MAX_TABLES = 1_000;
+export const PACKAGE_MAX_ROWS = 20_000_000;
+export const PACKAGE_MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
+
 export class TenantPackageError extends Error {
   constructor(
     public readonly code: string,
@@ -172,7 +186,12 @@ export function validateManifest(format: string, manifestJson: string): PackageM
   ) {
     throw new TenantPackageError('PACKAGE_INVALID', 'Package manifest has no valid table inventory');
   }
-  for (const [table, info] of Object.entries(manifest.tables)) {
+  const tableEntries = Object.entries(manifest.tables);
+  if (tableEntries.length > PACKAGE_MAX_TABLES) {
+    throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package declares too many tables');
+  }
+  let declaredRows = 0;
+  for (const [table, info] of tableEntries) {
     if (
       !/^[a-z][a-z0-9_]*$/.test(table) ||
       !info ||
@@ -180,6 +199,13 @@ export function validateManifest(format: string, manifestJson: string): PackageM
       info.rows < 0 ||
       !Array.isArray(info.columns)
     ) {
+      throw new TenantPackageError('PACKAGE_INVALID', 'Invalid table inventory: ' + table);
+    }
+    declaredRows += info.rows;
+    if (declaredRows > PACKAGE_MAX_ROWS) {
+      throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package declares too many rows');
+    }
+    if (!Array.isArray(info.columns) || info.columns.length > 500) {
       throw new TenantPackageError('PACKAGE_INVALID', 'Invalid table inventory: ' + table);
     }
   }
@@ -255,17 +281,36 @@ export async function streamPackage(
   };
 
   let lineIndex = 0;
+  let decompressedBytes = 0;
   try {
     for await (const rawChunk of gunzip) {
       const buf = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+      decompressedBytes += buf.length;
+      if (decompressedBytes > PACKAGE_MAX_DECOMPRESSED_BYTES) {
+        gunzip.destroy();
+        throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package decompressed size exceeds the safety cap');
+      }
+      if (carry.length + buf.length > PACKAGE_MAX_LINE_BYTES && buf.indexOf(0x0a) < 0) {
+        gunzip.destroy();
+        throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package line exceeds the safety cap');
+      }
       const combined = carry.length > 0 ? Buffer.concat([carry, buf]) : buf;
       let start = 0;
       for (;;) {
         const nl = combined.indexOf(0x0a, start);
         if (nl < 0) break;
+        if (nl - start > PACKAGE_MAX_LINE_BYTES) {
+          throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package line exceeds the safety cap');
+        }
+        if (lineIndex === 0 && nl - start > PACKAGE_MAX_MANIFEST_BYTES) {
+          throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package manifest exceeds the safety cap');
+        }
         const lineText = combined.subarray(start, nl).toString('utf8');
         await processLine(lineText, lineIndex === 0);
         lineIndex += 1;
+        if (lineIndex > PACKAGE_MAX_LINES) {
+          throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package has too many lines');
+        }
         start = nl + 1;
       }
       carry = start < combined.length ? Buffer.from(combined.subarray(start)) : Buffer.alloc(0);
@@ -336,6 +381,11 @@ export async function readPackageManifest(buffer: Buffer, passphrase?: string): 
         const [format, manifestJson] = splitOnce(firstLine);
         return validateManifest(format, manifestJson);
       }
+      if (combined.length > PACKAGE_MAX_MANIFEST_BYTES) {
+        gunzip.destroy();
+        source.destroy();
+        throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package manifest exceeds the safety cap');
+      }
       carry = Buffer.from(combined);
     }
     if (carry.length > 0) {
@@ -360,11 +410,20 @@ export function readPackage(
   const plain = isGcmEncrypted(buffer) ? decryptPackageGcm(buffer, passphrase ?? '') : buffer;
   let text: string;
   try {
-    text = zlib.gunzipSync(plain).toString('utf8');
-  } catch {
+    text = zlib.gunzipSync(plain, { maxOutputLength: PACKAGE_MAX_DECOMPRESSED_BYTES }).toString('utf8');
+  } catch (error: any) {
+    if (error?.code === 'ERR_BUFFER_TOO_LARGE' || /maxOutputLength|too large/i.test(String(error?.message))) {
+      throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package decompressed size exceeds the safety cap');
+    }
     throw new TenantPackageError('PACKAGE_INVALID', 'Not a tenant package (gzip expected)');
   }
   const lines = text.split('\n');
+  if (lines.length > PACKAGE_MAX_LINES) {
+    throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package has too many lines');
+  }
+  if ((lines[0]?.length ?? 0) > PACKAGE_MAX_MANIFEST_BYTES) {
+    throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package manifest exceeds the safety cap');
+  }
   const [format, manifestJson] = splitOnce(lines[0] ?? '');
   const manifest = validateManifest(format, manifestJson);
 
@@ -376,6 +435,9 @@ export function readPackage(
   for (let i = 1; i < lines.length; i += 1) {
     const line = lines[i];
     if (!line) continue;
+    if (line.length > PACKAGE_MAX_LINE_BYTES) {
+      throw new TenantPackageError('PACKAGE_TOO_LARGE', 'Package line exceeds the safety cap');
+    }
     const [table, json] = splitOnce(line);
     if (!table || !json) throw new TenantPackageError('PACKAGE_INVALID', 'Corrupt tenant package line');
     if (!Object.prototype.hasOwnProperty.call(manifest.tables, table)) {

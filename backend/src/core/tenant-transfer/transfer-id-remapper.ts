@@ -1,7 +1,7 @@
 import * as crypto from 'node:crypto';
 import { sql, type Kysely } from 'kysely';
 import { TenantPackageError, type PackageChunk } from './transfer-package-codec';
-import { DESKTOP_LOCAL_SETTING_KEYS, type ForeignKeyRow, type TableSpec } from './transfer-schema';
+import { IMPORT_BLOCKED_SETTING_KEYS, type ForeignKeyRow, type TableSpec } from './transfer-schema';
 import {
   resolveJournalPartnerTable,
   resolveJournalSourceTarget,
@@ -31,6 +31,10 @@ export interface RemapContext {
   targetTenantId: string;
   targetAccountId: string;
   mode: 'desktop' | 'cloud';
+  /** False below platform super-admin: imported users are scrubbed. */
+  allowCredentialImport: boolean;
+  /** Usernames already present in the target tenant (preserved). */
+  existingUsernames: Set<string>;
 }
 
 function isNumericValue(v: unknown): boolean {
@@ -90,6 +94,8 @@ export async function buildRemapContext(
     targetAccountId: string;
     mode: 'desktop' | 'cloud';
     skipTables: Set<string>;
+    allowCredentialImport?: boolean;
+    existingUsernames?: Set<string>;
   },
 ): Promise<RemapContext> {
   const idMaps = new Map<string, Map<string, string>>();
@@ -233,6 +239,8 @@ export async function buildRemapContext(
     targetTenantId: params.targetTenantId,
     targetAccountId: params.targetAccountId,
     mode: params.mode,
+    allowCredentialImport: params.allowCredentialImport === true,
+    existingUsernames: params.existingUsernames ?? new Set<string>(),
   };
 }
 
@@ -387,7 +395,7 @@ export function remapRow(
   // 0. Settings filtering & ID-value remapping
   if (tableName === 'settings') {
     const key = String(row.key || '');
-    if (DESKTOP_LOCAL_SETTING_KEYS.has(key)) {
+    if (IMPORT_BLOCKED_SETTING_KEYS.has(key)) {
       return null;
     }
     const targetTbl = SETTINGS_KEY_ID_MAP[key];
@@ -424,11 +432,12 @@ export function remapRow(
     if (mappedSerial !== undefined) row.serial_id = coerceIdOutput(row.serial_id, mappedSerial);
   }
 
-  // 2. Tenant / Account scope rewriting
-  if (spec.kind === 'tenant' && 'tenant_id' in row) {
+  // 2. Tenant / Account scope rewriting — forced onto every row even
+  // when the package omitted the columns (Prompt 2).
+  if (spec.kind === 'tenant' && spec.columns.some((c) => c.name === 'tenant_id')) {
     row.tenant_id = ctx.targetTenantId;
   }
-  if ('account_id' in row) {
+  if (spec.columns.some((c) => c.name === 'account_id')) {
     if (spec.accountIdKind === 'tenant_text') {
       row.account_id = ctx.targetAccountId;
     } else if (spec.accountIdKind === 'tenant_numeric') {
@@ -493,17 +502,32 @@ export function remapRow(
     }
   }
 
-  // 7. Users sanitization on Cloud SaaS import (P0 privilege boundary)
-  if (tableName === 'users' && ctx.mode === 'cloud') {
+  // 7. Users sanitization (P0 privilege boundary): cloud imports
+  // never mint super_admin/'zs'; below platform super-admin the
+  // imported password hash is destroyed and a username that already
+  // exists in the target is renamed, so an import can neither
+  // replace an existing login nor inject a usable one.
+  if (tableName === 'users' && (ctx.mode === 'cloud' || !ctx.allowCredentialImport)) {
     if (row.role === 'super_admin') {
       row.role = 'admin';
     }
+    if (!ctx.allowCredentialImport) {
+      row.password_hash = '!imported-' + crypto.randomBytes(24).toString('hex');
+      if (spec.columns.some((c) => c.name === 'must_change_password')) {
+        row.must_change_password = true;
+      }
+    }
     const uname = String(row.username || '').trim();
-    if (uname.toLowerCase() === 'zs') {
-      let candidate = `${ctx.targetTenantId.replace(/[^A-Za-z0-9_-]+/g, '_')}_admin`;
+    const taken = (name: string) =>
+      ctx.existingUsernames.has(name.toLowerCase()) || (usedCloudUsernames?.has(name.toLowerCase()) ?? false);
+    if (uname.toLowerCase() === 'zs' || (!ctx.allowCredentialImport && taken(uname))) {
+      let candidate =
+        uname.toLowerCase() === 'zs'
+          ? `${ctx.targetTenantId.replace(/[^A-Za-z0-9_-]+/g, '_')}_admin`
+          : `${uname}__imported`;
       let suffix = 1;
-      while (usedCloudUsernames?.has(candidate.toLowerCase())) {
-        candidate = `${ctx.targetTenantId.replace(/[^A-Za-z0-9_-]+/g, '_')}_admin_${suffix}`;
+      while (taken(candidate)) {
+        candidate = `${uname.toLowerCase() === 'zs' ? ctx.targetTenantId.replace(/[^A-Za-z0-9_-]+/g, '_') + '_admin' : uname + '__imported'}_${suffix}`;
         suffix += 1;
       }
       row.username = candidate;

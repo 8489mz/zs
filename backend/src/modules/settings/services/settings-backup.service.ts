@@ -1,29 +1,34 @@
 import { ForbiddenException, Inject, Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
-import { promises as fs } from 'fs';
+import { createReadStream, createWriteStream, promises as fs } from 'fs';
+import * as os from 'os';
 import * as path from 'path';
+import { pipeline } from 'stream/promises';
 import { Kysely, sql } from '../../../database/kysely';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { isPlatformTenantId, requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { isBlockedSettingWriteKey } from '../../../core/tenant-transfer/protected-setting-keys';
+import { findForeignSoftReferences } from '../../../core/tenant-transfer/transfer-soft-ref-gate';
 import { AppError } from '../../../common/errors/app-error';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import * as crypto from 'crypto';
 import AdmZip from 'adm-zip';
 import { findOrphanedReferences, listTenantTables, PLATFORM_TENANT_TABLES } from '../../../core/tenant-transfer/tenant-package';
-import { encryptBundleAsync } from '../../../core/tenant-transfer/backup-bundle';
+import { encryptBundleFile } from '../../../core/tenant-transfer/backup-bundle';
 import { AuthCacheService } from '../../../core/auth/services/auth-cache.service';
 import { SettingsService } from '../settings.service';
 import { isDesktopRuntimeMode } from '../../../config/app-mode';
 import { isProtectedTenantDataTarget } from '../../../core/tenant-transfer/protected-tenant-target';
 import {
-  collectBackupFiles,
   ensureWritableFolder,
   findUnattendedBackupActor,
+  listBackupFilePaths,
   resolveAutomatedBackupFolder,
   restoreBackupFiles,
   rotateOldBackups,
 } from './settings-backup-desktop';
+import { backupTempPath, removeQuietly, writeZipFile } from './settings-backup-stream';
 
 type BackupTableName = Exclude<keyof Database, 'backup_snapshots'> | (string & {});
 
@@ -69,6 +74,13 @@ export function isTenantBackupDataTable(name: string): boolean {
 const CLEAR_ORDER: (BackupTableName | 'services')[] = ['services', ...[...BACKUP_TABLES].reverse()]
   .filter((name) => isTenantBackupDataTable(String(name)));
 const RESTORE_CONFIRMATION_TEXT = 'RESTORE BACKUP';
+// Decompression caps (Prompt 2, SA9/C20): checked from ZIP headers
+// BEFORE any entry is inflated, so a zip bomb never reaches RAM.
+const BACKUP_MAX_ENTRIES = 10_000;
+const BACKUP_MAX_ENTRY_BYTES = 512 * 1024 * 1024;
+const BACKUP_MAX_TOTAL_UNCOMPRESSED = 1024 * 1024 * 1024;
+const BACKUP_MAX_TOTAL_ROWS = 20_000_000;
+const SEQUENCE_POISON_BOUND = 2_147_483_647 - 1_000_000;
 // Never require a D: drive on a customer's standalone Windows computer.
 const DEFAULT_BACKUP_FOLDER = process.env.IS_ELECTRON === 'true' && process.env.Z_DATA_DIR
   ? path.resolve(process.env.Z_DATA_DIR, '..', 'backups')
@@ -317,7 +329,14 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
     }
     const raw = payload.tables;
     const tables: Partial<Record<BackupTableName, unknown[]>> = {};
+    let totalRows = 0;
     for (const [name, rows] of Object.entries(raw)) {
+      if (Array.isArray(rows)) {
+        totalRows += rows.length;
+        if (totalRows > BACKUP_MAX_TOTAL_ROWS) {
+          throw new AppError('Backup declares too many rows', 'BACKUP_TOO_LARGE', 400);
+        }
+      }
       // Old backups may contain billing/session tables. Ignore them for compatibility,
       // but never allow their contents to cross the restore boundary.
       if (isTenantBackupDataTable(name) && /^[a-z][a-z0-9_]*$/.test(name) && Array.isArray(rows)) tables[name] = rows;
@@ -350,21 +369,28 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
   async savePreMutationBackup(actor: AuthContext, reason: string): Promise<void> {
     this.assertAdmin(actor);
     const scope = this.scope(actor);
-    const { zipBuffer, manifest } = await this.exportBackup(actor);
     const now = new Date();
     let filePath: string;
+    let manifest: BackupManifest;
     if (process.env.APP_MODE === 'CLOUD_SAAS') {
       const passphrase = (await fs.readFile('/etc/zsystems/backup-passphrase', 'utf8')).trim();
       if (!passphrase) throw new AppError('Backup encryption key is missing', 'BACKUP_KEY_MISSING', 503);
       const folder = '/var/backups/zsystems';
       await fs.mkdir(folder, { recursive: true, mode: 0o700 });
       filePath = path.join(folder, `pre-mutation-${scope.tenantId.replace(/[^A-Za-z0-9_-]/g, '-')}-${now.getTime()}-${crypto.randomBytes(4).toString('hex')}.zip.enc`);
-      await fs.writeFile(filePath, await encryptBundleAsync(zipBuffer, passphrase), { mode: 0o600, flag: 'wx' });
+      const plainPath = backupTempPath(folder, 'pre-mutation');
+      try {
+        manifest = (await this.exportBackupToFile(actor, plainPath)).manifest;
+        await encryptBundleFile(plainPath, filePath, passphrase);
+      } finally {
+        await removeQuietly(plainPath);
+      }
     } else {
       const state = await this.getBackupConfigState(actor);
       const effectiveFolder = await this.resolveAutomatedBackupFolder(state.folderPath);
       const result = await this.saveBackupToFolder(effectiveFolder, 'demo-data-guard', actor);
       filePath = result.filePath;
+      manifest = result.manifest;
     }
     await sql`insert into backup_snapshots (label, source, payload_json, tenant_id, account_id) values (${'auto-' + reason + '-' + now.toISOString()}, ${'demo-data-guard'}, ${JSON.stringify({ manifest, filePath })}::jsonb, ${scope.tenantId}, ${scope.accountId})`.execute(this.db);
   }
@@ -403,17 +429,17 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
   private async rotateOldBackups(folderPath: string, maxRetention: number = 30): Promise<void> {
     return rotateOldBackups(folderPath, maxRetention);
   }
-  private async saveBackupToFolder(folderPath: string, source: string, actor: AuthContext): Promise<{ filePath: string; fileName: string }> {
+  private async saveBackupToFolder(folderPath: string, source: string, actor: AuthContext): Promise<{ filePath: string; fileName: string; manifest: BackupManifest }> {
     const resolvedFolder = this.normalizeFolderPath(folderPath);
     await this.ensureWritableFolder(resolvedFolder);
-    const { zipBuffer, manifest } = await this.exportBackup(actor);
     const now = new Date();
     const fileName = await this.buildBackupFileName(actor, now);
     const filePath = path.join(resolvedFolder, fileName);
     const scope = this.scope(actor);
     const tempPath = filePath + '.writing';
+    let manifest: BackupManifest;
     try {
-      await fs.writeFile(tempPath, zipBuffer, { flag: 'wx' });
+      manifest = (await this.exportBackupToFile(actor, tempPath)).manifest;
       await fs.rename(tempPath, filePath);
     } catch (error) {
       await fs.unlink(tempPath).catch(() => undefined);
@@ -432,7 +458,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       console.error('[DesktopBackup] Secondary folder copy failed:', error);
     }
-    return { filePath, fileName };
+    return { filePath, fileName, manifest };
   }
 
   async runAutoBackupIfDue(actor?: AuthContext | null): Promise<Record<string, unknown>> {
@@ -461,57 +487,144 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
       .filter((name) => isTenantBackupDataTable(String(name)));
   }
 
-  private async collectBackupFiles(): Promise<{ name: string; data: Buffer }[]> {
-    return collectBackupFiles();
+  private referencedPurchaseFilesFromRows(rows: unknown[]): Set<string> {
+    const out = new Set<string>();
+    for (const row of rows) {
+      if (!isObjectRecord(row)) continue;
+      const fileUrl = String(row.file_url || '').trim();
+      if (fileUrl && fileUrl === path.basename(fileUrl)) out.add(fileUrl);
+    }
+    return out;
   }
 
-  private async restoreBackupFiles(files: { name: string; data: Buffer }[]): Promise<number> {
-    return restoreBackupFiles(files);
-  }
-
-  async exportBackup(actor: AuthContext): Promise<{ zipBuffer: Buffer; manifest: BackupManifest; envelope: BackupEnvelope }> {
+  /**
+   * Streaming export (Prompt 2, 6-1): database.json is written table
+   * by table (id-paginated) to a temp file while hashing, then the
+   * ZIP is deflated from disk entry by entry. The whole archive is
+   * never built in RAM; the controller streams the file to the client.
+   */
+  async exportBackupToFile(
+    actor: AuthContext,
+    targetPath: string,
+  ): Promise<{ manifest: BackupManifest; filePath: string }> {
     this.assertCanRestoreBackup(actor);
     const scope = this.scope(actor);
-    // Every table must be read from one consistent PostgreSQL snapshot. Without
-    // REPEATABLE READ, a sale may appear in one table without its journal/items.
-    const tables = await this.db.transaction().setIsolationLevel('repeatable read').execute(async (trx) => {
-      await sql`set transaction read only`.execute(trx);
-      const snapshot = {} as Partial<Record<BackupTableName, unknown[]>>;
-      for (const table of await this.getAllTenantBackupTables(trx)) {
-        const name = String(table);
-        if (!(await this.tableExists(name, trx)) || !(await this.tableHasColumn(name, 'tenant_id', trx))) continue;
-        const baseQuery = (trx as Kysely<any>).selectFrom(name).selectAll().where(sql<boolean>`tenant_id = ${scope.tenantId}`);
-        const hasId = await this.tableHasColumn(name, 'id', trx);
-        const hasCreatedAt = !hasId && await this.tableHasColumn(name, 'created_at', trx);
-        snapshot[table] = hasId
-          ? await baseQuery.orderBy('id', 'asc').execute()
-          : hasCreatedAt
-            ? await baseQuery.orderBy('created_at', 'asc').execute()
-            : await baseQuery.execute();
+    const dbJsonPath = backupTempPath(path.dirname(targetPath), 'dbjson');
+    const hash = crypto.createHash('sha256');
+    const referencedPurchaseFiles = new Set<string>();
+    try {
+      const out = createWriteStream(dbJsonPath, { flags: 'wx', mode: 0o600 });
+      const write = async (text: string): Promise<void> => {
+        hash.update(text, 'utf8');
+        if (!out.write(text, 'utf8')) {
+          await new Promise<void>((resolve, reject) => {
+            out.once('drain', resolve);
+            out.once('error', reject);
+          });
+        }
+      };
+      try {
+        const meta = {
+          version: '1.2.0',
+          exportedAt: new Date().toISOString(),
+          source: 'manual-export',
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+        };
+        await write(`{"meta":${JSON.stringify(meta)},"tables":{`);
+        // Every table must be read from one consistent PostgreSQL
+        // snapshot. Without REPEATABLE READ, a sale may appear in
+        // one table without its journal/items.
+        await this.db.transaction().setIsolationLevel('repeatable read').execute(async (trx) => {
+          await sql`set transaction read only`.execute(trx);
+          let firstTable = true;
+          for (const table of await this.getAllTenantBackupTables(trx)) {
+            const name = String(table);
+            if (!(await this.tableExists(name, trx)) || !(await this.tableHasColumn(name, 'tenant_id', trx))) continue;
+            await write(`${firstTable ? '' : ','}${JSON.stringify(name)}:[`);
+            firstTable = false;
+            const hasId = await this.tableHasColumn(name, 'id', trx);
+            let firstRow = true;
+            const emit = async (rows: unknown[]): Promise<void> => {
+              for (const row of rows) {
+                if (name === 'settings' && isObjectRecord(row) && isBlockedSettingWriteKey(row.key)) continue;
+                if (name === 'purchase_attachments') {
+                  for (const f of this.referencedPurchaseFilesFromRows([row])) referencedPurchaseFiles.add(f);
+                }
+                await write(`${firstRow ? '' : ','}${JSON.stringify(row)}`);
+                firstRow = false;
+              }
+            };
+            if (hasId) {
+              const PAGE = 1000;
+              for (let offset = 0; ; offset += PAGE) {
+                const rows = await (trx as Kysely<any>)
+                  .selectFrom(name)
+                  .selectAll()
+                  .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+                  .orderBy('id', 'asc')
+                  .limit(PAGE)
+                  .offset(offset)
+                  .execute();
+                await emit(rows);
+                if (rows.length < PAGE) break;
+              }
+            } else {
+              const rows = await (trx as Kysely<any>)
+                .selectFrom(name)
+                .selectAll()
+                .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+                .execute();
+              await emit(rows);
+            }
+            await write(']');
+          }
+        });
+        await write('}}');
+      } finally {
+        out.end();
+        await new Promise<void>((resolve, reject) => {
+          out.once('finish', resolve);
+          out.once('error', reject);
+        });
       }
-      return snapshot;
-    });
-    const envelope: BackupEnvelope = {
-      meta: { version: '1.2.0', exportedAt: new Date().toISOString(), source: 'manual-export', tenantId: scope.tenantId, accountId: scope.accountId },
-      tables,
-    };
-    const dbJson = JSON.stringify(envelope);
-    const hash = crypto.createHash('sha256').update(dbJson).digest('hex');
-    const manifest: BackupManifest = {
-      formatVersion: '1.0', appVersion: process.env.npm_package_version || '1.0.0',
-      createdAt: new Date().toISOString(), backupType: 'full', includesDatabase: true,
-      includesFiles: false, databaseChecksumSha256: hash, backupSchemaVersion: '1.2.0', files: [],
-    };
-    const zip = new AdmZip();
-    zip.addFile('database.json', Buffer.from(dbJson, 'utf8'));
-    // Uploads (Z_DATA_DIR/uploads) + diagnostics logs ride inside the same ZIP
-    // so a restore brings attachments back, not just rows pointing at them.
-    const fileEntries = await this.collectBackupFiles();
-    for (const entry of fileEntries) zip.addFile(entry.name, entry.data);
-    manifest.includesFiles = fileEntries.length > 0;
-    manifest.files = fileEntries.map((entry) => entry.name);
-    zip.addFile('backup-manifest.json', Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'));
-    return { zipBuffer: zip.toBuffer(), manifest, envelope };
+      // Uploads/logs ride inside the same ZIP, tenant-folder isolated.
+      const fileEntries = await listBackupFilePaths(
+        scope.tenantId,
+        referencedPurchaseFiles,
+        isDesktopRuntimeMode(process.env.APP_MODE),
+      );
+      const manifest: BackupManifest = {
+        formatVersion: '1.0',
+        appVersion: process.env.npm_package_version || '1.0.0',
+        createdAt: new Date().toISOString(),
+        backupType: 'full',
+        includesDatabase: true,
+        includesFiles: fileEntries.length > 0,
+        databaseChecksumSha256: hash.digest('hex'),
+        backupSchemaVersion: '1.2.0',
+        files: fileEntries.map((entry) => entry.name),
+      };
+      await writeZipFile(targetPath, [
+        { name: 'database.json', filePath: dbJsonPath },
+        ...fileEntries.map((entry) => ({ name: entry.name, filePath: entry.filePath })),
+        { name: 'backup-manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') },
+      ]);
+      return { manifest, filePath: targetPath };
+    } finally {
+      await removeQuietly(dbJsonPath);
+    }
+  }
+
+  /** Buffer variant for cloud upload; still produced via the file path. */
+  async exportBackup(actor: AuthContext): Promise<{ zipBuffer: Buffer; manifest: BackupManifest }> {
+    const tempPath = backupTempPath(os.tmpdir(), 'export');
+    try {
+      const { manifest } = await this.exportBackupToFile(actor, tempPath);
+      return { zipBuffer: await fs.readFile(tempPath), manifest };
+    } finally {
+      await removeQuietly(tempPath);
+    }
   }
   async listSnapshots(actor: AuthContext): Promise<Record<string, unknown>> { this.assertCanRestoreBackup(actor); const scope = this.scope(actor); const result = await sql<{ id: number; created_at: string; label: string; source: string; payload_json: unknown }>`select id, created_at, label, source, payload_json from backup_snapshots where tenant_id = ${scope.tenantId} order by created_at desc, id desc limit 20`.execute(this.db); return { snapshots: result.rows.map((row) => ({ id: String(row.id), createdAt: row.created_at, reason: row.label || row.source || '', payload: row.payload_json })), scope }; }
   
@@ -530,6 +643,23 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
         return this.parseAndVerifyPayload(JSON.parse(buffer.toString('utf8')));
       }
 
+      // Zip-bomb caps from central-directory headers BEFORE inflating
+      // any entry (Prompt 2, SA9/C20).
+      const entries = zip.getEntries();
+      if (entries.length > BACKUP_MAX_ENTRIES) {
+        throw new AppError('Backup archive has too many files', 'BACKUP_TOO_LARGE', 400);
+      }
+      let totalUncompressed = 0;
+      for (const entry of entries) {
+        const size = Number((entry as any).header?.size ?? 0);
+        if (!Number.isFinite(size) || size < 0 || size > BACKUP_MAX_ENTRY_BYTES) {
+          throw new AppError('Backup archive entry exceeds the safety cap', 'BACKUP_TOO_LARGE', 400);
+        }
+        totalUncompressed += size;
+        if (totalUncompressed > BACKUP_MAX_TOTAL_UNCOMPRESSED) {
+          throw new AppError('Backup archive decompressed size exceeds the safety cap', 'BACKUP_TOO_LARGE', 400);
+        }
+      }
       const manifestEntry = zip.getEntry('backup-manifest.json');
       const dbEntry = zip.getEntry('database.json');
       
@@ -577,12 +707,17 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
 
   async verifyBackup(payload: unknown): Promise<Record<string, unknown>> { const { envelope, manifest } = await this.parseAndVerifyPayload(payload);  const summary: Record<string, unknown> = { version: envelope.meta.version, exportedAt: envelope.meta.exportedAt || 'unknown', source: envelope.meta.source, tenantId: envelope.meta.tenantId || '' }; for (const table of Object.keys(envelope.tables)) summary[table] = Array.isArray(envelope.tables[table]) ? envelope.tables[table]!.length : 0; return { ok: true, summary, manifest, tablesPresent: Object.keys(envelope.tables).filter((table) => Array.isArray(envelope.tables[table]) && (envelope.tables[table]?.length || 0) > 0).length }; }
   private async tableHasId(trx: Kysely<Database>, table: string): Promise<boolean> { const result = await sql<{ exists: boolean }>`select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = ${table} and column_name = 'id') as exists`.execute(trx); return Boolean(result.rows[0]?.exists); }
-  private async resetIdentity(trx: Kysely<Database>, table: string): Promise<void> { const hasId = await this.tableHasId(trx, table); if (!hasId) return; const seqResult = await sql<{ seq_name: string | null }>`select pg_get_serial_sequence(${table}, 'id') as seq_name`.execute(trx); const seqName = seqResult.rows[0]?.seq_name; if (!seqName) return; await sql`select setval(${seqName}, coalesce((select max(id)::bigint from ${sql.table(table)}), 0) + 1, false)`.execute(trx); }
+  private async resetIdentity(trx: Kysely<Database>, table: string): Promise<void> { const hasId = await this.tableHasId(trx, table); if (!hasId) return; const seqResult = await sql<{ seq_name: string | null }>`select pg_get_serial_sequence(${table}, 'id') as seq_name`.execute(trx); const seqName = seqResult.rows[0]?.seq_name; if (!seqName) return; await sql`select setval(${seqName}, least(coalesce((select max(id)::bigint from ${sql.table(table)}), 0) + 1, ${SEQUENCE_POISON_BOUND}), false)`.execute(trx); }
   private async getTableColumns(trx: Kysely<Database>, table: string): Promise<Map<string, { data_type: string, column_default: string | null, identity_generation: string | null }>> { const result = await sql<{ column_name: string, data_type: string, column_default: string | null, identity_generation: string | null }>`select column_name, data_type, column_default, identity_generation from information_schema.columns where table_schema = 'public' and table_name = ${table}`.execute(trx); return new Map(result.rows.map(r => [r.column_name, r])); }
   private async getAlwaysIdentityColumns(trx: Kysely<Database>, table: string): Promise<Set<string>> { const result = await sql<{ column_name: string }>`select column_name from information_schema.columns where table_schema = 'public' and table_name = ${table} and identity_generation = 'ALWAYS'`.execute(trx).catch(() => ({ rows: [] })); return new Set(result.rows.map(r => r.column_name)); }
 
   // Runs after the tenant's rows were cleared, so any id still present belongs to another tenant.
-  private async canKeepOriginalIds(trx: Kysely<Database>, envelope: BackupEnvelope): Promise<boolean> {
+  private async canKeepOriginalIds(
+    trx: Kysely<Database>,
+    envelope: BackupEnvelope,
+    preservedCredentialTables: ReadonlySet<string> = new Set(),
+    existingUserIds: ReadonlySet<string> = new Set(),
+  ): Promise<boolean> {
     for (const table of Object.keys(envelope.tables)) {
       if (String(table) === 'sessions') continue;
       const tableName = String(table);
@@ -591,8 +726,26 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
       const colMeta = await this.getTableColumns(trx, tableName);
       const idMeta = colMeta.get('id');
       if (!idMeta || !colMeta.has('tenant_id')) continue;
-      const ids = rows.map((row) => row.id);
+      // Preserved credential rows stay in place below platform
+      // authority; their ids are legitimately taken by this tenant.
+      const effectiveRows =
+        tableName === 'users'
+          ? rows.filter((row) => !existingUserIds.has(String(row.id)))
+          : preservedCredentialTables.has(tableName)
+            ? []
+            : rows;
+      const ids = effectiveRows.map((row) => row.id);
       if (ids.some((id) => id == null)) return false;
+      // Sequence-poisoning guard: fabricated huge ids force remapping
+      // instead of landing and pushing the sequence to exhaustion.
+      if (
+        ids.some((id) => {
+          const n = Number(id);
+          return !Number.isSafeInteger(n) || n <= 0 || n >= SEQUENCE_POISON_BOUND;
+        })
+      ) {
+        return false;
+      }
       const taken = await sql<{ taken: boolean }>`
         select exists (
           select 1 from ${sql.table(tableName)}
@@ -612,6 +765,11 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
     // tables restored here that tenant packages treat as platform/session tables (sessions, trial_signups)
     const extra = tableNames.filter((name) => !specs.has(name) && name !== 'sessions');
     const problems = await findOrphanedReferences(trx, specs, tenantId, extra);
+    // Soft (non-FK) references must not point at another tenant's or
+    // the platform's rows either (Prompt 2, C19).
+    problems.push(
+      ...(await findForeignSoftReferences(trx as unknown as Kysely<any>, specs, tenantId, new Set(tableNames))),
+    );
     if (problems.length) {
       throw new AppError(
         `تم إلغاء الاسترجاع ولم يتغير شيء: بعد الاسترجاع ستبقى سطور تشير إلى سجلات غير موجودة أو تابعة لمنشأة أخرى (${problems.join(' | ')})`,
@@ -668,6 +826,25 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
         // 1. Clear existing tenant data in reverse dependency order
         // Discovered dynamically: clear child tables first, then CLEAR_ORDER, then any remaining tenant tables
         const tenantSpecs = await listTenantTables(trx as unknown as Kysely<any>);
+        // Credential boundary (Prompt 2, SA7/SA8): only a platform
+        // super admin (desktop owner install included) may replace
+        // users/roles/password hashes from a backup. A tenant-level
+        // restore preserves existing logins; imported users land only
+        // as new, capped, password-scrubbed rows.
+        const platformAuthority = actor.role === 'super_admin' && isPlatformTenantId(scope.tenantId);
+        const preservedCredentialTables = new Set(
+          platformAuthority ? [] : ['users', 'user_branches', 'user_mfa'],
+        );
+        const existingUsers = platformAuthority
+          ? []
+          : (
+              await sql<{ id: number; username: string }>`
+                select id, username from users where tenant_id = ${scope.tenantId}
+              `.execute(trx)
+            ).rows;
+        const existingUserIds = new Set(existingUsers.map((u) => String(u.id)));
+        const existingUsernames = new Set(existingUsers.map((u) => String(u.username).toLowerCase()));
+        const importedNewUserOldIds = new Set<string>();
 
         // Preflight ALL live tenant tables before a single DELETE. Missing rows
         // in a legacy archive are not proof the target had no data. PostgreSQL
@@ -696,6 +873,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
             continue;
           }
 
+          if (preservedCredentialTables.has(spec.name)) continue;
           if (Object.prototype.hasOwnProperty.call(envelope.tables, spec.name)) continue;
           const live = await sql<{ exists: boolean }>`
             select exists (select 1 from ${sql.table(spec.name)} where tenant_id = ${scope.tenantId}) as exists
@@ -709,7 +887,9 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
           }
         }
 
-        const childSpecs = [...tenantSpecs.values()].filter((s) => s.kind === 'child');
+        const childSpecs = [...tenantSpecs.values()].filter(
+          (s) => s.kind === 'child' && !preservedCredentialTables.has(s.name),
+        );
         for (const child of childSpecs) {
           await sql`delete from ${sql.table(child.name)} where ${sql.ref(child.fkColumn!)} in (
             select parent.${sql.ref(child.parentColumn!)} from ${sql.table(child.parent!)} as parent where parent.tenant_id = ${scope.tenantId}
@@ -717,12 +897,13 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
         }
 
         for (const table of CLEAR_ORDER) {
+          if (preservedCredentialTables.has(String(table))) continue;
           if (!(await this.tableExists(String(table))) || !(await this.tableHasColumn(String(table), 'tenant_id'))) continue;
           await sql`delete from ${sql.table(table)} where tenant_id = ${scope.tenantId}`.execute(trx);
         }
 
         for (const [name, spec] of tenantSpecs) {
-          if (spec.kind === 'tenant' && !CLEAR_ORDER.includes(name)) {
+          if (spec.kind === 'tenant' && !CLEAR_ORDER.includes(name) && !preservedCredentialTables.has(name)) {
             await sql`delete from ${sql.table(name)} where tenant_id = ${scope.tenantId}`.execute(trx);
           }
         }
@@ -733,7 +914,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
         // polymorphic reference_id/source_id, and rows in tables outside BACKUP_TABLES that point
         // at restored rows stay valid with no remapping at all. Remapping is only the fallback for
         // backups from another database, and step 4 refuses it if it cannot keep references whole.
-        const keepOriginalIds = await this.canKeepOriginalIds(trx as unknown as Kysely<Database>, envelope);
+        const keepOriginalIds = await this.canKeepOriginalIds(trx as unknown as Kysely<Database>, envelope, preservedCredentialTables, existingUserIds);
 
         // 3. Insertion for all tables
         const restoredTables: string[] = [];
@@ -783,9 +964,24 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
             if (!isObjectRecord(rawRow)) continue;
             const row: Record<string, unknown> = { ...rawRow };
 
+            if (tableName === 'settings' && isBlockedSettingWriteKey(row.key)) continue;
             if (tableName === 'users') {
               if (String(row.username || '').trim().toLowerCase() === 'zs') continue;
               if (row.role === 'super_admin') row.role = 'admin';
+              if (!platformAuthority) {
+                if (row.id != null && existingUserIds.has(String(row.id))) continue;
+                if (existingUsernames.has(String(row.username || '').toLowerCase())) continue;
+                row.password_hash = `!imported-${crypto.randomBytes(16).toString('hex')}`;
+                if (colMeta.has('must_change_password')) row.must_change_password = true;
+                if (row.id != null) importedNewUserOldIds.add(String(row.id));
+              }
+            }
+            if (
+              !platformAuthority &&
+              (tableName === 'user_branches' || tableName === 'user_mfa') &&
+              !importedNewUserOldIds.has(String(row.user_id))
+            ) {
+              continue;
             }
 
             if (!keepOriginalIds) {
@@ -959,7 +1155,10 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
         auditActor = { ...actor, userId: matchingUser ?? (null as any) };
       }
     }
-    const restoredFiles = await this.restoreBackupFiles(backupFiles).catch(() => 0);
+    const referenced = this.referencedPurchaseFilesFromRows(
+      Array.isArray(envelope.tables.purchase_attachments) ? envelope.tables.purchase_attachments : [],
+    );
+    const restoredFiles = await restoreBackupFiles(backupFiles, scope.tenantId, referenced).catch(() => 0);
     await this.audit.log('استعادة نسخة احتياطية', `تمت استعادة نسخة احتياطية بواسطة ${actor.username}`, auditActor).catch(() => undefined);
     return { ok: true, restoredAt: new Date().toISOString(), restoredTables: BACKUP_TABLES.length, restoredFiles, summary: verification.summary, scope };
   }

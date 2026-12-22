@@ -10,6 +10,8 @@ import { StripeGatewayService } from './stripe.gateway';
 import { PaymentInitiateInput, PaymentInitiateResult, WebhookValidationResult } from './payment-gateway.interface';
 import { decideSubscriptionGrant } from './subscription-grant.engine';
 import { assertSubscriptionSandboxAllowed } from './subscription-sandbox-policy';
+import * as crypto from 'crypto';
+import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 
 @Injectable()
 export class PaymentManagerService {
@@ -33,7 +35,47 @@ export class PaymentManagerService {
 
   async initiatePayment(gatewayName: string, input: PaymentInitiateInput): Promise<PaymentInitiateResult> {
     const gateway = this.getGateway(gatewayName);
-    return gateway.initiatePayment(input);
+    if (gateway.gatewayName !== 'paymob') {
+      return gateway.initiatePayment(input);
+    }
+    // Persist the payment order BEFORE any redirect (Prompt 2, SA2):
+    // the webhook may only grant what this row records.
+    const merchantOrderId = `PAYMOB-${input.tenantSlug}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const order = await this.db
+      .insertInto('subscription_payment_orders')
+      .values({
+        tenant_id: input.tenantId,
+        gateway: 'paymob',
+        merchant_order_id: merchantOrderId,
+        plan_id: input.planId,
+        billing_period_months: input.durationMonths,
+        expected_amount: input.amount,
+        currency: input.currency || 'EGP',
+        status: 'pending',
+      } as any)
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    try {
+      const result = await gateway.initiatePayment({ ...input, merchantOrderId });
+      if (result.gatewayOrderId) {
+        await this.db
+          .updateTable('subscription_payment_orders')
+          .set({ gateway_order_id: result.gatewayOrderId, updated_at: new Date() } as any)
+          .where('id', '=', order.id)
+          .where('tenant_id', '=', input.tenantId)
+          .execute();
+      }
+      return result;
+    } catch (error) {
+      await this.db
+        .updateTable('subscription_payment_orders')
+        .set({ status: 'failed', updated_at: new Date() } as any)
+        .where('id', '=', order.id)
+        .where('tenant_id', '=', input.tenantId)
+        .execute()
+        .catch(() => undefined);
+      throw error;
+    }
   }
 
   async processWebhook(
@@ -55,6 +97,10 @@ export class PaymentManagerService {
         `Webhook received from ${gatewayName} with non-successful status: ${result.transactionReference}`,
       );
       return { ok: true, status: 'ignored_unsuccessful' };
+    }
+
+    if (gateway.gatewayName === 'paymob') {
+      return this.processPaymobWebhook(result);
     }
 
     if (!result.tenantId) {
@@ -109,6 +155,91 @@ export class PaymentManagerService {
     );
   }
 
+  /**
+   * Paymob grants come from the persisted order only: HMAC first
+   * (gateway), then exact order/amount/currency match against the
+   * row saved before redirect. order.data is never read.
+   */
+  private async processPaymobWebhook(result: WebhookValidationResult): Promise<Record<string, unknown>> {
+    if (!String(result.transactionReference || '').trim()) {
+      return { ok: false, message: 'Missing transaction reference' };
+    }
+    const order = await runWithoutTenantScope('paymob-webhook-order-lookup', async () => {
+      if (result.gatewayOrderId) {
+        const byGateway = await this.db
+          .selectFrom('subscription_payment_orders')
+          .select([
+            'id',
+            'tenant_id',
+            'gateway',
+            'merchant_order_id',
+            'gateway_order_id',
+            'plan_id',
+            'billing_period_months',
+            'expected_amount',
+            'currency',
+            'status',
+          ])
+          .where('gateway', '=', 'paymob')
+          .where('gateway_order_id', '=', result.gatewayOrderId)
+          .executeTakeFirst();
+        if (byGateway) return byGateway;
+      }
+      if (result.merchantOrderId) {
+        return this.db
+          .selectFrom('subscription_payment_orders')
+          .select([
+            'id',
+            'tenant_id',
+            'gateway',
+            'merchant_order_id',
+            'gateway_order_id',
+            'plan_id',
+            'billing_period_months',
+            'expected_amount',
+            'currency',
+            'status',
+          ])
+          .where('gateway', '=', 'paymob')
+          .where('merchant_order_id', '=', result.merchantOrderId)
+          .executeTakeFirst();
+      }
+      return undefined;
+    });
+    if (!order) {
+      this.logger.warn(`Paymob webhook for unknown payment order (gateway order ${result.gatewayOrderId || '-'})`);
+      return { ok: false, message: 'Unknown payment order' };
+    }
+    const expectedCents = Math.round(Number(order.expected_amount) * 100);
+    const paidCents = Math.round(Number(result.amountCents ?? result.amount * 100));
+    if (
+      paidCents !== expectedCents ||
+      String(result.currency || '').toUpperCase() !== String(order.currency || '').toUpperCase() ||
+      (order.gateway_order_id && String(order.gateway_order_id) !== String(result.gatewayOrderId || '')) ||
+      (result.merchantOrderId && String(order.merchant_order_id) !== String(result.merchantOrderId))
+    ) {
+      this.logger.warn(`Paymob webhook mismatch for order ${order.merchant_order_id}; granting nothing.`);
+      return { ok: false, message: 'Payment order mismatch' };
+    }
+    if (order.status === 'paid') {
+      return { ok: true, renewed: false, duplicate: true, transactionReference: result.transactionReference };
+    }
+    const tenant = await this.db.selectFrom('tenants').selectAll().where('id', '=', order.tenant_id).executeTakeFirst();
+    if (!tenant) return { ok: false, message: 'Tenant not found' };
+    const plan = await this.db.selectFrom('saas_plans').selectAll().where('id', '=', order.plan_id).executeTakeFirst();
+    if (!plan) return { ok: false, message: 'No active plan' };
+    return this.applySubscriptionPayment(
+      tenant,
+      plan,
+      Number(order.billing_period_months),
+      Number(order.expected_amount),
+      String(order.currency),
+      'paymob',
+      result.transactionReference,
+      Number(order.id),
+    );
+  }
+
   private async applySubscriptionPayment(
     tenant: any,
     plan: any,
@@ -117,6 +248,7 @@ export class PaymentManagerService {
     currency: string,
     gatewayName: string,
     transactionReference: string,
+    paymentOrderId?: number,
   ): Promise<Record<string, unknown>> {
     const now = new Date();
     const reference = String(transactionReference || '').trim();
@@ -216,6 +348,20 @@ export class PaymentManagerService {
       }
 
       await trx.updateTable('tenants').set(tenantUpdateData).where('id', '=', tenant.id).execute();
+
+      if (paymentOrderId) {
+        await trx
+          .updateTable('subscription_payment_orders')
+          .set({
+            status: 'paid',
+            transaction_reference: reference,
+            paid_at: now,
+            updated_at: now,
+          } as any)
+          .where('id', '=', paymentOrderId)
+          .where('tenant_id', '=', tenant.id)
+          .execute();
+      }
     });
 
     // The grant just flipped tenants.status to 'active' and may have changed plan_id.

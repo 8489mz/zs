@@ -12,8 +12,8 @@
  * - DailyDigestConfigDto / CloudBackupConfigDto / WhatsAppConfigDto
  *   are all-optional: the controllers take Partial<Config> and the
  *   services merge only the fields present.
- * - ApplyLocalUpdateDto.version + patchUrl are REQUIRED (the service
- *   throws 'version and patchUrl are required'); changelog and
+ * - ApplyLocalUpdateDto.version is REQUIRED; patchUrl is optional
+ *   and, when sent, must match the releases registry (SA4). changelog and
  *   passcode are optional (the caller sends passcode '' when there
  *   is none). CreateOfflineReleaseDto.version + patchUrl are
  *   REQUIRED (the service throws); changelog is optional (service
@@ -41,7 +41,7 @@
  *   converts to boolean true (pinned in the spec, not fixed).
  */
 
-import { IsArray, IsBoolean, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Matches } from 'class-validator';
 
 export class DailyDigestConfigDto {
   @IsOptional()
@@ -96,9 +96,9 @@ export class ApplyLocalUpdateDto {
   @IsNotEmpty()
   version!: string;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  patchUrl!: string;
+  patchUrl?: string;
 
   @IsOptional()
   @IsString()
@@ -127,6 +127,10 @@ export class CreateOfflineReleaseDto {
   @IsString()
   @IsNotEmpty()
   patchUrl!: string;
+
+  @IsString()
+  @Matches(/^[a-f0-9]{64}$/i)
+  sha256!: string;
 
   @IsOptional()
   @IsString()

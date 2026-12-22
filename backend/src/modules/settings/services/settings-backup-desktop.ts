@@ -40,11 +40,41 @@ export function backupUploadsDir(): string {
   return process.env.Z_DATA_DIR ? path.join(process.env.Z_DATA_DIR, 'uploads') : path.join(process.cwd(), 'uploads');
 }
 
-/** Uploads (Z_DATA_DIR/uploads) + diagnostics logs for the backup ZIP. */
-export async function collectBackupFiles(): Promise<{ name: string; data: Buffer }[]> {
-  const entries: { name: string; data: Buffer }[] = [];
+export interface BackupFilePath {
+  name: string;
+  filePath: string;
+  size: number;
+}
+
+function safeTenantFolder(tenantId: string): string {
+  return String(tenantId || '').replace(/[^A-Za-z0-9_-]/g, '-');
+}
+
+/**
+ * Tenant-folder isolation for backup files (Prompt 2, SA3/SA7):
+ * a backup may read ONLY the tenant's own uploads folder
+ * (uploads/<tenantId>/**), purchase attachments proven to belong to
+ * the tenant by its own purchase_attachments rows (referenced
+ * basenames under the legacy shared uploads/purchases folder), and
+ * the tenant's own log folder (logs/<tenantId>/*.log). Legacy global
+ * logs ride along only on desktop, where the install serves exactly
+ * one tenant. Another tenant's files are never read.
+ */
+export async function listBackupFilePaths(
+  tenantId: string,
+  referencedPurchaseFiles: ReadonlySet<string>,
+  allowLegacyLogs: boolean,
+): Promise<BackupFilePath[]> {
+  const entries: BackupFilePath[] = [];
   const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
+  const MAX_FILES = 10_000;
   let total = 0;
+  const add = (name: string, filePath: string, size: number): void => {
+    if (entries.length >= MAX_FILES || total + size > MAX_TOTAL_BYTES) return;
+    total += size;
+    entries.push({ name, filePath, size });
+  };
+  const tenantFolder = safeTenantFolder(tenantId);
   const walk = async (dir: string, prefix: string): Promise<void> => {
     let items: import('fs').Dirent[];
     try {
@@ -53,45 +83,84 @@ export async function collectBackupFiles(): Promise<{ name: string; data: Buffer
       return;
     }
     for (const item of items) {
+      if (item.isSymbolicLink()) continue;
       const full = path.join(dir, item.name);
       const entryName = `${prefix}/${item.name}`;
       if (item.isDirectory()) {
         await walk(full, entryName);
       } else if (item.isFile()) {
         const stat = await fs.stat(full).catch(() => null);
-        if (!stat || total + stat.size > MAX_TOTAL_BYTES) continue;
-        total += stat.size;
-        entries.push({ name: entryName, data: await fs.readFile(full) });
+        if (stat) add(entryName, full, stat.size);
       }
     }
   };
-  await walk(backupUploadsDir(), 'uploads');
+  await walk(path.join(backupUploadsDir(), tenantFolder), `uploads/${tenantFolder}`);
+  for (const fileName of referencedPurchaseFiles) {
+    const base = path.basename(fileName);
+    if (!base || base !== fileName) continue;
+    const full = path.join(backupUploadsDir(), 'purchases', base);
+    const stat = await fs.stat(full).catch(() => null);
+    if (stat?.isFile()) add(`uploads/purchases/${base}`, full, stat.size);
+  }
   const logsDir =
     process.env.ZS_LOGS_DIR || (process.env.Z_DATA_DIR ? path.resolve(process.env.Z_DATA_DIR, '..', 'logs') : '');
   if (logsDir) {
-    try {
-      for (const name of await fs.readdir(logsDir)) {
-        if (!name.endsWith('.log')) continue;
-        const full = path.join(logsDir, name);
-        const stat = await fs.stat(full).catch(() => null);
-        if (!stat?.isFile() || stat.size > 5 * 1024 * 1024 || total + stat.size > MAX_TOTAL_BYTES) continue;
-        total += stat.size;
-        entries.push({ name: `diagnostics/${name}`, data: await fs.readFile(full) });
+    const collectLogs = async (dir: string, prefix: string): Promise<void> => {
+      try {
+        for (const name of await fs.readdir(dir)) {
+          if (!name.endsWith('.log')) continue;
+          const full = path.join(dir, name);
+          const stat = await fs.stat(full).catch(() => null);
+          if (stat?.isFile() && stat.size <= 5 * 1024 * 1024) add(`${prefix}/${name}`, full, stat.size);
+        }
+      } catch {
+        // No logs dir yet; diagnostics are best-effort.
       }
-    } catch {
-      // No logs dir yet; diagnostics are best-effort.
-    }
+    };
+    await collectLogs(path.join(logsDir, tenantFolder), `diagnostics/${tenantFolder}`);
+    if (allowLegacyLogs) await collectLogs(logsDir, 'diagnostics');
   }
   return entries;
 }
 
-/** Restore uploads/* entries under Z_DATA_DIR/uploads; traversal-proof. */
-export async function restoreBackupFiles(files: { name: string; data: Buffer }[]): Promise<number> {
+/** Buffer variant kept for callers that still need entry bytes. */
+export async function collectBackupFiles(
+  tenantId: string,
+  referencedPurchaseFiles: ReadonlySet<string>,
+  allowLegacyLogs: boolean,
+): Promise<{ name: string; data: Buffer }[]> {
+  const paths = await listBackupFilePaths(tenantId, referencedPurchaseFiles, allowLegacyLogs);
+  const entries: { name: string; data: Buffer }[] = [];
+  for (const entry of paths) {
+    entries.push({ name: entry.name, data: await fs.readFile(entry.filePath) });
+  }
+  return entries;
+}
+
+/**
+ * Restore uploads entries into the tenant's own folder only: the
+ * tenant-folder subtree, plus referenced purchase attachments back
+ * into the legacy purchases folder. Entries naming another tenant's
+ * folder (or any other uploads path) are refused, never written.
+ */
+export async function restoreBackupFiles(
+  files: { name: string; data: Buffer }[],
+  tenantId: string,
+  referencedPurchaseFiles: ReadonlySet<string>,
+): Promise<number> {
   const uploadsRoot = path.resolve(backupUploadsDir());
+  const tenantFolder = safeTenantFolder(tenantId);
   let restored = 0;
   for (const file of files) {
     if (!file.name.startsWith('uploads/')) continue; // diagnostics stay evidence-only
     const relative = file.name.slice('uploads/'.length);
+    const isTenantFolder = relative.startsWith(`${tenantFolder}/`);
+    const purchaseBase = relative.startsWith('purchases/') ? relative.slice('purchases/'.length) : null;
+    const isReferencedPurchase =
+      purchaseBase !== null &&
+      purchaseBase === path.basename(purchaseBase) &&
+      referencedPurchaseFiles.has(purchaseBase);
+    if (!isTenantFolder && !isReferencedPurchase) continue;
     const target = path.resolve(uploadsRoot, relative);
     if (target !== uploadsRoot && !target.startsWith(uploadsRoot + path.sep)) continue;
     await fs.mkdir(path.dirname(target), { recursive: true });

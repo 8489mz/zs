@@ -27,3 +27,43 @@ export function offlineUpdateReleaseDownloadUrl(version: string, fileName: strin
   const clean = String(version || '').replace(/^v/, '');
   return `https://github.com/${offlineUpdateRepo()}/releases/download/v${clean}/${fileName}`;
 }
+
+/** Registry pinning (Prompt 2, SA4): only approved-channel URLs with a SHA-256 may apply. */
+export function isValidReleaseSha256(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value.trim());
+}
+
+export function isApprovedPatchUrl(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value.trim());
+    return (
+      url.protocol === 'https:' &&
+      url.hostname === 'github.com' &&
+      url.pathname.startsWith(`/${offlineUpdateRepo()}/releases/download/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function assertRegistryRelease(
+  release:
+    | {
+        patch_url?: string | null;
+        sha256?: string | null;
+      }
+    | null
+    | undefined,
+): { patchUrl: string; sha256: string } {
+  if (!release) {
+    throw new Error('Release is not in the offline releases registry');
+  }
+  if (!isApprovedPatchUrl(release.patch_url)) {
+    throw new Error('Registry patch URL is not on the approved update channel');
+  }
+  if (!isValidReleaseSha256(release.sha256)) {
+    throw new Error('Registry release has no valid SHA-256 pin');
+  }
+  return { patchUrl: String(release.patch_url).trim(), sha256: String(release.sha256).trim().toLowerCase() };
+}

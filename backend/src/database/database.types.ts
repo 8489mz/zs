@@ -3036,6 +3036,7 @@ export interface Database {
   manufacturing_wo_operations: ManufacturingWoOperationTable;
   hr_employee_adjustments: HrEmployeeAdjustmentTable;
   offline_releases: OfflineReleaseTable;
+  subscription_payment_orders: SubscriptionPaymentOrderTable;
   style_code_counters: StyleCodeCounterTable;
   addons: AddonTable;
   tenant_tax_settings: TenantTaxSettingsTable;
@@ -3113,12 +3114,31 @@ export interface OfflineReleaseTable {
   version: string;
   changelog: string;
   patch_url: string;
+  sha256: string | null;
   is_active: boolean;
   passcode: string | null;
   requires_passcode: boolean;
   promoted_by: string | null;
   promoted_at: ColumnType<Date, string | undefined, string | undefined> | null;
   created_at: ColumnType<Date, string | undefined, string | undefined>;
+}
+
+export interface SubscriptionPaymentOrderTable {
+  id: Generated<number>;
+  tenant_id: string;
+  account_id: number | null;
+  gateway: string;
+  merchant_order_id: string;
+  gateway_order_id: string | null;
+  plan_id: number;
+  billing_period_months: number;
+  expected_amount: number;
+  currency: string;
+  status: string;
+  transaction_reference: string | null;
+  created_at: ColumnType<Date, string | undefined, string | undefined>;
+  paid_at: ColumnType<Date, string | undefined, string | undefined> | null;
+  updated_at: ColumnType<Date, string | undefined, string | undefined>;
 }
 
 export interface PlanTable {

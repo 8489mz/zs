@@ -3,6 +3,7 @@ import type { Database } from '../../../../database/database.types';
 import * as fs from 'fs';
 import * as path from 'path';
 import { compareSemver } from './offline-releases-semver';
+import { isApprovedPatchUrl, isValidReleaseSha256 } from './offline-releases-channel';
 
 export class OfflineReleasesInitSync {
   constructor(private readonly db: Kysely<Database>) {}
@@ -39,6 +40,7 @@ export class OfflineReleasesInitSync {
       requiresPasscode?: boolean;
       generatedAt?: string;
       patchUrl?: string;
+      sha256?: string;
     }> = [];
 
     for (const dir of searchDirs) {
@@ -85,9 +87,13 @@ export class OfflineReleasesInitSync {
       // admin provisions it, and a stored code is never overwritten with null.
       const passcode = m.passcode ?? null;
       const patchUrl = m.patchUrl || `/downloads/updates/Z-ERP-Patch-v${m.version}.zip`;
+      // Legacy manifests without an approved URL + SHA-256 register
+      // as history only; they never auto-activate (SA4).
+      const applyable = isApprovedPatchUrl(patchUrl) && isValidReleaseSha256(m.sha256);
+      const activate = isLatest && applyable;
 
       if (!existing) {
-        if (isLatest) {
+        if (activate) {
           await this.db
             .updateTable('offline_releases')
             .set({ is_active: false })
@@ -100,23 +106,33 @@ export class OfflineReleasesInitSync {
             version: m.version,
             changelog: m.changelog,
             patch_url: patchUrl,
+            sha256: applyable ? String(m.sha256).trim().toLowerCase() : null,
             passcode: passcode,
             requires_passcode: m.requiresPasscode ?? true,
-            is_active: isLatest,
+            is_active: activate,
             promoted_by: '1',
             promoted_at: m.generatedAt ? new Date(m.generatedAt).toISOString() : new Date().toISOString(),
             created_at: new Date().toISOString(),
           })
           .execute();
       } else {
-        if (isLatest && !existing.is_active) {
+        if (activate && !existing.is_active) {
           await this.db
             .updateTable('offline_releases')
             .set({ is_active: false })
             .where('is_active', '=', true)
             .execute();
 
-          const activationValues: { is_active: boolean; passcode?: string | null } = { is_active: true };
+          const activationValues: {
+            is_active: boolean;
+            patch_url: string;
+            sha256: string;
+            passcode?: string | null;
+          } = {
+            is_active: true,
+            patch_url: patchUrl,
+            sha256: String(m.sha256).trim().toLowerCase(),
+          };
           if (m.passcode) activationValues.passcode = m.passcode;
           await this.db.updateTable('offline_releases').set(activationValues).where('id', '=', existing.id).execute();
         }

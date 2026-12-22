@@ -110,14 +110,8 @@ function testPeriodsDoNotStack(): void {
 
 function testDurationIsSanitised(): void {
   const now = at('2026-09-20T10:00:00Z');
-  const cases: Array<[unknown, string]> = [
-    [0, '2027-09-20T10:00:00.000Z'],
-    [-6, '2027-09-20T10:00:00.000Z'],
-    [Number.NaN, '2027-09-20T10:00:00.000Z'],
-    [1, '2026-10-20T10:00:00.000Z'],
-  ];
-
-  for (const [months, expectedEnd] of cases) {
+  // Catalog-only durations (Prompt 2, SA1): anything but 1 or 12 refuses.
+  for (const months of [0, -6, 11, 120, Number.NaN]) {
     const decision = decideSubscriptionGrant({
       transactionReference: 'ref',
       alreadyRecorded: false,
@@ -126,17 +120,21 @@ function testDurationIsSanitised(): void {
       durationMonths: months as number,
       now,
     });
-    assert.equal(decision.action, 'grant');
-    if (decision.action === 'grant') {
-      assert.equal(
-        decision.endsAt.toISOString(),
-        expectedEnd,
-        `durationMonths ${String(months)} must never shorten or reverse the period`,
-      );
-    }
+    assert.deepEqual(decision, { action: 'refuse', reason: 'invalid_duration' });
   }
-
-  console.log('  -> A zero/negative/NaN duration falls back to 12 months, never backwards.');
+  const monthly = decideSubscriptionGrant({
+    transactionReference: 'ref',
+    alreadyRecorded: false,
+    currentPeriodEndsAt: null,
+    currentPeriodIsLive: false,
+    durationMonths: 1,
+    now,
+  });
+  assert.equal(monthly.action, 'grant');
+  if (monthly.action === 'grant') {
+    assert.equal(monthly.endsAt.toISOString(), '2026-10-20T10:00:00.000Z');
+  }
+  console.log('  -> Non-catalog durations refuse; monthly grants exactly one month.');
 }
 
 async function main(): Promise<void> {

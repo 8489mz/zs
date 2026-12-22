@@ -33,7 +33,7 @@ export class PaymobGatewayService implements IPaymentGateway {
   }
 
   async initiatePayment(input: PaymentInitiateInput): Promise<PaymentInitiateResult> {
-    const transactionReference = `PAYMOB-${input.tenantSlug}-${Date.now()}`;
+    const transactionReference = input.merchantOrderId || `PAYMOB-${input.tenantSlug}-${Date.now()}`;
 
     if (this.apiKey && this.integrationId) {
       try {
@@ -105,6 +105,7 @@ export class PaymobGatewayService implements IPaymentGateway {
                 gateway: 'paymob',
                 paymentUrl: `https://accept.paymob.com/api/acceptance/iframes/${iframe}?payment_token=${paymentToken}`,
                 transactionReference: String(orderId),
+                gatewayOrderId: String(orderId),
                 message: 'تم تجهيز رابط الدفع الإلكتروني عبر بوابة Paymob.',
               };
             }
@@ -200,11 +201,17 @@ export class PaymobGatewayService implements IPaymentGateway {
       // No synthetic fallback: a payment we cannot name is a payment we cannot de-duplicate (F4).
       transactionReference: String(obj?.id || obj?.order?.id || '').trim(),
       amount: Number(obj?.amount_cents || 0) / 100,
-      currency: obj?.currency || 'EGP',
+      amountCents: Number(obj?.amount_cents || 0),
+      currency: obj?.currency || '',
       gateway: 'paymob',
-      tenantId: obj?.order?.data?.tenant_id,
-      planId: Number(obj?.order?.data?.plan_id) || undefined,
-      durationMonths: Number(obj?.order?.data?.duration_months) || 12,
+      // Never trust order.data: the HMAC does not cover it. Tenant,
+      // plan and duration come from the persisted payment order the
+      // manager loads by these identifiers (Prompt 2, SA2).
+      merchantOrderId,
+      gatewayOrderId: String(obj?.order?.id || ''),
+      tenantId: undefined,
+      planId: undefined,
+      durationMonths: undefined,
       rawPayload: body,
     };
   }

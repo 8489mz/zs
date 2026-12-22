@@ -177,6 +177,8 @@ async function run(): Promise<void> {
         mode,
         allowTenantMismatch: flags['allow-tenant-mismatch'] === true,
         allowTenantPlanUpdate: flags['allow-plan-update'] === true,
+        // Operator CLI with direct DB access is platform-level.
+        allowCredentialImport: true,
         applyManifestPlan: flags['apply-manifest-plan'] === true,
         strategy,
         accountingIntegrity: skipIntegrity ? undefined : (trx, tid) => inspectAccountingIntegrity(trx as any, tid),

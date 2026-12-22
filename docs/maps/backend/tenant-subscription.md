@@ -16,12 +16,12 @@
 - `tenant-subscription.controller.ts` (7): `GET /api/tenant-subscription/me`, `GET /api/tenant-subscription/pricing`, `GET /api/tenant-subscription/sandbox-checkout`, `POST /api/tenant-subscription/initiate-online-payment`, `POST /api/tenant-subscription/request-renewal`, `POST /api/tenant-subscription/sandbox-checkout/complete`, `POST /api/tenant-subscription/webhooks/:gateway`
 
 ## Kysely / SQL Table Footprint
-- **Writes (4):** `saas_plans`, `tenant_subscription_payments`, `tenant_subscriptions`, `tenants`
-- **Reads (10):** `sales`[FIN], `branches`, `products`, `saas_plans`, `settings`, `stock_locations`, `tenant_subscription_payments`, `tenant_subscriptions`, `tenants`, `users`
+- **Writes (5):** `saas_plans`, `subscription_payment_orders`, `tenant_subscription_payments`, `tenant_subscriptions`, `tenants`
+- **Reads (11):** `sales`[FIN], `branches`, `products`, `saas_plans`, `settings`, `stock_locations`, `subscription_payment_orders`, `tenant_subscription_payments`, `tenant_subscriptions`, `tenants`, `users`
 
 ## Module Neighbors
 - **Outbound (1):** `storefront` (2)
 - **Inbound (1):** `public` (2)
 
-## Linked Critical Tests (10)
-- `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `dto-tail-rest.spec.ts`, `p0a-cloud-header-paymob-webhook.spec.ts`, `p0a-shipping-label-html-escape.spec.ts`, `phase12-billing-security-hardening.spec.ts`, `sandbox-checkout-render.spec.ts`, `subscription-grant-idempotency.spec.ts`, `subscription-read-only.spec.ts`, `subscription-sandbox-boundary.spec.ts`
+## Linked Critical Tests (11)
+- `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `dto-tail-rest.spec.ts`, `p0a-cloud-header-paymob-webhook.spec.ts`, `p0a-shipping-label-html-escape.spec.ts`, `phase12-billing-security-hardening.spec.ts`, `prompt2-subscriptions-paymob-developer.spec.ts`, `sandbox-checkout-render.spec.ts`, `subscription-grant-idempotency.spec.ts`, `subscription-read-only.spec.ts`, `subscription-sandbox-boundary.spec.ts`

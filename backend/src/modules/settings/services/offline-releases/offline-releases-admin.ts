@@ -2,6 +2,7 @@ import type { Kysely } from '../../../../database/kysely';
 import type { Database } from '../../../../database/database.types';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
+import { assertRegistryRelease, isApprovedPatchUrl, isValidReleaseSha256 } from './offline-releases-channel';
 
 export class OfflineReleasesAdmin {
   constructor(private readonly db: Kysely<Database>) {}
@@ -16,6 +17,7 @@ export class OfflineReleasesAdmin {
       version: r.version,
       changelog: r.changelog,
       patchUrl: r.patch_url,
+      sha256: r.sha256 ?? null,
       isActive: r.is_active,
       passcode: r.passcode,
       requiresPasscode: r.requires_passcode ?? true,
@@ -95,12 +97,25 @@ export class OfflineReleasesAdmin {
 
   async createRelease(
     _auth: AuthContext,
-    body: { version: string; changelog?: string; patchUrl: string; passcode?: string; requiresPasscode?: boolean },
+    body: {
+      version: string;
+      changelog?: string;
+      patchUrl: string;
+      sha256?: string;
+      passcode?: string;
+      requiresPasscode?: boolean;
+    },
   ) {
-    const { version, changelog, patchUrl, passcode, requiresPasscode } = body;
+    const { version, changelog, patchUrl, sha256, passcode, requiresPasscode } = body;
 
     if (!version?.trim()) throw new BadRequestException('version مطلوب');
     if (!patchUrl?.trim()) throw new BadRequestException('patchUrl مطلوب');
+    if (!isApprovedPatchUrl(patchUrl)) {
+      throw new BadRequestException('patchUrl must be on the approved update channel');
+    }
+    if (!isValidReleaseSha256(sha256)) {
+      throw new BadRequestException('sha256 (64 hex) مطلوب لتثبيت الإصدار');
+    }
 
     // Check for duplicate version
     const existing = await this.db
@@ -123,6 +138,7 @@ export class OfflineReleasesAdmin {
         version: version.trim(),
         changelog: changelog?.trim() ?? '',
         patch_url: patchUrl.trim(),
+        sha256: String(sha256).trim().toLowerCase(),
         is_active: false,
         passcode: assignedPasscode,
         requires_passcode: requiresPasscode ?? true,
@@ -137,6 +153,11 @@ export class OfflineReleasesAdmin {
     const release = await this.db.selectFrom('offline_releases').selectAll().where('id', '=', id).executeTakeFirst();
 
     if (!release) throw new NotFoundException(`الإصدار غير موجود`);
+    try {
+      assertRegistryRelease(release);
+    } catch (error: any) {
+      throw new BadRequestException(error.message);
+    }
 
     // Deactivate all other releases first
     await this.db.updateTable('offline_releases').set({ is_active: false }).where('id', '!=', id).execute();

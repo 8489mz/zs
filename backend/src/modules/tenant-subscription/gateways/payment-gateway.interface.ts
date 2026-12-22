@@ -11,6 +11,8 @@ export type PaymentInitiateInput = {
   currency: string;
   durationMonths: number;
   redirectUrl?: string;
+  /** Server-persisted merchant order id (Paymob); created before redirect. */
+  merchantOrderId?: string;
 };
 
 export type PaymentInitiateResult = {
@@ -19,6 +21,7 @@ export type PaymentInitiateResult = {
   transactionReference: string;
   gateway: 'xpay' | 'paymob' | 'stripe' | 'fawry';
   message?: string;
+  gatewayOrderId?: string;
 };
 
 export type WebhookValidationResult = {
@@ -38,6 +41,9 @@ export type WebhookValidationResult = {
   currency: string;
   gateway: 'xpay' | 'paymob' | 'stripe' | 'fawry';
   tenantId?: string;
+  merchantOrderId?: string;
+  gatewayOrderId?: string;
+  amountCents?: number;
   planId?: number;
   durationMonths?: number;
   rawPayload?: any;

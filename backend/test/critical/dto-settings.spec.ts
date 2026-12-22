@@ -197,7 +197,8 @@ async function main(): Promise<void> {
     const minimal = await pipeOk(ApplyLocalUpdateDto, { version: '1.1.14', patchUrl: 'https://example.com/p.zip' });
     assert.equal(minimal.patchUrl, 'https://example.com/p.zip', 'a minimal apply passes — changelog/passcode optional');
     await pipeRejects(ApplyLocalUpdateDto, { patchUrl: 'https://example.com/p.zip' }, 'a missing version is rejected');
-    await pipeRejects(ApplyLocalUpdateDto, { version: '1.1.14' }, 'a missing patchUrl is rejected');
+    const registryOnly = await pipeOk(ApplyLocalUpdateDto, { version: '1.1.14' });
+    assert.equal(registryOnly.patchUrl, undefined, 'patchUrl is optional: registry supplies it (SA4)');
     await pipeRejects(
       ApplyLocalUpdateDto,
       { version: '1.1.14', patchUrl: 'https://example.com/p.zip', extra: 1 },
@@ -234,12 +235,14 @@ async function main(): Promise<void> {
       version: '1.1.15',
       changelog: 'New release',
       patchUrl: 'https://example.com/p.zip',
+      sha256: 'a'.repeat(64),
     });
     assert.equal(caller.version, '1.1.15', 'the exact caller shape passes');
     const full = await pipeOk(CreateOfflineReleaseDto, {
       version: '1.1.15',
       changelog: 'New',
       patchUrl: 'https://example.com/p.zip',
+      sha256: 'a'.repeat(64),
       passcode: 'X',
       requiresPasscode: false,
     });
@@ -247,6 +250,7 @@ async function main(): Promise<void> {
     const stringFalse = await pipeOk(CreateOfflineReleaseDto, {
       version: '1.1.15',
       patchUrl: 'https://example.com/p.zip',
+      sha256: 'a'.repeat(64),
       requiresPasscode: 'false',
     });
     assert.equal(
@@ -585,7 +589,7 @@ async function main(): Promise<void> {
     assert.equal(specs.length, chain.length);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/dto-settings.spec.ts'));
-    assert.equal(specs[specs.length - 1], 'test/critical/prompt1-users-auth-guards.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/prompt2-offline-releases-registry.spec.ts');
     console.log('  evidence spec wired into both critical lists (identical order), passed');
   }
 
