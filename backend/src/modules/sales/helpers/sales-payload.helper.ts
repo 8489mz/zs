@@ -20,6 +20,7 @@ function assertCreditSaleCustomer(paymentType: 'cash' | 'credit', customerId: nu
 
 function validateSaleModifiers(value: unknown): any[] {
   if (value === undefined || value === null) return [];
+  if (typeof value === 'object' && !Array.isArray(value) && Object.keys(value as object).length === 0) return [];
   if (!Array.isArray(value) || value.length > 50) {
     throw new AppError('إضافات الصنف غير صالحة', 'SALE_MODIFIER_INVALID', 400);
   }

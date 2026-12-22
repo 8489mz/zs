@@ -31,6 +31,8 @@ export class SalePaymentDto {
 class SaleModifiersConstraint implements ValidatorConstraintInterface {
   validate(value: unknown): boolean {
     if (value === undefined || value === null) return true;
+    // Legacy exchange dialog sends modifiers: {} for "none".
+    if (typeof value === 'object' && !Array.isArray(value) && Object.keys(value as object).length === 0) return true;
     if (!Array.isArray(value) || value.length > 50) return false;
     return value.every((mod) => {
       if (!mod || typeof mod !== 'object' || Array.isArray(mod)) return false;
