@@ -36,6 +36,7 @@ import { PlanFeatureService } from '../../core/auth/services/plan-feature.servic
 import { SettingsDemoDataService } from '../settings/services/settings-demo-data.service';
 import { SettingsService } from '../settings/settings.service';
 import { isPlatformTenantId } from '../../core/auth/utils/tenant-boundary';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { SaasAdminTenants } from './saas-admin/saas-admin-tenants';
 import { SaasAdminPlans } from './saas-admin/saas-admin-plans';
 import { SaasAdminSubscriptions } from './saas-admin/saas-admin-subscriptions';
@@ -219,6 +220,18 @@ export class SaasAdminService {
     }
   }
 
+  /**
+   * Platform administration is legitimately cross-tenant (it lists and
+   * mutates every tenant). The strict Platform Super Admin check runs
+   * FIRST, then the work runs in an explicit bypass scope so assert
+   * mode does not 500 on cross-tenant reads (users/subscriptions of
+   * other tenants). Never use this for ordinary tenant routes.
+   */
+  private platformCrossTenant<T>(auth: AuthContext, work: () => Promise<T>): Promise<T> {
+    this.assertPlatformAccess(auth);
+    return runWithoutTenantScope('saas-admin:platform-cross-tenant', work);
+  }
+
   private getPlatformTenantId(): string {
     return String(process.env.PLATFORM_TENANT_ID || 'zs').trim() || 'zs';
   }
@@ -309,47 +322,47 @@ export class SaasAdminService {
   }
 
   async listTenants(query: ListSaasTenantsQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.tenants.listTenants(query, auth);
+    return this.platformCrossTenant(auth, () => this.tenants.listTenants(query, auth));
   }
 
   async getTenantById(id: string, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.tenants.getTenantById(id, auth);
+    return this.platformCrossTenant(auth, () => this.tenants.getTenantById(id, auth));
   }
 
   async getTenantTimeline(id: string, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.tenants.getTenantTimeline(id, auth);
+    return this.platformCrossTenant(auth, () => this.tenants.getTenantTimeline(id, auth));
   }
 
   async createTrialTenant(payload: CreateTrialTenantDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.tenants.createTrialTenant(payload, auth);
+    return this.platformCrossTenant(auth, () => this.tenants.createTrialTenant(payload, auth));
   }
 
   async listPlans(auth: AuthContext): Promise<Record<string, unknown>[]> {
-    return this.plans.listPlans(auth);
+    return this.platformCrossTenant(auth, () => this.plans.listPlans(auth));
   }
 
   async listFeaturePlans(auth: AuthContext): Promise<Record<string, unknown>[]> {
-    return this.plans.listFeaturePlans(auth);
+    return this.platformCrossTenant(auth, () => this.plans.listFeaturePlans(auth));
   }
 
   async createPlan(body: CreateSaasPlanDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.plans.createPlan(body, auth);
+    return this.platformCrossTenant(auth, () => this.plans.createPlan(body, auth));
   }
 
   async updatePlan(id: number, body: UpdateSaasPlanDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.plans.updatePlan(id, body, auth);
+    return this.platformCrossTenant(auth, () => this.plans.updatePlan(id, body, auth));
   }
 
   async getSubscriptions(tenantId: string, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.subscriptions.getSubscriptions(tenantId, auth);
+    return this.platformCrossTenant(auth, () => this.subscriptions.getSubscriptions(tenantId, auth));
   }
 
   async recordPayment(id: string, body: RecordPaymentDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.subscriptions.recordPayment(id, body, auth);
+    return this.platformCrossTenant(auth, () => this.subscriptions.recordPayment(id, body, auth));
   }
 
   async renewTenant(id: string, body: RenewTenantDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.subscriptions.renewTenant(id, body, auth);
+    return this.platformCrossTenant(auth, () => this.subscriptions.renewTenant(id, body, auth));
   }
 
   private async getTenantForMutation(id: string) {
@@ -359,23 +372,23 @@ export class SaasAdminService {
   }
 
   async activateTenant(id: string, body: ActivateTenantDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.lifecycle.activateTenant(id, body, auth);
+    return this.platformCrossTenant(auth, () => this.lifecycle.activateTenant(id, body, auth));
   }
 
   async suspendTenant(id: string, body: TenantStatusActionDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.lifecycle.suspendTenant(id, body, auth);
+    return this.platformCrossTenant(auth, () => this.lifecycle.suspendTenant(id, body, auth));
   }
 
   async expireTenant(id: string, body: TenantStatusActionDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.lifecycle.expireTenant(id, body, auth);
+    return this.platformCrossTenant(auth, () => this.lifecycle.expireTenant(id, body, auth));
   }
 
   async extendTrial(id: string, body: ExtendTrialDto, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.lifecycle.extendTrial(id, body, auth);
+    return this.platformCrossTenant(auth, () => this.lifecycle.extendTrial(id, body, auth));
   }
 
   async unlockOwner(id: string, auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.lifecycle.unlockOwner(id, auth);
+    return this.platformCrossTenant(auth, () => this.lifecycle.unlockOwner(id, auth));
   }
 
   async resetOwnerPassword(
@@ -383,7 +396,7 @@ export class SaasAdminService {
     body: ResetOwnerPasswordDto,
     auth: AuthContext,
   ): Promise<Record<string, unknown>> {
-    return this.lifecycle.resetOwnerPassword(id, body, auth);
+    return this.platformCrossTenant(auth, () => this.lifecycle.resetOwnerPassword(id, body, auth));
   }
 
   async deleteTenant(
@@ -391,15 +404,20 @@ export class SaasAdminService {
     superAdminPasswordOrAuth: string | AuthContext,
     maybeAuth?: AuthContext,
   ): Promise<{ ok: boolean; message: string }> {
-    return this.lifecycle.deleteTenant(id, superAdminPasswordOrAuth, maybeAuth);
+    const platformAuth =
+      maybeAuth ?? (typeof superAdminPasswordOrAuth === 'object' ? superAdminPasswordOrAuth : undefined);
+    if (!platformAuth) return this.lifecycle.deleteTenant(id, superAdminPasswordOrAuth, maybeAuth);
+    return this.platformCrossTenant(platformAuth, () =>
+      this.lifecycle.deleteTenant(id, superAdminPasswordOrAuth, maybeAuth),
+    );
   }
 
   async archiveTenant(id: string, body: { superAdminPassword?: string; slugConfirmation?: string }, auth: AuthContext) {
-    return this.lifecycle.archiveTenant(id, body, auth);
+    return this.platformCrossTenant(auth, () => this.lifecycle.archiveTenant(id, body, auth));
   }
 
   async exportTenantPackage(id: string, auth: AuthContext) {
-    return this.transfer.exportTenantPackageForAdmin(id, auth);
+    return this.platformCrossTenant(auth, () => this.transfer.exportTenantPackageForAdmin(id, auth));
   }
 
   async updateTenantPlan(
@@ -412,27 +430,31 @@ export class SaasAdminService {
     },
     auth: AuthContext,
   ) {
-    return this.planMutations.updateTenantPlan(id, dto, auth);
+    return this.platformCrossTenant(auth, () => this.planMutations.updateTenantPlan(id, dto, auth));
   }
 
   async updateTenantSlug(id: string, newSlug: string, auth: AuthContext) {
-    return this.planMutations.updateTenantSlug(id, newSlug, auth);
+    return this.platformCrossTenant(auth, () => this.planMutations.updateTenantSlug(id, newSlug, auth));
   }
 
   async developerListFeaturePlans(): Promise<Record<string, unknown>[]> {
-    return this.developer.developerListFeaturePlans();
+    return runWithoutTenantScope('developer:desktop-feature-plans', () => this.developer.developerListFeaturePlans());
   }
 
   async developerUpdateTenantPlan(dto: { tenantId?: string; planId?: string; extraFeatures?: string[] }) {
-    return this.developer.developerUpdateTenantPlan(dto);
+    return runWithoutTenantScope('developer:desktop-update-tenant-plan', () =>
+      this.developer.developerUpdateTenantPlan(dto),
+    );
   }
 
   async getDeveloperMasterPasswordHash(): Promise<string | null> {
-    return this.developer.getDeveloperMasterPasswordHash();
+    return runWithoutTenantScope('developer:desktop-master-password-hash', () =>
+      this.developer.getDeveloperMasterPasswordHash(),
+    );
   }
 
   async setDeveloperMasterPasswordHash(hash: string, auth: AuthContext): Promise<void> {
-    return this.developer.setDeveloperMasterPasswordHash(hash, auth);
+    return this.platformCrossTenant(auth, () => this.developer.setDeveloperMasterPasswordHash(hash, auth));
   }
 
   public async syncTenantModuleSettingsForPlan(
@@ -482,7 +504,7 @@ export class SaasAdminService {
     originalSessionId: string;
     originalExpiresAt: Date;
   }> {
-    return this.session.impersonateTenant(tenantId, auth, meta);
+    return this.platformCrossTenant(auth, () => this.session.impersonateTenant(tenantId, auth, meta));
   }
 
   async exitImpersonation(
@@ -490,7 +512,9 @@ export class SaasAdminService {
     currentAuth: AuthContext,
     meta?: { ipAddress?: string; userAgent?: string },
   ): Promise<{ sessionId: string; expiresAt: Date; auth: AuthContext }> {
-    return this.session.exitImpersonation(originalSessionId, currentAuth, meta);
+    return runWithoutTenantScope('saas-admin:exit-impersonation-cross-tenant', () =>
+      this.session.exitImpersonation(originalSessionId, currentAuth, meta),
+    );
   }
 
   async buildLoginPayload(auth: AuthContext): Promise<Record<string, unknown>> {
@@ -502,19 +526,21 @@ export class SaasAdminService {
     body: { activityType?: string; wipeExisting?: boolean; seedSales?: boolean; seedOnlineOrders?: boolean },
     auth: AuthContext,
   ) {
-    return this.session.seedTenantDemo(tenantId, body, auth);
+    return this.platformCrossTenant(auth, () => this.session.seedTenantDemo(tenantId, body, auth));
   }
 
   async wipeTenantData(tenantId: string, superAdminPassword: string, auth: AuthContext, slugConfirmation?: string) {
-    return this.session.wipeTenantData(tenantId, superAdminPassword, auth, slugConfirmation);
+    return this.platformCrossTenant(auth, () =>
+      this.session.wipeTenantData(tenantId, superAdminPassword, auth, slugConfirmation),
+    );
   }
 
   async previewTenantPackage(file: Buffer, dto: SaasPreviewPackageDto, auth: AuthContext) {
-    return this.transfer.previewPackage(file, dto, auth);
+    return this.platformCrossTenant(auth, () => this.transfer.previewPackage(file, dto, auth));
   }
 
   async importNewTenantPackage(file: Buffer, dto: SaasImportNewTenantPackageDto, auth: AuthContext) {
-    return this.transfer.importNewTenantPackage(file, dto, auth);
+    return this.platformCrossTenant(auth, () => this.transfer.importNewTenantPackage(file, dto, auth));
   }
 
   async importIntoExistingTenantPackage(
@@ -523,6 +549,8 @@ export class SaasAdminService {
     dto: SaasImportExistingTenantPackageDto,
     auth: AuthContext,
   ) {
-    return this.transfer.importIntoExistingTenantPackage(tenantId, file, dto, auth);
+    return this.platformCrossTenant(auth, () =>
+      this.transfer.importIntoExistingTenantPackage(tenantId, file, dto, auth),
+    );
   }
 }

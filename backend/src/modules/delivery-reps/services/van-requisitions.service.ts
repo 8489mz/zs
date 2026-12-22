@@ -308,11 +308,11 @@ export class VanRequisitionsService {
           (SELECT fv.plate_number 
            FROM fleet_vehicle_drivers fvd 
            JOIN fleet_vehicles fv ON fv.id = fvd.vehicle_id AND fv.tenant_id = fvd.tenant_id
-           WHERE fvd.rep_id = vlr.rep_id AND fvd.tenant_id = vlr.tenant_id AND fvd.is_active = true 
+           WHERE fvd.rep_id = vlr.rep_id AND fvd.tenant_id = vlr.tenant_id AND fv.tenant_id = ${tenantId} AND fvd.is_active = true 
            ORDER BY fvd.id DESC LIMIT 1),
           (SELECT fv2.plate_number 
            FROM fleet_vehicles fv2 
-           WHERE fv2.assigned_rep_id = vlr.rep_id AND fv2.tenant_id = vlr.tenant_id 
+           WHERE fv2.assigned_rep_id = vlr.rep_id AND fv2.tenant_id = vlr.tenant_id AND fv2.tenant_id = ${tenantId} 
            ORDER BY fv2.id DESC LIMIT 1),
           ''
         )`.as('vehiclePlate'),

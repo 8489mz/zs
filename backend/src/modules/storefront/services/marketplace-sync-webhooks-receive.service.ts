@@ -17,6 +17,7 @@
 import { Injectable, Logger, PayloadTooLargeException } from '@nestjs/common';
 import { Kysely } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
+import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import {
@@ -102,41 +103,47 @@ export class MarketplaceSyncWebhooksReceiveService {
     }
     this.logger.log(`[Marketplace Webhook] Received webhook event for ${marketplace}`);
     const identity = extractMarketplaceEventIdentity(payload ?? {});
-    const candidates = await this.loadMarketplaceTenantCandidates(marketplace);
+    const candidates = await runWithoutTenantScope('webhook:marketplace-tenant-candidates', () =>
+      this.loadMarketplaceTenantCandidates(marketplace),
+    );
     const payloadTenantId = matchMarketplaceTenant(candidates, identity.sellerIds);
     const tenantId = payloadTenantId ?? (identity.sellerIds.length === 0 ? (sessionTenantId ?? null) : null);
     const dedupKey = marketplaceWebhookDedupKey(marketplace, identity);
 
-    const inserted = await this.db
-      .insertInto('marketplace_webhook_events')
-      .values({
-        tenant_id: tenantId,
-        account_id: null,
-        marketplace,
-        event_type: identity.eventType,
-        event_key: identity.eventKey,
-        dedup_key: dedupKey,
-        payload: payload ?? {},
-        payload_hash: identity.payloadHash,
-        signature: opts?.signature ?? null,
-        raw_body:
-          opts?.rawBody === undefined
-            ? null
-            : Buffer.isBuffer(opts.rawBody)
-              ? opts.rawBody.toString('utf8')
-              : opts.rawBody,
-        status: tenantId ? 'pending' : 'unresolved',
-      })
-      .onConflict((oc) => oc.column('dedup_key').doNothing())
-      .returning('id')
-      .executeTakeFirst();
+    const inserted = await runWithoutTenantScope('webhook:marketplace-event-receipt', () =>
+      this.db
+        .insertInto('marketplace_webhook_events')
+        .values({
+          tenant_id: tenantId,
+          account_id: null,
+          marketplace,
+          event_type: identity.eventType,
+          event_key: identity.eventKey,
+          dedup_key: dedupKey,
+          payload: payload ?? {},
+          payload_hash: identity.payloadHash,
+          signature: opts?.signature ?? null,
+          raw_body:
+            opts?.rawBody === undefined
+              ? null
+              : Buffer.isBuffer(opts.rawBody)
+                ? opts.rawBody.toString('utf8')
+                : opts.rawBody,
+          status: tenantId ? 'pending' : 'unresolved',
+        })
+        .onConflict((oc) => oc.column('dedup_key').doNothing())
+        .returning('id')
+        .executeTakeFirst(),
+    );
 
     if (!inserted) {
-      const existing = await this.db
-        .selectFrom('marketplace_webhook_events')
-        .select(['id'])
-        .where('dedup_key', '=', dedupKey)
-        .executeTakeFirst();
+      const existing = await runWithoutTenantScope('webhook:marketplace-event-dedup', () =>
+        this.db
+          .selectFrom('marketplace_webhook_events')
+          .select(['id'])
+          .where('dedup_key', '=', dedupKey)
+          .executeTakeFirst(),
+      );
       return {
         received: true,
         duplicate: true,

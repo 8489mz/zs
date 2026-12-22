@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
+import { runWithoutTenantScope } from '../../tenant/tenant-scope.storage';
 import { escapeHtml } from '../../../common/utils/escape-html';
 import {
   applyPrefToggle,
@@ -128,6 +129,15 @@ export class OwnerAlertWebhookService {
       throw new UnauthorizedException({ code: 'INVALID_TELEGRAM_WEBHOOK_SECRET', message: 'Invalid webhook secret' });
     }
 
+    // The chat id resolves which tenant(s) this update belongs to;
+    // that resolution is legitimately cross-tenant and runs only
+    // after the webhook secret check above.
+    return runWithoutTenantScope('owner-alerts:telegram-webhook-chat-tenant-resolve', () =>
+      this.handleVerifiedTelegramUpdate(rawBody),
+    );
+  }
+
+  private async handleVerifiedTelegramUpdate(rawBody: unknown): Promise<{ ok: true; action: string }> {
     const parsed = telegramUpdateSchema.safeParse(rawBody);
     if (!parsed.success) {
       return { ok: true, action: 'ignored_malformed' };

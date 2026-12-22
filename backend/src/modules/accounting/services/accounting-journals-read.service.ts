@@ -145,6 +145,7 @@ export class AccountingJournalsReadService {
 
   async listJournalEntries(filters: JournalEntriesQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     this.assertAccountingAccess(auth);
+    const { tenantId } = requireTenantScope(auth);
     // P8 (RC-7): the JE page's date default comes from the server clock —
     // the list response carries it, the HR attendance list precedent.
     const tenantTimezone = await getTenantTimezone(this.db, auth.tenantId);
@@ -191,31 +192,31 @@ export class AccountingJournalsReadService {
         sql<string | null>`coalesce(
           (select coalesce(dr.full_name, dr.name) from journal_entry_lines l
              join delivery_representatives dr on dr.id = l.partner_id and dr.tenant_id = l.tenant_id
-            where l.journal_entry_id = je.id and l.tenant_id = je.tenant_id and l.partner_type = 'rep' limit 1),
+            where l.journal_entry_id = je.id and l.tenant_id = je.tenant_id and l.tenant_id = ${tenantId} and l.partner_type = 'rep' limit 1),
           (select coalesce(dr.full_name, dr.name) from customer_payments cp
              join delivery_representatives dr on dr.id = cp.rep_id and dr.tenant_id = cp.tenant_id
-            where je.source_type = 'van_field_collection' and cp.id = je.source_id and cp.tenant_id = je.tenant_id limit 1),
+            where je.source_type = 'van_field_collection' and cp.id = je.source_id and cp.tenant_id = je.tenant_id and cp.tenant_id = ${tenantId} limit 1),
           (select coalesce(dr.full_name, dr.name) from van_sales_trips vt
              join delivery_representatives dr on dr.id = vt.rep_id and dr.tenant_id = vt.tenant_id
             where je.source_type in ('van_trip_settlement', 'van_load_transfer', 'van_unload_transfer')
-              and vt.id = je.source_id and vt.tenant_id = je.tenant_id limit 1),
+              and vt.id = je.source_id and vt.tenant_id = je.tenant_id and vt.tenant_id = ${tenantId} limit 1),
           (select coalesce(dr.full_name, dr.name) from van_field_returns vfr
              join delivery_representatives dr on dr.id = vfr.rep_id and dr.tenant_id = vfr.tenant_id
-            where je.source_type = 'van_field_return' and vfr.id = je.source_id and vfr.tenant_id = je.tenant_id limit 1),
+            where je.source_type = 'van_field_return' and vfr.id = je.source_id and vfr.tenant_id = je.tenant_id and vfr.tenant_id = ${tenantId} limit 1),
           (select coalesce(dr.full_name, dr.name) from van_damaged_swaps vds
              join delivery_representatives dr on dr.id = vds.rep_id and dr.tenant_id = vds.tenant_id
-            where je.source_type = 'van_damaged_swap' and vds.id = je.source_id and vds.tenant_id = je.tenant_id limit 1),
+            where je.source_type = 'van_damaged_swap' and vds.id = je.source_id and vds.tenant_id = je.tenant_id and vds.tenant_id = ${tenantId} limit 1),
           (select coalesce(dr.full_name, dr.name) from van_rep_financial_settlements vrs
              join delivery_representatives dr on dr.id = vrs.rep_id and dr.tenant_id = vrs.tenant_id
             where je.source_type in ('rep_shortage_cash_collection', 'rep_shortage_waiver')
-              and vrs.id = je.source_id and vrs.tenant_id = je.tenant_id limit 1),
+              and vrs.id = je.source_id and vrs.tenant_id = je.tenant_id and vrs.tenant_id = ${tenantId} limit 1),
           (select coalesce(dr.full_name, dr.name) from sales s
              join delivery_representatives dr on dr.id = s.delivery_rep_id and dr.tenant_id = s.tenant_id
-            where je.source_type = 'delivery_rep_settlement' and s.id = je.source_id and s.tenant_id = je.tenant_id limit 1)
+            where je.source_type = 'delivery_rep_settlement' and s.id = je.source_id and s.tenant_id = je.tenant_id and s.tenant_id = ${tenantId} limit 1)
         )`.as('rep_name'),
         sql<string | null>`(select cc.name from journal_entry_lines l
              join cost_centers cc on cc.id = l.cost_center_id and cc.tenant_id = l.tenant_id
-            where l.journal_entry_id = je.id and l.tenant_id = je.tenant_id and l.cost_center_id is not null limit 1)`.as(
+            where l.journal_entry_id = je.id and l.tenant_id = je.tenant_id and l.tenant_id = ${tenantId} and l.cost_center_id is not null limit 1)`.as(
           'cost_center_name',
         ),
       ] as any)

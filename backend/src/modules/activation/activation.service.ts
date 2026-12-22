@@ -13,6 +13,7 @@ import { createVerify, verify as cryptoVerify } from 'crypto';
 import { execFileSync } from 'child_process';
 import { Kysely, Transaction, sql } from '../../database/kysely';
 import { KYSELY_DB } from '../../database/database.constants';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { Database } from '../../database/database.types';
 import { AppError } from '../../common/errors/app-error';
 import {
@@ -212,10 +213,12 @@ export class ActivationService implements OnModuleInit {
   }
 
   private async getUserCount(executor: DbOrTx = this.db): Promise<number> {
-    const row = await executor
-      .selectFrom('users')
-      .select((eb) => eb.fn.countAll<number>().as('count'))
-      .executeTakeFirstOrThrow();
+    const row = await runWithoutTenantScope('activation:portable-user-count', () =>
+      executor
+        .selectFrom('users')
+        .select((eb) => eb.fn.countAll<number>().as('count'))
+        .executeTakeFirstOrThrow(),
+    );
     return Number(row.count || 0);
   }
 

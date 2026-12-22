@@ -2,6 +2,7 @@ import { BadRequestException, Inject, Injectable, NotFoundException } from '@nes
 import { Kysely, sql } from 'kysely';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import {
   buildStorefrontMediaUrl,
   isAcceptableStoredImageRef,
@@ -64,12 +65,15 @@ export class StorefrontMediaService {
     if (!Number.isInteger(id) || id <= 0 || !/^[0-9a-f]{64}$/.test(sha256)) {
       throw new NotFoundException('الصورة غير موجودة');
     }
-    const row = await this.db
-      .selectFrom('storefront_media')
-      .select(['mime_type', 'content'])
-      .where('id', '=', id)
-      .where(sql<boolean>`sha256 = ${sha256}`)
-      .executeTakeFirst();
+    // Public content-addressed read: id + sha256 pair is the credential.
+    const row = await runWithoutTenantScope('public:storefront-media-content-addressed-read', () =>
+      this.db
+        .selectFrom('storefront_media')
+        .select(['mime_type', 'content'])
+        .where('id', '=', id)
+        .where(sql<boolean>`sha256 = ${sha256}`)
+        .executeTakeFirst(),
+    );
     if (!row) throw new NotFoundException('الصورة غير موجودة');
     return { mime: row.mime_type, content: row.content };
   }

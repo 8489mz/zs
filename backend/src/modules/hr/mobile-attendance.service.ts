@@ -2,6 +2,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { AppError } from '../../common/errors/app-error';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { assertPortalTenantAllowed, assertTenantFeature } from '../../core/auth/utils/portal-tenant-status';
@@ -168,7 +169,7 @@ export class MobileAttendanceService {
         sql<boolean>`RIGHT(REGEXP_REPLACE(value, '[^0-9]', '', 'g'), ${cleanNoCountry.length}) = ${cleanNoCountry}`,
       );
     if (resolvedTenantId) contactsQuery = contactsQuery.where('tenant_id', '=', resolvedTenantId);
-    const contacts = await contactsQuery.execute();
+    const contacts = await runWithoutTenantScope('portal:employee-phone-lookup', () => contactsQuery.execute());
     const candidateEmployeeIds = [
       ...new Set(contacts.map((contact: any) => Number(contact.employee_id)).filter((id: number) => id > 0)),
     ];

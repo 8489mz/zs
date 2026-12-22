@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { Kysely, sql, type Transaction } from 'kysely';
 import { Database } from '../../database/database.types';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { verifyOrderAccessToken, isSandboxPaymentAllowed } from './engines/online-order-access.engine';
 import { isDesktopRuntimeMode } from '../../config/app-mode';
 import { resolveGatewayCurrency, toGatewayMinorAmount } from './engines/gateway-amount.engine';
@@ -150,12 +151,15 @@ export class StorefrontPaymentHelpersService {
     }
 
     if (!tenant) {
-      const slugSetting = await this.db
-        .selectFrom('settings')
-        .select('tenant_id')
-        .where('key', '=', 'storefront_slug')
-        .where(sql<boolean>`LOWER(TRIM(BOTH '"' FROM value)) = ${cleanSlug}`)
-        .executeTakeFirst();
+      // Public slug resolution: the slug identifies the tenant.
+      const slugSetting = await runWithoutTenantScope('public:storefront-slug-resolve', () =>
+        this.db
+          .selectFrom('settings')
+          .select('tenant_id')
+          .where('key', '=', 'storefront_slug')
+          .where(sql<boolean>`LOWER(TRIM(BOTH '"' FROM value)) = ${cleanSlug}`)
+          .executeTakeFirst(),
+      );
 
       if (slugSetting) {
         tenant = await this.db

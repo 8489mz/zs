@@ -180,7 +180,7 @@ export class RestaurantFnbStampsCostingSlice {
       SELECT
         p.id as product_id,
         p.name as product_name,
-        p.price as selling_price,
+        p.retail_price as selling_price,
         p.cost_price as standard_cost,
         COALESCE(
           (SELECT SUM(l.quantity * COALESCE(comp.cost_price, 0))
@@ -193,7 +193,7 @@ export class RestaurantFnbStampsCostingSlice {
         ) as live_recipe_cost
       FROM products p
       WHERE p.tenant_id = ${scope.tenantId}
-        AND p.deleted_at IS NULL
+        AND p.is_active = true
         AND EXISTS (
           SELECT 1 FROM manufacturing_boms b
           WHERE b.product_id = p.id AND b.tenant_id = ${scope.tenantId}

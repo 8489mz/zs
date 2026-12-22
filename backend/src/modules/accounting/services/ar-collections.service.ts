@@ -165,7 +165,7 @@ export class ArCollectionsService {
         'lvl.auto_block_sales as level_auto_block_sales',
         'lvl.action_type as level_action_type',
         'lvl.template_text as level_template_text',
-        'u.name as collector_name',
+        'u.display_name as collector_name',
       ])
       .where('c.tenant_id', '=', tenantId);
 
@@ -281,7 +281,7 @@ export class ArCollectionsService {
         'lvl.auto_block_sales as level_auto_block_sales',
         'lvl.action_type as level_action_type',
         'lvl.template_text as level_template_text',
-        'u.name as collector_name',
+        'u.display_name as collector_name',
       ])
       .where('c.id', '=', caseId)
       .where('c.tenant_id', '=', tenantId)
@@ -318,7 +318,7 @@ export class ArCollectionsService {
         'l.promised_date',
         'l.promised_amount',
         'l.created_at',
-        'u.name as created_by_name',
+        'u.display_name as created_by_name',
       ])
       .where('l.case_id', '=', caseId)
       .where('l.tenant_id', '=', tenantId)

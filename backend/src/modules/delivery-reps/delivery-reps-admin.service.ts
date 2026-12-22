@@ -158,6 +158,7 @@ export class DeliveryRepsAdminService {
   }
 
   async list(actor: AuthContext): Promise<Record<string, unknown>> {
+    const tenantId = this.tenantFields(actor).tenant_id;
     const reps = await this.db
       .selectFrom('delivery_representatives as dr')
       .selectAll('dr')
@@ -166,11 +167,11 @@ export class DeliveryRepsAdminService {
           (SELECT fv.plate_number
            FROM fleet_vehicle_drivers fvd
            JOIN fleet_vehicles fv ON fv.id = fvd.vehicle_id AND fv.tenant_id = fvd.tenant_id
-           WHERE fvd.rep_id = dr.id AND fvd.tenant_id = dr.tenant_id AND fvd.is_active = true
+           WHERE fvd.rep_id = dr.id AND fvd.tenant_id = dr.tenant_id AND fv.tenant_id = ${tenantId} AND fvd.is_active = true
            ORDER BY fvd.id DESC LIMIT 1),
           (SELECT fv2.plate_number
            FROM fleet_vehicles fv2
-           WHERE fv2.assigned_rep_id = dr.id AND fv2.tenant_id = dr.tenant_id
+           WHERE fv2.assigned_rep_id = dr.id AND fv2.tenant_id = dr.tenant_id AND fv2.tenant_id = ${tenantId}
            ORDER BY fv2.id DESC LIMIT 1),
           dr.vehicle_plate
         )`.as('vehicle_plate'),
@@ -178,18 +179,18 @@ export class DeliveryRepsAdminService {
           (SELECT fv.van_location_id
            FROM fleet_vehicle_drivers fvd
            JOIN fleet_vehicles fv ON fv.id = fvd.vehicle_id AND fv.tenant_id = fvd.tenant_id
-           WHERE fvd.rep_id = dr.id AND fvd.tenant_id = dr.tenant_id AND fvd.is_active = true
+           WHERE fvd.rep_id = dr.id AND fvd.tenant_id = dr.tenant_id AND fv.tenant_id = ${tenantId} AND fvd.is_active = true
            ORDER BY fvd.id DESC LIMIT 1),
           (SELECT fv2.van_location_id
            FROM fleet_vehicles fv2
-           WHERE fv2.assigned_rep_id = dr.id AND fv2.tenant_id = dr.tenant_id
+           WHERE fv2.assigned_rep_id = dr.id AND fv2.tenant_id = dr.tenant_id AND fv2.tenant_id = ${tenantId}
            ORDER BY fv2.id DESC LIMIT 1),
           dr.van_location_id
         )`.as('van_location_id'),
         sql<string | null>`(
           SELECT fvd.shift_name
           FROM fleet_vehicle_drivers fvd
-          WHERE fvd.rep_id = dr.id AND fvd.tenant_id = dr.tenant_id AND fvd.is_active = true
+          WHERE fvd.rep_id = dr.id AND fvd.tenant_id = dr.tenant_id AND fvd.tenant_id = ${tenantId} AND fvd.is_active = true
           ORDER BY fvd.id DESC LIMIT 1
         )`.as('shift_name'),
       ])
@@ -201,7 +202,6 @@ export class DeliveryRepsAdminService {
     const custodyByRep = new Map<number, { unsettledCash: number; unsettledCount: number }>();
     if (reps.length > 0) {
       try {
-        const tenantId = this.tenantFields(actor).tenant_id;
         const agg = await sql<{ rep_id: number; unsettled_cash: string | number; unsettled_count: string | number }>`
           SELECT s.delivery_rep_id AS rep_id,
                  COALESCE(SUM(GREATEST(0, COALESCE(s.total, 0) - COALESCE(s.paid_amount, 0))), 0) AS unsettled_cash,

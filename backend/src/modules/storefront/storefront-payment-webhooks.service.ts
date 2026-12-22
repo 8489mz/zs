@@ -1,6 +1,7 @@
 import { UnauthorizedException, Injectable, Logger } from '@nestjs/common';
 import { type Kysely, sql, type Transaction } from 'kysely';
 import { Database } from '../../database/database.types';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { type WhatsAppGatewayService } from '../settings/services/whatsapp-gateway.service';
 import { planWebhookOrderLookup, selectUnambiguousOrder } from './engines/webhook-order-resolution.engine';
 import { releaseLocationStock } from '../../common/utils/location-stock-ledger';
@@ -128,12 +129,15 @@ export class StorefrontPaymentWebhooksService {
     }
 
     // `.limit(2)` is what makes ambiguity detectable without scanning the table.
-    const matches = await this.db
-      .selectFrom('online_orders')
-      .selectAll()
-      .where('gateway_order_id', '=', plan.gatewayOrderId)
-      .limit(2)
-      .execute();
+    // Gateway-id ambiguity probe across tenants; ambiguous matches refuse.
+    const matches = await runWithoutTenantScope('webhook:payment-gateway-order-lookup', () =>
+      this.db
+        .selectFrom('online_orders')
+        .selectAll()
+        .where('gateway_order_id', '=', plan.gatewayOrderId)
+        .limit(2)
+        .execute(),
+    );
 
     const order = selectUnambiguousOrder(matches);
     if (!order) {

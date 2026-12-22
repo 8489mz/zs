@@ -1,4 +1,5 @@
 import { sql, type Kysely } from 'kysely';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 
 /**
  * INV-TABLE-CALL-SLUG-TENANT: server-side storefront slug -> tenant
@@ -33,12 +34,15 @@ export async function findTenantByStorefrontSlug(db: Kysely<any>, slug: string):
     if (byDomain) return { id: String(byDomain.id) };
   }
 
-  const slugSetting = await db
-    .selectFrom('settings')
-    .select('tenant_id')
-    .where('key', '=', 'storefront_slug')
-    .where(sql<boolean>`LOWER(TRIM(BOTH '"' FROM value)) = ${cleanSlug}`)
-    .executeTakeFirst();
+  // Public slug resolution: the slug identifies the tenant.
+  const slugSetting = await runWithoutTenantScope('public:storefront-slug-resolve', () =>
+    db
+      .selectFrom('settings')
+      .select('tenant_id')
+      .where('key', '=', 'storefront_slug')
+      .where(sql<boolean>`LOWER(TRIM(BOTH '"' FROM value)) = ${cleanSlug}`)
+      .executeTakeFirst(),
+  );
   if (slugSetting) {
     const tenant = await db
       .selectFrom('tenants')

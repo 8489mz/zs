@@ -18,6 +18,14 @@
  * facts from its enclosing frame (correlated subqueries), and
  * INSERT ... SELECT must carry tenant_id in its column list with the
  * select side itself scoped.
+ *
+ * Correlated raw fragments inside a structured query inherit the
+ * structured query's guaranteed facts: `x.tenant_id = dr.tenant_id`
+ * scopes x exactly when dr is guaranteed equal to the session tenant
+ * (an unscoped or other-tenant outer alias scopes nothing). A derived
+ * table (CTE / FROM subquery / aliased structured subquery) whose
+ * tenant tables are all scoped and which projects tenant_id is itself
+ * a scoped alias for equivalence purposes.
  */
 
 export interface TenantGuardViolation {
@@ -95,6 +103,10 @@ interface Ctx {
   violations: TenantGuardViolation[];
   /** Qualified facts of enclosing structured scopes (correlated subqueries). */
   inheritedFacts?: Facts;
+  /** Derived-table aliases proven scoped in the current structured scope. */
+  derivedAliases?: Set<string>;
+  /** Tenant occurrences in the raw statement being evaluated. */
+  statementTenantOccurrences?: number;
 }
 
 function addViolation(ctx: Ctx, kind: string, table: string): void {
@@ -241,6 +253,13 @@ function collectOccurrences(ctx: Ctx, node: unknown, out: Occurrence[], aliasHin
   }
   if (kind === 'AliasNode') {
     const alias = isRecord(node.alias) && typeof node.alias.name === 'string' ? node.alias.name : undefined;
+    if (alias && isRecord(node.node) && QUERY_KINDS.has(nodeKind(node.node))) {
+      const inner = analyzeNode(ctx, node.node);
+      if (inner && inner.tenantOccurrences > 0 && inner.allScoped && inner.projectsTenantId) {
+        ctx.derivedAliases?.add(alias);
+      }
+      return;
+    }
     collectOccurrences(ctx, node.node, out, alias);
     return;
   }
@@ -296,19 +315,25 @@ function tenantUpdateViolation(ctx: Ctx, updates: unknown): boolean {
   return false;
 }
 
-function analyzeNode(ctx: Ctx, node: unknown): void {
+interface NodeScopeInfo {
+  tenantOccurrences: number;
+  allScoped: boolean;
+  projectsTenantId: boolean;
+}
+
+function analyzeNode(ctx: Ctx, node: unknown): NodeScopeInfo | null {
   const kind = nodeKind(node);
-  if (!isRecord(node) || DDL_KINDS.test(kind)) return;
+  if (!isRecord(node) || DDL_KINDS.test(kind)) return null;
   if (kind === 'RawNode') {
     analyzeRawSql(ctx, rawNodeSql(ctx, node));
-    return;
+    return null;
   }
   if (!QUERY_KINDS.has(kind)) {
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach((item) => analyzeNode(ctx, item));
       else if (isRecord(value)) analyzeNode(ctx, value);
     }
-    return;
+    return null;
   }
 
   const occurrences: Occurrence[] = [];
@@ -336,24 +361,23 @@ function analyzeNode(ctx: Ctx, node: unknown): void {
     if (table && tenantUpdateViolation(ctx, node.updates)) addViolation(ctx, kind, table);
   }
 
+  // Pass 1: guaranteed facts of THIS scope (where/having/join ON),
+  // computed before any occurrence is judged, so a correlated raw
+  // fragment in the select list inherits the outer scope's facts
+  // regardless of node key order. Violations found while probing
+  // raw fragments here are discarded; pass 2 re-analyses every
+  // fragment with inheritance in place and records for real.
+  const savedViolations = ctx.violations;
+  ctx.violations = [];
   for (const [key, child] of Object.entries(node)) {
-    if (kind === 'InsertQueryNode' && key === 'columns') continue;
     if (key === 'where' || key === 'having') {
       facts = unionFacts(facts, predicateFacts(ctx, child));
-      const previous = ctx.inheritedFacts;
-      ctx.inheritedFacts = previous ? unionFacts(previous, facts) : facts;
-      collectOccurrences(ctx, child, occurrences);
-      ctx.inheritedFacts = previous;
-      continue;
-    }
-    if (key === 'joins' && Array.isArray(child)) {
+    } else if (key === 'joins' && Array.isArray(child)) {
       for (const join of child) {
         if (!isRecord(join)) continue;
         const joinOccurrences: Occurrence[] = [];
         collectOccurrences(ctx, join.table, joinOccurrences);
-        occurrences.push(...joinOccurrences);
         const onFacts = predicateFacts(ctx, join.on);
-        collectOccurrences(ctx, join.on, occurrences);
         const joinType = String(join.joinType ?? '');
         const joinedAliases = new Set(joinOccurrences.map((o) => o.alias));
         if (/inner|cross/i.test(joinType) || joinType === '') {
@@ -374,15 +398,58 @@ function analyzeNode(ctx: Ctx, node: unknown): void {
         }
         // Full join: ON scopes neither side.
       }
-      continue;
     }
-    collectOccurrences(ctx, child, occurrences);
   }
-
+  // An unqualified tenant_id in a single-tenant-table scope refers
+  // to that table; qualify it so correlated fragments inherit it.
+  const probeOccurrences: Occurrence[] = [];
+  const savedDerived = ctx.derivedAliases;
+  ctx.derivedAliases = new Set();
+  for (const [key, child] of Object.entries(node)) {
+    if (kind === 'InsertQueryNode' && key === 'columns') continue;
+    collectOccurrences(ctx, child, probeOccurrences);
+  }
+  ctx.derivedAliases = savedDerived;
+  ctx.violations = savedViolations;
+  const probeTenant = probeOccurrences.filter((o) => ctx.tenantTables.has(o.table));
+  if (facts.unqualified && probeTenant.length === 1) facts.qualified.add(probeTenant[0].alias);
   if (ctx.inheritedFacts) {
     facts = unionFacts(facts, { ...ctx.inheritedFacts, unqualified: facts.unqualified });
   }
+
+  // Pass 2: collect occurrences with this scope's facts inherited by
+  // nested structured subqueries and correlated raw fragments.
+  const previousInherited = ctx.inheritedFacts;
+  const previousDerived = ctx.derivedAliases;
+  ctx.inheritedFacts = facts;
+  ctx.derivedAliases = new Set();
+  for (const [key, child] of Object.entries(node)) {
+    if (kind === 'InsertQueryNode' && key === 'columns') continue;
+    collectOccurrences(ctx, child, occurrences);
+  }
+  for (const alias of ctx.derivedAliases) facts.qualified.add(alias);
+  ctx.inheritedFacts = previousInherited;
+  ctx.derivedAliases = previousDerived;
+
   evaluateOccurrences(ctx, kind, occurrences, facts, insertScopedAlias);
+
+  const tenantOccurrences = occurrences.filter((o) => ctx.tenantTables.has(o.table));
+  const qualified = closeFacts(facts);
+  const selections = Array.isArray(node.selections) ? node.selections : [];
+  const projectsTenantId = selections.some((selection) => {
+    const inner = isRecord(selection) ? selection.selection : undefined;
+    if (!isRecord(inner)) return false;
+    if (nodeKind(inner) === 'SelectAllNode') return true;
+    if (refTenantQualifier(inner) !== undefined) return true;
+    return nodeKind(inner) === 'AliasNode' && refTenantQualifier(inner.node) !== undefined;
+  });
+  return {
+    tenantOccurrences: tenantOccurrences.length,
+    allScoped: tenantOccurrences.every(
+      (o) => qualified.has(o.alias) || (facts.unqualified && tenantOccurrences.length <= 1),
+    ),
+    projectsTenantId,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -516,6 +583,8 @@ interface Frame {
   insertValuesOk: boolean | null;
   insertSelectChild: Frame | null;
   selectListHasTenantId: boolean;
+  selectStar: boolean;
+  derived: Array<{ alias: string; child: Frame }>;
   sawFrom: boolean;
   updateTenantViolation: boolean;
 }
@@ -533,12 +602,28 @@ function newFrame(parent: Frame | null, unionGroup?: number): Frame {
     insertValuesOk: null,
     insertSelectChild: null,
     selectListHasTenantId: false,
+    selectStar: false,
+    derived: [],
     sawFrom: false,
     updateTenantViolation: false,
   };
 }
 
-function frameGuaranteedFacts(frame: Frame): Facts {
+function frameAllTenantScoped(ctx: Ctx, frame: Frame, seen: Set<Frame>): boolean {
+  const tenantOccurrences = frame.occurrences.filter(
+    (o) => ctx.tenantTables.has(o.table) && o.table !== frame.insertTable,
+  );
+  if (tenantOccurrences.length === 0) return false;
+  const facts = frameGuaranteedFacts(ctx, frame, seen);
+  const qualified = closeFacts(facts);
+  return tenantOccurrences.every(
+    (o) =>
+      qualified.has(o.alias) ||
+      (facts.unqualified && (ctx.statementTenantOccurrences ?? tenantOccurrences.length) <= 1),
+  );
+}
+
+function frameGuaranteedFacts(ctx: Ctx, frame: Frame, seen: Set<Frame> = new Set()): Facts {
   const facts = emptyFacts();
   for (const fact of frame.facts) {
     const branches = frame.segmentBranches.get(fact.segment) ?? 1;
@@ -567,8 +652,21 @@ function frameGuaranteedFacts(frame: Frame): Facts {
     else if (fact.qualifier) facts.qualified.add(fact.qualifier);
     else facts.unqualified = true;
   }
+  const localTenant = frame.occurrences.filter((o) => ctx.tenantTables.has(o.table) && o.table !== frame.insertTable);
+  if (facts.unqualified && localTenant.length === 1 && (ctx.statementTenantOccurrences ?? 1) <= 1)
+    facts.qualified.add(localTenant[0].alias);
+  // Derived tables (CTE / FROM subquery) that are fully scoped and
+  // project tenant_id are scoped aliases in this frame.
+  if (!seen.has(frame)) {
+    seen.add(frame);
+    for (const { alias, child } of frame.derived) {
+      if ((child.selectListHasTenantId || child.selectStar) && frameAllTenantScoped(ctx, child, new Set(seen))) {
+        facts.qualified.add(alias);
+      }
+    }
+  }
   if (frame.parent) {
-    const inherited = frameGuaranteedFacts(frame.parent);
+    const inherited = frameGuaranteedFacts(ctx, frame.parent, seen);
     // Inherited unqualified facts belong to the parent scope only.
     return unionFacts(facts, { ...inherited, unqualified: facts.unqualified });
   }
@@ -576,14 +674,14 @@ function frameGuaranteedFacts(frame: Frame): Facts {
 }
 
 function evaluateFrame(ctx: Ctx, frame: Frame, statementTenantOccurrences: number): void {
-  const facts = frameGuaranteedFacts(frame);
+  const facts = frameGuaranteedFacts(ctx, frame);
   let insertScopedAlias: string | null = null;
   if (frame.insertTable) {
     if (frame.insertValuesOk) insertScopedAlias = frame.insertTable;
     else if (
       frame.insertColumns.includes('tenant_id') &&
       frame.insertSelectChild &&
-      frame.insertSelectChild.selectListHasTenantId
+      (frame.insertSelectChild.selectListHasTenantId || frame.insertSelectChild.selectStar)
     ) {
       insertScopedAlias = frame.insertTable;
     }
@@ -604,7 +702,7 @@ function analyzeRawSql(ctx: Ctx, raw: RawText): { facts: Facts; hasOccurrences: 
       return ` __lit${literals.length - 1}__ `;
     })
     .replace(/"([^"]+)"/g, '$1');
-  const tokens = stripped.toLowerCase().match(/[a-z_][a-z0-9_$]*|<>|!=|<=|>=|[(),.;=<>]|\?/g) ?? [];
+  const tokens = stripped.toLowerCase().match(/[a-z_][a-z0-9_$]*|<>|!=|<=|>=|[(),.;=<>*]|\?/g) ?? [];
 
   const valueOfToken = (token: string | undefined): { known: boolean; value: unknown } => {
     if (!token) return { known: false, value: undefined };
@@ -616,8 +714,22 @@ function analyzeRawSql(ctx: Ctx, raw: RawText): { facts: Facts; hasOccurrences: 
   };
 
   const root = newFrame(null);
+  // Correlated fragment inside a structured query: seed the outer
+  // scope's guaranteed facts so x.tenant_id = outer.tenant_id scopes
+  // x exactly when outer is guaranteed to be the session tenant.
+  if (ctx.inheritedFacts) {
+    root.segmentBranches.set(-1, 1);
+    for (const qualifier of ctx.inheritedFacts.qualified) {
+      root.facts.push({ segment: -1, branch: 0, qualifier });
+    }
+    for (const equiv of ctx.inheritedFacts.equiv) {
+      root.facts.push({ segment: -1, branch: 0, qualifier: equiv[0], equiv });
+    }
+  }
   const frames: Frame[] = [root];
-  const stack: Array<{ frame: Frame; depth: number }> = [{ frame: root, depth: 0 }];
+  const stack: Array<{ frame: Frame; depth: number; derivedParent?: Frame | null; caseDepth?: number }> = [
+    { frame: root, depth: 0 },
+  ];
   let depth = 0;
   let segment = 0;
   let predicate: { frame: Frame; depth: number; segment: number; branch: number } | null = null;
@@ -677,7 +789,14 @@ function analyzeRawSql(ctx: Ctx, raw: RawText): { facts: Facts; hasOccurrences: 
         if (currentFrame().insertTable && !currentFrame().insertSelectChild) {
           currentFrame().insertSelectChild = child;
         }
-        stack.push({ frame: child, depth });
+        // CTE: name AS (SELECT ...) — the name is a derived alias in
+        // the enclosing frame. FROM/JOIN (SELECT ...) alias follows
+        // the closing paren and is captured on pop.
+        if (prev === 'as' && tokens[i - 2] && /^[a-z_]/.test(tokens[i - 2])) {
+          currentFrame().derived.push({ alias: tokens[i - 2], child });
+        }
+        stack.push({ frame: child, depth, derivedParent: expectTable ? currentFrame() : null, caseDepth });
+        caseDepth = 0;
         predicate = null;
         expectTable = false;
       } else if (expectTable) {
@@ -687,7 +806,18 @@ function analyzeRawSql(ctx: Ctx, raw: RawText): { facts: Facts; hasOccurrences: 
     }
     if (token === ')') {
       if (stack.length > 1 && stack[stack.length - 1].depth === depth) {
-        stack.pop();
+        const popped = stack.pop();
+        caseDepth = popped?.caseDepth ?? 0;
+        if (popped?.derivedParent) {
+          const after = tokens[i + 1];
+          const alias =
+            after === 'as' && tokens[i + 2] && !RAW_KEYWORDS.has(tokens[i + 2])
+              ? tokens[i + 2]
+              : after && /^[a-z_]/.test(after) && !RAW_KEYWORDS.has(after)
+                ? after
+                : null;
+          if (alias) popped.derivedParent.derived.push({ alias, child: popped.frame });
+        }
         predicate = null;
       }
       depth = Math.max(0, depth - 1);
@@ -708,7 +838,12 @@ function analyzeRawSql(ctx: Ctx, raw: RawText): { facts: Facts; hasOccurrences: 
       const finished = currentFrame();
       const sibling = newFrame(finished.parent, finished.unionGroup);
       frames.push(sibling);
-      stack[stack.length - 1] = { frame: sibling, depth: stack[stack.length - 1].depth };
+      stack[stack.length - 1] = {
+        frame: sibling,
+        depth: stack[stack.length - 1].depth,
+        caseDepth: stack[stack.length - 1].caseDepth,
+      };
+      caseDepth = 0;
       predicate = null;
       fromDepth = null;
       expectTable = false;
@@ -718,6 +853,7 @@ function analyzeRawSql(ctx: Ctx, raw: RawText): { facts: Facts; hasOccurrences: 
       if (fromDepth !== null && depth === fromDepth && !predicate) expectTable = true;
       continue;
     }
+    if (token === '*' && !currentFrame().sawFrom && !predicate) currentFrame().selectStar = true;
     if (token === 'case') caseDepth += 1;
     if (token === 'end' && caseDepth > 0) caseDepth -= 1;
 
@@ -726,7 +862,8 @@ function analyzeRawSql(ctx: Ctx, raw: RawText): { facts: Facts; hasOccurrences: 
       const child = newFrame(currentFrame());
       frames.push(child);
       currentFrame().insertSelectChild = child;
-      stack.push({ frame: child, depth: depth + 1 });
+      stack.push({ frame: child, depth: depth + 1, caseDepth });
+      caseDepth = 0;
       // Fall through so the select list is scanned in the child.
     }
 
@@ -929,9 +1066,14 @@ function analyzeRawSql(ctx: Ctx, raw: RawText): { facts: Facts; hasOccurrences: 
           sum + f.occurrences.filter((o) => ctx.tenantTables.has(o.table) && o.table !== f.insertTable).length,
         0,
       );
+    ctx.statementTenantOccurrences = statementTenantOccurrences;
     evaluateFrame(ctx, frame, statementTenantOccurrences);
   }
-  return { facts: frameGuaranteedFacts(root), hasOccurrences };
+  ctx.statementTenantOccurrences = frames.reduce(
+    (sum, f) => sum + f.occurrences.filter((o) => ctx.tenantTables.has(o.table) && o.table !== f.insertTable).length,
+    0,
+  );
+  return { facts: frameGuaranteedFacts(ctx, root), hasOccurrences };
 }
 
 export function findTenantGuardViolationsIn(

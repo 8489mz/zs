@@ -27,10 +27,12 @@ export class BootstrapAdminService implements OnApplicationBootstrap {
         .trim()
         .toUpperCase();
       const platformTenantIds = getPlatformTenantIds(appMode, platformTenantId);
-      const result = await sql`
+      const result = await runWithoutTenantScope('bootstrap:sanitize-super-admin-roles', () =>
+        sql`
         UPDATE users SET role = 'admin'
         WHERE role = 'super_admin' AND LOWER(TRIM(tenant_id)) NOT IN (${sql.join(platformTenantIds)});
-      `.execute(this.db);
+      `.execute(this.db),
+      );
 
       const numUpdated = Number((result as any)?.numUpdatedRows || 0);
       if (numUpdated > 0) {

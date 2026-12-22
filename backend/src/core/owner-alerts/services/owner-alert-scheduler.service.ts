@@ -3,6 +3,7 @@ import { isCloudOnlySchedulerEligible } from '../../../config/scheduler-eligibil
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
+import { runWithoutTenantScope } from '../../tenant/tenant-scope.storage';
 import { isCloudSaasOwnerAlertsRuntime, type OwnerAlertEventType } from '../../../common/utils/owner-alert.port';
 import { tenantDayStartInstant } from '../../../common/utils/tenant-timezone.util';
 import {
@@ -163,6 +164,12 @@ export class OwnerAlertSchedulerService implements OnModuleInit, OnModuleDestroy
   }
 
   private async fetchCandidateTenants(limit: number): Promise<Array<{ tenant_id: string; account_id: string }>> {
+    // All-tenant scheduler sweep: candidate discovery is cross-tenant;
+    // per-tenant work after this fetch is tenant_id-bound.
+    return runWithoutTenantScope('cron:owner-alerts:candidate-tenants', () => this.fetchCandidateTenantsInner(limit));
+  }
+
+  private async fetchCandidateTenantsInner(limit: number): Promise<Array<{ tenant_id: string; account_id: string }>> {
     const baseFilter = sql`
       enabled = TRUE AND (
         daily_digest_enabled OR morning_brief_enabled OR weekly_pulse_enabled

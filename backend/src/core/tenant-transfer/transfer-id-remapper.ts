@@ -1,5 +1,6 @@
 import * as crypto from 'node:crypto';
 import { sql, type Kysely } from 'kysely';
+import { runWithoutTenantScope } from '../tenant/tenant-scope.storage';
 import { TenantPackageError, type PackageChunk } from './transfer-package-codec';
 import { IMPORT_BLOCKED_SETTING_KEYS, type ForeignKeyRow, type TableSpec } from './transfer-schema';
 import {
@@ -192,20 +193,25 @@ export async function buildRemapContext(
   // Check regenerable global tokens against other tenants
   const takenPortalTokens = new Set<string>();
   if (incomingPortalTokens.size > 0 && specs.has('customers')) {
-    const res = await sql<{ token: string }>`
+    // Global-token collision check across other tenants (transfer import).
+    const res = await runWithoutTenantScope('tenant-transfer:global-token-collision-check', () =>
+      sql<{ token: string }>`
       select portal_token as token from customers
       where portal_token = any(${[...incomingPortalTokens]}::text[])
         and customers.tenant_id <> ${params.targetTenantId}
-    `.execute(trx);
+    `.execute(trx),
+    );
     for (const r of res.rows) takenPortalTokens.add(r.token);
   }
   const takenQuoteTokens = new Set<string>();
   if (incomingQuoteTokens.size > 0 && specs.has('maritime_rfqs')) {
-    const res = await sql<{ token: string }>`
+    const res = await runWithoutTenantScope('tenant-transfer:global-token-collision-check', () =>
+      sql<{ token: string }>`
       select public_quote_token as token from maritime_rfqs
       where public_quote_token = any(${[...incomingQuoteTokens]}::text[])
         and maritime_rfqs.tenant_id <> ${params.targetTenantId}
-    `.execute(trx);
+    `.execute(trx),
+    );
     for (const r of res.rows) takenQuoteTokens.add(r.token);
   }
 

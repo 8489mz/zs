@@ -1,4 +1,5 @@
 import { sql, type Kysely } from 'kysely';
+import { runWithoutTenantScope } from '../tenant/tenant-scope.storage';
 import { getPlatformTenantIds } from '../auth/utils/tenant-boundary';
 import type { AccountingIntegrityReportSummary } from '../../common/utils/accounting-integrity.port';
 import { TenantPackageError } from './transfer-package-codec';
@@ -110,12 +111,20 @@ export async function reconcilePlatformBillingActorRefs(
   if (!exists.rows[0]?.ok) return;
 
   const platformTenantIds = new Set(getPlatformTenantIds());
-  const rows = await sql<{ id: number; created_by: number | null; owner_tenant: string | null }>`
+  // Platform billing actors live in the platform tenant, so resolving
+  // created_by ownership is legitimately cross-tenant (transfer import).
+  const rows = await runWithoutTenantScope('tenant-transfer:platform-billing-actor-resolve', () =>
+    sql<{
+      id: number;
+      created_by: number | null;
+      owner_tenant: string | null;
+    }>`
     select p.id, p.created_by, u.tenant_id as owner_tenant
     from tenant_subscription_payments p
     left join users u on u.id = p.created_by
     where p.tenant_id = ${tenantId} and p.created_by is not null
-  `.execute(trx);
+  `.execute(trx),
+  );
 
   for (const row of rows.rows) {
     if (row.owner_tenant && platformTenantIds.has(row.owner_tenant.toLowerCase())) continue;

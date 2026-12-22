@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException, BadRequestException, Optional, L
 import { Kysely, sql, type Transaction } from 'kysely';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { getTenantTimezone, todayTenantDate } from '../../common/utils/tenant-timezone.util';
@@ -181,12 +182,15 @@ export class StorefrontService {
     }
 
     if (!tenant) {
-      const slugSetting = await this.db
-        .selectFrom('settings')
-        .select('tenant_id')
-        .where('key', '=', 'storefront_slug')
-        .where(sql<boolean>`LOWER(TRIM(BOTH '"' FROM value)) = ${cleanSlug}`)
-        .executeTakeFirst();
+      // Public slug resolution: the slug identifies the tenant.
+      const slugSetting = await runWithoutTenantScope('public:storefront-slug-resolve', () =>
+        this.db
+          .selectFrom('settings')
+          .select('tenant_id')
+          .where('key', '=', 'storefront_slug')
+          .where(sql<boolean>`LOWER(TRIM(BOTH '"' FROM value)) = ${cleanSlug}`)
+          .executeTakeFirst(),
+      );
 
       if (slugSetting) {
         tenant = await this.db
