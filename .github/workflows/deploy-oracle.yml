@@ -62,6 +62,14 @@ jobs:
       # failure/cancellation, an empty ci-full success, a missing run, or
       # an API error that persists to the deadline refuses the
       # deployment. Nothing deploys on unproven CI.
+      # Fail-closed over ALL sibling runs (2026-12-22): one green run is
+      # NOT proof while another exact-SHA/main/push-or-dispatch run of
+      # the same workflow is still pending (wait) or concluded
+      # non-success — failure, cancelled, timed out (refuse). Success
+      # requires at least one success AND no pending AND no non-success
+      # sibling. A failed run is cleared only by re-running that same
+      # run to success (its conclusion flips) or by a new commit; a
+      # separate green dispatch beside a failed run never deploys.
       - name: Verify ci-fast, ci-full and Documentation integrity succeeded on the exact SHA
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,16 +82,21 @@ jobs:
           fi
           # Prints success|pending|failed|missing|error for one workflow's
           # runs JSON on stdin (exact SHA, main, push/dispatch only).
+          # Fail-closed over every sibling run: any pending sibling waits
+          # (pending wins over failed, because re-running the failed run
+          # flips it back to pending and can still clear it); otherwise
+          # any completed non-success sibling refuses; success only when
+          # at least one run exists and every sibling succeeded.
           state_from_json() {
             local input
             input=$(cat)
             if [ -z "$input" ]; then echo error; return; fi
             printf '%s' "$input" | jq -r --arg sha "$DEPLOY_SHA" '
               [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and (.event == "workflow_dispatch" or .event == "push"))] as $runs
-              | if any($runs[]; .conclusion == "success") then "success"
+              | if ($runs | length) == 0 then "missing"
                 elif any($runs[]; .status != "completed") then "pending"
-                elif ($runs | length) > 0 then "failed"
-                else "missing" end' 2>/dev/null || echo error
+                elif any($runs[]; .conclusion != "success") then "failed"
+                else "success" end' 2>/dev/null || echo error
           }
           workflow_state() {
             local json
@@ -101,32 +114,31 @@ jobs:
               if any(.jobs[]?; (.name == "backend" or .name == "frontend") and .conclusion == "success")
               then "success" else "empty" end' 2>/dev/null || echo error
           }
-          # ci-full state with the substantive rule folded in: a successful
-          # exact-SHA run counts only if one of its backend/frontend
-          # summary jobs succeeded. Successful-but-empty runs with nothing
-          # pending report "empty" (terminal refusal below); an empty
-          # success beside a still-pending run reports "pending", because
-          # that run may yet prove a side. Any API failure is "error",
-          # which the loop waits out to the deadline, then refuses.
+          # ci-full state with the substantive rule folded in, on top of
+          # the same fail-closed sibling classification: a pending
+          # sibling waits and a completed non-success sibling refuses
+          # BEFORE any substantive success is even looked at, so a green
+          # run beside a pending/failed sibling never deploys. Only when
+          # every sibling succeeded does the substantive rule decide:
+          # success if one run's backend/frontend summary job succeeded,
+          # "empty" (terminal refusal below) if every success was a
+          # docs-only empty success. Any API failure is "error", which
+          # the loop waits out to the deadline, then refuses.
           ci_full_state() {
-            local json ids pending id jobs state
+            local json base ids id jobs state
             json=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci-full.yml/runs?head_sha=$DEPLOY_SHA&per_page=100" 2>/dev/null) || { echo error; return; }
             if [ -z "$json" ]; then echo error; return; fi
+            base=$(printf '%s' "$json" | state_from_json)
+            if [ "$base" != "success" ]; then echo "$base"; return; fi
             ids=$(printf '%s' "$json" | jq -r --arg sha "$DEPLOY_SHA" '
               [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and (.event == "workflow_dispatch" or .event == "push") and .conclusion == "success")] | .[].id' 2>/dev/null) || { echo error; return; }
-            pending=$(printf '%s' "$json" | jq -r --arg sha "$DEPLOY_SHA" '
-              [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and (.event == "workflow_dispatch" or .event == "push") and .status != "completed")] | length' 2>/dev/null) || { echo error; return; }
             for id in $ids; do
               jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" 2>/dev/null) || { echo error; return; }
               state=$(printf '%s' "$jobs" | substantive_from_jobs_json)
               if [ "$state" = "success" ]; then echo success; return; fi
               if [ "$state" = "error" ]; then echo error; return; fi
             done
-            if [ -n "$ids" ]; then
-              if [ "${pending:-0}" -gt 0 ]; then echo pending; else echo empty; fi
-              return
-            fi
-            printf '%s' "$json" | state_from_json
+            echo empty
           }
           deadline=$(( $(date +%s) + 720 ))
           while :; do

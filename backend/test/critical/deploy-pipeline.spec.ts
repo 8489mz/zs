@@ -723,6 +723,161 @@ function testMainNeverCancelledAndNoEmptyDeploy(): void {
   assert.deepEqual(cases.docsOnly, { backend: false, frontend: false }, 'docs-only must force neither side');
 }
 
+// Deploy-gate fail-closed siblings (2026-12-22, owner order): one green
+// run must never deploy while another exact-SHA/main/push-or-dispatch run
+// of the same required workflow is still pending or concluded
+// non-success. Before this, state_from_json returned "success" if ANY
+// sibling succeeded, and ci_full_state returned a substantive success
+// beside a pending/failed sibling, so a re-run/dispatch race could
+// deploy a SHA whose other proof was red or unfinished. Drives the
+// gate's own functions extracted verbatim from deploy-oracle.yml, with
+// the gh CLI stubbed for ci_full_state.
+function testDeployGateFailClosedSiblings(): void {
+  const stateFn = workflow.match(/state_from_json\(\) \{[\s\S]*?\n {10}\}/);
+  const substantiveFn = workflow.match(/substantive_from_jobs_json\(\) \{[\s\S]*?\n {10}\}/);
+  const ciFullFn = workflow.match(/ci_full_state\(\) \{[\s\S]*?\n {10}\}/);
+  assert.ok(stateFn, 'deploy-oracle.yml must define state_from_json');
+  assert.ok(substantiveFn, 'deploy-oracle.yml must define substantive_from_jobs_json');
+  assert.ok(ciFullFn, 'deploy-oracle.yml must define ci_full_state');
+  assert.ok(
+    !/any\(\$runs\[\]; \.conclusion == "success"\) then "success"/.test(workflow),
+    'the deploy gate must not classify a workflow successful because any single sibling succeeded',
+  );
+  assert.ok(
+    /concluded without success on \$DEPLOY_SHA; refusing deployment/.test(workflow),
+    'a failed sibling state must refuse deployment in the gate loop',
+  );
+  assert.ok(
+    /Timed out waiting for ci-fast\/ci-full\/Documentation success/.test(workflow),
+    'pending/missing/error states must refuse at the deadline, never deploy',
+  );
+
+  const sha = 'a'.repeat(40);
+  const run = (status: string, conclusion: string | null, extra?: Record<string, string>) => ({
+    id: 1,
+    status,
+    conclusion,
+    event: 'push',
+    head_branch: 'main',
+    head_sha: sha,
+    ...extra,
+  });
+  const ok = () => run('completed', 'success');
+  const classifyRaw = (input: string): string => {
+    const result = spawnSync('bash', ['-c', stateFn[0] + '\nstate_from_json'], {
+      input,
+      encoding: 'utf8',
+      timeout: 30000,
+      env: { ...process.env, DEPLOY_SHA: sha },
+    });
+    assert.equal(result.status, 0, `state_from_json must exit 0: ${result.stderr}`);
+    return result.stdout.trim();
+  };
+  const classify = (runs: Array<ReturnType<typeof run>>): string =>
+    classifyRaw(JSON.stringify({ workflow_runs: runs }));
+
+  assert.equal(classify([ok()]), 'success', 'a single successful run is success');
+  assert.equal(
+    classify([ok(), run('completed', 'success', { event: 'workflow_dispatch' })]),
+    'success',
+    'push and dispatch successes together are success',
+  );
+  assert.equal(classify([ok(), run('in_progress', null)]), 'pending', 'success beside a running sibling must wait');
+  assert.equal(classify([ok(), run('queued', null)]), 'pending', 'success beside a queued sibling must wait');
+  assert.equal(classify([ok(), run('completed', 'failure')]), 'failed', 'success beside a failed sibling must refuse');
+  assert.equal(
+    classify([ok(), run('completed', 'cancelled')]),
+    'failed',
+    'success beside a cancelled sibling must refuse',
+  );
+  assert.equal(
+    classify([ok(), run('completed', 'timed_out')]),
+    'failed',
+    'success beside any completed non-success sibling must refuse',
+  );
+  assert.equal(
+    classify([run('completed', 'failure'), run('in_progress', null)]),
+    'pending',
+    'pending wins over failed: re-running the failed run flips it to pending and can still clear it',
+  );
+  assert.equal(classify([run('completed', 'failure')]), 'failed', 'a lone failed run is failed');
+  assert.equal(classify([]), 'missing', 'no runs is missing, never success');
+  assert.equal(classifyRaw(''), 'error', 'empty API output is error, never success');
+  assert.equal(classifyRaw('not json'), 'error', 'unparseable API output is error, never success');
+  // Scope stays exact-SHA/main/push-or-dispatch: foreign siblings do not block.
+  assert.equal(
+    classify([ok(), run('completed', 'failure', { head_sha: 'b'.repeat(40) })]),
+    'success',
+    'a failed run for another SHA must not block this SHA',
+  );
+  assert.equal(
+    classify([ok(), run('completed', 'failure', { head_branch: 'feature' })]),
+    'success',
+    'a failed run on another branch must not block main',
+  );
+  assert.equal(
+    classify([ok(), run('completed', 'failure', { event: 'pull_request' })]),
+    'success',
+    'a failed pull-request run must not block the main push proof',
+  );
+
+  const substantiveJobs = {
+    jobs: [
+      { name: 'backend', conclusion: 'success' },
+      { name: 'frontend', conclusion: 'skipped' },
+    ],
+  };
+  const emptyJobs = {
+    jobs: [
+      { name: 'backend', conclusion: 'skipped' },
+      { name: 'frontend', conclusion: 'skipped' },
+    ],
+  };
+  const classifyCiFull = (runs: Array<ReturnType<typeof run>>, jobs: typeof substantiveJobs): string => {
+    const ghStub =
+      'gh() { case "$2" in *"/jobs"*) printf \'%s\' "$JOBS_JSON" ;; *) printf \'%s\' "$RUNS_JSON" ;; esac; }';
+    const script = [stateFn[0], substantiveFn[0], ciFullFn[0], ghStub, 'ci_full_state'].join('\n');
+    const result = spawnSync('bash', ['-c', script], {
+      encoding: 'utf8',
+      timeout: 30000,
+      env: {
+        ...process.env,
+        DEPLOY_SHA: sha,
+        GITHUB_REPOSITORY: 'owner/repo',
+        RUNS_JSON: JSON.stringify({ workflow_runs: runs }),
+        JOBS_JSON: JSON.stringify(jobs),
+      },
+    });
+    assert.equal(result.status, 0, `ci_full_state must exit 0: ${result.stderr}`);
+    return result.stdout.trim();
+  };
+
+  assert.equal(classifyCiFull([ok()], substantiveJobs), 'success', 'a substantive ci-full success deploys');
+  assert.equal(classifyCiFull([ok()], emptyJobs), 'empty', 'an empty ci-full success still refuses');
+  assert.equal(
+    classifyCiFull([ok(), run('completed', 'failure')], substantiveJobs),
+    'failed',
+    'a substantive success beside a failed sibling must refuse',
+  );
+  assert.equal(
+    classifyCiFull([ok(), run('completed', 'cancelled')], substantiveJobs),
+    'failed',
+    'a substantive success beside a cancelled sibling must refuse',
+  );
+  assert.equal(
+    classifyCiFull([ok(), run('in_progress', null)], substantiveJobs),
+    'pending',
+    'a substantive success beside a running sibling must wait',
+  );
+  assert.equal(
+    classifyCiFull([ok(), run('in_progress', null)], emptyJobs),
+    'pending',
+    'an empty success beside a running sibling still waits for that run to prove a side',
+  );
+  assert.equal(classifyCiFull([run('completed', 'failure')], substantiveJobs), 'failed', 'a failed ci-full refuses');
+  assert.equal(classifyCiFull([], substantiveJobs), 'missing', 'no ci-full run is missing, never success');
+}
+
 // Deploy #617: pre-swap failures must name their stage, and env files must
 // be parsed the way the app parses them. The remote script died silently
 // under set -e (old build still serving, log naming no cause): sourcing
@@ -930,6 +1085,7 @@ function run(): void {
   testAutoDeploy();
   testBackupAndWatchAlertHardening();
   testMainNeverCancelledAndNoEmptyDeploy();
+  testDeployGateFailClosedSiblings();
   testDeployStageDiagnosticsAndEnvParsing();
   testPartialDbRolesAutoProvisionMigrator();
   console.log('deploy-pipeline.spec: all deploy and backup invariants hold (DEPLOY-1..DEPLOY-13 + Core Pack 1 Axis 4)');
