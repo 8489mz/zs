@@ -66,7 +66,8 @@ async function testSupplierAllocationAndSchedules(): Promise<void> {
       CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
       INSERT INTO settings VALUES ('t1','currency','"EGP"');
       CREATE TABLE purchases (id bigint PRIMARY KEY, tenant_id text, account_id text, supplier_id bigint, doc_no text,
-        total numeric, paid_amount numeric, payment_type text, status text, created_at timestamptz DEFAULT NOW());
+        total numeric, paid_amount numeric, payment_type text, status text, created_at timestamptz DEFAULT NOW(),
+        updated_at timestamptz DEFAULT NOW());
       CREATE TABLE payment_allocations (id bigserial PRIMARY KEY, tenant_id text, account_id text, partner_type text,
         partner_id bigint, payment_type text, payment_id bigint, invoice_type text, invoice_id bigint,
         allocated_amount numeric, allocation_date date, notes text, created_by bigint);
@@ -91,7 +92,10 @@ async function testSupplierAllocationAndSchedules(): Promise<void> {
       INSERT INTO suppliers VALUES (7,'t1','Supplier',800);
     `);
     const paidOf = async (id: number) =>
-      num((await pg.query(`SELECT paid_amount FROM purchases WHERE id=$1`, [id])).rows[0].paid_amount);
+      num(
+        (await pg.query<{ paid_amount: string }>(`SELECT paid_amount FROM purchases WHERE id=$1`, [id])).rows[0]
+          .paid_amount,
+      );
 
     // P3a: automatic allocation skips the cash purchase entirely.
     const alloc = await db.transaction().execute((trx) =>
@@ -375,9 +379,11 @@ async function testMaritimeSettleAndCeiling(): Promise<void> {
     const settled = await svc.settleJobFromCustomerBalance(auth, '1', { amount: 100 });
     assert.equal(settled.settledAmount, 100);
     assert.equal(settled.customerAvailableCreditAfter, 200);
-    const job1 = await pg.query(`SELECT client_paid_total FROM maritime_jobs WHERE id='1'`);
+    const job1 = await pg.query<{ client_paid_total: string }>(
+      `SELECT client_paid_total FROM maritime_jobs WHERE id='1'`,
+    );
     assert.equal(num(job1.rows[0].client_paid_total), 100);
-    const allocations = await pg.query(`SELECT count(*)::int AS n FROM maritime_credit_allocations`);
+    const allocations = await pg.query<{ n: number }>(`SELECT count(*)::int AS n FROM maritime_credit_allocations`);
     assert.equal(allocations.rows[0].n, 2, 'allocation audit row still written');
     await assert.rejects(svc.settleJobFromCustomerBalance(auth, '2', { amount: 151 }), /يتجاوز المتبقي على الشحنة/);
 
@@ -492,8 +498,10 @@ async function testManufacturingTrackedBatch(): Promise<void> {
     );
     // No explicit batch signal and no ledger: nothing is invented.
     await produce({ productId: 11 });
-    rows = await pg.query(`SELECT count(*)::int AS n FROM inventory_batches WHERE product_id=11`);
-    assert.equal(rows.rows[0].n, 0);
+    const noLedger = await pg.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM inventory_batches WHERE product_id=11`,
+    );
+    assert.equal(noLedger.rows[0].n, 0);
 
     // Pharmacy ledger: expiry always required, never a silent merge.
     await pg.exec(`
@@ -533,7 +541,8 @@ async function testEtaAtomicClaim(): Promise<void> {
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, doc_no text, eta_status text, eta_uuid text,
         eta_submission_id text, status text, cancelled_at timestamptz, updated_at timestamptz DEFAULT NOW());
       INSERT INTO sales (id,tenant_id,doc_no,eta_status,status) VALUES
-        (7,'t1','INV-7','pending','posted'),(8,'t1','INV-8','failed','posted');
+        (7,'t1','INV-7','pending','posted'),(8,'t1','INV-8','failed','posted'),
+        (9,'t1','INV-9','approved','posted');
     `);
     const serialized: number[] = [];
     let serializeFails = false;
@@ -564,7 +573,12 @@ async function testEtaAtomicClaim(): Promise<void> {
       };
     }) as unknown as typeof fetch;
     const statusOf = async (id: number) =>
-      (await pg.query(`SELECT eta_status, eta_uuid FROM sales WHERE id=$1`, [id])).rows[0];
+      (
+        await pg.query<{ eta_status: string; eta_uuid: string | null }>(
+          `SELECT eta_status, eta_uuid FROM sales WHERE id=$1`,
+          [id],
+        )
+      ).rows[0];
 
     // Dedup + sort; accepted submits, unmentioned restores its prior.
     payload = {
@@ -610,6 +624,16 @@ async function testEtaAtomicClaim(): Promise<void> {
       'pending',
       'reclaimed stale claim restores to pending, not submitting',
     );
+
+    // Approved is final: never claimed by a resubmit, and a status
+    // poll reporting invalid never flips it to failed.
+    await pg.exec(`UPDATE sales SET eta_uuid='uuid-9' WHERE id=9`);
+    await assert.rejects(svc.submitInvoices('t1', ['9']), /مرسلة\/معتمدة بالفعل/);
+    assert.equal((await statusOf(9)).eta_status, 'approved', 'approved invoice is never claimed');
+    payload = { documentSummary: [{ uuid: 'uuid-9', status: 'invalid' }] };
+    fetchMode = 'ok';
+    await svc.checkSubmissionStatus('t1', 'SUB-9');
+    assert.equal((await statusOf(9)).eta_status, 'approved', 'approved never flipped to failed by a poll');
   } finally {
     globalThis.fetch = realFetch;
     await db.destroy();
@@ -669,7 +693,12 @@ async function testZatcaAtomicClaim(): Promise<void> {
       };
     }) as unknown as typeof fetch;
     const statusOf = async (id: number) =>
-      (await pg.query(`SELECT zatca_status, zatca_cleared_xml FROM sales WHERE id=$1`, [id])).rows[0];
+      (
+        await pg.query<{ zatca_status: string | null; zatca_cleared_xml: string | null }>(
+          `SELECT zatca_status, zatca_cleared_xml FROM sales WHERE id=$1`,
+          [id],
+        )
+      ).rows[0];
 
     // Network failure restores the saved prior ('generated'), never clears.
     const failed = await svc.submitInvoice('t1', 1);

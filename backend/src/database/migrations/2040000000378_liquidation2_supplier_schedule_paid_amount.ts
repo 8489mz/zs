@@ -1,4 +1,5 @@
 import { Kysely, sql } from 'kysely';
+import { roundMoney } from '../../modules/accounting/engines/money-minor-units.engine';
 
 /**
  * 0378 — Liquidation 2 [P3b]: purchases.paid_amount becomes the
@@ -79,8 +80,8 @@ export async function up(db: Kysely<any>): Promise<void> {
   const mismatches: string[] = [];
   for (const row of before) {
     const next = afterByTenant.get(row.tenant_id);
-    const expectedSum = Math.round((Number(row.paid_sum) + Number(row.expected_delta)) * 1000) / 1000;
-    if (!next || next.row_count !== row.row_count || Math.round(Number(next.paid_sum) * 1000) / 1000 !== expectedSum) {
+    const expectedSum = roundMoney(Number(row.paid_sum) + Number(row.expected_delta), 3);
+    if (!next || next.row_count !== row.row_count || roundMoney(Number(next.paid_sum), 3) !== expectedSum) {
       mismatches.push(row.tenant_id);
     }
     afterByTenant.delete(row.tenant_id);

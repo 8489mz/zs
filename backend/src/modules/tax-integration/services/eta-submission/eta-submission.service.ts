@@ -48,6 +48,7 @@ export class EtaSubmissionService {
     opts: {
       executor?: Kysely<Database>;
       onlySubmitting?: boolean;
+      notInStatuses?: string[];
       fromStatus?: string | null;
       etaUuid?: string;
       etaUuidNull?: boolean;
@@ -56,6 +57,9 @@ export class EtaSubmissionService {
     let query = (opts.executor ?? this.db).updateTable('sales').set(set).where('tenant_id', '=', tenantId);
     if (saleId != null) query = query.where('id', '=', saleId);
     if (opts.onlySubmitting) query = query.where('eta_status', '=', 'submitting');
+    // Defence in depth beside the claim CAS: a final ETA status is
+    // never flipped by a duplicate attempt, a restore, or a poll.
+    if (opts.notInStatuses?.length) query = query.where('eta_status', 'not in', opts.notInStatuses);
     if (opts.fromStatus !== undefined) {
       query =
         opts.fromStatus == null
@@ -164,7 +168,12 @@ export class EtaSubmissionService {
     });
     const restoreClaimed = async (rows: ClaimedInvoice[]): Promise<void> => {
       for (const row of rows) {
-        await this.updateEtaSale(tenantId, row.id, { eta_status: row.priorStatus as string }, { onlySubmitting: true });
+        await this.updateEtaSale(
+          tenantId,
+          row.id,
+          { eta_status: row.priorStatus as string },
+          { onlySubmitting: true, notInStatuses: ['valid', 'submitted', 'approved'] },
+        );
       }
     };
 
@@ -249,7 +258,7 @@ export class EtaSubmissionService {
           eta_uuid: acc.uuid || null,
           eta_submission_id: submissionId,
         },
-        { onlySubmitting: true, etaUuidNull: true },
+        { onlySubmitting: true, etaUuidNull: true, notInStatuses: ['valid', 'submitted', 'approved'] },
       );
     }
 
@@ -261,7 +270,9 @@ export class EtaSubmissionService {
         tenantId,
         row.id,
         { eta_status: 'failed', eta_submission_id: submissionId },
-        { onlySubmitting: true },
+        // A duplicate attempt never flips an approved/submitted
+        // invoice to failed.
+        { onlySubmitting: true, notInStatuses: ['valid', 'submitted', 'approved'] },
       );
     }
 
@@ -320,7 +331,12 @@ export class EtaSubmissionService {
               : doc.status.toLowerCase() === 'invalid'
                 ? 'failed'
                 : 'submitted';
-          await this.updateEtaSale(tenantId, null, { eta_status: mappedStatus }, { etaUuid: doc.uuid });
+          await this.updateEtaSale(
+            tenantId,
+            null,
+            { eta_status: mappedStatus },
+            { etaUuid: doc.uuid, notInStatuses: ['valid', 'approved'] },
+          );
         }
       }
 

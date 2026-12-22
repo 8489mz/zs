@@ -345,7 +345,7 @@ const BASELINE: Record<string, number> = {
   'src/modules/purchases/services/goods-receipt-three-way-match.service.ts:unscoped': 2,
   'src/modules/purchases/services/purchase-landed-costs.service.ts:unscoped': 8,
   'src/modules/purchases/services/purchases-query.service.ts:unscoped': 4,
-  'src/modules/purchases/services/supplier-payment-schedules.service.ts:unscoped': 20,
+  'src/modules/purchases/services/supplier-payment-schedules.service.ts:unscoped': 19,
   'src/modules/reports/helpers/reports-dashboard.helper.ts:unscoped': 1,
   'src/modules/reports/helpers/reports-inventory-query.helper.ts:unscoped': 3,
   'src/modules/reports/helpers/reports-series.helper.ts:unscoped': 5,
