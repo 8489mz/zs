@@ -120,3 +120,5 @@
 
 
 <!-- migrated:cap-104:end -->
+
+- Prompt 4 (2026-12-22): pricing apply rebuilds preview inside its transaction under a per-tenant advisory lock, locks changed products ascending, rechecks expected old prices on update, and preview/apply are capped at 5000 products.

@@ -79,14 +79,15 @@ export class SalesStockAndPricingHelper {
       const thresholdType = settingsMap.get('posMaxDiscountThresholdType') || 'percentage';
       const thresholdValue = Number(settingsMap.get('posMaxDiscountThresholdValue') || 0);
 
-      if (isThresholdEnabled && thresholdValue > 0) {
-        if (thresholdType === 'percentage') {
-          const sub = Number(subtotal || 0);
-          const pct = sub > 0 ? (discountVal / sub) * 100 : 0;
-          exceedsThreshold = pct > thresholdValue;
-        } else {
-          exceedsThreshold = discountVal > thresholdValue;
-        }
+      // The ceiling always binds: the owner's configured threshold
+      // when enabled, otherwise the documented default 10% tier cap.
+      // Above it a manager PIN is required even with canDiscount.
+      if (isThresholdEnabled && thresholdValue > 0 && thresholdType !== 'percentage') {
+        exceedsThreshold = discountVal > thresholdValue;
+      } else {
+        const capPercent = isThresholdEnabled && thresholdValue > 0 ? Math.min(90, thresholdValue) : 10;
+        const sub = Number(subtotal || 0);
+        exceedsThreshold = sub > 0 ? (discountVal / sub) * 100 > capPercent : discountVal > flatAllowance;
       }
     } catch {
       // fallback to permission check
@@ -125,11 +126,10 @@ export class SalesStockAndPricingHelper {
     const threshold = Number(settingsMap.get('posMaxDiscountThresholdValue') || 0);
     const reduction = Math.max(0, allowedPrice - providedPrice);
     const exceedsThreshold =
-      thresholdEnabled &&
-      threshold > 0 &&
-      (thresholdType === 'percentage'
-        ? allowedPrice > 0 && (reduction / allowedPrice) * 100 > threshold
-        : reduction > threshold);
+      thresholdEnabled && threshold > 0 && thresholdType !== 'percentage'
+        ? reduction > threshold
+        : allowedPrice > 0 &&
+          (reduction / allowedPrice) * 100 > (thresholdEnabled && threshold > 0 ? Math.min(90, threshold) : 10);
     let authorizedBy: string | null = null;
     // INV-POS-ADMIN-DISCOUNT-AUTHORITY: the tenant admin (store owner)
     // edits prices without a manager approval; the audit row is kept.

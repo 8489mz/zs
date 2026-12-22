@@ -1,5 +1,6 @@
 import { http } from '@/lib/http';
 import { postIdempotentAccountPayment } from '@/lib/api/idempotent-account-payment';
+import { newIdempotencyKey } from '@/lib/idempotency';
 import { unwrapArray, unwrapByKey } from '@/lib/api/contracts';
 import type { AppSettings, Branch, Category, Customer, CustomerLedger, InventoryReport, Location, Product, Purchase, ReportSummary, Sale, Supplier, SupplierLedger } from '@/types/domain';
 
@@ -21,7 +22,7 @@ export const catalogApi = {
   // returns feature's own entry point to it (it must not import
   // the sales feature's salesApi).
   listSalesSearch: async (search: string) => unwrapArray<Sale>(await http<Sale[] | { sales: Sale[] }>(`/api/sales?search=${encodeURIComponent(search)}`), 'sales'),
-  createSale: (payload: unknown) => http('/api/sales', { method: 'POST', body: JSON.stringify(payload) }),
+  createSale: (payload: unknown) => http('/api/sales', { method: 'POST', body: JSON.stringify(payload), headers: { 'x-idempotency-key': newIdempotencyKey() } }),
   listPurchases: async () => unwrapArray<Purchase>(await http<Purchase[] | { purchases: Purchase[] }>('/api/purchases'), 'purchases'),
   createPurchase: (payload: unknown) => http('/api/purchases', { method: 'POST', body: JSON.stringify(payload) }),
 

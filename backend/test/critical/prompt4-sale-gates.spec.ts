@@ -1,0 +1,64 @@
+/* Prompt 4 [S5, S6, S7, S10, S11]: idempotency markers, dashboard/tax
+ * authority, discount ceiling wiring, update-sale derivation, loyalty cap. */
+import 'reflect-metadata';
+import { strict as assert } from 'node:assert';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { SalesController } from '../../src/modules/sales/sales.controller';
+import { REQUIRE_IDEMPOTENCY_KEY } from '../../src/core/idempotency/require-idempotency-key.decorator';
+import {
+  assertDashboardSourceAllowed,
+  assertTaxExemptionAllowed,
+} from '../../src/modules/sales/helpers/prompt4-sale-gates.helper';
+
+const read = (rel: string) => fs.readFileSync(path.join(__dirname, rel), 'utf8');
+const cashier = { role: 'cashier', permissions: ['sales', 'dashboard'] };
+const manager = { role: 'cashier', permissions: ['sales', 'canEditInvoices'] };
+
+function main(): void {
+  for (const method of ['createSale', 'adjustSalePayments', 'updateSale', 'cancelSale'] as const) {
+    assert.equal(
+      Reflect.getMetadata(REQUIRE_IDEMPOTENCY_KEY, SalesController.prototype[method]),
+      true,
+      `${method} key-mandatory`,
+    );
+  }
+  // Frontend callers all key their sale creation / payment adjustment.
+  assert.ok(read('../../../frontend/src/lib/api/catalog.ts').includes('x-idempotency-key'));
+  assert.ok(read('../../../frontend/src/shared/api/sales.api.ts').includes('newIdempotencyKey()'));
+  assert.ok(read('../../../frontend/src/features/pos/api/pos.api.ts').includes('generateIdempotencyKey()'));
+
+  // Dashboard source spoofing: cashier refused, invoice editor/internal ok.
+  assert.throws(() => assertDashboardSourceAllowed(cashier, 'dashboard', false), /لوحة التحكم/);
+  assertDashboardSourceAllowed(manager, 'dashboard', false);
+  assertDashboardSourceAllowed(cashier, 'dashboard', true);
+  assertDashboardSourceAllowed(cashier, 'pos', false);
+
+  // Tax exemption: 0 against a configured rate needs authority/PIN/internal.
+  assert.throws(() => assertTaxExemptionAllowed(cashier, 0, 14, false), /الضريبة/);
+  assertTaxExemptionAllowed(manager, 0, 14, false);
+  assertTaxExemptionAllowed(cashier, 0, 14, false, '1234');
+  assertTaxExemptionAllowed(cashier, 0, 14, true);
+  assertTaxExemptionAllowed(cashier, 14, 14, false);
+  assertTaxExemptionAllowed(cashier, 0, 0, false);
+
+  // Discount/price ceiling binds by default (10%) without the optional toggle.
+  const pricing = read('../../src/modules/sales/services/sales-stock-and-pricing.helper.ts');
+  assert.ok(pricing.includes(': 10;') || pricing.includes(': 10)'), 'default 10% ceiling present');
+  assert.ok(pricing.includes('Math.min(90, threshold'), 'configured ceiling bounded');
+
+  // S10: update-sale derives tier + unit from DB, never raw client values.
+  const update = read('../../src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts');
+  assert.ok(update.includes('resolveVerifiedSaleUnit'), 'verified unit in update');
+  assert.ok(update.includes('fetchSaleUnitsByProduct'), 'stored units fetched in update');
+  assert.ok(update.includes("'half_wholesale'") && update.includes("'credit'"), 'half/credit tiers derived');
+  assert.ok(update.includes('halfWholesalePrice') && update.includes('creditPrice'), 'half/credit prices passed');
+
+  // S11: only capped-converted loyalty points are deducted.
+  const compute = read('../../src/modules/sales/services/create-sale/compute-totals-and-gates.ts');
+  assert.ok(compute.includes('actualPoints'), 'actual converted points computed');
+  assert.ok(compute.includes('normalized.loyaltyPointsRedeemed = actualPoints'), 'stored/logged points are actual');
+  console.log('prompt4-sale-gates.spec: ok');
+}
+
+main();

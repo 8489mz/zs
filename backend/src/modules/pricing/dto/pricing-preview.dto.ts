@@ -27,6 +27,7 @@ export class PricingFiltersDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(5000)
   @Type(() => Number)
   @IsInt({ each: true })
   @Min(1, { each: true })
@@ -302,6 +303,7 @@ export class PricingUndoDto {
 
 export class PricingBulkSetProfileDto {
   @IsArray()
+  @ArrayMaxSize(5000)
   @Type(() => Number)
   @IsInt({ each: true })
   @Min(1, { each: true })

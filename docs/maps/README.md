@@ -35,7 +35,7 @@
 | [`reports`](backend/reports.md) | Secondary | DAG | 26 | 26 | 2/34 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 20 | 6 | 7/28 | returns |
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 24 | 37 | 16/15 | saas-admin |
-| [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 117 | 111 | 47/75 | pos, sales |
+| [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 118 | 111 | 47/75 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 16 | 4/4 | auth |
 | [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 81 | 80 | 13/33 | apps-store, settings, updates |

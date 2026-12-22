@@ -44,9 +44,15 @@ export class SalesController {
     return this.salesService.getSaleById(id, req.authContext!);
   }
 
+  // Prompt 4 S5: sale creation is key-mandatory. Every current
+  // frontend caller sends a stable or per-action key (POS, offline
+  // sync, dashboard catalog, van); an old cloud-connected client
+  // without a key must update — Electron copies run their own local
+  // backend, so the cashier is never blocked by this.
   @Post(['sales', 'v1/sales'])
   @RequirePermissions('sales')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   createSale(@Body() payload: UpsertSaleDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     return this.salesService.createSale(payload, req.authContext!);
   }
@@ -76,8 +82,7 @@ export class SalesController {
   }
 
   // Axis D: the only frontend caller (useSaleActions) sends a stable
-  // action-scoped key, so a missing key fails closed. createSale
-  // above stays unmarked — POS/cashier is never blocked.
+  // action-scoped key, so a missing key fails closed.
   @Post(['sales/:id/cancel', 'v1/sales/:id/cancel'])
   @RequirePermissions('canEditInvoices')
   @UseInterceptors(IdempotencyInterceptor)
@@ -110,6 +115,7 @@ export class SalesController {
   @Post(['sales/:id/payment-adjustment', 'v1/sales/:id/payment-adjustment'])
   @RequirePermissions('canEditInvoices')
   @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   adjustSalePayments(
     @Param('id', ParseIntPipe) id: number,
     @Body() payload: AdjustSalePaymentsDto,

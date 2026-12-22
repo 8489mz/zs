@@ -1,4 +1,5 @@
 import { http, ApiError, type HttpRequestInit } from '@/lib/http';
+import { generateIdempotencyKey } from '@/lib/idempotency';
 import { unwrapArray, unwrapByKey, unwrapEntity } from '@/lib/api/contracts';
 import type { AppSettings, Branch, Customer, Location, Product, Sale } from '@/types/domain';
 import type { HeldPosDraft } from '@/features/pos/hooks/usePosWorkspace';
@@ -394,17 +395,24 @@ export const posApi = {
     headers?: Record<string, string>,
     requestOptions?: Pick<HttpRequestInit, 'timeoutMs' | 'treatTimeoutAsOffline'>,
   ) => {
+    const callerKeyed = Boolean(headers?.['x-idempotency-key']);
+    const effectiveHeaders = callerKeyed
+      ? headers
+      : { ...(headers || {}), 'x-idempotency-key': generateIdempotencyKey() };
     try {
-      return await postSale(payload, headers, requestOptions);
+      return await postSale(payload, effectiveHeaders, requestOptions);
     } catch (error) {
-      // A keyed checkout may already be committed even when the response is lost.
-      // Changing payload or key for a fallback would bypass server idempotency.
-      if (headers?.['x-idempotency-key']) throw error;
+      // A caller-keyed checkout may already be committed even when the
+      // response is lost; changing payload or key would bypass server
+      // idempotency. A generated key only falls back on a definite
+      // validation refusal, with a fresh key for the changed payload.
+      if (callerKeyed) throw error;
       if (!legacyPayload || !shouldRetrySaleWithFallback(error)) throw error;
-      // R4-C I51: the minimal-payload leg is deleted — a retry that drops
-      // modifiers and sale terms would post a modifier sale at base price.
-      // The legacy payload is the only retry leg; it preserves them.
-      return await postSale(legacyPayload, undefined, requestOptions);
+      return await postSale(
+        legacyPayload,
+        { ...(headers || {}), 'x-idempotency-key': generateIdempotencyKey() },
+        requestOptions,
+      );
     }
   },
   // Resolves what actually happened to a previously submitted sale for a given idempotency key.

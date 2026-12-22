@@ -293,14 +293,14 @@ export const restaurantAdvancedFnbApi = {
     return apiGet<RestaurantStampCard>(`/api/sales/restaurant/stamp-cards/${customerId}`);
   },
 
-  addCustomerStamp: async (customerId: number, count: number = 1): Promise<{
+  addCustomerStamp: async (customerId: number, count: number = 1, saleId: number = 0): Promise<{
     success: boolean;
     currentStamps: number;
     targetStamps: number;
     rewardUnlocked: boolean;
     message: string;
   }> => {
-    return apiPost(`/api/sales/restaurant/stamp-cards/${customerId}/stamp`, { count });
+    return apiPost(`/api/sales/restaurant/stamp-cards/${customerId}/stamp`, { count, saleId });
   },
 
   // 6. Live Plate Cost Radar

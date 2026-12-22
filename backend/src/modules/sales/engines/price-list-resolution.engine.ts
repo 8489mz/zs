@@ -270,7 +270,9 @@ export async function resolveListEffectivePrice(
       };
     }
     if (matchedItem.discount_percent != null && Number(matchedItem.discount_percent) > 0) {
-      const pct = Number(matchedItem.discount_percent);
+      const pct = isMarkupCost
+        ? Math.min(1000, Number(matchedItem.discount_percent))
+        : Math.min(90, Number(matchedItem.discount_percent));
       if (isMarkupCost) {
         const unitCost = await resolveUnitCost();
         if (unitCost > 0) {
@@ -295,12 +297,15 @@ export async function resolveListEffectivePrice(
   }
 
   // Fallback to the list's default discount / markup percentage.
-  if (context.defaultDiscountPercent > 0) {
+  const defaultPct = isMarkupCost
+    ? Math.min(1000, context.defaultDiscountPercent)
+    : Math.min(90, context.defaultDiscountPercent);
+  if (defaultPct > 0) {
     if (isMarkupCost) {
       const unitCost = await resolveUnitCost();
       if (unitCost > 0) {
         return {
-          effectivePrice: roundMoney(unitCost * (1 + context.defaultDiscountPercent / 100), digits),
+          effectivePrice: roundMoney(unitCost * (1 + defaultPct / 100), digits),
           discountPercent: 0,
           appliedRule: 'list_default_markup_cost',
           priceListId: context.priceListId,
@@ -308,10 +313,10 @@ export async function resolveListEffectivePrice(
         };
       }
     }
-    const finalPrice = Math.max(0, basePrice * (1 - context.defaultDiscountPercent / 100));
+    const finalPrice = Math.max(0, basePrice * (1 - defaultPct / 100));
     return {
       effectivePrice: roundMoney(finalPrice, digits),
-      discountPercent: context.defaultDiscountPercent,
+      discountPercent: defaultPct,
       appliedRule: 'list_default_discount',
       priceListId: context.priceListId,
       priceListName: context.name,

@@ -52,13 +52,29 @@ export class PricingService {
   }
 
   async apply(payload: PricingPreviewPayload, actor: AuthContext): Promise<Record<string, unknown>> {
-    const fullPreview = await this.buildPreview(payload, { paginate: false }, actor);
-    const changedRows = fullPreview.rows.filter((row) => !row.skipped && row.changed);
-    if (!changedRows.length) throw new AppError('لا توجد تغييرات قابلة للتطبيق بعد المعاينة.', 'PRICING_NO_EFFECTIVE_CHANGES', 400);
-    const preview = this.paginatePreviewRows(fullPreview.rows, payload.paging, fullPreview.summary);
-    // Canonical lock order: Sort ascending by productId (Invariant #13)
-    const sortedChangedRows = [...changedRows].sort((a, b) => a.productId - b.productId);
+    let preview: ReturnType<PricingService['paginatePreviewRows']>;
+    let sortedChangedRows: PricingPreviewRow[] = [];
     const runId = await this.db.transaction().execute(async (trx) => {
+      // Serialize pricing applies per tenant; preview is rebuilt
+      // inside the transaction so no stale price can be overwritten.
+      await sql`select pg_advisory_xact_lock(hashtextextended(${`pricing-apply:${this.tenantScope(actor).tenantId}`}, 0))`.execute(trx);
+      const fullPreview = await this.buildPreview(payload, { paginate: false }, actor, trx as unknown as Kysely<Database>);
+      const changedRows = fullPreview.rows.filter((row) => !row.skipped && row.changed);
+      if (!changedRows.length) throw new AppError('لا توجد تغييرات قابلة للتطبيق بعد المعاينة.', 'PRICING_NO_EFFECTIVE_CHANGES', 400);
+      if (changedRows.length > 5000) throw new AppError('عدد الأصناف المتأثرة أكبر من الحد المسموح (5000)', 'PRICING_PREVIEW_TOO_LARGE', 400);
+      preview = this.paginatePreviewRows(fullPreview.rows, payload.paging, fullPreview.summary);
+      sortedChangedRows = [...changedRows].sort((a, b) => a.productId - b.productId);
+      const locked = await trx.selectFrom('products').select(['id', 'retail_price', 'wholesale_price'])
+        .where('id', 'in', sortedChangedRows.map((row) => row.productId))
+        .where(this.tenantPredicate(actor)).orderBy('id', 'asc').forUpdate().execute();
+      const lockedById = new Map(locked.map((row: any) => [Number(row.id), row]));
+      for (const row of sortedChangedRows) {
+        const current: any = lockedById.get(row.productId);
+        if (!current || Math.abs(Number(current.retail_price) - row.retailPriceBefore) > 0.0001 ||
+            Math.abs(Number(current.wholesale_price) - row.wholesalePriceBefore) > 0.0001) {
+          throw new AppError('تغير سعر صنف أثناء التطبيق، أعد المعاينة', 'PRICING_PRICE_CHANGED_DURING_APPLY', 409);
+        }
+      }
       const insertedRun = await trx.insertInto('price_change_runs').values({
         filters_json: JSON.stringify(payload.filters || {}),
         operation_json: JSON.stringify({ operation: payload.operation, targets: payload.targets, rounding: payload.rounding }),
@@ -82,12 +98,19 @@ export class PricingService {
         ...this.tenantFields(actor),
       }))).execute();
       for (const row of sortedChangedRows) {
-        await trx.updateTable('products').set({ retail_price: row.retailPriceAfter, wholesale_price: row.wholesalePriceAfter, updated_at: sql`NOW()` }).where('id', '=', row.productId).where(this.tenantPredicate(actor)).execute();
+        const updated = await trx.updateTable('products')
+          .set({ retail_price: row.retailPriceAfter, wholesale_price: row.wholesalePriceAfter, updated_at: sql`NOW()` })
+          .where('id', '=', row.productId).where(this.tenantPredicate(actor))
+          .where('retail_price', '=', row.retailPriceBefore).where('wholesale_price', '=', row.wholesalePriceBefore)
+          .executeTakeFirst();
+        if (!updated || Number(updated.numUpdatedRows || 0) !== 1) {
+          throw new AppError('تغير سعر صنف أثناء التطبيق، أعد المعاينة', 'PRICING_PRICE_CHANGED_DURING_APPLY', 409);
+        }
       }
       return runIdValue;
     });
     await this.audit.log('موجة تسعير', `تم تنفيذ موجة تسعير رقم #${runId} على ${sortedChangedRows.length} صنف بواسطة ${actor.username}`, actor);
-    return { ok: true, runId, preview };
+    return { ok: true, runId, preview: preview! };
   }
 
   async listRuns(actor: AuthContext): Promise<Record<string, unknown>> {
@@ -216,18 +239,19 @@ export class PricingService {
   private safeJsonParse(value: string | null | undefined): unknown { if (!value) return null; try { return JSON.parse(value); } catch { return null; } }
   private normalizeGroupKey(value: string | null | undefined): string | null { const normalized = String(value || '').trim(); return normalized || null; }
 
-  private async buildPreview(payload: PricingPreviewPayload, options: { paginate: boolean }, actor: AuthContext): Promise<{ rows: PricingPreviewRow[]; paging: { page: number; pageSize: number; totalItems: number; totalPages: number }; summary: Record<string, unknown> }> {
+  private async buildPreview(payload: PricingPreviewPayload, options: { paginate: boolean }, actor: AuthContext, db: Kysely<Database> = this.db): Promise<{ rows: PricingPreviewRow[]; paging: { page: number; pageSize: number; totalItems: number; totalPages: number }; summary: Record<string, unknown> }> {
     const filters = payload.filters || {};
     const paging = this.normalizePaging(payload.paging);
     const previewOptions = this.normalizePreviewOptions(payload);
     const targets = this.normalizePreviewTargets(payload);
     const normalizedSearch = normalizeArabicSearch(filters.q);
-    const baseMatched = await this.fetchBaseMatchedProducts(filters, normalizedSearch, actor);
-    const expandedRows = await this.expandPreviewProducts(baseMatched, filters, previewOptions, actor);
+    const baseMatched = await this.fetchBaseMatchedProducts(filters, normalizedSearch, actor, db);
+    const expandedRows = await this.expandPreviewProducts(baseMatched, filters, previewOptions, actor, db);
+    if (expandedRows.length > 5000) throw new AppError('نتيجة المعاينة أكبر من الحد المسموح (5000 صنف)، ضيّق الفلاتر', 'PRICING_PREVIEW_TOO_LARGE', 400);
     const productIds = expandedRows.map((row) => Number(row.id));
     if (!productIds.length) return this.createEmptyPreviewResult(paging.pageSize);
-    const profileMap = await this.fetchProfileMap(productIds, actor);
-    const { activeOfferProductIds, customerPriceProductIds } = await this.fetchPreviewFlags(productIds, actor);
+    const profileMap = await this.fetchProfileMap(productIds, actor, db);
+    const { activeOfferProductIds, customerPriceProductIds } = await this.fetchPreviewFlags(productIds, actor, db);
     const allRows = this.buildPreviewRows({ rows: expandedRows, payload, targets, previewOptions, profileMap, activeOfferProductIds, customerPriceProductIds });
     const summary = this.buildPreviewSummary(allRows);
     if (!options.paginate) return { rows: allRows, paging: { page: 1, pageSize: allRows.length || paging.pageSize, totalItems: allRows.length, totalPages: 1 }, summary };
@@ -247,27 +271,27 @@ export class PricingService {
   }
   private normalizePreviewTargets(payload: PricingPreviewPayload): Array<'retail' | 'wholesale'> { const targets = Array.from(new Set((payload.targets || []).filter((entry): entry is 'retail' | 'wholesale' => entry === 'retail' || entry === 'wholesale'))); if (!targets.length) throw new AppError('يجب اختيار سعر واحد على الأقل للتعديل.', 'PRICING_TARGET_REQUIRED', 400); return targets; }
 
-  private async expandPreviewProducts(baseMatched: ProductSourceRow[], filters: PricingPreviewPayload['filters'], previewOptions: ReturnType<PricingService['normalizePreviewOptions']>, actor: AuthContext): Promise<ProductSourceRow[]> {
+  private async expandPreviewProducts(baseMatched: ProductSourceRow[], filters: PricingPreviewPayload['filters'], previewOptions: ReturnType<PricingService['normalizePreviewOptions']>, actor: AuthContext, db: Kysely<Database> = this.db): Promise<ProductSourceRow[]> {
     let expandedRows = [...baseMatched];
-    let profileMap = await this.fetchProfileMap(expandedRows.map((row) => Number(row.id)), actor);
+    let profileMap = await this.fetchProfileMap(expandedRows.map((row) => Number(row.id)), actor, db);
     if (previewOptions.applyToWholeStyleCode) {
       const styleCodes = Array.from(new Set(baseMatched.filter((row) => row.item_kind === 'fashion' && String(row.style_code || '').trim()).map((row) => String(row.style_code || '').trim())));
-      if (styleCodes.length) expandedRows = this.mergeProducts(expandedRows, await this.fetchProductsByStyleCodes(styleCodes, filters, actor));
+      if (styleCodes.length) expandedRows = this.mergeProducts(expandedRows, await this.fetchProductsByStyleCodes(styleCodes, filters, actor, db));
     }
     if (previewOptions.applyToPricingGroup) {
-      profileMap = await this.fetchProfileMap(expandedRows.map((row) => Number(row.id)), actor);
+      profileMap = await this.fetchProfileMap(expandedRows.map((row) => Number(row.id)), actor, db);
       const groupKeys = Array.from(new Set(expandedRows.map((row) => this.normalizeGroupKey(profileMap.get(Number(row.id))?.pricing_group_key || '')).filter((entry): entry is string => Boolean(entry))));
       if (groupKeys.length) {
-        const groupProfiles = await this.fetchProfilesByGroupKeys(groupKeys, actor);
+        const groupProfiles = await this.fetchProfilesByGroupKeys(groupKeys, actor, db);
         const groupedProductIds = Array.from(new Set(groupProfiles.map((row) => Number(row.product_id)).filter((id) => id > 0)));
-        if (groupedProductIds.length) expandedRows = this.mergeProducts(expandedRows, await this.fetchProductsByIds(groupedProductIds, filters, actor));
+        if (groupedProductIds.length) expandedRows = this.mergeProducts(expandedRows, await this.fetchProductsByIds(groupedProductIds, filters, actor, db));
       }
     }
     return expandedRows;
   }
 
   private createEmptyPreviewResult(pageSize: number) { return { rows: [], paging: { page: 1, pageSize, totalItems: 0, totalPages: 1 }, summary: { matchedCount: 0, affectedCount: 0, skippedOfferCount: 0, skippedCustomerPriceCount: 0, skippedManualExceptionCount: 0, inheritedProfileCount: 0, belowCostCount: 0, inventoryValueBefore: 0, inventoryValueAfter: 0, stockMarginBefore: 0, stockMarginAfter: 0 } }; }
-  private async fetchPreviewFlags(productIds: number[], actor: AuthContext) { const [offers, customerPrices, tenantTimezone] = await Promise.all([this.db.selectFrom('product_offers').select(['product_id', 'is_active', 'start_date', 'end_date']).where('product_id', 'in', productIds).where(this.tenantPredicate(actor)).execute() as Promise<OfferRow[]>, this.db.selectFrom('product_customer_prices').select(['product_id']).where('product_id', 'in', productIds).where(this.tenantPredicate(actor)).execute() as Promise<CustomerPriceRow[]>, getTenantTimezone(this.db, this.tenantScope(actor).tenantId)]); const todayKey = todayTenantDate(tenantTimezone); return { activeOfferProductIds: new Set(offers.filter((offer) => this.isOfferActive(offer, todayKey)).map((offer) => Number(offer.product_id))), customerPriceProductIds: new Set(customerPrices.map((row) => Number(row.product_id))) }; }
+  private async fetchPreviewFlags(productIds: number[], actor: AuthContext, db: Kysely<Database> = this.db) { const [offers, customerPrices, tenantTimezone] = await Promise.all([db.selectFrom('product_offers').select(['product_id', 'is_active', 'start_date', 'end_date']).where('product_id', 'in', productIds).where(this.tenantPredicate(actor)).execute() as Promise<OfferRow[]>, db.selectFrom('product_customer_prices').select(['product_id']).where('product_id', 'in', productIds).where(this.tenantPredicate(actor)).execute() as Promise<CustomerPriceRow[]>, getTenantTimezone(db, this.tenantScope(actor).tenantId)]); const todayKey = todayTenantDate(tenantTimezone); return { activeOfferProductIds: new Set(offers.filter((offer) => this.isOfferActive(offer, todayKey)).map((offer) => Number(offer.product_id))), customerPriceProductIds: new Set(customerPrices.map((row) => Number(row.product_id))) }; }
 
   private buildPreviewRows(params: { rows: ProductSourceRow[]; payload: PricingPreviewPayload; targets: Array<'retail' | 'wholesale'>; previewOptions: ReturnType<PricingService['normalizePreviewOptions']>; profileMap: Map<number, PricingProfileRow>; activeOfferProductIds: Set<number>; customerPriceProductIds: Set<number> }): PricingPreviewRow[] {
     const { rows, payload, targets, previewOptions, profileMap, activeOfferProductIds, customerPriceProductIds } = params;
@@ -297,8 +321,9 @@ export class PricingService {
   private buildPreviewSummary(allRows: PricingPreviewRow[]) { const effectiveRows = allRows.filter((row) => !row.skipped && row.changed); return { matchedCount: allRows.length, affectedCount: effectiveRows.length, skippedOfferCount: allRows.filter((row) => row.skipReasons.includes('offer')).length, skippedCustomerPriceCount: allRows.filter((row) => row.skipReasons.includes('customer_price')).length, skippedManualExceptionCount: allRows.filter((row) => row.skipReasons.includes('manual_exception')).length, inheritedProfileCount: allRows.filter((row) => row.pricingMode === 'inherit').length, belowCostCount: allRows.filter((row) => row.belowCostAfter && !row.skipped).length, inventoryValueBefore: Number(effectiveRows.reduce((sum, row) => sum + (row.stockQty * row.retailPriceBefore), 0).toFixed(2)), inventoryValueAfter: Number(effectiveRows.reduce((sum, row) => sum + (row.stockQty * row.retailPriceAfter), 0).toFixed(2)), stockMarginBefore: Number(effectiveRows.reduce((sum, row) => sum + (row.stockQty * (row.retailPriceBefore - row.costPrice)), 0).toFixed(2)), stockMarginAfter: Number(effectiveRows.reduce((sum, row) => sum + (row.stockQty * (row.retailPriceAfter - row.costPrice)), 0).toFixed(2)) }; }
   private paginatePreviewRows(rows: PricingPreviewRow[], pagingInput: PricingPreviewPayload['paging'] | { page?: number; pageSize?: number } | undefined, summary: Record<string, unknown>) { const paging = this.normalizePaging(pagingInput); const totalItems = rows.length; const totalPages = Math.max(1, Math.ceil(totalItems / paging.pageSize)); const page = Math.min(paging.page, totalPages); const start = (page - 1) * paging.pageSize; return { rows: rows.slice(start, start + paging.pageSize), paging: { page, pageSize: paging.pageSize, totalItems, totalPages }, summary }; }
 
-  private async fetchBaseMatchedProducts(filters: PricingPreviewPayload['filters'], normalizedSearch: string, actor: AuthContext): Promise<ProductSourceRow[]> {
-    let qb = this.db.selectFrom('products').select(['id', 'name', 'barcode', 'item_kind', 'style_code', 'category_id', 'supplier_id', 'cost_price', 'retail_price', 'wholesale_price', 'stock_qty', 'is_active']).where(this.tenantPredicate(actor));
+  private async fetchBaseMatchedProducts(filters: PricingPreviewPayload['filters'], normalizedSearch: string, actor: AuthContext, db: Kysely<Database> = this.db): Promise<ProductSourceRow[]> {
+    if (Array.isArray(filters.productIds) && filters.productIds.length > 5000) throw new AppError('عدد الأصناف المحددة أكبر من الحد المسموح (5000)', 'PRICING_PREVIEW_TOO_LARGE', 400);
+    let qb = db.selectFrom('products').select(['id', 'name', 'barcode', 'item_kind', 'style_code', 'category_id', 'supplier_id', 'cost_price', 'retail_price', 'wholesale_price', 'stock_qty', 'is_active']).where(this.tenantPredicate(actor));
     qb = this.applyExpansionEligibility(qb, filters);
     if (filters.supplierId) qb = qb.where('supplier_id', '=', Number(filters.supplierId));
     if (filters.categoryId) qb = qb.where('category_id', '=', Number(filters.categoryId));
@@ -306,15 +331,16 @@ export class PricingService {
     if (filters.itemKind) qb = qb.where('item_kind', '=', filters.itemKind);
     if (filters.styleCode) qb = qb.where('style_code', 'ilike', `%${String(filters.styleCode).trim()}%`);
     if (normalizedSearch) { const rawSearch = `%${String(filters.q || '').trim()}%`; qb = qb.where(sql<boolean>`(coalesce(name, '') ilike ${rawSearch} or coalesce(barcode, '') ilike ${rawSearch} or coalesce(style_code, '') ilike ${rawSearch})`); }
-    const rows = await qb.execute() as ProductSourceRow[];
+    const rows = await (normalizedSearch ? qb : qb.limit(5001)).execute() as ProductSourceRow[];
+    if (!normalizedSearch && rows.length > 5000) throw new AppError('نتيجة المعاينة أكبر من الحد المسموح (5000 صنف)، ضيّق الفلاتر', 'PRICING_PREVIEW_TOO_LARGE', 400);
     if (!normalizedSearch) return rows;
     return rows.filter((row) => this.matchesNormalizedSearch(row, normalizedSearch));
   }
 
-  private async fetchProductsByStyleCodes(styleCodes: string[], filters: PricingPreviewPayload['filters'], actor: AuthContext): Promise<ProductSourceRow[]> { if (!styleCodes.length) return []; let qb = this.db.selectFrom('products').select(['id', 'name', 'barcode', 'item_kind', 'style_code', 'category_id', 'supplier_id', 'cost_price', 'retail_price', 'wholesale_price', 'stock_qty', 'is_active']).where('style_code', 'in', styleCodes).where(this.tenantPredicate(actor)); qb = this.applyExpansionEligibility(qb, filters); return await qb.execute() as ProductSourceRow[]; }
-  private async fetchProductsByIds(productIds: number[], filters: PricingPreviewPayload['filters'], actor: AuthContext): Promise<ProductSourceRow[]> { if (!productIds.length) return []; let qb = this.db.selectFrom('products').select(['id', 'name', 'barcode', 'item_kind', 'style_code', 'category_id', 'supplier_id', 'cost_price', 'retail_price', 'wholesale_price', 'stock_qty', 'is_active']).where('id', 'in', productIds).where(this.tenantPredicate(actor)); qb = this.applyExpansionEligibility(qb, filters); return await qb.execute() as ProductSourceRow[]; }
-  private async fetchProfilesByGroupKeys(groupKeys: string[], actor: AuthContext): Promise<PricingProfileRow[]> { if (!groupKeys.length) return []; return await this.db.selectFrom('product_pricing_profiles').select(['product_id', 'pricing_group_key', 'pricing_mode']).where('pricing_group_key', 'in', groupKeys).where(this.tenantPredicate(actor)).execute() as PricingProfileRow[]; }
-  private async fetchProfileMap(productIds: number[], actor: AuthContext): Promise<Map<number, PricingProfileRow>> { if (!productIds.length) return new Map(); const rows = await this.db.selectFrom('product_pricing_profiles').select(['product_id', 'pricing_group_key', 'pricing_mode']).where('product_id', 'in', productIds).where(this.tenantPredicate(actor)).execute() as PricingProfileRow[]; return new Map(rows.map((row) => [Number(row.product_id), row])); }
+  private async fetchProductsByStyleCodes(styleCodes: string[], filters: PricingPreviewPayload['filters'], actor: AuthContext, db: Kysely<Database> = this.db): Promise<ProductSourceRow[]> { if (!styleCodes.length) return []; let qb = db.selectFrom('products').select(['id', 'name', 'barcode', 'item_kind', 'style_code', 'category_id', 'supplier_id', 'cost_price', 'retail_price', 'wholesale_price', 'stock_qty', 'is_active']).where('style_code', 'in', styleCodes).where(this.tenantPredicate(actor)); qb = this.applyExpansionEligibility(qb, filters); return await qb.execute() as ProductSourceRow[]; }
+  private async fetchProductsByIds(productIds: number[], filters: PricingPreviewPayload['filters'], actor: AuthContext, db: Kysely<Database> = this.db): Promise<ProductSourceRow[]> { if (!productIds.length) return []; let qb = db.selectFrom('products').select(['id', 'name', 'barcode', 'item_kind', 'style_code', 'category_id', 'supplier_id', 'cost_price', 'retail_price', 'wholesale_price', 'stock_qty', 'is_active']).where('id', 'in', productIds).where(this.tenantPredicate(actor)); qb = this.applyExpansionEligibility(qb, filters); return await qb.execute() as ProductSourceRow[]; }
+  private async fetchProfilesByGroupKeys(groupKeys: string[], actor: AuthContext, db: Kysely<Database> = this.db): Promise<PricingProfileRow[]> { if (!groupKeys.length) return []; return await db.selectFrom('product_pricing_profiles').select(['product_id', 'pricing_group_key', 'pricing_mode']).where('pricing_group_key', 'in', groupKeys).where(this.tenantPredicate(actor)).execute() as PricingProfileRow[]; }
+  private async fetchProfileMap(productIds: number[], actor: AuthContext, db: Kysely<Database> = this.db): Promise<Map<number, PricingProfileRow>> { if (!productIds.length) return new Map(); const rows = await db.selectFrom('product_pricing_profiles').select(['product_id', 'pricing_group_key', 'pricing_mode']).where('product_id', 'in', productIds).where(this.tenantPredicate(actor)).execute() as PricingProfileRow[]; return new Map(rows.map((row) => [Number(row.product_id), row])); }
   private applyExpansionEligibility(qb: any, filters: PricingPreviewPayload['filters']) { let next = qb; if (filters.activeOnly !== false) next = next.where('is_active', '=', true); if (filters.inStockOnly) next = next.where('stock_qty', '>', 0); return next; }
   private normalizePaging(paging: PricingPreviewPayload['paging']) { const page = Math.max(1, Number(paging?.page || 1)); const requestedPageSize = Math.max(1, Number(paging?.pageSize || 50)); const pageSize = Math.min(requestedPageSize, 200); return { page, pageSize }; }
   private mergeProducts(currentRows: ProductSourceRow[], nextRows: ProductSourceRow[]) { const merged = new Map<number, ProductSourceRow>(); [...currentRows, ...nextRows].forEach((row) => merged.set(Number(row.id), row)); return Array.from(merged.values()); }

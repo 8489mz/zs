@@ -11,6 +11,7 @@ import {
   roundSaleInvoiceTotals,
   roundSaleResidual,
 } from '../../helpers/sales-write.helper';
+import { assertTaxExemptionAllowed } from '../../helpers/prompt4-sale-gates.helper';
 import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
 
 export class ComputeTotalsAndGatesService {
@@ -52,6 +53,13 @@ export class ComputeTotalsAndGatesService {
     // the stored tax_rate and the computed totals agree exactly.
     // The legacy `tax_rate` spelling falls back behind `taxRate`,
     // mirroring the held-draft bill formatter's defensive read.
+    assertTaxExemptionAllowed(
+      auth,
+      normalized.taxRate,
+      settingsMap.get('taxRate') ?? settingsMap.get('tax_rate'),
+      Boolean(effectiveTerms || approvedTerms),
+      normalized.managerPin,
+    );
     normalized.taxRate = resolveSaleTaxRate(
       normalized.taxRate,
       settingsMap.get('taxRate') ?? settingsMap.get('tax_rate'),
@@ -83,11 +91,24 @@ export class ComputeTotalsAndGatesService {
           400,
         );
       }
+      if (!(pointRedeemValue > 0) || !Number.isFinite(pointRedeemValue)) {
+        throw new AppError('قيمة نقطة الولاء في الإعدادات غير صالحة', 'LOYALTY_POINT_VALUE_INVALID', 400);
+      }
       const calculatedDiscount = roundSaleResidual(normalized.loyaltyPointsRedeemed * pointRedeemValue, moneyDigits);
-      const maxAllowedDiscount = roundSaleResidual((subtotal * maxDiscountPercentage) / 100, moneyDigits);
+      const maxAllowedDiscount = roundSaleResidual(
+        (subtotal * Math.min(100, Math.max(0, maxDiscountPercentage))) / 100,
+        moneyDigits,
+      );
       loyaltyDiscount = Math.min(calculatedDiscount, maxAllowedDiscount);
       effectiveDiscount = roundSaleResidual(effectiveDiscount + loyaltyDiscount, moneyDigits);
-      pointsAfterRedeem = Math.max(0, Number((availablePoints - normalized.loyaltyPointsRedeemed).toFixed(2)));
+      // Only points actually converted under the cap are deducted;
+      // the excess stays in the customer's balance.
+      const actualPoints = Math.min(
+        normalized.loyaltyPointsRedeemed,
+        Number((loyaltyDiscount / pointRedeemValue).toFixed(2)),
+      );
+      normalized.loyaltyPointsRedeemed = actualPoints;
+      pointsAfterRedeem = Math.max(0, Number((availablePoints - actualPoints).toFixed(2)));
     }
 
     // INV-CONVERSION-LINE-DISCOUNTS-PRESERVED: per-line discounts are
@@ -283,7 +304,7 @@ export class ComputeTotalsAndGatesService {
     // allocation and postSale all consume the recomputed truth.
     const recomputedServiceCharge = resolveSaleServiceCharge({
       orderType: normalized.orderType,
-      source: normalized.source,
+      source: normalized.source === 'dashboard' && !effectiveTerms && !approvedTerms ? 'pos' : normalized.source,
       enabled:
         settingsMap.get('restaurantServiceChargeEnabled') ?? settingsMap.get('restaurant_service_charge_enabled'),
       percent: settingsMap.get('restaurantServiceChargePercent') ?? settingsMap.get('restaurant_service_charge_rate'),

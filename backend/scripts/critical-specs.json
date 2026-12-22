@@ -652,6 +652,10 @@
     "test/critical/prompt3-deploy-migration-safety.spec.ts",
     "test/critical/prompt3-secret-leak-closure.spec.ts",
     "test/critical/prompt3-login-candidate-scope.spec.ts",
-    "test/critical/prompt3-infra-hardening.spec.ts"
+    "test/critical/prompt3-infra-hardening.spec.ts",
+    "test/critical/prompt4-modifiers-price-lists.spec.ts",
+    "test/critical/prompt4-offline-online-order.spec.ts",
+    "test/critical/prompt4-sale-gates.spec.ts",
+    "test/critical/prompt4-loyalty-pricing.spec.ts"
   ]
 }

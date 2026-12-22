@@ -95,10 +95,6 @@ function census(): ControllerInfo[] {
  * permission pass; until then no route may be added under the marker.
  */
 const CLASS_ALLOW_AUTH_EXCEPTIONS: Record<string, { maxRoutes: number; reason: string }> = {
-  PriceListsController: {
-    maxRoutes: 6,
-    reason: 'pre-existing: markup-cost price lists can reveal catalog cost (audit P1); per-route pass owed',
-  },
   RestaurantAdvancedFnbController: {
     maxRoutes: 28,
     reason: 'pre-existing restaurant advanced surface; per-route pass owed, shrink-only until then',

@@ -96,7 +96,7 @@ async function main(): Promise<void> {
   assert.deepEqual(chain, specs);
   const idx = specs.indexOf('test/critical/migrations-from-scratch.spec.ts');
   assert.ok(idx >= 0, 'migrations-from-scratch.spec.ts must be wired into critical-specs.json');
-  assert.equal(specs[specs.length - 1], 'test/critical/prompt3-infra-hardening.spec.ts');
+  assert.equal(specs[specs.length - 1], 'test/critical/prompt4-loyalty-pricing.spec.ts');
 
   console.log(`migrations from scratch tests passed (${MIGRATION_COUNT} migrations, tail ${MIGRATION_TAIL})`);
 }

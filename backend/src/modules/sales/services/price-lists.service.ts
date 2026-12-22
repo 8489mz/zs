@@ -1,6 +1,18 @@
 import { Inject, Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, ValidateNested } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { Kysely, sql } from 'kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -40,14 +52,20 @@ export class PriceListItemDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0.001)
+  @Max(1000000)
   min_quantity?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(100000000)
   fixed_price?: number | null;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(1000)
   discount_percent?: number | null;
 }
 
@@ -70,6 +88,8 @@ export class UpsertPriceListDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(1000)
   default_discount_percent?: number;
 
   @IsOptional()
@@ -86,6 +106,7 @@ export class UpsertPriceListDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(5000)
   @ValidateNested({ each: true })
   @Type(() => PriceListItemDto)
   items?: PriceListItemDto[];
@@ -110,6 +131,8 @@ export class UpdatePriceListDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(1000)
   default_discount_percent?: number;
 
   @IsOptional()
@@ -126,6 +149,7 @@ export class UpdatePriceListDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(5000)
   @ValidateNested({ each: true })
   @Type(() => PriceListItemDto)
   items?: PriceListItemDto[];
@@ -223,6 +247,13 @@ export class PriceListsService {
     if (!dto.name || !dto.name.trim()) {
       throw new BadRequestException('اسم قائمة الأسعار مطلوب');
     }
+    await this.assertPriceListInputAllowed(
+      auth,
+      tenantId,
+      dto.type || 'percentage',
+      dto.default_discount_percent || 0,
+      dto.items || [],
+    );
 
     const code = (dto.code || dto.name).trim().toUpperCase().replace(/\s+/g, '_');
 
@@ -309,6 +340,23 @@ export class PriceListsService {
     }
 
     const code = (dto.code || existing.code).trim().toUpperCase().replace(/\s+/g, '_');
+    const effectiveItems =
+      dto.items ??
+      (await this.db
+        .selectFrom('price_list_items')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('price_list_id', '=', id)
+        .execute());
+    await this.assertPriceListInputAllowed(
+      auth,
+      tenantId,
+      dto.type || existing.type || 'percentage',
+      dto.default_discount_percent !== undefined
+        ? dto.default_discount_percent
+        : Number(existing.default_discount_percent || 0),
+      effectiveItems as PriceListItemDto[],
+    );
 
     return await this.db.transaction().execute(async (trx) => {
       if (dto.is_default) {
@@ -400,6 +448,73 @@ export class PriceListsService {
 
       return { success: true };
     });
+  }
+
+  private async assertPriceListInputAllowed(
+    auth: AuthContext,
+    tenantId: string,
+    type: string,
+    defaultPercent: number,
+    items: PriceListItemDto[],
+  ): Promise<void> {
+    const percentCap = type === 'markup_cost' ? 1000 : 90;
+    const bad = (msg: string) => {
+      throw new BadRequestException(msg);
+    };
+    if (!Number.isFinite(Number(defaultPercent)) || Number(defaultPercent) < 0 || Number(defaultPercent) > percentCap) {
+      bad(type === 'markup_cost' ? 'نسبة الربح فوق التكلفة خارج الحد المسموح' : 'نسبة خصم قائمة الأسعار لا تتجاوز 90%');
+    }
+    if (items.length > 5000) bad('عدد بنود قائمة الأسعار أكبر من الحد المسموح');
+    for (const item of items) {
+      if (
+        item.min_quantity !== undefined &&
+        (!Number.isFinite(Number(item.min_quantity)) || Number(item.min_quantity) <= 0)
+      )
+        bad('الكمية الدنيا في قائمة الأسعار غير صالحة');
+      if (item.fixed_price != null && (!Number.isFinite(Number(item.fixed_price)) || Number(item.fixed_price) < 0))
+        bad('السعر الثابت في قائمة الأسعار لا يكون سالباً');
+      if (
+        item.discount_percent != null &&
+        (!Number.isFinite(Number(item.discount_percent)) ||
+          Number(item.discount_percent) < 0 ||
+          Number(item.discount_percent) > percentCap)
+      ) {
+        bad(
+          type === 'markup_cost' ? 'نسبة الربح فوق التكلفة خارج الحد المسموح' : 'نسبة خصم قائمة الأسعار لا تتجاوز 90%',
+        );
+      }
+    }
+    const productIds = [...new Set(items.map((i) => Number(i.product_id || 0)).filter((id) => id > 0))];
+    if (!productIds.length || type === 'markup_cost') return;
+    const products = await this.db
+      .selectFrom('products')
+      .select(['id', 'retail_price', 'cost_price'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', 'in', productIds)
+      .execute();
+    const byId = new Map(products.map((row) => [Number(row.id), row]));
+    const perms = auth.permissions || [];
+    const approved =
+      ['admin', 'super_admin'].includes(String(auth.role || '')) ||
+      perms.includes('*') ||
+      perms.includes('pricingCenterManage');
+    for (const item of items) {
+      const product = byId.get(Number(item.product_id || 0));
+      if (!product) continue;
+      const cost = Number(product.cost_price || 0);
+      if (!(cost > 0)) continue;
+      const effective =
+        item.fixed_price != null
+          ? Number(item.fixed_price)
+          : item.discount_percent != null
+            ? Number(product.retail_price || 0) * (1 - Number(item.discount_percent) / 100)
+            : null;
+      if (effective !== null && effective < cost - 0.0001 && !approved) {
+        throw new BadRequestException(
+          'PRICE_LIST_BELOW_COST_APPROVAL_REQUIRED: سعر قائمة الأسعار أقل من التكلفة ويحتاج صلاحية إدارة التسعير',
+        );
+      }
+    }
   }
 
   /**

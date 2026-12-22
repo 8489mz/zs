@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 41 (21) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 20 | 211 (110) |
+| `sales` | 6 | 32 (20) | 6 | 20 | 213 (112) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 198 (76) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 8 | 70 (36) |
@@ -256,6 +256,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/returns` | `backend/src/modules/returns/returns-reads.service.ts` | 3 | select, join |
 | `modules/returns` | `backend/src/modules/returns/returns-relief.service.ts` | 1 | select |
 | `modules/returns` | `backend/src/modules/returns/returns-sale-return.service.ts` | 2 | select |
+| `modules/sales` | `backend/src/modules/sales/helpers/prompt4-sale-gates.helper.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/cashier-fraud-radar.service.ts` | 4 | select, join |
 | `modules/sales` | `backend/src/modules/sales/services/commercial-subscription.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/create-sale/allocate-tenders-and-delivery.ts` | 2 | select |
@@ -265,6 +266,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/sales` | `backend/src/modules/sales/services/kitchen-printers.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/loss-prevention-command-center.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/restaurant-fnb/restaurant-fnb-manager-comp.ts` | 1 | select |
+| `modules/sales` | `backend/src/modules/sales/services/restaurant-fnb/restaurant-fnb-stamps-costing.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/restaurant-fnb/restaurant-fnb-tips-create.ts` | 1 | raw-sql |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/adjust-sale-payments.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/cancel-sale.service.ts` | 1 | select |

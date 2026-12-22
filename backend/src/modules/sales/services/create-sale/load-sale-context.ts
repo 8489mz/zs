@@ -12,6 +12,11 @@ import {
 import { assertProductsNot86ed } from '../restaurant-advanced-fnb.service';
 import { resolvePosOfflineSyncIdentity } from '../../engines/pos-offline-sale.engine';
 import type { ExchangeReturnContext } from '../../../../common/utils/exchange-return.port';
+import {
+  assertDashboardSourceAllowed,
+  assertOfflineSaleUniqueAndAllowed,
+  assertOnlineOrderExactMatch,
+} from '../../helpers/prompt4-sale-gates.helper';
 import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
 
 export class LoadSaleContextService {
@@ -37,6 +42,15 @@ export class LoadSaleContextService {
     // another business day. The client date stays on the context
     // as evidence only.
     await assertBusinessAccountingDate(trx, scope.tenantId, offlineIdentity.serverSyncAt, true);
+    assertDashboardSourceAllowed(auth, normalized.source, Boolean(effectiveTerms || conversionRelease));
+    if (offlineIdentity.isOfflineSyncSale) {
+      if (normalized.source !== 'pos') {
+        throw new AppError('مزامنة البيع دون اتصال تكون من نقطة البيع فقط', 'OFFLINE_SOURCE_NOT_POS', 403);
+      }
+      await assertOfflineSaleUniqueAndAllowed(trx, scope.tenantId, offlineIdentity.offlineDocNo);
+    } else if (offlineIdentity.offlineDocNo) {
+      throw new AppError('بيانات إيصال البيع دون اتصال ناقصة', 'OFFLINE_IDENTITY_INCOMPLETE', 400);
+    }
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
     // R4-C INV-REST-MODIFIER-CONTRACT-2: re-price modifiers from
     // server truth and enforce group rules FIRST — before any stock
@@ -121,15 +135,21 @@ export class LoadSaleContextService {
       if (onlineOrderToRelease?.sale_id) {
         throw new AppError('تم تحويل هذا الطلب لفاتورة مبيعات مسبقاً', 'ORDER_ALREADY_INVOICED', 400);
       }
-      if (
-        !onlineOrderToRelease ||
-        ['cancelled', 'payment_failed', 'review_required'].includes(onlineOrderToRelease.status)
-      ) {
-        throw new AppError(
-          'لا يمكن إصدار فاتورة لهذا الطلب قبل تسوية حالة الدفع',
-          'ORDER_PAYMENT_REVIEW_REQUIRED',
-          400,
-        );
+      if (!onlineOrderToRelease) {
+        throw new AppError('طلب المتجر غير موجود', 'ORDER_NOT_FOUND', 404);
+      }
+      {
+        let customerPhone: string | null = (payload as any)?.customerPhone || null;
+        if (!customerPhone && normalized.customerId) {
+          const custRow: any = await trx
+            .selectFrom('customers')
+            .selectAll()
+            .where('id', '=', normalized.customerId)
+            .where('tenant_id', '=', scope.tenantId)
+            .executeTakeFirst();
+          customerPhone = custRow?.phone || null;
+        }
+        assertOnlineOrderExactMatch(onlineOrderToRelease, normalized, customerPhone);
       }
       if (onlineOrderToRelease.gateway_order_id && onlineOrderToRelease.payment_status !== 'paid') {
         throw new AppError('توجد جلسة دفع إلكترونية معلقة لهذا الطلب', 'ORDER_PAYMENT_PENDING', 400);
@@ -289,12 +309,25 @@ export class LoadSaleContextService {
       normalized.locationId = branch.default_stock_location_id;
     }
 
+    if (normalized.source === 'dashboard' && normalized.branchId) {
+      branch = await trx
+        .selectFrom('branches')
+        .select(['id', 'name', 'default_stock_location_id', 'sales_stock_mode', 'allow_external_sales_stock'])
+        .where('id', '=', normalized.branchId)
+        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+        .executeTakeFirst();
+      if (!branch) throw new AppError('فرع الفاتورة غير موجود', 'SALE_BRANCH_NOT_FOUND', 404);
+      if (!normalized.locationId && branch.default_stock_location_id) {
+        normalized.locationId = branch.default_stock_location_id;
+      }
+    }
+
     // Validate an explicitly selected sale warehouse too: the default branch
     // guard alone does not protect manually entered or edited invoices.
     if (normalized.locationId) {
       const selectedLocation = await trx
         .selectFrom('stock_locations')
-        .select(['id', 'is_active', 'location_type'])
+        .select(['id', 'is_active', 'location_type', 'branch_id'])
         .where('id', '=', normalized.locationId)
         .where('tenant_id', '=', scope.tenantId)
         .where('account_id', '=', scope.accountId)
@@ -308,6 +341,13 @@ export class LoadSaleContextService {
           'SALE_LOCATION_NOT_SELLABLE',
           409,
         );
+      }
+      if (
+        normalized.branchId &&
+        selectedLocation.branch_id != null &&
+        Number(selectedLocation.branch_id) !== Number(normalized.branchId)
+      ) {
+        throw new AppError('مخزن البيع يتبع فرعاً آخر', 'SALE_LOCATION_BRANCH_MISMATCH', 409);
       }
     }
 

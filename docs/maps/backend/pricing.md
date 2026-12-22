@@ -23,5 +23,5 @@
 - **Outbound (0):** none
 - **Inbound (0):** none
 
-## Linked Critical Tests (2)
-- `api-versioning.spec.ts`, `clock-b6-pricing-coupons.spec.ts`
+## Linked Critical Tests (3)
+- `api-versioning.spec.ts`, `clock-b6-pricing-coupons.spec.ts`, `prompt4-loyalty-pricing.spec.ts`

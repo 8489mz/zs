@@ -21,6 +21,12 @@ export function generateIdempotencyKey(): string {
  * Stateless header builder for `api/*.ts` functions.
  * NEVER generates a random UUID here — callers must supply a stable key owned by a hook/action.
  */
+export function newIdempotencyKey(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  return `key-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
 export function buildIdempotencyHeaders(
   idempotencyKey?: string,
   extraHeaders?: Record<string, string>,

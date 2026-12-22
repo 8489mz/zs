@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
-import { AllowAuthenticated } from '../../../core/auth/decorators/permissions.decorator';
+import { AllowAuthenticated, RequireAnyPermission } from '../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import {
@@ -144,13 +144,25 @@ export class RestaurantAdvancedFnbController {
   }
 
   @Post('stamp-cards/:customerId/stamp')
+  @RequireAnyPermission('sales', 'canDiscount', 'manage_restaurant', 'pos_manager')
   async addCustomerStamp(
     @Req() req: RequestWithAuth,
     @Param('customerId', ParseIntPipe) customerId: number,
     @Body('count') count?: number,
+    @Body('saleId') saleId?: number,
   ) {
     const scope = requireTenantScope(req.authContext!);
-    return this.service.addCustomerStamp(scope, customerId, Number(count || 1));
+    return this.service.addCustomerStamp(
+      {
+        ...scope,
+        role: req.authContext!.role,
+        permissions: req.authContext!.permissions,
+        userId: req.authContext!.userId,
+      },
+      customerId,
+      Number(count || 1),
+      Number(saleId || 0),
+    );
   }
 
   // 6. Live Food Inflation & Plate Cost Radar

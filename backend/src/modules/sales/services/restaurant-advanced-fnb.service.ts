@@ -129,8 +129,8 @@ export class RestaurantAdvancedFnbService {
     return this.stampsCosting.getCustomerStampCard(scope, customerId);
   }
 
-  async addCustomerStamp(scope: TenantScope, customerId: number, countToAdd: number = 1) {
-    return this.stampsCosting.addCustomerStamp(scope, customerId, countToAdd);
+  async addCustomerStamp(scope: TenantScope, customerId: number, countToAdd: number = 1, saleId: number = 0) {
+    return this.stampsCosting.addCustomerStamp(scope, customerId, countToAdd, saleId);
   }
 
   async getPlateCostFluctuations(scope: TenantScope) {

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { RestaurantOperationsDialog } from './RestaurantOperationsDialog';
@@ -27,8 +28,9 @@ export function PosCustomerPunchCardModal({
     enabled: open && !!customerId,
   });
 
+  const [stampSaleId, setStampSaleId] = useState('');
   const stampMutation = useMutation({
-    mutationFn: (count: number) => restaurantAdvancedFnbApi.addCustomerStamp(customerId, count),
+    mutationFn: (count: number) => restaurantAdvancedFnbApi.addCustomerStamp(customerId, count, Number(stampSaleId || 0)),
     onSuccess: (res) => {
       toast.success(res.message);
       refetch();
@@ -147,12 +149,20 @@ export function PosCustomerPunchCardModal({
           </div>
         </div>
 
+        <input
+          type="number"
+          min={1}
+          value={stampSaleId}
+          onChange={(e) => setStampSaleId(e.target.value)}
+          placeholder="رقم الفاتورة المرتبطة بالختم"
+          style={{ width: '100%', maxWidth: '460px', padding: '10px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '13px', boxSizing: 'border-box' }}
+        />
         {/* Action Button */}
         <div style={{ display: 'flex', gap: '10px', width: '100%', maxWidth: '460px' }}>
           <button
             type="button"
             onClick={() => stampMutation.mutate(1)}
-            disabled={stampMutation.isPending}
+            disabled={stampMutation.isPending || !(Number(stampSaleId) > 0)}
             style={{
               flex: 1,
               padding: '10px',

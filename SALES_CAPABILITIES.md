@@ -726,3 +726,5 @@
 - **التحقق:** `frontend/src/features/pos/lib/pos-duplicate-scan-mode.spec.ts` و`createPosWorkspaceBaseActions.spec.ts` و`pos-line-key.spec.ts` + GitHub Actions CI & Oracle Deploy.
 - **آخر تحقق:** 2026-12-08 (سيُثبت commit النشر مع نتائج الاختبار).
 - **النواقص أو التعارضات:** في وضع `separate_line`، العروض الكمية (`min_qty` / `bundle` / `bogo`) تُحسب على مستوى كمية السطر نفسه؛ إذا أراد التاجر تفعيل عرض كمي على عدة قطع فإما يدخل الكمية ببادئة `N*باركود` أو يستخدم وضع الدمج الافتراضي.
+
+- Prompt 4 (2026-12-22): modifier price/cost truth always enforced (restaurant on/off), price-list route permissions with 90% discount ceiling and below-cost approval, offline receipt uniqueness/policy and drift bound, online-order exact customer/items/quantity match, mandatory idempotency key on sale creation and payment adjustment (all current frontend callers keyed; old cloud clients must update), dashboard-source authority with branch/service-charge gates, tax-exemption authority, always-binding discount/price ceiling (default 10%), update-sale DB-derived price tier/unit, and loyalty redemption deducting only capped-converted points.

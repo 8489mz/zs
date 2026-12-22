@@ -110,9 +110,8 @@ export class SalesRestaurantAndSerialsHelper {
   ): Promise<void> {
     const optionIds = new Set<number>();
     const componentIds = new Set<number>();
-    if (restaurantEnabled)
-      for (const item of items)
-        for (const mod of Array.isArray(item.modifiers) ? item.modifiers : []) {
+    void restaurantEnabled;
+    for (const item of items) for (const mod of Array.isArray(item.modifiers) ? item.modifiers : []) {
           const optionId = Number(mod.optionId || mod.option_id || mod.id || 0);
           const componentId = Number(mod.productId || mod.componentProductId || mod.component_product_id || 0);
           if (optionId > 0) optionIds.add(optionId);
@@ -138,17 +137,10 @@ export class SalesRestaurantAndSerialsHelper {
       .where('id', 'in', ids)
       .execute();
     const costs = new Map(costRows.map((row) => [Number(row.id), Number(row.cost_price)]));
-    // R8-A: flat addons cost addons.cost_price, not a product WAC.
-    // Loaded only when the restaurant feature is on — with it off the
-    // early return below still costs every modifier at 0 (R4-C scope
-    // boundary, unchanged).
-    const addonCosts = restaurantEnabled
-      ? await this.loadFlatAddonCosts(trx, tenantId, items)
-      : new Map<number, number>();
+    const addonCosts = await this.loadFlatAddonCosts(trx, tenantId, items);
     for (const item of items) {
       let modifiersCost = 0;
       item.modifiers = (Array.isArray(item.modifiers) ? item.modifiers : []).map((mod: any) => {
-        if (!restaurantEnabled) return { ...mod, costPrice: 0 };
         const optionId = Number(mod.optionId || mod.option_id || mod.id || 0);
         const option = optionId ? options.get(optionId) : undefined;
         // SF-3 D-SF-03: a frozen option deleted after placement costs
@@ -207,17 +199,9 @@ export class SalesRestaurantAndSerialsHelper {
     }
   }
 
-  /** R4-C INV-REST-MODIFIER-CONTRACT-2: price-resolution + group-rule
-   * pre-pass. Runs BEFORE the prepared-items loop in createSale and
-   * updateSale, inside the same transaction, so buildPreparedSaleItem
-   * prices every line from server prices — a price fix inside
-   * resolveSaleModifierCosts would be too late (lineTotal is already
-   * frozen by then). Skipped entirely when the restaurant feature is
-   * off, so non-restaurant sales (including flat legacy addons) keep
-   * their exact current behaviour. Rewrites each modifier's price in
-   * place on the normalized items; throws 422/500 from the pure
-   * helper (see restaurant-modifier-contract.helper.ts) before any
-   * stock, tender or journal work. */
+  /** Modifier contract pre-pass (always, feature on or off): re-price
+   * and re-cost modifiers from DB truth before totals/floor; group
+   * rules only when restaurant is enabled. */
   async enforceRestaurantModifierContract(
     trx: Kysely<Database> | Transaction<Database>,
     items: any[],
@@ -225,7 +209,6 @@ export class SalesRestaurantAndSerialsHelper {
     restaurantEnabled: boolean,
     approvedModifierPrices?: Record<string, number>,
   ): Promise<void> {
-    if (!restaurantEnabled) return;
     const optionIds = new Set<number>();
     const modProductIds = new Set<number>();
     const lineProductIds = new Set<number>();
@@ -241,7 +224,7 @@ export class SalesRestaurantAndSerialsHelper {
     const optionRows = optionIds.size
       ? await trx
           .selectFrom('pos_modifier_options')
-          .select(['id', 'price', 'group_id'])
+          .select(['id', 'price', 'group_id', 'component_product_id', 'consumption_qty'])
           .where('tenant_id', '=', tenantId)
           .where('id', 'in', [...optionIds])
           .execute()
@@ -252,25 +235,42 @@ export class SalesRestaurantAndSerialsHelper {
       ),
       products: new Map(),
       addons: new Map(),
+      costs: new Map(),
     };
     if (modProductIds.size) {
       const productRows = await trx
         .selectFrom('products')
-        .select(['id', 'retail_price'])
+        .select(['id', 'retail_price', 'cost_price'])
         .where('tenant_id', '=', tenantId)
         .where('id', 'in', [...modProductIds])
         .execute();
-      for (const row of productRows) truth.products.set(Number(row.id), Number(row.retail_price));
+      for (const row of productRows) {
+        truth.products.set(Number(row.id), Number(row.retail_price));
+        truth.costs!.set(`product:${Number(row.id)}`, Number(row.cost_price || 0));
+      }
       const addonRows = await trx
         .selectFrom('addons')
-        .select(['id', 'price'])
+        .select(['id', 'price', 'cost_price'])
         .where('tenant_id', '=', tenantId)
         .where('id', 'in', [...modProductIds])
         .execute();
-      for (const row of addonRows) truth.addons.set(Number(row.id), Number(row.price));
+      for (const row of addonRows) {
+        truth.addons.set(Number(row.id), Number(row.price));
+        if (!truth.products.has(Number(row.id))) truth.costs!.set(`addon:${Number(row.id)}`, Number(row.cost_price || 0));
+      }
     }
+    const componentIds = [...new Set(optionRows.map((r) => Number(r.component_product_id || 0)).filter((id) => id > 0))];
+    if (componentIds.length) {
+      const compRows = await trx.selectFrom('products').select(['id', 'cost_price']).where('tenant_id', '=', tenantId).where('id', 'in', componentIds).execute();
+      const compCosts = new Map(compRows.map((r) => [Number(r.id), Number(r.cost_price || 0)]));
+      for (const row of optionRows) {
+        const cid = Number(row.component_product_id || 0);
+        truth.costs!.set(`option:${Number(row.id)}`, cid > 0 ? Number((Number(row.consumption_qty ?? 1) * Number(compCosts.get(cid) || 0)).toFixed(6)) : 0);
+      }
+    } else {
+      for (const row of optionRows) truth.costs!.set(`option:${Number(row.id)}`, 0); }
     const linkedGroups = new Map<number, ModifierGroupRule[]>();
-    if (lineProductIds.size) {
+    if (restaurantEnabled && lineProductIds.size) {
       const links = await trx
         .selectFrom('product_pos_modifiers')
         .select(['product_id', 'modifier_group_id'])

@@ -10,7 +10,7 @@
  * meaningful.
  */
 
-import { IsIn, IsNumber, IsOptional } from 'class-validator';
+import { IsIn, IsNumber, IsOptional, Max, Min } from 'class-validator';
 
 export class CalculatePriceDto {
   @IsOptional()
@@ -18,14 +18,19 @@ export class CalculatePriceDto {
   customerId?: number | null;
 
   @IsNumber()
+  @Min(1)
   productId!: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0.001)
+  @Max(1000000)
   quantity?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(100000000)
   basePrice?: number;
 
   @IsOptional()

@@ -52,6 +52,7 @@ import { AppError } from '../../../common/errors/app-error';
 export interface ModifierOptionPriceTruth {
   price: number;
   groupId: number;
+  costPrice?: number;
 }
 
 export interface ModifierPriceTruth {
@@ -61,6 +62,8 @@ export interface ModifierPriceTruth {
   products: Map<number, number>;
   /** addons rows, keyed by addon id: price. */
   addons: Map<number, number>;
+  /** Server cost per modifier unit, keyed option:<id>/product:<id>/addon:<id>. */
+  costs?: Map<string, number>;
 }
 
 export interface ModifierGroupRule {
@@ -143,7 +146,11 @@ export function resolveModifierPrice(
     // Bundled ingredient portion: keep the client price when it is a
     // sane (finite, non-negative) amount; see the header note.
     const clientPrice = Number(mod.price || 0);
-    if (!Number.isFinite(clientPrice) || clientPrice < 0) throw unverifiedPrice(String(mod.name || ''));
+    const retail = Number(truth.products.get(productId));
+    if (!Number.isFinite(clientPrice) || clientPrice < 0 || !Number.isFinite(retail) || retail < 0) {
+      throw unverifiedPrice(String(mod.name || ''));
+    }
+    if (clientPrice > retail + 0.0001) throw corruptPrice();
     return clientPrice;
   }
   if (productId > 0 && truth.addons.has(productId)) {
@@ -165,7 +172,28 @@ export function rewriteModifierPrices<T extends SaleItemLike>(
     if (modifiers.length === 0) return item;
     return {
       ...item,
-      modifiers: modifiers.map((mod) => ({ ...mod, price: resolveModifierPrice(mod, truth, approvedPrices) })),
+      modifiers: modifiers.map((mod) => {
+        const qty = Number(mod.qty ?? 1);
+        if (!Number.isFinite(qty) || qty <= 0 || qty > 1000) throw unverifiedPrice(String(mod.name || ''));
+        if (mod.costPrice !== undefined && mod.costPrice !== null && Number(mod.costPrice) < 0) {
+          throw unverifiedPrice(String(mod.name || ''));
+        }
+        const optionId = modifierOptionId(mod);
+        const productId = modifierProductId(mod);
+        const costKey =
+          optionId > 0
+            ? `option:${optionId}`
+            : truth.products.has(productId)
+              ? `product:${productId}`
+              : `addon:${productId}`;
+        const serverCost = truth.costs?.get(costKey);
+        if (serverCost !== undefined && (!Number.isFinite(serverCost) || serverCost < 0)) throw corruptPrice();
+        return {
+          ...mod,
+          price: resolveModifierPrice(mod, truth, approvedPrices),
+          ...(serverCost !== undefined ? { costPrice: Number(serverCost.toFixed(6)) } : {}),
+        };
+      }),
     };
   });
 }

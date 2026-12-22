@@ -138,9 +138,10 @@ export function decideOfflineSalePriceDrift(params: {
   if (params.source === 'dashboard') {
     return { acceptWithAudit: false, drift: null };
   }
-  // Prevent forging an offline sync to sell zero-cost/service items for pennies (e.g. 0.01 on 1,000).
-  const hasFloor = Number(params.costPrice || 0) > 0 || Number(params.minSellingPrice || 0) > 0;
-  if (!hasFloor && allowed > 0 && provided < allowed * 0.5) {
+  // Prevent forging an offline sync to sell for pennies (0.01 on
+  // 1,000): the 50%-of-allowed bound binds every offline drift, with
+  // or without a cost floor (below-floor still needs the manager PIN).
+  if (allowed > 0 && provided < allowed * 0.5) {
     return { acceptWithAudit: false, drift: null };
   }
 

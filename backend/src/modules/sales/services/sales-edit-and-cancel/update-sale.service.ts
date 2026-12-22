@@ -18,6 +18,7 @@ import { getTenantTimezone } from '../../../../common/utils/tenant-timezone.util
 import { computeInvoiceTotals } from '../../../../common/utils/invoice-totals';
 import { ensureUniqueFlowItems } from '../../../../common/utils/financial-integrity';
 import { previewConsumableStockQty } from '../../../../common/utils/location-stock-ledger';
+import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../common/utils/sale-unit-multiplier.engine';
 import { recordStockMovement } from '../../../../common/utils/stock-movement-writer';
 import { posSellsFromAllOperationalLocations } from '../../../../common/engines/branch-sellable-locations.engine';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
@@ -81,9 +82,6 @@ export class UpdateSaleService {
     let editVelocityMeta: SaleOwnerAlertVelocityMeta | null = null;
     await this.tx.runInTransaction(this.db, async (trx) => {
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
-      // P7 (single-server-clock rule): offer windows are evaluated in
-      // the TENANT day — resolve the zone once per edit on this
-      // transaction handle and pass it to the shared selector.
       const businessTimezone = await getTenantTimezone(trx, scope.tenantId);
       const sale = await trx
         .selectFrom('sales')
@@ -95,15 +93,8 @@ export class UpdateSaleService {
       if (!sale) throw new AppError('الفاتورة غير موجودة.', 'SALE_NOT_FOUND', 404);
       if (sale.exchange_return_id) throw new AppError('فاتورة استبدال مترابطة؛ استخدم مرتجعاً بدلاً من تعديلها', 'EXCHANGE_IMMUTABLE', 422);
       if (sale.status !== 'posted') throw new AppError('لا يمكن تعديل فاتورة غير مرحّلة أو ملغاة.', 'SALE_EDIT_STATUS_FORBIDDEN', 400);
-      // A signed ZATCA invoice attests to these exact amounts and has
-      // consumed an ICV; editing it would leave the attestation stale
-      // and burn a second ICV on the replacement. Correct via credit note.
       assertSaleNotZatcaSigned((sale).zatca_status);
 
-      // R4-C INV-REST-MODIFIER-CONTRACT-2: same pre-pass as createSale
-      // — re-price modifiers from server truth and enforce group rules
-      // before the stock lock, so an unverifiable modifier price fails
-      // as 422 instead of the lock's 404 PRODUCT_NOT_FOUND.
       await this.enforceRestaurantModifierContract(
         trx, normalized.items, scope.tenantId,
         this.planFeatureService.hasFeatureForAuth(auth, 'restaurant'),
@@ -659,12 +650,13 @@ export class UpdateSaleService {
       await trx.deleteFrom('sale_items').where('sale_id', '=', saleId).where(sql<boolean>`tenant_id = ${scope.tenantId}`).execute();
 
       const customer = normalized.customerId
-        ? await trx.selectFrom('customers').select(['id', 'name', 'balance', 'credit_limit', 'store_credit_balance', 'is_credit_blocked']).where('id', '=', normalized.customerId).where(sql<boolean>`tenant_id = ${scope.tenantId}`).where('is_active', '=', true).forUpdate().executeTakeFirst()
+        ? await trx.selectFrom('customers').select(['id', 'name', 'balance', 'credit_limit', 'store_credit_balance', 'is_credit_blocked', 'customer_type']).where('id', '=', normalized.customerId).where(sql<boolean>`tenant_id = ${scope.tenantId}`).where('is_active', '=', true).forUpdate().executeTakeFirst()
         : null;
       if (normalized.customerId && !customer) throw new AppError('Customer not found', 'CUSTOMER_NOT_FOUND', 404);
       if (normalized.paymentType === 'credit' && !customer) throw new AppError('Credit sale requires a customer', 'CUSTOMER_REQUIRED_FOR_CREDIT', 400);
       const allowNegativeStockSales = await this.getAllowNegativeStockSales(trx, scope.tenantId);
 
+      const saleUnitsByProduct = await fetchSaleUnitsByProduct(trx, scope.tenantId, normalized.items.map((it) => it.productId));
       let subtotal = 0;
       const preparedItems = [];
       const autoProduceItems = [];
@@ -675,17 +667,25 @@ export class UpdateSaleService {
         }
         const product = await trx.selectFrom('products as p')
           .leftJoin('manufacturing_boms as b', (join: any) => join.onRef('b.product_id', '=', 'p.id').onRef('b.tenant_id', '=', 'p.tenant_id').on('b.is_active', '=', true))
-          .select(['p.id', 'p.name', 'p.stock_qty', 'p.retail_price', 'p.wholesale_price', 'p.cost_price', 'p.min_selling_price', 'p.item_type', 'b.id as bom_id'])
+          .select(['p.id', 'p.name', 'p.stock_qty', 'p.retail_price', 'p.wholesale_price', 'p.half_wholesale_price', 'p.credit_price', 'p.cost_price', 'p.min_selling_price', 'p.item_type', 'b.id as bom_id'])
           .where('p.id', '=', item.productId)
           .where(sql<boolean>`p.tenant_id = ${scope.tenantId}`)
           .where('p.is_active', '=', true)
           .executeTakeFirst();
         if (!product) throw new AppError(`Product #${item.productId} not found`, 'PRODUCT_NOT_FOUND', 404);
-        
+        // Prompt 4 S10: price tier + unit factor are DB truth, never raw client values.
+        item.priceType = (customer as any)?.customer_type === 'wholesale' ? 'wholesale'
+          : (customer as any)?.customer_type === 'half_wholesale' ? 'half_wholesale'
+          : (customer as any)?.customer_type === 'credit' ? 'credit' : 'retail';
+        if ((product as any).item_type === 'service') item.unitMultiplier = 1;
+        else { const vu = resolveVerifiedSaleUnit(item.productId, saleUnitsByProduct.get(item.productId) || [], item); item.unitMultiplier = vu.multiplier; item.unitName = vu.unitName; }
+
         const activeOffers = await this.getCurrentProductOffers(trx, item.productId, scope.tenantId);
         const allowedUnitPrice = calculateAllowedSaleUnitPrice({
           retailPrice: product.retail_price,
           wholesalePrice: product.wholesale_price,
+          halfWholesalePrice: (product as any).half_wholesale_price,
+          creditPrice: (product as any).credit_price,
           priceType: item.priceType,
           offers: activeOffers,
           qty: item.qty,
@@ -784,7 +784,7 @@ export class UpdateSaleService {
       // path); the overwrite happens BEFORE computeInvoiceTotals.
       const recomputedEditServiceCharge = resolveSaleServiceCharge({
         orderType: normalized.orderType,
-        source: normalized.source,
+        source: normalized.source === 'dashboard' ? 'pos' : normalized.source,
         enabled: taxSettingsMap.get('restaurantServiceChargeEnabled') ?? taxSettingsMap.get('restaurant_service_charge_enabled'),
         percent: taxSettingsMap.get('restaurantServiceChargePercent') ?? taxSettingsMap.get('restaurant_service_charge_rate'),
         netBase: subtotal - normalized.discount,

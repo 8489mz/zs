@@ -181,6 +181,8 @@ async function main(): Promise<void> {
       ['../../src/modules/purchases/controllers/purchase-orders.controller.ts', 'convertToBill'],
       ['../../src/modules/purchases/controllers/goods-receipt.controller.ts', 'createReceipt'],
       ['../../src/modules/purchases/controllers/goods-receipt.controller.ts', 'postReceipt'],
+      ['../../src/modules/sales/sales.controller.ts', 'createSale'],
+      ['../../src/modules/sales/sales.controller.ts', 'adjustSalePayments'],
       ['../../src/modules/sales/sales.controller.ts', 'cancelSale'],
       ['../../src/modules/sales/sales.controller.ts', 'updateSale'],
       ['../../src/modules/returns/returns.controller.ts', 'createReturn'],
@@ -195,8 +197,6 @@ async function main(): Promise<void> {
       );
     }
     const unmarked: Array<[string, string]> = [
-      // POS/cashier: never blocked.
-      ['../../src/modules/sales/sales.controller.ts', 'createSale'],
       // No frontend caller today.
       ['../../src/modules/purchases/controllers/goods-receipt.controller.ts', 'createBillFromReceipts'],
       // Outside Axis D scope (proven stable, gate in a later axis if ordered).

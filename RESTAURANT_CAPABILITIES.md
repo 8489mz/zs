@@ -1367,3 +1367,5 @@ Scope: restaurant KDS (including provider orders), ingredient/modifier and real 
 - Equipment/printers, courier mobile device behavior, external webhook authenticity and user-observed field UAT are **separate evidence** from these code/database assertions; this note does not assert they passed.
 
 No changes to clothing, market, Electron, Windows packaging, production database, or `main` were in scope.
+
+- Prompt 4 (2026-12-22): loyalty stamp addition requires sales permission plus a real posted invoice for the customer, is row-locked and duplicate-proof per invoice, and the punch-card modal supplies the invoice number.

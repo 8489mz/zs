@@ -320,7 +320,7 @@ export class FinalizeSaleService {
     }
 
     if (onlineOrderToRelease) {
-      await trx
+      const claimed = await trx
         .updateTable('online_orders')
         .set({
           sale_id: id,
@@ -330,7 +330,12 @@ export class FinalizeSaleService {
         })
         .where('id', '=', onlineOrderToRelease.id)
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-        .execute();
+        .where('sale_id', 'is', null)
+        .where('status', 'in', ['pending', 'confirmed', 'processing'])
+        .executeTakeFirst();
+      if (!claimed || Number(claimed.numUpdatedRows || 0) !== 1) {
+        throw new AppError('تم استخدام طلب المتجر في فاتورة أخرى', 'ORDER_ALREADY_INVOICED', 409);
+      }
 
       if (onlineOrderToRelease.kitchen_draft_sale_id) {
         const draftSaleId = Number(onlineOrderToRelease.kitchen_draft_sale_id);

@@ -18,6 +18,29 @@ function assertCreditSaleCustomer(paymentType: 'cash' | 'credit', customerId: nu
   throw new AppError('Credit sale requires a selected customer', 'CREDIT_SALE_REQUIRES_CUSTOMER', 400);
 }
 
+function validateSaleModifiers(value: unknown): any[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 50) {
+    throw new AppError('إضافات الصنف غير صالحة', 'SALE_MODIFIER_INVALID', 400);
+  }
+  for (const mod of value) {
+    if (!mod || typeof mod !== 'object' || Array.isArray(mod)) {
+      throw new AppError('إضافات الصنف غير صالحة', 'SALE_MODIFIER_INVALID', 400);
+    }
+    const m = mod as Record<string, unknown>;
+    for (const key of ['price', 'costPrice', 'catalogPrice']) {
+      if (m[key] !== undefined && m[key] !== null && (!Number.isFinite(Number(m[key])) || Number(m[key]) < 0)) {
+        throw new AppError('سعر أو تكلفة إضافة الصنف لا يكون سالباً', 'SALE_MODIFIER_NEGATIVE', 400);
+      }
+    }
+    const qty = m.qty === undefined ? 1 : Number(m.qty);
+    if (!Number.isFinite(qty) || qty <= 0 || qty > 1000) {
+      throw new AppError('كمية إضافة الصنف غير صالحة', 'SALE_MODIFIER_INVALID', 400);
+    }
+  }
+  return value;
+}
+
 export function normalizeSalePayload(payload: UpsertSaleDto): NormalizedSalePayload {
   const flexiblePayload = payload as FlexibleSalePayload;
   const paymentType = payload.paymentType === 'credit' || payload.paymentChannel === 'credit' ? 'credit' : 'cash';
@@ -164,7 +187,7 @@ export function normalizeSalePayload(payload: UpsertSaleDto): NormalizedSalePayl
           ? item.priceType
           : 'retail') as 'retail' | 'wholesale' | 'half_wholesale' | 'credit',
         notes: String(item.notes || '').trim(),
-        modifiers: item.modifiers || [],
+        modifiers: validateSaleModifiers(item.modifiers),
         serials: Array.isArray(item.serials) ? item.serials : undefined,
       }))
       .map((item) => {
