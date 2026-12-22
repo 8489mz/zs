@@ -352,6 +352,36 @@ function testDeploy(): void {
     ),
     'rollback stops the writer before swap-back and DB revert',
   );
+  // Deploy 691: the staged build carries no node_modules, so the
+  // preflight crashed on its first require. Production deps are
+  // symlinked beside the staged dist (the exact live layout, and
+  // outside dist so the swap never moves the link) before launch,
+  // fail-closed when missing, and the link is dropped with the
+  // preflight so stage cleanup can never reach the live deps.
+  const linkAt = remote.indexOf('ln -s "$TARGET_DIR/backend/node_modules" "$STAGE_DIR/backend/node_modules"');
+  const launchAt = remote.indexOf('node --env-file="$APP_ENV_FILE" "$STAGE_DIR/backend/dist/main.js"');
+  assert.ok(
+    linkAt > preflightAt && launchAt > linkAt && linkAt < swapAt,
+    'preflight deps symlink must be created after the preflight stage starts and before the staged build launches',
+  );
+  assert.ok(
+    /if \[ ! -d "\$TARGET_DIR\/backend\/node_modules" \]; then[\s\S]*?rollback_to_previous[\s\S]*?exit 1/.test(remote),
+    'missing production node_modules must fail the preflight closed into rollback, never launch dep-less',
+  );
+  assert.ok(
+    /stop_preflight\(\) \{[\s\S]*?\[ -L "\$STAGE_DIR\/backend\/node_modules" \][\s\S]*?rm -f "\$STAGE_DIR\/backend\/node_modules"/.test(
+      remote,
+    ),
+    'stop_preflight must remove only the deps symlink, never a real node_modules directory',
+  );
+  // A completed rollback leaves the previous build running: the
+  // exit trap must not stop and reload it a second time.
+  assert.ok(
+    /rollback_to_previous\(\) \{[\s\S]*?restart_backend[\s\S]*?check_health[\s\S]*?DEPLOY_ROLLBACK_DONE=1/.test(
+      remote,
+    ) && /DEPLOY_ROLLBACK_DONE" != "1"/.test(remote),
+    'exit trap must skip its second stop/reload once rollback restarted and re-checked the previous build',
+  );
 }
 
 /* 5 — POS online coupon */

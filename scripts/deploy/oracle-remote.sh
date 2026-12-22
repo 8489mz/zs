@@ -37,6 +37,10 @@ BACKEND_PM2_NAME="zsystems-backend"
 MAINTENANCE_ACTIVE=0
 DEPLOY_SWAPPED=0
 DEPLOY_HEALTH_OK=0
+# Set once rollback_to_previous has restarted the previous build
+# and re-checked it: the exit trap must not stop that build again
+# and reload it a second time, unverified (Deploy 691).
+DEPLOY_ROLLBACK_DONE=0
 MIGRATIONS_STARTED=0
 DB_HANDLED=0
 PREFLIGHT_PID=""
@@ -88,6 +92,13 @@ stop_preflight() {
     wait "$PREFLIGHT_PID" 2>/dev/null || true
     PREFLIGHT_PID=""
   fi
+  # Drop the preflight dependency symlink (see stage 5b) as soon
+  # as the preflight is dead, so no later rm -rf of the stage dir
+  # can ever be mistaken for deleting the live node_modules it
+  # points at. Only a symlink is removed, never a real directory.
+  if [ -L "$STAGE_DIR/backend/node_modules" ]; then
+    rm -f "$STAGE_DIR/backend/node_modules"
+  fi
 }
 maintenance_restart_previous() {
   if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
@@ -101,7 +112,7 @@ maintenance_restart_previous() {
 deploy_exit_trap() {
   local rc=$?
   stop_preflight
-  if [ "$rc" -ne 0 ] && [ "$MAINTENANCE_ACTIVE" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ]; then
+  if [ "$rc" -ne 0 ] && [ "$MAINTENANCE_ACTIVE" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ] && [ "$DEPLOY_ROLLBACK_DONE" != "1" ]; then
     echo "::error::deploy failed during maintenance (stage=$DEPLOY_STAGE rc=$rc) - restoring previous build and restarting it" >&2
     # F8: no folder swap and no DB revert while a writer is active.
     stop_backend_verified || echo "::error::could not verify the backend stopped during trap rollback - DB revert will refuse if a writer is still active" >&2
@@ -435,6 +446,11 @@ rollback_to_previous() {
   fi
   restart_backend
   check_health || echo "WARNING: previous build is not healthy either"
+  # The previous build is restarted and re-checked; the caller's
+  # exit 1 must not make the exit trap stop it and reload it a
+  # second time with no health re-check after that reload. The
+  # final state of a failed deploy is the previous build RUNNING.
+  DEPLOY_ROLLBACK_DONE=1
 }
 stage "5b-preflight-health"
 echo "=== 5b. Preflight: new build health on loopback port $PREFLIGHT_PORT before external traffic opens ==="
@@ -447,6 +463,34 @@ echo "=== 5b. Preflight: new build health on loopback port $PREFLIGHT_PORT befor
 # the only writer and it is killed before the reload.
 if curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$PREFLIGHT_PORT/api/health/live"; then
   echo "::error::preflight port $PREFLIGHT_PORT already answers - refusing to preflight against an unknown process"
+  rollback_to_previous
+  exit 1
+fi
+# Deploy 691: the release tarball carries only backend/dist and
+# frontend/dist, so the staged build has no node_modules beside it
+# and crashed on its first require (Cannot find module
+# '@sentry/node'); production deps resolve only once dist is
+# swapped into the live backend folder. Give the staged build the
+# exact live layout before launching it: symlink the production
+# node_modules (already brought to the new lockfile at stage 2,
+# and the same folder the swapped build will run against) in as
+# the sibling of the staged dist. The link sits outside dist, so
+# swap_in never moves it, and stop_preflight removes the link
+# itself once the preflight is dead. Fail closed if the deps or
+# a clean stage slot are missing - never preflight dep-less.
+if [ ! -d "$TARGET_DIR/backend/node_modules" ]; then
+  echo "::error::production node_modules missing at $TARGET_DIR/backend/node_modules - refusing to preflight the staged build without its dependencies"
+  rollback_to_previous
+  exit 1
+fi
+if [ -e "$STAGE_DIR/backend/node_modules" ] || [ -L "$STAGE_DIR/backend/node_modules" ]; then
+  echo "::error::staged backend already contains node_modules - refusing to preflight against an unknown dependency tree"
+  rollback_to_previous
+  exit 1
+fi
+ln -s "$TARGET_DIR/backend/node_modules" "$STAGE_DIR/backend/node_modules"
+if [ ! -d "$STAGE_DIR/backend/node_modules" ]; then
+  echo "::error::staged node_modules symlink does not resolve to the production dependencies - refusing to preflight"
   rollback_to_previous
   exit 1
 fi

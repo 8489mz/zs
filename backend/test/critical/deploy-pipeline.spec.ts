@@ -133,6 +133,23 @@ function testMigrationOrderAndRollback(): void {
     preflightAt > -1 && preflightAt < swapAt && /check_health "\$PREFLIGHT_PORT"/.test(remote),
     'local preflight health must pass before the swap opens external traffic',
   );
+  // Deploy 691: the staged dist has no node_modules beside it and
+  // crashed on its first require. The production deps (stage 2,
+  // new lockfile) are symlinked beside the staged dist before the
+  // preflight launches, and a completed rollback is never stopped
+  // and reloaded a second time by the exit trap.
+  const depsLinkAt = remote.indexOf('ln -s "$TARGET_DIR/backend/node_modules" "$STAGE_DIR/backend/node_modules"');
+  const preflightLaunchAt = remote.indexOf('node --env-file="$APP_ENV_FILE" "$STAGE_DIR/backend/dist/main.js"');
+  assert.ok(
+    depsLinkAt > preflightAt && preflightLaunchAt > depsLinkAt && depsLinkAt < swapAt,
+    'staged preflight must resolve production deps via the node_modules symlink before it launches',
+  );
+  assert.ok(
+    /rollback_to_previous\(\) \{[\s\S]*?restart_backend[\s\S]*?check_health[\s\S]*?DEPLOY_ROLLBACK_DONE=1/.test(
+      remote,
+    ) && /DEPLOY_ROLLBACK_DONE" != "1"/.test(remote),
+    'exit trap must leave a rollback-restarted previous build running, not stop/reload it again',
+  );
   assert.ok(!/pm2 stop[^\n]*\|\| true/.test(remote), 'no unverified pm2 stop may remain');
   assert.ok(
     /stop_backend_verified\(\) \{[\s\S]*?pm2 pid/.test(remote),
