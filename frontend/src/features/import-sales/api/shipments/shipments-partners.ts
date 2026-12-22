@@ -1,4 +1,6 @@
+import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { newIdempotencyKey } from '@/lib/idempotency';
 import { http } from '@/lib/http';
 import type { RecordForeignTransferDto } from './shipments-core';
 
@@ -22,14 +24,17 @@ export const usePartnersQuery = () => {
 
 export const useCreatePartnerMutation = () => {
   const queryClient = useQueryClient();
+  const keyRef = useRef<string>(newIdempotencyKey());
   return useMutation({
     mutationFn: async (dto: { name: string; percentage: number; capitalAmount?: number; accountId?: string }) => {
       return await http('/api/import-sales/partners', {
         method: 'POST',
-        body: JSON.stringify(dto),
+        body: JSON.stringify({ ...dto, idempotencyKey: keyRef.current }),
+        headers: { 'x-idempotency-key': keyRef.current },
       });
     },
     onSuccess: () => {
+      keyRef.current = newIdempotencyKey();
       queryClient.invalidateQueries({ queryKey: ['import-partners'] });
       queryClient.invalidateQueries({ queryKey: ['profit-report'] });
     },
@@ -75,14 +80,17 @@ export const usePartnerLedgerQuery = (partnerId: string) => {
 
 export const useRecordCapitalTransactionMutation = (partnerId: string) => {
   const queryClient = useQueryClient();
+  const keyRef = useRef<string>(newIdempotencyKey());
   return useMutation({
     mutationFn: async (dto: { type: 'DEPOSIT' | 'WITHDRAWAL'; amount: number; date: string; note?: string; accountId?: string }) => {
       return await http(`/api/import-sales/partners/${partnerId}/capital-transaction`, {
         method: 'POST',
-        body: JSON.stringify(dto),
+        body: JSON.stringify({ ...dto, idempotencyKey: keyRef.current }),
+        headers: { 'x-idempotency-key': keyRef.current },
       });
     },
     onSuccess: () => {
+      keyRef.current = newIdempotencyKey();
       queryClient.invalidateQueries({ queryKey: ['import-partners'] });
       queryClient.invalidateQueries({ queryKey: ['partner-ledger', partnerId] });
       queryClient.invalidateQueries({ queryKey: ['profit-report'] });

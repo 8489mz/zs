@@ -17,11 +17,11 @@
 
 ## Kysely / SQL Table Footprint
 - **Writes (4):** `pharmacy_clinical_services`, `pharmacy_drugs`, `pharmacy_prescriptions`, `pharmacy_shortages`
-- **Reads (10):** `treasury_transactions`[FIN], `accounting_accounts`, `pharmacy_batches`, `pharmacy_clinical_services`, `pharmacy_drugs`, `pharmacy_prescriptions`, `pharmacy_shortages`, `products`, `stock_locations`, `suppliers`
+- **Reads (11):** `treasury_transactions`[FIN], `accounting_accounts`, `branches`, `pharmacy_batches`, `pharmacy_clinical_services`, `pharmacy_drugs`, `pharmacy_prescriptions`, `pharmacy_shortages`, `products`, `stock_locations`, `suppliers`
 
 ## Module Neighbors
 - **Outbound (2):** `accounting` (19), `purchases` (3)
 - **Inbound (0):** none
 
-## Linked Critical Tests (5)
-- `api-versioning.spec.ts`, `dto-tail-rest.spec.ts`, `pharmacy-batch-frozen.spec.ts`, `pharmacy-distributor-invoice-validation.spec.ts`, `pharmacy-distributor-purchase.spec.ts`
+## Linked Critical Tests (6)
+- `api-versioning.spec.ts`, `dto-tail-rest.spec.ts`, `pharmacy-batch-frozen.spec.ts`, `pharmacy-distributor-invoice-validation.spec.ts`, `pharmacy-distributor-purchase.spec.ts`, `prompt8-pharmacy-batches-seed-rx.spec.ts`

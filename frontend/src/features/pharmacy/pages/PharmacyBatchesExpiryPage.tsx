@@ -255,7 +255,7 @@ export default function PharmacyBatchesExpiryPage() {
                       {batch.quantity} {t('pharmacy.pharmacy_batches_expiry_page.s24', "علبة")}
                     </td>
                     <td style={{ padding: '10px 14px' }}>
-                      {Number(batch.unit_cost).toFixed(2)} <CurrencySymbol />
+                      {Number(batch.unit_cost || 0).toFixed(2)} <CurrencySymbol />
                     </td>
                     <td style={{ padding: '10px 14px', color: '#475569' }}>
                       {batch.supplier_name || '—'}

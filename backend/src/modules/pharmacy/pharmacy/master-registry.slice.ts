@@ -56,74 +56,74 @@ export class MasterRegistrySlice {
     let insertedCount = 0;
     let updatedCount = 0;
 
-    for (const drug of EGYPTIAN_MASTER_DRUGS) {
-      const existing = await this.db
-        .selectFrom('pharmacy_drugs')
-        .where('tenant_id', '=', scope.tenantId)
-        .where((eb) => eb.or([eb('trade_name', '=', drug.trade_name), eb('barcode', '=', drug.barcode)]))
-        .select(['id'])
-        .executeTakeFirst();
-
-      if (existing) {
-        await this.db
-          .updateTable('pharmacy_drugs')
-          .set({
-            trade_name_ar: drug.trade_name_ar,
-            active_ingredient: drug.active_ingredient,
-            active_ingredient_ar: drug.active_ingredient_ar,
-            dosage_form: drug.dosage_form,
-            strength: drug.strength,
-            manufacturer: drug.manufacturer,
-            drug_class: drug.drug_class,
-            prescription_required: drug.prescription_required,
-            controlled_level: drug.controlled_level,
-            units_per_box: drug.units_per_box,
-            unit_name: drug.unit_name,
-            box_price: drug.box_price,
-            strip_price: drug.strip_price,
-            barcode: drug.barcode,
-            indications: drug.indications,
-            updated_at: sql`now()`,
-          })
-          .where('id', '=', existing.id)
+    // Prompt 8 [I26]: the whole seed is one transaction, and reseeding
+    // never overwrites a tenant's own prices or control flags.
+    return this.db.transaction().execute(async (trx) => {
+      for (const drug of EGYPTIAN_MASTER_DRUGS) {
+        const existing = await trx
+          .selectFrom('pharmacy_drugs')
           .where('tenant_id', '=', scope.tenantId)
-          .execute();
-        updatedCount++;
-      } else {
-        await this.db
-          .insertInto('pharmacy_drugs')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            trade_name: drug.trade_name,
-            trade_name_ar: drug.trade_name_ar,
-            active_ingredient: drug.active_ingredient,
-            active_ingredient_ar: drug.active_ingredient_ar,
-            dosage_form: drug.dosage_form,
-            strength: drug.strength,
-            manufacturer: drug.manufacturer,
-            drug_class: drug.drug_class,
-            prescription_required: drug.prescription_required,
-            controlled_level: drug.controlled_level,
-            units_per_box: drug.units_per_box,
-            unit_name: drug.unit_name,
-            box_price: drug.box_price,
-            strip_price: drug.strip_price,
-            barcode: drug.barcode,
-            indications: drug.indications,
-          })
-          .execute();
-        insertedCount++;
-      }
-    }
+          .where((eb) => eb.or([eb('trade_name', '=', drug.trade_name), eb('barcode', '=', drug.barcode)]))
+          .select(['id'])
+          .executeTakeFirst();
 
-    return {
-      success: true,
-      totalMasterDrugs: EGYPTIAN_MASTER_DRUGS.length,
-      insertedCount,
-      updatedCount,
-      message: `تمت تغذية الصيدلية بـ ${insertedCount} صنف جديد وتحديث ${updatedCount} صنف بنجاح`,
-    };
+        if (existing) {
+          await trx
+            .updateTable('pharmacy_drugs')
+            .set({
+              trade_name_ar: drug.trade_name_ar,
+              active_ingredient: drug.active_ingredient,
+              active_ingredient_ar: drug.active_ingredient_ar,
+              dosage_form: drug.dosage_form,
+              strength: drug.strength,
+              manufacturer: drug.manufacturer,
+              drug_class: drug.drug_class,
+              units_per_box: drug.units_per_box,
+              unit_name: drug.unit_name,
+              barcode: drug.barcode,
+              indications: drug.indications,
+              updated_at: sql`now()`,
+            })
+            .where('id', '=', existing.id)
+            .where('tenant_id', '=', scope.tenantId)
+            .execute();
+          updatedCount++;
+        } else {
+          await trx
+            .insertInto('pharmacy_drugs')
+            .values({
+              tenant_id: scope.tenantId,
+              account_id: scope.accountId,
+              trade_name: drug.trade_name,
+              trade_name_ar: drug.trade_name_ar,
+              active_ingredient: drug.active_ingredient,
+              active_ingredient_ar: drug.active_ingredient_ar,
+              dosage_form: drug.dosage_form,
+              strength: drug.strength,
+              manufacturer: drug.manufacturer,
+              drug_class: drug.drug_class,
+              prescription_required: drug.prescription_required,
+              controlled_level: drug.controlled_level,
+              units_per_box: drug.units_per_box,
+              unit_name: drug.unit_name,
+              box_price: drug.box_price,
+              strip_price: drug.strip_price,
+              barcode: drug.barcode,
+              indications: drug.indications,
+            })
+            .execute();
+          insertedCount++;
+        }
+      }
+
+      return {
+        success: true,
+        totalMasterDrugs: EGYPTIAN_MASTER_DRUGS.length,
+        insertedCount,
+        updatedCount,
+        message: `تمت تغذية الصيدلية بـ ${insertedCount} صنف جديد وتحديث ${updatedCount} صنف بنجاح`,
+      };
+    });
   }
 
   async importSelectedMasterDrugs(auth: AuthContext, masterIds: string[]) {
@@ -131,43 +131,45 @@ export class MasterRegistrySlice {
     const selected = EGYPTIAN_MASTER_DRUGS.filter((d) => masterIds.includes(d.id));
     let imported = 0;
 
-    for (const drug of selected) {
-      const existing = await this.db
-        .selectFrom('pharmacy_drugs')
-        .where('tenant_id', '=', scope.tenantId)
-        .where('trade_name', '=', drug.trade_name)
-        .select(['id'])
-        .executeTakeFirst();
+    return this.db.transaction().execute(async (trx) => {
+      for (const drug of selected) {
+        const existing = await trx
+          .selectFrom('pharmacy_drugs')
+          .where('tenant_id', '=', scope.tenantId)
+          .where('trade_name', '=', drug.trade_name)
+          .select(['id'])
+          .executeTakeFirst();
 
-      if (!existing) {
-        await this.db
-          .insertInto('pharmacy_drugs')
-          .values({
-            tenant_id: scope.tenantId,
-            account_id: scope.accountId,
-            trade_name: drug.trade_name,
-            trade_name_ar: drug.trade_name_ar,
-            active_ingredient: drug.active_ingredient,
-            active_ingredient_ar: drug.active_ingredient_ar,
-            dosage_form: drug.dosage_form,
-            strength: drug.strength,
-            manufacturer: drug.manufacturer,
-            drug_class: drug.drug_class,
-            prescription_required: drug.prescription_required,
-            controlled_level: drug.controlled_level,
-            units_per_box: drug.units_per_box,
-            unit_name: drug.unit_name,
-            box_price: drug.box_price,
-            strip_price: drug.strip_price,
-            barcode: drug.barcode,
-            indications: drug.indications,
-          })
-          .execute();
-        imported++;
+        if (!existing) {
+          await trx
+            .insertInto('pharmacy_drugs')
+            .values({
+              tenant_id: scope.tenantId,
+              account_id: scope.accountId,
+              trade_name: drug.trade_name,
+              trade_name_ar: drug.trade_name_ar,
+              active_ingredient: drug.active_ingredient,
+              active_ingredient_ar: drug.active_ingredient_ar,
+              dosage_form: drug.dosage_form,
+              strength: drug.strength,
+              manufacturer: drug.manufacturer,
+              drug_class: drug.drug_class,
+              prescription_required: drug.prescription_required,
+              controlled_level: drug.controlled_level,
+              units_per_box: drug.units_per_box,
+              unit_name: drug.unit_name,
+              box_price: drug.box_price,
+              strip_price: drug.strip_price,
+              barcode: drug.barcode,
+              indications: drug.indications,
+            })
+            .execute();
+          imported++;
+        }
       }
-    }
 
-    return { success: true, importedCount: imported };
+      return { success: true, importedCount: imported };
+    });
   }
 
   async lookupBarcode(auth: AuthContext, barcode: string) {

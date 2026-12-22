@@ -109,7 +109,24 @@ export class CompleteWorkOrderDto {
     quantity: number;
     unitCost?: number;
     locationId?: number;
+    serials?: string[];
   }[];
+
+  // Prompt 8 [I18]: tracked finished-goods registration. Optional for
+  // legacy payloads; serials are generated deterministically when a
+  // serial-tracked product is completed without them.
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  finishedSerials?: string[];
+
+  @IsOptional()
+  @IsString()
+  finishedBatchNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  finishedBatchExpiry?: string;
 }
 
 export class CreateUnbuildOrderDto {
@@ -130,6 +147,12 @@ export class CreateUnbuildOrderDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  // Prompt 8 [I18]: expiry for a pharmacy-tracked recovered batch when
+  // no active batch exists to receive the recovered quantity.
+  @IsOptional()
+  @IsString()
+  recoveredBatchExpiry?: string;
 }
 
 export class CreateMtoWorkOrderDto {

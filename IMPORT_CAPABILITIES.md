@@ -345,3 +345,4 @@
 
 
 <!-- migrated:cap-292-1:end -->
+- Prompt 8 (2026-12-22): partner capital movements including opening capital require a mandatory dedup key (FE stable key). Pinned by prompt8-maintenance-services-import.spec.ts.

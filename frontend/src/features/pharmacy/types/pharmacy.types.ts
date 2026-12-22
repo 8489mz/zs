@@ -35,7 +35,7 @@ export interface PharmacyBatch {
   batch_number: string;
   expiry_date: string;
   quantity: number | string;
-  unit_cost: number | string;
+  unit_cost?: number | string | null;
   location_id?: number | null;
   supplier_name?: string | null;
   status: 'active' | 'near_expiry' | 'expired' | 'returned';

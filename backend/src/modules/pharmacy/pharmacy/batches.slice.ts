@@ -15,6 +15,15 @@ import {
   PHARMACY_BATCH_STATUSES,
 } from './pharmacy-helpers.slice';
 
+function canViewBatchCost(auth: AuthContext): boolean {
+  if (auth.role === 'super_admin' || auth.role === 'admin') return true;
+  const perms = auth.permissions || [];
+  return (
+    perms.includes('*') ||
+    perms.some((perm) => ['canViewCost', 'canViewProfit', 'purchases', 'inventory'].includes(perm))
+  );
+}
+
 export class BatchesSlice {
   constructor(private readonly db: Kysely<Database>) {}
 
@@ -85,8 +94,16 @@ export class BatchesSlice {
       .offset(offset)
       .execute();
 
+    // Prompt 8 [I23]: batch unit cost is cost data; holders without a
+    // cost-view permission receive the batch without unit_cost.
+    const visibleBatches = canViewBatchCost(auth)
+      ? batches
+      : batches.map((batch) => {
+          const { unit_cost: _unitCost, ...rest } = batch;
+          return rest;
+        });
     return {
-      batches,
+      batches: visibleBatches,
       pagination: {
         page,
         pageSize,
@@ -139,6 +156,16 @@ export class BatchesSlice {
         if (dto.status !== undefined && dto.status !== old.status) {
           if (!PHARMACY_BATCH_STATUSES.includes(dto.status)) {
             throw new AppError('Invalid pharmacy batch status', 'PHARMACY_BATCH_STATUS_INVALID', 422);
+          }
+          // Prompt 8 [I24]: a batch still holding quantity cannot be
+          // flipped expired/depleted by metadata edit; the quantity must
+          // first settle through a stock movement (write-off/return).
+          if ((dto.status === 'expired' || dto.status === 'depleted') && Number(old.quantity) > 0) {
+            throw new AppError(
+              'A batch holding quantity cannot be marked expired or depleted without a stock movement settlement',
+              'PHARMACY_BATCH_QUANTITY_SETTLEMENT_REQUIRED',
+              409,
+            );
           }
           const oldExpiry = pharmacyExpiryText(old.expiry_date);
           if (
@@ -206,6 +233,10 @@ export class BatchesSlice {
           422,
         );
       }
+      // Prompt 8 [I25]: supplied product/drug/location must belong to
+      // the tenant (and the drug to the product, the location branch to
+      // the tenant) before the batch row is created.
+      await this.assertBatchRefsOwned(trx, scope.tenantId, dto);
       return insertBatchRowReturningAll(trx, 'pharmacy_batches', {
         tenant_id: scope.tenantId,
         account_id: scope.accountId,
@@ -221,6 +252,57 @@ export class BatchesSlice {
         notes: dto.notes ?? null,
       });
     });
+  }
+
+  private async assertBatchRefsOwned(trx: Kysely<Database>, tenantId: string, dto: UpsertBatchDto): Promise<void> {
+    const exists = async (table: string): Promise<boolean> => {
+      const row = await sql<{ reg: string | null }>`select to_regclass(${`public.${table}`}) as reg`.execute(trx);
+      return Boolean(row.rows[0]?.reg);
+    };
+    if (dto.productId != null && (await exists('products'))) {
+      const product = await trx
+        .selectFrom('products')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', dto.productId)
+        .executeTakeFirst();
+      if (!product) throw new AppError('Batch product not found in tenant', 'PHARMACY_BATCH_PRODUCT_NOT_FOUND', 404);
+    }
+    if (dto.drugId != null && (await exists('pharmacy_drugs'))) {
+      const drug = await sql<{ id: number; product_id: string | null }>`
+        select id, to_jsonb(d)->>'product_id' as product_id from pharmacy_drugs d
+        where tenant_id = ${tenantId} and id = ${dto.drugId}
+      `.execute(trx);
+      if (!drug.rows[0]) throw new AppError('Batch drug not found in tenant', 'PHARMACY_BATCH_DRUG_NOT_FOUND', 404);
+      if (
+        dto.productId != null &&
+        drug.rows[0].product_id != null &&
+        Number(drug.rows[0].product_id) !== Number(dto.productId)
+      ) {
+        throw new AppError(
+          'Batch drug does not belong to the batch product',
+          'PHARMACY_BATCH_DRUG_PRODUCT_MISMATCH',
+          400,
+        );
+      }
+    }
+    if (dto.locationId != null && (await exists('stock_locations'))) {
+      const location = await sql<{ id: number; branch_id: string | null }>`
+        select id, to_jsonb(l)->>'branch_id' as branch_id from stock_locations l
+        where tenant_id = ${tenantId} and id = ${dto.locationId}
+      `.execute(trx);
+      if (!location.rows[0]) {
+        throw new AppError('Batch location not found in tenant', 'PHARMACY_BATCH_LOCATION_NOT_FOUND', 404);
+      }
+      if (location.rows[0].branch_id && (await exists('branches'))) {
+        const branch = await sql<{ id: number }>`
+          select id from branches where tenant_id = ${tenantId} and id = ${Number(location.rows[0].branch_id)}
+        `.execute(trx);
+        if (!branch.rows[0]) {
+          throw new AppError('Batch location branch not found in tenant', 'PHARMACY_BATCH_LOCATION_NOT_FOUND', 404);
+        }
+      }
+    }
   }
 
   /**
@@ -260,6 +342,11 @@ export class BatchesSlice {
       query = query.where('expiry_date', '>=', todayYm);
     }
 
-    return await query.selectAll().orderBy('expiry_date', 'asc').orderBy('id', 'asc').execute();
+    const rows = await query.selectAll().orderBy('expiry_date', 'asc').orderBy('id', 'asc').execute();
+    if (canViewBatchCost(auth)) return rows;
+    return rows.map((row) => {
+      const { unit_cost: _unitCost, ...rest } = row;
+      return rest;
+    });
   }
 }

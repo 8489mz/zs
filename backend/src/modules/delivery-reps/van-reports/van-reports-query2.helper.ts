@@ -200,10 +200,13 @@ export interface SettlementDocRow extends TripDims {
 }
 
 /**
- * Shortage/overage of trips settled in the period. The settlement row
- * status is deliberately NOT filtered: a cash shortage stays
+ * Shortage/overage for the period's settled trips, by trip
+ * business_day (owner decision 2026-12-22: keep business_day, never
+ * closed_at / settlement date — a trip opened day 1 and settled
+ * day 2 reports its shortage on day 1 once settled). The settlement
+ * row status is deliberately NOT filtered: a cash shortage stays
  * 'pending' while an overage is 'settled', and both belong to the
- * period the trip closed in.
+ * trip's business day.
  */
 export async function fetchSettledShortageOverage(
   db: Kysely<Database>,

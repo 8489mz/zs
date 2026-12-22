@@ -295,7 +295,11 @@ export class ImportSalesController {
 
   @RequireAnyPermission('accounting')
   @Post('partners')
-  async createPartner(@Req() req: RequestWithAuth, @Body() dto: CreateImportPartnerDto) {
+  async createPartner(
+    @Req() req: RequestWithAuth,
+    @Body() dto: CreateImportPartnerDto,
+    @Headers('x-idempotency-key') headerIdempotencyKey?: string,
+  ) {
     return this.importSalesService.createPartner(
       req.authContext!.tenantId!,
       req.authContext!.userId!,
@@ -303,6 +307,7 @@ export class ImportSalesController {
       dto.percentage,
       dto.capitalAmount,
       dto.accountId,
+      dto.idempotencyKey || headerIdempotencyKey,
     );
   }
 
@@ -337,7 +342,9 @@ export class ImportSalesController {
     @Param('id') id: string,
     @Body()
     dto: RecordCapitalTransactionDto,
+    @Headers('x-idempotency-key') headerIdempotencyKey?: string,
   ) {
+    if (!dto.idempotencyKey && headerIdempotencyKey) dto.idempotencyKey = headerIdempotencyKey;
     return this.importSalesService.recordCapitalTransaction(
       req.authContext!.tenantId!,
       req.authContext!.userId!,

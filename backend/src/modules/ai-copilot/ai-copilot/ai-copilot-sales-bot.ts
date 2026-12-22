@@ -4,6 +4,7 @@ import { buildStorePublicBase } from '../../../common/utils/store-public-url.eng
 import type { AiProvider } from './ai-copilot-types';
 import type { Logger } from '@nestjs/common';
 import { safeFetch } from '../../../common/utils/safe-fetch.util';
+import { chargeAiTokenBudget, estimateAiTokens } from '../ai-copilot-access';
 
 export class AiCopilotSalesBot {
   constructor(
@@ -50,6 +51,7 @@ export class AiCopilotSalesBot {
   async generateSalesBotReply(params: {
     question: string;
     tenantId: string;
+    accountId?: string;
     customerPhone?: string;
   }): Promise<{ reply: string; matchedProducts: any[]; engine: 'gemini_llm' | 'local_smart' }> {
     const { question, tenantId } = params;
@@ -114,6 +116,14 @@ export class AiCopilotSalesBot {
 
     const aiConfig = await this.getEffectiveAiConfig(tenantId);
     if (aiConfig.apiKey && aiConfig.apiKey.trim()) {
+      // Prompt 8 [X17]: real deduction from the tenant monthly token
+      // quota before the provider call (local fallback stays free).
+      await chargeAiTokenBudget(
+        this.db,
+        tenantId,
+        params.accountId,
+        estimateAiTokens(q + customPrompt + JSON.stringify(products)) + 800,
+      );
       try {
         let reply: string | null = null;
         if (aiConfig.provider === 'openai' || aiConfig.provider === 'custom' || aiConfig.apiKey.startsWith('sk-')) {

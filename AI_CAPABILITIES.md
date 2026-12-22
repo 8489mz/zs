@@ -97,3 +97,4 @@
 
 
 <!-- migrated:cap-082:end -->
+- Prompt 8 (2026-12-22): simulate-bot behind canManageSettings with tenant token-quota deduction; knowledge search chunk cap and permission-tied source retrieval. Pinned by prompt8-ai-copilot-knowledge.spec.ts.

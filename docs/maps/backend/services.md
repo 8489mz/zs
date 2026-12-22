@@ -23,5 +23,5 @@
 - **Outbound (1):** `accounting` (4)
 - **Inbound (0):** none
 
-## Linked Critical Tests (7)
-- `api-versioning.spec.ts`, `audit-log-general-emitter-details.spec.ts`, `d6c-misc-book-digits.spec.ts`, `returns-services-users-sql-pagination.spec.ts`, `services-amount-3dp.spec.ts`, `services-today-count.spec.ts`, `services-treasury-append-only.spec.ts`
+## Linked Critical Tests (8)
+- `api-versioning.spec.ts`, `audit-log-general-emitter-details.spec.ts`, `d6c-misc-book-digits.spec.ts`, `prompt8-maintenance-services-import.spec.ts`, `returns-services-users-sql-pagination.spec.ts`, `services-amount-3dp.spec.ts`, `services-today-count.spec.ts`, `services-treasury-append-only.spec.ts`

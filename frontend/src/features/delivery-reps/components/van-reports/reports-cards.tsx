@@ -212,7 +212,7 @@ export function ReportsCards({ cards }: { cards: VanReportCards }) {
           <span style={{ color: '#15803d', fontWeight: 700 }}>
             {t('delivery_reps.van_reports.overage', 'الزيادة')}: {money(handover.overage)}
           </span>{' '}
-          {t('delivery_reps.van_reports.by_settlement_date', '(بتاريخ التسوية)')}
+          {t('delivery_reps.van_reports.settled_trips_by_business_day', '(لرحلات الفترة المسوّاة — بيوم الشغل)')}
         </Detail>
       </div>
 

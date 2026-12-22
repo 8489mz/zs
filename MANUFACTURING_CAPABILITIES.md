@@ -112,3 +112,4 @@
 
 
 <!-- migrated:cap-216:end -->
+- Prompt 8 (2026-12-22): serial/batch FEFO handling in complete/unbuild, DB work-center hourly cost, by-product/unbuild location tenant+branch validation, MTO sales-order/BOM/product binding, work-order cost split over BOM batch quantity. Pinned by prompt8-manufacturing-tracked-cost.spec.ts.

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/shared/components/system-alert';
 import { Button } from '@/shared/ui/button';
@@ -10,6 +10,7 @@ import { BrandCombobox } from '@/shared/components/BrandCombobox';
 import { PatternLockWidget } from './PatternLockWidget';
 import { MaintenanceIcons as Icons } from './MaintenanceConstants';
 import { maintenanceApi, type UpsertMaintenanceTicketPayload } from '../api/maintenance.api';
+import { newIdempotencyKey } from '@/lib/idempotency';
 import type { MaintenanceTicket } from '@/types/domain-models/maintenance';
 import type { getMaintenanceProfile } from '../constants/maintenance-profiles';
 
@@ -48,9 +49,11 @@ export function MaintenanceCreateTicketModal({
   const [showFaultsPopover, setShowFaultsPopover] = useState(false);
   const [showAccessoriesPopover, setShowAccessoriesPopover] = useState(false);
 
+  const createKeyRef = useRef<string>(newIdempotencyKey());
   const createMutation = useMutation({
-    mutationFn: (payload: UpsertMaintenanceTicketPayload) => maintenanceApi.create(payload),
+    mutationFn: (payload: UpsertMaintenanceTicketPayload) => maintenanceApi.create(payload, createKeyRef.current),
     onSuccess: async (res) => {
+      createKeyRef.current = newIdempotencyKey();
       void queryClient.invalidateQueries({ queryKey: ['maintenance-tickets'] });
       const { ticket } = await maintenanceApi.get(res.id);
       setFormData(initialFormData);

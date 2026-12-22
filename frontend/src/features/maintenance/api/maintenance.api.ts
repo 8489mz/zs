@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { newIdempotencyKey } from '@/lib/idempotency';
 import { buildQueryString } from '@/lib/query-string';
 import type { MaintenanceTicket, MaintenanceStatus } from '@/types/domain-models/maintenance';
 
@@ -81,10 +82,12 @@ export const maintenanceApi = {
   get: (id: string | number) =>
     http<{ ticket: MaintenanceTicket }>(`/api/maintenance/tickets/${id}`),
 
-  create: (payload: UpsertMaintenanceTicketPayload) =>
+  // Prompt 8 [X11]: ticket creation requires a stable idempotency key.
+  create: (payload: UpsertMaintenanceTicketPayload, idempotencyKey: string = newIdempotencyKey()) =>
     http<{ ok: boolean; id: string; ticketNo: string }>('/api/maintenance/tickets', {
       method: 'POST',
       body: JSON.stringify(payload),
+      headers: { 'x-idempotency-key': idempotencyKey },
     }),
 
   update: (id: string | number, payload: UpsertMaintenanceTicketPayload) =>

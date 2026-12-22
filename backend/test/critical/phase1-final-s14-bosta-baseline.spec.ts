@@ -275,9 +275,13 @@ async function main(): Promise<void> {
       assert.equal(calls[0].init.headers.Authorization, 'live-key-abc', 'the raw key must be the auth header');
       const body = JSON.parse(calls[0].init.body);
       assert.equal(body.type, 10, 'the Bosta type must be Deliver & Collect Cash');
-      assert.equal(body.cod, 75, 'the explicit COD must be sent');
+      assert.equal(body.cod, 120, 'Prompt 8: COD derives from the DB order total, DTO cod 75 is ignored');
       assert.equal(body.receiver.phone, '01011112222', 'the receiver phone must come from the order');
-      assert.equal(body.dropOffAddress.city, 'Alexandria', 'the DTO city must override the order zone');
+      assert.equal(
+        body.dropOffAddress.city,
+        'Cairo',
+        'Prompt 8: recipient city derives from the DB order zone, DTO city ignored',
+      );
       assert.equal(body.notes, 'fragile', 'the DTO notes must be sent');
       const row = await readOrder(db, 4);
       assert.equal(row.status, 'shipped', 'the production order must move to shipped');

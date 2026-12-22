@@ -1016,6 +1016,7 @@ async function runBusinessSimulation() {
     60,
     1500000,
     String(accounts['1120']),
+    'import-e2e-partner-1-opening-capital',
   );
   const p2 = await importService.createPartner(
     tenantId,
@@ -1024,6 +1025,7 @@ async function runBusinessSimulation() {
     40,
     500000,
     String(accounts['1110']),
+    'import-e2e-partner-2-opening-capital',
   );
 
   await importService.setProjectPartners(tenantId, project.id, [

@@ -8222,7 +8222,7 @@
       "expenses": "Expenses",
       "shortage": "Shortage",
       "overage": "Overage",
-      "by_settlement_date": "(by settlement date)",
+      "settled_trips_by_business_day": "(for the period's settled trips — by business day)",
       "card_visits": "Visit performance",
       "visit_unit": "visit(s)",
       "visit_sale": "Sale",

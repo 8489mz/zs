@@ -320,8 +320,17 @@ export class ImportSalesService {
     percentage: number,
     capitalAmount: number = 0,
     accountId?: string,
+    idempotencyKey?: string,
   ) {
-    return this.projectsPartnersService.createPartner(tenantId, userId, name, percentage, capitalAmount, accountId);
+    return this.projectsPartnersService.createPartner(
+      tenantId,
+      userId,
+      name,
+      percentage,
+      capitalAmount,
+      accountId,
+      idempotencyKey,
+    );
   }
 
   async updatePartner(tenantId: string, id: string, name?: string, percentage?: number, capitalAmount?: number) {

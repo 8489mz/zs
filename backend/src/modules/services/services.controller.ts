@@ -50,8 +50,10 @@ export class ServicesController {
     return this.servicesService.updateService(id, payload, req.authContext!);
   }
 
+  // Prompt 8 [X12]: deleting a financial service reverses its journal
+  // and treasury legs, so it requires canDelete, not plain services.
   @Delete(['services/:id', 'v1/services/:id'])
-  @RequirePermissions('services')
+  @RequirePermissions('canDelete')
   deleteService(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     return this.servicesService.deleteService(id, req.authContext!);
   }

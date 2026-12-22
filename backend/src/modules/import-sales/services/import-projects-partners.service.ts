@@ -18,6 +18,7 @@ import {
   recordTreasuryTransaction,
   treasuryChannelForAccountCode,
 } from '../../../common/utils/treasury-transaction-writer';
+import { listImportPartnerLedger, listImportPartners } from './import-partners-read.helper';
 /**
  * ImportProjectsPartnersService — slice S1 of the import-sales split.
  * Pure move of 12 methods from ImportSalesService (projects (4) +
@@ -152,12 +153,7 @@ export class ImportProjectsPartnersService {
   }
 
   async getPartners(tenantId: string) {
-    return await this.db
-      .selectFrom('import_partners')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .orderBy('name', 'asc')
-      .execute();
+    return listImportPartners(this.db, tenantId);
   }
 
   async createPartner(
@@ -167,6 +163,7 @@ export class ImportProjectsPartnersService {
     percentage: number,
     capitalAmount: number = 0,
     accountId?: string,
+    idempotencyKey?: string,
   ) {
     if (!name?.trim()) throw new BadRequestException('اسم الشريك مطلوب.');
     const cleanPercentage = Number(percentage);
@@ -180,12 +177,25 @@ export class ImportProjectsPartnersService {
     if (cleanCapital > 0 && !accountId) {
       throw new BadRequestException('يلزم تحديد حساب بنك أو خزينة معتمد لإثبات إيداع رأس مال الشريك.');
     }
+    // Prompt 8 [X13]: opening capital dedup key is mandatory, never null.
+    const openingKey = typeof idempotencyKey === 'string' ? idempotencyKey.trim() : '';
+    if (cleanCapital > 0 && (!openingKey || openingKey.length > 128))
+      throw new BadRequestException('مفتاح عدم التكرار إلزامي لإيداع رأس مال الشريك الافتتاحي.');
 
     // The global profit_share_percentage on import_partners is a
     // legacy field: distribution reads the per-project pool in
     // import_project_partners, which enforces its own <= 100.001
     // ceiling per project. No global sum is enforced here.
     return await this.db.transaction().execute(async (trx) => {
+      if (cleanCapital > 0) {
+        const previous = await trx
+          .selectFrom('import_partner_ledger')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('idempotency_key', '=', openingKey)
+          .executeTakeFirst();
+        if (previous) throw new ConflictException('تم تسجيل حركة رأس المال هذه مسبقاً بنفس مفتاح عدم التكرار.');
+      }
       const partner = await trx
         .insertInto('import_partners')
         .values({
@@ -209,7 +219,7 @@ export class ImportProjectsPartnersService {
             transaction_date: new Date(),
             note: 'إيداع رأس مال افتتاحي',
             created_by: userId,
-            idempotency_key: null,
+            idempotency_key: openingKey,
           })
           .returning('id')
           .executeTakeFirstOrThrow();
@@ -980,14 +990,7 @@ export class ImportProjectsPartnersService {
   }
 
   async getPartnerLedger(tenantId: string, partnerId: string) {
-    return await this.db
-      .selectFrom('import_partner_ledger')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('partner_id', '=', partnerId)
-      .orderBy('transaction_date', 'desc')
-      .orderBy('created_at', 'desc')
-      .execute();
+    return listImportPartnerLedger(this.db, tenantId, partnerId);
   }
 
   async recordCapitalTransaction(
@@ -1034,15 +1037,10 @@ export class ImportProjectsPartnersService {
         );
       }
 
-      // Optional idempotency key (same pattern as the deposit /
-      // preorder refund paths): a supplied key is checked before
-      // the insert, and the partial unique index serialises
-      // concurrent retries. Without a key the call behaves exactly
-      // as before.
+      // Prompt 8 [X13]: dedup key mandatory; unique index serialises retries.
       const capitalKey = dto.idempotencyKey ? String(dto.idempotencyKey).trim() : '';
-      if (capitalKey.length > 128) {
-        throw new BadRequestException('مفتاح عدم التكرار لحركة رأس المال يجب ألا يتجاوز 128 حرفاً.');
-      }
+      if (!capitalKey || capitalKey.length > 128)
+        throw new BadRequestException('مفتاح عدم التكرار إلزامي لحركة رأس مال الشريك ويجب ألا يتجاوز 128 حرفاً.');
       if (capitalKey) {
         const previousMovement = await trx
           .selectFrom('import_partner_ledger')
@@ -1068,7 +1066,7 @@ export class ImportProjectsPartnersService {
             transaction_date: dto.date,
             note: dto.note || '',
             created_by: userId,
-            idempotency_key: capitalKey || null,
+            idempotency_key: capitalKey,
           })
           .returning('id')
           .executeTakeFirstOrThrow();

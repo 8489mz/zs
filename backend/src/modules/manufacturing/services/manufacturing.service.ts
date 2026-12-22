@@ -26,6 +26,14 @@ import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-
 import { scaledBomOverhead } from '../../../common/utils/manufacturing-overhead.engine';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { consumeTrackedStock, produceTrackedStock } from './manufacturing-tracked.helper';
+import { assertManufacturingLocations, validateMtoBinding } from './manufacturing-binding.helper';
+import {
+  deleteWorkCenter,
+  getWorkOrderOperations,
+  listWorkCenters,
+  upsertWorkCenter,
+} from './manufacturing-work-centers.helper';
 
 @Injectable()
 export class ManufacturingService {
@@ -338,7 +346,7 @@ export class ManufacturingService {
     await this.tx.runInTransaction(this.db, async (trx) => {
       const bom = await trx
         .selectFrom('manufacturing_boms')
-        .select(['expected_cost'])
+        .select(['expected_cost', 'quantity'])
         .where('id', '=', payload.bomId)
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .executeTakeFirst();
@@ -349,7 +357,10 @@ export class ManufacturingService {
         { table: 'stock_locations', ids: [payload.sourceLocationId, payload.destinationLocationId] },
       ]);
 
-      const totalCost = Number(bom.expected_cost) * Number(payload.quantityToProduce);
+      // Prompt 8 [I22]: expected_cost prices one BOM batch, so the work
+      // order cost splits over the BOM batch quantity like complete does.
+      const totalCost =
+        (Number(bom.expected_cost) * Number(payload.quantityToProduce)) / Math.max(Number(bom.quantity || 1), 0.001);
 
       const wo = await trx
         .insertInto('manufacturing_work_orders')
@@ -434,6 +445,14 @@ export class ManufacturingService {
         { table: 'stock_locations', ids: [sourceLocation, destinationLocation] },
         { table: 'products', ids: (payload.byProducts || []).map((bp) => bp.productId) },
       ]);
+      // Prompt 8 [I20]: by-product locations are tenant/branch checked
+      // and stay in the destination branch.
+      await assertManufacturingLocations(
+        trx,
+        scope.tenantId,
+        [sourceLocation, destinationLocation, ...(payload.byProducts || []).map((bp) => bp.locationId)],
+        destinationLocation,
+      );
       const qtyToProduce = Number(wo.quantity_to_produce);
 
       // Get BOM lines
@@ -515,6 +534,12 @@ export class ManufacturingService {
         // same expression as before — roundMoney(requiredQty * actualUnitCost)
         // — so the stored row is identical. The dead beforeQty preview
         // (assigned, never read) goes away with the hand-written row.
+        await consumeTrackedStock(trx, scope, {
+          productId: Number(line.component_product_id),
+          qty: requiredQty,
+          locationId: sourceLocation,
+          note: `Consumed by work order #${wo.id}`,
+        });
         await recordStockMovement(trx, {
           tenantId: scope.tenantId,
           accountId: scope.accountId,
@@ -547,16 +572,17 @@ export class ManufacturingService {
       // Add Work Center Operations & Machine Costs
       if (payload.operations && payload.operations.length > 0) {
         for (const op of payload.operations) {
-          let hourlyCost = op.hourlyCost;
-          if (hourlyCost == null) {
-            const wc = await trx
-              .selectFrom('manufacturing_work_centers')
-              .select(['cost_per_hour'])
-              .where('id', '=', op.workCenterId)
-              .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-              .executeTakeFirst();
-            hourlyCost = Number(wc?.cost_per_hour || 0);
-          }
+          // Prompt 8 [I19]: hourly cost always comes from the work
+          // center row; a client-supplied hourlyCost is kept in the DTO
+          // for legacy payloads and ignored.
+          const wc = await trx
+            .selectFrom('manufacturing_work_centers')
+            .select(['cost_per_hour'])
+            .where('id', '=', op.workCenterId)
+            .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+            .executeTakeFirst();
+          if (!wc) throw new AppError('Work center not found', 'WORK_CENTER_NOT_FOUND', 404);
+          const hourlyCost = Number(wc.cost_per_hour || 0);
           const opTotalCost = roundMoney(Number(op.durationHours || 0) * Number(hourlyCost || 0), moneyDigits);
           totalCost += opTotalCost;
 
@@ -615,6 +641,18 @@ export class ManufacturingService {
         moneyDigits,
       });
 
+      await produceTrackedStock(trx, scope, {
+        productId: Number(wo.finished_product_id),
+        qty: qtyToProduce,
+        locationId: destinationLocation,
+        unitCost: finishedValue / qtyToProduce,
+        serialPrefix: `MFG-WO-${wo.id}`,
+        serials: payload.finishedSerials,
+        batchNumber: payload.finishedBatchNumber,
+        batchExpiry: payload.finishedBatchExpiry,
+        note: `Produced by work order #${wo.id}`,
+      });
+
       // Add by-products if any
       if (payload.byProducts && payload.byProducts.length > 0) {
         for (const bp of [...payload.byProducts].sort((a, b) => Number(a.productId) - Number(b.productId))) {
@@ -638,6 +676,15 @@ export class ManufacturingService {
             unitCost: Number(costByProduct.get(Number(bp.productId))),
             createdBy: auth.userId,
             moneyDigits,
+          });
+          await produceTrackedStock(trx, scope, {
+            productId: Number(bp.productId),
+            qty: bpQty,
+            locationId: bpLoc,
+            unitCost: Number(costByProduct.get(Number(bp.productId))),
+            serialPrefix: `MFG-WO-${wo.id}-BP${bp.productId}`,
+            serials: bp.serials,
+            note: `By-product of work order #${wo.id}`,
           });
         }
       }
@@ -691,100 +738,19 @@ export class ManufacturingService {
   }
 
   async listWorkCenters(auth: AuthContext) {
-    const scope = requireTenantScope(auth);
-    const workCenters = await this.db
-      .selectFrom('manufacturing_work_centers')
-      .selectAll()
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-      .orderBy('code', 'asc')
-      .execute();
-    return { ok: true, workCenters };
+    return listWorkCenters(this.db, this.audit, auth);
   }
 
   async upsertWorkCenter(id: number | null, dto: UpsertWorkCenterDto, auth: AuthContext) {
-    const scope = requireTenantScope(auth);
-    if (id) {
-      const updated = await this.db
-        .updateTable('manufacturing_work_centers')
-        .set({
-          code: dto.code.trim(),
-          name: dto.name.trim(),
-          cost_per_hour: dto.costPerHour ?? 0,
-          capacity: dto.capacity ?? 1,
-          time_efficiency: dto.timeEfficiency ?? 100,
-          status: dto.status || 'active',
-          notes: dto.notes ?? null,
-          updated_at: sql`NOW()`,
-        })
-        .where('id', '=', id)
-        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-        .returningAll()
-        .executeTakeFirstOrThrow();
-
-      await this.audit.log('تعديل مركز عمل', `تم تعديل مركز العمل ${dto.name} (${dto.code})`, auth);
-      return { ok: true, workCenter: updated };
-    }
-
-    const inserted = await this.db
-      .insertInto('manufacturing_work_centers')
-      .values({
-        tenant_id: scope.tenantId,
-        account_id: scope.accountId,
-        code: dto.code.trim(),
-        name: dto.name.trim(),
-        cost_per_hour: dto.costPerHour ?? 0,
-        capacity: dto.capacity ?? 1,
-        time_efficiency: dto.timeEfficiency ?? 100,
-        status: dto.status || 'active',
-        notes: dto.notes ?? null,
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
-
-    await this.audit.log('إنشاء مركز عمل', `تم إنشاء مركز العمل ${dto.name} (${dto.code})`, auth);
-    return { ok: true, workCenter: inserted };
+    return upsertWorkCenter(this.db, this.audit, id, dto, auth);
   }
 
   async deleteWorkCenter(id: number, auth: AuthContext) {
-    const scope = requireTenantScope(auth);
-    await this.db
-      .deleteFrom('manufacturing_work_centers')
-      .where('id', '=', id)
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-      .execute();
-
-    await this.audit.log('حذف مركز عمل', `تم حذف مركز العمل #${id}`, auth);
-    return { ok: true };
+    return deleteWorkCenter(this.db, this.audit, id, auth);
   }
 
   async getWorkOrderOperations(workOrderId: number, auth: AuthContext) {
-    const scope = requireTenantScope(auth);
-    const operations = await this.db
-      .selectFrom('manufacturing_wo_operations as op')
-      .innerJoin('manufacturing_work_centers as wc', (join) =>
-        join.onRef('wc.id', '=', 'op.work_center_id').onRef('wc.tenant_id', '=', 'op.tenant_id'),
-      )
-      .select([
-        'op.id',
-        'op.work_order_id',
-        'op.work_center_id',
-        'op.operation_name',
-        'op.sequence',
-        'op.duration_hours',
-        'op.hourly_cost',
-        'op.total_cost',
-        'op.status',
-        'op.notes',
-        'op.created_at',
-        'wc.name as work_center_name',
-        'wc.code as work_center_code',
-      ])
-      .where('op.work_order_id', '=', workOrderId)
-      .where(sql<boolean>`op.tenant_id = ${scope.tenantId}`)
-      .orderBy('op.sequence', 'asc')
-      .execute();
-
-    return { ok: true, operations };
+    return getWorkOrderOperations(this.db, this.audit, workOrderId, auth);
   }
 
   async listUnbuildOrders(auth: AuthContext) {
@@ -909,6 +875,12 @@ export class ManufacturingService {
         };
 
         const locationId = payload.warehouseId || product.default_location_id || null;
+        // Prompt 8 [I20]: unbuild warehouse and component recovery
+        // locations are tenant/branch checked before any stock moves.
+        await assertManufacturingLocations(trx, scope.tenantId, [
+          locationId,
+          ...bomLines.map((line) => line.comp_location_id),
+        ]);
         const qtyToUnbuild = Number(payload.quantity);
         const bomQty = Number(bom.quantity || 1);
         const fgUnitCost = liveUnitCost(Number(payload.productId));
@@ -947,6 +919,12 @@ export class ManufacturingService {
         // total as roundMoney(qtyToUnbuild * fgUnitCost), the same value
         // the old row stored, so the stored row is identical, and the
         // unbuild journal keeps reading the same total off it.
+        await consumeTrackedStock(trx, scope, {
+          productId: Number(payload.productId),
+          qty: qtyToUnbuild,
+          locationId,
+          note: `Unbuilt by order #${unbuildNumber}`,
+        });
         await recordStockMovement(trx, {
           tenantId: scope.tenantId,
           accountId: scope.accountId,
@@ -997,6 +975,15 @@ export class ManufacturingService {
             createdBy: auth.userId,
             moneyDigits,
           });
+          await produceTrackedStock(trx, scope, {
+            productId: Number(line.component_product_id),
+            qty: returnQty,
+            locationId: compLoc,
+            unitCost: compUnitCost,
+            serialPrefix: `MFG-UB-${unbuildId}-C${line.component_product_id}`,
+            batchExpiry: payload.recoveredBatchExpiry,
+            note: `Recovered by unbuild order #${unbuildNumber}`,
+          });
         }
 
         await trx
@@ -1041,22 +1028,7 @@ export class ManufacturingService {
 
   async createMtoWorkOrder(payload: CreateMtoWorkOrderDto, auth: AuthContext) {
     const scope = requireTenantScope(auth);
-    let bomId = payload.bomId;
-
-    if (!bomId) {
-      const activeBom = await this.db
-        .selectFrom('manufacturing_boms')
-        .select(['id'])
-        .where('product_id', '=', payload.productId)
-        .where('is_active', '=', true)
-        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-        .executeTakeFirst();
-
-      if (!activeBom) {
-        throw new AppError('لا توجد شجرة مكونات (BOM) نشطة لهذا الصنف المصنّع', 'BOM_NOT_FOUND', 404);
-      }
-      bomId = Number(activeBom.id);
-    }
+    const bomId = await validateMtoBinding(this.db, scope.tenantId, payload);
 
     const res = await this.createWorkOrder(
       {

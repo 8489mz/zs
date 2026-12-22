@@ -114,7 +114,10 @@ export class PrescriptionsSlice {
         422,
       );
     }
-    if (status === 'dispensed' && totalMinor > 0 && (dto.items?.length ?? 0) > 0) {
+    // Prompt 8 [I27]: empty items do not bypass the sale requirement; a
+    // dispensed prescription with a charge never posts cash/treasury
+    // revenue here, with or without item lines.
+    if (status === 'dispensed' && totalMinor > 0) {
       // A prescription log has no product/lot IDs or stock COGS provenance.
       // Charging for medicines here would invent revenue without the matching
       // canonical sale, inventory movement and cost-of-goods journal.

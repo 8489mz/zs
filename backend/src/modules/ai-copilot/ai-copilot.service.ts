@@ -138,6 +138,7 @@ export class AiCopilotService {
   async generateSalesBotReply(params: {
     question: string;
     tenantId: string;
+    accountId?: string;
     customerPhone?: string;
   }): Promise<{ reply: string; matchedProducts: any[]; engine: 'gemini_llm' | 'local_smart' }> {
     return this.s4.generateSalesBotReply(params);

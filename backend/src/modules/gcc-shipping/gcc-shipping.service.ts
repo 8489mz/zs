@@ -28,6 +28,10 @@ export class GccShippingService {
   async getSettings(actor: AuthContext): Promise<GccShippingSettings> {
     canManageShippingConfig(actor);
     const { tenantId } = requireTenantScope(actor);
+    return this.readSettings(tenantId);
+  }
+
+  private async readSettings(tenantId: string): Promise<GccShippingSettings> {
     const rows = await this.db
       .selectFrom('settings')
       .select(['key', 'value'])
@@ -167,26 +171,39 @@ export class GccShippingService {
       throw new NotFoundException(`الطلب رقم #${orderId} غير موجود.`);
     }
 
+    // Prompt 8 [X14/X15]: order state and a single waybill per order.
     if (order.status === 'cancelled') {
       throw new BadRequestException('لا يمكن شحن طلب تم إلغاؤه.');
     }
+    if (
+      order.status === 'shipped' ||
+      order.status === 'delivered' ||
+      order.gcc_shipping_id ||
+      order.bosta_delivery_id
+    ) {
+      throw new BadRequestException('تم إنشاء بوليصة شحن لهذا الطلب مسبقاً ولا يمكن إنشاء بوليصة ثانية.');
+    }
 
     // 2. فحص الإعدادات وتحديد شركة الشحن المختارة
-    const settings = await this.getSettings(actor);
+    const settings = await this.readSettings(tenantId);
+    if (!settings.enabled) {
+      throw new BadRequestException('ربط الشحن الخليجي غير مفعّل في إعدادات المنشأة.');
+    }
     const carrier: GccCarrier = dto.carrier || settings.activeCarrier || 'aramex';
     const isSandbox = settings.environment === 'sandbox';
 
     // 3. احتساب مبالغ الدفع عند الاستلام (COD) والعملة
     const totalOrderAmount = Number(order.total_amount || 0);
     const isPaidOnline = order.payment_status === 'paid';
-    const finalCod = dto.codAmount !== undefined ? Number(dto.codAmount) : isPaidOnline ? 0 : totalOrderAmount;
-    const currency = dto.currency || settings.smsaCustomsCurrency || 'SAR';
-
-    const receiverName = dto.receiverName || order.customer_name || 'عميل المتجر';
-    const receiverPhone = dto.receiverPhone || order.customer_phone || '';
-    const receiverCity = dto.receiverCity || order.delivery_zone_name || 'الرياض';
-    const receiverAddress = dto.receiverAddress || order.customer_address || 'العنوان غير محدد';
-    const receiverCountry = dto.receiverCountry || 'المملكة العربية السعودية';
+    // Prompt 8 [X16]: COD, currency and recipient derive from the DB
+    // order and tenant settings only; DTO values are ignored.
+    const finalCod = isPaidOnline ? 0 : totalOrderAmount;
+    const currency = settings.smsaCustomsCurrency || 'SAR';
+    const receiverName = order.customer_name || 'عميل المتجر';
+    const receiverPhone = order.customer_phone || '';
+    const receiverCity = order.delivery_zone_name || 'الرياض';
+    const receiverAddress = order.customer_address || 'العنوان غير محدد';
+    const receiverCountry = order.country_code || 'المملكة العربية السعودية';
 
     let shipmentId = '';
     let trackingNumber = '';
@@ -409,7 +426,7 @@ export class GccShippingService {
 
     const carrier: GccCarrier =
       (order?.gcc_shipping_carrier as GccCarrier) || (trackingNumber.startsWith('ARM') ? 'aramex' : 'smsa');
-    const settings = await this.getSettings(actor);
+    const settings = await this.readSettings(tenantId);
 
     const now = new Date();
     const createdTime = order?.gcc_shipping_created_at
@@ -474,7 +491,7 @@ export class GccShippingService {
       throw new NotFoundException(`الشحنة برقم #${trackingNumber} غير مسجلة في النظام.`);
     }
 
-    const settings = await this.getSettings(actor);
+    const settings = await this.readSettings(tenantId);
     const carrier: GccCarrier = (order.gcc_shipping_carrier as GccCarrier) || 'aramex';
     const isPaid = order.payment_status === 'paid';
     const codAmount = isPaid ? 0 : Number(order.total_amount || 0);

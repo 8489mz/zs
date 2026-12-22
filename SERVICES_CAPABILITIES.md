@@ -21,3 +21,4 @@
 تسجيل وتعديل وتسوية الخدمات وأثرها النقدي والمحاسبي. المصدر: `backend/src/modules/services/services.service.ts` واستدعاءات `postService`. راجع ملف المحاسبة للترحيل والعكس.
 
 حالة التغطية: وصف حدود من خريطة النظام، وليس تدقيقاً تفصيلياً أو نتيجة اختبارات جديدة. يلزم استكمال قائمة العمليات واختبارات كل عملية أثناء مراجعة المجال.
+- Prompt 8 (2026-12-22): financial service deletion requires canDelete permission before journal/treasury reversal. Pinned by prompt8-maintenance-services-import.spec.ts.

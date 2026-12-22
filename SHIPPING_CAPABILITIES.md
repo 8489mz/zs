@@ -63,3 +63,4 @@
 
 
 <!-- migrated:cap-051:end -->
+- Prompt 8 (2026-12-22): Bosta/GCC enabled + order-state checks, no second waybill, COD/currency/recipient from DB order, Bosta cancel surfaces carrier failure and never un-delivers. Pinned by prompt8-shipping-bosta-gcc.spec.ts.

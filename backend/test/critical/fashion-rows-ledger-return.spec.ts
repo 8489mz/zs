@@ -543,7 +543,7 @@ async function main(): Promise<void> {
     assert.equal(specs.length, chain.length);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/opening-balances-ledger.spec.ts'));
-    assert.equal(specs[specs.length - 1], 'test/critical/prompt7-rfq-portal-security.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/prompt8-ai-copilot-knowledge.spec.ts');
     console.log('  5. evidence spec wired into both critical lists (identical order), passed');
   }
 

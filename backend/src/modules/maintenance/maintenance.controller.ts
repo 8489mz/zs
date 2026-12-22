@@ -11,6 +11,7 @@ import {
   Query,
   Req,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { RequirePermissions, RequireAnyPermission } from '../../core/auth/decorators/permissions.decorator';
 import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
@@ -20,6 +21,8 @@ import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.in
 import { UpsertMaintenanceTicketDto } from './dto/upsert-maintenance-ticket.dto';
 import { UpdateTicketStatusDto, AddTicketPartDto } from './dto/update-ticket-status.dto';
 import { MaintenanceService } from './maintenance.service';
+import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
+import { RequireIdempotencyKey } from '../../core/idempotency/require-idempotency-key.decorator';
 
 @Controller(['api/maintenance/tickets', 'api/v1/maintenance/tickets'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
@@ -59,8 +62,12 @@ export class MaintenanceController {
     return this.maintenanceService.getTicket(id, req.authContext!);
   }
 
+  // Prompt 8 [X11]: a ticket with a deposit is money-in; creation is
+  // fail-closed without a stable x-idempotency-key (the FE sends one).
   @Post()
   @RequireAnyPermission('services', 'sales')
+  @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
   createTicket(@Body() payload: UpsertMaintenanceTicketDto, @Req() req: RequestWithAuth) {
     return this.maintenanceService.createTicket(payload, req.authContext!);
   }

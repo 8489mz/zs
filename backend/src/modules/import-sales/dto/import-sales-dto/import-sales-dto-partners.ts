@@ -26,6 +26,11 @@ export class CreateImportPartnerDto {
   @IsOptional()
   @IsString()
   accountId?: string;
+
+  // Prompt 8 [X13]: mandatory server-side when capitalAmount > 0.
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
 }
 
 export class UpdateImportPartnerDto {

@@ -17,7 +17,7 @@
 
 ## Kysely / SQL Table Footprint
 - **Writes (2):** `maintenance_ticket_parts`, `maintenance_tickets`
-- **Reads (9):** `journal_entries`[FIN], `treasury_transactions`[FIN], `accounting_accounts`, `maintenance_ticket_parts`, `maintenance_tickets`, `product_location_stock`, `product_serials`, `products`, `stock_movements`
+- **Reads (10):** `journal_entries`[FIN], `treasury_transactions`[FIN], `accounting_accounts`, `maintenance_ticket_parts`, `maintenance_tickets`, `product_location_stock`, `product_serials`, `products`, `stock_locations`, `stock_movements`
 
 ## Module Neighbors
 - **Outbound (1):** `accounting` (26)

@@ -15,6 +15,8 @@ import { UpsertMaintenanceTicketDto } from '../dto/upsert-maintenance-ticket.dto
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { findSoldSerialSaleId } from './maintenance-helpers';
+import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
+import { sql } from '../../../database/kysely';
 
 export class CreateTicketSlice {
   constructor(
@@ -61,6 +63,34 @@ export class CreateTicketSlice {
       );
     }
     const result = await this.tx.runInTransaction(this.db, async (trx) => {
+      // Prompt 8 [X11]: branch/location/customer must belong to the
+      // tenant, and the location must sit in the stated branch.
+      const tableExists = async (table: string): Promise<boolean> => {
+        const row = await sql<{ reg: string | null }>`select to_regclass(${`public.${table}`}) as reg`.execute(trx);
+        return Boolean(row.rows[0]?.reg);
+      };
+      const refs = [];
+      if (payload.branchId != null && (await tableExists('branches')))
+        refs.push({ table: 'branches', ids: [payload.branchId] });
+      if (payload.locationId != null && (await tableExists('stock_locations')))
+        refs.push({ table: 'stock_locations', ids: [payload.locationId] });
+      if (payload.customerId != null && (await tableExists('customers')))
+        refs.push({ table: 'customers', ids: [payload.customerId] });
+      if (refs.length) await assertTenantOwnsIds(trx, scope.tenantId, refs);
+      if (payload.branchId != null && payload.locationId != null && (await tableExists('stock_locations'))) {
+        const location = await sql<{ branch_id: string | null }>`
+          select to_jsonb(l)->>'branch_id' as branch_id from stock_locations l
+          where tenant_id = ${scope.tenantId} and id = ${payload.locationId}
+        `.execute(trx);
+        const locationBranch = location.rows[0]?.branch_id ? Number(location.rows[0].branch_id) : null;
+        if (locationBranch != null && locationBranch !== Number(payload.branchId)) {
+          throw new AppError(
+            'Maintenance location branch does not match the ticket branch',
+            'MAINTENANCE_LOCATION_BRANCH_MISMATCH',
+            400,
+          );
+        }
+      }
       const tempTicketNo = `TMP-ZM-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
 
       // Link the ticket to the sale this device was sold under, when

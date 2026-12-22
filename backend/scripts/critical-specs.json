@@ -667,6 +667,11 @@
     "test/critical/prompt7-van-idempotency-reports.spec.ts",
     "test/critical/prompt7-contracting-extracts.spec.ts",
     "test/critical/prompt7-maritime-invoicing-settlements.spec.ts",
-    "test/critical/prompt7-rfq-portal-security.spec.ts"
+    "test/critical/prompt7-rfq-portal-security.spec.ts",
+    "test/critical/prompt8-manufacturing-tracked-cost.spec.ts",
+    "test/critical/prompt8-pharmacy-batches-seed-rx.spec.ts",
+    "test/critical/prompt8-maintenance-services-import.spec.ts",
+    "test/critical/prompt8-shipping-bosta-gcc.spec.ts",
+    "test/critical/prompt8-ai-copilot-knowledge.spec.ts"
   ]
 }

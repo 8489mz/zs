@@ -1,9 +1,9 @@
 /*
  * Van distribution reports V1 acceptance (2026-12-21).
  *
- * Drives the REAL production engine/aggregation and the REAL
- * PermissionsGuard — no formula is re-implemented here. The nine
- * locked cases:
+ * Drives the REAL production engine/aggregation, the REAL
+ * PermissionsGuard and the REAL settled-shortage query on PGlite —
+ * no formula is re-implemented here. The ten locked cases:
  * 1. Verified split 1000 = 400 cash + 600 credit (ledger leg).
  * 2. Split 500 with no ledger leg: gross/net/count only, the whole
  *    500 unverified, zero cash/credit/receipts/net-credit.
@@ -21,12 +21,22 @@
  *    the van admin controller.
  * 9. last_7_days is exactly 7 tenant days; current_week differs
  *    between saturday and monday week starts.
+ * 10. Business-day cohort (owner decision 2026-12-22, keep
+ *    business_day): a trip opened day 1 and settled day 2 reports
+ *    its pending cash shortage on day 1 after settlement, never on
+ *    the settlement/closed day, and nowhere before settlement; the
+ *    card label names the settled-trips business-day scope.
  */
 
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from '../helpers/pglite-clone';
+import { Kysely } from 'kysely';
+import { PGliteDialect } from 'kysely-pglite-dialect';
+import { Database } from '../../src/database/database.types';
 import { ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PermissionsGuard } from '../../src/core/auth/guards/permissions.guard';
@@ -42,6 +52,8 @@ import {
   aggregateVanReports,
   type AggregateInput,
 } from '../../src/modules/delivery-reps/van-reports/van-reports-aggregate.engine';
+import { fetchSettledShortageOverage } from '../../src/modules/delivery-reps/van-reports/van-reports-query2.helper';
+import type { VanReportContext } from '../../src/modules/delivery-reps/van-reports/van-reports-context.helper';
 
 function baseInput(overrides: Partial<AggregateInput>): AggregateInput {
   return {
@@ -63,7 +75,7 @@ function baseInput(overrides: Partial<AggregateInput>): AggregateInput {
   };
 }
 
-function main(): void {
+async function main(): Promise<void> {
   // 1. Verified split: credit leg 600 from the ledger, cash 400.
   {
     const legs = splitPaymentLegs('split', 1000, 600);
@@ -265,12 +277,100 @@ function main(): void {
     console.log('9. last_7_days = 7 days; current_week honors week_start_day, passed');
   }
 
-  console.log('van-reports-v1: all 9 acceptance cases passed');
+  // 10. Business-day cohort: opened day 1, settled day 2.
+  {
+    const pg: PGlite = await freshPGlite();
+    const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
+    try {
+      await pg.exec(`
+        CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text);
+        CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, branch_id bigint);
+        CREATE TABLE van_sales_trips (
+          id bigint PRIMARY KEY, tenant_id text, rep_id bigint, van_location_id bigint,
+          source_warehouse_id bigint, vehicle_id bigint, status text, settlement_status text,
+          business_day date, opened_at timestamptz, closed_at timestamptz
+        );
+        CREATE TABLE van_rep_financial_settlements (
+          id bigint PRIMARY KEY, tenant_id text, rep_id bigint, trip_id bigint,
+          entry_type text, amount numeric, status text
+        );
+        INSERT INTO delivery_representatives VALUES (1, 't-van-reports', 'مندوب أ');
+        INSERT INTO stock_locations VALUES (1, 't-van-reports', 1);
+        INSERT INTO van_sales_trips VALUES (
+          1, 't-van-reports', 1, 1, 1, NULL, 'open', 'submitted_by_rep',
+          '2026-12-20', '2026-12-20T08:00:00Z', NULL
+        );
+      `);
+      const ctxFor = (day: string): VanReportContext => ({
+        tenantId: 't-van-reports',
+        timezone: 'Africa/Cairo',
+        weekStartDay: 'saturday',
+        range: resolveVanReportRange({
+          preset: 'custom',
+          fromDate: day,
+          toDate: day,
+          timezone: 'Africa/Cairo',
+          weekStartDay: 'saturday',
+        }),
+        filters: { repId: null, warehouseId: null, vehicleId: null, branchId: null },
+        digits: 2,
+      });
+
+      // Before settlement the trip is still pending/unsettled and the
+      // shortage appears on neither day.
+      const before = await pg.query<{ status: string; settlement_status: string }>(
+        'SELECT status, settlement_status FROM van_sales_trips WHERE id = 1',
+      );
+      assert.equal(before.rows[0].status, 'open');
+      assert.equal(before.rows[0].settlement_status, 'submitted_by_rep');
+      assert.deepEqual(await fetchSettledShortageOverage(db, ctxFor('2026-12-20')), []);
+      assert.deepEqual(await fetchSettledShortageOverage(db, ctxFor('2026-12-21')), []);
+
+      // Settled on day 2: closed_at moves to day 2, business_day
+      // stays day 1, and the cash shortage row stays 'pending'.
+      await pg.exec(`
+        UPDATE van_sales_trips
+           SET status = 'settled', settlement_status = 'settled',
+               closed_at = '2026-12-21T09:00:00Z'
+         WHERE id = 1;
+        INSERT INTO van_rep_financial_settlements
+          VALUES (1, 't-van-reports', 1, 1, 'cash_shortage', 350, 'pending');
+      `);
+      const day1 = await fetchSettledShortageOverage(db, ctxFor('2026-12-20'));
+      assert.equal(day1.length, 1, 'shortage must appear on the trip business day after settlement');
+      assert.equal(day1[0].tripId, 1);
+      assert.equal(day1[0].entryType, 'cash_shortage');
+      assert.equal(day1[0].amount, 350);
+      assert.equal(day1[0].status, 'pending', 'pending shortage row is counted, never hidden');
+      assert.deepEqual(
+        await fetchSettledShortageOverage(db, ctxFor('2026-12-21')),
+        [],
+        'settlement/closed day must not carry the shortage',
+      );
+
+      // The card label names the settled-trips business-day scope.
+      const cards = fs.readFileSync(
+        path.join(
+          __dirname,
+          '../../../frontend/src/features/delivery-reps/components/van-reports/reports-cards.tsx',
+        ),
+        'utf8',
+      );
+      assert.ok(cards.includes('لرحلات الفترة المسوّاة — بيوم الشغل'), 'card label must name business day');
+      assert.ok(!cards.includes('بتاريخ التسوية'), 'old settlement-date label must be gone');
+      const en = fs.readFileSync(path.join(__dirname, '../../../frontend/src/locales/en.json'), 'utf8');
+      assert.ok(en.includes('settled_trips_by_business_day'), 'en locale key must follow the rename');
+      assert.ok(!en.includes('by_settlement_date'), 'old en locale key must be gone');
+      console.log('10. shortage on business day 1 after day-2 settlement, pending before, passed');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  console.log('van-reports-v1: all 10 acceptance cases passed');
 }
 
-try {
-  main();
-} catch (error) {
+main().catch((error) => {
   console.error(error);
   process.exit(1);
-}
+});

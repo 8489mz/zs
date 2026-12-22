@@ -508,6 +508,15 @@ export class ServicesService {
 
   async deleteService(id: number, auth: AuthContext): Promise<Record<string, unknown>> {
     const tenantScope = requireTenantScope(auth);
+    // Prompt 8 [X12] defense-in-depth behind the route permission.
+    if (
+      auth.role !== 'admin' &&
+      auth.role !== 'super_admin' &&
+      !auth.permissions?.includes('*') &&
+      !auth.permissions?.includes('canDelete')
+    ) {
+      throw new AppError('Missing required permissions: canDelete', 'PERMISSION_DENIED', 403);
+    }
     const idemCtx = idempotencyStorage.getStore();
     if (idemCtx?.idempotencyKey) {
       const cached = await this.idempotency.check(idemCtx.idempotencyKey, tenantScope);

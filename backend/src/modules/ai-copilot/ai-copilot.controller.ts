@@ -194,13 +194,13 @@ export class AiCopilotController {
     return this.copilotService.getAvailableModels(body, req.authContext!);
   }
 
+  // Prompt 8 [X17]: bot simulation spends provider tokens, so it is
+  // settings management (like the WhatsApp simulate route), never any
+  // authenticated user; the service charges the tenant token quota.
   @Post('simulate-bot')
-  @AllowAuthenticated()
+  @RequirePermissions('canManageSettings')
   simulateBot(@Body('question') question: string, @Req() req: RequestWithAuth) {
-    const { tenantId } = requireTenantScope(req.authContext!);
-    return this.copilotService.generateSalesBotReply({
-      question,
-      tenantId,
-    });
+    const { tenantId, accountId } = requireTenantScope(req.authContext!);
+    return this.copilotService.generateSalesBotReply({ question, tenantId, accountId });
   }
 }

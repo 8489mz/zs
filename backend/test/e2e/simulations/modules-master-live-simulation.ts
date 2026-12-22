@@ -348,6 +348,8 @@ async function runMultiModuleMasterSimulation() {
       `الحاج / محمود زكريا ${simUid}`,
       60, // 60%
       500000, // 500,000 EGP Capital
+      undefined,
+      `modules-master-partner1-${simUid}`,
     );
     const partner1Id = String((partner1Res as any).id || (partner1Res as any).partner?.id);
 
@@ -357,6 +359,8 @@ async function runMultiModuleMasterSimulation() {
       `المهندس / حسام البدري ${simUid}`,
       40, // 40%
       300000, // 300,000 EGP Capital
+      undefined,
+      `modules-master-partner2-${simUid}`,
     );
     const partner2Id = String((partner2Res as any).id || (partner2Res as any).partner?.id);
 
@@ -370,6 +374,7 @@ async function runMultiModuleMasterSimulation() {
       amount: 50000,
       date: '2026-08-15',
       note: 'إيداع نقدي إضافي لتمويل شحنة الشاشات الجديدة',
+      idempotencyKey: `modules-master-capital-${simUid}`,
     });
     console.log(`   ✅ تم تسجيل حركة رأس مال: إيداع +50,000 ج.م للشريك الثاني (إجمالي رأس ماله: 350,000 ج.م).`);
 

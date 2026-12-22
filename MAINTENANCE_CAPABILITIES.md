@@ -61,3 +61,4 @@ Maintenance advance, exact delivery settlement, and spare-part issue/return GL n
 ### P0-C customer-confirmed cash advance refund UI (2026-10-26)
 
 The maintenance ticket detail requires a **second explicit confirmation** to return the cash advance upon `cancelled`/`unrepairable`. `MaintenanceDetailModal` shows the tenant currency's 2/3 decimal digits and disables refund while part issue rows remain; it passes `refundAdvance:true` through the typed maintenance API. Once a ticket is delivered or terminal, ordinary status buttons cannot reopen it. The disposable PostgreSQL acceptance additionally verifies that cancellation fails with issued parts until the costed stock reversal is performed. CI and PG sign-off must be linked to the final pushed SHA.
+- Prompt 8 (2026-12-22): ticket creation mandatory idempotency key (FE stable key) plus branch/location/customer tenant validation. Pinned by prompt8-maintenance-services-import.spec.ts.

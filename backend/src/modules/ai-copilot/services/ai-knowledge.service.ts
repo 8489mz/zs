@@ -6,7 +6,7 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AiEmbeddingEngine } from '../engines/ai-embedding.engine';
-import { assertCanManageKnowledge, chargeAiTokenBudget, estimateAiTokens } from '../ai-copilot-access';
+import { assertCanManageKnowledge, chargeAiTokenBudget, estimateAiTokens, hasAiPermission } from '../ai-copilot-access';
 
 export interface KnowledgeSearchResult {
   chunkId: number;
@@ -16,6 +16,27 @@ export interface KnowledgeSearchResult {
   content: string;
   similarity: number;
   metadata?: Record<string, unknown>;
+}
+
+/** Prompt 8 [X18]: hard cap on chunks loaded per search. */
+export const AI_KNOWLEDGE_MAX_LOADED_CHUNKS = 500;
+
+/**
+ * Prompt 8 [X18]: source retrieval is tied to user permission. A source
+ * may name its required permission in metadata (requiredPermission);
+ * the auto-indexed catalog requires a catalog-facing permission.
+ * Untagged shared documents stay readable by tenant users, as before.
+ */
+export function canReadKnowledgeSource(
+  actor: AuthContext,
+  sourceType: string,
+  metadata: Record<string, unknown> | undefined,
+): boolean {
+  const required = metadata?.requiredPermission ?? metadata?.required_permission;
+  if (typeof required === 'string' && required.trim()) return hasAiPermission(actor, required.trim());
+  if (Array.isArray(required) && required.length) return hasAiPermission(actor, ...required.map((key) => String(key)));
+  if (sourceType === 'catalog_auto') return hasAiPermission(actor, 'inventory', 'products', 'sales', 'reports');
+  return true;
 }
 
 @Injectable()
@@ -178,9 +199,12 @@ export class AiKnowledgeService {
         'c.content',
         'c.embedding',
         'c.metadata',
+        's.metadata as source_metadata',
       ])
       .where('c.tenant_id', '=', tenantId)
       .where('s.status', '=', 'ready')
+      .orderBy('c.id', 'desc')
+      .limit(AI_KNOWLEDGE_MAX_LOADED_CHUNKS)
       .execute();
 
     if (!rows || rows.length === 0) return [];
@@ -213,7 +237,9 @@ export class AiKnowledgeService {
 
       const totalScore = Math.min(1.0, Math.max(0, sim + keywordBoost));
 
-      let meta = r.metadata as any;
+      // Permission tie reads the SOURCE metadata (chunk metadata is a
+      // creation-time copy); fall back to chunk metadata when absent.
+      let meta = (r.source_metadata ?? r.metadata) as Record<string, unknown> | string | undefined;
       if (typeof meta === 'string') {
         try {
           meta = JSON.parse(meta);
@@ -233,9 +259,10 @@ export class AiKnowledgeService {
       };
     });
 
-    // 4. Sort descending and pick top K
-    scored.sort((a, b) => b.similarity - a.similarity);
-    return scored.slice(0, limit);
+    // 4. Permission-tied retrieval, then sort and pick top K (clamped).
+    const visible = scored.filter((row) => canReadKnowledgeSource(actor, row.sourceType, row.metadata));
+    visible.sort((a, b) => b.similarity - a.similarity);
+    return visible.slice(0, Math.min(Math.max(1, Math.floor(limit) || 4), 20));
   }
 
   /**
@@ -243,12 +270,38 @@ export class AiKnowledgeService {
    */
   async listSources(actor: AuthContext) {
     const { tenantId } = requireTenantScope(actor);
-    return this.db
+    const rows = await this.db
       .selectFrom('ai_knowledge_sources')
-      .select(['id', 'title', 'source_type', 'status', 'chunk_count', 'token_count', 'created_at', 'updated_at'])
+      .select([
+        'id',
+        'title',
+        'source_type',
+        'status',
+        'chunk_count',
+        'token_count',
+        'created_at',
+        'updated_at',
+        'metadata',
+      ])
       .where('tenant_id', '=', tenantId)
       .orderBy('id', 'desc')
       .execute();
+    return rows
+      .filter((row) => {
+        let meta = row.metadata as Record<string, unknown> | string | null;
+        if (typeof meta === 'string') {
+          try {
+            meta = JSON.parse(meta) as Record<string, unknown>;
+          } catch {
+            meta = null;
+          }
+        }
+        return canReadKnowledgeSource(actor, row.source_type, meta ?? undefined);
+      })
+      .map((row) => {
+        const { metadata: _metadata, ...rest } = row;
+        return rest;
+      });
   }
 
   /**

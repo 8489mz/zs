@@ -679,9 +679,35 @@ export async function runManufacturingProductionMasterSimulation(): Promise<void
     // STEP 11: Make-To-Order (MTO) Dynamic Linkage
     // -------------------------------------------------------------------------
     console.log('[STEP 11] Testing Make-To-Order (MTO) Dynamic Work Order Linkage...');
+    const mtoOrder = await (db as any)
+      .insertInto('sales_orders')
+      .values({
+        tenant_id: tenantId,
+        account_id: tenantId,
+        order_number: `SO-MTO-${Date.now()}`,
+        customer_name: 'عميل تصنيع حسب الطلب',
+        status: 'confirmed',
+        subtotal: 0,
+        total_amount: 0,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await (db as any)
+      .insertInto('sales_order_items')
+      .values({
+        tenant_id: tenantId,
+        account_id: tenantId,
+        sales_order_id: Number(mtoOrder.id),
+        product_id: fgId,
+        product_name: 'منتج مصنع حسب الطلب',
+        quantity: 15,
+        unit_price: 0,
+        total: 0,
+      })
+      .execute();
     const mtoRes = await mfgService.createMtoWorkOrder(
       {
-        salesOrderId: 8842,
+        salesOrderId: Number(mtoOrder.id),
         productId: fgId,
         quantityToProduce: 15,
         notes: 'أمر تشغيل مرتبط بعقد التوريد رقم SO-8842',
@@ -691,7 +717,7 @@ export async function runManufacturingProductionMasterSimulation(): Promise<void
 
     assert(mtoRes.ok === true, 'MTO Work order must succeed');
     assert(Boolean(mtoRes.workOrderId), 'MTO Work order ID must exist');
-    console.log(`  -> Created MTO Work Order #${mtoRes.workOrderId} linked to Sales Order #8842`);
+    console.log(`  -> Created MTO Work Order #${mtoRes.workOrderId} linked to the seeded Sales Order`);
 
     const mtoWo = await (db as any)
       .selectFrom('manufacturing_work_orders')

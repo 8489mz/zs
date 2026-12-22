@@ -20,6 +20,10 @@ export class BostaService {
   async getSettings(actor: AuthContext): Promise<BostaSettings> {
     canManageShippingConfig(actor);
     const { tenantId } = requireTenantScope(actor);
+    return this.readSettings(tenantId);
+  }
+
+  private async readSettings(tenantId: string): Promise<BostaSettings> {
     const rows = await this.db
       .selectFrom('settings')
       .select(['key', 'value'])
@@ -114,12 +118,24 @@ export class BostaService {
       throw new NotFoundException(`الطلب رقم #${orderId} غير موجود.`);
     }
 
+    // Prompt 8 [X14/X15]: order state and a single waybill per order.
     if (order.status === 'cancelled') {
       throw new BadRequestException('لا يمكن شحن طلب ملغى.');
     }
+    if (
+      order.status === 'shipped' ||
+      order.status === 'delivered' ||
+      order.bosta_delivery_id ||
+      order.gcc_shipping_id
+    ) {
+      throw new BadRequestException('تم إنشاء بوليصة شحن لهذا الطلب مسبقاً ولا يمكن إنشاء بوليصة ثانية.');
+    }
 
     // 2. فحص إعدادات بوسطة
-    const settings = await this.getSettings(actor);
+    const settings = await this.readSettings(tenantId);
+    if (!settings.enabled) {
+      throw new BadRequestException('ربط بوسطة غير مفعّل في إعدادات المنشأة.');
+    }
     const rawApiKey = await this.getRawApiKey(tenantId);
     const isSandbox = settings.environment === 'sandbox' || !rawApiKey || rawApiKey.includes('test');
 
@@ -127,13 +143,13 @@ export class BostaService {
     // إذا كان الطلب مسدداً إلكترونياً فإن مبلغ التحصيل يكون 0، وإلا فإن المبلغ هو الإجمالي
     const totalOrderAmount = Number(order.total_amount || 0);
     const isPaidOnline = order.payment_status === 'paid';
-    const finalCod = dto.cod !== undefined ? Number(dto.cod) : isPaidOnline ? 0 : totalOrderAmount;
-
-    // تجهيز بيانات المستلم
+    // Prompt 8 [X16]: COD and recipient come from the DB order only;
+    // DTO cod/receiver fields stay accepted for legacy payloads, ignored.
+    const finalCod = isPaidOnline ? 0 : totalOrderAmount;
     const receiverPhone = order.customer_phone || '';
     const receiverName = order.customer_name || 'عميل المتجر';
-    const receiverAddress = dto.receiverAddress || order.customer_address || 'العنوان غير محدد';
-    const cityName = dto.receiverCity || order.delivery_zone_name || 'Cairo';
+    const receiverAddress = order.customer_address || 'العنوان غير محدد';
+    const cityName = order.delivery_zone_name || 'Cairo';
 
     let deliveryId = '';
     let trackingNumber = '';
@@ -233,7 +249,7 @@ export class BostaService {
    */
   async getTracking(trackingNumber: string, actor: AuthContext): Promise<BostaTrackingResponse> {
     const { tenantId } = requireTenantScope(actor);
-    const settings = await this.getSettings(actor);
+    const settings = await this.readSettings(tenantId);
     const rawApiKey = await this.getRawApiKey(tenantId);
     const isSandbox = settings.environment === 'sandbox' || !rawApiKey;
 
@@ -281,35 +297,44 @@ export class BostaService {
   async cancelDelivery(deliveryId: string, actor: AuthContext): Promise<{ ok: boolean; message: string }> {
     canOperateShipping(actor);
     const { tenantId } = requireTenantScope(actor);
+    const order = await this.db
+      .selectFrom('online_orders')
+      .select(['id', 'status'])
+      .where('tenant_id', '=', tenantId)
+      .where('bosta_delivery_id', '=', deliveryId)
+      .executeTakeFirst();
+    if (!order) throw new NotFoundException('شحنة بوسطة غير موجودة لهذا المتجر.');
+    // Prompt 8 [X16]: a delivered order never returns to confirmed.
+    if (order.status === 'delivered') {
+      throw new BadRequestException('لا يمكن إلغاء شحنة طلب تم تسليمه بالفعل.');
+    }
     const rawApiKey = await this.getRawApiKey(tenantId);
-
     if (rawApiKey && !deliveryId.startsWith('bst_mock_')) {
+      // Prompt 8 [X16]: carrier failure is returned, never swallowed,
+      // and the order state is left untouched on failure.
+      let res: Response;
       try {
-        await safeFetch(`https://app.bosta.co/api/v1/deliveries/${deliveryId}`, {
+        res = await safeFetch(`https://app.bosta.co/api/v1/deliveries/${deliveryId}`, {
           method: 'DELETE',
           headers: { Authorization: rawApiKey },
         });
       } catch (err: any) {
-        this.logger.warn(`Bosta cancel warning: ${err.message}`);
+        this.logger.error(`Bosta cancel error: ${err.message}`);
+        throw new BadRequestException(`فشل إلغاء الشحنة في بوسطة: ${err.message}`);
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new BadRequestException(data?.message || `فشل إلغاء الشحنة في بوسطة (كود: ${res.status})`);
       }
     }
-
-    // تحديث حالة الطلب في قاعدة البيانات
     await this.db
       .updateTable('online_orders')
-      .set({
-        bosta_status: 'Cancelled',
-        status: 'confirmed',
-        updated_at: new Date(),
-      })
+      .set({ bosta_status: 'Cancelled', status: 'confirmed', updated_at: new Date() })
       .where('tenant_id', '=', tenantId)
       .where('bosta_delivery_id', '=', deliveryId)
+      .where('status', '!=', 'delivered')
       .execute();
-
-    return {
-      ok: true,
-      message: 'تم إلغاء شحنة بوسطة بنجاح وإعادة الطلب لحالة مؤكد.',
-    };
+    return { ok: true, message: 'تم إلغاء شحنة بوسطة بنجاح وإعادة الطلب لحالة مؤكد.' };
   }
 
   async getAwbUrl(
