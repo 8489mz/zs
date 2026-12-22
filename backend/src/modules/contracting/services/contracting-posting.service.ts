@@ -748,9 +748,10 @@ export class ContractingPostingService {
           ]),
         )
         .executeTakeFirst();
-      if (Number(holdRow?.total || 0) > 0) {
+      const holdTotal = Number(holdRow?.total || 0);
+      if (holdTotal > 0) {
         throw new BadRequestException(
-          `يوجد حجز دفع غير مُفرج عنه بقيمة ${Number(holdRow.total)} على هذا المشروع/العقد؛ أفرج عن الحجز قبل السداد`,
+          `يوجد حجز دفع غير مُفرج عنه بقيمة ${holdTotal} على هذا المشروع/العقد؛ أفرج عن الحجز قبل السداد`,
         );
       }
       const finalPaymentCategory = isSubstantivelyAdvance

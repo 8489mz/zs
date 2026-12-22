@@ -18,11 +18,11 @@
 - `maritime-public-tracking.controller.ts` (4): `GET /public/freight-tracking/:token`, `GET /public/freight-tracking/rfq/:id`, `GET /public/freight-tracking/track/:token`, `POST /public/freight-tracking/rfq/:id/bid`
 
 ## Kysely / SQL Table Footprint
-- **Writes (26):** `accounting_accounts`, `cost_centers`, `customers`, `maritime_agent_settlements`, `maritime_cargo_insurances`, `maritime_carrier_api_events`, `maritime_carrier_disputes`, `maritime_carrier_invoices`, `maritime_containers`, `maritime_customs_declaration_items`, `maritime_customs_declarations`, `maritime_inland_trucking_trips`, `maritime_inquiries`, `maritime_job_charges`, `maritime_job_documents`, `maritime_job_milestones`, `maritime_jobs`, `maritime_quotation_charges`, `maritime_quotations`, `maritime_rate_cards` *(+6 more)*
-- **Reads (29):** `journal_entries`[FIN], `journal_entry_lines`[FIN], `accounting_accounts`, `cost_centers`, `customers`, `maritime_agent_settlements`, `maritime_cargo_insurances`, `maritime_carrier_api_events`, `maritime_carrier_disputes`, `maritime_carrier_invoices`, `maritime_containers`, `maritime_customs_declaration_items`, `maritime_customs_declarations`, `maritime_inland_trucking_trips`, `maritime_inquiries`, `maritime_job_charges`, `maritime_job_documents`, `maritime_job_milestones`, `maritime_jobs`, `maritime_quotation_charges`, `maritime_quotations`, `maritime_rate_cards`, `maritime_rfq_bids`, `maritime_rfqs` *(+5 more)*
+- **Writes (29):** `accounting_accounts`, `cost_centers`, `customers`, `maritime_agent_settlements`, `maritime_cargo_insurances`, `maritime_carrier_api_events`, `maritime_carrier_disputes`, `maritime_carrier_invoices`, `maritime_containers`, `maritime_credit_allocations`, `maritime_customs_declaration_items`, `maritime_customs_declarations`, `maritime_inland_trucking_trips`, `maritime_inquiries`, `maritime_invoice_idempotency`, `maritime_job_charges`, `maritime_job_documents`, `maritime_job_milestones`, `maritime_jobs`, `maritime_quotation_charges` *(+9 more)*
+- **Reads (32):** `journal_entries`[FIN], `journal_entry_lines`[FIN], `accounting_accounts`, `cost_centers`, `customers`, `maritime_agent_settlements`, `maritime_cargo_insurances`, `maritime_carrier_api_events`, `maritime_carrier_disputes`, `maritime_carrier_invoices`, `maritime_containers`, `maritime_credit_allocations`, `maritime_customs_declaration_items`, `maritime_customs_declarations`, `maritime_inland_trucking_trips`, `maritime_inquiries`, `maritime_invoice_idempotency`, `maritime_job_charges`, `maritime_job_documents`, `maritime_job_milestones`, `maritime_jobs`, `maritime_quotation_charges`, `maritime_quotations`, `maritime_rate_cards` *(+8 more)*
 
 ## Module Neighbors
-- **Outbound (3):** `accounting` (54), `sales` (3), `settings` (5)
+- **Outbound (3):** `accounting` (52), `sales` (3), `settings` (5)
 - **Inbound (0):** none
 
 ## Linked Critical Tests (42)

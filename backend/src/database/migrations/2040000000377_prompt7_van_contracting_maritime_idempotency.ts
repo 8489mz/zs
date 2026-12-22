@@ -19,12 +19,7 @@ const CLIENT_TX_TABLES = [
   'van_rep_financial_settlements',
 ] as const;
 
-async function addUniqueConstraint(
-  db: Kysely<any>,
-  table: string,
-  constraint: string,
-  columns: string,
-): Promise<void> {
+async function addUniqueConstraint(db: Kysely<any>, table: string, constraint: string, columns: string): Promise<void> {
   await sql`
     DO $$
     BEGIN

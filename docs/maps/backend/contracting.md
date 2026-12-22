@@ -26,7 +26,7 @@
 - **Reads (51):** `journal_entries`[FIN], `journal_entry_lines`[FIN], `accounting_accounts`, `contracting_allocation_batches`, `contracting_boq_items`, `contracting_boq_takeoffs`, `contracting_change_orders`, `contracting_client_payment_milestones`, `contracting_cost_pools`, `contracting_cost_snapshots`, `contracting_document_distributions`, `contracting_document_revisions`, `contracting_documents`, `contracting_engineering_constants`, `contracting_equipment_assets`, `contracting_equipment_fuel_logs`, `contracting_equipment_transfers`, `contracting_government_licenses`, `contracting_guarantees`, `contracting_indirect_expenses`, `contracting_inspection_requests`, `contracting_invoice_items`, `contracting_invoices`, `contracting_labor_attendance` *(+27 more)*
 
 ## Module Neighbors
-- **Outbound (1):** `accounting` (21)
+- **Outbound (1):** `accounting` (18)
 - **Inbound (0):** none
 
 ## Linked Critical Tests (11)

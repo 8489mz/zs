@@ -376,7 +376,7 @@ async function main(): Promise<void> {
     await pg.exec(`
       CREATE TABLE IF NOT EXISTS currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
       CREATE TABLE IF NOT EXISTS contracting_projects (id bigint PRIMARY KEY, tenant_id text, code text, name text, client_id bigint, client_name text, status text, contract_value numeric, revised_contract_value numeric, down_payment_amount numeric, down_payment_recovered numeric, retention_percent numeric, retention_total_held numeric, retention_released numeric, start_date text, expected_end_date text, actual_end_date text, site_location_id bigint, cost_center_id bigint, project_manager text, location_address text, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
-      CREATE TABLE IF NOT EXISTS contracting_invoices (request_key text, id bigint PRIMARY KEY, tenant_id text, project_id bigint, ipc_type text, status text, current_amount numeric, stored_materials_amount numeric);
+      CREATE TABLE IF NOT EXISTS contracting_invoices (id bigint PRIMARY KEY, tenant_id text, project_id bigint, ipc_type text, status text, current_amount numeric, stored_materials_amount numeric, request_key text);
       CREATE TABLE IF NOT EXISTS contracting_change_orders (id bigint PRIMARY KEY, tenant_id text, project_id bigint, status text, cost_impact numeric);
       CREATE TABLE IF NOT EXISTS contracting_subcontracts (id bigint PRIMARY KEY, tenant_id text, project_id bigint, status text, total_amount numeric);
       CREATE TABLE IF NOT EXISTS contracting_cost_snapshots (id bigint PRIMARY KEY, tenant_id text, project_id bigint, total_budget_cost numeric, created_at timestamptz DEFAULT NOW());
