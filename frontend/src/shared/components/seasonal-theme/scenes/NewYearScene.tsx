@@ -112,7 +112,7 @@ export function NewYearScene({ compact = false }: SceneProps) {
       </svg>
 
       {flakes.map((f, idx) => {
-        const flakeStyle: CSSProperties & Record<string, string> = {
+        const flakeStyle: CSSProperties & Record<string, string | number> = {
           position: 'absolute',
           top: compact ? '-28px' : '-48px',
           left: f.left,
