@@ -18,7 +18,9 @@
  *    deploy/scripts/zsystems-restore-drill.sh;
  *  - the health endpoints the playbook probes exist
  *    (backend/src/core/health/health.controller.ts serves live + ready
- *    under api/health) and the deploy workflow probes both;
+ *    under api/health) and the deploy workflow probes both — explicit
+ *    public-port (3000) URLs in the final gate, same pair on the
+ *    loopback preflight port before external traffic opens;
  *  - the passphrase requirement is named, not assumed;
  *  - the playbook states the CURRENT deploy-failure DB behaviour and cites
  *    deploy-oracle.yml as its source, so a change to that behaviour must
@@ -191,6 +193,40 @@ async function main(): Promise<void> {
     deployWorkflow.includes('http://127.0.0.1:3000/api/health/ready'),
     'deploy workflow must probe /api/health/ready',
   );
+  // The explicit public-port URLs must be the ones check_health
+  // actually curls (not dead literals), its default port is the
+  // public 3000, both probes must return 200, and the same
+  // live+ready pair runs on the loopback preflight port before
+  // external traffic opens (liquidation F8).
+  const checkHealth = deployWorkflow.match(/check_health\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(checkHealth, 'deploy script must define check_health');
+  const checkHealthBody = (checkHealth as RegExpMatchArray)[1];
+  assert.ok(checkHealthBody.includes('local port="${1:-3000}"'), 'check_health must default to the public port 3000');
+  assert.ok(checkHealthBody.includes('live_url="$HEALTH_LIVE_URL"'), 'check_health must probe the explicit live URL');
+  assert.ok(
+    checkHealthBody.includes('ready_url="$HEALTH_READY_URL"'),
+    'check_health must probe the explicit ready URL',
+  );
+  assert.ok(
+    checkHealthBody.includes('live_url="http://127.0.0.1:$port/api/health/live"') &&
+      checkHealthBody.includes('ready_url="http://127.0.0.1:$port/api/health/ready"'),
+    'check_health must probe live+ready on the preflight loopback port too',
+  );
+  assert.ok(
+    checkHealthBody.includes('curl -s -o /dev/null -w "%{http_code}" "$live_url"') &&
+      checkHealthBody.includes('curl -s -o /dev/null -w "%{http_code}" "$ready_url"'),
+    'check_health must curl both probe URLs',
+  );
+  assert.ok(
+    checkHealthBody.includes('if [ "$LIVE" = "200" ] && [ "$READY" = "200" ]; then return 0; fi'),
+    'check_health must require live AND ready 200',
+  );
+  assert.ok(deployWorkflow.includes('PREFLIGHT_PORT=3100'), 'preflight must use its loopback-only port');
+  assert.ok(
+    deployWorkflow.includes('if ! check_health "$PREFLIGHT_PORT"; then'),
+    'preflight must gate the swap on live+ready',
+  );
+  assert.ok(deployWorkflow.includes('if ! check_health; then'), 'final public-port gate must probe live+ready');
   assert.ok(playbook.includes('npm run migration:list'), 'playbook must check the applied migrations');
   assert.ok(playbook.includes('npm run migration:run'), 'playbook must re-run migrations when behind');
 

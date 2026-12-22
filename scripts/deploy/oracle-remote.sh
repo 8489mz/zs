@@ -41,6 +41,12 @@ MIGRATIONS_STARTED=0
 DB_HANDLED=0
 PREFLIGHT_PID=""
 PREFLIGHT_PORT=3100
+# Public-port health probes, explicit: the final gate and the
+# rollback re-check must prove readiness (DB reachable), not just
+# liveness, on port 3000. check_health reuses the same paths on the
+# loopback preflight port before external traffic opens.
+HEALTH_LIVE_URL="http://127.0.0.1:3000/api/health/live"
+HEALTH_READY_URL="http://127.0.0.1:3000/api/health/ready"
 # Liquidation F8: stopping the writer is verified, never assumed.
 # An unverified pm2 stop used to let backup/migrations/DB-revert run
 # while the old (or new) build might still be accepting writes.
@@ -156,7 +162,7 @@ if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
     exit 1
   fi
   echo "Backend stopped and verified for maintenance; client writes are blocked until the new build passes health or the previous build is restarted"
-elif curl -s -o /dev/null --max-time 3 http://127.0.0.1:3000/api/health/live; then
+elif curl -s -o /dev/null --max-time 3 "$HEALTH_LIVE_URL"; then
   echo "::error::a backend answers on port 3000 but is not pm2-managed ($BACKEND_PM2_NAME) - refusing to migrate under an unmanaged writer"
   exit 1
 else
@@ -382,11 +388,18 @@ if ! npm run migration:run; then
   exit 1
 fi
 check_health() {
-  local port="${1:-3000}"
+  local port="${1:-3000}" live_url ready_url
+  if [ "$port" = "3000" ]; then
+    live_url="$HEALTH_LIVE_URL"
+    ready_url="$HEALTH_READY_URL"
+  else
+    live_url="http://127.0.0.1:$port/api/health/live"
+    ready_url="http://127.0.0.1:$port/api/health/ready"
+  fi
   for i in $(seq 1 20); do
     sleep 3
-    LIVE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$port/api/health/live" || true)
-    READY=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$port/api/health/ready" || true)
+    LIVE=$(curl -s -o /dev/null -w "%{http_code}" "$live_url" || true)
+    READY=$(curl -s -o /dev/null -w "%{http_code}" "$ready_url" || true)
     echo "Probe #$i (port $port) -> live: $LIVE, ready: $READY"
     if [ "$LIVE" = "200" ] && [ "$READY" = "200" ]; then return 0; fi
   done

@@ -16,11 +16,20 @@ const read = (rel: string) => fs.readFileSync(path.join(__dirname, rel), 'utf8')
 
 async function main(): Promise<void> {
   const truth = {
-    options: new Map([[7, { price: 15, groupId: 1 }]]),
-    products: new Map([[9, 40]]),
+    options: new Map([
+      [7, { price: 15, groupId: 1 }],
+      // Merchant-configured free option: DB price 0 is the truth.
+      [8, { price: 0, groupId: 1 }],
+    ]),
+    products: new Map([
+      [9, 40],
+      // Unpriced product: no server price truth for a bare mod.
+      [10, 0],
+    ]),
     addons: new Map([[11, 5]]),
     costs: new Map<string, number>([
       ['option:7', 6],
+      ['option:8', 1],
       ['product:9', 25],
       ['addon:11', 2],
     ]),
@@ -41,19 +50,49 @@ async function main(): Promise<void> {
     truth,
     noGroups,
   );
+  // Liquidation S1: the bare product mod (productId 9, client price
+  // 0) charges the DB retail price 40 — a client-sent 0 no longer
+  // takes a normal product's stock for free.
   assert.deepEqual(
     repriced[0].modifiers.map((m: any) => [m.price, m.costPrice]),
     [
       [15, 6],
       [5, 2],
-      [0, 25],
+      [40, 25],
     ],
   );
-  // Negative / undocumented / above-retail bare modifiers are rejected.
+  // Client price on a bare mod is ignored in both directions: an
+  // above-retail client price is re-priced down to DB retail, never
+  // honoured and never a rejection reason by itself.
+  const aboveRetail = enforceRestaurantModifierContract(
+    [{ productId: 1, modifiers: [{ productId: 9, price: 41, costPrice: 0, qty: 1 }] }],
+    truth,
+    noGroups,
+  );
+  assert.deepEqual(
+    aboveRetail[0].modifiers.map((m: any) => [m.price, m.costPrice]),
+    [[40, 25]],
+    'above-retail client price on a bare mod re-prices to DB retail',
+  );
+  // A configured free option stays free even when the client sends
+  // a price: free is a merchant decision recorded in the DB, unlike
+  // the bare-mod client 0 above. Its cost still derives from DB.
+  const configuredFree = enforceRestaurantModifierContract(
+    [{ productId: 1, modifiers: [{ optionId: 8, price: 5, costPrice: 0, qty: 1 }] }],
+    truth,
+    noGroups,
+  );
+  assert.deepEqual(
+    configuredFree[0].modifiers.map((m: any) => [m.price, m.costPrice]),
+    [[0, 1]],
+    'configured free option stays free, cost from DB',
+  );
+  // Negative / undocumented / unpriced bare modifiers are rejected.
   for (const mod of [
     { optionId: 7, price: -1, qty: 1 },
     { name: 'ghost', price: 1, qty: 1 },
-    { productId: 9, price: 41, qty: 1 },
+    { productId: 10, price: 0, qty: 1 },
+    { productId: 9, price: -1, qty: 1 },
     { productId: 9, price: 10, costPrice: -5, qty: 1 },
     { optionId: 7, price: 15, qty: 0 },
   ]) {
