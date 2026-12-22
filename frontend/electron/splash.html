@@ -6,50 +6,68 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     :root {
-      --bg-grad: radial-gradient(circle at 50% 40%, #1e1b4b 0%, #0f172a 70%, #020617 100%);
-      --ring-accent: #6366f1;
-      --ring-accent-2: #3b82f6;
-      --greet-color: #cbd5e1;
-      --border-color: rgba(255, 255, 255, 0.08);
+      --bg-grad: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(37, 99, 235, 0.1) 0%, #ffffff 48%, #edf2f8 100%);
+      --ring-accent: #170e5e;
+      --ring-accent-2: #2563eb;
+      --text-color: #334155;
+      --greet-color: #170e5e;
+      --border-color: rgba(23, 14, 94, 0.14);
+      --logo-bg: linear-gradient(145deg, #211776 0%, #170e5e 52%, #1d4ed8 100%);
+      --logo-fill: #ffffff;
     }
     html[data-seasonal-theme="ramadan"] {
-      --bg-grad: radial-gradient(circle at 50% 35%, #1a2356 0%, #0e1435 65%, #070b1e 100%);
+      --bg-grad: radial-gradient(circle at 50% 35%, #1d2862 0%, #0e1435 65%, #070b1e 100%);
       --ring-accent: #d4a84f;
       --ring-accent-2: #e4be6a;
+      --text-color: #cbd5e1;
       --greet-color: #f5dca0;
-      --border-color: rgba(212, 168, 79, 0.34);
+      --border-color: rgba(212, 168, 79, 0.36);
+      --logo-bg: rgba(11, 16, 40, 0.85);
+      --logo-fill: #e4be6a;
     }
     html[data-seasonal-theme="eid_fitr"] {
-      --bg-grad: radial-gradient(circle at 50% 35%, #125645 0%, #0a372c 65%, #051e18 100%);
+      --bg-grad: radial-gradient(circle at 50% 35%, #135d4b 0%, #0a372c 65%, #051e18 100%);
       --ring-accent: #10b981;
       --ring-accent-2: #d6b25e;
+      --text-color: #cbd5e1;
       --greet-color: #f3dc9b;
-      --border-color: rgba(214, 178, 94, 0.36);
+      --border-color: rgba(214, 178, 94, 0.38);
+      --logo-bg: rgba(7, 36, 29, 0.88);
+      --logo-fill: #e6c677;
     }
     html[data-seasonal-theme="eid_adha"] {
-      --bg-grad: radial-gradient(circle at 50% 35%, #451933 0%, #24122b 65%, #130918 100%);
+      --bg-grad: radial-gradient(circle at 50% 35%, #4b1b38 0%, #24122b 65%, #130918 100%);
       --ring-accent: #c98a4b;
       --ring-accent-2: #dfb074;
+      --text-color: #e2d7de;
       --greet-color: #f4c79c;
-      --border-color: rgba(201, 138, 75, 0.36);
+      --border-color: rgba(201, 138, 75, 0.38);
+      --logo-bg: rgba(26, 11, 25, 0.88);
+      --logo-fill: #dfb074;
     }
     html[data-seasonal-theme="hijri_new_year"] {
-      --bg-grad: radial-gradient(circle at 50% 35%, #164e52 0%, #0d3336 65%, #071e21 100%);
+      --bg-grad: radial-gradient(circle at 50% 35%, #18555a 0%, #0d3336 65%, #071e21 100%);
       --ring-accent: #1f7a7c;
       --ring-accent-2: #ccb06a;
+      --text-color: #cbd5e1;
       --greet-color: #e8d59e;
-      --border-color: rgba(204, 176, 106, 0.34);
+      --border-color: rgba(204, 176, 106, 0.36);
+      --logo-bg: rgba(9, 32, 36, 0.88);
+      --logo-fill: #d4bc7c;
     }
     html[data-seasonal-theme="new_year"] {
-      --bg-grad: radial-gradient(circle at 50% 35%, #1f2840 0%, #111827 65%, #070b14 100%);
+      --bg-grad: radial-gradient(circle at 50% 35%, #222d4a 0%, #111827 65%, #070b14 100%);
       --ring-accent: #94a3b8;
       --ring-accent-2: #d5b97b;
+      --text-color: #cbd5e1;
       --greet-color: #ebe0c5;
-      --border-color: rgba(213, 185, 123, 0.32);
+      --border-color: rgba(213, 185, 123, 0.34);
+      --logo-bg: rgba(11, 16, 28, 0.88);
+      --logo-fill: #d5b97b;
     }
     body {
       background: var(--bg-grad);
-      color: #f8fafc;
+      color: var(--text-color);
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Tahoma, sans-serif;
       display: flex;
       flex-direction: column;
@@ -59,23 +77,33 @@
       overflow: hidden;
       border-radius: 16px;
       border: 1px solid var(--border-color);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
       user-select: none;
       padding: 16px;
       text-align: center;
     }
-    .logo-wrap { margin-bottom: 16px; }
-    .logo-img { width: 64px; height: 64px; object-fit: contain; }
+    .logo-wrap {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      background: var(--logo-bg);
+      border: 1.5px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 16px;
+      box-shadow: 0 10px 24px -6px rgba(23, 14, 94, 0.28);
+    }
     .loader {
-      border: 3px solid rgba(255, 255, 255, 0.08);
+      border: 3px solid rgba(148, 163, 184, 0.2);
       border-top: 3px solid var(--ring-accent);
       border-right: 3px solid var(--ring-accent-2);
       border-radius: 50%;
-      width: 32px;
-      height: 32px;
+      width: 30px;
+      height: 30px;
       animation: spin 0.8s linear infinite;
     }
-    .text { margin-top: 14px; font-size: 0.9rem; font-weight: 600; color: #cbd5e1; }
+    .text { margin-top: 14px; font-size: 0.88rem; font-weight: 700; color: var(--text-color); }
     .greeting { margin-top: 8px; font-size: 0.78rem; font-weight: 700; color: var(--greet-color); display: none; }
     .greeting.visible { display: block; }
     @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
@@ -84,10 +112,12 @@
 </head>
 <body>
   <div class="logo-wrap">
-    <img class="logo-img" src="../public/logo_cropped.png" alt="ZSystems Logo" onerror="this.style.display='none'">
+    <svg width="36" height="36" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+      <path d="M 22 22 H 78 L 46 72 H 78 V 84 H 22 L 54 34 H 22 Z" fill="var(--logo-fill)"/>
+    </svg>
   </div>
   <div class="loader"></div>
-  <div class="text">جاري تشغيل النظام...</div>
+  <div class="text">جاري تشغيل المنظومة...</div>
   <div class="greeting" id="greeting"></div>
   <script>
     const params = new URLSearchParams(window.location.search);

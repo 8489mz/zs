@@ -7,11 +7,12 @@ interface SeasonalPatternProps {
   color?: string;
   className?: string;
   style?: CSSProperties;
+  includeDefaultPattern?: boolean;
 }
 
 /**
  * Lightweight, pure geometric inline SVG watermark layer (0 external images, 0 Canvas).
- * Opacity stays restrained (0.04–0.08) for executive minimalist enterprise aesthetics.
+ * Opacity stays restrained (0.04–0.085) for executive minimalist enterprise aesthetics.
  * Strictly zero Christmas symbols, zero cartoons, zero AI sparkles.
  */
 export function SeasonalGeometricPattern({
@@ -20,9 +21,10 @@ export function SeasonalGeometricPattern({
   color = 'currentColor',
   className,
   style,
+  includeDefaultPattern = false,
 }: SeasonalPatternProps) {
   const uid = useId().replace(/:/g, '');
-  if (theme === 'default') return null;
+  if (theme === 'default' && !includeDefaultPattern) return null;
 
   const patternId = `zs-seasonal-pat-${theme}-${uid}`;
 
@@ -44,6 +46,14 @@ export function SeasonalGeometricPattern({
       }}
     >
       <defs>
+        {theme === 'default' && (
+          <pattern id={patternId} width="56" height="56" patternUnits="userSpaceOnUse">
+            <path d="M 56 0 L 0 0 0 56" fill="none" stroke="currentColor" strokeWidth="0.65" strokeOpacity="0.72" />
+            <line x1="-3" y1="0" x2="3" y2="0" stroke="currentColor" strokeWidth="1.2" />
+            <line x1="0" y1="-3" x2="0" y2="3" stroke="currentColor" strokeWidth="1.2" />
+          </pattern>
+        )}
+
         {theme === 'ramadan' && (
           <pattern id={patternId} width="64" height="64" patternUnits="userSpaceOnUse">
             <path
@@ -277,12 +287,11 @@ export function SeasonalEmblem({
         style={style}
         aria-hidden="true"
       >
-        <polygon points="12,3 21,12 12,21 3,12" />
-        <polygon points="12,7.2 16.8,12 12,16.8 7.2,12" />
-        <line x1="12" y1="3" x2="12" y2="7.2" />
-        <line x1="12" y1="16.8" x2="12" y2="21" />
-        <line x1="3" y1="12" x2="7.2" y2="12" />
-        <line x1="16.8" y1="12" x2="21" y2="12" />
+        <line x1="12" y1="2.5" x2="12" y2="21.5" />
+        <line x1="3.8" y1="7.2" x2="20.2" y2="16.8" />
+        <line x1="20.2" y1="7.2" x2="3.8" y2="16.8" />
+        <polyline points="9.6,5 12,7.2 14.4,5" />
+        <polyline points="9.6,19 12,16.8 14.4,19" />
       </svg>
     );
   }

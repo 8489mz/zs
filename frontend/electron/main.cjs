@@ -33,13 +33,32 @@ let runtimeConfigInstance = null;
 let seasonalThemeStore = null;
 let currentConfig = null;
 
+function compareSemverStrings(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
 function getAppDisplayVersion() {
+  const candidates = [];
+  const pushValid = (raw) => {
+    const clean = String(raw || '').trim().replace(/^v/i, '');
+    if (/^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?$/.test(clean) && clean !== '0.0.0') {
+      candidates.push(clean);
+    }
+  };
+
   try {
     const portableRoot = path.dirname(process.execPath);
     const versionFile = path.join(portableRoot, 'runtime', 'run', '.app_version');
     if (fs.existsSync(versionFile)) {
-      const v = fs.readFileSync(versionFile, 'ascii').trim();
-      if (v) return v;
+      pushValid(fs.readFileSync(versionFile, 'ascii'));
     }
   } catch { /* ignore */ }
 
@@ -50,15 +69,21 @@ function getAppDisplayVersion() {
     );
     if (fs.existsSync(unpackedBackendPkg)) {
       const pkg = JSON.parse(fs.readFileSync(unpackedBackendPkg, 'utf8'));
-      if (pkg.version) return pkg.version;
+      pushValid(pkg.version);
     }
   } catch { /* ignore */ }
 
   try {
-    return require('../package.json').version;
-  } catch {
-    return app.getVersion() || '1.0.0';
-  }
+    pushValid(require('../package.json').version);
+  } catch { /* ignore */ }
+
+  try {
+    pushValid(app.getVersion());
+  } catch { /* ignore */ }
+
+  if (candidates.length === 0) return '1.0.0';
+  candidates.sort((a, b) => compareSemverStrings(b, a));
+  return candidates[0];
 }
 
 const packageVersion = getAppDisplayVersion();
@@ -219,7 +244,12 @@ const createLoadingWindow = () => {
   loadingWindow.setMenuBarVisibility(false);
   loadingWindow.maximize();
   loadingWindow.show();
-  const query = { v: packageVersion };
+  const liveVersion = getAppDisplayVersion();
+  const query = {
+    v: liveVersion,
+    port: String((currentConfig && currentConfig.port) || 3001),
+    managed: '1',
+  };
   if (splashCtx.effectiveTheme && splashCtx.effectiveTheme !== 'default') {
     query.theme = splashCtx.effectiveTheme;
     if (splashCtx.greetingAr) {

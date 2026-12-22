@@ -29,6 +29,9 @@ html[data-seasonal-theme="ramadan"] {
   --seasonal-login-card-border: rgba(199, 154, 59, 0.36);
   --seasonal-login-card-shadow: 0 14px 36px rgba(15, 23, 66, 0.08), 0 0 0 1px rgba(212, 168, 79, 0.14);
   --seasonal-pattern-color: #151c47;
+  --seasonal-motif-primary: #a67c22;
+  --seasonal-motif-secondary: #1e2959;
+  --seasonal-motif-glow: #fde68a;
 }
 
 html.dark[data-seasonal-theme="ramadan"],
@@ -41,6 +44,9 @@ html[data-theme="dark"][data-seasonal-theme="ramadan"] {
   --seasonal-pill-action-text: #f8fafc;
   --seasonal-login-bg: radial-gradient(circle at 75% 12%, #192254 0%, #0d132b 58%, #070b18 100%);
   --seasonal-pattern-color: #d4a84f;
+  --seasonal-motif-primary: #e4be6a;
+  --seasonal-motif-secondary: #f5dca0;
+  --seasonal-motif-glow: #fde68a;
 }
 
 /* ── 2. Eid Al-Fitr ── */
@@ -59,6 +65,9 @@ html[data-seasonal-theme="eid_fitr"] {
   --seasonal-login-card-border: rgba(15, 76, 61, 0.22);
   --seasonal-login-card-shadow: 0 14px 36px rgba(9, 51, 41, 0.08), 0 0 0 1px rgba(214, 178, 94, 0.16);
   --seasonal-pattern-color: #0f4c3d;
+  --seasonal-motif-primary: #a88332;
+  --seasonal-motif-secondary: #0f6b55;
+  --seasonal-motif-glow: #fef3c7;
 }
 
 html.dark[data-seasonal-theme="eid_fitr"],
@@ -71,6 +80,9 @@ html[data-theme="dark"][data-seasonal-theme="eid_fitr"] {
   --seasonal-pill-action-text: #f8fafc;
   --seasonal-login-bg: radial-gradient(circle at 75% 12%, #114b3c 0%, #092922 58%, #061814 100%);
   --seasonal-pattern-color: #d6b25e;
+  --seasonal-motif-primary: #e6c677;
+  --seasonal-motif-secondary: #6ee7b7;
+  --seasonal-motif-glow: #fef3c7;
 }
 
 /* ── 3. Eid Al-Adha ── */
@@ -89,6 +101,9 @@ html[data-seasonal-theme="eid_adha"] {
   --seasonal-login-card-border: rgba(201, 138, 75, 0.34);
   --seasonal-login-card-shadow: 0 14px 36px rgba(44, 13, 30, 0.08), 0 0 0 1px rgba(201, 138, 75, 0.14);
   --seasonal-pattern-color: #4a1832;
+  --seasonal-motif-primary: #9e6530;
+  --seasonal-motif-secondary: #5c2240;
+  --seasonal-motif-glow: #fed7aa;
 }
 
 html.dark[data-seasonal-theme="eid_adha"],
@@ -101,6 +116,9 @@ html[data-theme="dark"][data-seasonal-theme="eid_adha"] {
   --seasonal-pill-action-text: #f8fafc;
   --seasonal-login-bg: radial-gradient(circle at 75% 12%, #3d152d 0%, #1d1024 58%, #0e0814 100%);
   --seasonal-pattern-color: #c98a4b;
+  --seasonal-motif-primary: #dfb074;
+  --seasonal-motif-secondary: #f4c79c;
+  --seasonal-motif-glow: #fed7aa;
 }
 
 /* ── 4. Hijri New Year ── */
@@ -119,6 +137,9 @@ html[data-seasonal-theme="hijri_new_year"] {
   --seasonal-login-card-border: rgba(19, 70, 75, 0.24);
   --seasonal-login-card-shadow: 0 14px 36px rgba(11, 45, 49, 0.08), 0 0 0 1px rgba(204, 176, 106, 0.16);
   --seasonal-pattern-color: #13464b;
+  --seasonal-motif-primary: #9c823d;
+  --seasonal-motif-secondary: #18646a;
+  --seasonal-motif-glow: #fef08a;
 }
 
 html.dark[data-seasonal-theme="hijri_new_year"],
@@ -131,6 +152,9 @@ html[data-theme="dark"][data-seasonal-theme="hijri_new_year"] {
   --seasonal-pill-action-text: #f8fafc;
   --seasonal-login-bg: radial-gradient(circle at 75% 12%, #14494e 0%, #0b2b2f 58%, #07191c 100%);
   --seasonal-pattern-color: #ccb06a;
+  --seasonal-motif-primary: #d4bc7c;
+  --seasonal-motif-secondary: #5eead4;
+  --seasonal-motif-glow: #fef08a;
 }
 
 /* ── 5. New Year (Executive Luxury — Strictly Zero Christmas) ── */
@@ -149,6 +173,9 @@ html[data-seasonal-theme="new_year"] {
   --seasonal-login-card-border: rgba(213, 185, 123, 0.42);
   --seasonal-login-card-shadow: 0 14px 36px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(213, 185, 123, 0.18);
   --seasonal-pattern-color: #1e293b;
+  --seasonal-motif-primary: #a68942;
+  --seasonal-motif-secondary: #64748b;
+  --seasonal-motif-glow: #f8fafc;
 }
 
 html.dark[data-seasonal-theme="new_year"],
@@ -161,6 +188,9 @@ html[data-theme="dark"][data-seasonal-theme="new_year"] {
   --seasonal-pill-action-text: #f8fafc;
   --seasonal-login-bg: radial-gradient(circle at 75% 12%, #1f2840 0%, #101626 58%, #070b14 100%);
   --seasonal-pattern-color: #d5b97b;
+  --seasonal-motif-primary: #d5b97b;
+  --seasonal-motif-secondary: #e2e8f0;
+  --seasonal-motif-glow: #f8fafc;
 }
 
 /* ============================================================================
@@ -316,10 +346,163 @@ html[data-theme="dark"][data-seasonal-theme] .login-feature-title {
   }
 }
 
+/* ── GPU-Composited Ambient Scene Animations (transform + opacity ONLY) ── */
+.zs-seasonal-ambient-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.zs-scene-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.zs-scene-variant-login {
+  opacity: 0.44;
+}
+
+html.dark .zs-scene-variant-login,
+html[data-theme="dark"] .zs-scene-variant-login {
+  opacity: 0.88;
+}
+
+.zs-scene-variant-preview {
+  opacity: 0.92;
+}
+
+/* Override light-mode motif tokens inside dark splash / preview cards */
+.zs-dark-splash-surface {
+  --seasonal-motif-primary: #e4be6a;
+  --seasonal-motif-secondary: #f5dca0;
+  --seasonal-motif-glow: #fde68a;
+}
+
+.zs-dark-splash-surface[data-preview-theme="eid_fitr"] {
+  --seasonal-motif-primary: #e6c677;
+  --seasonal-motif-secondary: #6ee7b7;
+  --seasonal-motif-glow: #fef3c7;
+}
+
+.zs-dark-splash-surface[data-preview-theme="eid_adha"] {
+  --seasonal-motif-primary: #dfb074;
+  --seasonal-motif-secondary: #f4c79c;
+  --seasonal-motif-glow: #fed7aa;
+}
+
+.zs-dark-splash-surface[data-preview-theme="hijri_new_year"] {
+  --seasonal-motif-primary: #d4bc7c;
+  --seasonal-motif-secondary: #5eead4;
+  --seasonal-motif-glow: #fef08a;
+}
+
+.zs-dark-splash-surface[data-preview-theme="new_year"] {
+  --seasonal-motif-primary: #d5b97b;
+  --seasonal-motif-secondary: #e2e8f0;
+  --seasonal-motif-glow: #f8fafc;
+}
+
+@keyframes zsLanternSway {
+  0%, 100% { transform: rotate(-2.4deg) translateZ(0); }
+  50% { transform: rotate(2.4deg) translateZ(0); }
+}
+
+@keyframes zsMotifGlow {
+  0%, 100% { opacity: 0.62; }
+  50% { opacity: 1; }
+}
+
+@keyframes zsMotifFloat {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+
+@keyframes zsMotifTwinkle {
+  0%, 100% { opacity: 0.3; transform: scale(0.92) translateZ(0); }
+  50% { opacity: 0.95; transform: scale(1.08) translateZ(0); }
+}
+
+@keyframes zsOrbitCw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes zsOrbitCcw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes zsSnowFall {
+  0% { transform: translate3d(0, -6vh, 0) rotate(0deg); }
+  50% { transform: translate3d(var(--zs-snow-drift, 18px), calc(var(--zs-snow-fall-dist, 114vh) * 0.5), 0) rotate(180deg); }
+  100% { transform: translate3d(0, var(--zs-snow-fall-dist, 114vh), 0) rotate(360deg); }
+}
+
+.zs-lantern-sway {
+  transform-origin: top center;
+  will-change: transform;
+  animation: zsLanternSway 6.8s ease-in-out infinite;
+}
+
+.zs-motif-glow {
+  animation: zsMotifGlow 3.6s ease-in-out infinite;
+}
+
+.zs-motif-float {
+  will-change: transform;
+  animation: zsMotifFloat 7.5s ease-in-out infinite;
+}
+
+.zs-motif-twinkle {
+  animation: zsMotifTwinkle 4.4s ease-in-out infinite;
+}
+
+.zs-orbit-cw {
+  will-change: transform;
+  animation: zsOrbitCw 64s linear infinite;
+}
+
+.zs-orbit-ccw {
+  will-change: transform;
+  animation: zsOrbitCcw 48s linear infinite;
+}
+
+.zs-orbit-default {
+  will-change: transform;
+  animation: zsOrbitCw 72s linear infinite;
+}
+
+.zs-orbit-default-rev {
+  will-change: transform;
+  animation: zsOrbitCcw 62s linear infinite;
+}
+
+.zs-snowflake-fall {
+  will-change: transform;
+  animation: zsSnowFall 15s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .seasonal-sheen-line {
+  .seasonal-sheen-line,
+  .zs-lantern-sway,
+  .zs-motif-glow,
+  .zs-motif-float,
+  .zs-motif-twinkle,
+  .zs-orbit-cw,
+  .zs-orbit-ccw,
+  .zs-orbit-default,
+  .zs-orbit-default-rev,
+  .zs-snowflake-fall {
     animation: none !important;
+  }
+  .seasonal-sheen-line {
     opacity: 0.75;
+  }
+  .zs-snowflake-fall {
+    top: var(--zs-static-top, 28%) !important;
   }
 }
 
@@ -327,7 +510,8 @@ html[data-theme="dark"][data-seasonal-theme] .login-feature-title {
 @media print {
   .seasonal-topbar-pill,
   .seasonal-pattern-layer,
-  .seasonal-login-greeting {
+  .seasonal-login-greeting,
+  .zs-seasonal-ambient-root {
     display: none !important;
   }
 }

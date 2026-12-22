@@ -170,3 +170,28 @@ test('SeasonalThemeStore background sync persists valid JSON and ignores HTML ca
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Electron loading.html avoids hardcoded stale version literals and preserves all 6 scenes', () => {
+  const root = path.resolve(__dirname, '..');
+  const loadingHtml = fs.readFileSync(path.join(root, 'frontend/electron/loading.html'), 'utf8');
+  const mainCjs = fs.readFileSync(path.join(root, 'frontend/electron/main.cjs'), 'utf8');
+
+  assert.doesNotMatch(loadingHtml, /v1\.1\.\d+/, 'loading.html must never hardcode a static release version');
+  assert.match(
+    loadingHtml,
+    /const queryVersion = urlParams\.get\('v'\);[\s\S]*if \(queryVersion/,
+    'loading.html must give live ?v= from main.cjs priority over stale localStorage',
+  );
+  for (const sceneId of [
+    'scene-default',
+    'scene-ramadan',
+    'scene-eid_fitr',
+    'scene-eid_adha',
+    'scene-hijri_new_year',
+    'scene-new_year',
+  ]) {
+    assert.ok(loadingHtml.includes(`id="${sceneId}"`), `loading.html missing ${sceneId}`);
+  }
+  assert.match(mainCjs, /compareSemverStrings/, 'main.cjs must pick highest semver across runtime version sources');
+  assert.match(mainCjs, /managed:\s*'1'/, 'main.cjs must pass managed=1 to loading.html');
+});

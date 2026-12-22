@@ -2,10 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { getSeasonalThemeDefinition } from '@/lib/seasonal-theme';
 import { useSeasonalTheme } from '@/shared/hooks/use-seasonal-theme';
 import { RotateCcwIcon } from '@/shared/components/icons/AppIcons';
+import { SeasonalAmbientScene } from './SeasonalAmbientScene';
 import { SeasonalEmblem, SeasonalGeometricPattern } from './SeasonalPatterns';
 
 /**
- * Background geometric SVG pattern for the login screen when a seasonal theme is active.
+ * Background geometric SVG pattern + lightweight expressive ambient scene
+ * for the login screen when a seasonal theme is active.
  */
 export function SeasonalLoginBackdrop() {
   const { state } = useSeasonalTheme();
@@ -27,6 +29,7 @@ export function SeasonalLoginBackdrop() {
         opacity={0.055}
         color="var(--seasonal-pattern-color, #170c5c)"
       />
+      <SeasonalAmbientScene theme={state.effectiveTheme} variant="login" />
     </div>
   );
 }
