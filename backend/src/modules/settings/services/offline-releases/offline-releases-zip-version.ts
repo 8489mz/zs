@@ -8,6 +8,22 @@ import AdmZip from 'adm-zip';
 import { isDesktopRuntimeMode } from '../../../../config/app-mode';
 import { getPortableRoot } from './offline-releases-portable-root';
 import { assertTrustedOfflineUpdatePackage, expectedPasscodeOrFail } from './offline-releases-passcode';
+import { normalizeReleaseSha256, offlineUpdateRepo } from './offline-releases-channel';
+import { resolveActualBackendPort } from './offline-releases-apply';
+import {
+  UPDATE_STAGE_LABELS_AR,
+  UPDATE_STAGE_PERCENT,
+  appendUpdaterLog,
+  checkUpdateWritePermissions,
+  mapUpdaterErrorToArabic,
+  readUpdaterStatus,
+  resolveUpdaterLogPath,
+  resolveUpdaterLogsDir,
+  type UpdateErrorCode,
+  type UpdateStage,
+  type UpdaterStatusRecord,
+  writeUpdaterStatus,
+} from './offline-releases-updater-diagnostics';
 
 export class OfflineReleasesZipVersion {
   constructor() {}
@@ -20,14 +36,67 @@ export class OfflineReleasesZipVersion {
     if (!file || !file.buffer) {
       throw new BadRequestException('ملف التحديث غير موجود');
     }
-    assertTrustedOfflineUpdatePackage(file.buffer, process.env.ZS_TRUSTED_OFFLINE_UPDATE_SHA256);
+
+    const portableRoot = getPortableRoot();
+    const runId = `upd-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const fromVersion = this.getCurrentVersion().version;
+    const logPath = resolveUpdaterLogPath(portableRoot);
+
+    const failZip = (
+      stage: UpdateStage,
+      errorCode: UpdateErrorCode,
+      technicalError: string,
+      messageOverride?: string,
+      requiresElevation?: boolean,
+    ): BadRequestException => {
+      const now = new Date().toISOString();
+      appendUpdaterLog(portableRoot, stage, 'ERROR', technicalError, errorCode);
+      const errorMessageAr =
+        messageOverride || mapUpdaterErrorToArabic(errorCode, stage, { technicalError, requiresElevation });
+      writeUpdaterStatus(portableRoot, {
+        runId,
+        fromVersion,
+        targetVersion: 'manual',
+        stage,
+        stageLabelAr: UPDATE_STAGE_LABELS_AR[stage],
+        status: 'failed',
+        percent: UPDATE_STAGE_PERCENT[stage],
+        errorCode,
+        errorMessageAr,
+        technicalError,
+        requiresElevation: Boolean(requiresElevation),
+        rolledBack: false,
+        logPath,
+        startedAt: now,
+        updatedAt: now,
+        history: [{ stage, status: 'failed', at: now, message: technicalError, errorCode }],
+      });
+      return new BadRequestException({
+        message: messageOverride || technicalError,
+        code: errorCode,
+        stage,
+        stageLabelAr: UPDATE_STAGE_LABELS_AR[stage],
+        errorMessageAr,
+        technicalDetails: technicalError,
+        requiresElevation: Boolean(requiresElevation),
+        logPath,
+      });
+    };
+
+    try {
+      assertTrustedOfflineUpdatePackage(file.buffer, process.env.ZS_TRUSTED_OFFLINE_UPDATE_SHA256);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'فشل التحقق من بصمة حزمة التحديث';
+      throw failZip('verifying_sha', 'UPDATE_SHA256_MISMATCH', msg, msg);
+    }
 
     // Verify zip structure and security
     let version = 'manual';
+    let manifestChangelog = '';
     try {
       const zip = new AdmZip(file.buffer);
       const entries = zip.getEntries();
-      if (entries.length > 3000) throw new BadRequestException('Update archive contains too many entries');
+      if (entries.length > 5000) throw new BadRequestException('Update archive contains too many entries');
       let totalExpanded = 0;
 
       let manifestEntry = null;
@@ -43,7 +112,12 @@ export class OfflineReleasesZipVersion {
           name.includes('\0') ||
           name.includes('//')
         ) {
-          throw new Error('مسار غير آمن في الملف (Path Traversal)');
+          throw failZip(
+            'extracting',
+            'UPDATE_ZIP_SLIP',
+            `Path traversal in entry: ${name}`,
+            'مسار غير آمن في الملف (Path Traversal)',
+          );
         }
         const size = Number(entry.header?.size || 0);
         if (!Number.isFinite(size) || size < 0) throw new Error('Invalid ZIP entry size');
@@ -54,37 +128,57 @@ export class OfflineReleasesZipVersion {
       }
 
       if (manifestEntry) {
-        const manifestStr = manifestEntry.getData().toString('utf8');
-        const manifest = JSON.parse(manifestStr);
+        const manifestStr = manifestEntry
+          .getData()
+          .toString('utf8')
+          .replace(/^\uFEFF/, '');
+        const manifest = JSON.parse(manifestStr) as {
+          version?: string;
+          changelog?: string;
+          requiresPasscode?: boolean;
+          passcode?: string;
+          files?: Array<{ path: string; sha256: string }>;
+          expectedFolders?: string[];
+        };
 
         if (!manifest.version) {
           throw new Error('ملف التحديث يحتوي على manifest غير صالح');
         }
 
-        version = manifest.version;
+        version = manifest.version.trim();
+        manifestChangelog = String(manifest.changelog || '').trim();
 
         // Passcode validation for ZIP package (if required by manifest).
         // The expected value is only the code carried inside this pinned
         // package — with no code in the manifest, the gate fails closed.
         if (manifest.requiresPasscode === true || manifest.passcode) {
-          const expected = expectedPasscodeOrFail(manifest.passcode ?? null, manifest.version);
+          const expected = expectedPasscodeOrFail(manifest.passcode ?? null, version);
           const normalizedProvided = (passcode || '').replace(/[\s-]+/g, '').toUpperCase();
           const normalizedExpected = expected.replace(/[\s-]+/g, '').toUpperCase();
           if (normalizedProvided !== normalizedExpected) {
-            throw new BadRequestException(
+            throw failZip(
+              'checking',
+              'UPDATE_PASSCODE_INVALID',
+              'Local ZIP passcode mismatch',
               'كود تفعيل التحديث غير صحيح. يرجى التواصل مع إدارة النظام للحصول على كود التفعيل المعتمد.',
             );
           }
         }
 
-        // 2. Checksum validation
+        // 2. Checksum validation (strictly normalized lowercase 64-hex)
         for (const f of manifest.files || []) {
           const fileEntry = zip.getEntry(f.path) || zip.getEntry(f.path.replace(/\//g, '\\'));
           if (!fileEntry) throw new Error(`الملف المذكور في manifest غير موجود: ${f.path}`);
 
-          const hash = crypto.createHash('sha256').update(fileEntry.getData()).digest('hex');
-          if (hash !== f.sha256) {
-            throw new Error(`الملف ${f.path} تالف أو تم التلاعب به (Checksum Mismatch)`);
+          const expectedHash = normalizeReleaseSha256(f.sha256);
+          const hash = crypto.createHash('sha256').update(fileEntry.getData()).digest('hex').toLowerCase();
+          if (!expectedHash || hash !== expectedHash) {
+            throw failZip(
+              'verifying_sha',
+              'UPDATE_SHA256_MISMATCH',
+              `Checksum mismatch for ${f.path}`,
+              `الملف ${f.path} تالف أو تم التلاعب به (Checksum Mismatch)`,
+            );
           }
         }
 
@@ -105,20 +199,31 @@ export class OfflineReleasesZipVersion {
         const pkgEntry = zip.getEntry('backend/package.json') || zip.getEntry('backend\\package.json');
         if (pkgEntry) {
           try {
-            const pkgData = JSON.parse(pkgEntry.getData().toString('utf8'));
+            const pkgData = JSON.parse(pkgEntry.getData().toString('utf8')) as { version?: string };
             version = pkgData.version || 'manual';
           } catch {
             version = 'manual';
           }
         }
       }
-    } catch (e: any) {
-      throw new BadRequestException(e.message || 'ملف التحديث غير صالح.');
+    } catch (e: unknown) {
+      if (e instanceof BadRequestException) throw e;
+      const msg = e instanceof Error ? e.message : 'ملف التحديث غير صالح.';
+      throw failZip('extracting', 'UPDATE_INVALID_ARCHIVE', msg, msg);
     }
 
-    const portableRoot = getPortableRoot();
-    const stagingDir = path.join(portableRoot, 'runtime', 'run', 'update-staging');
+    const perm = checkUpdateWritePermissions(portableRoot);
+    if (!perm.writable) {
+      throw failZip(
+        'checking',
+        'UPDATE_PERMISSION_DENIED',
+        perm.unwritablePaths.map((u) => `${u.path} (${u.code})`).join('; '),
+        perm.messageAr,
+        perm.requiresElevation,
+      );
+    }
 
+    const stagingDir = path.join(portableRoot, 'runtime', 'run', 'update-staging');
     try {
       fs.mkdirSync(stagingDir, { recursive: true });
     } catch {
@@ -130,21 +235,31 @@ export class OfflineReleasesZipVersion {
 
     const runtimeRunDir = path.join(portableRoot, 'runtime', 'run');
     const pendingFile = path.join(runtimeRunDir, '.update_pending');
+    const normalizedExpectedSha =
+      normalizeReleaseSha256(process.env.ZS_TRUSTED_OFFLINE_UPDATE_SHA256) ||
+      crypto.createHash('sha256').update(file.buffer).digest('hex').toLowerCase();
+    const now = new Date().toISOString();
 
     const payload = {
-      version: version,
+      runId,
+      fromVersion,
+      version,
       patchUrl: '',
       localPatchPath: patchPath,
-      changelog: 'اختبار تحديث محلي من 1.1.9 إلى 1.1.9.1',
+      updateRepo: offlineUpdateRepo(),
+      changelog: manifestChangelog || `تحديث محلي يدوي للإصدار ${version}`,
       triggeredBy: 'Local User',
-      triggeredAt: new Date().toISOString(),
+      triggeredAt: now,
       nodeExe: process.execPath,
+      backendPid: process.pid,
       backendCwd: process.cwd(),
       backendEntry: process.argv[1] ?? 'dist/main.js',
-      backendPort: process.env.APP_PORT ?? process.env.BACKEND_PORT ?? '3001',
+      backendPort: resolveActualBackendPort(portableRoot),
+      dataDir: process.env.Z_DATA_DIR || '',
+      logsDir: resolveUpdaterLogsDir(portableRoot),
       electronExePath: process.env.ELECTRON_EXE_PATH || '',
       electronMainPid: Number(process.env.ELECTRON_MAIN_PID || '0'),
-      expectedSha256: process.env.ZS_TRUSTED_OFFLINE_UPDATE_SHA256 || '',
+      expectedSha256: normalizedExpectedSha,
     };
     fs.writeFileSync(pendingFile, JSON.stringify(payload, null, 2), 'utf8');
 
@@ -153,18 +268,24 @@ export class OfflineReleasesZipVersion {
       if (process.env.APP_MODE !== 'SELF_CONTAINED' || process.env.NODE_ENV !== 'production') {
         return {
           ok: true,
+          runId,
           message: `تم فحص وتأكيد حزمة التحديث (الإصدار v${version}) بنجاح!`,
-          version: version,
+          version,
         };
       }
-      throw new BadRequestException('ApplyAndRestart.ps1 not found at: ' + applyScript);
+      throw failZip(
+        'checking',
+        'UPDATE_UNKNOWN',
+        'ApplyAndRestart.ps1 not found at: ' + applyScript,
+        'ApplyAndRestart.ps1 not found at: ' + applyScript,
+      );
     }
 
     if (process.env.NODE_ENV === 'test') {
-      return { ok: true, version };
+      return { ok: true, runId, version };
     }
 
-    const logsDir = path.join(portableRoot, 'runtime', 'logs');
+    const logsDir = resolveUpdaterLogsDir(portableRoot);
     if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
     const spawnLog = path.join(logsDir, 'update-spawn.log');
 
@@ -188,9 +309,11 @@ export class OfflineReleasesZipVersion {
       spawnLog,
       JSON.stringify(
         {
+          runId,
           scriptPath: applyScript,
           pendingFilePath: pendingFile,
           localPatchPath: patchPath,
+          expectedSha256: normalizedExpectedSha,
           cwd: process.cwd(),
           command: psCommand + ' ' + psArgs.join(' '),
         },
@@ -200,6 +323,36 @@ export class OfflineReleasesZipVersion {
       'utf8',
     );
 
+    writeUpdaterStatus(portableRoot, {
+      runId,
+      fromVersion,
+      targetVersion: version,
+      stage: 'stopping_services',
+      stageLabelAr: UPDATE_STAGE_LABELS_AR.stopping_services,
+      status: 'in_progress',
+      percent: UPDATE_STAGE_PERCENT.stopping_services,
+      rolledBack: false,
+      logPath,
+      startedAt: now,
+      updatedAt: now,
+      history: [
+        { stage: 'checking', status: 'completed', at: now, message: 'Manual ZIP preflight & permissions verified' },
+        { stage: 'verifying_sha', status: 'completed', at: now, message: 'Manual ZIP SHA-256 and manifest verified' },
+        {
+          stage: 'stopping_services',
+          status: 'started',
+          at: now,
+          message: 'Detached updater launched; shutting down app',
+        },
+      ],
+    });
+    appendUpdaterLog(
+      portableRoot,
+      'stopping_services',
+      'INFO',
+      `Spawning ApplyAndRestart.ps1 for manual ZIP v${version}`,
+    );
+
     const ps = spawn(psCommand, psArgs, {
       detached: true,
       stdio: 'ignore',
@@ -207,7 +360,12 @@ export class OfflineReleasesZipVersion {
       cwd: portableRoot,
     });
     if (!ps.pid) {
-      throw new BadRequestException('Could not launch the offline updater process');
+      throw failZip(
+        'stopping_services',
+        'UPDATE_UNKNOWN',
+        'Could not launch the offline updater process',
+        'Could not launch the offline updater process',
+      );
     }
     ps.on('error', (error) => console.error('[OfflineUpdate] Updater process launch failed:', error));
     ps.unref();
@@ -219,8 +377,11 @@ export class OfflineReleasesZipVersion {
 
     return {
       ok: true,
+      runId,
+      stage: 'stopping_services' as UpdateStage,
+      logPath,
       message: `جاري تطبيق التحديث المحلي (الإصدار ${version}) — سيتم إغلاق التطبيق لتطبيق التحديث`,
-      version: version,
+      version,
     };
   }
 
@@ -232,17 +393,19 @@ export class OfflineReleasesZipVersion {
    *     manual configuration needed — just bump the version before building each release)
    *  3. '0.0.0' as an absolute last resort
    *
-   * This means zero manual intervention is required from the developer or client.
+   * In desktop mode, also returns `lastUpdateStatus` from runtime/logs/updater-status.json
+   * so the UI can display live phases or post-rollback failure diagnostics without adding routes.
    */
-  getCurrentVersion(): { version: string } {
+  getCurrentVersion(): { version: string; lastUpdateStatus?: UpdaterStatusRecord | null } {
     const portableRoot = getPortableRoot();
+    const lastUpdateStatus = isDesktopRuntimeMode(process.env.APP_MODE) ? readUpdaterStatus(portableRoot) : null;
 
     // 1. Written by the auto-update script on success
     const versionFile = path.join(portableRoot, 'runtime', 'run', '.app_version');
     try {
       if (fs.existsSync(versionFile)) {
         const ver = fs.readFileSync(versionFile, 'utf8').trim();
-        if (ver) return { version: ver };
+        if (ver) return lastUpdateStatus ? { version: ver, lastUpdateStatus } : { version: ver };
       }
     } catch {
       /* ignore */
@@ -253,7 +416,8 @@ export class OfflineReleasesZipVersion {
       const pkgPath = path.join(portableRoot, 'resources', 'app.asar.unpacked', 'electron', 'backend', 'package.json');
       if (fs.existsSync(pkgPath)) {
         const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: string };
-        if (pkg?.version) return { version: pkg.version };
+        if (pkg?.version)
+          return lastUpdateStatus ? { version: pkg.version, lastUpdateStatus } : { version: pkg.version };
       }
     } catch {
       /* ignore */
@@ -264,13 +428,14 @@ export class OfflineReleasesZipVersion {
       const devPkgPath = path.join(process.cwd(), 'package.json');
       if (fs.existsSync(devPkgPath)) {
         const pkg = JSON.parse(fs.readFileSync(devPkgPath, 'utf8')) as { version?: string };
-        if (pkg?.version) return { version: pkg.version };
+        if (pkg?.version)
+          return lastUpdateStatus ? { version: pkg.version, lastUpdateStatus } : { version: pkg.version };
       }
     } catch {
       /* ignore */
     }
 
     // 3. Absolute fallback
-    return { version: '0.0.0' };
+    return lastUpdateStatus ? { version: '0.0.0', lastUpdateStatus } : { version: '0.0.0' };
   }
 }

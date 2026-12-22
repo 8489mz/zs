@@ -91,14 +91,15 @@ async function main(): Promise<void> {
   }
   assert.equal(offlineUpdateRepo(), '8489mx/zsupdates');
 
-  // 3. fetchGitHubLatestRelease against stubbed fetch (no live network).
+  // 3. fetchGitHubLatestRelease against stubbed fetch (no live network, SA4 compliant).
   const service = new OfflineReleasesService(undefined as never);
   const realFetch = globalThis.fetch;
+  const validSha = 'b'.repeat(64);
   try {
-    // 3a. Manifest without patchUrl -> zsupdates download fallback.
-    globalThis.fetch = (async (url: unknown) => ({
+    // 3a. Manifest without patchUrl -> zsupdates download fallback (with valid SA4 sha256).
+    globalThis.fetch = (async () => ({
       ok: true,
-      json: async () => ({ version: '1.4.0', changelog: 'notes' }),
+      text: async () => JSON.stringify({ version: '1.4.0', changelog: 'notes', sha256: validSha }),
     })) as never;
     const fromManifest = await service.fetchGitHubLatestRelease();
     assert.ok(fromManifest, 'manifest path must resolve');
@@ -107,30 +108,54 @@ async function main(): Promise<void> {
       fromManifest!.patchUrl,
       'https://github.com/8489mx/zsupdates/releases/download/v1.4.0/Z-ERP-Patch-v1.4.0.zip',
     );
+    assert.equal(fromManifest!.sha256, validSha);
 
-    // 3b. Manifest fetch fails, releases API answers -> zsupdates fallback URL.
+    // 3b. Manifest fetch fails, releases API answers -> zsupdates fallback URL (with asset digest).
     let calls = 0;
-    globalThis.fetch = (async (url: unknown) => {
+    globalThis.fetch = (async () => {
       calls += 1;
       if (calls === 1) throw new Error('raw unreachable');
       return {
         ok: true,
-        json: async () => ({ tag_name: 'v1.5.0', body: 'api notes', assets: [] }),
+        text: async () =>
+          JSON.stringify({
+            tag_name: 'v1.5.0',
+            body: 'api notes',
+            assets: [
+              {
+                name: 'Z-ERP-Patch-v1.5.0.zip',
+                browser_download_url:
+                  'https://github.com/8489mx/zsupdates/releases/download/v1.5.0/Z-ERP-Patch-v1.5.0.zip',
+                digest: `sha256:${validSha}`,
+              },
+            ],
+          }),
       };
     }) as never;
     const fromApi = await service.fetchGitHubLatestRelease();
     assert.ok(fromApi, 'API fallback path must resolve');
     assert.equal(fromApi!.version, '1.5.0');
     noOldChannel(fromApi!.patchUrl, 'API download URL');
-    assert.equal(fromApi!.patchUrl, 'https://github.com/8489mx/zsupdates/releases/download/v1.5.0/patch-1.5.0.zip');
+    assert.equal(
+      fromApi!.patchUrl,
+      'https://github.com/8489mx/zsupdates/releases/download/v1.5.0/Z-ERP-Patch-v1.5.0.zip',
+    );
 
-    // 3c. Explicit manifest patchUrl is honoured verbatim.
+    // 3c. Unapproved mirror patchUrl is rejected under SA4; approved zsupdates URL is accepted.
     globalThis.fetch = (async () => ({
       ok: true,
-      json: async () => ({ version: '1.6.0', patchUrl: 'https://mirror.example.com/custom.zip' }),
+      text: async () =>
+        JSON.stringify({ version: '1.6.0', patchUrl: 'https://mirror.example.com/custom.zip', sha256: validSha }),
+    })) as never;
+    assert.equal(await service.fetchGitHubLatestRelease(), null, 'unapproved mirror URL must be refused under SA4');
+
+    const approvedCustom = 'https://github.com/8489mx/zsupdates/releases/download/v1.6.0/custom.zip';
+    globalThis.fetch = (async () => ({
+      ok: true,
+      text: async () => JSON.stringify({ version: '1.6.0', patchUrl: approvedCustom, sha256: validSha }),
     })) as never;
     const explicit = await service.fetchGitHubLatestRelease();
-    assert.equal(explicit!.patchUrl, 'https://mirror.example.com/custom.zip');
+    assert.equal(explicit!.patchUrl, approvedCustom);
 
     // 3d. Both sources unreachable -> null, never a throw.
     globalThis.fetch = (async () => {

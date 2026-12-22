@@ -1,18 +1,43 @@
 import { useTranslation } from 'react-i18next';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { resolveRequestUrl, http } from '@/lib/http';
+import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 import { useAuthStore } from '@/stores/auth-store';
 import { useOfflineUpdateCheck } from '@/shared/hooks/use-offline-update-check';
 import { SystemUpdatesFileInput } from './system-updates-section/system-updates-file-input';
 import { SystemUpdatesHero } from './system-updates-section/system-updates-hero';
 import { SystemUpdatesMetrics } from './system-updates-section/system-updates-metrics';
 import { SystemUpdatesAvailableBanner } from './system-updates-section/system-updates-available-banner';
+import { SystemUpdatesDiagnosticsBanner } from './system-updates-section/system-updates-diagnostics-banner';
 import { SystemUpdatesReleases } from './system-updates-section/system-updates-releases';
 import { SystemUpdatesPasscodeModal } from './system-updates-section/system-updates-passcode-modal';
 import { SystemUpdatesReleaseDetailsModal } from './system-updates-section/system-updates-release-details-modal';
 import { SystemUpdatesCheckResultModal } from './system-updates-section/system-updates-check-result-modal';
-import { SystemUpdatesLocalZipModal } from './system-updates-section/system-updates-local-zip-modal';
+import {
+  SystemUpdatesLocalZipModal,
+  type LocalUpdateModalState,
+  type UpdateProgressInfo,
+} from './system-updates-section/system-updates-local-zip-modal';
+import {
+  UPDATE_STAGES_META,
+  dismissElectronUpdaterStatus,
+  isUpdateStage,
+  parseUpdateApiError,
+  readElectronUpdaterStatus,
+  type UpdateStage,
+  type UpdaterStatusPayload,
+} from './system-updates-section/system-updates-shared';
+
+function buildStageProgress(stage: UpdateStage, overrideDesc?: string): UpdateProgressInfo {
+  const meta = UPDATE_STAGES_META[stage];
+  return {
+    percent: meta.percent,
+    stage,
+    stepTitle: meta.titleAr,
+    stepDesc: overrideDesc || meta.descriptionAr,
+  };
+}
 
 export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: string; isSuperAdmin?: boolean }) {
   const { t } = useTranslation();
@@ -41,15 +66,21 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
 
   // Update checker hooks
   const { data: updateInfo, refetch: checkUpdates, isFetching: isCheckingUpdates, dataUpdatedAt } = useOfflineUpdateCheck(effectiveDeploymentMode);
-  
+
   const [updateCheckResult, setUpdateCheckResult] = useState<{ open: boolean; type: 'checking' | 'up-to-date' | 'error' | 'available'; data?: any } | null>(null);
   const [selectedReleaseIndex, setSelectedReleaseIndex] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
+
   // Local ZIP & Online Update States
-  const [localUpdateState, setLocalUpdateState] = useState<{ open: boolean; file: File | null; passcode: string; status: 'idle' | 'uploading' | 'error' | 'success'; error?: string }>({ open: false, file: null, passcode: '', status: 'idle' });
+  const [localUpdateState, setLocalUpdateState] = useState<LocalUpdateModalState>({
+    open: false,
+    file: null,
+    passcode: '',
+    status: 'idle',
+  });
   const [onlineUpdatePasscode, setOnlineUpdatePasscode] = useState<string>('');
-  
+  const [lastUpdateStatus, setLastUpdateStatus] = useState<UpdaterStatusPayload | null>(null);
+
   // Admin Passcode Reveal State
   const [revealedPasscode, setRevealedPasscode] = useState<{ version: string; passcode: string } | null>(null);
   const [copiedPasscode, setCopiedPasscode] = useState<boolean>(false);
@@ -60,91 +91,99 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
   const staticVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.14';
   const [currentVersion, setCurrentVersion] = useState<string>(staticVersion);
 
-  // Premium Upgrade Progress State
-  const [progressInfo, setProgressInfo] = useState<{
-    percent: number;
-    step: number;
-    stepTitle: string;
-    stepDesc: string;
-  }>({
-    percent: 0,
-    step: 1,
-    stepTitle: '',
-    stepDesc: '',
-  });
+  const [progressInfo, setProgressInfo] = useState<UpdateProgressInfo>(() => buildStageProgress('checking'));
 
-  const startProgressSequence = (isOnline = false) => {
-    setProgressInfo({
-      percent: 10,
-      step: 1,
-      stepTitle: isOnline ? 'الاتصال بسحابة GitHub وتنزيل الحزمة المعتمدة...' : 'قراءة حزمة التحديث ومطابقة التوقيع الرقمي...',
-      stepDesc: isOnline ? 'جاري استقبال ملفات الإصدار الجديد المشفرة بأعلى سرعة وأمان' : 'فحص كود التفعيل ومطابقة محتويات الحزمة',
-    });
-
-    const t1 = setTimeout(() => {
-      setProgressInfo({
-        percent: 28,
-        step: 1,
-        stepTitle: isOnline ? 'اكتمال التنزيل وفحص سلامة التشفير...' : 'التحقق من التوافق البرمجي لملفات التحديث...',
-        stepDesc: 'مطابقة الهاش الرقمي والتأكد من سلامة الحزمة 100%',
-      });
-    }, 2500);
-
-    const t2 = setTimeout(() => {
-      setProgressInfo({
-        percent: 50,
-        step: 2,
-        stepTitle: 'إنشاء نقطة استعادة احتياطية آمنة...',
-        stepDesc: 'أخذ نسخة أمان كاملة لقاعدة البيانات والملفات تلقائياً قبل تطبيق الترقية',
-      });
-    }, 5500);
-
-    const t3 = setTimeout(() => {
-      setProgressInfo({
-        percent: 72,
-        step: 3,
-        stepTitle: 'فك الضغط واستبدال ملفات النظام...',
-        stepDesc: 'تطبيق ملفات السيرفر والواجهات المحدثة وترقية الهيكل البرمجي',
-      });
-    }, 9500);
-
-    const t4 = setTimeout(() => {
-      setProgressInfo({
-        percent: 88,
-        step: 3,
-        stepTitle: 'مزامنة التحديثات وضبط جداول قاعدة البيانات...',
-        stepDesc: 'تجهيز بيئة العمل واستكمال الترقيات الصامتة',
-      });
-    }, 13500);
-
-    const t5 = setTimeout(() => {
-      setProgressInfo({
-        percent: 100,
-        step: 4,
-        stepTitle: 'اكتملت الترقية بنجاح!',
-        stepDesc: 'جاري تشغيل المنظومة تلقائياً بالإصدار الجديد خلال ثوانٍ معدودة...',
-      });
-    }, 16500);
-
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
-      clearTimeout(t4);
-      clearTimeout(t5);
-    };
-  };
+  const syncUpdaterStatus = useCallback(async () => {
+    const ipcStatus = await readElectronUpdaterStatus();
+    if (ipcStatus) {
+      setLastUpdateStatus(ipcStatus);
+      return ipcStatus;
+    }
+    try {
+      const res = await fetch(resolveRequestUrl('/api/updates/version'));
+      const data = (await res.json()) as { version?: string; lastUpdateStatus?: UpdaterStatusPayload | null };
+      if (data?.version) setCurrentVersion(data.version);
+      if (data?.lastUpdateStatus) {
+        setLastUpdateStatus(data.lastUpdateStatus);
+        return data.lastUpdateStatus;
+      }
+    } catch {
+      // Backend may be intentionally restarting during an active update.
+    }
+    return null;
+  }, []);
 
   useEffect(() => {
     fetch(resolveRequestUrl('/api/updates/version'))
-      .then(res => res.json())
-      .then(data => {
+      .then((res) => res.json())
+      .then((data: { version?: string; lastUpdateStatus?: UpdaterStatusPayload | null }) => {
         if (data && data.version) {
           setCurrentVersion(data.version);
         }
+        if (data && data.lastUpdateStatus) {
+          setLastUpdateStatus(data.lastUpdateStatus);
+        }
       })
-      .catch(err => console.error('Failed to fetch runtime version:', err));
+      .catch((err) => console.error('Failed to fetch runtime version:', err));
+
+    void readElectronUpdaterStatus().then((ipcStatus) => {
+      if (ipcStatus) setLastUpdateStatus(ipcStatus);
+    });
   }, []);
+
+  // Poll real updater-status.json while an update is actively in progress (never fake 100%).
+  useEffect(() => {
+    if (!localUpdateState.open || localUpdateState.status !== 'uploading') return;
+    let active = true;
+    const poll = async () => {
+      const live = await syncUpdaterStatus();
+      if (!active || !live) return;
+      if (live.status === 'failed' || live.status === 'rolled_back') {
+        const stage = isUpdateStage(live.stage) ? live.stage : 'applying';
+        setLocalUpdateState((s) => ({
+          ...s,
+          status: 'error',
+          error: live.errorMessageAr || 'تعذر تطبيق التحديث.',
+          failureDetails: {
+            stage,
+            stageLabelAr: live.stageLabelAr || UPDATE_STAGES_META[stage].shortLabelAr,
+            errorCode: live.errorCode,
+            errorMessageAr: live.errorMessageAr || 'تعذر تطبيق التحديث.',
+            technicalError: live.technicalError,
+            requiresElevation: live.requiresElevation,
+            rolledBack: live.rolledBack,
+            logPath: live.logPath,
+            recentLog: live.recentLog,
+            fromVersion: live.fromVersion || currentVersion,
+            targetVersion: live.targetVersion,
+            updatedAt: live.updatedAt,
+          },
+        }));
+      } else if (live.status === 'succeeded') {
+        setProgressInfo({
+          percent: 100,
+          stage: 'restarting',
+          stepTitle: 'اكتملت الترقية بنجاح',
+          stepDesc: 'تم التحقق من سلامة المنظومة وجارٍ إعادة التشغيل بالإصدار الجديد.',
+        });
+        setLocalUpdateState((s) => ({ ...s, status: 'success' }));
+      } else if (isUpdateStage(live.stage)) {
+        setProgressInfo(buildStageProgress(live.stage));
+      }
+    };
+    const timer = setInterval(() => {
+      void poll();
+    }, 700);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [localUpdateState.open, localUpdateState.status, syncUpdaterStatus, currentVersion]);
+
+  const handleDismissDiagnostics = async () => {
+    setLastUpdateStatus((prev) => (prev ? { ...prev, dismissed: true } : null));
+    await dismissElectronUpdaterStatus();
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -155,9 +194,9 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
 
   const handleApplyLocalUpdate = async () => {
     if (!localUpdateState.file) return;
-    setLocalUpdateState(s => ({ ...s, status: 'uploading' }));
-    const cancelProgress = startProgressSequence(false);
-    
+    setLocalUpdateState((s) => ({ ...s, status: 'uploading', error: undefined, failureDetails: undefined }));
+    setProgressInfo(buildStageProgress('verifying_sha', 'جاري رفع الحزمة والتحقق من بصمة SHA-256 وسلامة المسارات...'));
+
     const formData = new FormData();
     formData.append('file', localUpdateState.file);
     if (localUpdateState.passcode) {
@@ -171,8 +210,9 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
           body: formData,
           timeoutMs: 5 * 60 * 1000,
         });
-      } catch (err: any) {
-        if (err.status === 404) {
+      } catch (err: unknown) {
+        const statusErr = err as { status?: number };
+        if (statusErr?.status === 404) {
           await http('/api/updates/apply-local-zip', {
             method: 'POST',
             body: formData,
@@ -182,10 +222,15 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
           throw err;
         }
       }
-    } catch (e: any) {
-      cancelProgress();
-      const msg = typeof e?.data?.message === 'string' ? e.data.message : (typeof e?.response?.data?.message === 'string' ? e.response.data.message : (e?.message || 'تعذر استكمال عملية التحديث. يرجى التأكد من كود التفعيل وصحة حزمة التحديث.'));
-      setLocalUpdateState(s => ({ ...s, status: 'error', error: msg }));
+      setProgressInfo(
+        buildStageProgress(
+          'stopping_services',
+          'تم قبول الحزمة — جاري إغلاق التطبيق وتطبيق التحديث ذرياً وإعادة التشغيل تلقائياً...',
+        ),
+      );
+    } catch (e: unknown) {
+      const failureDetails = parseUpdateApiError(e, 'verifying_sha', { fromVersion: currentVersion, targetVersion: 'manual' });
+      setLocalUpdateState((s) => ({ ...s, status: 'error', error: failureDetails.errorMessageAr, failureDetails }));
     }
   };
 
@@ -194,7 +239,7 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
     checkUpdates().then((res) => {
       if (res.data?.updateAvailable) {
         setUpdateCheckResult({ open: true, type: 'available', data: res.data });
-      } else if (res.isError || !navigator.onLine) {
+      } else if (res.isError || isCloudBrowserWanOffline()) {
         setUpdateCheckResult({ open: true, type: 'error' });
       } else {
         setUpdateCheckResult({ open: true, type: 'up-to-date' });
@@ -205,8 +250,8 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
   const handleApplyOnlineUpdate = async (version: string, patchUrl: string, changelog?: string, passcode?: string) => {
     setUpdateCheckResult(null);
     setSelectedReleaseIndex(null);
-    setLocalUpdateState({ open: true, file: null, passcode: '', status: 'uploading' });
-    const cancelProgress = startProgressSequence(true);
+    setLocalUpdateState({ open: true, file: null, passcode: '', status: 'uploading', error: undefined, failureDetails: undefined });
+    setProgressInfo(buildStageProgress('checking', `التحقق من الإصدار v${version} وسجل التحديثات وصلاحيات المجلد...`));
 
     try {
       await http('/api/local-updates/apply', {
@@ -214,22 +259,24 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
         body: JSON.stringify({ version, patchUrl, changelog, passcode: passcode || onlineUpdatePasscode }),
         timeoutMs: 5 * 60 * 1000,
       });
-    } catch (e: any) {
-      cancelProgress();
-      const msg = typeof e?.data?.message === 'string' ? e.data.message : (typeof e?.response?.data?.message === 'string' ? e.response.data.message : (e?.message || 'تعذر استكمال عملية التحديث. يرجى التأكد من كود التفعيل المعتمد.'));
-      setLocalUpdateState(s => ({ ...s, status: 'error', error: msg }));
+      setProgressInfo(
+        buildStageProgress(
+          'stopping_services',
+          `تم اعتماد الترقية إلى v${version} — جاري إغلاق الخدمات وتنزيل الحزمة والتحقق من SHA-256 ثم إعادة التشغيل تلقائياً...`,
+        ),
+      );
+    } catch (e: unknown) {
+      const failureDetails = parseUpdateApiError(e, 'checking', { fromVersion: currentVersion, targetVersion: version });
+      setLocalUpdateState((s) => ({ ...s, status: 'error', error: failureDetails.errorMessageAr, failureDetails }));
     }
   };
 
-  const updateHistory = (directHistory && directHistory.length > 0) ? directHistory : (updateInfo?.releases || []);
+  const updateHistory = directHistory && directHistory.length > 0 ? directHistory : updateInfo?.releases || [];
   const selectedRelease = selectedReleaseIndex !== null && updateHistory ? updateHistory[selectedReleaseIndex] : null;
 
   return (
     <div className="system-updates-hub">
-      <SystemUpdatesFileInput
-        fileInputRef={fileInputRef}
-        handleFileChange={handleFileChange}
-      />
+      <SystemUpdatesFileInput fileInputRef={fileInputRef} handleFileChange={handleFileChange} />
 
       <SystemUpdatesHero
         t={t}
@@ -241,10 +288,15 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
         isCheckingUpdates={isCheckingUpdates}
       />
 
-      <SystemUpdatesMetrics
-        t={t}
-        effectiveDeploymentMode={effectiveDeploymentMode}
+      <SystemUpdatesDiagnosticsBanner
+        status={lastUpdateStatus}
+        currentVersion={currentVersion}
+        onDismiss={() => {
+          void handleDismissDiagnostics();
+        }}
       />
+
+      <SystemUpdatesMetrics t={t} effectiveDeploymentMode={effectiveDeploymentMode} />
 
       <SystemUpdatesAvailableBanner
         updateInfo={updateInfo}

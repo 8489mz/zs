@@ -2,25 +2,124 @@ import type { Kysely } from '../../../../database/kysely';
 import type { Database } from '../../../../database/database.types';
 import { BadRequestException } from '@nestjs/common';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { isDesktopRuntimeMode } from '../../../../config/app-mode';
 import { getPortableRoot } from './offline-releases-portable-root';
 import { expectedPasscodeOrFail } from './offline-releases-passcode';
-import { assertRegistryRelease } from './offline-releases-channel';
+import { assertRegistryRelease, offlineUpdateRepo } from './offline-releases-channel';
+import {
+  UPDATE_STAGE_LABELS_AR,
+  UPDATE_STAGE_PERCENT,
+  appendUpdaterLog,
+  checkUpdateWritePermissions,
+  mapUpdaterErrorToArabic,
+  resolveUpdaterLogPath,
+  resolveUpdaterLogsDir,
+  type UpdateErrorCode,
+  type UpdateStage,
+  type UpdaterStatusRecord,
+  writeUpdaterStatus,
+} from './offline-releases-updater-diagnostics';
 
 export const STRICT_VERSION_REGEX = /^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?$/;
 
 /** Actual backend port written by Electron (runtime/run/.backend_port). */
 export function resolveActualBackendPort(portableRoot: string): string {
-  try {
-    const fromFile = fs.readFileSync(path.join(portableRoot, 'runtime', 'run', '.backend_port'), 'utf8').trim();
-    if (/^\d{2,5}$/.test(fromFile)) return fromFile;
-  } catch {
-    // No port file yet; fall back to env.
+  const candidates = [
+    path.join(portableRoot, 'runtime', 'run', '.backend_port'),
+    process.env.Z_DATA_DIR ? path.join(process.env.Z_DATA_DIR, '..', 'run', '.backend_port') : '',
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      const fromFile = fs.readFileSync(candidate, 'utf8').trim();
+      if (/^\d{2,5}$/.test(fromFile)) return fromFile;
+    } catch {
+      // No port file yet; try next candidate.
+    }
   }
   return process.env.APP_PORT ?? process.env.BACKEND_PORT ?? '3001';
+}
+
+function readInstalledVersion(portableRoot: string): string {
+  const versionFile = path.join(portableRoot, 'runtime', 'run', '.app_version');
+  try {
+    if (fs.existsSync(versionFile)) {
+      const ver = fs.readFileSync(versionFile, 'utf8').trim();
+      if (ver) return ver;
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version?: string };
+    if (pkg?.version) return pkg.version;
+  } catch {
+    /* ignore */
+  }
+  return '0.0.0';
+}
+
+function recordPreflightFailure(
+  portableRoot: string,
+  params: {
+    runId: string;
+    fromVersion: string;
+    targetVersion: string;
+    stage: UpdateStage;
+    errorCode: UpdateErrorCode;
+    technicalError: string;
+    messageOverride?: string;
+    requiresElevation?: boolean;
+  },
+): BadRequestException {
+  const now = new Date().toISOString();
+  const logPath = appendUpdaterLog(portableRoot, params.stage, 'ERROR', params.technicalError, params.errorCode);
+  const errorMessageAr =
+    params.messageOverride ||
+    mapUpdaterErrorToArabic(params.errorCode, params.stage, {
+      technicalError: params.technicalError,
+      requiresElevation: params.requiresElevation,
+    });
+  const record: UpdaterStatusRecord = {
+    runId: params.runId,
+    fromVersion: params.fromVersion,
+    targetVersion: params.targetVersion,
+    stage: params.stage,
+    stageLabelAr: UPDATE_STAGE_LABELS_AR[params.stage],
+    status: 'failed',
+    percent: UPDATE_STAGE_PERCENT[params.stage],
+    errorCode: params.errorCode,
+    errorMessageAr,
+    technicalError: params.technicalError,
+    requiresElevation: Boolean(params.requiresElevation),
+    rolledBack: false,
+    logPath,
+    startedAt: now,
+    updatedAt: now,
+    history: [
+      {
+        stage: params.stage,
+        status: 'failed',
+        at: now,
+        message: params.technicalError,
+        errorCode: params.errorCode,
+      },
+    ],
+  };
+  writeUpdaterStatus(portableRoot, record);
+  return new BadRequestException({
+    message: params.messageOverride || params.technicalError,
+    code: params.errorCode,
+    stage: params.stage,
+    stageLabelAr: UPDATE_STAGE_LABELS_AR[params.stage],
+    errorMessageAr,
+    technicalDetails: params.technicalError,
+    requiresElevation: Boolean(params.requiresElevation),
+    logPath,
+  });
 }
 
 export class OfflineReleasesApply {
@@ -46,37 +145,98 @@ export class OfflineReleasesApply {
     if (!active) {
       throw new BadRequestException('لا يوجد إصدار مفعّل حالياً');
     }
+
+    const portableRoot = getPortableRoot();
+    const runId = `upd-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const fromVersion = readInstalledVersion(portableRoot);
+
     let registry: { patchUrl: string; sha256: string };
     try {
       registry = assertRegistryRelease(active);
-    } catch (error: any) {
-      throw new BadRequestException(error.message);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      throw recordPreflightFailure(portableRoot, {
+        runId,
+        fromVersion,
+        targetVersion: active.version,
+        stage: 'checking',
+        errorCode: 'UPDATE_REGISTRY_INVALID',
+        technicalError: msg,
+        messageOverride: msg,
+      });
     }
 
-    // Resolve paths
-    const portableRoot = getPortableRoot();
-    const runtimeRunDir = path.join(portableRoot, 'runtime', 'run');
+    const perm = checkUpdateWritePermissions(portableRoot);
+    if (!perm.writable) {
+      throw recordPreflightFailure(portableRoot, {
+        runId,
+        fromVersion,
+        targetVersion: active.version,
+        stage: 'checking',
+        errorCode: 'UPDATE_PERMISSION_DENIED',
+        technicalError: perm.unwritablePaths.map((u) => `${u.path} (${u.code})`).join('; '),
+        messageOverride: perm.messageAr,
+        requiresElevation: perm.requiresElevation,
+      });
+    }
 
+    const runtimeRunDir = path.join(portableRoot, 'runtime', 'run');
     try {
       fs.mkdirSync(runtimeRunDir, { recursive: true });
     } catch {
       /* ignore */
     }
 
+    const now = new Date().toISOString();
+    const logPath = appendUpdaterLog(
+      portableRoot,
+      'checking',
+      'INFO',
+      `Approved triggerUpdate v${fromVersion} -> v${active.version} (${registry.patchUrl})`,
+    );
+    writeUpdaterStatus(portableRoot, {
+      runId,
+      fromVersion,
+      targetVersion: active.version,
+      stage: 'stopping_services',
+      stageLabelAr: UPDATE_STAGE_LABELS_AR.stopping_services,
+      status: 'in_progress',
+      percent: UPDATE_STAGE_PERCENT.stopping_services,
+      rolledBack: false,
+      logPath,
+      startedAt: now,
+      updatedAt: now,
+      history: [
+        { stage: 'checking', status: 'completed', at: now, message: 'SA4 registry & write permissions verified' },
+        {
+          stage: 'stopping_services',
+          status: 'started',
+          at: now,
+          message: 'Launching detached updater and exiting app',
+        },
+      ],
+    });
+
     // Write the pending marker with all runtime info the restart script needs
     const pendingFile = path.join(runtimeRunDir, '.update_pending');
     const payload = {
+      runId,
+      fromVersion,
       version: active.version,
       patchUrl: registry.patchUrl,
       expectedSha256: registry.sha256,
+      updateRepo: offlineUpdateRepo(),
       changelog: active.changelog,
       triggeredBy: auth.username ?? auth.role,
-      triggeredAt: new Date().toISOString(),
+      triggeredAt: now,
       // Runtime context for ApplyAndRestart.ps1
       nodeExe: process.execPath,
+      backendPid: process.pid,
       backendCwd: process.cwd(),
       backendEntry: process.argv[1] ?? 'dist/main.js',
       backendPort: resolveActualBackendPort(portableRoot),
+      dataDir: process.env.Z_DATA_DIR || '',
+      logsDir: resolveUpdaterLogsDir(portableRoot),
       electronExePath: process.env.ELECTRON_EXE_PATH || '',
       electronMainPid: Number(process.env.ELECTRON_MAIN_PID || '0'),
     };
@@ -112,6 +272,9 @@ export class OfflineReleasesApply {
 
     return {
       ok: true,
+      runId,
+      stage: 'stopping_services' as UpdateStage,
+      logPath,
       message: `جاري تطبيق الإصدار ${active.version} — سيتم إعادة تشغيل التطبيق تلقائياً خلال لحظات`,
       version: active.version,
     };
@@ -134,17 +297,22 @@ export class OfflineReleasesApply {
     if (!body.version) {
       throw new BadRequestException('version is required');
     }
-    if (!STRICT_VERSION_REGEX.test(body.version.trim())) {
+    const cleanVersion = body.version.trim();
+    if (!STRICT_VERSION_REGEX.test(cleanVersion)) {
       throw new BadRequestException('Invalid version format');
     }
     if (body.requiresFullInstaller) {
       return {
         ok: false,
         requiresFullInstaller: true,
-        version: body.version,
+        version: cleanVersion,
         message: 'هذا الإصدار يحتاج تثبيتاً كاملاً جديداً ولا يمكن تطبيقه كتحديث جزئي',
       };
     }
+
+    const portableRoot = getPortableRoot();
+    const runId = `upd-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const fromVersion = readInstalledVersion(portableRoot);
 
     // Registry-only (Prompt 2, SA4): the release row must exist with
     // an approved-channel URL and a SHA-256 pin. A caller-supplied
@@ -153,33 +321,84 @@ export class OfflineReleasesApply {
     const release = await this.db
       .selectFrom('offline_releases')
       .selectAll()
-      .where('version', '=', body.version)
+      .where('version', '=', cleanVersion)
       .executeTakeFirst();
     let registry: { patchUrl: string; sha256: string };
     try {
       registry = assertRegistryRelease(release);
-    } catch (error: any) {
-      throw new BadRequestException(error.message);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      throw recordPreflightFailure(portableRoot, {
+        runId,
+        fromVersion,
+        targetVersion: cleanVersion,
+        stage: 'checking',
+        errorCode: 'UPDATE_REGISTRY_INVALID',
+        technicalError: msg,
+        messageOverride: msg,
+      });
     }
     if (body.patchUrl && /^https?:\/\//i.test(body.patchUrl) && body.patchUrl.trim() !== registry.patchUrl) {
-      throw new BadRequestException('patchUrl does not match the releases registry');
+      throw recordPreflightFailure(portableRoot, {
+        runId,
+        fromVersion,
+        targetVersion: cleanVersion,
+        stage: 'checking',
+        errorCode: 'UPDATE_REGISTRY_INVALID',
+        technicalError: 'patchUrl does not match the releases registry',
+        messageOverride: 'patchUrl does not match the releases registry',
+      });
     }
 
     // Fail closed when no code was ever provisioned for this release.
     if (release?.requires_passcode !== false) {
-      const expected = expectedPasscodeOrFail(release?.passcode, body.version);
+      let expected: string;
+      try {
+        expected = expectedPasscodeOrFail(release?.passcode, cleanVersion);
+      } catch (error: unknown) {
+        const msg = error instanceof Error ? error.message : 'لم يتم تخصيص كود تفعيل لهذا الإصدار بعد.';
+        throw recordPreflightFailure(portableRoot, {
+          runId,
+          fromVersion,
+          targetVersion: cleanVersion,
+          stage: 'checking',
+          errorCode: 'UPDATE_PASSCODE_INVALID',
+          technicalError: msg,
+          messageOverride: msg,
+        });
+      }
       const normalizedProvided = (body.passcode || '').replace(/[\s-]+/g, '').toUpperCase();
       const normalizedExpected = expected.replace(/[\s-]+/g, '').toUpperCase();
       if (normalizedProvided !== normalizedExpected) {
-        throw new BadRequestException(
-          'كود تفعيل التحديث غير صحيح. يرجى التواصل مع إدارة النظام للحصول على كود التفعيل المعتمد.',
-        );
+        const msg = 'كود تفعيل التحديث غير صحيح. يرجى التواصل مع إدارة النظام للحصول على كود التفعيل المعتمد.';
+        throw recordPreflightFailure(portableRoot, {
+          runId,
+          fromVersion,
+          targetVersion: cleanVersion,
+          stage: 'checking',
+          errorCode: 'UPDATE_PASSCODE_INVALID',
+          technicalError: 'Passcode verification failed',
+          messageOverride: msg,
+        });
       }
     }
 
-    const portableRoot = getPortableRoot();
-    const runtimeRunDir = path.join(portableRoot, 'runtime', 'run');
+    // Preflight write-permission check BEFORE closing the app or modifying files.
+    const perm = checkUpdateWritePermissions(portableRoot);
+    if (!perm.writable) {
+      throw recordPreflightFailure(portableRoot, {
+        runId,
+        fromVersion,
+        targetVersion: cleanVersion,
+        stage: 'checking',
+        errorCode: 'UPDATE_PERMISSION_DENIED',
+        technicalError: perm.unwritablePaths.map((u) => `${u.path} (${u.code})`).join('; '),
+        messageOverride: perm.messageAr,
+        requiresElevation: perm.requiresElevation,
+      });
+    }
 
+    const runtimeRunDir = path.join(portableRoot, 'runtime', 'run');
     try {
       fs.mkdirSync(runtimeRunDir, { recursive: true });
     } catch {
@@ -190,8 +409,8 @@ export class OfflineReleasesApply {
     const isOnlineUrl = /^https?:\/\//i.test(body.patchUrl || '');
     if (!isOnlineUrl) {
       const possibleLocalPatchPaths = [
-        path.join(portableRoot, 'updates', `Z-ERP-Patch-v${body.version}.zip`),
-        path.join(portableRoot, '..', 'updates', `Z-ERP-Patch-v${body.version}.zip`),
+        path.join(portableRoot, 'updates', `Z-ERP-Patch-v${cleanVersion}.zip`),
+        path.join(portableRoot, '..', 'updates', `Z-ERP-Patch-v${cleanVersion}.zip`),
         path.join(portableRoot, 'runtime', 'run', 'update-staging', 'manual-patch.zip'),
       ];
       for (const p of possibleLocalPatchPaths) {
@@ -202,30 +421,53 @@ export class OfflineReleasesApply {
       }
     }
 
+    const applyScript = path.join(portableRoot, 'tools', 'launcher', 'scripts', 'ApplyAndRestart.ps1');
+    if (!fs.existsSync(applyScript)) {
+      throw recordPreflightFailure(portableRoot, {
+        runId,
+        fromVersion,
+        targetVersion: cleanVersion,
+        stage: 'checking',
+        errorCode: 'UPDATE_UNKNOWN',
+        technicalError: 'ApplyAndRestart.ps1 not found at: ' + applyScript,
+        messageOverride: 'ApplyAndRestart.ps1 not found at: ' + applyScript,
+      });
+    }
+
+    const now = new Date().toISOString();
+    const logPath = resolveUpdaterLogPath(portableRoot);
+    appendUpdaterLog(
+      portableRoot,
+      'checking',
+      'INFO',
+      `Preflight passed for v${fromVersion} -> v${cleanVersion} (sha256=${registry.sha256})`,
+    );
+
     const pendingFile = path.join(runtimeRunDir, '.update_pending');
     const payload = {
-      version: body.version,
+      runId,
+      fromVersion,
+      version: cleanVersion,
       patchUrl: registry.patchUrl,
       expectedSha256: registry.sha256,
+      updateRepo: offlineUpdateRepo(),
       localPatchPath: resolvedLocalPatchPath,
       changelog: body.changelog || '',
       triggeredBy: 'Local User',
-      triggeredAt: new Date().toISOString(),
+      triggeredAt: now,
       nodeExe: process.execPath,
+      backendPid: process.pid,
       backendCwd: process.cwd(),
       backendEntry: process.argv[1] ?? 'dist/main.js',
       backendPort: resolveActualBackendPort(portableRoot),
+      dataDir: process.env.Z_DATA_DIR || '',
+      logsDir: resolveUpdaterLogsDir(portableRoot),
       electronExePath: process.env.ELECTRON_EXE_PATH || '',
       electronMainPid: Number(process.env.ELECTRON_MAIN_PID || '0'),
     };
     fs.writeFileSync(pendingFile, JSON.stringify(payload, null, 2), 'utf8');
 
-    const applyScript = path.join(portableRoot, 'tools', 'launcher', 'scripts', 'ApplyAndRestart.ps1');
-    if (!fs.existsSync(applyScript)) {
-      throw new BadRequestException('ApplyAndRestart.ps1 not found at: ' + applyScript);
-    }
-
-    const logsDir = path.join(portableRoot, 'runtime', 'logs');
+    const logsDir = resolveUpdaterLogsDir(portableRoot);
     if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
     const spawnLog = path.join(logsDir, 'update-spawn.log');
 
@@ -249,10 +491,12 @@ export class OfflineReleasesApply {
       spawnLog,
       JSON.stringify(
         {
+          runId,
           scriptPath: applyScript,
           pendingFilePath: pendingFile,
           localPatchPath: resolvedLocalPatchPath,
           patchUrl: registry.patchUrl,
+          expectedSha256: registry.sha256,
           cwd: process.cwd(),
           command: psCommand + ' ' + psArgs.join(' '),
         },
@@ -262,6 +506,35 @@ export class OfflineReleasesApply {
       'utf8',
     );
 
+    writeUpdaterStatus(portableRoot, {
+      runId,
+      fromVersion,
+      targetVersion: cleanVersion,
+      stage: 'stopping_services',
+      stageLabelAr: UPDATE_STAGE_LABELS_AR.stopping_services,
+      status: 'in_progress',
+      percent: UPDATE_STAGE_PERCENT.stopping_services,
+      rolledBack: false,
+      logPath,
+      startedAt: now,
+      updatedAt: now,
+      history: [
+        {
+          stage: 'checking',
+          status: 'completed',
+          at: now,
+          message: 'SA4 registry, passcode & write permissions verified',
+        },
+        {
+          stage: 'stopping_services',
+          status: 'started',
+          at: now,
+          message: 'Detached updater launched; shutting down app',
+        },
+      ],
+    });
+    appendUpdaterLog(portableRoot, 'stopping_services', 'INFO', `Spawning ApplyAndRestart.ps1 for v${cleanVersion}`);
+
     const ps = spawn(psCommand, psArgs, {
       detached: true,
       stdio: 'ignore',
@@ -269,7 +542,15 @@ export class OfflineReleasesApply {
       cwd: portableRoot,
     });
     if (!ps.pid) {
-      throw new BadRequestException('Could not launch the offline updater process');
+      throw recordPreflightFailure(portableRoot, {
+        runId,
+        fromVersion,
+        targetVersion: cleanVersion,
+        stage: 'stopping_services',
+        errorCode: 'UPDATE_UNKNOWN',
+        technicalError: 'Could not launch the offline updater process',
+        messageOverride: 'Could not launch the offline updater process',
+      });
     }
     ps.on('error', (error) => console.error('[OfflineUpdate] Updater process launch failed:', error));
     ps.unref();
@@ -281,8 +562,11 @@ export class OfflineReleasesApply {
 
     return {
       ok: true,
-      message: `جاري تحميل وتطبيق الإصدار ${body.version} — سيتم إعادة تشغيل التطبيق تلقائياً خلال لحظات`,
-      version: body.version,
+      runId,
+      stage: 'stopping_services' as UpdateStage,
+      logPath,
+      message: `جاري تحميل وتطبيق الإصدار ${cleanVersion} — سيتم إعادة تشغيل التطبيق تلقائياً خلال لحظات`,
+      version: cleanVersion,
     };
   }
 }

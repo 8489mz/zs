@@ -2,7 +2,7 @@ import type { Kysely } from '../../../../database/kysely';
 import type { Database } from '../../../../database/database.types';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
-import { assertRegistryRelease, isApprovedPatchUrl, isValidReleaseSha256 } from './offline-releases-channel';
+import { assertRegistryRelease, isApprovedPatchUrl, normalizeReleaseSha256 } from './offline-releases-channel';
 
 export class OfflineReleasesAdmin {
   constructor(private readonly db: Kysely<Database>) {}
@@ -113,7 +113,8 @@ export class OfflineReleasesAdmin {
     if (!isApprovedPatchUrl(patchUrl)) {
       throw new BadRequestException('patchUrl must be on the approved update channel');
     }
-    if (!isValidReleaseSha256(sha256)) {
+    const normalizedSha = normalizeReleaseSha256(sha256);
+    if (!normalizedSha) {
       throw new BadRequestException('sha256 (64 hex) مطلوب لتثبيت الإصدار');
     }
 
@@ -138,7 +139,7 @@ export class OfflineReleasesAdmin {
         version: version.trim(),
         changelog: changelog?.trim() ?? '',
         patch_url: patchUrl.trim(),
-        sha256: String(sha256).trim().toLowerCase(),
+        sha256: normalizedSha,
         is_active: false,
         passcode: assignedPasscode,
         requires_passcode: requiresPasscode ?? true,

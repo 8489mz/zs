@@ -117,7 +117,7 @@ function cleanupDesktopLogs() {
       if (isLog || isSyncedOrUploaded) {
         const filePath = path.join(logsDir, file);
         // Rotate active logs if larger than 25MB
-        if (['backend.log', 'renderer.log', 'electron.log', 'system-errors.log'].includes(file)) {
+        if (['backend.log', 'renderer.log', 'electron.log', 'system-errors.log', 'updater.log'].includes(file)) {
           try {
             const stats = fs.statSync(filePath);
             if (stats.size > 25 * 1024 * 1024) {
@@ -586,6 +586,47 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('get-runtime-config', () => currentConfig);
 
+  ipcMain.handle('get-updater-status', () => {
+    try {
+      const logsDir = getLogsDir();
+      const statusPath = path.join(logsDir, 'updater-status.json');
+      if (!fs.existsSync(statusPath)) return null;
+      const raw = fs.readFileSync(statusPath, 'utf8').replace(/^\uFEFF/, '').trim();
+      if (!raw.startsWith('{')) return null;
+      const parsed = JSON.parse(raw);
+      const logPath = path.join(logsDir, 'updater.log');
+      let recentLog = '';
+      try {
+        if (fs.existsSync(logPath)) {
+          const logText = fs.readFileSync(logPath, 'utf8');
+          const lines = logText.split(/\r?\n/).filter(Boolean);
+          recentLog = lines.slice(-25).join('\n');
+        }
+      } catch {}
+      return { ...parsed, logPath, recentLog };
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('dismiss-updater-status', () => {
+    try {
+      const logsDir = getLogsDir();
+      const statusPath = path.join(logsDir, 'updater-status.json');
+      if (!fs.existsSync(statusPath)) return { ok: true };
+      const raw = fs.readFileSync(statusPath, 'utf8').replace(/^\uFEFF/, '').trim();
+      if (!raw.startsWith('{')) return { ok: true };
+      const parsed = JSON.parse(raw);
+      parsed.dismissed = true;
+      const tmp = `${statusPath}.tmp-${process.pid}`;
+      fs.writeFileSync(tmp, JSON.stringify(parsed, null, 2), 'utf8');
+      fs.renameSync(tmp, statusPath);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message ? err.message : err) };
+    }
+  });
+
   ipcMain.handle('open-new-window', (event, routePath) => {
     try {
       const { width, height } = getDisplayDimensions();
@@ -745,6 +786,7 @@ app.whenReady().then(async () => {
     ...pgManager.getEnvironmentVariables(),
     Z_DATA_DIR: dataDir,
     ZS_LOGS_DIR: getLogsDir(),
+    PG_DUMP_PATH: path.join(pgManager.postgresBinDir, 'pg_dump.exe'),
     PORTABLE_MODE: 'false',
     IS_ELECTRON: 'true',
     TENANT_ID: 'default',
@@ -908,7 +950,15 @@ app.whenReady().then(async () => {
         }
         sharedChromiumPrintWin = null;
       } catch {}
-      if (backendProcess && backendProcess.pid && !backendProcess.killed) {
+      // Destroy all renderer windows so Chromium child processes release file handles before update swap.
+      try {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (win && !win.isDestroyed()) {
+            win.destroy();
+          }
+        }
+      } catch {}
+      if (backendProcess && backendProcess.pid && !backendProcess.killed && backendExitCode === null) {
         // Ask the backend to run its due safety backup, then exit; only kill
         // after a bounded wait so Postgres never stops under a live backup.
         const exited = new Promise((resolve) => backendProcess.once('exit', resolve));
@@ -923,6 +973,12 @@ app.whenReady().then(async () => {
           }
         }
       }
+      try {
+        if (backendLogStream) {
+          backendLogStream.end();
+          backendLogStream = null;
+        }
+      } catch {}
       if (currentConfig.runtimeMode !== 'lan_client' && currentConfig.runtimeMode !== 'invalid') {
         try {
           pgManager.stopServer();

@@ -138,4 +138,44 @@ describe('INV-UPDATES-PAGE-BUILT', () => {
     expect(await screen.findByText('تطبيق الترقية الآن')).toBeInTheDocument();
     expect(screen.queryByText('تطبيق الترقية متاح على نسخة الديسكتوب فقط.')).not.toBeInTheDocument();
   });
+
+  it('displays failed/rolled-back updater diagnostics banner with stage and copy-for-support button', async () => {
+    mockAuth.deploymentMode = 'desktop';
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: '1.1.40',
+        lastUpdateStatus: {
+          runId: 'upd-test-1',
+          fromVersion: '1.1.40',
+          targetVersion: '1.1.41',
+          stage: 'applying',
+          stageLabelAr: 'إنشاء نسخة احتياطية وتبديل الملفات ذرياً',
+          status: 'rolled_back',
+          errorCode: 'UPDATE_FILE_LOCKED',
+          errorMessageAr: 'فشل التحديث في مرحلة (التبديل الذري): أحد ملفات البرنامج مقفول حالياً.',
+          technicalError: 'EBUSY: resource busy or locked',
+          rolledBack: true,
+          logPath: 'C:\\ZSystems\\runtime\\logs\\updater.log',
+          updatedAt: '2026-12-22T15:00:00.000Z',
+        },
+      }),
+    }) as unknown as typeof fetch;
+
+    render(<UpdatesPage />, { wrapper: createWrapper() });
+    expect(await screen.findByText(/UPDATE_FILE_LOCKED/)).toBeInTheDocument();
+    expect(screen.getByText(/applying/)).toBeInTheDocument();
+    expect(screen.getByText(/تم استرجاع النسخة السابقة تلقائياً/)).toBeInTheDocument();
+
+    const copyBtn = screen.getByText('نسخ تفاصيل الخطأ للدعم');
+    fireEvent.click(copyBtn);
+    expect(await screen.findByText('تم نسخ تفاصيل الخطأ بنجاح')).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('UPDATE_FILE_LOCKED'));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('updater.log'));
+  });
 });

@@ -1,6 +1,7 @@
 import type { Kysely } from '../../../../database/kysely';
 import type { Database } from '../../../../database/database.types';
 import { compareSemver } from './offline-releases-semver';
+import { isApprovedPatchUrl, isValidReleaseSha256 } from './offline-releases-channel';
 
 export class OfflineReleasesCheck {
   constructor(
@@ -78,11 +79,16 @@ export class OfflineReleasesCheck {
               created_at: new Date().toISOString(),
             })
             .execute();
-        } else if (!existing.is_active) {
+        } else if (
+          !existing.is_active ||
+          !isValidReleaseSha256(existing.sha256) ||
+          !isApprovedPatchUrl(existing.patch_url)
+        ) {
           await this.db
             .updateTable('offline_releases')
             .set({ is_active: false })
             .where('is_active', '=', true)
+            .where('id', '!=', existing.id)
             .execute();
 
           const activationValues: {

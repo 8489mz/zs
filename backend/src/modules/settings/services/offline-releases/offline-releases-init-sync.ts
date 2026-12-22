@@ -3,7 +3,7 @@ import type { Database } from '../../../../database/database.types';
 import * as fs from 'fs';
 import * as path from 'path';
 import { compareSemver } from './offline-releases-semver';
-import { isApprovedPatchUrl, isValidReleaseSha256 } from './offline-releases-channel';
+import { isApprovedPatchUrl, isValidReleaseSha256, normalizeReleaseSha256 } from './offline-releases-channel';
 
 export class OfflineReleasesInitSync {
   constructor(private readonly db: Kysely<Database>) {}
@@ -89,7 +89,8 @@ export class OfflineReleasesInitSync {
       const patchUrl = m.patchUrl || `/downloads/updates/Z-ERP-Patch-v${m.version}.zip`;
       // Legacy manifests without an approved URL + SHA-256 register
       // as history only; they never auto-activate (SA4).
-      const applyable = isApprovedPatchUrl(patchUrl) && isValidReleaseSha256(m.sha256);
+      const normalizedSha = normalizeReleaseSha256(m.sha256);
+      const applyable = isApprovedPatchUrl(patchUrl) && normalizedSha !== null;
       const activate = isLatest && applyable;
 
       if (!existing) {
@@ -105,8 +106,8 @@ export class OfflineReleasesInitSync {
           .values({
             version: m.version,
             changelog: m.changelog,
-            patch_url: patchUrl,
-            sha256: applyable ? String(m.sha256).trim().toLowerCase() : null,
+            patch_url: patchUrl.trim(),
+            sha256: applyable ? normalizedSha : null,
             passcode: passcode,
             requires_passcode: m.requiresPasscode ?? true,
             is_active: activate,
@@ -116,12 +117,20 @@ export class OfflineReleasesInitSync {
           })
           .execute();
       } else {
-        if (activate && !existing.is_active) {
-          await this.db
-            .updateTable('offline_releases')
-            .set({ is_active: false })
-            .where('is_active', '=', true)
-            .execute();
+        const needsRepair =
+          applyable &&
+          (!isValidReleaseSha256(existing.sha256) ||
+            !isApprovedPatchUrl(existing.patch_url) ||
+            (activate && !existing.is_active));
+        if (needsRepair && normalizedSha) {
+          if (activate) {
+            await this.db
+              .updateTable('offline_releases')
+              .set({ is_active: false })
+              .where('is_active', '=', true)
+              .where('id', '!=', existing.id)
+              .execute();
+          }
 
           const activationValues: {
             is_active: boolean;
@@ -129,9 +138,9 @@ export class OfflineReleasesInitSync {
             sha256: string;
             passcode?: string | null;
           } = {
-            is_active: true,
-            patch_url: patchUrl,
-            sha256: String(m.sha256).trim().toLowerCase(),
+            is_active: activate ? true : existing.is_active,
+            patch_url: patchUrl.trim(),
+            sha256: normalizedSha,
           };
           if (m.passcode) activationValues.passcode = m.passcode;
           await this.db.updateTable('offline_releases').set(activationValues).where('id', '=', existing.id).execute();

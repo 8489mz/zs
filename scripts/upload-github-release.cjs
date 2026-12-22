@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const https = require('https');
 const { execSync } = require('child_process');
 
@@ -20,12 +21,8 @@ function getGitToken() {
 }
 
 function getRepoSlug() {
-  try {
-    const out = execSync('git remote get-url origin', { encoding: 'utf8' }).trim();
-    const match = out.match(/github\.com[/:]([^/]+)\/([^/.]+)/);
-    if (match) return `${match[1]}/${match[2]}`;
-  } catch {}
-  return '8489mx/zs';
+  const override = String(process.env.ZS_OFFLINE_UPDATE_REPO || '').trim();
+  return override || '8489mx/zsupdates';
 }
 
 function httpsRequest(url, options, postData) {
@@ -91,9 +88,29 @@ async function uploadReleaseAsset(version) {
   }
 
   const fileStats = fs.statSync(zipPath);
+  const fileBuffer = fs.readFileSync(zipPath);
+  const zipSha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex').toLowerCase();
+
+  // SA4 pre-upload parity check: refuse uploading if local manifest digest disagrees with the ZIP.
+  const manifestPath = path.join(rootDir, 'releases', `manifest-${version}.json`);
+  if (fs.existsSync(manifestPath)) {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
+    const manifestSha = String(manifest.sha256 || '').trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(manifestSha) || manifestSha !== zipSha256) {
+      throw new Error(
+        `SA4 parity failure: manifest-${version}.json sha256 (${manifestSha || 'missing'}) does not match ${zipName} (${zipSha256})`,
+      );
+    }
+    const expectedUrl = `https://github.com/${repo}/releases/download/${tag}/${zipName}`;
+    if (manifest.patchUrl && String(manifest.patchUrl).trim() !== expectedUrl) {
+      throw new Error(`SA4 parity failure: manifest patchUrl (${manifest.patchUrl}) !== ${expectedUrl}`);
+    }
+  }
+
   console.log(`[GitHub Upload] Repository: ${repo}`);
   console.log(`[GitHub Upload] Release Tag: ${tag}`);
-  console.log(`[GitHub Upload] File: ${zipName} (${(fileStats.size / 1024 / 1024).toFixed(2)} MB)`);
+  console.log(`[GitHub Upload] File: ${zipName} (${(fileStats.size / 1024 / 1024).toFixed(2)} MB, ${fileStats.size} bytes)`);
+  console.log(`[GitHub Upload] SHA-256: ${zipSha256}`);
 
   const commonHeaders = {
     'User-Agent': 'Z-Systems-Release-Agent',
@@ -120,7 +137,7 @@ async function uploadReleaseAsset(version) {
       tag_name: tag,
       target_commitish: 'main',
       name: `Release ${tag}`,
-      body: `Z-ERP Automated Update Patch ${tag}`,
+      body: `Z-ERP Automated Update Patch ${tag}\n\nSHA-256: ${zipSha256}\nSize: ${fileStats.size} bytes`,
       draft: false,
       prerelease: false,
     }));
@@ -151,7 +168,6 @@ async function uploadReleaseAsset(version) {
   // 3. Upload Asset
   console.log(`[GitHub Upload] Uploading ${zipName} to release ${tag}...`);
   const uploadUrl = `https://uploads.github.com/repos/${repo}/releases/${release.id}/assets?name=${encodeURIComponent(zipName)}`;
-  const fileBuffer = fs.readFileSync(zipPath);
 
   const uploadRes = await httpsRequest(uploadUrl, {
     method: 'POST',

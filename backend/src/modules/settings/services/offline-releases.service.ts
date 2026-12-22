@@ -14,6 +14,7 @@ export {
   offlineUpdateManifestUrl,
   offlineUpdateReleasesApiUrl,
   offlineUpdateReleaseDownloadUrl,
+  normalizeReleaseSha256,
 } from './offline-releases/offline-releases-channel';
 export { compareSemver } from './offline-releases/offline-releases-semver';
 import { OfflineReleasesInitSync } from './offline-releases/offline-releases-init-sync';
@@ -114,7 +115,7 @@ export class OfflineReleasesService implements OnModuleInit {
   async applyLocalZipUpdate(file: Express.Multer.File, passcode?: string) {
     return this.s7.applyLocalZipUpdate(file, passcode);
   }
-  getCurrentVersion(): { version: string } {
+  getCurrentVersion() {
     return this.s7.getCurrentVersion();
   }
 }

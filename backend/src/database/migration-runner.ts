@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Kysely, Migrator, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { Database } from './database.types';
@@ -458,6 +458,9 @@ function resolvePgDumpBinary(): string | null {
   const exe = process.platform === 'win32' ? 'pg_dump.exe' : 'pg_dump';
   const candidates = [
     process.env.PG_DUMP_PATH || '',
+    process.env.ELECTRON_EXE_PATH
+      ? join(dirname(process.env.ELECTRON_EXE_PATH), 'runtime', 'postgres', 'bin', exe)
+      : '',
     process.env.Z_DATA_DIR ? join(process.env.Z_DATA_DIR, '..', 'postgres', 'bin', exe) : '',
     join(process.cwd(), '..', 'runtime', 'postgres', 'bin', exe),
     join(process.cwd(), 'runtime', 'postgres', 'bin', exe),

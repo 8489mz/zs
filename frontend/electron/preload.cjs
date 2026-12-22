@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('electronRuntime', {
   openNewWindow: (routePath) => ipcRenderer.invoke('open-new-window', routePath),
   config: runtimeConfig,
   getRuntimeConfig: () => ipcRenderer.invoke('get-runtime-config'),
+  getUpdaterStatus: () => ipcRenderer.invoke('get-updater-status'),
+  dismissUpdaterStatus: () => ipcRenderer.invoke('dismiss-updater-status'),
   clearAppCache: () => ipcRenderer.invoke('clear-app-cache'),
   switchToStandalone: () => ipcRenderer.invoke('switch-to-standalone'),
   switchToLanServer: () => ipcRenderer.invoke('switch-to-lan-server'),

@@ -399,7 +399,7 @@ class PostgresManager {
     console.log('Stopping PostgreSQL runtime.');
     const pgCtlExe = path.join(this.postgresBinDir, 'pg_ctl.exe');
     try {
-      execFileSync(pgCtlExe, ['-D', this.postgresDataDir, 'stop', '-m', 'fast'], { windowsHide: true });
+      execFileSync(pgCtlExe, ['-D', this.postgresDataDir, 'stop', '-m', 'fast', '-w', '-t', '30'], { windowsHide: true });
     } catch (err) {
       console.error('Failed to stop postgres properly:', err.message);
     }

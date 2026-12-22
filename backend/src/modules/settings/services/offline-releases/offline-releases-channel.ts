@@ -29,8 +29,19 @@ export function offlineUpdateReleaseDownloadUrl(version: string, fileName: strin
 }
 
 /** Registry pinning (Prompt 2, SA4): only approved-channel URLs with a SHA-256 may apply. */
+export function normalizeReleaseSha256(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const cleaned = value
+    .replace(/^\uFEFF/, '')
+    .trim()
+    .replace(/^sha256:/i, '')
+    .trim()
+    .toLowerCase();
+  return /^[a-f0-9]{64}$/.test(cleaned) ? cleaned : null;
+}
+
 export function isValidReleaseSha256(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value.trim());
+  return normalizeReleaseSha256(value) !== null;
 }
 
 export function isApprovedPatchUrl(value: unknown): boolean {
@@ -62,8 +73,9 @@ export function assertRegistryRelease(
   if (!isApprovedPatchUrl(release.patch_url)) {
     throw new Error('Registry patch URL is not on the approved update channel');
   }
-  if (!isValidReleaseSha256(release.sha256)) {
+  const normalizedSha = normalizeReleaseSha256(release.sha256);
+  if (!normalizedSha) {
     throw new Error('Registry release has no valid SHA-256 pin');
   }
-  return { patchUrl: String(release.patch_url).trim(), sha256: String(release.sha256).trim().toLowerCase() };
+  return { patchUrl: String(release.patch_url).trim(), sha256: normalizedSha };
 }
