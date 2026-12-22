@@ -1,7 +1,7 @@
 import type { Kysely } from '../../../../database/kysely';
 import type { Database } from '../../../../database/database.types';
 import { BadRequestException } from '@nestjs/common';
-import { expectedPasscodeOrFail } from './offline-releases-passcode';
+import { verifyReleasePasscode } from './offline-releases-passcode';
 import { compareSemver } from './offline-releases-semver';
 
 export class OfflineReleasesSimulate {
@@ -22,17 +22,20 @@ export class OfflineReleasesSimulate {
       .where('version', '=', targetVer)
       .executeTakeFirst();
 
-    // Fail closed: with no stored code there is nothing to compare against,
-    // and no code may be derived — the published code for this version must
-    // not verify. The wrong-code error never echoes the expected code.
+    // Fail closed: verify against scrypt passcode_hash or legacy stored code;
+    // never derive a code and never echo expected codes in errors.
     if (targetRelease?.requires_passcode !== false) {
-      const expectedPasscode = expectedPasscodeOrFail(targetRelease?.passcode, targetVer);
+      const check = verifyReleasePasscode(body.passcode, {
+        passcode: targetRelease?.passcode,
+        passcodeHash: targetRelease?.passcode_hash,
+        passcodeSalt: targetRelease?.passcode_salt,
+        passcodeAlgo: targetRelease?.passcode_algo,
+        requiresPasscode: targetRelease?.requires_passcode,
+      });
       if (!body.passcode || !body.passcode.trim()) {
         throw new BadRequestException(`كود تفعيل التحديث مطلوب لهذا الإصدار.`);
       }
-      const normalizedProvided = (body.passcode || '').replace(/[\s-]+/g, '').toUpperCase();
-      const normalizedExpected = expectedPasscode.replace(/[\s-]+/g, '').toUpperCase();
-      if (normalizedProvided !== normalizedExpected) {
+      if (!check.ok) {
         throw new BadRequestException(`كود تفعيل التحديث غير صحيح.`);
       }
     }

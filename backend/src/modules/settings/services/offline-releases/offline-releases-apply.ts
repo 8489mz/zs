@@ -8,7 +8,7 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import { isDesktopRuntimeMode } from '../../../../config/app-mode';
 import { getPortableRoot } from './offline-releases-portable-root';
-import { expectedPasscodeOrFail } from './offline-releases-passcode';
+import { verifyReleasePasscode } from './offline-releases-passcode';
 import { assertRegistryRelease, offlineUpdateRepo } from './offline-releases-channel';
 import {
   UPDATE_STAGE_LABELS_AR,
@@ -350,11 +350,20 @@ export class OfflineReleasesApply {
       });
     }
 
-    // Fail closed when no code was ever provisioned for this release.
+    // Fail closed when passcode is required: verify via scrypt-v1 passcode_hash + passcode_salt
+    // (works even when plaintext passcode is NULL locally on OTA clients) or legacy plaintext.
+    // Free/urgent hotfix releases with requires_passcode === false skip passcode verification.
     if (release?.requires_passcode !== false) {
-      let expected: string;
+      let verified = false;
       try {
-        expected = expectedPasscodeOrFail(release?.passcode, cleanVersion);
+        const res = verifyReleasePasscode(body.passcode, {
+          passcode: release?.passcode,
+          passcodeHash: release?.passcode_hash,
+          passcodeSalt: release?.passcode_salt,
+          passcodeAlgo: release?.passcode_algo,
+          requiresPasscode: release?.requires_passcode,
+        });
+        verified = res.ok;
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : 'لم يتم تخصيص كود تفعيل لهذا الإصدار بعد.';
         throw recordPreflightFailure(portableRoot, {
@@ -367,9 +376,7 @@ export class OfflineReleasesApply {
           messageOverride: msg,
         });
       }
-      const normalizedProvided = (body.passcode || '').replace(/[\s-]+/g, '').toUpperCase();
-      const normalizedExpected = expected.replace(/[\s-]+/g, '').toUpperCase();
-      if (normalizedProvided !== normalizedExpected) {
+      if (!verified) {
         const msg = 'كود تفعيل التحديث غير صحيح. يرجى التواصل مع إدارة النظام للحصول على كود التفعيل المعتمد.';
         throw recordPreflightFailure(portableRoot, {
           runId,

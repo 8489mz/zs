@@ -13,7 +13,11 @@ export class OfflineReleasesCheck {
         changelog: string;
         patchUrl: string;
         sha256: string;
+        requiresPasscode?: boolean;
         passcode?: string;
+        passcodeHash?: string | null;
+        passcodeSalt?: string | null;
+        passcodeAlgo?: string | null;
       } | null>;
     },
   ) {}
@@ -26,7 +30,11 @@ export class OfflineReleasesCheck {
     changelog: string;
     patchUrl: string;
     sha256: string;
+    requiresPasscode?: boolean;
     passcode?: string;
+    passcodeHash?: string | null;
+    passcodeSalt?: string | null;
+    passcodeAlgo?: string | null;
   } | null> {
     return this.bound.fetchGitHubLatestRelease();
   }
@@ -53,9 +61,13 @@ export class OfflineReleasesCheck {
           .where('version', '=', ghRelease.version)
           .executeTakeFirst();
 
-        // A release published without a passcode keeps a null code until an
-        // admin provisions one; a stored code is never overwritten with null.
+        // A release published without a plaintext passcode keeps passcode=NULL locally
+        // while persisting its public-safe scrypt passcode_hash + passcode_salt for offline/OTA verification.
         const passcode = ghRelease.passcode ?? null;
+        const requiresPasscode = typeof ghRelease.requiresPasscode === 'boolean' ? ghRelease.requiresPasscode : true;
+        const passcodeHash = ghRelease.passcodeHash ?? null;
+        const passcodeSalt = ghRelease.passcodeSalt ?? null;
+        const passcodeAlgo = ghRelease.passcodeAlgo ?? null;
 
         if (!existing) {
           await this.db
@@ -72,7 +84,14 @@ export class OfflineReleasesCheck {
               patch_url: ghRelease.patchUrl,
               sha256: ghRelease.sha256,
               passcode: passcode,
-              requires_passcode: true,
+              ...(passcodeHash && passcodeSalt
+                ? {
+                    passcode_hash: passcodeHash,
+                    passcode_salt: passcodeSalt,
+                    passcode_algo: passcodeAlgo,
+                  }
+                : {}),
+              requires_passcode: requiresPasscode,
               is_active: true,
               promoted_by: 'GitHub Cloud',
               promoted_at: new Date().toISOString(),
@@ -82,7 +101,9 @@ export class OfflineReleasesCheck {
         } else if (
           !existing.is_active ||
           !isValidReleaseSha256(existing.sha256) ||
-          !isApprovedPatchUrl(existing.patch_url)
+          !isApprovedPatchUrl(existing.patch_url) ||
+          (passcodeHash && existing.passcode_hash !== passcodeHash) ||
+          existing.requires_passcode !== requiresPasscode
         ) {
           await this.db
             .updateTable('offline_releases')
@@ -96,14 +117,24 @@ export class OfflineReleasesCheck {
             patch_url: string;
             sha256: string;
             changelog: string;
+            requires_passcode: boolean;
             passcode?: string | null;
+            passcode_hash?: string | null;
+            passcode_salt?: string | null;
+            passcode_algo?: string | null;
           } = {
             is_active: true,
             patch_url: ghRelease.patchUrl,
             sha256: ghRelease.sha256,
             changelog: ghRelease.changelog,
+            requires_passcode: requiresPasscode,
           };
           if (ghRelease.passcode) activationValues.passcode = ghRelease.passcode;
+          if (passcodeHash && passcodeSalt) {
+            activationValues.passcode_hash = passcodeHash;
+            activationValues.passcode_salt = passcodeSalt;
+            activationValues.passcode_algo = passcodeAlgo;
+          }
           await this.db.updateTable('offline_releases').set(activationValues).where('id', '=', existing.id).execute();
         }
       }

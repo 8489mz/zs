@@ -1,19 +1,24 @@
-/* Offline update passcodes must be per-release random secrets, never derived
- * from public repo contents and never leaked back to the caller.
+/* Offline update passcodes must be per-release strong Base32 random secrets
+ * verified via salted scrypt-v1 hashes in public manifests, never derived from
+ * public repo contents and never leaked back to callers or manifest-latest.json.
  *
- * RED-proven on pristine: the old generateReleasePasscode is a deterministic
- * SHA-256 of a fixed literal + version, so (1) two calls return the same
- * value, (2) getReleasePasscodeByVersion hands out a code for a version that
- * was never provisioned, (3) simulateUpdate accepts the published code for
- * an unprovisioned version, and (4) the wrong-code error echoes the expected
- * code and the success response returns it as generatedPasscode.
- *
- * The published code used in case 3 is read from the tracked release manifest
- * releases/manifest-1.1.15.json — the code itself was public in the repo.
+ * Covers:
+ *  1. 16-char unambiguous Base32 generator (zero 0/O/1/I) in service & build script
+ *  2. Public manifest carries passcodeHash + passcodeSalt + passcodeAlgo ('scrypt-v1')
+ *     and STRICTLY ZERO plaintext passcode
+ *  3. Online OTA apply succeeds with normalized customer input via scrypt passcodeHash
+ *     even when local offline_releases.passcode is NULL (deadlock fixed)
+ *  4. Wrong or missing passcode is rejected without echoing any expected code
+ *  5. Free/hotfix release (requires_passcode = false) applies without any passcode
+ *  6. Anti-mismatch guard in setReleasePasscode: accepts original matching code
+ *     for GitHub-published releases, refuses silent mismatching edits
+ *  7. Legacy stored plaintext rows remain backward compatible
+ *  8. publish-ota-update.cjs syncReleaseToSaasAdmin registers release + passcode on SaaS
  */
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
+import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { freshPGlite } from '../helpers/pglite-clone';
@@ -22,8 +27,33 @@ import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import {
   OfflineReleasesService,
+  PASSCODE_ALGO_SCRYPT_V1,
   generateReleasePasscode,
+  hashReleasePasscode,
+  verifyReleasePasscode,
 } from '../../src/modules/settings/services/offline-releases.service';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const buildPatchScript = require('../../../scripts/build-update-patch.cjs') as {
+  generateRandomReleasePasscode: (ver: string) => string;
+  hashReleasePasscode: (
+    raw: string,
+    salt?: string,
+  ) => { passcodeHash: string; passcodeSalt: string; passcodeAlgo: string };
+  verifyReleasePasscodeHash: (provided: string, hash: string, salt: string, algo?: string) => boolean;
+  buildPublicReleaseManifest: (args: Record<string, unknown>) => Record<string, unknown>;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const publishScript = require('../../../scripts/publish-ota-update.cjs') as {
+  syncReleaseToSaasAdmin: (
+    record: Record<string, unknown>,
+    env: Record<string, string | undefined>,
+  ) => Promise<{ synced: boolean; skipped: boolean; releaseId?: number | null; created?: boolean; promoted?: boolean }>;
+};
+
+const BASE32_SEGMENT_REGEX =
+  /^ZS-[0-9A-Z]+-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})$/;
 
 async function main() {
   process.env.APP_MODE = 'SELF_CONTAINED';
@@ -32,10 +62,6 @@ async function main() {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'offline-passcode-'));
   process.env.ELECTRON_EXE_PATH = path.join(tmpRoot, 'electron.exe');
 
-  // The apply path never fake-succeeds: it requires the real launcher
-  // script under the portable root and spawns powershell.exe. Provide a
-  // dummy script (and, off Windows, a stub powershell.exe on PATH) so the
-  // positive control exercises the real handoff instead of the refusal.
   const launcherScripts = path.join(tmpRoot, 'tools', 'launcher', 'scripts');
   fs.mkdirSync(launcherScripts, { recursive: true });
   fs.writeFileSync(path.join(launcherScripts, 'ApplyAndRestart.ps1'), '');
@@ -52,7 +78,7 @@ async function main() {
   const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const service = new OfflineReleasesService(db as any);
-  const auth = { tenantId: 't1', accountId: 'a1', role: 'super_admin', userId: 1, permissions: [] } as any;
+  const auth = { tenantId: 'zs', accountId: 'zs', role: 'super_admin', userId: 1, permissions: [] } as any;
 
   try {
     await pg.exec(`
@@ -64,6 +90,9 @@ async function main() {
         sha256 TEXT,
         is_active BOOLEAN NOT NULL DEFAULT false,
         passcode TEXT,
+        passcode_hash TEXT,
+        passcode_salt TEXT,
+        passcode_algo TEXT,
         requires_passcode BOOLEAN NOT NULL DEFAULT true,
         promoted_by TEXT,
         promoted_at TIMESTAMPTZ,
@@ -71,12 +100,58 @@ async function main() {
       );
     `);
 
-    // 1. A release passcode is a fresh random secret, never a deterministic
-    // derivation of the version: two calls for the same version must differ.
-    const first = generateReleasePasscode('1.1.42');
-    const second = generateReleasePasscode('1.1.42');
-    assert.match(first, /^ZS-UPD-1142-[0-9A-F]{4}-[0-9A-F]{4}$/, 'passcode keeps the ZS-UPD format');
-    assert.notEqual(first, second, 'same version must not always yield the same passcode');
+    // 1. Strong 16-char unambiguous Base32 generator (no 0/O/1/I in random blocks) in BOTH backend & build script.
+    const first = generateReleasePasscode('1.1.43');
+    const second = generateReleasePasscode('1.1.43');
+    const scriptCode = buildPatchScript.generateRandomReleasePasscode('1.1.43');
+    assert.match(first, BASE32_SEGMENT_REGEX, `unexpected passcode format: ${first}`);
+    assert.match(scriptCode, BASE32_SEGMENT_REGEX, `unexpected script passcode format: ${scriptCode}`);
+    assert.notEqual(first, second, 'same version must not yield identical passcodes');
+    const randomPart = first.split('-').slice(2).join('');
+    assert.equal(randomPart.length, 16, 'passcode must carry 16 random Base32 chars');
+    assert.doesNotMatch(randomPart, /[0O1I]/, 'random Base32 segment must exclude visually ambiguous 0/O/1/I');
+
+    // 1b. Cross-parity between build-update-patch.cjs scryptSync and backend verifyReleasePasscode.
+    const scriptHashBundle = buildPatchScript.hashReleasePasscode(scriptCode);
+    assert.equal(scriptHashBundle.passcodeAlgo, PASSCODE_ALGO_SCRYPT_V1);
+    assert.match(scriptHashBundle.passcodeHash, /^[a-f0-9]{64}$/);
+    assert.match(scriptHashBundle.passcodeSalt, /^[a-f0-9]{32}$/);
+    const parityCheck = verifyReleasePasscode(`  ${scriptCode.toLowerCase().replace(/-/g, ' ')}  `, {
+      passcode: null,
+      passcodeHash: scriptHashBundle.passcodeHash,
+      passcodeSalt: scriptHashBundle.passcodeSalt,
+      passcodeAlgo: scriptHashBundle.passcodeAlgo,
+      requiresPasscode: true,
+    });
+    assert.equal(parityCheck.ok, true, 'backend must verify scrypt-v1 hash built by build-update-patch.cjs');
+    assert.equal(parityCheck.mode, 'scrypt_hash');
+    assert.equal(
+      buildPatchScript.verifyReleasePasscodeHash(
+        scriptCode.replace(/-/g, ''),
+        scriptHashBundle.passcodeHash,
+        scriptHashBundle.passcodeSalt,
+      ),
+      true,
+    );
+
+    // 1c. Public manifest builder NEVER leaks plaintext passcode.
+    const publicManifest = buildPatchScript.buildPublicReleaseManifest({
+      version: '1.1.43',
+      generatedAt: new Date().toISOString(),
+      requiresPasscode: true,
+      passcodeHashBundle: scriptHashBundle,
+      requiresFullInstaller: false,
+      changelog: 'test',
+      patchUrl: 'https://github.com/8489mx/zsupdates/releases/download/v1.1.43/Z-ERP-Patch-v1.1.43.zip',
+      sha256: 'c'.repeat(64),
+      sizeBytes: 1024,
+      filesCount: 3,
+    });
+    assert.equal('passcode' in publicManifest, false, 'manifest-latest.json must never include plaintext passcode');
+    assert.ok(!JSON.stringify(publicManifest).includes(scriptCode), 'manifest JSON must never leak plaintext passcode');
+    assert.equal(publicManifest.passcodeHash, scriptHashBundle.passcodeHash);
+    assert.equal(publicManifest.passcodeSalt, scriptHashBundle.passcodeSalt);
+    assert.equal(publicManifest.passcodeAlgo, PASSCODE_ALGO_SCRYPT_V1);
 
     // 2. No code is handed out for a version that was never provisioned.
     const unknown = await service.getReleasePasscodeByVersion(auth, '9.9.8');
@@ -84,12 +159,10 @@ async function main() {
     assert.equal(unknown.requiresPasscode, true);
 
     // 3. The published code for an unprovisioned version must NOT verify.
-    // releases/manifest-1.1.15.json ships that code in the public repo.
     const publishedManifest = JSON.parse(
       fs.readFileSync(path.resolve(process.cwd(), '../releases/manifest-1.1.15.json'), 'utf8'),
     ) as { version: string; passcode: string };
     assert.equal(publishedManifest.version, '1.1.15');
-    assert.match(publishedManifest.passcode, /^ZS-UPD-1115-[0-9A-F]{4}-[0-9A-F]{4}$/);
     try {
       await service.simulateUpdate({ targetVersion: '1.1.15', passcode: publishedManifest.passcode });
       assert.fail('published code for an unprovisioned version must be rejected');
@@ -97,7 +170,7 @@ async function main() {
       assert.ok(/no code provisioned|لم يتم تخصيص/i.test(e.message), `expected fail-closed error, got: ${e.message}`);
     }
 
-    // 3b. Same fail-closed rule when a row exists but holds no passcode.
+    // 3b. Same fail-closed rule when a row exists with neither passcode nor passcode_hash.
     await db
       .insertInto('offline_releases')
       .values({
@@ -106,6 +179,9 @@ async function main() {
         patch_url: '',
         is_active: false,
         passcode: null,
+        passcode_hash: null,
+        passcode_salt: null,
+        passcode_algo: null,
         requires_passcode: true,
         promoted_by: null,
         promoted_at: null,
@@ -114,13 +190,106 @@ async function main() {
       .execute();
     try {
       await service.simulateUpdate({ targetVersion: '1.1.15', passcode: publishedManifest.passcode });
-      assert.fail('published code must be rejected when the row holds no passcode');
+      assert.fail('published code must be rejected when row holds neither passcode nor hash');
     } catch (e: any) {
       assert.ok(/no code provisioned|لم يتم تخصيص/i.test(e.message), `expected fail-closed error, got: ${e.message}`);
     }
 
-    // 4. A wrong code must not leak the expected code (and the success
-    // response must not return it either).
+    // 4. Online OTA update via scrypt-v1 passcode_hash when local release.passcode IS NULL (deadlock fixed!).
+    const otaCode = generateReleasePasscode('2.0.1');
+    const otaHash = hashReleasePasscode(otaCode);
+    const otaUrl = 'https://github.com/8489mx/zsupdates/releases/download/v2.0.1/Z-ERP-Patch-v2.0.1.zip';
+    await db
+      .insertInto('offline_releases')
+      .values({
+        version: '2.0.1',
+        changelog: 'OTA hashed release',
+        patch_url: otaUrl,
+        sha256: 'd'.repeat(64),
+        is_active: true,
+        passcode: null, // Explicitly NULL on customer machine (synced from public GitHub manifest)
+        passcode_hash: otaHash.passcodeHash,
+        passcode_salt: otaHash.passcodeSalt,
+        passcode_algo: otaHash.passcodeAlgo,
+        requires_passcode: true,
+        promoted_by: 'GitHub Cloud',
+        promoted_at: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+      } as any)
+      .execute();
+
+    // 4a. Wrong code rejected on OTA hashed row without leaking anything.
+    try {
+      await service.applyLocalUpdate({ version: '2.0.1', patchUrl: otaUrl, passcode: 'ZS-201-WRONG-CODE-HERE-XXXX' });
+      assert.fail('wrong passcode must be rejected against scrypt passcode_hash');
+    } catch (e: any) {
+      const msg = JSON.stringify(e.getResponse ? e.getResponse() : e.message);
+      assert.ok(!msg.includes(otaCode), 'error must never echo the expected passcode');
+      assert.ok(msg.includes('UPDATE_PASSCODE_INVALID') || msg.includes('غير صحيح'));
+    }
+
+    // 4b. Correct code (with mixed case + spaces instead of hyphens) succeeds even though release.passcode is NULL!
+    const messyCustomerInput = `  ${otaCode.toLowerCase().replace(/-/g, '  ')}  `;
+    const appliedHashed = await service.applyLocalUpdate({
+      version: '2.0.1',
+      patchUrl: otaUrl,
+      changelog: '',
+      passcode: messyCustomerInput,
+    });
+    assert.equal(appliedHashed.ok, true, 'OTA apply must succeed via passcode_hash when local passcode is NULL');
+    assert.equal(appliedHashed.version, '2.0.1');
+
+    // 5. Free / urgent hotfix update (requires_passcode = false) succeeds with empty passcode.
+    const freeUrl = 'https://github.com/8489mx/zsupdates/releases/download/v2.0.2/Z-ERP-Patch-v2.0.2.zip';
+    await db
+      .insertInto('offline_releases')
+      .values({
+        version: '2.0.2',
+        changelog: 'Urgent free hotfix',
+        patch_url: freeUrl,
+        sha256: 'e'.repeat(64),
+        is_active: false,
+        passcode: null,
+        passcode_hash: null,
+        passcode_salt: null,
+        passcode_algo: null,
+        requires_passcode: false,
+        promoted_by: 'GitHub Cloud',
+        promoted_at: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+      } as any)
+      .execute();
+    const appliedFree = await service.applyLocalUpdate({
+      version: '2.0.2',
+      patchUrl: freeUrl,
+      passcode: '',
+    });
+    assert.equal(appliedFree.ok, true, 'requires_passcode=false hotfix must apply without any passcode');
+    assert.equal(appliedFree.version, '2.0.2');
+
+    // 6. Anti-mismatch guard in setReleasePasscode for GitHub-published releases.
+    const otaRow = await db
+      .selectFrom('offline_releases')
+      .select(['id'])
+      .where('version', '=', '2.0.1')
+      .executeTakeFirstOrThrow();
+
+    // 6a. Refuses a DIFFERENT passcode silently so Oracle cannot diverge from GitHub's manifest hash.
+    try {
+      await service.setReleasePasscode(auth, Number(otaRow.id), 'ZS-201-DIFF-CODE-MISM-ATCH');
+      assert.fail('must refuse silent mismatching passcode edit on GitHub-published release');
+    } catch (e: any) {
+      assert.match(e.message, /GitHub|تطابق/);
+    }
+
+    // 6b. Accepts the ORIGINAL matching passcode and keeps the exact published hash/salt intact.
+    const matchedRes = await service.setReleasePasscode(auth, Number(otaRow.id), otaCode);
+    assert.equal(matchedRes.ok, true);
+    assert.equal((matchedRes as any).matchedPublishedHash, true);
+    assert.equal(matchedRes.passcodeHash, otaHash.passcodeHash);
+    assert.equal(matchedRes.passcodeSalt, otaHash.passcodeSalt);
+
+    // 7. Legacy plaintext stored row continues verifying cleanly (prospective compatibility).
     const storedCode = 'ZS-UPD-9999-AAAA-BBBB';
     await db
       .insertInto('offline_releases')
@@ -131,56 +300,104 @@ async function main() {
         sha256: 'a'.repeat(64),
         is_active: false,
         passcode: storedCode,
+        passcode_hash: null,
+        passcode_salt: null,
+        passcode_algo: null,
         requires_passcode: true,
         promoted_by: null,
         promoted_at: new Date().toISOString(),
         created_at: new Date().toISOString(),
       } as any)
       .execute();
-    try {
-      await service.simulateUpdate({ targetVersion: '9.9.9', passcode: 'ZS-UPD-9999-CCCC-DDDD' });
-      assert.fail('wrong passcode must be rejected');
-    } catch (e: any) {
-      assert.ok(!e.message.includes('ZS-UPD-'), `error must not echo a passcode, got: ${e.message}`);
-      assert.ok(!e.message.includes(storedCode), 'error must not echo the expected passcode');
-    }
-
-    // 5. Positive control: a stored (provisioned) code still verifies, and
-    // the response carries no code back.
-    const ok = await service.simulateUpdate({ targetVersion: '9.9.9', passcode: storedCode });
-    assert.equal(ok.ok, true);
-    assert.equal(ok.passcodeVerified, true);
-    assert.ok(!('generatedPasscode' in ok), 'simulate response must not return the passcode');
-    const byVersion = await service.getReleasePasscodeByVersion(auth, '9.9.9');
-    assert.equal(byVersion.passcode, storedCode);
-
-    // 5b. The stored code also unlocks the local apply path.
-    const applied = await service.applyLocalUpdate({
+    const okLegacy = await service.simulateUpdate({ targetVersion: '9.9.9', passcode: storedCode });
+    assert.equal(okLegacy.ok, true);
+    assert.equal(okLegacy.passcodeVerified, true);
+    assert.ok(!('generatedPasscode' in okLegacy));
+    const appliedLegacy = await service.applyLocalUpdate({
       version: '9.9.9',
       patchUrl: 'https://github.com/8489mx/zsupdates/releases/download/v9.9.9/Z-ERP-Patch-v9.9.9.zip',
       changelog: '',
       passcode: storedCode,
     });
-    assert.equal(applied.ok, true);
-    assert.equal(applied.version, '9.9.9');
+    assert.equal(appliedLegacy.ok, true);
 
-    // 6. An admin can provision a code for a release that has none, and the
-    // provisioned code then verifies.
-    const row = await db
+    // 8. Admin provisioning on a local/draft row computes & stores scrypt-v1 hash alongside passcode.
+    const draftRow = await db
       .selectFrom('offline_releases')
       .select(['id'])
       .where('version', '=', '1.1.15')
       .executeTakeFirstOrThrow();
-    const provisioned = await (service as any).setReleasePasscode(auth, Number(row.id), 'ZS-UPD-1115-QQQQ-WWWW');
+    const provisioned = await service.setReleasePasscode(auth, Number(draftRow.id), 'ZS-1115-ABCD-EFGH-JKLM-NPQR');
     assert.equal(provisioned.ok, true);
-    assert.equal(provisioned.version, '1.1.15');
-    const after = await service.simulateUpdate({ targetVersion: '1.1.15', passcode: 'ZS-UPD-1115-QQQQ-WWWW' });
+    assert.match(provisioned.passcodeHash || '', /^[a-f0-9]{64}$/);
+    const after = await service.simulateUpdate({ targetVersion: '1.1.15', passcode: 'ZS-1115-ABCD-EFGH-JKLM-NPQR' });
     assert.equal(after.ok, true);
     assert.equal(after.passcodeVerified, true);
+
+    // 9. publish-ota-update.cjs syncReleaseToSaasAdmin pushes release + passcode + hash to Oracle SaaS API.
+    const receivedRequests: Array<{ method: string; url: string; body: Record<string, unknown> | null }> = [];
+    const stubServer = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        let body: Record<string, unknown> | null = null;
+        try {
+          body = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+        } catch {}
+        receivedRequests.push({ method: req.method || 'GET', url: req.url || '', body });
+        if (req.method === 'GET' && req.url === '/api/admin/offline-releases') {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify([]));
+          return;
+        }
+        if (req.method === 'POST' && req.url === '/api/admin/offline-releases') {
+          res.writeHead(201, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, release: { id: 77 } }));
+          return;
+        }
+        res.writeHead(404);
+        res.end();
+      });
+    });
+    await new Promise<void>((resolve) => stubServer.listen(0, '127.0.0.1', resolve));
+    const addr = stubServer.address();
+    assert.ok(addr && typeof addr === 'object');
+    try {
+      const syncRes = await publishScript.syncReleaseToSaasAdmin(
+        {
+          version: '2.0.5',
+          changelog: 'Synced release',
+          patchUrl: 'https://github.com/8489mx/zsupdates/releases/download/v2.0.5/Z-ERP-Patch-v2.0.5.zip',
+          sha256: 'f'.repeat(64),
+          requiresPasscode: true,
+          passcode: scriptCode,
+          passcodeHash: scriptHashBundle.passcodeHash,
+          passcodeSalt: scriptHashBundle.passcodeSalt,
+          passcodeAlgo: scriptHashBundle.passcodeAlgo,
+        },
+        {
+          ZS_SAAS_ADMIN_URL: `http://127.0.0.1:${addr.port}`,
+          ZS_SAAS_ADMIN_TOKEN: 'test-session-token',
+        },
+      );
+      assert.equal(syncRes.synced, true);
+      assert.equal(syncRes.created, true);
+      assert.equal(syncRes.releaseId, 77);
+      const postReq = receivedRequests.find((r) => r.method === 'POST' && r.url === '/api/admin/offline-releases');
+      assert.ok(postReq && postReq.body);
+      assert.equal(postReq.body.passcode, scriptCode);
+      assert.equal(postReq.body.passcodeHash, scriptHashBundle.passcodeHash);
+      assert.equal(postReq.body.passcodeSalt, scriptHashBundle.passcodeSalt);
+      assert.equal(postReq.body.passcodeAlgo, PASSCODE_ALGO_SCRYPT_V1);
+    } finally {
+      await new Promise<void>((resolve) => stubServer.close(() => resolve()));
+    }
 
     process.stdout.write('offline-releases-passcode.spec: ok\n');
   } finally {
     (process as any).exit = exitOrig;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
     await db.destroy();
   }
 }

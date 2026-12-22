@@ -41,7 +41,7 @@
  *   converts to boolean true (pinned in the spec, not fixed).
  */
 
-import { IsArray, IsBoolean, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Matches } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Matches } from 'class-validator';
 
 export class DailyDigestConfigDto {
   @IsOptional()
@@ -113,6 +113,25 @@ export class SetReleasePasscodeDto {
   @IsString()
   @IsNotEmpty()
   passcode!: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-f0-9]{64}$/i)
+  passcodeHash?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-f0-9]{16,128}$/i)
+  passcodeSalt?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['scrypt-v1'])
+  passcodeAlgo?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  confirmPublishedMismatch?: boolean;
 }
 
 export class CreateOfflineReleaseDto {
@@ -135,6 +154,21 @@ export class CreateOfflineReleaseDto {
   @IsOptional()
   @IsString()
   passcode?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-f0-9]{64}$/i)
+  passcodeHash?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-f0-9]{16,128}$/i)
+  passcodeSalt?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['scrypt-v1'])
+  passcodeAlgo?: string;
 
   @IsOptional()
   @IsBoolean()

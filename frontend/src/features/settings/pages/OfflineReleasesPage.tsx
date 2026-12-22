@@ -5,32 +5,53 @@ import { settingsApi, type OfflineRelease } from '@/features/settings/api/settin
 import { FormSection } from '@/shared/components/form-section';
 import { Field } from '@/shared/ui/field';
 import { Button } from '@/shared/ui/button';
-import { CheckCircleIcon } from '@/shared/components/icons/AppIcons';
+import { toast } from '@/shared/components/system-alert';
+import { CheckCircleIcon, LockIcon, RefreshCwIcon, ShieldCheckIcon } from '@/shared/components/icons/AppIcons';
+import {
+  OfflineReleasePasscodeDialog,
+  generateStrongClientPasscode,
+} from '@/features/settings/components/OfflineReleasePasscodeDialog';
+import { OfflineReleasesTable } from '@/features/settings/components/OfflineReleasesTable';
 
 function formatDate(dateStr: string | null) {
   if (!dateStr) return '—';
   try {
     return new Intl.DateTimeFormat('ar-EG', {
-      year: 'numeric', month: 'short', day: 'numeric',
-      hour: '2-digit', minute: '2-digit',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
     }).format(new Date(dateStr));
   } catch {
     return dateStr;
   }
 }
 
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string') {
+    return (err as { message: string }).message || fallback;
+  }
+  return fallback;
+}
+
 export function OfflineReleasesPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
-  // ── Form state ──────────────────────────────────────────────────────────
   const [version, setVersion] = useState('');
   const [changelog, setChangelog] = useState('');
   const [patchUrl, setPatchUrl] = useState('');
   const [sha256, setSha256] = useState('');
+  const [requiresPasscode, setRequiresPasscode] = useState(true);
+  const [passcode, setPasscode] = useState('');
   const [formError, setFormError] = useState('');
 
-  // ── Data ────────────────────────────────────────────────────────────────
+  const [revealedIds, setRevealedIds] = useState<Record<number, boolean>>({});
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [editingPasscodeRelease, setEditingPasscodeRelease] = useState<OfflineRelease | null>(null);
+  const [passcodeDialogError, setPasscodeDialogError] = useState('');
+
   const { data: releases = [], isLoading, isError } = useQuery<OfflineRelease[]>({
     queryKey: ['offline-releases'],
     queryFn: () => settingsApi.offlineReleases.list(),
@@ -46,9 +67,28 @@ export function OfflineReleasesPage() {
       setChangelog('');
       setPatchUrl('');
       setSha256('');
+      setPasscode('');
+      setRequiresPasscode(true);
       setFormError('');
+      toast.success('تم إنشاء الإصدار وحساب بصمة التحقق بنجاح');
     },
-    onError: (err: any) => setFormError(err?.message || 'حدث خطأ عند الإنشاء'),
+    onError: (err: unknown) => setFormError(getErrorMessage(err, 'حدث خطأ عند الإنشاء')),
+  });
+
+  const setPasscodeMutation = useMutation({
+    mutationFn: ({ id, code }: { id: number; code: string }) =>
+      settingsApi.offlineReleases.setPasscode(id, { passcode: code }),
+    onSuccess: (res) => {
+      invalidate();
+      setEditingPasscodeRelease(null);
+      setPasscodeDialogError('');
+      toast.success(
+        res.matchedPublishedHash
+          ? `تم التحقق من تطابق الكود مع بصمة GitHub وحفظه للإصدار v${res.version}`
+          : `تم حفظ كود التفعيل وتحديث بصمة scrypt-v1 للإصدار v${res.version}`,
+      );
+    },
+    onError: (err: unknown) => setPasscodeDialogError(getErrorMessage(err, 'تعذر حفظ كود التفعيل')),
   });
 
   const promoteMutation = useMutation({
@@ -69,57 +109,81 @@ export function OfflineReleasesPage() {
     if (!patchUrl.trim()) return setFormError('رابط ملف التحديث مطلوب');
     if (!/^[a-f0-9]{64}$/i.test(sha256.trim())) return setFormError('بصمة SHA-256 مطلوبة (64 حرفاً)');
     setFormError('');
-    createMutation.mutate({ version: version.trim(), changelog: changelog.trim(), patchUrl: patchUrl.trim(), sha256: sha256.trim() });
+    createMutation.mutate({
+      version: version.trim(),
+      changelog: changelog.trim(),
+      patchUrl: patchUrl.trim(),
+      sha256: sha256.trim(),
+      requiresPasscode,
+      ...(requiresPasscode && passcode.trim() ? { passcode: passcode.trim() } : {}),
+    });
+  }
+
+  function handleCopyPasscode(release: OfflineRelease) {
+    if (!release.passcode) return;
+    navigator.clipboard?.writeText(release.passcode).catch(() => {});
+    setCopiedId(release.id);
+    toast.success(`تم نسخ كود التفعيل للإصدار v${release.version}`);
+    window.setTimeout(() => setCopiedId((prev) => (prev === release.id ? null : prev)), 2000);
   }
 
   return (
-    <main className="document-prototype-column" dir="rtl">
+    <main className="document-prototype-column" dir="rtl" style={{ maxWidth: '1280px' }}>
       <div className="page-header">
         <div>
-          <h1 className="page-title">{t('settings.offline_releases_page.s0', "إصدارات التحديث الأوفلاين")}</h1>
+          <h1 className="page-title">{t('settings.offline_releases_page.s0', 'إصدارات التحديث الأوفلاين')}</h1>
           <p className="page-description">
-            {t('settings.offline_releases_page.s1', "أنشئ إصدارات جديدة واعتمد النسخة المستقرة التي ستصل إشعاراتها لعملاء النسخة الأوفلاين (Portable).")}
+            {t(
+              'settings.offline_releases_page.s1',
+              'إدارة إصدارات نسخ سطح المكتب (Electron/Portable) وأكواد التفعيل المشفرة (scrypt-v1) واعتماد النسخة المستقرة.',
+            )}
           </p>
         </div>
       </div>
 
-      {/* ── Active release banner ─────────────────────────────────────── */}
       {activeRelease && (
-        <div className="success-box" style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div className="success-box" style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <CheckCircleIcon size={16} color="#16a34a" />
-          <strong>{t('settings.offline_releases_page.s2', "النسخة المعتمدة حالياً للعملاء:")}</strong>{' '}
-          <span style={{ fontFamily: 'monospace', fontSize: 15 }}>v{activeRelease.version}</span>
+          <strong>{t('settings.offline_releases_page.s2', 'النسخة المعتمدة حالياً للعملاء:')}</strong>{' '}
+          <span style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: 700 }}>v{activeRelease.version}</span>
           {activeRelease.promotedBy && (
-            <span className="muted"> {t('settings.offline_releases_page.s3', "— اعتمدها")} {activeRelease.promotedBy} {t('settings.offline_releases_page.s4', "في")} {formatDate(activeRelease.promotedAt)}</span>
+            <span className="muted">
+              {t('settings.offline_releases_page.s3', '— اعتمدها')} {activeRelease.promotedBy}{' '}
+              {t('settings.offline_releases_page.s4', 'في')} {formatDate(activeRelease.promotedAt)}
+            </span>
           )}
         </div>
       )}
 
-      {/* ── Create new release ──────────────────────────────────────────── */}
       <FormSection
-        title={t('settings.offline_releases_page.s5', "إنشاء إصدار جديد")}
-        description={t('settings.offline_releases_page.s6', "أدخل رقم الإصدار ورابط ملف التحديث (patch.zip). الإصدار يُحفظ كـ Draft حتى تعتمده.")}
+        title={t('settings.offline_releases_page.s5', 'إنشاء إصدار جديد')}
+        description={t(
+          'settings.offline_releases_page.s6',
+          'أدخل رقم الإصدار ورابط التحديث وبصمة SHA-256 وسياسة التفعيل. يُحفظ الإصدار كمسودة حتى تعتمده.',
+        )}
       >
         <form onSubmit={handleCreate} className="form-grid">
-          <Field label={t('settings.offline_releases_page.s7', "رقم الإصدار")}>
+          <Field label={t('settings.offline_releases_page.s7', 'رقم الإصدار')}>
             <input
               value={version}
               onChange={(e) => setVersion(e.target.value)}
-              placeholder="1.5.0"
+              placeholder="1.1.43"
               disabled={createMutation.isPending}
               style={{ fontFamily: 'monospace' }}
             />
-            <small className="muted">{t('settings.offline_releases_page.s8', "مثال: 1.5.0")}</small>
+            <small className="muted">{t('settings.offline_releases_page.s8', 'مثال: 1.1.43')}</small>
           </Field>
-          <Field label={t('settings.offline_releases_page.s9', "رابط ملف التحديث (patch_url)")}>
+          <Field label={t('settings.offline_releases_page.s9', 'رابط ملف التحديث (patch_url)')}>
             <input
               value={patchUrl}
               onChange={(e) => setPatchUrl(e.target.value)}
-              placeholder="https://example.com/updates/patch-1.5.0.zip"
+              placeholder="https://github.com/8489mx/zsupdates/releases/download/v1.1.43/Z-ERP-Patch-v1.1.43.zip"
               disabled={createMutation.isPending}
               dir="ltr"
             />
-            <small className="muted">{t('settings.offline_releases_page.s10', "رابط مباشر لتحميل ملف zip يحتوي backend/dist و frontend/dist")}</small>
+            <small className="muted">
+              {t('settings.offline_releases_page.s10', 'رابط مباشر على قناة التحديث المعتمدة (8489mx/zsupdates)')}
+            </small>
           </Field>
           <Field label="SHA-256">
             <input
@@ -131,130 +195,155 @@ export function OfflineReleasesPage() {
               style={{ fontFamily: 'monospace' }}
             />
           </Field>
-          <Field label={t('settings.offline_releases_page.s11', "ملاحظات الإصدار (Changelog)")}>
+          <Field label="سياسة كود التفعيل">
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setRequiresPasscode(true)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '7px 12px',
+                  borderRadius: '8px',
+                  border: `1px solid ${requiresPasscode ? '#170e5e' : '#cbd5e1'}`,
+                  background: requiresPasscode ? '#eef2ff' : '#ffffff',
+                  color: requiresPasscode ? '#170e5e' : '#475569',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <LockIcon size={13} />
+                <span>يتطلب كود تفعيل</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRequiresPasscode(false)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '7px 12px',
+                  borderRadius: '8px',
+                  border: `1px solid ${!requiresPasscode ? '#059669' : '#cbd5e1'}`,
+                  background: !requiresPasscode ? '#ecfdf5' : '#ffffff',
+                  color: !requiresPasscode ? '#065f46' : '#475569',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <ShieldCheckIcon size={13} />
+                <span>تحديث مجاني بدون كود</span>
+              </button>
+            </div>
+            <small className="muted">
+              استخدم «بدون كود» للإصلاحات العاجلة (Hotfixes) التي تُطبّق تلقائياً دون مطالبة العميل بكود.
+            </small>
+          </Field>
+
+          {requiresPasscode && (
+            <Field label="كود التفعيل (Passcode — اختياري عند الإنشاء)">
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value)}
+                  placeholder="ZS-1143-XXXX-XXXX-XXXX-XXXX"
+                  disabled={createMutation.isPending}
+                  dir="ltr"
+                  style={{ fontFamily: 'monospace', flex: 1 }}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={createMutation.isPending}
+                  onClick={() => setPasscode(generateStrongClientPasscode(version || '1.1.43'))}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                    <RefreshCwIcon size={13} />
+                    <span>توليد</span>
+                  </span>
+                </Button>
+              </div>
+              <small className="muted">يتم حساب بصمة scrypt-v1 وملح عشوائي تلقائياً عند الحفظ.</small>
+            </Field>
+          )}
+
+          <Field label={t('settings.offline_releases_page.s11', 'ملاحظات الإصدار (Changelog)')}>
             <textarea
-              rows={4}
+              rows={3}
               value={changelog}
               onChange={(e) => setChangelog(e.target.value)}
-              placeholder={t('settings.offline_releases_page.s12', "- إصلاح مشكلة عرض المخزن\n- تحسين سرعة صفحة الأصناف")}
+              placeholder={t('settings.offline_releases_page.s12', '- إصلاح مشكلة عرض المخزن\n- تحسين سرعة صفحة الأصناف')}
               disabled={createMutation.isPending}
             />
-            <small className="muted">{t('settings.offline_releases_page.s13', "اختياري — ما الذي تغيّر في هذا الإصدار؟")}</small>
           </Field>
-          {formError && <div className="warning-box" style={{ gridColumn: '1 / -1' }}>{formError}</div>}
-          {createMutation.isSuccess && (
-            <div className="success-box" style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <CheckCircleIcon size={16} color="#16a34a" />
-              <span>{t('settings.offline_releases_page.s14', "تم إنشاء الإصدار بنجاح")}</span>
+
+          {formError && (
+            <div className="warning-box" style={{ gridColumn: '1 / -1' }}>
+              {formError}
             </div>
           )}
+
           <div className="actions" style={{ gridColumn: '1 / -1' }}>
             <Button type="submit" variant="primary" disabled={createMutation.isPending}>
-              {createMutation.isPending ? t('settings.offline_releases_page.s15', "جاري الحفظ...") : t('settings.offline_releases_page.s16', "+ إنشاء إصدار")}
+              {createMutation.isPending
+                ? t('settings.offline_releases_page.s15', 'جاري الحفظ...')
+                : t('settings.offline_releases_page.s16', '+ إنشاء إصدار')}
             </Button>
           </div>
         </form>
       </FormSection>
 
-      {/* ── Releases list ───────────────────────────────────────────────── */}
       <FormSection
-        title={t('settings.offline_releases_page.s17', "سجل الإصدارات")}
-        description={t('settings.offline_releases_page.s18', "جميع الإصدارات المنشأة. الإصدار المفعّل هو الذي يراه عملاء الأوفلاين.")}
+        title={t('settings.offline_releases_page.s17', 'سجل الإصدارات وأكواد التفعيل')}
+        description={t(
+          'settings.offline_releases_page.s18',
+          'مرجعك المركزي لكل الإصدارات وأكوادها. الكود مخفي افتراضياً ويمكن إظهاره أو نسخه بضغطة واحدة.',
+        )}
       >
-        {isLoading && <div className="muted">{t('settings.offline_releases_page.s19', "جاري التحميل...")}</div>}
-        {isError && <div className="warning-box">{t('settings.offline_releases_page.s20', "تعذر تحميل الإصدارات")}</div>}
+        {isLoading && <div className="muted">{t('settings.offline_releases_page.s19', 'جاري التحميل...')}</div>}
+        {isError && <div className="warning-box">{t('settings.offline_releases_page.s20', 'تعذر تحميل الإصدارات')}</div>}
         {!isLoading && !isError && releases.length === 0 && (
-          <div className="muted small">{t('settings.offline_releases_page.s21', "لا توجد إصدارات بعد — أنشئ إصدارًا من الأعلى.")}</div>
+          <div className="muted small">
+            {t('settings.offline_releases_page.s21', 'لا توجد إصدارات بعد — أنشئ إصدارًا من الأعلى.')}
+          </div>
         )}
         {releases.length > 0 && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t('settings.offline_releases_page.s22', "الإصدار")}</th>
-                  <th>{t('settings.offline_releases_page.s23', "الحالة")}</th>
-                  <th>{t('settings.offline_releases_page.s24', "ملاحظات الإصدار")}</th>
-                  <th>{t('settings.offline_releases_page.s25', "رابط الملف")}</th>
-                  <th>{t('settings.offline_releases_page.s26', "تاريخ الإنشاء")}</th>
-                  <th>{t('settings.offline_releases_page.s27', "اعتُمد بواسطة")}</th>
-                  <th>{t('settings.offline_releases_page.s28', "إجراء")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {releases.map((release) => (
-                  <tr key={release.id} className={release.isActive ? 'table-row-selected' : undefined}>
-                    <td>
-                      <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>v{release.version}</span>
-                    </td>
-                    <td>
-                      {release.isActive ? (
-                        <span className="status-badge status-posted" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                          <CheckCircleIcon size={12} color="#16a34a" /> {t('settings.offline_releases_page.s29', "مفعّل")}
-                        </span>
-                      ) : (
-                        <span className="status-badge status-draft">Draft</span>
-                      )}
-                    </td>
-                    <td>
-                      <span className="muted small" style={{ whiteSpace: 'pre-wrap', maxWidth: 200, display: 'block' }}>
-                        {release.changelog || '—'}
-                      </span>
-                    </td>
-                    <td>
-                      {release.patchUrl ? (
-                        <a href={release.patchUrl} target="_blank" rel="noreferrer" className="muted small" dir="ltr" style={{ wordBreak: 'break-all' }}>
-                          {release.patchUrl.length > 40 ? release.patchUrl.slice(0, 40) + '...' : release.patchUrl}
-                        </a>
-                      ) : '—'}
-                    </td>
-                    <td><span className="muted small">{formatDate(release.createdAt)}</span></td>
-                    <td>
-                      <span className="muted small">
-                        {release.promotedBy ? `${release.promotedBy}` : '—'}
-                        {release.promotedAt ? <><br />{formatDate(release.promotedAt)}</> : null}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="actions" style={{ gap: 6 }}>
-                        {!release.isActive && (
-                           <Button
-                            variant="primary"
-                            type="button"
-                            disabled={promoteMutation.isPending}
-                            onClick={() => promoteMutation.mutate(release.id)}
-                          >
-                            {t('settings.offline_releases_page.s30', "اعتماد كنسخة مستقرة")}
-                          </Button>
-                        )}
-                        {release.isActive && (
-                          <Button
-                            variant="secondary"
-                            type="button"
-                            disabled={deactivateMutation.isPending}
-                            onClick={() => deactivateMutation.mutate(release.id)}
-                          >
-                            {t('settings.offline_releases_page.s31', "إلغاء التفعيل")}
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {(promoteMutation.isSuccess || deactivateMutation.isSuccess) && (
-          <div className="success-box" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <CheckCircleIcon size={16} color="#16a34a" />
-            <span>{promoteMutation.data?.message || deactivateMutation.data?.message}</span>
-          </div>
-        )}
-        {(promoteMutation.isError || deactivateMutation.isError) && (
-          <div className="warning-box" style={{ marginTop: 12 }}>{t('settings.offline_releases_page.s32', "حدث خطأ — حاول مرة أخرى")}</div>
+          <OfflineReleasesTable
+            releases={releases}
+            revealedIds={revealedIds}
+            copiedId={copiedId}
+            isPromoting={promoteMutation.isPending}
+            isDeactivating={deactivateMutation.isPending}
+            formatDate={formatDate}
+            onToggleReveal={(id) => setRevealedIds((prev) => ({ ...prev, [id]: !prev[id] }))}
+            onCopyPasscode={handleCopyPasscode}
+            onEditPasscode={(release) => {
+              setPasscodeDialogError('');
+              setEditingPasscodeRelease(release);
+            }}
+            onPromote={(id) => promoteMutation.mutate(id)}
+            onDeactivate={(id) => deactivateMutation.mutate(id)}
+          />
         )}
       </FormSection>
+
+      <OfflineReleasePasscodeDialog
+        release={editingPasscodeRelease}
+        isSaving={setPasscodeMutation.isPending}
+        errorMessage={passcodeDialogError}
+        onClose={() => {
+          setEditingPasscodeRelease(null);
+          setPasscodeDialogError('');
+        }}
+        onSubmit={(code) => {
+          if (!editingPasscodeRelease) return;
+          setPasscodeDialogError('');
+          setPasscodeMutation.mutate({ id: editingPasscodeRelease.id, code });
+        }}
+      />
     </main>
   );
 }

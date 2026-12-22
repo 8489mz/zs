@@ -7,7 +7,7 @@ import { spawn } from 'child_process';
 import AdmZip from 'adm-zip';
 import { isDesktopRuntimeMode } from '../../../../config/app-mode';
 import { getPortableRoot } from './offline-releases-portable-root';
-import { assertTrustedOfflineUpdatePackage, expectedPasscodeOrFail } from './offline-releases-passcode';
+import { assertTrustedOfflineUpdatePackage, verifyReleasePasscode } from './offline-releases-passcode';
 import { normalizeReleaseSha256, offlineUpdateRepo } from './offline-releases-channel';
 import { resolveActualBackendPort } from './offline-releases-apply';
 import {
@@ -137,6 +137,9 @@ export class OfflineReleasesZipVersion {
           changelog?: string;
           requiresPasscode?: boolean;
           passcode?: string;
+          passcodeHash?: string;
+          passcodeSalt?: string;
+          passcodeAlgo?: string;
           files?: Array<{ path: string; sha256: string }>;
           expectedFolders?: string[];
         };
@@ -148,14 +151,27 @@ export class OfflineReleasesZipVersion {
         version = manifest.version.trim();
         manifestChangelog = String(manifest.changelog || '').trim();
 
-        // Passcode validation for ZIP package (if required by manifest).
-        // The expected value is only the code carried inside this pinned
-        // package — with no code in the manifest, the gate fails closed.
-        if (manifest.requiresPasscode === true || manifest.passcode) {
-          const expected = expectedPasscodeOrFail(manifest.passcode ?? null, version);
-          const normalizedProvided = (passcode || '').replace(/[\s-]+/g, '').toUpperCase();
-          const normalizedExpected = expected.replace(/[\s-]+/g, '').toUpperCase();
-          if (normalizedProvided !== normalizedExpected) {
+        // Passcode validation for ZIP package (supports scrypt-v1 hash or legacy plaintext;
+        // respects requiresPasscode: false for free/urgent hotfix packages).
+        if (
+          manifest.requiresPasscode !== false &&
+          (manifest.requiresPasscode === true || manifest.passcodeHash || manifest.passcode)
+        ) {
+          let verified = false;
+          try {
+            const res = verifyReleasePasscode(passcode, {
+              passcode: manifest.passcode ?? null,
+              passcodeHash: manifest.passcodeHash ?? null,
+              passcodeSalt: manifest.passcodeSalt ?? null,
+              passcodeAlgo: manifest.passcodeAlgo ?? null,
+              requiresPasscode: manifest.requiresPasscode ?? true,
+            });
+            verified = res.ok;
+          } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : 'لم يتم تخصيص كود تفعيل لهذا الإصدار بعد.';
+            throw failZip('checking', 'UPDATE_PASSCODE_INVALID', msg, msg);
+          }
+          if (!verified) {
             throw failZip(
               'checking',
               'UPDATE_PASSCODE_INVALID',

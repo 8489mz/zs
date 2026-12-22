@@ -455,8 +455,20 @@ export const settingsApi = {
   // ─── Offline Releases ────────────────────────────────────────────────────
   offlineReleases: {
     list: () => http<OfflineRelease[]>('/api/admin/offline-releases'),
-    create: (body: { version: string; changelog: string; patchUrl: string; sha256: string }) =>
+    create: (body: {
+      version: string;
+      changelog: string;
+      patchUrl: string;
+      sha256: string;
+      passcode?: string;
+      requiresPasscode?: boolean;
+    }) =>
       http<{ ok: boolean }>('/api/admin/offline-releases', { method: 'POST', body: JSON.stringify(body) }),
+    setPasscode: (id: number, body: { passcode: string; confirmPublishedMismatch?: boolean }) =>
+      http<{ ok: boolean; version: string; passcode: string; matchedPublishedHash?: boolean }>(
+        `/api/admin/offline-releases/${id}/passcode`,
+        { method: 'POST', body: JSON.stringify(body) },
+      ),
     promote: (id: number) =>
       http<{ ok: boolean; message: string }>(`/api/admin/offline-releases/${id}/promote`, { method: 'POST' }),
     deactivate: (id: number) =>
@@ -473,6 +485,12 @@ export interface OfflineRelease {
   patchUrl: string;
   sha256: string | null;
   isActive: boolean;
+  passcode: string | null;
+  passcodeHash: string | null;
+  passcodeSalt: string | null;
+  passcodeAlgo: string | null;
+  hasPublishedHash: boolean;
+  requiresPasscode: boolean;
   promotedBy: string | null;
   promotedAt: string | null;
   createdAt: string;

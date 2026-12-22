@@ -5,7 +5,12 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import type { Database } from '../../../database/database.types';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 export {
+  PASSCODE_ALGO_SCRYPT_V1,
+  PASSCODE_BASE32_ALPHABET,
   generateReleasePasscode,
+  hashReleasePasscode,
+  normalizeReleasePasscodeInput,
+  verifyReleasePasscode,
   assertTrustedOfflineUpdatePackage,
 } from './offline-releases/offline-releases-passcode';
 export {
@@ -57,7 +62,12 @@ export class OfflineReleasesService implements OnModuleInit {
     changelog: string;
     patchUrl: string;
     sha256: string;
+    sizeBytes?: number;
+    requiresPasscode?: boolean;
     passcode?: string;
+    passcodeHash?: string | null;
+    passcodeSalt?: string | null;
+    passcodeAlgo?: string | null;
   } | null> {
     return this.s2.fetchGitHubLatestRelease();
   }
@@ -79,8 +89,20 @@ export class OfflineReleasesService implements OnModuleInit {
   async getReleasePasscode(_auth: AuthContext, id: number) {
     return this.s5.getReleasePasscode(_auth, id);
   }
-  async setReleasePasscode(_auth: AuthContext, id: number, passcode: string) {
-    return this.s5.setReleasePasscode(_auth, id, passcode);
+  async setReleasePasscode(
+    _auth: AuthContext,
+    id: number,
+    passcodeOrOptions:
+      | string
+      | {
+          passcode: string;
+          passcodeHash?: string;
+          passcodeSalt?: string;
+          passcodeAlgo?: string;
+          confirmPublishedMismatch?: boolean;
+        },
+  ) {
+    return this.s5.setReleasePasscode(_auth, id, passcodeOrOptions);
   }
   async getReleasePasscodeByVersion(_auth: AuthContext, version: string) {
     return this.s5.getReleasePasscodeByVersion(_auth, version);
@@ -93,6 +115,9 @@ export class OfflineReleasesService implements OnModuleInit {
       patchUrl: string;
       sha256?: string;
       passcode?: string;
+      passcodeHash?: string;
+      passcodeSalt?: string;
+      passcodeAlgo?: string;
       requiresPasscode?: boolean;
     },
   ) {

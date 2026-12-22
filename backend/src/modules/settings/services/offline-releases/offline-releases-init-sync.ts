@@ -4,6 +4,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { compareSemver } from './offline-releases-semver';
 import { isApprovedPatchUrl, isValidReleaseSha256, normalizeReleaseSha256 } from './offline-releases-channel';
+import {
+  PASSCODE_ALGO_SCRYPT_V1,
+  isSupportedPasscodeAlgo,
+  isValidPasscodeHash,
+  isValidPasscodeSalt,
+} from './offline-releases-passcode';
 
 export class OfflineReleasesInitSync {
   constructor(private readonly db: Kysely<Database>) {}
@@ -37,6 +43,9 @@ export class OfflineReleasesInitSync {
       version: string;
       changelog: string;
       passcode?: string;
+      passcodeHash?: string;
+      passcodeSalt?: string;
+      passcodeAlgo?: string;
       requiresPasscode?: boolean;
       generatedAt?: string;
       patchUrl?: string;
@@ -86,6 +95,14 @@ export class OfflineReleasesInitSync {
       // must never be invented here — a missing code stays null until an
       // admin provisions it, and a stored code is never overwritten with null.
       const passcode = m.passcode ?? null;
+      const hasValidHash =
+        isValidPasscodeHash(m.passcodeHash) &&
+        isValidPasscodeSalt(m.passcodeSalt) &&
+        isSupportedPasscodeAlgo(m.passcodeAlgo || PASSCODE_ALGO_SCRYPT_V1);
+      const passcodeHash = hasValidHash ? m.passcodeHash!.trim().toLowerCase() : null;
+      const passcodeSalt = hasValidHash ? m.passcodeSalt!.trim().toLowerCase() : null;
+      const passcodeAlgo = hasValidHash ? PASSCODE_ALGO_SCRYPT_V1 : null;
+      const requiresPasscode = m.requiresPasscode ?? true;
       const patchUrl = m.patchUrl || `/downloads/updates/Z-ERP-Patch-v${m.version}.zip`;
       // Legacy manifests without an approved URL + SHA-256 register
       // as history only; they never auto-activate (SA4).
@@ -109,7 +126,14 @@ export class OfflineReleasesInitSync {
             patch_url: patchUrl.trim(),
             sha256: applyable ? normalizedSha : null,
             passcode: passcode,
-            requires_passcode: m.requiresPasscode ?? true,
+            ...(passcodeHash && passcodeSalt
+              ? {
+                  passcode_hash: passcodeHash,
+                  passcode_salt: passcodeSalt,
+                  passcode_algo: passcodeAlgo,
+                }
+              : {}),
+            requires_passcode: requiresPasscode,
             is_active: activate,
             promoted_by: '1',
             promoted_at: m.generatedAt ? new Date(m.generatedAt).toISOString() : new Date().toISOString(),
@@ -121,6 +145,8 @@ export class OfflineReleasesInitSync {
           applyable &&
           (!isValidReleaseSha256(existing.sha256) ||
             !isApprovedPatchUrl(existing.patch_url) ||
+            (passcodeHash && existing.passcode_hash !== passcodeHash) ||
+            existing.requires_passcode !== requiresPasscode ||
             (activate && !existing.is_active));
         if (needsRepair && normalizedSha) {
           if (activate) {
@@ -136,13 +162,23 @@ export class OfflineReleasesInitSync {
             is_active: boolean;
             patch_url: string;
             sha256: string;
+            requires_passcode: boolean;
             passcode?: string | null;
+            passcode_hash?: string | null;
+            passcode_salt?: string | null;
+            passcode_algo?: string | null;
           } = {
             is_active: activate ? true : existing.is_active,
             patch_url: patchUrl.trim(),
             sha256: normalizedSha,
+            requires_passcode: requiresPasscode,
           };
           if (m.passcode) activationValues.passcode = m.passcode;
+          if (passcodeHash && passcodeSalt) {
+            activationValues.passcode_hash = passcodeHash;
+            activationValues.passcode_salt = passcodeSalt;
+            activationValues.passcode_algo = passcodeAlgo;
+          }
           await this.db.updateTable('offline_releases').set(activationValues).where('id', '=', existing.id).execute();
         }
       }

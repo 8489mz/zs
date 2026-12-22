@@ -163,7 +163,7 @@ export class OfflineReleasesAdminController {
    */
   @Post(':id/passcode')
   setReleasePasscode(@Req() req: RequestWithAuth, @Param('id') id: string, @Body() body: SetReleasePasscodeDto) {
-    return this.releasesService.setReleasePasscode(req.authContext!, Number(id), body?.passcode);
+    return this.releasesService.setReleasePasscode(req.authContext!, Number(id), body);
   }
 
   /**

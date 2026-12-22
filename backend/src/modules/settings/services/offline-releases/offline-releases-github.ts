@@ -7,6 +7,13 @@ import {
   offlineUpdateReleaseDownloadUrl,
 } from './offline-releases-channel';
 
+import {
+  PASSCODE_ALGO_SCRYPT_V1,
+  isSupportedPasscodeAlgo,
+  isValidPasscodeHash,
+  isValidPasscodeSalt,
+} from './offline-releases-passcode';
+
 export class OfflineReleasesGitHub {
   constructor() {}
 
@@ -18,7 +25,11 @@ export class OfflineReleasesGitHub {
     patchUrl: string;
     sha256: string;
     sizeBytes?: number;
+    requiresPasscode?: boolean;
     passcode?: string;
+    passcodeHash?: string | null;
+    passcodeSalt?: string | null;
+    passcodeAlgo?: string | null;
   } | null> {
     try {
       // 1. Try raw manifest-latest.json from the update-channel repo
@@ -37,7 +48,11 @@ export class OfflineReleasesGitHub {
             patchUrl?: string;
             sha256?: string;
             sizeBytes?: number;
+            requiresPasscode?: boolean;
             passcode?: string;
+            passcodeHash?: string;
+            passcodeSalt?: string;
+            passcodeAlgo?: string;
           };
           if (manifest?.version && manifest.version !== '0.0.0') {
             const cleanVersion = manifest.version.trim();
@@ -48,6 +63,9 @@ export class OfflineReleasesGitHub {
             // Registry pinning: a manifest without an approved URL
             // and SHA-256 is not an applyable release (SA4).
             if (!isApprovedPatchUrl(patchUrl) || !normalizedSha) return null;
+            const validHash = isValidPasscodeHash(manifest.passcodeHash) && isValidPasscodeSalt(manifest.passcodeSalt);
+            const algoCandidate = manifest.passcodeAlgo || PASSCODE_ALGO_SCRYPT_V1;
+            const safeHash = validHash && isSupportedPasscodeAlgo(algoCandidate);
             return {
               version: cleanVersion,
               changelog: manifest.changelog || 'تحديث شامل للنظام متوفر على GitHub.',
@@ -55,7 +73,11 @@ export class OfflineReleasesGitHub {
               sha256: normalizedSha,
               sizeBytes:
                 typeof manifest.sizeBytes === 'number' && manifest.sizeBytes > 0 ? manifest.sizeBytes : undefined,
+              requiresPasscode: typeof manifest.requiresPasscode === 'boolean' ? manifest.requiresPasscode : true,
               passcode: manifest.passcode,
+              passcodeHash: safeHash ? manifest.passcodeHash!.trim().toLowerCase() : null,
+              passcodeSalt: safeHash ? manifest.passcodeSalt!.trim().toLowerCase() : null,
+              passcodeAlgo: safeHash ? PASSCODE_ALGO_SCRYPT_V1 : null,
             };
           }
         }

@@ -3167,6 +3167,9 @@ export interface OfflineReleaseTable {
   sha256: string | null;
   is_active: boolean;
   passcode: string | null;
+  passcode_hash: string | null;
+  passcode_salt: string | null;
+  passcode_algo: string | null;
   requires_passcode: boolean;
   promoted_by: string | null;
   promoted_at: ColumnType<Date, string | undefined, string | undefined> | null;

@@ -10,20 +10,38 @@ interface CommitCategory {
   other: string[];
 }
 
+const PASSCODE_BASE32_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PASSCODE_ALGO_SCRYPT_V1 = 'scrypt-v1';
+
 /*
- * Per-release random activation passcode (INV-OFFLINE-UPDATE-PASSCODE-RANDOM):
- * the old scheme derived the code deterministically as SHA-256 of a fixed
- * literal + version, so anyone holding the public repo could recompute the
- * code for ANY version. The value is now fresh randomness per call, minted
- * only here at release time and printed once for the seller — it is never
- * written into the published manifest (which is public) and never derived
- * anywhere else. Keep this copy in sync with the service copy in
- * offline-releases.service.ts (same name, same format).
+ * Per-release strong random activation passcode (INV-OFFLINE-UPDATE-PASSCODE-RANDOM):
+ * 16 unbiased Base32 random characters (zero 0/O/1/I) prefixed by `ZS-<ver>-`,
+ * hashed via scrypt-v1 + random salt for public manifests so plaintext never leaks.
  */
 function generateReleasePasscode(version: string): string {
   const clean = version.replace(/[^0-9a-zA-Z]/g, '').toUpperCase();
-  const h = crypto.randomBytes(4).toString('hex').toUpperCase();
-  return `ZS-UPD-${clean || '100'}-${h.substring(0, 4)}-${h.substring(4, 8)}`;
+  const bytes = crypto.randomBytes(16);
+  let chars = '';
+  for (let i = 0; i < 16; i++) {
+    chars += PASSCODE_BASE32_ALPHABET[bytes[i] & 31];
+  }
+  return `ZS-${clean || '100'}-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}-${chars.slice(12, 16)}`;
+}
+
+function hashReleasePasscode(rawPasscode: string): {
+  passcodeHash: string;
+  passcodeSalt: string;
+  passcodeAlgo: string;
+} {
+  const normalized = rawPasscode
+    .trim()
+    .replace(/[\s-]+/g, '')
+    .toUpperCase();
+  const passcodeSalt = crypto.randomBytes(16).toString('hex');
+  const passcodeHash = crypto
+    .scryptSync(normalized, passcodeSalt, 32, { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 })
+    .toString('hex');
+  return { passcodeHash, passcodeSalt, passcodeAlgo: PASSCODE_ALGO_SCRYPT_V1 };
 }
 
 function extractGitChangelog(): { changelogMarkdown: string; commitCount: number } {
@@ -136,7 +154,9 @@ async function main() {
   console.log('===================================================');
 
   const { changelogMarkdown, commitCount } = extractGitChangelog();
-  const passcode = generateReleasePasscode(targetVersion);
+  const requiresPasscode = !args.includes('--no-passcode') && !args.includes('--free');
+  const passcode = requiresPasscode ? generateReleasePasscode(targetVersion) : null;
+  const passcodeHashBundle = passcode ? hashReleasePasscode(passcode) : null;
 
   let sha256: string | undefined;
   let sizeBytes: number | undefined;
@@ -152,7 +172,11 @@ async function main() {
   }
 
   console.log(`\nParsed ${commitCount} recent commits from Git.`);
-  console.log(`\nGenerated Activation Passcode: \x1b[32m${passcode}\x1b[0m`);
+  if (passcode) {
+    console.log(`\nGenerated Activation Passcode: \x1b[32m${passcode}\x1b[0m`);
+  } else {
+    console.log(`\nFree/Hotfix Release: no activation passcode required`);
+  }
   console.log(`\nAuto-Generated Arabic Changelog:\n`);
   console.log(changelogMarkdown);
   console.log('\n===================================================');
@@ -160,11 +184,15 @@ async function main() {
   const manifest: Record<string, unknown> = {
     version: targetVersion,
     generatedAt: new Date().toISOString(),
-    // No passcode here: the manifest is published to the public releases
-    // repo, so a code inside it would be public. The seller provisions the
-    // printed code into the release row (setReleasePasscode) and gives it to
-    // the client out-of-band.
-    requiresPasscode: true,
+    // Never write plaintext passcode into public manifest; publish scrypt-v1 hash + salt only.
+    requiresPasscode,
+    ...(passcodeHashBundle
+      ? {
+          passcodeHash: passcodeHashBundle.passcodeHash,
+          passcodeSalt: passcodeHashBundle.passcodeSalt,
+          passcodeAlgo: passcodeHashBundle.passcodeAlgo,
+        }
+      : {}),
     changelog: changelogMarkdown,
     // Update channel: the public releases-only repo (source of truth:
     // OFFLINE_UPDATE_REPO_DEFAULT in offline-releases.service.ts).
@@ -194,7 +222,12 @@ async function main() {
   const passcodeRecordPath = path.join(outputDir, `passcode-${targetVersion}.txt`);
   fs.writeFileSync(
     passcodeRecordPath,
-    `Activation passcode for v${targetVersion}: ${passcode}\n` +
+    (passcode
+      ? `Activation passcode for v${targetVersion}: ${passcode}\n`
+      : `Activation passcode for v${targetVersion}: NOT REQUIRED (free/hotfix)\n`) +
+      (passcodeHashBundle
+        ? `Passcode Algo: ${passcodeHashBundle.passcodeAlgo}\nPasscode Salt: ${passcodeHashBundle.passcodeSalt}\nPasscode Hash: ${passcodeHashBundle.passcodeHash}\n`
+        : '') +
       (sha256 ? `SHA-256: ${sha256}\nSize (bytes): ${sizeBytes}\n` : '') +
       `Provision it into the release row (admin: set release passcode) and give it to the client out-of-band. Never publish this file.\n`,
     'utf8',
