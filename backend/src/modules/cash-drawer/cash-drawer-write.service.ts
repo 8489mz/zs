@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { AppError } from '../../common/errors/app-error';
 import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, buildCashDrawerShiftDocNo, computeCashDrawerVariance, evaluateShiftOpeningHandover, isCashDrawerOutboundType, isDrawerToDrawerTransferType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType, type ShiftHandoverCandidate } from './helpers/cash-drawer.helper';
-import { prepareShiftCloseSafeSweep } from './helpers/cash-drawer-close-sweep.helper';
-import { executeCashDrawerMovementReversal } from './helpers/cash-drawer-movement-reversal.helper';
+import { prepareShiftCloseSafeSweep } from './helpers/cash-drawer-close-sweep.helper'; import { executeCashDrawerMovementReversal } from './helpers/cash-drawer-movement-reversal.helper';
+import { applyShiftReviewCorrectionIfChanged, assertDrawerCounterpartFingerprint } from './helpers/cash-drawer-prompt5.helper';
 import { executeDrawerToDrawerTransfer } from './helpers/cash-drawer-transfer.helper';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
 import { approveCashierShiftReview, closeCashierShift, insertCashierShift, reopenCashierShiftFromReview, setCashierShiftDocNo, setCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
@@ -485,6 +485,7 @@ export class CashDrawerWriteService {
           || String(prior.note || '') !== expectedNote) {
           throw new AppError('Drawer movement request key was already used with different data', 'DRAWER_IDEMPOTENCY_CONFLICT', 409);
         }
+        if (isCashDrawerTransferType(movementType)) await assertDrawerCounterpartFingerprint(trx, { tenantId: scope.tenantId, movementType, priorTxnId: Number(prior.id), counterpartAccountId: payload.counterpartAccountId });
         return false;
       }
 
@@ -929,7 +930,7 @@ export class CashDrawerWriteService {
       }
 
       const reviewDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
-      const reviewExpectedCash = Number((lockedShift as ShiftRow).expected_cash || 0);
+      const reviewExpectedCash = await this.computeShiftExpectedCashFromShift(lockedShift as ShiftRow, auth, undefined, undefined, trx, reviewDigits);
       const reviewCountedCash = Number((lockedShift as ShiftRow).counted_cash || 0);
       const reviewCashVariance = computeCashDrawerVariance(reviewCountedCash, reviewExpectedCash, reviewDigits);
       if (reviewCashVariance < 0 && Number(lockedShift.closed_by || 0) === auth.userId && Number(lockedShift.opened_by || 0) !== auth.userId && managerNote.length < 10) {
@@ -978,10 +979,11 @@ export class CashDrawerWriteService {
         closeNoteValue = rawCloseNote ? `${rawCloseNote}\n\n${linesToAppend}` : linesToAppend;
       }
 
+      await applyShiftReviewCorrectionIfChanged(trx, { tenantId: scope.tenantId, shiftId, storedExpected: Number((lockedShift as ShiftRow).expected_cash || 0), storedVariance: Number((lockedShift as ShiftRow).variance || 0), expectedCash: reviewExpectedCash, variance: reviewCashVariance, closeNote: closeNoteValue, moneyDigits: reviewDigits });
       await approveCashierShiftReview(trx, { tenantId: scope.tenantId, shiftId, closeNote: closeNoteValue, closedBy: auth.userId, closedAt: reviewNow, updatedAt: reviewNow });
       await this.accountingPosting.postCashierShiftVariance(trx, shiftId, auth);
       if (safeSweep.sweepAmount > 0) {
-        await this.accountingPosting.postCashierShiftSafeSweep(trx, { shiftId, amount: safeSweep.sweepAmount, targetAccountId: payload.safeSweepAccountId ?? null, entryDate: lockedShift.closed_at ? new Date(lockedShift.closed_at) : reviewNow }, auth);
+        await this.accountingPosting.postCashierShiftSafeSweep(trx, { shiftId, amount: safeSweep.sweepAmount, targetAccountId: payload.safeSweepAccountId ?? null, entryDate: reviewNow }, auth);
       }
       // F5: the approval is audited with the figures it approves.
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {

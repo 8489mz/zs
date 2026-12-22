@@ -370,6 +370,7 @@ export class AccountingJournalsWriteService {
         createdBy: userId,
         postedBy: userId,
         cashFlowCategory: dto.cashFlowCategory ?? null,
+        adviserManualJournal: auth.role === 'admin' || auth.role === 'super_admin',
         lines: validatedLines.map((line) => ({
           accountId: line.accountId,
           description: line.description,

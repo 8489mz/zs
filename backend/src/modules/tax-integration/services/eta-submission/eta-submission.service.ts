@@ -51,6 +51,29 @@ export class EtaSubmissionService {
         ? 'https://api.invoicing.eta.gov.eg'
         : 'https://api.preprod.invoicing.eta.gov.eg';
 
+    // INV-PROMPT5-TAX-SUBMISSION-STATE-LOCK: invoice + submission
+    // state are re-checked under a row lock before anything is
+    // sent — an approved (valid), already-submitted or cancelled
+    // invoice is never re-sent to ETA.
+    await this.db.transaction().execute(async (trx) => {
+      for (const id of invoiceIds) {
+        const sale = await trx
+          .selectFrom('sales')
+          .select(['id', 'status', 'cancelled_at', 'eta_status', 'eta_uuid'])
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', Number(id))
+          .forUpdate()
+          .executeTakeFirst();
+        if (!sale) throw new BadRequestException(`الفاتورة رقم ${id} غير موجودة`);
+        if (String(sale.status || '') === 'cancelled' || sale.cancelled_at != null) {
+          throw new BadRequestException(`الفاتورة رقم ${id} ملغية ولا يمكن إرسالها إلى مصلحة الضرائب`);
+        }
+        if (['valid', 'submitted', 'approved'].includes(String(sale.eta_status || '')) || sale.eta_uuid) {
+          throw new BadRequestException(`الفاتورة رقم ${id} مرسلة/معتمدة بالفعل لدى مصلحة الضرائب ولا تُرسل مرة أخرى`);
+        }
+      }
+    });
+
     // Serialize each sale to ETA format
     const documents: any[] = [];
     for (const id of invoiceIds) {
@@ -111,9 +134,11 @@ export class EtaSubmissionService {
           .updateTable('sales')
           .set({
             eta_status: 'submitted',
+            // Never overwrite the original eta_uuid.
             eta_uuid: acc.uuid || null,
             eta_submission_id: submissionId,
           })
+          .where('eta_uuid', 'is', null)
           .where('tenant_id', '=', tenantId)
           .where((eb) =>
             eb.or([eb('doc_no', '=', internalId), eb('id', '=', isNaN(Number(internalId)) ? -1 : Number(internalId))]),
@@ -132,6 +157,9 @@ export class EtaSubmissionService {
             eta_status: 'failed',
             eta_submission_id: submissionId,
           })
+          // A duplicate attempt never flips an approved/submitted
+          // invoice to failed.
+          .where('eta_status', 'not in', ['valid', 'submitted', 'approved'])
           .where('tenant_id', '=', tenantId)
           .where((eb) =>
             eb.or([eb('doc_no', '=', internalId), eb('id', '=', isNaN(Number(internalId)) ? -1 : Number(internalId))]),

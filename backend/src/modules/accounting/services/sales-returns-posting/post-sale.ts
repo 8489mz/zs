@@ -198,6 +198,8 @@ export class PostSaleService {
         'sale_origin',
         'payment_type',
         'collection_status',
+        'status',
+        'cancelled_at',
         sql<string | null>`to_jsonb(sales)->>'received_at'`.as('received_at'),
         sql<string | null>`to_jsonb(sales)->>'van_trip_id'`.as('van_trip_id'),
       ])
@@ -205,6 +207,13 @@ export class PostSaleService {
       .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
       .executeTakeFirstOrThrow();
 
+    // INV-PROMPT5-CANCELLED-DOCUMENT-NEVER-POSTS: a cancelled sale
+    // must never gain a journal on a posting retry (recovery replay
+    // included). An already-posted journal returned above stays;
+    // its reversal is the cancel path's job, never a rewrite.
+    if (String(sale.status || '') === 'cancelled' || sale.cancelled_at != null) {
+      throw new AppError(`Sale ${saleId} is cancelled; posting refused`, 'DOCUMENT_CANCELLED', 409);
+    }
     const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);
     if (!settings) throw new Error(`Accounting settings missing while posting sale ${saleId}`);
 

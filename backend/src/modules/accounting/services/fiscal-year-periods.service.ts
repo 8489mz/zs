@@ -86,7 +86,7 @@ export class FiscalYearPeriodsService {
       await lockAccountingPeriod(trx, tenantId);
       const lockedFy = await trx
         .selectFrom('accounting_fiscal_years')
-        .select(['id', 'status', 'closing_entry_id', 'start_date'])
+        .select(['id', 'status', 'closing_entry_id', 'start_date', 'end_date'])
         .where('id', '=', id)
         .where('tenant_id', '=', tenantId)
         .forUpdate()
@@ -187,14 +187,66 @@ export class FiscalYearPeriodsService {
         .where('id', '=', id)
         .where('tenant_id', '=', tenantId)
         .execute();
-      // Do not alter accounting_settings.lock_date_all. It may contain a manual
-      // administrative lock stricter than fiscal close; release requires a separate
-      // explicit authorized workflow.
+      // INV-PROMPT5-FISCAL-REOPEN-CONSISTENCY: reopening the year
+      // reopens its linked monthly periods (closing the year had
+      // closed them all) and rolls lock_date_all back to the
+      // latest still-closed period/year end. A manual lock stricter
+      // than this year's end is never erased (FP-8 principle).
+      await trx
+        .updateTable('accounting_fiscal_periods')
+        .set({
+          status: 'open',
+          closed_at: null,
+          closed_by: null,
+          previous_lock_date_all: null,
+          closing_notes: sql`CONCAT(COALESCE(closing_notes, ''), ${reopenLog}::text)`,
+          updated_at: sql`NOW()`,
+        })
+        .where('fiscal_year_id', '=', id)
+        .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'closed')
+        .execute();
+
+      const fyEnd = this.formatDate(lockedFy.end_date);
+      const settings = await trx
+        .selectFrom('accounting_settings')
+        .select(['lock_date_all'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', 1)
+        .executeTakeFirst();
+      const currentLock = settings?.lock_date_all ? this.formatDate(settings.lock_date_all) : null;
+      if (!currentLock || currentLock <= fyEnd) {
+        const latestClosedPeriod = await trx
+          .selectFrom('accounting_fiscal_periods')
+          .select(['end_date'])
+          .where('tenant_id', '=', tenantId)
+          .where('status', '=', 'closed')
+          .orderBy('end_date', 'desc')
+          .executeTakeFirst();
+        const latestClosedYear = await trx
+          .selectFrom('accounting_fiscal_years')
+          .select(['end_date'])
+          .where('tenant_id', '=', tenantId)
+          .where('status', '=', 'closed')
+          .orderBy('end_date', 'desc')
+          .executeTakeFirst();
+        const candidates = [
+          latestClosedPeriod ? this.formatDate(latestClosedPeriod.end_date) : null,
+          latestClosedYear ? this.formatDate(latestClosedYear.end_date) : null,
+        ].filter((value): value is string => Boolean(value));
+        const newLock = candidates.length > 0 ? candidates.sort().at(-1)! : null;
+        await trx
+          .updateTable('accounting_settings')
+          .set({ lock_date_all: newLock, updated_at: sql`NOW()` })
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', 1)
+          .execute();
+      }
     });
 
     return {
       success: true,
-      message: `تم إعادة فتح السنة المالية [${fy.name}] دون حذف قيود أو تغيير الأقفال الإدارية؛ يمكن تعديل القفل عبر الإعدادات المخولة.`,
+      message: `تم إعادة فتح السنة المالية [${fy.name}] وفتراتها الشهرية وتحديث تاريخ القفل دون حذف أي قيود.`,
     };
   }
 

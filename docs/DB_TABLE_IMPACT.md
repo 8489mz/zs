@@ -11,10 +11,10 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 41 (21) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 20 | 213 (112) |
+| `sales` | 6 | 32 (20) | 6 | 20 | 215 (112) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
-| `journal_entries` | 1 | 16 (6) | 1 | 16 | 198 (76) |
-| `journal_entry_lines` | 1 | 5 (3) | 1 | 8 | 70 (36) |
+| `journal_entries` | 1 | 16 (6) | 1 | 16 | 199 (77) |
+| `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 71 (37) |
 
 ## `treasury_transactions`
 
@@ -280,10 +280,10 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/storefront` | `backend/src/modules/storefront/services/storefront-table-bill.service.ts` | 1 | select |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-serializer/eta-serializer.service.ts` | 1 | select |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-submission/eta-signature-bridge.service.ts` | 1 | select |
-| `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-submission/eta-submission.service.ts` | 1 | select |
+| `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-submission/eta-submission.service.ts` | 2 | select |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/vat-declaration/vat-declaration.service.ts` | 2 | select, raw-sql |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-phase2.service.ts` | 1 | select |
-| `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-submission.service.ts` | 2 | select |
+| `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-submission.service.ts` | 3 | select |
 | `modules/tenant-subscription` | `backend/src/modules/tenant-subscription/tenant-subscription.service.ts` | 1 | select |
 | `modules/tradein` | `backend/src/modules/tradein/tradein.service.ts` | 1 | select |
 
@@ -437,6 +437,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-van-stock-transfer.slice.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-van-trip-settlement.slice.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/withholding-tax.service.ts` | 1 | select |
+| `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-write.service.ts` | 1 | raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-movement-reversal.helper.ts` | 1 | raw-sql |
 | `modules/contracting` | `backend/src/modules/contracting/services/contracting-posting.service.ts` | 3 | select, join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-rep-financial-ledger/rep-shortage-custody.slice.ts` | 4 | join |
@@ -471,7 +472,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 ## `journal_entry_lines`
 
 - **Business writer modules (1):** `modules/accounting`
-- **Business reader modules (8):** `common/utils`, `modules/accounting`, `modules/contracting`, `modules/delivery-reps`, `modules/import-sales`, `modules/inventory`, `modules/maritime-freight`, `modules/treasury`
+- **Business reader modules (9):** `common/utils`, `modules/accounting`, `modules/cash-drawer`, `modules/contracting`, `modules/delivery-reps`, `modules/import-sales`, `modules/inventory`, `modules/maritime-freight`, `modules/treasury`
 
 ### Business Writers
 
@@ -516,6 +517,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/reverse-sale-journal.ts` | 4 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/sales-return-relief.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/trial-balance.service.ts` | 2 | select |
+| `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-write.service.ts` | 1 | raw-sql |
 | `modules/contracting` | `backend/src/modules/contracting/services/contracting-posting.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-rep-financial-ledger/rep-shortage-custody.slice.ts` | 4 | select |
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-container-deposits.service.ts` | 1 | select |

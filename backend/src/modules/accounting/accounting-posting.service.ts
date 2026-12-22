@@ -295,7 +295,7 @@ export class AccountingPostingService {
       locationId?: number | null;
       createdBy: number | null;
       postedBy?: number | null;
-      cashFlowCategory?: 'operating' | 'investing' | 'financing' | null;
+      cashFlowCategory?: 'operating' | 'investing' | 'financing' | null; adviserManualJournal?: boolean;
       /** Links the new entry as the reversal of a posted original; insertPostedJournal validates and stamps the original. */
       reversalOfEntryId?: number | null;
       /** Narration for the central partner-subledger sync row (entry type / reference / note). Money always comes from the lines. */

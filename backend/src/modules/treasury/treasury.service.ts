@@ -198,6 +198,7 @@ export class TreasuryService {
       branch_id: number | null;
       location_id: number | null;
       cost_center_id: number | null;
+      cash_source?: string | null;
     }): boolean => {
       if (String(row.title || '').trim() !== title) return false;
       if (toMinorUnits(Number(row.amount), digits) !== minorAmount) return false;
@@ -206,6 +207,13 @@ export class TreasuryService {
       if ((row.branch_id == null ? null : Number(row.branch_id)) !== branchId) return false;
       if ((row.location_id == null ? null : Number(row.location_id)) !== locationId) return false;
       if ((row.cost_center_id == null ? null : Number(row.cost_center_id)) !== costCenterId) return false;
+      // INV-PROMPT5-IDEMPOTENCY-FINGERPRINT: the cash source is
+      // payload identity — the same key replayed from the other
+      // drawer/treasury is a conflict, not a silent duplicate.
+      // Legacy rows without a stored source compare as unspecified.
+      const storedSource = String(row.cash_source || '').trim() || null;
+      const requestedSource = String(payload.cashSource || '').trim() || null;
+      if (storedSource !== requestedSource) return false;
       return true;
     };
     const findPrior = async (trx: Kysely<Database>) =>
@@ -218,8 +226,10 @@ export class TreasuryService {
         branch_id: number | null;
         location_id: number | null;
         cost_center_id: number | null;
+        cash_source: string | null;
       }>`
-      SELECT id, title, amount, expense_date, note, branch_id, location_id, cost_center_id
+      SELECT id, title, amount, expense_date, note, branch_id, location_id, cost_center_id,
+             to_jsonb(expenses)->>'cash_source' AS cash_source
       FROM expenses
       WHERE tenant_id = ${scope.tenantId} AND request_key = ${requestKey}
       FOR UPDATE

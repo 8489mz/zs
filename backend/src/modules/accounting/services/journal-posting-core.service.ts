@@ -286,6 +286,8 @@ export class JournalPostingCoreService {
       createdBy: number | null;
       postedBy?: number | null;
       cashFlowCategory?: 'operating' | 'investing' | 'financing' | null;
+      /** Authorized adviser manual journal: exempt from lock_date_non_adviser only (manual source only). */
+      adviserManualJournal?: boolean;
       /** Links the new entry as the reversal of a posted original; insertPostedJournal validates and stamps the original. */
       reversalOfEntryId?: number | null;
       /** Narration for the central partner-subledger sync row (entry type / reference / note). Money always comes from the lines. */
@@ -322,6 +324,7 @@ export class JournalPostingCoreService {
       createdBy: number | null;
       postedBy: number | null;
       cashFlowCategory?: 'operating' | 'investing' | 'financing' | null;
+      adviserManualJournal?: boolean;
       lines: JournalLineDraft[];
       reversalOfEntryId?: number | null;
       partnerSubledger?: PartnerSubledgerMetadata;
@@ -523,7 +526,9 @@ export class JournalPostingCoreService {
     if (isFiscalTransition) {
       await assertTaxPeriodOpen(queryable, params.tenantId, params.entryDate, lines.map((line) => line.accountId));
     } else {
-      await assertAutomatedJournalPeriodOpen(queryable, params.tenantId, params.entryDate, lines.map((line) => line.accountId));
+      await assertAutomatedJournalPeriodOpen(queryable, params.tenantId, params.entryDate, lines.map((line) => line.accountId), {
+        adviserManualJournal: params.sourceType === 'manual' && params.adviserManualJournal === true,
+      });
     }
 
     for (const [table, field, values] of [

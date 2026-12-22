@@ -169,6 +169,21 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
               .where('status', '=', 'posted')
               .where('reversed_by_entry_id', 'is', null)
               .executeTakeFirst();
+            // INV-PROMPT5-CANCELLED-DOCUMENT-NEVER-POSTS: a recovery
+            // task whose document was cancelled is resolved
+            // permanently — never replayed, never alerted again.
+            if (
+              await this.isCancelledDocument(trx, String(row.tenant_id), String(row.source_type), Number(row.source_id))
+            ) {
+              await sql`
+                UPDATE accounting_posting_failures
+                SET resolved_at = NOW(), last_attempt_at = NOW(),
+                    error_message = 'Cancelled document: recovery skipped permanently'
+                WHERE id = ${Number(row.id)}
+                  AND tenant_id = ${String(row.tenant_id)}
+              `.execute(trx);
+              return;
+            }
             if (alreadyPosted) {
               await sql`
                 UPDATE accounting_posting_failures
@@ -282,6 +297,18 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
           this.alertedFailureIds.delete(Number(row.id));
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
+          // Handler-level cancelled guard (DOCUMENT_CANCELLED) is
+          // permanent too: resolve, do not count an attempt or alert.
+          if ((error as { code?: unknown })?.code === 'DOCUMENT_CANCELLED') {
+            await sql`
+              UPDATE accounting_posting_failures
+              SET resolved_at = NOW(), last_attempt_at = NOW(),
+                  error_message = 'Cancelled document: recovery skipped permanently'
+              WHERE id = ${Number(row.id)}
+                AND tenant_id = ${String(row.tenant_id)}
+            `.execute(this.db);
+            continue;
+          }
           const nextAttempts = Number(row.attempts || 0) + 1;
           const isPermanent = this.isPermanentRetryFailure(message);
           await sql`
@@ -312,6 +339,33 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
     } finally {
       this.isRetrying = false;
     }
+  }
+
+  private async isCancelledDocument(
+    trx: Kysely<Database>,
+    tenantId: string,
+    sourceType: string,
+    sourceId: number,
+  ): Promise<boolean> {
+    const tableBySource: Record<string, string> = {
+      sale: 'sales',
+      purchase: 'purchases',
+      expense: 'expenses',
+      customer_payment: 'customer_payments',
+      trade_in: 'trade_in_transactions',
+    };
+    const table = tableBySource[sourceType];
+    if (!table) return false;
+    const rows = (
+      await sql<{ doc_status: string | null; cancelled_at: string | null }>`
+        SELECT to_jsonb(t)->>'status' AS doc_status,
+               to_jsonb(t)->>'cancelled_at' AS cancelled_at
+        FROM ${sql.raw(table)} t
+        WHERE t.tenant_id = ${tenantId} AND t.id = ${sourceId}
+      `.execute(trx)
+    ).rows;
+    const row = rows[0];
+    return Boolean(row && (row.doc_status === 'cancelled' || row.cancelled_at != null));
   }
 
   private isPermanentRetryFailure(message: string): boolean {

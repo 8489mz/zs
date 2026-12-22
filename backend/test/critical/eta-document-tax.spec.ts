@@ -51,6 +51,8 @@ async function main(): Promise<void> {
           return chainable(
             settings == null ? [] : [{ provider: 'ETA_EGYPT', tax_id: (settings as any).tax_id, is_active: true }],
           );
+        if (table === 'settings') return chainable([{ key: 'companyName', value: 'Test Co' }]);
+        if (table === 'tenants') return chainable({ business_name: 'Test Co' });
         return chainable(null);
       },
     };

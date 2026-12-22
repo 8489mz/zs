@@ -105,6 +105,26 @@ export class ZatcaSubmissionService {
    * Submits a single invoice to ZATCA for real-time Clearance (B2B) or Reporting (B2C)
    */
   async submitInvoice(tenantId: string, saleId: number, egsId?: string | number): Promise<ZatcaSubmissionResult> {
+    // INV-PROMPT5-TAX-SUBMISSION-STATE-LOCK: invoice + submission
+    // state under a row lock before building/sending — a cleared,
+    // reported, warning or cancelled invoice is never re-sent.
+    await this.db.transaction().execute(async (trx) => {
+      const locked = await trx
+        .selectFrom('sales')
+        .select(['id', 'status', 'cancelled_at', 'zatca_status'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', saleId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!locked) throw new BadRequestException('الفاتورة غير موجودة');
+      if (String(locked.status || '') === 'cancelled' || locked.cancelled_at != null) {
+        throw new BadRequestException('الفاتورة ملغية ولا يمكن إرسالها إلى هيئة الزكاة');
+      }
+      if (['cleared', 'reported', 'warning'].includes(String(locked.zatca_status || ''))) {
+        throw new BadRequestException('الفاتورة معتمدة/مُبلَّغة بالفعل لدى هيئة الزكاة ولا تُرسل مرة أخرى');
+      }
+    });
+
     // 1. Build Phase 2 package with sequential ICV and PIH chaining under row-level lock
     const pkg: ZatcaPhase2Result = await this.zatcaPhase2Service.buildZatcaInvoice(tenantId, saleId, egsId);
 
@@ -278,6 +298,11 @@ export class ZatcaSubmissionService {
       })
       .where('id', '=', sale.id)
       .where('tenant_id', '=', tenantId)
+      // A network error in a duplicate attempt never flips an
+      // approved (cleared/reported/warning) invoice to failed.
+      .where((eb) =>
+        eb.or([eb('zatca_status', 'is', null), eb('zatca_status', 'not in', ['cleared', 'reported', 'warning'])]),
+      )
       .execute();
 
     // 7. Insert permanent audit record into zatca_transmission_logs

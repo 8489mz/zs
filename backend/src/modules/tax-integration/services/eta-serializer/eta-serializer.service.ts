@@ -16,9 +16,11 @@ export class EtaSerializerService {
 
   async serializeSaleToEtaFormat(tenantId: string, saleId: number): Promise<any> {
     // INV-CONFIGURED-TAX-ID-SINGLE-SOURCE: the ETA row is picked by
-    // the shared selector (exact provider, no fallback). A matched
-    // row with a blank number keeps the legacy '100000'/'000000000'
-    // fallbacks below, exactly as before.
+    // the shared selector (exact provider, no fallback).
+    // INV-PROMPT5-ETA-ISSUER-TRUTH: issuer identity comes from the
+    // tenant's own settings and a missing tax number or business
+    // name rejects the send with a clear message — no hardcoded
+    // issuer, no zero/placeholder tax fallback.
     const configuredTaxRows = await this.db
       .selectFrom('tenant_tax_settings')
       .select(['provider', 'tax_id', 'is_active'])
@@ -29,7 +31,32 @@ export class EtaSerializerService {
       allowFallback: false,
     });
     if (!configuredTax) throw new Error('ETA Settings not configured');
-    const settings = { tax_id: configuredTax.taxId };
+    const issuerTaxId = String(configuredTax.taxId || '').trim();
+    if (!issuerTaxId) {
+      throw new Error('الرقم الضريبي للمنشأة غير مسجل في إعدادات الضرائب؛ لا يمكن إرسال الفاتورة إلى مصلحة الضرائب');
+    }
+    const settings = { tax_id: issuerTaxId };
+    const identityRows = await this.db
+      .selectFrom('settings')
+      .select(['key', 'value'])
+      .where('tenant_id', '=', tenantId)
+      .where('key', 'in', ['companyName', 'storeName', 'address'])
+      .execute();
+    const identityByKey = new Map(
+      (Array.isArray(identityRows) ? identityRows : []).map((row: any) => [row.key, row.value]),
+    );
+    const tenantRow = await this.db
+      .selectFrom('tenants')
+      .select(['business_name'])
+      .where('id', '=', tenantId)
+      .executeTakeFirst();
+    const issuerName = String(
+      identityByKey.get('companyName') || identityByKey.get('storeName') || tenantRow?.business_name || '',
+    ).trim();
+    if (!issuerName) {
+      throw new Error('اسم المنشأة غير مسجل في الإعدادات؛ لا يمكن إرسال الفاتورة إلى مصلحة الضرائب');
+    }
+    const issuerStreet = String(identityByKey.get('address') || '').trim();
 
     const sale = await this.db
       .selectFrom('sales')
@@ -82,7 +109,7 @@ export class EtaSerializerService {
       return {
         description: item.product_name || `Item ${index + 1}`,
         itemType: 'EGS',
-        itemCode: 'EG-' + (settings.tax_id || '100000') + '-' + (item.product_id || index + 1),
+        itemCode: 'EG-' + settings.tax_id + '-' + (item.product_id || index + 1),
         unitType: 'EA',
         quantity: qty,
         internalCode: String(item.product_id || index + 1),
@@ -109,9 +136,59 @@ export class EtaSerializerService {
       };
     });
 
-    const netAmount = documentTax.subtotal;
-    const totalTax = documentTax.vatTotal;
-    const totalAmount = documentTax.totalWithVat;
+    // INV-PROMPT5-ETA-TOTALS-MATCH-GL: delivery, service charge and
+    // tip are real charge lines, so the document total equals the
+    // posted sale total to the millime. The service charge carries
+    // the residual tax (sale tax minus the item-allocated tax);
+    // delivery/tip carry none, exactly as the GL posting splits
+    // them. The header discount is the sum of the line discounts
+    // already netted in netTotal — never counted a second time.
+    const deliveryFee = roundMoney(Number(sale.delivery_fee || 0), 2);
+    const serviceCharge = roundMoney(Number((sale as any).service_charge || 0), 2);
+    const tipAmount = roundMoney(Number((sale as any).tip_amount || 0), 2);
+    const serviceTax = roundMoney(Number(sale.tax_amount || 0) - documentTax.vatTotal, 2);
+    const chargeLine = (description: string, code: string, amount: number, tax: number) => ({
+      description,
+      itemType: 'EGS',
+      itemCode: 'EG-' + settings.tax_id + '-' + code,
+      unitType: 'EA',
+      quantity: 1,
+      internalCode: code,
+      salesTotal: amount,
+      total: roundMoney(amount + tax, 2),
+      valueDifference: 0,
+      totalTaxableFees: 0,
+      netTotal: amount,
+      itemsDiscount: 0,
+      unitValue: { currencySold: 'EGP', amountEGP: amount, currencyExchangeRate: 1 },
+      discount: { rate: 0, amount: 0 },
+      taxableItems: [{ taxType: 'T1', amount: tax, subType: 'V009', rate: Number(sale.tax_rate || 0) }],
+    });
+    if (serviceCharge > 0 || serviceTax !== 0)
+      invoiceLines.push(chargeLine('رسم خدمة', 'SERVICE-CHARGE', serviceCharge, serviceTax));
+    if (deliveryFee > 0) invoiceLines.push(chargeLine('رسوم توصيل', 'DELIVERY-FEE', deliveryFee, 0));
+    if (tipAmount > 0) invoiceLines.push(chargeLine('إكرامية', 'TIP', tipAmount, 0));
+
+    const itemsDiscountTotal = roundMoney(
+      invoiceLines.reduce((sum, line) => sum + Number(line.itemsDiscount || 0), 0),
+      2,
+    );
+    const netAmount = roundMoney(
+      invoiceLines.reduce((sum, line) => sum + Number(line.netTotal || 0), 0),
+      2,
+    );
+    const totalSalesAmount = roundMoney(
+      invoiceLines.reduce((sum, line) => sum + Number(line.salesTotal || 0), 0),
+      2,
+    );
+    const totalTax = roundMoney(
+      invoiceLines.reduce((sum, line) => sum + Number(line.taxableItems[0]?.amount || 0), 0),
+      2,
+    );
+    const totalAmount = roundMoney(
+      invoiceLines.reduce((sum, line) => sum + Number(line.total || 0), 0),
+      2,
+    );
 
     const etaDocument = {
       issuer: {
@@ -120,12 +197,12 @@ export class EtaSerializerService {
           country: 'EG',
           governate: 'Cairo',
           regionCity: 'Cairo',
-          street: 'Main Street',
+          street: issuerStreet,
           buildingNumber: '1',
         },
         type: 'B',
-        id: String(settings.tax_id || '000000000'),
-        name: 'Z-Systems Tenant Business',
+        id: settings.tax_id,
+        name: issuerName,
       },
       receiver: {
         address: {
@@ -167,8 +244,8 @@ export class EtaSerializerService {
         terms: '',
       },
       invoiceLines,
-      totalDiscountAmount: Number(sale.discount || 0),
-      totalSalesAmount: netAmount,
+      totalDiscountAmount: itemsDiscountTotal,
+      totalSalesAmount,
       netAmount: netAmount,
       taxTotals: [
         {
@@ -178,7 +255,7 @@ export class EtaSerializerService {
       ],
       totalAmount: totalAmount,
       extraDiscountAmount: 0,
-      totalItemsDiscountAmount: 0,
+      totalItemsDiscountAmount: itemsDiscountTotal,
     };
 
     return etaDocument;

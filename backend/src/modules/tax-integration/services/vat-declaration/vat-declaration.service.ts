@@ -1,4 +1,5 @@
-import { nextAccountingDay, resolveBusinessDateKey } from '../../../accounting/engines/accounting-date.engine';
+import { resolveBusinessDateKey } from '../../../accounting/engines/accounting-date.engine';
+import { getTenantTimezone, tenantDayStartInstant } from '../../../../common/utils/tenant-timezone.util';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../../../../common/errors/app-error';
 import { Kysely, sql } from '../../../../database/kysely';
@@ -76,6 +77,14 @@ export function vatDefaultPeriodFromTenantDay(todayKey: string): { from: Date; t
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1 || day > 31) throw new BadRequestException('فترة الإقرار غير صالحة.');
   return { from: new Date(Date.UTC(year, month - 1, 1)), to: new Date(Date.UTC(year, month, 1)) };
+}
+
+// INV-PROMPT5-VAT-TENANT-TIMEZONE-BOUNDS: bounds use the shared
+// tenantDayStartInstant — tenant-local midnight, never UTC midnight.
+export function nextDayKey(dayKey: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (!match) throw new BadRequestException('فترة الإقرار غير صالحة.');
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1)).toISOString().slice(0, 10);
 }
 
 @Injectable()
@@ -168,8 +177,13 @@ export class VatDeclarationService {
     const todayKey = await resolveBusinessDateKey(this.db, scope.tenantId, now);
     const { from: defaultFrom, to: defaultTo } = vatDefaultPeriodFromTenantDay(todayKey);
 
-    const fromDate = query.from ? new Date(query.from) : defaultFrom;
-    const toDate = query.to ? nextAccountingDay(query.to) : defaultTo;
+    // Period bounds are tenant-local days converted to instants in
+    // the tenant timezone (INV-PROMPT5-VAT-TENANT-TIMEZONE-BOUNDS).
+    const timeZone = await getTenantTimezone(this.db, scope.tenantId);
+    const fromDayKey = query.from ? String(query.from).slice(0, 10) : defaultFrom.toISOString().slice(0, 10);
+    const toDayKey = query.to ? nextDayKey(String(query.to).slice(0, 10)) : defaultTo.toISOString().slice(0, 10);
+    const fromDate = tenantDayStartInstant(fromDayKey, timeZone);
+    const toDate = tenantDayStartInstant(toDayKey, timeZone);
     if (!Number.isFinite(fromDate.getTime()) || toDate <= fromDate)
       throw new BadRequestException('فترة الإقرار غير صالحة.');
     // The caller's country is deliberately ignored: the declaration
@@ -203,8 +217,11 @@ export class VatDeclarationService {
           END
         ), 0)`.as('standard_rated_base'),
         sql<number>`COALESCE(SUM(CASE WHEN tax_rate > 0 THEN tax_amount ELSE 0 END), 0)`.as('standard_rated_tax'),
-        sql<number>`COALESCE(SUM(CASE WHEN tax_rate = 0 THEN (subtotal - discount + coalesce(service_charge, 0)) ELSE 0 END), 0)`.as(
+        sql<number>`COALESCE(SUM(CASE WHEN tax_rate = 0 AND COALESCE(to_jsonb(sales)->>'tax_treatment', '') <> 'exempt' THEN (subtotal - discount + coalesce(service_charge, 0)) ELSE 0 END), 0)`.as(
           'zero_rated_base',
+        ),
+        sql<number>`COALESCE(SUM(CASE WHEN COALESCE(to_jsonb(sales)->>'tax_treatment', '') = 'exempt' THEN (subtotal - discount + coalesce(service_charge, 0)) ELSE 0 END), 0)`.as(
+          'exempt_base',
         ),
       ])
       .where(this.tenantPredicate(auth))
@@ -232,8 +249,11 @@ export class VatDeclarationService {
           END
         ), 0)`.as('standard_rated_base'),
         sql<number>`COALESCE(SUM(CASE WHEN tax_rate > 0 THEN tax_amount ELSE 0 END), 0)`.as('standard_rated_tax'),
-        sql<number>`COALESCE(SUM(CASE WHEN tax_rate = 0 THEN (subtotal - discount) ELSE 0 END), 0)`.as(
+        sql<number>`COALESCE(SUM(CASE WHEN tax_rate = 0 AND COALESCE(to_jsonb(purchases)->>'tax_treatment', '') <> 'exempt' THEN (subtotal - discount) ELSE 0 END), 0)`.as(
           'zero_rated_base',
+        ),
+        sql<number>`COALESCE(SUM(CASE WHEN COALESCE(to_jsonb(purchases)->>'tax_treatment', '') = 'exempt' THEN (subtotal - discount) ELSE 0 END), 0)`.as(
+          'exempt_base',
         ),
       ])
       .where(this.tenantPredicate(auth))
@@ -252,10 +272,12 @@ export class VatDeclarationService {
     const salesStandardBase = this.roundCurrency(Number(salesStats?.standard_rated_base || 0), bookDigits);
     const salesStandardTax = this.roundCurrency(Number(salesStats?.standard_rated_tax || 0), bookDigits);
     const salesZeroBase = this.roundCurrency(Number(salesStats?.zero_rated_base || 0), bookDigits);
+    const salesExemptBase = this.roundCurrency(Number((salesStats as any)?.exempt_base || 0), bookDigits);
 
     const purchasesStandardBase = this.roundCurrency(Number(purchaseStats?.standard_rated_base || 0), bookDigits);
     const purchasesStandardTax = this.roundCurrency(Number(purchaseStats?.standard_rated_tax || 0), bookDigits);
     const purchasesZeroBase = this.roundCurrency(Number(purchaseStats?.zero_rated_base || 0), bookDigits);
+    const purchasesExemptBase = this.roundCurrency(Number((purchaseStats as any)?.exempt_base || 0), bookDigits);
 
     const totalOutputVat = this.roundCurrency(salesStandardTax - salesReturnsTax, bookDigits);
     const totalInputVat = this.roundCurrency(purchasesStandardTax - purchaseReturnsTax, bookDigits);
@@ -297,8 +319,8 @@ export class VatDeclarationService {
 
     return {
       period: {
-        from: fromDate.toISOString().split('T')[0],
-        to: new Date(toDate.getTime() - 86_400_000).toISOString().split('T')[0],
+        from: fromDayKey,
+        to: new Date(Date.parse(`${toDayKey}T00:00:00.000Z`) - 86_400_000).toISOString().split('T')[0],
         country,
         standard_rate_percent: standardRate,
       },
@@ -311,26 +333,29 @@ export class VatDeclarationService {
         standard_rated_base: salesStandardBase,
         standard_rated_tax: salesStandardTax,
         zero_rated_base: salesZeroBase,
-        exempt_base: 0,
+        exempt_base: salesExemptBase,
         returns_base: salesReturnsBase,
         returns_tax: salesReturnsTax,
         invoices_count: Number(salesStats?.invoices_count || 0),
-        total_sales_base: this.roundCurrency(salesStandardBase + salesZeroBase - salesReturnsBase, bookDigits),
-        total_output_vat: Math.max(0, totalOutputVat),
+        total_sales_base: this.roundCurrency(
+          salesStandardBase + salesZeroBase + salesExemptBase - salesReturnsBase,
+          bookDigits,
+        ),
+        total_output_vat: totalOutputVat,
       },
       input_tax: {
         standard_rated_base: purchasesStandardBase,
         standard_rated_tax: purchasesStandardTax,
         zero_rated_base: purchasesZeroBase,
-        exempt_base: 0,
+        exempt_base: purchasesExemptBase,
         returns_base: purchaseReturnsBase,
         returns_tax: purchaseReturnsTax,
         bills_count: Number(purchaseStats?.bills_count || 0),
         total_purchases_base: this.roundCurrency(
-          purchasesStandardBase + purchasesZeroBase - purchaseReturnsBase,
+          purchasesStandardBase + purchasesZeroBase + purchasesExemptBase - purchaseReturnsBase,
           bookDigits,
         ),
-        total_input_vat: Math.max(0, totalInputVat),
+        total_input_vat: totalInputVat,
       },
       summary: {
         gross_output_vat: totalOutputVat,
@@ -343,13 +368,13 @@ export class VatDeclarationService {
         sales_general_rate_base: salesStandardBase,
         sales_general_rate_tax: salesStandardTax,
         sales_exports_base: salesZeroBase,
-        sales_exempt_base: 0,
+        sales_exempt_base: salesExemptBase,
         sales_credit_notes_tax: salesReturnsTax,
-        total_output_tax: Math.max(0, totalOutputVat),
+        total_output_tax: totalOutputVat,
         purchases_general_rate_base: purchasesStandardBase,
         purchases_general_rate_tax: purchasesStandardTax,
         purchases_debit_notes_tax: purchaseReturnsTax,
-        total_input_tax: Math.max(0, totalInputVat),
+        total_input_tax: totalInputVat,
         net_tax_payable: netVatDue >= 0 ? netVatDue : 0,
         net_tax_credit: netVatDue < 0 ? Math.abs(netVatDue) : 0,
       },
@@ -357,14 +382,14 @@ export class VatDeclarationService {
         standard_rated_supplies_amount: salesStandardBase,
         standard_rated_supplies_tax: salesStandardTax,
         zero_rated_supplies_amount: salesZeroBase,
-        exempt_supplies_amount: 0,
+        exempt_supplies_amount: salesExemptBase,
         sales_adjustments_tax: -salesReturnsTax,
-        total_sales_tax: Math.max(0, totalOutputVat),
+        total_sales_tax: totalOutputVat,
         standard_rated_purchases_amount: purchasesStandardBase,
         standard_rated_purchases_tax: purchasesStandardTax,
         imports_amount: 0,
         purchases_adjustments_tax: -purchaseReturnsTax,
-        total_purchases_tax: Math.max(0, totalInputVat),
+        total_purchases_tax: totalInputVat,
         net_vat_due: netVatDue,
       },
     };

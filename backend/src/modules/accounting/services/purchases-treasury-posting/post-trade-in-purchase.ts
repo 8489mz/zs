@@ -46,11 +46,17 @@ export class PostTradeInPurchaseService {
         'branch_id',
         'location_id',
         'created_at',
+        sql<string | null>`to_jsonb(trade_in_transactions)->>'status'`.as('doc_status'),
+        sql<string | null>`to_jsonb(trade_in_transactions)->>'cancelled_at'`.as('cancelled_at'),
       ])
       .where('tenant_id', '=', scope.tenantId)
       .where('id', '=', tradeInId)
       .executeTakeFirst();
     if (!source) throw new AppError('Trade-in document not found for posting', 'TRADEIN_SOURCE_NOT_FOUND', 404);
+    // INV-PROMPT5-CANCELLED-DOCUMENT-NEVER-POSTS (see post-sale).
+    if (String(source.doc_status || '') === 'cancelled' || source.cancelled_at != null) {
+      throw new AppError(`Trade-in ${tradeInId} is cancelled; posting refused`, 'DOCUMENT_CANCELLED', 409);
+    }
     const sourceDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
     const amount = fromMinorUnits(toMinorUnits(Number(source.agreed_purchase_price), sourceDigits), sourceDigits);
     if (amount < 0) throw new AppError('Invalid trade-in cost', 'TRADEIN_COST_INVALID', 400);

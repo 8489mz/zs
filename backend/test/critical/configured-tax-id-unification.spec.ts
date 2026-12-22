@@ -18,7 +18,7 @@ WHAT THIS PINS:
   a valid SAUDI row signs with the SAUDI number.
 - The real serializeSaleToEtaFormat: no ETA row throws the
   settings error; a blank ETA number keeps the legacy
-  '100000' item-code fallback; a valid row is used.
+  blank tax number rejects (Prompt 5); a valid row is used.
 */
 
 import 'reflect-metadata';
@@ -156,6 +156,8 @@ async function main(): Promise<void> {
         if (table === 'tenants') return chainable({ id: 'tenant-1', business_name: 'Tenant Co' });
         if (table === 'settings') return chainable([{ key: 'companyName', value: '"Acme Trading Co"' }]);
         if (table === 'tenant_tax_settings') return chainable(taxRows);
+        if (table === 'settings') return chainable([{ key: 'companyName', value: 'Test Co' }]);
+        if (table === 'tenants') return chainable({ business_name: 'Test Co' });
         return chainable(null);
       },
       insertInto: () => chainable(fakeUnit),
@@ -245,8 +247,8 @@ async function main(): Promise<void> {
 
   await assert.rejects(driveEta([saudi]), /ETA Settings not configured/);
 
-  const etaBlank = await driveEta([{ provider: 'ETA_EGYPT', tax_id: '', is_active: true }]);
-  assert.match(etaBlank.invoiceLines[0].itemCode, /EG-100000-11/);
+  // Prompt 5: a blank tax number rejects the send — no placeholder.
+  await assert.rejects(driveEta([{ provider: 'ETA_EGYPT', tax_id: '', is_active: true }]), /الرقم الضريبي/);
 
   console.log('Configured tax id unification tests passed.');
 }

@@ -218,13 +218,13 @@ export class CashierShiftVarianceSlice {
       resolution = 'surplus_recognized';
     }
 
-    try {
-      const entryId = await this.insertPostedJournal(queryable, {
+    const postVariance = (entryDate: Date) =>
+      this.insertPostedJournal(queryable, {
         sourceType: 'cashier_shift_variance',
         sourceId: shiftId,
         tenantId: scope.tenantId,
         accountId: scope.accountId,
-        entryDate: shift.closed_at ? new Date(shift.closed_at) : new Date(),
+        entryDate,
         description: `قيد فروقات وردية - #${shiftId}`,
         branchId,
         locationId,
@@ -232,6 +232,24 @@ export class CashierShiftVarianceSlice {
         postedBy: auth.userId,
         lines,
       });
+    try {
+      let entryId: number;
+      try {
+        entryId = await postVariance(shift.closed_at ? new Date(shift.closed_at) : new Date());
+      } catch (lockError: any) {
+        // INV-PROMPT5-SHIFT-REVIEW-RECOMPUTE: if the close period
+        // was locked after the blind close, the variance posts
+        // prospectively in the open period instead of leaving the
+        // shift stuck in pending_review forever. The lock check
+        // runs before any insert, so the retry is clean.
+        const lockCodes = [
+          'ACCOUNTING_PERIOD_LOCKED',
+          'ACCOUNTING_PERIOD_LOCKED_OPERATIONAL',
+          'ACCOUNTING_TAX_PERIOD_LOCKED',
+        ];
+        if (!lockCodes.includes(String(lockError?.code || ''))) throw lockError;
+        entryId = await postVariance(new Date());
+      }
 
       await recordCashierShiftVarianceResolution(queryable, {
         tenantId: scope.tenantId,

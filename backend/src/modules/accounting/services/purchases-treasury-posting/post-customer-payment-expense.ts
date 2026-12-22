@@ -1,6 +1,7 @@
 import { sql } from '../../../../database/kysely';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
+import { AppError } from '../../../../common/errors/app-error';
 import { currencyMoneyDigits } from '../../engines/money-minor-units.engine';
 import { tenantBaseCurrency } from '../../accounting-currency';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
@@ -287,6 +288,8 @@ export class PostCustomerPaymentExpenseService {
         'cp.created_by',
         'cp.created_at',
         sql<string | null>`to_jsonb(cp)->>'van_trip_id'`.as('van_trip_id'),
+        sql<string | null>`to_jsonb(cp)->>'status'`.as('doc_status'),
+        sql<string | null>`to_jsonb(cp)->>'cancelled_at'`.as('cancelled_at'),
         'c.name as customer_name',
       ])
       .where('cp.id', '=', paymentId)
@@ -296,6 +299,10 @@ export class PostCustomerPaymentExpenseService {
     if (!payment) {
       this.logger.warn(`Customer payment ${paymentId} not found; skipping accounting post`);
       return { posted: false, journalEntryId: null };
+    }
+    // INV-PROMPT5-CANCELLED-DOCUMENT-NEVER-POSTS (see post-sale).
+    if (String(payment.doc_status || '') === 'cancelled' || payment.cancelled_at != null) {
+      throw new AppError(`Customer payment ${paymentId} is cancelled; posting refused`, 'DOCUMENT_CANCELLED', 409);
     }
 
     const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);
@@ -452,6 +459,8 @@ export class PostCustomerPaymentExpenseService {
         'location_id',
         'cost_center_id',
         sql<string | null>`to_jsonb(expenses)->>'cash_source'`.as('cash_source'),
+        sql<string | null>`to_jsonb(expenses)->>'status'`.as('doc_status'),
+        sql<string | null>`to_jsonb(expenses)->>'cancelled_at'`.as('cancelled_at'),
         'created_by',
         'created_at',
       ])
@@ -462,6 +471,10 @@ export class PostCustomerPaymentExpenseService {
     if (!expense) {
       this.logger.warn(`Expense ${expenseId} not found; skipping accounting post`);
       return { posted: false, journalEntryId: null };
+    }
+    // INV-PROMPT5-CANCELLED-DOCUMENT-NEVER-POSTS (see post-sale).
+    if (String(expense.doc_status || '') === 'cancelled' || expense.cancelled_at != null) {
+      throw new AppError(`Expense ${expenseId} is cancelled; posting refused`, 'DOCUMENT_CANCELLED', 409);
     }
 
     const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);

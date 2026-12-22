@@ -15,6 +15,7 @@ export async function assertAutomatedJournalPeriodOpen(
   tenantId: string,
   entryDate: Date | string,
   accountIds: number[],
+  options?: { adviserManualJournal?: boolean },
 ): Promise<void> {
   await lockAccountingPeriod(queryable, tenantId);
   const date = await resolveBusinessDateKey(queryable, tenantId, entryDate);
@@ -31,7 +32,16 @@ export async function assertAutomatedJournalPeriodOpen(
       422,
     );
   }
-  if (settings?.lock_date_non_adviser && date <= accountingDateKey(settings.lock_date_non_adviser)) {
+  // INV-PROMPT5-ADVISER-LOCK-EXCEPTION: an authorized manual
+  // journal by an adviser (admin/super_admin, the same definition
+  // assertNotInLockedPeriod uses) is exempt from the non-adviser
+  // operational lock only — lock_date_all, the tax lock and closed
+  // monthly periods still bind everyone.
+  if (
+    !options?.adviserManualJournal &&
+    settings?.lock_date_non_adviser &&
+    date <= accountingDateKey(settings.lock_date_non_adviser)
+  ) {
     throw new AppError(
       'الفترة المحاسبية مقفلة للعمليات التشغيلية. يرجى مراجعة الإدارة المالية.',
       'ACCOUNTING_PERIOD_LOCKED_OPERATIONAL',
