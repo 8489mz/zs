@@ -185,7 +185,11 @@ async function main(): Promise<void> {
         return chainable(null);
       },
       insertInto: () => chainable(fakeUnit),
-      updateTable: () => chainable({}),
+      // A real Kysely update resolves an UpdateResult; the phase-2
+      // build stamp checks numUpdatedRows (approved invoices are
+      // never flipped to 'generated'), so {} would read as 0 rows
+      // updated and refuse a first build as if already approved.
+      updateTable: () => chainable({ numUpdatedRows: 1n }),
     };
     const svc: any = Object.create(ZatcaPhase2Service.prototype);
     svc.db = { transaction: () => ({ execute: async (cb: any) => cb(trx) }) };
@@ -210,6 +214,7 @@ async function main(): Promise<void> {
     zatca_ubl_xml: null,
     zatca_qr: null,
     zatca_egs_id: null,
+    zatca_status: null,
   };
 
   // Stored 14% sale signs at 14.00 — the old builder signed 15.00/15.00/115.00.

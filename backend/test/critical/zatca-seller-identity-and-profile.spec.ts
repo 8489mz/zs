@@ -137,6 +137,7 @@ async function main(): Promise<void> {
       zatca_ubl_xml: null,
       zatca_qr: null,
       zatca_egs_id: null,
+      zatca_status: null,
     };
     const items = [
       {
@@ -168,7 +169,9 @@ async function main(): Promise<void> {
       insertInto: () => chainable(fakeUnit),
       updateTable: () => {
         opts.egsUpdates.count += 1;
-        return chainable({});
+        // Real Kysely UpdateResult shape: the build stamp checks
+        // numUpdatedRows, so {} would refuse a first build.
+        return chainable({ numUpdatedRows: 1n });
       },
     };
     const svc: any = Object.create(ZatcaPhase2Service.prototype);

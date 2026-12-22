@@ -268,7 +268,11 @@ async function main(): Promise<void> {
         return chainable(null);
       },
       insertInto: () => chainable(fakeUnit),
-      updateTable: () => chainable({}),
+      // A real Kysely update resolves an UpdateResult; the phase-2
+      // build stamp checks numUpdatedRows (approved invoices are
+      // never flipped to 'generated'), so {} would read as 0 rows
+      // updated and refuse a first build as if already approved.
+      updateTable: () => chainable({ numUpdatedRows: 1n }),
       // getTenantTimezone reads settings.timezone with a raw sql query;
       // the mock answers it the way the real settings row would.
       executeQuery: async () => ({ rows: [{ value: '"Africa/Cairo"' }] }),
@@ -309,6 +313,7 @@ async function main(): Promise<void> {
     zatca_ubl_xml: null,
     zatca_qr: null,
     zatca_egs_id: null,
+    zatca_status: null,
   };
   const signed = await drive(boundarySale, [
     {

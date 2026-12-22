@@ -827,7 +827,13 @@ async function main(): Promise<void> {
           qty: 1,
           price: 60,
           unitMultiplier: 1,
-          modifiers: [{ productId: cheese, name: 'Cheese', qty: 999, price: 0, costPrice: 0 }],
+          // Free configured option (see cheeseOption above): a bare
+          // product modifier at client price 0 now invoices at the DB
+          // retail, so the shortage would be masked by a paid-amount
+          // rejection instead of the stock rollback pinned here.
+          modifiers: [
+            { optionId: Number(cheeseOption.id), productId: cheese, name: 'Cheese', qty: 999, price: 0, costPrice: 0 },
+          ],
         },
       ]),
     );
@@ -1426,7 +1432,10 @@ async function main(): Promise<void> {
           qty: 1,
           price: 60,
           unitMultiplier: 1,
-          modifiers: [{ productId: cheese, name: 'Cheese', qty: 0.2, price: 0 }],
+          // Free configured option: qty 1 x consumption 0.2 kg is the
+          // original 0.2 kg at price 0 (a bare product modifier would
+          // invoice 0.2 x DB retail 60 = 12 over the 60 paid).
+          modifiers: [{ optionId: Number(cheeseOption.id), productId: cheese, name: 'Cheese', qty: 1, price: 0 }],
         },
       ],
       { orderType: 'dine_in', tableNumber: 'T-1' },
@@ -1499,7 +1508,10 @@ async function main(): Promise<void> {
           qty: 1,
           price: 60,
           unitMultiplier: 1,
-          modifiers: [{ productId: cheese, name: 'Cheese', qty: 0.1, price: 0 }],
+          // Free configured option: qty 0.5 x consumption 0.2 kg is
+          // the original 0.1 kg at price 0 (bare would invoice 66
+          // against 60 paid); cancel restores the allocated 0.1 kg.
+          modifiers: [{ optionId: Number(cheeseOption.id), productId: cheese, name: 'Cheese', qty: 0.5, price: 0 }],
         },
       ],
       { orderType: 'dine_in', tableNumber: 'T-1' },
