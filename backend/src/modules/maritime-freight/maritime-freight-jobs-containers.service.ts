@@ -135,7 +135,7 @@ export class MaritimeFreightJobsContainersService {
       );
     }
 
-    const rows = await query.orderBy('c.id', 'desc').execute();
+    const rows = await query.orderBy('c.id', 'desc').limit(500).execute();
 
     // Recalculate dynamic days remaining / countdown
     const today = new Date();

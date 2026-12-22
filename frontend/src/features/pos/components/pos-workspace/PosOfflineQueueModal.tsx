@@ -5,7 +5,7 @@ import { formatCurrency } from '@/lib/format';
 import {
   downloadOfflineQueueEmergencyJson,
   OfflinePosSale,
-  removeOfflineSale,
+  removeOfflineSaleDurable,
 } from '@/features/pos/lib/pos-offline-sync';
 import { posApi } from '@/features/pos/api/pos.api';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
@@ -81,7 +81,7 @@ export function PosOfflineQueueModal({
       if (verified.documentId || !['not_found', 'failed'].includes(String(verified.status))) {
         throw new Error('تغيرت حالة الفاتورة؛ لم يتم حذفها');
       }
-      removeOfflineSale(id);
+      await removeOfflineSaleDurable(id);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'تعذر تأكيد أمان حذف الفاتورة');
     }

@@ -447,7 +447,7 @@ export class ImportClosureAuditService {
 
     let projectsQ = this.db.selectFrom('import_projects').selectAll().where('tenant_id', '=', tenantId);
     if (projectId) projectsQ = projectsQ.where('id', '=', projectId);
-    const projects = await projectsQ.orderBy('created_at', 'asc').execute();
+    const projects = await projectsQ.orderBy('created_at', 'asc').limit(500).execute();
     for (const p of projects) {
       events.push({
         kind: 'project',
@@ -467,7 +467,7 @@ export class ImportClosureAuditService {
 
     let piQ = this.db.selectFrom('import_proforma_invoices').selectAll().where('tenant_id', '=', tenantId);
     if (projectId) piQ = piQ.where('project_id', '=', projectId);
-    const pis = await piQ.orderBy('created_at', 'asc').execute();
+    const pis = await piQ.orderBy('created_at', 'asc').limit(500).execute();
     for (const pi of pis) {
       events.push({
         kind: 'proforma_invoice',
@@ -487,7 +487,7 @@ export class ImportClosureAuditService {
 
     let shipQ = this.db.selectFrom('import_shipments').selectAll().where('tenant_id', '=', tenantId);
     if (projectId) shipQ = shipQ.where('project_id', '=', projectId);
-    const shipments = await shipQ.orderBy('created_at', 'asc').execute();
+    const shipments = await shipQ.orderBy('created_at', 'asc').limit(500).execute();
     const shipmentIds = shipments.map((s) => String(s.id));
     for (const s of shipments) {
       events.push({
@@ -533,7 +533,7 @@ export class ImportClosureAuditService {
       .where('r.tenant_id', '=', tenantId);
     if (projectId) receiptQ = receiptQ.where('s.project_id', '=', projectId);
     else if (shipmentIds.length > 0) receiptQ = receiptQ.where('r.shipment_id', 'in', shipmentIds);
-    const receipts = await receiptQ.orderBy('r.created_at', 'asc').execute();
+    const receipts = await receiptQ.orderBy('r.created_at', 'asc').limit(500).execute();
     for (const r of receipts as any[]) {
       const matched = r.state === 'posted' && r.journal_entry_id != null && r.journal_status === 'posted';
       events.push({
@@ -575,6 +575,7 @@ export class ImportClosureAuditService {
       .where('sp.tenant_id', '=', tenantId)
       .$if(!!projectId, (eb) => eb.where('pi.project_id', '=', projectId as string))
       .orderBy('sp.created_at', 'asc')
+      .limit(500)
       .execute();
     for (const pay of payments as any[]) {
       events.push({
@@ -595,7 +596,7 @@ export class ImportClosureAuditService {
 
     let payoutQ = this.db.selectFrom('import_partner_project_payouts').selectAll().where('tenant_id', '=', tenantId);
     if (projectId) payoutQ = payoutQ.where('project_id', '=', projectId);
-    const payouts = await payoutQ.orderBy('created_at', 'asc').execute();
+    const payouts = await payoutQ.orderBy('created_at', 'asc').limit(500).execute();
     for (const po of payouts) {
       events.push({
         kind: 'partner_payout',
@@ -771,7 +772,7 @@ export class ImportClosureAuditService {
   async listReconciliationExceptions(tenantId: string, status?: string) {
     let q = this.db.selectFrom('import_reconciliation_exceptions').selectAll().where('tenant_id', '=', tenantId);
     if (status) q = q.where('status', '=', status);
-    return await q.orderBy('created_at', 'desc').execute();
+    return await q.orderBy('created_at', 'desc').limit(500).execute();
   }
 
   async resolveReconciliationException(

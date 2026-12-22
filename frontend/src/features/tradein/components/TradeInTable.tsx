@@ -71,7 +71,6 @@ export function TradeInTable({
                 <td style={{ padding: '10px 14px' }}>
                   <div style={{ fontWeight: 700, color: '#0f172a' }}>{t.sellerName}</div>
                   <div style={{ fontSize: '11px', color: '#64748b' }}>{t.sellerPhone}</div>
-                  <div style={{ fontSize: '10px', color: '#94a3b8', fontFamily: 'monospace' }}>{__t('tradein.trade_in_table.s10', "الرقم القومي:")} {t.sellerNationalId}</div>
                 </td>
                 <td style={{ padding: '10px 14px' }}>
                   <div style={{ fontWeight: 700, color: '#1e293b' }}>

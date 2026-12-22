@@ -411,7 +411,7 @@ export class ContractingFieldOperationsService {
       );
     }
 
-    const rows = await q.orderBy('e.asset_code', 'asc').execute();
+    const rows = await q.orderBy('e.asset_code', 'asc').limit(500).execute();
     return rows.map((r: any) => ({
       id: String(r.id),
       assetCode: r.asset_code,
@@ -541,7 +541,7 @@ export class ContractingFieldOperationsService {
       q = q.where('t.equipment_id', '=', equipmentId as any);
     }
 
-    const rows = await q.orderBy('t.transfer_date', 'desc').orderBy('t.created_at', 'desc').execute();
+    const rows = await q.orderBy('t.transfer_date', 'desc').orderBy('t.created_at', 'desc').limit(500).execute();
     return rows.map((r: any) => ({
       id: String(r.id),
       equipmentId: String(r.equipment_id),

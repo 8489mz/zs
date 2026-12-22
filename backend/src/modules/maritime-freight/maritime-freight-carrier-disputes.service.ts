@@ -370,6 +370,7 @@ export class MaritimeFreightCarrierDisputesService {
       .where('mci.tenant_id', '=', tenantId)
       .where('mci.job_id', '=', Number(jobId))
       .orderBy('mci.id', 'desc')
+      .limit(500)
       .execute();
 
     return invoices.map((r: any) => ({

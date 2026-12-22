@@ -243,3 +243,4 @@
 - **مصدر التنفيذ:** `backend/src/modules/storefront/services/storefront-reservation-scheduler.service.ts`، `backend/src/modules/storefront/storefront.module.ts`، `backend/src/modules/storefront/storefront.service.ts`.
 - **المجالات المتأثرة:** [المخزون والمستودعات](INVENTORY_CAPABILITIES.md) · [المبيعات ونقاط البيع](SALES_CAPABILITIES.md).
 - **التحقق:** بناء الباك إند بنجاح (exit code 0) والتأكد من تركيب الخدمة في دورة حياة التطبيق (`OnApplicationBootstrap`, `OnModuleDestroy`).
+- Prompt 9 (2026-12-22): no fake coupon/cancel/edit success in the storefront API; table bill requires the signed QR token bound to tenant+slug+table. Pinned by prompt9-marketplace-storefront-security.spec.ts.

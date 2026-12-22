@@ -25,6 +25,7 @@ import { RecordAbandonedCartDto } from './dto/abandoned-cart.dto';
 import { CustomerOrderLookupDto } from './dto/customer-order-lookup.dto';
 import { MockPayDto, PayTableBillDto, QuoteCartDto, ValidateCouponDto } from './dto/storefront-public-write.dto';
 import { ORDER_ACCESS_TOKEN_HEADER } from './engines/online-order-access.engine';
+import { TABLE_BILL_TOKEN_HEADER, TABLE_BILL_TOKEN_QUERY } from './engines/table-bill-token.engine';
 import { MARKETPLACE_WEBHOOK_SIGNATURE_HEADER } from './engines/marketplace-webhook-event.engine';
 
 @Controller(['api/storefront', 'api/v1/storefront'])
@@ -316,8 +317,13 @@ export class StorefrontPublicController {
    * Next-Gen F&B: Get active table check / bill for Pay-at-Table via QR code
    */
   @Get(':slug/table/:tableNumber/bill')
-  getTableBill(@Param('slug') slug: string, @Param('tableNumber') tableNumber: string) {
-    return this.service.getActiveTableBill(slug, tableNumber);
+  getTableBill(
+    @Param('slug') slug: string,
+    @Param('tableNumber') tableNumber: string,
+    @Headers(TABLE_BILL_TOKEN_HEADER) tableTokenHeader?: string,
+    @Query(TABLE_BILL_TOKEN_QUERY) tableTokenQuery?: string,
+  ) {
+    return this.service.getActiveTableBill(slug, tableNumber, tableTokenHeader || tableTokenQuery);
   }
 
   /**

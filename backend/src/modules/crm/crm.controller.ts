@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
-import { RequireAnyPermission } from '../../core/auth/decorators/permissions.decorator';
+import { RequireAnyPermission, RequirePermissions } from '../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { CrmService } from './crm.service';
 import { CreateActivityDto, CreateDealDto, ListDealsQueryDto, UpdateDealDto } from './dto/crm.dto';
@@ -47,7 +47,10 @@ export class CrmController {
     return this.crmService.updateDeal(id, dto, req.authContext!);
   }
 
+  // Prompt 9: deal deletion destroys the deal + its activities, so it
+  // requires canDelete on top of the class-level CRM access.
   @Delete('deals/:id')
+  @RequirePermissions('canDelete')
   deleteDeal(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
     return this.crmService.deleteDeal(id, req.authContext!);
   }

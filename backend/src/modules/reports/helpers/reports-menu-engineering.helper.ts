@@ -1,4 +1,4 @@
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -104,16 +104,21 @@ export async function buildMenuEngineeringReport(
     .leftJoin('product_categories as c', (join) =>
       join.onRef('c.id', '=', 'p.category_id').onRef('c.tenant_id', '=', 'p.tenant_id'),
     )
+    // Prompt 9: aggregate in SQL per product — raw sale_items never
+    // enter Node memory, however wide the (capped) range is.
     .select([
       'si.product_id',
-      'si.qty',
-      'si.unit_price',
-      'si.line_total',
+      sql<number>`coalesce(sum(si.qty), 0)`.as('qty'),
+      sql<number>`coalesce(max(si.unit_price), 0)`.as('unit_price'),
+      sql<number>`coalesce(sum(si.line_total), 0)`.as('line_total'),
       'p.name as product_name',
       'p.cost_price',
       'p.retail_price as catalog_price',
       'c.name as category_name',
     ] as const)
+    .groupBy(['si.product_id', 'p.name', 'p.cost_price', 'p.retail_price', 'c.name'])
+    .orderBy(sql`coalesce(sum(si.line_total), 0)`, 'desc')
+    .limit(2000)
     .where('si.tenant_id', '=', scope.tenantId)
     .where('s.status', '=', 'posted')
     .where('s.created_at', '>=', fromDate)

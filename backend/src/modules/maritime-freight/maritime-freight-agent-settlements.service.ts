@@ -89,7 +89,7 @@ export class MaritimeFreightAgentSettlementsService {
       );
     }
 
-    return await query.orderBy('id', 'desc').execute();
+    return await query.orderBy('id', 'desc').limit(500).execute();
   }
 
   async createAgentSettlement(auth: AuthContext, dto: CreateAgentSettlementDto) {

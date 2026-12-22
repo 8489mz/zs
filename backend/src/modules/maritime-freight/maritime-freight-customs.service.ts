@@ -123,6 +123,7 @@ export class MaritimeFreightCustomsService {
       .where('tenant_id', '=', tenantId)
       .where('job_id', '=', jobId)
       .orderBy('created_at', 'desc')
+      .limit(500)
       .execute();
     return rows.map((r) => this.mapCustomsDeclarationRow(r));
   }

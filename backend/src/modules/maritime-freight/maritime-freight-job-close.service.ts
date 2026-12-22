@@ -300,6 +300,7 @@ export class MaritimeFreightJobCloseService {
       .where('tenant_id', '=', tenantId)
       .where('job_id', '=', String(jobId))
       .orderBy('id', 'asc')
+      .limit(500)
       .execute();
   }
 

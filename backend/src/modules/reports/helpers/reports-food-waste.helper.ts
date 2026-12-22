@@ -1,4 +1,4 @@
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -22,15 +22,18 @@ export async function buildFoodCostVarianceReport(
   const fromDate = new Date(range.from);
   const toDate = new Date(range.to);
 
-  // 1. Fetch sales items during the range
+  // 1. Sales items aggregated in SQL per product + modifier set
+  // (Prompt 9): raw sale_items never enter Node memory.
   const saleItems = await db
     .selectFrom('sale_items as si')
     .innerJoin('sales as s', (j) => j.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'))
-    .select(['si.product_id', 'si.qty', 'si.modifiers'])
+    .select(['si.product_id', sql<number>`coalesce(sum(si.qty), 0)`.as('qty'), 'si.modifiers'])
     .where('si.tenant_id', '=', scope.tenantId)
     .where('s.status', '=', 'posted')
     .where('s.created_at', '>=', fromDate)
     .where('s.created_at', '<=', toDate)
+    .groupBy(['si.product_id', 'si.modifiers'])
+    .limit(10000)
     .execute();
 
   // 2. Fetch BOM recipes for sold products
@@ -47,6 +50,7 @@ export async function buildFoodCostVarianceReport(
     ])
     .where('b.tenant_id', '=', scope.tenantId)
     .where('b.is_active', '=', true)
+    .limit(10000)
     .execute();
 
   const bomByProduct = new Map<number, Array<{ componentProductId: number; qty: number; unitName: string }>>();
@@ -66,6 +70,7 @@ export async function buildFoodCostVarianceReport(
     .select(['name', 'component_product_id', 'consumption_qty', 'unit_name'])
     .where('tenant_id', '=', scope.tenantId)
     .where('component_product_id', 'is not', null)
+    .limit(5000)
     .execute();
 
   const modOptionMap = new Map<string, { componentProductId: number; consumptionQty: number; unitName: string }>();
@@ -124,10 +129,16 @@ export async function buildFoodCostVarianceReport(
   // 5. Fetch logged food waste during the range
   const wasteLogs = await db
     .selectFrom('restaurant_food_waste_logs')
-    .select(['product_id', 'quantity', 'total_cost'])
+    .select([
+      'product_id',
+      sql<number>`coalesce(sum(quantity), 0)`.as('quantity'),
+      sql<number>`coalesce(sum(total_cost), 0)`.as('total_cost'),
+    ])
     .where('tenant_id', '=', scope.tenantId)
     .where('created_at', '>=', fromDate)
     .where('created_at', '<=', toDate)
+    .groupBy('product_id')
+    .limit(5000)
     .execute();
 
   const wasteMap = new Map<number, { qty: number; cost: number }>();
@@ -143,10 +154,12 @@ export async function buildFoodCostVarianceReport(
   // 6. Fetch stock deductions during the range
   const stockOut = await db
     .selectFrom('stock_movements')
-    .select(['product_id', 'qty', 'movement_type'])
+    .select(['product_id', sql<number>`coalesce(sum(abs(qty)), 0)`.as('qty')])
     .where('tenant_id', '=', scope.tenantId)
     .where('created_at', '>=', fromDate)
     .where('created_at', '<=', toDate)
+    .groupBy('product_id')
+    .limit(10000)
     .execute();
 
   const actualStockMap = new Map<number, number>();
@@ -185,7 +198,8 @@ export async function buildFoodCostVarianceReport(
     .selectFrom('products')
     .select(['id', 'name', 'barcode', 'style_code', 'cost_price', 'retail_price'])
     .where('tenant_id', '=', scope.tenantId)
-    .where('id', 'in', allProductIds)
+    .where('id', 'in', allProductIds.slice(0, 10000))
+    .limit(10000)
     .execute();
 
   const productMap = new Map<number, any>();

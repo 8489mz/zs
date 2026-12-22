@@ -3,7 +3,8 @@ export interface TradeInTransaction {
   docNo: string;
   sellerName: string;
   sellerPhone: string;
-  sellerNationalId: string;
+  // Detail-read only; the general list omits it (Prompt 9).
+  sellerNationalId?: string;
   deviceBrand?: string | null;
   deviceModel: string;
   serialNumber: string;

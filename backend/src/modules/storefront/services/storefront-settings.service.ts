@@ -8,6 +8,7 @@ import { StorefrontMediaService } from '../storefront-media.service';
 import { maskGatewaySecret, isMaskedGatewaySecret } from '../engines/gateway-secret-mask.engine';
 import { buildStorePublicBase, isReservedStoreSlug } from '../engines/store-public-url.engine';
 import { normalizeStorefrontStockMode } from '../../../common/engines/branch-sellable-locations.engine';
+import { issueTableBillToken, TABLE_BILL_TOKEN_QUERY } from '../engines/table-bill-token.engine';
 
 /**
  * StorefrontSettingsService — slice T7 of the storefront split.
@@ -496,11 +497,15 @@ export class StorefrontSettingsService {
     const tables = [];
     const storeBase = buildStorePublicBase(origin, slug) || `${origin}/st/${slug}`;
     for (let i = start; i <= end; i++) {
-      const qrUrl = `${storeBase}?table=${i}`;
+      // Prompt 9 SA13: the printed QR carries the signed table token;
+      // the bill read refuses a bare (enumerable) table number.
+      const tableToken = issueTableBillToken(String(tenant.id), slug, String(i));
+      const qrUrl = `${storeBase}?table=${i}&${TABLE_BILL_TOKEN_QUERY}=${encodeURIComponent(tableToken)}`;
       tables.push({
         tableNumber: i,
         tableName: `طاولة ${i}`,
         url: qrUrl,
+        tableToken,
         slug,
         tenantName: tenant.business_name,
       });

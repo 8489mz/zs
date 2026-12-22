@@ -5,6 +5,7 @@ import { Database } from '../../../../database/database.types';
 import { TaxSettingsService } from '../tax-settings/tax-settings.service';
 import { ZatcaPhase2Service, ZatcaPhase2Result } from './zatca-phase2.service';
 import { safeFetch } from '../../../../common/utils/safe-fetch.util';
+import { boundedPage } from '../../../../common/utils/bounded-page';
 
 export interface ZatcaSubmissionResult {
   success: boolean;
@@ -59,7 +60,9 @@ export class ZatcaSubmissionService {
   /**
    * Retrieves pending invoices waiting for ZATCA transmission or needing re-submission
    */
-  async getPendingInvoices(tenantId: string) {
+  async getPendingInvoices(tenantId: string, pagination?: { page?: unknown; pageSize?: unknown }) {
+    // Prompt 9: mandatory bounded page (max 200) — never the whole queue.
+    const { pageSize, offset } = boundedPage(pagination?.page, pagination?.pageSize, 200, 200);
     const rows = await this.db
       .selectFrom('sales')
       .where('tenant_id', '=', tenantId)
@@ -84,6 +87,8 @@ export class ZatcaSubmissionService {
         'zatca_submitted_at',
       ])
       .orderBy('id', 'asc')
+      .limit(pageSize)
+      .offset(offset)
       .execute();
 
     return rows.map((r) => ({

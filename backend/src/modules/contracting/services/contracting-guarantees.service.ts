@@ -186,7 +186,7 @@ export class ContractingGuaranteesService {
       q = q.where('g.guarantee_type', '=', query.guaranteeType);
     }
 
-    const rows = await q.orderBy('g.expiry_date', 'asc').execute();
+    const rows = await q.orderBy('g.expiry_date', 'asc').limit(500).execute();
     const todayStr = await resolveBusinessDateKey(this.db, tenantId, new Date());
 
     return rows.map((r: any) => {
@@ -642,6 +642,7 @@ export class ContractingGuaranteesService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('period_start', 'desc')
+      .limit(500)
       .execute();
 
     return batches.map((b: any) => ({

@@ -76,12 +76,13 @@ export class TradeInService {
     const items = await baseQuery.selectAll().orderBy('id', 'desc').limit(pageSize).offset(offset).execute();
 
     return {
+      // Prompt 9: the general list never carries the seller national id
+      // or signature data — those live on the single-transaction read.
       transactions: items.map((t) => ({
         id: String(t.id),
         docNo: t.doc_no,
         sellerName: t.seller_name,
         sellerPhone: t.seller_phone,
-        sellerNationalId: t.seller_national_id,
         deviceBrand: t.device_brand,
         deviceModel: t.device_model,
         serialNumber: t.serial_number,
@@ -92,7 +93,6 @@ export class TradeInService {
         createdProductId: t.created_product_id ? String(t.created_product_id) : null,
         saleId: t.sale_id ? String(t.sale_id) : null,
         paymentMethod: t.payment_method,
-        signatureData: t.signature_data,
         branchId: t.branch_id ? String(t.branch_id) : null,
         locationId: t.location_id ? String(t.location_id) : null,
         notes: t.notes,

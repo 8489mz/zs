@@ -12,6 +12,8 @@ export interface DealQueryFilters {
   source?: string;
   priority?: string;
   assignedUserId?: number;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface CreateDealInput {
@@ -124,10 +126,18 @@ export class CrmService {
       );
     }
 
-    const rows = await query.orderBy('d.created_at', 'desc').execute();
+    // Prompt 9: mandatory bounded page (max 200, default 200 for the board).
+    const page = Math.max(1, Math.floor(Number(filters.page) || 1));
+    const pageSize = Math.min(200, Math.max(1, Math.floor(Number(filters.pageSize) || 200)));
+    const rows = await query
+      .orderBy('d.created_at', 'desc')
+      .limit(pageSize)
+      .offset((page - 1) * pageSize)
+      .execute();
 
     return {
       ok: true,
+      pagination: { page, pageSize, returned: rows.length, truncated: rows.length >= pageSize },
       deals: rows.map((r: any) => ({
         ...r,
         id: Number(r.id),
@@ -179,6 +189,7 @@ export class CrmService {
       .where('a.deal_id', '=', id)
       .where('a.tenant_id', '=', scope.tenantId)
       .orderBy('a.created_at', 'desc')
+      .limit(500)
       .execute();
 
     return {
@@ -457,10 +468,18 @@ export class CrmService {
   async getPipelineSummary(auth: AuthContext) {
     const scope = requireTenantScope(auth);
 
+    // Prompt 9: aggregate in SQL per stage — deals never load raw.
     const deals = await this.db
       .selectFrom('crm_deals')
-      .select(['stage', 'expected_amount', 'probability'])
+      .select([
+        'stage',
+        sql<number>`count(*)`.as('deal_count'),
+        sql<number>`coalesce(sum(expected_amount), 0)`.as('expected_amount'),
+        sql<number>`coalesce(sum(expected_amount * probability / 100.0), 0)`.as('weighted_amount'),
+      ])
       .where('tenant_id', '=', scope.tenantId)
+      .groupBy('stage')
+      .limit(100)
       .execute();
 
     let totalActiveCount = 0;
@@ -480,26 +499,28 @@ export class CrmService {
       lost: { count: 0, totalAmount: 0 },
     };
 
+    let totalDeals = 0;
     for (const d of deals) {
       const amount = Number(d.expected_amount || 0);
-      const prob = Number(d.probability || 0);
+      const count = Number(d.deal_count || 0);
       const stage = d.stage || 'new';
+      totalDeals += count;
 
       if (!stageBreakdown[stage]) {
         stageBreakdown[stage] = { count: 0, totalAmount: 0 };
       }
-      stageBreakdown[stage].count += 1;
+      stageBreakdown[stage].count += count;
       stageBreakdown[stage].totalAmount += amount;
 
       if (stage === 'won') {
-        wonCount += 1;
+        wonCount += count;
         wonAmount += amount;
       } else if (stage === 'lost') {
-        lostCount += 1;
+        lostCount += count;
       } else {
-        totalActiveCount += 1;
+        totalActiveCount += count;
         totalActiveAmount += amount;
-        weightedAmount += amount * (prob / 100);
+        weightedAmount += Number(d.weighted_amount || 0);
       }
     }
 
@@ -509,7 +530,7 @@ export class CrmService {
     return {
       ok: true,
       summary: {
-        totalDeals: deals.length,
+        totalDeals,
         totalActiveCount,
         totalActiveAmount,
         weightedAmount: Math.round(weightedAmount),

@@ -6,6 +6,7 @@ import { EtaAuthService } from '../eta-auth/eta-auth.service';
 import { EtaSerializerService } from '../eta-serializer/eta-serializer.service';
 import { TaxSettingsService } from '../tax-settings/tax-settings.service';
 import { safeFetch } from '../../../../common/utils/safe-fetch.util';
+import { boundedPage } from '../../../../common/utils/bounded-page';
 
 @Injectable()
 export class EtaSubmissionService {
@@ -18,13 +19,17 @@ export class EtaSubmissionService {
     private readonly taxSettings: TaxSettingsService,
   ) {}
 
-  async getPendingInvoices(tenantId: string) {
+  async getPendingInvoices(tenantId: string, pagination?: { page?: unknown; pageSize?: unknown }) {
+    // Prompt 9: mandatory bounded page (max 200) — never the whole queue.
+    const { pageSize, offset } = boundedPage(pagination?.page, pagination?.pageSize, 200, 200);
     const sales = await this.db
       .selectFrom('sales')
       .where('tenant_id', '=', tenantId)
       .where('eta_status', 'in', ['pending', 'failed'])
       .select(['id', 'doc_no', 'created_at', 'total', 'eta_status', 'customer_name'])
       .orderBy('created_at', 'desc')
+      .limit(pageSize)
+      .offset(offset)
       .execute();
 
     return sales;

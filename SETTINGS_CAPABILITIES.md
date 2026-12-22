@@ -1522,3 +1522,4 @@
 
 - أُضيف الإعدادان `posDuplicateScanMode` (`merge` | `separate_line`) و`printMergeIdenticalReceiptItems` (`boolean`) ضمن قسم تخصيص واجهة الكاشير في `sales-inventory-pos-custom.tsx` مع التطبيع في `backend/src/modules/settings/settings/settings-save.ts`.
 - التفاصيل الكاملة ومسارات التنفيذ والاختبارات في المالك: [SALES_CAPABILITIES.md](SALES_CAPABILITIES.md#sales-pos-duplicate-scan-mode).
+- Prompt 9 (2026-12-22): marketplace FNSKU label and letter-of-authorization printing escape all interpolated values via the safe print opener. Pinned by prompt9-marketplace-storefront-security.spec.ts.

@@ -290,7 +290,7 @@ export class MaritimeFreightQuotationsService {
       );
     }
 
-    return await query.orderBy('id', 'desc').execute();
+    return await query.orderBy('id', 'desc').limit(500).execute();
   }
 
   async updateQuotationStatus(auth: AuthContext, id: string, status: 'approved' | 'rejected' | 'sent') {

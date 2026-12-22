@@ -116,6 +116,7 @@ export class ManagerActionsService {
       .selectFrom('settings')
       .select(['key', 'value'])
       .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .limit(500)
       .execute();
   }
 
@@ -125,6 +126,8 @@ export class ManagerActionsService {
       .select(['id', 'name', 'retail_price', 'cost_price', 'stock_qty', 'min_stock_qty', 'created_at', 'metadata'])
       .where('is_active', '=', true)
       .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .orderBy('stock_qty', 'asc')
+      .limit(5000)
       .execute();
   }
 
@@ -143,6 +146,7 @@ export class ManagerActionsService {
       .where(sql<boolean>`s.tenant_id = ${tenantId}`)
       .where(sql<boolean>`si.tenant_id = ${tenantId}`)
       .groupBy('si.product_id')
+      .limit(5000)
       .execute();
   }
 
@@ -190,6 +194,8 @@ export class ManagerActionsService {
       .where('is_active', '=', true)
       .where('balance', '>', 0)
       .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .orderBy('balance', 'desc')
+      .limit(1000)
       .execute();
   }
 
@@ -199,6 +205,7 @@ export class ManagerActionsService {
       .select(['customer_id', sql<number>`coalesce(sum(amount), 0)`.as('balance_total')])
       .where(sql<boolean>`tenant_id = ${tenantId}`)
       .groupBy('customer_id')
+      .limit(5000)
       .execute();
   }
 

@@ -427,3 +427,4 @@ Inventory adjustment, physical count and damage source writes now use the tenant
 
 ### 2026-12-22 — Prompt 6 inventory writer/transfer
 - Stock movement rows must satisfy before+delta=after with actual executed delta; absent/unapproved zero cost resolves to WAC. Bin quick-audit variance follows anti-theft approval; stocktake recount/delete/post, product-barcode bins and batches list are branch-scoped; POS/list scope errors surface. Final-issue batches arrive active; package unpack locks, sealed-parent dependency and status transitions guarded; shrinkage counts damage-reason count shortage once and reads transfer transit loss. Evidence: `prompt6-inventory-writer-transfer.spec.ts`; CI pending coordinator review.
+- Prompt 9 (2026-12-22): location-stocks read carries a mandatory ceiling (default/max 20000) with page/pageSize beyond it. Pinned by prompt9-memory-pagination.spec.ts.

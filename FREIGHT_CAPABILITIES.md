@@ -910,3 +910,4 @@
 
 <!-- migrated:cap-292:end -->
 - Prompt 7 (2026-12-22): invoice idempotency/state/ceiling, credit allocation deduction, agent-settlement transitions+journal+SOA filter, per-carrier RFQ tokens, portal HttpOnly cookie. Pinned by prompt7-maritime-invoicing-settlements.spec.ts and prompt7-rfq-portal-security.spec.ts.
+- Prompt 9 (2026-12-22): maritime list endpoints carry a mandatory 500-row ceiling. Pinned by prompt9-memory-pagination.spec.ts.

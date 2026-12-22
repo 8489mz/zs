@@ -371,6 +371,7 @@ export class MaritimeFreightMasterDataService {
       .where('tenant_id', '=', tenantId)
       .where('is_active', '=', true)
       .orderBy('name_ar', 'asc')
+      .limit(500)
       .execute();
 
     if (tenantPorts.length > 0) {
@@ -383,6 +384,7 @@ export class MaritimeFreightMasterDataService {
       .where('tenant_id', '=', 'default')
       .where('is_active', '=', true)
       .orderBy('name_ar', 'asc')
+      .limit(500)
       .execute();
   }
 
@@ -463,7 +465,7 @@ export class MaritimeFreightMasterDataService {
         );
       }
 
-      return q.orderBy('carrier_type', 'asc').orderBy('name_ar', 'asc');
+      return q.orderBy('carrier_type', 'asc').orderBy('name_ar', 'asc').limit(500);
     };
 
     const tenantLines = await buildQuery(tenantId).execute();

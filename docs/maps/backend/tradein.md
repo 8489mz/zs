@@ -23,5 +23,5 @@
 - **Outbound (1):** `accounting` (5)
 - **Inbound (0):** none
 
-## Linked Critical Tests (4)
-- `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `phase1-final-s12-tradein-baseline.spec.ts`, `tradein-exchange.spec.ts`
+## Linked Critical Tests (5)
+- `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `phase1-final-s12-tradein-baseline.spec.ts`, `prompt9-crm-tradein-lists.spec.ts`, `tradein-exchange.spec.ts`

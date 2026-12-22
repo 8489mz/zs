@@ -60,6 +60,7 @@ export class ReportsSummaryService {
       .where('tenant_id', '=', tenantId)
       .where('balance', '>', 0)
       .orderBy('balance', 'desc')
+      .limit(1000)
       .execute();
 
     // Optional rep/route scoping (Wave 3 #16): keep only customers whose
@@ -74,6 +75,7 @@ export class ReportsSummaryService {
         .where('delivery_rep_id', '=', deliveryRepId)
         .where('customer_id', 'is not', null)
         .distinct()
+        .limit(5000)
         .execute();
       const servedIds = new Set(servedRows.map((r) => Number(r.customer_id)));
       customerRows = rawCustomerRows.filter((cust) => {
@@ -159,6 +161,7 @@ export class ReportsSummaryService {
       .where('tenant_id', '=', tenantId)
       .where('balance', '>', 0)
       .orderBy('balance', 'desc')
+      .limit(1000)
       .execute();
 
     const supplierAging = supplierRows.length
@@ -238,6 +241,9 @@ export class ReportsSummaryService {
       payablesSummary,
       receivables,
       payables,
+      // Prompt 9 ceiling: largest 1000 balances per side; flag when hit.
+      truncated: receivables.length >= 1000 || payables.length >= 1000,
+      limit: 1000,
     };
   }
 
@@ -251,6 +257,8 @@ export class ReportsSummaryService {
       .select(['id', 'name', 'barcode', 'stock_qty', 'min_stock_qty', 'cost_price', 'retail_price'])
       .where('tenant_id', '=', tenantId)
       .where('is_active', '=', true)
+      .orderBy('stock_qty', 'asc')
+      .limit(2000)
       .execute();
 
     const recentSales = await this.db
@@ -268,6 +276,7 @@ export class ReportsSummaryService {
       .where('s.status', '=', 'posted')
       .where('s.created_at', '>=', thirtyDaysAgo)
       .groupBy('si.product_id')
+      .limit(5000)
       .execute();
 
     const salesMap = new Map<number, { qtySold: number; ordersCount: number }>();
@@ -535,6 +544,7 @@ export class ReportsSummaryService {
         .where('is_active', '=', true)
         .where(this.tenantPredicate(auth))
         .orderBy('name', 'asc')
+        .limit(5000)
         .execute();
 
       const ledgerRows = await this.db
@@ -542,6 +552,7 @@ export class ReportsSummaryService {
         .select([partnerIdCol, sql<number>`coalesce(sum(amount), 0)`.as('balance_total')])
         .where(this.tenantPredicate(auth))
         .groupBy(partnerIdCol)
+        .limit(5000)
         .execute();
 
       const totals = isCust

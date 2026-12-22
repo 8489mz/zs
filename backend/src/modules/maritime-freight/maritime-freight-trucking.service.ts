@@ -76,7 +76,7 @@ export class MaritimeFreightTruckingService {
       query = query.where('job_id', '=', String(jobId));
     }
 
-    return await query.orderBy('id', 'desc').execute();
+    return await query.orderBy('id', 'desc').limit(500).execute();
   }
 
   async createInlandTruckingTrip(auth: AuthContext, dto: CreateInlandTruckingTripDto) {

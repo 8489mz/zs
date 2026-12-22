@@ -36,7 +36,7 @@ interface AllowlistEntry {
 /** Shrink-only ceiling: 39 at Axis 4 landing, 26 after the 2026-12-20
  * closure pack migrated the 13 maritime print documents to
  * openSafePrintDocument. Lower only. */
-const ALLOWLIST_CEILING = 26;
+const ALLOWLIST_CEILING = 24;
 
 const ALLOWLIST: Record<string, AllowlistEntry> = {
   // Not-yet-migrated print surfaces (follow-up migration queue).
@@ -62,10 +62,6 @@ const ALLOWLIST: Record<string, AllowlistEntry> = {
     count: 1,
     reason: LEGACY_PRINT,
   },
-  "src/features/settings/components/workspace-sections/marketplaces/marketplace-inbound-modals.tsx":
-    { count: 1, reason: LEGACY_PRINT },
-  "src/features/settings/components/workspace-sections/marketplaces/marketplace-onboarding.tsx":
-    { count: 1, reason: LEGACY_PRINT },
   "src/features/suppliers/lib/supplier-statement-print.ts": {
     count: 1,
     reason: LEGACY_PRINT,

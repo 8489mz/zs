@@ -469,7 +469,6 @@ export function ImeiHistoryPage() {
                     <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '0.78rem', fontWeight: 700 }}>
                       <th style={{ padding: '8px 12px' }}>{__t('products.imei_history_page.s29', "رقم الإيصال")}</th>
                       <th style={{ padding: '8px 12px' }}>{__t('products.imei_history_page.s30', "البائع")}</th>
-                      <th style={{ padding: '8px 12px' }}>{__t('products.imei_history_page.s31', "الرقم القومي")}</th>
                       <th style={{ padding: '8px 12px' }}>{__t('products.imei_history_page.s32', "سعر الشراء")}</th>
                       <th style={{ padding: '8px 12px' }}>{__t('products.imei_history_page.s33', "التاريخ")}</th>
                     </tr>
@@ -479,7 +478,6 @@ export function ImeiHistoryPage() {
                       <tr key={tr.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td style={{ padding: '8px 12px', fontWeight: 700, fontFamily: 'monospace', color: '#0f172a' }}>{tr.docNo}</td>
                         <td style={{ padding: '8px 12px' }}>{tr.sellerName}</td>
-                        <td style={{ padding: '8px 12px', fontFamily: 'monospace' }} dir="ltr">{tr.sellerNationalId}</td>
                         <td style={{ padding: '8px 12px', fontWeight: 700, color: '#0f172a' }}>{tr.agreedPurchasePrice.toFixed(2)} <CurrencySymbol /></td>
                         <td style={{ padding: '8px 12px', color: '#64748b' }}>{new Date(tr.createdAt).toLocaleDateString('ar-EG')}</td>
                       </tr>

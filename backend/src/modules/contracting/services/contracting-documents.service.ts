@@ -88,6 +88,7 @@ export class ContractingDocumentsService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('created_at', 'desc')
+      .limit(500)
       .execute();
     return rows.map((r) => this.mapDocumentRow(r));
   }
@@ -393,6 +394,7 @@ export class ContractingDocumentsService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('meeting_date', 'desc')
+      .limit(500)
       .execute();
     return rows.map((r) => this.mapMeetingMinuteRow(r));
   }

@@ -122,7 +122,7 @@ export class ContractingQualityService {
       q = q.where('w.status', '=', status);
     }
 
-    const rows = await q.orderBy('w.scheduled_date', 'desc').orderBy('w.created_at', 'desc').execute();
+    const rows = await q.orderBy('w.scheduled_date', 'desc').orderBy('w.created_at', 'desc').limit(500).execute();
     return rows.map((r: any) => ({
       id: String(r.id),
       projectId: String(r.project_id),
@@ -283,7 +283,7 @@ export class ContractingQualityService {
       q = q.where('s.severity', '=', severity);
     }
 
-    const rows = await q.orderBy('s.created_at', 'desc').execute();
+    const rows = await q.orderBy('s.created_at', 'desc').limit(500).execute();
     return rows.map((r: any) => ({
       id: String(r.id),
       projectId: String(r.project_id),
@@ -373,6 +373,7 @@ export class ContractingQualityService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('handover_date', 'desc')
+      .limit(500)
       .execute();
 
     return rows.map((r: any) => ({
@@ -491,6 +492,7 @@ export class ContractingQualityService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('created_at', 'desc')
+      .limit(500)
       .execute();
 
     return rows.map((r: any) => ({

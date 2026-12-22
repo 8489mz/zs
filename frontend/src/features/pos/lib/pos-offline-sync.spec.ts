@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { enqueueOfflineSale, getOfflineSalesQueue } from './pos-offline-sync';
+import { clearOfflineQueue, enqueueOfflineSale, enqueueOfflineSaleDurable, getOfflineSalesQueue, withOfflineQueueLock } from './pos-offline-sync';
 import type { CreatePosSaleInput } from '@/features/pos/contracts';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -12,6 +12,8 @@ describe('offline POS queue durability', () => {
       tenant: { id: 'test-tenant', accountId: 'test-account' } as any,
       user: { tenantId: 'test-tenant', accountId: 'test-account' } as any,
     });
+    clearOfflineQueue();
+    localStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -36,6 +38,27 @@ describe('offline POS queue durability', () => {
     } finally {
       window.removeEventListener('pos-offline-queue-updated', updated);
     }
+  });
+
+  it('durable enqueue persists before reporting success (Prompt 9 F5)', async () => {
+    const queued = await enqueueOfflineSaleDurable(sale, 'offline-sale-durable-1');
+    expect(getOfflineSalesQueue().map((row) => row.id)).toContain(queued.id);
+    const again = await enqueueOfflineSaleDurable(sale, 'offline-sale-durable-1');
+    expect(again.id).toBe(queued.id);
+    expect(getOfflineSalesQueue()).toHaveLength(1);
+  });
+
+  it('queue lock serializes concurrent mutations (Prompt 9 F5)', async () => {
+    const order: string[] = [];
+    const first = withOfflineQueueLock(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      order.push('first');
+    });
+    const second = withOfflineQueueLock(async () => {
+      order.push('second');
+    });
+    await Promise.all([first, second]);
+    expect(order).toEqual(['first', 'second']);
   });
 
   it('does not overwrite an unreadable queue with a new sale', () => {

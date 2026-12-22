@@ -4,6 +4,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
+import { boundedPage } from '../../../common/utils/bounded-page';
 import {
   applyStockDelta,
   deleteEmptyLocationStockRow,
@@ -301,7 +302,10 @@ export class InventoryScopeService {
     };
   }
 
-  async getAllLocationStocks(auth: AuthContext): Promise<Record<string, unknown>> {
+  async getAllLocationStocks(
+    auth: AuthContext,
+    pagination?: { page?: unknown; pageSize?: unknown },
+  ): Promise<Record<string, unknown>> {
     const { tenantId, accountId } = requireTenantScope(auth);
     const scope = await this.branchScope(auth);
     if (!this.canAccessEveryBranch(auth) && !scope.length) return { stocks: [] };
@@ -328,8 +332,12 @@ export class InventoryScopeService {
       query = query.where(this.branchPredicate(auth, scope, 's.branch_id'));
     }
 
-    const rows = await query.execute();
+    // Prompt 9: mandatory ceiling. Default page covers the POS/tree
+    // working set (max 20000 rows); page/pageSize walk beyond it.
+    const { page, pageSize, offset } = boundedPage(pagination?.page, pagination?.pageSize, 20000, 20000);
+    const rows = await query.orderBy('s.product_id', 'asc').limit(pageSize).offset(offset).execute();
     return {
+      pagination: { page, pageSize, returned: rows.length, truncated: rows.length >= pageSize },
       stocks: rows.map((r) => {
         const qty = Number(r.qty || 0);
         const reservedQty = Number((r as { reserved_qty?: unknown }).reserved_qty || 0);

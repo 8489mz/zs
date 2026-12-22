@@ -80,7 +80,6 @@ export interface ImportTreasuryDeps {
   verifyAndConsumeApprovalRequest: (...args: any[]) => any;
   applyImportCostRevaluation: (...args: any[]) => any;
 }
-
 @Injectable()
 export class ImportTreasuryService {
   private readonly db: Kysely<any>;
@@ -105,19 +104,20 @@ export class ImportTreasuryService {
     this.verifyAndConsumeApprovalRequest = deps.verifyAndConsumeApprovalRequest;
     this.applyImportCostRevaluation = deps.applyImportCostRevaluation;
   }
-
   async listCustomsBrokers(tenantId: string) {
     const brokers = await this.db
       .selectFrom('import_customs_brokers')
       .selectAll()
       .where('tenant_id', '=', tenantId)
       .orderBy('name', 'asc')
+      .limit(500)
       .execute();
 
     const advances = await this.db
       .selectFrom('import_broker_advances')
       .select(['broker_id', 'amount_egp', 'settled_amount_egp', 'remaining_amount_egp'])
       .where('tenant_id', '=', tenantId)
+      .limit(500)
       .execute();
 
     const statsByBroker = new Map<string, { total: number; settled: number; remaining: number }>();

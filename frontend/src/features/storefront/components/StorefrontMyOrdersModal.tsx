@@ -116,7 +116,8 @@ export function StorefrontMyOrdersModal({
 
   const cancelMutation = useMutation({
     mutationFn: async (orderNumber: string) => {
-      const token = getCustomerOrderToken(slug, orderNumber) || 'demo-token-123';
+      const token = getCustomerOrderToken(slug, orderNumber);
+      if (!token) throw new Error(isEn ? 'Order ownership token missing on this device' : 'تعذر التحقق من ملكية الطلب على هذا الجهاز');
       const res = await storefrontApi.cancelCustomerOrder(slug, orderNumber, token);
       updateLocalOrderRecordStatus(slug, orderNumber, 'cancelled');
       return res;

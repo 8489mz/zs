@@ -574,13 +574,23 @@ export class PurchasesQueryService {
     const candidateDate = candidate.date ? new Date(candidate.date) : new Date();
     const ninetyDaysAgo = new Date(candidateDate.getTime() - 90 * 24 * 60 * 60 * 1000);
 
+    // Prompt 9: targeted + bounded — exact supplier invoice number at
+    // any age, otherwise only the recent window; never the supplier's
+    // whole history into memory.
+    const invoiceNo = String(candidate.supplierInvoiceNo || '').trim();
     const rows = await this.db
       .selectFrom('purchases')
       .select(['id', 'doc_no', 'supplier_id', 'supplier_invoice_no', 'total', 'created_at', 'status'])
       .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
       .where('supplier_id', '=', candidateSupplierId)
       .where('status', '!=', 'cancelled')
-      .where((eb) => eb.or([eb('created_at', '>=', ninetyDaysAgo), eb('supplier_invoice_no', 'is not', null)]))
+      .where((eb) =>
+        invoiceNo
+          ? eb.or([eb('created_at', '>=', ninetyDaysAgo), eb('supplier_invoice_no', '=', invoiceNo)])
+          : eb('created_at', '>=', ninetyDaysAgo),
+      )
+      .orderBy('created_at', 'desc')
+      .limit(200)
       .execute();
 
     const historical: HistoricalPurchaseRecord[] = rows.map((r) => ({

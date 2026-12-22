@@ -54,6 +54,7 @@ export class ContractingSiteOperationsService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('log_date', 'desc')
+      .limit(500)
       .execute();
   }
 
@@ -88,6 +89,7 @@ export class ContractingSiteOperationsService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('created_at', 'desc')
+      .limit(500)
       .execute();
   }
 
@@ -250,6 +252,7 @@ export class ContractingSiteOperationsService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('start_date', 'asc')
+      .limit(500)
       .execute();
 
     return rows.map((r: any) => this.mapScheduleTaskRow(r));
@@ -536,6 +539,7 @@ export class ContractingSiteOperationsService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('issue_date', 'desc')
+      .limit(500)
       .execute();
   }
 

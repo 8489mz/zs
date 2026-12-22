@@ -161,7 +161,7 @@ export class MaritimeFreightInquiriesService {
       );
     }
 
-    return await query.orderBy('id', 'desc').execute();
+    return await query.orderBy('id', 'desc').limit(500).execute();
   }
 
   async getInquiryById(auth: AuthContext, id: string) {
@@ -368,7 +368,7 @@ export class MaritimeFreightInquiriesService {
       );
     }
 
-    const rfqs = await query.orderBy('id', 'desc').execute();
+    const rfqs = await query.orderBy('id', 'desc').limit(500).execute();
 
     // Attach bids count and best bid to each RFQ
     const rfqIds = rfqs.map((r) => String(r.id));

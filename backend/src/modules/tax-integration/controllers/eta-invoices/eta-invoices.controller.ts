@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Req, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Req, Param, Query, UseGuards } from '@nestjs/common';
 import { SessionAuthGuard } from '../../../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../../../core/auth/guards/permissions.guard';
 import { RequirePermissions } from '../../../../core/auth/decorators/permissions.decorator';
@@ -22,9 +22,20 @@ export class EtaInvoicesController {
 
   @Get('pending')
   @RequirePermissions('sales')
-  async getPendingInvoices(@Req() req: RequestWithAuth) {
-    const invoices = await this.etaSubmissionService.getPendingInvoices(String(req.authContext!.tenantId));
-    return { success: true, data: invoices };
+  async getPendingInvoices(
+    @Req() req: RequestWithAuth,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const invoices = await this.etaSubmissionService.getPendingInvoices(String(req.authContext!.tenantId), {
+      page,
+      pageSize,
+    });
+    return {
+      success: true,
+      data: invoices,
+      pagination: { page: Number(page || 1), pageSize: Math.min(200, Number(pageSize || 200)) },
+    };
   }
 
   @Post('submit')

@@ -58,6 +58,7 @@ export class ContractingBoqService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('item_code', 'asc')
+      .limit(500)
       .execute();
 
     return rows.map((r: any) => ({
@@ -294,6 +295,7 @@ export class ContractingBoqService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('created_at', 'desc')
+      .limit(500)
       .execute();
   }
 

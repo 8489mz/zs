@@ -4,8 +4,8 @@ import { buildPosSalePayload, buildLegacyPosSalePayload } from '@/features/pos/c
 import {
   getOfflineSalesQueue,
   getPosTerminalCode,
-  updateOfflineSaleStatus,
-  removeOfflineSale,
+  updateOfflineSaleStatusDurable,
+  removeOfflineSaleDurable,
   hydrateOfflineQueueFromVault,
   OfflinePosSale,
   APP_NETWORK_STATE_EVENT,
@@ -343,7 +343,7 @@ export function usePosOfflineSync() {
               throw new Error('تم تغيير المنشأة أثناء المزامنة؛ أوقف هذه العملية ثم راجع طابور المنشأة السابقة');
             }
             if (sale.status === 'committed') {
-              removeOfflineSale(sale.id);
+              await removeOfflineSaleDurable(sale.id);
               continue;
             }
 
@@ -353,20 +353,20 @@ export function usePosOfflineSync() {
                 retryFailed || sale.status === 'pending' || sale.status === 'auth_required',
               );
               if (resolvedState.verdict === 'committed') {
-                updateOfflineSaleStatus(sale.id, 'committed');
-                removeOfflineSale(sale.id);
+                await updateOfflineSaleStatusDurable(sale.id, 'committed');
+                await removeOfflineSaleDurable(sale.id);
                 continue;
               }
               if (resolvedState.verdict === 'auth_required') {
-                updateOfflineSaleStatus(sale.id, 'auth_required', 'انتهت صلاحية الجلسة — سجل الدخول لاستئناف ترحيل الفواتير تلقائياً');
+                await updateOfflineSaleStatusDurable(sale.id, 'auth_required', 'انتهت صلاحية الجلسة — سجل الدخول لاستئناف ترحيل الفواتير تلقائياً');
                 break;
               }
               if (resolvedState.verdict === 'still_processing') {
-                updateOfflineSaleStatus(sale.id, 'syncing', 'الفاتورة قيد الترحيل أو بانتظار استقرار الشبكة؛ ستُعاد المحاولة تلقائياً');
+                await updateOfflineSaleStatusDurable(sale.id, 'syncing', 'الفاتورة قيد الترحيل أو بانتظار استقرار الشبكة؛ ستُعاد المحاولة تلقائياً');
                 continue;
               }
               if (resolvedState.verdict !== 'safe_to_retry') {
-                updateOfflineSaleStatus(
+                await updateOfflineSaleStatusDurable(
                   sale.id,
                   'failed',
                   resolvedState.message || sale.error || 'فاتورة تعطل ترحيلها؛ راجع سبب الخطأ ثم أعد المحاولة',
@@ -379,7 +379,7 @@ export function usePosOfflineSync() {
               throw new Error('تغيّر حساب المنشأة قبل إرسال الفاتورة');
             }
 
-            updateOfflineSaleStatus(sale.id, 'syncing');
+            await updateOfflineSaleStatusDurable(sale.id, 'syncing');
 
             let resolvedCustomerId = String(sale.payload.customerId || '').trim();
             if (resolvedCustomerId && isOfflineQuickCustomerId(resolvedCustomerId)) {
@@ -404,12 +404,12 @@ export function usePosOfflineSync() {
 
             try {
               await posApi.createSale(payload, legacyPayload, { 'x-idempotency-key': sale.id }, syncReqOptions);
-              updateOfflineSaleStatus(sale.id, 'committed');
-              removeOfflineSale(sale.id);
+              await updateOfflineSaleStatusDurable(sale.id, 'committed');
+              await removeOfflineSaleDurable(sale.id);
             } catch (initialError: unknown) {
               const err = initialError as { status?: number; message?: string };
               if (err?.status === 401) {
-                updateOfflineSaleStatus(sale.id, 'auth_required', 'انتهت صلاحية الجلسة — سجل الدخول لاستئناف ترحيل الفواتير تلقائياً');
+                await updateOfflineSaleStatusDurable(sale.id, 'auth_required', 'انتهت صلاحية الجلسة — سجل الدخول لاستئناف ترحيل الفواتير تلقائياً');
                 break;
               }
 
@@ -418,23 +418,23 @@ export function usePosOfflineSync() {
               const needsRecovery = errorMessage.includes('manual recovery') || errorMessage.includes('recovery_required');
 
               if (isProcessing) {
-                updateOfflineSaleStatus(sale.id, 'syncing', 'جارٍ ترحيل الفاتورة على الخادم — ستتم إعادة المحاولة تلقائياً');
+                await updateOfflineSaleStatusDurable(sale.id, 'syncing', 'جارٍ ترحيل الفاتورة على الخادم — ستتم إعادة المحاولة تلقائياً');
               } else if (needsRecovery) {
                 const resolved = await resolveStaleOfflineSale(sale.id, retryFailed);
                 if (resolved.verdict === 'committed') {
-                  updateOfflineSaleStatus(sale.id, 'committed');
-                  removeOfflineSale(sale.id);
+                  await updateOfflineSaleStatusDurable(sale.id, 'committed');
+                  await removeOfflineSaleDurable(sale.id);
                 } else if (resolved.verdict === 'safe_to_retry') {
                   await posApi.createSale(payload, legacyPayload, { 'x-idempotency-key': sale.id }, syncReqOptions);
-                  updateOfflineSaleStatus(sale.id, 'committed');
-                  removeOfflineSale(sale.id);
+                  await updateOfflineSaleStatusDurable(sale.id, 'committed');
+                  await removeOfflineSaleDurable(sale.id);
                 } else if (resolved.verdict === 'still_processing') {
-                  updateOfflineSaleStatus(sale.id, 'syncing', 'الفاتورة ما زالت قيد الترحيل على الخادم');
+                  await updateOfflineSaleStatusDurable(sale.id, 'syncing', 'الفاتورة ما زالت قيد الترحيل على الخادم');
                 } else if (resolved.verdict === 'auth_required') {
-                  updateOfflineSaleStatus(sale.id, 'auth_required', 'انتهت صلاحية الجلسة — سجل الدخول لاستئناف الترحيل');
+                  await updateOfflineSaleStatusDurable(sale.id, 'auth_required', 'انتهت صلاحية الجلسة — سجل الدخول لاستئناف الترحيل');
                   break;
                 } else {
-                  updateOfflineSaleStatus(
+                  await updateOfflineSaleStatusDurable(
                     sale.id,
                     'failed',
                     resolved.message || 'تعذر تأكيد ترحيل الفاتورة على الخادم. يلزم مراجعة يدوية قبل إعادة الإرسال لتفادي التكرار',
@@ -448,13 +448,13 @@ export function usePosOfflineSync() {
             const err = error as { status?: number; message?: string };
             const errMsg = err?.message || 'تعذر ترحيل الفاتورة إلى الخادم';
             if (err?.status === 401) {
-              updateOfflineSaleStatus(sale.id, 'auth_required', 'انتهت صلاحية الجلسة — سجل الدخول لاستئناف الترحيل');
+              await updateOfflineSaleStatusDurable(sale.id, 'auth_required', 'انتهت صلاحية الجلسة — سجل الدخول لاستئناف الترحيل');
               break;
             }
             if (err?.status === 400 || err?.status === 403 || err?.status === 409 || err?.status === 422) {
-              updateOfflineSaleStatus(sale.id, 'failed', errMsg);
+              await updateOfflineSaleStatusDurable(sale.id, 'failed', errMsg);
             } else {
-              updateOfflineSaleStatus(sale.id, 'syncing', errMsg);
+              await updateOfflineSaleStatusDurable(sale.id, 'syncing', errMsg);
             }
           }
         }

@@ -44,6 +44,7 @@ export class ContractingSubcontractorsService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
       .orderBy('created_at', 'desc')
+      .limit(500)
       .execute();
 
     return Promise.all(
@@ -242,7 +243,7 @@ export class ContractingSubcontractorsService {
       );
     }
 
-    const rows = await q.orderBy('created_at', 'desc').execute();
+    const rows = await q.orderBy('created_at', 'desc').limit(500).execute();
 
     return Promise.all(
       rows.map(async (sub: any) => {

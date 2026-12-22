@@ -91,7 +91,9 @@ export class CustomerListingSlice {
     }
 
     if (isUnpagedDefault) {
-      const rows = await listQuery.orderBy('id', 'asc').execute();
+      // Prompt 9: the legacy unpaged default is capped — use page/pageSize
+      // (max 100) to walk beyond the first 1000.
+      const rows = await listQuery.orderBy('id', 'asc').limit(1000).execute();
       const customerIds = rows.map((r) => Number(r.id));
       const customerTotalBalances: Record<number, number> = {};
       for (const r of rows) customerTotalBalances[Number(r.id)] = Number(r.balance || 0);
@@ -109,6 +111,7 @@ export class CustomerListingSlice {
             repBalancesMap.get(Number(row.id))?.unassignedBalance,
           ),
         ),
+        pagination: { page: 1, pageSize: 1000, totalItems: rows.length, truncated: rows.length >= 1000 },
       };
     }
 

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Req, Param, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Req, Param, Query, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { SessionAuthGuard } from '../../../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../../../core/auth/guards/permissions.guard';
@@ -28,10 +28,18 @@ export class ZatcaController {
 
   @Get('invoices/pending')
   @RequirePermissions('sales')
-  async getPendingInvoices(@Req() req: RequestWithAuth) {
+  async getPendingInvoices(
+    @Req() req: RequestWithAuth,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
     const tenantId = String(req.authContext!.tenantId);
-    const invoices = await this.zatcaSubmission.getPendingInvoices(tenantId);
-    return { success: true, data: invoices };
+    const invoices = await this.zatcaSubmission.getPendingInvoices(tenantId, { page, pageSize });
+    return {
+      success: true,
+      data: invoices,
+      pagination: { page: Number(page || 1), pageSize: Math.min(200, Number(pageSize || 200)) },
+    };
   }
 
   @Post('invoices/submit/:id')

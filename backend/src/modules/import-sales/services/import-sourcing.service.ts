@@ -200,6 +200,7 @@ export class ImportSourcingService {
       ])
       .where('suppliers.tenant_id', '=', tenantId)
       .orderBy('suppliers.name', 'asc')
+      .limit(500)
       .execute();
   }
 
@@ -308,7 +309,7 @@ export class ImportSourcingService {
       query = query.where('project_id', '=', projectId);
     }
 
-    return await query.execute();
+    return await query.limit(500).execute();
   }
 
   async createSourcingTrip(tenantId: string, dto: CreateSourcingTripDto) {
@@ -490,7 +491,7 @@ export class ImportSourcingService {
     if (projectId) query = query.where('project_id', '=', projectId);
     if (shipmentId) query = query.where('shipment_id', '=', shipmentId);
 
-    return await query.execute();
+    return await query.limit(500).execute();
   }
 
   async createQcInspection(tenantId: string, dto: CreateQcInspectionDto) {
@@ -795,7 +796,7 @@ export class ImportSourcingService {
       );
     }
 
-    return await query.orderBy('hs_code', 'asc').execute();
+    return await query.orderBy('hs_code', 'asc').limit(500).execute();
   }
 
   async calculateCustomsTax(

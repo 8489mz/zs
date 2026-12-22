@@ -672,6 +672,10 @@
     "test/critical/prompt8-pharmacy-batches-seed-rx.spec.ts",
     "test/critical/prompt8-maintenance-services-import.spec.ts",
     "test/critical/prompt8-shipping-bosta-gcc.spec.ts",
-    "test/critical/prompt8-ai-copilot-knowledge.spec.ts"
+    "test/critical/prompt8-ai-copilot-knowledge.spec.ts",
+    "test/critical/prompt9-memory-pagination.spec.ts",
+    "test/critical/prompt9-crm-tradein-lists.spec.ts",
+    "test/critical/prompt9-marketplace-storefront-security.spec.ts",
+    "test/critical/prompt9-pos-offline-sync.spec.ts"
   ]
 }

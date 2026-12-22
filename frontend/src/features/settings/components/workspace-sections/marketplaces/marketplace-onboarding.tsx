@@ -13,6 +13,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { Button } from '@/shared/ui/button';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import { toast } from '@/shared/components/system-alert';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 import {
   marketplaceSyncApi,
   SupportedMarketplace,
@@ -631,12 +632,10 @@ export const MarketplaceLoaModal: React.FC<MarketplaceLoaModalProps> = ({ onboar
                   variant="primary"
                   onClick={() => {
                     const text = loaLanguage === 'ar' ? onboardingQuery.data.letterOfAuthorizationAr : onboardingQuery.data.letterOfAuthorizationEn;
-                    const printWin = window.open('', '_blank', 'width=800,height=900');
-                    if (!printWin) {
-                      toast.error(t('settings.workspace_sections.settings_marketplaces_section.s704', "يرجى السماح بالنوافذ المنبثقة للطباعة"));
-                      return;
-                    }
-                    printWin.document.write(`
+                    // Prompt 9 F1: escaped text + opener-severed print
+                    // document (stored-XSS closure).
+                    const printWin = openSafePrintDocument(
+                      `
                       <!DOCTYPE html>
                       <html dir="${loaLanguage === 'ar' ? 'rtl' : 'ltr'}">
                         <head>
@@ -649,14 +648,19 @@ export const MarketplaceLoaModal: React.FC<MarketplaceLoaModalProps> = ({ onboar
                           </style>
                         </head>
                         <body>
-                          <pre>${text}</pre>
+                          <pre>${escapeHtml(text)}</pre>
                           <script>
                             window.onload = function() { window.print(); };
                           </script>
                         </body>
                       </html>
-                    `);
-                    printWin.document.close();
+                    `,
+                      { windowFeatures: 'width=800,height=900' },
+                    );
+                    if (!printWin) {
+                      toast.error(t('settings.workspace_sections.settings_marketplaces_section.s704', "يرجى السماح بالنوافذ المنبثقة للطباعة"));
+                      return;
+                    }
                   }}
                   style={{ background: '#170e5e', color: '#ffffff', display: 'flex', alignItems: 'center', gap: '6px' }}
                 >

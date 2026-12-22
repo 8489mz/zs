@@ -114,6 +114,7 @@ export class MaritimeFreightTrackingService {
       .where('tenant_id', '=', tenantId)
       .where('tracking_number', '=', trackingNumber)
       .orderBy('event_time', 'desc')
+      .limit(500)
       .execute();
   }
 }

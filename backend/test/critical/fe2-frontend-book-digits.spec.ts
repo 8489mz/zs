@@ -295,11 +295,7 @@ const checks = [
     'roundMoneyValue(currentStock * unitCost, currencyMoneyDigits(getGlobalSystemCurrency()))',
     'const totalCost = Number((currentStock * unitCost).toFixed(2));',
   ],
-  [
-    `${F}storefront/api/storefront.api.ts`,
-    'roundMoneyValue(subtotal * 0.1, digits)',
-    'const discountAmount = Math.round(subtotal * 0.1 * 100) / 100;',
-  ],
+  [`${F}storefront/api/storefront.api.ts`, 'void digits;', 'roundMoneyValue(subtotal * 0.1, digits)'],
   [`${F}storefront/lib/storefront-variant-pricing.ts`, 'roundMoneyValue(price, digits)', 'Math.round'],
   [
     `${F}storefront/lib/storefront-cart-pricing.ts`,

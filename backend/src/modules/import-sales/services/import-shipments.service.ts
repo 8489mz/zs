@@ -92,7 +92,7 @@ export class ImportShipmentsService {
       .select('suppliers.name as supplier_name')
       .where('import_shipments.tenant_id', '=', tenantId)
       .orderBy('import_shipments.created_at', 'desc')
-      .execute();
+      .limit(500).execute();
       
     const stats = {
       sea: rows.filter(r => r.status === 'Pending').length,

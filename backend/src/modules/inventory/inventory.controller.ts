@@ -77,8 +77,12 @@ export class InventoryController {
 
   @Get(['location-stocks', 'v1/location-stocks'])
   @AllowAuthenticated()
-  getAllLocationStocks(@Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
-    return this.inventoryService.getAllLocationStocks(req.authContext!);
+  getAllLocationStocks(
+    @Req() req: RequestWithAuth,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ): Promise<Record<string, unknown>> {
+    return this.inventoryService.getAllLocationStocks(req.authContext!, { page, pageSize });
   }
 
   // INV-ADJUST-SINGLE-QTY-BASIS: the adjustment dialog's prefill read

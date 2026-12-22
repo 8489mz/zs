@@ -485,7 +485,7 @@ export class ImportContainerDepositsService {
   async listContainerDeposits(tenantId: string, shipmentId?: string) {
     let q = this.db.selectFrom('import_container_deposits').selectAll().where('tenant_id', '=', tenantId);
     if (shipmentId) q = q.where('shipment_id', '=', shipmentId);
-    return await q.orderBy('created_at', 'desc').execute();
+    return await q.orderBy('created_at', 'desc').limit(500).execute();
   }
 
   async getContainerAutopsySheet(tenantId: string, shipmentId: string) {

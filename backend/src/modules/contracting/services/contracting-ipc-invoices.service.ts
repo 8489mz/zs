@@ -71,6 +71,7 @@ export class ContractingIpcInvoicesService {
       .where('project_id', '=', projectId)
       .where('ipc_type', '=', type)
       .orderBy('sequence_order', 'asc')
+      .limit(500)
       .execute();
   }
 

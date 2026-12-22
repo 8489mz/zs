@@ -42,8 +42,11 @@ export class InventoryService {
     return this.scopeService.removeProductFromLocation(locationId, productId, auth);
   }
 
-  getAllLocationStocks(auth: AuthContext): Promise<Record<string, unknown>> {
-    return this.scopeService.getAllLocationStocks(auth);
+  getAllLocationStocks(
+    auth: AuthContext,
+    pagination?: { page?: unknown; pageSize?: unknown },
+  ): Promise<Record<string, unknown>> {
+    return this.scopeService.getAllLocationStocks(auth, pagination);
   }
 
   // INV-VAN-GENERIC-FEFO: read-only list of the generic batch ledger.

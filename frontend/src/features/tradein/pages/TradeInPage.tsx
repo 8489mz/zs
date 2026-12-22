@@ -227,7 +227,7 @@ export function TradeInPage() {
             serialLabel={maintenanceProfile.serialLabel}
             copiedId={copiedId}
             onCopyText={handleCopyText}
-            onOpenDisclaimer={(t) => setDisclaimerTransaction(t)}
+            onOpenDisclaimer={(t) => void tradeInApi.get(t.id).then((r) => setDisclaimerTransaction(r.transaction)).catch(() => setDisclaimerTransaction(t))}
             onSendWhatsApp={sendWhatsAppTradeInNotice}
           />
         </main>

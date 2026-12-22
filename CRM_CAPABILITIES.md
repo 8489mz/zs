@@ -62,3 +62,4 @@
 
 
 <!-- migrated:cap-085:end -->
+- Prompt 9 (2026-12-22): deal deletion requires canDelete; deal list bounded page (max 200), activities capped, pipeline summary aggregates in SQL per stage. Pinned by prompt9-crm-tradein-lists.spec.ts.

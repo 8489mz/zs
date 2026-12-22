@@ -61,7 +61,7 @@ export class ContractingPricingService {
       );
     }
 
-    const rows = await q.orderBy('created_at', 'desc').execute();
+    const rows = await q.orderBy('created_at', 'desc').limit(500).execute();
     return rows.map((r: any) => ({
       id: String(r.id),
       itemType: r.item_type,

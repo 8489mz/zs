@@ -151,11 +151,9 @@ export class ImportProjectsPartnersService {
 
     return Number(posted.id);
   }
-
   async getPartners(tenantId: string) {
     return listImportPartners(this.db, tenantId);
   }
-
   async createPartner(
     tenantId: string,
     userId: number,
@@ -337,6 +335,7 @@ export class ImportProjectsPartnersService {
       .selectAll()
       .where('tenant_id', '=', tenantId)
       .orderBy('created_at', 'desc')
+      .limit(500)
       .execute();
 
     const shipmentCounts = await this.db
@@ -345,6 +344,7 @@ export class ImportProjectsPartnersService {
       .where('tenant_id', '=', tenantId)
       .where('project_id', 'is not', null)
       .groupBy('project_id')
+      .limit(500)
       .execute();
 
     const countByProject = new Map<string, number>(
@@ -358,6 +358,7 @@ export class ImportProjectsPartnersService {
       .where('project_id', 'is not', null)
       .where('status', '=', 'Arrived')
       .groupBy('project_id')
+      .limit(500)
       .execute();
 
     const arrivedByProject = new Set(arrivedShipments.map((s) => String(s.project_id)));
@@ -369,6 +370,7 @@ export class ImportProjectsPartnersService {
       .where('project_id', 'is not', null)
       .where('status', '=', 'approved')
       .groupBy('project_id')
+      .limit(500)
       .execute();
 
     const approvedProformaByProject = new Set(approvedProformas.map((pi) => String(pi.project_id)));

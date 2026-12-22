@@ -22,6 +22,19 @@ export class ListDealsQueryDto {
   @IsOptional()
   @IsNumber()
   assignedUserId?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  page?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(200)
+  pageSize?: number;
 }
 
 export class CreateDealDto {

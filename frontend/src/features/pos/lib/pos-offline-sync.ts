@@ -26,7 +26,36 @@ export interface OfflinePosSale {
   accountId?: string;
 }
 
+// Prompt 9 F5: IndexedDB is the primary source of truth. This cache is
+// its in-tab mirror (hydrated from IDB, IDB rows win over the legacy
+// localStorage copy); localStorage is now only a best-effort mirror for
+// synchronous readers, never the record a sale's durability rests on.
 const memorySpilloverById = new Map<string, OfflinePosSale>();
+const QUEUE_WEB_LOCK_NAME = 'zsystems_pos_offline_queue_lock';
+let queueMutexChain: Promise<unknown> = Promise.resolve();
+
+/**
+ * Cross-tab exclusive lock for queue mutations (enqueue/remove/update/
+ * clear): two tabs can no longer read-modify-write the queue over each
+ * other and lose an invoice. Web Locks when available, an in-tab mutex
+ * chain otherwise. The cashier is never blocked beyond the awaited
+ * durable write itself.
+ */
+export async function withOfflineQueueLock<T>(task: () => Promise<T>): Promise<T> {
+  const locks =
+    typeof navigator !== 'undefined'
+      ? (navigator as unknown as { locks?: { request: (name: string, cb: () => Promise<T>) => Promise<T> } }).locks
+      : undefined;
+  if (locks && typeof locks.request === 'function') {
+    return locks.request(QUEUE_WEB_LOCK_NAME, task);
+  }
+  const run = queueMutexChain.then(task, task);
+  queueMutexChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
 let broadcastChannelInstance: BroadcastChannel | null = null;
 
 function isIdbAvailable(): boolean {
@@ -120,46 +149,45 @@ export function getOfflineSalesQueue(): OfflinePosSale[] {
 }
 
 /**
- * Hydrates any IndexedDB outbox records that spilled past localStorage or survived LS eviction.
+ * Hydrates the queue from IndexedDB, the primary source of truth
+ * (Prompt 9 F5): IDB rows win over the legacy localStorage mirror, and
+ * any LS-only legacy row is migrated into IDB (awaited) so no invoice
+ * lives only in the evictable mirror.
  */
 export async function hydrateOfflineQueueFromVault(): Promise<OfflinePosSale[]> {
   if (!isIdbAvailable()) return getOfflineSalesQueue();
-  try {
-    const idbRows = await loadOfflineSalesFromVaultIdb<OfflinePosSale>();
-    if (!idbRows.length) return getOfflineSalesQueue();
-
-    let lsRows: OfflinePosSale[] = [];
+  return withOfflineQueueLock(async () => {
     try {
-      lsRows = readStoredOfflineQueue();
-    } catch {
-      // If LS is corrupt, do not overwrite it silently; surface via getOfflineSalesQueue()
-      return idbRows.filter(isCurrentTenantSale);
-    }
-
-    const byId = new Map<string, OfflinePosSale>();
-    for (const row of lsRows) {
-      if (row?.id) byId.set(row.id, row);
-    }
-    let changed = false;
-    for (const idbRow of idbRows) {
-      if (idbRow?.id && !byId.has(idbRow.id) && idbRow.status !== 'committed') {
-        byId.set(idbRow.id, idbRow);
-        memorySpilloverById.set(idbRow.id, idbRow);
-        changed = true;
+      const idbRows = await loadOfflineSalesFromVaultIdb<OfflinePosSale>();
+      let lsRows: OfflinePosSale[] = [];
+      try {
+        lsRows = readStoredOfflineQueue();
+      } catch {
+        // Corrupt LS mirror: IDB is authoritative; surface IDB rows only.
+        for (const row of idbRows) if (row?.id) memorySpilloverById.set(row.id, row);
+        return idbRows.filter(isCurrentTenantSale);
       }
-    }
-    if (changed) {
+      const byId = new Map<string, OfflinePosSale>();
+      for (const row of lsRows) if (row?.id) byId.set(row.id, row);
+      for (const row of idbRows) if (row?.id) byId.set(row.id, row);
+      const idbIds = new Set(idbRows.map((row) => row?.id).filter(Boolean));
+      for (const row of byId.values()) {
+        memorySpilloverById.set(row.id, row);
+        if (!idbIds.has(row.id) && row.status !== 'committed') {
+          await persistOfflineSaleToVaultIdb(row as unknown as Record<string, unknown> & { id: string });
+        }
+      }
       try {
         writeQueueToLocalStorage(Array.from(byId.values()));
       } catch {
-        // Memory + IndexedDB still hold the recovered rows
+        // Mirror only; IDB + cache hold the truth.
       }
       notifyQueueUpdated();
+      return getOfflineSalesQueue();
+    } catch {
+      return getOfflineSalesQueue();
     }
-    return getOfflineSalesQueue();
-  } catch {
-    return getOfflineSalesQueue();
-  }
+  });
 }
 
 /**
@@ -267,11 +295,11 @@ export function generateOfflineDocNo(): string {
   }
 }
 
-export function enqueueOfflineSale(
+function buildOfflineSale(
   payload: CreatePosSaleInput,
   existingIdempotencyKey?: string,
   explicitSavedAt?: string,
-): OfflinePosSale {
+): { sale: OfflinePosSale; queue: OfflinePosSale[]; existing: boolean } {
   if (isElectronOrSelfContainedDesktop()) {
     throw new Error('طابور الفواتير المعلقة الأوفلاين مخصص للنسخة السحابية فقط وغير مسموح في نسخة الديسكتوب المستقلة.');
   }
@@ -298,7 +326,7 @@ export function enqueueOfflineSale(
     throw new Error('تعذر تحديد المنشأة والحساب لهذه الفاتورة الأوفلاين. سجل الدخول ثم أعد المحاولة.');
   }
   const existing = queue.find((item) => item.id === draftId && item.tenantId === scope.tenantId && item.accountId === scope.accountId);
-  if (existing) return existing;
+  if (existing) return { sale: existing, queue, existing: true };
 
   // Keep payload.note identical to what the online attempt sent so SHA-256 requestHash
   // never drifts on retry; the backend's InsertSaleAndStockService appends `[إيصال أوفلاين: ${offlineDocNo}]`
@@ -318,6 +346,16 @@ export function enqueueOfflineSale(
     ...scope,
   };
 
+  return { sale: offlineSale, queue, existing: false };
+}
+
+export function enqueueOfflineSale(
+  payload: CreatePosSaleInput,
+  existingIdempotencyKey?: string,
+  explicitSavedAt?: string,
+): OfflinePosSale {
+  const { sale: offlineSale, queue, existing } = buildOfflineSale(payload, existingIdempotencyKey, explicitSavedAt);
+  if (existing) return offlineSale;
   queue.push(offlineSale);
   try {
     writeQueueToLocalStorage(queue);
@@ -327,11 +365,89 @@ export function enqueueOfflineSale(
     // Keep the cart intact so the sale can be retried after storage is available.
     throw new Error('تعذر حفظ الفاتورة على هذا الجهاز. تحقق من مساحة التخزين وحالة الفاتورة قبل إعادة المحاولة.');
   }
-
+  memorySpilloverById.set(offlineSale.id, offlineSale);
   void persistOfflineSaleToVaultIdb(offlineSale as unknown as Record<string, unknown> & { id: string });
-
   notifyQueueUpdated();
   return offlineSale;
+}
+
+/**
+ * Prompt 9 F5 durable enqueue: cross-tab lock + awaited IndexedDB
+ * write BEFORE success is reported. localStorage is a best-effort
+ * mirror only — its quota failure no longer loses or blocks a sale
+ * that IDB holds. Without IDB, the LS write must succeed (fail closed,
+ * cart intact) exactly as before.
+ */
+export async function enqueueOfflineSaleDurable(
+  payload: CreatePosSaleInput,
+  existingIdempotencyKey?: string,
+  explicitSavedAt?: string,
+): Promise<OfflinePosSale> {
+  return withOfflineQueueLock(async () => {
+    const { sale: offlineSale, queue, existing } = buildOfflineSale(payload, existingIdempotencyKey, explicitSavedAt);
+    if (existing) return offlineSale;
+    const idbOk = isIdbAvailable()
+      ? await persistOfflineSaleToVaultIdb(offlineSale as unknown as Record<string, unknown> & { id: string })
+      : false;
+    queue.push(offlineSale);
+    if (!idbOk) {
+      try {
+        writeQueueToLocalStorage(queue);
+      } catch (e) {
+        console.error('Failed to save offline queue — storage may be full:', e);
+        throw new Error('تعذر حفظ الفاتورة على هذا الجهاز. تحقق من مساحة التخزين وحالة الفاتورة قبل إعادة المحاولة.');
+      }
+    } else {
+      try {
+        writeQueueToLocalStorage(queue);
+      } catch {
+        // Mirror only; IDB holds the sale.
+      }
+    }
+    memorySpilloverById.set(offlineSale.id, offlineSale);
+    notifyQueueUpdated();
+    return offlineSale;
+  });
+}
+
+/** Durable remove: cross-tab lock + awaited IDB delete, LS mirror after. */
+export async function removeOfflineSaleDurable(id: string): Promise<void> {
+  return withOfflineQueueLock(async () => {
+    memorySpilloverById.delete(id);
+    await removeOfflineSaleFromVaultIdb(id);
+    try {
+      writeQueueToLocalStorage(readStoredOfflineQueue().filter((item) => item.id !== id || !isCurrentTenantSale(item)));
+    } catch (e) {
+      console.error('Failed to save offline queue mirror:', e);
+    }
+    notifyQueueUpdated();
+  });
+}
+
+/** Durable status update: cross-tab lock + awaited IDB write. */
+export async function updateOfflineSaleStatusDurable(
+  id: string,
+  status: OfflinePosSale['status'],
+  error?: string,
+): Promise<void> {
+  return withOfflineQueueLock(async () => {
+    const current = readStoredOfflineQueue().find((item) => item.id === id && isCurrentTenantSale(item));
+    if (current) {
+      const updated: OfflinePosSale = { ...current, status, error };
+      memorySpilloverById.set(id, updated);
+      await persistOfflineSaleToVaultIdb(updated as unknown as Record<string, unknown> & { id: string });
+    }
+    try {
+      writeQueueToLocalStorage(
+        readStoredOfflineQueue().map((item) =>
+          item.id === id && isCurrentTenantSale(item) ? { ...item, status, error } : item,
+        ),
+      );
+    } catch (e) {
+      console.error('Failed to save offline queue mirror:', e);
+    }
+    notifyQueueUpdated();
+  });
 }
 
 export function removeOfflineSale(id: string) {

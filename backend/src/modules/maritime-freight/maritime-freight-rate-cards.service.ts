@@ -98,7 +98,7 @@ export class MaritimeFreightRateCardsService {
     if (filters?.transportMode) query = query.where('transport_mode', '=', filters.transportMode as any);
     if (filters?.status) query = query.where('status', '=', filters.status as any);
 
-    const rows = await query.orderBy('total_freight_cost', 'asc').execute();
+    const rows = await query.orderBy('total_freight_cost', 'asc').limit(500).execute();
 
     // Surface expired-but-still-flagged-active cards as expired without requiring a cron job.
     const today = await resolveBusinessDateKey(this.db, tenantId, new Date());

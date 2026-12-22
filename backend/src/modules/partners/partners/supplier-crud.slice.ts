@@ -100,8 +100,12 @@ export class SupplierCrudSlice {
     }
 
     if (isUnpagedDefault) {
-      const rows = await listQuery.orderBy('id', 'asc').execute();
-      return { suppliers: rows.map((row) => mapSupplierRow(row)) };
+      // Prompt 9: legacy unpaged default capped at 1000; page beyond it.
+      const rows = await listQuery.orderBy('id', 'asc').limit(1000).execute();
+      return {
+        suppliers: rows.map((row) => mapSupplierRow(row)),
+        pagination: { page: 1, pageSize: 1000, totalItems: rows.length, truncated: rows.length >= 1000 },
+      };
     }
 
     const [rows, countRow, summaryRow] = await Promise.all([

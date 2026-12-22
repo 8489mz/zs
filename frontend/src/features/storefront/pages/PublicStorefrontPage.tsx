@@ -837,6 +837,7 @@ export function PublicStorefrontPage() {
           onClose={() => setIsTableBillOpen(false)}
           slug={cleanSlug}
           tableNumber={tableParam}
+          tableToken={searchParams.get('tt') || undefined}
         />
       )}
 

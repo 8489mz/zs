@@ -56,7 +56,7 @@ export class ContractingProjectsService {
       q = q.where((eb) => eb.or([eb('name', 'ilike', s), eb('code', 'ilike', s), eb('client_name', 'ilike', s)]));
     }
 
-    const projects = await q.orderBy('created_at', 'desc').execute();
+    const projects = await q.orderBy('created_at', 'desc').limit(500).execute();
 
     // Map projects with summarized financial metrics
     return Promise.all(

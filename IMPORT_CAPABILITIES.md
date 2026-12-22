@@ -346,3 +346,4 @@
 
 <!-- migrated:cap-292-1:end -->
 - Prompt 8 (2026-12-22): partner capital movements including opening capital require a mandatory dedup key (FE stable key). Pinned by prompt8-maintenance-services-import.spec.ts.
+- Prompt 9 (2026-12-22): import-sales list endpoints carry a mandatory 500-row ceiling. Pinned by prompt9-memory-pagination.spec.ts.

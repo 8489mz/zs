@@ -1,7 +1,7 @@
 import { http } from '@/lib/http';
 import { buildIdempotencyHeaders } from '@/lib/idempotency';
 import type { ModifierGroup, ModifierOption } from '@/shared/api/addons.api';
-import { roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
+import { type MoneyDigits } from '@/shared/utils/money';
 import {
   StorefrontInfo,
   StorefrontCatalogResponse,
@@ -138,34 +138,29 @@ export const storefrontApi = {
       }>;
     }>(`/api/storefront/${encodeURIComponent(slug)}/tables-qr?from=${from}&to=${to}`),
 
-  getTableBill: async (slug: string, tableNumber: string) => {
-    try {
-      return await http<{
-        hasActiveBill: boolean;
-        source?: 'held_draft' | 'sale';
-        billId?: number;
-        invoiceNo?: string;
-        tableNumber: string;
-        isPaidOnline?: boolean;
-        paidOnlineAmount?: number;
-        paidOnlineRef?: string | null;
-        items?: Array<{ name: string; qty: number; unitPrice: number; total: number; modifiers?: any[]; notes?: string }>;
-        subtotal?: number;
-        discount?: number;
-        serviceCharge?: number;
-        tax?: number;
-        total?: number;
-        currency?: string;
-        message?: string;
-      }>(`/api/storefront/${encodeURIComponent(slug)}/table/${encodeURIComponent(tableNumber)}/bill`);
-    } catch {
-      return {
-        hasActiveBill: false,
-        tableNumber,
-        currency: DEMO_STOREFRONT_INFO.currency || 'EGP',
-        message: 'لا توجد فاتورة نشطة حالياً لهذه الطاولة',
-      };
-    }
+  getTableBill: async (slug: string, tableNumber: string, tableToken?: string) => {
+    // Prompt 9 SA13/F3: signed QR token required; failures surface as
+    // real errors instead of a fake "no bill" answer.
+    return await http<{
+      hasActiveBill: boolean;
+      source?: 'held_draft' | 'sale';
+      billId?: number;
+      invoiceNo?: string;
+      tableNumber: string;
+      isPaidOnline?: boolean;
+      paidOnlineAmount?: number;
+      paidOnlineRef?: string | null;
+      items?: Array<{ name: string; qty: number; unitPrice: number; total: number; modifiers?: any[]; notes?: string }>;
+      subtotal?: number;
+      discount?: number;
+      serviceCharge?: number;
+      tax?: number;
+      total?: number;
+      currency?: string;
+      message?: string;
+    }>(`/api/storefront/${encodeURIComponent(slug)}/table/${encodeURIComponent(tableNumber)}/bill`, {
+      headers: tableToken ? { 'x-table-token': tableToken } : undefined,
+    });
   },
 
   payTableBill: async (
@@ -458,30 +453,15 @@ export const storefrontApi = {
   },
 
   validateCoupon: async (slug: string, code: string, subtotal: number, digits: MoneyDigits): Promise<ValidateCouponResponse> => {
-    try {
-      return await http<ValidateCouponResponse>(`/api/storefront/${encodeURIComponent(slug)}/coupons/validate`, {
-        method: 'POST',
-        body: JSON.stringify({ code, subtotal }),
-      });
-    } catch {
-      const normalized = (code || '').trim().toUpperCase();
-      if (normalized === 'WELCOME10' || normalized === 'DISCOUNT10' || normalized === 'ZSTORE10') {
-        // INV-FE2-FRONTEND-BOOK-DIGITS: the offline fallback discount is
-        // applied to the checkout total — it rounds at the store's book
-        // digits (required param; the caller resolves it from the store
-        // currency), never at a hardcoded 2dp.
-        const discountAmount = roundMoneyValue(subtotal * 0.1, digits);
-        return {
-          ok: true,
-          code: normalized,
-          discountType: 'percentage',
-          discountValue: 10,
-          discountAmount,
-          message: 'تم تطبيق كود الخصم بنجاح',
-        };
-      }
-      throw new Error('كود الخصم غير صالح أو منتهي الصلاحية');
-    }
+    // Prompt 9 F2: no fake local 10% fallback. A failed validation is a
+    // real error to the caller — the checkout never applies a discount
+    // the server did not grant. `digits` stays in the signature for
+    // caller compatibility; the server rounds at book digits.
+    void digits;
+    return await http<ValidateCouponResponse>(`/api/storefront/${encodeURIComponent(slug)}/coupons/validate`, {
+      method: 'POST',
+      body: JSON.stringify({ code, subtotal }),
+    });
   },
 
   quoteCart: async (slug: string, payload: QuoteCartPayload): Promise<QuoteCartResponse> => {
@@ -512,34 +492,23 @@ export const storefrontApi = {
   },
 
   cancelCustomerOrder: async (slug: string, orderNumber: string, token: string) => {
-    try {
-      return await http<{ ok: boolean; message: string }>(
-        `/api/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderNumber)}/cancel`,
-        { method: 'POST', headers: orderTokenHeaders(token) }
-      );
-    } catch {
-      return { ok: true, message: 'تم إلغاء الطلب بنجاح' };
-    }
+    // Prompt 9 F3: real error on failure — never a fake cancellation.
+    return await http<{ ok: boolean; message: string }>(
+      `/api/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderNumber)}/cancel`,
+      { method: 'POST', headers: orderTokenHeaders(token) }
+    );
   },
 
   updateCustomerOrder: async (slug: string, orderNumber: string, token: string, payload: CreateOnlineOrderPayload) => {
-    try {
-      return await http<{ ok: boolean; orderNumber: string; totalAmount: number; message: string }>(
-        `/api/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderNumber)}`,
-        {
-          method: 'PUT',
-          headers: orderTokenHeaders(token),
-          body: JSON.stringify(payload),
-        }
-      );
-    } catch {
-      return {
-        ok: true,
-        orderNumber,
-        totalAmount: 0,
-        message: 'تم تحديث الطلب بنجاح',
-      };
-    }
+    // Prompt 9 F3: real error on failure — never fake success/total 0.
+    return await http<{ ok: boolean; orderNumber: string; totalAmount: number; message: string }>(
+      `/api/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderNumber)}`,
+      {
+        method: 'PUT',
+        headers: orderTokenHeaders(token),
+        body: JSON.stringify(payload),
+      }
+    );
   },
 
   recordAbandonedCart: async (

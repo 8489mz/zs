@@ -4,7 +4,7 @@ import { invalidateSalesDomain } from '@/app/query-invalidation';
 import { posApi } from '@/features/pos/api/pos.api';
 import { buildPosSalePayload, buildLegacyPosSalePayload, type CreatePosSaleInput } from '@/features/pos/contracts';
 import { deductCatalogStockInStorage } from '@/features/pos/lib/pos-catalog-storage';
-import { enqueueOfflineSale, APP_NETWORK_STATE_EVENT } from '@/features/pos/lib/pos-offline-sync';
+import { enqueueOfflineSaleDurable, APP_NETWORK_STATE_EVENT } from '@/features/pos/lib/pos-offline-sync';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
 import {
   isCloudBrowserWanOffline,
@@ -133,7 +133,7 @@ export function usePosSaleMutation() {
         // or the ISP WAN circuit breaker is open, save locally immediately without making the cashier wait.
         // In Electron / Portable Desktop, ALWAYS execute directly against the local PostgreSQL backend.
         if (isCloudSaasOfflineEligible() && isFastOfflineMode()) {
-          const offlineSale = enqueueOfflineSale(input, idempotencyKey, attemptTimestamp);
+          const offlineSale = await enqueueOfflineSaleDurable(input, idempotencyKey, attemptTimestamp);
           // The offline queue now owns this key as the sale id; the
           // next checkout is a new action and gets a fresh key.
           idempotencyStore.clear('pos:create-sale');
@@ -154,7 +154,7 @@ export function usePosSaleMutation() {
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent(APP_NETWORK_STATE_EVENT, { detail: { online: false } }));
             }
-            const offlineSale = enqueueOfflineSale(input, idempotencyKey, attemptTimestamp);
+            const offlineSale = await enqueueOfflineSaleDurable(input, idempotencyKey, attemptTimestamp);
             idempotencyStore.clear('pos:create-sale');
             return {
               id: offlineSale.id,

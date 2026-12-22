@@ -8,6 +8,7 @@ export async function listImportPartners(db: Kysely<Database>, tenantId: string)
     .selectAll()
     .where('tenant_id', '=', tenantId)
     .orderBy('name', 'asc')
+    .limit(500)
     .execute();
 }
 
@@ -19,5 +20,6 @@ export async function listImportPartnerLedger(db: Kysely<Database>, tenantId: st
     .where('partner_id', '=', partnerId)
     .orderBy('transaction_date', 'desc')
     .orderBy('created_at', 'desc')
+    .limit(500)
     .execute();
 }

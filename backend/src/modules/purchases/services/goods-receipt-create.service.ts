@@ -6,6 +6,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { boundedPage } from '../../../common/utils/bounded-page';
 import { checkClientBusinessDay, CLIENT_BUSINESS_DATE_PAST_DAYS } from '../../../common/utils/client-date-bounds.util';
 import { CreateGoodsReceiptDto } from '../dto/goods-receipt.dto';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
@@ -287,7 +288,7 @@ export class GoodsReceiptCreateService {
   }
 
   async listGoodsReceipts(
-    filter: { supplierId?: number; status?: string; search?: string },
+    filter: { supplierId?: number; status?: string; search?: string; page?: unknown; pageSize?: unknown },
     auth: AuthContext,
   ): Promise<any> {
     let query = this.db
@@ -334,7 +335,8 @@ export class GoodsReceiptCreateService {
       );
     }
 
-    const rows = await query.execute();
+    const { pageSize, offset } = boundedPage(filter.page, filter.pageSize, 200, 200);
+    const rows = await query.limit(pageSize).offset(offset).execute();
     return rows.map((r: any) => ({
       id: Number(r.id),
       docNo: r.doc_no,

@@ -17,6 +17,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Button } from '@/shared/ui/button';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import { toast } from '@/shared/components/system-alert';
+import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 import {
   marketplaceSyncApi,
   MarketplaceSkuMapping,
@@ -80,13 +81,12 @@ export function useMarketplaceInboundModals({ inboundShipmentsQuery }: UseMarket
 
   const handlePrintFnskuLabels = () => {
     if (!printFnskuModal) return;
-    const printWindow = window.open('', '_blank', 'width=800,height=600');
-    if (!printWindow) {
-      toast.error('يرجى السماح بالنوافذ المنبثقة للطباعة');
-      return;
-    }
-
-    const { productName, marketplaceSku, format, copies, condition } = printFnskuModal;
+    const { format, copies } = printFnskuModal;
+    // Prompt 9 F1: every tenant/marketplace value is HTML-escaped before
+    // it enters the print document (stored-XSS closure).
+    const productName = escapeHtml(printFnskuModal.productName);
+    const marketplaceSku = escapeHtml(printFnskuModal.marketplaceSku);
+    const condition = escapeHtml(printFnskuModal.condition);
     const isA4 = format === 'a4_44up';
     const is50x30 = format === 'thermal_50x30';
 
@@ -127,7 +127,7 @@ export function useMarketplaceInboundModals({ inboundShipmentsQuery }: UseMarket
       </div>
     `;
 
-    const labels = Array.from({ length: copies }, () => labelHtml).join('');
+    const labels = Array.from({ length: Math.min(500, Math.max(1, copies)) }, () => labelHtml).join('');
 
     const pageSize = isA4 ? 'A4 portrait' : is50x30 ? '50mm 30mm' : '40mm 25mm';
     const pageMargin = isA4 ? '8mm' : '0';
@@ -170,7 +170,8 @@ export function useMarketplaceInboundModals({ inboundShipmentsQuery }: UseMarket
         }
       `;
 
-    printWindow.document.write(`
+    const printWindow = openSafePrintDocument(
+      `
       <!DOCTYPE html>
       <html>
         <head>
@@ -222,8 +223,12 @@ export function useMarketplaceInboundModals({ inboundShipmentsQuery }: UseMarket
           </script>
         </body>
       </html>
-    `);
-    printWindow.document.close();
+    `,
+      { windowFeatures: 'width=800,height=600' },
+    );
+    if (!printWindow) {
+      toast.error('يرجى السماح بالنوافذ المنبثقة للطباعة');
+    }
   };
 
   return {

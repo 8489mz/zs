@@ -100,6 +100,7 @@ export class ImportForeignTransfersService {
       .where('supplier_payments.tenant_id', '=', tenantId)
       .orderBy('supplier_payments.created_at', 'desc')
       .orderBy('supplier_payments.id', 'desc')
+      .limit(500)
       .execute();
 
     return rows.map((r) => {

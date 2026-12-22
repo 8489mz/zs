@@ -877,7 +877,7 @@ export class MaritimeFreightJobsCoreService {
       );
     }
 
-    const jobs = await query.orderBy('id', 'desc').execute();
+    const jobs = await query.orderBy('id', 'desc').limit(500).execute();
 
     // Attach containers count
     const jobIds = jobs.map((j) => String(j.id));

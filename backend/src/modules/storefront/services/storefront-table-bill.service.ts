@@ -1,4 +1,5 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { verifyTableBillToken } from '../engines/table-bill-token.engine';
 import { Selectable, Kysely, sql } from 'kysely';
 import { Database } from '../../../database/database.types';
 import { computeTableBillTotals } from '../engines/table-bill.engine';
@@ -49,12 +50,17 @@ export class StorefrontTableBillService {
   /**
    * Next-Gen F&B: Get active table check / bill for Pay-at-Table via QR code
    */
-  async getActiveTableBill(slug: string, tableNumber: string) {
+  async getActiveTableBill(slug: string, tableNumber: string, tableToken?: string) {
     const cleanSlug = String(slug || '')
       .trim()
       .toLowerCase();
     const cleanTable = String(tableNumber || '').trim();
     const tenant = await this.getTenantBySlug(cleanSlug);
+    // Prompt 9 SA13: fail closed before any bill read — a guessed
+    // table number without the signed QR token sees nothing.
+    if (!verifyTableBillToken(tableToken, String(tenant.id), cleanSlug, cleanTable)) {
+      throw new ForbiddenException('رابط الطاولة غير صالح — امسح رمز QR الموجود على الطاولة');
+    }
 
     // 1. Look for active held sale draft for this table
     const heldSale = await this.db

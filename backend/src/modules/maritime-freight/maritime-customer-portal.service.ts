@@ -710,7 +710,7 @@ export class MaritimeCustomerPortalService {
       q = q.where('status', '=', query.status as any);
     }
 
-    const quotes = await q.orderBy('created_at', 'desc').execute();
+    const quotes = await q.orderBy('created_at', 'desc').limit(500).execute();
 
     // Attach itemized charges
     const enriched = await Promise.all(

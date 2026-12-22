@@ -58,7 +58,7 @@ export class ContractingMoneyOperationsService {
       q = q.where('status', '=', query.status);
     }
 
-    const rows = await q.orderBy('created_at', 'desc').execute();
+    const rows = await q.orderBy('created_at', 'desc').limit(500).execute();
     return rows.map((r: any) => ({
       id: String(r.id),
       projectId: String(r.project_id),
@@ -167,7 +167,7 @@ export class ContractingMoneyOperationsService {
       q = q.where('is_released', '=', query.isReleased);
     }
 
-    const rows = await q.orderBy('created_at', 'desc').execute();
+    const rows = await q.orderBy('created_at', 'desc').limit(500).execute();
     return rows.map((r: any) => ({
       id: String(r.id),
       projectId: String(r.project_id),
@@ -237,7 +237,7 @@ export class ContractingMoneyOperationsService {
       q = q.where('project_id', '=', query.projectId);
     }
 
-    const rows = await q.orderBy('created_at', 'desc').execute();
+    const rows = await q.orderBy('created_at', 'desc').limit(500).execute();
     return rows.map((r: any) => ({
       id: String(r.id),
       projectId: String(r.project_id),
@@ -325,7 +325,7 @@ export class ContractingMoneyOperationsService {
       q = q.where('work_date', '=', query.workDate);
     }
 
-    const rows = await q.orderBy('work_date', 'desc').orderBy('created_at', 'desc').execute();
+    const rows = await q.orderBy('work_date', 'desc').orderBy('created_at', 'desc').limit(500).execute();
     return rows.map((r: any) => ({
       id: String(r.id),
       projectId: String(r.project_id),
@@ -385,7 +385,7 @@ export class ContractingMoneyOperationsService {
       q = q.where('status', '=', query.status);
     }
 
-    const rows = await q.orderBy('created_at', 'desc').execute();
+    const rows = await q.orderBy('created_at', 'desc').limit(500).execute();
     return rows.map((r: any) => ({
       id: String(r.id),
       projectId: String(r.project_id),
@@ -515,7 +515,7 @@ export class ContractingMoneyOperationsService {
       q = q.where('project_id', '=', query.projectId);
     }
 
-    const rows = await q.orderBy('expiry_date', 'asc').execute();
+    const rows = await q.orderBy('expiry_date', 'asc').limit(500).execute();
     const today = new Date();
 
     return rows.map((r: any) => {

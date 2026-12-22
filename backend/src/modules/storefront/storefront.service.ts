@@ -426,8 +426,8 @@ export class StorefrontService {
     return this.engagementService.getStorefrontAnalytics(actor);
   }
 
-  async getActiveTableBill(slug: string, tableNumber: string) {
-    return this.tableBillService.getActiveTableBill(slug, tableNumber);
+  async getActiveTableBill(slug: string, tableNumber: string, tableToken?: string) {
+    return this.tableBillService.getActiveTableBill(slug, tableNumber, tableToken);
   }
 
   async payActiveTableBill(slug: string, tableNumber: string, dto: PayTableBillDto) {

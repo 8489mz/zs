@@ -7,6 +7,7 @@ import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
+import { boundedPage } from '../../../common/utils/bounded-page';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { getTenantTimezone, todayTenantDate, formatLocalCalendarDay } from '../../../common/utils/tenant-timezone.util';
@@ -343,7 +344,12 @@ export class SupplierBillsService {
     }
   }
 
-  async listSupplierBills(supplierId: number, auth: AuthContext): Promise<Record<string, unknown>> {
+  async listSupplierBills(
+    supplierId: number,
+    auth: AuthContext,
+    pagination?: { page?: unknown; pageSize?: unknown },
+  ): Promise<Record<string, unknown>> {
+    const { page, pageSize, offset } = boundedPage(pagination?.page, pagination?.pageSize, 200, 200);
     const scope = requireTenantScope(auth);
     const bills = await this.db
       .selectFrom('supplier_bills')
@@ -362,6 +368,8 @@ export class SupplierBillsService {
       .where('supplier_id', '=', supplierId)
       .orderBy('bill_date', 'desc')
       .orderBy('id', 'desc')
+      .limit(pageSize)
+      .offset(offset)
       .execute();
     const billIds = bills.map((row) => Number(row.id));
     const billLines =
@@ -373,6 +381,7 @@ export class SupplierBillsService {
             .where('bill_id', 'in', billIds)
             .orderBy('bill_id', 'asc')
             .orderBy('sort_order', 'asc')
+            .limit(5000)
             .execute()
         : [];
     const linesByBill = new Map<number, Array<Record<string, unknown>>>();
@@ -384,6 +393,7 @@ export class SupplierBillsService {
     }
     return {
       ok: true,
+      pagination: { page, pageSize, returned: bills.length, truncated: bills.length >= pageSize },
       bills: bills.map((row) => ({
         id: String(row.id),
         supplierId: String(row.supplier_id),

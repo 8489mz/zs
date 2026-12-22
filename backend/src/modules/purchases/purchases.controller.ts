@@ -335,7 +335,10 @@ export class PurchasesController {
     if (!this.supplierBillsService) {
       throw new BadRequestException('Supplier bills service unavailable');
     }
-    return this.supplierBillsService.listSupplierBills(Number(query.supplierId || 0), req.authContext!);
+    return this.supplierBillsService.listSupplierBills(Number(query.supplierId || 0), req.authContext!, {
+      page: query.page,
+      pageSize: query.pageSize,
+    });
   }
 
   @Post(['supplier-bills', 'v1/supplier-bills'])

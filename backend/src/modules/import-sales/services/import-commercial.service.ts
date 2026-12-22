@@ -106,7 +106,7 @@ export class ImportCommercialService {
       .where('q.tenant_id', '=', tenantId);
     if (projectId) q = q.where('q.project_id', '=', projectId);
     if (supplierId) q = q.where('q.supplier_id', '=', Number(supplierId));
-    return await q.orderBy('q.created_at', 'desc').execute();
+    return await q.orderBy('q.created_at', 'desc').limit(500).execute();
   }
   async selectQuotation(tenantId: string, quotationId: string, dto: SelectQuotationDto) {
     return await this.db.transaction().execute(async (trx) => {
@@ -144,7 +144,6 @@ export class ImportCommercialService {
           `انتهت صلاحية عرض السعر هذا (تاريخ الانتهاء: ${expiry}) ولا يمكن اعتماده؛ اطلب عرض سعر جديداً. [IMPORT_QUOTATION_EXPIRED]`,
         );
       }
-
       if (quote.project_id) {
         // Lock the whole (project, item) sibling group before
         // deciding: concurrent selections for the same item
@@ -175,7 +174,6 @@ export class ImportCommercialService {
             );
           }
         }
-
         await trx
           .updateTable('import_quotations')
           .set({ status: 'rejected' })
@@ -185,7 +183,6 @@ export class ImportCommercialService {
           .where('id', '!=', quotationId)
           .execute();
       }
-
       return await trx
         .updateTable('import_quotations')
         .set({
@@ -199,7 +196,6 @@ export class ImportCommercialService {
         .executeTakeFirstOrThrow();
     });
   }
-
   async createSampleOrder(tenantId: string, dto: CreateSampleOrderDto) {
     return await this.db
       .insertInto('import_sample_orders')
@@ -232,7 +228,7 @@ export class ImportCommercialService {
       .select(['sup.name as supplier_name'])
       .where('s.tenant_id', '=', tenantId);
     if (projectId) q = q.where('s.project_id', '=', projectId);
-    return await q.orderBy('s.created_at', 'desc').execute();
+    return await q.orderBy('s.created_at', 'desc').limit(500).execute();
   }
 
   async updateSampleOrderInspection(tenantId: string, sampleId: string, dto: UpdateSampleOrderInspectionDto) {
@@ -425,7 +421,7 @@ export class ImportCommercialService {
       .where('p.tenant_id', '=', tenantId);
     if (projectId) q = q.where('p.project_id', '=', projectId);
     if (supplierId) q = q.where('p.supplier_id', '=', Number(supplierId));
-    return await q.orderBy('p.created_at', 'desc').execute();
+    return await q.orderBy('p.created_at', 'desc').limit(500).execute();
   }
 
   async getProformaById(tenantId: string, id: string) {
@@ -827,7 +823,7 @@ export class ImportCommercialService {
     let q = this.db.selectFrom('import_documents').selectAll().where('tenant_id', '=', tenantId);
     if (projectId) q = q.where('project_id', '=', projectId);
     if (shipmentId) q = q.where('shipment_id', '=', shipmentId);
-    return await q.orderBy('created_at', 'desc').execute();
+    return await q.orderBy('created_at', 'desc').limit(500).execute();
   }
 
   async createApprovalRequest(tenantId: string, userId: number, dto: CreateApprovalRequestDto) {
@@ -919,7 +915,7 @@ export class ImportCommercialService {
   async listApprovalRequests(tenantId: string, status?: string) {
     let q = this.db.selectFrom('import_approval_requests').selectAll().where('tenant_id', '=', tenantId);
     if (status) q = q.where('status', '=', status);
-    return await q.orderBy('created_at', 'desc').execute();
+    return await q.orderBy('created_at', 'desc').limit(500).execute();
   }
 
   async decideApprovalRequest(tenantId: string, userId: number, requestId: string, dto: DecideApprovalRequestDto) {
@@ -1012,6 +1008,7 @@ export class ImportCommercialService {
       .select(['id', 'project_no', 'title', 'status'])
       .where('tenant_id', '=', tenantId)
       .orderBy('created_at', 'asc')
+      .limit(500)
       .execute();
     const start = typeof startDate === 'string' ? startDate : startDate.toISOString().slice(0, 10);
     const end = typeof endDate === 'string' ? endDate : endDate.toISOString().slice(0, 10);
@@ -1024,6 +1021,7 @@ export class ImportCommercialService {
         .where('tenant_id', '=', tenantId)
         .where('project_id', '=', String(p.id))
         .orderBy('created_at', 'asc')
+        .limit(500)
         .execute();
       const shipmentRows: any[] = [];
       for (const s of shipments) {
@@ -1032,6 +1030,7 @@ export class ImportCommercialService {
           .select(['received_quantity', 'quantity', 'landed_cost_egp'])
           .where('tenant_id', '=', tenantId)
           .where('shipment_id', '=', String(s.id))
+          .limit(500)
           .execute();
         let receivedQuantity = 0;
         let landedCostEgp = 0;
@@ -1045,6 +1044,7 @@ export class ImportCommercialService {
           .select(['quantity', 'unit_sale_price_egp', 'unit_cost_egp', 'allocation_type'])
           .where('tenant_id', '=', tenantId)
           .where('shipment_id', '=', String(s.id))
+          .limit(500)
           .execute();
         let salesRevenueEgp = 0;
         let salesCostEgp = 0;

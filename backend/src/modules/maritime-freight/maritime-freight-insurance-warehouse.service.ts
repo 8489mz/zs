@@ -182,6 +182,7 @@ export class MaritimeFreightInsuranceWarehouseService {
       .where('tenant_id', '=', tenantId)
       .where('job_id', '=', jobId)
       .orderBy('id', 'desc')
+      .limit(500)
       .execute();
   }
 
@@ -280,6 +281,7 @@ export class MaritimeFreightInsuranceWarehouseService {
       .where('tenant_id', '=', tenantId)
       .where('job_id', '=', jobId)
       .orderBy('id', 'desc')
+      .limit(500)
       .execute();
   }
 
@@ -296,6 +298,6 @@ export class MaritimeFreightInsuranceWarehouseService {
       query = query.where((eb) => eb.or([eb('receipt_number', 'ilike', term), eb('bay_rack_bin', 'ilike', term)]));
     }
 
-    return await query.orderBy('id', 'desc').execute();
+    return await query.orderBy('id', 'desc').limit(500).execute();
   }
 }

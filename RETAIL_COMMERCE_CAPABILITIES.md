@@ -597,3 +597,4 @@
 ### 2026-10-25 — B: never fabricate card terminal authorization codes
 
 - Bridge/backend approval responses previously inserted random synthetic codes such as `AUTH-123456` when a bank authorization code was absent, incorrectly representing invented financial evidence. Now stores only the received code (empty if absent), displays absence explicitly with actual terminal transaction reference, and guards against discarding approved payment using its real RRN too. Test `pos-terminal-charge-safety.spec.ts` extended but not executed.
+- Prompt 9 (2026-12-22): general trade-in list omits seller national id and signature data (detail read only). Pinned by prompt9-crm-tradein-lists.spec.ts.

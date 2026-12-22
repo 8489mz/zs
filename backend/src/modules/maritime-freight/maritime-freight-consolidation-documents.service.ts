@@ -61,6 +61,7 @@ export class MaritimeFreightConsolidationDocumentsService {
       .where('tenant_id', '=', tenantId)
       .where('parent_job_id', '=', String(parentJobId))
       .orderBy('id', 'desc')
+      .limit(500)
       .execute();
   }
 
@@ -111,6 +112,7 @@ export class MaritimeFreightConsolidationDocumentsService {
       .where('tenant_id', '=', tenantId)
       .where('job_id', '=', String(jobId))
       .orderBy('id', 'desc')
+      .limit(500)
       .execute();
   }
 

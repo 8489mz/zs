@@ -5,7 +5,7 @@ import { Database } from '../../../database/database.types';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
-import { getBusinessDayBounds } from '../helpers/reports-range.helper';
+import { assertReportRangeWithinCap, getBusinessDayBounds } from '../helpers/reports-range.helper';
 import { fetchApprovedVanFieldReturnsSummary } from '../helpers/reports-van-returns.helper';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
@@ -297,6 +297,9 @@ export class DailyCommercialRollupService {
     if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || to < from) {
       throw new Error('recomputeRollupsForRange requires a valid dateFrom <= dateTo (YYYY-MM-DD)');
     }
+    // Prompt 9: one recompute run covers at most 366 days; wider
+    // backfills run in yearly batches instead of an unbounded loop.
+    assertReportRangeWithinCap(from, to);
     let recomputedDays = 0;
     for (let d = new Date(from); d <= to; d = new Date(d.getTime() + 24 * 60 * 60 * 1000)) {
       const key = d.toISOString().slice(0, 10);

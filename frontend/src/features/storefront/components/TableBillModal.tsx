@@ -23,9 +23,10 @@ interface TableBillModalProps {
   onClose: () => void;
   slug: string;
   tableNumber: string;
+  tableToken?: string;
 }
 
-export function TableBillModal({ open, onClose, slug, tableNumber }: TableBillModalProps) {
+export function TableBillModal({ open, onClose, slug, tableNumber, tableToken }: TableBillModalProps) {
   const { t, isEn, dir, tProductName } = useStorefrontLang();
   const [tipAmount, setTipAmount] = useState<number>(0);
   const [customTip, setCustomTip] = useState<string>('');
@@ -42,8 +43,8 @@ export function TableBillModal({ open, onClose, slug, tableNumber }: TableBillMo
   const [isSubmittingRating, setIsSubmittingRating] = useState<boolean>(false);
 
   const billQuery = useQuery({
-    queryKey: ['table-bill', slug, tableNumber],
-    queryFn: () => storefrontApi.getTableBill(slug, tableNumber),
+    queryKey: ['table-bill', slug, tableNumber, tableToken],
+    queryFn: () => storefrontApi.getTableBill(slug, tableNumber, tableToken),
     enabled: open && Boolean(slug) && Boolean(tableNumber),
     staleTime: 5_000,
   });
@@ -205,6 +206,10 @@ export function TableBillModal({ open, onClose, slug, tableNumber }: TableBillMo
             >
               <div className="system-loading-spinner" style={{ width: 28, height: 28 }} />
               <div style={{ fontSize: '13px', fontWeight: 600 }}>{t('storefront.table_bill_modal.s3', "جاري استرجاع شيك الطاولة...")}</div>
+            </div>
+          ) : billQuery.isError ? (
+            <div style={{ textAlign: 'center', padding: '24px 16px', color: '#b91c1c', fontWeight: 600 }}>
+              {(billQuery.error as Error)?.message || (isEn ? 'Could not load the table bill' : 'تعذر تحميل فاتورة الطاولة')}
             </div>
           ) : paymentSuccessData ? (
             /* Success State */

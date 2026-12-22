@@ -123,14 +123,35 @@ export function getBusinessDayBounds(
   };
 }
 
+export const MAX_REPORT_RANGE_DAYS = 366;
+
+/**
+ * Prompt 9 memory protection: no report may scan more than 366 days.
+ * A wider (or reversed / unparseable) explicit range is a named 400,
+ * never a silent full-history scan that pulls raw rows into memory.
+ */
+export function assertReportRangeWithinCap(from: Date, to: Date, maxDays = MAX_REPORT_RANGE_DAYS): void {
+  const spanMs = to.getTime() - from.getTime();
+  if (!Number.isFinite(spanMs) || spanMs < 0 || spanMs > maxDays * 24 * 60 * 60 * 1000) {
+    throw new AppError(
+      `نطاق التقرير لا يمكن أن يتجاوز ${maxDays} يوماً — قسّم الفترة على دفعات`,
+      'INVALID_DATE_RANGE',
+      400,
+    );
+  }
+}
+
 export function parseRange(query: ReportRangeQueryDto, timezone = getDefaultBusinessTimezone()): Range {
   const today = getBusinessDayBounds(new Date(), timezone);
   const thirtyDaysAgo = new Date(today.start);
   thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 30);
+  const from = query.from || thirtyDaysAgo.toISOString();
+  const to = query.to || today.end.toISOString();
+  assertReportRangeWithinCap(new Date(from), new Date(to));
 
   return {
-    from: query.from || thirtyDaysAgo.toISOString(),
-    to: query.to || today.end.toISOString(),
+    from,
+    to,
     branchId: query.branchId ? String(query.branchId) : undefined,
     locationId: query.locationId ? String(query.locationId) : undefined,
   };
@@ -181,6 +202,7 @@ export function resolveTenantDayRange(
   if (fromDate && toDate && fromDate.getTime() > toDate.getTime()) {
     throw new AppError('تاريخ البداية بعد تاريخ النهاية', 'INVALID_DATE_RANGE', 400);
   }
+  if (fromDate && toDate) assertReportRangeWithinCap(fromDate, toDate);
   return { from: fromDate, to: toDate };
 }
 

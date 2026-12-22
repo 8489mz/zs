@@ -335,7 +335,7 @@ export class ImportContainerPreordersService {
       .where('po.tenant_id', '=', tenantId);
     if (shipmentId) q = q.where('po.shipment_id', '=', shipmentId);
     if (customerId) q = q.where('po.customer_id', '=', Number(customerId));
-    return await q.orderBy('po.created_at', 'desc').execute();
+    return await q.orderBy('po.created_at', 'desc').limit(500).execute();
   }
 
   /** Refunds are append-only GL source events; original deposits remain immutable. */

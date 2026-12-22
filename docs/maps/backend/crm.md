@@ -23,5 +23,5 @@
 - **Outbound (0):** none
 - **Inbound (0):** none
 
-## Linked Critical Tests (4)
-- `api-versioning.spec.ts`, `crm-close-date-required.spec.ts`, `phase1-final-s12-crm-baseline.spec.ts`, `tenant-isolation-idor.spec.ts`
+## Linked Critical Tests (5)
+- `api-versioning.spec.ts`, `crm-close-date-required.spec.ts`, `phase1-final-s12-crm-baseline.spec.ts`, `prompt9-crm-tradein-lists.spec.ts`, `tenant-isolation-idor.spec.ts`
