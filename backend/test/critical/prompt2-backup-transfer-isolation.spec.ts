@@ -147,7 +147,8 @@ async function main(): Promise<void> {
   assert.match(backup, /preservedCredentialTables/);
   assert.match(backup, /SEQUENCE_POISON_BOUND/);
   assert.match(backup, /exportBackupToFile/);
-  assert.match(backup, /BACKUP_MAX_TOTAL_UNCOMPRESSED/);
+  const backupParse = read('modules/settings/services/settings-backup-parse.ts');
+  assert.match(backupParse, /BACKUP_MAX_TOTAL_UNCOMPRESSED/);
   assert.match(backup, /findForeignSoftReferences/);
   const pkg = read('core/tenant-transfer/tenant-package.ts');
   assert.match(pkg, /allowCredentialImport/);

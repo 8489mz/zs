@@ -129,7 +129,7 @@ function evaluateOccurrences(
       qualified.has(occurrence.alias) ||
       // Unqualified tenant_id scopes only a single-tenant-table
       // statement; in a multi-table raw statement it scopes nothing.
-      (facts.unqualified && (statementTenantOccurrences ?? tenantOccurrences.length) === 1) ||
+      (facts.unqualified && (statementTenantOccurrences ?? tenantOccurrences.length) <= 1) ||
       occurrence.alias === insertScopedAlias;
     if (!scoped) addViolation(ctx, kind, occurrence.table);
   }
@@ -507,6 +507,7 @@ interface FrameFact {
 
 interface Frame {
   parent: Frame | null;
+  unionGroup: number;
   occurrences: Occurrence[];
   facts: FrameFact[];
   segmentBranches: Map<number, number>;
@@ -519,9 +520,11 @@ interface Frame {
   updateTenantViolation: boolean;
 }
 
-function newFrame(parent: Frame | null): Frame {
+let nextUnionGroup = 1;
+function newFrame(parent: Frame | null, unionGroup?: number): Frame {
   return {
     parent,
+    unionGroup: unionGroup ?? nextUnionGroup++,
     occurrences: [],
     facts: [],
     segmentBranches: new Map(),
@@ -703,7 +706,7 @@ function analyzeRawSql(ctx: Ctx, raw: RawText): { facts: Facts; hasOccurrences: 
       // Sibling scope: replace the frame at this depth; predicates
       // from the finished branch never scope the next one.
       const finished = currentFrame();
-      const sibling = newFrame(finished.parent);
+      const sibling = newFrame(finished.parent, finished.unionGroup);
       frames.push(sibling);
       stack[stack.length - 1] = { frame: sibling, depth: stack[stack.length - 1].depth };
       predicate = null;
@@ -915,12 +918,17 @@ function analyzeRawSql(ctx: Ctx, raw: RawText): { facts: Facts; hasOccurrences: 
   }
 
   let hasOccurrences = false;
-  const statementTenantOccurrences = frames.reduce(
-    (sum, frame) => sum + frame.occurrences.filter((o) => ctx.tenantTables.has(o.table)).length,
-    0,
-  );
   for (const frame of frames) {
     if (frame.occurrences.length) hasOccurrences = true;
+    // Union siblings are independent scopes: unqualified tenant_id in
+    // one branch is judged against that branch plus non-union frames.
+    const statementTenantOccurrences = frames
+      .filter((f) => f === frame || f.unionGroup !== frame.unionGroup)
+      .reduce(
+        (sum, f) =>
+          sum + f.occurrences.filter((o) => ctx.tenantTables.has(o.table) && o.table !== f.insertTable).length,
+        0,
+      );
     evaluateFrame(ctx, frame, statementTenantOccurrences);
   }
   return { facts: frameGuaranteedFacts(root), hasOccurrences };

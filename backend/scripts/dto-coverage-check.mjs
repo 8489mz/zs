@@ -140,13 +140,13 @@ const PINNED_EXCLUSIONS = [
   },
   {
     file: 'src/modules/settings/controllers/settings-backup.controller.ts',
-    line: 63,
+    line: 77,
     bucket: 'record',
     reason: 'POST backup/config: open-ended settings map',
   },
   {
     file: 'src/modules/settings/controllers/settings-backup.controller.ts',
-    line: 71,
+    line: 85,
     bucket: 'record',
     reason: 'POST backup/folder/test: open-ended settings map',
   },

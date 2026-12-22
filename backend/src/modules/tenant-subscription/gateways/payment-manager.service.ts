@@ -52,7 +52,7 @@ export class PaymentManagerService {
         expected_amount: input.amount,
         currency: input.currency || 'EGP',
         status: 'pending',
-      } as any)
+      })
       .returning('id')
       .executeTakeFirstOrThrow();
     try {
@@ -60,7 +60,7 @@ export class PaymentManagerService {
       if (result.gatewayOrderId) {
         await this.db
           .updateTable('subscription_payment_orders')
-          .set({ gateway_order_id: result.gatewayOrderId, updated_at: new Date() } as any)
+          .set({ gateway_order_id: result.gatewayOrderId, updated_at: new Date().toISOString() })
           .where('id', '=', order.id)
           .where('tenant_id', '=', input.tenantId)
           .execute();
@@ -69,7 +69,7 @@ export class PaymentManagerService {
     } catch (error) {
       await this.db
         .updateTable('subscription_payment_orders')
-        .set({ status: 'failed', updated_at: new Date() } as any)
+        .set({ status: 'failed', updated_at: new Date().toISOString() })
         .where('id', '=', order.id)
         .where('tenant_id', '=', input.tenantId)
         .execute()
@@ -322,9 +322,9 @@ export class PaymentManagerService {
           ends_at: newEnd,
           grace_ends_at: null,
           auto_renew: true,
-          created_at: now,
-          updated_at: now,
-        } as any)
+          created_at: now.toISOString(),
+          updated_at: now.toISOString(),
+        })
         .returning('id')
         .executeTakeFirstOrThrow();
 
@@ -338,8 +338,8 @@ export class PaymentManagerService {
           method: `${gatewayName}_online`,
           reference,
           paid_at: now,
-          created_at: now,
-        } as any)
+          created_at: now.toISOString(),
+        })
         .execute();
 
       const tenantUpdateData: any = { status: 'active', updated_at: now };
@@ -355,9 +355,9 @@ export class PaymentManagerService {
           .set({
             status: 'paid',
             transaction_reference: reference,
-            paid_at: now,
-            updated_at: now,
-          } as any)
+            paid_at: now.toISOString(),
+            updated_at: now.toISOString(),
+          })
           .where('id', '=', paymentOrderId)
           .where('tenant_id', '=', tenant.id)
           .execute();

@@ -61,6 +61,7 @@ async function main() {
         version TEXT NOT NULL,
         changelog TEXT NOT NULL DEFAULT '',
         patch_url TEXT NOT NULL DEFAULT '',
+        sha256 TEXT,
         is_active BOOLEAN NOT NULL DEFAULT false,
         passcode TEXT,
         requires_passcode BOOLEAN NOT NULL DEFAULT true,
@@ -126,7 +127,8 @@ async function main() {
       .values({
         version: '9.9.9',
         changelog: '',
-        patch_url: '',
+        patch_url: 'https://github.com/8489mx/zsupdates/releases/download/v9.9.9/Z-ERP-Patch-v9.9.9.zip',
+        sha256: 'a'.repeat(64),
         is_active: false,
         passcode: storedCode,
         requires_passcode: true,
@@ -155,7 +157,7 @@ async function main() {
     // 5b. The stored code also unlocks the local apply path.
     const applied = await service.applyLocalUpdate({
       version: '9.9.9',
-      patchUrl: 'https://example.invalid/patch-9.9.9.zip',
+      patchUrl: 'https://github.com/8489mx/zsupdates/releases/download/v9.9.9/Z-ERP-Patch-v9.9.9.zip',
       changelog: '',
       passcode: storedCode,
     });

@@ -104,7 +104,7 @@ export class DeveloperController {
     // Session + strong secret (Prompt 2, SA11): a logged-in platform
     // super admin AND the separate master secret (>=16), with a
     // dedicated lockout so the secret cannot be brute-forced.
-    const lockKey = `${String((req as any)?.ip || 'local')}:${String(req?.authContext?.username || 'unknown')}`;
+    const lockKey = `${String((req as { ip?: string } | undefined)?.ip || 'local')}:${String(req?.authContext?.username || 'unknown')}`;
     const lock = this.failures.get(lockKey);
     if (lock && lock.lockedUntil > Date.now()) {
       throw new ForbiddenException('Developer panel is temporarily locked after repeated failed attempts');

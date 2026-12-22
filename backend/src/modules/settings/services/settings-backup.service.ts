@@ -9,6 +9,10 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { isPlatformTenantId, requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { isBlockedSettingWriteKey } from '../../../core/tenant-transfer/protected-setting-keys';
 import { findForeignSoftReferences } from '../../../core/tenant-transfer/transfer-soft-ref-gate';
+import {
+  reconcilePreservedCredentialBranches,
+  reconcilePreservedCredentialBranchesToExisting,
+} from '../../../core/tenant-transfer/transfer-import-guards';
 import { AppError } from '../../../common/errors/app-error';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
@@ -28,12 +32,20 @@ import {
   restoreBackupFiles,
   rotateOldBackups,
 } from './settings-backup-desktop';
-import { backupTempPath, removeQuietly, writeZipFile } from './settings-backup-stream';
+import { backupTempPath, removeQuietly } from './settings-backup-stream';
+import {
+  exportBackupToFile,
+  referencedPurchaseFilesFromRows,
+  type BackupManifest,
+} from './settings-backup-export';
+import {
+  isTenantBackupDataTable,
+  parseAndVerifyBackupPayload,
+  type BackupEnvelope,
+  type BackupTableName,
+} from './settings-backup-parse';
 
-type BackupTableName = Exclude<keyof Database, 'backup_snapshots'> | (string & {});
 
-interface BackupManifest { formatVersion: string; appVersion: string; createdAt: string; backupType: string; includesDatabase: boolean; includesFiles: boolean; databaseChecksumSha256: string; backupSchemaVersion?: string; legacyFormat?: boolean; files?: string[]; }
-interface BackupEnvelope { meta: { version: string; exportedAt: string; source: string; tenantId?: string; accountId?: string }; tables: Partial<Record<BackupTableName, unknown[]>> }
 interface BackupAutomationState { schedulerAvailable: boolean; enabled: boolean; frequency: 'daily' | 'weekly'; time: string; weeklyDay: number; lastSuccessAt?: string; lastAttemptAt?: string; lastAttemptStatus?: 'success' | 'failed' | ''; lastError?: string; lastScheduledFor?: string; lastSavedPath?: string }
 interface BackupConfigState { folderPath: string; secondaryFolderPath?: string; automation: BackupAutomationState }
 
@@ -68,18 +80,10 @@ const BACKUP_TABLES: BackupTableName[] = [
 ];
 // Platform billing, session state and offline ID leases are server-owned data.
 // A tenant's backup must never grant entitlements or resurrect credentials.
-export function isTenantBackupDataTable(name: string): boolean {
-  return name !== 'tenants' && !PLATFORM_TENANT_TABLES.has(name);
-}
+export { isTenantBackupDataTable } from './settings-backup-parse';
 const CLEAR_ORDER: (BackupTableName | 'services')[] = ['services', ...[...BACKUP_TABLES].reverse()]
   .filter((name) => isTenantBackupDataTable(String(name)));
 const RESTORE_CONFIRMATION_TEXT = 'RESTORE BACKUP';
-// Decompression caps (Prompt 2, SA9/C20): checked from ZIP headers
-// BEFORE any entry is inflated, so a zip bomb never reaches RAM.
-const BACKUP_MAX_ENTRIES = 10_000;
-const BACKUP_MAX_ENTRY_BYTES = 512 * 1024 * 1024;
-const BACKUP_MAX_TOTAL_UNCOMPRESSED = 1024 * 1024 * 1024;
-const BACKUP_MAX_TOTAL_ROWS = 20_000_000;
 const SEQUENCE_POISON_BOUND = 2_147_483_647 - 1_000_000;
 // Never require a D: drive on a customer's standalone Windows computer.
 const DEFAULT_BACKUP_FOLDER = process.env.IS_ELECTRON === 'true' && process.env.Z_DATA_DIR
@@ -319,35 +323,6 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
   }
   private scope(auth: AuthContext) { return requireTenantScope(auth); }
   private assertRestoreConfirmation(payload: unknown): void { const confirmation = isObjectRecord(payload) ? String(payload.confirmation || payload.restoreConfirmation || '').trim() : ''; if (confirmation !== RESTORE_CONFIRMATION_TEXT) throw new AppError(`Type ${RESTORE_CONFIRMATION_TEXT} to confirm backup restore`, 'BACKUP_RESTORE_CONFIRMATION_REQUIRED', 400); }
-  private normalizeEnvelope(payload: unknown): BackupEnvelope {
-    if (!isObjectRecord(payload)) throw new AppError('Backup payload must be an object', 'BACKUP_INVALID', 400);
-    const meta = isObjectRecord(payload.meta)
-      ? { version: String(payload.meta.version || '1.0.0'), exportedAt: String(payload.meta.exportedAt || payload.meta.exported_at || ''), source: String(payload.meta.source || 'manual'), tenantId: String(payload.meta.tenantId || ''), accountId: String(payload.meta.accountId || '') }
-      : { version: '1.0.0', exportedAt: '', source: 'manual' };
-    if (!isObjectRecord(payload.tables)) {
-      throw new AppError('Backup has no tables object', 'BACKUP_INVALID_TABLES', 400);
-    }
-    const raw = payload.tables;
-    const tables: Partial<Record<BackupTableName, unknown[]>> = {};
-    let totalRows = 0;
-    for (const [name, rows] of Object.entries(raw)) {
-      if (Array.isArray(rows)) {
-        totalRows += rows.length;
-        if (totalRows > BACKUP_MAX_TOTAL_ROWS) {
-          throw new AppError('Backup declares too many rows', 'BACKUP_TOO_LARGE', 400);
-        }
-      }
-      // Old backups may contain billing/session tables. Ignore them for compatibility,
-      // but never allow their contents to cross the restore boundary.
-      if (isTenantBackupDataTable(name) && /^[a-z][a-z0-9_]*$/.test(name) && Array.isArray(rows)) tables[name] = rows;
-    }
-    // Never synthesize missing tables as empty arrays: an incomplete/legacy file
-    // must not masquerade as a full backup and silently clear absent tables.
-    if (!Object.keys(tables).length) {
-      throw new AppError('Backup has no restorable tenant tables', 'BACKUP_NO_TENANT_DATA', 400);
-    }
-    return { meta, tables };
-  }
   private normalizeFolderPath(value: unknown): string {
     const candidate = String(value || '').trim();
     if (!candidate || candidate === '\\\\?' || candidate === '\\?' || /[?*<>"|]/.test(candidate)) {
@@ -487,133 +462,21 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
       .filter((name) => isTenantBackupDataTable(String(name)));
   }
 
-  private referencedPurchaseFilesFromRows(rows: unknown[]): Set<string> {
-    const out = new Set<string>();
-    for (const row of rows) {
-      if (!isObjectRecord(row)) continue;
-      const fileUrl = String(row.file_url || '').trim();
-      if (fileUrl && fileUrl === path.basename(fileUrl)) out.add(fileUrl);
-    }
-    return out;
-  }
-
-  /**
-   * Streaming export (Prompt 2, 6-1): database.json is written table
-   * by table (id-paginated) to a temp file while hashing, then the
-   * ZIP is deflated from disk entry by entry. The whole archive is
-   * never built in RAM; the controller streams the file to the client.
-   */
   async exportBackupToFile(
     actor: AuthContext,
     targetPath: string,
   ): Promise<{ manifest: BackupManifest; filePath: string }> {
     this.assertCanRestoreBackup(actor);
-    const scope = this.scope(actor);
-    const dbJsonPath = backupTempPath(path.dirname(targetPath), 'dbjson');
-    const hash = crypto.createHash('sha256');
-    const referencedPurchaseFiles = new Set<string>();
-    try {
-      const out = createWriteStream(dbJsonPath, { flags: 'wx', mode: 0o600 });
-      const write = async (text: string): Promise<void> => {
-        hash.update(text, 'utf8');
-        if (!out.write(text, 'utf8')) {
-          await new Promise<void>((resolve, reject) => {
-            out.once('drain', resolve);
-            out.once('error', reject);
-          });
-        }
-      };
-      try {
-        const meta = {
-          version: '1.2.0',
-          exportedAt: new Date().toISOString(),
-          source: 'manual-export',
-          tenantId: scope.tenantId,
-          accountId: scope.accountId,
-        };
-        await write(`{"meta":${JSON.stringify(meta)},"tables":{`);
-        // Every table must be read from one consistent PostgreSQL
-        // snapshot. Without REPEATABLE READ, a sale may appear in
-        // one table without its journal/items.
-        await this.db.transaction().setIsolationLevel('repeatable read').execute(async (trx) => {
-          await sql`set transaction read only`.execute(trx);
-          let firstTable = true;
-          for (const table of await this.getAllTenantBackupTables(trx)) {
-            const name = String(table);
-            if (!(await this.tableExists(name, trx)) || !(await this.tableHasColumn(name, 'tenant_id', trx))) continue;
-            await write(`${firstTable ? '' : ','}${JSON.stringify(name)}:[`);
-            firstTable = false;
-            const hasId = await this.tableHasColumn(name, 'id', trx);
-            let firstRow = true;
-            const emit = async (rows: unknown[]): Promise<void> => {
-              for (const row of rows) {
-                if (name === 'settings' && isObjectRecord(row) && isBlockedSettingWriteKey(row.key)) continue;
-                if (name === 'purchase_attachments') {
-                  for (const f of this.referencedPurchaseFilesFromRows([row])) referencedPurchaseFiles.add(f);
-                }
-                await write(`${firstRow ? '' : ','}${JSON.stringify(row)}`);
-                firstRow = false;
-              }
-            };
-            if (hasId) {
-              const PAGE = 1000;
-              for (let offset = 0; ; offset += PAGE) {
-                const rows = await (trx as Kysely<any>)
-                  .selectFrom(name)
-                  .selectAll()
-                  .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-                  .orderBy('id', 'asc')
-                  .limit(PAGE)
-                  .offset(offset)
-                  .execute();
-                await emit(rows);
-                if (rows.length < PAGE) break;
-              }
-            } else {
-              const rows = await (trx as Kysely<any>)
-                .selectFrom(name)
-                .selectAll()
-                .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-                .execute();
-              await emit(rows);
-            }
-            await write(']');
-          }
-        });
-        await write('}}');
-      } finally {
-        out.end();
-        await new Promise<void>((resolve, reject) => {
-          out.once('finish', resolve);
-          out.once('error', reject);
-        });
-      }
-      // Uploads/logs ride inside the same ZIP, tenant-folder isolated.
-      const fileEntries = await listBackupFilePaths(
-        scope.tenantId,
-        referencedPurchaseFiles,
-        isDesktopRuntimeMode(process.env.APP_MODE),
-      );
-      const manifest: BackupManifest = {
-        formatVersion: '1.0',
-        appVersion: process.env.npm_package_version || '1.0.0',
-        createdAt: new Date().toISOString(),
-        backupType: 'full',
-        includesDatabase: true,
-        includesFiles: fileEntries.length > 0,
-        databaseChecksumSha256: hash.digest('hex'),
-        backupSchemaVersion: '1.2.0',
-        files: fileEntries.map((entry) => entry.name),
-      };
-      await writeZipFile(targetPath, [
-        { name: 'database.json', filePath: dbJsonPath },
-        ...fileEntries.map((entry) => ({ name: entry.name, filePath: entry.filePath })),
-        { name: 'backup-manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') },
-      ]);
-      return { manifest, filePath: targetPath };
-    } finally {
-      await removeQuietly(dbJsonPath);
-    }
+    return exportBackupToFile(
+      {
+        db: this.db,
+        scope: this.scope(actor),
+        getAllTenantBackupTables: (db) => this.getAllTenantBackupTables(db),
+        tableExists: (table, db) => this.tableExists(table, db),
+        tableHasColumn: (table, column, db) => this.tableHasColumn(table, column, db),
+      },
+      targetPath,
+    );
   }
 
   /** Buffer variant for cloud upload; still produced via the file path. */
@@ -628,84 +491,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
   }
   async listSnapshots(actor: AuthContext): Promise<Record<string, unknown>> { this.assertCanRestoreBackup(actor); const scope = this.scope(actor); const result = await sql<{ id: number; created_at: string; label: string; source: string; payload_json: unknown }>`select id, created_at, label, source, payload_json from backup_snapshots where tenant_id = ${scope.tenantId} order by created_at desc, id desc limit 20`.execute(this.db); return { snapshots: result.rows.map((row) => ({ id: String(row.id), createdAt: row.created_at, reason: row.label || row.source || '', payload: row.payload_json })), scope }; }
   
-  private async parseAndVerifyPayload(fileOrPayload: unknown): Promise<{ envelope: BackupEnvelope; manifest: BackupManifest; files: { name: string; data: Buffer }[] }> {
-    let rawEnvelope: unknown;
-    let manifest: BackupManifest;
-    
-    if (Buffer.isBuffer(fileOrPayload) || (fileOrPayload && typeof (fileOrPayload as any).buffer !== 'undefined')) {
-      const buffer = Buffer.isBuffer(fileOrPayload) ? fileOrPayload : (fileOrPayload as any).buffer;
-      
-      let zip;
-      try {
-        zip = new AdmZip(buffer);
-        if (zip.getEntries().length === 0) throw new Error('Not a zip');
-      } catch (e) {
-        return this.parseAndVerifyPayload(JSON.parse(buffer.toString('utf8')));
-      }
-
-      // Zip-bomb caps from central-directory headers BEFORE inflating
-      // any entry (Prompt 2, SA9/C20).
-      const entries = zip.getEntries();
-      if (entries.length > BACKUP_MAX_ENTRIES) {
-        throw new AppError('Backup archive has too many files', 'BACKUP_TOO_LARGE', 400);
-      }
-      let totalUncompressed = 0;
-      for (const entry of entries) {
-        const size = Number((entry as any).header?.size ?? 0);
-        if (!Number.isFinite(size) || size < 0 || size > BACKUP_MAX_ENTRY_BYTES) {
-          throw new AppError('Backup archive entry exceeds the safety cap', 'BACKUP_TOO_LARGE', 400);
-        }
-        totalUncompressed += size;
-        if (totalUncompressed > BACKUP_MAX_TOTAL_UNCOMPRESSED) {
-          throw new AppError('Backup archive decompressed size exceeds the safety cap', 'BACKUP_TOO_LARGE', 400);
-        }
-      }
-      const manifestEntry = zip.getEntry('backup-manifest.json');
-      const dbEntry = zip.getEntry('database.json');
-      
-      if (!manifestEntry || !dbEntry) {
-        throw new AppError('ملف النسخة الاحتياطية غير صالح (ينقصه manifest أو database)', 'BACKUP_INVALID_ZIP', 400);
-      }
-      
-      const manifestContent = manifestEntry.getData().toString('utf8');
-      manifest = JSON.parse(manifestContent);
-      
-      const dbContent = dbEntry.getData().toString('utf8');
-      const hash = crypto.createHash('sha256').update(dbContent).digest('hex');
-      
-      if (hash !== manifest.databaseChecksumSha256) {
-        throw new AppError('النسخة الاحتياطية تالفة (Checksum mismatch)', 'BACKUP_CORRUPTED', 400);
-      }
-      
-      rawEnvelope = JSON.parse(dbContent);
-      const files = zip.getEntries()
-        .filter((entry) => !entry.isDirectory && (entry.entryName.startsWith('uploads/') || entry.entryName.startsWith('diagnostics/')))
-        .map((entry) => ({ name: entry.entryName, data: entry.getData() }));
-      return { envelope: this.normalizeEnvelope(rawEnvelope), manifest, files };
-    } else {
-      const payloadStr = typeof fileOrPayload === 'string' ? fileOrPayload : JSON.stringify(fileOrPayload);
-      try {
-        rawEnvelope = typeof fileOrPayload === 'string' ? JSON.parse(payloadStr) : fileOrPayload;
-      } catch (e) {
-        throw new AppError('صيغة النسخة الاحتياطية غير مدعومة (يجب أن تكون ZIP صالحة أو JSON قديم صالح)', 'BACKUP_INVALID_FORMAT', 400);
-      }
-      
-      manifest = {
-        formatVersion: 'legacy',
-        appVersion: 'unknown',
-        createdAt: 'unknown',
-        backupType: 'full',
-        includesDatabase: true,
-        includesFiles: false,
-        databaseChecksumSha256: '',
-        legacyFormat: true
-      };
-    }
-    
-    return { envelope: this.normalizeEnvelope(rawEnvelope), manifest, files: [] };
-  }
-
-  async verifyBackup(payload: unknown): Promise<Record<string, unknown>> { const { envelope, manifest } = await this.parseAndVerifyPayload(payload);  const summary: Record<string, unknown> = { version: envelope.meta.version, exportedAt: envelope.meta.exportedAt || 'unknown', source: envelope.meta.source, tenantId: envelope.meta.tenantId || '' }; for (const table of Object.keys(envelope.tables)) summary[table] = Array.isArray(envelope.tables[table]) ? envelope.tables[table]!.length : 0; return { ok: true, summary, manifest, tablesPresent: Object.keys(envelope.tables).filter((table) => Array.isArray(envelope.tables[table]) && (envelope.tables[table]?.length || 0) > 0).length }; }
+  async verifyBackup(payload: unknown): Promise<Record<string, unknown>> { const { envelope, manifest } = await parseAndVerifyBackupPayload(payload);  const summary: Record<string, unknown> = { version: envelope.meta.version, exportedAt: envelope.meta.exportedAt || 'unknown', source: envelope.meta.source, tenantId: envelope.meta.tenantId || '' }; for (const table of Object.keys(envelope.tables)) summary[table] = Array.isArray(envelope.tables[table]) ? envelope.tables[table]!.length : 0; return { ok: true, summary, manifest, tablesPresent: Object.keys(envelope.tables).filter((table) => Array.isArray(envelope.tables[table]) && (envelope.tables[table]?.length || 0) > 0).length }; }
   private async tableHasId(trx: Kysely<Database>, table: string): Promise<boolean> { const result = await sql<{ exists: boolean }>`select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = ${table} and column_name = 'id') as exists`.execute(trx); return Boolean(result.rows[0]?.exists); }
   private async resetIdentity(trx: Kysely<Database>, table: string): Promise<void> { const hasId = await this.tableHasId(trx, table); if (!hasId) return; const seqResult = await sql<{ seq_name: string | null }>`select pg_get_serial_sequence(${table}, 'id') as seq_name`.execute(trx); const seqName = seqResult.rows[0]?.seq_name; if (!seqName) return; await sql`select setval(${seqName}, least(coalesce((select max(id)::bigint from ${sql.table(table)}), 0) + 1, ${SEQUENCE_POISON_BOUND}), false)`.execute(trx); }
   private async getTableColumns(trx: Kysely<Database>, table: string): Promise<Map<string, { data_type: string, column_default: string | null, identity_generation: string | null }>> { const result = await sql<{ column_name: string, data_type: string, column_default: string | null, identity_generation: string | null }>`select column_name, data_type, column_default, identity_generation from information_schema.columns where table_schema = 'public' and table_name = ${table}`.execute(trx); return new Map(result.rows.map(r => [r.column_name, r])); }
@@ -795,7 +581,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
     } else {
       this.assertAdmin(actor);
     }
-    const { envelope, manifest, files: backupFiles } = await this.parseAndVerifyPayload(payload);
+    const { envelope, manifest, files: backupFiles } = await parseAndVerifyBackupPayload(payload);
     // A destructive restore cannot infer ownership from an unbound legacy file:
     // checking only when tenantId exists previously let missing metadata pass.
     if (!envelope.meta?.tenantId) {
@@ -1120,6 +906,24 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
           }
         }
 
+        // Preserved credential rows follow the branch remap, then any
+        // branch id the backup does not carry moves to a restored branch.
+        if (!platformAuthority && existingUserIds.size) {
+          if (!keepOriginalIds) {
+            await reconcilePreservedCredentialBranches(
+              trx as unknown as Kysely<any>,
+              scope.tenantId,
+              existingUserIds,
+              idMap.get('branches'),
+            );
+          }
+          await reconcilePreservedCredentialBranchesToExisting(
+            trx as unknown as Kysely<any>,
+            scope.tenantId,
+            existingUserIds,
+          );
+        }
+
         // 4. replica mode above disables FK enforcement, so nothing would stop a bad remap from
         // committing. Check every FK of the restored tables ourselves before the commit.
         await this.assertNoOrphanedReferences(trx as unknown as Kysely<Database>, restoredTables, scope.tenantId);
@@ -1155,7 +959,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
         auditActor = { ...actor, userId: matchingUser ?? (null as any) };
       }
     }
-    const referenced = this.referencedPurchaseFilesFromRows(
+    const referenced = referencedPurchaseFilesFromRows(
       Array.isArray(envelope.tables.purchase_attachments) ? envelope.tables.purchase_attachments : [],
     );
     const restoredFiles = await restoreBackupFiles(backupFiles, scope.tenantId, referenced).catch(() => 0);

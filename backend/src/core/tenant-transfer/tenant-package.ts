@@ -45,6 +45,18 @@ import {
   type PostImportIntegrityResult,
 } from './transfer-integrity-gate';
 import { findForeignSoftReferences } from './transfer-soft-ref-gate';
+import {
+  OFFLINE_ID_BLOCK_SIZE,
+  RESERVED_OFFLINE_ID_BASE,
+  reconcilePreservedCredentialBranches,
+  reconcilePreservedCredentialBranchesToExisting,
+  scanSerialPoison,
+  serialIdPoisonBound,
+} from './transfer-import-guards';
+
+export { OFFLINE_ID_BLOCK_SIZE, RESERVED_OFFLINE_ID_BASE, serialIdPoisonBound };
+export { TableChunkPacker, packTableJsonRows } from './transfer-chunk-packer';
+import { TableChunkPacker } from './transfer-chunk-packer';
 
 // Bidirectional tenant package engine (.zsbak v1 & v2):
 // Dual strategy (TRANSFER-2 v2):
@@ -80,10 +92,7 @@ export {
   type SensitiveConflict,
 };
 
-export const RESERVED_OFFLINE_ID_BASE = 1_000_000_000;
-export const OFFLINE_ID_BLOCK_SIZE = 1_000_000;
-const INT4_MAX = 2_147_483_647;
-export const MAX_OFFLINE_ID_BLOCKS = Math.floor((INT4_MAX - RESERVED_OFFLINE_ID_BASE + 1) / OFFLINE_ID_BLOCK_SIZE);
+export const MAX_OFFLINE_ID_BLOCKS = Math.floor((2_147_483_647 - RESERVED_OFFLINE_ID_BASE + 1) / OFFLINE_ID_BLOCK_SIZE);
 export const EXPORT_BATCH_ROWS = 200;
 export const EXPORT_MAX_CHUNK_BYTES = 4 * 1024 * 1024;
 const ORIGIN_SETTING_KEY = 'tenant_package_origin';
@@ -214,52 +223,6 @@ async function readOrigin(
   } catch {
     return null;
   }
-}
-
-export class TableChunkPacker {
-  private currentRows: string[] = [];
-  private currentJsonBytes = 2; // '[' + ']'
-  private readonly maxChunkBytes: number;
-
-  constructor(
-    private readonly tableName: string,
-    maxChunkBytes: number = EXPORT_MAX_CHUNK_BYTES,
-    private readonly onLine: (line: string) => void,
-  ) {
-    this.maxChunkBytes = Math.max(2, Math.floor(maxChunkBytes));
-  }
-
-  push(rowJson: string): void {
-    const rowBytes = Buffer.byteLength(rowJson, 'utf8');
-    const separatorBytes = this.currentRows.length > 0 ? 1 : 0;
-    if (this.currentRows.length > 0 && this.currentJsonBytes + separatorBytes + rowBytes > this.maxChunkBytes) {
-      this.flush();
-    }
-    this.currentRows.push(rowJson);
-    this.currentJsonBytes += (this.currentRows.length > 1 ? 1 : 0) + rowBytes;
-    if (this.currentJsonBytes >= this.maxChunkBytes) {
-      this.flush();
-    }
-  }
-
-  flush(): void {
-    if (this.currentRows.length === 0) return;
-    this.onLine(`${this.tableName}\t[${this.currentRows.join(',')}]`);
-    this.currentRows = [];
-    this.currentJsonBytes = 2;
-  }
-}
-
-export function packTableJsonRows(
-  tableName: string,
-  rowJsons: Iterable<string>,
-  maxChunkBytes: number = EXPORT_MAX_CHUNK_BYTES,
-): string[] {
-  const lines: string[] = [];
-  const packer = new TableChunkPacker(tableName, maxChunkBytes, (line) => lines.push(line));
-  for (const rowJson of rowJsons) packer.push(rowJson);
-  packer.flush();
-  return lines;
 }
 
 function parseExtraFeatures(raw: unknown): string[] {
@@ -479,44 +442,6 @@ export async function previewTenantPackage(
   };
 }
 
-/**
- * Largest serial id a package may keep verbatim. Cloud ids must stay
- * below the reserved offline block; desktop ids must leave a million
- * ids of sequence headroom below the int4 ceiling.
- */
-export function serialIdPoisonBound(mode: 'desktop' | 'cloud'): number {
-  return mode === 'cloud' ? RESERVED_OFFLINE_ID_BASE : INT4_MAX - OFFLINE_ID_BLOCK_SIZE;
-}
-
-function scanSerialPoison(
-  chunks: ReadonlyArray<PackageChunk>,
-  specs: Map<string, TableSpec>,
-  mode: 'desktop' | 'cloud',
-): string | null {
-  const bound = serialIdPoisonBound(mode);
-  for (const chunk of chunks) {
-    const spec = specs.get(chunk.table);
-    if (!spec || !spec.serialColumns.length) continue;
-    let rows: Array<Record<string, unknown>>;
-    try {
-      rows = JSON.parse(chunk.json) as Array<Record<string, unknown>>;
-    } catch {
-      continue;
-    }
-    for (const row of rows) {
-      for (const serial of spec.serialColumns) {
-        const raw = row[serial.name];
-        if (raw == null) continue;
-        const value = Number(raw);
-        if (!Number.isSafeInteger(value) || value <= 0 || value >= bound) {
-          return `${chunk.table}.${serial.name}=${String(raw)}`;
-        }
-      }
-    }
-  }
-  return null;
-}
-
 export async function importTenantPackage(
   db: Kysely<any>,
   buffer: Buffer,
@@ -580,7 +505,7 @@ export async function importTenantPackage(
     // fabricated huge serial id kept verbatim would drag the global
     // sequence to the int4 ceiling and brick every future insert, so
     // such packages are remapped (auto) or refused (explicit preserve).
-    const serialPoison = scanSerialPoison(chunks, specs, target.mode);
+    const serialPoison = scanSerialPoison(chunks, specs, target.mode, manifest.offlineIdBlock);
     const requestedStrategy: TransferStrategy = target.strategy ?? 'auto';
     if (serialPoison && requestedStrategy === 'preserve') {
       throw new TenantPackageError(
@@ -629,11 +554,15 @@ export async function importTenantPackage(
     const allowCredentials = target.allowCredentialImport === true;
     const preservedCredentialTables = new Set(allowCredentials ? [] : ['users', 'user_branches', 'user_mfa']);
     const existingUsernames = new Set<string>();
+    const existingUserIds = new Set<string>();
     if (!allowCredentials && specs.has('users')) {
-      const existing = await sql<{ username: string }>`
-        select username from users where tenant_id = ${target.tenantId}
+      const existing = await sql<{ id: number; username: string }>`
+        select id, username from users where tenant_id = ${target.tenantId}
       `.execute(trx);
-      for (const row of existing.rows) existingUsernames.add(String(row.username).trim().toLowerCase());
+      for (const row of existing.rows) {
+        existingUsernames.add(String(row.username).trim().toLowerCase());
+        existingUserIds.add(String(row.id));
+      }
     }
 
     await sql`set local session_replication_role = 'replica'`.execute(trx);
@@ -675,6 +604,7 @@ export async function importTenantPackage(
     let rows = 0;
     const insertedRowsByTable = new Map<string, number>();
     let remappedUserIdMap: Map<string, string> | undefined;
+    let remappedBranchIdMap: Map<string, string> | undefined;
 
     if (strategyUsed === 'preserve') {
       // FAST PATH (TRANSFER-1 / TRANSFER-2): verbatim Postgres JSON -> jsonb_populate_recordset
@@ -764,6 +694,7 @@ export async function importTenantPackage(
         existingUsernames,
       });
       remappedUserIdMap = remapCtx.idMaps.get('users');
+      remappedBranchIdMap = remapCtx.idMaps.get('branches');
 
       for (const tableName of insertOrder) {
         if (skipTables.has(tableName)) continue;
@@ -990,6 +921,12 @@ export async function importTenantPackage(
     // Reconcile tenant_subscription_payments.created_by if users were remapped
     if (strategyUsed === 'remap') {
       await reconcilePlatformBillingActorRefs(trx, target.tenantId, remappedUserIdMap);
+      if (!allowCredentials) {
+        await reconcilePreservedCredentialBranches(trx, target.tenantId, existingUserIds, remappedBranchIdMap);
+      }
+    }
+    if (!allowCredentials) {
+      await reconcilePreservedCredentialBranchesToExisting(trx, target.tenantId, existingUserIds);
     }
 
     // Gate 1 (RESTORE-3 / TRANSFER-4): verify EVERY FK (missing parent OR foreign-tenant leak) before commit

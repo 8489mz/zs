@@ -69,7 +69,12 @@ function tenantTableNode(table: string, withPredicate: boolean): never {
       ? {
           where: {
             kind: 'WhereNode',
-            where: { kind: 'IdentifierNode', name: 'tenant_id' },
+            where: {
+              kind: 'BinaryOperationNode',
+              operator: { kind: 'OperatorNode', operator: '=' },
+              leftOperand: { kind: 'IdentifierNode', name: 'tenant_id' },
+              rightOperand: { kind: 'ValueNode', value: 't1' },
+            },
           },
         }
       : {}),
