@@ -881,8 +881,12 @@ async function main(): Promise<void> {
     await check(rest, [meal, cheese]);
     console.log('PASS sector-restaurant PostgreSQL configured option price re-prices a spoofed client price');
 
-    // R4-C: a modifier with no server price truth is rejected, never
-    // posted as a silent discount. At base both post at 55 (60 - 5).
+    // R4-C + Prompt4 S1 modifier-truth invariant:
+    // a negative modifier price is rejected at the payload layer
+    // (400 SALE_MODIFIER_NEGATIVE, before the restaurant contract),
+    // and a modifier with no server price truth is rejected by the
+    // contract (422 RESTAURANT_MODIFIER_PRICE_UNVERIFIED) — neither
+    // posts as a silent discount. At base the -5 cases post at 55.
     const salesBeforeSpoof = await db
       .selectFrom('sales')
       .select(db.fn.countAll().as('n'))
@@ -899,7 +903,7 @@ async function main(): Promise<void> {
           modifiers: [{ productId: 999999, name: 'Ghost', qty: 1, price: -5, costPrice: 0 }],
         },
       ]),
-      (e: any) => e.code === 'RESTAURANT_MODIFIER_PRICE_UNVERIFIED',
+      (e: any) => e.code === 'SALE_MODIFIER_NEGATIVE' && e.statusCode === 400,
     );
     await assert.rejects(
       checkout(rest, [
@@ -912,17 +916,36 @@ async function main(): Promise<void> {
           modifiers: [{ productId: cheese, name: 'Cheese', qty: 1, price: -5, costPrice: 0 }],
         },
       ]),
-      (e: any) => e.code === 'RESTAURANT_MODIFIER_PRICE_UNVERIFIED',
+      (e: any) => e.code === 'SALE_MODIFIER_NEGATIVE' && e.statusCode === 400,
+    );
+    // Non-negative ghost price passes the payload layer and reaches
+    // the contract, which has no server truth for it.
+    await assert.rejects(
+      checkout(rest, [
+        {
+          productId: meal,
+          name: 'Bistro meal',
+          qty: 1,
+          price: 60,
+          unitMultiplier: 1,
+          modifiers: [{ productId: 999999, name: 'Ghost', qty: 1, price: 5, costPrice: 0 }],
+        },
+      ]),
+      (e: any) => e.code === 'RESTAURANT_MODIFIER_PRICE_UNVERIFIED' && e.statusCode === 422,
     );
     const salesAfterSpoof = await db
       .selectFrom('sales')
       .select(db.fn.countAll().as('n'))
       .where('tenant_id', '=', rest.auth.tenantId!)
       .executeTakeFirstOrThrow();
-    assert.equal(Number(salesAfterSpoof.n), Number(salesBeforeSpoof.n), 'unverifiable modifier price posts no sale');
+    assert.equal(
+      Number(salesAfterSpoof.n),
+      Number(salesBeforeSpoof.n),
+      'negative or unverifiable modifier price posts no sale',
+    );
     assert.equal(await posted(rest, '1110'), 130, 'no cash moves on a rejected modifier price');
     await check(rest, [meal, cheese]);
-    console.log('PASS sector-restaurant PostgreSQL negative modifier price with no server truth is rejected');
+    console.log('PASS sector-restaurant PostgreSQL negative and no-server-truth modifier prices are rejected');
 
     // R4-C (I52): a combo sale whose sides/drinks are real catalog
     // products deducts their stock and posts their COGS. (The backend
