@@ -3,6 +3,7 @@ import type { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { insertBatchRow, updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
+import { roundQty } from '../../../common/utils/financial-integrity';
 
 type Trx = Kysely<Database> | Transaction<Database>;
 export interface ManufacturingScope {
@@ -107,8 +108,6 @@ function isUnexpired(expiry: string | null, todayKey: string): boolean {
   if (!exp) return true;
   return exp.length === 7 ? exp >= todayKey.slice(0, 7) : exp >= todayKey;
 }
-
-const roundQty = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
  * Prompt 8 [I18] consumption side (complete components, unbuild finished

@@ -350,10 +350,7 @@ async function main(): Promise<void> {
 
       // The card label names the settled-trips business-day scope.
       const cards = fs.readFileSync(
-        path.join(
-          __dirname,
-          '../../../frontend/src/features/delivery-reps/components/van-reports/reports-cards.tsx',
-        ),
+        path.join(__dirname, '../../../frontend/src/features/delivery-reps/components/van-reports/reports-cards.tsx'),
         'utf8',
       );
       assert.ok(cards.includes('لرحلات الفترة المسوّاة — بيوم الشغل'), 'card label must name business day');

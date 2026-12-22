@@ -3,7 +3,8 @@
  * missing required fields toast the missing field names and do not call create;
  * advance > expectedCost toasts both amounts and does not call create (including
  * the advance-with-no-estimate edge, expectedCost 0); advance <= expectedCost
- * proceeds to maintenanceApi.create with the payload unchanged. */
+ * proceeds to maintenanceApi.create with the payload unchanged and a
+ * stable idempotency key (Prompt 8). */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -167,6 +168,7 @@ describe('MaintenanceCreateTicketModal (M1-P4)', () => {
     expect(toastErrorMock).not.toHaveBeenCalled();
     expect(createMock).toHaveBeenCalledWith(
       expect.objectContaining({ expectedCost: 300, advancePayment: 100 }),
+      expect.stringMatching(/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|key-.+)$/i),
     );
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(TICKET));
   });

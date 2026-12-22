@@ -1,4 +1,4 @@
-import { Kysely } from '../../../database/kysely';
+import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
 import { AuditService } from '../../../core/audit/audit.service';
@@ -16,7 +16,6 @@ import { formatDailyDocumentNumber } from '../../../common/utils/document-number
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { findSoldSerialSaleId } from './maintenance-helpers';
 import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
-import { sql } from '../../../database/kysely';
 
 export class CreateTicketSlice {
   constructor(

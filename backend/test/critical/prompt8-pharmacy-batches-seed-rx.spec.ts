@@ -39,6 +39,7 @@ async function main(): Promise<void> {
       INSERT INTO pharmacy_drugs (id,tenant_id,account_id,product_id,trade_name,barcode) VALUES (20,'t1','a1',10,'Drug','111'),(21,'t1','a1',99,'Other','333');
       INSERT INTO pharmacy_batches (tenant_id,account_id,product_id,drug_id,batch_number,expiry_date,quantity,unit_cost,location_id,status)
         VALUES ('t1','a1',10,20,'B1','2999-01-01',7,42,1,'active');
+      SELECT setval(pg_get_serial_sequence('pharmacy_drugs', 'id'), (SELECT MAX(id) FROM pharmacy_drugs));
     `);
     const batches = new BatchesSlice(db);
 
