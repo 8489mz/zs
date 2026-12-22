@@ -70,6 +70,13 @@ export class E2EClient {
         this.cookies.get('zs_csrf_token') ||
         this.cookies.get('csrf_token');
       if (csrfToken) headers['x-csrf-token'] = csrfToken;
+      // Prompt 4 S5: sale create/payment-adjustment require an
+      // idempotency key; mirror the frontend and key every mutation
+      // unless the caller pinned its own key.
+      if (!Object.keys(headers).some((name) => name.toLowerCase() === 'idempotency-key')) {
+        headers['idempotency-key'] =
+          `e2e-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+      }
     }
     const response = await fetch(`${this.baseUrl}${path}`, {
       method,
