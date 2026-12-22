@@ -1,5 +1,4 @@
-import { AccountingPostingService } from '../../accounting/accounting-posting.service';
-import { AccountingTenantFoundationService } from '../../accounting/accounting-tenant-foundation.service';
+import { AccountingPostingService, AccountingTenantFoundationService } from '../../accounting/accounting-door';
 
 /**
  * Prompt 7 [X4, X5]: retention release and guarantee confiscation
@@ -36,7 +35,7 @@ export async function postContractingPrompt7Journal(
     sourceId: input.sourceId,
     entryDate: new Date(),
     description: input.description,
-    createdBy: input.createdBy ?? null,
+    createdBy: input.createdBy != null && Number.isFinite(Number(input.createdBy)) ? Number(input.createdBy) : null,
     lines: [
       {
         accountId: debitAccount,

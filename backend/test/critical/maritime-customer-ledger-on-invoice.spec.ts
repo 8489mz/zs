@@ -115,8 +115,8 @@ async function main(): Promise<void> {
       CREATE TABLE maritime_jobs (id bigint PRIMARY KEY, tenant_id text, job_number text, customer_name text, customer_id bigint, status text, cost_center_id text, client_invoiced_total numeric, client_paid_total numeric, carrier_cost_total numeric, other_costs_total numeric, net_profit numeric, payment_status text, paid_at timestamptz, updated_at timestamptz);
       CREATE TABLE maritime_job_charges (id bigserial PRIMARY KEY, tenant_id text, job_id text, sell_amount numeric);
       CREATE TABLE maritime_quotations (id bigint PRIMARY KEY, tenant_id text, final_total_local numeric);
-      CREATE TABLE maritime_invoice_idempotency (id bigserial PRIMARY KEY, tenant_id text, request_key text, job_id bigint, journal_entry_id bigint, amount numeric);
-      CREATE TABLE maritime_credit_allocations (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, job_id bigint, amount numeric);
+      CREATE TABLE maritime_invoice_idempotency (id bigserial PRIMARY KEY, tenant_id text, request_key text, job_id text, journal_entry_id bigint, amount numeric);
+      CREATE TABLE maritime_credit_allocations (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, job_id text, amount numeric);
       INSERT INTO maritime_job_charges (tenant_id, job_id, sell_amount) VALUES ('t1','1',20000),('t1','2',20000),('t1','3',20000);
       CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, entry_no text, dedup_key text, entry_date date, description text, source_type text, source_id bigint, status text, cash_flow_category text, branch_id bigint, location_id bigint, created_by bigint, posted_by bigint, posted_at timestamptz, reversal_of_entry_id bigint, reversed_by_entry_id bigint, updated_at timestamptz);
       CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, journal_entry_id bigint, account_id bigint, cost_center_id bigint, description text, debit numeric, credit numeric, partner_type text, partner_id bigint, branch_id bigint, location_id bigint);

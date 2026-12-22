@@ -481,6 +481,14 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
   'contracting_subcontractor_id_map.legacy_supplier_id': { mode: 'remap', targetTable: 'suppliers' },
   'contracting_subcontractor_id_map.new_subcontractor_id': { mode: 'remap', targetTable: 'contracting_subcontractors' },
   'contracting_subcontractor_payments.request_key': { mode: 'exempt', reason: 'Client-generated idempotency key' },
+  'contracting_invoices.request_key': { mode: 'exempt', reason: 'Client-generated idempotency key' },
+  'contracting_retention_records.journal_entry_id': { mode: 'remap', targetTable: 'journal_entries' },
+  'contracting_guarantees.journal_entry_id': { mode: 'remap', targetTable: 'journal_entries' },
+  'van_trip_expenses.client_tx_id': { mode: 'exempt', reason: 'Client-generated mobile offline UUID' },
+  'van_trip_packaging_movements.client_tx_id': { mode: 'exempt', reason: 'Client-generated mobile offline UUID' },
+  'sales_orders.client_tx_id': { mode: 'exempt', reason: 'Client-generated mobile offline UUID' },
+  'van_stock_transfers.client_tx_id': { mode: 'exempt', reason: 'Client-generated mobile offline UUID' },
+  'van_rep_financial_settlements.client_tx_id': { mode: 'exempt', reason: 'Client-generated mobile offline UUID' },
   'contracting_subcontractors.national_id': { mode: 'exempt', reason: 'External national identity number' },
 
   // Maritime Freight (Tier-2)
@@ -493,6 +501,14 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
   'maritime_quotations.converted_job_id': { mode: 'remap', targetTable: 'maritime_jobs' },
   'maritime_rfqs.customer_id': { mode: 'remap', targetTable: 'customers' },
   'maritime_rfqs.target_line_ids': { mode: 'remap', targetTable: 'shipping_lines', kind: 'int_array_json' },
+  'maritime_agent_settlements.journal_entry_id': { mode: 'remap', targetTable: 'journal_entries' },
+  'maritime_invoice_idempotency.request_key': { mode: 'exempt', reason: 'Client-generated idempotency key' },
+  'maritime_invoice_idempotency.job_id': { mode: 'remap', targetTable: 'maritime_jobs' },
+  'maritime_invoice_idempotency.journal_entry_id': { mode: 'remap', targetTable: 'journal_entries' },
+  'maritime_credit_allocations.customer_id': { mode: 'remap', targetTable: 'customers' },
+  'maritime_credit_allocations.job_id': { mode: 'remap', targetTable: 'maritime_jobs' },
+  'maritime_rfq_carrier_tokens.rfq_id': { mode: 'remap', targetTable: 'maritime_rfqs' },
+  'maritime_rfq_carrier_tokens.shipping_line_id': { mode: 'remap', targetTable: 'shipping_lines' },
 
   // Owner Alerts (Cloud SaaS Telegram Digest & Anti-Fraud)
   'owner_alert_recipients.telegram_chat_id': { mode: 'exempt', reason: 'External Telegram Bot API chat identifier' },

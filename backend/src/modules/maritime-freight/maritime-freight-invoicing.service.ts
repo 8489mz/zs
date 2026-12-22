@@ -131,12 +131,12 @@ export class MaritimeFreightInvoicingService {
     if (!dto?.requestKey || !/^[A-Za-z0-9_-]{8,128}$/.test(dto.requestKey)) {
       throw new BadRequestException('يلزم مفتاح طلب ثابت (requestKey) لمنع تكرار فاتورة الشحنة');
     }
-    const prior = await sql<{ journal_entry_id: number | null; job_id: number }>`
+    const prior = await sql<{ journal_entry_id: number | null; job_id: string }>`
       SELECT journal_entry_id, job_id FROM maritime_invoice_idempotency
        WHERE tenant_id = ${tenantId} AND request_key = ${dto.requestKey} LIMIT 1
     `
       .execute(this.db)
-      .catch(() => ({ rows: [] as Array<{ journal_entry_id: number | null; job_id: number }> }));
+      .catch(() => ({ rows: [] as Array<{ journal_entry_id: number | null; job_id: string }> }));
     if (prior.rows?.[0]?.journal_entry_id) {
       const priorJob = await this.getJobById(auth, String(prior.rows[0].job_id));
       return {
@@ -203,12 +203,12 @@ export class MaritimeFreightInvoicingService {
     // the job charge lines' sell total (or the quotation total when
     // no charge lines exist); a free amount with no ceiling refuses.
     const ceilingRow = await sql<{ ceiling: number }>`
-      SELECT COALESCE((SELECT SUM(sell_amount) FROM maritime_job_charges
-                        WHERE tenant_id = ${tenantId} AND job_id::text = ${String(job.id)}), 0)
-           + COALESCE((SELECT final_total_local FROM maritime_quotations
-                        WHERE tenant_id = ${tenantId} AND id::text = ${String(job.quotation_id || '')}
-                          AND NOT EXISTS (SELECT 1 FROM maritime_job_charges
-                                           WHERE tenant_id = ${tenantId} AND job_id::text = ${String(job.id)})), 0)
+      SELECT COALESCE((SELECT SUM(jc.sell_amount) FROM maritime_job_charges jc
+                        WHERE jc.tenant_id = ${tenantId} AND jc.job_id::text = ${String(job.id)}), 0)
+           + COALESCE((SELECT q.final_total_local FROM maritime_quotations q
+                        WHERE q.tenant_id = ${tenantId} AND q.id::text = ${String(job.quotation_id || '')}
+                          AND NOT EXISTS (SELECT 1 FROM maritime_job_charges jc2
+                                           WHERE jc2.tenant_id = ${tenantId} AND jc2.job_id::text = ${String(job.id)})), 0)
              AS ceiling
     `
       .execute(this.db)
@@ -333,7 +333,7 @@ export class MaritimeFreightInvoicingService {
 
       await sql`
         INSERT INTO maritime_invoice_idempotency (tenant_id, request_key, job_id, journal_entry_id, amount)
-        VALUES (${tenantId}, ${dto!.requestKey}, ${Number(job.id)}, ${newEntryId}, ${baseInvoiceAmount})
+        VALUES (${tenantId}, ${dto!.requestKey}, ${String(job.id)}, ${newEntryId}, ${baseInvoiceAmount})
       `.execute(trx);
       return { updatedJob: updated, entryId: newEntryId, entryNo: newEntryNo };
     });
@@ -672,7 +672,7 @@ export class MaritimeFreightInvoicingService {
       if (amount > 0) {
         await sql`
           INSERT INTO maritime_credit_allocations (tenant_id, customer_id, job_id, amount)
-          VALUES (${tenantId}, ${Number(customer.id)}, ${Number(job.id)}, ${amount})
+          VALUES (${tenantId}, ${Number(customer.id)}, ${String(job.id)}, ${amount})
         `.execute(trx);
       }
       const newPaid = roundMoney(paid + amount, digits);

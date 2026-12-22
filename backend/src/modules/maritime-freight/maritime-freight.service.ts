@@ -530,7 +530,7 @@ export class MaritimeFreightService {
   async issueJobSalesInvoice(
     auth: AuthContext,
     jobId: string,
-    dto?: { amount?: number; notes?: string; exchangeRate?: number; currency?: string },
+    dto?: { amount?: number; notes?: string; exchangeRate?: number; currency?: string; requestKey?: string },
   ) {
     return this.invoicingService.issueJobSalesInvoice(auth, jobId, dto);
   }

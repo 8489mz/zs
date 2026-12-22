@@ -331,7 +331,7 @@ const BASELINE: Record<string, number> = {
   'src/modules/manufacturing/services/manufacturing.service.ts:unscoped': 2,
   'src/modules/maritime-freight/maritime-automation-scheduler.service.ts:unscoped': 1,
   'src/modules/maritime-freight/maritime-customer-portal.service.ts:unscoped': 1,
-  'src/modules/maritime-freight/maritime-freight-public-portal.service.ts:unscoped': 3,
+  'src/modules/maritime-freight/maritime-freight-public-portal.service.ts:unscoped': 1,
   'src/modules/partners/partners/customer-addresses-pos.slice.ts:unscoped': 6,
   'src/modules/partners/partners/customer-crud.slice.ts:unscoped': 9,
   'src/modules/partners/partners/customer-delivery-profile.slice.ts:unscoped': 5,

@@ -229,7 +229,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
     CREATE TABLE currency_exchange_rate_history (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean, effective_from timestamptz, created_at timestamptz);
-    CREATE TABLE maritime_agent_settlements (id bigserial PRIMARY KEY, tenant_id text, agent_id text, agent_name text, job_id text, job_number text, settlement_type text, currency text, amount numeric, profit_share_percent numeric, local_equivalent_amount numeric, exchange_rate numeric, reference_number text, status text, notes text);
+    CREATE TABLE maritime_agent_settlements (journal_entry_id bigint, id bigserial PRIMARY KEY, tenant_id text, agent_id text, agent_name text, job_id text, job_number text, settlement_type text, currency text, amount numeric, profit_share_percent numeric, local_equivalent_amount numeric, exchange_rate numeric, reference_number text, status text, notes text);
     CREATE TABLE operation_executions (id serial PRIMARY KEY, tenant_id varchar(50) NOT NULL, account_id varchar(50) NOT NULL, idempotency_key varchar(100) NOT NULL, operation_type varchar(50) NOT NULL, status varchar(50) NOT NULL, request_hash varchar(255) NOT NULL, document_id varchar(100), response_payload text, error_code varchar(100), created_by_user_id bigint, created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at timestamp);
     CREATE UNIQUE INDEX idx_operation_executions_unique ON operation_executions (tenant_id, account_id, idempotency_key, operation_type);
     INSERT INTO settings VALUES ('t1','currency','EGP'), ('t2','currency','EGP');
@@ -469,7 +469,7 @@ async function main(): Promise<void> {
     const pg = await freshPGlite();
     const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
     await pg.exec(`
-      CREATE TABLE maritime_agent_settlements (id bigserial PRIMARY KEY, tenant_id text NOT NULL, reference_number text);
+      CREATE TABLE maritime_agent_settlements (journal_entry_id bigint, id bigserial PRIMARY KEY, tenant_id text NOT NULL, reference_number text);
     `);
     return { pg, db };
   }

@@ -1,6 +1,5 @@
-import { tenantBaseCurrency } from '../accounting/accounting-currency';
+import { tenantBaseCurrency, currencyMoneyDigits } from '../accounting/accounting-door';
 import { convertFxAmount } from '../accounting/engines/fx-conversion.engine';
-import { currencyMoneyDigits } from '../accounting/engines/money-minor-units.engine';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { postMaritimePrompt7Journal } from './maritime-prompt7-journal.helper';
 import { sql, type Kysely } from '../../database/kysely';

@@ -652,6 +652,7 @@ async function main(): Promise<void> {
     // audit row naming the sending rep.
     {
       const res: any = await controller.createTransfer('Bearer driver', {
+        clientTxId: 'p7-rep-van-money-audit-attr-2',
         toRepId: 2,
         fromTripId: 4,
         items: [{ productId: 1, qty: 2 }],

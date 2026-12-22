@@ -152,7 +152,7 @@ function testAuditIsolationRemediations(): void {
   // slice (MT-05 + MT-10 both). The facade is NOT included: its methods
   // are thin delegates, and section() would match a delegate stub.
   const maritime = read('modules/maritime-freight/maritime-freight-public-portal.service.ts');
-  const tracking = section(maritime, 'async getPublicTrackingByToken(', 'private assertValidPublicQuoteToken');
+  const tracking = section(maritime, 'async getPublicTrackingByToken(', 'private async resolveCarrierToken');
   const trackingLookup = tracking.slice(0, tracking.indexOf('if (!job)'));
   expect(trackingLookup, /\.where\('tracking_token', '=', cleanToken\)/, 'MT-05');
   assert.doesNotMatch(

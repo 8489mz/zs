@@ -224,7 +224,7 @@ export class MaritimeFreightRfqBidsService {
       const carrierToken = mintCarrierToken();
       await sql`
         INSERT INTO maritime_rfq_carrier_tokens (tenant_id, rfq_id, shipping_line_id, token_hash)
-        VALUES (${tenantId}, ${Number(rfq.id)}, ${Number(carrier.id)}, ${carrierToken.hash})
+        VALUES (${tenantId}, ${String(rfq.id)}, ${String(carrier.id)}, ${carrierToken.hash})
         ON CONFLICT (tenant_id, rfq_id, shipping_line_id)
         DO UPDATE SET token_hash = EXCLUDED.token_hash
       `.execute(this.db);

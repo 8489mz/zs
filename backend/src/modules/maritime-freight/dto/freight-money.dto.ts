@@ -56,6 +56,9 @@ import { IsString, IsNotEmpty, IsOptional, IsIn, IsBoolean, IsNumber, IsPositive
  */
 
 export class IssueJobSalesInvoiceDto {
+  @IsString()
+  requestKey!: string;
+
   @IsNumber()
   @IsPositive()
   @IsOptional()

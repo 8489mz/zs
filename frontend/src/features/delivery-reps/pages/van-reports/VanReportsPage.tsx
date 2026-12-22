@@ -16,6 +16,7 @@ import { ReportsFilters } from '../../components/van-reports/reports-filters';
 import { ExceptionsStrip, ReportsCards } from '../../components/van-reports/reports-cards';
 import { RepsTable } from '../../components/van-reports/reps-table';
 import { ReportsTabs } from '../../components/van-reports/reports-tabs';
+import type { InnerFilters } from '../../components/van-reports/reports-tab-filters';
 import { downloadVanReportsExcel } from '../../components/van-reports/reports-export';
 
 // تقارير التوزيع والفان V1 — read-only reporting over the van module.
@@ -37,7 +38,7 @@ export default function VanReportsPage() {
   const [query, setQuery] = useState<VanReportQuery>({ preset: 'today' });
   const [activeTab, setActiveTab] = useState<VanReportTabKey>('sales');
   const [tabFilters, setTabFilters] = useState<Record<string, string>>({});
-  const handleTabFilters = useCallback((f: Record<string, string>) => setTabFilters(f), []);
+  const handleTabFilters = useCallback((f: InnerFilters) => setTabFilters({ ...f }), []);
   const [isExporting, setIsExporting] = useState(false);
 
   const customIncomplete = query.preset === 'custom' && (!query.fromDate || !query.toDate);

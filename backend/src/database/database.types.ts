@@ -2643,6 +2643,51 @@ export interface ImportCustomsTariffTable {
   created_at: Generated<Date>;
 }
 
+export interface MaritimeRfqCarrierTokenTable {
+  id: Generated<number>;
+  tenant_id: string;
+  rfq_id: string;
+  shipping_line_id: string;
+  token_hash: string;
+  created_at: ColumnType<Date, string | Date | undefined, never>;
+}
+
+export interface MaritimeInvoiceIdempotencyTable {
+  id: Generated<number>;
+  tenant_id: string;
+  request_key: string;
+  job_id: string;
+  journal_entry_id: number | null;
+  amount: ColumnType<number, number | string | undefined, number | string | undefined>;
+  created_at: ColumnType<Date, string | Date | undefined, never>;
+}
+
+export interface MaritimeCreditAllocationTable {
+  id: Generated<number>;
+  tenant_id: string;
+  customer_id: number;
+  job_id: string;
+  amount: ColumnType<number, number | string | undefined, number | string | undefined>;
+  created_at: ColumnType<Date, string | Date | undefined, never>;
+}
+
+export interface ContractingPaymentHoldTable {
+  id: Generated<string>;
+  tenant_id: string;
+  project_id: string;
+  subcontract_id: string | null;
+  party_type: string;
+  party_name: string;
+  hold_amount: ColumnType<number, number | string | undefined, number | string | undefined>;
+  reason: string;
+  defect_description: string | null;
+  is_released: boolean;
+  released_at: Date | null;
+  released_by: string | null;
+  release_notes: string | null;
+  created_at: ColumnType<Date, string | Date | undefined, never>;
+}
+
 export interface Database {
   daily_financial_summaries: DailyFinancialSummariesTable;
   saas_plans: SaasPlanTable;
@@ -4450,6 +4495,7 @@ export interface MaritimeRfqBidTable {
   free_days: number;
   validity_date: string | null;
   submission_channel: 'email_auto' | 'carrier_portal' | 'manual';
+  portal_carrier_key?: ColumnType<string | null, never, never>;
   raw_bid_data: any;
   is_awarded: ColumnType<boolean, boolean | undefined, boolean | undefined>;
   awarded_at: Date | null;
@@ -5044,7 +5090,7 @@ export interface ContractingInvoiceTable {
   calc_engine_version?: string;
   calc_inputs_snapshot?: any;
   net_payable: ColumnType<number, number | string | undefined, number | string | undefined>;
-  status: ColumnType<'draft' | 'under_review' | 'approved' | 'paid', string | undefined, string | undefined>;
+  status: ColumnType<'draft' | 'under_review' | 'approved' | 'paid' | 'cancelled' | 'rejected', string | undefined, string | undefined>;
   journal_entry_id: number | null;
   approved_by: string | null;
   approved_at: Date | null;
@@ -5365,6 +5411,9 @@ export interface Database {
   maritime_inquiries: MaritimeInquiryTable;
   maritime_rfqs: MaritimeRfqTable;
   maritime_rfq_bids: MaritimeRfqBidTable;
+  maritime_rfq_carrier_tokens: MaritimeRfqCarrierTokenTable;
+  maritime_invoice_idempotency: MaritimeInvoiceIdempotencyTable;
+  maritime_credit_allocations: MaritimeCreditAllocationTable;
   maritime_rate_cards: MaritimeRateCardTable;
   maritime_customs_declarations: MaritimeCustomsDeclarationTable;
   maritime_customs_declaration_items: MaritimeCustomsDeclarationItemTable;
@@ -5397,6 +5446,7 @@ export interface Database {
   contracting_subcontractors: ContractingSubcontractorTable;
   contracting_subcontractor_payments: ContractingSubcontractorPaymentTable;
   contracting_guarantees: ContractingGuaranteeTable;
+  contracting_payment_holds: ContractingPaymentHoldTable;
   contracting_site_daily_logs: ContractingSiteDailyLogTable;
   contracting_rfis: ContractingRfiTable;
   contracting_schedule_tasks: ContractingScheduleTaskTable;

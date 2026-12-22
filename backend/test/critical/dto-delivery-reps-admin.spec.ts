@@ -633,9 +633,10 @@ async function main(): Promise<void> {
   }
 
   // 20. AddRepBonusOrCommissionDto — caller: the bonus dialog sends
-  // { repId, entryType, amount, notes }.
+  // { repId, entryType, amount, notes, clientTxId }.
   {
     const transformed = await pipeOk(AddRepBonusOrCommissionDto, {
+      clientTxId: 'dto-bonus-0001',
       repId: 3,
       entryType: 'bonus',
       amount: 500,
@@ -645,12 +646,12 @@ async function main(): Promise<void> {
     assert.equal(transformed.notes, 'top seller', 'the note survives the pipe');
     await pipeRejects(
       AddRepBonusOrCommissionDto,
-      { repId: 3, entryType: 'bonus', amount: 500, notes: 'x', month: 'x' },
+      { clientTxId: 'dto-bonus-0002', repId: 3, entryType: 'bonus', amount: 500, notes: 'x', month: 'x' },
       'an extra month must be rejected on add-bonus',
     );
     await pipeRejects(
       AddRepBonusOrCommissionDto,
-      { repId: 3, entryType: 'bonus', amount: 0, notes: 'x' },
+      { clientTxId: 'dto-bonus-0003', repId: 3, entryType: 'bonus', amount: 0, notes: 'x' },
       'a zero amount must be rejected on add-bonus',
     );
     console.log('  (20) AddRepBonusOrCommissionDto: real caller payload passes, extra/wrong-type rejected passed');

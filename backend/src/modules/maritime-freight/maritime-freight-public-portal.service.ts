@@ -167,12 +167,12 @@ export class MaritimeFreightPublicPortalService {
    * token row, never from a caller-named carrier. */
   private async resolveCarrierToken(rfqId: string, token: string) {
     const rows = await runWithoutTenantScope('public-portal:rfq-carrier-token-lookup', () =>
-      sql<{ tenant_id: string; shipping_line_id: number }>`
+      sql<{ tenant_id: string; shipping_line_id: string }>`
         SELECT tenant_id, shipping_line_id FROM maritime_rfq_carrier_tokens
-         WHERE rfq_id = ${Number(rfqId)} AND token_hash = ${hashCarrierToken(token)}
+         WHERE rfq_id = ${String(rfqId)} AND token_hash = ${hashCarrierToken(token)}
          LIMIT 1
       `.execute(this.db),
-    ).catch(() => ({ rows: [] as Array<{ tenant_id: string; shipping_line_id: number }> }));
+    ).catch(() => ({ rows: [] as Array<{ tenant_id: string; shipping_line_id: string }> }));
     const binding = rows.rows?.[0];
     if (!binding) throw new NotFoundException('RFQ not found or invalid link');
     const rfq = await this.db

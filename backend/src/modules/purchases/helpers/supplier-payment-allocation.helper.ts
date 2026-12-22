@@ -1,6 +1,7 @@
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import { getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 
 /**
  * Prompt 6 [P3, P12] — supplier payment allocation.
@@ -63,6 +64,17 @@ export async function allocateSupplierPaymentToInvoices(
   const invoices = await query.execute();
 
   const hasAllocations = await allocationsTableExists(trx);
+  // allocation_date is NOT NULL with no default (0329): stamp the
+  // tenant business date, exactly like the accounting allocation
+  // writer. The settings probe keeps hand-DDL harnesses (no settings
+  // table) from poisoning the transaction with a failed lookup.
+  let allocationDate = todayTenantDate(process.env.BUSINESS_TIMEZONE || 'Africa/Cairo', new Date());
+  if (hasAllocations) {
+    const settingsReg = await sql<{ reg: string | null }>`SELECT to_regclass('settings')::text AS reg`.execute(trx);
+    if (settingsReg.rows[0]?.reg) {
+      allocationDate = todayTenantDate(await getTenantTimezone(trx, params.tenantId), new Date());
+    }
+  }
   let remaining = amount;
   for (const invoice of invoices) {
     if (remaining <= 0.0005) break;
@@ -82,6 +94,7 @@ export async function allocateSupplierPaymentToInvoices(
           invoice_type: 'purchase',
           invoice_id: Number(invoice.id),
           allocated_amount: allocated,
+          allocation_date: allocationDate,
           notes: 'Prompt 6 supplier payment allocation',
           created_by: params.userId,
         })

@@ -88,8 +88,8 @@ async function main(): Promise<void> {
       CREATE TABLE maritime_jobs (id bigint PRIMARY KEY, tenant_id text, job_number text, customer_name text, customer_id text, status text, cost_center_id text, client_invoiced_total numeric, carrier_cost_total numeric, other_costs_total numeric, net_profit numeric, updated_at timestamptz);
       CREATE TABLE maritime_job_charges (id bigserial PRIMARY KEY, tenant_id text, job_id text, sell_amount numeric);
       CREATE TABLE maritime_quotations (id bigint PRIMARY KEY, tenant_id text, final_total_local numeric);
-      CREATE TABLE maritime_invoice_idempotency (id bigserial PRIMARY KEY, tenant_id text, request_key text, job_id bigint, journal_entry_id bigint, amount numeric);
-      CREATE TABLE maritime_credit_allocations (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, job_id bigint, amount numeric);
+      CREATE TABLE maritime_invoice_idempotency (id bigserial PRIMARY KEY, tenant_id text, request_key text, job_id text, journal_entry_id bigint, amount numeric);
+      CREATE TABLE maritime_credit_allocations (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, job_id text, amount numeric);
       INSERT INTO maritime_job_charges (tenant_id, job_id, sell_amount) VALUES ('t1','1',20000);
       CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, status text, entry_date timestamptz, entry_no text, source_type text, source_id bigint);
       CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, journal_entry_id bigint, account_id bigint, debit numeric, credit numeric, description text, partner_type text, partner_id bigint, cost_center_id bigint);

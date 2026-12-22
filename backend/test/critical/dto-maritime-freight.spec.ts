@@ -395,20 +395,32 @@ async function main(): Promise<void> {
   }
 
   // 10. IssueJobSalesInvoiceDto (MONEY) — caller: JobMoneyDialogs
-  // sends { amount, notes } (amount client-guarded > 0).
+  // sends { amount, notes, requestKey } (amount client-guarded > 0).
   {
-    const transformed = await pipeOk(IssueJobSalesInvoiceDto, { amount: 1500, notes: 'First invoice' });
+    const transformed = await pipeOk(IssueJobSalesInvoiceDto, {
+      amount: 1500,
+      notes: 'First invoice',
+      requestKey: 'dto-issue-invoice-0001',
+    });
     assert.equal(transformed.amount, 1500, 'the invoice amount survives the pipe');
     assert.equal(transformed.notes, 'First invoice', 'the invoice note survives the pipe');
-    const empty = await pipeOk(IssueJobSalesInvoiceDto, {});
-    assert.equal(empty.amount, undefined, 'an empty issue-invoice payload passes (defaults to the job total)');
+    const empty = await pipeOk(IssueJobSalesInvoiceDto, { requestKey: 'dto-issue-invoice-0002' });
+    assert.equal(empty.amount, undefined, 'a key-only issue-invoice payload passes (defaults to the job total)');
     await pipeRejects(
       IssueJobSalesInvoiceDto,
-      { amount: 1500, isAdmin: true },
+      { amount: 1500, requestKey: 'dto-issue-invoice-0003', isAdmin: true },
       'an extra admin flag must be rejected on issue-invoice',
     );
-    await pipeRejects(IssueJobSalesInvoiceDto, { amount: 0 }, 'a zero amount must be rejected on issue-invoice');
-    await pipeRejects(IssueJobSalesInvoiceDto, { amount: -5 }, 'a negative amount must be rejected on issue-invoice');
+    await pipeRejects(
+      IssueJobSalesInvoiceDto,
+      { amount: 0, requestKey: 'dto-issue-invoice-0004' },
+      'a zero amount must be rejected on issue-invoice',
+    );
+    await pipeRejects(
+      IssueJobSalesInvoiceDto,
+      { amount: -5, requestKey: 'dto-issue-invoice-0005' },
+      'a negative amount must be rejected on issue-invoice',
+    );
     console.log('  (10) IssueJobSalesInvoiceDto: real caller payload passes, extra/zero/negative rejected passed');
   }
 

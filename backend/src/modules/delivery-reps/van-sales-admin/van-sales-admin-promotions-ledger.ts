@@ -134,7 +134,7 @@ export class VanSalesAdminPromotionsLedgerSlice {
 
   async addRepBonusOrCommission(
     req: RequestWithAuth,
-    body: { repId: number; entryType: 'bonus' | 'commission'; amount: number; notes: string },
+    body: { repId: number; entryType: 'bonus' | 'commission'; amount: number; notes: string; clientTxId: string },
   ) {
     const { tenantId, accountId } = requireTenantScope(req.authContext!);
     return this.vanSalesService.addRepBonusOrCommission(tenantId, accountId, body, req.authContext!);

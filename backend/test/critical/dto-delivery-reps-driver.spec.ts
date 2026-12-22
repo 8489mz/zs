@@ -131,6 +131,7 @@ async function main(): Promise<void> {
   // }], notes?, deliveryDate? }.
   {
     const transformed = await pipeOk(CreatePreSalesOrderDto, {
+      clientTxId: 'dto-driver-key-0001',
       customerId: 5,
       customerName: 'Shop A',
       customerPhone: '01012345678',
@@ -142,6 +143,7 @@ async function main(): Promise<void> {
     assert.equal(transformed.paymentMethod, 'credit', 'the payment method survives the pipe');
     assert.equal(transformed.items[0].quantity, 5, 'the caller quantity spelling survives the pipe');
     const qtyAlias = await pipeOk(CreatePreSalesOrderDto, {
+      clientTxId: 'dto-driver-key-0001',
       customerId: 5,
       paymentMethod: 'cash',
       items: [{ productId: 10, qty: 3 }],
@@ -149,17 +151,28 @@ async function main(): Promise<void> {
     assert.equal(qtyAlias.items[0].qty, 3, 'the service qty spelling survives the pipe');
     await pipeRejects(
       CreatePreSalesOrderDto,
-      { customerId: 5, paymentMethod: 'cash', items: [{ productId: 10, quantity: 1 }], status: 'x' },
+      {
+        clientTxId: 'dto-driver-key-0002',
+        customerId: 5,
+        paymentMethod: 'cash',
+        items: [{ productId: 10, quantity: 1 }],
+        status: 'x',
+      },
       'an extra status must be rejected on create-pre-sales-order',
     );
     await pipeRejects(
       CreatePreSalesOrderDto,
-      { customerId: 5, paymentMethod: 'card', items: [{ productId: 10, quantity: 1 }] },
+      {
+        clientTxId: 'dto-driver-key-0002',
+        customerId: 5,
+        paymentMethod: 'card',
+        items: [{ productId: 10, quantity: 1 }],
+      },
       'a payment method outside the union must be rejected on create-pre-sales-order',
     );
     await pipeRejects(
       CreatePreSalesOrderDto,
-      { customerId: 5, paymentMethod: 'cash', items: [] },
+      { clientTxId: 'dto-driver-key-0002', customerId: 5, paymentMethod: 'cash', items: [] },
       'an empty items list must be rejected on create-pre-sales-order',
     );
     console.log('  (1) CreatePreSalesOrderDto: real caller payload passes, extra/wrong-type rejected passed');
@@ -536,6 +549,7 @@ async function main(): Promise<void> {
   // { toRepId, fromTripId?, toTripId?, items, notes? }.
   {
     const transformed = await pipeOk(CreateTransferDto, {
+      clientTxId: 'dto-driver-key-0001',
       toRepId: 4,
       fromTripId: 12,
       items: [{ productId: 10, qty: 5 }],
@@ -545,12 +559,12 @@ async function main(): Promise<void> {
     assert.equal(transformed.items[0].qty, 5, 'the transfer qty survives the pipe');
     await pipeRejects(
       CreateTransferDto,
-      { toRepId: 4, items: [{ productId: 10, qty: 5 }], fromRepId: 3 },
+      { clientTxId: 'dto-driver-key-0002', toRepId: 4, items: [{ productId: 10, qty: 5 }], fromRepId: 3 },
       'an extra fromRepId must be rejected on create-transfer',
     );
     await pipeRejects(
       CreateTransferDto,
-      { toRepId: 4, items: [] },
+      { clientTxId: 'dto-driver-key-0002', toRepId: 4, items: [] },
       'an empty items list must be rejected on create-transfer',
     );
     console.log('  (13) CreateTransferDto: real caller payload passes, extra/wrong-type rejected passed');
@@ -564,6 +578,7 @@ async function main(): Promise<void> {
   // normalized names).
   {
     const transformed = await pipeOk(RecordTripExpenseDto, {
+      clientTxId: 'dto-driver-key-0001',
       tripId: 12,
       expenseType: 'fuel',
       amount: 350,
@@ -574,12 +589,12 @@ async function main(): Promise<void> {
     assert.equal(transformed.amount, 350, 'the amount survives the pipe');
     await pipeRejects(
       RecordTripExpenseDto,
-      { tripId: 12, expenseType: 'fuel', amount: 350, description: 'diesel' },
+      { clientTxId: 'dto-driver-key-0002', tripId: 12, expenseType: 'fuel', amount: 350, description: 'diesel' },
       'an unnormalized description must be rejected on record-trip-expense',
     );
     await pipeRejects(
       RecordTripExpenseDto,
-      { tripId: 12, expenseType: 'fuel', amount: 0 },
+      { clientTxId: 'dto-driver-key-0002', tripId: 12, expenseType: 'fuel', amount: 0 },
       'a zero amount must be rejected on record-trip-expense',
     );
     console.log('  (14) RecordTripExpenseDto: real caller payload passes, extra/wrong-type rejected passed');
@@ -592,6 +607,7 @@ async function main(): Promise<void> {
   // deliveredQty / returnedQty BEFORE the call.
   {
     const transformed = await pipeOk(RecordPackagingMovementDto, {
+      clientTxId: 'dto-driver-key-0001',
       tripId: 12,
       customerId: 5,
       packageType: 'crate_plastic',
@@ -603,12 +619,25 @@ async function main(): Promise<void> {
     assert.equal(transformed.deliveredQty, 10, 'the delivered qty survives the pipe');
     await pipeRejects(
       RecordPackagingMovementDto,
-      { tripId: 12, packageType: 'crate_plastic', deliveredQty: 10, returnedQty: 4, packagingType: 'crate_plastic' },
+      {
+        clientTxId: 'dto-driver-key-0002',
+        tripId: 12,
+        packageType: 'crate_plastic',
+        deliveredQty: 10,
+        returnedQty: 4,
+        packagingType: 'crate_plastic',
+      },
       'an unnormalized packagingType must be rejected on record-packaging',
     );
     await pipeRejects(
       RecordPackagingMovementDto,
-      { tripId: 12, packageType: 'crate_plastic', deliveredQty: 'ten', returnedQty: 4 },
+      {
+        clientTxId: 'dto-driver-key-0002',
+        tripId: 12,
+        packageType: 'crate_plastic',
+        deliveredQty: 'ten',
+        returnedQty: 4,
+      },
       'a string delivered qty must be rejected on record-packaging',
     );
     console.log('  (15) RecordPackagingMovementDto: real caller payload passes, extra/wrong-type rejected passed');

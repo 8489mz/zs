@@ -8,16 +8,13 @@ import {
 } from './dto/customer-portal.dto';
 import { resolveClientIp } from '../../common/middleware/storefront-public-rate-limit.middleware';
 
-@Controller([
-  'freight-portal',
-  'api/freight-portal',
-  'api/maritime-freight/portal',
-  'api/v1/freight-portal',
-  'api/v1/maritime-freight/portal',
-])
 export const FREIGHT_PORTAL_COOKIE = 'zs_freight_portal_token';
 
-function setPortalCookie(res: any, token: string): void {
+interface PortalResponse {
+  setHeader(name: string, value: string): void;
+}
+
+function setPortalCookie(res: PortalResponse, token: string): void {
   // F4: the portal session travels only as an HttpOnly cookie; page
   // JS never stores it in localStorage.
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
@@ -33,18 +30,25 @@ function authFromHeaderOrCookie(authHeader: string | undefined, cookieHeader: st
   return match ? `Bearer ${decodeURIComponent(match[1])}` : authHeader || '';
 }
 
+@Controller([
+  'freight-portal',
+  'api/freight-portal',
+  'api/maritime-freight/portal',
+  'api/v1/freight-portal',
+  'api/v1/maritime-freight/portal',
+])
 export class MaritimeCustomerPortalController {
   constructor(private readonly portalService: MaritimeCustomerPortalService) {}
 
   @Post('auth/login')
-  async login(@Body() body: MaritimeCustomerLoginDto, @Res({ passthrough: true }) res: any) {
+  async login(@Body() body: MaritimeCustomerLoginDto, @Res({ passthrough: true }) res: PortalResponse) {
     const session = await this.portalService.customerLogin(body);
     setPortalCookie(res, session.token);
     return { ...session, token: '' };
   }
 
   @Post('auth/token-login')
-  async tokenLogin(@Body() body: MaritimeCustomerTokenLoginDto, @Res({ passthrough: true }) res: any) {
+  async tokenLogin(@Body() body: MaritimeCustomerTokenLoginDto, @Res({ passthrough: true }) res: PortalResponse) {
     const session = await this.portalService.customerTokenLogin(body.token);
     setPortalCookie(res, session.token);
     return { ...session, token: '' };
@@ -64,46 +68,64 @@ export class MaritimeCustomerPortalController {
 
   @Get('shipments')
   async getShipments(
-    @Headers('authorization') authHeader: string, @Headers('cookie') cookieHeader?: string,
+    @Headers('authorization') authHeader: string,
     @Query('status') status?: string,
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
+    @Headers('cookie') cookieHeader?: string,
   ) {
     const auth = await this.portalService.verifyCustomerToken(authFromHeaderOrCookie(authHeader, cookieHeader));
     return this.portalService.getShipments(auth, { status, search, page, pageSize });
   }
 
   @Get('shipments/:id')
-  async getShipmentDetails(@Headers('authorization') authHeader: string, @Headers('cookie') cookieHeader?: string, @Param('id') id: string) {
+  async getShipmentDetails(
+    @Headers('authorization') authHeader: string,
+    @Param('id') id: string,
+    @Headers('cookie') cookieHeader?: string,
+  ) {
     const auth = await this.portalService.verifyCustomerToken(authFromHeaderOrCookie(authHeader, cookieHeader));
     return this.portalService.getShipmentDetails(auth, id);
   }
 
   @Post('quotes/request')
-  async requestQuote(@Headers('authorization') authHeader: string, @Headers('cookie') cookieHeader?: string, @Body() dto: CreatePortalQuoteRequestDto) {
+  async requestQuote(
+    @Headers('authorization') authHeader: string,
+    @Body() dto: CreatePortalQuoteRequestDto,
+    @Headers('cookie') cookieHeader?: string,
+  ) {
     const auth = await this.portalService.verifyCustomerToken(authFromHeaderOrCookie(authHeader, cookieHeader));
     return this.portalService.requestQuote(auth, dto);
   }
 
   @Get('quotes')
-  async getQuotations(@Headers('authorization') authHeader: string, @Headers('cookie') cookieHeader?: string, @Query('status') status?: string) {
+  async getQuotations(
+    @Headers('authorization') authHeader: string,
+    @Query('status') status?: string,
+    @Headers('cookie') cookieHeader?: string,
+  ) {
     const auth = await this.portalService.verifyCustomerToken(authFromHeaderOrCookie(authHeader, cookieHeader));
     return this.portalService.getQuotations(auth, { status });
   }
 
   @Get('quotes/:id')
-  async getQuotationDetails(@Headers('authorization') authHeader: string, @Headers('cookie') cookieHeader?: string, @Param('id') id: string) {
+  async getQuotationDetails(
+    @Headers('authorization') authHeader: string,
+    @Param('id') id: string,
+    @Headers('cookie') cookieHeader?: string,
+  ) {
     const auth = await this.portalService.verifyCustomerToken(authFromHeaderOrCookie(authHeader, cookieHeader));
     return this.portalService.getQuotationDetails(auth, id);
   }
 
   @Post('quotes/:id/approve')
   async approveQuotation(
-    @Headers('authorization') authHeader: string, @Headers('cookie') cookieHeader?: string,
+    @Headers('authorization') authHeader: string,
     @Param('id') id: string,
     @Body() body: ApproveQuotationDto,
     @Req() req: any,
+    @Headers('cookie') cookieHeader?: string,
   ) {
     const auth = await this.portalService.verifyCustomerToken(authFromHeaderOrCookie(authHeader, cookieHeader));
     // Never trust a raw X-Forwarded-For from the client: it is
@@ -116,9 +138,10 @@ export class MaritimeCustomerPortalController {
 
   @Post('quotes/:id/reject')
   async rejectQuotation(
-    @Headers('authorization') authHeader: string, @Headers('cookie') cookieHeader?: string,
+    @Headers('authorization') authHeader: string,
     @Param('id') id: string,
     @Body() body: RejectQuotationDto,
+    @Headers('cookie') cookieHeader?: string,
   ) {
     const auth = await this.portalService.verifyCustomerToken(authFromHeaderOrCookie(authHeader, cookieHeader));
     return this.portalService.rejectQuotation(auth, id, body);
