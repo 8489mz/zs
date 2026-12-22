@@ -32,18 +32,15 @@ export type SalesRestaurantAndSerialsDeps = {
   accountingPosting: AccountingPostingService;
   planFeatureService: PlanFeatureService;
 };
-
 export class SalesRestaurantAndSerialsHelper {
   private readonly kdsService?: KdsService;
   private readonly accountingPosting: AccountingPostingService;
   private readonly planFeatureService: PlanFeatureService;
-
   constructor(deps: SalesRestaurantAndSerialsDeps) {
     this.kdsService = deps.kdsService;
     this.accountingPosting = deps.accountingPosting;
     this.planFeatureService = deps.planFeatureService;
   }
-
   /**
    * R4-E I17: hands the draft ticket's progress to the posted sale inside
    * the caller's transaction. Refuses loudly when KdsService is absent (a
@@ -63,7 +60,6 @@ export class SalesRestaurantAndSerialsHelper {
     }
     await this.kdsService.transferTicketStateInTrx(tenantId, draftSaleId, postedSaleId, trx);
   }
-
   /** R8-A INV-REST-FLAT-ADDON-COSTING: flat legacy addons are
    * addons-table rows, not products — a modifier with no optionId
    * whose productId is an addons row carries no stock and must be
@@ -98,7 +94,6 @@ export class SalesRestaurantAndSerialsHelper {
       .execute();
     return new Map(rows.map((row) => [Number(row.id), Number(row.cost_price)]));
   }
-
   /** Cost every restaurant component at the LOCKED tenant product WAC, never
    * at user-supplied modifier.costPrice or modifier.consumptionQty. */
   async resolveSaleModifierCosts(
@@ -111,12 +106,13 @@ export class SalesRestaurantAndSerialsHelper {
     const optionIds = new Set<number>();
     const componentIds = new Set<number>();
     void restaurantEnabled;
-    for (const item of items) for (const mod of Array.isArray(item.modifiers) ? item.modifiers : []) {
-          const optionId = Number(mod.optionId || mod.option_id || mod.id || 0);
-          const componentId = Number(mod.productId || mod.componentProductId || mod.component_product_id || 0);
-          if (optionId > 0) optionIds.add(optionId);
-          if (componentId > 0) componentIds.add(componentId);
-        }
+    for (const item of items)
+      for (const mod of Array.isArray(item.modifiers) ? item.modifiers : []) {
+        const optionId = Number(mod.optionId || mod.option_id || mod.id || 0);
+        const componentId = Number(mod.productId || mod.componentProductId || mod.component_product_id || 0);
+        if (optionId > 0) optionIds.add(optionId);
+        if (componentId > 0) componentIds.add(componentId);
+      }
     const optionRows = optionIds.size
       ? await trx
           .selectFrom('pos_modifier_options')
@@ -198,7 +194,6 @@ export class SalesRestaurantAndSerialsHelper {
       item.costPrice = Number((parentCost * Number(item.unitMultiplier || 1) + modifiersCost).toFixed(6));
     }
   }
-
   /** Modifier contract pre-pass (always, feature on or off): re-price
    * and re-cost modifiers from DB truth before totals/floor; group
    * rules only when restaurant is enabled. */
@@ -256,19 +251,31 @@ export class SalesRestaurantAndSerialsHelper {
         .execute();
       for (const row of addonRows) {
         truth.addons.set(Number(row.id), Number(row.price));
-        if (!truth.products.has(Number(row.id))) truth.costs!.set(`addon:${Number(row.id)}`, Number(row.cost_price || 0));
+        if (!truth.products.has(Number(row.id)))
+          truth.costs!.set(`addon:${Number(row.id)}`, Number(row.cost_price || 0));
       }
     }
-    const componentIds = [...new Set(optionRows.map((r) => Number(r.component_product_id || 0)).filter((id) => id > 0))];
+    const componentIds = [
+      ...new Set(optionRows.map((r) => Number(r.component_product_id || 0)).filter((id) => id > 0)),
+    ];
     if (componentIds.length) {
-      const compRows = await trx.selectFrom('products').select(['id', 'cost_price']).where('tenant_id', '=', tenantId).where('id', 'in', componentIds).execute();
+      const compRows = await trx
+        .selectFrom('products')
+        .select(['id', 'cost_price'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', 'in', componentIds)
+        .execute();
       const compCosts = new Map(compRows.map((r) => [Number(r.id), Number(r.cost_price || 0)]));
       for (const row of optionRows) {
         const cid = Number(row.component_product_id || 0);
-        truth.costs!.set(`option:${Number(row.id)}`, cid > 0 ? Number((Number(row.consumption_qty ?? 1) * Number(compCosts.get(cid) || 0)).toFixed(6)) : 0);
+        truth.costs!.set(
+          `option:${Number(row.id)}`,
+          cid > 0 ? Number((Number(row.consumption_qty ?? 1) * Number(compCosts.get(cid) || 0)).toFixed(6)) : 0,
+        );
       }
     } else {
-      for (const row of optionRows) truth.costs!.set(`option:${Number(row.id)}`, 0); }
+      for (const row of optionRows) truth.costs!.set(`option:${Number(row.id)}`, 0);
+    }
     const linkedGroups = new Map<number, ModifierGroupRule[]>();
     if (restaurantEnabled && lineProductIds.size) {
       const links = await trx
@@ -335,7 +342,6 @@ export class SalesRestaurantAndSerialsHelper {
       items[index].modifiers = item.modifiers;
     });
   }
-
   async claimSaleSerials(
     trx: Kysely<Database>,
     item: { productId: number; requiredQty: number; serials?: unknown },
@@ -398,7 +404,6 @@ export class SalesRestaurantAndSerialsHelper {
       .execute();
     return rows.map((row) => row.serial_number);
   }
-
   async releaseSaleSerials(trx: Kysely<Database>, saleId: number, tenantId: string): Promise<void> {
     await trx
       .updateTable('product_serials')
@@ -408,7 +413,6 @@ export class SalesRestaurantAndSerialsHelper {
       .where('status', '=', 'sold')
       .execute();
   }
-
   async autoProduceShortfall(
     trx: Kysely<Database> | Transaction<Database>,
     items: {
@@ -430,7 +434,6 @@ export class SalesRestaurantAndSerialsHelper {
     if (depth > 6) {
       throw new AppError('تجاوز الحد الأقصى لعمق شجرة التركيبات التصنيعية المتداخلة', 'BOM_RECURSION_LIMIT', 400);
     }
-
     // Restaurant BOMs are kitchen recipes: restaurants must consume real ingredients
     // even without the unrelated Manufacturing feature. Otherwise hasBOM lets a
     // sale bypass stock checks while no recipe is actually produced.
@@ -440,7 +443,6 @@ export class SalesRestaurantAndSerialsHelper {
     ) {
       return;
     }
-
     for (const item of [...items].sort((a, b) => a.productId - b.productId)) {
       if (!item.hasBOM || !item.bomId) continue;
       if (visitedProductIds.has(item.productId)) {
@@ -452,10 +454,8 @@ export class SalesRestaurantAndSerialsHelper {
       }
       const nextVisited = new Set(visitedProductIds);
       nextVisited.add(item.productId);
-
       const shortfall = item.requiredQty - item.availableQty;
       if (shortfall <= 0) continue;
-
       const qtyToProduce = shortfall;
       const baseShortfall = Number(qtyToProduce.toFixed(3)); // requiredQty and availableQty are already base stock units
 

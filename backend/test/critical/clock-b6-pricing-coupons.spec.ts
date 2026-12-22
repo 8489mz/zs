@@ -369,7 +369,7 @@ console.log(out.join('\\n'));
   // ---- §F: wiring source pins ----
   const pricing = readSrc('modules/pricing/pricing.service.ts');
   assert.ok(
-    pricing.includes('getTenantTimezone(this.db, this.tenantScope(actor).tenantId)'),
+    pricing.includes('getTenantTimezone(db, this.tenantScope(actor).tenantId)'),
     'fetchPreviewFlags must resolve the tenant zone',
   );
   assert.ok(pricing.includes('todayTenantDate(tenantTimezone)'), 'fetchPreviewFlags must key today in the tenant zone');

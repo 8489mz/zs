@@ -25,6 +25,7 @@ import { AdjustSalePaymentsDto } from './dto/adjust-sale-payments.dto';
 import { AuthorizeDiscountOverrideDto, CancelSaleDto } from './dto/sales-misc.dto';
 import { SalesService } from './sales.service';
 import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
+import { assertDashboardSourceAllowed } from './helpers/prompt4-sale-gates.helper';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
@@ -54,6 +55,11 @@ export class SalesController {
   @UseInterceptors(IdempotencyInterceptor)
   @RequireIdempotencyKey()
   createSale(@Body() payload: UpsertSaleDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
+    // S6: an HTTP caller claiming dashboard source (the default) to
+    // skip the POS branch/shift gates needs explicit authority;
+    // internal conversions call the service directly with approved
+    // terms and never pass through here.
+    assertDashboardSourceAllowed(req.authContext!, payload?.source === 'pos' ? 'pos' : 'dashboard', false);
     return this.salesService.createSale(payload, req.authContext!);
   }
 

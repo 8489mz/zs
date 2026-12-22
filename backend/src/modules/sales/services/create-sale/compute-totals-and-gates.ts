@@ -105,7 +105,7 @@ export class ComputeTotalsAndGatesService {
       // the excess stays in the customer's balance.
       const actualPoints = Math.min(
         normalized.loyaltyPointsRedeemed,
-        Number((loyaltyDiscount / pointRedeemValue).toFixed(2)),
+        Math.round((loyaltyDiscount / pointRedeemValue) * 100) / 100,
       );
       normalized.loyaltyPointsRedeemed = actualPoints;
       pointsAfterRedeem = Math.max(0, Number((availablePoints - actualPoints).toFixed(2)));

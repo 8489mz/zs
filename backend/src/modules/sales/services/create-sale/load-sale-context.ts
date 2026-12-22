@@ -13,7 +13,6 @@ import { assertProductsNot86ed } from '../restaurant-advanced-fnb.service';
 import { resolvePosOfflineSyncIdentity } from '../../engines/pos-offline-sale.engine';
 import type { ExchangeReturnContext } from '../../../../common/utils/exchange-return.port';
 import {
-  assertDashboardSourceAllowed,
   assertOfflineSaleUniqueAndAllowed,
   assertOnlineOrderExactMatch,
 } from '../../helpers/prompt4-sale-gates.helper';
@@ -42,7 +41,6 @@ export class LoadSaleContextService {
     // another business day. The client date stays on the context
     // as evidence only.
     await assertBusinessAccountingDate(trx, scope.tenantId, offlineIdentity.serverSyncAt, true);
-    assertDashboardSourceAllowed(auth, normalized.source, Boolean(effectiveTerms || conversionRelease));
     if (offlineIdentity.isOfflineSyncSale) {
       if (normalized.source !== 'pos') {
         throw new AppError('مزامنة البيع دون اتصال تكون من نقطة البيع فقط', 'OFFLINE_SOURCE_NOT_POS', 403);

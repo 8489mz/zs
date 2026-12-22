@@ -674,18 +674,18 @@ export class UpdateSaleService {
           .executeTakeFirst();
         if (!product) throw new AppError(`Product #${item.productId} not found`, 'PRODUCT_NOT_FOUND', 404);
         // Prompt 4 S10: price tier + unit factor are DB truth, never raw client values.
-        item.priceType = (customer as any)?.customer_type === 'wholesale' ? 'wholesale'
-          : (customer as any)?.customer_type === 'half_wholesale' ? 'half_wholesale'
-          : (customer as any)?.customer_type === 'credit' ? 'credit' : 'retail';
-        if ((product as any).item_type === 'service') item.unitMultiplier = 1;
+        item.priceType = customer?.customer_type === 'wholesale' ? 'wholesale'
+          : customer?.customer_type === 'half_wholesale' ? 'half_wholesale'
+          : customer?.customer_type === 'credit' ? 'credit' : 'retail';
+        if (product.item_type === 'service') item.unitMultiplier = 1;
         else { const vu = resolveVerifiedSaleUnit(item.productId, saleUnitsByProduct.get(item.productId) || [], item); item.unitMultiplier = vu.multiplier; item.unitName = vu.unitName; }
 
         const activeOffers = await this.getCurrentProductOffers(trx, item.productId, scope.tenantId);
         const allowedUnitPrice = calculateAllowedSaleUnitPrice({
           retailPrice: product.retail_price,
           wholesalePrice: product.wholesale_price,
-          halfWholesalePrice: (product as any).half_wholesale_price,
-          creditPrice: (product as any).credit_price,
+          halfWholesalePrice: product.half_wholesale_price,
+          creditPrice: product.credit_price,
           priceType: item.priceType,
           offers: activeOffers,
           qty: item.qty,

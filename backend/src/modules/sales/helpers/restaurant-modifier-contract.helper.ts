@@ -175,7 +175,10 @@ export function rewriteModifierPrices<T extends SaleItemLike>(
       modifiers: modifiers.map((mod) => {
         const qty = Number(mod.qty ?? 1);
         if (!Number.isFinite(qty) || qty <= 0 || qty > 1000) throw unverifiedPrice(String(mod.name || ''));
-        if (mod.costPrice !== undefined && mod.costPrice !== null && Number(mod.costPrice) < 0) {
+        if (
+          (mod.price !== undefined && mod.price !== null && Number(mod.price) < 0) ||
+          (mod.costPrice !== undefined && mod.costPrice !== null && Number(mod.costPrice) < 0)
+        ) {
           throw unverifiedPrice(String(mod.name || ''));
         }
         const optionId = modifierOptionId(mod);

@@ -991,7 +991,8 @@ async function main() {
     assert.equal(Number(saleRow3.service_charge), 12);
     assert.equal(Number(saleRow3.total), 112);
 
-    // D4: a non-POS dine-in payload keeps the charge it sent.
+    // D4: a dashboard dine-in payload is recomputed like POS (Prompt 4 S6:
+    // dashboard source no longer skips the service-charge truth).
     const captured4: Array<{ table: string; row: any }> = [];
     const service4 = buildCreateSaleService(serviceChargeSettings(true, 12), captured4);
     const { payload: payload4, auth: auth4 } = createSalePayload('t-sc-dash', {
@@ -1002,8 +1003,8 @@ async function main() {
     await assert.rejects(async () => service4.createSale(payload4, auth4), /SALE_INSERT_REACHED/);
     const saleRow4 = captured4.find((entry) => entry.table === 'sales')?.row;
     assert.ok(saleRow4);
-    assert.equal(Number(saleRow4.service_charge), 99);
-    assert.equal(Number(saleRow4.total), 199);
+    assert.equal(Number(saleRow4.service_charge), 12);
+    assert.equal(Number(saleRow4.total), 112);
 
     // D5: a disabled tenant posts 0.
     const captured5: Array<{ table: string; row: any }> = [];

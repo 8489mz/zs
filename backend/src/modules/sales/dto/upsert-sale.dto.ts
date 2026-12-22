@@ -27,6 +27,31 @@ export class SalePaymentDto {
   amount!: number;
 }
 
+@ValidatorConstraint({ name: 'saleModifiers', async: false })
+class SaleModifiersConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    if (value === undefined || value === null) return true;
+    if (!Array.isArray(value) || value.length > 50) return false;
+    return value.every((mod) => {
+      if (!mod || typeof mod !== 'object' || Array.isArray(mod)) return false;
+      const m = mod as Record<string, unknown>;
+      const nonNeg = (v: unknown) => v === undefined || v === null || (Number.isFinite(Number(v)) && Number(v) >= 0);
+      const posId = (v: unknown) => v === undefined || v === null || (Number.isInteger(Number(v)) && Number(v) > 0);
+      return (
+        nonNeg(m.price) &&
+        nonNeg(m.costPrice) &&
+        nonNeg(m.catalogPrice) &&
+        (m.qty === undefined || (Number.isFinite(Number(m.qty)) && Number(m.qty) > 0 && Number(m.qty) <= 1000)) &&
+        posId(m.optionId ?? m.option_id) &&
+        posId(m.productId ?? m.componentProductId ?? m.component_product_id)
+      );
+    });
+  }
+  defaultMessage(): string {
+    return 'إضافات الصنف غير صالحة: السعر والتكلفة لا يكونان سالبين والكمية موجبة';
+  }
+}
+
 class SaleItemDto {
   @Type(() => Number)
   @IsNumber()
@@ -151,31 +176,6 @@ function findInvalidSaleItemQty(items: unknown, exchangeSaleId: unknown): SaleIt
     return 'min';
   }
   return null;
-}
-
-@ValidatorConstraint({ name: 'saleModifiers', async: false })
-class SaleModifiersConstraint implements ValidatorConstraintInterface {
-  validate(value: unknown): boolean {
-    if (value === undefined || value === null) return true;
-    if (!Array.isArray(value) || value.length > 50) return false;
-    return value.every((mod) => {
-      if (!mod || typeof mod !== 'object' || Array.isArray(mod)) return false;
-      const m = mod as Record<string, unknown>;
-      const nonNeg = (v: unknown) => v === undefined || v === null || (Number.isFinite(Number(v)) && Number(v) >= 0);
-      const posId = (v: unknown) => v === undefined || v === null || (Number.isInteger(Number(v)) && Number(v) > 0);
-      return (
-        nonNeg(m.price) &&
-        nonNeg(m.costPrice) &&
-        nonNeg(m.catalogPrice) &&
-        (m.qty === undefined || (Number.isFinite(Number(m.qty)) && Number(m.qty) > 0 && Number(m.qty) <= 1000)) &&
-        posId(m.optionId ?? m.option_id) &&
-        posId(m.productId ?? m.componentProductId ?? m.component_product_id)
-      );
-    });
-  }
-  defaultMessage(): string {
-    return 'إضافات الصنف غير صالحة: السعر والتكلفة لا يكونان سالبين والكمية موجبة';
-  }
 }
 
 @ValidatorConstraint({ name: 'saleItemQty', async: false })

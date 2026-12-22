@@ -214,6 +214,8 @@ async function main(): Promise<void> {
     const read = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
 
     const gated: Array<[string, string]> = [
+      ['../../src/modules/sales/sales.controller.ts', 'createSale'],
+      ['../../src/modules/sales/sales.controller.ts', 'adjustSalePayments'],
       ['../../src/modules/sales/controllers/customer-installments.controller.ts', 'createPlan'],
       ['../../src/modules/sales/controllers/customer-installments.controller.ts', 'payInstallment'],
       ['../../src/modules/purchases/purchases.controller.ts', 'settleSupplierSchedule'],
@@ -253,8 +255,6 @@ async function main(): Promise<void> {
     );
 
     const ungated: Array<[string, string, string]> = [
-      // POS/cashier: never blocked (old Electron copies send no key).
-      ['../../src/modules/sales/sales.controller.ts', 'createSale', 'POS'],
       // Treasury/expense: single body-requestKey reservation point.
       ['../../src/modules/treasury/treasury.controller.ts', 'createTransfer', 'treasury transfer'],
       ['../../src/modules/treasury/treasury.controller.ts', 'createExpense', 'expense voucher'],
@@ -264,8 +264,9 @@ async function main(): Promise<void> {
       const block = methodBlock(read(file), method);
       assert.ok(!block.includes('@RequireIdempotencyKey()'), `${label} (${method}) must stay ungated`);
     }
-    // POS keeps the opt-in interceptor: a keyed checkout replays,
-    // a keyless old-Electron checkout still executes (never blocked).
+    // Prompt 4 S5: createSale is key-mandatory (every current frontend
+    // caller keys its action; old cloud clients must update, Electron
+    // copies run their own local backend) and keeps the interceptor.
     assert.ok(
       methodBlock(read('../../src/modules/sales/sales.controller.ts'), 'createSale').includes(
         '@UseInterceptors(IdempotencyInterceptor)',

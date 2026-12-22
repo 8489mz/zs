@@ -115,7 +115,7 @@ export async function assertOfflineSaleUniqueAndAllowed(
     .selectFrom('sales')
     .select(['id'])
     .where('tenant_id', '=', tenantId)
-    .where('notes', 'like', `%${tag}%`)
+    .where(sql<boolean>`coalesce(to_jsonb(sales) ->> 'notes', '') like ${`%${tag}%`}`)
     .executeTakeFirst();
   if (existing) {
     throw new AppError('تمت مزامنة إيصال البيع دون اتصال هذا من قبل', 'OFFLINE_DOC_ALREADY_SYNCED', 409);

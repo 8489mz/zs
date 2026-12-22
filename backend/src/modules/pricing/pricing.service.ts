@@ -66,10 +66,10 @@ export class PricingService {
       sortedChangedRows = [...changedRows].sort((a, b) => a.productId - b.productId);
       const locked = await trx.selectFrom('products').select(['id', 'retail_price', 'wholesale_price'])
         .where('id', 'in', sortedChangedRows.map((row) => row.productId))
-        .where(this.tenantPredicate(actor)).orderBy('id', 'asc').forUpdate().execute();
-      const lockedById = new Map(locked.map((row: any) => [Number(row.id), row]));
+        .where('tenant_id', '=', this.tenantScope(actor).tenantId).orderBy('id', 'asc').forUpdate().execute();
+      const lockedById = new Map(locked.map((row) => [Number(row.id), row]));
       for (const row of sortedChangedRows) {
-        const current: any = lockedById.get(row.productId);
+        const current = lockedById.get(row.productId);
         if (!current || Math.abs(Number(current.retail_price) - row.retailPriceBefore) > 0.0001 ||
             Math.abs(Number(current.wholesale_price) - row.wholesalePriceBefore) > 0.0001) {
           throw new AppError('تغير سعر صنف أثناء التطبيق، أعد المعاينة', 'PRICING_PRICE_CHANGED_DURING_APPLY', 409);
