@@ -81,10 +81,19 @@ export function vatDefaultPeriodFromTenantDay(todayKey: string): { from: Date; t
 
 // INV-PROMPT5-VAT-TENANT-TIMEZONE-BOUNDS: bounds use the shared
 // tenantDayStartInstant — tenant-local midnight, never UTC midnight.
+// Calendar day keys are formatted from UTC getters: the Dates here
+// are constructed at UTC midnight as pure calendar values, never
+// instants reinterpreted in UTC.
+function utcDayKey(date: Date): string {
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  return `${date.getUTCFullYear()}-${month}-${day}`;
+}
+
 export function nextDayKey(dayKey: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
   if (!match) throw new BadRequestException('فترة الإقرار غير صالحة.');
-  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1)).toISOString().slice(0, 10);
+  return utcDayKey(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1)));
 }
 
 @Injectable()
@@ -180,8 +189,8 @@ export class VatDeclarationService {
     // Period bounds are tenant-local days converted to instants in
     // the tenant timezone (INV-PROMPT5-VAT-TENANT-TIMEZONE-BOUNDS).
     const timeZone = await getTenantTimezone(this.db, scope.tenantId);
-    const fromDayKey = query.from ? String(query.from).slice(0, 10) : defaultFrom.toISOString().slice(0, 10);
-    const toDayKey = query.to ? nextDayKey(String(query.to).slice(0, 10)) : defaultTo.toISOString().slice(0, 10);
+    const fromDayKey = query.from ? String(query.from).slice(0, 10) : utcDayKey(defaultFrom);
+    const toDayKey = query.to ? nextDayKey(String(query.to).slice(0, 10)) : utcDayKey(defaultTo);
     const fromDate = tenantDayStartInstant(fromDayKey, timeZone);
     const toDate = tenantDayStartInstant(toDayKey, timeZone);
     if (!Number.isFinite(fromDate.getTime()) || toDate <= fromDate)

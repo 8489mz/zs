@@ -198,7 +198,7 @@ export class PostSaleService {
         'sale_origin',
         'payment_type',
         'collection_status',
-        'status',
+        sql<string | null>`to_jsonb(sales)->>'status'`.as('doc_status'),
         sql<string | null>`to_jsonb(sales)->>'cancelled_at'`.as('cancelled_at'),
         sql<string | null>`to_jsonb(sales)->>'received_at'`.as('received_at'),
         sql<string | null>`to_jsonb(sales)->>'van_trip_id'`.as('van_trip_id'),
@@ -211,7 +211,7 @@ export class PostSaleService {
     // must never gain a journal on a posting retry (recovery replay
     // included). An already-posted journal returned above stays;
     // its reversal is the cancel path's job, never a rewrite.
-    if (String(sale.status || '') === 'cancelled' || sale.cancelled_at != null) {
+    if (String(sale.doc_status || '') === 'cancelled' || sale.cancelled_at != null) {
       throw new AppError(`Sale ${saleId} is cancelled; posting refused`, 'DOCUMENT_CANCELLED', 409);
     }
     const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);

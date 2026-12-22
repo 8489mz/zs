@@ -1738,19 +1738,22 @@ async function main() {
     await fiscal.executeFiscalYearClose(closing.auth, year.id, {});
     await assert.rejects(sale(closing, 1));
     await reconciliation(closing);
+    // A manual administrative lock stricter than the year end
+    // (2027-01-01 > 2026-12-31) is independent of the fiscal close:
+    // reopening the year must never erase it (A11).
+    await accounting.updateAccountingSettings({ lockDateAll: '2027-01-01' }, closing.auth);
     await fiscal.reopenFiscalYear(closing.auth, year.id, {
       reason: 'Acceptance reopening verifies full immutable reversal',
     });
     await assert.rejects(sale(closing, 1), 'reopening a year preserves independent administrative locks');
+    // Reopening already reopened the linked monthly periods and
+    // rolled the close lock back consistently, so releasing the
+    // stricter manual lock alone lets posting resume.
     await accounting.updateAccountingSettings({ lockDateAll: '' }, closing.auth);
-    const periods = await fiscal.listFiscalPeriods(closing.auth, year.id);
-    for (const period of [...periods].sort((a, b) => b.period_number - a.period_number)) {
-      await fiscal.reopenFiscalPeriod(closing.auth, period.id, { reason: 'Explicit authorized monthly reopening' });
-    }
     await sale(closing, 1);
     await reconciliation(closing);
     pass(
-      'fiscal close balances and blocks posting; reopening reverses closing and preserves independent locks until explicitly released',
+      'fiscal close balances and blocks posting; reopening reverses closing, reopens monthly periods consistently and preserves a stricter manual lock until explicitly released',
     );
 
     try {

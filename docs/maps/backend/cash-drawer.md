@@ -20,7 +20,7 @@
 - **Reads (22):** `cashier_shifts`[FIN], `journal_entries`[FIN], `journal_entry_lines`[FIN], `sales`[FIN], `treasury_transactions`[FIN], `accounting_accounts`, `accounting_settings`, `branches`, `customer_payments`, `delivery_representatives`, `expenses`, `held_sales`, `return_documents`, `sale_items`, `sale_payments`, `services`, `settings`, `stock_locations`, `supplier_payments`, `suppliers`, `user_branches`, `users`
 
 ## Module Neighbors
-- **Outbound (2):** `accounting` (14), `settings` (3)
+- **Outbound (2):** `accounting` (13), `settings` (3)
 - **Inbound (3):** `delivery-reps` (6), `hr` (4), `sales` (5)
 
 ## Linked Critical Tests (70)

@@ -99,7 +99,7 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
  * - §3: CONTROL — static pins on every converted site (the
  *   old spelling is gone, the new call is present) + the
  *   kept renderings that must not be "fixed".
- * - §4: the ratchet — 43 slice sites / 6 split sites with
+ * - §4: the ratchet — 43 slice sites / 5 split sites with
  *   the per-file counts and the kept-file set, the two
  *   multi-line twins (excluded by the single-line method),
  *   and the engine-map business-date row.
@@ -283,7 +283,7 @@ const KEPT_SLICE_COUNTS: Record<string, number> = {
 // YYYY-first branch keeps one by design.
 const KEPT_SPLIT_COUNTS: Record<string, number> = {
   'modules/maritime-freight/maritime-freight-rfq-bids.service.ts': 1,
-  'modules/tax-integration/services/vat-declaration/vat-declaration.service.ts': 2,
+  'modules/tax-integration/services/vat-declaration/vat-declaration.service.ts': 1,
   'modules/settings/services/demo-data/settings-demo-data-seed.ts': 2,
   'modules/delivery-reps/rep-target/rep-target-metrics.slice.ts': 1,
 };
@@ -586,7 +586,7 @@ async function main(): Promise<void> {
     console.log('  ✓ §3 converted sites pinned, kept renderings kept');
   }
 
-  // §4: the ratchet — 43 slice sites / 6 split sites, per-file,
+  // §4: the ratchet — 43 slice sites / 5 split sites, per-file,
   // with the kept-file sets; the two multi-line twins stay
   // outside the single-line method; the engine-map row.
   {
@@ -606,7 +606,7 @@ async function main(): Promise<void> {
       splitTotal += splitCount;
     }
     assert.equal(sliceTotal, 43, 'the UTC-slice ratchet must stay 43 (no new site, none removed)');
-    assert.equal(splitTotal, 6, 'the split ratchet must fall 10 -> 6');
+    assert.equal(splitTotal, 5, 'the split ratchet must fall 10 -> 5 (Prompt 5 removed the VAT from-rendering site)');
     assert.deepEqual(
       Object.fromEntries([...sliceByFile.entries()].sort()),
       Object.fromEntries(Object.entries(KEPT_SLICE_COUNTS).sort()),
@@ -641,12 +641,12 @@ async function main(): Promise<void> {
       'the engine-map business-date row must cite the new INV',
     );
     assert.ok(engineMap.includes('43 slice sites'), 'the engine-map row must state the current slice count');
-    assert.ok(engineMap.includes('6 split sites'), 'the engine-map row must state the current split count');
+    assert.ok(engineMap.includes('5 split sites'), 'the engine-map row must state the current split count');
     assert.ok(
       !engineMap.includes('R3a–R3c slices are in progress'),
       'the engine-map row must no longer say the R3 slices are in progress',
     );
-    console.log('  ✓ §4 ratchet 43 / 6 + engine-map row');
+    console.log('  ✓ §4 ratchet 43 / 5 + engine-map row');
   }
 
   // §5: The INV entry exists exactly once in both places (never
