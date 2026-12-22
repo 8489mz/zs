@@ -128,6 +128,9 @@ export function buildReportListState(
     // tenant pass the resolved tenant zone; without it parseRange falls
     // back to the canonical env-or-Cairo default, never UTC.
     timezone?: string;
+    // Partner statement only (see parseRange): full-history range is
+    // safe there because the page and the SQL totals are bounded.
+    allowFullHistoryRange?: boolean;
   },
 ): ReportListState {
   const includeRange = options?.includeRange !== false;
@@ -148,7 +151,7 @@ export function buildReportListState(
   }
 
   if (includeRange) {
-    const range = parseRange(query, options?.timezone);
+    const range = parseRange(query, options?.timezone, { allowFullHistoryRange: options?.allowFullHistoryRange });
     state.range = range;
     state.fromDate = new Date(range.from);
     state.toDate = new Date(range.to);
@@ -158,7 +161,9 @@ export function buildReportListState(
     // built on this state (partner ledgers = the payments lists).
     // Only explicit bare dates are expanded; defaults and full
     // datetimes pass through unchanged. Garbage bounds are a 400.
-    const explicit = resolveTenantDayRange(query.from, query.to, options?.timezone);
+    const explicit = resolveTenantDayRange(query.from, query.to, options?.timezone, {
+      allowFullHistoryRange: options?.allowFullHistoryRange,
+    });
     if (explicit.from) {
       state.fromDate = explicit.from;
       state.range = { ...state.range, from: explicit.from.toISOString() };

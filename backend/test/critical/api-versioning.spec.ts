@@ -346,7 +346,10 @@ const CONTROLLERS = [
 // Repinned 2026-12-22 prompt1: POST sessions/dismiss-password-change
 // removed deliberately (must_change_password cannot be dismissed
 // without a real change) — 1762 legacy routes.
-const LEGACY_SHA256 = 'e6957d671927cf6cb02307696bb03178456b1dce11040825138b31499bc97bb7';
+// Repinned 2026-12-22 prompt9 SA13: GET storefront/:slug/tables-qr
+// moved deliberately to the staff-only GET storefront/admin/tables-qr
+// (the QR list carries signed bill tokens) — still 1762 legacy routes.
+const LEGACY_SHA256 = '2ddc79bfe672245da7a04f90ea9faaccd4aa46a86e18ee1f776f24c5559236ce';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

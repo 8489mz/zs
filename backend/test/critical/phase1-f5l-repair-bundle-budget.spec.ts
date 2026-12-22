@@ -234,7 +234,7 @@ async function main(): Promise<void> {
   const dialog = fs.readFileSync(QR_DIALOG, 'utf8');
   assert.ok(
     dialog.includes(
-      "import { useStorefrontAdminSettingsQuery } from '@/shared/hooks/use-storefront-admin-settings-query';",
+      "import { useStorefrontAdminSettingsQuery, useTablesQrQuery } from '@/shared/hooks/use-storefront-admin-settings-query';",
     ),
     'the QR dialog must import the hook from its new file',
   );

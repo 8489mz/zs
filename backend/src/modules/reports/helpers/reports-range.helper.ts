@@ -141,13 +141,28 @@ export function assertReportRangeWithinCap(from: Date, to: Date, maxDays = MAX_R
   }
 }
 
-export function parseRange(query: ReportRangeQueryDto, timezone = getDefaultBusinessTimezone()): Range {
+export function parseRange(
+  query: ReportRangeQueryDto,
+  timezone = getDefaultBusinessTimezone(),
+  options?: { allowFullHistoryRange?: boolean },
+): Range {
   const today = getBusinessDayBounds(new Date(), timezone);
   const thirtyDaysAgo = new Date(today.start);
   thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 30);
   const from = query.from || thirtyDaysAgo.toISOString();
   const to = query.to || today.end.toISOString();
-  assertReportRangeWithinCap(new Date(from), new Date(to));
+  if (options?.allowFullHistoryRange) {
+    // Prompt 9 exception, partner statement only: the ledger page is
+    // bounded (pageSize capped at 200) and its totals aggregate in SQL,
+    // so a since-the-beginning range loads no raw history into memory.
+    // Garbage or reversed bounds still refuse, never a silent scan.
+    const spanMs = new Date(to).getTime() - new Date(from).getTime();
+    if (!Number.isFinite(spanMs) || spanMs < 0) {
+      throw new AppError('تاريخ البداية بعد تاريخ النهاية', 'INVALID_DATE_RANGE', 400);
+    }
+  } else {
+    assertReportRangeWithinCap(new Date(from), new Date(to));
+  }
 
   return {
     from,
@@ -173,6 +188,7 @@ export function resolveTenantDayRange(
   from: unknown,
   to: unknown,
   timezone = getDefaultBusinessTimezone(),
+  options?: { allowFullHistoryRange?: boolean },
 ): { from?: Date; to?: Date } {
   const parseBound = (value: unknown, name: 'from' | 'to'): Date | undefined => {
     if (value == null) return undefined;
@@ -202,7 +218,7 @@ export function resolveTenantDayRange(
   if (fromDate && toDate && fromDate.getTime() > toDate.getTime()) {
     throw new AppError('تاريخ البداية بعد تاريخ النهاية', 'INVALID_DATE_RANGE', 400);
   }
-  if (fromDate && toDate) assertReportRangeWithinCap(fromDate, toDate);
+  if (fromDate && toDate && !options?.allowFullHistoryRange) assertReportRangeWithinCap(fromDate, toDate);
   return { from: fromDate, to: toDate };
 }
 

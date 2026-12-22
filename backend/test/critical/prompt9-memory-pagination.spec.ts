@@ -28,6 +28,25 @@ async function main(): Promise<void> {
   assert.throws(() => parseRange({ from: '2024-01-01', to: '2026-01-01' } as never), /366/, 'parseRange rejects >366d');
   assert.throws(() => resolveTenantDayRange('2024-01-01', '2026-06-01'), /366/, 'tenant-day range capped');
   assertReportRangeWithinCap(new Date('2026-01-01'), new Date('2026-12-31'));
+  // The one full-history exception is opt-in only (partner statement):
+  // default callers above still refuse >366d, the opted-in range passes,
+  // and reversed bounds still refuse even when opted in.
+  assert.equal(
+    parseRange({ from: '2000-01-01T00:00:00.000Z' } as never, 'Africa/Cairo', { allowFullHistoryRange: true }).from,
+    '2000-01-01T00:00:00.000Z',
+  );
+  assert.ok(
+    resolveTenantDayRange('2000-01-01', '2026-06-01', 'Africa/Cairo', { allowFullHistoryRange: true }).from,
+    'opted-in tenant-day range passes',
+  );
+  assert.throws(
+    () =>
+      parseRange({ from: '2026-06-01', to: '2026-01-01' } as never, 'Africa/Cairo', {
+        allowFullHistoryRange: true,
+      }),
+    /INVALID_DATE_RANGE|تاريخ البداية/,
+    'reversed opted-in range still refuses',
+  );
   assert.deepEqual(boundedPage(1, 99999, 200, 200), { page: 1, pageSize: 200, offset: 0 });
   assert.deepEqual(boundedPage(3, 50, 200, 200), { page: 3, pageSize: 50, offset: 100 });
 
@@ -40,6 +59,11 @@ async function main(): Promise<void> {
   const summary = read('../../src/modules/reports/services/reports-summary.service.ts');
   assert.ok(summary.includes('.limit(1000)') && summary.includes('truncated'), 'debt-aging ceiling');
   assert.ok(summary.includes('.limit(2000)'), 'forecast ceiling');
+  assert.equal(
+    summary.split('allowFullHistoryRange: true').length - 1,
+    1,
+    'exactly one full-history opt-in in reports-summary (the partner statement)',
+  );
   const rollup = read('../../src/modules/reports/services/daily-commercial-rollup.service.ts');
   assert.ok(rollup.includes('assertReportRangeWithinCap(from, to)'), 'recompute-range cap');
   const manager = read('../../src/modules/manager-actions/manager-actions.service.ts');

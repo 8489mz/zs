@@ -670,6 +670,10 @@ export class ReportsSummaryService {
 
     const { fromDate, toDate, searchPattern, filter, page, pageSize, offset } = buildReportListState(query, 25, {
       timezone: await getTenantTimezone(this.db, this.tenantId(auth)),
+      // The since-the-beginning statement stays available: entries are
+      // one bounded page (pageSize capped at 200) and opening/totals
+      // aggregate in SQL, so the wide range is not a memory scan.
+      allowFullHistoryRange: true,
     });
 
     let countQuery = this.db
