@@ -218,6 +218,7 @@ async function main(): Promise<void> {
       tax_amount: 14,
       prices_include_tax: false,
       discount: 0,
+      total: 114,
     };
     const items = [
       {
@@ -237,6 +238,18 @@ async function main(): Promise<void> {
         if (table === 'sales') return chainable(sale);
         if (table === 'sale_items') return chainable(items);
         if (table === 'tenant_tax_settings') return chainable(taxRows);
+        if (table === 'settings')
+          return chainable([
+            { key: 'companyName', value: 'Test Co' },
+            { key: 'address', value: '1 Main St' },
+            { key: 'country', value: 'EG' },
+            { key: 'etaGovernate', value: 'Cairo' },
+            { key: 'etaRegionCity', value: 'Nasr City' },
+            { key: 'etaBuildingNumber', value: '1' },
+            { key: 'etaBranchId', value: '0' },
+            { key: 'etaActivityCode', value: '4711' },
+          ]);
+        if (table === 'tenants') return chainable({ business_name: 'Test Co' });
         return chainable(null);
       },
     };

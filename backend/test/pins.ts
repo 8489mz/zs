@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-CLOSURE-BATCH1-SECOND-CI-REPAIR';
+export const GUARD_TAIL_INV = 'INV-CLOSURE-BATCH2-F8-WRITE-BLOCK';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;
@@ -32,5 +32,5 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * tail (last) migration name equal these literals. Adding a migration
  * = bump both here in the same package.
  */
-export const MIGRATION_COUNT = 479;
-export const MIGRATION_TAIL = '2040000000380_closure_batch1_devices_price_list_actors_movement_approval';
+export const MIGRATION_COUNT = 480;
+export const MIGRATION_TAIL = '2040000000381_closure_batch2_eta_claim_supplier_bill_normalized';

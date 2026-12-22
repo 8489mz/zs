@@ -8,7 +8,7 @@
 
 | Module | Tier | SCC | Files | Routes | Tables W/R | FE Counterparts |
 | --- | --- | --- | ---: | ---: | --- | --- |
-| [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 131 | 95 | 31/81 | accounting |
+| [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 132 | 95 | 31/81 | accounting |
 | [`activation`](backend/activation.md) | Core (Tier 1) | DAG | 10 | 5 | 6/2 | activation |
 | [`addons`](backend/addons.md) | Secondary | DAG | 5 | 10 | 4/5 | pos, products |
 | [`ai-copilot`](backend/ai-copilot.md) | Secondary | DAG | 15 | 13 | 5/17 | ai-copilot |
@@ -40,7 +40,7 @@
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 16 | 4/4 | auth |
 | [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 83 | 80 | 13/33 | apps-store, settings, updates |
 | [`storefront`](backend/storefront.md) | Primary (Tier 1) | DAG | 64 | 88 | 14/29 | storefront |
-| [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 21 | 4/12 | tax-integration |
+| [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 22 | 4/13 | tax-integration |
 | [`tenant-subscription`](backend/tenant-subscription.md) | Core (Tier 1) | DAG | 16 | 7 | 5/11 | saas-admin, settings |
 | [`tradein`](backend/tradein.md) | Primary (Tier 1) | DAG | 4 | 4 | 4/8 | tradein |
 | [`treasury`](backend/treasury.md) | Primary (Tier 1) | DAG | 6 | 4 | 2/11 | treasury |

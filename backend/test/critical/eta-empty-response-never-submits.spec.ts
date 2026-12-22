@@ -62,7 +62,8 @@ async function main(): Promise<void> {
   try {
     await pg.exec(`
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, doc_no text,
-        eta_status text, eta_uuid text, eta_submission_id text);
+        eta_status text, eta_uuid text, eta_submission_id text,
+        eta_claim_owner_token uuid, eta_claimed_at timestamptz, status text, cancelled_at timestamptz);
       INSERT INTO sales VALUES
         (7,'t1','INV-7','pending',NULL,NULL),
         (8,'t1','INV-8','pending',NULL,NULL);

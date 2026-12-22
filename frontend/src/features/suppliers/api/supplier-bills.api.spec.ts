@@ -55,7 +55,7 @@ describe('sumSupplierBillLines', () => {
 
 describe('buildSupplierBillPayload', () => {
   it('builds the bill payload for the three example lines', () => {
-    const payload = buildSupplierBillPayload('7', LINES, 'فاتورة توريدات');
+    const payload = buildSupplierBillPayload('7', LINES, 'فاتورة توريدات', 'INV-100');
     expect(payload).toEqual({
       supplierId: '7',
       lines: [
@@ -64,15 +64,20 @@ describe('buildSupplierBillPayload', () => {
         { description: 'كابلات', accountId: 6900, amount: 1500 },
       ],
       note: 'فاتورة توريدات',
+      supplierInvoiceNo: 'INV-100',
     });
   });
 
   it('trims descriptions and coerces string account ids', () => {
     const payload = buildSupplierBillPayload('7', [
       { description: '  برنامج  ', accountId: '6600', amount: 100 },
-    ]);
+    ], '', ' INV-101 ');
     expect(payload.lines).toEqual([{ description: 'برنامج', accountId: 6600, amount: 100 }]);
     expect(payload.note).toBeUndefined();
+  });
+
+  it('rejects a missing supplier invoice number', () => {
+    expect(() => buildSupplierBillPayload('7', LINES, '', '   ')).toThrow('اكتب رقم فاتورة المورد');
   });
 
   it('rejects an empty line list', () => {

@@ -400,7 +400,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-journals-read.service.ts` | 3 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-journals-write.service.ts` | 3 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-opening-balances.service.ts` | 2 | select |
-| `modules/accounting` | `backend/src/modules/accounting/services/accounting-recovery.service.ts` | 1 | select |
+| `modules/accounting` | `backend/src/modules/accounting/services/accounting-recovery-gate.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-reports.service.ts` | 3 | join |
 | `modules/accounting` | `backend/src/modules/accounting/services/balance-sheet.service.ts` | 2 | join |
 | `modules/accounting` | `backend/src/modules/accounting/services/cash-flow.service.ts` | 3 | join, raw-sql |

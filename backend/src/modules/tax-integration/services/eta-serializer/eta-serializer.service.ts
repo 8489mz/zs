@@ -6,6 +6,7 @@ import { TaxSettingsService } from '../tax-settings/tax-settings.service';
 import { buildDocumentTax } from '../../engines/document-tax.engine';
 import { selectConfiguredTaxRow } from '../../engines/configured-tax-id.engine';
 import { roundMoney } from '../../../accounting/engines/money-minor-units.engine';
+import { parseSettingsText } from '../../engines/zatca-seller-identity.engine';
 
 @Injectable()
 export class EtaSerializerService {
@@ -17,10 +18,13 @@ export class EtaSerializerService {
   async serializeSaleToEtaFormat(tenantId: string, saleId: number): Promise<any> {
     // INV-CONFIGURED-TAX-ID-SINGLE-SOURCE: the ETA row is picked by
     // the shared selector (exact provider, no fallback).
-    // INV-PROMPT5-ETA-ISSUER-TRUTH: issuer identity comes from the
-    // tenant's own settings and a missing tax number or business
-    // name rejects the send with a clear message — no hardcoded
-    // issuer, no zero/placeholder tax fallback.
+    // INV-PROMPT5-ETA-ISSUER-TRUTH + the closure batch 2 A3 rule: EVERY issuer field (name, tax id,
+    // street, governate, region/city, building number, branch,
+    // country, taxpayer activity code) comes from the tenant's own
+    // settings / branch record only. Any missing mandatory field
+    // rejects the send with a clear message naming it — zero
+    // hardcoded fallbacks (no invented city, building, branch
+    // or activity code).
     const configuredTaxRows = await this.db
       .selectFrom('tenant_tax_settings')
       .select(['provider', 'tax_id', 'is_active'])
@@ -36,34 +40,75 @@ export class EtaSerializerService {
       throw new Error('الرقم الضريبي للمنشأة غير مسجل في إعدادات الضرائب؛ لا يمكن إرسال الفاتورة إلى مصلحة الضرائب');
     }
     const settings = { tax_id: issuerTaxId };
-    const identityRows = await this.db
-      .selectFrom('settings')
-      .select(['key', 'value'])
-      .where('tenant_id', '=', tenantId)
-      .where('key', 'in', ['companyName', 'storeName', 'address'])
-      .execute();
-    const identityByKey = new Map(
-      (Array.isArray(identityRows) ? identityRows : []).map((row: any) => [row.key, row.value]),
-    );
-    const tenantRow = await this.db
-      .selectFrom('tenants')
-      .select(['business_name'])
-      .where('id', '=', tenantId)
-      .executeTakeFirst();
-    const issuerName = String(
-      identityByKey.get('companyName') || identityByKey.get('storeName') || tenantRow?.business_name || '',
-    ).trim();
-    if (!issuerName) {
-      throw new Error('اسم المنشأة غير مسجل في الإعدادات؛ لا يمكن إرسال الفاتورة إلى مصلحة الضرائب');
-    }
-    const issuerStreet = String(identityByKey.get('address') || '').trim();
-
     const sale = await this.db
       .selectFrom('sales')
       .selectAll()
       .where('id', '=', saleId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirstOrThrow();
+
+    const identityRows = await this.db
+      .selectFrom('settings')
+      .select(['key', 'value'])
+      .where('tenant_id', '=', tenantId)
+      .where('key', 'in', [
+        'companyName',
+        'storeName',
+        'address',
+        'country',
+        'etaActivityCode',
+        'etaBranchId',
+        'etaBuildingNumber',
+        'etaGovernate',
+        'etaRegionCity',
+      ])
+      .execute();
+    const identityByKey = new Map(
+      (Array.isArray(identityRows) ? identityRows : []).map((row: any) => [row.key, row.value]),
+    );
+    const settingText = (key: string) => parseSettingsText(identityByKey.get(key));
+    const tenantRow = await this.db
+      .selectFrom('tenants')
+      .select(['business_name'])
+      .where('id', '=', tenantId)
+      .executeTakeFirst();
+    const branchRow = sale.branch_id
+      ? await this.db
+          .selectFrom('branches')
+          .select(['code'])
+          .where('id', '=', Number(sale.branch_id))
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst()
+      : null;
+    const issuer = {
+      name: settingText('companyName') || settingText('storeName') || String(tenantRow?.business_name || '').trim(),
+      street: settingText('address'),
+      governate: settingText('etaGovernate'),
+      regionCity: settingText('etaRegionCity'),
+      buildingNumber: settingText('etaBuildingNumber'),
+      branchId: String(branchRow?.code || '').trim() || settingText('etaBranchId'),
+      country: settingText('country'),
+      activityCode: settingText('etaActivityCode'),
+    };
+    const missingIssuerFields = (
+      [
+        ['name', 'اسم المنشأة (companyName)'],
+        ['street', 'عنوان المنشأة (address)'],
+        ['governate', 'محافظة المنشأة (etaGovernate)'],
+        ['regionCity', 'مدينة/منطقة المنشأة (etaRegionCity)'],
+        ['buildingNumber', 'رقم مبنى المنشأة (etaBuildingNumber)'],
+        ['branchId', 'فرع المنشأة لدى الضرائب (etaBranchId أو كود الفرع)'],
+        ['country', 'دولة المنشأة (country)'],
+        ['activityCode', 'كود نشاط المنشأة (etaActivityCode)'],
+      ] as const
+    )
+      .filter(([field]) => !issuer[field])
+      .map(([, label]) => label);
+    if (missingIssuerFields.length > 0) {
+      throw new Error(
+        `بيانات المُصدر لدى مصلحة الضرائب غير مكتملة في الإعدادات: ${missingIssuerFields.join('، ')}؛ لا يمكن إرسال الفاتورة`,
+      );
+    }
 
     const items = await this.db
       .selectFrom('sale_items')
@@ -190,36 +235,52 @@ export class EtaSerializerService {
       2,
     );
 
+    // INV-CLOSURE-BATCH2-A3-ETA-ISSUER-SETTINGS-ONLY (totals leg):
+    // the document total must equal the posted sale total to the
+    // piastre (tolerance <= 0.01) or the send is rejected here,
+    // before any ETA call — ETA never receives a document whose
+    // total disagrees with the books.
+    const saleTotal = sale.total == null ? NaN : roundMoney(Number(sale.total), 2);
+    if (!Number.isFinite(saleTotal) || Math.abs(totalAmount - saleTotal) > 0.01) {
+      throw new Error(
+        `إجمالي وثيقة مصلحة الضرائب (${totalAmount}) لا يطابق إجمالي الفاتورة المسجل (${sale.total ?? 'غير مسجل'})؛ رُفض الإرسال قبل الاتصال بمصلحة الضرائب`,
+      );
+    }
+    const receiverName = String(sale.customer_name || customer?.name || '').trim();
+    if (!receiverName) {
+      throw new Error('اسم المستلم غير مسجل على الفاتورة؛ لا يمكن إرسالها إلى مصلحة الضرائب');
+    }
+
     const etaDocument = {
       issuer: {
         address: {
-          branchID: '0',
-          country: 'EG',
-          governate: 'Cairo',
-          regionCity: 'Cairo',
-          street: issuerStreet,
-          buildingNumber: '1',
+          branchID: issuer.branchId,
+          country: issuer.country,
+          governate: issuer.governate,
+          regionCity: issuer.regionCity,
+          street: issuer.street,
+          buildingNumber: issuer.buildingNumber,
         },
         type: 'B',
         id: settings.tax_id,
-        name: issuerName,
+        name: issuer.name,
       },
       receiver: {
         address: {
-          country: 'EG',
-          governate: 'Cairo',
-          regionCity: 'Cairo',
-          street: customer?.address || 'Local Street',
-          buildingNumber: '1',
+          country: issuer.country,
+          governate: '',
+          regionCity: '',
+          street: String(customer?.address || sale.customer_address || '').trim(),
+          buildingNumber: '',
         },
         type: isBusinessCustomer ? 'B' : 'P',
         id: isBusinessCustomer ? String(customer?.tax_number) : customer?.phone || '',
-        name: sale.customer_name || customer?.name || 'عميل نقدي',
+        name: receiverName,
       },
       documentType: 'I',
       documentTypeVersion: '1.0',
       dateTimeIssued: new Date(sale.created_at || Date.now()).toISOString(),
-      taxpayerActivityCode: '4620',
+      taxpayerActivityCode: issuer.activityCode,
       internalID: sale.doc_no || String(sale.id),
       purchaseOrderReference: '',
       purchaseOrderDescription: '',

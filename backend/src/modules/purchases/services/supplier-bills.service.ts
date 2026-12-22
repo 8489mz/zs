@@ -18,6 +18,7 @@ import { AccountingPostingService } from '../../accounting/accounting-posting.se
 import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
 import { CreateSupplierBillDto } from '../dto/supplier-bill.dto';
 import { buildBillTotal, validateBillLineAccount } from '../engines/supplier-bill.engine';
+import { normalizeBillNumber } from '../engines/duplicate-bill-detector.engine';
 import { PurchasesFinanceService } from './purchases-finance.service';
 
 /*
@@ -60,6 +61,15 @@ export class SupplierBillsService {
     if (!String(idempotencyKey || '').trim()) {
       throw new AppError('Idempotency key is required', 'IDEMPOTENCY_KEY_REQUIRED', 400);
     }
+    // INV-CLOSURE-BATCH2-P1-SUPPLIER-INVOICE-NUMBER: mandatory,
+    // trimmed and normalized (trim / collapsed spaces / case) in
+    // the service as well as the DTO — direct service callers are
+    // held to the same rule as the HTTP route. Checked before the
+    // idempotency reservation so a corrected retry is not poisoned.
+    const supplierInvoiceNo = normalizeBillNumber(payload.supplierInvoiceNo);
+    if (!supplierInvoiceNo) {
+      throw new AppError('Supplier invoice number is required', 'SUPPLIER_BILL_INVOICE_NO_REQUIRED', 400);
+    }
     if (idempotencyKey) {
       const existing = await this.idempotency.reserveOperation({
         tenantId: scope.tenantId,
@@ -93,32 +103,33 @@ export class SupplierBillsService {
           .forUpdate()
           .executeTakeFirst();
         if (!supplier) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
-        // Prompt 6 [P1]: duplicate supplier invoice number for the same
-        // supplier is refused under the supplier row lock. The column
-        // is read via to_jsonb so hand-DDL harnesses without it (and
-        // calls without a number) never touch it.
-        const supplierInvoiceNo =
-          String(payload.supplierInvoiceNo || '')
-            .trim()
-            .toUpperCase() || null;
-        if (supplierInvoiceNo) {
-          const duplicate = await trx
-            .selectFrom('supplier_bills')
-            .select(['id', 'doc_no'])
-            .where('tenant_id', '=', scope.tenantId)
-            .where('supplier_id', '=', supplier.id)
-            .where('status', '!=', 'cancelled')
-            .where(
-              sql<boolean>`UPPER(TRIM(COALESCE(to_jsonb(supplier_bills)->>'supplier_invoice_no', ''))) = ${supplierInvoiceNo}`,
-            )
-            .executeTakeFirst();
-          if (duplicate) {
-            throw new AppError(
-              `Supplier invoice ${supplierInvoiceNo} already recorded as ${duplicate.doc_no}`,
-              'SUPPLIER_BILL_DUPLICATE_INVOICE_NO',
-              409,
-            );
-          }
+        // Duplicate supplier invoice number for the same supplier is
+        // refused under the supplier row lock, regardless of the
+        // idempotency key. The normalized column is the indexed
+        // form; the raw column expression also matches legacy rows
+        // whose normalized form the migration left NULL (later
+        // duplicates in old data). The partial unique index
+        // (tenant_id, supplier_id, normalized_invoice_number)
+        // WHERE normalized_invoice_number IS NOT NULL is the
+        // race-proof backstop: a 23505 becomes the same 409.
+        const duplicate = await trx
+          .selectFrom('supplier_bills')
+          .select(['id', 'doc_no'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('supplier_id', '=', supplier.id)
+          .where(
+            sql<boolean>`(
+              to_jsonb(supplier_bills)->>'normalized_invoice_number' = ${supplierInvoiceNo}
+              OR UPPER(REGEXP_REPLACE(TRIM(COALESCE(to_jsonb(supplier_bills)->>'supplier_invoice_no', '')), '\s+', ' ', 'g')) = ${supplierInvoiceNo}
+            )`,
+          )
+          .executeTakeFirst();
+        if (duplicate) {
+          throw new AppError(
+            `Supplier invoice ${supplierInvoiceNo} already recorded as ${duplicate.doc_no}`,
+            'SUPPLIER_BILL_DUPLICATE_INVOICE_NO',
+            409,
+          );
         }
         // Canonical lock order (Core Pack 4 Axis 2): supplier, then
         // supplier_payments ascending, then journal accounts last.
@@ -200,7 +211,8 @@ export class SupplierBillsService {
             total,
             note,
             status: 'posted',
-            ...(supplierInvoiceNo ? { supplier_invoice_no: supplierInvoiceNo } : {}),
+            supplier_invoice_no: supplierInvoiceNo,
+            normalized_invoice_number: supplierInvoiceNo,
             created_by: auth.userId,
             tenant_id: scope.tenantId,
             account_id: scope.accountId,
@@ -318,12 +330,23 @@ export class SupplierBillsService {
           (result as { appliedAdvances?: Array<{ paymentId: number; amount: number }> }).appliedAdvances || [],
       };
     } catch (error) {
+      // The partial unique index fired (concurrent duplicate that
+      // raced past the pre-check): same 409 as the pre-check,
+      // regardless of idempotency key.
+      const mappedError =
+        (error as { code?: unknown })?.code === '23505'
+          ? new AppError(
+              `Supplier invoice ${supplierInvoiceNo} already recorded for this supplier`,
+              'SUPPLIER_BILL_DUPLICATE_INVOICE_NO',
+              409,
+            )
+          : error;
       if (idempotencyKey) {
-        if (error instanceof AppError && error.statusCode < 500) {
+        if (mappedError instanceof AppError && mappedError.statusCode < 500) {
           await this.idempotency
             .recordFailure(
               { tenantId: scope.tenantId, accountId: scope.accountId, idempotencyKey, operationType },
-              error.code,
+              mappedError.code,
             )
             .catch(() => undefined);
         } else {
@@ -340,7 +363,7 @@ export class SupplierBillsService {
             .catch(() => undefined);
         }
       }
-      throw error;
+      throw mappedError;
     }
   }
 

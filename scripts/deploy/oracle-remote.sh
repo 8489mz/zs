@@ -35,6 +35,7 @@ cd "$TARGET_DIR"
 # a restore renames it to a preserved snapshot first.
 BACKEND_PM2_NAME="zsystems-backend"
 MAINTENANCE_ACTIVE=0
+WRITE_BLOCK_ACTIVE=0
 DEPLOY_SWAPPED=0
 DEPLOY_HEALTH_OK=0
 # Set once rollback_to_previous has restarted the previous build
@@ -268,6 +269,24 @@ stop_preflight() {
   fi
   return 0
 }
+check_health() {
+  local port="${1:-3000}" live_url ready_url
+  if [ "$port" = "3000" ]; then
+    live_url="$HEALTH_LIVE_URL"
+    ready_url="$HEALTH_READY_URL"
+  else
+    live_url="http://127.0.0.1:$port/api/health/live"
+    ready_url="http://127.0.0.1:$port/api/health/ready"
+  fi
+  for i in $(seq 1 20); do
+    sleep 3
+    LIVE=$(curl -s -o /dev/null -w "%{http_code}" "$live_url" || true)
+    READY=$(curl -s -o /dev/null -w "%{http_code}" "$ready_url" || true)
+    echo "Probe #$i (port $port) -> live: $LIVE, ready: $READY"
+    if [ "$LIVE" = "200" ] && [ "$READY" = "200" ]; then return 0; fi
+  done
+  return 1
+}
 maintenance_restart_previous() {
   if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
     (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload "$BACKEND_PM2_NAME" --update-env || pm2 restart "$BACKEND_PM2_NAME" --update-env || true)
@@ -292,6 +311,16 @@ deploy_exit_trap() {
       restore_db_to_pre_deploy || echo "::error::database could not be brought back to the pre-deploy schema - manual recovery needed (docs/DISASTER_RECOVERY.md); any preserved snapshot was NOT deleted" >&2
     fi
     maintenance_restart_previous
+    # F8: the write-block stays on through the restore; it lifts
+    # only once the stable previous build proves healthy. An
+    # unhealthy previous build keeps writes blocked.
+    if [ "$WRITE_BLOCK_ACTIVE" = "1" ] && type check_health > /dev/null 2>&1; then
+      if check_health; then
+        if write_block_off; then WRITE_BLOCK_ACTIVE=0; else echo "::error::write-block could not be lifted after rollback health success - writes stay blocked, lift manually" >&2; fi
+      else
+        echo "::error::previous build unhealthy after trap rollback - write-block stays ON" >&2
+      fi
+    fi
   fi
   exit "$rc"
 }
@@ -301,6 +330,12 @@ echo "=== 1. Source update (needed for migrations) ==="
 git config --global --add safe.directory "$TARGET_DIR" 2>/dev/null || true
 git fetch origin main
 git reset --hard "$DEPLOY_SHA"
+# INV-CLOSURE-BATCH2-F8-WRITE-BLOCK: nginx write-block drain
+# toggle (503 + Retry-After for writes, health/readiness exempt).
+# Sourced after the source update so this deploy's version runs.
+ZS_WRITE_BLOCK_SOURCE="$TARGET_DIR/deploy/nginx/write-block.conf"
+# shellcheck disable=SC1091
+. "$TARGET_DIR/scripts/deploy/write-block.sh"
 stage "2-backend-dependencies"
 echo "=== 2. Backend dependencies (only when the lockfile changed) ==="
 cd "$TARGET_DIR/backend"
@@ -330,7 +365,16 @@ if [ ! -f "$STAGE_DIR/backend/dist/main.js" ] || [ ! -f "$STAGE_DIR/frontend/dis
   exit 1
 fi
 stage "3b-maintenance-window"
-echo "=== 3b. Maintenance window: stop the app before backup/migrations/swap (write-block) ==="
+echo "=== 3b. Maintenance window: write-block drain, then stop the app before backup/migrations/swap ==="
+# F8: writes are blocked at nginx (503 + Retry-After, only
+# /health /readiness exempt) BEFORE the backup, migrations and
+# swap, and the block is probe-proven. If it cannot be proven the
+# deploy aborts here with the previous build still serving.
+if ! write_block_on; then
+  echo "::error::could not prove the nginx write-block active - aborting before backup/migrations; previous build left serving"
+  exit 1
+fi
+WRITE_BLOCK_ACTIVE=1
 # F8: the stop is verified (exit code + no live pid) BEFORE the
 # backup and migrations. If it cannot be verified the deploy aborts
 # here with the previous build still serving — maintenance never
@@ -338,11 +382,13 @@ echo "=== 3b. Maintenance window: stop the app before backup/migrations/swap (wr
 if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
   if ! stop_backend_verified; then
     echo "::error::could not verify the backend stopped - aborting before backup/migrations; previous build left as-is"
+    write_block_off && WRITE_BLOCK_ACTIVE=0 || echo "::error::write-block could not be lifted after abort - writes stay blocked" >&2
     exit 1
   fi
   echo "Backend stopped and verified for maintenance; client writes are blocked until the new build passes health or the previous build is restarted"
 elif curl -s -o /dev/null --max-time 3 "$HEALTH_LIVE_URL"; then
   echo "::error::a backend answers on port 3000 but is not pm2-managed ($BACKEND_PM2_NAME) - refusing to migrate under an unmanaged writer"
+  write_block_off && WRITE_BLOCK_ACTIVE=0 || echo "::error::write-block could not be lifted after abort - writes stay blocked" >&2
   exit 1
 else
   echo "Backend not running under PM2 and nothing answers on port 3000; nothing to stop"
@@ -579,24 +625,6 @@ if ! npm run migration:run; then
   fi
   exit 1
 fi
-check_health() {
-  local port="${1:-3000}" live_url ready_url
-  if [ "$port" = "3000" ]; then
-    live_url="$HEALTH_LIVE_URL"
-    ready_url="$HEALTH_READY_URL"
-  else
-    live_url="http://127.0.0.1:$port/api/health/live"
-    ready_url="http://127.0.0.1:$port/api/health/ready"
-  fi
-  for i in $(seq 1 20); do
-    sleep 3
-    LIVE=$(curl -s -o /dev/null -w "%{http_code}" "$live_url" || true)
-    READY=$(curl -s -o /dev/null -w "%{http_code}" "$ready_url" || true)
-    echo "Probe #$i (port $port) -> live: $LIVE, ready: $READY"
-    if [ "$LIVE" = "200" ] && [ "$READY" = "200" ]; then return 0; fi
-  done
-  return 1
-}
 swap_in() {
   local live="$1" fresh="$2"
   rm -rf "$live.prev"
@@ -626,7 +654,16 @@ rollback_to_previous() {
     echo "::error::the database could not be brought back to the pre-deploy schema - the old build is running against the new schema; manual recovery needed (docs/DISASTER_RECOVERY.md); any preserved snapshot was NOT deleted"
   fi
   restart_backend
-  check_health || echo "WARNING: previous build is not healthy either"
+  # F8: the write-block stayed on through the whole restore; lift
+  # it only now that the stable previous build is healthy. An
+  # unhealthy previous build keeps writes blocked.
+  if check_health; then
+    if [ "$WRITE_BLOCK_ACTIVE" = "1" ]; then
+      if write_block_off; then WRITE_BLOCK_ACTIVE=0; else echo "::error::write-block could not be lifted after rollback health success - writes stay blocked, lift manually" >&2; fi
+    fi
+  else
+    echo "WARNING: previous build is not healthy either - write-block stays ON"
+  fi
   # The previous build is restarted and re-checked; the caller's
   # exit 1 must not make the exit trap stop it and reload it a
   # second time with no health re-check after that reload. The
@@ -720,11 +757,23 @@ if ! check_health; then
   rollback_to_previous
   exit 1
 fi
-# New build healthy: maintenance ends. Later failures (nginx) must
-# not roll back a healthy deploy.
+# New build healthy on the public port with writes still blocked.
+# Only now is the write-block lifted (probe-proven open); later
+# failures (nginx) must not roll back a healthy deploy, so
+# DEPLOY_HEALTH_OK is set before the lift attempt.
 DEPLOY_HEALTH_OK=1
+if [ "$WRITE_BLOCK_ACTIVE" = "1" ]; then
+  if ! write_block_off; then
+    echo "::error::new build healthy but write-block could not be lifted - writes stay blocked, lift manually"
+    exit 1
+  fi
+  WRITE_BLOCK_ACTIVE=0
+fi
 MAINTENANCE_ACTIVE=0
 stage "8-cleanup-nginx"
+# The repo site config includes the write-block snippet; make
+# sure the (inert) snippet file exists before any nginx -t.
+write_block_ensure_snippet || echo "::warning::could not ensure write-block snippet file exists" >&2
 pm2 save || true
 rm -rf "$STAGE_DIR" "$RELEASE_TGZ"
 # Wave2 2026-12-20: nginx apply is its own sequential batch

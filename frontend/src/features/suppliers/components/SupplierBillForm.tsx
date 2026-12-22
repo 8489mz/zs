@@ -299,7 +299,7 @@ export function SupplierBillForm({
           value={supplierInvoiceNo}
           onChange={(event) => setSupplierInvoiceNo(event.target.value)}
           aria-label={t('suppliers.supplier_bill_form.s16', 'رقم فاتورة المورد')}
-          placeholder={t('suppliers.supplier_bill_form.s17', 'رقم فاتورة المورد (اختياري)')}
+          placeholder={t('suppliers.supplier_bill_form.s17', 'رقم فاتورة المورد *')}
           disabled={mutation.isPending}
           style={{
             height: '34px',

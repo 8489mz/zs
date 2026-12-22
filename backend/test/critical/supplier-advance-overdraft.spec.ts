@@ -109,7 +109,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE supplier_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, supplier_id bigint, amount numeric, is_advance boolean DEFAULT false, applied_amount numeric DEFAULT 0, payment_channel text, instapay_address text, note text, branch_id bigint, location_id bigint, payment_date timestamptz, created_by bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE supplier_payment_schedules (id bigserial PRIMARY KEY, tenant_id text, account_id text, supplier_id bigint, purchase_id bigint, installment_no int, due_date text, amount numeric, paid_amount numeric DEFAULT 0, status text, note text, paid_at timestamptz, created_by bigint, updated_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
     CREATE TABLE supplier_payment_schedule_logs (id bigserial PRIMARY KEY, tenant_id text, account_id text, schedule_id bigint, supplier_id bigint, amount numeric, payment_channel text, instapay_address text, note text, created_by bigint, created_by_name text, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE supplier_bills (id bigserial PRIMARY KEY, tenant_id text, account_id text, supplier_id bigint, doc_no text, bill_date date, total numeric, note text, status text, created_by bigint, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE supplier_bills (id bigserial PRIMARY KEY, tenant_id text, account_id text, supplier_id bigint, doc_no text, bill_date date, total numeric, note text, status text, supplier_invoice_no text, normalized_invoice_number text, created_by bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE supplier_bill_lines (id bigserial PRIMARY KEY, tenant_id text, account_id text, bill_id bigint, description text, chart_account_id bigint, amount numeric, sort_order int);
     CREATE TABLE purchases (id bigint PRIMARY KEY, tenant_id text, account_id text, doc_no text, supplier_id bigint, payment_type text, subtotal numeric, discount numeric DEFAULT 0, tax_amount numeric, total numeric, paid_amount numeric DEFAULT 0, branch_id bigint, location_id bigint, created_by bigint DEFAULT 1, created_at timestamptz DEFAULT '2026-10-01', grn_id bigint, po_id bigint, lifecycle_status text, three_way_match_status text, status text DEFAULT 'posted', prices_include_tax boolean DEFAULT false, tax_rate numeric DEFAULT 0);
     CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, stock numeric DEFAULT 0, is_active boolean DEFAULT true);
@@ -478,7 +478,11 @@ async function main(): Promise<void> {
       const advanceId1 = await advance(db, 1, 1000);
       const advanceId2 = await advance(db, 1, 500);
       const billResult: any = await bills.createSupplierBill(
-        { supplierId: 1, lines: [{ description: 'أتعاب شهر نوفمبر', accountId: 6900, amount: 5000 }] } as any,
+        {
+          supplierId: 1,
+          supplierInvoiceNo: 'INV-A1',
+          lines: [{ description: 'أتعاب شهر نوفمبر', accountId: 6900, amount: 5000 }],
+        } as any,
         ADMIN,
         'prompt6-bill-key-1',
       );
@@ -557,6 +561,7 @@ async function main(): Promise<void> {
       await bills.createSupplierBill(
         {
           supplierId: 1,
+          supplierInvoiceNo: 'INV-A2',
           lines: [
             { description: 'برنامج محاسبة', accountId: 6600, amount: 6000 },
             { description: 'كرتونة ورق', accountId: 6700, amount: 2500 },

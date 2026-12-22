@@ -568,7 +568,8 @@ async function testEtaAtomicClaim(): Promise<void> {
   try {
     await pg.exec(`
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, doc_no text, eta_status text, eta_uuid text,
-        eta_submission_id text, status text, cancelled_at timestamptz, updated_at timestamptz DEFAULT NOW());
+        eta_submission_id text, eta_claim_owner_token uuid, eta_claimed_at timestamptz,
+        status text, cancelled_at timestamptz, updated_at timestamptz DEFAULT NOW());
       INSERT INTO sales (id,tenant_id,doc_no,eta_status,status) VALUES
         (7,'t1','INV-7','pending','posted'),(8,'t1','INV-8','failed','posted'),
         (9,'t1','INV-9','approved','posted');
@@ -638,21 +639,21 @@ async function testEtaAtomicClaim(): Promise<void> {
     serializeFails = false;
 
     // Fresh claim refuses a second sender before any network call.
-    await pg.exec(`UPDATE sales SET eta_status='submitting', updated_at=NOW() WHERE id=7`);
+    await pg.exec(`UPDATE sales SET eta_status='submitting', eta_claimed_at=NOW() WHERE id=7`);
     const callsBefore = fetchCalls;
     await assert.rejects(svc.submitInvoices('t1', ['7']), /قيد الإرسال بالفعل/);
     assert.equal(fetchCalls, callsBefore, 'fresh claim rejects pre-network');
 
-    // Stale claim is reclaimable; empty response restores to pending.
-    await pg.exec(`UPDATE sales SET updated_at=NOW() - INTERVAL '10 minutes' WHERE id=7`);
-    payload = { submissionId: 'SUB-2', acceptedDocuments: [], rejectedDocuments: [] };
-    const r2 = await svc.submitInvoices('t1', ['7']);
-    assert.equal(r2.unverifiedCount, 1);
-    assert.equal(
-      (await statusOf(7)).eta_status,
-      'pending',
-      'reclaimed stale claim restores to pending, not submitting',
-    );
+    // Stale claim is NEVER auto-reclaimed (closure batch 2 A2): it
+    // parks in manual_review and the resend is refused pre-network
+    // until ETA verification or explicit manual release.
+    await pg.exec(`UPDATE sales SET eta_claimed_at=NOW() - INTERVAL '20 minutes' WHERE id=7`);
+    const callsBeforeStale = fetchCalls;
+    await assert.rejects(svc.submitInvoices('t1', ['7']), /مراجعة يدوية/);
+    assert.equal(fetchCalls, callsBeforeStale, 'stale claim never auto-resent');
+    assert.equal((await statusOf(7)).eta_status, 'manual_review', 'stale claim parked in manual_review');
+    await svc.releaseManualReviewClaim('t1', 7);
+    assert.equal((await statusOf(7)).eta_status, 'pending', 'manual release returns it to pending');
 
     // Approved is final: never claimed by a resubmit, and a status
     // poll reporting invalid never flips it to failed.

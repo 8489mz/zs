@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Kysely } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
@@ -8,6 +8,7 @@ import { tenantBaseCurrency } from '../accounting-currency';
 import { currencyMoneyDigits } from '../engines/money-minor-units.engine';
 import { AccountingPostingService } from '../accounting-posting.service';
 import { runSaleEditRemediation, type SaleEditRepairReport } from '../remediation/sale-edit-remediation-repair.engine';
+import { checkRecoveryGate } from './accounting-recovery-gate';
 
 /**
  * Rank 7, sub-package 7d: the only wiring over the sale-edit
@@ -28,6 +29,7 @@ import { runSaleEditRemediation, type SaleEditRepairReport } from '../remediatio
  */
 @Injectable()
 export class SaleEditRemediationService {
+  private readonly logger = new Logger(SaleEditRemediationService.name);
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly posting: AccountingPostingService,
@@ -64,16 +66,40 @@ export class SaleEditRemediationService {
     const runId = typeof input.runId === 'string' && input.runId.trim() !== '' ? input.runId.trim() : undefined;
 
     const scope = requireTenantScope(auth);
+    // INV-CLOSURE-BATCH2-A1-RECOVERY-GATE: remediation rebuilds
+    // journals too, so every named sale passes the same central
+    // gate before any repair posts. The duplicate leg is skipped
+    // here only: an active journal is exactly what remediation
+    // repairs. A cancelled/deleted/missing sale is rejected,
+    // logged with its reason, and reported unmatched.
+    const gatePassedIds: number[] = [];
+    const gateRejectedIds: number[] = [];
+    for (const saleId of saleIds) {
+      const gate = await checkRecoveryGate(this.db, scope.tenantId, 'sale', saleId, {
+        skipDuplicateCheck: true,
+      });
+      if (gate.ok) {
+        gatePassedIds.push(saleId);
+      } else {
+        this.logger.warn(
+          `Accounting recovery gate rejected remediation sale ${saleId} for tenant ${scope.tenantId}: ${gate.reason}`,
+        );
+        gateRejectedIds.push(saleId);
+      }
+    }
     const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, scope.tenantId));
     const report = await runSaleEditRemediation(this.db, this.posting, auth, {
       tenantId: scope.tenantId,
       bookDigits,
       mode: 'apply',
-      saleIds,
+      saleIds: gatePassedIds,
       runId,
     });
     const matched = new Set(report.items.map((item) => item.saleId));
-    return { ...report, unmatchedSaleIds: saleIds.filter((id) => !matched.has(id)) };
+    return {
+      ...report,
+      unmatchedSaleIds: [...gateRejectedIds, ...gatePassedIds.filter((id) => !matched.has(id))].sort((a, b) => a - b),
+    };
   }
 
   private validatedSaleIds(value: unknown): number[] {

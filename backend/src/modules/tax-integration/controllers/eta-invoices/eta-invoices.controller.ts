@@ -44,6 +44,14 @@ export class EtaInvoicesController {
     return this.etaSubmissionService.submitInvoices(String(req.authContext!.tenantId), body.invoiceIds ?? []);
   }
 
+  // INV-CLOSURE-BATCH2-A2-ETA-CLAIM-TOKEN: explicit human release
+  // of a stale claim parked in manual_review (never automatic).
+  @Post(':id/release-manual-review')
+  @RequirePermissions('canEditInvoices')
+  async releaseManualReviewClaim(@Req() req: RequestWithAuth, @Param('id') id: string) {
+    return this.etaSubmissionService.releaseManualReviewClaim(String(req.authContext!.tenantId), Number(id));
+  }
+
   @Get('status/:submissionId')
   @RequirePermissions('sales')
   async getSubmissionStatus(@Req() req: RequestWithAuth, @Param('submissionId') submissionId: string) {

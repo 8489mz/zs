@@ -162,6 +162,7 @@ async function testTenantIsolation(): Promise<void> {
       assert.ok(block.includes('AND tenant_id ='), `Missing tenant_id guard in UPDATE block: ${block}`);
     }
 
+    await pg.query(`INSERT INTO sales (id, tenant_id, doc_no, status) VALUES (1001, 't1', 'S-1001', 'posted')`);
     await pg.query(
       `INSERT INTO accounting_posting_failures (id, tenant_id, account_id, source_type, source_id, attempts, error_message)
        VALUES

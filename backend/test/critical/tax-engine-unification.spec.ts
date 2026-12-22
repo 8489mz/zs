@@ -112,6 +112,18 @@ async function main(): Promise<void> {
         if (table === 'sale_items') return chainable(items);
         if (table === 'tenant_tax_settings')
           return chainable([{ provider: 'ETA_EGYPT', tax_id: '123456789', is_active: true }]);
+        if (table === 'settings')
+          return chainable([
+            { key: 'companyName', value: 'Test Co' },
+            { key: 'address', value: '1 Main St' },
+            { key: 'country', value: 'EG' },
+            { key: 'etaGovernate', value: 'Cairo' },
+            { key: 'etaRegionCity', value: 'Nasr City' },
+            { key: 'etaBuildingNumber', value: '1' },
+            { key: 'etaBranchId', value: '0' },
+            { key: 'etaActivityCode', value: '4711' },
+          ]);
+        if (table === 'tenants') return chainable({ business_name: 'Test Co' });
         return chainable(null);
       },
     };
@@ -230,6 +242,7 @@ async function main(): Promise<void> {
       tax_rate: c.rate,
       tax_amount: c.saleTaxAmount,
       prices_include_tax: c.pricesIncludeTax,
+      total: c.expectedTotal,
     };
     const zatca = await driveZatca(sale, c.items);
     const eta = await driveEta(sale, c.items);
@@ -268,7 +281,7 @@ async function main(): Promise<void> {
   }
 
   // Multi-line: totals equal the sum of the lines in both documents.
-  const multiSale = { ...baseSale, tax_rate: 15, tax_amount: 12, prices_include_tax: false };
+  const multiSale = { ...baseSale, tax_rate: 15, tax_amount: 12, prices_include_tax: false, total: 92 };
   const multiItems = [
     { ...baseItem, line_total: 50, net_line_total: 50, allocated_discount: 0, allocated_tax: 7.5 },
     {

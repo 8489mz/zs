@@ -32,7 +32,7 @@ export interface CreateSupplierBillPayload {
   lines: SupplierBillLine[];
   note?: string;
   billDate?: string;
-  supplierInvoiceNo?: string;
+  supplierInvoiceNo: string;
 }
 
 /* INV-SUPPLIER-BILL-PLAIN-KIND: a bill line asks "what is this?" in plain
@@ -134,12 +134,15 @@ export function buildSupplierBillPayload(
     return { description, accountId, amount };
   });
   const trimmedNote = String(note || '').trim();
+  // INV-CLOSURE-BATCH2-P1-SUPPLIER-INVOICE-NUMBER: mandatory — the
+  // form refuses before POST, the DTO/service/DB refuse again.
   const trimmedInvoiceNo = String(supplierInvoiceNo || '').trim();
+  if (!trimmedInvoiceNo) throw new Error('اكتب رقم فاتورة المورد');
   return {
     supplierId,
     lines: cleanLines,
+    supplierInvoiceNo: trimmedInvoiceNo,
     ...(trimmedNote ? { note: trimmedNote } : {}),
-    ...(trimmedInvoiceNo ? { supplierInvoiceNo: trimmedInvoiceNo } : {}),
   };
 }
 

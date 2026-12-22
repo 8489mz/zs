@@ -1057,6 +1057,10 @@ export interface SalesTable {
   eta_uuid: string | null;
   eta_status: Generated<string>;
   eta_submission_id: string | null;
+  // INV-CLOSURE-BATCH2-A2-ETA-CLAIM-TOKEN: per-attempt claim owner
+  // (migration 0381); only the token owner finalizes/restores.
+  eta_claim_owner_token?: string | null;
+  eta_claimed_at?: ColumnType<Date, string | Date | null | undefined, string | Date | null | undefined>;
   zatca_uuid?: string | null;
   zatca_hash?: string | null;
   zatca_prev_hash?: string | null;
@@ -1884,6 +1888,9 @@ export interface SupplierBillTable {
   note: string;
   status: string;
   supplier_invoice_no?: string | null;
+  // INV-CLOSURE-BATCH2-P1-SUPPLIER-INVOICE-NUMBER: normalized form
+  // under the partial unique index (migration 0381).
+  normalized_invoice_number?: string | null;
   created_by: number | null;
   created_at: ColumnType<Date, string | undefined, never>;
 }

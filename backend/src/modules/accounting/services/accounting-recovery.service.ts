@@ -8,6 +8,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { AccountingPostingService } from '../accounting-posting.service';
 import { AccountingTenantFoundationService } from '../accounting-tenant-foundation.service';
 import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
+import { checkRecoveryGate } from './accounting-recovery-gate';
 
 /**
  * حارسان دوريّان على الدفاتر: أن تكون **أسس كل منشأة مكتملة**، وأن لا يبقى **قيدٌ فاشل** بلا
@@ -160,34 +161,32 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
             // converges on the next pass when this check finds the
             // journal. An active journal is the ground truth that the
             // failure is moot, for every source type alike.
-            const alreadyPosted = await trx
-              .selectFrom('journal_entries')
-              .select('id')
-              .where('tenant_id', '=', String(row.tenant_id))
-              .where('source_type', '=', String(row.source_type))
-              .where('source_id', '=', Number(row.source_id))
-              .where('status', '=', 'posted')
-              .where('reversed_by_entry_id', 'is', null)
-              .executeTakeFirst();
-            // INV-PROMPT5-CANCELLED-DOCUMENT-NEVER-POSTS: a recovery
-            // task whose document was cancelled is resolved
-            // permanently — never replayed, never alerted again.
-            if (
-              await this.isCancelledDocument(trx, String(row.tenant_id), String(row.source_type), Number(row.source_id))
-            ) {
+            // INV-CLOSURE-BATCH2-A1-RECOVERY-GATE: the central
+            // mandatory gate runs before ANY replay handler, for
+            // every source type: a cancelled, bounced, deleted,
+            // missing or already-posted (duplicate) source is
+            // rejected, logged with its reason, and resolved
+            // permanently — never replayed into the books. An
+            // unknown source type is not waved through either: it
+            // falls to the switch default and keeps failing loudly.
+            const gate = await checkRecoveryGate(
+              trx,
+              String(row.tenant_id),
+              String(row.source_type),
+              Number(row.source_id),
+            );
+            if (!gate.ok && gate.permanent) {
+              this.logger.warn(
+                `Accounting recovery gate rejected ${row.source_type} ${row.source_id} ` +
+                  `for tenant ${row.tenant_id}: ${gate.reason}`,
+              );
+              const gateMessage = gate.reason.startsWith('cancelled:')
+                ? `Cancelled document: recovery skipped permanently (${gate.reason})`
+                : `Recovery gate rejected permanently: ${gate.reason}`;
               await sql`
                 UPDATE accounting_posting_failures
                 SET resolved_at = NOW(), last_attempt_at = NOW(),
-                    error_message = 'Cancelled document: recovery skipped permanently'
-                WHERE id = ${Number(row.id)}
-                  AND tenant_id = ${String(row.tenant_id)}
-              `.execute(trx);
-              return;
-            }
-            if (alreadyPosted) {
-              await sql`
-                UPDATE accounting_posting_failures
-                SET resolved_at = NOW(), last_attempt_at = NOW()
+                    error_message = ${gateMessage.slice(0, 2000)}
                 WHERE id = ${Number(row.id)}
                   AND tenant_id = ${String(row.tenant_id)}
               `.execute(trx);
@@ -339,47 +338,6 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
     } finally {
       this.isRetrying = false;
     }
-  }
-
-  private async isCancelledDocument(
-    trx: Kysely<Database>,
-    tenantId: string,
-    sourceType: string,
-    sourceId: number,
-  ): Promise<boolean> {
-    // Liquidation 2 [A1]: every replayable source type whose document
-    // can be cancelled resolves its table here, so a cancelled
-    // return / payroll run / cheque is resolved permanently instead
-    // of being replayed into the books. Tables without a status or
-    // cancelled_at column read null through to_jsonb and simply
-    // never match.
-    const tableBySource: Record<string, string> = {
-      sale: 'sales',
-      purchase: 'purchases',
-      expense: 'expenses',
-      customer_payment: 'customer_payments',
-      trade_in: 'trade_in_transactions',
-      sales_return: 'return_documents',
-      sale_return: 'return_documents',
-      purchase_return: 'return_documents',
-      hr_payroll_accrual: 'hr_payroll_runs',
-      pdc_cheque_receive: 'accounting_cheques',
-      pdc_cheque_deposit: 'accounting_cheques',
-      pdc_cheque_issue: 'accounting_cheques',
-      pdc_cheque_payable_bounce: 'accounting_cheques',
-    };
-    const table = tableBySource[sourceType];
-    if (!table) return false;
-    const rows = (
-      await sql<{ doc_status: string | null; cancelled_at: string | null }>`
-        SELECT to_jsonb(t)->>'status' AS doc_status,
-               to_jsonb(t)->>'cancelled_at' AS cancelled_at
-        FROM ${sql.raw(table)} t
-        WHERE t.tenant_id = ${tenantId} AND t.id = ${sourceId}
-      `.execute(trx)
-    ).rows;
-    const row = rows[0];
-    return Boolean(row && (row.doc_status === 'cancelled' || row.cancelled_at != null));
   }
 
   private isPermanentRetryFailure(message: string): boolean {

@@ -51,7 +51,17 @@ async function main(): Promise<void> {
           return chainable(
             settings == null ? [] : [{ provider: 'ETA_EGYPT', tax_id: (settings as any).tax_id, is_active: true }],
           );
-        if (table === 'settings') return chainable([{ key: 'companyName', value: 'Test Co' }]);
+        if (table === 'settings')
+          return chainable([
+            { key: 'companyName', value: 'Test Co' },
+            { key: 'address', value: '1 Main St' },
+            { key: 'country', value: 'EG' },
+            { key: 'etaGovernate', value: 'Cairo' },
+            { key: 'etaRegionCity', value: 'Nasr City' },
+            { key: 'etaBuildingNumber', value: '1' },
+            { key: 'etaBranchId', value: '0' },
+            { key: 'etaActivityCode', value: '4711' },
+          ]);
         if (table === 'tenants') return chainable({ business_name: 'Test Co' });
         return chainable(null);
       },
@@ -78,7 +88,7 @@ async function main(): Promise<void> {
 
   // Stored 5% sale reports 5% — the old serializer reported 14%.
   const five = await drive(
-    { ...baseSale, tax_rate: 5, tax_amount: 10, prices_include_tax: false },
+    { ...baseSale, tax_rate: 5, tax_amount: 10, prices_include_tax: false, total: 210 },
     [{ ...baseItem, line_total: 200, net_line_total: 200, allocated_discount: 0, allocated_tax: 10 }],
     { tax_id: '123456789' },
   );
@@ -91,7 +101,7 @@ async function main(): Promise<void> {
 
   // Exempt sale reports 0 — the old serializer reported 14% / 114.
   const exempt = await drive(
-    { ...baseSale, tax_rate: 0, tax_amount: 0, prices_include_tax: false },
+    { ...baseSale, tax_rate: 0, tax_amount: 0, prices_include_tax: false, total: 100 },
     [{ ...baseItem, qty: 1, line_total: 100, net_line_total: 100, allocated_discount: 0, allocated_tax: 0 }],
     { tax_id: '123456789' },
   );
@@ -102,7 +112,7 @@ async function main(): Promise<void> {
 
   // Stored allocation wins over recomputation: 10.01 posted, not 10.00 recomputed.
   const storedWins = await drive(
-    { ...baseSale, tax_rate: 15, tax_amount: 10.01, prices_include_tax: false },
+    { ...baseSale, tax_rate: 15, tax_amount: 10.01, prices_include_tax: false, total: 76.71 },
     [{ ...baseItem, qty: 1, line_total: 66.7, net_line_total: 66.7, allocated_discount: 0, allocated_tax: 10.01 }],
     { tax_id: '123456789' },
   );
@@ -111,7 +121,7 @@ async function main(): Promise<void> {
 
   // Legacy tax-inclusive sale without allocations: stored 14% extracted.
   const legacy = await drive(
-    { ...baseSale, tax_rate: 14, tax_amount: 14, prices_include_tax: true },
+    { ...baseSale, tax_rate: 14, tax_amount: 14, prices_include_tax: true, total: 114 },
     [{ ...baseItem, qty: 1, line_total: 114, net_line_total: null, allocated_discount: null, allocated_tax: null }],
     { tax_id: '123456789' },
   );
@@ -121,7 +131,7 @@ async function main(): Promise<void> {
 
   // Discounted line: discount and base from the posted allocation.
   const discounted = await drive(
-    { ...baseSale, tax_rate: 14, tax_amount: 14, prices_include_tax: false, discount: 20 },
+    { ...baseSale, tax_rate: 14, tax_amount: 14, prices_include_tax: false, discount: 20, total: 114 },
     [{ ...baseItem, qty: 1, line_total: 120, net_line_total: 100, allocated_discount: 20, allocated_tax: 14 }],
     { tax_id: '123456789' },
   );

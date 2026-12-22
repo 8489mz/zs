@@ -31,7 +31,17 @@ function driveEta(sale: Record<string, unknown>, items: Array<Record<string, unk
       if (table === 'sale_items') return chainable(items);
       if (table === 'tenant_tax_settings')
         return chainable([{ provider: 'ETA_EGYPT', tax_id: '123456789', is_active: true }]);
-      if (table === 'settings') return chainable([{ key: 'companyName', value: 'Test Co' }]);
+      if (table === 'settings')
+        return chainable([
+          { key: 'companyName', value: 'Test Co' },
+          { key: 'address', value: '1 Main St' },
+          { key: 'country', value: 'EG' },
+          { key: 'etaGovernate', value: 'Cairo' },
+          { key: 'etaRegionCity', value: 'Nasr City' },
+          { key: 'etaBuildingNumber', value: '1' },
+          { key: 'etaBranchId', value: '0' },
+          { key: 'etaActivityCode', value: '4711' },
+        ]);
       if (table === 'tenants') return chainable({ business_name: 'Test Co' });
       return chainable(null);
     },

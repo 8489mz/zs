@@ -1,4 +1,5 @@
 import { Inject, Injectable, BadRequestException, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { Kysely, sql, type UpdateObject } from 'kysely';
 import { KYSELY_DB } from '../../../../database/database.constants';
 import { Database } from '../../../../database/database.types';
@@ -52,6 +53,9 @@ export class EtaSubmissionService {
       fromStatus?: string | null;
       etaUuid?: string;
       etaUuidNull?: boolean;
+      claimToken?: string;
+      fromStatuses?: string[];
+      staleClaimOnly?: boolean;
     } = {},
   ): Promise<number> {
     let query = (opts.executor ?? this.db).updateTable('sales').set(set).where('tenant_id', '=', tenantId);
@@ -68,8 +72,19 @@ export class EtaSubmissionService {
     }
     if (opts.etaUuid) query = query.where('eta_uuid', '=', opts.etaUuid);
     if (opts.etaUuidNull) query = query.where('eta_uuid', 'is', null);
-    const result = await query.executeTakeFirst();
-    return Number(result.numUpdatedRows || 0);
+    // INV-CLOSURE-BATCH2-A2-ETA-CLAIM-TOKEN: only the attempt that
+    // owns the claim token may move the invoice out of 'submitting'.
+    if (opts.claimToken) query = query.where('eta_claim_owner_token', '=', opts.claimToken);
+    if (opts.fromStatuses?.length) query = query.where('eta_status', 'in', opts.fromStatuses);
+    if (opts.staleClaimOnly) {
+      query = query.where((eb) =>
+        eb.or([eb('eta_claimed_at', 'is', null), eb('eta_claimed_at', '<', sql<Date>`NOW() - INTERVAL '15 minutes'`)]),
+      );
+    }
+    // Atomic conditional UPDATE ... RETURNING: the returned rows
+    // are the proof this attempt won the transition.
+    const rows = await query.returning('id').execute();
+    return rows.length;
   }
 
   async submitInvoices(tenantId: string, invoiceIds: string[]) {
@@ -93,86 +108,131 @@ export class EtaSubmissionService {
         ? 'https://api.invoicing.eta.gov.eg'
         : 'https://api.preprod.invoicing.eta.gov.eg';
 
-    // Liquidation 2 [A2]: atomic claim. Ids are deduplicated and
-    // sorted (one lock order, no self-deadlock on a repeated id),
-    // then inside the check transaction each invoice is re-checked
-    // under its row lock and claimed eta_status='submitting' from
-    // its exact prior status, which is saved for restore. A fresh
-    // 'submitting' claim refuses a second sender; a claim older
-    // than five minutes is stale (its sender died) and reclaimable.
-    // status/cancelled_at/updated_at read through to_jsonb so
-    // hand-DDL harnesses without those columns still drive this path.
+    // INV-CLOSURE-BATCH2-A2-ETA-CLAIM-TOKEN: one claim owner token
+    // (UUID) per submission attempt. The claim itself is a single
+    // atomic UPDATE ... WHERE eta_status IN ('pending','failed')
+    // (or NULL) AND eta_uuid IS NULL ... RETURNING, stamped with
+    // the token; submitted/accepted/valid/in_progress/approved and
+    // manual_review invoices can never be claimed, so they are
+    // never resent. Only the token owner may restore or finalize.
+    // A stale 'submitting' claim is NEVER auto-reclaimed (its
+    // sender may have reached ETA): it moves to 'manual_review',
+    // which blocks every resend until ETA status verification
+    // (checkSubmissionStatus) or an explicit manual release.
+    const claimToken = randomUUID();
     const claimedIds = Array.from(new Set(invoiceIds.map((id) => Number(id)))).sort((a, b) => a - b);
     interface ClaimedInvoice {
       id: number;
       docNo: string | null;
       priorStatus: string | null;
     }
-    const claimed: ClaimedInvoice[] = await this.db.transaction().execute(async (trx) => {
-      const rows: ClaimedInvoice[] = [];
-      for (const id of claimedIds) {
-        const sale = await trx
-          .selectFrom('sales')
-          .select([
-            'id',
-            'doc_no',
-            'eta_status',
-            'eta_uuid',
-            sql<string | null>`to_jsonb(sales)->>'status'`.as('doc_status'),
-            sql<string | null>`to_jsonb(sales)->>'cancelled_at'`.as('cancelled_at_text'),
-            sql<string | null>`to_jsonb(sales)->>'updated_at'`.as('updated_at_text'),
-            sql<boolean>`to_jsonb(sales) ? 'updated_at'`.as('has_updated_at'),
-          ])
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', id)
-          .forUpdate()
-          .executeTakeFirst();
-        if (!sale) throw new BadRequestException(`الفاتورة رقم ${id} غير موجودة`);
-        if (String(sale.doc_status || '') === 'cancelled' || sale.cancelled_at_text != null) {
-          throw new BadRequestException(`الفاتورة رقم ${id} ملغية ولا يمكن إرسالها إلى مصلحة الضرائب`);
-        }
-        if (['valid', 'submitted', 'approved'].includes(String(sale.eta_status || '')) || sale.eta_uuid) {
-          throw new BadRequestException(`الفاتورة رقم ${id} مرسلة/معتمدة بالفعل لدى مصلحة الضرائب ولا تُرسل مرة أخرى`);
-        }
-        const priorStatus = sale.eta_status ?? null;
-        if (priorStatus === 'submitting') {
-          const claimedAt = sale.updated_at_text ? Date.parse(sale.updated_at_text) : NaN;
-          const stale = !Number.isFinite(claimedAt) || claimedAt < Date.now() - 5 * 60 * 1000;
-          if (!stale) {
+    const FINAL_ETA_STATUSES = ['valid', 'submitted', 'approved', 'accepted', 'in_progress'];
+    let claimed: ClaimedInvoice[];
+    try {
+      claimed = await this.db.transaction().execute(async (trx) => {
+        const priorById = new Map<number, ClaimedInvoice>();
+        for (const id of claimedIds) {
+          const sale = await trx
+            .selectFrom('sales')
+            .select([
+              'id',
+              'doc_no',
+              'eta_status',
+              'eta_uuid',
+              sql<string | null>`to_jsonb(sales)->>'status'`.as('doc_status'),
+              sql<string | null>`to_jsonb(sales)->>'cancelled_at'`.as('cancelled_at_text'),
+              sql<string | null>`to_jsonb(sales)->>'eta_claimed_at'`.as('eta_claimed_at_text'),
+            ])
+            .where('tenant_id', '=', tenantId)
+            .where('id', '=', id)
+            .forUpdate()
+            .executeTakeFirst();
+          if (!sale) throw new BadRequestException(`الفاتورة رقم ${id} غير موجودة`);
+          if (String(sale.doc_status || '') === 'cancelled' || sale.cancelled_at_text != null) {
+            throw new BadRequestException(`الفاتورة رقم ${id} ملغية ولا يمكن إرسالها إلى مصلحة الضرائب`);
+          }
+          const etaStatus = String(sale.eta_status || '');
+          if (FINAL_ETA_STATUSES.includes(etaStatus) || sale.eta_uuid) {
+            throw new BadRequestException(`الفاتورة رقم ${id} مرسلة/معتمدة بالفعل لدى مصلحة الضرائب ولا تُرسل مرة أخرى`);
+          }
+          if (etaStatus === 'manual_review') {
             throw new BadRequestException(
-              `الفاتورة رقم ${id} قيد الإرسال بالفعل إلى مصلحة الضرائب؛ انتظر اكتمال المحاولة الحالية`,
+              `الفاتورة رقم ${id} في مراجعة يدوية لدى مصلحة الضرائب؛ تحقق من حالتها أو حرّرها يدوياً قبل أي إعادة إرسال`,
             );
           }
+          if (etaStatus === 'submitting') {
+            const claimedAt = sale.eta_claimed_at_text ? Date.parse(sale.eta_claimed_at_text) : NaN;
+            const stale = !Number.isFinite(claimedAt) || claimedAt < Date.now() - 15 * 60 * 1000;
+            if (!stale) {
+              throw new BadRequestException(
+                `الفاتورة رقم ${id} قيد الإرسال بالفعل إلى مصلحة الضرائب؛ انتظر اكتمال المحاولة الحالية`,
+              );
+            }
+            // Stale claim: park it in manual_review and refuse the
+            // resend. The parking update must COMMIT even though
+            // this attempt is rejected, so it runs in the catch
+            // below, outside this (rolling-back) transaction.
+            const staleError = new BadRequestException(
+              `الفاتورة رقم ${id} كانت قيد إرسال لم يكتمل؛ نُقلت إلى مراجعة يدوية ولا تُعاد إرسالها قبل التحقق من مصلحة الضرائب`,
+            ) as BadRequestException & { staleEtaInvoiceId?: number };
+            staleError.staleEtaInvoiceId = id;
+            throw staleError;
+          }
+          priorById.set(id, { id, docNo: sale.doc_no ?? null, priorStatus: sale.eta_status ?? null });
         }
-        const updated = await this.updateEtaSale(
-          tenantId,
-          id,
-          sale.has_updated_at ? { eta_status: 'submitting', updated_at: sql`NOW()` } : { eta_status: 'submitting' },
-          { executor: trx, fromStatus: priorStatus },
-        );
-        if (updated !== 1) {
-          throw new BadRequestException(
-            `الفاتورة رقم ${id} قيد الإرسال بالفعل إلى مصلحة الضرائب؛ انتظر اكتمال المحاولة الحالية`,
+        const claimedRows: ClaimedInvoice[] = [];
+        for (const id of claimedIds) {
+          const prior = priorById.get(id) as ClaimedInvoice;
+          const updated = await this.updateEtaSale(
+            tenantId,
+            id,
+            { eta_status: 'submitting', eta_claim_owner_token: claimToken, eta_claimed_at: sql`NOW()` },
+            {
+              executor: trx,
+              etaUuidNull: true,
+              ...(prior.priorStatus == null ? { fromStatus: null } : { fromStatuses: ['pending', 'failed'] }),
+            },
           );
+          if (updated !== 1) {
+            // A concurrent attempt claimed (or finalized) this
+            // invoice between the check and the atomic claim:
+            // roll the whole claim back, send nothing.
+            throw new BadRequestException(
+              'إحدى الفواتير قيد الإرسال بالفعل إلى مصلحة الضرائب؛ انتظر اكتمال المحاولة الحالية',
+            );
+          }
+          claimedRows.push(prior);
         }
-        rows.push({
-          id,
-          docNo: sale.doc_no ?? null,
-          // A reclaimed stale claim restores to pending, never back
-          // into a fresh-looking 'submitting' that hides the invoice
-          // from the pending queue for another five minutes.
-          priorStatus: priorStatus === 'submitting' ? 'pending' : priorStatus,
-        });
+        return claimedRows;
+      });
+    } catch (error) {
+      const staleId = (error as { staleEtaInvoiceId?: number })?.staleEtaInvoiceId;
+      if (staleId != null) {
+        // Commit the manual_review parking atomically: only while
+        // the row is still the same stale claim.
+        await this.updateEtaSale(
+          tenantId,
+          staleId,
+          { eta_status: 'manual_review' },
+          { fromStatus: 'submitting', staleClaimOnly: true },
+        );
+        this.logger.warn(
+          `ETA stale claim for invoice ${staleId} (tenant ${tenantId}) moved to manual_review; resend refused`,
+        );
       }
-      return rows;
-    });
+      throw error;
+    }
     const restoreClaimed = async (rows: ClaimedInvoice[]): Promise<void> => {
       for (const row of rows) {
         await this.updateEtaSale(
           tenantId,
           row.id,
-          { eta_status: row.priorStatus as string },
-          { onlySubmitting: true, notInStatuses: ['valid', 'submitted', 'approved'] },
+          { eta_status: row.priorStatus as string, eta_claim_owner_token: null, eta_claimed_at: null },
+          {
+            onlySubmitting: true,
+            claimToken,
+            notInStatuses: ['valid', 'submitted', 'approved', 'accepted', 'in_progress'],
+          },
         );
       }
     };
@@ -257,8 +317,15 @@ export class EtaSubmissionService {
           // Never overwrite the original eta_uuid.
           eta_uuid: acc.uuid || null,
           eta_submission_id: submissionId,
+          eta_claim_owner_token: null,
+          eta_claimed_at: null,
         },
-        { onlySubmitting: true, etaUuidNull: true, notInStatuses: ['valid', 'submitted', 'approved'] },
+        {
+          onlySubmitting: true,
+          claimToken,
+          etaUuidNull: true,
+          notInStatuses: ['valid', 'submitted', 'approved', 'accepted', 'in_progress'],
+        },
       );
     }
 
@@ -269,10 +336,19 @@ export class EtaSubmissionService {
       await this.updateEtaSale(
         tenantId,
         row.id,
-        { eta_status: 'failed', eta_submission_id: submissionId },
+        {
+          eta_status: 'failed',
+          eta_submission_id: submissionId,
+          eta_claim_owner_token: null,
+          eta_claimed_at: null,
+        },
         // A duplicate attempt never flips an approved/submitted
-        // invoice to failed.
-        { onlySubmitting: true, notInStatuses: ['valid', 'submitted', 'approved'] },
+        // invoice to failed, and only the claim owner finalizes.
+        {
+          onlySubmitting: true,
+          claimToken,
+          notInStatuses: ['valid', 'submitted', 'approved', 'accepted', 'in_progress'],
+        },
       );
     }
 
@@ -325,17 +401,34 @@ export class EtaSubmissionService {
       const documentSummary = statusData.documentSummary || [];
       for (const doc of documentSummary) {
         if (doc.uuid && doc.status) {
+          const docStatus = String(doc.status).toLowerCase();
           const mappedStatus =
-            doc.status.toLowerCase() === 'valid'
+            docStatus === 'valid'
               ? 'valid'
-              : doc.status.toLowerCase() === 'invalid'
+              : docStatus === 'invalid' || docStatus === 'rejected'
                 ? 'failed'
-                : 'submitted';
+                : docStatus === 'accepted'
+                  ? 'accepted'
+                  : docStatus === 'in_progress' || docStatus === 'inprogress'
+                    ? 'in_progress'
+                    : 'submitted';
+          // ETA status verification is one of the two stale-claim
+          // recovery paths: it may move a manual_review invoice to
+          // the verified state (failed = resubmittable), but never
+          // flips a final valid/approved/accepted invoice.
           await this.updateEtaSale(
             tenantId,
             null,
-            { eta_status: mappedStatus },
-            { etaUuid: doc.uuid, notInStatuses: ['valid', 'approved'] },
+            {
+              eta_status: mappedStatus,
+              eta_claim_owner_token: null,
+              eta_claimed_at: null,
+              // A verified-invalid document is dead at ETA: clear
+              // its uuid so the corrected invoice can be claimed
+              // and resent as a new document.
+              ...(mappedStatus === 'failed' ? { eta_uuid: null } : {}),
+            },
+            { etaUuid: doc.uuid, notInStatuses: ['valid', 'approved', 'accepted'] },
           );
         }
       }
@@ -348,6 +441,28 @@ export class EtaSubmissionService {
       if (error instanceof BadRequestException) throw error;
       throw new BadRequestException(error.message || 'فشل الاستعلام من منظومة الضرائب');
     }
+  }
+
+  /**
+   * INV-CLOSURE-BATCH2-A2-ETA-CLAIM-TOKEN: the explicit human exit
+   * from manual_review. Only a manual_review invoice with no ETA
+   * uuid can be released back to pending; anything ETA already
+   * knows about stays final and is never resent.
+   */
+  async releaseManualReviewClaim(tenantId: string, invoiceId: number) {
+    const updated = await this.updateEtaSale(
+      tenantId,
+      invoiceId,
+      { eta_status: 'pending', eta_claim_owner_token: null, eta_claimed_at: null },
+      { fromStatus: 'manual_review', etaUuidNull: true },
+    );
+    if (updated !== 1) {
+      throw new BadRequestException(
+        `الفاتورة رقم ${invoiceId} ليست في مراجعة يدوية قابلة للتحرير (أو لدى مصلحة الضرائب بالفعل)`,
+      );
+    }
+    this.logger.warn(`ETA manual_review claim released for invoice ${invoiceId} (tenant ${tenantId})`);
+    return { success: true, invoiceId, etaStatus: 'pending' };
   }
 
   async getDocumentDetails(tenantId: string, uuid: string) {

@@ -1,5 +1,5 @@
-import { Type } from 'class-transformer';
-import { IsArray, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsArray, IsNotEmpty, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 
 /* INV-SUPPLIER-NONSTOCK-BILL: a bill for things that never touch stock.
  * Each line is free text (what the supplier brought) + the chart account
@@ -41,13 +41,18 @@ export class CreateSupplierBillDto {
   @MaxLength(500)
   note?: string;
 
-  /* Prompt 6 [P1]: the supplier's own invoice number. Optional, but
-   * when supplied the same number cannot be entered twice for one
-   * supplier (normalised trim/upper, non-cancelled bills). */
-  @IsOptional()
+  /* INV-CLOSURE-BATCH2-P1-SUPPLIER-INVOICE-NUMBER: the supplier's
+   * own invoice number is MANDATORY (trimmed, non-empty) — a
+   * supplier bill without it can be entered twice with nothing to
+   * deduplicate on. The service re-checks and normalizes
+   * (trim/spaces/case); the DB partial unique index is the
+   * backstop. There is no supplier-bill edit endpoint: create is
+   * the only write path, and it is gated here and in the service. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
+  @IsNotEmpty()
   @MaxLength(100)
-  supplierInvoiceNo?: string;
+  supplierInvoiceNo!: string;
 
   @IsArray()
   @ValidateNested({ each: true })
