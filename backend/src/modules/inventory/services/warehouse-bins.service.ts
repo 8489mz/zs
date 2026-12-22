@@ -869,6 +869,8 @@ export class WarehouseBinsService {
         variance,
         unitCost: Number(product.cost_price || 0),
         managerPin: dto.managerPin,
+        productId: dto.productId,
+        locationId,
       });
 
       const locationStock = await trx

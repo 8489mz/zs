@@ -104,6 +104,11 @@ async function main(): Promise<void> {
       ['MFG-WO-9-1', 'MFG-WO-9-2'],
     );
 
+    // I20 location tenant + branch validation.    // Liquidation 2 [I18]: explicit first-run batch + no silent merge pins.
+    const tracked = read('../../src/modules/manufacturing/services/manufacturing-tracked.helper.ts');
+    assert.ok(tracked.includes('explicitBatch'), 'I18 first-run explicit batch opens the ledger');
+    assert.ok(!tracked.includes('sameBatch'), 'I18 pharmacy production never merges into the oldest batch');
+
     // I20 location tenant + branch validation.
     await assertManufacturingLocations(db, 't1', [1], 1);
     await assert.rejects(assertManufacturingLocations(db, 't1', [3]), /TENANT_REF_NOT_FOUND/);

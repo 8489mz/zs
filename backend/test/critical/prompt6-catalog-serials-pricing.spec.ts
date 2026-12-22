@@ -11,6 +11,11 @@ const has = (rel: string, needle: string, label: string) => assert.ok(read(rel).
 function main(): void {
   // I11 serial balance/movement/branch
   has('../../src/modules/catalog/services/product-serials.service.ts', 'SERIAL_COUNT_EXCEEDS_STOCK', 'I11 balance');
+  has(
+    '../../src/modules/catalog/services/product-serials.service.ts',
+    'SERIAL_COUNT_EXCEEDS_LOCATION_STOCK',
+    'I11 location balance',
+  );
   has('../../src/modules/catalog/services/product-serials.service.ts', 'SERIAL_NO_STOCK_MOVEMENT', 'I11 movement');
   has('../../src/modules/catalog/services/product-serials.service.ts', 'SERIAL_BRANCH_SCOPE_FORBIDDEN', 'I11 branch');
   // I12 masking

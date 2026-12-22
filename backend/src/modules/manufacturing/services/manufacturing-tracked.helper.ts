@@ -204,7 +204,7 @@ export async function consumeTrackedStock(
  * recovered components): register the produced serials (caller-supplied
  * or deterministic generated) and the produced batch, so the registers
  * move with the pooled balance. A pharmacy-ledger batch needs a real
- * expiry: supplied, or added into the earliest active unexpired batch.
+ * supplied expiry and always lands as its own row.
  */
 export async function produceTrackedStock(
   trx: Trx,
@@ -285,32 +285,25 @@ export async function produceTrackedStock(
       )
       .execute();
   }
-  const ledger = await batchLedger(trx, scope.tenantId, input.productId);
+  // Liquidation 2 [I18]: a first production run has no batch ledger
+  // yet — batchLedger only finds a ledger from existing rows. When
+  // the caller explicitly sent a batch number or expiry, that is the
+  // batch-tracking signal: open the generic inventory ledger with
+  // this production instead of silently dropping the batch.
+  const explicitBatch = Boolean(String(input.batchNumber || '').trim() || String(input.batchExpiry || '').trim());
+  const ledger =
+    (await batchLedger(trx, scope.tenantId, input.productId)) ??
+    (explicitBatch && (await tableExists(trx, 'inventory_batches')) ? 'inventory' : null);
   if (!ledger) return;
   const table = ledger === 'pharmacy' ? 'pharmacy_batches' : 'inventory_batches';
   const todayKey = todayTenantDate(await getTenantTimezone(trx, scope.tenantId), new Date());
-  const rows = await batchRows(trx, ledger, scope.tenantId, input.productId);
   const batchNumber = String(input.batchNumber || input.serialPrefix).trim();
-  const sameBatch = rows
-    .filter(
-      (row) =>
-        row.status === 'active' &&
-        isUnexpired(row.expiry_date, todayKey) &&
-        (input.locationId == null || row.location_id == null || Number(row.location_id) === Number(input.locationId)),
-    )
-    .sort((a, b) => {
-      const ea = String(a.expiry_date || '9999-12-31');
-      const eb = String(b.expiry_date || '9999-12-31');
-      return ea === eb ? Number(a.id) - Number(b.id) : ea < eb ? -1 : 1;
-    })[0];
   const expiry = String(input.batchExpiry || '').trim();
-  if (!expiry && ledger === 'pharmacy' && sameBatch) {
-    await updateBatchRow(trx, table, scope.tenantId, Number(sameBatch.id), {
-      quantity: roundQty(Number(sameBatch.quantity) + qty),
-      updated_at: sql`NOW()`,
-    });
-    return;
-  }
+  // Liquidation 2 [I18]: a pharmacy batch is never silently merged
+  // into the oldest active batch — that would relabel fresh
+  // production with another batch's expiry. Expiry is always
+  // required on the pharmacy ledger and every production inserts
+  // its own batch row.
   if (ledger === 'pharmacy' && !expiry) {
     throw new AppError(
       'A pharmacy-tracked produced batch requires a real expiry date',

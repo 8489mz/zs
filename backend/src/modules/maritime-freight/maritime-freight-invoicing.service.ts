@@ -101,6 +101,31 @@ export class MaritimeFreightInvoicingService {
   // 10. Financial Accounting & Cost Center Posting
   // --------------------------------------------------------------------------
   /**
+   * Liquidation 2 [X6]: the job invoicing ceiling — charge lines'
+   * sell total, or the quotation total when no charge lines exist.
+   * Takes any queryable so the pre-check (db) and the in-transaction
+   * recheck under the job row lock (trx) read the same truth.
+   */
+  private async jobInvoiceCeiling(
+    queryable: Kysely<Database>,
+    tenantId: string,
+    job: { id: unknown; quotation_id?: unknown },
+  ): Promise<number> {
+    const ceilingRow = await sql<{ ceiling: number }>`
+      SELECT COALESCE((SELECT SUM(jc.sell_amount) FROM maritime_job_charges jc
+                        WHERE jc.tenant_id = ${tenantId} AND jc.job_id::text = ${String(job.id)}), 0)
+           + COALESCE((SELECT q.final_total_local FROM maritime_quotations q
+                        WHERE q.tenant_id = ${tenantId} AND q.id::text = ${String(job.quotation_id || '')}
+                          AND NOT EXISTS (SELECT 1 FROM maritime_job_charges jc2
+                                           WHERE jc2.tenant_id = ${tenantId} AND jc2.job_id::text = ${String(job.id)})), 0)
+             AS ceiling
+    `
+      .execute(queryable)
+      .catch(() => ({ rows: [{ ceiling: 0 }] }));
+    return Number(ceilingRow.rows?.[0]?.ceiling || 0);
+  }
+
+  /**
    * INV-MARITIME-CUSTOMER-LEDGER-ON-INVOICE (single-write form):
    * issuing a job sales invoice posts ONE journal whose 1130 line
    * carries the customer partner metadata, and the central
@@ -202,18 +227,7 @@ export class MaritimeFreightInvoicingService {
     // X6: line/quote ceiling — cumulative invoiced may not exceed
     // the job charge lines' sell total (or the quotation total when
     // no charge lines exist); a free amount with no ceiling refuses.
-    const ceilingRow = await sql<{ ceiling: number }>`
-      SELECT COALESCE((SELECT SUM(jc.sell_amount) FROM maritime_job_charges jc
-                        WHERE jc.tenant_id = ${tenantId} AND jc.job_id::text = ${String(job.id)}), 0)
-           + COALESCE((SELECT q.final_total_local FROM maritime_quotations q
-                        WHERE q.tenant_id = ${tenantId} AND q.id::text = ${String(job.quotation_id || '')}
-                          AND NOT EXISTS (SELECT 1 FROM maritime_job_charges jc2
-                                           WHERE jc2.tenant_id = ${tenantId} AND jc2.job_id::text = ${String(job.id)})), 0)
-             AS ceiling
-    `
-      .execute(this.db)
-      .catch(() => ({ rows: [{ ceiling: 0 }] }));
-    const ceiling = Number(ceilingRow.rows?.[0]?.ceiling || 0);
+    const ceiling = await this.jobInvoiceCeiling(this.db, tenantId, job);
     if (ceiling <= 0) {
       throw new BadRequestException('لا توجد بنود رسوم أو عرض سعر لهذه الشحنة؛ لا يمكن إصدار فاتورة بمبلغ حر');
     }
@@ -253,6 +267,23 @@ export class MaritimeFreightInvoicingService {
           .forUpdate()
           .executeTakeFirstOrThrow()),
       };
+      // Liquidation 2 [X6]: the pre-checks above ran on a stale job
+      // snapshot. Under the row lock, recheck cancellation and the
+      // ceiling against the LOCKED client_invoiced_total, so two
+      // concurrent invoices (or a cancel landing between check and
+      // post) can never invoice past the ceiling or a cancelled job.
+      if (String(job.status) === 'cancelled') {
+        throw new BadRequestException('لا يمكن إصدار فاتورة لشحنة ملغاة');
+      }
+      const lockedCeiling = await this.jobInvoiceCeiling(trx, tenantId, job);
+      if (lockedCeiling <= 0) {
+        throw new BadRequestException('لا توجد بنود رسوم أو عرض سعر لهذه الشحنة؛ لا يمكن إصدار فاتورة بمبلغ حر');
+      }
+      if (Number(job.client_invoiced_total || 0) + baseInvoiceAmount > lockedCeiling + 0.01) {
+        throw new BadRequestException(
+          `مبلغ الفاتورة يتجاوز سقف بنود الشحنة/عرض السعر (${lockedCeiling}) بعد احتساب المفوتر سابقاً (${Number(job.client_invoiced_total || 0)})`,
+        );
+      }
 
       const newEntryId = await this.accountingPosting.postDomainJournal(trx, {
         tenantId,
@@ -652,22 +683,25 @@ export class MaritimeFreightInvoicingService {
       const amount = dto?.amount == null ? remaining : Number(dto.amount);
       if (!Number.isFinite(amount) || amount < 0 || amount > remaining + 0.001)
         throw new BadRequestException('مبلغ المطابقة يتجاوز المتبقي على الشحنة.');
-      // X7: the credit actually allocates/deducts. Unallocated credit
-      // = customer credit minus every prior allocation, inside the
-      // customer row lock — the same advance cannot settle two
-      // shipments beyond its remainder.
-      const allocRow = await sql<{ total: number }>`
-        SELECT coalesce(sum(amount), 0) AS total FROM maritime_credit_allocations
+      // Liquidation 2 [X7]: settlement capacity, inside the customer
+      // row lock. The customer balance already carries every maritime
+      // invoice debit and every advance/receipt credit, so the credit
+      // still free to settle is capacity = S - balance, where S is
+      // the unpaid remainder summed over the customer's non-cancelled
+      // maritime jobs. Subtracting prior allocations from the raw
+      // credit balance (the old cap) counted each settled invoice
+      // twice — once in the balance, once in the allocation sum —
+      // and stranded real advance money. The allocation row below
+      // stays as the audit trail of each settlement.
+      const capacityRow = await sql<{ total: number }>`
+        SELECT coalesce(sum(greatest(coalesce(client_invoiced_total, 0) - coalesce(client_paid_total, 0), 0)), 0) AS total
+          FROM maritime_jobs
          WHERE tenant_id = ${tenantId} AND customer_id = ${Number(customer.id)}
+           AND coalesce(to_jsonb(maritime_jobs)->>'status', '') <> 'cancelled'
       `.execute(trx);
-      const unallocatedCredit = roundMoney(
-        Math.max(0, -Number(customer.balance)) - Number(allocRow.rows?.[0]?.total || 0),
-        digits,
-      );
-      if (amount > unallocatedCredit + 0.001) {
-        throw new BadRequestException(
-          `مبلغ المطابقة (${amount}) يتجاوز رصيد العميل الدائن غير المخصص (${unallocatedCredit})`,
-        );
+      const capacity = roundMoney(Number(capacityRow.rows?.[0]?.total || 0) - Number(customer.balance), digits);
+      if (amount > Math.min(remaining, capacity) + 0.001) {
+        throw new BadRequestException(`مبلغ المطابقة (${amount}) يتجاوز رصيد العميل الدائن غير المخصص (${capacity})`);
       }
       if (amount > 0) {
         await sql`
@@ -710,7 +744,7 @@ export class MaritimeFreightInvoicingService {
         settledAmount: amount,
         remainingUnpaid: Math.max(0, invoiced - newPaid),
         customerBalanceAfter: Number(customer.balance),
-        customerAvailableCreditAfter: Math.max(0, unallocatedCredit - amount),
+        customerAvailableCreditAfter: Math.max(0, capacity - amount),
         message: 'تمت مطابقة سداد الشحنة دون تكرار حركة رصيد العميل.',
       };
     });

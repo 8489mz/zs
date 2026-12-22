@@ -279,10 +279,30 @@ export class ProductSerialsService {
   }
 
   async addSerials(productId: number, items: ProductSerialItemInput[], actor: AuthContext, trx?: Kysely<Database>) {
-    const scope = this.scope(actor);
-    const db = trx || this.db;
-
     if (!items || items.length === 0) return { count: 0 };
+    // Liquidation 2 [I11]: without a caller transaction the whole
+    // check-then-insert runs in one transaction, so the product and
+    // location-stock row locks actually serialize concurrent serial
+    // intake instead of racing on a pooled connection. The audit log
+    // stays outside that transaction.
+    const result = trx
+      ? await this.addSerialsInTransaction(productId, items, actor, trx)
+      : await this.db.transaction().execute((inner) => this.addSerialsInTransaction(productId, items, actor, inner));
+    await this.audit.log(
+      'إضافة سريالات أجهزة',
+      `تم تسجيل ${items.length} رقم سريال/IMEI للمنتج #${productId} بواسطة ${actor.username}`,
+      actor,
+    );
+    return result;
+  }
+
+  private async addSerialsInTransaction(
+    productId: number,
+    items: ProductSerialItemInput[],
+    actor: AuthContext,
+    db: Kysely<Database>,
+  ) {
+    const scope = this.scope(actor);
 
     // IDOR: every caller-supplied ref written onto the serial row must
     // belong to this tenant (Axis 5).
@@ -339,6 +359,7 @@ export class ProductSerialsService {
       .executeTakeFirst();
     if (!product) throw new AppError('Product not found', 'PRODUCT_NOT_FOUND', 404);
     const branchIds = await this.actorBranchIds(db, actor);
+    const resolvedBranchIds: Array<number | null> = [];
     for (const item of items) {
       let itemBranchId = item.branchId || null;
       if (item.locationId) {
@@ -360,6 +381,9 @@ export class ProductSerialsService {
       if (!branchRowVisible(actor, branchIds, itemBranchId)) {
         throw new AppError('Serial branch is outside assigned branches', 'SERIAL_BRANCH_SCOPE_FORBIDDEN', 403);
       }
+      // Liquidation 2 [I11]: the branch inferred from the location is
+      // what gets stored on the serial row, not only validated.
+      resolvedBranchIds.push(itemBranchId);
       if (item.purchaseId) {
         const purchase = await db
           .selectFrom('purchases')
@@ -387,6 +411,44 @@ export class ProductSerialsService {
         422,
       );
     }
+    // Liquidation 2 [I11]: serials assigned to a location may only
+    // label stock that location actually holds — existing in_stock
+    // serials at the location plus the new ones may not exceed the
+    // floored location quantity, read under the location-stock row
+    // lock. Items without a location keep the global balance check
+    // above; product_location_stock is queried only when a located
+    // item exists (hand-DDL harnesses may not seed that table).
+    const locatedCounts = new Map<number, number>();
+    for (const item of items) {
+      if (item.locationId)
+        locatedCounts.set(Number(item.locationId), (locatedCounts.get(Number(item.locationId)) || 0) + 1);
+    }
+    for (const locationId of Array.from(locatedCounts.keys()).sort((a, b) => a - b)) {
+      const locationRows = await db
+        .selectFrom('product_location_stock')
+        .select(['qty'])
+        .where('tenant_id', '=', scope.tenantId)
+        .where('product_id', '=', productId)
+        .where('location_id', '=', locationId)
+        .forUpdate()
+        .execute();
+      const locationUnits = Math.floor(locationRows.reduce((sum, row) => sum + Number(row.qty || 0), 0) + 1e-9);
+      const existingAtLocation = await db
+        .selectFrom('product_serials')
+        .select(sql<number>`count(*)::int`.as('n'))
+        .where('tenant_id', '=', scope.tenantId)
+        .where('product_id', '=', productId)
+        .where('status', '=', 'in_stock')
+        .where('location_id', '=', locationId)
+        .executeTakeFirst();
+      if (Number(existingAtLocation?.n || 0) + (locatedCounts.get(locationId) || 0) > locationUnits) {
+        throw new AppError(
+          'Serial count exceeds the stock balance at this location; receive the stock there first',
+          'SERIAL_COUNT_EXCEEDS_LOCATION_STOCK',
+          422,
+        );
+      }
+    }
     const movementEvidence = await db
       .selectFrom('stock_movements')
       .select('id')
@@ -405,14 +467,14 @@ export class ProductSerialsService {
       );
     }
 
-    const rowsToInsert = items.map((item) => ({
+    const rowsToInsert = items.map((item, index) => ({
       tenant_id: scope.tenantId,
       account_id: scope.accountId,
       product_id: productId,
       serial_number: item.serialNumber.trim(),
       imei_2: item.imei2?.trim() || null,
       status: 'in_stock' as const,
-      branch_id: item.branchId || null,
+      branch_id: resolvedBranchIds[index] ?? item.branchId ?? null,
       location_id: item.locationId || null,
       cost_price: Number(item.costPrice || 0) > 0 ? Number(item.costPrice) : Number(product.cost_price || 0),
       purchase_id: item.purchaseId || null,
@@ -422,12 +484,6 @@ export class ProductSerialsService {
     }));
 
     await db.insertInto('product_serials').values(rowsToInsert).execute();
-
-    await this.audit.log(
-      'إضافة سريالات أجهزة',
-      `تم تسجيل ${items.length} رقم سريال/IMEI للمنتج #${productId} بواسطة ${actor.username}`,
-      actor,
-    );
 
     return { count: items.length };
   }

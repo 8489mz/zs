@@ -250,6 +250,10 @@ export class PaymentAllocationService {
         .where('tenant_id', '=', scope.tenantId)
         .where('supplier_id', '=', partnerId)
         .where('status', '=', 'posted')
+        // Liquidation 2 [P3a] whole-class sweep: cash purchases were
+        // settled at receipt (paid_amount never stamped), so they are
+        // never open bills.
+        .where('payment_type', '=', 'credit')
         .orderBy('id', 'asc')
         .execute();
 
@@ -272,36 +276,20 @@ export class PaymentAllocationService {
         new Set(purchases.filter((row) => row.payment_type === 'credit').map((row) => Number(row.id))),
         digits,
       );
-      const scheduleRows = purchases.length
-        ? await this.db
-            .selectFrom('supplier_payment_schedules')
-            .select(['purchase_id', sql<number>`coalesce(sum(paid_amount), 0)`.as('paid')])
-            .where('tenant_id', '=', scope.tenantId)
-            .where(
-              'purchase_id',
-              'in',
-              purchases.map((p) => Number(p.id)),
-            )
-            .groupBy('purchase_id')
-            .execute()
-        : [];
-      const scheduledPaid = new Map(scheduleRows.map((row) => [Number(row.purchase_id), Number(row.paid || 0)]));
+      // Liquidation 2 [P3b]: purchases.paid_amount is the single
+      // settled-amount truth — installment payments move it in the
+      // same transaction (migration 0378 backfilled history), so no
+      // separate schedule sum is subtracted here any more.
       return purchases
         .map((p) => {
           const total = Number(p.total || 0);
           const paid = Number(p.paid_amount || 0);
-          const remaining = roundMoney(
-            Math.max(
-              0,
-              total - paid - (scheduledPaid.get(Number(p.id)) || 0) - (reversedPurchases.get(Number(p.id)) || 0),
-            ),
-            digits,
-          );
+          const remaining = roundMoney(Math.max(0, total - paid - (reversedPurchases.get(Number(p.id)) || 0)), digits);
           return {
             id: Number(p.id),
             docNo: p.doc_no || `BILL-${p.id}`,
             total,
-            paidAmount: roundMoney(paid + (scheduledPaid.get(Number(p.id)) || 0), digits),
+            paidAmount: roundMoney(paid, digits),
             remainingAmount: remaining,
             date: p.created_at ? todayTenantDate(timeZone, new Date(p.created_at)) : '',
             status: p.status,
@@ -549,6 +537,11 @@ export class PaymentAllocationService {
           if (!purchase) throw new NotFoundException(`فاتورة المشتريات ${item.invoiceId} غير موجودة`);
           if (Number(purchase.supplier_id) !== dto.partnerId || purchase.status !== 'posted')
             throw new BadRequestException('Invoice does not belong to supplier or is cancelled');
+          // Liquidation 2 [P3a]: manual allocation excludes cash
+          // purchases exactly like the automatic candidate query —
+          // they were settled at receipt.
+          if (purchase.payment_type !== 'credit')
+            throw new BadRequestException('فاتورة الشراء النقدية مسددة عند الاستلام ولا تُخصص لها دفعة مورد');
 
           const currentPaid = Number(purchase.paid_amount || 0);
           const total = Number(purchase.total || 0);
@@ -566,13 +559,9 @@ export class PaymentAllocationService {
               new Set(purchase.payment_type === 'credit' ? [Number(purchase.id)] : []),
               digits,
             ).get(Number(purchase.id)) || 0;
-          const scheduledRow = await trx
-            .selectFrom('supplier_payment_schedules')
-            .select(sql<number>`coalesce(sum(paid_amount), 0)`.as('paid'))
-            .where('tenant_id', '=', scope.tenantId)
-            .where('purchase_id', '=', Number(purchase.id))
-            .executeTakeFirst();
-          const remaining = Math.max(0, total - currentPaid - Number(scheduledRow?.paid || 0) - reversed);
+          // Liquidation 2 [P3b]: paid_amount already carries every
+          // installment settlement; no schedule sum is subtracted.
+          const remaining = Math.max(0, total - currentPaid - reversed);
 
           if (allocAmount > roundMoney(remaining, digits)) {
             throw new BadRequestException(

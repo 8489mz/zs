@@ -172,16 +172,13 @@ export class SupplierPaymentSchedulesService {
         throw new AppError('تسوية مرتجع المورد غير صالحة', 'PURCHASE_RETURN_SETTLEMENT_INVALID', 409);
       }
     }
-    const scheduledPayments = await trx
-      .selectFrom('supplier_payment_schedules')
-      .select(sql<number>`coalesce(sum(paid_amount), 0)`.as('paid'))
-      .where('purchase_id', '=', Number(purchase.id))
-      .where(this.tenantPredicate(auth))
-      .executeTakeFirst();
+    // Liquidation 2 [P3b]: purchases.paid_amount already carries
+    // every installment settlement (payInstallment moves it in the
+    // same transaction; migration 0378 backfilled history), so the
+    // schedule sum is no longer subtracted a second time here.
     const originalMinor = Math.round(Number(purchase.total || 0) * factor);
     const directPaidMinor = Math.round(Number(purchase.paid_amount || 0) * factor);
-    const scheduledPaidMinor = Math.round(Number(scheduledPayments?.paid || 0) * factor);
-    return Math.max(0, originalMinor - directPaidMinor - scheduledPaidMinor - reversedMinor) / factor;
+    return Math.max(0, originalMinor - directPaidMinor - reversedMinor) / factor;
   }
 
   private buildAmounts(total: number, payload: CreateSupplierPaymentScheduleDto, digits: MoneyDigits): number[] {
@@ -730,6 +727,19 @@ export class SupplierPaymentSchedulesService {
           .where('id', '=', installmentId)
           .where(this.tenantPredicate(auth))
           .execute();
+        // Liquidation 2 [P3b]: the installment settlement lands on
+        // the purchase itself in the same transaction, so
+        // purchases.paid_amount is the single settled-amount truth
+        // every reader (open bills, allocation, returns) can trust
+        // without re-summing schedules.
+        if (installment.purchase_id) {
+          await trx
+            .updateTable('purchases')
+            .set({ paid_amount: sql<number>`COALESCE(paid_amount, 0) + ${amount}` })
+            .where('id', '=', Number(installment.purchase_id))
+            .where('tenant_id', '=', tenantScope.tenantId)
+            .execute();
+        }
         const insertedLog = await db
           .insertInto('supplier_payment_schedule_logs')
           .values({

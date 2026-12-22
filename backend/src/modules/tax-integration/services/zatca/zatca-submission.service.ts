@@ -1,5 +1,5 @@
 import { Injectable, Inject, BadRequestException, Logger } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, sql, type UpdateObject } from 'kysely';
 import { KYSELY_DB } from '../../../../database/database.constants';
 import { Database } from '../../../../database/database.types';
 import { TaxSettingsService } from '../tax-settings/tax-settings.service';
@@ -107,6 +107,45 @@ export class ZatcaSubmissionService {
   }
 
   /**
+   * Liquidation 2 [A4]: the single sales write site for ZATCA status
+   * transitions. Claim is a CAS from a claimable status (or a stale
+   * 'submitting' older than five minutes); final and restore writes
+   * apply only while this attempt still owns the 'submitting' claim.
+   * Tenant predicate in-chain on every transition.
+   */
+  private async updateZatcaSale(
+    tenantId: string,
+    saleId: number,
+    set: UpdateObject<Database, 'sales'>,
+    condition: 'claim' | 'submitting',
+    executor?: Kysely<Database>,
+  ): Promise<number> {
+    let query = (executor ?? this.db)
+      .updateTable('sales')
+      .set(set)
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', saleId);
+    query =
+      condition === 'submitting'
+        ? query.where('zatca_status', '=', 'submitting')
+        : query.where((eb) =>
+            eb.or([
+              eb('zatca_status', 'is', null),
+              eb('zatca_status', 'in', ['not_submitted', 'generated', 'failed', 'rejected']),
+              eb.and([
+                eb('zatca_status', '=', 'submitting'),
+                eb.or([
+                  eb('zatca_submitted_at', 'is', null),
+                  sql<boolean>`zatca_submitted_at < NOW() - INTERVAL '5 minutes'`,
+                ]),
+              ]),
+            ]),
+          );
+    const result = await query.executeTakeFirst();
+    return Number(result.numUpdatedRows || 0);
+  }
+
+  /**
    * Submits a single invoice to ZATCA for real-time Clearance (B2B) or Reporting (B2C)
    */
   async submitInvoice(tenantId: string, saleId: number, egsId?: string | number): Promise<ZatcaSubmissionResult> {
@@ -211,6 +250,44 @@ export class ZatcaSubmissionService {
       invoice: Buffer.from(pkg.ublXml, 'utf8').toString('base64'),
     };
 
+    // Liquidation 2 [A4]: atomic claim AFTER the package is built
+    // (build stamps 'generated' + ICV/PIH) and BEFORE any network
+    // call. The prior status/submitted-at are read under the row
+    // lock, then the CAS claim stamps 'submitting' + NOW(); zero
+    // rows means another attempt owns a fresh claim (or the invoice
+    // was approved meanwhile) and this attempt refuses pre-network.
+    const claim = await this.db.transaction().execute(async (trx) => {
+      const locked = await trx
+        .selectFrom('sales')
+        .select([
+          'zatca_status',
+          sql<string | null>`to_jsonb(sales)->>'zatca_submitted_at'`.as('zatca_submitted_at_text'),
+        ])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', saleId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!locked) throw new BadRequestException('الفاتورة غير موجودة');
+      const updated = await this.updateZatcaSale(
+        tenantId,
+        saleId,
+        { zatca_status: 'submitting', zatca_submitted_at: sql`NOW()` },
+        'claim',
+        trx,
+      );
+      if (updated !== 1) {
+        throw new BadRequestException(
+          'الفاتورة قيد الإرسال بالفعل إلى هيئة الزكاة أو معتمدة لديها؛ انتظر اكتمال المحاولة الحالية',
+        );
+      }
+      return {
+        // A reclaimed stale claim restores to 'generated' (the built
+        // package state), never back into a fresh 'submitting'.
+        priorStatus: locked.zatca_status === 'submitting' ? 'generated' : (locked.zatca_status ?? null),
+        priorSubmittedAt: locked.zatca_submitted_at_text,
+      };
+    });
+
     let httpStatus = 0;
     let responseStatus: string | null = null;
     let finalStatus: 'cleared' | 'reported' | 'warning' | 'rejected' | 'failed' = 'failed';
@@ -218,6 +295,7 @@ export class ZatcaSubmissionService {
     let rawResponse = '';
     let clearedXml: string | null = null;
     let message = '';
+    let networkFailed = false;
 
     // 5. Execute API Transmission
     try {
@@ -279,9 +357,11 @@ export class ZatcaSubmissionService {
       // validation on any fetch failure in non-production, which made
       // an unsubmitted invoice look compliant, locked it against
       // edits, and dropped it from the pending queue. A failed
-      // submission stays 'failed', keeps its built ICV/PIH package
-      // (buildZatcaInvoice reuses it on retry), and remains pending.
+      // submission restores its saved prior status, keeps its built
+      // ICV/PIH package (buildZatcaInvoice reuses it on retry), and
+      // remains pending.
       this.logger.warn(`ZATCA live transmission network error for invoice ${saleId}: ${networkErr.message}`);
+      networkFailed = true;
       httpStatus = 0;
       responseStatus = 'FAILED';
       finalStatus = 'failed';
@@ -289,26 +369,38 @@ export class ZatcaSubmissionService {
       rawResponse = networkErr.message;
     }
 
-    // 6. Persist results in sales record
-    await this.db
-      .updateTable('sales')
-      .set({
-        zatca_status: finalStatus,
-        zatca_submitted_at: new Date(),
-        zatca_response_json: validationResults ? JSON.stringify(validationResults) : null,
-        zatca_cleared_xml: clearedXml,
-        zatca_egs_id: egs?.id ? Number(egs.id) : null,
-        zatca_invoice_type: invoiceType,
-        updated_at: new Date(),
-      })
-      .where('id', '=', sale.id)
-      .where('tenant_id', '=', tenantId)
-      // A network error in a duplicate attempt never flips an
-      // approved (cleared/reported/warning) invoice to failed.
-      .where((eb) =>
-        eb.or([eb('zatca_status', 'is', null), eb('zatca_status', 'not in', ['cleared', 'reported', 'warning'])]),
-      )
-      .execute();
+    // 6. Persist results in sales record, conditional on still
+    // owning the 'submitting' claim. A network failure restores the
+    // exact saved prior status/submitted-at (the built package and
+    // its 'generated' state survive for retry; nothing was cleared);
+    // any answered attempt stamps its final status.
+    if (networkFailed) {
+      await this.updateZatcaSale(
+        tenantId,
+        Number(sale.id),
+        {
+          zatca_status: claim.priorStatus as string,
+          zatca_submitted_at: sql<Date>`${claim.priorSubmittedAt ? new Date(claim.priorSubmittedAt) : null}`,
+          updated_at: new Date(),
+        },
+        'submitting',
+      );
+    } else {
+      await this.updateZatcaSale(
+        tenantId,
+        Number(sale.id),
+        {
+          zatca_status: finalStatus,
+          zatca_submitted_at: new Date(),
+          zatca_response_json: validationResults ? JSON.stringify(validationResults) : null,
+          zatca_cleared_xml: clearedXml,
+          zatca_egs_id: egs?.id ? Number(egs.id) : null,
+          zatca_invoice_type: invoiceType,
+          updated_at: new Date(),
+        },
+        'submitting',
+      );
+    }
 
     // 7. Insert permanent audit record into zatca_transmission_logs
     await this.db

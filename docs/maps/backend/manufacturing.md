@@ -23,5 +23,5 @@
 - **Outbound (2):** `accounting` (5), `inventory` (1)
 - **Inbound (0):** none
 
-## Linked Critical Tests (8)
-- `api-versioning.spec.ts`, `manufacturing-cost-derivation.spec.ts`, `manufacturing-overhead-unification.spec.ts`, `manufacturing-unbuild-bom-binding.spec.ts`, `manufacturing-unbuild-journal.spec.ts`, `manufacturing-writer.spec.ts`, `manufacturing-zero-cost-work-order.spec.ts`, `prompt8-manufacturing-tracked-cost.spec.ts`
+## Linked Critical Tests (9)
+- `api-versioning.spec.ts`, `liquidation-prompt2-money-tax-tracked.spec.ts`, `manufacturing-cost-derivation.spec.ts`, `manufacturing-overhead-unification.spec.ts`, `manufacturing-unbuild-bom-binding.spec.ts`, `manufacturing-unbuild-journal.spec.ts`, `manufacturing-writer.spec.ts`, `manufacturing-zero-cost-work-order.spec.ts`, `prompt8-manufacturing-tracked-cost.spec.ts`

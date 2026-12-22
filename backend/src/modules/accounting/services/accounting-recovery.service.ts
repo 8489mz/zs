@@ -347,12 +347,26 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
     sourceType: string,
     sourceId: number,
   ): Promise<boolean> {
+    // Liquidation 2 [A1]: every replayable source type whose document
+    // can be cancelled resolves its table here, so a cancelled
+    // return / payroll run / cheque is resolved permanently instead
+    // of being replayed into the books. Tables without a status or
+    // cancelled_at column read null through to_jsonb and simply
+    // never match.
     const tableBySource: Record<string, string> = {
       sale: 'sales',
       purchase: 'purchases',
       expense: 'expenses',
       customer_payment: 'customer_payments',
       trade_in: 'trade_in_transactions',
+      sales_return: 'return_documents',
+      sale_return: 'return_documents',
+      purchase_return: 'return_documents',
+      hr_payroll_accrual: 'hr_payroll_runs',
+      pdc_cheque_receive: 'accounting_cheques',
+      pdc_cheque_deposit: 'accounting_cheques',
+      pdc_cheque_issue: 'accounting_cheques',
+      pdc_cheque_payable_bounce: 'accounting_cheques',
     };
     const table = tableBySource[sourceType];
     if (!table) return false;

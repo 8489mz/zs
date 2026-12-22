@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 41 (21) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 7 | 33 (21) | 6 | 20 | 215 (112) |
+| `sales` | 7 | 31 (21) | 6 | 20 | 216 (112) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 199 (77) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 71 (37) |
@@ -157,7 +157,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/storefront` | `backend/src/modules/storefront/services/storefront-merchant-orders.service.ts` | 2 | update, delete |
 | `modules/storefront` | `backend/src/modules/storefront/services/storefront-order-create.service.ts` | 1 | insert |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-submission/eta-signature-bridge.service.ts` | 2 | update |
-| `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-submission/eta-submission.service.ts` | 3 | update |
+| `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-submission/eta-submission.service.ts` | 1 | update |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-phase2.service.ts` | 1 | update |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-submission.service.ts` | 1 | update |
 | `modules/tradein` | `backend/src/modules/tradein/tradein.service.ts` | 1 | update |
@@ -284,7 +284,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-submission/eta-submission.service.ts` | 2 | select |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/vat-declaration/vat-declaration.service.ts` | 2 | select, raw-sql |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-phase2.service.ts` | 1 | select |
-| `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-submission.service.ts` | 3 | select |
+| `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-submission.service.ts` | 4 | select |
 | `modules/tenant-subscription` | `backend/src/modules/tenant-subscription/tenant-subscription.service.ts` | 1 | select |
 | `modules/tradein` | `backend/src/modules/tradein/tradein.service.ts` | 1 | select |
 

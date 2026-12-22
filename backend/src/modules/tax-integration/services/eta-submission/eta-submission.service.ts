@@ -1,5 +1,5 @@
 import { Inject, Injectable, BadRequestException, Logger } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, sql, type UpdateObject } from 'kysely';
 import { KYSELY_DB } from '../../../../database/database.constants';
 import { Database } from '../../../../database/database.types';
 import { EtaAuthService } from '../eta-auth/eta-auth.service';
@@ -35,6 +35,39 @@ export class EtaSubmissionService {
     return sales;
   }
 
+  /**
+   * Liquidation 2 [A2]: the single sales write site for ETA status
+   * transitions. Every transition is conditional — claim from the
+   * exact prior status, final/restore only while this attempt still
+   * owns the 'submitting' claim — and tenant-scoped in-chain.
+   */
+  private async updateEtaSale(
+    tenantId: string,
+    saleId: number | null,
+    set: UpdateObject<Database, 'sales'>,
+    opts: {
+      executor?: Kysely<Database>;
+      onlySubmitting?: boolean;
+      fromStatus?: string | null;
+      etaUuid?: string;
+      etaUuidNull?: boolean;
+    } = {},
+  ): Promise<number> {
+    let query = (opts.executor ?? this.db).updateTable('sales').set(set).where('tenant_id', '=', tenantId);
+    if (saleId != null) query = query.where('id', '=', saleId);
+    if (opts.onlySubmitting) query = query.where('eta_status', '=', 'submitting');
+    if (opts.fromStatus !== undefined) {
+      query =
+        opts.fromStatus == null
+          ? query.where('eta_status', 'is', null)
+          : query.where('eta_status', '=', opts.fromStatus);
+    }
+    if (opts.etaUuid) query = query.where('eta_uuid', '=', opts.etaUuid);
+    if (opts.etaUuidNull) query = query.where('eta_uuid', 'is', null);
+    const result = await query.executeTakeFirst();
+    return Number(result.numUpdatedRows || 0);
+  }
+
   async submitInvoices(tenantId: string, invoiceIds: string[]) {
     if (!invoiceIds || invoiceIds.length === 0) {
       return { success: true, count: 0, message: 'لا توجد فواتير محددة للإرسال' };
@@ -56,71 +89,135 @@ export class EtaSubmissionService {
         ? 'https://api.invoicing.eta.gov.eg'
         : 'https://api.preprod.invoicing.eta.gov.eg';
 
-    // INV-PROMPT5-TAX-SUBMISSION-STATE-LOCK: invoice + submission
-    // state are re-checked under a row lock before anything is
-    // sent — an approved (valid), already-submitted or cancelled
-    // invoice is never re-sent to ETA.
-    await this.db.transaction().execute(async (trx) => {
-      for (const id of invoiceIds) {
+    // Liquidation 2 [A2]: atomic claim. Ids are deduplicated and
+    // sorted (one lock order, no self-deadlock on a repeated id),
+    // then inside the check transaction each invoice is re-checked
+    // under its row lock and claimed eta_status='submitting' from
+    // its exact prior status, which is saved for restore. A fresh
+    // 'submitting' claim refuses a second sender; a claim older
+    // than five minutes is stale (its sender died) and reclaimable.
+    // status/cancelled_at/updated_at read through to_jsonb so
+    // hand-DDL harnesses without those columns still drive this path.
+    const claimedIds = Array.from(new Set(invoiceIds.map((id) => Number(id)))).sort((a, b) => a - b);
+    interface ClaimedInvoice {
+      id: number;
+      docNo: string | null;
+      priorStatus: string | null;
+    }
+    const claimed: ClaimedInvoice[] = await this.db.transaction().execute(async (trx) => {
+      const rows: ClaimedInvoice[] = [];
+      for (const id of claimedIds) {
         const sale = await trx
           .selectFrom('sales')
-          .select(['id', 'status', 'cancelled_at', 'eta_status', 'eta_uuid'])
+          .select([
+            'id',
+            'doc_no',
+            'eta_status',
+            'eta_uuid',
+            sql<string | null>`to_jsonb(sales)->>'status'`.as('doc_status'),
+            sql<string | null>`to_jsonb(sales)->>'cancelled_at'`.as('cancelled_at_text'),
+            sql<string | null>`to_jsonb(sales)->>'updated_at'`.as('updated_at_text'),
+            sql<boolean>`to_jsonb(sales) ? 'updated_at'`.as('has_updated_at'),
+          ])
           .where('tenant_id', '=', tenantId)
-          .where('id', '=', Number(id))
+          .where('id', '=', id)
           .forUpdate()
           .executeTakeFirst();
         if (!sale) throw new BadRequestException(`الفاتورة رقم ${id} غير موجودة`);
-        if (String(sale.status || '') === 'cancelled' || sale.cancelled_at != null) {
+        if (String(sale.doc_status || '') === 'cancelled' || sale.cancelled_at_text != null) {
           throw new BadRequestException(`الفاتورة رقم ${id} ملغية ولا يمكن إرسالها إلى مصلحة الضرائب`);
         }
         if (['valid', 'submitted', 'approved'].includes(String(sale.eta_status || '')) || sale.eta_uuid) {
           throw new BadRequestException(`الفاتورة رقم ${id} مرسلة/معتمدة بالفعل لدى مصلحة الضرائب ولا تُرسل مرة أخرى`);
         }
+        const priorStatus = sale.eta_status ?? null;
+        if (priorStatus === 'submitting') {
+          const claimedAt = sale.updated_at_text ? Date.parse(sale.updated_at_text) : NaN;
+          const stale = !Number.isFinite(claimedAt) || claimedAt < Date.now() - 5 * 60 * 1000;
+          if (!stale) {
+            throw new BadRequestException(
+              `الفاتورة رقم ${id} قيد الإرسال بالفعل إلى مصلحة الضرائب؛ انتظر اكتمال المحاولة الحالية`,
+            );
+          }
+        }
+        const updated = await this.updateEtaSale(
+          tenantId,
+          id,
+          sale.has_updated_at ? { eta_status: 'submitting', updated_at: sql`NOW()` } : { eta_status: 'submitting' },
+          { executor: trx, fromStatus: priorStatus },
+        );
+        if (updated !== 1) {
+          throw new BadRequestException(
+            `الفاتورة رقم ${id} قيد الإرسال بالفعل إلى مصلحة الضرائب؛ انتظر اكتمال المحاولة الحالية`,
+          );
+        }
+        rows.push({
+          id,
+          docNo: sale.doc_no ?? null,
+          // A reclaimed stale claim restores to pending, never back
+          // into a fresh-looking 'submitting' that hides the invoice
+          // from the pending queue for another five minutes.
+          priorStatus: priorStatus === 'submitting' ? 'pending' : priorStatus,
+        });
       }
+      return rows;
     });
-
-    // Serialize each sale to ETA format
-    const documents: any[] = [];
-    for (const id of invoiceIds) {
-      try {
-        const doc = await this.etaSerializer.serializeSaleToEtaFormat(tenantId, Number(id));
-        documents.push(doc);
-      } catch (err: any) {
-        this.logger.error(`Failed to serialize invoice ${id}: ${err.message}`);
-        throw new BadRequestException(`خطأ في معالجة بيانات الفاتورة رقم ${id}: ${err.message}`);
+    const restoreClaimed = async (rows: ClaimedInvoice[]): Promise<void> => {
+      for (const row of rows) {
+        await this.updateEtaSale(tenantId, row.id, { eta_status: row.priorStatus as string }, { onlySubmitting: true });
       }
-    }
+    };
 
-    // Real API submission
     let submissionData: any = null;
     try {
-      const response = await safeFetch(`${baseUrl}/api/v1/documentsubmissions`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({ documents }),
-      });
-
-      if (!response.ok) {
-        let errBody: any = null;
+      // Serialize each claimed sale to ETA format
+      const documents: any[] = [];
+      for (const row of claimed) {
         try {
-          errBody = await response.json();
-        } catch {
-          errBody = { message: response.statusText };
+          const doc = await this.etaSerializer.serializeSaleToEtaFormat(tenantId, row.id);
+          documents.push(doc);
+        } catch (err: any) {
+          this.logger.error(`Failed to serialize invoice ${row.id}: ${err.message}`);
+          throw new BadRequestException(`خطأ في معالجة بيانات الفاتورة رقم ${row.id}: ${err.message}`);
         }
-        const errorDetail = errBody.error_description || errBody.message || JSON.stringify(errBody);
-        this.logger.error(`ETA submission error: ${errorDetail}`);
-        throw new BadRequestException(`فشل تقديم الفواتير إلى مصلحة الضرائب: ${errorDetail}`);
       }
 
-      submissionData = await response.json();
-    } catch (error: any) {
-      if (error instanceof BadRequestException) throw error;
-      this.logger.error(`ETA network or submission error: ${error.message}`);
-      throw new BadRequestException(`خطأ أثناء الاتصال بمصلحة الضرائب المصرية: ${error.message}`);
+      // Real API submission
+      try {
+        const response = await safeFetch(`${baseUrl}/api/v1/documentsubmissions`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({ documents }),
+        });
+
+        if (!response.ok) {
+          let errBody: any = null;
+          try {
+            errBody = await response.json();
+          } catch {
+            errBody = { message: response.statusText };
+          }
+          const errorDetail = errBody.error_description || errBody.message || JSON.stringify(errBody);
+          this.logger.error(`ETA submission error: ${errorDetail}`);
+          throw new BadRequestException(`فشل تقديم الفواتير إلى مصلحة الضرائب: ${errorDetail}`);
+        }
+
+        submissionData = await response.json();
+      } catch (error: any) {
+        if (error instanceof BadRequestException) throw error;
+        this.logger.error(`ETA network or submission error: ${error.message}`);
+        throw new BadRequestException(`خطأ أثناء الاتصال بمصلحة الضرائب المصرية: ${error.message}`);
+      }
+    } catch (error) {
+      // Serialize, network and HTTP failures all release the claim:
+      // every invoice returns to its exact prior status (CAS on
+      // 'submitting', so a status another actor moved is untouched).
+      await restoreClaimed(claimed).catch(() => undefined);
+      throw error;
     }
 
     // INV-ETA-EMPTY-RESPONSE-NEVER-SUBMITS: the submission id comes
@@ -131,54 +228,47 @@ export class EtaSubmissionService {
     const acceptedDocuments: Array<{ uuid?: string; internalId?: string }> = submissionData?.acceptedDocuments || [];
     const rejectedDocuments: Array<{ internalId?: string; error?: any }> = submissionData?.rejectedDocuments || [];
 
-    // Update accepted documents
+    // Final transitions bind to the claimed invoice id and only
+    // while this attempt still owns its 'submitting' claim.
+    const mentioned = new Set<number>();
+    const matchClaimed = (internalId?: string): ClaimedInvoice | undefined =>
+      internalId
+        ? claimed.find((row) => String(row.id) === internalId || (row.docNo != null && row.docNo === internalId))
+        : undefined;
+
     for (const acc of acceptedDocuments) {
-      const internalId = acc.internalId;
-      if (internalId) {
-        await this.db
-          .updateTable('sales')
-          .set({
-            eta_status: 'submitted',
-            // Never overwrite the original eta_uuid.
-            eta_uuid: acc.uuid || null,
-            eta_submission_id: submissionId,
-          })
-          .where('eta_uuid', 'is', null)
-          .where('tenant_id', '=', tenantId)
-          .where((eb) =>
-            eb.or([eb('doc_no', '=', internalId), eb('id', '=', isNaN(Number(internalId)) ? -1 : Number(internalId))]),
-          )
-          .execute();
-      }
+      const row = matchClaimed(acc.internalId);
+      if (!row) continue;
+      mentioned.add(row.id);
+      await this.updateEtaSale(
+        tenantId,
+        row.id,
+        {
+          eta_status: 'submitted',
+          // Never overwrite the original eta_uuid.
+          eta_uuid: acc.uuid || null,
+          eta_submission_id: submissionId,
+        },
+        { onlySubmitting: true, etaUuidNull: true },
+      );
     }
 
-    // Update rejected documents
     for (const rej of rejectedDocuments) {
-      const internalId = rej.internalId;
-      if (internalId) {
-        await this.db
-          .updateTable('sales')
-          .set({
-            eta_status: 'failed',
-            eta_submission_id: submissionId,
-          })
-          // A duplicate attempt never flips an approved/submitted
-          // invoice to failed.
-          .where('eta_status', 'not in', ['valid', 'submitted', 'approved'])
-          .where('tenant_id', '=', tenantId)
-          .where((eb) =>
-            eb.or([eb('doc_no', '=', internalId), eb('id', '=', isNaN(Number(internalId)) ? -1 : Number(internalId))]),
-          )
-          .execute();
-      }
+      const row = matchClaimed(rej.internalId);
+      if (!row) continue;
+      mentioned.add(row.id);
+      await this.updateEtaSale(
+        tenantId,
+        row.id,
+        { eta_status: 'failed', eta_submission_id: submissionId },
+        { onlySubmitting: true },
+      );
     }
 
-    // No fallback: when ETA returns neither array, no invoice is
-    // marked submitted — every invoice stays in its previous
-    // status (pending/failed) so it remains in the pending queue
-    // and can be retried or verified via checkSubmissionStatus.
-    // Invoices ETA never mentions stay pending the same way.
-    const unverifiedCount = Math.max(0, invoiceIds.length - acceptedDocuments.length - rejectedDocuments.length);
+    // Unmentioned invoices — including the wholly empty response —
+    // restore their prior status and stay in the pending queue.
+    await restoreClaimed(claimed.filter((row) => !mentioned.has(row.id)));
+    const unverifiedCount = Math.max(0, claimed.length - mentioned.size);
 
     return {
       success: true,
@@ -230,12 +320,7 @@ export class EtaSubmissionService {
               : doc.status.toLowerCase() === 'invalid'
                 ? 'failed'
                 : 'submitted';
-          await this.db
-            .updateTable('sales')
-            .set({ eta_status: mappedStatus })
-            .where('tenant_id', '=', tenantId)
-            .where('eta_uuid', '=', doc.uuid)
-            .execute();
+          await this.updateEtaSale(tenantId, null, { eta_status: mappedStatus }, { etaUuid: doc.uuid });
         }
       }
 

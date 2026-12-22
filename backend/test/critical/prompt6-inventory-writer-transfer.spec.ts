@@ -29,6 +29,16 @@ function main(): void {
     'I1 approval',
   );
   has('../../src/modules/inventory/services/warehouse-bins.service.ts', 'assertQuickAuditVarianceApproval', 'I1 wired');
+  has(
+    '../../src/modules/inventory/services/warehouse-bins.service.ts',
+    'productId: dto.productId',
+    'I1 cumulative wired',
+  );
+  has(
+    '../../src/modules/inventory/helpers/quick-audit-approval.helper.ts',
+    "INTERVAL '24 hours'",
+    'I1 24h prior-audit gate',
+  );
   // I2 stocktake branch scope
   has('../../src/modules/inventory/services/inventory-count.service.ts', 'assertSessionBranchScope', 'I2 scope');
   // I3 final batch active

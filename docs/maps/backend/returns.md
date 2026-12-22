@@ -17,7 +17,7 @@
 
 ## Kysely / SQL Table Footprint
 - **Writes (7):** `customer_loyalty_logs`, `customers`, `product_serials`, `return_documents`, `return_items`, `sale_items`, `van_sales_trips`
-- **Reads (28):** `cashier_shifts`[FIN], `customer_ledger`[FIN], `journal_entries`[FIN], `sales`[FIN], `branches`, `customer_loyalty_logs`, `customers`, `inventory_batches`, `pharmacy_batches`, `pharmacy_drugs`, `product_serials`, `products`, `purchase_items`, `purchases`, `return_documents`, `return_items`, `sale_inventory_batch_allocations`, `sale_items`, `sale_line_stock_allocations`, `sale_payments`, `sale_pharmacy_batch_allocations`, `settings`, `stock_locations`, `supplier_payment_schedules` *(+4 more)*
+- **Reads (27):** `cashier_shifts`[FIN], `customer_ledger`[FIN], `journal_entries`[FIN], `sales`[FIN], `branches`, `customer_loyalty_logs`, `customers`, `inventory_batches`, `pharmacy_batches`, `pharmacy_drugs`, `product_serials`, `products`, `purchase_items`, `purchases`, `return_documents`, `return_items`, `sale_inventory_batch_allocations`, `sale_items`, `sale_line_stock_allocations`, `sale_payments`, `sale_pharmacy_batch_allocations`, `settings`, `stock_locations`, `suppliers` *(+3 more)*
 
 ## Module Neighbors
 - **Outbound (5):** `accounting` (26), `import-sales` (1), `inventory` (1), `sales` (5), `settings` (3)

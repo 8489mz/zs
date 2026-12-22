@@ -319,8 +319,8 @@ async function main(): Promise<void> {
     .filter((part) => part.endsWith('.spec.ts'));
   assert.equal(specs.length, chain.length);
   assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
-  assert.equal(specs[specs.length - 1], 'test/critical/liquidation-prompt1-security-pos.spec.ts');
-  assert.equal(chain[chain.length - 1], 'test/critical/liquidation-prompt1-security-pos.spec.ts');
+  assert.equal(specs[specs.length - 1], 'test/critical/liquidation-prompt2-money-tax-tracked.spec.ts');
+  assert.equal(chain[chain.length - 1], 'test/critical/liquidation-prompt2-money-tax-tracked.spec.ts');
   for (const [label, specPath] of [
     ['B1', B1_SPEC],
     ['B2', B2_SPEC],
@@ -346,7 +346,7 @@ async function main(): Promise<void> {
       `${label} spec wiring must derive the wiring count`,
     );
     assert.ok(
-      src.includes("specs[specs.length - 1], 'test/critical/liquidation-prompt1-security-pos.spec.ts'"),
+      src.includes("specs[specs.length - 1], 'test/critical/liquidation-prompt2-money-tax-tracked.spec.ts'"),
       `${label} spec last-entry must re-pin to the F5g spec`,
     );
   }

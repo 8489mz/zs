@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-APPROVED-UNIT-PRICE-UNIT-KEY';
+export const GUARD_TAIL_INV = 'INV-ZATCA-ATOMIC-SUBMITTING-CLAIM';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;
@@ -32,5 +32,5 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * tail (last) migration name equal these literals. Adding a migration
  * = bump both here in the same package.
  */
-export const MIGRATION_COUNT = 476;
-export const MIGRATION_TAIL = '2040000000377_prompt7_van_contracting_maritime_idempotency';
+export const MIGRATION_COUNT = 477;
+export const MIGRATION_TAIL = '2040000000378_liquidation2_supplier_schedule_paid_amount';

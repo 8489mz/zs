@@ -23,6 +23,13 @@ function main(): void {
     'X7 allocation',
   );
   has('../../src/modules/maritime-freight/maritime-freight-invoicing.service.ts', 'غير المخصص', 'X7 unallocated cap');
+  // Liquidation 2 [X6/X7]: locked ceiling recheck + capacity cap.
+  has('../../src/modules/maritime-freight/maritime-freight-invoicing.service.ts', 'lockedCeiling', 'X6 locked recheck');
+  has(
+    '../../src/modules/maritime-freight/maritime-freight-invoicing.service.ts',
+    'Math.min(remaining, capacity)',
+    'X7 capacity cap',
+  );
   has(
     '../../src/modules/maritime-freight/maritime-freight-agent-settlements.service.ts',
     'انتقال حالة غير مسموح',

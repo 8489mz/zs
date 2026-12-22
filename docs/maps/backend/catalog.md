@@ -23,5 +23,5 @@
 - **Outbound (3):** `accounting` (14), `inventory` (7), `storefront` (9)
 - **Inbound (0):** none
 
-## Linked Critical Tests (28)
-- `api-versioning.spec.ts`, `catalog-product-save.spec.ts`, `catalog-stock-totals-book-digits.spec.ts`, `dto-tail-core.spec.ts`, `fashion-rows-ledger-return.spec.ts`, `fashion-stock-safety.spec.ts`, `imei-lookup-serial.spec.ts`, `list-products-sql-pagination.spec.ts`, `opening-balances-ledger.spec.ts`, `p0-financial-period-wac-stock-hardening.spec.ts`, `performance-hot-paths.spec.ts`, `phase1-a9-services-writer.spec.ts` *(+16 more)*
+## Linked Critical Tests (29)
+- `api-versioning.spec.ts`, `catalog-product-save.spec.ts`, `catalog-stock-totals-book-digits.spec.ts`, `dto-tail-core.spec.ts`, `fashion-rows-ledger-return.spec.ts`, `fashion-stock-safety.spec.ts`, `imei-lookup-serial.spec.ts`, `liquidation-prompt2-money-tax-tracked.spec.ts`, `list-products-sql-pagination.spec.ts`, `opening-balances-ledger.spec.ts`, `p0-financial-period-wac-stock-hardening.spec.ts`, `performance-hot-paths.spec.ts` *(+17 more)*

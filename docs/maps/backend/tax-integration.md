@@ -26,5 +26,5 @@
 - **Outbound (1):** `accounting` (5)
 - **Inbound (1):** `sales` (3)
 
-## Linked Critical Tests (20)
-- `api-versioning.spec.ts`, `clock-p4-utc-day-keys.spec.ts`, `configured-tax-id-unification.spec.ts`, `controller-permissions-coverage.spec.ts`, `dto-tax-approvals.spec.ts`, `eta-document-tax.spec.ts`, `eta-empty-response-never-submits.spec.ts`, `operational-rounders-book-digits.spec.ts`, `phase1-final-s5-business-date-r3.spec.ts`, `prompt5-tax-eta-zatca-vat.spec.ts`, `prompt9-memory-pagination.spec.ts`, `reporting-gl-parity-pack3.spec.ts` *(+8 more)*
+## Linked Critical Tests (21)
+- `api-versioning.spec.ts`, `clock-p4-utc-day-keys.spec.ts`, `configured-tax-id-unification.spec.ts`, `controller-permissions-coverage.spec.ts`, `dto-tax-approvals.spec.ts`, `eta-document-tax.spec.ts`, `eta-empty-response-never-submits.spec.ts`, `liquidation-prompt2-money-tax-tracked.spec.ts`, `operational-rounders-book-digits.spec.ts`, `phase1-final-s5-business-date-r3.spec.ts`, `prompt5-tax-eta-zatca-vat.spec.ts`, `prompt9-memory-pagination.spec.ts` *(+9 more)*

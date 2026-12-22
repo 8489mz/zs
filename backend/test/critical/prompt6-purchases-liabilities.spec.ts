@@ -40,6 +40,18 @@ function main(): void {
     'P3 allocator',
   );
   has('../../src/modules/purchases/helpers/supplier-payment-allocation.helper.ts', 'paid_amount', 'P3 paid_amount');
+  // Liquidation 2 [P3a/P3b]: credit-only candidates; installment
+  // settlement moves purchases.paid_amount in the schedules service.
+  has(
+    '../../src/modules/purchases/helpers/supplier-payment-allocation.helper.ts',
+    ".where('payment_type', '=', 'credit')",
+    'P3a credit-only allocation candidates',
+  );
+  has(
+    '../../src/modules/purchases/services/supplier-payment-schedules.service.ts',
+    'COALESCE(paid_amount, 0) + ${amount}',
+    'P3b installment moves purchase paid_amount',
+  );
   has(
     '../../src/modules/purchases/services/purchases-write-cancel.service.ts',
     'assertPurchaseHasNoSettledAllocations',

@@ -58,6 +58,11 @@ export async function allocateSupplierPaymentToInvoices(
     .where('tenant_id', '=', params.tenantId)
     .where('supplier_id', '=', params.supplierId)
     .where('status', '=', 'posted')
+    // Liquidation 2 [P3a]: a cash purchase was settled at receipt and
+    // its paid_amount is never stamped by that settlement, so it is
+    // never an allocation candidate — allocating a supplier payment
+    // onto it would settle the same payable twice.
+    .where('payment_type', '=', 'credit')
     .orderBy('id', 'asc')
     .forUpdate();
   if (params.onlyPurchaseId) query = query.where('id', '=', params.onlyPurchaseId);

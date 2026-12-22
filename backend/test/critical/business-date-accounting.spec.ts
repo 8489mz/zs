@@ -155,7 +155,7 @@ async function main(): Promise<void> {
       .raw(`INSERT INTO sales VALUES (1, 't1', 1, 'INV-1', 1000, 0, 0, 'cash', 'posted', '2026-11-07 22:30:00+00')`)
       .execute(db);
     await sql
-      .raw(`INSERT INTO purchases VALUES (1, 't1', 7, 'BILL-1', 500, 0, 'cash', 'posted', '2026-11-07 22:30:00+00')`)
+      .raw(`INSERT INTO purchases VALUES (1, 't1', 7, 'BILL-1', 500, 0, 'credit', 'posted', '2026-11-07 22:30:00+00')`)
       .execute(db);
     await sql.raw(`INSERT INTO customer_payments VALUES (1, 't1', 1, 300, '', '2026-11-07 22:30:00+00')`).execute(db);
     await sql

@@ -589,18 +589,12 @@ export class ReturnsPurchaseReturnService {
           );
         }
       }
-      const scheduledPayments = await trx
-        .selectFrom('supplier_payment_schedules')
-        .select(sql<number>`coalesce(sum(paid_amount), 0)`.as('paid'))
-        .where('purchase_id', '=', Number(purchase.id))
-        .where(this.tenantPredicate(auth))
-        .executeTakeFirst();
-      const scheduledPaidCents = Math.round(Number(scheduledPayments?.paid || 0) * scale);
+      // Liquidation 2 [P3b] whole-class sweep: purchases.paid_amount
+      // already carries installment settlements, so the schedule sum
+      // is not subtracted again when splitting payable vs refund.
       const unpaidInvoiceCents = Math.max(
         0,
-        Math.round((Number(purchase.total || 0) - Number(purchase.paid_amount || 0)) * scale) -
-          priorPayableCents -
-          scheduledPaidCents,
+        Math.round((Number(purchase.total || 0) - Number(purchase.paid_amount || 0)) * scale) - priorPayableCents,
       );
       const supplierOutstandingCents = Math.max(0, Math.round(Number(supplier.balance || 0) * scale));
       payableCents = Math.min(Math.round(total * scale), unpaidInvoiceCents, supplierOutstandingCents);

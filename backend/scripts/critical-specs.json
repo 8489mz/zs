@@ -679,6 +679,7 @@
     "test/critical/prompt9-pos-offline-sync.spec.ts",
     "test/critical/tenant-guard-correlated.spec.ts",
     "test/critical/tenant-guard-route-sweep.spec.ts",
-    "test/critical/liquidation-prompt1-security-pos.spec.ts"
+    "test/critical/liquidation-prompt1-security-pos.spec.ts",
+    "test/critical/liquidation-prompt2-money-tax-tracked.spec.ts"
   ]
 }
